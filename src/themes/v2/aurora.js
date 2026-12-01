@@ -253,7 +253,7 @@ ${H}[data-calm] [data-tour="kpi-strip"] > div > div::after, ${H}[data-calm] [dat
 /* ── phone ── */
 @media (max-width: 719px) {
   ${H} [data-tour="hero"] { padding-bottom: 40px !important; }
-  ${H} [data-tour="hero"] > .pmo-scan { background: ${horizon} right bottom / 72% 22px no-repeat, linear-gradient(0deg, ${G(.05)}, transparent 30%);
+  ${H} [data-tour="hero"] > .pmo-scan { background: ${horizon} center bottom / 100% 22px no-repeat, linear-gradient(0deg, ${G(.05)}, transparent 30%);
     -webkit-mask: none; mask: none; }
   ${H} [data-tour="hero"] > .pmo-scan::before { animation: none !important; transform: none; scale: 1; opacity: .6; will-change: auto; inset: 48% -4% -30px 34%;
     -webkit-mask: linear-gradient(270deg, #000 25%, transparent 90%), ${bandMask} 0 0 / 100% 100% no-repeat; -webkit-mask-composite: source-in;
