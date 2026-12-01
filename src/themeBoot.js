@@ -6,6 +6,23 @@ import { THEMES } from "./themes/index.js";
 // To withdraw from production: limit this to the preview base ("/riphah-pmo-portal/preview/").
 export const THEMES_ON = true;
 const KEY = "pmo-theme";
+// The sign-in screen always shows the Original look (PMO, 1 Dec 2026): a chosen theme is applied only while a
+// session is stored on this device. App.jsx reloads once after sign-in (themeWaiting) and once after sign-out.
+const SESSION_KEY = "pmo_session";   // same key as src/auth.js
+let waiting = null;                  // a theme is chosen but not applied because nobody is signed in
+
+export function hasStoredSession() {
+  if (typeof window === "undefined") return false;
+  for (const store of [sessionStorage, localStorage]) {
+    try {
+      const raw = store.getItem(SESSION_KEY);
+      if (raw) { const s = JSON.parse(raw); if (s && s.access_token && s.user_id) return true; }
+    } catch {}
+  }
+  return false;
+}
+// True when a theme is chosen on this device but this page was loaded without it (signed out at load).
+export function themeWaiting() { return !!waiting && !activeTheme(); }
 
 export function themeList() {
   if (!THEMES_ON) return [];
@@ -33,6 +50,7 @@ function boot() {
   const build = key && THEMES.find((b) => b().key === key);
   if (!build) return;
   const t = build();
+  if (!hasStoredSession()) { waiting = t.key; return; }   // sign-in screen: Original look
   window.__PMO_THEME__ = { key: t.key, mode: t.mode, tokens: t.tokens, data: t.data, dataText: t.dataText, font: t.font, type: t.type, r: t.r };
   html.setAttribute("data-theme", t.key);
   html.style.colorScheme = t.mode;

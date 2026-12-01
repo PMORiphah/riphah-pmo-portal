@@ -113,7 +113,7 @@ import {
 import { Bar, Scatter } from "react-chartjs-2";
 import { nameInitials } from "./nameInitials.js";
 import { canEditPmo, isHeadView } from "./headView.js";
-import { THEMES_ON, activeTheme } from "./themeBoot.js";
+import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeBoot.js";
 import ThemeChooser from "./ThemeChooser.jsx";
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip, Legend);
 
@@ -13459,8 +13459,12 @@ export default function App() {
   }, []);
   // Session tracking begins once there is a signed-in session and runs until
   // sign-out. Fire-and-forget throughout: nothing the user does waits on it.
+  // The sign-in screen always shows the Original look; a chosen theme applies once signed in (themeBoot.js).
+  // Signed in on a page loaded without the theme, or signed out on a page loaded with it: reload once.
+  const themeReload = !restoring && (session ? themeWaiting() : (!!activeTheme() && !hasStoredSession()));
+  useEffect(() => { if (themeReload) window.location.reload(); }, [themeReload]);
   useEffect(() => {
-    if (!session?.user_id) return;
+    if (!session?.user_id || themeWaiting()) return;   // not twice when the page reloads to apply the theme
     startSession(supa, session.realRole ? { ...session, role: session.realRole } : session);
     initTourTracking({
       supa, token: session.access_token, userId: session.user_id,
@@ -13497,6 +13501,7 @@ export default function App() {
   }, [effectivePage, session?.user_id]);
 
   if (restoring) return <div style={{ height:"100vh", display:"flex", alignItems:"center", justifyContent:"center", background:DK.mainBg, color:DK.muted, fontSize:13, fontFamily:TYPE.body.fontFamily }}>Loading…</div>;
+  if (themeReload) return <div style={{ height:"100vh", background:"#070E1B" }} />;
   if (inviteError) return <InviteErrorScreen T={T} message={inviteError} onBackToSignIn={() => setInviteError(null)} />;
   if (inviteState) return <SetPasswordPage T={T} dark={dark} token={inviteState.token} refreshToken={inviteState.refresh} type={inviteState.type} onDone={s=>{ setSession(s); setInviteState(null); }} />;
   if (!session) return <><Login T={T} dark={dark} onLogin={setSession} /><InstallPrompt T={T} /></>;
