@@ -157,7 +157,8 @@ export default function hashiya() {
     r: { sm: 2, md: 3, lg: 4, xl: 6 },
     brand: { blue: LAPIS2, blueBright: "#3560B5", gold: GOLD, goldDeep: GOLD_D, blueText: LAPIS2, goldText: GOLD_D },
     data: { positive: "#2F7A5C", info: LAPIS2, warning: "#C08A2A", danger: VERM, violet: "#6B4E9A", cyan: "#1F7A85", neutral: "#7D7566" },
-    dataText: { positive: "#2F7A5C", info: LAPIS2, warning: "#8A5A10", danger: "#A63C26", violet: "#5A3F88", cyan: "#1A6A74", neutral: MUTED },
+    // text inks one step deeper than the spec's, so status text clears 4.5:1 on its own badge wash and over the hero paper
+    dataText: { positive: "#24644A", info: LAPIS2, warning: "#7A4E0C", danger: "#96341F", violet: "#523A80", cyan: "#175F68", neutral: MUTED },
     tokens: {
       page: WASLI, pageAlt: "#EFE4CC", surface: PAPER, surfaceRaised: PAPER_HI, surfaceHi: WASLI,
       surfaceFloat: PAPER_HI, surfaceOver: PAPER_HI, glass: PAPER_HI,
@@ -177,7 +178,7 @@ export default function hashiya() {
       goldText: GOLD_D, cursorLight: "rgba(201,160,74,.05)", cursorLightHero: "rgba(201,160,74,.07)",
       ambient: GRAIN,
       hero: "linear-gradient(180deg, #FBF4E2, #F3E7CC)", heroBorder: "transparent",
-      heroFg: INK, heroFgSoft: INK2, heroFgMuted: MUTED, heroFgDim: DIM,
+      heroFg: INK, heroFgSoft: INK2, heroFgMuted: "#504B3E", heroFgDim: "#5E574A",
       heroDivider: "#1F274724", heroAccent: LAPIS,
       heroMotifA: "transparent", heroMotifB: "transparent", heroGlowA: "transparent", heroGlowB: "transparent",
       blue: LAPIS2, blueBright: "#3560B5", gold: GOLD,
@@ -233,7 +234,7 @@ ${H} [data-tour="detail-hero"] h2 { font-family: ${TITLE} !important; font-weigh
 ${H} [data-tour="hero"] { box-shadow: inset 0 0 0 1px #1F2C6666, inset 0 0 0 5px #FBF4E2, inset 0 0 0 7px ${GOLD}, inset 0 0 0 10px #FBF4E2, inset 0 0 0 11px #B4432B80 !important; }
 ${H} [data-tour="hero"] > .pmo-scan { background: var(--hs-grain);
   -webkit-mask: linear-gradient(90deg, transparent 45%, #000 70%); mask: linear-gradient(90deg, transparent 45%, #000 70%); }
-${H} [data-tour="hero"] > .pmo-scan::before { inset: 11px; border-radius: 0; background: var(--hs-leaf) right 0 center / auto calc(100% - 4px) no-repeat; opacity: .6; will-change: auto; }
+${H} [data-tour="hero"] > .pmo-scan::before { inset: 11px; border-radius: 0; background: var(--hs-leaf) right 2px center / auto 90% no-repeat; opacity: .6; will-change: auto; }
 @media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 27px 38px !important; } }
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: 11px auto 11px 0; width: 18%; border-radius: 0;
   background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.55), rgba(255,255,255,0));
@@ -261,7 +262,9 @@ ${FEAT_AFTER} { content: ""; position: absolute; inset: 0; border-radius: inheri
 ${H} [data-tour="detail-approved"] > div[style*="rgb(201, 160, 74)"] { color: ${GOLD_D} !important; }
 /* KPI labels get the width: the edit pencil waits at the card's foot (its own inline opacity still wakes it) */
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
-${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: .9 !important; }
+${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: 1 !important; }
+/* buttons toned with the orpiment fill (Discussion, warnings) write in its text ink */
+${H} button[style*="color: rgb(192, 138, 42)"] { color: #7A4E0C !important; }
 @media (max-width: 1599px) { ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .05em !important; } }
 @media (min-width: 720px) {
   ${CARD} { padding-left: 13px !important; padding-right: 12px !important; }

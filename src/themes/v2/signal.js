@@ -45,7 +45,7 @@ export default function signal() {
   const INK = "#111111", INK2 = "#2A2A2A", MUTED = "#4F4F4F", DIM = "#5E5E5E";
   const ANTH = "#1F1F1F", Y = "#FFD100", YT = "#7A5D00", BLUE = "#0A5BC4", BLUE2 = "#084CA6";
   const PAGE = "#F2F2F0", LINE = "#E2E2DE", RED = "#EB0000";
-  const FONT = "'Overpass', 'Inter', sans-serif", MONO = "'Overpass Mono', ui-monospace, monospace";
+  const FONT = "'Signal Dot', 'Overpass', 'Inter', sans-serif", MONO = "'Overpass Mono', ui-monospace, monospace";
   // pictograms: a thick-stroke directional arrow (signage, never a logo)
   const arrow = (c, w = 2.6) => svg(`<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'><path d='M1 6H10M6.2 2L10.2 6L6.2 10' fill='none' stroke='${c}' stroke-width='${w}' stroke-linecap='square' stroke-linejoin='miter'/></svg>`);
   const ARROW_PLATE = arrow(INK);
@@ -72,10 +72,10 @@ export default function signal() {
       display: { fontWeight: 700, letterSpacing: "-0.01em" },
       h1: { fontWeight: 700, letterSpacing: "-0.01em" },
       h2: { fontWeight: 700, letterSpacing: "-0.01em" },
-      label: { fontFamily: "'Overpass', sans-serif", fontWeight: 700, fontSize: 10.5, letterSpacing: "0.06em" },
-      metricXL: { fontFamily: "'Overpass', sans-serif", fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums lining-nums" },
-      metric: { fontFamily: "'Overpass', sans-serif", fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums lining-nums" },
-      metricSm: { fontFamily: "'Overpass', sans-serif", fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums lining-nums" },
+      label: { fontFamily: "'Signal Dot', 'Overpass', sans-serif", fontWeight: 700, fontSize: 10.5, letterSpacing: "0.06em" },
+      metricXL: { fontFamily: "'Signal Dot', 'Overpass', sans-serif", fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums lining-nums" },
+      metric: { fontFamily: "'Signal Dot', 'Overpass', sans-serif", fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums lining-nums" },
+      metricSm: { fontFamily: "'Signal Dot', 'Overpass', sans-serif", fontWeight: 700, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums lining-nums" },
       mono: { fontFamily: MONO },
     },
     r: { sm: 0, md: 2, lg: 2, xl: 4 },
@@ -111,6 +111,8 @@ export default function signal() {
       tabOn: Y,
       tabArt: `background: linear-gradient(${Y}, ${Y}) top / 100% 2px no-repeat, ${ANTH};`,
     }) + `
+/* Overpass's middle dot sits tight against the next word ("PMO ·FY"); the shared Inter Tight file supplies just that mark */
+@font-face { font-family: 'Signal Dot'; src: url(${import.meta.env.BASE_URL}themes/fonts/v2/inter-tight.woff2) format('woff2'); font-weight: 100 900; font-display: swap; unicode-range: U+00B7; }
 ${H} body { background: ${PAGE} !important; }
 ${H} .pmo-grid { display: none !important; }
 ${H} table { font-variant-numeric: tabular-nums; }
@@ -136,6 +138,10 @@ ${H} [data-sidebar] [data-nav][aria-current="page"] > div + span { font-weight: 
 ${H} [data-sidebar] .pmo-ico-glow, ${H} #pmo-bottom-tabs .pmo-ico-glow { filter: none !important; animation: none !important; }
 /* yellow only on the Administration label and the brand label */
 ${H} [data-sidebar] nav > div:not([data-nav]) > span, ${H} [data-tour="brand"] div[style*="letter-spacing"] { color: ${Y} !important; }
+/* the account card sits on solid anthracite (the seams stop above it); the notification note is opaque */
+${H} [data-sidebar] > [data-tour="account-tools"] { background: #161616; position: relative; }
+${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] { opacity: 1 !important; background: #242424 !important; color: #BDBDB8 !important; border-radius: 2px !important; }
+${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] b, ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] strong { color: #E9E9E6; }
 /* R10: avatar, role, badges, dashes */
 ${H} [data-tour="account-tools"] > div > div:first-child { background: ${Y} !important; color: ${INK} !important; box-shadow: none !important; border-radius: 2px !important; }
 ${H} [data-role-label] { background: ${Y} !important; color: ${INK} !important; border-radius: 2px !important; }
@@ -146,7 +152,7 @@ ${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[styl
 /* ── top bar: white, one hairline ── */
 ${H} [data-topbar] { border-bottom: 1px solid #11111118 !important; box-shadow: none !important; }
 ${H} [data-tour="page-title"] { font-family: ${FONT}; font-weight: 800; letter-spacing: -0.015em; }
-${H} .pmo-verdict, ${H} [data-tour="detail-hero"] h2 { font-family: ${FONT}; font-weight: 800; letter-spacing: -0.015em; }
+${H} .pmo-verdict, ${H} [data-tour="detail-hero"] h2 { font-family: ${FONT}; font-weight: 750; letter-spacing: -0.02em; }
 
 /* ── phone tab bar: anthracite, a 2 px yellow rule, the active tab in yellow ── */
 ${H} #pmo-bottom-tabs { border-top: 0 !important; box-shadow: none !important; }
@@ -176,10 +182,10 @@ ${H} .pmo-hot .pmo-verdict-dot { animation: none !important; }
 
 /* ── the moment: board update. The time flips in and every card's sign header is drawn in ── */
 ${H}[data-moment] [data-tour="kpi-strip"] > div > div::after, ${H}[data-moment] [data-tour="health-cards"] > div > div::after {
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; background: ${INK}; border-radius: inherit; pointer-events: none; z-index: 2;
-  transform-origin: left center; animation: sigBeat 1.1s cubic-bezier(.2,.7,.2,1) both; }
-${[2, 3, 4, 5, 6, 7, 8].map((n) => `${H}[data-moment] [data-tour="kpi-strip"] > div:nth-child(${n}) > div::after, ${H}[data-moment] [data-tour="health-cards"] > div:nth-child(${n}) > div::after { animation-delay: ${(n - 1) * 50}ms; }`).join("\n")}
-@keyframes sigBeat { 0% { transform: scale(0, 1); opacity: 1 } 60% { transform: scale(1, 1); opacity: 1 } 100% { transform: scale(1, 1); opacity: 0 } }
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 6px; background: #FFFFFF; border-radius: inherit; pointer-events: none; z-index: 2;
+  transform-origin: right center; animation: sigBeat .7s cubic-bezier(.65,0,.35,1) .25s both; }
+${[2, 3, 4, 5, 6, 7, 8].map((n) => `${H}[data-moment] [data-tour="kpi-strip"] > div:nth-child(${n}) > div::after, ${H}[data-moment] [data-tour="health-cards"] > div:nth-child(${n}) > div::after { animation-delay: ${250 + (n - 1) * 50}ms; }`).join("\n")}
+@keyframes sigBeat { from { transform: scale(1, 1) } to { transform: scale(0, 1) } }
 
 /* ── projects strip and project header: the band and arrow, a black top rule ── */
 ${H} [data-tour="projects-hero"] { box-shadow: inset 0 4px 0 ${INK} !important; }
@@ -189,15 +195,15 @@ ${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absol
 ${H} div:has(> [data-tour="detail-hero"]) > * { position: relative; }
 
 /* ── cards: flat white sign panels; featured cards carry a yellow band under the black header ── */
-${CARD} { background-image: none !important; background-color: #FFFFFF !important; }
+${CARD}, ${H} [data-kpi] > div.pmo-near { background-image: none !important; background-color: #FFFFFF !important; }
 ${FEAT} { background: linear-gradient(${Y}, ${Y}) 0 3px / 100% 3px no-repeat !important; background-color: #FFFFFF !important; }
 /* the card's status hairline sits under the sign header (or is the yellow band itself on featured cards) */
-${H} [data-kpi] > div > div[style*="height: 2px"][style*="top: 0px"] { top: 3px !important; height: 3px !important; opacity: 1 !important; }
+${H} [data-kpi] > div > div[style*="height: 2px"][style*="top: 0px"] { top: 3px !important; height: 3px !important; opacity: 1 !important; background-size: 1000% 100% !important; background-repeat: no-repeat !important; }
 ${FEAT.split(", ").map((s) => `${s} > div[style*="height: 2px"][style*="top: 0px"]`).join(", ")} { display: none !important; }
 ${H} [data-kpi] [style*="opacity: 0.55"] { opacity: 1 !important; }
 /* stat tiles (Cashflows and others): the same flat sign panel */
 ${H} .pmo-in[style*="--near-light"] { background-image: none !important; background-color: #FFFFFF !important; }
-${H} .pmo-in[style*="--near-light"] > div[style*="height: 2px"][style*="top: 0px"] { top: 3px !important; height: 3px !important; opacity: 1 !important; }
+${H} .pmo-in[style*="--near-light"] > div[style*="height: 2px"][style*="top: 0px"] { top: 3px !important; height: 3px !important; opacity: 1 !important; background-size: 1000% 100% !important; background-repeat: no-repeat !important; }
 /* yellow is a fill, never ink on white: yellow icons become black pictograms on a solid yellow plate, yellow text
    takes the dark signal-yellow text colour, yellow sparklines are drawn in black over their yellow wash */
 ${H} .pmo-world svg[stroke="#FFD100"] { stroke: ${INK} !important; }
@@ -218,7 +224,7 @@ ${H} .recharts-tooltip-wrapper > div { background: #FFFFFF !important; border: 1
 /* ── tables: the Projects register head is the departure board; every other table a white sign head ── */
 ${H} table thead th { background: #FFFFFF !important; color: ${INK} !important; box-shadow: inset 0 3px 0 ${INK}, inset 0 -1px 0 #11111130 !important; }
 ${H} [data-tour="projects-thead"] th { background: ${ANTH} !important; color: ${Y} !important; box-shadow: inset 0 -1px 0 #000 !important;
-  font-family: ${FONT} !important; font-weight: 700 !important; font-size: 11px !important; line-height: 1.2 !important; letter-spacing: .06em !important; text-transform: uppercase; }
+  font-family: ${FONT} !important; font-weight: 700 !important; font-size: 11px !important; line-height: 1.2 !important; padding-top: 9.5px !important; padding-bottom: 7.5px !important; letter-spacing: .06em !important; text-transform: uppercase; }
 ${H} [data-tour="projects-thead"] th span { color: ${Y} !important; }
 ${H} table tbody td { border-bottom-color: ${LINE} !important; }
 ${H} table tbody tr:hover > td { background-color: ${PAGE}; }
@@ -240,6 +246,7 @@ ${H} .recharts-reference-line line { stroke: ${INK} !important; }
 /* ── phones: the flap at the foot of the stacked hero; no marker ── */
 @media (max-width: 719px) {
   ${H} [data-tour="hero"] > .pmo-scan::after { right: 12px; bottom: 10px; }
+  ${H} [data-tour="projects-hero"]::before { background-size: 72px 7px; }
 }
 /* ── reduced motion: the still pose (R8) ── */
 ${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; transform: none; }
