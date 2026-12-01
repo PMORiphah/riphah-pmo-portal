@@ -142,7 +142,7 @@ export default function kashi() {
       wash: "18", washStrong: "2A", badge: "24", ring: "55", glow: "40",
       goldText: "#6FD0CC", cursorLight: F(0.05), cursorLightHero: F(0.06),
       ambient: "none",
-      hero: "radial-gradient(90% 140% at 22% 100%, #0F3550, transparent 60%), linear-gradient(180deg, #0A2236, #071A2A)",
+      hero: "radial-gradient(90% 140% at 22% 100%, #0D2E47, transparent 60%), linear-gradient(180deg, #0A2236, #071A2A)",
       heroBorder: G(0.14), heroFg: TEXT, heroFgSoft: SOFT, heroFgMuted: MUTED, heroFgDim: DIM,
       heroDivider: G(0.14), heroAccent: OCHRE,
       heroMotifA: "transparent", heroMotifB: "transparent", heroGlowA: "transparent", heroGlowB: "transparent",
@@ -219,9 +219,9 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `${H}[data-moment] [data-tour="kpi-strip"]
 
 /* ── projects strip and project header ── */
 ${H} [data-tour="projects-hero"]::before { background: ${heroGlaze} right -24px top -24px / 96px 96px repeat, ${heroNet} right -24px top -24px / 96px 96px repeat;
-  opacity: .35; -webkit-mask: radial-gradient(170px 130px at 100% 0, #000 35%, transparent); mask: radial-gradient(170px 130px at 100% 0, #000 35%, transparent); }
+  opacity: .6; -webkit-mask: radial-gradient(190px 140px at 100% 0, #000 30%, transparent); mask: radial-gradient(190px 140px at 100% 0, #000 30%, transparent); }
 ${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${heroGlaze} right -24px center / 96px 96px repeat, ${heroNet} right -24px center / 96px 96px repeat; opacity: .35;
+  background: ${heroGlaze} right -24px center / 96px 96px repeat, ${heroNet} right -24px center / 96px 96px repeat; opacity: .55;
   -webkit-mask: linear-gradient(90deg, transparent 60%, #000); mask: linear-gradient(90deg, transparent 60%, #000); }
 
 /* ── cards: glazed bodies, the cream joint is in the shadow token; featured cards carry a small firozi star ── */
@@ -261,6 +261,7 @@ ${H} .recharts-tooltip-cursor { fill: ${F(0.06)} !important; stroke: ${F(0.2)}; 
   ${H} [data-tour="hero"] > .pmo-scan::after, ${H} [data-sidebar]::after { display: none; }
   ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: none; }
   ${H} [data-kpi] button[aria-label^="Edit"] { background: transparent !important; border-color: ${G(0.16)} !important; color: ${SOFT} !important; }
+  ${H} [data-tour="page-title"] { font-size: 19px !important; word-spacing: .08em; }
   ${H} #pmo-bottom-tabs { border-top: 0 !important; }
   ${H} #pmo-bottom-tabs .pmo-live-dot { top: auto !important; bottom: calc(2px + env(safe-area-inset-bottom, 0px)) !important; width: 16px !important; height: 2px !important;
     border-radius: 1px !important; box-shadow: none !important; }
