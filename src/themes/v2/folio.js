@@ -166,6 +166,7 @@ ${H} .pmo-world [style*="linear-gradient(158deg"] { background-image: none !impo
 ${FEAT} { background: linear-gradient(${INK}, ${INK}) top / 100% 2px no-repeat !important; background-color: #FFFFFF !important; }
 ${H} [data-tour="tab-strip"] > div:last-child { background: ${OX} !important; box-shadow: none !important; }
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .035em !important; }
+@media (max-width: 1599px) { ${H} [data-kpi] div[style*="line-clamp"] { font-size: 10px !important; letter-spacing: .03em !important; } }
 /* tabs: no tinted plate behind the current tab, only the oxblood rule under it */
 ${H} [data-tour="tab-strip"] button[data-tab][style*="linear-gradient"] { background: transparent !important; }
 ${H} table span[style*="border-radius: 999px"], ${H} [data-tour="detail-badges"] span[style*="border-radius: 999px"] { border-radius: 2px !important; }

@@ -78,11 +78,11 @@ export default function kashi() {
   const heroNet = net(48, CREAM, 0.18);
   // each piece is glazed: lighter where the light falls (top left), deeper at the foot
   const gl = (id, a, b) => `<linearGradient id='${id}' x2='.8' y2='1'><stop stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient>`;
-  const glazeDefs = gl("t", "#6FD0CC", "#1E7470") + gl("c", "#3F78C8", "#143A7C") + gl("k", "#1C4A88", "#0C2858");
+  const glazeDefs = gl("t", "#5FC6C2", "#1A6C68") + gl("c", "#3F78C8", "#143A7C") + gl("k", "#1C4A88", "#0C2858");
   const heroGlaze = mosaic(48, 1.4, {
-    star: "fill='url(#t)' fill-opacity='.6'", starIn: "fill='#F4EFE4' fill-opacity='.22'",
-    star2: "fill='url(#c)' fill-opacity='.8'", star2In: "fill='url(#t)' fill-opacity='.6'",
-    cross: "fill='url(#k)' fill-opacity='.7'", crossIn: "fill='#E3B341' fill-opacity='.7'",
+    star: "fill='url(#t)' fill-opacity='.46'", starIn: "fill='#F4EFE4' fill-opacity='.22'",
+    star2: "fill='url(#c)' fill-opacity='.72'", star2In: "fill='url(#t)' fill-opacity='.5'",
+    cross: "fill='url(#k)' fill-opacity='.7'", crossIn: "fill='#E3B341' fill-opacity='.55'",
   }, null, glazeDefs);
   // sidebar crown: 56 px tile (s = 28), solid pieces on a cream grout bed (the layer itself is at .22)
   const crown = mosaic(28, 1, {
@@ -196,8 +196,8 @@ ${H} [data-tour="page-title"], ${H} .pmo-verdict, ${H} [data-tour="detail-hero"]
 
 /* ── the dashboard hero: the construction drawing on the right, glazed pieces laid into it, ochre Total kept clear ── */
 ${H} [data-tour="hero"] > .pmo-scan { background: ${heroNet} right -24px center / 96px 96px repeat;
-  -webkit-mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 72%, rgba(0,0,0,.3) 76%, rgba(0,0,0,.3) 100%);
-          mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 72%, rgba(0,0,0,.3) 76%, rgba(0,0,0,.3) 100%); }
+  -webkit-mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 72%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.2) 100%);
+          mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 72%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.2) 100%); }
 ${H} [data-tour="hero"] > .pmo-scan::before { background: ${heroGlaze} right -24px center / 96px 96px repeat; opacity: .5;
   -webkit-mask: linear-gradient(90deg, #000 0 70%, transparent 74%); mask: linear-gradient(90deg, #000 0 70%, transparent 74%); }
 ${H} [data-tour="hero"] > .pmo-scan::after { background: linear-gradient(115deg, transparent 44%, rgba(255,255,255,.13) 50%, transparent 56%);
