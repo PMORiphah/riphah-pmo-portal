@@ -1,9 +1,9 @@
 // Folio (Version 2.0, preview only). The portal set like a modern annual report on bright, cool stock: true-black ink,
 // an ink sidebar with a book-spine rule and an oxblood bookmark, engraved thick-thin rules, a hairline fiscal-year folio
-// numeral in the masthead, a small ruled chart plate, ledger tables and one serif voice (Source Serif 4, optical sizes,
+// numeral in the masthead, ledger tables and one serif voice (Source Serif 4, optical sizes,
 // real weights, tabular lining figures). Paper does not move: no loops, only a once-per-session "ink settles" moment.
 // Nothing here runs until the builder is called (R1): the production bundle, which drops V2, carries none of it.
-import { chrome2, svg, font, live } from "./kit2.js";
+import { chrome2, font, live } from "./kit2.js";
 
 let cache = null;
 
@@ -21,15 +21,7 @@ export default function folio() {
   // engraved rules
   const RULE = (c, top, h) => `linear-gradient(${c}, ${c}) 0 ${top}px / 100% ${h}px no-repeat`;
   const THICK_THIN = `${RULE(INK, 0, 3)}, ${RULE(INK, 5, 1)}`;
-  // under the top bar (whose double rule reaches 4 px into the page) the same rule starts 4 px lower
-  const THICK_THIN_LOW = `${RULE(INK, 4, 3)}, ${RULE(INK, 9, 1)}`;
   const COLS = "repeating-linear-gradient(90deg, #1111110D 0 1px, transparent 1px 8.333%)";
-  // a small ruled chart plate: four hairline gridlines and an ink polyline of twelve points
-  const pts = [32, 30, 31, 26, 27, 22, 23, 18, 15, 16, 10, 7];
-  const plate = svg(`<svg xmlns='http://www.w3.org/2000/svg' width='180' height='40' viewBox='0 0 180 40'><g opacity='.3'><g fill='none' stroke='#111111'>
-<path d='M0 .5H180M0 13.5H180M0 26.5H180' stroke-opacity='.45' stroke-width='1'/><path d='M0 39.5H180' stroke-width='1'/>
-<polyline points='${pts.map((v, i) => `${(i * 180 / 11).toFixed(1)},${v}`).join(" ")}' stroke-width='1.6' stroke-linejoin='round'/>
-</g><g fill='#111111'>${pts.map((v, i) => i % 3 === 2 ? `<circle cx='${(i * 180 / 11).toFixed(1)}' cy='${v}' r='1.8'/>` : "").join("")}</g></g></svg>`);
   const SH = "inset 0 1px 0 rgba(17,17,17,.70), 0 0 0 1px rgba(17,17,17,.10)";
   const SH_LG = "0 0 0 1px rgba(17,17,17,.12), 0 18px 40px -24px rgba(17,17,17,.35)";
   const CARD = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div`;
@@ -113,7 +105,9 @@ ${H} [data-topbar] span[style*="width: 11px"] { background: ${OX} !important; op
 ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] { opacity: 1 !important; color: #A9A9A4 !important; }
 
 /* ── top bar: a newspaper masthead's thin double rule ── */
-${H} [data-topbar] { border-bottom: 0 !important; box-shadow: 0 1px 0 #11111130, 0 4px 0 -2px ${PAGE}, 0 4px 0 -1px #11111130 !important; }
+${H} [data-topbar] { border-bottom: 0 !important; box-shadow: 0 1px 0 #11111130, 0 3px 0 ${PAGE}, 0 4px 0 #11111130 !important; }
+/* where a full-width masthead (the projects strip, a project header) meets the top bar, its engraved rule takes over */
+html:has([data-tour="projects-hero"], [data-tour="detail-hero"])[data-theme="${K}"] [data-topbar] { box-shadow: none !important; }
 ${H} [data-tour="page-title"] { font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
 
 /* ── phone tab bar: ink with light labels; the active tab carries a 2 px oxblood top rule ── */
@@ -129,31 +123,26 @@ ${H} [data-tour="hero"] > .pmo-scan { border-radius: 0 !important; background: $
           mask: linear-gradient(#000, #000) left 28px bottom 14px / 220px 2px no-repeat, linear-gradient(90deg, rgba(0,0,0,.35), #000 60%); }
 /* hairlines break around lettering, as in an engraved plate */
 ${H} [data-tour="hero"] :is(div, span), ${H} div:has(> [data-tour="detail-hero"]) :is(div, span, h2, button) { text-shadow: 0 0 2px #FFFFFF, 0 0 5px #FFFFFF; }
-/* the ruled chart plate beside the verdict, only where the masthead has room for it */
-${H} [data-tour="hero"] > div:has(.pmo-verdict) { container: folv / inline-size; }
-@container folv (min-width: 400px) {
-  ${H} [data-tour="hero"] > div:has(.pmo-verdict) > div:has(> .pmo-verdict)::after { content: ""; position: absolute; right: 12px; bottom: 2px; width: 132px; height: 30px; pointer-events: none;
-    background: ${plate} center / 132px 30px no-repeat; }
-}
 @media (min-width: 720px) { ${H} [data-tour="hero"] { padding-bottom: 34px !important; } }
 /* the fiscal-year folio: a large hairline numeral, cropped by the masthead, a touch of parallax under the hand */
 ${H} [data-tour="hero"] > .pmo-scan::before { content: "${FY}"; inset: auto; right: -0.06em; bottom: -0.28em; height: auto; border-radius: 0;
   font-family: ${SERIF}; font-weight: 300; font-size: 168px; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
-  font-variation-settings: 'opsz' 60; font-optical-sizing: none; color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.10);
+  font-variation-settings: 'opsz' 60; font-optical-sizing: none; color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.12);
   translate: calc((var(--px, .5) - .5) * 10px) calc((var(--py, .5) - .5) * 6px); transition: translate .5s cubic-bezier(.2,.7,.2,1); }
 /* the oxblood rule under the verdict */
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: auto auto 14px 28px; width: 220px; height: 2px; border-radius: 0; background: ${OX}; transform-origin: left; }
 /* the verdict: the true italic, an ink halo */
 ${H} .pmo-verdict { font-family: ${SERIF} !important; font-style: italic; font-weight: 500 !important; letter-spacing: -0.005em !important; }
-${H} .pmo-verdict::before { background: radial-gradient(closest-side, rgba(17,17,17,.14), transparent); }
+${H} .pmo-verdict::before { background: radial-gradient(closest-side, rgba(17,17,17,.07), transparent); }
 ${H} [data-tour="detail-hero"] h2 { font-weight: 600 !important; letter-spacing: -0.01em !important; text-wrap: balance; }
 
 /* ── the projects strip: the thick-thin rule and the column rules, static ── */
 ${H} [data-tour="projects-hero"] { box-shadow: inset 0 -1px 0 #11111130 !important; }
-${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${THICK_THIN_LOW}, ${COLS}; }
+${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${THICK_THIN}; }
+${H} [data-tour="projects-hero"] { padding-top: 20px !important; }
 /* ── the project header (R6): the thick-thin rule, and a smaller folio at the right ── */
 ${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${THICK_THIN_LOW}; }
+  background: ${THICK_THIN}; }
 ${H} div:has(> [data-tour="detail-hero"])::after { content: "${FY}"; position: absolute; inset: auto; right: 24px; top: 82px; z-index: 0; pointer-events: none; white-space: nowrap;
   font-family: ${SERIF}; font-weight: 300; font-size: 80px; line-height: 1; letter-spacing: -0.02em; font-variation-settings: 'opsz' 60; font-optical-sizing: none;
   color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.10); }
@@ -169,16 +158,29 @@ ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .035em !important; }
 @media (max-width: 1599px) { ${H} [data-kpi] div[style*="line-clamp"] { font-size: 10px !important; letter-spacing: .03em !important; } }
 /* tabs: no tinted plate behind the current tab, only the oxblood rule under it */
 ${H} [data-tour="tab-strip"] button[data-tab][style*="linear-gradient"] { background: transparent !important; }
-${H} table span[style*="border-radius: 999px"], ${H} [data-tour="detail-badges"] span[style*="border-radius: 999px"] { border-radius: 2px !important; }
+${H} table span[style*="border-radius: 999px"], ${H} [data-tour="detail-badges"] span[style*="border-radius: 999px"], ${H} [data-project-card] span[style*="border-radius: 999px"] { border-radius: 2px !important; }
 ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: 1 !important; }
 /* the edit pencil waits at the card's foot (its own inline opacity still wakes it), so the uppercase labels get the width */
 @media (min-width: 1340px) {
   ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)) !important; }
 }
+/* on a laptop the seven columns stay one ruled row: the icon tiles give their width to the words (a report needs no pictograms) */
+@media (min-width: 1260px) and (max-width: 1339px) {
+  ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; }
+  ${H} [data-tour="kpi-strip"] [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { display: none !important; }
+}
 @media (min-width: 720px) {
   ${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div { padding-left: 13px !important; padding-right: 12px !important; }
-  ${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
 }
+${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
+@media (max-width: 719px) { ${H} [data-kpi] button[aria-label^="Edit"] { right: 4px; bottom: 4px; background: transparent !important; border-color: transparent !important; } }
+/* print inks used as text are set in their darker press colour, so every word clears 4.5:1 on the stock */
+${H} [style*="color: rgb(200, 143, 42)"] { color: #8A5A12 !important; }
+${H} [style*="color: rgb(62, 138, 102)"] { color: #2F6B4F !important; }
+${H} [style*="color: rgb(58, 140, 147)"] { color: #1F6670 !important; }
+${H} [style*="color: rgb(138, 138, 132)"] { color: ${MUTED} !important; }
+/* print has no glow: primary buttons sit flat on the stock */
+${H} button.pmo-focusable[style*="2px 10px"] { box-shadow: none !important; }
 ${H} [role="tooltip"] { box-shadow: ${SH_LG} !important; border: 1px solid ${INK} !important; border-radius: 2px !important; }
 ${H} .recharts-tooltip-wrapper > div { background: #FFFFFF !important; border: 1px solid ${INK} !important; border-radius: 2px !important; box-shadow: ${SH_LG} !important; }
 
