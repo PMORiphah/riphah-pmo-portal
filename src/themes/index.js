@@ -8,4 +8,8 @@ import lathe from "./lathe.js";
 import brick from "./brick.js";
 import lantern from "./lantern.js";
 
-export const THEMES = [drawing, contour, lightwell, indigo, lathe, brick, lantern];
+import { V2 } from "./v2/index.js";
+
+// Version 2.0 themes are on /preview/ only (the condition is fixed at build time, so production drops them).
+const PREVIEW = import.meta.env.BASE_URL === "/riphah-pmo-portal/preview/";
+export const THEMES = [drawing, contour, lightwell, indigo, lathe, brick, lantern, ...(PREVIEW ? V2 : [])];

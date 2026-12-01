@@ -85,10 +85,18 @@ export default function ThemeChooser({ T, isCompact }) {
             </button>
           </div>
           <div role="radiogroup" aria-label="Themes" style={{ display: "grid", gap: 6 }}>
-            {items.map((it) => {
+            {items.map((it, i) => {
               const on = (it.key || null) === (current || null);
+              const head = it.group && (i === 0 || items[i - 1].group !== it.group);
               return (
-                <button key={it.key || "original"} role="radio" aria-checked={on} className="pmo-theme-opt pmo-focusable"
+                <div key={it.key || "original"} style={{ display: "contents" }}>
+                {head && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 6px 2px", fontSize: 10.5, fontWeight: 700,
+                    letterSpacing: ".12em", textTransform: "uppercase", color: T.goldText }}>
+                    <span>Version {it.group}</span><span style={{ flex: 1, height: 1, background: T.border }} />
+                  </div>
+                )}
+                <button role="radio" aria-checked={on} className="pmo-theme-opt pmo-focusable"
                   onClick={() => { if (on) { setOpen(false); return; } chooseTheme(it.key); }}
                   style={{
                     display: "flex", alignItems: "center", gap: 12, textAlign: "left", width: "100%",
@@ -110,6 +118,7 @@ export default function ThemeChooser({ T, isCompact }) {
                   </span>
                   {on && <Check size={16} color={T.goldText} style={{ flexShrink: 0 }} />}
                 </button>
+                </div>
               );
             })}
           </div>

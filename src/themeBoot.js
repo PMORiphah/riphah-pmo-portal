@@ -26,7 +26,7 @@ export function themeWaiting() { return !!waiting && !activeTheme(); }
 
 export function themeList() {
   if (!THEMES_ON) return [];
-  return THEMES.map((build) => { const t = build(); return { key: t.key, name: t.name, mode: t.mode, blurb: t.blurb, swatch: t.swatch }; });
+  return THEMES.map((build) => { const t = build(); return { key: t.key, name: t.name, mode: t.mode, blurb: t.blurb, swatch: t.swatch, group: t.group || null }; });
 }
 export function activeTheme() {
   return (THEMES_ON && typeof window !== "undefined" && window.__PMO_THEME__ && window.__PMO_THEME__.key) || null;
