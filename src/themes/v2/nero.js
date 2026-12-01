@@ -253,12 +253,12 @@ ${H} .pmo-near button[aria-label^="Edit "] { position: absolute !important; top:
 /* ── the moment, once per session: a polishing pass ── */
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { inset: 0 auto 0 0; width: 45%; height: auto; border-radius: 0; opacity: 1; transition: none;
   background: linear-gradient(105deg, transparent, ${W(.16)}, transparent);
-  animation: neroPass 1.1s cubic-bezier(.2,.7,.1,1) both; }
+  animation: neroPass 1.1s cubic-bezier(.4,0,.2,1) both; }
 @keyframes neroPass { from { translate: -120% 0 } to { translate: 330% 0 } }
 ${CARDS_AFTER} { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; opacity: 0;
   background: linear-gradient(105deg, transparent 35%, ${W(.12)} 50%, transparent 65%); }
-${H}[data-moment] [data-tour="kpi-strip"] > div > div::after, ${H}[data-moment] [data-tour="health-cards"] > div > div::after { animation: neroBeat .6s ease-in-out .9s both; }
-${[2, 3, 4, 5, 6, 7, 8].map((n) => `${H}[data-moment] [data-tour="kpi-strip"] > div:nth-child(${n}) > div::after, ${H}[data-moment] [data-tour="health-cards"] > div:nth-child(${n}) > div::after { animation-delay: ${900 + (n - 1) * 70}ms; }`).join("\n")}
+${H}[data-moment] [data-tour="kpi-strip"] > div > div::after, ${H}[data-moment] [data-tour="health-cards"] > div > div::after { animation: neroBeat .6s ease-in-out .65s both; }
+${[2, 3, 4, 5, 6, 7, 8].map((n) => `${H}[data-moment] [data-tour="kpi-strip"] > div:nth-child(${n}) > div::after, ${H}[data-moment] [data-tour="health-cards"] > div:nth-child(${n}) > div::after { animation-delay: ${650 + (n - 1) * 70}ms; }`).join("\n")}
 @keyframes neroBeat { 0% { opacity: 0 } 50% { opacity: .9 } 100% { opacity: 0 } }
 
 /* ── reduced motion: the still frame is the book-matched slab ── */
