@@ -254,7 +254,7 @@ ${H} .recharts-tooltip-cursor { fill: ${F(0.06)} !important; stroke: ${F(0.2)}; 
 @media (max-width: 719px) {
   ${H} [data-tour="hero"] > .pmo-scan { background-position: right -24px top -24px;
     -webkit-mask: linear-gradient(210deg, #000, transparent 45%); mask: linear-gradient(210deg, #000, transparent 45%); }
-  ${H} [data-tour="hero"] > .pmo-scan::before { opacity: .3; background-position: right -24px top -24px; -webkit-mask: none; mask: none; }
+  ${H} [data-tour="hero"] > .pmo-scan::before { opacity: .42; background-position: right -24px top -24px; -webkit-mask: none; mask: none; }
   ${H} [data-tour="hero"] > .pmo-scan::after, ${H} [data-sidebar]::after { display: none; }
   ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: none; }
   ${H} #pmo-bottom-tabs { border-top: 0 !important; }
@@ -267,7 +267,7 @@ ${H}[data-calm] [data-tour="hero"] > .pmo-scan::after, ${H}[data-calm] [data-sid
 ${H}[data-calm] [data-sidebar]::before { animation: none; opacity: .22; translate: 0 0; }
 ${H}[data-calm] [data-sidebar] [data-nav][aria-current="page"] { animation: none; opacity: 1; transform: none; }
 ${H}[data-calm] [data-tour="kpi-strip"] > div > div::after, ${H}[data-calm] [data-tour="health-cards"] > div > div::after { animation: none; opacity: 0; }
-@media (max-width: 719px) { ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { opacity: .3; } }
+@media (max-width: 719px) { ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { opacity: .42; } }
 `,
     live(o) { live(o, 3000, 1000); },
   };
