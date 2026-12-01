@@ -255,6 +255,38 @@ ${H} .recharts-reference-line line { stroke: ${INK} !important; }
   ${H} [data-tour="hero"] > .pmo-scan::after { right: 12px; bottom: 10px; }
   ${H} [data-tour="projects-hero"]::before { background-size: 72px 7px; }
 }
+/* ── review fixes ── */
+/* the collapse control: a small black sign tab with a yellow chevron (it was a white disc with a near-white chevron) */
+${H} button[aria-label="Collapse sidebar"], ${H} button[aria-label="Expand sidebar"] { background: ${INK} !important; border: 1px solid rgba(255,255,255,.24) !important;
+  color: ${Y} !important; box-shadow: 0 0 0 2px ${PAGE} !important; border-radius: 2px !important; }
+/* the collapsed rail: the active plate is centred and full width (it was a 26 px sliver at the left), no big arrow */
+${H} [data-sidebar] [data-nav][style*="justify-content: center"] { width: 48px; box-sizing: border-box; }
+${H} [data-sidebar]:has([data-nav][style*="justify-content: center"])::before { background: ${SEAMS}; }
+/* pictograms: every icon tile is a sign. Black with a white pictogram by default, yellow with black for the gold
+   roles, red with white for danger: grey and black by default, colour by exception */
+${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"]:has(> svg[stroke^="#"]) { background: ${INK} !important; border-color: ${INK} !important; }
+${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"] > svg[stroke^="#"] { stroke: #FFFFFF !important; }
+${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"]:has(> svg[stroke="#FFD100"]) { background: ${Y} !important; border-color: ${Y} !important; }
+${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"] > svg[stroke="#FFD100"] { stroke: ${INK} !important; }
+${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"]:has(> svg[stroke="#EB0000"]) { background: ${RED} !important; border-color: ${RED} !important; }
+/* flat signage: bars and panels lose the Original's fades (the solid end colour fills the bar) */
+${H} .pmo-world div[style*="linear-gradient(90deg, rgba("][style*="), rgb("] { background-size: 100000% 100% !important; background-position: 100% 0 !important; }
+${H} .pmo-world div[style*="linear-gradient(rgb("][style*=", 0.8))"] { background-size: 100% 100000% !important; background-position: 0 0 !important; }
+${H} .pmo-world div[style*="linear-gradient(158deg, rgb(255, 255, 255) 0%"] { background-image: none !important; background-color: #FFFFFF !important; }
+${H} [data-kpi] svg linearGradient stop { stop-opacity: .12; }
+${H} #pmoPlannedFill stop { stop-opacity: .05; }
+/* the active tab is a white sign tab on the grey page (no blue wash) */
+${H} [data-tour="tab-strip"] [data-tab][style*="linear-gradient"] { background: #FFFFFF !important; }
+/* the Cashflows legend: the bar swatches were invisible (a gradient stroke on a flat line) */
+${H} .recharts-legend-icon[stroke="url(#cfCap)"] { stroke: ${BLUE}; }
+${H} .recharts-legend-icon[stroke="url(#cfPmdc)"] { stroke: ${Y}; }
+/* the row hover's "Open" fade matches the hover tint (it was a white block), and the chip is a squared tag */
+${H} table tbody tr:hover > td > span[aria-hidden="true"][style*="width: 92px"] { background: linear-gradient(90deg, transparent, ${PAGE} 55%) !important; }
+${H} table tbody tr > td > span.pmo-rise { border-radius: 2px !important; }
+/* scrollbars: a graphite bar, squared */
+${H} .pmo-scroll::-webkit-scrollbar-thumb { background: rgba(17,17,17,.26) !important; background-clip: content-box !important; border-radius: 0 !important; }
+${H} .pmo-scroll::-webkit-scrollbar-thumb:hover { background: rgba(17,17,17,.5) !important; background-clip: content-box !important; }
+
 /* ── reduced motion: the still pose (R8) ── */
 ${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; transform: none; }
 ${H}[data-calm] [data-sidebar] > [data-tour="brand"]::after { animation: none; transform: none; }

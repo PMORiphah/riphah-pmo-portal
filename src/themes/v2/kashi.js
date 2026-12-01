@@ -76,13 +76,15 @@ export default function kashi() {
 
   // hero: 96 px tile (s = 48)
   const heroNet = net(48, CREAM, 0.18);
+  const heroNetFaint = net(48, CREAM, 0.1); // the drawing alone, where figures stand on it
   // each piece is glazed: lighter where the light falls (top left), deeper at the foot
   const gl = (id, a, b) => `<linearGradient id='${id}' x2='.8' y2='1'><stop stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient>`;
-  const glazeDefs = gl("t", "#48B2AE", "#145C59") + gl("c", "#2D64CF", "#0F2C72") + gl("k", "#163E86", "#0A2152");
+  // (full colours: the pieces now lie only in the hero's free ground at strength, and at a third of it under figures)
+  const glazeDefs = gl("t", "#6AD6D1", "#1D7F7B") + gl("c", "#3D7BDD", "#123A80") + gl("k", "#1C4B9C", "#0B275C");
   const heroGlaze = mosaic(48, 1.4, {
-    star: "fill='url(#t)' fill-opacity='.37'", starIn: "fill='#0E2E6E' fill-opacity='.9'",
-    star2: "fill='url(#c)' fill-opacity='.95'", star2In: "fill='url(#t)' fill-opacity='.4'",
-    cross: "fill='url(#k)' fill-opacity='.85'", crossIn: "fill='#E3B341' fill-opacity='.6'",
+    star: "fill='url(#t)' fill-opacity='.92'", starIn: "fill='#0F3478'",
+    star2: "fill='url(#c)'", star2In: "fill='url(#t)'",
+    cross: "fill='url(#k)' fill-opacity='.92'", crossIn: `fill='${OCHRE}' fill-opacity='.9'`,
   }, null, glazeDefs);
   // sidebar crown: 56 px tile (s = 28), solid pieces on a cream grout bed (the layer itself is at .22)
   const crown = mosaic(28, 1, {
@@ -91,11 +93,13 @@ export default function kashi() {
   // the page wall: the construction tile, very faint (.pmo-grid keeps its parallax)
   const wallNet = net(48, CREAM, 0.025);
   // the tab bar band: 4 px of firozi / cobalt / cream pieces with cream grout
-  const band = uri(`<svg xmlns='http://www.w3.org/2000/svg' width='18' height='4' viewBox='0 0 18 4'><rect width='18' height='4' fill='#16407E'/><path d='M1 2L2.8 .4H11.2L13 2L11.2 3.6H2.8Z' fill='${FIROZI}'/><path d='M15.5 .5L17 2L15.5 3.5L14 2Z' fill='${CREAM}' fill-opacity='.85'/></svg>`);
+  // (a Lahore border course: long pointed glazed bricks, firozi and cobalt in turn, set in a cream joint, with a small
+  //  ochre key where the points meet; half-pixel units so the joints stay crisp at 3x)
+  const band = uri(`<svg xmlns='http://www.w3.org/2000/svg' width='16' height='4' viewBox='0 0 32 8'><rect width='32' height='8' fill='${CREAM}' fill-opacity='.42'/><path d='M1.5 4L4 1H12L14.5 4L12 7H4Z' fill='${FIROZI}'/><path d='M17.5 4L20 1H28L30.5 4L28 7H20Z' fill='#2F66BE'/><path d='M16 2.2L17.2 4L16 5.8L14.8 4Z M0 2.2L1.2 4L0 5.8Z M32 2.2V5.8L30.8 4Z' fill='${OCHRE}'/></svg>`);
   // the featured cards' 10 px star
   const tinyStar = uri(doc(10, 10, `<path fill='${FIROZI}' fill-opacity='.5' d='${P(starPts(5, 5, 7.07))}'/>`));
 
-  const FEAT = ["total_capex", "su_requested", "carry_forward", "pcds_received", "active_projects", "approved"].map((k) => `${H} [data-kpi="${k}"] > div`);
+  const FEAT = ["total_capex", "su_requested", "carry_forward", "pcds_received", "active_projects", "approved"].map((k) => `${H} [data-kpi="${k}"][data-kpi] > div`); // (one more attribute than BODIES, so the star layer wins)
   const BODIES = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div`;
   const GLAZE_BG = "radial-gradient(120% 60% at 30% 0%, rgba(255,255,255,.07), transparent 45%), linear-gradient(0deg, rgba(255,255,255,.03), transparent 8px)";
   const METRIC = { fontFamily: "'Inter Tight', 'Inter', sans-serif", fontWeight: 600, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums lining-nums" };
@@ -188,41 +192,52 @@ ${H} [data-role-label] { background: ${F(0.16)} !important; color: #7FD6D2 !impo
 ${H} [data-nav]:not([data-nav="upd"]) > div ~ span[style*="min-width"] { background: ${FIROZI} !important; color: ${ON} !important; box-shadow: none !important; }
 ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: ${FIROZI} !important; color: ${ON} !important; box-shadow: none !important; }
 ${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: ${FIROZI} !important; opacity: 1 !important; }
+/* the role line sits on the crown: it takes the brighter sidebar ink so it reads at 7:1 over the glaze */
+${H} [data-tour="brand"] div[style*="width: 13px"] + div { color: ${SOFT} !important; }
 ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"][style*="rgba(255, 255, 255, 0.05)"] { opacity: 1 !important; background: ${F(0.06)} !important; color: ${SOFT} !important; }
 
 /* ── top bar and titles ── */
 ${H} [data-topbar] { border-bottom: 1px solid ${G(0.12)} !important; box-shadow: none !important; }
 ${H} [data-tour="page-title"], ${H} .pmo-verdict, ${H} [data-tour="detail-hero"] h2 { ${KUFI} }
 
-/* ── the dashboard hero: the construction drawing on the right, glazed pieces laid into it, ochre Total kept clear ── */
-${H} [data-tour="hero"] > .pmo-scan { background: ${heroNet} right -24px center / 96px 96px repeat;
-  -webkit-mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 72%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.2) 100%);
-          mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 72%, rgba(0,0,0,.2) 76%, rgba(0,0,0,.2) 100%); }
-${H} [data-tour="hero"] > .pmo-scan::before { background: ${heroGlaze} right -24px center / 96px 96px repeat; opacity: .5;
-  -webkit-mask: linear-gradient(90deg, #000 0 70%, transparent 74%); mask: linear-gradient(90deg, #000 0 70%, transparent 74%); }
-${H} [data-tour="hero"] > .pmo-scan::after { background: linear-gradient(115deg, transparent 44%, rgba(255,255,255,.13) 50%, transparent 56%);
-  translate: -15% 0; opacity: 0; animation: kashiHeroGlint 22s linear infinite; will-change: transform, opacity; }
-/* the band crosses the glazed zone only (40-70 % of the hero) and fades before it reaches the Total */
-@keyframes kashiHeroGlint { 0%, 87% { translate: -15% 0; opacity: 0 } 89% { opacity: 1 } 96% { opacity: 1 } 100% { translate: 20% 0; opacity: 0 } }
-${H} .pmo-verdict { --vg: rgba(63,182,178,.35); }
-/* a dark glaze halo under the hero's figures and captions, so a tile edge never runs straight through a letter */
-${H} [data-tour="hero"] *:not(.pmo-scan) { text-shadow: 0 0 2px rgba(7,26,42,.95), 0 0 7px rgba(7,26,42,.7); }
+/* ── the dashboard hero: the construction drawing, and the glaze laid into it at full strength only where the ground is
+   free. The free ground is measured, not guessed: the verdict's text never runs past 330 px (its note has max-width
+   330), and the CPI / SPI / Total group sits a near-constant ~670 px in from the right. So the pieces glaze up fully
+   between the two (from 1440 px up; at 1920 a wide panel), lie at a third of that under the CPI and SPI figures, and
+   leave the Total's zone altogether. Net and pieces share one box and one phase, so the pieces always sit in the net. ── */
+${H} [data-tour="hero"] > .pmo-scan { background: ${heroNetFaint} 0 center / 96px 96px repeat;
+  -webkit-mask: linear-gradient(90deg, transparent max(350px, calc(100% - 1200px)), #000 max(440px, calc(100% - 1110px)), #000 calc(100% - 300px), transparent calc(100% - 205px));
+          mask: linear-gradient(90deg, transparent max(350px, calc(100% - 1200px)), #000 max(440px, calc(100% - 1110px)), #000 calc(100% - 300px), transparent calc(100% - 205px)); }
+/* glazed pieces, inked net with them: full in the free ground (first layer), and elsewhere only along the top and bottom
+   edges, where no text stands, thinning to a whisper across the band of the figures (second layer; the two add) */
+${H} [data-tour="hero"] > .pmo-scan::before { background: ${heroGlaze} 0 center / 96px 96px repeat, ${heroNet} 0 center / 96px 96px repeat; opacity: .5;
+  -webkit-mask: linear-gradient(90deg, #000 calc(100% - 712px), transparent calc(100% - 676px)), linear-gradient(180deg, rgba(0,0,0,.62), rgba(0,0,0,.16) 30px, rgba(0,0,0,.16) calc(100% - 30px), rgba(0,0,0,.62));
+  -webkit-mask-composite: source-over;
+  mask: linear-gradient(90deg, #000 calc(100% - 712px), transparent calc(100% - 676px)) add, linear-gradient(180deg, rgba(0,0,0,.62), rgba(0,0,0,.16) 30px, rgba(0,0,0,.16) calc(100% - 30px), rgba(0,0,0,.62)); }
+${H} [data-tour="hero"] > .pmo-scan::after { background: linear-gradient(115deg, transparent 45%, rgba(255,255,255,.09) 50%, transparent 55%);
+  translate: -40% 0; opacity: 0; animation: kashiHeroGlint 22s linear infinite; will-change: transform, opacity; }
+/* the band crosses the glazed ground and the figures' zone; the scan's own mask keeps it out of the Total */
+@keyframes kashiHeroGlint { 0%, 86% { translate: -40% 0; opacity: 0 } 88% { opacity: 1 } 97% { opacity: 1 } 100% { translate: 25% 0; opacity: 0 } }
 /* the signature moment, kiln firing: the drawn net first, then the pieces glaze into it, one glint, the cards catch it */
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: kashiFire 1.4s cubic-bezier(.2,.7,.1,1) .5s both; }
 @keyframes kashiFire { from { opacity: 0; scale: 1.03 } to { opacity: .5; scale: 1 } }
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { animation: kashiHeroGlintOnce 1.1s cubic-bezier(.4,0,.3,1) 1.7s both; }
-@keyframes kashiHeroGlintOnce { 0% { translate: -15% 0; opacity: 0 } 15% { opacity: 1 } 70% { opacity: 1 } 100% { translate: 20% 0; opacity: 0 } }
+@keyframes kashiHeroGlintOnce { 0% { translate: -40% 0; opacity: 0 } 15% { opacity: 1 } 75% { opacity: 1 } 100% { translate: 25% 0; opacity: 0 } }
 ${H} [data-tour="kpi-strip"] > div > div::after, ${H} [data-tour="health-cards"] > div > div::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(120% 60% at 30% 0%, rgba(255,255,255,.14), transparent 50%); opacity: 0; }
 ${[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `${H}[data-moment] [data-tour="kpi-strip"] > div:nth-child(${i}) > div::after, ${H}[data-moment] [data-tour="health-cards"] > div:nth-child(${i}) > div::after { animation: kashiCatch .7s ease-in-out ${1800 + (i - 1) * 60}ms both; }`).join("\n")}
 @keyframes kashiCatch { 0%, 100% { opacity: 0 } 45% { opacity: 1 } }
 
-/* ── projects strip and project header ── */
-${H} [data-tour="projects-hero"]::before { background: ${heroGlaze} right -24px top -24px / 96px 96px repeat, ${heroNet} right -24px top -24px / 96px 96px repeat;
-  opacity: .6; -webkit-mask: radial-gradient(190px 140px at 100% 0, #000 30%, transparent); mask: radial-gradient(190px 140px at 100% 0, #000 30%, transparent); }
+/* ── projects strip and project header: the same rule, glaze only on free ground ──
+   strip: a short glazed panel in the open middle, between the left figures (they end near 420 px) and the right pair
+   (Approved / Carry fwd, ~300 px from the right); header: a fragment rising from the bottom-right corner, under the
+   DF / Approved figures and the Discussion button, never behind them (R6: ::before only, the PCR edge stays). */
+${H} [data-tour="projects-hero"]::before { background: ${heroGlaze} 0 center / 72px 72px repeat, ${heroNet} 0 center / 72px 72px repeat; opacity: .38;
+  -webkit-mask: linear-gradient(90deg, transparent 440px, #000 600px, #000 calc(100% - 460px), transparent calc(100% - 320px));
+          mask: linear-gradient(90deg, transparent 440px, #000 600px, #000 calc(100% - 460px), transparent calc(100% - 320px)); }
 ${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${heroGlaze} right -24px center / 96px 96px repeat, ${heroNet} right -24px center / 96px 96px repeat; opacity: .55;
-  -webkit-mask: linear-gradient(90deg, transparent 60%, #000); mask: linear-gradient(90deg, transparent 60%, #000); }
+  background: ${heroGlaze} right bottom / 72px 72px repeat, ${heroNet} right bottom / 72px 72px repeat; opacity: .45;
+  -webkit-mask: radial-gradient(440px 70px at 100% 100%, #000 30%, transparent); mask: radial-gradient(440px 70px at 100% 100%, #000 30%, transparent); }
 
 /* ── cards: glazed bodies, the cream joint is in the shadow token; featured cards carry a small firozi star ── */
 ${BODIES} { background-image: ${GLAZE_BG} !important; background-color: ${SURF} !important; }
@@ -255,11 +270,13 @@ ${H} .recharts-tooltip-cursor { fill: ${F(0.06)} !important; stroke: ${F(0.2)}; 
 
 /* ── phones: the corner of the hero only, no loops; the tab bar wears the band ── */
 @media (max-width: 719px) {
+  /* the glaze keeps to the corner beside "Portfolio health", tall and narrow, clear of the verdict and the figures */
   ${H} [data-tour="hero"] > .pmo-scan { background-position: right -24px top -24px;
-    -webkit-mask: linear-gradient(210deg, #000, transparent 45%); mask: linear-gradient(210deg, #000, transparent 45%); }
-  ${H} [data-tour="hero"] > .pmo-scan::before { opacity: .42; background-position: right -24px top -24px; -webkit-mask: none; mask: none; }
+    -webkit-mask: radial-gradient(130px 160px at 100% 0, #000 25%, transparent); mask: radial-gradient(130px 160px at 100% 0, #000 25%, transparent); }
+  ${H} [data-tour="hero"] > .pmo-scan::before { opacity: .4; background-position: right -24px top -24px; -webkit-mask: none; mask: none; }
   ${H} [data-tour="hero"] > .pmo-scan::after, ${H} [data-sidebar]::after { display: none; }
   ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: none; }
+  ${FEAT.join(", ")} { background-size: 0 0, auto, auto !important; }
   ${H} [data-kpi] button[aria-label^="Edit"] { background: transparent !important; border-color: ${G(0.16)} !important; color: ${SOFT} !important; }
   ${H} [data-tour="page-title"] { font-size: 19px !important; word-spacing: .08em; }
   ${H} #pmo-bottom-tabs { border-top: 0 !important; }
@@ -272,7 +289,7 @@ ${H}[data-calm] [data-tour="hero"] > .pmo-scan::after, ${H}[data-calm] [data-sid
 ${H}[data-calm] [data-sidebar]::before { animation: none; opacity: .22; translate: 0 0; }
 ${H}[data-calm] [data-sidebar] [data-nav][aria-current="page"] { animation: none; opacity: 1; transform: none; }
 ${H}[data-calm] [data-tour="kpi-strip"] > div > div::after, ${H}[data-calm] [data-tour="health-cards"] > div > div::after { animation: none; opacity: 0; }
-@media (max-width: 719px) { ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { opacity: .42; } }
+@media (max-width: 719px) { ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { opacity: .4; } }
 `,
     live(o) { live(o, 3000, 1000); },
   };

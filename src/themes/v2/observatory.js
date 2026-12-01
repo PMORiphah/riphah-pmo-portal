@@ -53,9 +53,11 @@ export default function observatory() {
   // ── sidebar: graticule + a 60-star field (none across the label column, x 40-200), a faint Milky Way band ──
   const SW = 244, SH = 1100;
   const sideOk = (x) => x < 20 || x > 228;   // stars only in the outer margins: never under a label, icon or badge
-  const sideSky = doc(SW, SH, `<defs><radialGradient id='m'><stop offset='0' stop-color='#C7D6DB' stop-opacity='.06'/><stop offset='.6' stop-color='#C7D6DB' stop-opacity='.025'/><stop offset='1' stop-color='#C7D6DB' stop-opacity='0'/></radialGradient></defs>
+  const sideSky = doc(SW, SH, `<defs><radialGradient id='m'><stop offset='0' stop-color='#C7D6DB' stop-opacity='.06'/><stop offset='.6' stop-color='#C7D6DB' stop-opacity='.025'/><stop offset='1' stop-color='#C7D6DB' stop-opacity='0'/></radialGradient><linearGradient id='pf' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='244' y2='0'><stop offset='0' stop-color='#A8D0D8' stop-opacity='.10'/><stop offset='.07' stop-color='#A8D0D8' stop-opacity='.10'/><stop offset='.25' stop-color='#A8D0D8' stop-opacity='0'/><stop offset='.75' stop-color='#A8D0D8' stop-opacity='0'/><stop offset='.93' stop-color='#A8D0D8' stop-opacity='.10'/><stop offset='1' stop-color='#A8D0D8' stop-opacity='.10'/></linearGradient></defs>
 <ellipse cx='130' cy='760' rx='560' ry='92' fill='url(#m)' transform='rotate(-58 130 760)'/>
-${graticule(122, 640, 470, T(0.10))}
+${graticule(122, 640, 470, T(0.10), { parallels: [] })}
+${(() => { let d = ""; for (const pl of [-60, -45, -30, -15, 0, 15, 30, 45, 60]) { const y = 640 + 470 * Math.sin(pl * Math.PI / 180), hw = 470 * Math.cos(pl * Math.PI / 180); d += `M${f1(122 - hw)} ${f1(y)}H${f1(122 + hw)}`; }
+  return `<path d='${d}' fill='none' stroke='url(#pf)' stroke-width='1'/>`; })()}
 ${stars(11, 60, SW, SH, { ok: sideOk, bias: 1.8 })}`);
   // the drifting layer: 18 brighter stars on a 240 px tile (seamless when it moves by one tile)
   const driftTile = doc(SW, 240, (() => {
@@ -71,18 +73,19 @@ ${stars(11, 60, SW, SH, { ok: sideOk, bias: 1.8 })}`);
   const orrery = (ringOp = 0.18, sun = true) => {
     let ticks = "";
     for (let i = 0; i < 72; i++) {
+      if (i >= 53 && i <= 55) continue;   // 265-275 deg: the outer ring crosses the SPI readout there, so it is a bare hairline
       const a = i * 5 * Math.PI / 180, long = i % 6 === 0, r0 = 230 - (long ? 5 : 3), r1 = 230 + (long ? 5 : 3);
       ticks += `M${f1(OC + Math.sin(a) * r0)} ${f1(OC - Math.cos(a) * r0)}L${f1(OC + Math.sin(a) * r1)} ${f1(OC - Math.cos(a) * r1)}`;
     }
     const park = (deg, r) => [f1(OC + Math.sin(deg * Math.PI / 180) * r), f1(OC - Math.cos(deg * Math.PI / 180) * r)];
-    const [px, py] = park(250, 160);   // in the bottom margin, below the SPI caption
+    const [px, py] = park(288, 160);   // in the top margin over the SPI column, clear of every label (y ~ 11 px)
     return `<g fill='#B8D0D8' fill-opacity='.016'><circle cx='${OC}' cy='${OC}' r='230'/><circle cx='${OC}' cy='${OC}' r='160'/><circle cx='${OC}' cy='${OC}' r='90'/></g>
-<g fill='none' stroke='#B8D0D8' stroke-opacity='${ringOp}' stroke-width='1'><circle cx='${OC}' cy='${OC}' r='90'/><circle cx='${OC}' cy='${OC}' r='160'/><circle cx='${OC}' cy='${OC}' r='230'/><path d='${ticks}'/></g>
+<g fill='none' stroke='#B8D0D8' stroke-opacity='${ringOp}' stroke-width='1'><circle cx='${OC}' cy='${OC}' r='90'/><circle cx='${OC}' cy='${OC}' r='160'/><circle cx='${OC}' cy='${OC}' r='230'/></g><path d='${ticks}' fill='none' stroke='#C7D6DB' stroke-opacity='${f2(Math.min(1, ringOp * 1.25))}' stroke-width='1' stroke-linecap='round'/>
 ${sun ? `<circle cx='${OC}' cy='${OC}' r='70' fill='url(#corona)'/><circle cx='${OC}' cy='${OC}' r='12' fill='url(#sun)'/><circle cx='${OC}' cy='${OC}' r='3' fill='#F3F6F7' fill-opacity='.45'/>` : ""}
 <circle cx='${px}' cy='${py}' r='2.6' fill='#C3D2D7' fill-opacity='.9'/><circle cx='${px}' cy='${py}' r='5.5' fill='none' stroke='#C3D2D7' stroke-opacity='.28'/>`;
   };
   const sunDef = `<defs><radialGradient id='corona'><stop offset='0' stop-color='#C2E0E6' stop-opacity='.14'/><stop offset='1' stop-color='#C2E0E6' stop-opacity='0'/></radialGradient><radialGradient id='sun'><stop offset='0' stop-color='#F3F6F7' stop-opacity='.35'/><stop offset='1' stop-color='#F3F6F7' stop-opacity='0'/></radialGradient></defs>`;
-  const heroOrrery = doc(O, O, sunDef + orrery(0.18));
+  const heroOrrery = doc(O, O, sunDef + orrery(0.21));
   const phoneOrrery = doc(O, O, sunDef + orrery(0.5));
   // a faint 40-star field for the hero sky (1400 x 180 tile, anchored right; kept off the text rows by the mask)
   const heroStars = doc(1400, 180, stars(53, 40, 1400, 180, { r: [0.4, 1.1], o: [0.2, 0.55], ok: (x, y) => {
@@ -104,11 +107,11 @@ ${sun ? `<circle cx='${OC}' cy='${OC}' r='70' fill='url(#corona)'/><circle cx='$
 ${cons.map(([x, y], i) => i === 3 ? glint(x, y, 5.5, 0.85, "#F3F6F7") : `<circle cx='${x}' cy='${y}' r='${i % 2 ? 1.7 : 2.2}' fill='#E6EEF0' fill-opacity='${i % 2 ? 0.6 : 0.8}'/>`).join("")}
 ${stars(89, 10, 380, 54, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
   // featured cards: a three-star constellation fragment, top right
-  const fragment = doc(40, 26, `<g opacity='.12'><path d='M5 20L19 9L35 14' fill='none' stroke='#A8D0D8' stroke-width='.8' stroke-dasharray='2 2.5'/><circle cx='5' cy='20' r='1.6' fill='#E6EEF0'/><circle cx='19' cy='9' r='2.1' fill='#E6EEF0'/><circle cx='35' cy='14' r='1.4' fill='#E6EEF0'/></g>`);
+  const fragment = doc(40, 26, `<g opacity='.18'><path d='M5 20L19 9L35 14' fill='none' stroke='#A8D0D8' stroke-width='.8' stroke-dasharray='2 2.5'/><circle cx='5' cy='20' r='1.6' fill='#E6EEF0'/><circle cx='19' cy='9' r='2.1' fill='#E6EEF0'/><circle cx='35' cy='14' r='1.4' fill='#E6EEF0'/></g>`);
   // the page: 1 % star dust behind every card (on .pmo-grid, which keeps its compositor parallax)
   const dust = doc(320, 320, stars(97, 26, 320, 320, { r: [0.4, 0.9], o: [0.35, 0.9] }));
   // the phone tab bar: 14 still stars and a graticule arc
-  const tabStars = doc(390, 58, stars(113, 14, 390, 58, { r: [0.4, 1], o: [0.3, 0.7] }));
+  const tabStars = doc(390, 58, stars(113, 14, 390, 58, { r: [0.4, 1], o: [0.3, 0.7], ok: (x) => [39, 117, 195, 273, 351].every((c) => Math.abs(x - c) > 28) }));   // only in the gaps between the five tabs
   const tabArc = doc(390, 58, `<g fill='none' stroke='#A8D0D8' stroke-opacity='.16'><ellipse cx='195' cy='170' rx='300' ry='150'/><ellipse cx='195' cy='190' rx='230' ry='150'/></g>`, "preserveAspectRatio='none'");
   const tabStar = doc(10, 10, glint(5, 5, 5, 1, TEAL));
 
@@ -147,7 +150,7 @@ ${stars(89, 10, 380, 54, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
       h2: { fontWeight: 600, letterSpacing: "-0.02em", fontStyle: "normal" },
       metricXL: METRIC, metric: METRIC, metricSm: METRIC,
       label: { fontSize: 10.5, letterSpacing: "0.08em" },
-      mono: { fontVariationSettings: "'wdth' 87", letterSpacing: "-0.01em" },
+      mono: { fontVariationSettings: "'wdth' 87", letterSpacing: "-0.01em", fontWeight: 400 },
     },
     r: { sm: 6, md: 10, lg: 14, xl: 16 },
     brand: { blue: "#8EC3E8", blueBright: "#A8D3EE", gold: WARM, goldDeep: WARM_D, blueText: "#205A8F", goldText: "#7E5716" },
@@ -184,12 +187,12 @@ ${H} body { background: ${PAGE} !important; }
 ${H} [style*="background: rgb(168, 208, 216)"][style*="color: rgb(255, 255, 255)"], ${H} [style*="background: rgb(194, 224, 230)"][style*="color: rgb(255, 255, 255)"] { color: ${PAGE} !important; box-shadow: none !important; }
 ${H} ::selection { background: ${T(0.35)}; color: #FFFFFF; }
 /* the page: 1 % star dust behind the cards (keeps .pmo-grid's compositor parallax and its own mask) */
-${H} .pmo-grid { background-image: ${dust} !important; background-size: 320px 320px !important; opacity: .55; }
+${H} .pmo-grid { background-image: ${dust} !important; background-size: 320px 320px !important; opacity: .16; }
 
 /* ── sidebar: a star atlas. Graticule, a still star field in the outer margins and a faint Milky Way; a drifting layer
    of brighter stars, also only in the margins ── */
 ${H} [data-sidebar]::before { background: ${sideSky} left bottom / ${SW}px ${SH}px no-repeat;
-  -webkit-mask: linear-gradient(90deg, #000 0 24px, rgba(0,0,0,.32) 50px, rgba(0,0,0,.32) 196px, #000 224px); mask: linear-gradient(90deg, #000 0 24px, rgba(0,0,0,.32) 50px, rgba(0,0,0,.32) 196px, #000 224px); }
+  -webkit-mask: linear-gradient(90deg, #000 0 24px, rgba(0,0,0,.2) 50px, rgba(0,0,0,.2) 196px, #000 224px); mask: linear-gradient(90deg, #000 0 24px, rgba(0,0,0,.2) 50px, rgba(0,0,0,.2) 196px, #000 224px); }
 ${H} [data-sidebar]::after { inset: -240px 0 0 0; background: ${driftTile} left top / ${SW}px 240px repeat-y;
   opacity: .7; animation: obsDrift 180s linear infinite, obsTwinkle 13s ease-in-out infinite alternate; }
 @keyframes obsDrift { from { translate: 0 0 } to { translate: 0 240px } }
@@ -231,11 +234,13 @@ ${SCAN} { background: ${heroOrrery} right -120px center / ${O}px ${O}px no-repea
 /* (each box is the orbit's diameter plus 8 px, with the planet drawn 4 px inside its top edge, so it is never cut in half) */
 ${SCAN}::before { inset: auto; top: 50%; right: 26px; width: 188px; height: 188px; margin-top: -94px; border-radius: 50%;
   background: radial-gradient(circle at 50% 4px, #E6EEF0 0 2.5px, transparent 3.5px); opacity: .8;
-  animation: obsOrbitA 160s linear -111s infinite; will-change: transform; }
+  animation: obsOrbitA 160s linear -121s infinite; will-change: transform, opacity; }
 ${SCAN}::after { inset: auto; top: 50%; right: -114px; width: 468px; height: 468px; margin-top: -234px; border-radius: 50%;
   background: radial-gradient(circle at 50% 4px, ${WARM} 0 3px, transparent 4px); opacity: .8;
   rotate: 200deg; animation: obsOrbitB 420s linear infinite; will-change: transform, opacity; }
-@keyframes obsOrbitA { from { rotate: 0deg } to { rotate: 360deg } }
+/* the inner planet shows on two short arcs: on the right it would cross the Total, so it stays faint there (.25 before
+   the 45 % mask); on the left it runs past the end of the SPI caption, so it dims while it passes that row (237-262 deg) */
+@keyframes obsOrbitA { from { rotate: 0deg; opacity: .25 } 38.9% { opacity: .25 } 40.3% { opacity: .8 } 65.3% { opacity: .8 } 66.4% { opacity: .14 } 72.8% { opacity: .14 } 74.2% { opacity: .8 } 87.5% { opacity: .8 } 88.9% { opacity: .25 } to { rotate: 360deg; opacity: .25 } }
 /* the warm planet is only in view while it crosses the SPI column (256-284 deg); within 10 deg of 270 it is behind the
    figures, so it dims there, like a planet passing behind the glass */
 @keyframes obsOrbitB { from { rotate: 200deg } 15.5% { opacity: .8 } 16.7% { opacity: .22 } 22.2% { opacity: .22 } 23.4% { opacity: .8 } to { rotate: 560deg } }
@@ -247,12 +252,12 @@ ${H} [data-tour="hero-total"] > div:nth-child(2) { ${MARTIAN(87)} font-weight: 5
 ${H} [data-tour="projects-hero"]::before { background: ${stripArt} right center / 820px 140px no-repeat; opacity: .6; }
 ${H} [data-tour="projects-hero"] > * { position: relative; }
 ${PHDR}::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${constellation} right 26px bottom 10px / 380px 54px no-repeat; opacity: 1; }
+  background: ${constellation} right 26px bottom 4px / 380px 54px no-repeat; opacity: 1; }
 ${PHDR} > *:not(.pmo-drift) { position: relative; }
 
 /* ── surfaces: solid night cards with a hairline rim; featured cards carry a constellation fragment ── */
 ${BODIES} { background-image: ${CARD_BG} !important; background-color: ${SURF} !important; }
-${FEAT} { background-image: ${fragment}, ${CARD_BG} !important; background-position: right 12px top 10px, 0 0 !important; background-size: 40px 26px, auto !important; background-repeat: no-repeat !important; }
+${FEAT} { background-image: ${fragment}, ${CARD_BG} !important; background-position: right 12px bottom 12px, 0 0 !important; background-size: 40px 26px, auto !important; background-repeat: no-repeat !important; }
 ${H} [data-tour="tab-strip"] > div:last-child { background: radial-gradient(circle at 100% 50%, #FFFFFF 0 2px, transparent 4px), linear-gradient(90deg, transparent, ${TEAL}) !important; box-shadow: none !important; }
 ${H} .raci-card { background: ${CARD_BG}, ${SURF} !important; }
 ${H} .raci-card .raci-amb { background: radial-gradient(circle, ${T(0.07)}, transparent 70%) !important; }
@@ -282,7 +287,7 @@ ${H} .recharts-reference-line line { stroke: ${WARM} !important; stroke-dasharra
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan { animation: obsDome 1.4s cubic-bezier(.2,.7,.1,1) both; }
 @keyframes obsDome { from { opacity: 0 } to { opacity: 1 } }
 /* (the orbit stays first in the list with the same timing, so it keeps turning when the moment ends) */
-${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: obsOrbitA 160s linear -111s infinite, obsRise 1.2s cubic-bezier(.2,.7,.1,1) .6s backwards; }
+${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: obsOrbitA 160s linear -121s infinite, obsRise 1.2s cubic-bezier(.2,.7,.1,1) .6s backwards; }
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { animation: obsOrbitB 420s linear infinite, obsRise 1.2s cubic-bezier(.2,.7,.1,1) .6s backwards; }
 @keyframes obsRise { from { opacity: 0; scale: .94 } to { opacity: .8; scale: 1 } }
 ${H} [data-tour="kpi-strip"] > div > div::after, ${H} [data-tour="health-cards"] > div > div::after { content: ""; position: absolute; top: 10px; right: 12px; width: 4px; height: 4px;
@@ -293,18 +298,19 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `${H}[data-moment] [data-tour="kpi-strip"]
 /* ── reduced motion: the still frame (R8): planets parked right of the figures ── */
 ${H}[data-calm] [data-tour="hero"] > .pmo-scan { animation: none; opacity: 1; }
 /* (the spec's 40 / 300 deg fall outside the 121 px header; these are the nearest text-free parking places: the inner
-   planet in the gap between SPI and the Total, the warm planet in the top margin over the SPI column) */
+   planet in the gap between SPI and the Total, the warm planet in the bottom margin under the SPI caption) */
 ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { animation: none; rotate: 270deg; opacity: .8; scale: 1; }
-${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; rotate: 283deg; opacity: .8; scale: 1; }
+${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; rotate: 258deg; opacity: .8; scale: 1; }
 ${H}[data-calm] [data-sidebar]::after { animation: none; opacity: .7; translate: 0 0; }
 ${H}[data-calm] [data-sidebar]::before { animation: none; opacity: 1; translate: 0 0; }
 ${H}[data-calm] [data-tour="kpi-strip"] > div > div::after, ${H}[data-calm] [data-tour="health-cards"] > div > div::after { animation: none; opacity: 0; }
 
 /* ── phones: the orrery rings in the top-right corner, still; no animated layers ── */
 @media (max-width: 719px) {
-  ${SCAN} { background: ${phoneOrrery} right -140px top -140px / 260px 260px no-repeat; opacity: .35;
+  ${SCAN} { background: ${phoneOrrery} right -140px top -140px / 240px 240px no-repeat; opacity: .35;
     -webkit-mask: linear-gradient(210deg, #000, transparent 50%); mask: linear-gradient(210deg, #000, transparent 50%); }
   ${SCAN}::before, ${SCAN}::after, ${H} [data-sidebar]::after { display: none; }
+  ${H} .pmo-grid { opacity: 0; }   /* no dust over the content on a phone: the tab bar carries the stars */
   ${H} .pmo-verdict { font-size: 28px !important; }
   /* the project header stacks on phones: the constellation moves to the empty corner beside "Back to Projects" */
   ${PHDR}::before { background-position: right 10px top 12px; background-size: 228px 32px; opacity: .85; }

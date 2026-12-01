@@ -127,7 +127,7 @@ ${H} [data-tour="hero"] :is(div, span), ${H} div:has(> [data-tour="detail-hero"]
 /* the fiscal-year folio: a large hairline numeral, cropped by the masthead, a touch of parallax under the hand */
 ${H} [data-tour="hero"] > .pmo-scan::before { content: "${FY}"; inset: auto; right: -0.06em; bottom: -0.28em; height: auto; border-radius: 0;
   font-family: ${SERIF}; font-weight: 300; font-size: 168px; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
-  font-variation-settings: 'opsz' 60; font-optical-sizing: none; color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.12);
+  font-variation-settings: 'opsz' 60; font-optical-sizing: none; color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.10);
   translate: calc((var(--px, .5) - .5) * 10px) calc((var(--py, .5) - .5) * 6px); transition: translate .5s cubic-bezier(.2,.7,.2,1); }
 /* the oxblood rule under the verdict */
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: auto auto 14px 28px; width: 220px; height: 2px; border-radius: 0; background: ${OX}; transform-origin: left; }
