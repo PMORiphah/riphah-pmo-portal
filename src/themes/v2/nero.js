@@ -13,6 +13,7 @@ export default function nero() {
   // ── palette ──
   const PAGE = "#0F1011", PAGE_ALT = "#0C0D0E", SURF = "#17191A", RAISED = "#1E2122", HI = "#24282A", FLOAT = "#1B1E1F", INPUT = "#141617";
   const TEXT = "#ECE8E1", SOFT = "#C9C4BB", MUTED = "#A6A097", DIM = "#948F87";
+  const NAVY = "#262A2C", NAVY_DEEP = "#121415";
   const NICKEL = "#D5DAD7", NICKEL_DEEP = "#A9B0AC", VERD = "#7CC7AE", BLUE = "#8FB6DA";
   const L = (a) => `rgba(236,232,225,${a})`;     // stone-white at alpha a
   const N = (a) => `rgba(213,218,215,${a})`;     // nickel at alpha a
@@ -47,10 +48,10 @@ export default function nero() {
   const slab = (w, h, o) => { const s = half(w, h, o);
     return svg(`<svg xmlns='http://www.w3.org/2000/svg' width='${w * 2}' height='${h}' viewBox='0 0 ${w * 2} ${h}'><defs>${s.defs}<symbol id='s' overflow='visible'>${s.body}</symbol></defs><use href='#s'/><use href='#s' transform='translate(${w * 2} 0) scale(-1 1)'/></svg>`); };
 
-  const SIDE_SLAB = slab(122, 900, { seed: 2027, rot: -55, f1: "0.003 0.012", a1: .25, aH: .05, a2: .08 });
+  const SIDE_SLAB = slab(122, 900, { seed: 2027, rot: -55, f1: "0.003 0.012", a1: .22, aH: .045, a2: .07 });
   const HERO_SLAB = slab(600, 200, { seed: 2027, rot: -20, f1: "0.003 0.012", a1: .28, aH: .06, a2: .12 });
-  // phones get their own smaller slab (a third of the pixels), so the first paint on an iPhone stays light
-  const PHONE_SLAB = slab(220, 260, { seed: 2027, rot: -24, f1: "0.0045 0.016", f2: "0.0026", a1: .42, aH: .07, a2: .12 });
+  // phones get their own narrow slab for the right edge of the header (book-matched, seam near the edge, clear of the text)
+  const PHONE_SLAB = slab(110, 380, { seed: 2027, rot: -55, f1: "0.0042 0.015", f2: "0.0024", a1: .40, aH: .07, a2: .12 });
   const HEAD_SLAB = slab(300, 160, { seed: 42, rot: -15, f1: "0.006 0.02", f2: "0.004", a1: .42, aH: .07, a2: .10 });
   // a single vein fragment for the featured cards: unmirrored, fading out towards the card's figure
   const FRAG = (() => { const f = half(240, 150, { seed: 2029, rot: -28, f1: "0.006 0.02", f2: "0.004", a1: 1, aH: .25, a2: .3 });
@@ -87,7 +88,10 @@ export default function nero() {
       mono: { fontFamily: "'Geist Mono',monospace" },
     },
     r: { sm: 4, md: 8, lg: 12, xl: 14 },
-    brand: { blue: BLUE, blueBright: "#A8C6E3", gold: NICKEL, goldDeep: NICKEL_DEEP, blueText: BLUE, goldText: NICKEL },
+    brand: { blue: BLUE, blueBright: "#A8C6E3", gold: NICKEL, goldDeep: NICKEL_DEEP, blueText: BLUE, goldText: NICKEL,
+      // the institutional navy (primary buttons, the Goals / Achievements / Benefits headers) becomes graphite stone;
+      // the CSS below turns those buttons slate blue and those headers into the same stone as the dashboard
+      navy: NAVY, navyDeep: NAVY_DEEP },
     data: { positive: VERD, info: BLUE, warning: "#E3C27C", danger: "#EE8579", violet: "#B9A8E0", cyan: "#7FCBD3", neutral: "#9C978F" },
     tokens: {
       page: PAGE, pageAlt: PAGE_ALT, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: FLOAT, surfaceOver: FLOAT, glass: FLOAT,
@@ -139,7 +143,7 @@ ${H}[data-arrive] [data-sidebar] [data-nav][aria-current="page"] > span:first-ch
 @keyframes neroRail { from { scale: 1 0 } to { scale: 1 1 } }
 ${H} [data-sidebar] [data-nav] { transition: background .14s ease, color .14s ease !important; }
 /* labels read as letters cut into the polish: a dark halo of the stone keeps every vein off them */
-${H} [data-sidebar] [data-nav] > span:not([style*="min-width"]), ${H} [data-sidebar] nav > div:not([data-nav]), ${H} [data-sidebar] [data-tour="brand"] { text-shadow: 0 0 1px #0E0F10, 0 0 4px #0E0F10, 0 0 9px #0E0F10; }
+${H} [data-sidebar] [data-nav] > span:not([style*="min-width"]), ${H} [data-sidebar] nav > div:not([data-nav]), ${H} [data-sidebar] [data-tour="brand"] { text-shadow: 0 0 1px #0E0F10, 0 0 4px #0E0F10, 0 0 9px #0E0F10, 0 0 16px #0E0F10; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 2px !important; top: 8px !important; bottom: 8px !important; border-radius: 0 2px 2px 0 !important; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > div svg { color: ${NICKEL} !important; }
 ${H} [data-sidebar] button[aria-label$="sidebar"] { background: ${HI} !important; border-color: ${N(.22)} !important; color: ${SOFT} !important; box-shadow: 0 0 0 3px #0E0F10 !important; }
@@ -157,10 +161,10 @@ ${H} [data-topbar] { border-bottom-color: ${N(.16)} !important; box-shadow: none
 ${H} [data-tour="page-title"] { ${BODONI} font-size: 22px !important; line-height: 1.2 !important; }
 
 /* ── the dashboard header: stone on the right half only, a specular under the hand ── */
-${H} [data-tour="hero"] > .pmo-scan {
-  -webkit-mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 76%, rgba(0,0,0,.55) 82%, rgba(0,0,0,.55) 100%);
-  mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 76%, rgba(0,0,0,.55) 82%, rgba(0,0,0,.55) 100%); }
+/* (the mask sits on the stone itself, not on .pmo-scan, so the specular and the polishing pass can cross the whole header) */
 ${H} [data-tour="hero"] > .pmo-scan::before { will-change: auto;
+  -webkit-mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 76%, rgba(0,0,0,.55) 82%, rgba(0,0,0,.55) 100%);
+  mask: linear-gradient(90deg, transparent 0 40%, #000 62%, #000 76%, rgba(0,0,0,.55) 82%, rgba(0,0,0,.55) 100%);
   background: ${PLINTH} right 22px bottom 0 / 240px 14px no-repeat, ${HERO_SLAB} calc(62% + 144px) center / 1200px 200px repeat-x; }
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: auto; left: 0; top: 0; width: 520px; height: 520px; border-radius: 50%;
   background: radial-gradient(closest-side, ${W(.07)}, transparent 70%);
@@ -219,6 +223,33 @@ ${H} .recharts-active-dot circle { stroke: ${PAGE} !important; stroke-width: 3px
 ${H} .recharts-tooltip-cursor { fill: ${N(.06)} !important; stroke: ${N(.14)}; }
 ${H} .recharts-tooltip-wrapper > div { background: ${FLOAT} !important; border: 1px solid ${L(.12)} !important; }
 
+/* ── Original leftovers ── */
+/* primary buttons on the institutional navy (now graphite) and the hard-coded #185078: slate blue with stone-black text */
+${H} button[style*="background: rgb(38, 42, 44)"][style*="color: rgb(255, 255, 255)"], ${H} button[style*="background: rgb(24, 80, 120)"] { background: ${BLUE} !important; color: ${PAGE} !important; box-shadow: none !important; }
+${H} button[style*="background: rgb(38, 42, 44)"][style*="color: rgb(255, 255, 255)"] svg, ${H} button[style*="background: rgb(24, 80, 120)"] svg { color: ${PAGE} !important; stroke: ${PAGE} !important; }
+/* the Goals, Achievements and Benefits headers: the dashboard's stone on the right, still */
+${H} [style*="135deg, rgb(18, 20, 21), rgb(38, 42, 44))"], ${H} [style*="140deg, rgb(18, 20, 21), rgb(38, 42, 44))"] {
+  background: linear-gradient(180deg, transparent 0, transparent 110px, #121415 210px), linear-gradient(90deg, #141617 0, #141617 38%, rgba(20,22,23,.66) 66%, rgba(20,22,23,.36) 100%),
+    ${HERO_SLAB} right top / 1200px 200px no-repeat, linear-gradient(180deg, #141617, #101213) !important; }
+${H} [style*="140deg, rgb(18, 20, 21), rgb(38, 42, 44))"] { background: linear-gradient(180deg, ${W(.03)}, transparent 50%), ${RAISED} !important; }
+/* person discs: polished nickel with stone-black initials, like the sidebar avatar */
+${H} div[style*="rgb(138, 88, 16))"], ${H} div[style*="rgb(10, 48, 96))"], ${H} div[style*="rgb(16, 96, 160))"] { background: linear-gradient(135deg, #ECEFED, ${NICKEL_DEEP}) !important; color: ${PAGE} !important; text-shadow: none !important; }
+/* the Goals toolbar's navy glass */
+${H} [data-pt="toolbar"] { background: rgba(15,16,17,.88) !important; }
+/* dialog scrims: neutral smoked glass instead of navy */
+${H} div[style*="position: fixed"][style*="rgba(3, 8, 16"], ${H} div[style*="position: fixed"][style*="rgba(3, 10, 20"] { background: rgba(8,9,10,.74) !important; }
+/* KPI labels get the full width: the edit pencil floats in the card's corner (on a computer it shows on hover or focus) */
+${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .06em !important; }
+${H} .pmo-near button[aria-label^="Edit "] { position: absolute !important; top: 6px; right: 6px; width: 26px !important; height: 26px !important; padding: 0 !important; z-index: 2;
+  display: grid !important; place-items: center; background: ${HI} !important; border-color: ${L(.12)} !important; }
+@media (max-width: 719px) {
+  ${H} .pmo-near div[title][style*="line-clamp"] { font-size: 10px !important; letter-spacing: .045em !important; padding-right: 12px; }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 720px) {
+  ${H} .pmo-near button[aria-label^="Edit "] { top: 10px; right: 10px; opacity: 0 !important; transition: opacity .15s ease !important; }
+  ${H} .pmo-near:hover button[aria-label^="Edit "], ${H} .pmo-near button[aria-label^="Edit "]:focus-visible { opacity: 1 !important; }
+}
+
 /* ── the moment, once per session: a polishing pass ── */
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { inset: 0 auto 0 0; width: 45%; height: auto; border-radius: 0; opacity: 1; transition: none;
   background: linear-gradient(105deg, transparent, ${W(.16)}, transparent);
@@ -240,8 +271,7 @@ ${H}[data-calm] [data-tour="kpi-strip"] > div > div::after, ${H}[data-calm] [dat
 
 /* ── phone ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] > .pmo-scan { -webkit-mask: linear-gradient(200deg, #000, transparent 50%); mask: linear-gradient(200deg, #000, transparent 50%); }
-  ${H} [data-tour="hero"] > .pmo-scan::before { opacity: .5; background: ${PHONE_SLAB} calc(65% + 66px) top / 440px 260px no-repeat; }
+  ${H} [data-tour="hero"] > .pmo-scan::before { -webkit-mask: linear-gradient(262deg, #000 0, rgba(0,0,0,.75) 14%, transparent 36%); mask: linear-gradient(262deg, #000 0, rgba(0,0,0,.75) 14%, transparent 36%); opacity: .8; background: ${PHONE_SLAB} right -52px top / 220px 100% no-repeat; }
   ${H} [data-tour="hero"] > .pmo-scan::after { display: none; }
   ${H} [data-tour="hero"] > * { text-shadow: none !important; }
   /* no animated layer on a phone: the verdict's halo holds still, the KPI beat is skipped */

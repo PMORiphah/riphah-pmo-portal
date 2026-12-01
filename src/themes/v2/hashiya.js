@@ -163,7 +163,7 @@ export default function hashiya() {
       page: WASLI, pageAlt: "#EFE4CC", surface: PAPER, surfaceRaised: PAPER_HI, surfaceHi: WASLI,
       surfaceFloat: PAPER_HI, surfaceOver: PAPER_HI, glass: PAPER_HI,
       sidebar: `linear-gradient(180deg, ${PISTA}, ${PISTA2})`,
-      sidebarFg: INK, sidebarFgSoft: "#3F4A3A", sidebarFgOn: ON, sidebarName: INK,
+      sidebarFg: INK, sidebarFgSoft: "#242C22", sidebarFgOn: ON, sidebarName: INK,
       sidebarBorder: "#1F27471F", sidebarHover: "#1F274710", sidebarLogoFilter: "none",
       header: "#F3EAD6F7",
       border: "#1F274720", borderStrong: "#1F274740", borderAccent: "#C9A04A99",
@@ -218,7 +218,7 @@ ${H} [data-role-label] { background: ${GOLD} !important; color: ${INK} !importan
 ${H} [data-nav]:not([data-nav="upd"]) > div ~ span[style*="min-width"] { background: ${LAPIS} !important; color: ${ON} !important; box-shadow: 0 0 0 1px #C9A04A99 !important; }
 ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: ${LAPIS} !important; color: ${ON} !important; box-shadow: 0 0 0 1px ${GOLD} !important; }
 ${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: ${GOLD} !important; opacity: 1 !important; }
-${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] { opacity: 1 !important; color: #3F4A3A !important; }
+${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] { opacity: 1 !important; color: #242C22 !important; }
 /* arriving: the flecks settle, top down */
 ${H}[data-arrive] [data-sidebar]::before { animation: hashArrive 1.4s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes hashArrive { from { opacity: 0; translate: 0 -10px } to { opacity: 1; translate: 0 0 } }
@@ -238,13 +238,14 @@ ${H} [data-tour="hero"] > .pmo-scan::before { inset: 11px; border-radius: 0; bac
 @media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 27px 38px !important; } }
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: 11px auto 11px 0; width: 18%; border-radius: 0;
   background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.55), rgba(255,255,255,0));
-  translate: calc(var(--lx, -999px) - 60px) 0; opacity: 0; transition: opacity .5s ease, translate .18s linear; }
+  translate: calc(var(--lx, -999px) - 60px) 0; opacity: 0; transition: opacity .5s ease, translate .18s linear;
+  mix-blend-mode: overlay; }   /* a burnishing stone: it lifts the gold it passes and leaves the paper as it was */
 ${H} [data-tour="hero"][data-lit] > .pmo-scan::after { opacity: .6; }
 /* the Total sits on the gold leaf like a title on an illuminated panel: its small print takes the deeper ink */
 ${H} [data-tour="hero-total"] span, ${H} [data-tour="hero-total"] > div:last-child { color: ${INK2} !important; }
 
 /* ── the projects strip: a slim gold inset line and a small leaf, static ── */
-${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${LINE("#C9A04A99", 6)}, var(--hs-leaf) 50% 56% / auto 60% no-repeat; }
+${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${LINE("#C9A04A99", 6)}, var(--hs-leaf) 50% 56% / auto 54% no-repeat; }
 @media (max-width: 1023px) { ${H} [data-tour="projects-hero"]::before { background: ${LINE("#C9A04A99", 6)}; } }
 
 /* ── the project header (R6): its own box-shadow (the amber PCR edge) is untouched ── */
@@ -258,14 +259,19 @@ ${H} div:has(> [data-tour="detail-hero"]) > * { position: relative; z-index: 1; 
 ${CARD} { background-color: ${PAPER} !important; background-image: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 30%) !important; }
 ${FEAT_AFTER} { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px #1F2C663D; background: ${LINE("#C9A04A99", 4)}; }
-/* the approved budget in the project header is written in BRAND.gold: as text it needs the deep gold */
-${H} [data-tour="detail-approved"] > div[style*="rgb(201, 160, 74)"] { color: ${GOLD_D} !important; }
 /* KPI labels get the width: the edit pencil waits at the card's foot (its own inline opacity still wakes it) */
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
 ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: 1 !important; }
-/* buttons toned with the orpiment fill (Discussion, warnings) write in its text ink */
-${H} button[style*="color: rgb(192, 138, 42)"] { color: #7A4E0C !important; }
+/* fills used directly as text (Discussion button, "Delayed", the approved budget) write in their text inks instead */
+${H} button[style*="color: rgb(192, 138, 42)"], ${H} [style^="color: rgb(192, 138, 42)"], ${H} [style*="; color: rgb(192, 138, 42)"] { color: #7A4E0C !important; }
+${H} [style^="color: rgb(201, 160, 74)"], ${H} [style*="; color: rgb(201, 160, 74)"] { color: ${GOLD_D} !important; }
+${H} [style^="color: rgb(125, 117, 102)"], ${H} [style*="; color: rgb(125, 117, 102)"] { color: ${MUTED} !important; }
 @media (max-width: 1599px) { ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .05em !important; } }
+/* 1180-1339 px: the seven CAPEX cards stay on one row (they wrapped 6 + 1) */
+@media (min-width: 1180px) and (max-width: 1339px) {
+  ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)) !important; }
+  ${H} [data-tour="kpi-strip"] [data-kpi] div[style*="line-clamp"] { font-size: 10px !important; letter-spacing: .04em !important; }
+}
 @media (min-width: 720px) {
   ${CARD} { padding-left: 13px !important; padding-right: 12px !important; }
   ${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
@@ -290,6 +296,8 @@ ${H} .recharts-cartesian-axis-line { display: none; }
 ${H} .recharts-cartesian-axis-tick-line { stroke: rgba(201,160,74,.35); }
 ${H} .recharts-cartesian-axis-tick-value, ${H} .recharts-cartesian-axis-tick text { fill: ${MUTED} !important; font-variant-numeric: tabular-nums lining-nums; }
 ${H} #pmoActualFill stop:first-child { stop-color: #2F7A5C; stop-opacity: .22; }
+${H} #pmoPlannedFill stop { stop-color: ${GOLD}; }
+${H} #pmoPlannedFill stop:first-child { stop-opacity: .2; }
 ${H} .recharts-sector { stroke: ${PAPER}; stroke-width: 2px; }
 ${H} .recharts-reference-line line { stroke: ${VERM} !important; stroke-dasharray: 4 3; }
 ${H} .recharts-tooltip-cursor { fill: #C9A04A12; stroke: #C9A04A55; }
@@ -314,7 +322,7 @@ ${FEAT_KEYS.map((k, i) => `${H}[data-moment] ${FK(k)} > div::after { animation: 
   ${H} .pmo-verdict { font-size: 28px !important; }
   ${H} [data-tour="detail-hero"] h2 { font-size: 24px !important; }
   ${H} [data-tour="hero"] > .pmo-scan { -webkit-mask: none; mask: none; }
-  ${H} [data-tour="hero"] > .pmo-scan::before { inset: 0; background: var(--hs-leaf) left 6px bottom 10px / 214px auto no-repeat; opacity: .3; animation: none !important; }
+  ${H} [data-tour="hero"] > .pmo-scan::before { inset: 0; background: var(--hs-leaf) left 8px bottom 14px / 166px auto no-repeat; opacity: .3; animation: none !important; }
   ${H} [data-tour="hero"] > .pmo-scan::after { display: none; }
   ${H} [data-sidebar]::after { display: none; }
   ${H} div:has(> [data-tour="detail-hero"])::before { background-size: auto 46%; background-position: right -30px bottom -16px; }
@@ -326,6 +334,15 @@ ${H}[data-calm] [data-sidebar]::before { animation: none; opacity: 1; translate:
 ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { animation: none; opacity: .6; scale: 1; rotate: 0deg; }
 ${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; opacity: 0; }
 ${FEAT_KEYS.map((k) => `${H}[data-calm] ${FK(k)} > div::after`).join(", ")} { animation: none; opacity: 1; }
+@media (forced-colors: active), print {
+  ${H} div:has(> [data-tour="detail-hero"])::before, ${H} div:has(> [data-tour="detail-hero"])::after, ${FEAT_AFTER} { display: none !important; }
+}
+/* phones: nothing animates (the frames and the leaf are simply there) */
+@media (max-width: 719px) {
+  ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { opacity: .3; }
+  ${FEAT_KEYS.map((k) => `${H}[data-moment] ${FK(k)} > div::after`).join(", ")} { animation: none; opacity: 1; }
+  ${H}[data-arrive] [data-sidebar]::before { animation: none; }
+}
 `,
     live(o) { live(o, 2000, 1400); },
   };

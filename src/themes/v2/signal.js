@@ -133,6 +133,11 @@ ${H}[data-arrive] [data-sidebar] > [data-tour="brand"]::after { animation: sigEx
 ${H} [data-sidebar] [data-nav] { border-radius: 2px !important; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] { background: ${ARROW_PLATE} right 10px center / 12px 12px no-repeat, ${Y} !important; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { display: none !important; }
+/* the collapsed rail: the plate stays, the arrow would sit on the icon */
+${H} [data-sidebar] [data-nav][aria-current="page"][style*="justify-content: center"] { background: ${Y} !important; }
+/* the collapsed crest is an opaque image (light lines on black, no alpha), which the white-crest filter turns into a
+   white square: grey it and screen it onto the anthracite instead, so its black ground drops out and the lines show */
+${H} [data-sidebar] [data-tour="brand"] img[alt="Riphah"] { filter: grayscale(1) contrast(2.4) !important; mix-blend-mode: screen; opacity: 1 !important; }
 ${H} [data-sidebar] [data-nav] > div + span { font-family: ${FONT}; font-weight: 600; letter-spacing: .005em; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > div + span { font-weight: 700; }
 ${H} [data-sidebar] .pmo-ico-glow, ${H} #pmo-bottom-tabs .pmo-ico-glow { filter: none !important; animation: none !important; }
@@ -210,7 +215,9 @@ ${H} .pmo-world svg[stroke="#FFD100"] { stroke: ${INK} !important; }
 ${H} .pmo-world div[style*="height: 2"]:has(> svg[stroke="#FFD100"]) { background: ${Y} !important; border-color: ${Y} !important; }
 ${H} .pmo-world [style*=" color: rgb(255, 209, 0)"], ${H} .pmo-world [style^="color: rgb(255, 209, 0)"] { color: ${YT} !important; }
 ${H} .pmo-world [data-kpi] path[stroke="#FFD100"] { stroke: ${INK} !important; }
-@media (min-width: 720px) { ${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; } }
+/* the edit pencil waits at the card's foot, so the labels get the width ("SU REQUESTED" no longer clips, phones included) */
+${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
+@media (max-width: 719px) { ${H} [data-kpi] button[aria-label^="Edit"] { right: 4px; bottom: 2px; background: transparent !important; border-color: transparent !important; } }
 /* tabs: a yellow lead and a black indicator; the active tab's icon in black */
 ${H} [data-tour="tab-strip"] > div:last-child { background: linear-gradient(90deg, ${Y} 0 24px, ${INK} 24px) !important; height: 3px !important; border-radius: 0 !important; box-shadow: none !important; bottom: -1px !important; }
 ${H} [data-tour="tab-strip"] [data-tab][style*="font-weight: 700"] svg { color: ${INK} !important; stroke: ${INK} !important; }

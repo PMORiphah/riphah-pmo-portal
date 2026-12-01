@@ -20,9 +20,18 @@ export default function obsidian() {
   const GRAIN = grain(0.07), GRAIN_HERO = grain(0.1);
 
   // the overhead light: a feathered slot of light on the rim, a pool below it and a faint wash (wide gradients: no banding)
-  const lamp = `radial-gradient(58% 78% at 60% 0%, ${L(.24)}, ${L(.165)} 16%, ${L(.095)} 34%, ${L(.05)} 52%, ${L(.018)} 70%, transparent 86%),
-    radial-gradient(65% 50% at 60% 105%, ${L(.08)}, transparent 72%),
-    radial-gradient(95% 120% at 60% 0%, ${L(.05)}, ${L(.02)} 45%, transparent 75%)`;
+  // x = where the light's centre falls inside the layer's own box, k scales the horizontal spread to the box's width.
+  // The hero's light layer runs from -10% to 110% (wider than the hero, so no gradient ever meets an edge of the layer
+  // and draws a seam); 58.3% of it is 60% of the hero: exactly under the orange index on the rim.
+  const pc = (n, k) => `${+(n * k).toFixed(1)}%`;
+  const lampAt = (x, k = 1) => `radial-gradient(${pc(16, k)} 34% at ${x} 0%, ${L(.09)}, transparent 72%),
+    radial-gradient(${pc(58, k)} 88% at ${x} 0%, ${L(.24)}, ${L(.165)} 16%, ${L(.095)} 34%, ${L(.05)} 52%, ${L(.018)} 70%, transparent 86%),
+    radial-gradient(${pc(65, k)} 50% at ${x} 105%, ${L(.07)}, transparent 72%),
+    radial-gradient(${pc(95, k)} 120% at ${x} 0%, ${L(.05)}, ${L(.02)} 45%, transparent 75%)`;
+  const lamp = lampAt("58.3%", 0.75);
+  // the hero's top rim catches the light where the index sits, and falls away to both sides
+  const rimCatch = `linear-gradient(90deg, ${L(.03)}, ${L(.07)} 35%, ${L(.32)} 60%, ${L(.07)} 82%, ${L(.03)}) top / 100% 1px no-repeat`;
+  const NAVY_DEEP = "#0E0E10", NAVY = "#26262A";
   const ringMask = "linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)";
 
   const CARDS = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi] > div`;
@@ -45,7 +54,9 @@ export default function obsidian() {
       mono: { fontFeatureSettings: "'zero' 1" },
     },
     r: { sm: 6, md: 8, lg: 10, xl: 12 },
-    brand: { blue: "#7FA8E8", blueBright: "#9BBCF0", gold: ORANGE, goldDeep: "#D9612A", blueText: "#7FA8E8", goldText: WARM },
+    brand: { blue: "#7FA8E8", blueBright: "#9BBCF0", gold: ORANGE, goldDeep: "#D9612A", blueText: "#7FA8E8", goldText: WARM,
+      // the institutional navy (primary buttons, the Goals / Achievements / Benefits headers) becomes graphite
+      navy: NAVY, navyDeep: NAVY_DEEP },
     data: { positive: "#4CC9A4", info: "#7FA8E8", warning: "#E9C46A", danger: "#F27A8C", violet: "#A99BF5", cyan: "#4FD1D9", neutral: "#9A9A9F" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: HI, surfaceOver: HI, glass: HI,
@@ -60,7 +71,8 @@ export default function obsidian() {
       shadow: `inset 0 1px 0 ${L(.06)}, 0 0 0 1px ${L(.08)}`,
       shadowLg: `inset 0 1px 0 ${L(.06)}, 0 0 0 1px ${L(.09)}, 0 24px 48px -24px rgba(0,0,0,.8)`,
       glowSoft: (c) => `0 0 0 1px ${c}73, inset 0 1px 0 ${L(.06)}`,
-      glowRingHover: (c) => `0 0 0 1px ${c}B3, 0 0 0 4px ${c}1F, inset 0 1px 0 ${L(.08)}`,
+      // selected KPI: always the orange index ring (its only use is the clicked KPI card)
+      glowRingHover: () => `0 0 0 1px ${ORANGE}, 0 0 0 4px ${ORANGE}26, inset 0 1px 0 ${L(.08)}`,
       wash: "14", washStrong: "24", badge: "22", ring: "55", glow: "40",
       goldText: WARM, cursorLight: L(.04), cursorLightHero: L(.06), ambient: "none",
       hero: "#0C0C0D", heroBorder: L(.08),
@@ -111,10 +123,10 @@ ${H} [data-tour="page-title"] { text-wrap: balance; font-weight: 600 !important;
 
 /* ── the dashboard header: one overhead light, an orange index on its rim ── */
 ${H} [data-tour="hero"] > .pmo-scan {
-  background: linear-gradient(90deg, ${L(.10)}, ${L(.02)}) top / 100% 1px no-repeat, ${GRAIN_HERO} 0 0 / 180px 180px;
+  background: ${rimCatch}, ${GRAIN_HERO} 0 0 / 180px 180px;
   -webkit-mask: linear-gradient(90deg, rgba(0,0,0,.25), #000 55%); mask: linear-gradient(90deg, rgba(0,0,0,.25), #000 55%); }
-${H} [data-tour="hero"] > .pmo-scan::before { inset: -8% -10% -10% 20%; border-radius: 0; background: ${lamp};
-  translate: calc((var(--px, .5) - .5) * 24px) 0; transition: translate .4s ease-out; transform-origin: 60% 0;
+${H} [data-tour="hero"] > .pmo-scan::before { inset: -8% -10% -10% -10%; border-radius: 0; background: ${lamp};
+  translate: calc((var(--px, .5) - .5) * 24px) 0; transition: translate .4s ease-out; transform-origin: 58.3% 0;
   animation: obsBreathe 24s ease-in-out infinite alternate; will-change: transform, opacity; }
 @keyframes obsBreathe { from { opacity: .8 } to { opacity: 1 } }
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: auto; left: 60%; top: 0; width: 24px; height: 2px; border-radius: 0 0 2px 2px;
@@ -122,10 +134,10 @@ ${H} [data-tour="hero"] > .pmo-scan::after { inset: auto; left: 60%; top: 0; wid
 ${H} [data-tour="hero"] .pmo-verdict { letter-spacing: -0.03em; font-weight: 600 !important; }
 
 /* ── the Projects strip and the project header: the same light, still ── */
-${H} [data-tour="projects-hero"]::before { background: ${lamp}; opacity: .6; inset: -30% -10% -10% 20%; }
+${H} [data-tour="projects-hero"]::before { background: ${lamp}; opacity: .6; inset: -30% -10% -10% -10%; }
 ${H} [data-tour="projects-hero"] > * { position: relative; }
 ${PHDR}::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${lamp}; opacity: .55;
+  background: ${lampAt("62%")}; opacity: .55;
   -webkit-mask: linear-gradient(90deg, transparent 45%, #000); mask: linear-gradient(90deg, transparent 45%, #000); }
 ${PHDR}::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; z-index: 0; pointer-events: none;
   background: linear-gradient(90deg, ${L(.04)}, ${L(.14)} 70%, ${L(.04)}); }
@@ -145,9 +157,34 @@ ${H} [data-kpi] > div > div[style*="color: rgb(255, 122, 61)"] { color: ${TEXT} 
 ${H} .raci-card { background: linear-gradient(180deg, ${L(.035)}, transparent 45%), ${SURF} !important; }
 ${H} .raci-card .raci-amb { background: radial-gradient(circle, ${L(.07)}, transparent 70%) !important; }
 
+
+/* ── Original leftovers: navy scrims behind the phone drawer and the dialogs ── */
+${H} div[style*="position: fixed"][style*="rgba(3, 8, 16"], ${H} div[style*="position: fixed"][style*="rgba(3, 10, 20"] { background: rgba(4,4,5,.72) !important; }
+${H} [data-pt="toolbar"] { background: rgba(10,10,11,.86) !important; }
+/* the Goals, Achievements and Benefits headers (navyDeep -> navy): the same overhead light as the dashboard */
+${H} [style*="rgb(14, 14, 16), rgb(38, 38, 42))"] { background: ${lampAt("70%")}, linear-gradient(180deg, #121214, #0C0C0D) !important; }
+
+/* ── KPI cards ── */
+/* the status hairline follows the card's rounded top instead of running straight over the corners */
+${H} .pmo-near > div[style*="height: 2px"][style*="top: 0px"] { height: 10px !important; border-radius: 9px 9px 0 0;
+  -webkit-mask: linear-gradient(#000 0 2px, transparent 2px); mask: linear-gradient(#000 0 2px, transparent 2px); }
+/* labels get the full width: on a computer the edit pencil floats in the corner and appears on hover or focus */
+${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .05em !important; }
+@media (min-width: 720px) { ${H} .pmo-near div[title][style*="line-clamp"] { font-size: 10px !important; } }
+@media (hover: hover) and (pointer: fine) {
+  ${H} .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; top: 10px; right: 10px; width: 26px !important; height: 26px !important;
+    opacity: 0 !important; background: ${HI} !important; border-color: ${L(.12)} !important; }
+  ${H} .pmo-near:hover > div > button[aria-label^="Edit "], ${H} .pmo-near > div > button[aria-label^="Edit "]:focus-visible { opacity: 1 !important; }
+}
+/* the clicked KPI: an unmistakable orange ring (it covers the card's own coloured border) */
+${H} .pmo-near[style*="0px 0px 0px 4px"]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 0; z-index: 1; pointer-events: none;
+  background: none; -webkit-mask: none; mask: none; animation: none; opacity: 1; box-shadow: inset 0 0 0 1px ${ORANGE}; }
+/* the active tab: neutral light from above, the orange index underneath */
+${H} [data-tour="tab-strip"] button[data-tab][style*="rgba(255, 122, 61, 0.08)"] { background: linear-gradient(${L(.05)}, transparent) !important; }
+
 /* ── tables: an instrument register ── */
 ${H} table { font-feature-settings: 'tnum', 'lnum', 'zero'; }
-${H} table thead th { background: ${INPUT} !important; color: ${MUTED} !important; font-size: 10.5px !important; text-transform: uppercase; letter-spacing: .08em !important;
+${H} table thead th { background: ${INPUT} !important; color: ${MUTED} !important; font-size: 10.5px !important; text-transform: uppercase; letter-spacing: .06em !important;
   box-shadow: inset 0 -1px 0 ${L(.09)} !important; border-bottom-color: transparent !important; }
 ${H} table tbody td { border-bottom-color: ${L(.06)} !important; }
 ${H} table span[style*="background: rgb(255, 122, 61)"] { background: ${LIGHT} !important; opacity: .38 !important; }
@@ -189,9 +226,9 @@ ${H}[data-calm] [data-tour="kpi-strip"] > div > div::after, ${H}[data-calm] [dat
 
 /* ── phone ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] > .pmo-scan { background: linear-gradient(90deg, ${L(.10)}, ${L(.02)}) top / 100% 1px no-repeat;
-    -webkit-mask: linear-gradient(200deg, #000, transparent 45%); mask: linear-gradient(200deg, #000, transparent 45%); }
-  ${H} [data-tour="hero"] > .pmo-scan::before { animation: none !important; translate: 0 0; opacity: .45; inset: -4% -34% 45% 22%; will-change: auto; }
+  ${H} [data-tour="hero"] > .pmo-scan { background: ${rimCatch};
+    -webkit-mask: linear-gradient(180deg, #000, rgba(0,0,0,.4) 45%, transparent 80%); mask: linear-gradient(180deg, #000, rgba(0,0,0,.4) 45%, transparent 80%); }
+  ${H} [data-tour="hero"] > .pmo-scan::before { animation: none !important; translate: 0 0; opacity: .75; inset: -2% -30% 50% -10%; background: ${lampAt("50%", 0.8)}; will-change: auto; }
   ${H} [data-tour="hero"] > .pmo-scan::after { animation: none !important; translate: 0 0; }
   ${H} [data-sidebar]::before { background: linear-gradient(180deg, transparent, ${L(.30)} 30%, ${L(.30)} 70%, transparent) right / 1px 100% no-repeat; }
   ${H} [data-sidebar]::after { display: none; }

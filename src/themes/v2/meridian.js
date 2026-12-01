@@ -17,7 +17,7 @@ export default function meridian() {
   const RIB = `linear-gradient(90deg, ${TEAL}, ${SKY} 55%, ${GOLD})`;
   const RIB_WIDE = `linear-gradient(90deg, ${TEAL}, ${SKY} 30%, ${GOLD} 50%, ${TEAL} 70%, ${SKY} 90%)`;
   const RIB_FADE = `linear-gradient(90deg, rgba(20,163,168,.12), rgba(108,180,238,.12) 30%, rgba(212,164,64,.12) 50%, rgba(20,163,168,.12) 70%, rgba(108,180,238,.12) 90%)`;
-  const STRIA = "repeating-linear-gradient(90deg, rgba(255,255,255,.35) 0 1px, transparent 1px 4px)";
+  const STRIA = "repeating-linear-gradient(90deg, rgba(255,255,255,.24) 0 1px, transparent 1px 4px)";
   const TICKS = (a, step) => `repeating-linear-gradient(90deg, rgba(11,37,69,${a}) 0 1px, transparent 1px ${step}px)`;
   // phones get a stiller, flatter KPI shadow (the token is fixed per page load)
   const phone = typeof matchMedia === "function" && matchMedia("(max-width: 719px)").matches;
@@ -107,8 +107,11 @@ ${H} [data-tour="page-title"] { font-weight: 650; letter-spacing: -0.02em; }
 
 /* ── phone tab bar: white, the ribbon and a hairline on top, the active tab in cobalt ── */
 ${H} #pmo-bottom-tabs { box-shadow: 0 -6px 16px -12px rgba(11,37,69,.25) !important; border-top: 0 !important; }
-${H} #pmo-bottom-tabs button.pmo-hot { box-shadow: inset 0 3px 0 ${COBALT}; }
-${H} #pmo-bottom-tabs .pmo-live-dot { display: none !important; }
+/* the active tab's top bar is a short centred cobalt key (the portal's own live dot, reshaped), so the ribbon above
+   the bar never reads as a progress bar filled up to the active tab */
+${H} #pmo-bottom-tabs button.pmo-hot { box-shadow: none !important; }
+${H} #pmo-bottom-tabs .pmo-live-dot { width: 30px !important; height: 3px !important; border-radius: 0 0 3px 3px !important; top: 0 !important;
+  background: ${COBALT} !important; box-shadow: none !important; opacity: 1 !important; animation: none !important; }
 
 /* ── the dashboard hero: the meridian ribbon across the top edge, latitude ticks under it ── */
 ${H} [data-tour="hero"] { box-shadow: ${SH} !important; }
@@ -124,9 +127,9 @@ ${H} [data-tour="hero"] > .pmo-scan::before { inset: 0 -10% auto -10%; height: 4
 @keyframes merDrift { from { translate: -4% 0 } to { translate: 4% 0 } }
 /* the meridian: one hairline that follows the pointer across the hero */
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: 0 auto 0 0; width: 1px; border-radius: 0;
-  background: linear-gradient(180deg, ${COBALT}, rgba(36,87,214,0) 85%);
+  background: linear-gradient(180deg, ${COBALT} 0 14px, rgba(36,87,214,.35) 20px, rgba(36,87,214,0) 34px);
   translate: var(--lx, -99px) 0; opacity: 0; transition: opacity .4s ease, translate .15s ease-out; will-change: transform, opacity; }
-${H} [data-tour="hero"][data-lit] > .pmo-scan::after { opacity: .55; }
+${H} [data-tour="hero"][data-lit] > .pmo-scan::after { opacity: .8; }
 /* the verdict's halo: its own colour, barely there, so the status text keeps its contrast */
 /* no halo behind the verdict: the status text sits on pure white at full contrast; its dot still breathes */
 ${H} .pmo-verdict::before { display: none; }
@@ -138,7 +141,8 @@ ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: merDraw .9
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { animation: merSweep 1.2s cubic-bezier(.45,.05,.3,1) both; }
 @keyframes merSweep { 0% { translate: 0 0; opacity: .6 } 85% { opacity: .6 } 100% { translate: 1600px 0; opacity: 0 } }
 ${H}[data-moment] [data-tour="kpi-strip"] > div > div::after, ${H}[data-moment] [data-tour="health-cards"] > div > div::after {
-  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: ${COBALT}; border-radius: inherit; pointer-events: none;
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 12px; background: linear-gradient(${COBALT}, ${COBALT}) top / 100% 2px no-repeat;
+  border-radius: 11px 11px 0 0; pointer-events: none; z-index: 1;
   transform-origin: left; scale: 0 1; animation: merBeat .9s cubic-bezier(.16,1,.3,1) .45s both; }
 ${[2, 3, 4, 5, 6, 7, 8].map((n) => `${H}[data-moment] [data-tour="kpi-strip"] > div:nth-child(${n}) > div::after { animation-delay: ${450 + (n - 1) * 50}ms; }`).join("\n")}
 @keyframes merBeat { 0% { scale: 0 1; opacity: 1 } 55% { scale: 1 1; opacity: 1 } 100% { scale: 1 1; opacity: 0 } }
@@ -149,20 +153,30 @@ ${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absol
   background: ${RIB} top / 100% 3px no-repeat, ${TICKS(.22, 12)} 0 3px / 100% 4px no-repeat; }
 
 /* ── cards: white, lifted only by the navy-tinted shadow tokens ── */
-${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div { background-image: none !important; background-color: #FFFFFF !important; }
+/* every KPI-style card (dashboard, Campus, Cashflows, Investments) is plain white: the wash gradient goes, the status
+   hairline and the token shadows carry the colour */
+${H} div[style*="linear-gradient(158deg"] { background-image: none !important; background-color: #FFFFFF !important; }
+/* the status hairline ran straight across the rounded top corners and stuck out past the curve: drawn as the top 2 px
+   of a 12 px box with the card's inner radius, it now follows the corner exactly */
+${H} div[style*="linear-gradient(158deg"] > div[style*="height: 2px"] { height: 12px !important; border-radius: 11px 11px 0 0 !important;
+  background-size: 100% 2px !important; background-repeat: no-repeat !important; pointer-events: none; }
 ${H} [data-tour="tab-strip"] > div:last-child { background: linear-gradient(90deg, ${COBALT}, ${TEAL}) !important; box-shadow: none !important; }
 ${H} [role="tooltip"] { box-shadow: ${SH_LG} !important; border-color: ${LINE} !important; }
 ${H} .recharts-tooltip-wrapper > div { background: #FFFFFF !important; border: 1px solid ${LINE} !important; box-shadow: ${SH_LG} !important; }
 
-/* the edit pencil leaves the label row on computers and waits at the card's foot (its own inline opacity still
-   wakes it on hover), so the labels get the width: "SU REQUESTED", "APPROVED PROJECTS" no longer clip */
-/* seven KPI cards stay one row on 1366 laptops instead of six plus an orphan (the pencil move pays for the width);
-   below 1340 px the figures would truncate, so the portal's own wrap stays */
-@media (min-width: 1340px) {
-  ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)) !important; }
+/* the edit pencil leaves the label row and waits at the card's foot (its own inline opacity still wakes it on hover),
+   so the label gets the width; labels track a touch tighter so "DF RECOMMENDED" fits its two lines */
+${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
+${H} [data-kpi] div[title][style*="line-clamp"] { letter-spacing: .05em !important; }
+/* seven KPI cards: one row only where every label fits (>= 1600 px); on laptops a calm 4 + 3 block on a 12-column grid
+   (never six and an orphan), and on phones the seventh card takes the full width */
+@media (min-width: 1100px) and (max-width: 1599px) {
+  ${H} [data-tour="kpi-strip"]:has(> div:nth-child(7):last-child) { grid-template-columns: repeat(12, minmax(0, 1fr)) !important; }
+  ${H} [data-tour="kpi-strip"]:has(> div:nth-child(7):last-child) > div { grid-column: span 3; }
+  ${H} [data-tour="kpi-strip"]:has(> div:nth-child(7):last-child) > div:nth-child(n+5) { grid-column: span 4; }
 }
-@media (min-width: 720px) {
-  ${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
+@media (max-width: 719px) {
+  ${H} [data-tour="kpi-strip"]:has(> div:nth-child(7):last-child) > div:last-child { grid-column: 1 / -1; }
 }
 ${H} #pmo-bottom-tabs .pmo-ico-glow, ${H} [data-sidebar] .pmo-ico-glow { filter: none !important; animation: none !important; }
 /* the "View projects" cue and the sidebar's notification note were faded with opacity (2.3:1 and 4.1:1 on white): full strength */
@@ -175,6 +189,8 @@ ${H} table thead th { background: ${PAGE} !important; color: ${MUTED} !important
 ${H} table tbody td { border-bottom-color: #EEF2F6 !important; }
 ${H} table tbody tr:hover > td { background-color: ${PAGE}; }
 ${H} table tbody tr:not([data-pcr]):not([data-closed]):hover > td:first-child { box-shadow: inset 2px 0 0 ${COBALT} !important; }
+/* the name cell's "Open" fade was drawn in white on the tinted row: it fades into the row's own tint */
+${H} table tbody tr:hover > td > span[aria-hidden="true"][style*="linear-gradient(90deg, transparent"] { background: linear-gradient(90deg, transparent, ${PAGE} 55%) !important; }
 
 /* ── charts ── */
 ${H} .recharts-cartesian-grid-horizontal line { stroke: ${LINE} !important; stroke-dasharray: 3 4; }
