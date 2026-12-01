@@ -238,6 +238,9 @@ ${H} .recharts-tooltip-wrapper > div { background: ${SIDE} !important; border: 1
 /* ── tables ── */
 ${H} table thead th { background: ${SIDE} !important; color: ${SOFT} !important; text-transform: uppercase; font-size: 10.5px !important; letter-spacing: .08em !important;
   box-shadow: inset 0 -1px 0 ${FIROZI} !important; }
+/* the register's header row stays at 34 px, so the sticky filter row (top 36) never overlaps it */
+${H} [data-tour="projects-thead"] > tr:first-child > th { padding-top: 10px !important; padding-bottom: 8px !important; line-height: 14px !important; height: 34px; box-sizing: border-box; }
+${H} [data-tour="projects-thead"] > tr:first-child > th > * { vertical-align: middle; line-height: 14px; }
 ${H} table tbody td { border-bottom-color: rgba(255,255,255,.05) !important; font-variant-numeric: tabular-nums lining-nums; }
 ${H} table tbody tr:hover > td { background-color: ${F(0.08)}; }
 ${H} table tbody tr:not([data-pcr]):not([data-closed]):hover > td:first-child { box-shadow: inset 2px 0 0 ${FIROZI} !important; }
@@ -257,6 +260,7 @@ ${H} .recharts-tooltip-cursor { fill: ${F(0.06)} !important; stroke: ${F(0.2)}; 
   ${H} [data-tour="hero"] > .pmo-scan::before { opacity: .42; background-position: right -24px top -24px; -webkit-mask: none; mask: none; }
   ${H} [data-tour="hero"] > .pmo-scan::after, ${H} [data-sidebar]::after { display: none; }
   ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: none; }
+  ${H} [data-kpi] button[aria-label^="Edit"] { background: transparent !important; border-color: ${G(0.16)} !important; color: ${SOFT} !important; }
   ${H} #pmo-bottom-tabs { border-top: 0 !important; }
   ${H} #pmo-bottom-tabs .pmo-live-dot { top: auto !important; bottom: calc(2px + env(safe-area-inset-bottom, 0px)) !important; width: 16px !important; height: 2px !important;
     border-radius: 1px !important; box-shadow: none !important; }
