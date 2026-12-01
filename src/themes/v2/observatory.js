@@ -52,7 +52,7 @@ export default function observatory() {
 
   // ── sidebar: graticule + a 60-star field (none across the label column, x 40-200), a faint Milky Way band ──
   const SW = 244, SH = 1100;
-  const sideOk = (x) => x < 24 || x > 216;   // stars only in the outer margins: never under a label, icon or badge
+  const sideOk = (x) => x < 20 || x > 228;   // stars only in the outer margins: never under a label, icon or badge
   const sideSky = doc(SW, SH, `<defs><radialGradient id='m'><stop offset='0' stop-color='#C7D6DB' stop-opacity='.06'/><stop offset='.6' stop-color='#C7D6DB' stop-opacity='.025'/><stop offset='1' stop-color='#C7D6DB' stop-opacity='0'/></radialGradient></defs>
 <ellipse cx='130' cy='760' rx='560' ry='92' fill='url(#m)' transform='rotate(-58 130 760)'/>
 ${graticule(122, 640, 470, T(0.10))}
@@ -60,7 +60,7 @@ ${stars(11, 60, SW, SH, { ok: sideOk, bias: 1.8 })}`);
   // the drifting layer: 18 brighter stars on a 240 px tile (seamless when it moves by one tile)
   const driftTile = doc(SW, 240, (() => {
     const rnd = mulberry32(29); let s = "", n = 0;
-    while (n < 18) { const x = rnd() * SW, y = rnd() * 240; if (!sideOk(x)) continue; const r = 0.8 + rnd() * 0.8;
+    while (n < 18) { const x = rnd() * SW, y = rnd() * 240; if (!(x < 15 || x > 231)) continue; const r = 0.8 + rnd() * 0.8;
       s += n % 6 === 0 ? glint(f1(x), f1(y), 3.4, 0.9, "#F3F6F7") : `<circle cx='${f1(x)}' cy='${f1(y)}' r='${f2(r)}' fill='#F3F6F7' fill-opacity='${f2(0.7 + rnd() * 0.3)}'/>`; n++; }
     return s;
   })());
@@ -75,24 +75,34 @@ ${stars(11, 60, SW, SH, { ok: sideOk, bias: 1.8 })}`);
       ticks += `M${f1(OC + Math.sin(a) * r0)} ${f1(OC - Math.cos(a) * r0)}L${f1(OC + Math.sin(a) * r1)} ${f1(OC - Math.cos(a) * r1)}`;
     }
     const park = (deg, r) => [f1(OC + Math.sin(deg * Math.PI / 180) * r), f1(OC - Math.cos(deg * Math.PI / 180) * r)];
-    const [px, py] = park(256, 160);
-    return `<g fill='none' stroke='#B8D0D8' stroke-opacity='${ringOp}' stroke-width='1'><circle cx='${OC}' cy='${OC}' r='90'/><circle cx='${OC}' cy='${OC}' r='160'/><circle cx='${OC}' cy='${OC}' r='230'/><path d='${ticks}'/></g>
-${sun ? `<circle cx='${OC}' cy='${OC}' r='12' fill='url(#sun)'/><circle cx='${OC}' cy='${OC}' r='3' fill='#F3F6F7'/>` : ""}
+    const [px, py] = park(250, 160);   // in the bottom margin, below the SPI caption
+    return `<g fill='#B8D0D8' fill-opacity='.016'><circle cx='${OC}' cy='${OC}' r='230'/><circle cx='${OC}' cy='${OC}' r='160'/><circle cx='${OC}' cy='${OC}' r='90'/></g>
+<g fill='none' stroke='#B8D0D8' stroke-opacity='${ringOp}' stroke-width='1'><circle cx='${OC}' cy='${OC}' r='90'/><circle cx='${OC}' cy='${OC}' r='160'/><circle cx='${OC}' cy='${OC}' r='230'/><path d='${ticks}'/></g>
+${sun ? `<circle cx='${OC}' cy='${OC}' r='70' fill='url(#corona)'/><circle cx='${OC}' cy='${OC}' r='12' fill='url(#sun)'/><circle cx='${OC}' cy='${OC}' r='3' fill='#F3F6F7' fill-opacity='.45'/>` : ""}
 <circle cx='${px}' cy='${py}' r='2.6' fill='#C3D2D7' fill-opacity='.9'/><circle cx='${px}' cy='${py}' r='5.5' fill='none' stroke='#C3D2D7' stroke-opacity='.28'/>`;
   };
-  const sunDef = `<defs><radialGradient id='sun'><stop offset='0' stop-color='#F3F6F7' stop-opacity='.35'/><stop offset='1' stop-color='#F3F6F7' stop-opacity='0'/></radialGradient></defs>`;
+  const sunDef = `<defs><radialGradient id='corona'><stop offset='0' stop-color='#C2E0E6' stop-opacity='.14'/><stop offset='1' stop-color='#C2E0E6' stop-opacity='0'/></radialGradient><radialGradient id='sun'><stop offset='0' stop-color='#F3F6F7' stop-opacity='.35'/><stop offset='1' stop-color='#F3F6F7' stop-opacity='0'/></radialGradient></defs>`;
   const heroOrrery = doc(O, O, sunDef + orrery(0.18));
   const phoneOrrery = doc(O, O, sunDef + orrery(0.5));
   // a faint 40-star field for the hero sky (1400 x 180 tile, anchored right; kept off the text rows by the mask)
-  const heroStars = doc(1400, 180, stars(53, 40, 1400, 180, { r: [0.4, 1.1], o: [0.2, 0.55] }));
+  const heroStars = doc(1400, 180, stars(53, 40, 1400, 180, { r: [0.4, 1.1], o: [0.2, 0.55], ok: (x, y) => {
+    const fr = 1400 - x, hy = y - 29.5;   // px from the hero's right edge, px from its top
+    if (fr > 760) return false;
+    return hy < 15 || hy > 106 || (fr > 186 && fr < 204) || (fr > 430 && fr < 448);
+  } }));
+  // wide screens: a fainter scatter for the open sky between the verdict and CPI (the mask opens it only where it is empty)
+  const midStars = doc(2400, 180, stars(61, 46, 2400, 180, { r: [0.4, 0.9], o: [0.18, 0.45], ok: (x, y) => y - 29.5 > 6 && y - 29.5 < 115 }));
   // the projects strip: graticule arcs and 20 stars, the right end only
-  const stripArt = doc(560, 200, `${graticule(470, 260, 300, T(0.14), { meridians: [20, 40, 60, 80], parallels: [-30, -15, 0, 15, 30, 45, 60] })}${stars(71, 20, 560, 200, { ok: (x) => x > 160, r: [0.4, 1.2], o: [0.3, 0.75] })}`);
+  // (820 x 140, anchored right and centred on the ~70 px strip: stars stay clear of the Approved / Carry fwd figures,
+  //  the 230 px at its right end, and of the figures' rows at its left)
+  const stripArt = doc(820, 140, `${graticule(350, 270, 250, T(0.2), { meridians: [20, 40, 60, 80], parallels: [-75, -60, -45, -30] })}${stars(71, 20, 820, 140, { ok: (x, y) => x < 600 && x > 120 && (y < 50 || y > 90 || x < 520), r: [0.4, 1.3], o: [0.3, 0.8] })}`);
   // the project header: one constellation (6 stars joined by dashed hairlines), at the right
-  const cons = [[40, 96], [92, 58], [150, 74], [206, 34], [252, 66], [232, 118]];
-  const consPath = "M" + [0, 1, 2, 3, 4, 5, 2].map((i) => cons[i].join(" ")).join("L");
-  const constellation = doc(300, 150, `<path d='${consPath}' fill='none' stroke='#A8D0D8' stroke-opacity='.25' stroke-dasharray='3 4' stroke-linecap='round'/>
-${cons.map(([x, y], i) => i === 3 ? glint(x, y, 6, 0.85, "#F3F6F7") : `<circle cx='${x}' cy='${y}' r='${i % 2 ? 1.7 : 2.2}' fill='#E6EEF0' fill-opacity='${i % 2 ? 0.6 : 0.8}'/>`).join("")}
-${stars(89, 12, 300, 150, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
+  // (low and wide, 380 x 54, it sits under the DF / Approved figures and the Discussion button, never on them)
+  const cons = [[14, 40], [78, 22], [150, 34], [212, 10], [290, 26], [362, 44]];
+  const consPath = "M" + [0, 1, 2, 3, 4, 5].map((i) => cons[i].join(" ")).join("L") + "M" + cons[2].join(" ") + "L" + cons[4].join(" ");
+  const constellation = doc(380, 54, `<path d='${consPath}' fill='none' stroke='#A8D0D8' stroke-opacity='.25' stroke-dasharray='3 4' stroke-linecap='round'/>
+${cons.map(([x, y], i) => i === 3 ? glint(x, y, 5.5, 0.85, "#F3F6F7") : `<circle cx='${x}' cy='${y}' r='${i % 2 ? 1.7 : 2.2}' fill='#E6EEF0' fill-opacity='${i % 2 ? 0.6 : 0.8}'/>`).join("")}
+${stars(89, 10, 380, 54, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
   // featured cards: a three-star constellation fragment, top right
   const fragment = doc(40, 26, `<g opacity='.12'><path d='M5 20L19 9L35 14' fill='none' stroke='#A8D0D8' stroke-width='.8' stroke-dasharray='2 2.5'/><circle cx='5' cy='20' r='1.6' fill='#E6EEF0'/><circle cx='19' cy='9' r='2.1' fill='#E6EEF0'/><circle cx='35' cy='14' r='1.4' fill='#E6EEF0'/></g>`);
   // the page: 1 % star dust behind every card (on .pmo-grid, which keeps its compositor parallax)
@@ -104,7 +114,7 @@ ${stars(89, 12, 300, 150, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
 
   // ── shared selectors ──
   const BODIES = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div`;
-  const FEAT = ["total_capex", "su_requested", "carry_forward", "pcds_received", "active_projects", "approved"].map((k) => `${H} [data-kpi="${k}"] > div`).join(", ");
+  const FEAT = ["total_capex", "su_requested", "carry_forward", "pcds_received", "active_projects", "approved"].map((k) => `${H} [data-kpi="${k}"] > div.pmo-near`).join(", ");   // .pmo-near: outranks the plain body rule
   const PHDR = `${H} div:has(> [data-tour="detail-hero"])`;
   const SCAN = `${H} [data-tour="hero"] > .pmo-scan`;
   const BADGES = `${H} [data-nav]:not([data-nav="upd"]) > div ~ span[style*="min-width"]`;
@@ -113,7 +123,13 @@ ${stars(89, 12, 300, 150, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
   const CARD_BG = `linear-gradient(180deg, ${T(0.05)}, transparent 40%)`;
   const METRIC = { fontFamily: "'Inter Tight', 'Inter', sans-serif", fontWeight: 600, fontVariantNumeric: "tabular-nums lining-nums", fontFeatureSettings: "'zero' 1" };
   const shadow = `inset 0 1px 0 rgba(255,255,255,.05), 0 0 0 1px ${T(0.12)}, 0 20px 44px -26px rgba(0,0,0,.85)`;
-  const HERO_MASK = "linear-gradient(90deg, transparent 30%, #000 62%, #000 76%, rgba(0,0,0,.45) 82%, rgba(0,0,0,.45) 100%)";
+  // the hero's figures sit at fixed distances from its right edge (Total 29-181 px, SPI 209-425, CPI 453-644 at every
+  // desktop width), so the mask is measured from the right too: calm sky under the verdict and CPI, full strength over
+  // the SPI column (hairlines only; the warm planet dims while it crosses the figures), 45 % behind the Total
+  const HERO_MASK = "linear-gradient(90deg, transparent calc(100% - 680px), #000 calc(100% - 436px), #000 calc(100% - 200px), rgba(0,0,0,.45) calc(100% - 186px), rgba(0,0,0,.45) 100%)";
+
+  // (a second window, only on screens 1600 px and wider, between the verdict block, 380 px from the left, and CPI)
+  const MID_MASK = "linear-gradient(90deg, transparent 400px, rgba(0,0,0,.75) 480px, rgba(0,0,0,.75) calc(100% - 780px), transparent calc(100% - 700px))";
 
   cache = {
     key: K, name: "Observatory", mode: "dark", group: "2.0",
@@ -153,7 +169,7 @@ ${stars(89, 12, 300, 150, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
       wash: "14", washStrong: "24", badge: "22", ring: "55", glow: "3A",
       goldText: WARM, cursorLight: T(0.05), cursorLightHero: T(0.06), ambient: "none",
       hero: "radial-gradient(70% 140% at 85% 0%, #0F2A36, transparent 60%), linear-gradient(180deg, #081822, #0B1B25)",
-      heroBorder: T(0.12), heroFg: TEXT, heroFgSoft: SOFT, heroFgMuted: MUTED, heroFgDim: DIM, heroDivider: T(0.12), heroAccent: STAR,
+      heroBorder: T(0.12), heroFg: TEXT, heroFgSoft: SOFT, heroFgMuted: "#A3B8C0", heroFgDim: DIM, heroDivider: T(0.12), heroAccent: STAR,
       heroMotifA: "transparent", heroMotifB: "transparent", heroGlowA: "transparent", heroGlowB: "transparent",
       blue: TEAL, blueBright: TEAL2, gold: WARM,
     },
@@ -164,13 +180,16 @@ ${stars(89, 12, 300, 150, { r: [0.4, 0.9], o: [0.2, 0.45] })}`);
       tabArt: `background: ${tabStars} center / 390px 58px no-repeat, ${tabArc} center / cover no-repeat, #081822;`,
     }) + `
 ${H} body { background: ${PAGE} !important; }
+/* silver-teal buttons carry night-sky text (the primary button and a few links paint white on T.blue inline) */
+${H} [style*="background: rgb(168, 208, 216)"][style*="color: rgb(255, 255, 255)"], ${H} [style*="background: rgb(194, 224, 230)"][style*="color: rgb(255, 255, 255)"] { color: ${PAGE} !important; box-shadow: none !important; }
 ${H} ::selection { background: ${T(0.35)}; color: #FFFFFF; }
 /* the page: 1 % star dust behind the cards (keeps .pmo-grid's compositor parallax and its own mask) */
 ${H} .pmo-grid { background-image: ${dust} !important; background-size: 320px 320px !important; opacity: .55; }
 
 /* ── sidebar: a star atlas. Graticule, a still star field in the outer margins and a faint Milky Way; a drifting layer
    of brighter stars, also only in the margins ── */
-${H} [data-sidebar]::before { background: ${sideSky} left bottom / ${SW}px ${SH}px no-repeat; }
+${H} [data-sidebar]::before { background: ${sideSky} left bottom / ${SW}px ${SH}px no-repeat;
+  -webkit-mask: linear-gradient(90deg, #000 0 24px, rgba(0,0,0,.32) 50px, rgba(0,0,0,.32) 196px, #000 224px); mask: linear-gradient(90deg, #000 0 24px, rgba(0,0,0,.32) 50px, rgba(0,0,0,.32) 196px, #000 224px); }
 ${H} [data-sidebar]::after { inset: -240px 0 0 0; background: ${driftTile} left top / ${SW}px 240px repeat-y;
   opacity: .7; animation: obsDrift 180s linear infinite, obsTwinkle 13s ease-in-out infinite alternate; }
 @keyframes obsDrift { from { translate: 0 0 } to { translate: 0 240px } }
@@ -196,29 +215,39 @@ ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"][style*="rgba(255, 2
 
 /* ── top bar and titles ── */
 ${H} [data-topbar] { border-bottom: 1px solid ${T(0.10)} !important; box-shadow: none !important; }
-${H} [data-tour="page-title"] { ${CORMORANT} font-size: 28px !important; line-height: 1 !important; letter-spacing: 0 !important; }
+@media (min-width: 720px) { ${H} [data-tour="page-title"] { ${CORMORANT} font-size: 28px !important; line-height: 1 !important; letter-spacing: 0 !important; } }
+${H} [data-tour="page-title"] { font-weight: 600; letter-spacing: -0.02em; }
 ${H} .pmo-verdict { ${CORMORANT} font-size: 34px !important; line-height: 1 !important; letter-spacing: 0 !important; --vg: ${T(0.30)}; }
 ${H} [data-tour="detail-hero"] h2 { font-weight: 600 !important; letter-spacing: -0.02em !important; }
 
 /* ── the dashboard header: a top-down orrery. Still rings, a sun, one parked planet; two planets turn ── */
 ${SCAN} { background: ${heroOrrery} right -120px center / ${O}px ${O}px no-repeat, ${heroStars} right center / 1400px 180px no-repeat;
   -webkit-mask: ${HERO_MASK}; mask: ${HERO_MASK}; }
+@media (min-width: 1600px) {
+  ${SCAN} { background: ${heroOrrery} right -120px center / ${O}px ${O}px no-repeat, ${heroStars} right center / 1400px 180px no-repeat, ${midStars} left center / 2400px 180px no-repeat;
+    -webkit-mask: ${HERO_MASK}, ${MID_MASK}; mask: ${HERO_MASK}, ${MID_MASK}; }
+}
 /* the inner planet on ring 1 (r 90) and the warm outer planet on ring 3 (r 230): circles turning about the sun */
-${SCAN}::before { inset: auto; top: 50%; right: 30px; width: 180px; height: 180px; margin-top: -90px; border-radius: 50%;
-  background: radial-gradient(circle at 50% 0, #E6EEF0 0 2.5px, transparent 3.5px); opacity: .8;
-  animation: obsOrbitA 160s linear infinite; will-change: transform; }
-${SCAN}::after { inset: auto; top: 50%; right: -110px; width: 460px; height: 460px; margin-top: -230px; border-radius: 50%;
-  background: radial-gradient(circle at 50% 0, ${WARM} 0 3px, transparent 4px); opacity: .8;
-  rotate: 200deg; animation: obsOrbitB 420s linear infinite; will-change: transform; }
+/* (each box is the orbit's diameter plus 8 px, with the planet drawn 4 px inside its top edge, so it is never cut in half) */
+${SCAN}::before { inset: auto; top: 50%; right: 26px; width: 188px; height: 188px; margin-top: -94px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 4px, #E6EEF0 0 2.5px, transparent 3.5px); opacity: .8;
+  animation: obsOrbitA 160s linear -111s infinite; will-change: transform; }
+${SCAN}::after { inset: auto; top: 50%; right: -114px; width: 468px; height: 468px; margin-top: -234px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 4px, ${WARM} 0 3px, transparent 4px); opacity: .8;
+  rotate: 200deg; animation: obsOrbitB 420s linear infinite; will-change: transform, opacity; }
 @keyframes obsOrbitA { from { rotate: 0deg } to { rotate: 360deg } }
-@keyframes obsOrbitB { from { rotate: 200deg } to { rotate: 560deg } }
+/* the warm planet is only in view while it crosses the SPI column (256-284 deg); within 10 deg of 270 it is behind the
+   figures, so it dims there, like a planet passing behind the glass */
+@keyframes obsOrbitB { from { rotate: 200deg } 15.5% { opacity: .8 } 16.7% { opacity: .22 } 22.2% { opacity: .22 } 23.4% { opacity: .8 } to { rotate: 560deg } }
+/* a night-sky halo round every figure and caption in the header: a ring or a planet never touches a glyph */
+${H} [data-tour="hero"] *:not(.pmo-scan) { text-shadow: 0 0 1px #0A1C27, 0 0 3px rgba(10,28,39,.92), 0 0 8px rgba(10,28,39,.65); }
 ${H} [data-tour="hero-total"] > div:nth-child(2) { ${MARTIAN(87)} font-weight: 500 !important; letter-spacing: -0.02em !important; }
 
 /* ── projects strip and project header (R6) ── */
-${H} [data-tour="projects-hero"]::before { background: ${stripArt} right bottom / 560px 200px no-repeat; opacity: .6; }
+${H} [data-tour="projects-hero"]::before { background: ${stripArt} right center / 820px 140px no-repeat; opacity: .6; }
 ${H} [data-tour="projects-hero"] > * { position: relative; }
 ${PHDR}::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${constellation} right 24px center / 300px 150px no-repeat; opacity: 1; }
+  background: ${constellation} right 26px bottom 10px / 380px 54px no-repeat; opacity: 1; }
 ${PHDR} > *:not(.pmo-drift) { position: relative; }
 
 /* ── surfaces: solid night cards with a hairline rim; featured cards carry a constellation fragment ── */
@@ -252,8 +281,9 @@ ${H} .recharts-reference-line line { stroke: ${WARM} !important; stroke-dasharra
 /* ── the signature moment, 'dome opening': the sky fades up, the planets rise after it, a star appears on each card ── */
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan { animation: obsDome 1.4s cubic-bezier(.2,.7,.1,1) both; }
 @keyframes obsDome { from { opacity: 0 } to { opacity: 1 } }
-${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: obsRise 1.2s .6s both, obsOrbitA 160s linear infinite; }
-${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { animation: obsRise 1.2s .6s both, obsOrbitB 420s linear infinite; }
+/* (the orbit stays first in the list with the same timing, so it keeps turning when the moment ends) */
+${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: obsOrbitA 160s linear -111s infinite, obsRise 1.2s cubic-bezier(.2,.7,.1,1) .6s backwards; }
+${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { animation: obsOrbitB 420s linear infinite, obsRise 1.2s cubic-bezier(.2,.7,.1,1) .6s backwards; }
 @keyframes obsRise { from { opacity: 0; scale: .94 } to { opacity: .8; scale: 1 } }
 ${H} [data-tour="kpi-strip"] > div > div::after, ${H} [data-tour="health-cards"] > div > div::after { content: ""; position: absolute; top: 10px; right: 12px; width: 4px; height: 4px;
   border-radius: 50%; background: ${STAR}; box-shadow: 0 0 6px 1px ${S(0.6)}; opacity: 0; pointer-events: none; z-index: 2; }
@@ -262,18 +292,25 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `${H}[data-moment] [data-tour="kpi-strip"]
 
 /* ── reduced motion: the still frame (R8): planets parked right of the figures ── */
 ${H}[data-calm] [data-tour="hero"] > .pmo-scan { animation: none; opacity: 1; }
-${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { animation: none; rotate: 40deg; opacity: .8; scale: 1; }
-${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; rotate: 300deg; opacity: .8; scale: 1; }
+/* (the spec's 40 / 300 deg fall outside the 121 px header; these are the nearest text-free parking places: the inner
+   planet in the gap between SPI and the Total, the warm planet in the top margin over the SPI column) */
+${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { animation: none; rotate: 270deg; opacity: .8; scale: 1; }
+${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; rotate: 283deg; opacity: .8; scale: 1; }
 ${H}[data-calm] [data-sidebar]::after { animation: none; opacity: .7; translate: 0 0; }
 ${H}[data-calm] [data-sidebar]::before { animation: none; opacity: 1; translate: 0 0; }
 ${H}[data-calm] [data-tour="kpi-strip"] > div > div::after, ${H}[data-calm] [data-tour="health-cards"] > div > div::after { animation: none; opacity: 0; }
 
 /* ── phones: the orrery rings in the top-right corner, still; no animated layers ── */
 @media (max-width: 719px) {
-  ${SCAN} { background: ${phoneOrrery} right -150px top -150px / 300px 300px no-repeat, ${heroStars} right top / 1400px 180px no-repeat; opacity: .35;
+  ${SCAN} { background: ${phoneOrrery} right -140px top -140px / 260px 260px no-repeat; opacity: .35;
     -webkit-mask: linear-gradient(210deg, #000, transparent 50%); mask: linear-gradient(210deg, #000, transparent 50%); }
   ${SCAN}::before, ${SCAN}::after, ${H} [data-sidebar]::after { display: none; }
+  ${H} .pmo-verdict { font-size: 28px !important; }
+  /* the project header stacks on phones: the constellation moves to the empty corner beside "Back to Projects" */
+  ${PHDR}::before { background-position: right 10px top 12px; background-size: 228px 32px; opacity: .85; }
   ${H}[data-moment] [data-tour="hero"] > .pmo-scan { animation: none; }
+  ${H} [data-tour="projects-hero"]::before { background-position: left 40px top; opacity: .35;
+    -webkit-mask: linear-gradient(200deg, #000, transparent 60%); mask: linear-gradient(200deg, #000, transparent 60%); }
   ${H} #pmo-bottom-tabs .pmo-live-dot { width: 10px !important; height: 10px !important; top: 2px !important; border-radius: 0 !important; box-shadow: none !important;
     background: ${tabStar} center / 10px 10px no-repeat !important; }
 }

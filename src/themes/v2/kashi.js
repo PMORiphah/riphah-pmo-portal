@@ -80,8 +80,8 @@ export default function kashi() {
   const gl = (id, a, b) => `<linearGradient id='${id}' x2='.8' y2='1'><stop stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient>`;
   const glazeDefs = gl("t", "#48B2AE", "#145C59") + gl("c", "#2D64CF", "#0F2C72") + gl("k", "#163E86", "#0A2152");
   const heroGlaze = mosaic(48, 1.4, {
-    star: "fill='url(#t)' fill-opacity='.4'", starIn: "fill='#0E2E6E' fill-opacity='.9'",
-    star2: "fill='url(#c)' fill-opacity='.95'", star2In: "fill='url(#t)' fill-opacity='.45'",
+    star: "fill='url(#t)' fill-opacity='.37'", starIn: "fill='#0E2E6E' fill-opacity='.9'",
+    star2: "fill='url(#c)' fill-opacity='.95'", star2In: "fill='url(#t)' fill-opacity='.4'",
     cross: "fill='url(#k)' fill-opacity='.85'", crossIn: "fill='#E3B341' fill-opacity='.6'",
   }, null, glazeDefs);
   // sidebar crown: 56 px tile (s = 28), solid pieces on a cream grout bed (the layer itself is at .22)
