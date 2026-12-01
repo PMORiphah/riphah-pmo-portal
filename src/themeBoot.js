@@ -51,7 +51,7 @@ function boot() {
   if (!build) return;
   const t = build();
   if (!hasStoredSession()) { waiting = t.key; return; }   // sign-in screen: Original look
-  window.__PMO_THEME__ = { key: t.key, mode: t.mode, tokens: t.tokens, data: t.data, dataText: t.dataText, font: t.font, type: t.type, r: t.r };
+  window.__PMO_THEME__ = { key: t.key, mode: t.mode, tokens: t.tokens, data: t.data, dataText: t.dataText, font: t.font, type: t.type, r: t.r, brand: t.brand };
   html.setAttribute("data-theme", t.key);
   html.style.colorScheme = t.mode;
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;

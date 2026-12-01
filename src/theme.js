@@ -24,6 +24,9 @@ export const BRAND = {
   gold:      "#E0A94A",   // accent ONLY
   goldDeep:  "#B8842E",
 };
+// Version 2.0 themes may recolour the brand accents too (optional field `brand`; the seven earlier themes have none).
+const __THB = (typeof window !== "undefined" && window.__PMO_THEME__) || null;
+if (__THB && __THB.brand) Object.assign(BRAND, __THB.brand);
 
 // ─── SEMANTIC DATA COLOURS ───────────────────────────────────────────────────
 // One meaning per colour, used identically on every page and every chart.
@@ -245,11 +248,11 @@ const LIGHT_TEXT_MAP = {
   [DATA.positive]:DATA_TEXT_LIGHT.positive, [DATA.info]:DATA_TEXT_LIGHT.info,
   [DATA.warning]:DATA_TEXT_LIGHT.warning,   [DATA.danger]:DATA_TEXT_LIGHT.danger,
   [DATA.neutral]:DATA_TEXT_LIGHT.neutral,   [DATA.violet]:DATA_TEXT_LIGHT.violet,
-  [DATA.cyan]:DATA_TEXT_LIGHT.cyan,         [BRAND.gold]:"#7E5716",
+  [DATA.cyan]:DATA_TEXT_LIGHT.cyan,         [BRAND.gold]:(BRAND.goldText || "#7E5716"),
   // Hues that appear only in the categorical palettes (SEG_COLORS, STRAT_PAL).
   "#5B9FE8":"#1A5F99", "#F472B6":"#B31E63", "#FBBF24":"#8A6207",
   "#818CF8":"#4A55CE", "#6EE7B7":"#0F7A55",
-  [BRAND.blue]:"#205A8F",
+  [BRAND.blue]:(BRAND.blueText || "#205A8F"),
 };
 
 const LIGHT = {
