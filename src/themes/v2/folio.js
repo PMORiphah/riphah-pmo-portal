@@ -21,6 +21,8 @@ export default function folio() {
   // engraved rules
   const RULE = (c, top, h) => `linear-gradient(${c}, ${c}) 0 ${top}px / 100% ${h}px no-repeat`;
   const THICK_THIN = `${RULE(INK, 0, 3)}, ${RULE(INK, 5, 1)}`;
+  // under the top bar (whose double rule reaches 4 px into the page) the same rule starts 4 px lower
+  const THICK_THIN_LOW = `${RULE(INK, 4, 3)}, ${RULE(INK, 9, 1)}`;
   const COLS = "repeating-linear-gradient(90deg, #1111110D 0 1px, transparent 1px 8.333%)";
   // a small ruled chart plate: four hairline gridlines and an ink polyline of twelve points
   const pts = [32, 30, 31, 26, 27, 22, 23, 18, 15, 16, 10, 7];
@@ -97,7 +99,8 @@ ${H}[data-arrive] [data-sidebar]::after { animation: folRibbon .8s cubic-bezier(
 @keyframes folRibbon { from { translate: 0 -40px } to { translate: 0 0 } }
 ${H} [data-sidebar] [data-nav] { border-radius: 0 !important; }
 /* the active page: its label underlined by a short oxblood rule, lightened for the ink */
-${H} [data-sidebar] [data-nav][aria-current="page"] > div + span { text-decoration: underline 2px ${OXL}; text-underline-offset: 6px; text-decoration-skip-ink: none; }
+${H} [data-sidebar] [data-nav][aria-current="page"] > div + span { flex: 0 1 auto !important; margin-right: auto; padding-bottom: 4px; margin-bottom: -4px;
+  background: linear-gradient(${OXL}, ${OXL}) left bottom / 100% 2px no-repeat !important; }
 ${H} [data-sidebar] [data-tour="brand"] { box-shadow: none; }
 /* avatar, role, badges and dashes (R10) */
 ${H} [data-tour="account-tools"] > div > div:first-child { background: ${PAGE} !important; color: ${INK} !important; box-shadow: none !important;
@@ -147,20 +150,24 @@ ${H} [data-tour="detail-hero"] h2 { font-weight: 600 !important; letter-spacing:
 
 /* ── the projects strip: the thick-thin rule and the column rules, static ── */
 ${H} [data-tour="projects-hero"] { box-shadow: inset 0 -1px 0 #11111130 !important; }
-${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${THICK_THIN}, ${COLS}; }
+${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${THICK_THIN_LOW}, ${COLS}; }
 /* ── the project header (R6): the thick-thin rule, and a smaller folio at the right ── */
 ${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${THICK_THIN}; }
-${H} div:has(> [data-tour="detail-hero"])::after { content: "${FY}"; position: absolute; inset: auto; right: 22px; top: 74px; z-index: 0; pointer-events: none; white-space: nowrap;
-  font-family: ${SERIF}; font-weight: 300; font-size: 84px; line-height: 1; letter-spacing: -0.02em; font-variation-settings: 'opsz' 60; font-optical-sizing: none;
+  background: ${THICK_THIN_LOW}; }
+${H} div:has(> [data-tour="detail-hero"])::after { content: "${FY}"; position: absolute; inset: auto; right: 24px; top: 82px; z-index: 0; pointer-events: none; white-space: nowrap;
+  font-family: ${SERIF}; font-weight: 300; font-size: 80px; line-height: 1; letter-spacing: -0.02em; font-variation-settings: 'opsz' 60; font-optical-sizing: none;
   color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.12); }
 ${H} div:has(> [data-tour="detail-hero"]) > * { position: relative; z-index: 1; }
 
 /* ── cards: white columns, each ruled by an ink top line and a hairline box (the shadow token) ── */
 ${CARD} { background-image: none !important; background-color: #FFFFFF !important; }
+/* every tinted card wash (KPI, Cashflows, Campus, Investments tiles) prints flat on the stock */
+${H} .pmo-world [style*="linear-gradient(158deg"] { background-image: none !important; background-color: #FFFFFF !important; }
 ${FEAT} { background: linear-gradient(${INK}, ${INK}) top / 100% 2px no-repeat !important; background-color: #FFFFFF !important; }
 ${H} [data-tour="tab-strip"] > div:last-child { background: ${OX} !important; box-shadow: none !important; }
-${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .05em !important; }
+${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .035em !important; }
+/* tabs: no tinted plate behind the current tab, only the oxblood rule under it */
+${H} [data-tour="tab-strip"] button[data-tab][style*="linear-gradient"] { background: transparent !important; }
 ${H} table span[style*="border-radius: 999px"], ${H} [data-tour="detail-badges"] span[style*="border-radius: 999px"] { border-radius: 2px !important; }
 ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: 1 !important; }
 /* the edit pencil waits at the card's foot (its own inline opacity still wakes it), so the uppercase labels get the width */
@@ -168,6 +175,7 @@ ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opac
   ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)) !important; }
 }
 @media (min-width: 720px) {
+  ${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div { padding-left: 13px !important; padding-right: 12px !important; }
   ${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
 }
 ${H} [role="tooltip"] { box-shadow: ${SH_LG} !important; border: 1px solid ${INK} !important; border-radius: 2px !important; }
@@ -175,7 +183,7 @@ ${H} .recharts-tooltip-wrapper > div { background: #FFFFFF !important; border: 1
 
 /* ── tables: a ledger, a double rule over the uppercase head, hairline rows ── */
 ${H} table thead th { background: #FFFFFF !important; color: ${INK} !important; font-family: 'Inter', sans-serif !important; font-size: 10.5px !important;
-  text-transform: uppercase; letter-spacing: .08em !important; font-weight: 600 !important;
+  text-transform: uppercase; letter-spacing: .08em !important; font-weight: 600 !important; line-height: 1.25 !important;
   box-shadow: inset 0 2px 0 ${INK}, inset 0 -1px 0 ${INK} !important; }
 ${H} table tbody td { border-bottom-color: #11111114 !important; }
 ${H} table tbody tr:hover > td { background-color: ${HI}; }

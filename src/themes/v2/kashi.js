@@ -61,31 +61,35 @@ export default function kashi() {
     return uri(doc(L, L, `<defs>${shapes}${defs}</defs>${bed ? `<rect width='${L * 2}' height='${L * 2}' fill='${bed}'/>` : ""}${body}`));
   };
   // The construction drawing of the same tile: the lattice, each star's circle, its two squares and its eight radii.
-  const net = (s, col) => {
-    const L = 2 * s, R = s / RT, c = [[0, 0], [L, 0], [0, L], [L, L], [s, s]], u = fx;
-    let d = `M0 ${u(s)}H${u(L)}M${u(s)} 0V${u(L)}M0 0L${u(L)} ${u(L)}M${u(L)} 0L0 ${u(L)}`; // lattice and the stars' diagonal radii
-    c.forEach(([x, y]) => { d += `M${u(x - R)} ${u(y)}L${u(x)} ${u(y - R)}L${u(x + R)} ${u(y)}L${u(x)} ${u(y + R)}Z`; // the turned square
-      d += `M${u(x - s / 2)} ${u(y - s / 2)}h${u(s)}v${u(s)}h-${u(s)}Z`; });                                         // the upright square
-    const circ = c.map(([x, y]) => `<circle cx='${u(x)}' cy='${u(y)}' r='${u(R)}'/><circle cx='${u(x)}' cy='${u(y)}' r='${u(s * 0.23)}'/>`).join("");
-    return uri(doc(L, L, `<g fill='none' stroke='${col}' stroke-width='2'><path d='${d}'/>${circ}</g>`));
+  // (stroked solid inside a group that carries the opacity, so where lines meet they never add up to a bright knot)
+  const net = (s, col, op) => {
+    const L = 2 * s, R = s / RT, ri = s * 0.23, c = [[0, 0], [L, 0], [0, L], [L, L], [s, s]], u = fx;
+    let d = "";
+    c.forEach(([x, y]) => {
+      for (let i = 0; i < 8; i++) { const a = i * PI / 4, cs = Math.cos(a), sn = Math.sin(a); // the eight radii, from the inner circle to the tips
+        d += `M${u(x + ri * cs)} ${u(y + ri * sn)}L${u(x + R * cs)} ${u(y + R * sn)}`; }
+      d += `M${u(x - R)} ${u(y)}L${u(x)} ${u(y - R)}L${u(x + R)} ${u(y)}L${u(x)} ${u(y + R)}Z`;               // the turned square
+      d += `M${u(x - s / 2)} ${u(y - s / 2)}h${u(s)}v${u(s)}h-${u(s)}Z`; });                                  // the upright square
+    const circ = c.map(([x, y]) => `<circle cx='${u(x)}' cy='${u(y)}' r='${u(R)}'/><circle cx='${u(x)}' cy='${u(y)}' r='${u(ri)}'/>`).join("");
+    return uri(doc(L, L, `<g fill='none' stroke='${col}' stroke-width='2' opacity='${op}'><path d='${d}'/>${circ}</g>`));
   };
 
   // hero: 96 px tile (s = 48)
-  const heroNet = net(48, G(0.18));
+  const heroNet = net(48, CREAM, 0.18);
   // each piece is glazed: lighter where the light falls (top left), deeper at the foot
   const gl = (id, a, b) => `<linearGradient id='${id}' x2='.8' y2='1'><stop stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient>`;
-  const glazeDefs = gl("t", "#86E0DB", "#25837F") + gl("c", "#4F86D6", "#163F86") + gl("k", "#21508F", "#0D2B5E");
+  const glazeDefs = gl("t", "#6FD0CC", "#1E7470") + gl("c", "#3F78C8", "#143A7C") + gl("k", "#1C4A88", "#0C2858");
   const heroGlaze = mosaic(48, 1.4, {
-    star: "fill='url(#t)' fill-opacity='.8'", starIn: "fill='#F4EFE4' fill-opacity='.45'",
-    star2: "fill='url(#c)' fill-opacity='.85'", star2In: "fill='url(#t)' fill-opacity='.85'",
-    cross: "fill='url(#k)' fill-opacity='.75'", crossIn: "fill='#E3B341' fill-opacity='.85'",
+    star: "fill='url(#t)' fill-opacity='.6'", starIn: "fill='#F4EFE4' fill-opacity='.22'",
+    star2: "fill='url(#c)' fill-opacity='.8'", star2In: "fill='url(#t)' fill-opacity='.6'",
+    cross: "fill='url(#k)' fill-opacity='.7'", crossIn: "fill='#E3B341' fill-opacity='.7'",
   }, null, glazeDefs);
   // sidebar crown: 56 px tile (s = 28), solid pieces on a cream grout bed (the layer itself is at .22)
   const crown = mosaic(28, 1, {
     star: `fill='${FIROZI}'`, starIn: `fill='${GLAZE}'`, star2: "fill='#1F56A6'", star2In: `fill='${FIROZI}'`, cross: `fill='${COBALT}'`, crossIn: `fill='${OCHRE}'`,
   }, G(0.3));
   // the page wall: the construction tile, very faint (.pmo-grid keeps its parallax)
-  const wallNet = net(48, G(0.025));
+  const wallNet = net(48, CREAM, 0.025);
   // the tab bar band: 4 px of firozi / cobalt / cream pieces with cream grout
   const band = uri(`<svg xmlns='http://www.w3.org/2000/svg' width='18' height='4' viewBox='0 0 18 4'><rect width='18' height='4' fill='#16407E'/><path d='M1 2L2.8 .4H11.2L13 2L11.2 3.6H2.8Z' fill='${FIROZI}'/><path d='M15.5 .5L17 2L15.5 3.5L14 2Z' fill='${CREAM}' fill-opacity='.85'/></svg>`);
   // the featured cards' 10 px star
@@ -202,7 +206,7 @@ ${H} [data-tour="hero"] > .pmo-scan::after { background: linear-gradient(115deg,
 @keyframes kashiHeroGlint { 0%, 87% { translate: -15% 0; opacity: 0 } 89% { opacity: 1 } 96% { opacity: 1 } 100% { translate: 20% 0; opacity: 0 } }
 ${H} .pmo-verdict { --vg: rgba(63,182,178,.35); }
 /* a dark glaze halo under the hero's figures and captions, so a tile edge never runs straight through a letter */
-${H} [data-tour="hero"] > div:not(.pmo-scan):not(.pmo-drift) :is(div, span):not(.pmo-verdict) { text-shadow: 0 0 1px rgba(7,26,42,.9), 0 0 8px rgba(7,26,42,.85), 0 0 16px rgba(7,26,42,.6); }
+${H} [data-tour="hero"] *:not(.pmo-scan) { text-shadow: 0 0 1px rgba(7,26,42,.9), 0 0 6px rgba(7,26,42,.9), 0 0 14px rgba(7,26,42,.7); }
 /* the signature moment, kiln firing: the drawn net first, then the pieces glaze into it, one glint, the cards catch it */
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: kashiFire 1.4s cubic-bezier(.2,.7,.1,1) .5s both; }
 @keyframes kashiFire { from { opacity: 0; scale: 1.03 } to { opacity: .5; scale: 1 } }
