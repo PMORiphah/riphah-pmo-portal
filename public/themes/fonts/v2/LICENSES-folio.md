@@ -1,4 +1,4 @@
-# Fonts used by the Folio theme (Version 2.0)
+# Fonts used by the Intaglio theme (Version 2.0; schema key "folio")
 
 SIL Open Font License 1.1 (OFL-1.1), latin subset, unmodified Fontsource files.
 

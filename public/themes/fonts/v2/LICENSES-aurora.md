@@ -1,4 +1,4 @@
-# Fonts used by the Aurora theme (Version 2.0)
+# Fonts used by the Lumen theme (Version 2.0; schema key "aurora")
 
 | File | Family | Package | Version | Licence | Copyright |
 |---|---|---|---|---|---|
