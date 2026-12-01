@@ -304,7 +304,7 @@ export function PrDocsPanel({ T, session, supa, task, docs, compact, onChanged }
   const [busy, setBusy] = useState({});          // kind → label
   const [prog, setProg] = useState({});
   const [msg, setMsg] = useState(null);
-  const ownerId = task.project_id || task.past_project_id;
+  const ownerId = task.project_id || task.past_project_id || "pmo-prs";   // a PR without a project keeps its files in pmo-prs/
   const cs = latest(docs, "cs"), mail = latest(docs, "release_email");
 
   const read = useCallback(async (doc, force) => {

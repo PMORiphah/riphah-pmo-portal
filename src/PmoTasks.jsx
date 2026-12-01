@@ -368,6 +368,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6, ...TYPE.caption, fontSize: 10.5, color: T.muted }}>
             {p?.campus && <span>{p.campus}</span>}
             {p && <span>· {t.project_id ? "FY 26-27" : "Past project"}</span>}
+            {!p && <span>No project</span>}
             {amt && <span>· released {amt}</span>}
           </div>
         </div>
@@ -1043,13 +1044,15 @@ const fmtMoneyM = (n) => { const v = Number(n || 0); return v >= 1e6 ? `PKR ${(v
 const addDays = (n) => new Date(Date.now() + 5 * 3600000 + n * DAY).toISOString().slice(0, 10);
 
 function ProjectPicker({ T, compact, value, onChange, projects, past }) {
-  const [tab, setTab] = useState(value.startsWith("x:") ? "past" : "cur");
+  const [tab, setTab] = useState(value === "none" ? "none" : value.startsWith("x:") ? "past" : "cur");
   const [q, setQ] = useState("");
   const [changing, setChanging] = useState(!value);
   const PR = DATA.danger;
   const cur = projects.map(p => ({ ...p, key: `p:${p.id}`, meta: [p.campus, p.amount_released ? `${fmtMoneyM(p.amount_released)} released` : null].filter(Boolean).join(" · "), where: "FY 26-27" }));
   const old = past.map(p => ({ ...p, key: `x:${p.id}`, meta: [p.campus, p.fiscal_year].filter(Boolean).join(" · "), where: "Past project" }));
-  const chosen = [...cur, ...old].find(p => p.key === value);
+  // A PR can also be raised without a project (PMO, 1 Dec 2026), e.g. a general purchase for the office.
+  const NONE = { key: "none", name: "No project", meta: "A general PR, not tied to a project", where: "Not linked" };
+  const chosen = value === "none" ? NONE : [...cur, ...old].find(p => p.key === value);
   const s = q.trim().toLowerCase();
   const rows = (tab === "cur" ? cur : old).filter(p => !s || `${p.code || ""} ${p.name} ${p.campus || ""}`.toLowerCase().includes(s));
 
@@ -1076,7 +1079,7 @@ function ProjectPicker({ T, compact, value, onChange, projects, past }) {
       <button key={k} role="tab" aria-selected={on} onClick={() => setTab(k)} data-pr-tab={k} className="pmo-focusable pmo-btn"
         style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, border: "none", cursor: "pointer", padding: "8px 10px", borderRadius: R.pill,
           ...TYPE.caption, fontWeight: 700, background: on ? T.card : "transparent", color: on ? T.text : T.muted, boxShadow: on ? T.shadow : "none", transition: `all ${MOTION.fast}` }}>
-        {label}<span style={{ padding: "0 7px", borderRadius: R.pill, fontSize: 10.5, background: on ? `${PR}22` : T.border, color: on ? T.textOf(PR) : T.muted }}>{n}</span>
+        {label}{n != null && <span style={{ padding: "0 7px", borderRadius: R.pill, fontSize: 10.5, background: on ? `${PR}22` : T.border, color: on ? T.textOf(PR) : T.muted }}>{n}</span>}
       </button>
     );
   };
@@ -1086,16 +1089,23 @@ function ProjectPicker({ T, compact, value, onChange, projects, past }) {
         <div role="tablist" style={{ display: "flex", gap: 4, padding: 3, borderRadius: R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.05)" : "rgba(15,40,70,0.05)" }}>
           {tabBtn("cur", compact ? "FY 26-27 · released" : "FY 26-27 · budget released", cur.length)}
           {tabBtn("past", compact ? "Past · open" : "Past projects · still open", old.length)}
+          {tabBtn("none", compact ? "None" : "No project", null)}
         </div>
-        <div style={{ position: "relative" }}>
+        {tab !== "none" && <div style={{ position: "relative" }}>
           <Search size={14} color={T.dim} style={{ position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
           <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name, ID or campus…" className="pt-in" data-field="project-search" aria-label="Search projects"
             style={{ width: "100%", boxSizing: "border-box", padding: "9px 32px 9px 32px", borderRadius: R.md, border: `1px solid ${T.border}`, background: T.card, color: T.text, fontSize: 13,
               fontFamily: TYPE.body.fontFamily, outline: "none" }} />
           {q && <button onClick={() => setQ("")} aria-label="Clear search" className="pmo-focusable" style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)",
             border: "none", background: "none", cursor: "pointer", color: T.muted, padding: 4, display: "grid", placeItems: "center" }}><X size={13} /></button>}
-        </div>
+        </div>}
       </div>
+      {tab === "none" ? (
+        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ ...TYPE.caption, color: T.textSoft, lineHeight: 1.5 }}>Use this for a PR that is not part of a FY 26-27 or past project. Say what the PR is for in the title below.</div>
+          <Button T={T} size="sm" variant="primary" icon={Check} onClick={() => { onChange("none"); setChanging(false); setQ(""); }} data-pr-option="none">Add without a project</Button>
+        </div>
+      ) : (
       <div role="listbox" aria-label="Projects" data-field="project" style={{ maxHeight: compact ? 300 : 264, overflowY: "auto", padding: 6 }}>
         {rows.length === 0 && <div style={{ ...TYPE.caption, color: T.dim, padding: "18px 10px", textAlign: "center" }}>No project matches “{q}”.</div>}
         {rows.map(p => {
@@ -1118,6 +1128,7 @@ function ProjectPicker({ T, compact, value, onChange, projects, past }) {
           );
         })}
       </div>
+      )}
     </div>
   );
 }
@@ -1126,7 +1137,7 @@ function TaskEditor({ T, compact, task, listMeta, projects, past, supa, tok, onC
   const isNew = !task.id;
   const [f, setF] = useState({
     list: task.list || "pmo_todo", title: task.title || (task.list === "pending_pr" ? "Pending PR" : ""), note: task.note || "", priority: task.priority || "normal", due_date: task.due_date || "",
-    proj: task.project_id ? `p:${task.project_id}` : task.past_project_id ? `x:${task.past_project_id}` : "",
+    proj: task.project_id ? `p:${task.project_id}` : task.past_project_id ? `x:${task.past_project_id}` : (task.id && task.list === "pending_pr" ? "none" : ""),
   });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -1141,7 +1152,8 @@ function TaskEditor({ T, compact, task, listMeta, projects, past, supa, tok, onC
   const save = async () => {
     const title = isPr ? (f.title.trim() || "Pending PR") : f.title.trim();
     if (!title) return setMsg("Write the task.");
-    if (isPr && !f.proj) return setMsg("Pick the project this PR is from.");
+    if (isPr && !f.proj) return setMsg("Pick the project this PR is from, or choose No project.");
+    if (isPr && f.proj === "none" && /^pending pr$/i.test(title)) return setMsg("Say what this PR is for in the title, since it has no project.");
     const body = { list: f.list, title, note: f.note.trim() || null, priority: f.priority, due_date: f.due_date || null,
       project_id: isPr && f.proj.startsWith("p:") ? f.proj.slice(2) : null, past_project_id: isPr && f.proj.startsWith("x:") ? f.proj.slice(2) : null };
     setBusy(true); setMsg(null);
@@ -1189,7 +1201,7 @@ function TaskEditor({ T, compact, task, listMeta, projects, past, supa, tok, onC
             <ProjectPicker T={T} compact={compact} value={f.proj} onChange={(v) => set("proj", v)} projects={projects} past={past} />
           </L>
         )}
-        <L T={T} label={isPr ? "Title" : "Task"} hint={isPr ? 'Leave as "Pending PR", or add a word or two' : null}>
+        <L T={T} label={isPr ? "Title" : "Task"} hint={isPr ? (f.proj === "none" ? "Say what this PR is for, e.g. office printer toner" : 'Leave as "Pending PR", or add a word or two') : null}>
           <EnhanceAI T={T} supa={supa} token={tok} compact={compact} field="title" context={isPr ? "pending_pr" : "task"} value={/^pending pr$/i.test(f.title.trim()) ? "" : f.title} onApply={(t) => set("title", t)}>
             <input value={f.title} onChange={e => set("title", e.target.value)} style={box} className="pt-in" placeholder={isPr ? "Pending PR" : "What needs doing"} autoFocus={!isPr} data-field="title" />
           </EnhanceAI>
