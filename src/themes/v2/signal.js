@@ -264,15 +264,15 @@ ${H} [data-sidebar] [data-nav][style*="justify-content: center"] { width: 48px; 
 ${H} [data-sidebar]:has([data-nav][style*="justify-content: center"])::before { background: ${SEAMS}; }
 /* pictograms: every icon tile is a sign. Black with a white pictogram by default, yellow with black for the gold
    roles, red with white for danger: grey and black by default, colour by exception */
-${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"]:has(> svg[stroke^="#"]) { background: ${INK} !important; border-color: ${INK} !important; }
-${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"] > svg[stroke^="#"] { stroke: #FFFFFF !important; }
-${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"]:has(> svg[stroke="#FFD100"]) { background: ${Y} !important; border-color: ${Y} !important; }
-${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"] > svg[stroke="#FFD100"] { stroke: ${INK} !important; }
-${H} .pmo-world div[style^="width: 2"][style*="justify-content: center"]:has(> svg[stroke="#EB0000"]) { background: ${RED} !important; border-color: ${RED} !important; }
+${H} .pmo-world div[style^="width: 2"][style*="height: 2"][style*="justify-content: center"]:has(> svg[stroke^="#"]) { background: ${INK} !important; border-color: ${INK} !important; }
+${H} .pmo-world div[style^="width: 2"][style*="height: 2"][style*="justify-content: center"] > svg[stroke^="#"] { stroke: #FFFFFF !important; }
+${H} .pmo-world div[style^="width: 2"][style*="height: 2"][style*="justify-content: center"]:has(> svg[stroke="#FFD100"]) { background: ${Y} !important; border-color: ${Y} !important; }
+${H} .pmo-world div[style^="width: 2"][style*="height: 2"][style*="justify-content: center"] > svg[stroke="#FFD100"] { stroke: ${INK} !important; }
+${H} .pmo-world div[style^="width: 2"][style*="height: 2"][style*="justify-content: center"]:has(> svg[stroke="#EB0000"]) { background: ${RED} !important; border-color: ${RED} !important; }
 /* flat signage: bars and panels lose the Original's fades (the solid end colour fills the bar) */
 ${H} .pmo-world div[style*="linear-gradient(90deg, rgba("][style*="), rgb("] { background-size: 100000% 100% !important; background-position: 100% 0 !important; }
 ${H} .pmo-world div[style*="linear-gradient(rgb("][style*=", 0.8))"] { background-size: 100% 100000% !important; background-position: 0 0 !important; }
-${H} .pmo-world div[style*="linear-gradient(158deg, rgb(255, 255, 255) 0%"] { background-image: none !important; background-color: #FFFFFF !important; }
+${H} .pmo-world div[style*="linear-gradient(158deg, rgb(255, 255, 255) 0%"]:not([data-kpi] > div) { background-image: none !important; background-color: #FFFFFF !important; }
 ${H} [data-kpi] svg linearGradient stop { stop-opacity: .12; }
 ${H} #pmoPlannedFill stop { stop-opacity: .05; }
 /* the active tab is a white sign tab on the grey page (no blue wash) */
@@ -281,8 +281,22 @@ ${H} [data-tour="tab-strip"] [data-tab][style*="linear-gradient"] { background: 
 ${H} .recharts-legend-icon[stroke="url(#cfCap)"] { stroke: ${BLUE}; }
 ${H} .recharts-legend-icon[stroke="url(#cfPmdc)"] { stroke: ${Y}; }
 /* the row hover's "Open" fade matches the hover tint (it was a white block), and the chip is a squared tag */
-${H} table tbody tr:hover > td > span[aria-hidden="true"][style*="width: 92px"] { background: linear-gradient(90deg, transparent, ${PAGE} 55%) !important; }
-${H} table tbody tr > td > span.pmo-rise { border-radius: 2px !important; }
+${H} tbody span[aria-hidden="true"][style*="linear-gradient(90deg, transparent, rgb(255, 255, 255) 55%)"] { background: linear-gradient(90deg, transparent, ${PAGE} 55%) !important; }
+${H} tbody span.pmo-rise { border-radius: 2px !important; }
+/* the risk scale's literal colours read at ~2:1 on white: as ink they take signage-dark versions (the fills stay) */
+${[["216, 176, 74", YT], ["232, 166, 60", "#9A4A00"], ["34, 196, 168", "#0B6A5C"], ["229, 72, 77", "#C60018"]].map(([c, t]) => `${H} .pmo-world [style^="color: rgb(${c})"], ${H} .pmo-world [style*=" color: rgb(${c})"] { color: ${t} !important; }`).join("\n")}
+/* the Risk Register's navy action button joins the signage blue of every other primary button */
+${H} .pmo-world button[style*="background: rgb(24, 80, 120)"] { background: ${BLUE} !important; border-color: ${BLUE} !important; }
+/* timeline bars: squared, and the yellow (review) bar gets an edge that shows on white */
+${H} .pmo-world div[style*="height: 15px; border-radius: 4px"] { border-radius: 1px !important; }
+${H} .pmo-world div[style*="border: 1px solid rgba(255, 209, 0, 0.6)"] { border-color: #C9A200 !important; background-color: rgba(255,209,0,.34) !important; }
+/* the PCR card's round icon disc becomes a yellow sign */
+${H} .pmo-world div[style*="border-radius: 50%"]:has(> svg[stroke="#7A5D00"]) { background: ${Y} !important; border-color: ${Y} !important; border-radius: 2px !important; }
+${H} .pmo-world div[style*="border-radius: 50%"] > svg[stroke="#7A5D00"] { stroke: ${INK} !important; }
+/* person avatars: a flat yellow sign with a black initial (it was a white initial on a gold gradient disc, ~1.3:1) */
+${H} .pmo-world div[style*="border-radius: 50%"][style*="linear-gradient(135deg, rgb(255, 209, 0)"] { background: ${Y} !important; color: ${INK} !important; border-radius: 2px !important; }
+/* the Original's soft decorative glows behind panels have no place on flat signage */
+${H} .pmo-world div[style^="position: absolute"][style*="border-radius: 50%"][style*="radial-gradient(circle"] { display: none !important; }
 /* scrollbars: a graphite bar, squared */
 ${H} .pmo-scroll::-webkit-scrollbar-thumb { background: rgba(17,17,17,.26) !important; background-clip: content-box !important; border-radius: 0 !important; }
 ${H} .pmo-scroll::-webkit-scrollbar-thumb:hover { background: rgba(17,17,17,.5) !important; background-clip: content-box !important; }

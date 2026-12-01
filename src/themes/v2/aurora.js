@@ -28,7 +28,7 @@ export default function aurora() {
   // altitude (oxygen green low, nitrogen violet high, the colour comes from a fixed altitude ramp seen through the
   // rays), a soft body of light just above the border and a faint violet crown. The curtain is brighter where it folds.
   const TAU = Math.PI * 2;
-  const makeCurtain = ({ s0 = 20261201, violet = true, low = 166, folds = [[170, .9, 70], [410, 1, 90], [650, .95, 80], [880, .7, 70]], crown = .2, edge = 1, gain = 1, dens = 1 } = {}) => {
+  const makeCurtain = ({ s0 = 20261201, violet = true, low = 166, folds = [[170, .9, 70], [410, 1, 90], [650, .95, 80], [880, .7, 70]], crown = .15, edge = 1, gain = 1, dens = 1 } = {}) => {
     seed = s0;
     const lowY = (x) => low + 8 * Math.sin((x / 1000) * TAU * 2.1 + .6) + 4 * Math.sin((x / 1000) * TAU * 5.3 + 1.7) + 1.5 * Math.sin((x / 1000) * TAU * 13 + .2);
     const env = (x) => { let v = .28; for (const [c, a, w] of folds) v = Math.max(v, a * Math.exp(-((x - c) ** 2) / (2 * w * w))); return v; };
@@ -46,7 +46,7 @@ export default function aurora() {
     // (dimmer through the middle of the box, where the hero's captions sit, brightening toward the lower border)
     const alt = violet ? `<stop offset='0' stop-color='#9D7BEA' stop-opacity='0'/><stop offset='.18' stop-color='#9D7BEA' stop-opacity='.5'/><stop offset='.42' stop-color='#8E8FDC' stop-opacity='.55'/><stop offset='.62' stop-color='#5FC7AE' stop-opacity='.58'/><stop offset='.76' stop-color='#4FD8A0' stop-opacity='.85'/>`
       : `<stop offset='0' stop-color='#4FD8A0' stop-opacity='0'/><stop offset='.45' stop-color='#4FD8A0' stop-opacity='.3'/><stop offset='.66' stop-color='#4FD8A0' stop-opacity='.5'/>`;
-    const crownEl = violet ? `<g fill='#9D7BEA' opacity='${crown}' filter='url(#cb)'>${folds.map(([c, a]) => `<ellipse cx='${c}' cy='${f1(lowY(c) - 105)}' rx='120' ry='34' fill-opacity='${a}'/>`).join("")}</g>` : "";
+    const crownEl = violet ? `<g fill='#9D7BEA' opacity='${crown}' filter='url(#cb)'>${folds.map(([c, a]) => `<ellipse cx='${c}' cy='${f1(lowY(c) - 105)}' rx='170' ry='30' fill-opacity='${a}'/>`).join("")}</g>` : "";
     return svg(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 200' preserveAspectRatio='none'><defs><linearGradient id='alt' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='200'>${alt}<stop offset='.82' stop-color='#4FD8A0'/><stop offset='1' stop-color='#4FD8A0'/></linearGradient><linearGradient id='fall' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='#fff'/><stop offset='.1' stop-color='#fff' stop-opacity='.78'/><stop offset='.28' stop-color='#fff' stop-opacity='.38'/><stop offset='.6' stop-color='#fff' stop-opacity='.13'/><stop offset='1' stop-color='#fff' stop-opacity='0'/></linearGradient><linearGradient id='env'>${envStops}</linearGradient><linearGradient id='bod' x1='0' y1='1' x2='0' y2='0'><stop offset='0' stop-color='#4FD8A0' stop-opacity='.42'/><stop offset='.3' stop-color='#4FD8A0' stop-opacity='.16'/><stop offset='1' stop-color='#4FD8A0' stop-opacity='0'/></linearGradient><filter id='rb' x='-2%' y='-10%' width='104%' height='120%'><feGaussianBlur stdDeviation='.9 2.5'/></filter><filter id='bb' x='-5%' y='-30%' width='110%' height='160%'><feGaussianBlur stdDeviation='4 3'/></filter><filter id='eb' x='-5%' y='-50%' width='110%' height='200%'><feGaussianBlur stdDeviation='5 3'/></filter><filter id='es' x='-5%' y='-50%' width='110%' height='200%'><feGaussianBlur stdDeviation='1.3 .9'/></filter><filter id='cb' x='-30%' y='-80%' width='160%' height='260%'><feGaussianBlur stdDeviation='40 16'/></filter><mask id='rm' maskUnits='userSpaceOnUse' x='0' y='0' width='1000' height='200'><g fill='url(#fall)' filter='url(#rb)'>${ray.join("")}</g></mask><mask id='em' maskUnits='userSpaceOnUse' x='0' y='0' width='1000' height='200'><rect width='1000' height='200' fill='url(#env)'/></mask></defs><g mask='url(#em)' opacity='${gain}'>${crownEl}<path d='${bodyPath}' fill='url(#bod)' filter='url(#bb)'/><rect width='1000' height='200' fill='url(#alt)' mask='url(#rm)'/><path d='${lowPath}' fill='none' stroke='#4FD8A0' stroke-opacity='${(.5 * edge).toFixed(2)}' stroke-width='12' filter='url(#eb)'/><path d='${lowPath}' fill='none' stroke='#B8FBDD' stroke-opacity='${(.75 * edge).toFixed(2)}' stroke-width='2.6' filter='url(#es)'/></g></svg>`);
   };
   const curtain = makeCurtain();
@@ -128,7 +128,7 @@ ${H} [data-sidebar]::before {
   background: linear-gradient(180deg, ${V(.5)}, ${G(.5)} 60%, transparent) right / 1px 100% no-repeat, ${GRAIN} 0 0 / 180px 180px; }
 ${H} [data-sidebar]::after { inset: -15%;
   background: radial-gradient(45% 35% at 30% 40%, ${G(.12)}, transparent 70%), radial-gradient(40% 25% at 60% 10%, ${V(.10)}, transparent 70%),
-    repeating-linear-gradient(90deg, transparent 0 5px, ${G(.065)} 5px 6px);
+    repeating-linear-gradient(90deg, transparent 0 5px, ${G(.05)} 5px 6px);
   -webkit-mask: radial-gradient(55% 40% at 32% 40%, #000 20%, transparent 72%), radial-gradient(45% 28% at 60% 12%, #000 10%, transparent 70%);
   mask: radial-gradient(55% 40% at 32% 40%, #000 20%, transparent 72%), radial-gradient(45% 28% at 60% 12%, #000 10%, transparent 70%);
   animation: auroraVeil 64s ease-in-out -20s infinite alternate; }
@@ -176,6 +176,12 @@ ${H} [data-tour="hero"] > .pmo-scan::after { inset: 0; border-radius: 0;
   background: ${horizon} right bottom / 62% 24px no-repeat, ${GRAIN} 0 0 / 180px 180px, ${faint} 20% 0 / 70% 100% no-repeat;
   animation: auroraNearIn 1.2s ease-out both; }
 @keyframes auroraNearIn { from { opacity: 0 } to { opacity: 1 } }
+/* only two ambient loops (the curtain and the sidebar veil): the verdict's halo and its dot's ring rest while idle and
+   wake only while the pointer is on the header, as before */
+${H} .pmo-verdict::before { animation: none; opacity: .3; transform: none; }
+${H} .pmo-hot .pmo-verdict::before { animation: thVerdict 1.4s ease-in-out infinite; }
+${H} .pmo-verdict-dot::after { animation: none; opacity: 0; }
+${H} .pmo-hot .pmo-verdict-dot::after { animation: pmoRing 1.5s cubic-bezier(.2,.7,.3,1) infinite; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: 'Sora', sans-serif !important; font-weight: 600 !important; letter-spacing: -0.02em; }
 
 /* ── the Projects strip and the project header: the same sky, still ── */

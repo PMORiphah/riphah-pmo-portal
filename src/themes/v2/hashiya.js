@@ -72,36 +72,38 @@ export default function hashiya() {
     return tile(38, h, `<g opacity='.11'><path d='${d}' fill='none' stroke='#2E4126' stroke-width='1.1'/><g fill='#2E4126'>${leaves}</g></g>`);
   })();
 
-  // ── the gold leaf: a sheet with a hard torn polygonal edge (short straight segments), two-stop gilding, the faint
-  // seams where the gilder's squares overlap, and a fine crackle clipped to the sheet; a few loose flakes beside it ──
+  // ── the gold leaf: two squares of leaf laid edge over edge, the way a gilder lays them. Each square has a hard,
+  // slightly torn edge (short straight segments, small bites, broken corners) and catches the light at its own angle
+  // (two-stop gilding, #E2C27A -> #B8862F, turned differently per square); the overlap shows as a deeper seam; a soft
+  // specular band and a fine craquelure are clipped to the sheet; a few loose flakes sit beside it. Drawn to stretch
+  // over the box it gilds (preserveAspectRatio none: the crackle tolerates the small stretch). ──
   const leafArt = (() => {
-    const W = 300, Hh = 150, rot = -2.2 * Math.PI / 180, cx = W / 2, cy = Hh / 2;
-    // corners of the sheet (slightly out of square), each edge walked in short steps with a torn, jittered line
-    const C = [[34, 22], [272, 16], [282, 128], [24, 134]];
-    const pts = [];
-    for (let e = 0; e < 4; e++) {
-      const [ax, ay] = C[e], [bx, by] = C[(e + 1) % 4], L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L;
-      const steps = Math.round(L / 11);
-      let tear = 0;
-      for (let k = 1; k < steps; k++) {   // the corners themselves are skipped: each one breaks off
-        const t = (k + (k > 1 ? (rnd() - 0.5) * 0.7 : 0)) / steps;
-        if (tear <= 0 && rnd() < 0.12) tear = 1 + Math.floor(rnd() * 2);
-        // torn: a ragged zigzag, now and then a bite taken out of the edge
-        const zig = (k % 2 ? 1 : -1) * (0.8 + rnd() * 1.6);
-        const depth = tear > 0 ? -(3.5 + rnd() * 6.5) : zig;
-        tear--;
-        pts.push([ax + (bx - ax) * t - nx * depth, ay + (by - ay) * t - ny * depth]);
+    const W = 240, Hh = 124;
+    // one square: corners walked in short straight steps with a fine zigzag, a few small bites, the corners chipped
+    const square = (C) => {
+      const pts = [];
+      for (let e = 0; e < 4; e++) {
+        const [ax, ay] = C[e], [bx, by] = C[(e + 1) % 4], L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L;
+        const steps = Math.max(6, Math.round(L / 6.5));
+        let bite = 0;
+        for (let k = 1; k < steps; k++) {   // k = 0 is the corner itself: it breaks off
+          const t = (k + (k > 1 && k < steps - 1 ? (rnd() - 0.5) * 0.6 : 0)) / steps;
+          if (bite <= 0 && k > 1 && k < steps - 2 && rnd() < 0.08) bite = 1 + Math.floor(rnd() * 2);
+          const depth = bite > 0 ? -(1.8 + rnd() * 2.2) : (k % 2 ? 1 : -1) * (0.25 + rnd() * 0.7);
+          bite--;
+          pts.push([ax + (bx - ax) * t - nx * depth, ay + (by - ay) * t - ny * depth]);
+        }
       }
-    }
-    // rotate the whole sheet a little
-    const R = ([x, y]) => [cx + (x - cx) * Math.cos(rot) - (y - cy) * Math.sin(rot), cy + (x - cx) * Math.sin(rot) + (y - cy) * Math.cos(rot)];
-    const poly = pts.map(R).map(([x, y]) => `${r1(x)},${r1(y)}`).join(" ");
-    // seams of the gilder's squares (two upright, one across)
-    const seam = [[[118, 8], [114, 142]], [[196, 6], [199, 140]], [[10, 76], [290, 70]]]
-      .map(([a, b]) => { const [x1, y1] = R(a), [x2, y2] = R(b); return `M${r1(x1)} ${r1(y1)}L${r1(x2)} ${r1(y2)}`; }).join("");
-    // craquelure: a jittered lattice on a torus (so the 110 px tile repeats seamlessly), partly joined into fine cells
-    const g = 10, nT = 11, T = 110, J = [];
-    for (let a = 0; a < nT; a++) { J[a] = []; for (let b = 0; b < nT; b++) J[a][b] = [(rnd() - 0.5) * g * 0.8, (rnd() - 0.5) * g * 0.8, rnd() < 0.66, rnd() < 0.56]; }
+      return pts.map(([x, y]) => `${r1(x)},${r1(y)}`).join(" ");
+    };
+    // two squares of leaf, a touch out of true, the right one laid a little higher and over the left one
+    const A = square([[12, 13], [134, 10], [136, 114], [10, 116]]);
+    const B = square([[118, 6], [229, 9], [231, 108], [117, 111]]);
+    // the overlap strip of the two (x 117-136), a deeper tone where the leaf is doubled
+    const O = "118,10 135,10 136,111 117,111";
+    // craquelure: a jittered lattice on a torus (so the 60 px tile repeats seamlessly), partly joined into fine cells
+    const g = 4.5, nT = 12, T = 54, J = [];
+    for (let a = 0; a < nT; a++) { J[a] = []; for (let b = 0; b < nT; b++) J[a][b] = [(rnd() - 0.5) * g * 0.8, (rnd() - 0.5) * g * 0.8, rnd() < 0.55, rnd() < 0.45]; }
     const pt = (a, b) => { const q = J[((a % nT) + nT) % nT][((b % nT) + nT) % nT]; return [a * g + q[0], b * g + q[1]]; };
     let cr = "";
     for (let a = -1; a <= nT; a++) for (let b = -1; b <= nT; b++) {
@@ -109,10 +111,20 @@ export default function hashiya() {
       if (q[2]) { const [x2, y2] = pt(a + 1, b); cr += `M${r1(x)} ${r1(y)}L${r1(x2)} ${r1(y2)}`; }
       if (q[3]) { const [x2, y2] = pt(a, b + 1); cr += `M${r1(x)} ${r1(y)}L${r1(x2)} ${r1(y2)}`; }
     }
-    // loose flakes beside the torn edges
+    // loose flakes beside the edges
     let fl = "";
-    [[14, 60], [10, 104], [292, 92], [150, 144], [62, 146], [288, 40]].forEach(([x, y]) => { fl += `<polygon points='${flakePoly(x, y, 2.2 + rnd() * 2.6)}'/>`; });
-    return (op) => svg(`<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${Hh}' viewBox='0 0 ${W} ${Hh}'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#E2C27A'/><stop offset='1' stop-color='#B8862F'/></linearGradient><clipPath id='c'><polygon points='${poly}'/></clipPath><pattern id='k' width='${T}' height='${T}' patternUnits='userSpaceOnUse'><path d='${cr}' fill='none' stroke='#8A6420' stroke-opacity='.25' stroke-width='.5'/></pattern></defs><g opacity='${op}'><g fill='url(#g)'><polygon points='${poly}'/>${fl}</g><g clip-path='url(#c)' fill='none'><rect width='${W}' height='${Hh}' fill='url(#k)'/><path d='${seam}' stroke='#94681E' stroke-opacity='.4' stroke-width='.8'/></g><polygon points='${poly}' fill='none' stroke='#94681E' stroke-opacity='.6' stroke-width='.7' stroke-linejoin='miter'/></g></svg>`);
+    [[4, 40], [5, 92], [236, 30], [237, 78], [70, 121], [182, 3], [160, 118]].forEach(([x, y], i) => { fl += `<polygon points='${flakePoly(x, y, (i % 3 ? 1.3 : 2) + rnd() * 1.1)}'/>`; });
+    return (op) => svg(`<svg xmlns='http://www.w3.org/2000/svg' width='${W}' height='${Hh}' viewBox='0 0 ${W} ${Hh}' preserveAspectRatio='none'><defs>`
+      + `<linearGradient id='a' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#E2C27A'/><stop offset='1' stop-color='#B8862F'/></linearGradient>`
+      + `<linearGradient id='b' x1='1' y1='0' x2='.15' y2='1'><stop offset='0' stop-color='#E2C27A'/><stop offset='1' stop-color='#B8862F'/></linearGradient>`
+      + `<linearGradient id='s' x1='0' y1='0' x2='1' y2='.5'><stop offset='.18' stop-color='#FFF6D8' stop-opacity='0'/><stop offset='.36' stop-color='#FFF6D8' stop-opacity='.55'/><stop offset='.47' stop-color='#FFF6D8' stop-opacity='0'/><stop offset='.66' stop-color='#FFF6D8' stop-opacity='0'/><stop offset='.74' stop-color='#FFF6D8' stop-opacity='.3'/><stop offset='.82' stop-color='#FFF6D8' stop-opacity='0'/></linearGradient>`
+      + `<clipPath id='c'><polygon points='${A}'/><polygon points='${B}'/></clipPath>`
+      + `<pattern id='k' width='${T}' height='${T}' patternUnits='userSpaceOnUse'><path d='${cr}' fill='none' stroke='#7A561A' stroke-opacity='.17' stroke-width='.45'/></pattern></defs>`
+      + `<g opacity='${op}'><polygon points='${A}' fill='url(#a)'/><polygon points='${B}' fill='url(#b)'/>`
+      + `<polygon points='${O}' fill='#9C7124' fill-opacity='.16'/>`
+      + `<g fill='#C99A45'>${fl}</g>`
+      + `<g clip-path='url(#c)'><rect width='${W}' height='${Hh}' fill='url(#s)'/><rect width='${W}' height='${Hh}' fill='url(#k)'/></g>`
+      + `<g fill='none' stroke='#8E6420' stroke-opacity='.55' stroke-width='.6' stroke-linejoin='miter'><polygon points='${A}'/><polygon points='${B}'/></g></g></svg>`);
   })();
   const LEAF = leafArt(1);
 
@@ -166,7 +178,7 @@ export default function hashiya() {
       sidebarFg: INK, sidebarFgSoft: "#242C22", sidebarFgOn: ON, sidebarName: INK,
       sidebarBorder: "#1F27471F", sidebarHover: "#1F274710", sidebarLogoFilter: "none",
       header: "#F3EAD6F7",
-      border: "#1F274720", borderStrong: "#1F274740", borderAccent: "#C9A04A99",
+      border: "#6B5A3A2E", borderStrong: "#1F274740", borderAccent: "#C9A04A99",
       text: INK, textSoft: INK2, muted: MUTED, dim: DIM, onAccent: "#FFFFFF",
       inputBg: PAPER_HI, inputBorder: "#1F274730", inputFocus: LAPIS2,
       rowAlt: "transparent", rowHover: "#C9A04A14", rowActive: "#2C4E9A14",
@@ -192,6 +204,14 @@ export default function hashiya() {
 ${H} { --hs-leaf: ${LEAF}; --hs-grain: ${GRAIN}; }
 ${H} body { background: var(--hs-grain), ${WASLI} !important; font-variant-numeric: lining-nums; }
 ${H} .pmo-grid { display: none !important; }
+/* Alegreya Sans defaults to oldstyle figures (a zero reads as a small "o"); an inline tabular-nums elsewhere resets
+   lining back to the default, so every figure set in it is forced to lining, tabular */
+${H} [style*="Alegreya"], ${H} [style*="Alegreya"] * { font-variant-numeric: lining-nums tabular-nums !important; }
+/* the risk register's own literal severity colours are fills; as text they take mineral inks on paper */
+${H} [style^="color: rgb(229, 72, 77)"], ${H} [style*="; color: rgb(229, 72, 77)"] { color: #96341F !important; text-shadow: none !important; }
+${H} [style^="color: rgb(232, 166, 60)"], ${H} [style*="; color: rgb(232, 166, 60)"] { color: #8A4310 !important; text-shadow: none !important; }
+${H} [style^="color: rgb(216, 176, 74)"], ${H} [style*="; color: rgb(216, 176, 74)"] { color: #6E520E !important; text-shadow: none !important; }
+${H} [style^="color: rgb(34, 196, 168)"], ${H} [style*="; color: rgb(34, 196, 168)"] { color: #175F68 !important; text-shadow: none !important; }
 
 /* ── the sidebar: the hashiya margin ── */
 ${H} [data-sidebar] { box-shadow: none !important; border-right: 0 !important; }
@@ -207,8 +227,10 @@ ${H} [data-sidebar] > [data-tour="brand"]::before { content: ""; position: absol
   background: radial-gradient(closest-side, rgba(255,248,230,.6), rgba(255,248,230,0));
   translate: 0 calc(var(--sy, 100px) - 100px); opacity: 0; transition: opacity .4s ease, translate .12s linear; }
 ${H} [data-sidebar][data-near] > [data-tour="brand"]::before { opacity: 1; }
-${H} [data-sidebar] > [data-tour="brand"] { border-bottom-color: #C9A04A99 !important; }
-${H} [data-sidebar] > [data-tour="account-tools"] { border-top-color: #C9A04A99 !important; }
+${H} [data-sidebar] > [data-tour="brand"] { border-bottom-color: #C9A04A99 !important; border-image: linear-gradient(90deg, #C9A04A99 calc(100% - 13px), transparent calc(100% - 13px)) 1; }
+${H} [data-sidebar] > [data-tour="account-tools"] { border-top-color: #C9A04A99 !important; border-image: linear-gradient(90deg, #C9A04A99 calc(100% - 13px), transparent calc(100% - 13px)) 1; }
+/* the collapse control sits on the jadwal: a paper roundel with a gold ring */
+${H} [data-sidebar] > button[aria-label$="sidebar"] { background: ${PAPER_HI} !important; border-color: ${GOLD} !important; color: ${LAPIS} !important; box-shadow: 0 0 0 2px ${WASLI}, 0 4px 10px -6px rgba(90,74,42,.5) !important; }
 ${H} [data-sidebar] [data-nav] { border-radius: 3px !important; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 3px !important; }
 /* the account: a lapis roundel, a gilded role pill, lapis badges, gold dashes (R10) */
@@ -231,34 +253,52 @@ ${H} .pmo-verdict::before { background: radial-gradient(closest-side, var(--vg, 
 ${H} [data-tour="detail-hero"] h2 { font-family: ${TITLE} !important; font-weight: 600 !important; font-size: 31px !important; letter-spacing: 0 !important; line-height: 1.1 !important; }
 
 /* ── the dashboard hero: a page framed by the full jadwal, one gold leaf at the right ── */
-${H} [data-tour="hero"] { box-shadow: inset 0 0 0 1px #1F2C6666, inset 0 0 0 5px #FBF4E2, inset 0 0 0 7px ${GOLD}, inset 0 0 0 10px #FBF4E2, inset 0 0 0 11px #B4432B80 !important; }
+${H} [data-tour="hero"] { box-shadow: inset 0 0 0 1px #1F2C66B3, inset 0 0 0 5px #FBF4E2, inset 0 0 0 7px ${GOLD}, inset 0 0 0 10px #FBF4E2, inset 0 0 0 11px #B4432BB3 !important; }
 ${H} [data-tour="hero"] > .pmo-scan { background: var(--hs-grain);
   -webkit-mask: linear-gradient(90deg, transparent 45%, #000 70%); mask: linear-gradient(90deg, transparent 45%, #000 70%); }
-${H} [data-tour="hero"] > .pmo-scan::before { inset: 11px; border-radius: 0; background: var(--hs-leaf) right 2px center / auto 90% no-repeat; opacity: .6; will-change: auto; }
-@media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 27px 38px !important; } }
-${H} [data-tour="hero"] > .pmo-scan::after { inset: 11px auto 11px 0; width: 18%; border-radius: 0;
-  background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,.55), rgba(255,255,255,0));
-  translate: calc(var(--lx, -999px) - 60px) 0; opacity: 0; transition: opacity .5s ease, translate .18s linear;
-  mix-blend-mode: overlay; }   /* a burnishing stone: it lifts the gold it passes and leaves the paper as it was */
-${H} [data-tour="hero"][data-lit] > .pmo-scan::after { opacity: .6; }
+${H} [data-tour="hero"] > .pmo-scan::before, ${H} [data-tour="hero"] > .pmo-scan::after { content: none; }
+@media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 27px 34px !important; } }
+/* the one gold leaf is laid under the Total itself, so it gilds exactly that figure at every width and never reaches
+   the CPI / SPI beside it; the leaf (::before) and the burnishing stone (::after) paint under the Total's text */
+${H} [data-tour="hero-total"] > * { position: relative; z-index: 1; }
+${H} [data-tour="hero-total"]::before { content: ""; position: absolute; inset: -15px -17px -13px -15px; z-index: 0; pointer-events: none;
+  background: var(--hs-leaf) 0 0 / 100% 100% no-repeat; opacity: .72; }
+${H} [data-tour="hero-total"]::after { content: ""; position: absolute; inset: -15px -17px -13px -15px; z-index: 0; pointer-events: none;
+  -webkit-mask: var(--hs-leaf) 0 0 / 100% 100% no-repeat; mask: var(--hs-leaf) 0 0 / 100% 100% no-repeat;
+  background: linear-gradient(100deg, rgba(255,250,232,0) 25%, rgba(255,250,232,.95) 50%, rgba(255,250,232,0) 75%) no-repeat;
+  background-size: 180px 100%; background-position: right 420px top 0;
+  mix-blend-mode: overlay; opacity: 0; transition: opacity .5s ease, background-position .2s linear; }
+/* a burnishing stone under the hand: it lifts the gold it passes and leaves the paper as it was (overlay) */
+${H} [data-tour="hero"][data-lit] [data-tour="hero-total"]:hover::after { opacity: .9;
+  background-position: right calc((1 - var(--px, 2)) * 100vw - 137px) top 0; }
 /* the Total sits on the gold leaf like a title on an illuminated panel: its small print takes the deeper ink */
-${H} [data-tour="hero-total"] span, ${H} [data-tour="hero-total"] > div:last-child { color: ${INK2} !important; }
+${H} [data-tour="hero-total"] span, ${H} [data-tour="hero-total"] > div:first-child, ${H} [data-tour="hero-total"] > div:last-child { color: ${INK} !important; }
 
 /* ── the projects strip: a slim gold inset line and a small leaf, static ── */
-${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${LINE("#C9A04A99", 6)}, var(--hs-leaf) 50% 56% / auto 54% no-repeat; }
-@media (max-width: 1023px) { ${H} [data-tour="projects-hero"]::before { background: ${LINE("#C9A04A99", 6)}; } }
+${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: ${LINE("#C9A04A99", 6)}; }
+/* the page's key figures at the right (approved, carry forward) are written on a small gilded panel, as the Total is */
+${H} [data-tour="projects-hero"] > div[style*="margin-left: auto"] > * { position: relative; z-index: 1; }
+${H} [data-tour="projects-hero"] > div[style*="margin-left: auto"]::before { content: ""; position: absolute; inset: -5px -14px -4px -18px; z-index: 0; pointer-events: none;
+  background: var(--hs-leaf) 0 0 / 100% 100% no-repeat; opacity: .54; }
+${H} [data-tour="projects-hero"] > div[style*="margin-left: auto"] div[style*="color: rgb(36, 100, 74)"] { color: #184B37 !important; }
 
 /* ── the project header (R6): its own box-shadow (the amber PCR edge) is untouched ── */
-${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: var(--hs-leaf) right -44px bottom -34px / auto 64% no-repeat; opacity: .5; }
-${H} div:has(> [data-tour="detail-hero"])::after { content: ""; position: absolute; inset: 0; left: 6px; z-index: 0; pointer-events: none; border-radius: inherit;
+/* the approved budget is written on a small gilded panel (gold = approved), in a deeper burnished ink */
+${H} [data-tour="detail-approved"] { position: relative; }
+${H} [data-tour="detail-approved"] > * { position: relative; z-index: 1; }
+${H} [data-tour="detail-approved"]::before { content: ""; position: absolute; inset: -9px -14px -8px -14px; z-index: 0; pointer-events: none;
+  background: var(--hs-leaf) 0 0 / 100% 100% no-repeat; opacity: .56; }
+${H} [data-tour="detail-approved"] div[style*="color: rgb(201, 160, 74)"] { color: #50380C !important; }
+${H} div:has(> [data-tour="detail-hero"])::after { content: ""; position: absolute; inset: 5px 5px 5px 9px; z-index: 0; pointer-events: none; border-radius: inherit;
   box-shadow: inset 0 0 0 1px #1F2C6666, inset 0 0 0 4px ${PAPER}, inset 0 0 0 6px ${GOLD}; }
 ${H} div:has(> [data-tour="detail-hero"]) > * { position: relative; z-index: 1; }
 
 /* ── cards: paper with one gold hairline (the shadow token); featured cards ruled with the jadwal ── */
+/* the RACI card paints its own cool white in light mode: it takes the paper instead */
+${H} .raci-card { background: linear-gradient(160deg, ${PAPER_HI}, ${PAPER} 70%) !important; }
 ${CARD} { background-color: ${PAPER} !important; background-image: linear-gradient(180deg, rgba(255,255,255,.5), rgba(255,255,255,0) 30%) !important; }
 ${FEAT_AFTER} { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  box-shadow: inset 0 0 0 1px #1F2C663D; background: ${LINE("#C9A04A99", 4)}; }
+  box-shadow: inset 0 0 0 1px #1F2C6670; background: ${LINE("#C9A04ACC", 4)}; }
 /* KPI labels get the width: the edit pencil waits at the card's foot (its own inline opacity still wakes it) */
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
 ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: 1 !important; }
@@ -268,7 +308,7 @@ ${H} [style^="color: rgb(201, 160, 74)"], ${H} [style*="; color: rgb(201, 160, 7
 ${H} [style^="color: rgb(125, 117, 102)"], ${H} [style*="; color: rgb(125, 117, 102)"] { color: ${MUTED} !important; }
 @media (max-width: 1599px) { ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .05em !important; } }
 /* 1180-1339 px: the seven CAPEX cards stay on one row (they wrapped 6 + 1) */
-@media (min-width: 1180px) and (max-width: 1339px) {
+@media (min-width: 1180px) and (max-width: 1439px) {
   ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)) !important; }
   ${H} [data-tour="kpi-strip"] [data-kpi] div[style*="line-clamp"] { font-size: 10px !important; letter-spacing: .04em !important; }
 }
@@ -308,10 +348,11 @@ ${H} #pmo-bottom-tabs .pmo-live-dot { background: ${GOLD} !important; box-shadow
 ${H} #pmo-bottom-tabs .pmo-ico-glow, ${H} [data-sidebar] .pmo-ico-glow { filter: none !important; animation: none !important; }
 
 /* ── the signature moment, "Gilding": the leaf is laid, the burnishing stone crosses it, the frames are ruled ── */
-${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: hashGild 1.1s cubic-bezier(.2,.7,.1,1) both; will-change: transform, opacity; }
-@keyframes hashGild { from { opacity: 0; scale: .96; rotate: -1deg } to { opacity: .6; scale: 1; rotate: 0deg } }
-${H}[data-moment] [data-tour="hero"] > .pmo-scan::after { transition: none; animation: hashStone .8s cubic-bezier(.45,.05,.4,1) .7s both; will-change: transform, opacity; }
-@keyframes hashStone { 0% { translate: -60% 0; opacity: 0 } 12% { opacity: .9 } 88% { opacity: .9 } 100% { translate: 600% 0; opacity: 0 } }
+${H}[data-moment] [data-tour="hero-total"]::before { animation: hashGild 1.1s cubic-bezier(.2,.7,.1,1) both; will-change: transform, opacity; }
+@keyframes hashGild { from { opacity: 0; scale: .96; rotate: -1deg } to { opacity: .72; scale: 1; rotate: 0deg } }
+${H}[data-moment] [data-tour="hero-total"]::after { transition: none; animation: hashStone .8s cubic-bezier(.45,.05,.4,1) .7s both; }
+/* the stone crosses the leaf once (its band is clipped to the leaf by the mask; a small area, painted for 0.8 s) */
+@keyframes hashStone { 0% { background-position: right 300px top 0; opacity: 0 } 12% { opacity: 1 } 88% { opacity: 1 } 100% { background-position: right -200px top 0; opacity: 0 } }
 ${FEAT_KEYS.map((k, i) => `${H}[data-moment] ${FK(k)} > div::after { animation: hashRule .5s ease-out ${1200 + i * 60}ms both; }`).join("\n")}
 @keyframes hashRule { from { opacity: 0 } to { opacity: 1 } }
 
@@ -322,26 +363,26 @@ ${FEAT_KEYS.map((k, i) => `${H}[data-moment] ${FK(k)} > div::after { animation: 
   ${H} .pmo-verdict { font-size: 28px !important; }
   ${H} [data-tour="detail-hero"] h2 { font-size: 24px !important; }
   ${H} [data-tour="hero"] > .pmo-scan { -webkit-mask: none; mask: none; }
-  ${H} [data-tour="hero"] > .pmo-scan::before { inset: 0; background: var(--hs-leaf) left 8px bottom 14px / 166px auto no-repeat; opacity: .3; animation: none !important; }
-  ${H} [data-tour="hero"] > .pmo-scan::after { display: none; }
+  ${H} [data-tour="hero-total"]::before { inset: -12px -20px -10px -14px; opacity: .64; animation: none !important; }
+  ${H} [data-tour="hero-total"]::after { display: none; }
   ${H} [data-sidebar]::after { display: none; }
-  ${H} div:has(> [data-tour="detail-hero"])::before { background-size: auto 46%; background-position: right -30px bottom -16px; }
 }
 
 /* ── reduced motion: the still frame (R8) ── */
 ${H}[data-calm] [data-sidebar]::after { animation: none; opacity: 0; }
 ${H}[data-calm] [data-sidebar]::before { animation: none; opacity: 1; translate: 0 0; }
-${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { animation: none; opacity: .6; scale: 1; rotate: 0deg; }
-${H}[data-calm] [data-tour="hero"] > .pmo-scan::after { animation: none; opacity: 0; }
+${H}[data-calm] [data-tour="hero-total"]::before { animation: none; opacity: .72; scale: 1; rotate: 0deg; }
+${H}[data-calm] [data-tour="hero-total"]::after { animation: none; opacity: 0; transition: none; }
 ${FEAT_KEYS.map((k) => `${H}[data-calm] ${FK(k)} > div::after`).join(", ")} { animation: none; opacity: 1; }
 @media (forced-colors: active), print {
-  ${H} div:has(> [data-tour="detail-hero"])::before, ${H} div:has(> [data-tour="detail-hero"])::after, ${FEAT_AFTER} { display: none !important; }
+  ${H} [data-tour="detail-approved"]::before, ${H} div:has(> [data-tour="detail-hero"])::after, ${FEAT_AFTER},
+  ${H} [data-tour="hero-total"]::before, ${H} [data-tour="hero-total"]::after, ${H} [data-tour="projects-hero"] > div[style*="margin-left: auto"]::before { display: none !important; }
 }
 /* phones: nothing animates (the frames and the leaf are simply there) */
 @media (max-width: 719px) {
-  ${H}[data-calm] [data-tour="hero"] > .pmo-scan::before { opacity: .3; }
   ${FEAT_KEYS.map((k) => `${H}[data-moment] ${FK(k)} > div::after`).join(", ")} { animation: none; opacity: 1; }
   ${H}[data-arrive] [data-sidebar]::before { animation: none; }
+  ${H}[data-calm] [data-tour="hero-total"]::before { opacity: .64; }
 }
 `,
     live(o) { live(o, 2000, 1400); },
