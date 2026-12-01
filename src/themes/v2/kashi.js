@@ -78,11 +78,11 @@ export default function kashi() {
   const heroNet = net(48, CREAM, 0.18);
   // each piece is glazed: lighter where the light falls (top left), deeper at the foot
   const gl = (id, a, b) => `<linearGradient id='${id}' x2='.8' y2='1'><stop stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient>`;
-  const glazeDefs = gl("t", "#5FC6C2", "#1A6C68") + gl("c", "#3F78C8", "#143A7C") + gl("k", "#1C4A88", "#0C2858");
+  const glazeDefs = gl("t", "#48B2AE", "#145C59") + gl("c", "#2D64CF", "#0F2C72") + gl("k", "#163E86", "#0A2152");
   const heroGlaze = mosaic(48, 1.4, {
-    star: "fill='url(#t)' fill-opacity='.46'", starIn: "fill='#F4EFE4' fill-opacity='.22'",
-    star2: "fill='url(#c)' fill-opacity='.72'", star2In: "fill='url(#t)' fill-opacity='.5'",
-    cross: "fill='url(#k)' fill-opacity='.7'", crossIn: "fill='#E3B341' fill-opacity='.55'",
+    star: "fill='url(#t)' fill-opacity='.4'", starIn: "fill='#0E2E6E' fill-opacity='.9'",
+    star2: "fill='url(#c)' fill-opacity='.95'", star2In: "fill='url(#t)' fill-opacity='.45'",
+    cross: "fill='url(#k)' fill-opacity='.85'", crossIn: "fill='#E3B341' fill-opacity='.6'",
   }, null, glazeDefs);
   // sidebar crown: 56 px tile (s = 28), solid pieces on a cream grout bed (the layer itself is at .22)
   const crown = mosaic(28, 1, {
@@ -206,7 +206,7 @@ ${H} [data-tour="hero"] > .pmo-scan::after { background: linear-gradient(115deg,
 @keyframes kashiHeroGlint { 0%, 87% { translate: -15% 0; opacity: 0 } 89% { opacity: 1 } 96% { opacity: 1 } 100% { translate: 20% 0; opacity: 0 } }
 ${H} .pmo-verdict { --vg: rgba(63,182,178,.35); }
 /* a dark glaze halo under the hero's figures and captions, so a tile edge never runs straight through a letter */
-${H} [data-tour="hero"] *:not(.pmo-scan) { text-shadow: 0 0 1px rgba(7,26,42,.9), 0 0 6px rgba(7,26,42,.9), 0 0 14px rgba(7,26,42,.7); }
+${H} [data-tour="hero"] *:not(.pmo-scan) { text-shadow: 0 0 2px rgba(7,26,42,.95), 0 0 7px rgba(7,26,42,.7); }
 /* the signature moment, kiln firing: the drawn net first, then the pieces glaze into it, one glint, the cards catch it */
 ${H}[data-moment] [data-tour="hero"] > .pmo-scan::before { animation: kashiFire 1.4s cubic-bezier(.2,.7,.1,1) .5s both; }
 @keyframes kashiFire { from { opacity: 0; scale: 1.03 } to { opacity: .5; scale: 1 } }

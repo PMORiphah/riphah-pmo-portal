@@ -139,7 +139,7 @@ ${H} [data-tour="hero"] > div:has(.pmo-verdict) { container: folv / inline-size;
 /* the fiscal-year folio: a large hairline numeral, cropped by the masthead, a touch of parallax under the hand */
 ${H} [data-tour="hero"] > .pmo-scan::before { content: "${FY}"; inset: auto; right: -0.06em; bottom: -0.28em; height: auto; border-radius: 0;
   font-family: ${SERIF}; font-weight: 300; font-size: 168px; line-height: 1; letter-spacing: -0.02em; white-space: nowrap;
-  font-variation-settings: 'opsz' 60; font-optical-sizing: none; color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.14);
+  font-variation-settings: 'opsz' 60; font-optical-sizing: none; color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.10);
   translate: calc((var(--px, .5) - .5) * 10px) calc((var(--py, .5) - .5) * 6px); transition: translate .5s cubic-bezier(.2,.7,.2,1); }
 /* the oxblood rule under the verdict */
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: auto auto 14px 28px; width: 220px; height: 2px; border-radius: 0; background: ${OX}; transform-origin: left; }
@@ -156,7 +156,7 @@ ${H} div:has(> [data-tour="detail-hero"])::before { content: ""; position: absol
   background: ${THICK_THIN_LOW}; }
 ${H} div:has(> [data-tour="detail-hero"])::after { content: "${FY}"; position: absolute; inset: auto; right: 24px; top: 82px; z-index: 0; pointer-events: none; white-space: nowrap;
   font-family: ${SERIF}; font-weight: 300; font-size: 80px; line-height: 1; letter-spacing: -0.02em; font-variation-settings: 'opsz' 60; font-optical-sizing: none;
-  color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.12); }
+  color: transparent; -webkit-text-stroke: 1px rgba(17,17,17,.10); }
 ${H} div:has(> [data-tour="detail-hero"]) > * { position: relative; z-index: 1; }
 
 /* ── cards: white columns, each ruled by an ink top line and a hairline box (the shadow token) ── */
@@ -218,7 +218,7 @@ ${[2, 3, 4, 5, 6, 7, 8].map((n) => `${H}[data-moment] [data-tour="kpi-strip"] > 
 @media (max-width: 719px) {
   ${H} [data-tour="hero"] { padding-bottom: 16px !important; }
   ${H} [data-tour="hero"] > .pmo-scan { background: ${COLS}; -webkit-mask: none; mask: none; }
-  ${H} [data-tour="hero"] > .pmo-scan::before { writing-mode: vertical-rl; top: 22px; right: -0.3em; bottom: auto; font-size: 110px; translate: 0 0; transition: none; animation: none !important; }
+  ${H} [data-tour="hero"] > .pmo-scan::before { writing-mode: vertical-rl; top: 20px; right: -0.24em; bottom: auto; font-size: 110px; translate: 0 0; transition: none; animation: none !important; }
   ${H} [data-tour="hero"] > .pmo-scan::after { display: none; }
   ${H}[data-moment] [data-tour="kpi-strip"] > div > div::after, ${H}[data-moment] [data-tour="health-cards"] > div > div::after { display: none; }
   ${H} [data-tour="page-title"] { font-size: 24px !important; }
