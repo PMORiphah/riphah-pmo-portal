@@ -22,8 +22,8 @@ const SINE = "cubic-bezier(.45,0,.55,1)";
 // Coordinates: q = CSS px of the viewport, y down. Every rect arrives in the same space (x, y, w, h).
 const cardsLoop = Array.from({ length: N_CARDS }, (_, i) => `CARD(u_c${i})`).join(" ");
 const padsLoop = Array.from({ length: N_PADS }, (_, i) => `PAD(u_p${i})`).join(" ");
-const ONYX = (phone) => (phone ? "#define PHONE 1\n" : "") + GLSL + `
-uniform vec3 u_base; uniform vec3 u_ph; uniform vec4 u_org; uniform float u_skip;
+const ONYX = (phone, kind = "app") => (phone ? "#define PHONE 1\n" : "") + `#define ${kind.toUpperCase()} 1\n` + GLSL + `
+uniform vec3 u_base; uniform vec3 u_ph; uniform vec4 u_org; uniform float u_skip; uniform float u_skipS;
 uniform vec4 u_side; uniform vec4 u_navr; uniform vec4 u_acct; uniform vec4 u_brand; uniform vec4 u_mast; uniform vec4 u_hero;
 ${Array.from({ length: N_CARDS }, (_, i) => `uniform vec4 u_c${i};`).join("")}
 ${Array.from({ length: N_PADS }, (_, i) => `uniform vec4 u_p${i};`).join("")}
@@ -40,7 +40,7 @@ const float TAU = 6.2831853;
 float sdR(vec2 p, vec4 r, float rad){ vec2 c = r.xy + .5 * r.zw; vec2 d = abs(p - c) - .5 * r.zw + rad;
   return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - rad; }
 float fbm3(vec2 p){ float s = 0., a = .5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-#ifdef PHONE
+#if defined(PHONE) || defined(APP)
   for (int i = 0; i < 2; i++) { s += a * vn(p); p = m * p; a *= .5; }
 #else
   for (int i = 0; i < 3; i++) { s += a * vn(p); p = m * p; a *= .5; }
@@ -49,8 +49,15 @@ float fbm3(vec2 p){ float s = 0., a = .5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
 vec3 capTo(vec3 c, vec3 cap){ return cap * (1. - exp(-c / max(cap, vec3(1e-4)))); }
 
 float stoneA1, stoneA2, stoneA3, stoneAng; vec2 stoneW;   // the broad band phases of the last stone() call (for the scattered light)
+float gAp;   // radians of band phase per INTERNAL pixel (set by stone()): the lines below are band-limited by it
+// a lamination line pow(sin(a), n), band-limited: where the internal resolution cannot hold a line of exponent n, the
+// exponent drops so the line is at least ~1.5 internal px wide, and its strength drops so the ink stays the same.
+// (analytic anti-aliasing: no staircase at any scale; a sharp line at device resolution, a soft one at 0.3)
+float lineBL(float a, float n, float m){ float r = max(m * gAp, 1e-4); float ne = min(n, 2.4 / (r * r));
+  return pow(max(0., sin(a)), max(ne, 1.)) * sqrt(ne / n) * (1. - smoothstep(1.1, 2.2, r)); }
 // band position t (0 thick and dark .. 1 pale), thin layers, honey vein, relief slope
-vec4 stone(vec2 p, vec2 C, float k){
+vec4 stone(vec2 p, vec2 C, float k, float S){
+  gAp = k * 1.8 / (S * u_dpr);
   vec2 w = vec2(vn(p * .45), vn(p * .45 + 5.2));            // broad swirls of the deposit
   float f = fbm3(p * .8 + 1.9 * w);
   float d = length(p - C);
@@ -58,16 +65,26 @@ vec4 stone(vec2 p, vec2 C, float k){
   // laminations: very broad translucent bands, layers, clustered fine strata, hairlines
   float a1 = ph * .55, a2 = ph * 1.6 + 1.1 * f + 1.3, a3 = ph * 4.7 + 2. * f + .7, a4 = ph * 12.3 + 3.1 * f + 2.9;
   stoneA1 = a1; stoneA2 = a2; stoneA3 = a3; stoneW = w;
+#if defined(PHONE) && defined(HERO)
+  float dens = smoothstep(.10, .62, w.y);                  // the phone's short band: fine strata almost everywhere
+#else
   float dens = smoothstep(.28, .78, w.y);                  // fine strata gather in some zones, broad clear stone elsewhere
-  float L = .50 * sin(a1) + .30 * sin(a2) + .14 * sin(a3) * (.4 + .6 * dens) + .05 * sin(a4) * dens;
+#endif
+  float f4 = 1. - smoothstep(.9, 2., 12.3 * gAp);          // the finest sine fades out before it can alias
+  float L = .50 * sin(a1) + .30 * sin(a2) + .14 * sin(a3) * (.4 + .6 * dens) + .05 * sin(a4) * dens * f4;
   float cloud = .5 + .5 * sin(p.x * 1.9 + p.y * 1.4 + 4. * w.x + 2. * f);
   float t = clamp(.5 + .6 * L + .3 * (f - .5) + .16 * (cloud - .5), 0., 1.);
-  float sh = clamp(u_dpr * 1.25, .45, 1.25);   // line sharpness follows the internal resolution (no aliasing at .4 scale)
-  float thin = pow(max(0., sin(a3)), 22. * sh) * .85 * dens + pow(max(0., sin(a2)), 36. * sh) * .7 + pow(max(0., sin(a4)), 12. * sh) * .35 * dens * smoothstep(.35, .7, t) * sh;
-  // honey hairlines: long meandering cracks across the bands, broken in places
+  float thin = lineBL(a3, 22., 4.7) * .85 * dens + lineBL(a2, 36., 1.6) * .7 + lineBL(a4, 12., 12.3) * .35 * dens * smoothstep(.35, .7, t);
+  // honey hairlines: long meandering cracks across the bands, broken in places. Width in CSS px, edge in internal px.
+#ifdef APP
+  float g = dot(p, vec2(.83, .55)) + .9 * f + .5 * w.y + .22 * sin(p.x * 3.1 + p.y * 2.3 + 4. * w.x);
+#else
   float g = dot(p, vec2(.83, .55)) + .9 * f + .5 * w.y + .22 * vn(p * 4.1 + w * 3.);
+#endif
   float vv = abs(fract(g * .95 + .5) - .5);
-  float vein = (1. - smoothstep(.0016 / sh, .0085 / sh, vv)) * min(sh, 1.) * smoothstep(.38, .6, vn(p * .9 + 7.3)) * (.7 + .3 * cloud);
+  float cs = 1.5 / S, aa = cs / u_dpr, c0 = .5 * cs, wv = max(c0, .9 * aa);
+  float vein = (c0 / wv) * (1. - smoothstep(wv - .9 * aa, wv + .9 * aa, vv));
+  if (vein > .001) vein *= smoothstep(.38, .6, vn(p * .9 + 7.3)) * (.7 + .3 * cloud);
   float slope = .45 * cos(a1) + .3 * cos(a2) + .25 * cos(a3);
   stoneAng = atan(p.y - C.y, p.x - C.x) * d;   // arc length along the band
   return vec4(t, thin, vein, slope);
@@ -81,6 +98,7 @@ void main(){
   vec2 q = u_org.xy + vec2(fc.x, u_res.y - fc.y) / u_dpr;
   float W = u_org.z, Hh = u_org.w;
   if (u_skip > .5 && u_hero.z > 1. && sdR(q, u_hero, 0.) < -2.) { gl_FragColor = vec4(u_base, 1.); return; }
+  if (u_skipS > .5 && u_side.z > 1. && sdR(q, u_side, 0.) < -2.) { gl_FragColor = vec4(u_base, 1.); return; }
 
   float inHero = u_hero.z > 1. ? 1. - smoothstep(-1., 1., sdR(q, u_hero, 18.)) : 0.;
   float inSide = u_side.z > 1. ? step(sdR(q, u_side, 0.), 0.) : 0.;
@@ -92,8 +110,9 @@ void main(){
     p = vec2(q.x - u_side.x, sy - abs(q.y - sy)) / S + vec2(4.1, 7.4); C = vec2(4.1 + 1.9, 7.4 + .9);
     seamD = abs(q.y - sy);
   } else if (inHero > .5) {
-    float sx = u_seam.x; S = W < 720. ? 105. : 230.; k = 7.5;
-    p = vec2(sx - abs(q.x - sx), q.y - u_hero.y) / S + vec2(11.3, 2.); C = vec2(11.3 - .6, 2. - 2.6);
+    float sx = u_seam.x; S = W < 720. ? 120. : 230.; k = 7.5;
+    // phones: a part of the slab further from the deposit's centre, where the strata run long and mineral
+    p = vec2(sx - abs(q.x - sx), q.y - u_hero.y) / S + (W < 720. ? vec2(12.9, 3.3) : vec2(11.3, 2.)); C = vec2(11.3 - .6, 2. - 2.6);
     seamD = abs(q.x - sx);
   } else {
     float cx = u_seam.z; S = 330.; k = 7.5;
@@ -102,10 +121,14 @@ void main(){
   }
   // surfaces first: under a solid card or a header pad the stone is never seen, so it is not computed there
   float dm = 1e4, dp = 1e4;
+#ifdef APP
   ${cardsLoop}
+#endif
+#ifndef SIDE
   ${padsLoop}
+#endif
   if ((inHero < .5 && inSide < .5 && dm < -3.) || (inHero > .5 && dp < -3.)) { gl_FragColor = vec4(u_base + dither(), 1.); return; }
-  vec4 st = stone(p, C, k);
+  vec4 st = stone(p, C, k, S);
   float t = st.x, thin = st.y, vein = st.z;
 
   // ── the backlight: base fill, a hotspot drifting on a slow Lissajous, three pools swelling inside the stone ──
@@ -114,7 +137,7 @@ void main(){
   for (int i = 0; i < 3; i++) { float fi = float(i);
     vec2 pc = vec2(W * (.18 + .33 * fi), Hh * (.28 + .3 * fract(fi * .618 + .2)));
     vec2 dd = q - pc; float sw = .5 + .5 * sin(TAU * (u_ph.z + fi / 3.));
-    B += .42 * sw * sw * exp(-dot(dd, dd) / (2. * pow(.2 * max(W, 600.), 2.))); }
+    B += .34 * sw * sw * exp(-dot(dd, dd) / (2. * pow(.2 * max(W, 600.), 2.))); }
   // the header's own light rests behind its seam and swells at the climax
   if (inHero > .5) { float ys = (q.y - (u_hero.y + .5 * u_hero.w)) / max(u_hero.w, 80.);
     B += (.55 + .5 * u_m.w + .22 * sin(TAU * u_ph.z)) * exp(-seamD * seamD / 9000.) * exp(-ys * ys * 1.6); }
@@ -162,8 +185,7 @@ void main(){
   vec3 refl = mix(c0, c1, smoothstep(.0, .7, t)) * .62 * mix(.35, 1., pwBody);
   vec3 col = refl + tc * (1. - exp(-E * 1.5)) * 1.22;
   // crisp dark boundaries between strata (what makes polished onyx read as stone, not smoke)
-  float shd = clamp(u_dpr * 1.25, .45, 1.25);
-  float dk = pow(max(0., -sin(stoneA3)), 16. * shd) * .55 * shd + pow(max(0., -sin(stoneA2)), 30. * shd) * .35;
+  float dk = lineBL(-stoneA3, 16., 4.7) * .55 + lineBL(-stoneA2, 30., 1.6) * .35;
   col *= 1. - dk * smoothstep(.15, .7, t);
   // light scattered inside: a soft halo that follows only the broad bands
   float scat = .5 + .5 * (.62 * sin(stoneA1 + par) + .38 * sin(stoneA2));
@@ -405,7 +427,9 @@ ${H} [data-tour="detail-hero"] h2::after { content: ""; position: absolute; left
 /* ── surfaces: solid lit stone panels; no light ever moves behind a figure ── */
 ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 24px !important; }
 ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr)) !important; }
-@media (max-width: 1500px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 16px !important; } ${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .05em !important; } }
+@media (max-width: 1500px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
+  ${H} [data-kpi] > .pmo-near { padding-left: 14px !important; padding-right: 13px !important; }
+  ${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 25px !important; height: 25px !important; } }
 ${CARDS} { background-image: linear-gradient(180deg, ${W(.03)}, transparent 40%) !important; background-color: ${SURF} !important; transform: none !important;
   box-shadow: inset 0 1px 0 ${W(.08)}, 0 0 0 1px ${L(.06)}, 0 18px 36px -22px rgba(0,0,0,.9) !important; transition: none !important; }
 /* objects never move: no lift, no rise, no press on any card */
@@ -419,7 +443,9 @@ ${H} .pmo-near[data-spot]::after, ${CARDS.split(", ").map((s) => s + "[data-spot
 /* the honey hairline swells with the light */
 ${H} .pmo-near > div[style*="height: 2px"][style*="top: 0px"] { background: linear-gradient(90deg, transparent, ${HONEY} 30%, ${HONEY} 70%, transparent) !important; opacity: .32; transition: opacity .6s ${SINE}, box-shadow .6s ${SINE}; box-shadow: none !important; }
 ${H} .pmo-near[data-spot] > div[style*="height: 2px"][style*="top: 0px"] { opacity: 1; box-shadow: 0 0 10px ${Hn(.55)} !important; }
-${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .08em !important; }
+/* KPI labels: engraved sentence case (narrower than capitals, so every word stays whole down to 1280 px), up to 3 lines */
+${H} .pmo-near div[title][style*="line-clamp"] { text-transform: none !important; font-size: 11.5px !important; font-weight: 600 !important; letter-spacing: .01em !important;
+  line-height: 1.22 !important; -webkit-line-clamp: 3 !important; line-clamp: 3 !important; color: ${SOFT} !important; }
 ${H} [data-kpi] div[style*="opacity: 0.55"] { opacity: .9 !important; }
 ${H} .pmo-near[style*="0px 0px 0px 4px"]::before { box-shadow: inset 0 0 0 1px ${JADE}; }
 @media (hover: hover) and (pointer: fine) {
@@ -498,7 +524,7 @@ ${H}[data-calm] .recharts-line-curve, ${H}[data-calm] .recharts-area-area, ${H}[
 /* ── phone: the top of the stacked header is a full-bleed stone stage with its seam at the centre ── */
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
-  ${H} [data-tour="hero"] { padding-top: 220px !important; padding-bottom: 22px !important; }
+  ${H} [data-tour="hero"] { padding-top: 150px !important; padding-bottom: 22px !important; }
   ${H} [data-tour="hero"] .pmo-verdict { font-size: 27px !important; }
   ${H} [data-tour="page-title"] { font-size: 20px !important; }
 }
@@ -820,12 +846,12 @@ function world(o, { PAGE }) {
     Lf.p = Math.max(0, Math.min(1, (Lf.p || 0) + (target ? dt : -dt) / .6)); Lf.a = ss(Lf.p);
     if (Lf.el && Lf.rec) Lf.keep = cur(Lf.rec); else if (!Lf.el && Lf.a === 0) Lf.keep = Z;
     // the hotspot drifts on a 60 s Lissajous; only its intensity swells
-    const ph = [(sec / 60) % 1, (sec / 43) % 1, (sec / 11) % 1];
+    const ph = [(sec / 120) % 1, (sec / 86) % 1, (sec / 37) % 1];
     const W = innerWidth, Hh = innerHeight;
     let hx = W * (.58 + .26 * Math.sin(ph[0] * 6.2832)), hy = Hh * (.42 + .26 * Math.sin(ph[1] * 6.2832 + 1));
     // reduced motion: the light rests behind the header seam
     if (still) { hx = S.seamX > 0 ? S.seamX : W * .55; hy = hero[2] > 1 ? hero[1] + hero[3] * .6 : Hh * .25; }
-    const hi = still ? .75 : .70 + .22 * Math.sin(sec * .41) + .08 * Math.sin(sec * 1.13);
+    const hi = still ? .75 : .72 + (coarse ? .14 : .2) * Math.sin(sec * .26);
     // the page-change wave
     const wv = S.wave, age = (t - wv.t0) / 1000, amp = still || age > 1.6 ? 0 : Math.pow(1 - age / 1.6, 1.5);
     // phones: a touch lamp (600 ms) and scroll velocity swelling the light (1.2 s lag)
@@ -854,11 +880,15 @@ function world(o, { PAGE }) {
 
   try { window.__pmoOnyx = { vals: () => ({ ...frame(), side: S.side, navr: S.navr, cards: S.cards.map(cur), pads: S.pads.map(cur), moment: S.moment.state, share: S.share, nScan: S.nScan, scanMs: Math.round(S.scanMs) }) }; } catch {}
   // the app pass: the whole viewport; the header gets its own sharper pass of the same stone
-  const heroLive = () => { const s = html.getAttribute("data-living-hero"); return s === "gl" || s === "still"; };
-  const appL = layer({ where: "app", fragment: ONYX(coarse), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (heroLive() ? 1 : 0) },
+  const live = (n) => { const s = html.getAttribute("data-living-" + n); return s === "gl" || s === "still"; };
+  // the app pass is the soft, far stone of the gutters (its fine lines band-limit themselves away at 0.4-0.5 px);
+  // the header is a separate pass at device resolution, so every vein and lamination there is razor-sharp. (The sidebar
+  // stays in the app pass: its stone sits dimmed under the navigation, a soft field, and a third context costs more.)
+  const appL = layer({ where: "app", fragment: ONYX(coarse, "app"), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight],
+    u_skip: () => (live("hero") ? 1 : 0), u_skipS: 0 },
     still: 14, fallback: PAGE, scale: coarse ? 0.4 : 0.5, budget: coarse ? 160000 : 900000 });
-  layer({ where: "hero", fragment: ONYX(coarse), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0 },
-    still: 14, scale: coarse ? 0.75 : 0.85, budget: coarse ? 200000 : 420000 });
+  layer({ where: "hero", fragment: ONYX(coarse, "hero"), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0, u_skipS: 0 },
+    still: 14, scale: "device" });
   scanSoon(50);
   // phones: the canvas rests while the drawer is open over it
   S.onScan = () => { if (!coarse || !appL) return; const open = S.side[2] > 1; if (open !== S.drawer) { S.drawer = open; open ? appL.pause() : appL.resume(); } };

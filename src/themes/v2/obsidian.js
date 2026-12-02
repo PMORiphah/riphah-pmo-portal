@@ -23,7 +23,39 @@ const EASE = "cubic-bezier(.22,.9,.24,1)";
 // Coordinates: q = CSS px of the viewport, y down. Card and pad rects arrive in the same space (x, y, w, h).
 const cards = Array.from({ length: N_CARDS }, (_, i) => `CARD(u_c${i})`).join(" ");
 const pads = Array.from({ length: N_PADS }, (_, i) => `PAD(u_p${i})`).join(" ");
-const SILK = (phone) => (phone ? "#define PHONE 1\n" : "") + GLSL + `
+// the header pass: device resolution, deeper blacks, narrower and brighter ribbons (polished satin, not smoke)
+const HERODEF = `#define HEROPASS 1
+#define GA .5
+#define GL1 520.
+#define GL2 700.
+#define SIG .34
+#define KEYY .15
+#define KSX .5
+#define KSY .16
+#define KEYW 1.0
+#define FILLW .4
+#define FILLX -.24
+#define FILLS .07
+#define FILLC .1
+#define CORE 1.1
+#define CKY 5.5
+#define BODY .1
+#define BRD .25
+#define HALO .05
+#define RIM .35
+#define RIMW vec2(.55, .14)
+#define SG 1.6
+#define CRK .04
+#define WAP .004
+#define WAC .008
+#define STCAP vec3(.97, .92, .83)
+#define UTC vec3(.065, .06, .055)
+#define UTK .25
+#define PADF0 -2.
+#define PADF1 44.
+#define PADSH .6
+`;
+const SILK = (phone, hero) => (hero ? HERODEF : "") + (phone ? "#define PHONE 1\n" : "") + GLSL + `
 uniform vec3 u_base; uniform vec3 u_champ; uniform vec3 u_ph;
 uniform vec4 u_org; uniform float u_skip;
 uniform vec4 u_side; uniform vec4 u_navr; uniform vec4 u_acct; uniform vec4 u_hero; uniform vec4 u_brand; uniform vec4 u_mast;
@@ -38,8 +70,42 @@ const float TAU = 6.2831853;
 #ifdef PHONE
 #define FW 1.05
 #define A2K .55
+#ifndef SG
 #define SG 1.5
+#endif
+#ifndef KSY
 #define KSY .075
+#endif
+#endif
+#ifndef STCAP
+#define STCAP (u_champ * .72)
+#endif
+#ifndef RIMW
+#define RIMW vec2(.9, .26)
+#endif
+#ifndef FILLS
+#define FILLS .11
+#endif
+#ifndef FILLC
+#define FILLC .35
+#endif
+#ifndef WAC
+#define WAC .026
+#endif
+#ifndef UTK
+#define UTK .2
+#endif
+#ifndef CRK
+#define CRK .12
+#endif
+#ifndef UTC
+#define UTC vec3(0.)
+#endif
+#ifndef PADF0
+#define PADF0 0.
+#endif
+#ifndef PADF1
+#define PADF1 30.
 #endif
 #ifndef GA
 #define GA .2
@@ -99,7 +165,7 @@ const float TAU = 6.2831853;
 #define RIM .14
 #endif
 #ifndef GUTG
-#define GUTG 1.6
+#define GUTG .6
 #endif
 #ifndef SIDG
 #define SIDG 1.7
@@ -211,7 +277,7 @@ void main(){
   h *= flatK; G *= flatK;
   // crumple: a faint irregularity in the folds (low octaves only, so it never reads as grain)
   vec3 cr = crumple(s * 3.1 + vec2(u_m.z, -.6 * u_m.z));
-  h += .12 * cr.x; G += .12 * cr.yz * 3.1;
+  h += CRK * cr.x; G += CRK * cr.yz * 3.1;
   // a hand under the silk (pointer energy) and the touch glow on phones
   vec2 lp = u_lt.xy / S;
   if (u_ptr.w > .002) { vec2 dd = (q - u_ptr.xy) / S; float g = exp(-dot(dd, dd) * 18.); h += .35 * u_ptr.w * g; G += .35 * u_ptr.w * g * (-36. * dd); }
@@ -246,7 +312,7 @@ void main(){
     float pad = dm < dp ? 1. : .55;
     float env = exp(-e / (dm < dp ? 17. : 30.)) * smoothstep(0., 4., e) * vary * (1. - .7 * lift) * pad;
     float kw = (dm < dp ? .24 : .12) + .03 * sin(tco * .013);
-    float wa = dm < dp ? .026 : WAP;
+    float wa = dm < dp ? WAC : WAP;
     h += wa * env * sin(e * kw - .9); G += wa * env * kw * cos(e * kw - .9) * en * S;
   }
   if (e < 0.) { h *= .1; G *= .1; }
@@ -292,8 +358,13 @@ void main(){
             + vec3(1., .96, .9) * CORE * (core * sparkle + .6 * box * box)
             + u_champ * WIDE * exp(-dot(r - rp, r - rp) * 3.);
   // a dim silver rim from low left: the flanks turned away from the key catch a second, cooler ribbon
-  vec2 dkr = (r - vec2(-.2, .3)) / vec2(.9, .26);
+  vec2 dkr = (r - vec2(-.2, .3)) / RIMW;
   spec += vec3(.60, .60, .62) * RIM * exp(-dot(dkr, dkr)) * sparkle * ao;
+#ifdef FILLW
+  // a tall fill strip at the side: the folds that turn away from the key still carry a long ribbon
+  vec2 dkf = (r - vec2(FILLX, -.04)) / vec2(FILLS, .55);
+  spec += mix(u_champ, vec3(.85, .86, .9), FILLC) * FILLW * exp(-dot(dkf, dkf)) * sparkle * ao;
+#endif
   // the Unveiling's crest: a sharp highlight races along the travelling fold
   spec += u_champ * crest * (.8 + .4 * fib) * 1.25;
   vec3 col = u_base + cloth + spec;
@@ -312,12 +383,18 @@ void main(){
   float inMast = u_mast.z > 1. ? 1. - smoothstep(-6., 4., sdR(q, u_mast, 0.)) : 0.;
   vec3 art = col - u_base;
   // gutters: never brighter than #5A4E42 raw (the page veil takes it to about #433A32)
-  vec3 gut = (capTo(max(art, 0.) * GUTG, vec3(.353, .306, .259) - u_base) + min(art, 0.)) * smoothstep(-3., 1., dm);
+  vec3 gut = (capTo(max(art, 0.) * GUTG, vec3(.135, .122, .108) - u_base) + min(art, 0.)) * smoothstep(-3., 1., dm);
   // the stage (the dashboard header): crests up to 70 % champagne, tone-mapped so they never clip
-  vec3 st = capTo(max(art, 0.) * SG, u_champ * .72) + min(art, 0.);
+  vec3 st = capTo(max(art, 0.) * SG, STCAP) + min(art, 0.);
   // the header pads: pressed plinths, the art is 0 under every figure (deeper at the moment's climax)
-  float m = smoothstep(0., 30., dp);
-  st *= m; st -= u_base * (1. - m) * .25 * u_m.w;
+  float m = smoothstep(PADF0, PADF1, dp); m *= m * (3. - 2. * m);
+  // under the figures the cloth still runs, pressed and dim (capped so every text keeps AA)
+  vec3 stu = capTo(max(art, 0.) * UTK, UTC) + min(art, 0.) * .5;
+  st = mix(stu, st, m); st -= u_base * (1. - m) * .25 * u_m.w;
+#ifdef PADSH
+  // the pressed edge: a soft contact shadow just outside every plinth
+  if (dp > 0.) st -= (st + u_base * .7) * PADSH * exp(-dp / 9.);
+#endif
   // the sidebar: a darker weave under the labels, full sheen in the free cloth below them
   float navCap = (u_navr.z > 1. && step(sdR(q, u_navr, 0.), 0.) > .5) || (u_acct.z > 1. && sdR(q, u_acct, 0.) < 6.) ? 1. : 0.;
   float brandCap = u_brand.z > 1. ? step(sdR(q, u_brand, 0.), 0.) : 0.;
@@ -331,7 +408,7 @@ void main(){
   gl_FragColor = vec4(max(u_base + outc, 0.) + dither(), 1.);
 }`;
 
-export const __silk = { SILK, N_CARDS, N_PADS };   // test hook (the shader, for the tuning page)
+export const __silk = { SILK, HERODEF, N_CARDS, N_PADS };   // test hook (the shader, for the tuning page)
 let cache = null;
 
 export default function obsidian() {
@@ -394,7 +471,7 @@ export default function obsidian() {
       tip: FLOAT, navActive: `linear-gradient(90deg, ${C(.10)}, ${C(.03)} 70%, transparent)`, navShadow: `inset 0 1px 0 ${C(.10)}, inset 0 0 0 1px ${C(.10)}`, navOn: ON,
       rail: EMBER, railGlow: `0 0 8px ${E(.55)}`, tile: "transparent", icon: ON, hoverIcon: TEXT, hoverTile: "transparent",
       tabOn: ON, tabArt: `background: linear-gradient(180deg, #121215, ${SIDE} 70%);`,
-    }) + livingCss(K, { see: { shell: "transparent", page: "rgba(8,8,10,.28)" }, tilt: false }) + enterCss(K, { rise: 12, ms: 700, step: 50, ease: EASE }) + `
+    }) + livingCss(K, { see: { shell: "transparent", page: "rgba(8,8,10,.64)" }, tilt: false }) + enterCss(K, { rise: 12, ms: 700, step: 50, ease: EASE }) + `
 ${H} body { background: ${PAGE} !important; }
 ${H} .pmo-grid { display: none !important; }
 ${H} ::selection { background: ${E(.35)}; color: ${ON}; }
@@ -483,6 +560,7 @@ ${H}[data-silk-sweep] [data-tour="hero-total"] > div:nth-child(2) > span { -webk
 ${H} [data-tour="projects-hero"] { background-color: rgba(11,11,13,.62) !important; background-image: linear-gradient(180deg, ${C(.04)}, transparent 60%) !important; box-shadow: inset 0 1px 0 ${C(.10)}, inset 0 -1px 0 ${W(.05)} !important; }
 ${H} [data-tour="projects-hero"]::before { background: none; }
 ${H} [data-tour="projects-hero"] > * { position: relative; }
+${H} [data-tour="projects-hero"], ${PHDR} { position: relative; isolation: isolate; }
 ${PHDR} { background: rgba(11,11,13,.62) !important; }
 ${PHDR}::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; z-index: 0; pointer-events: none; background: linear-gradient(90deg, ${C(.05)}, ${C(.28)} 30%, ${C(.05)}); }
 ${PHDR} > *:not(.pmo-drift) { position: relative; }
@@ -504,7 +582,8 @@ ${H} .pmo-near[data-spot]::after, ${H} [data-tour="kpi-strip"] > div > div[data-
 ${H} .pmo-near > div[style*="height: 2px"][style*="top: 0px"] { height: 10px !important; border-radius: 11px 11px 0 0; transition: filter .4s ${EASE};
   -webkit-mask: linear-gradient(#000 0 2px, transparent 2px); mask: linear-gradient(#000 0 2px, transparent 2px); }
 ${H} .pmo-near[data-spot] > div[style*="height: 2px"][style*="top: 0px"] { filter: brightness(1.35) saturate(.7); }
-${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .08em !important; font-stretch: 86%; }
+${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .035em !important; font-stretch: 75%; }
+${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 26px !important; height: 26px !important; }
 ${H} [data-kpi] > div > div[style*="color: rgb(255, 122, 61)"] { color: ${TEXT} !important; }
 ${H} .pmo-near[style*="0px 0px 0px 4px"]::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; z-index: 1; background: none; box-shadow: inset 0 0 0 1px ${EMBER}; }
 @media (hover: hover) and (pointer: fine) {
@@ -578,7 +657,7 @@ ${H}[data-calm] #pmo-bottom-tabs::before { animation: none; }
 /* ── phone ── */
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
-  ${H} [data-tour="hero"] { padding-top: 196px !important; padding-bottom: 20px !important; }
+  ${H} [data-tour="hero"] { padding-top: 116px !important; padding-bottom: 20px !important; }
 }
 `,
     live(o) {
@@ -590,6 +669,7 @@ ${H}[data-calm] #pmo-bottom-tabs::before { animation: none; }
   return cache;
 }
 
+const STRIPS = '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])';
 // ── the world: measurement, data, clocks, the moment ─────────────────────────────────────────────────────────────────
 function world(o, { PAGE, CHAMP }) {
   if (typeof document === "undefined") return;
@@ -807,7 +887,7 @@ function world(o, { PAGE, CHAMP }) {
   const cur = (c) => (c ? [c.x, c.y - (stOf(c.sc) - c.st0), c.w, c.h] : Z);
   let lastT = now();
   function frame() {
-    const t = now(); if (t === S.lastF) return S.vals; const dt = Math.min(.1, (t - lastT) / 1000); lastT = t; S.lastF = t;
+    const t = now(); if (t === S.lastF) return S.vals; const dt = Math.min(.1, (t - lastT) / 1000), dtR = Math.min(1, (t - lastT) / 1000); lastT = t; S.lastF = t;
     const still = calm();
     const sec = still ? 14 : (t - T0) / 1000;
     if (S.scanAt == null) scan();
@@ -837,18 +917,19 @@ function world(o, { PAGE, CHAMP }) {
     // the light: glides after the pointer (slowly), drifts on its own at rest, follows a touch for 600 ms
     const G = S.light, idle = t - G.moved > 4000;
     let tx = G.tx, ty = G.ty;
-    if (coarse) { const k = Math.max(0, 1 - (t - G.tt) / 600); tx = innerWidth * (.62 + .18 * Math.sin(sec * .21)) * (1 - k) + G.tx * k; ty = innerHeight * (.12 + .06 * Math.sin(sec * .17)) * (1 - k) + (G.ty - innerHeight * .3) * k; G.touch = k; }
-    else if (idle) { tx = G.tx + innerWidth * .2 * Math.sin(sec * .23); ty = G.ty + innerHeight * .08 * Math.sin(sec * .31 + 1); }
+    if (coarse) { const k = Math.max(0, 1 - (t - G.tt) / 600); tx = innerWidth * (.62 + .16 * Math.sin(sec * .05)) * (1 - k) + G.tx * k; ty = innerHeight * (.12 + .06 * Math.sin(sec * .06)) * (1 - k) + (G.ty - innerHeight * .3) * k; G.touch = k; }
+    else if (idle) { const k = Math.min(1, (t - G.moved - 4000) / 9000), kk = k * k * (3 - 2 * k);   // the drift fades in, never lurches
+    tx = G.tx + kk * innerWidth * .16 * Math.sin(sec * .07); ty = G.ty + kk * innerHeight * .07 * Math.sin(sec * .09 + 1); }
     if (still) { tx = innerWidth * .64; ty = innerHeight * .12; }
-    const kL = still ? 1 : 1 - Math.exp(-dt / .55); G.x += (tx - G.x) * kL; G.y += (ty - G.y) * kL;
+    const kL = still ? 1 : 1 - Math.exp(-dtR / (coarse ? .55 : .3)); G.x += (tx - G.x) * kL; G.y += (ty - G.y) * kL;
     S.vel *= Math.exp(-dt / .5);
     const sw = S.swell, age = (t - sw.t0) / 1000, amp = still || age > 1.4 ? 0 : Math.pow(1 - age / 1.4, 2);
     // scrolling drags the folds along with a heavy lag (the cloth follows the page, then settles)
     S.sph = (S.sph || 0) + (still ? 0 : S.vel * dt * .09);
-    const ph = [(sec * .022 + S.sph) % 1, (sec * .038 + S.sph * .7) % 1, (sec * .058 + S.sph * .4) % 1].map((x) => (x + 1) % 1);
-    const P = S.ptr; P.side += (P.sideT - P.side) * (still ? 1 : 1 - Math.exp(-dt / .25)); P.e *= Math.exp(-dt / .7);
+    const ph = [(sec * .0042 + S.sph) % 1, (sec * .0069 + S.sph * .7) % 1, (sec * .0105 + S.sph * .4) % 1].map((x) => (x + 1) % 1);
+    const P = S.ptr; P.side += (P.sideT - P.side) * (still ? 1 : 1 - Math.exp(-dt / .25)); P.e *= Math.exp(-dtR / .7);
     const bump = still ? 0 : coarse ? .8 * G.touch : P.e * (1 - P.side);
-    S.vals = { ph, hero, ptr: [coarse ? G.tx : P.x, coarse ? G.ty - innerHeight * .3 : P.y, still ? 0 : P.side, bump], reveal, plinth, lift: L.a, sw: [sw.x, sw.y, Math.max(0, age), amp], lt: [G.x, G.y - (coarse ? 0 : innerHeight * .3), G.touch, Math.abs(S.vel)], drift: sec * .02 };
+    S.vals = { ph, hero, ptr: [coarse ? G.tx : P.x, coarse ? G.ty - innerHeight * .3 : P.y, still ? 0 : P.side, bump], reveal, plinth, lift: L.a, sw: [sw.x, sw.y, Math.max(0, age), amp], lt: [G.x, G.y - (coarse ? 0 : innerHeight * .3), G.touch, Math.abs(S.vel)], drift: sec * .012 };
     return S.vals;
   }
   const v = (k) => () => frame()[k];
@@ -866,11 +947,15 @@ function world(o, { PAGE, CHAMP }) {
 
   try { window.__pmoSilk = { vals: () => ({ ...frame(), side: S.side, navr: S.navr, acct: S.acct, brand: S.brand, cards: S.cards.map(cur), pads: S.pads.map(cur), moment: S.moment.state, share: S.share, nScan: S.nScan, scanMs: Math.round(S.scanMs) }) }; } catch {}
   // the app pass: the whole viewport at half resolution; the header gets its own sharper pass of the same cloth
-  const heroLive = () => html.getAttribute("data-living-hero") === "gl" || html.getAttribute("data-living-hero") === "still";
+  const isLive = (n) => { const a = html.getAttribute("data-living-" + n); return a === "gl" || a === "still"; };
+  const heroLive = () => (S.hero && S.hero.el.matches('[data-tour="hero"]') ? isLive("hero") : isLive("strip"));
   const appL = layer({ where: "app", fragment: SILK(coarse), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (heroLive() ? 1 : 0) },
     still: 14, fallback: PAGE, scale: coarse ? 0.4 : 0.45, budget: coarse ? 120000 : 900000 });
-  layer({ where: "hero", fragment: SILK(coarse), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0 },
-    still: 14, scale: coarse ? 0.8 : 0.75, budget: coarse ? 165000 : 420000 });
+  layer({ where: "hero", fragment: SILK(coarse, true), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0 },
+    still: 14, scale: "device" });
+  // the Projects strip and the project header get the same sharp pass (one host at a time: they live on different pages)
+  layer({ where: STRIPS, name: "strip", fragment: SILK(coarse, true), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0], h[1], innerWidth, innerHeight]; }, u_skip: 0 },
+    still: 14, scale: "device" });
   scanSoon(50);
   // phones: the canvas rests while the drawer is open over it
   S.onScan = () => { if (!coarse || !appL) return; const open = S.side[2] > 1; if (open !== S.drawer) { S.drawer = open; open ? appL.pause() : appL.resume(); } };

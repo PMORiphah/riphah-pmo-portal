@@ -51,6 +51,19 @@ float caustic(vec2 p, float t){
     i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
     c += 1. / length(vec2(p.x / (sin(i.x + tt) / .005), p.y / (cos(i.y + tt) / .005))); }
   c = 1.17 - pow(c / 3., 1.4); return clamp(pow(abs(c), 8.), 0., 1.); }
+// the light the header slab focuses: a fine caustic net with a faint spectral split (red bends least, blue most)
+vec3 slabLight(vec2 q, vec4 R){
+  vec2 p = (q - R.xy) / 52.;
+  p += (vec2(vn(p * .35 + vec2(3.1, u_off.z * 1.2)), vn(p * .35 + vec2(8.7, -u_off.z * 1.2))) - .5) * 2.2;
+  p.x -= u_off.x * 3.5;
+  float t = u_off.y * 6.;
+#ifdef PHONE
+  t *= .6;
+#else
+  t *= 1.6;
+#endif
+  return vec3(caustic(p, t), caustic(p + vec2(.045, .02), t), caustic(p + vec2(.095, .04), t));
+}
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 // keep a colour at least this light (toward the pearl, never grey)
 vec3 pale(vec3 c, float tgt){ float L = lum(c), Lb = lum(u_base); if (L >= tgt) return c;
@@ -75,10 +88,15 @@ vec3 field(vec2 q, float def, out float fil){
   float bias = (u_warm - .5) * 1.1;
   wA *= 1. + bias; wR *= 1. + bias; wP *= 1. - bias; wS *= 1. - bias;
   vec3 hue = (u_cA * wA + u_cR * wR + u_cP * wP + u_cS * wS) / max(wA + wR + wP + wS, 1e-4);
-  hue = clamp(mix(vec3(lum(hue)), hue, 1.18), 0., 1.);
+  hue = clamp(mix(vec3(lum(hue)), hue, 1.04), 0., 1.);
   // silk: long folds running across the flow, bent by the same warp
   vec2 d1 = vec2(.80, 1.60), d2 = vec2(-.55, 1.85);
   float g1 = dot(p, d1), g2 = dot(p, d2), ph = 6.2831853 * u_off.y;
+#ifdef PHONE
+  ph *= .55;   // the phone's open stage is a large share of its first screen: the folds travel slower there
+#else
+  ph *= 1.5;   // the desktop header is mostly calm glass over figures: its folds breathe a little faster
+#endif
   float a1 = g1 * 7.4 + ph, a3 = g2 * 4.3 + ph * .7;
   vec2 gr = .62 * 7.4 * cos(a1) * d1 + .30 * 4.3 * cos(a3) * d2;
   if (def < .5) { float a2 = g1 * 11.5 - g2 * 2.3 - ph * 1.4; gr += .16 * cos(a2) * (11.5 * d1 - 2.3 * d2); }
@@ -86,10 +104,11 @@ vec3 field(vec2 q, float def, out float fil){
   vec3 L = gL;
   float dif = dot(n, L) - L.z;
   float dens = smoothstep(.06, .80, vn(p * .9 + vec2(7., 3.)));
-  vec3 col = mix(u_base, hue, mix(.46, .98, dens));
-  vec3 deep = clamp(hue * vec3(.80, .76, .88) + vec3(.02, 0., .06), 0., 1.);
-  col = mix(col, deep, clamp(-dif * 2.6, 0., .62));
-  col = mix(col, vec3(1.), clamp(dif * 1.5, 0., .26));
+  vec3 col = mix(u_base, hue, mix(.34, .86, dens));
+  // valleys sink into a dusk slate (never violet), crests catch a pearl sheen
+  vec3 deep = clamp(mix(hue * vec3(.84, .85, .91), vec3(.47, .52, .64), .16), 0., 1.);
+  col = mix(col, deep, clamp(-dif * 2.4, 0., .50));
+  col = mix(col, vec3(.995, .99, .98), clamp(dif * 1.5, 0., .28));
   if (def > .5) { fil = 0.; return col; }
   vec3 Hv = normalize(L + vec3(0., 0., 1.));
   fil = pow(max(dot(n, Hv), 0.), 90.) * (.35 + .65 * dens) * smoothstep(.004, .03, 1. - n.z);   // sheen on the folds only
@@ -131,7 +150,7 @@ void main(){
   }
 
   // which glass is this pixel under?
-  float rimW = 12., rimZ = 18.;
+  float rimW = 12., rimZ = 10.;   // the header bevel is thin, so its open glass reads as one plate, never a box
   float inHero = dh < 0. ? 1. : 0.;
   float inZone = inHero > .5 && dz < 0. ? 1. : 0.;
   float inRim = dm < 0. && dm > -rimW && inHero < .5 ? 1. : 0.;
@@ -145,7 +164,7 @@ void main(){
     // refraction: a rim bends the field from further inside (deeper while scrolling and when lifted) and splits it
     float r = zoneRim > .5 ? 1. + dz / rimZ : inRim > .5 ? 1. + dm / rimW : sideRim > .5 ? 1. - sideR / rimW : 1. + dh / 7.;
     vec2 n = zoneRim > .5 ? nz : inRim > .5 ? nn : sideRim > .5 ? vec2(1., 0.) : vec2(0., -1.);
-    float k = r * r * ((zoneRim > .5 ? 64. : 34.) + 34. * u_m.z + 28. * lift);
+    float k = r * r * ((zoneRim > .5 ? 40. : 34.) + 34. * u_m.z + 28. * lift);
     float ed = zoneRim > .5 ? -dz : inRim > .5 ? -dm : sideRim > .5 ? sideR : -dh;   // css px inside the glass edge
     k *= smoothstep(0., 3.5, ed);
     vec2 o = -n * k;
@@ -166,7 +185,9 @@ void main(){
     col = field(q, def, fil); fl3 = vec3(fil);
   }
   // filaments of light (white, slightly cool), split into fringes where a rim bends them
-  col += min(fl3, vec3(.8)) * vec3(.26, .26, .30);
+  // the sheen carries a faint nacre (thin-film) iridescence: champagne, then pearl blue, as it crosses a fold
+  vec3 nac = .82 + .18 * cos(6.2831853 * (q.x * .0011 + q.y * .0007 + u_off.y * .6 + vec3(0., .33, .67)));
+  col += min(fl3, vec3(.8)) * nac * vec3(.27, .27, .29);
 
   // the pour reveals the field and leaves a bright crest
   col = mix(u_base, col, rev);
@@ -181,7 +202,7 @@ void main(){
     col = mix(col, sat, pool * (.62 + .3 * lift));
     // caustics: the light the slab focuses dances in a fine bright net just below it (it moves with the card)
     if (pool > .05) {
-      float cl = caustic((q - rc.xy) / 34. + vec2(-u_off.x * 4., 0.), u_off.y * 22. + rc.x * .01);
+      float cl = caustic((q - rc.xy) / 34. + vec2(-u_off.x * 4., 0.), u_off.y * 9. + rc.x * .01);
       float below = .3 + .7 * smoothstep(-24., 8., q.y - (rc.y + rc.w));
       col = mix(col, mix(sat, vec3(1.), .75), clamp(cl * 1.6, 0., 1.) * pool * below * (.85 + .3 * lift));
     }
@@ -202,7 +223,7 @@ void main(){
     col = mix(col, sat, pool * .62);
     col *= 1. - .05 * exp(-dh / 4.);
     if (pool > .05) {
-      float cl = caustic((q - u_hero.xy) / 38. + vec2(-u_off.x * 4., 0.), u_off.y * 22.);
+      float cl = caustic((q - u_hero.xy) / 38. + vec2(-u_off.x * 4., 0.), u_off.y * 9.);
       col = mix(col, mix(sat, vec3(1.), .6), cl * pool * (.3 + .7 * smoothstep(-24., 8., q.y - (u_hero.y + u_hero.w))));
     }
   }
@@ -226,31 +247,48 @@ void main(){
   // ── zones ──
   if (inZone > .5) {
     // the header plate: frosted glass, the field pale under the four text blocks (feathered, never a box)
-    float m = smoothstep(-1., 7., dp);
-    vec3 calmc = mix(pale(col, .845), vec3(1.), .26);   // under the four text blocks: pale frosted glass
-    vec3 glassc = mix(col, vec3(1.), .10);              // between them: the field, defocused, at full chroma
+    float m = smoothstep(2., 46., dp);   // a wide feather: the calm glass under the figures never shows a box edge
+    vec3 calmc = mix(pale(col, .86), vec3(1.), .16);    // under the four text blocks: pale frosted glass that still breathes
+    vec3 glassc = clamp(u_base + (col - u_base) * 1.08, 0., 1.);   // between them: the field, defocused, a little richer
     vec3 inner = mix(calmc, glassc, m);
+    // in the open glass, away from the figures, the slab focuses the light into a slow caustic net
+    // (light only ever adds here, and the ramp is wide, so the open glass never reads as a box)
+    float open = smoothstep(16., 120., dp) * smoothstep(0., 46., -dz);
+    if (open > .01) { vec3 cs = slabLight(q, u_zone);
+      // only the bright threads of the net show (its mean is taken out), so the open glass keeps its tone
+      inner += open * (max(cs - vec3(.10), 0.) * vec3(.70, .68, .63) + (cs - vec3(cs.g)) * .40); }
     // each text block sits on a frosted inlay with a crisp specular edge (top-left lit, lower-right in shade)
-    if (dp < 9. && dp > -6.) { float e = exp(-abs(dp + 1.) / 1.6); inner = mix(inner, vec3(1.), e * .55); }
+    if (dp < 9. && dp > -6.) { float e = exp(-abs(dp + 1.) / 1.4); inner = mix(inner, vec3(1.), e * .22); }
     col = zoneRim > .5 ? mix(inner, mix(col, vec3(1.), .04), smoothstep(.05, .7, 1. + dz / rimZ)) : inner;
     // a slow specular streak travels along the plate's top edge
     if (u_m.w > -999.) { float sx = q.x - u_m.w; float sy = q.y - u_zone.y;
       col = mix(col, vec3(1.), exp(-sx * sx / 5000.) * exp(-sy * sy / 30.) * .9); }
     col = mix(col, vec3(1.), exp(-max(q.y - u_zone.y - 1., 0.) / 2.5) * .65 * smoothstep(0., 1.5, q.y - u_zone.y));
+#ifndef PHONE
+    // the plate breathes: a broad, slow wash of pearl light glides across it (it only ever brightens, so every figure
+    // on the plate gains contrast as it passes)
+    { float bx = (q.x - u_zone.x) + .45 * (q.y - u_zone.y) - (mod(u_time * 24., u_zone.z + 700.) - 350.);
+      col += vec3(.085, .082, .074) * exp(-bx * bx / 52000.); }
+#endif
   } else if (inHero > .5) {
-    // the open stage: the field at full strength (it never carries text)
+    // the open stage: the field at full strength (it never carries text), the slab's caustic net laid over it
     col = u_base + (col - u_base) * 1.12;
+    { vec3 cs = slabLight(q, u_hero); col += (cs * vec3(.34, .33, .31) + (cs - vec3(cs.g)) * .25) * smoothstep(0., 18., -dh); }
     col = mix(col, vec3(1.), exp(-max(-dh, 0.) / 2.) * .6);
   } else if (inSide > .5) {
     // the sidebar: frosted pearl glass; pale under the labels, thinner in the free glass around them
-    float navCap = (u_navr.z > 1. && sdR(q, u_navr, 0.) < 4.) || (u_acct.z > 1. && sdR(q, u_acct, 0.) < 8.) || (u_brand.z > 1. && sdR(q, u_brand, 0.) < 6.) ? 1. : 0.;
+    // feathered over ~26 css px, so the low-resolution app canvas never shows a step under the labels
+    float navCap = 0.;
+    if (u_navr.z > 1.) navCap = max(navCap, 1. - smoothstep(-6., 20., sdR(q, u_navr, 0.)));
+    if (u_acct.z > 1.) navCap = max(navCap, 1. - smoothstep(-2., 24., sdR(q, u_acct, 0.)));
+    if (u_brand.z > 1.) navCap = max(navCap, 1. - smoothstep(-2., 22., sdR(q, u_brand, 0.)));
     vec3 frost = vec3(.965, .969, .984);
     if (sideRim > .5) { float r = 1. - sideR / rimW; col = mix(pale(col, .72), frost, .18); col = mix(col, vec3(1.), pow(r, 6.) * .7); }
-    else col = mix(mix(pale(col, .70), frost, .20), mix(pale(col, .76), frost, .40), navCap);
+    else col = mix(mix(pale(col, .79), frost, .24), mix(pale(col, .83), frost, .46), navCap);
     col = mix(col, vec3(1.), exp(-max(sideR - 12., 0.) / 1.2) * step(12., sideR) * .5);
   } else if (inRim < .5 && dm > 0.) {
     // gutters: under the page veil; never darker than a muted label can sit on
-    col = pale(col, .70);
+    col = pale(col, .80);
   }
   // touch: light blooms under the finger (phones)
   if (u_lt.z > .002) { vec2 dd = (q - u_lt.xy) / 120.; col = mix(col, vec3(1.), exp(-dot(dd, dd)) * .35 * u_lt.z); }
@@ -264,8 +302,8 @@ export default function aurora() {
   if (cache) return cache;
   const K = "aurora", H = `html[data-theme="${K}"]`;
   // palette: pearl and ink; the colour lives in the light
-  const PAGE = "#EEF0F5", SIDE = "#F4F5F9", SURF = "#FFFFFF", HI = "#F3F4F8";
-  const INK = "#17181D", INK2 = "#2A2C33", APR = "#FFB38A", PERI = "#9FA8FF", SEA = "#8EDCCB", ROSE = "#F7A8C8";
+  const PAGE = "#EDEEF2", SIDE = "#F3F4F7", SURF = "#FFFFFF", HI = "#F3F4F8";
+  const INK = "#17181D", INK2 = "#2A2C33", APR = "#E9BF97", PERI = "#9AA7D3", SEA = "#9DCBBF", ROSE = "#D8AFB7";
   const GOLD = "#C47A3D", TEXT = "#111318", SOFT = "#2B2F3A", MUTED = "#4B5060", DIM = "#565B6B";
   const K0 = (a) => `rgba(17,19,24,${a})`, W = (a) => `rgba(255,255,255,${a})`;
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
@@ -276,14 +314,14 @@ export default function aurora() {
   const PHDR = `${H} div:has(> [data-tour="detail-hero"])`;
   const each = (sel, suf) => sel.split(", ").map((x) => x + suf).join(", ");
   const SORA = "'Sora','Inter Tight',system-ui,sans-serif", TIGHT = "'Inter Tight','Inter',system-ui,sans-serif";
-  const TINT = "rgba(96,86,190,.20)";   // shadows are tinted by the field, never grey
+  const TINT = "rgba(64,74,120,.20)";   // shadows are tinted by the field, never grey
   const SPEC = `inset 0 1px 0 ${W(.95)}, inset -1px -1px 0 ${W(.55)}, inset 0 0 0 1px var(--edge, ${W(.45)})`;
-  const SHADOW = `${SPEC}, 0 1px 1px rgba(70,64,140,.06), 0 18px 36px -22px ${TINT}`;
+  const SHADOW = `${SPEC}, 0 1px 1px rgba(52,60,100,.06), 0 18px 36px -22px ${TINT}`;
 
   cache = {
     key: K, name: "Lumen", mode: "light", group: "2.0",
     blurb: "Every card is a thick glass slab bending a flowing light. The light warms as more of the released budget is paid out.",
-    swatch: { side: "#F6F7FB", page: PAGE, hero: "#FFFFFF", accent: GOLD, line: PERI },
+    swatch: { side: "#F3F4F7", page: PAGE, hero: "#FFFFFF", accent: GOLD, line: PERI },
     fonts: [font("Sora", "v2/aurora-sora.woff2", "100 800"), font("Inter Tight", "v2/inter-tight.woff2", "100 900"), font("JetBrains Mono", "v2/jetbrains-mono.woff2", "100 800")],
     font: { display: SORA, body: TIGHT, mono: "'JetBrains Mono','Geist Mono',monospace" },
     type: {
@@ -304,14 +342,14 @@ export default function aurora() {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: SURF, surfaceHi: HI, surfaceFloat: SURF, surfaceOver: SURF, glass: SURF,
       sidebar: SIDE, sidebarFg: TEXT, sidebarFgSoft: MUTED, sidebarFgOn: TEXT, sidebarName: TEXT,
       sidebarBorder: K0(.07), sidebarHover: W(.6), sidebarLogoFilter: "none",
-      header: "rgba(238,240,245,0.80)",
+      header: "rgba(237,238,242,0.80)",
       border: K0(.08), borderStrong: K0(.14), borderAccent: K0(.24),
       text: TEXT, textSoft: SOFT, muted: MUTED, dim: DIM, onAccent: "#FFFFFF",
       inputBg: "#FFFFFF", inputBorder: K0(.12), inputFocus: "#2459C9",
-      rowAlt: "transparent", rowHover: "rgba(159,168,255,.10)", rowActive: "rgba(159,168,255,.16)",
-      shadowSm: `0 1px 2px rgba(70,64,140,.08)`,
+      rowAlt: "transparent", rowHover: "rgba(154,167,211,.10)", rowActive: "rgba(154,167,211,.16)",
+      shadowSm: `0 1px 2px rgba(52,60,100,.08)`,
       shadow: SHADOW,
-      shadowLg: `${SPEC}, 0 30px 60px -28px rgba(96,86,190,.32)`,
+      shadowLg: `${SPEC}, 0 30px 60px -28px rgba(64,74,120,.32)`,
       glowSoft: (c) => `0 0 0 1px ${c}2E, 0 10px 26px -12px ${c}55`,
       glowRingHover: (c) => `0 0 0 1px ${c}55, 0 14px 30px -12px ${c}55`,
       wash: "14", washStrong: "24", badge: "1C", ring: "4D", glow: "38",
@@ -322,13 +360,13 @@ export default function aurora() {
       blue: INK, blueBright: INK2, gold: GOLD,
     },
     css: chrome2(K, {
-      tip: SURF, navActive: W(.9), navShadow: `inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(70,64,140,.10), 0 8px 18px -10px ${TINT}, 0 0 0 1px ${K0(.05)}`, navOn: TEXT,
-      rail: `linear-gradient(180deg, ${APR}, ${ROSE} 45%, ${PERI})`, railGlow: `0 0 10px rgba(247,168,200,.7)`, tile: "transparent", icon: INK, hoverIcon: INK, hoverTile: "transparent",
+      tip: SURF, navActive: W(.9), navShadow: `inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(52,60,100,.10), 0 8px 18px -10px ${TINT}, 0 0 0 1px ${K0(.05)}`, navOn: TEXT,
+      rail: `linear-gradient(180deg, ${APR}, ${ROSE} 45%, ${PERI})`, railGlow: `0 0 10px rgba(216,175,183,.7)`, tile: "transparent", icon: INK, hoverIcon: INK, hoverTile: "transparent",
       tabOn: INK, tabArt: "",
-    }) + livingCss(K, { see: { shell: "transparent", page: "rgba(238,240,245,.30)" }, tilt: false }) + enterCss(K, { rise: 6, ms: 640, step: 40, ease: SINE }) + `
+    }) + livingCss(K, { see: { shell: "transparent", page: "rgba(237,238,242,.30)" }, tilt: false }) + enterCss(K, { rise: 6, ms: 640, step: 40, ease: SINE }) + `
 ${H} body { background: ${PAGE} !important; }
 ${H} .pmo-grid { display: none !important; }
-${H} ::selection { background: rgba(159,168,255,.45); color: ${TEXT}; }
+${H} ::selection { background: rgba(154,167,211,.45); color: ${TEXT}; }
 ${H} { --edge: ${W(.45)}; --warm: .5; }
 ${H} body > canvas { animation: lmIn .6s ${SINE} both; }
 ${H} .pmo-scan > canvas { animation: lmIn .6s ${SINE} both; }
@@ -362,10 +400,10 @@ ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] { opacity: 1 !impor
 /* ── phone tab bar: a thick glass bar over its own flowing light (CSS only) ── */
 ${H} #pmo-bottom-tabs { background: transparent !important; border-top: none !important; box-shadow: 0 -10px 30px -18px ${TINT} !important; }
 ${H} #pmo-bottom-tabs::before { inset: -40%; background:
-  radial-gradient(38% 60% at 22% 40%, rgba(255,179,138,calc(.35 + var(--warm) * .5)), transparent 70%),
-  radial-gradient(40% 70% at 70% 55%, rgba(159,168,255,calc(.85 - var(--warm) * .45)), transparent 70%),
-  radial-gradient(36% 60% at 48% 30%, rgba(142,220,203,.7), transparent 72%),
-  radial-gradient(30% 50% at 90% 30%, rgba(247,168,200,calc(.3 + var(--warm) * .5)), transparent 72%), ${PAGE};
+  radial-gradient(38% 60% at 22% 40%, rgba(233,191,151,calc(.35 + var(--warm) * .5)), transparent 70%),
+  radial-gradient(40% 70% at 70% 55%, rgba(154,167,211,calc(.85 - var(--warm) * .45)), transparent 70%),
+  radial-gradient(36% 60% at 48% 30%, rgba(157,203,191,.7), transparent 72%),
+  radial-gradient(30% 50% at 90% 30%, rgba(216,175,183,calc(.3 + var(--warm) * .5)), transparent 72%), ${PAGE};
   animation: lmTabFlow 24s ${SINE} infinite alternate; will-change: transform; }
 ${H} #pmo-bottom-tabs::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, ${W(.62)}, ${W(.50)}); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 ${W(.5)}, inset 0 6px 10px -8px ${W(1)}; }
@@ -380,10 +418,10 @@ ${H} div[style*="position: fixed"][style*="rgba(3, 8, 16"], ${H} div[style*="pos
 ${H} [data-topbar] { border-bottom-color: transparent !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ${H} [data-topbar]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none; background: linear-gradient(90deg, ${W(1)}, ${W(.6)} 40%, ${K0(.06)}); }
 ${H} [data-tour="page-title"] { font-family: ${SORA} !important; font-weight: 600 !important; letter-spacing: -0.025em !important; }
-${H} [data-pt="toolbar"] { background: rgba(238,240,245,.9) !important; }
+${H} [data-pt="toolbar"] { background: rgba(237,238,242,.9) !important; }
 
 /* ── the dashboard header: the thickest slab ── */
-${H} [data-tour="hero"] { border-color: ${W(.95)} !important; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 ${W(.6)}, 0 2px 2px rgba(70,64,140,.05), 0 30px 60px -32px rgba(96,86,190,.38) !important; }
+${H} [data-tour="hero"] { border-color: ${W(.95)} !important; box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 ${W(.6)}, 0 2px 2px rgba(52,60,100,.05), 0 30px 60px -32px rgba(64,74,120,.38) !important; }
 ${H} [data-tour="hero"] > .pmo-scan { background: none; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${SORA} !important; font-weight: 600 !important; letter-spacing: -0.025em; }
 @media (min-width: 900px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 34px !important; } }
@@ -393,7 +431,7 @@ ${H} .pmo-verdict-dot::after { animation: none; opacity: 0; }
 ${H} [data-tour="hero"] > div:not(.pmo-scan):not(.pmo-drift) { position: relative; }
 /* the climax of the Pour: one 400 ms coloured light sweep across Total CAPEX, then CPI and SPI (never lighter than the ink) */
 ${H}[data-lm-sweep] [data-tour="hero-total"] > div:nth-child(2), ${H}[data-lm-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > span:first-child, ${H}[data-lm-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child {
-  --c: ${TEXT}; background: linear-gradient(100deg, var(--c) 0 38%, #5B3BD6 45%, #B4430F 50%, #8A2E66 55%, var(--c) 62% 100%) 120% 0 / 300% 100% no-repeat, var(--c); -webkit-background-clip: text; background-clip: text; }
+  --c: ${TEXT}; background: linear-gradient(100deg, var(--c) 0 38%, #4A57B0 45%, #A8622A 50%, #7A4E6A 55%, var(--c) 62% 100%) 120% 0 / 300% 100% no-repeat, var(--c); -webkit-background-clip: text; background-clip: text; }
 ${H}[data-lm-sweep] [data-tour="hero-total"] > div:nth-child(2) { color: transparent !important; animation: lmSweep .4s linear both; }
 ${H}[data-lm-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > span:first-child { color: transparent !important; animation: lmSweep .4s linear .12s both; }
 ${H}[data-lm-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child { color: transparent !important; animation: lmSweep .4s linear .24s both; }
@@ -407,7 +445,7 @@ ${CARDS}, ${SLAB}, ${H} [data-tour="projects-hero"], ${PHDR} {
 ${H} [data-lm-pos] { position: relative; }
 ${each(CARDS, "::before")}, ${SLAB}::before, ${H} [data-tour="projects-hero"]::before, ${PHDR}::before {
   content: ""; position: absolute; inset: 10px; border-radius: 10px; z-index: -1; pointer-events: none; opacity: 1 !important; transform: none;
-  background: ${W(.88)} !important; box-shadow: 0 0 0 .5px ${K0(.05)}, 0 1px 3px rgba(70,64,140,.12), inset 0 1px 0 #FFFFFF; transition: none; }
+  background: ${W(.88)} !important; box-shadow: 0 0 0 .5px ${K0(.05)}, 0 1px 3px rgba(52,60,100,.12), inset 0 1px 0 #FFFFFF; transition: none; }
 ${H} [data-lm-slab="t"]::before { background: ${W(.92)} !important; }
 ${H} [data-lm-slab][data-lm-tight]::before { inset: 3px; border-radius: 12px; }
 ${H} [data-tour="projects-hero"]::before { background: ${W(.80)} !important; }
@@ -426,12 +464,18 @@ ${each(CARDS, "::after")} { content: ""; position: absolute; inset: 0; border-ra
   -webkit-mask-composite: xor; mask-composite: exclude;
   opacity: 0; transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition: opacity .45s ${SINE}; }
 ${H} [data-tour="kpi-strip"] > div > div[data-spot]::after, ${H} [data-tour="health-cards"] > div > div[data-spot]::after, ${H} [data-kpi] > div[data-spot]::after { opacity: 1; }
-${H} [data-kpi] > div[data-spot], ${H} [data-tour="kpi-strip"] > div > div[data-spot] { box-shadow: ${SPEC}, 0 2px 3px rgba(70,64,140,.06), 0 28px 44px -24px rgba(96,86,190,.34) !important; }
+${H} [data-kpi] > div[data-spot], ${H} [data-tour="kpi-strip"] > div > div[data-spot] { box-shadow: ${SPEC}, 0 2px 3px rgba(52,60,100,.06), 0 28px 44px -24px rgba(64,74,120,.34) !important; }
 ${H} .pmo-near > .pmo-cursor-light, ${H} .pmo-near > .pmo-sheen { display: none !important; }
-${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .06em !important; }
+${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .05em !important; }
 ${H} .pmo-near[style*="0px 0px 0px 4px"] { box-shadow: ${SPEC}, 0 0 0 2px ${INK}, 0 20px 36px -22px ${TINT} !important; }
 @media (hover: hover) and (pointer: fine) {
   ${H} .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; top: 14px; right: 14px; width: 26px !important; height: 26px !important; opacity: 0 !important; background: #FFFFFF !important; border-color: ${K0(.10)} !important; z-index: 2; }
+  /* KPI labels keep the card's full width: the icon floats in the top-right corner and the pencil takes its place on
+     hover; the label may use a third line, so no word is ever cut */
+  ${H} [data-kpi] .pmo-near > div:has(> div > div[title]) { position: relative; padding-right: 28px; }
+  ${H} [data-kpi] .pmo-near > div:has(> div > div[title]) > div > div:first-child:not([title]) { position: absolute; right: 0; top: -3px; width: 24px !important; height: 24px !important; }
+  ${H} [data-kpi] .pmo-near > div:has(> div > div[title]) > button[aria-label^="Edit "] { top: -4px; right: -2px; width: 28px !important; height: 28px !important; }
+  ${H} [data-kpi] div[title][style*="line-clamp"] { font-size: 10px !important; letter-spacing: .03em !important; -webkit-line-clamp: 3 !important; }
   ${H} .pmo-near:hover > div > button[aria-label^="Edit "], ${H} .pmo-near > div > button[aria-label^="Edit "]:focus-visible { opacity: 1 !important; }
 }
 /* the dashboard gaps widen so the light shows between the slabs */
@@ -441,18 +485,18 @@ ${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(mi
 @media (min-width: 1500px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 20px !important; } }
 @media (min-width: 1640px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 24px !important; } }
 ${H} .raci-card { background: ${W(.9)} !important; }
-${H} [role="tooltip"], ${H} .recharts-tooltip-wrapper > div { background: #FFFFFF !important; border: 1px solid ${K0(.08)} !important; box-shadow: inset 0 1px 0 #FFFFFF, 0 0 0 .5px ${W(1)}, 0 24px 48px -20px rgba(70,64,140,.35) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+${H} [role="tooltip"], ${H} .recharts-tooltip-wrapper > div { background: #FFFFFF !important; border: 1px solid ${K0(.08)} !important; box-shadow: inset 0 1px 0 #FFFFFF, 0 0 0 .5px ${W(1)}, 0 24px 48px -20px rgba(52,60,100,.35) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ${H} button { transition: scale .35s ${SPRING}, background-color .2s, color .2s, box-shadow .3s !important; }
 ${H} button:active { scale: .975; }
 ${H}[data-calm] button:active { scale: none; }
 /* loose text in the gutters sits on a feathered scrim plate */
-${H} [data-tour="tab-strip"] { background: radial-gradient(130% 160% at 35% 50%, rgba(238,240,245,.84) 55%, rgba(238,240,245,.55) 80%, transparent); border-radius: 14px; border-bottom-color: ${K0(.06)} !important; isolation: isolate; }
-${H} .pmo-page h2, ${H} .pmo-page h3 { text-shadow: 0 0 12px rgba(238,240,245,.95), 0 0 2px rgba(238,240,245,.9); }
+${H} [data-tour="tab-strip"] { background: radial-gradient(130% 160% at 35% 50%, rgba(237,238,242,.84) 55%, rgba(237,238,242,.55) 80%, transparent); border-radius: 14px; border-bottom-color: ${K0(.06)} !important; isolation: isolate; }
+${H} .pmo-page h2, ${H} .pmo-page h3 { text-shadow: 0 0 12px rgba(237,238,242,.95), 0 0 2px rgba(237,238,242,.9); }
 
 /* ── tab strip: the indicator is a small glass capsule that slides on a spring ── */
 ${H} [data-tour="tab-strip"] > div:last-child { top: 5px !important; bottom: 5px !important; height: auto !important; z-index: -1; border-radius: 12px !important;
   background: linear-gradient(180deg, ${W(.98)}, ${W(.86)}) !important;
-  box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 ${W(.6)}, 0 0 0 1px ${W(.9)}, 0 0 0 2px rgba(159,168,255,.22), 0 8px 16px -8px ${TINT} !important;
+  box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 ${W(.6)}, 0 0 0 1px ${W(.9)}, 0 0 0 2px rgba(154,167,211,.22), 0 8px 16px -8px ${TINT} !important;
   transition: left .62s ${SPRING}, width .62s ${SPRING} !important; }
 ${H} [data-tour="tab-strip"] button[data-tab] { background: transparent !important; transition: color .3s ${SINE} !important; }
 
@@ -462,7 +506,7 @@ ${H} .pmo-page table { background-color: ${W(.95)}; }
 ${H} table thead th { background: ${HI} !important; color: ${MUTED} !important; font-family: ${TIGHT} !important; font-weight: 600 !important;
   font-size: 10.5px !important; text-transform: uppercase; letter-spacing: .06em !important; box-shadow: inset 0 -1px 0 ${K0(.08)}, inset 0 1px 0 #FFFFFF !important; border-bottom-color: transparent !important; }
 ${H} table tbody td { border-bottom-color: ${K0(.055)} !important; }
-${H} table tbody tr > td { background-image: linear-gradient(90deg, transparent, rgba(159,168,255,.16) 35%, rgba(255,179,138,.14) 65%, transparent); background-size: 300% 100%; background-position: 100% 0; background-repeat: no-repeat;
+${H} table tbody tr > td { background-image: linear-gradient(90deg, transparent, rgba(154,167,211,.16) 35%, rgba(233,191,151,.14) 65%, transparent); background-size: 300% 100%; background-position: 100% 0; background-repeat: no-repeat;
   transition: background-position .5s ${SINE}, background-color .3s ${SINE} !important; }
 ${H} table tbody tr:hover > td { background-position: 0 0; }
 ${H} table td[style*="monospace"], ${H} table td code { color: ${SOFT} !important; }
@@ -471,34 +515,34 @@ ${H} table td[style*="monospace"], ${H} table td code { color: ${SOFT} !importan
 ${H} .recharts-cartesian-grid line { stroke: ${K0(.07)} !important; stroke-dasharray: 2 6; }
 ${H} .recharts-cartesian-grid-vertical line, ${H} .recharts-cartesian-axis-line, ${H} .recharts-cartesian-axis-tick-line { stroke-opacity: 0 !important; }
 ${H} .recharts-cartesian-axis-tick-value, ${H} .recharts-cartesian-axis-tick text { fill: ${MUTED} !important; font-variant-numeric: tabular-nums; }
-${H} .recharts-line-curve, ${H} .recharts-area-curve { stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 3px 5px rgba(96,86,190,.28)); }
+${H} .recharts-line-curve, ${H} .recharts-area-curve { stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 3px 5px rgba(64,74,120,.28)); }
 ${H} #pmoActualFill stop:first-child { stop-opacity: .26; }
 ${H} #pmoActualFill stop:last-child { stop-opacity: 0; }
 ${H} #pmoPlannedFill stop:first-child { stop-opacity: .12; }
-${H} .recharts-bar-rectangle { filter: drop-shadow(0 4px 6px rgba(96,86,190,.18)); }
+${H} .recharts-bar-rectangle { filter: drop-shadow(0 4px 6px rgba(64,74,120,.18)); }
 ${H} .recharts-sector { stroke: #FFFFFF !important; stroke-width: 2px; }
-${H} .recharts-tooltip-cursor { fill: rgba(159,168,255,.10) !important; stroke: rgba(159,168,255,.3); }
+${H} .recharts-tooltip-cursor { fill: rgba(154,167,211,.10) !important; stroke: rgba(154,167,211,.3); }
 ${H} .recharts-reference-line line { stroke: ${GOLD} !important; stroke-dasharray: 4 4; stroke-opacity: .6; }
-${H} .recharts-area-dot circle:last-of-type, ${H} .recharts-line-dots circle:last-of-type { fill: #FFFFFF !important; stroke: ${PERI} !important; stroke-width: 2.5px; filter: drop-shadow(0 2px 3px rgba(96,86,190,.45)); }
+${H} .recharts-area-dot circle:last-of-type, ${H} .recharts-line-dots circle:last-of-type { fill: #FFFFFF !important; stroke: ${PERI} !important; stroke-width: 2.5px; filter: drop-shadow(0 2px 3px rgba(64,74,120,.45)); }
 ${H}[data-enter] .recharts-line-curve, ${H}[data-enter] .recharts-area-curve, ${H}[data-enter] .recharts-area-area, ${H}[data-enter] .recharts-bar-rectangles { animation: lmDraw .9s ${SINE} .12s backwards; }
 @keyframes lmDraw { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
 /* a light flows along the cumulative line every 12 s (a small element on the line's own path: no SVG repaint) */
 ${H} .lm-bead { position: absolute; left: 0; top: 0; width: 64px; height: 4px; border-radius: 2px; pointer-events: none; z-index: 2; opacity: 0;
-  background: linear-gradient(90deg, ${W(0)}, ${W(.95)} 80%, #FFFFFF); box-shadow: 0 0 6px 1px rgba(255,170,130,.75), 0 0 14px 2px rgba(159,168,255,.45);
+  background: linear-gradient(90deg, ${W(0)}, ${W(.95)} 80%, #FFFFFF); box-shadow: 0 0 6px 1px rgba(233,191,151,.75), 0 0 14px 2px rgba(154,167,211,.45);
   offset-rotate: auto; offset-anchor: 100% 50%; offset-distance: 0%; }
 ${H} .lm-bead.lm-go { will-change: transform, opacity; animation: lmBead 3.4s ${SINE} 1 both; }
 @keyframes lmBead { 0% { offset-distance: 0%; opacity: 0 } 10% { opacity: 1 } 86% { opacity: 1 } 100% { offset-distance: 100%; opacity: 0 } }
 /* the ink is for controls; where the app uses the brand colour as a data series it becomes deep periwinkle */
-${H} svg stop[stop-color="#17181D"] { stop-color: #4C56D6; }
-${H} svg [stroke="#17181D"] { stroke: #4C56D6; }
-${H} svg [fill="#17181D"] { fill: #4C56D6; }
+${H} svg stop[stop-color="#17181D"] { stop-color: #4A57B0; }
+${H} svg [stroke="#17181D"] { stroke: #4A57B0; }
+${H} svg [fill="#17181D"] { fill: #4A57B0; }
 ${H} .recharts-surface stop[stop-color="#8A5A08"] { stop-color: #E0824F; }
 ${H} .recharts-surface [fill="#8A5A08"] { fill: #E0824F; }
-${H} .pmo-page div[style*="background: rgb(23, 24, 29)"], ${H} .pmo-page span[style*="background: rgb(23, 24, 29)"] { background: linear-gradient(90deg, #4C56D6, #7F7BEA) !important; }
-${H} .pmo-page div[style*="background: linear-gradient(90deg, rgb(23, 24, 29)"]:not([data-tour="tab-strip"] > div) { background: linear-gradient(90deg, #4C56D6, #9FA8FF) !important; }
+${H} .pmo-page div[style*="background: rgb(23, 24, 29)"], ${H} .pmo-page span[style*="background: rgb(23, 24, 29)"] { background: linear-gradient(90deg, #4A57B0, #7D88C4) !important; }
+${H} .pmo-page div[style*="background: linear-gradient(90deg, rgb(23, 24, 29)"]:not([data-tour="tab-strip"] > div) { background: linear-gradient(90deg, #4A57B0, #8E9CCB) !important; }
 /* ghost buttons over the light get a frosted pill */
-${H} .pmo-page button[style*="background: transparent"]:not([data-tab]) { background-color: ${W(.72)} !important; }
-${H} .pmo-page button[style*="background: rgba("]:not([data-tab]) { background-image: linear-gradient(${W(.8)}, ${W(.8)}) !important; }
+${H} .pmo-page button[style*="background: transparent"]:not([data-tab]) { background-color: ${W(.9)} !important; }
+${H} .pmo-page button[style*="background: rgba("]:not([data-tab]) { background-image: linear-gradient(${W(.9)}, ${W(.9)}) !important; }
 /* primary buttons are ink: white text, a magnet */
 ${H} button[style*="background: rgb(23, 24, 29)"] { color: #FFFFFF !important; box-shadow: inset 0 1px 0 ${W(.18)}, 0 8px 18px -10px rgba(23,24,29,.6) !important; }
 
@@ -646,7 +690,7 @@ function world(o, { PAGE, APR, PERI, SEA, ROSE }) {
         for (const b of [vb, cpi && cpi.parentElement, spi && spi.parentElement, tot]) { const tb = textBox(b); if (tb) S.pads.push(rec(b, tb)); }
         if (vw <= 719 && S.pads.length > 1) {   // stacked: one calm panel behind the whole text column (no stair of boxes)
           const P = S.pads; const l = Math.min(...P.map((a) => a.x)), t = Math.min(...P.map((a) => a.y)), r = Math.max(...P.map((a) => a.x + a.w)), b = Math.max(...P.map((a) => a.y + a.h));
-          S.pads = [{ ...P[0], x: l, y: t, w: Math.max(r - l, hr.width * .78), h: b - t }];
+          S.pads = [{ ...P[0], x: Math.min(l, hr.left + 16), y: t, w: Math.max(r, hr.right - 16) - Math.min(l, hr.left + 16), h: b - t }];
         }
       }
     }
@@ -782,16 +826,16 @@ function world(o, { PAGE, APR, PERI, SEA, ROSE }) {
     S.rimV += (120 * (tgtE - S.rimE) - 18 * S.rimV) * dt; S.rimE = Math.max(0, S.rimE + S.rimV * dt);
     // the key light: top-left by default, glides after the pointer, follows a touch for 600 ms
     const G = S.light;
-    let tx = innerWidth * (.3 + .22 * Math.sin(sec * .07)), ty = innerHeight * (-.05 + .12 * Math.sin(sec * .053 + 1.1));   // the light wanders slowly at rest
+    let tx = innerWidth * (.3 + .22 * Math.sin(sec * .045)), ty = innerHeight * (-.05 + .12 * Math.sin(sec * .034 + 1.1));   // the light wanders slowly at rest
     if (!coarse && t - G.moved < 6000) { tx = G.tx; ty = G.ty; }
     if (coarse && t - G.tt < 1400) { tx = G.px; ty = G.py - 160; }
     if (still) { tx = innerWidth * .2; ty = -innerHeight * .1; }
     const kL = still ? 1 : 1 - Math.exp(-dt / .45); G.x += (tx - G.x) * kL; G.y += (ty - G.y) * kL;
     G.touch = coarse && !still ? Math.max(0, 1 - (t - G.tt) / 600) : 0;
     // the flow (double precision phases, wrapped long before float32 runs out)
-    const flow = (sec * .016 + S.sph) % 1000;
+    const flow = (sec * .0065 + S.sph) % 1000;
     S.sph += still ? 0 : Math.abs(S.vel) * dt * .25;   // scrolling speeds the flow a little
-    const off = [flow, (sec * .021) % 1000, (sec * .017) % 1000];
+    const off = [flow, (sec * .009) % 1000, (sec * .0075) % 1000];
     // the page wave
     const age = (t - S.wave.t0) / 1000, wd = 1.2;
     const x0 = S.side[2] > 1 ? S.side[0] + S.side[2] : 0;
@@ -831,7 +875,7 @@ function world(o, { PAGE, APR, PERI, SEA, ROSE }) {
   const appL = layer({ where: "app", fragment: LUMEN(coarse), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (heroLive() ? 1 : 0) },
     still: 21, fallback: PAGE, scale: coarse ? 0.4 : 0.5, budget: coarse ? 220000 : 900000 });
   layer({ where: "hero", fragment: LUMEN(coarse), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0 },
-    still: 21, scale: coarse ? 0.75 : 0.72, budget: coarse ? 180000 : 380000 });
+    still: 21, scale: "device" });
   scanSoon(50);
   // a software renderer (no GPU) gets the lighter program: one refraction tap, no fine swirl
   const liteCheck = setInterval(() => { try { const d = appL.debug(); if (d && d.state && d.state !== "pending") { S.lite = d.software ? 1 : 0; clearInterval(liteCheck); } } catch { clearInterval(liteCheck); } }, 300);

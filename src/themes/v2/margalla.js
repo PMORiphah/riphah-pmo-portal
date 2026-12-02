@@ -40,6 +40,14 @@ const COMMON = `
 uniform sampler2D u_prof; uniform float u_ok;
 float PR(float x, float row){ return texture2D(u_prof, vec2(clamp(x, .001, .999), row)).r * u_ok; }
 vec3 lum3(vec3 c){ return vec3(dot(c, vec3(.2126, .7152, .0722))); }
+// a row of conifer tips (two staggered rows, random heights): CSS px above the crest at x (CSS px along the ridge)
+float pines(float x, float w, float a, float b){
+  float c = x / w, i = floor(c), f = fract(c);
+  float t1 = (a + (b - a) * h21(vec2(i, 11.))) * max(0., 1. - abs(f - .5) * 2. * (.95 + .5 * h21(vec2(i, 5.))));
+  float c2 = c + .5, i2 = floor(c2), f2 = fract(c2);
+  float t2 = (a + (b - a) * h21(vec2(i2, 23.))) * .78 * max(0., 1. - abs(f2 - .5) * 2. * (.95 + .5 * h21(vec2(i2, 9.))));
+  return max(t1, t2);
+}
 `;
 
 // the panorama inside the dashboard header (internal px of the hero canvas, GL y-up)
@@ -50,7 +58,7 @@ uniform vec3 u_mistc; uniform float u_mistA; uniform float u_lit; uniform float 
 uniform vec3 u_haze; uniform vec4 u_sun; uniform vec4 u_moon; uniform vec2 u_drift; uniform vec2 u_tw;
 uniform float u_rev; uniform vec2 u_cloud; uniform float u_lights; uniform vec4 u_touch; uniform float u_shift; uniform float u_dayk;
 uniform vec4 u_pv; uniform vec4 u_pc; uniform vec4 u_ps; uniform vec4 u_pt;
-uniform vec4 u_ph;
+uniform vec4 u_ph; uniform float u_car;
 // the plate under a figure: a wide, soft rounded field (feathered 40 px), so the mist reads as air, never as a box
 float prot(vec2 p, vec4 r){ if (r.z <= 0.) return 1.; vec2 c = r.xy + r.zw * .5; float R = 24. * u_dpr;
   return smoothstep(0., 46. * u_dpr, sdBox(p - c, r.zw * .5 + vec2(30., 6.) * u_dpr - R) - R); }
@@ -67,14 +75,14 @@ vec3 ridge(float k, vec3 base, float air, float crest, float yy, float facing){
   c += u_sunc * exp(-rimd / 1.3) * u_rim * (.30 + .70 * max(facing, 0.)) * .62;
   c += u_sunc * GLOW * (.08 + .12 * (3. - k));
   // cumulus shadows sweeping over the hills on sunny days, the slopes between them lit
-  c *= 1. - .30 * CS * u_dayk * (.55 + .45 * k / 3.);
+  c *= 1. - .30 * CS * mix(.5, 1., u_dayk) * (.55 + .45 * k / 3.);
   c *= 1. + .09 * (1. - CS) * u_dayk * (.4 + u_lit);
   return c;
 }
 void main(){
   vec2 p = gl_FragCoord.xy; float d = u_dpr; float W = u_res.x, Hh = u_res.y;
 #ifdef PHONE
-  float bandH = 162. * d, bandY = 4. * d;
+  float bandH = 146. * d, bandY = 9. * d;
   float u = p.x / W; float x0 = mix(.24, .66, u);
 #else
   float bandH = min(Hh * .72, 152. * d), bandY = 0.;
@@ -87,8 +95,11 @@ void main(){
   float x3 = x0 + pxo * .040 + sh * .024, x2 = x0 + pxo * .022 + sh * .013, x1 = x0 + pxo * .011 + sh * .006, xf = x0 + pxo * .004 + sh * .002;
   float V = .05;
   float tx = x3 * W / d, tx2 = x2 * W / d;
-  float tree = (vn(vec2(tx * .62, 3.)) - .5) * .022 + (vn(vec2(tx * 2.1, 9.)) - .5) * .012;
-  float tree2 = (vn(vec2(tx2 * .9, 5.)) - .5) * .012;
+  // the pine canopy on the crests: individual conifer tips (CSS px, drawn at device resolution, analytic edge)
+  float bcss = bandH / d;
+  float pk = smoothstep(.62, 1.15, d);   // the pine tips need >= ~1 internal px per CSS px; below that the crest stays smooth
+  float tree = (pk * pines(tx, 6.2, 2.2, 4.6) + (1. - pk) * 2. + (vn(vec2(tx * .045, 3.)) - .5) * 3.) / bcss;
+  float tree2 = (pk * pines(tx2 + 31., 4.4, 1.1, 2.4) + (1. - pk) * 1. + (vn(vec2(tx2 * .06, 5.)) - .5) * 1.6) / bcss;
   float h3 = PR(x3, .875), h2 = PR(x2, .625), h1 = PR(x1, .375);
   float c3 = V + .03 + .30 * h3, c2 = V + .14 + .44 * h2;
   float sc = min(u_scroll, 300.) * d / bandH;   // scroll parallax: far ridges sink behind the near ones as the header leaves
@@ -110,28 +121,27 @@ void main(){
   float hband = u_mie * u_sun.w * .55 * exp(-abs(p.x - SP.x) / W * 2.) * exp(-abs(yy - .60) * 2.4);
   // light shafts from the sun, slowly turning through the air (they also light the mist further down)
   float RAYS = 0.;
-#ifndef PHONE
+  // the glow breathes (11 s) and the shafts turn slowly through the air
+  GLOW *= .90 + .10 * sin(u_ph.w * 3.5) + .06 * sin(u_ph.w * 1.3 + 1.);
   if (u_sun.w > .01 && u_night < .9) {
     float ang = atan(sv.y, sv.x);
-    float rr = vn(vec2(ang * 7. + u_ph.x * .55, 1.)) * .6 + vn(vec2(ang * 19. - u_ph.x * .8, 4.)) * .4;
+    float rr = vn(vec2(ang * 7. + u_ph.x * 1.9, 1.)) * .6 + vn(vec2(ang * 17. - u_ph.x * 2.6, 4.)) * .4;
     RAYS = smoothstep(.40, .88, rr) * u_sun.w * (.22 + u_mie) * (1. - u_night);
     GLOW += RAYS * exp(-sd * 1.5) * .26;
   }
-#endif
   sky += u_sunc * (GLOW + hband);
   sky += vec3(.20, .12, .05) * u_night * exp(-max(yy - .35, 0.) / .30);
   // fair-weather cloud drifting over the range, its shape slowly changing (catches the sun's colour; thin at night)
   float cy = (p.y - bandY) / bandH;
   if (cy > .5) {
-    vec2 cp = vec2(x0 * 3.4 - u_ph.x, cy * 4.2 + u_drift.y * .3);
+    // long stratus streaks drifting east to west (~12 px/s), their shapes slowly changing
+    vec2 cp = vec2(p.x / d / 300. - u_ph.x * 1.2, cy * 5.2 + u_drift.y * .3);
     float cl = vn(cp);
-#ifndef PHONE
-    cl = cl * .62 + vn(cp * 2.3 + vec2(7.1 + u_ph.x * .7, 0.)) * .38;
-#endif
-    cl = smoothstep(.47, .84, cl) * smoothstep(.5, .92, cy) * (1. - .55 * u_night);
+    cl = cl * .62 + vn(cp * vec2(2.4, 2.1) + vec2(7.1 + u_ph.x * .8, 0.)) * .38;
+    cl = smoothstep(.46, .74, cl) * smoothstep(.5, .92, cy) * (1. - .45 * u_night);
     vec3 cc = mix(vec3(1.), u_sunc, .35) * (1. - .12 * u_night);
     cc = mix(cc, cc * .9 + u_sunc * .12, smoothstep(.0, .5, GLOW));
-    sky = mix(sky, cc, cl * .62);
+    sky = mix(sky, cc, cl * .74);
   }
   float disc = smoothstep(u_sun.z * d + 1.2, u_sun.z * d - .6, length(p - SP)) * u_sun.w * step(-1.5, u_sun.y);
   sky = mix(sky, mix(vec3(1., .985, .94), u_sunc, .22), disc);
@@ -141,7 +151,7 @@ void main(){
   float mdisc = smoothstep(7.4, 6.4, md) * u_moon.w;
   sky = mix(sky, vec3(.99, .985, .96) - .07 * vn((p - mp) / d * .55), mdisc);
   // the ridges, composited far to near with a one-pixel soft edge (nothing behind a solid near ridge is shaded)
-  if (u_dayk > .01 && yy < r1 + AA) CS = smoothstep(.48, .80, vn(vec2(x0 * 2.6 - u_ph.y, yy * 1.3 + 3.)));
+  if (yy < r1 + AA) CS = smoothstep(.46, .80, vn(vec2(x0 * 2.6 - u_ph.y, yy * 1.3 + 3.)) * .75 + vn(vec2(x0 * 6.1 - u_ph.y * 1.4, yy * 2.2 + 8.)) * .25);
   float k3 = 1. - smoothstep(-AA, AA, yy - r3), k2 = 1. - smoothstep(-AA, AA, yy - r2), k1 = 1. - smoothstep(-AA, AA, yy - r1), k0 = 1. - smoothstep(-AA, AA, yy - r0);
   float sgn = sign(u_sun.x - .5) * step(.04, u_lit);
   vec3 col = sky;
@@ -157,16 +167,33 @@ void main(){
   float below = layer > 2.5 ? 0. : layer > 1.5 ? c3 : layer > .5 ? max(c2, c3) : layer > -.5 ? max(r1, max(c2, c3)) : max(max(r0, r1), max(c2, c3));
   // mist: veils lying just above each nearer crest, two layers drifting at their own speeds between the ridges
   // cloud banks rolling along the range: domain-warped, the nearer banks drifting faster (depth), lit on their tops
-  float lsp = .55 + .22 * max(layer, 0.);
-  float wv = vn(vec2(x0 * 8.5 - u_ph.w * .45, yy * 5.5 + 2.));
-  float n1 = vn(vec2(x0 * 3.6 + u_ph.z * lsp + .42 * wv, yy * 7.5 + u_drift.y));
-#ifndef PHONE
-  n1 = n1 * .66 + vn(vec2(x0 * 10. - u_ph.w * lsp, yy * 19. - u_drift.y * 1.3)) * .34;
+  // each gap between ridges has its own bank, drifting at its depth's speed (the nearest fastest), slowly reshaping and
+  // swelling; the banks are shaped (clear gaps between them), so the range reads through and the air visibly moves
+  float dk = clamp(layer + 1., 0., 4.) / 4.;
+  float lsp = .30 + 1.05 * dk;
+#ifdef PHONE
+  float tz = u_ph.z * 1.35;
+#else
+  float tz = u_ph.z;
 #endif
+  float wv = vn(vec2(x0 * 7.5 - tz * .55 * lsp, yy * 5.5 + 2. + layer * 3.1));
+  vec2 mq = vec2(x0 * 4.4 + tz * lsp + .55 * wv, yy * 6.5 + layer * 1.9 + u_drift.y * .6);
+  float n1 = vn(mq);
+#ifndef PHONE
+  n1 = n1 * .64 + vn(mq * vec2(2.3, 2.6) + vec2(-tz * .35, 3.7)) * .36;
+#else
+  n1 = n1 * .7 + vn(mq * vec2(2.1, 2.4) + vec2(-tz * .3, 3.7)) * .3;
+#endif
+  float bank = smoothstep(.40, .68, n1);
+  float swell = 1. + .22 * sin(u_ph.w * 2.2 + x0 * 7. + layer * 1.3);
   float above = max(yy - below, 0.);
-  float mist = exp(-above / (.065 + .085 * n1)) * u_mistA * smoothstep(.26, .80, n1) * 1.7;
-  if (layer < -.5) mist *= .55;
-  if (layer > 2.5) mist = u_mistA * .55 * exp(-yy / .07) * (.5 + .5 * n1);
+  float mist = exp(-above / ((.05 + .10 * n1) * swell)) * u_mistA * (.14 + 1.5 * bank) * 1.3;
+  if (layer < -.5) mist *= .5;
+#ifdef PHONE
+  if (layer > 2.5) mist = u_mistA * .70 * exp(-yy / .17) * (.18 + 1.25 * bank);
+#else
+  if (layer > 2.5) mist = u_mistA * .55 * exp(-yy / .08) * (.3 + 1. * bank);
+#endif
   if (u_touch.z > 0.) mist *= 1. - u_touch.z * exp(-dot(p - u_touch.xy, p - u_touch.xy) / pow(70. * d, 2.));
 #ifndef PHONE
   vec2 pq = (p - u_pointer * u_res) / d;
@@ -174,6 +201,7 @@ void main(){
 #endif
   // the mist carries the sun (forward scattering) by day and the city's warm glow at night
   vec3 mc = mix(mix(u_mistc, u_hor, .35) * .93, u_mistc * 1.02 + u_sunc * .05, smoothstep(.0, .09, above)) + u_sunc * GLOW * .55;
+  mc = mix(mc, vec3(1.), .16 * bank);   // the banks are luminous: lit from within by the hour's light
   mc = mix(mc, vec3(.96, .78, .56), u_night * exp(-max(yy, 0.) / .22) * .62);
   col = mix(col, mc, clamp(mist, 0., .86));
   col += u_sunc * RAYS * exp(-sd * 1.05) * (clamp(mist, 0., 1.) * .9 + .06) * .42;
@@ -193,6 +221,18 @@ void main(){
         float on = smoothstep(hh * .9, hh * .9 + .06, u_lights);
         vec3 lc = mix(vec3(1., .72, .38), vec3(1., .94, .82), h21(ci + 5.));
         col += lc * (smoothstep(.9 + big * .6, .05, ld) * 1.05 + exp(-ld * (.75 - big * .3)) * .22) * tw * on * u_night;
+      }
+    }
+    // the traffic on the valley road: a slow procession of headlights one way, tail lights the other (~14 px/s)
+    {
+      float ry = .016 + .005 * sin(x0 * 23.);
+      float rd = (yy - ry) * bcss;
+      if (abs(rd) < 3.5) {
+        float dir = rd > 0. ? 1. : -1., xs = p.x / d;
+        float cq = xs / 15. - u_car * dir, ci = floor(cq), cf = fract(cq);
+        float on = step(.58, h21(vec2(mod(ci, 64.), dir * 7. + 3.)));
+        float ld = length(vec2((cf - .5) * 15., rd - dir * 1.2));
+        col += mix(vec3(1., .40, .26), vec3(1., .93, .80), step(0., dir)) * (smoothstep(1.35, .2, ld) * .95 + exp(-ld * .7) * .18) * on * u_night * u_lights;
       }
     }
     // the road to Daman-e-Koh and Pir Sohawa: a thread of lights climbing the main crest (north-east of F-6)
@@ -222,7 +262,8 @@ void main(){
   float m = min(min(prot(p, u_pv), prot(p, u_pc)), min(prot(p, u_ps), prot(p, u_pt)));
   vec3 haze = mix(skyP, u_haze, mix(.16, .55, max(u_night, 1. - u_dayk)));
 #ifdef PHONE
-  if (yy < 0.) col = mix(col, u_haze, smoothstep(0., -.035, yy));
+  // the band settles into the pale air the figures sit on (no hard cut at the canvas foot)
+  col = mix(col, u_haze, smoothstep(16. * d, 0., p.y) * .92);
 #endif
   col = mix(haze, col, m);
   // the mist lifts (once per session): far ridges first, the nearest last, then the sky clears
@@ -255,41 +296,7 @@ void main(){
   vec3 col;
   bool side = u_desk > .5 && u_side.z > 0. && p.x >= u_side.x && p.x <= u_side.x + u_side.z;
   if (side) {
-    // the sidebar: an olive-pine hillside; ridges and slow mist stack in its lower 40 %, under labels never above #2C3622
-    float sy = (p.y - u_side.y) / u_side.w;
-    col = mix(u_sb, u_sa, smoothstep(0., 1., sy));
-    col += u_stint * smoothstep(.55, 1., sy) * .22;
-    float zone = u_side.w * .42;
-    float yy = (p.y - u_side.y) / zone;
-    if (yy < 1.05) {
-      float xs = .30 + (p.x - u_side.x) / d / 880.;
-      float r2 = .04 + .40 * PR(xs, .875);
-      float r1 = .22 + .48 * PR(xs + .03, .625);
-      float r0 = .42 + .45 * PR(xs + .06, .375);
-      float e = aw * d / zone;
-      float q2 = 1. - smoothstep(r2 - e, r2 + e, yy), q1 = 1. - smoothstep(r1 - e, r1 + e, yy), q0 = 1. - smoothstep(r0 - e, r0 + e, yy);
-      col += mix(u_sunc, vec3(.70, .66, .48), .5) * exp(-max(yy - r0, 0.) / .30) * .075 * (1. - q0);   // the hour's light behind the hills
-      col = mix(col, u_s0, q0); col = mix(col, u_s1, q1); col = mix(col, u_s2, q2);
-      float crest = q2 > .5 ? r2 : q1 > .5 ? r1 : q0 > .5 ? r0 : 9.;
-      float below = q2 > .5 ? 0. : q1 > .5 ? r2 : q0 > .5 ? max(r1, r2) : max(r0, max(r1, r2));
-      col = mix(col, mix(vec3(.212, .259, .169), vec3(.27, .27, .17), u_lit2), exp(-max(crest - yy, 0.) * zone / d / 1.1) * .85);   // crest line, sunlit at the low sun
-      float n = vn(vec2(q.x * .03 + u_ap.x * 4.5, yy * 3. + u_drift.y));
-      float mist = exp(-max(yy - below, 0.) / (.12 + .05 * n)) * u_mistA * (.5 + .6 * n) * (yy < r2 ? .4 : 1.);
-      col = mix(col, u_smist, clamp(mist, 0., .85));
-      // city lights at the foot after dark (0.25 Hz twinkle)
-      if (u_lights > .01 && q.y - u_side.y / d < 56.) {
-        vec2 cq = vec2((p.x - u_side.x) / d / 9., (p.y - u_side.y) / d / 7.);
-        vec2 ci = floor(cq), cf = fract(cq);
-        float hh = h21(ci + 31.);
-        if (hh > .76) {
-          vec2 lp = vec2(.3 + .4 * h21(ci + 2.), .3 + .4 * h21(ci + 8.));
-          float ld = length((cf - lp) * vec2(9., 7.));
-          float tw = .6 + .4 * sin(6.2831853 * (u_tw.x + hh * 3.));
-          float on = smoothstep(hh * .85, hh * .85 + .08, u_lights);
-          col += vec3(.36, .27, .13) * smoothstep(1.4, .2, ld) * tw * on;
-        }
-      }
-    }
+    col = u_sb;   // under the sidebar's own layer (never seen)
   } else {
     // the sky over the app: the hour's gradient, high cirrus drifting across it, light shafts from the sun
     float ty = q.y / vp.y;
@@ -337,6 +344,55 @@ void main(){
     if (u_cloud.y > 0.) {
       float cx = -.45 + 1.9 * (u_cloud.x - .25);
       col *= 1. - .07 * exp(-pow((q.x / vp.x - cx) / .2, 2.)) * (.6 + .4 * c1) * u_cloud.y;
+    }
+  }
+  gl_FragColor = vec4(col + dither(), 1.);
+}`;
+
+// the sidebar (its own layer at device resolution, internal px, GL y-up): an olive-pine hillside; ridges, pines and slow
+// mist stack in its lower 42 %, never above #2C3622 under the labels; city lights at the foot after dark
+const SIDE = GLSL + COMMON + `
+uniform vec3 u_sunc; uniform vec2 u_drift; uniform vec2 u_tw; uniform float u_lights; uniform float u_mistA; uniform vec3 u_stint;
+uniform float u_lit2; uniform vec2 u_ap;
+void main(){
+  vec2 p = gl_FragCoord.xy; float d = u_dpr; vec2 q = p / d; float H = u_res.y;
+  vec3 sa = vec3(.118, .153, .086), sb = vec3(.078, .102, .055), s0 = vec3(.142, .180, .112), s1 = vec3(.100, .133, .074), s2 = vec3(.058, .080, .038);
+  vec3 smist = vec3(.172, .212, .132);
+  float sy = p.y / H;
+  vec3 col = mix(sb, sa, smoothstep(0., 1., sy));
+  col += u_stint * smoothstep(.55, 1., sy) * .22;
+  float zone = H * .42, zc = zone / d;
+  float yy = p.y / zone;
+  if (yy < 1.05) {
+    float xs = .30 + q.x / 880.;
+    float pk = smoothstep(.62, 1.15, d);
+    float r2 = .04 + .40 * PR(xs, .875) + pk * pines(q.x + 7., 4.6, 1.4, 3.4) / zc;
+    float r1 = .22 + .48 * PR(xs + .03, .625) + pk * pines(q.x + 40., 3.6, .8, 1.9) / zc;
+    float r0 = .42 + .45 * PR(xs + .06, .375);
+    float e = .85 / zone;
+    float q2 = 1. - smoothstep(r2 - e, r2 + e, yy), q1 = 1. - smoothstep(r1 - e, r1 + e, yy), q0 = 1. - smoothstep(r0 - e, r0 + e, yy);
+    col += mix(u_sunc, vec3(.70, .66, .48), .5) * exp(-max(yy - r0, 0.) / .30) * .085 * (1. - q0);   // the hour's light behind the hills
+    col = mix(col, s0, q0); col = mix(col, s1, q1); col = mix(col, s2, q2);
+    float crest = q2 > .5 ? r2 : q1 > .5 ? r1 : q0 > .5 ? r0 : 9.;
+    float below = q2 > .5 ? 0. : q1 > .5 ? r2 : q0 > .5 ? max(r1, r2) : max(r0, max(r1, r2));
+    col = mix(col, mix(vec3(.212, .259, .169), vec3(.29, .28, .17), u_lit2), exp(-max(crest - yy, 0.) * zone / d / 1.1) * .85);   // crest line, sunlit at the low sun
+    // mist banks drifting along the valleys (nearer faster), slowly reshaping
+    float lay = q2 > .5 ? 2. : q1 > .5 ? 1. : q0 > .5 ? 0. : -1.;
+    float sp = .6 + .5 * lay;
+    float n = vn(vec2(q.x * .028 + u_ap.x * 4.5 * sp, yy * 3.2 + lay * 2.3 + u_drift.y)) * .7 + vn(vec2(q.x * .07 - u_ap.x * 3., yy * 7. + 5.)) * .3;
+    float bank = smoothstep(.32, .72, n);
+    float mist = exp(-max(yy - below, 0.) / (.07 + .09 * n)) * u_mistA * (.25 + 1.1 * bank) * (yy < r2 ? .45 : 1.);
+    col = mix(col, smist + u_sunc * .025, clamp(mist, 0., .82));
+    if (u_lights > .01 && q.y < 60.) {
+      vec2 cq = vec2(q.x / 9., q.y / 7.), ci = floor(cq), cf = fract(cq);
+      float hh = h21(ci + 31.);
+      if (hh > .74) {
+        vec2 lp = vec2(.3 + .4 * h21(ci + 2.), .3 + .4 * h21(ci + 8.));
+        float ld = length((cf - lp) * vec2(9., 7.));
+        float tw = .55 + .45 * sin(6.2831853 * (u_tw.x + hh * 3.));
+        float on = smoothstep(hh * .85, hh * .85 + .08, u_lights);
+        col += vec3(.40, .29, .13) * smoothstep(1.4, .2, ld) * tw * on;
+      }
     }
   }
   gl_FragColor = vec4(col + dither(), 1.);
@@ -405,10 +461,14 @@ const svgUrl = (s) => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
 function hillArt(L) {
   const mast = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 64' preserveAspectRatio='none'><defs><linearGradient id='m' x1='0' y1='0' x2='0' y2='1'><stop offset='.45' stop-color='${css3(L.hor)}' stop-opacity='0'/><stop offset='1' stop-color='${css3(mixc(L.hor, [1, 1, 1], .3))}' stop-opacity='.78'/></linearGradient></defs>
 <path d='${ridgeD(0, .10, .90, 220, 1600, 64, 22, 24)}' fill='${css3(mixc(L.mast, L.hor, .5))}'/><path d='${ridgeD(1, .06, .94, 220, 1600, 64, 4, 30)}' fill='${css3(L.mast)}'/><rect width='1600' height='64' fill='url(#m)'/></svg>`;
-  const strip = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 70' preserveAspectRatio='none'><defs><linearGradient id='w' x1='0' y1='0' x2='1' y2='0'><stop offset='.29' stop-color='#fff' stop-opacity='0'/><stop offset='.45' stop-color='#fff'/><stop offset='.70' stop-color='#fff'/><stop offset='.85' stop-color='#fff' stop-opacity='0'/></linearGradient><mask id='k'><rect width='1200' height='70' fill='url(#w)'/></mask><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'><stop offset='.5' stop-color='${css3(L.mist)}' stop-opacity='0'/><stop offset='1' stop-color='${css3(L.mist)}' stop-opacity='.55'/></linearGradient></defs>
-<g mask='url(#k)'><path d='${ridgeD(0, .30, .80, 160, 1200, 70, 34, 26)}' fill='${css3(mixc(L.k0, L.hor, .45))}'/><path d='${ridgeD(1, .32, .82, 160, 1200, 70, 16, 34)}' fill='${css3(mixc(L.k1, L.hor, .22))}'/><path d='${ridgeD(2, .34, .84, 160, 1200, 70, 0, 34)}' fill='${css3(L.k2)}'/><rect y='30' width='1200' height='40' fill='url(#f)'/></g></svg>`;
-  const det = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 150' preserveAspectRatio='none'><defs><linearGradient id='w' x1='0' y1='0' x2='1' y2='0'><stop offset='.46' stop-color='#fff' stop-opacity='0'/><stop offset='.66' stop-color='#fff'/></linearGradient><mask id='k'><rect width='1200' height='150' fill='url(#w)'/></mask><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'><stop offset='.75' stop-color='${css3(L.mist)}' stop-opacity='0'/><stop offset='1' stop-color='${css3(L.mist)}' stop-opacity='.5'/></linearGradient></defs>
-<g mask='url(#k)'><path d='${ridgeD(0, .40, .98, 180, 1200, 150, 30, 22)}' fill='${css3(mixc(L.k0, L.hor, .5))}'/><path d='${ridgeD(1, .42, .98, 180, 1200, 150, 14, 30)}' fill='${css3(mixc(L.k1, L.hor, .25))}'/><path d='${ridgeD(2, .44, .99, 180, 1200, 150, 0, 32)}' fill='${css3(L.k2)}'/><rect y='100' width='1200' height='50' fill='url(#f)'/></g></svg>`;
+  // the strip: three crisp ridges anchored at its foot (fixed 64 px tall, never stretched), pale with distance, the
+  // nearest with a hairline of the hour's light on its crest; faded out under the figures at both ends
+  const ridgeL = (row, x0, x1, n, w, h, base, amp) => { let d = ""; for (let i = 0; i <= n; i++) { const x = i / n;
+    d += `${i ? "L" : "M"}${(x * w).toFixed(1)} ${(h - base - amp * sample(row, x0 + (x1 - x0) * x)).toFixed(1)}`; } return d; };
+  const strip = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 64' preserveAspectRatio='none'><defs><linearGradient id='w' x1='0' y1='0' x2='1' y2='0'><stop offset='.30' stop-color='#fff' stop-opacity='0'/><stop offset='.44' stop-color='#fff'/><stop offset='.70' stop-color='#fff'/><stop offset='.84' stop-color='#fff' stop-opacity='0'/></linearGradient><mask id='k'><rect width='1200' height='64' fill='url(#w)'/></mask><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'><stop offset='.62' stop-color='#fff' stop-opacity='0'/><stop offset='1' stop-color='#fff' stop-opacity='.55'/></linearGradient></defs>
+<g mask='url(#k)'><path d='${ridgeD(0, .04, .96, 300, 1200, 64, 30, 30)}' fill='${css3(mixc(L.k0, L.hor, .66))}'/><path d='${ridgeD(2, .06, .97, 300, 1200, 64, 12, 40)}' fill='${css3(mixc(L.k1, L.hor, .48))}'/><path d='${ridgeD(3, .03, .95, 300, 1200, 64, 0, 30)}' fill='${css3(mixc(L.k2, L.hor, .30))}'/><path d='${ridgeL(3, .03, .95, 300, 1200, 64, 0, 30)}' fill='none' stroke='${css3(mixc(L.sunc, [1, 1, 1], .25))}' stroke-width='1' stroke-opacity='.8' vector-effect='non-scaling-stroke'/><rect width='1200' height='64' fill='url(#f)'/></g></svg>`;
+  const det = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 150' preserveAspectRatio='none'><defs><linearGradient id='w' x1='0' y1='0' x2='1' y2='0'><stop offset='.46' stop-color='#fff' stop-opacity='0'/><stop offset='.68' stop-color='#fff'/></linearGradient><mask id='k'><rect width='1200' height='150' fill='url(#w)'/></mask><linearGradient id='f' x1='0' y1='0' x2='0' y2='1'><stop offset='.72' stop-color='#fff' stop-opacity='0'/><stop offset='1' stop-color='#fff' stop-opacity='.5'/></linearGradient></defs>
+<g mask='url(#k)'><path d='${ridgeD(0, .30, .98, 300, 1200, 150, 26, 26)}' fill='${css3(mixc(L.k0, L.hor, .62))}'/><path d='${ridgeD(2, .36, .99, 300, 1200, 150, 10, 36)}' fill='${css3(mixc(L.k1, L.hor, .42))}'/><path d='${ridgeD(3, .30, .97, 300, 1200, 150, 0, 26)}' fill='${css3(mixc(L.k2, L.hor, .24))}'/><path d='${ridgeL(3, .30, .97, 300, 1200, 150, 0, 26)}' fill='none' stroke='${css3(mixc(L.sunc, [1, 1, 1], .25))}' stroke-width='1' stroke-opacity='.8' vector-effect='non-scaling-stroke'/><rect width='1200' height='150' fill='url(#f)'/></g></svg>`;
   return { mast: svgUrl(mast), strip: svgUrl(strip), det: svgUrl(det) };
 }
 const css3 = (v) => `rgb(${v.map((x) => Math.round(x * 255)).join(",")})`;
@@ -503,7 +563,7 @@ ${H}[data-enter-kind="tab"] [data-tour="hero"] > .pmo-scan { animation: none !im
 /* ── the sidebar: an olive-pine hillside (drawn behind the app on computers; the static hills on phones) ── */
 ${H} [data-sidebar] { box-shadow: 1px 0 0 rgba(22,30,18,.25) !important; border-right: 0 !important; }
 ${H} [data-sidebar]::before { background: ${sideHills} bottom / 100% 42% no-repeat; }
-@media (min-width: 720px) { ${LIVE} [data-sidebar] { background: transparent !important; } ${LIVE} [data-sidebar]::before { background: none; } }
+@media (min-width: 720px) { ${H}[data-living-sidebar="gl"] [data-sidebar]::before, ${H}[data-living-sidebar="still"] [data-sidebar]::before { background: none; } }
 ${H} [data-sidebar] [data-nav] { border-radius: 10px !important; position: relative; transition: background .2s ease, color .2s ease !important; }
 ${H} [data-sidebar] [data-nav]:not([aria-current])::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: linear-gradient(0deg, rgba(242,212,168,.16), rgba(242,212,168,0) 72%); opacity: 0; transform: translateY(6px); transition: opacity .3s ease, transform .3s ${EASE}; }
@@ -552,7 +612,7 @@ ${H}[data-mg-sweep] [data-tour="hero"] div:has(> [data-tour="hero-spi-hint"]) > 
 
 /* ── the Projects strip and the project header: glass .62, the sky and a distant ridge behind it ── */
 @media (min-width: 720px) {
-  ${LIVE} [data-tour="projects-hero"] { background: var(--mg-stripart, none) bottom / 100% 100% no-repeat, linear-gradient(90deg, rgba(255,255,255,.80) 0 27%, rgba(255,255,255,.14) 40%, rgba(255,255,255,.14) 73%, rgba(255,255,255,.80) 85%) !important; }
+  ${LIVE} [data-tour="projects-hero"] { background: var(--mg-stripart, none) bottom / 100% 64px no-repeat, linear-gradient(90deg, rgba(255,255,255,.80) 0 27%, rgba(255,255,255,.14) 40%, rgba(255,255,255,.14) 73%, rgba(255,255,255,.80) 85%) !important; }
   ${LIVE} div:has(> [data-tour="detail-hero"]) { background: var(--mg-detart, none) bottom / 100% 150px no-repeat, linear-gradient(90deg, rgba(255,255,255,.70) 0 42%, rgba(255,255,255,.24) 72%) !important; }
 }
 ${H} [data-tour="projects-hero"] { background: rgba(255,255,255,.56) !important; border-color: rgba(255,255,255,.75) !important; box-shadow: inset 0 1px 0 #FFFFFF, ${SH_CARD} !important; }
@@ -626,6 +686,10 @@ ${H} .pmo-world button[style*="background: rgb(24, 80, 120)"] { background: ${PI
 /* the edit pencil waits at the card's foot on computers, so the condensed labels get the whole width */
 ${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
 ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: 1 !important; }
+/* every KPI label whole at 1280-1440 px: a narrower cut of the same face, a tighter track, a smaller icon tile */
+${H} [data-kpi] div[title][style*="line-clamp"] { font-size: 10px !important; letter-spacing: .05em !important; font-variation-settings: 'wdth' 76 !important; }
+${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 24px !important; height: 24px !important; }
+${H} [data-kpi] div:has(> div[style*="width: 28px"]) { gap: 7px !important; }
 
 /* ── phone tab bar: the skyline (the same profile), sky colours by the hour, a mist band crossing in 30 s ── */
 ${H} #pmo-bottom-tabs { background: ${tabRidge} 0 0 / 100% 16px no-repeat, linear-gradient(180deg, var(--mg-tab1, #D2E1F0) 0, var(--mg-tab2, #EEF1EA) 13px, ${SIDE} 13px, #141A0E) !important;
@@ -655,11 +719,11 @@ ${H}[data-calm] .mg-kites, ${H}[data-mg-fog] .mg-kites { display: none; }
 /* ── reduced motion: the still frame of the current hour ── */
 ${H}[data-calm] #pmo-bottom-tabs::before { animation: none; transform: none; }
 
-/* ── phone: the top 220 px of the stacked header is the ridge band; the figures sit below it on mist ── */
+/* ── phone: the top 184 px of the stacked header is the ridge band; the figures sit below it on mist ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] { padding-top: 216px !important; }
-  ${H} [data-tour="hero"] > .pmo-scan { background: var(--mg-poster-phone, var(--mg-haze, #F4F6F2)) top / 100% 206px no-repeat, var(--mg-haze, #F4F6F2); }
-  ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living-hero { height: 206px !important; bottom: auto !important; border-radius: 16px 16px 0 0 !important; }
+  ${H} [data-tour="hero"] { padding-top: 192px !important; }
+  ${H} [data-tour="hero"] > .pmo-scan { background: var(--mg-poster-phone, var(--mg-haze, #F4F6F2)) top / 100% 184px no-repeat, var(--mg-haze, #F4F6F2); }
+  ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living-hero { height: 184px !important; bottom: auto !important; border-radius: 16px 16px 0 0 !important; }
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-sidebar] { background: linear-gradient(180deg, #1E2716, #141A0E) !important; }
 }
@@ -734,7 +798,7 @@ function start(calm) {
     return `url("data:image/svg+xml,${encodeURIComponent(s)}") bottom / 100% 226px no-repeat, linear-gradient(180deg, ${css3(L.top)}, ${css3(L.hor)})`;
   }
   function posterPhone(L) {
-    const W = 400, Hh = 206, bandH = 162, bandY = 4, V = .05;
+    const W = 400, Hh = 184, bandH = 146, bandY = 9, V = .05;
     const yOf = (y) => (Hh - bandY - y * bandH).toFixed(1);
     const path = (row, base, amp) => { let d = `M0 ${Hh}`; for (let i = 0; i <= 100; i++) { const x = i / 100; d += `L${(x * W).toFixed(1)} ${yOf(base + amp * sample(row, .24 + .42 * x))}`; } return d + `L${W} ${Hh}Z`; };
     const s = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 ${W} ${Hh}' preserveAspectRatio='none'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${css3(L.top)}'/><stop offset='.8' stop-color='${css3(L.hor)}'/></linearGradient></defs>
@@ -848,20 +912,27 @@ function start(calm) {
   const heroU = {
     u_ok: binder(() => hero), ...shared,
     u_mie: L("mie"), u_k0: L("k0"), u_k1: L("k1"), u_k2: L("k2"), u_k3: L("k3"),
-    u_lit: L("lit"), u_rim: L("rim"), u_haze: L("haze"), u_sun: sunU, u_moon: moonU,
+    u_mistA: () => Math.max(.44, S.L.mistA), u_lit: L("lit"), u_rim: L("rim"), u_haze: L("haze"), u_sun: sunU, u_moon: moonU,
     u_ph: () => [pp(S.t * .035, 3000), pp(S.t * .042, 3000), pp(S.t * .075, 3000), pp(S.t * .16, 3000)],
-    u_rev: () => S.rev, u_dayk: () => Math.max(0, Math.min(1, (S.sun.el - 4) / 10)), u_shift: () => Math.max(-1.2, Math.min(1.2, S.shift.v)),
+    u_car: () => (S.t * .9) % 64, u_rev: () => S.rev, u_dayk: () => Math.max(0, Math.min(1, (S.sun.el - 4) / 10)), u_shift: () => Math.max(-1.2, Math.min(1.2, S.shift.v)),
     u_touch: () => { const t = S.touch; if (!t) return [0, 0, 0, 0]; const a = (now() - t.t) / 600; if (a >= 1) { S.touch = null; return [0, 0, 0, 0]; }
       const c = hero && hero.canvas; if (!c || !c._hr) return [0, 0, 0, 0]; const k = c.width / c._hr.width;
       return [(t.x - c._hr.left) * k, c.height - (t.y - c._hr.top) * k, 1 - a * a, 0]; },
     u_tick: 0,
   };
-  hero = layer({ where: "hero", name: "hero", fragment: HERO(phone), uniforms: heroU, still: 40, scale: phone ? 1.2 : .9, budget: phone ? 170000 : 340000,
+  // the panorama is crisp art: device resolution (2 internal px per CSS px on a retina Mac or iPhone)
+  hero = layer({ where: "hero", name: "hero", fragment: HERO(phone), uniforms: heroU, still: 40, scale: "device",
     rects: { u_pv: '[data-tour="hero"] > div:has(.pmo-verdict) > div:has(> .pmo-verdict)', u_pc: '[data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"])',
       u_ps: '[data-tour="hero"] div:has(> [data-tour="hero-spi-hint"])', u_pt: '[data-tour="hero-total"]' } });
 
+  // ── sidebar layer (computers): the hillside at device resolution, 30 fps is plenty for slow mist ──
+  let side = null;
+  if (!phone) side = layer({ where: "sidebar", name: "sidebar", fragment: SIDE, still: 40, scale: "device", fps: 30, fallback: "linear-gradient(180deg, #1E2716, #141A0E)",
+    uniforms: { u_ok: binder(() => side), u_sunc: L("sunc"), u_drift: shared.u_drift, u_tw: shared.u_tw, u_lights: shared.u_lights, u_mistA: L("mistA"),
+      u_stint: L("stint"), u_lit2: () => Math.min(1, S.L.rim * S.L.lit * 1.4), u_ap: () => [pp(S.t * .04, 3000), pp(S.t * .09, 3000)], u_tick: 0 } });
+
   // reduced motion: the still frame of the current hour, re-drawn every 5 minutes as an image change
-  if (calm) { setInterval(() => { if (document.hidden) return; relight(); app.set("u_tick", Math.random()); hero.set("u_tick", Math.random()); }, 5 * 60e3); return; }
+  if (calm) { setInterval(() => { if (document.hidden) return; relight(); app.set("u_tick", Math.random()); hero.set("u_tick", Math.random()); if (side) side.set("u_tick", Math.random()); }, 5 * 60e3); return; }
 
   chartLife();
   // the kites: three vector birds inside the panorama (re-added if React replaces the header)

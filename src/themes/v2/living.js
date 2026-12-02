@@ -50,9 +50,18 @@
 //    uniforms = { name: number | [x,y(,z,w)] | () => number | () => array }   read every frame (functions too)
 //    rects    = { name: "selector" }  vec4 uniform per element (x, y, w, h in internal px, GL y-up), kept up to date on
 //               scroll, resize and when the element is replaced
-//    scale    = internal resolution per CSS px (default 0.5 desktop, 0.4 phone; ×0.6 on software GL; at least 0.6 for
-//               the reduced-motion still frame); budget caps it
-//    budget   = max internal pixels (default 600 000 desktop, 140 000 phone)
+//    scale    = internal px per CSS px: a number, or "device" (= device resolution). Always capped at the device pixel
+//               ratio, itself capped at 2 (DPR_CAP): on a retina phone or Mac "device" = 2 internal px per CSS px, on a
+//               1x monitor 1. Defaults: REGION layers (hero, sidebar, tabs, selector hosts) "device"; APP layer 0.5
+//               desktop / 0.4 phone. On software GL (SwiftShader, llvmpipe: headless tests, a PC without a GPU) the result
+//               is then ×0.6, except in HQ capture mode (see below). The reduced-motion still frame is drawn at device
+//               resolution for regions and at least 0.6 for the app layer. The budget then caps the result.
+//               Rule of thumb: anything with crisp edges (cliffs, tiles, veins, guilloche, medallions, ridges, type) must
+//               be in a region layer at "device" (or drawn as SVG/CSS, or anti-aliased analytically with fwidth/
+//               smoothstep scaled by u_dpr); only genuinely soft fields (fog, glow, far bokeh) may live at 0.4-0.5.
+//    budget   = max internal pixels; when the scale would exceed it the scale is lowered uniformly (aspect kept).
+//               Defaults: REGION 1 400 000 desktop / 600 000 phone (a 1180 × 420 hero at 2x is ~2 M, so ~1.7x); APP
+//               600 000 desktop / 140 000 phone.
 //    fps      = frame cap (default 60 desktop, 30 on coarse pointers / phones / battery saver / save-data / software GL)
 //    idleFps  = cap after 60 s without input (default 24)
 //    still    = u_time used for the reduced-motion still frame (default 12)
@@ -62,6 +71,8 @@
 //    calm     = override reduced motion (default: html[data-calm] / prefers-reduced-motion, followed live)
 //    z        = z-index for a selector host (default -1)
 //   handle: { canvas, state, set(name, value), pulse(v=1), pause(), resume(), destroy(), debug() }
+//   debug() -> { name, mode, state, software, hq, region, w, h, css: [w, h], scale (EFFECTIVE internal px per CSS px
+//   after cap, software cut, budget and guard), want (requested scale), budget, guardK, fps, frames, msPerFrame, ... }
 //   html[data-living-<name>] = "gl" | "2d" | "still" | "paused" | "lost" | "off"  (CSS can show a fallback on "off";
 //   the attribute appears when the layer is built)
 //   Keep it to three WebGL layers per theme at most (browsers cap live contexts; iOS is the strictest).
@@ -104,11 +115,27 @@
 //  if the page is then clearly faster is the layer blamed (so a heavy page or chart animation never degrades it; each
 //  test that clears the layers doubles the wait before the next, up to 30 s). Each blame lowers the scale (×0.75, three
 //  times), then the fps (30, then 20), then freezes the layer on its last frame, with one retry 20 s later.
+//  The guard never lowers a REGION layer below 0.75 internal px per CSS px on a real GPU (only when the measured fps is
+//  under 60 % of the floor fps, i.e. really failing, may it go to 0.5); app layers and software GL may go to 0.2. A scale
+//  the theme itself set lower than the floor is never raised. Canvases are upscaled smoothly (image-rendering: auto).
 //  Nothing here sets z-index, isolation or transform on [data-tour="hero"].
+//
+// ─── HQ CAPTURE MODE (tests only) ────────────────────────────────────────────────────────────────────────────────
+//  On when the page URL has living=hq in its query (?living=hq) or localStorage "pmo-living-hq" is exactly "1" (read
+//  once when this module loads; nothing in the portal ever sets either, so normal users never get it). Effect: no
+//  software-GL ×0.6 cut and the perf guard is OFF (no probe pauses, no scale or fps steps, no freeze), so a headless
+//  screenshot at deviceScaleFactor 2 shows what a real GPU device shows. Frame rates measured in HQ mode mean nothing:
+//  measure fps in normal mode. window.__pmoLiving.status().hq tells which mode a page is in.
 
 const DOC = typeof document !== "undefined" ? document : null;
 const now = () => performance.now();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// HQ capture switch (tests only, see the doc block): read once at module load
+const HQ = (() => { try { return /(?:^|[?&])living=hq(?:&|$)/.test(location.search) || localStorage.getItem("pmo-living-hq") === "1"; } catch { return false; } })();
+const DPR_CAP = 2;                       // never render above 2 internal px per CSS px (3x phones: 2 is indistinguishable)
+const SOFT_CUT = 0.6;                    // software GL renders this share of the requested scale (not in HQ mode)
+const devCap = () => Math.min(Math.max(1, (typeof devicePixelRatio === "number" && devicePixelRatio) || 1), DPR_CAP);
 
 export const rgb = (hex) => { const h = hex.replace("#", ""); const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h.slice(0, 6), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
@@ -405,6 +432,7 @@ function guard(t, dtMs, drawMs) {
   const floor = H.coarse ? 26 : 50, inGrace = t < P.grace;
   P.last = { fps: +fps.toFixed(1), avgDraw: +avgDraw.toFixed(2), late: +lateRatio.toFixed(2), level: P.level };
   P.start = t; P.frames = P.late = P.draw = 0; P.min = 1e9;
+  if (HQ) { P.probe = false; return; }   // HQ capture: the guard only reports, it never acts
   if (P.probe) {   // the layers sat still for this window: did the page get faster without them?
     P.probe = false;
     const b = P.bad;
@@ -417,10 +445,13 @@ function guard(t, dtMs, drawMs) {
   if (lateRatio > 0.2 || fps < floor) { P.bad = { fps, late: lateRatio }; P.probe = true; }
 }
 function degrade() {
+  if (HQ) return;
   const P = H.perf; P.level++; P.grace = now() + 2200;
+  // really failing = under 60 % of the floor frame rate: only then may a region layer go below 0.75 px per CSS px
+  const severe = !!(P.bad && P.bad.fps < (H.coarse ? 26 : 50) * 0.6);
   for (const l of H.layers) {
     if (!l.running()) continue;
-    if (P.level <= 3) l.rescale(0.75);
+    if (P.level <= 3) l.rescale(0.75, severe);
     else if (P.level === 4) l.capFps(30);
     else if (P.level === 5) l.capFps(20);
     else l.freeze();
@@ -446,7 +477,7 @@ export function alive(o = {}, opts = {}) {
   if (opts.see) { const c = rgb(opts.see).map((v) => Math.round(v * 255)); seeRgb = `rgb(${c[0]}, ${c[1]}, ${c[2]})`; markSee(); }
   DOC.documentElement.setAttribute("data-living-hub", "");
   // read-only status for tests and the console: window.__pmoLiving.status()
-  try { window.__pmoLiving = { status: () => ({ counts: { mut: H.nMut, tick: H.nTick, see: H.nSee }, calm: H.calm, guard: H.perf.last || null, level: H.perf.level, springs: H.springs.size, layers: H.handles.map((h) => h.debug()) }),
+  try { window.__pmoLiving = { status: () => ({ hq: HQ, dprCap: devCap(), counts: { mut: H.nMut, tick: H.nTick, see: H.nSee }, calm: H.calm, guard: H.perf.last || null, level: H.perf.level, springs: H.springs.size, layers: H.handles.map((h) => h.debug()) }),
     pause: () => H.handles.forEach((h) => h.pause()), resume: () => H.handles.forEach((h) => h.resume()) }; } catch {}
   kick();
   return { pulse, get state() { return H.perf.last; }, layers: H.layers };
@@ -471,8 +502,11 @@ export function layer(opts = {}) {
   const alpha = opts.alpha != null ? !!opts.alpha : !app;
   const z = app ? -1 : where === "hero" ? "auto" : opts.z != null ? opts.z : -1;
   let software = false, softApplied = false, glTried = false, tWrap = 16384;
-  let baseScale = opts.scale || (H.coarse ? 0.4 : 0.5), scale = baseScale;
-  const budget = opts.budget || (H.coarse ? 140000 : 600000);
+  const region = !app;
+  // requested scale (Infinity = "device"; the device cap applies in internalScale), and the guard's own multiplier
+  const scale = opts.scale === "device" || (opts.scale == null && region) ? Infinity : (+opts.scale > 0 ? +opts.scale : (H.coarse ? 0.4 : 0.5));
+  let guardK = 1, guardSevere = false, eff = 0;
+  const budget = +opts.budget > 0 ? +opts.budget : region ? (H.coarse ? 600000 : 1400000) : (H.coarse ? 140000 : 600000);
   let fpsCap = opts.fps || (H.coarse ? 30 : 60);
   const idleFps = opts.idleFps || 24;
   const still = opts.still != null ? opts.still : 12;
@@ -491,7 +525,7 @@ export function layer(opts = {}) {
     c.className = "pmo-living pmo-living-" + name; c.setAttribute("aria-hidden", "true"); c.tabIndex = -1;
     // app: 100vh (the large viewport on iOS/Android) so the toolbar showing and hiding never resizes the canvas
     c.style.cssText = (app ? "position:fixed;left:0;top:0;width:100%;height:100vh;z-index:-1;" : `position:absolute;inset:0;width:100%;height:100%;z-index:${z};border-radius:inherit;`) +
-      "pointer-events:none;display:block;contain:strict;" + (opts.fallback ? `background:${opts.fallback};` : "");
+      "pointer-events:none;display:block;contain:strict;image-rendering:auto;" + (opts.fallback ? `background:${opts.fallback};` : "");
     return c;
   }
   const loseGL = (g) => { try { const ext = g && g.getExtension("WEBGL_lose_context"); ext && ext.loseContext(); } catch {} };
@@ -508,7 +542,7 @@ export function layer(opts = {}) {
     if (!gl) return false;
     try { const dbg = gl.getExtension("WEBGL_debug_renderer_info"); const r = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
       if (/swiftshader|llvmpipe|software|basic render/i.test(r)) software = true; } catch {}
-    if (software && !softApplied) { softApplied = true; baseScale *= 0.6; scale = baseScale; fpsCap = Math.min(fpsCap, 30); }
+    if (software && !softApplied) { softApplied = true; fpsCap = Math.min(fpsCap, 30); }   // the ×0.6 cut lives in internalScale
     let hp = null; try { hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT); } catch {}
     tWrap = hp && hp.precision > 0 ? 16384 : 256;   // mediump-only GPUs lose time precision fast
     const declared = (k) => new RegExp("uniform\\s+\\w+\\s+" + k + "\\b").test(opts.fragment);
@@ -573,16 +607,26 @@ export function layer(opts = {}) {
     kick();
   }
 
+  // internal px per CSS px: requested scale (still frame: device resolution for regions) → device cap (DPR, max 2) →
+  // software-GL cut (not in HQ) → budget → the perf guard's multiplier, which never goes under the floor (regions on a
+  // real GPU 0.75, 0.5 when really failing; else 0.2) and never pushes a scale the theme set lower than the floor
+  function internalScale(cw, ch) {
+    const cap = devCap();
+    let s = Math.min(calm ? Math.max(scale, region ? cap : 0.6) : scale, cap);
+    if (software && !HQ) s *= SOFT_CUT;
+    if (s * s * cw * ch > budget) s = Math.sqrt(budget / (cw * ch));
+    if (!calm && guardK < 1) { const floor = region && !software ? (guardSevere ? 0.5 : 0.75) : 0.2; s = Math.max(Math.min(s, floor), s * guardK); }
+    return s;
+  }
   // the canvas's own layout size (ignores transforms on its host, e.g. an arriving sidebar); returns true if resized
   function size() {
     if (!canvas || mode === "off" || !canvas.isConnected) return false;
     const cw = canvas.clientWidth, ch = canvas.clientHeight;
     if (!cw || !ch) return false;
     canvas._css = [cw, ch];
-    const s = Math.min(calm ? Math.max(scale, 0.6) : scale, devicePixelRatio || 1);
-    let w = cw * s, h = ch * s;
-    if (w * h > budget) { const k = Math.sqrt(budget / (w * h)); w *= k; h *= k; }
-    w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
+    const s = internalScale(cw, ch);
+    const w = Math.max(2, Math.round(cw * s)), h = Math.max(2, Math.round(ch * s));
+    eff = w / cw;
     if (canvas.width === w && canvas.height === h) return false;
     canvas.width = w; canvas.height = h;   // clears the canvas: the next frame draws at once
     if (gl) gl.viewport(0, 0, w, h);
@@ -646,7 +690,8 @@ export function layer(opts = {}) {
       clearTimeout(roTimer); clearTimeout(lostTimer); clearInterval(rectTimer);
       loseGL(gl); gl = null; canvas && canvas.remove(); setState("off");
     },
-    debug: () => ({ name, mode, state: state || "pending", software, w: canvas && canvas.width, h: canvas && canvas.height, scale: +scale.toFixed(3), fps: fpsCap,
+    debug: () => ({ name, mode, state: state || "pending", software, hq: HQ, region, w: canvas && canvas.width, h: canvas && canvas.height,
+      css: canvas && canvas._css, scale: +eff.toFixed(3), want: scale === Infinity ? "device" : scale, budget, guardK: +guardK.toFixed(3), fps: fpsCap,
       frames: stats.frames, msPerFrame: stats.frames ? +(stats.ms / stats.frames).toFixed(3) : 0, guard: H.perf.last || null, level: H.perf.level }),
     _wake() {
       if (!started || destroyed) return;
@@ -681,10 +726,10 @@ export function layer(opts = {}) {
       if (!started || !host) return;
       if (c) drawStill(); else { size(); handle._wake(); }
     },
-    rescale(k) { scale = Math.max(0.2, scale * k); size(); measure(); },
+    rescale(k, severe) { guardK = Math.max(0.05, guardK * k); guardSevere = guardSevere || !!severe; size(); measure(); },
     capFps(f) { fpsCap = Math.min(fpsCap, f); },
     freeze() { frozen = true; setState("still"); },
-    unfreeze() { if (!frozen) return; frozen = false; scale = Math.max(0.2, baseScale * 0.42); fpsCap = Math.min(fpsCap, 20); size(); measure(); handle._wake(); },
+    unfreeze() { if (!frozen) return; frozen = false; guardK = Math.min(guardK, 0.42); fpsCap = Math.min(fpsCap, 20); size(); measure(); handle._wake(); },
   };
 
   function recover() {   // iOS sometimes never sends "restored": a fresh canvas and context (at most 3 a minute)

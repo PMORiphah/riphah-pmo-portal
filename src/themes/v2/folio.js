@@ -6,13 +6,13 @@
 // held to the light and a watermark and a windowed security thread appear behind the portfolio. Motion grammar: a burin,
 // crisp and linear, always left to right (cubic-bezier(0,0,1,1), 420-900 ms, no overshoot, no rise).
 //
-// Layers (shared living engine): "app" (WebGL, the security paper behind the whole app: grain, cloud, sparse red and blue
-// fibres, the paper debossed around every card under a raking light, a wave band behind the masthead), "hero" (WebGL at
-// device resolution: two crossed guilloche families of a rosette whose centre sits beyond the header's bottom-right
-// corner, emboss-shaded so the engraving stands up under a light that follows the pointer, the loupe, the watermark and
-// the thread), "stage" (WebGL: the same engraving through the gaps of the Projects strip or a project header) and
-// "kine" (canvas 2D, a 12 px kinegram strip at the sidebar's right edge). The sidebar's oxblood guilloche is drawn once
-// into a bitmap at boot (free per frame).
+// Layers (shared living engine): "app" (WebGL, soft, low resolution by design: the security paper behind the whole app:
+// grain, cloud, sparse red and blue fibres, the paper debossed around every card under a raking light, a wave band
+// behind the masthead) and "kine" (canvas 2D, a 12 px kinegram strip at the sidebar's right edge). The engraving itself
+// (dashboard header, Projects strip, project header) is VECTOR SVG built by world() (see "the engraving, as vector art"):
+// a braided frame, a lattice of compound waves, guilloche chains in split-fountain ink, an engraved sunburst and a
+// medallion with microtext, whose two rosette families turn in opposite directions; the browser draws every line at
+// device resolution, and all motion is compositor-only CSS. The sidebar's oxblood guilloche is drawn once into a bitmap.
 // Engine gaps filled in this file (living.js has no world mode, no u_card array, App.jsx sends no pmo:portfolio, no
 // data-counted and no hero-verdict/cpi/spi hooks): card / text-block / sidebar rects are measured here (resize, mutation,
 // scroll offsets; never a layout read per frame); data = pmo:portfolio or window.__PMO_PORTFOLIO__ if ever sent, else a
@@ -52,179 +52,89 @@ vec2 lightDir(vec2 q, out float Ls){ vec2 t = u_L.xy - q; float d = length(t);
   Ls = u_L.z * (.38 + .62 * exp(-d * d / (2. * u_L.w * u_L.w))); return t / max(d, 1.); }
 `;
 
-// the engraving: dashboard header (hero), or the Projects strip / project header (STAGE)
-const ENGRAVING = (stage, phone) => (phone ? "#define PHONE 1\n" : "") + (stage ? "#define STAGE 1\n" : "") + GLSL + COMMON + `
-uniform vec4 u_rc;     // rosette centre x, y (css), least line spacing (css)
-uniform vec4 u_env;    // inner radius, outer radius, phone stage bottom (css), ink strength
-uniform vec4 u_raw;    // raw pointer x, y (css), lens radius, magnification
-uniform vec4 u_wm;     // watermark base x, y (css), height, thread x
-uniform vec4 u_fr;     // the frame ribbon's centre line (css rect)
-${PAD_D}
-float SHN;             // the passing light at this pixel (0..1)
-float SP, HW;          // line spacing and half width (css px): spacing >= 4 internal px, width >= 1.25 internal px
-// one guilloche family, in line units: wavy rings of a rosette (k petals whose depth grows with the radius, m slow lobes)
-float fam(vec2 p, float k, float m, float a, float b, float ph){
-  vec2 d = p - u_rc.xy; float r = length(d); float th = atan(d.y, d.x);
-  return (r * (1. + a * sin(k * th + ph)) + b * sin(m * th - 1.7 * ph)) / SP;
+// ── the engraving, as vector art ──────────────────────────────────────────────────────────────────────────────────
+// The dashboard header, the Projects strip and a project header carry real SVG engraving: the browser draws every line
+// at device resolution with its own anti-aliasing (razor sharp on a retina iPhone or Mac, no moire, no pixel steps,
+// whatever the GL engine's resolution). Motion is compositor-only: the medallion's two rosette families turn slowly in
+// opposite directions (their crossings bloom and travel like a banknote tilted in the hand), the lattice's second family
+// glides a few px, and a light passes every few seconds. Nothing is redrawn per frame; the paths are rebuilt only when
+// the header changes size.
+const NS = "http://www.w3.org/2000/svg";
+const f2 = (v) => Math.round(v * 100) / 100;
+const poly = (n, fn, close) => { let s = ""; for (let i = 0; i <= n; i++) { const p = fn(i / n); s += (i ? "L" : "M") + f2(p[0]) + " " + f2(p[1]); } return s + (close ? "Z" : ""); };
+const svgEl = (w, h, inner, cls) => `<svg xmlns="${NS}" class="${cls || ""}" width="${f2(w)}" height="${f2(h)}" viewBox="0 0 ${f2(w)} ${f2(h)}" aria-hidden="true" focusable="false">${inner}</svg>`;
+const IK1 = "#1E2C4A", IK2 = "#1E5B48", IKC = "#8A2236";
+const MICRO = "RIPHAH INTERNATIONAL UNIVERSITY · PROJECT MANAGEMENT OFFICE · CAPITAL EXPENDITURE FY 2026-27 · ";
+
+// a rosette family: M closed curves r = r0 + b sin(k t + 2 pi i / M), centre (c, c)
+function rosette(c, r0, b, k, M, n) {
+  let d = ""; for (let i = 0; i < M; i++) { const ph = 2 * Math.PI * i / M;
+    d += poly(n, (u) => { const t = u * 2 * Math.PI, r = r0 + b * Math.sin(k * t + ph); return [c + r * Math.cos(t), c + r * Math.sin(t)]; }, true); }
+  return d;
 }
-// a guilloche ribbon: N phase-shifted copies of one sine wave (k waves per turn) filling the band |r - Rb| < A, in
-// two crossing line sets; f = the band's centre (0..1 of the rosette's span), a = its half width (fraction of the span)
-#define RIB(f, a, k, N, ph, ink, w) { float Rb = u_env.x + span * f, A = span * a; \
-  vec3 y = (R - Rb) / A; float inb = 1. - smoothstep(.8, .98, abs(y.x)); \
-  if (inb > .001) { vec3 s = asin(clamp(y, -.999, .999)); \
-    float Ne = max(6., floor(N * clamp(u_dpr * 1.1, .35, 1.)));   vec3 g1 = Ne * (s - k * T + ph) / TAU, g2 = Ne * (3.14159265 - s - k * T + ph) / TAU; \
-    col = engrave(col, g1.x, vec2(g1.y - g1.x, g1.z - g1.x) / e, ink, al * inb * w, Ld, Ls); \
-    col = engrave(col, g2.x, vec2(g2.y - g2.x, g2.z - g2.x) / e, ink, al * inb * w, Ld, Ls); } }
-// raised intaglio ink: the line core, a lit flank facing the light, a dark flank and a cast shadow on the paper
-vec3 engrave(vec3 col, float G, vec2 g, vec3 ink, float al, vec2 Ld, float Ls){
-  float gl = max(length(g), 1e-5);
-  float sd = (G - floor(G + .5)) / gl;           // signed css px from the nearest line's centre
-  vec2 n = g / gl;
-  float ed = min(u_dpr, max(u_rc.w, 1.));          // the coarser of the layer and the screen: lines never closer than ~4 px of either
-  al *= smoothstep(3.2 / ed, 5.2 / ed, 1. / gl);
-  float w = HW, aa = .75 / u_dpr;
-  float core = 1. - smoothstep(w - aa, w + aa, abs(sd));
-  float nd = dot(n, Ld);                          // how squarely this line faces the light
-  float sig = w + 1.15 / u_dpr;
-  float fl = clamp(sd / sig, -1., 1.) * exp(-sd * sd / (sig * sig * 2.4));
-  float sh = fl * nd * Ls;
-  float cs = sd + nd * (w + .85 / u_dpr);
-  float cst = exp(-cs * cs / (sig * sig * 1.3)) * abs(nd) * (1. - core) * Ls;
-  col *= 1. - cst * al * al * .42;               // faint lines cast almost no shadow (no grey smear)
-  col = mix(col, ink, core * al);
-  col += vec3(.98, .80, .46) * core * al * SHN * .34;   // the ink itself catches the passing light (a warm metallic glint)
-  col += vec3(1., .95, .84) * max(sh, 0.) * al * (.75 + 1.5 * SHN);
-  col *= 1. - max(-sh, 0.) * al * (.42 + .25 * SHN);
-  return col;
+// the medallion: a static rope ring with microtext and a spirograph core, plus two rosette families that turn
+function medallion(D, phone) {
+  const c = D / 2, R = D / 2 - .8, sw = phone ? .62 : .55;
+  const ring = (rr, w, col, op) => `<circle cx="${f2(c)}" cy="${f2(c)}" r="${f2(rr)}" fill="none" stroke="${col}" stroke-opacity="${op}" stroke-width="${w}"/>`;
+  // rope: N strands of one sine wave braided round the rim
+  const kR = Math.max(24, Math.round(2 * Math.PI * R * .94 / 9.5)), Rm = R * .935, Ar = R * .05;
+  let rope = ""; for (let i = 0; i < 4; i++) { const ph = i * Math.PI / 2;
+    rope += poly(kR * 14, (u) => { const t = u * 2 * Math.PI, r = Rm + Ar * Math.sin(kR * t + ph); return [c + r * Math.cos(t), c + r * Math.sin(t)]; }, true); }
+  // microtext ring
+  const rt = R * .83, fs = Math.max(3.4, Math.min(5, R * .07));
+  const circ = 2 * Math.PI * rt, reps = Math.max(1, Math.floor(circ / (MICRO.length * fs * .62)));
+  const ptxt = `M ${f2(c - rt)} ${f2(c)} a ${f2(rt)} ${f2(rt)} 0 1 1 ${f2(2 * rt)} 0 a ${f2(rt)} ${f2(rt)} 0 1 1 ${f2(-2 * rt)} 0`;
+  const id = "igm" + Math.round(D) + (phone ? "p" : "");
+  // the core: 18 small circles round the centre (a spirograph star) and a claret pearl
+  let core = ""; const cr = R * .15, co = R * .13; for (let i = 0; i < 18; i++) { const a = i / 18 * 2 * Math.PI; core += `<circle cx="${f2(c + co * Math.cos(a))}" cy="${f2(c + co * Math.sin(a))}" r="${f2(cr)}"/>`; }
+  const base = svgEl(D, D,
+    `<g fill="none" stroke-linejoin="round">` +
+    `<circle cx="${f2(c)}" cy="${f2(c)}" r="${f2(R * .995)}" fill="#FAF8F1" fill-opacity=".86" stroke="none"/>` +
+    `<path d="${rope}" stroke="${IK1}" stroke-opacity=".78" stroke-width="${sw}"/>` +
+    ring(R * .872, sw, IK1, .7) + ring(R * .79, sw * .9, IK1, .55) +
+    `<path id="${id}" d="${ptxt}" stroke="none"/>` +
+    `<text font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="${f2(fs)}" letter-spacing="${f2(fs * .08)}" fill="${IK2}" fill-opacity=".8"><textPath href="#${id}" textLength="${f2(circ - fs)}" lengthAdjust="spacing">${MICRO.repeat(reps)}</textPath></text>` +
+    `<g stroke="${IKC}" stroke-opacity=".62" stroke-width="${sw * .9}">${core}</g>` +
+    ring(R * .3, sw, IK1, .5) +
+    `<circle cx="${f2(c)}" cy="${f2(c)}" r="${f2(Math.max(1.6, R * .035))}" fill="${IKC}" stroke="none"/>` +
+    `</g>`, "ig-mb");
+  const n = Math.round(Math.max(360, D * 3.2));
+  const rotA = svgEl(D, D, `<path d="${rosette(c, R * .58, R * .16, D < 120 ? 9 : 12, D < 120 ? 6 : 9, n)}" fill="none" stroke="${IK2}" stroke-opacity=".8" stroke-width="${sw}"/>`, "ig-ma");
+  const rotB = svgEl(D, D, `<path d="${rosette(c, R * .5, R * .17, D < 120 ? 7 : 9, D < 120 ? 5 : 7, n)}" fill="none" stroke="${IK1}" stroke-opacity=".62" stroke-width="${sw}"/>`, "ig-mc");
+  return { base, rotA, rotB };
 }
-// a generic pointed arch, base at the origin, y up (never the crest)
-float sdArch(vec2 a, float h){ float w2 = h * .23, R = w2 * 1.6, y0 = h * .62;
-  float body = sdBox(a - vec2(0., y0 * .5), vec2(w2, y0 * .5));
-  float top = max(max(length(a - vec2(w2 - R, y0)) - R, length(a - vec2(R - w2, y0)) - R), y0 - a.y);
-  return min(body, top); }
-float smin(float a, float b, float k){ float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
-#define PAD(R) if (R.z > 1.) { dU = smin(dU, sdR(q, R + vec4(-4., -4., 8., 8.), 10.), 22.); }
-void main(){
-  vec2 fc = gl_FragCoord.xy;
-  vec2 q = u_org.xy + vec2(fc.x, u_res.y - fc.y) / u_dpr;
-  SP = max(u_rc.z, 4. / u_dpr); HW = max(.42, .625 / u_dpr);
-#ifdef PHONE
-  if (q.y > u_env.z + 2. && u_m.x < .002) { gl_FragColor = vec4(u_base + dither(), 1.); return; }   // below the stage: clear paper
-#endif
-  // nothing is ever engraved under a figure or its label
-  float dU = 1e4;
-  ${PAD_LOOP}
-  float m = smoothstep(10., 26., dU);
-  SHN = sheenAt(q);
-  if (m < .002 && u_m.x < .002 && u_m.y < .002 && u_m.w < .002) { gl_FragColor = vec4(u_base * .975 + dither(), 1.); return; }   // under a figure: clear paper
-  vec3 col = u_base;
-  float r0 = length(q - u_rc.xy);
-  float env = smoothstep(u_env.x, u_env.x + 80., r0) * (1. - smoothstep(u_env.y - 240., u_env.y, r0));
-#ifdef PHONE
-  env *= 1. - smoothstep(u_env.z - 46., u_env.z, q.y);
-#endif
-  // the iris underprint (a split-fountain tint: mint, pale gold, rose)
-  float ux = clamp((q.x - u_st.x) / max(u_st.z, 1.), 0., 1.);
-  vec3 iris = mix(mix(vec3(.885, .945, .905), vec3(.975, .935, .835), smoothstep(.12, .62, ux)), vec3(.97, .885, .9), smoothstep(.6, 1., ux));
-  col = mix(col, iris, .55 * env * m);
-  float Ls; vec2 Ld = lightDir(q, Ls);
-  col *= .975 + .05 * Ls * env * m;
-  // the loupe: within its radius the engraving is looked up magnified
-  vec2 p = q; float sc = 1., lensIn = 0.;
-#ifndef STAGE
-#ifndef PHONE
-  if (u_m.w > .002) { vec2 dv = q - u_raw.xy; float dl = length(dv);
-    lensIn = 1. - smoothstep(u_raw.z - .6, u_raw.z + .6, dl);
-    if (dl < u_raw.z) { sc = 1. / mix(1., u_raw.w, u_m.w); p = u_raw.xy + dv * sc; } }
-#endif
-#endif
-  float e = 1. / u_dpr, es = e * sc;
-  float phA = u_ph.x, FL = u_sh.w;
-  float phB = u_ph.x * 1.13 + 1.9 + u_ph.w * exp(-pow((q.x - u_ph.z) / 150., 2.));
-  float al = u_env.w * env * m;
-  if (al > .003) {
-    // polar coordinates of the point and its two neighbours (one internal px apart, magnified inside the loupe)
-    vec2 d0 = p - u_rc.xy, dx = d0 + vec2(es, 0.), dy = d0 + vec2(0., es);
-    vec3 R = vec3(length(d0), length(dx), length(dy)), T = vec3(atan(d0.y, d0.x), atan(dx.y, dx.x), atan(dy.y, dy.x));
-    T.yz = T.x + (T.yz - T.x) - TAU * floor((T.yz - T.x + 3.14159265) / TAU);   // neighbours never straddle the angle's seam
-    float span = max(u_env.y - u_env.x, 200.);
-    // the tint: fine wavy rings over the whole rosette (the engraved ground between the ribbons)
-    vec3 F = (R * (1. + .0032 * sin(48. * T + phA)) + 2.2 * sin(28. * T - 1.7 * phA)) / (SP * 1.3);
-    col = engrave(col, F.x, vec2(F.y - F.x, F.z - F.x) / e, INK2, al * .42, Ld, Ls);
-#ifndef PHONE
-    vec3 F2 = (R * (1. + .0032 * sin(48. * T + phB)) + 2.2 * sin(28. * T - 1.7 * phB + .5)) / (SP * 1.3 * 1.047);
-    col = engrave(col, F2.x, vec2(F2.y - F2.x, F2.z - F2.x) / e, INK1, al * .26, Ld, Ls);
-#endif
-    // the ribbons: interlaced sine bands (N phase-shifted copies of one wave) sweeping leftward as arcs
-#ifdef PHONE
-    RIB(.20, .05, 6., 12., FL, INK1, .95)
-    RIB(.44, .055, 9., 16., -FL, INK2, .92)
-    RIB(.72, .06, 12., 20., FL * .7, INK1, .88)
-#else
-    RIB(.15, .044, 7., 30., FL, INK1, .84)
-    RIB(.47, .056, 9., 34., -FL * .8, INK2, .92)
-    RIB(.47, .056, 10., 34., FL * .8 + phB, INK1, .42)
-    RIB(.80, .06, 11., 38., FL * .7, INK1, .78)
-#endif
-  }
-  // the frame: a guilloche border ribbon running round the stage inside its edge (a banknote's border)
-  if (u_fr.z > 1.) { float bw = 5.5;
-    float f0 = sdR(q, u_fr, 6.);
-    if (abs(f0) < bw + 2.) {
-      float fx = sdR(q + vec2(e, 0.), u_fr, 6.), fy = sdR(q + vec2(0., e), u_fr, 6.);
-      vec3 yb = vec3(f0, fx, fy) / bw, sx = (vec3(q.x, q.x + e, q.x) - vec3(q.y, q.y, q.y + e)) * TAU / 64.;
-      float inb = 1. - smoothstep(.8, .98, abs(yb.x));
-      vec3 sa = asin(clamp(yb, -.999, .999));
-      vec3 h1 = 5. * (sa - sx + FL * 1.6) / TAU, h2 = 5. * (3.14159265 - sa - sx + FL * 1.6) / TAU;
-      col = engrave(col, h1.x, vec2(h1.y - h1.x, h1.z - h1.x) / e, INK1, .9 * inb * m, Ld, Ls);
-      col = engrave(col, h2.x, vec2(h2.y - h2.x, h2.z - h2.x) / e, INK2, .8 * inb * m, Ld, Ls);
-    } }
-  // the cartouches: every figure sits in an engraved frame (two hairlines round the union of the text blocks)
-  if (dU < 40.) { float aa = .7 / u_dpr, w1 = max(.5, .62 / u_dpr);
-#ifdef STAGE
-    const float INS = 5.;
-#else
-    const float INS = 24.;
-#endif
-    // the frame never leaves the stage: it flattens against an inner margin of the band
-    float dC = max(dU - 13., sdR(q, u_st + vec4(INS, INS, -2. * INS, -2. * INS), 8.));
-    float c1 = 1. - smoothstep(w1 - aa, w1 + aa, abs(dC)), c2 = 1. - smoothstep(w1 * .8 - aa, w1 * .8 + aa, abs(dC + 3.5));
-    col = mix(col, INK1, c1 * .62 + c2 * .34);
-    col += vec3(.98, .82, .5) * (c1 + c2) * SHN * .25; }
-#ifndef STAGE
-#ifndef PHONE
-  // the lens: an engraved double ring, its soft shadow on the paper, the glass gathering light
-  if (u_m.w > .002) { vec2 dv = q - u_raw.xy; float dl = length(dv), R = u_raw.z;
-    float lw = .55 / u_dpr + .3;
-    float ring = (1. - smoothstep(lw - .7 / u_dpr, lw + .7 / u_dpr, abs(dl - R)))
-               + .55 * (1. - smoothstep(.35 / u_dpr, 1.0 / u_dpr, abs(dl - R + 4.5)));
-    float sh = (1. - smoothstep(R, R + 14., dl)) * step(R, dl);
-    float cres = lensIn * smoothstep(.35, 1., dot(dv / max(dl, 1.), vec2(-.7071, -.7071))) * smoothstep(R * .55, R, dl);
-    col *= 1. - sh * .16 * u_m.w * m;
-    col += (vec3(.03) * lensIn + vec3(.10, .09, .06) * cres) * u_m.w * m;
-    col = mix(col, INK1, min(ring, 1.) * .78 * u_m.w * m); }
-#endif
-  // held to the light: the paper glows from behind, a watermark and a windowed security thread appear
-  if (u_m.x > .002) { float dw = length(q - u_wm.xy + vec2(0., u_wm.z * .5));
-    col = mix(col, vec3(1., .99, .955), u_m.x * .48);
-    col += vec3(.05, .038, .0) * u_m.x * exp(-dw * dw / (2. * 240. * 240.)); }
-  if (u_m.y > .002) { vec2 a = vec2(q.x - u_wm.x, u_wm.y - q.y);
-    float s = sdArch(a, u_wm.z);
-    float fill = 1. - smoothstep(-1.5, 1.5, s);
-    float inner = 1. - smoothstep(-1.5, 1.5, sdArch(a - vec2(0., u_wm.z * .07), u_wm.z * .78));
-    float rim = exp(-s * s / 9.);
-    // a multi-tone watermark: the thick paper of its border reads darker in transmitted light, the thin centre lighter
-    float shade = smoothstep(.0, -10., s) * (1. - inner);
-    col *= 1. - (shade * .2 + rim * .17) * u_m.y * m;
-    col = mix(col, vec3(1., .997, .985), inner * .78 * u_m.y * m);
-    float tx = abs(q.x - u_wm.w);
-    float th = 1. - smoothstep(1.2, 1.2 + 1. / u_dpr, tx);
-    float win = step(fract((q.y - u_st.y) / 26.), .56);
-    vec3 tc = mix(vec3(.40, .42, .47), vec3(.86, .87, .90), .5 + .5 * sin(q.y * .35 + u_ph.y * 9.));
-    col = mix(col, mix(col * .8, tc, win), th * u_m.y * m * (.5 + .4 * win)); }
-#endif
-  gl_FragColor = vec4(col + dither(), 1.);
-}`;
+// the lattice: two families of compound waves crossing, as tiles the browser rasterises at device resolution
+const TILE_W = 96, TILE_H = 5;
+function latticeTile(fam, phone) {
+  const lw = phone ? .6 : .55, s = fam ? -1 : 1, col = fam ? IK1 : IK2, op = fam ? .2 : .24;
+  let d = ""; for (const dy of [-TILE_H, 0, TILE_H])
+    d += poly(96, (u) => { const x = u * TILE_W; return [x, TILE_H / 2 + dy + s * (2.7 * Math.sin(2 * Math.PI * x / TILE_W + (fam ? 1.1 : 0)) + .95 * Math.sin(2 * Math.PI * x / 32))]; });
+  return `url('data:image/svg+xml,${encodeURIComponent(svgEl(TILE_W, TILE_H, `<path d="${d}" fill="none" stroke="${col}" stroke-opacity="${op}" stroke-width="${lw}"/>`)).replace(/'/g, "%27")}')`;
+}
+// the frame: a braided rope of 4 strands running round a rounded rectangle
+function braid(x, y, w, h, rad, A, lam) {
+  const L = 2 * (w + h - 4 * rad) + 2 * Math.PI * rad;
+  const at = (s) => {   // point and outward normal at arc length s (clockwise from the top-left corner's end)
+    s = ((s % L) + L) % L; const top = w - 2 * rad, side = h - 2 * rad, q = Math.PI * rad / 2;
+    const seg = [[top, 0], [q, 1], [side, 2], [q, 3], [top, 4], [q, 5], [side, 6], [q, 7]];
+    for (const [len, k] of seg) { if (s <= len) {
+      switch (k) {
+        case 0: return [x + rad + s, y, 0, -1];
+        case 2: return [x + w, y + rad + s, 1, 0];
+        case 4: return [x + w - rad - s, y + h, 0, 1];
+        case 6: return [x, y + h - rad - s, -1, 0];
+        default: { const corner = (k - 1) / 2, a0 = -Math.PI / 2 + corner * Math.PI / 2, a = a0 + s / rad;
+          const cx = corner === 0 || corner === 1 ? x + w - rad : x + rad, cy = corner === 0 ? y + rad : corner === 1 ? y + h - rad : corner === 2 ? y + h - rad : y + rad;
+          return [cx + rad * Math.cos(a), cy + rad * Math.sin(a), Math.cos(a), Math.sin(a)]; } }
+    } s -= len; }
+    return [x + rad, y, 0, -1];
+  };
+  const waves = Math.max(8, Math.round(L / lam)), n = Math.round(L / 1.25);
+  let d = ""; for (let i = 0; i < 4; i++) { const ph = i * Math.PI / 2;
+    d += poly(n, (u) => { const p = at(u * L), o = A * Math.sin(2 * Math.PI * waves * u + ph); return [p[0] + p[2] * o, p[1] + p[3] * o]; }, true); }
+  return d;
+}
+
 
 // the security paper behind the whole app
 const PAPER = (phone) => (phone ? "#define PHONE 1\n" : "") + GLSL + COMMON + `
@@ -300,7 +210,6 @@ export default function folio() {
   const MONO = "'IBM Plex Mono', ui-monospace, monospace";
   const I = (a) => `rgba(30,44,74,${a})`, Ik = (a) => `rgba(21,26,36,${a})`, Cl = (a) => `rgba(138,34,54,${a})`, Fo = (a) => `rgba(180,138,60,${a})`;
   const Cr = (a) => `rgba(245,232,228,${a})`;
-  const LIVEH = `${H}[data-living-hero="gl"], ${H}[data-living-hero="still"]`;
   const CARDS = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi] > div`;
   const each = (suf) => CARDS.split(", ").map((s) => s + suf).join(", ");
   const PHDR = `${H} div:has(> [data-tour="detail-hero"])`;
@@ -382,14 +291,6 @@ ${H} [data-sidebar]::after { display: none; }
 ${H} [data-ig-kine] { position: absolute; top: 0; bottom: 0; right: 0; width: 12px; z-index: -1; isolation: isolate; pointer-events: none;
   background: linear-gradient(180deg, ${Cl(.0)}, ${Cl(.0)} calc((1 - var(--ig-share)) * 100%), ${FOIL2} calc((1 - var(--ig-share)) * 100%), #D9C07A, #9FD2C2 70%, #B9A4DE); }
 ${H}[data-living-kine="2d"] [data-ig-kine], ${H}[data-living-kine="still"] [data-ig-kine] { background: none; }
-${H} [data-ig-sheen] { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
-  -webkit-mask: var(--ig-side-m, none) left top / 260px auto repeat-y; mask: var(--ig-side-m, none) left top / 260px auto repeat-y; }
-${H} [data-ig-sheen] > i { position: absolute; display: block; left: -50%; right: -50%; top: 0; height: 300px; will-change: transform;
-  background: linear-gradient(180deg, rgba(255,226,190,0), rgba(255,226,190,.34) 46%, rgba(255,240,214,.5) 50%, rgba(255,226,190,.34) 54%, rgba(255,226,190,0));
-  transform: translateY(-320px) rotate(-16deg); }
-${H}[data-ig-pass] [data-ig-sheen] > i { animation: igSheen 4.2s linear both; }
-@keyframes igSheen { from { transform: translateY(-320px) rotate(-16deg); } to { transform: translateY(calc(100vh + 40px)) rotate(-16deg); } }
-${H}[data-calm] [data-ig-sheen] { display: none; }
 ${H} [data-ig-kine]::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: ${Fo(.55)}; z-index: 1; }
 ${H} [data-sidebar] [data-tour="brand"] { position: relative; }
 ${H} [data-sidebar] [data-tour="brand"]::after { content: ""; position: absolute; left: 0; right: 12px; bottom: 0; height: 9px; pointer-events: none;
@@ -430,21 +331,59 @@ ${H} [data-tour="page-title"] { font-weight: 600 !important; font-variation-sett
 ${H} [data-pt="toolbar"] { background: rgba(242,240,232,.9) !important; }
 
 /* ── the dashboard header: the engraved stage. Figures sit on clear paper; the engraving runs through the gaps ── */
-${H} [data-tour="hero"] { padding-top: 54px !important; padding-bottom: 36px !important; border-color: ${Ik(.16)} !important;
+${H} [data-tour="hero"] { padding-top: 64px !important; padding-bottom: 46px !important; border-color: ${Ik(.16)} !important;
   box-shadow: 0 0 0 1px ${I(.0)}, inset 0 0 0 3px rgba(252,251,246,.0), 0 14px 30px -22px ${I(.45)} !important; }
 ${H} [data-tour="hero"] > .pmo-scan { background: none; }
-${LIVEH.split(", ").map((s) => s + ' [data-tour="hero"] > div[style*="width: 1px"]').join(", ")} { opacity: 0; }
+${H} [data-tour="hero"] > div[style*="width: 1px"] { opacity: 0; }
+@media (min-width: 1420px) { ${H} [data-tour="hero"] > div[style*="width: 1px"] { margin: 0 34px; } }
 /* a serial in claret along the top edge, like a banknote's */
 ${H} [data-tour="hero"] > .pmo-scan::after { inset: 14px 26px auto auto; height: auto; width: auto; content: "SERIES FY 2026-27 · PMO · Nº A 0001" / ""; top: 25px; right: 34px;
   font: 500 10px/1 ${MONO}; letter-spacing: .2em; color: ${CLARET}; white-space: nowrap; padding: 5px 16px; margin: -5px -16px; background: linear-gradient(90deg, rgba(250,248,241,0), #FAF8F1 14px, #FAF8F1 calc(100% - 14px), rgba(250,248,241,0)); }
-${H} [data-tour="hero"] > .pmo-scan::before { inset: 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px ${I(.42)}; outline: 1px solid ${I(.26)}; outline-offset: -14px; z-index: 1; will-change: auto; }
-${H} [data-ig-vig] { position: absolute; inset: 0; isolation: isolate; pointer-events: none; }
-@media (max-width: 719px) { ${H} [data-ig-vig] { bottom: auto; height: 214px; } }
-${H} [data-v2-micro] { position: absolute; top: 0; bottom: 0; left: 50%; right: 0; pointer-events: none; display: none;
-  background: ${svg("<svg xmlns='http://www.w3.org/2000/svg' width='86' height='6'><text x='0' y='5' font-family='monospace' font-size='5' fill='#1E5B48' fill-opacity='.4'>RIPHAH · PMO · FY 2026-27 · </text></svg>")} 0 0 / 86px 6px;
-  -webkit-mask: radial-gradient(circle 110px at var(--lx, -999px) var(--ly, -999px), #000 60%, transparent 100%); mask: radial-gradient(circle 110px at var(--lx, -999px) var(--ly, -999px), #000 60%, transparent 100%); }
-@media (min-resolution: 2dppx) and (hover: hover) and (pointer: fine) { ${H}[data-ig-loupe] [data-v2-micro] { display: block; } }
-${H}[data-calm] [data-v2-micro] { display: none !important; }
+${H} [data-tour="hero"] > .pmo-scan::before { inset: 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px ${I(.42)}; z-index: 1; will-change: auto; }
+/* the vector engraving (built by world(): lattice tiles, a braided frame, a guilloche bar, the medallion, cartouches) */
+${H} [data-ig-art] { position: absolute !important; left: 0; top: 0; margin: 0 !important; overflow: hidden; pointer-events: none; contain: layout paint; background: #FAF8F1; }
+${H} [data-ig-art="stage"] { z-index: -1; border-radius: inherit; }
+${H} [data-ig-art] > * { position: absolute; }
+${H} .ig-iris { inset: 0; background: linear-gradient(90deg, rgba(198,232,212,.55), rgba(246,232,196,.5) 45%, rgba(244,214,220,.5) 80%, rgba(220,226,246,.45)); }
+${H} .ig-lat { inset: 0; background-size: 96px 5px; background-position: 0 0; }
+${H} .ig-lat2 { left: 0; right: 0; }
+@keyframes igGlide { to { transform: translateX(96px); } }
+${H} .ig-fr { left: 0; top: 0; }
+${H} .ig-fr, ${H} .ig-mb { filter: drop-shadow(.45px .6px .25px rgba(30,44,74,.28)); }
+${H} .ig-med { border-radius: 50%; }
+${H} .ig-med > svg, ${H} .ig-rot, ${H} .ig-rot > svg { position: absolute; left: 0; top: 0; }
+${H} .ig-rot { width: 100%; height: 100%; will-change: transform; }
+
+/* the motion is compositor-only CSS: the two rosette families turn in opposite directions (the crossings bloom and
+   travel), the sunburst turns on phones, and a light passes over the engraving every 11 s */
+${H} .ig-ra { animation: igTurn 160s linear infinite; }
+${H} .ig-rc { animation: igTurn 220s linear infinite reverse; }
+${H} .ig-sun { pointer-events: none; }
+@media (max-width: 719px) { ${H} .ig-sun { will-change: transform; animation: igTurn 300s linear infinite; } }
+${H} .ig-mt { background: ${svg("<svg xmlns='http://www.w3.org/2000/svg' width='150' height='5'><text x='0' y='3.6' font-family='IBM Plex Mono, monospace' font-size='2.9' textLength='150' lengthAdjust='spacing' fill='#1E2C4A' fill-opacity='.62'>RIPHAH · PMO · FY 2026-27 · RIPHAH · PMO · FY 2026-27 · </text></svg>")} 0 0 / 150px 5px; }
+${H} .ig-pass { inset: 0; overflow: hidden; }
+${H} .ig-pass > i { position: absolute; top: 0; height: 100%; left: 0; width: 300px; will-change: transform;
+  background: linear-gradient(106deg, rgba(255,226,170,0) 18%, rgba(255,226,170,.32) 42%, rgba(255,244,220,.5) 50%, rgba(255,226,170,.32) 58%, rgba(255,226,170,0) 82%); transform: translateX(-320px); animation: igPass 11s linear infinite 1.5s; }
+@keyframes igPass { 0% { transform: translateX(-320px); } 38%, 100% { transform: translateX(calc(var(--w, 1200px) + 20px)); } }
+${H} .ig-plates { inset: 0; }
+${H} .ig-plates > .ig-plate { position: absolute; }
+${H} .ig-plate { border-radius: 18px; background: #FAF8F1; box-shadow: 0 0 6px 6px #FAF8F1, 0 0 16px 12px rgba(250,248,241,.75); }
+${H} .ig-wm { opacity: 0; }
+${H} .ig-glow { left: 0; top: 0; width: 520px; height: 520px; margin: -260px 0 0 -260px; border-radius: 50%; opacity: 0; will-change: transform, opacity; mix-blend-mode: soft-light;
+  background: radial-gradient(closest-side, rgba(255,236,190,.95), rgba(255,236,190,.35) 45%, rgba(255,236,190,0)); transition: opacity .3s ${LIN}; }
+${H} .ig-lens { left: 0; top: 0; width: 184px; height: 184px; border-radius: 50%; overflow: hidden; opacity: 0; will-change: transform, opacity; transition: opacity .2s ${LIN};
+  box-shadow: 0 0 0 1px ${I(.7)}, 0 0 0 4px rgba(250,248,241,.95), 0 0 0 4.6px ${I(.45)}, 0 14px 28px -10px ${I(.45)}, inset 0 0 0 1px rgba(255,255,255,.6), inset 10px 14px 24px -12px rgba(255,255,255,.7); }
+${H} .ig-lens-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+${H} .ig-lens-in > * { position: absolute; }
+/* held to the light: the paper glows from behind, the medallion thins and a watermark shows through (once per session) */
+${H}[data-ig-held] .ig-wm { animation: igWm 3.2s ${LIN} both; }
+${H}[data-ig-held] [data-ig-art="hero"] > .ig-med { animation: igThin 3.2s ${LIN} both; }
+${H}[data-ig-held] [data-ig-art="hero"] > .ig-iris { animation: igBack 3.2s ${LIN} both; }
+@keyframes igWm { 0% { opacity: 0; } 30%, 62% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes igThin { 0% { opacity: 1; } 30%, 62% { opacity: .1; } 100% { opacity: 1; } }
+@keyframes igBack { 0%, 100% { filter: none; opacity: 1; } 40% { opacity: .25; } }
+${H}[data-calm] [data-ig-art] * { animation: none !important; }
+${H}[data-calm] .ig-pass { display: none; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${SERIF} !important; font-size: 34px !important; font-weight: 620 !important; font-variation-settings: 'opsz' 60; letter-spacing: -0.012em !important; }
 ${H} .pmo-verdict::before { background: radial-gradient(closest-side, rgba(250,248,241,.95), rgba(250,248,241,0)); opacity: .9; animation: none; transform: none; }
 ${H} .pmo-hot .pmo-verdict::before { animation: none; }
@@ -563,10 +502,10 @@ ${H}[data-calm] .ig-ring, ${H}[data-calm] path.ig-glint { display: none !importa
 /* ── phone: the top 220 px of the stacked header is a full-bleed engraved stage; the verdict sits on paper below ── */
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
-  ${H} [data-tour="hero"] { padding-top: 220px !important; padding-bottom: 22px !important; }
+  ${H} [data-tour="hero"] { padding-top: 188px !important; padding-bottom: 22px !important; }
   ${H} [data-tour="hero"] .pmo-verdict { font-size: 28px !important; }
-  ${H} [data-tour="hero"] > .pmo-scan::after { top: 28px; right: 30px; font-size: 9px; letter-spacing: .14em; }
-  ${H} [data-tour="hero"] > .pmo-scan::before { bottom: auto; height: 196px; }
+  ${H} [data-tour="hero"] > .pmo-scan::after { content: "SERIES FY 2026-27 · Nº A 0001" / ""; top: 30px; right: auto; left: 32px; font-size: 8.5px; letter-spacing: .14em; }
+  ${H} [data-tour="hero"] > .pmo-scan::before { bottom: auto; height: 156px; }
   ${H} [data-tour="page-title"] { font-size: 20px !important; }
   ${H} [data-ig-kine] { display: none; }
 }
@@ -590,18 +529,6 @@ function sideArt(html) {
     x.lineWidth = .7;
     for (let fam = 0; fam < 2; fam++) {
       x.strokeStyle = fam ? "rgba(236,190,196,.115)" : "rgba(245,226,212,.12)";
-      for (let y0 = -14; y0 < 434; y0 += 7) { x.beginPath();
-        for (let px = 0; px <= 260; px += 3) { const s = fam ? -1 : 1;
-          const y = y0 + s * (3.1 * Math.sin(px * .0725 + y0 * .015 * 6.2832 / 6.3) + 1.3 * Math.sin(px * .181 - y0 * .03));
-          px ? x.lineTo(px, y) : x.moveTo(px, y); }
-        x.stroke(); }
-    }
-  }));
-  // the same field as an opaque mask: a light band passing behind it lights only the engraved lines
-  put("--ig-side-m", make(260, 420, (x) => {
-    x.lineWidth = .8;
-    for (let fam = 0; fam < 2; fam++) {
-      x.strokeStyle = "#fff";
       for (let y0 = -14; y0 < 434; y0 += 7) { x.beginPath();
         for (let px = 0; px <= 260; px += 3) { const s = fam ? -1 : 1;
           const y = y0 + s * (3.1 * Math.sin(px * .0725 + y0 * .015 * 6.2832 / 6.3) + 1.3 * Math.sin(px * .181 - y0 * .03));
@@ -669,7 +596,7 @@ function kinegram() {
     // the foil: thin-film colour whose hue follows the viewing angle along the strip
     const g = ctx.createLinearGradient(0, top, 0, h); const base = ang * 300 + spec * 360 + sweep * 220;
     for (let i = 0; i <= 8; i++) { const t = i / 8; const hue = (base + t * 420) % 360;
-      g.addColorStop(t, `hsl(${hue.toFixed(0)}, ${f.calm ? 40 : 58}%, ${(66 + 12 * Math.sin(t * 9 + ph * 6.28)).toFixed(0)}%)`); }
+      g.addColorStop(t, `hsl(${hue.toFixed(0)}, ${f.calm ? 34 : 44}%, ${(70 + 10 * Math.sin(t * 9 + ph * 6.28)).toFixed(0)}%)`); }
     ctx.fillStyle = g; ctx.fillRect(0, top, w, h - top);
     // the two images flip with the angle: a crossfade per tile, shown as a complementary colour (difference)
     ctx.globalCompositeOperation = "difference";
@@ -788,14 +715,101 @@ function world(o, { PAGE }) {
   // the theme's own nodes: the kinegram host in the sidebar, the microtext in the header's art layer
   const ensureNodes = () => {
     const side = DOC.querySelector("[data-sidebar]");
-    if (side && !side.querySelector(":scope > [data-ig-sheen]")) { const k = DOC.createElement("div"); k.setAttribute("data-ig-sheen", ""); k.setAttribute("aria-hidden", "true"); k.appendChild(DOC.createElement("i")); side.insertBefore(k, side.firstChild); }
     if (side && !side.querySelector(":scope > [data-ig-kine]")) { const k = DOC.createElement("div"); k.setAttribute("data-ig-kine", ""); k.setAttribute("aria-hidden", "true"); side.appendChild(k); }
     const scan = DOC.querySelector('[data-tour="hero"] > .pmo-scan');
-    if (scan && !scan.querySelector(":scope > [data-v2-micro]")) { const m = DOC.createElement("div"); m.setAttribute("data-v2-micro", ""); m.setAttribute("aria-hidden", "true"); scan.appendChild(m); S.micro = m; }
-    else if (scan) S.micro = scan.querySelector(":scope > [data-v2-micro]");
     // phones: the engraving gets its own host, the framed vignette only (so it renders at full device resolution)
-    if (scan && coarse && !scan.querySelector(":scope > [data-ig-vig]")) { const g = DOC.createElement("div"); g.setAttribute("data-ig-vig", ""); g.setAttribute("aria-hidden", "true"); scan.insertBefore(g, scan.firstChild); }
   };
+  // ── the vector engraving (see the art section above): built on scan, rebuilt only when a size or text block moves ──
+  const TILES = [latticeTile(0, coarse), latticeTile(1, coarse)];
+  function syncArt(host, mode, padsAbs) {
+    if (!host) return null;
+    const hr = host.getBoundingClientRect(); if (!hr.width || !hr.height) return null;
+    const phone = mode === "hero" && hr.width < 720;
+    const W = Math.round(hr.width), H = phone ? 172 : Math.round(hr.height);
+    const rel = phone ? [] : padsAbs.map((p) => [p.x - hr.left, p.y - hr.top, p.w, p.h]).filter((r) => r[2] > 1 && r[3] > 1);
+    // the medallion sits in the widest gap between the text blocks (phones: at the band's right)
+    let med = null, gap = null;
+    if (phone) { const D = 134; med = [W - 27 - D / 2, H / 2 + 10, D]; gap = [26, W - 31 - D - 6]; }
+    else {
+      const xs = rel.map((r) => [r[0] - 6, r[0] + r[2] + 6]).sort((a, b) => a[0] - b[0]);
+      let best = 0; for (let i = 0; i + 1 < xs.length; i++) { const g = xs[i + 1][0] - xs[i][1]; if (g > best) { best = g; gap = [xs[i][1], xs[i + 1][0]]; } }
+      if (gap) { const D = Math.floor(Math.min(gap[1] - gap[0] - 8, H - (mode === "hero" ? 34 : 22), mode === "hero" ? 168 : 150));
+        if (D >= 64) med = [(gap[0] + gap[1]) / 2, H / 2, D]; }
+    }
+    const key = [mode, W, H, phone ? 1 : 0, ...rel.flat().map(Math.round), med ? med.map(Math.round).join(":") : "-"].join(",");
+    let el = host.querySelector(":scope > [data-ig-art]");
+    if (el && el.__key === key) return el;
+    if (!el) { el = DOC.createElement("div"); el.setAttribute("data-ig-art", mode); el.setAttribute("aria-hidden", "true"); host.insertBefore(el, host.firstChild); }
+    el.__key = key; el.style.width = W + "px"; el.style.height = H + "px"; el.style.setProperty("--w", W + "px");
+    // the frame (a braided rope inside the edge) and, across a wide gap, a guilloche bar running behind the medallion
+    const ins = phone ? 11 : mode === "hero" ? 13 : 7, fr = braid(ins, ins, W - 2 * ins, H - 2 * ins, phone ? 7 : 6, phone ? 3.1 : 2.9, phone ? 11 : 12);
+    let bar = "";
+    if (gap && gap[1] - gap[0] > (med ? med[2] + 90 : 120)) {
+      const x0 = gap[0] + 6, x1 = gap[1] - 6, cy = med ? med[1] : H / 2, A = Math.min(phone ? 13 : 15, H * .16), lam = 46;
+      const n = Math.round((x1 - x0) / 1.5);
+      for (let i = 0; i < 6; i++) { const ph = i * Math.PI / 3;
+        bar += poly(n, (u) => { const x = x0 + (x1 - x0) * u, env = Math.pow(Math.sin(Math.PI * u), .35);
+          return [x, cy + A * env * Math.sin(2 * Math.PI * (x - x0) / lam + ph) * (1 + .18 * Math.sin(2 * Math.PI * (x - x0) / (lam * 5)))]; }); }
+    }
+    const sw = coarse ? .62 : .55;
+    const chain = (x0, x1, cy, A, ph0, lam = 38, P = 228) => { let d = ""; const n = Math.round((x1 - x0) / 1.2);
+      for (let i = 0; i < 6; i++) { const ph = ph0 + i * Math.PI / 3;
+        d += poly(n, (u) => { const x = x0 + (x1 - x0) * u, env = P ? Math.min(1, Math.sin(Math.PI * u) * 6) * (.42 + .58 * Math.abs(Math.cos(Math.PI * (x - x0) / P))) : Math.pow(Math.sin(Math.PI * u), .7);
+          return [x, cy + A * env * Math.sin(2 * Math.PI * (x - x0) / lam + ph)]; }); }
+      return d; };
+    let bands = "";
+    if (phone) { const x1 = W - 27 - 134 - 10; bands += chain(ins + 14, x1, H / 2 + 10, 12, 0, 26, 0) + chain(ins + 14, x1, H - ins - 21, 5, 1.3, 20, 0); }
+    if (mode === "hero" && !phone && rel.length) {
+      const top = Math.min(...rel.map((r) => r[1])) - 9, bot = Math.max(...rel.map((r) => r[1] + r[3])) + 9;
+      const tA = Math.min(9, (top - ins - 8) / 2 - 3), bA = Math.min(9, (H - ins - 8 - bot) / 2 - 3);
+      if (tA > 4) bands += chain(ins + 22, W * .58, (ins + 5 + top) / 2, tA, 0);
+      if (bA > 4) bands += chain(ins + 22, W - ins - 22, (bot + H - ins - 5) / 2, bA, 1.3);
+    }
+    let h = `<div class="ig-iris"></div><div class="ig-lat" style="background-image:${TILES[0]}"></div><div class="ig-lat ig-lat2" style="background-image:${TILES[1]}"></div>`;
+    // the chains and the bar are printed in split-fountain ink (green, bronze, claret, blue across the note)
+    const gid = "igirs" + mode, iris = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0"><stop offset="0" stop-color="${IK2}"/><stop offset=".38" stop-color="#7A5A1E"/><stop offset=".68" stop-color="${IKC}"/><stop offset="1" stop-color="${IK1}"/></linearGradient></defs>`;
+    h += svgEl(W, H, iris + `<path d="${fr}" fill="none" stroke="${IK1}" stroke-opacity=".7" stroke-width="${sw}"/>` + (bar ? `<path d="${bar}" fill="none" stroke="url(#${gid})" stroke-opacity=".66" stroke-width="${sw}"/>` : "") + (bands ? `<path d="${bands}" fill="none" stroke="url(#${gid})" stroke-opacity=".62" stroke-width="${sw}"/>` : ""), "ig-fr");
+    if (med) {   // an engraved sunburst round the medallion: fine rays fading out over half a radius
+      const D = med[2], R1 = D * .5, R2 = D * (phone ? .74 : .82), nR = Math.round(D * 1.25), B = Math.ceil(R2 * 2 + 4), bc = B / 2;
+      let rays = ""; for (let i = 0; i < nR; i++) { const a = i / nR * 2 * Math.PI, w = Math.sin(a * 6) * .04;
+        rays += `M${f2(bc + R1 * Math.cos(a))} ${f2(bc + R1 * Math.sin(a))}L${f2(bc + R2 * Math.cos(a + w))} ${f2(bc + R2 * Math.sin(a + w))}`; }
+      h += `<div class="ig-sun" style="left:${f2(med[0] - bc)}px;top:${f2(med[1] - bc)}px">${svgEl(B, B, `<defs><radialGradient id="igsun${mode}" gradientUnits="userSpaceOnUse" cx="${bc}" cy="${bc}" r="${f2(R2)}"><stop offset="${f2(R1 / R2)}" stop-color="${IK1}" stop-opacity=".5"/><stop offset="1" stop-color="${IK1}" stop-opacity="0"/></radialGradient></defs><path d="${rays}" fill="none" stroke="url(#igsun${mode})" stroke-width="${sw}"/>`)}</div>`; }
+    let medH = "";
+    if (med) { const m = medallion(med[2], coarse);
+      medH = `<div class="ig-med" style="left:${f2(med[0] - med[2] / 2)}px;top:${f2(med[1] - med[2] / 2)}px;width:${med[2]}px;height:${med[2]}px">${m.base}<div class="ig-rot ig-ra">${m.rotA}</div><div class="ig-rot ig-rc">${m.rotB}</div></div>`; }
+    // desktop header: held to the light (a watermark appears where the medallion was), the raking light and the loupe
+    if (mode === "hero" && !phone) {
+      if (med) { const D = med[2], aw = D * .36, ah = D * .7, x0 = D / 2 - aw / 2, y1 = D / 2 + ah * .48, y0 = y1 - ah;
+        const arch = (k) => { const w = aw * k, x = D / 2 - w / 2, top = y1 - ah * k, sh = ah * k * .38;
+          return `M${f2(x)} ${f2(y1)} L${f2(x)} ${f2(top + sh)} Q${f2(x)} ${f2(top + sh * .28)} ${f2(D / 2)} ${f2(top)} Q${f2(x + w)} ${f2(top + sh * .28)} ${f2(x + w)} ${f2(top + sh)} L${f2(x + w)} ${f2(y1)} Z`; };
+        h += `<div class="ig-wm" style="left:${f2(med[0] - D / 2)}px;top:${f2(med[1] - D / 2)}px;width:${D}px;height:${D}px">${svgEl(D, D,
+          `<defs><radialGradient id="igwmg" cx=".5" cy=".6" r=".55"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></radialGradient>` +
+          `<radialGradient id="igwmh" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#FFFDF4" stop-opacity=".92"/><stop offset="1" stop-color="#FFFDF4" stop-opacity="0"/></radialGradient>` +
+          `<filter id="igwmf" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${f2(D * .012)}"/></filter></defs>` +
+          `<circle cx="${D / 2}" cy="${D / 2}" r="${f2(D * .5)}" fill="url(#igwmh)"/>` +
+          `<g filter="url(#igwmf)"><path d="${arch(1.06)}" fill="${IK1}" fill-opacity=".07"/><path d="${arch(1)}" fill="#C9C2AE" fill-opacity=".34"/><path d="${arch(.72)}" fill="url(#igwmg)"/></g>`)}</div>`; void x0; void y0; }
+      h += `<div class="ig-glow"></div>`;
+    }
+    h += `<div class="ig-pass"><i></i></div>`;
+    h += `<div class="ig-plates">`;
+    for (const r of rel) h += `<div class="ig-plate" style="left:${f2(r[0] - 12)}px;top:${f2(r[1] - 9)}px;width:${f2(r[2] + 24)}px;height:${f2(r[3] + 18)}px"></div>`;
+    h += `</div>` + medH;
+    el.innerHTML = h;
+    if (mode === "hero" && !phone && !coarse) {   // the loupe: the same engraving, magnified 2.2x inside a lens that follows the hand
+      const lens = DOC.createElement("div"); lens.className = "ig-lens";
+      const inn = DOC.createElement("div"); inn.className = "ig-lens-in"; inn.style.width = W + "px"; inn.style.height = H + "px";
+      for (const n of el.querySelectorAll(":scope > .ig-iris, :scope > .ig-lat:not(.ig-lat2), :scope > .ig-fr, :scope > .ig-sun, :scope > .ig-med")) inn.appendChild(n.cloneNode(true));
+      const mt = DOC.createElement("div"); mt.className = "ig-lat ig-mt"; inn.insertBefore(mt, inn.children[2] || null);   // the second family, seen close up, is microtext
+      for (const t of inn.querySelectorAll("[id]")) t.removeAttribute("id");
+      for (const t of inn.querySelectorAll("textPath")) t.setAttribute("href", "#" + el.querySelector(".ig-med path[id]").id);
+      // the cartouches stay where they are inside the lens (not magnified), so a figure never sits on magnified lines
+      const pl = DOC.createElement("div"); pl.className = "ig-lens-in"; pl.style.width = W + "px"; pl.style.height = H + "px";
+      for (const n of el.querySelectorAll(":scope > .ig-plates > .ig-plate")) pl.appendChild(n.cloneNode(true));
+      lens.appendChild(inn); lens.appendChild(pl); el.appendChild(lens); el.__lensPl = pl;
+      el.__lens = lens; el.__lensIn = inn; el.__glow = el.querySelector(".ig-glow"); el.__lp = "";
+    }
+    return el;
+  }
   function scan() {
     scCache = new WeakMap();
     const t0 = now(); S.nScan = (S.nScan || 0) + 1; S.scanAt = t0;
@@ -835,6 +849,8 @@ function world(o, { PAGE }) {
     const stEl = !hero && (strip || (ph && ph.parentElement));
     if (stEl) { const r = stEl.getBoundingClientRect();
       if (r.height && r.bottom > -40 && r.top < vh + 40) { S.stage = rec(stEl, r); for (const tb of clusters(stEl, 4)) S.spads.push(rec(stEl, tb)); } }
+    S.art = S.hero ? syncArt(DOC.querySelector('[data-tour="hero"] > .pmo-scan'), "hero", S.pads) : null;
+    S.stageArt = S.stage ? syncArt(S.stage.el, "stage", S.spads) : null;
     // surfaces: the named cards plus every solid panel painted with a surface colour inside the page
     const set = new Set(DOC.querySelectorAll(FIXED_CARDS));
     const page = DOC.querySelector(".pmo-page");
@@ -869,7 +885,7 @@ function world(o, { PAGE }) {
     for (const el of want) if (!watched.has(el)) { ro.observe(el); watched.add(el); }
   }
   new MutationObserver((list) => {
-    for (const m of list) { for (const n of m.addedNodes) if (n.nodeType === 1 && !(n.matches && n.matches("[data-ig-kine], [data-ig-sheen], [data-ig-vig], [data-v2-micro], canvas"))) { scanSoon(160); return; }
+    for (const m of list) { for (const n of m.addedNodes) if (n.nodeType === 1 && !(n.matches && n.matches("[data-ig-kine], [data-ig-sheen], [data-ig-art], [data-v2-micro], canvas"))) { scanSoon(160); return; }
       for (const n of m.removedNodes) if (n.nodeType === 1) { scanSoon(160); return; } }
   }).observe(DOC.body, { childList: true, subtree: true });
   addEventListener("resize", () => scanSoon(150), { passive: true });
@@ -926,10 +942,11 @@ function world(o, { PAGE }) {
     const M = S.moment;
     if (M.state === "wait") {
       if (still) M.state = "done";
-      else if (html.getAttribute("data-living-hero") === "gl" && hero[2] > 1 && hero[1] < Hh && hero[1] + hero[3] > 0) { M.state = "run"; M.t0 = t; }
+      else if (S.art && hero[2] > 1 && hero[1] < Hh && hero[1] + hero[3] > 0) { M.state = "run"; M.t0 = t; }
     }
     const mp = momentP();
     if ((M.state === "run" || M.state === "stop") && mp >= 1) finish();
+    if (M.state === "run" && !M.held) { M.held = true; html.setAttribute("data-ig-held", ""); setTimeout(() => html.removeAttribute("data-ig-held"), 3300); }
     if (M.state === "run" && !M.swept && t - M.t0 > 2000) { M.swept = true; html.setAttribute("data-ig-sweep", ""); }
     const mt = M.state === "done" || M.state === "wait" ? 9 : mp * 3;                  // seconds into the moment
     const back = mt < 2 ? Math.sin(Math.PI * mt / 2) : 0;                               // the backlight rises and passes (0-2 s)
@@ -951,6 +968,19 @@ function world(o, { PAGE }) {
     // the loupe: over the header, fine pointers only
     const over = ptrOn && hero[2] > 1 && S.ptr.x > hero[0] && S.ptr.x < hero[0] + hero[2] && S.ptr.y > hero[1] && S.ptr.y < hero[1] + hero[3];
     S.loupe = Math.max(0, Math.min(1, S.loupe + (over && !still ? dt : -dt) / .2));
+    // the vector loupe and the raking light (transforms only; written when they change)
+    const A = S.art;
+    if (A && A.__lens) {
+      const lx = S.ptr.x - hero[0] - 1, ly = S.ptr.y - hero[1] - 1;
+      let onText = false; for (const pr of S.pads) { const r = cur(pr); if (S.ptr.x > r[0] - 16 && S.ptr.x < r[0] + r[2] + 16 && S.ptr.y > r[1] - 12 && S.ptr.y < r[1] + r[3] + 12) { onText = true; break; } }
+      const lo = over && !still && !onText ? 1 : 0, go = over && !still ? 1 : 0;
+      const key = `${Math.round(lx)},${Math.round(ly)},${lo},${go}`;
+      if (key !== A.__lp) { A.__lp = key;
+        A.__lens.style.transform = `translate(${f2(lx - 92)}px, ${f2(ly - 92)}px)`; A.__lens.style.opacity = lo;
+        A.__lensIn.style.transform = `translate(${f2(92 - lx * 2.2)}px, ${f2(92 - ly * 2.2)}px) scale(2.2)`;
+        A.__lensPl.style.transform = `translate(${f2(92 - lx)}px, ${f2(92 - ly)}px)`;
+        if (A.__glow) { A.__glow.style.transform = `translate(${f2(lx)}px, ${f2(ly)}px)`; A.__glow.style.opacity = go; } }
+    }
     if (S.micro && S.hero) {
       const lx = Math.round(S.ptr.x - hero[0] - 1 - hero[2] / 2), ly = Math.round(S.ptr.y - hero[1] - 1);
       if (lx !== microX || ly !== microY) { microX = lx; microY = ly; S.micro.style.setProperty("--lx", lx + "px"); S.micro.style.setProperty("--ly", ly + "px"); }
@@ -985,8 +1015,6 @@ function world(o, { PAGE }) {
     if (!still) { const per = 11, run = 4.2; let u = ((sec + 3) % per) / run; const pa = (t - S.sweep.t0) / 1000;
       if (pa >= 0 && pa < 1.6) u = pa / 1.6;
       if (u < 1) { const lo = -420, hi = W * .944 + 420; shx = lo + (hi - lo) * u; shz = Math.sin(Math.PI * u) * .9 + .1; } }
-    // the sidebar's engraved field catches the same pass (a CSS animation that only exists while the light crosses)
-    const pass = shz > 0 && !coarse; if (pass !== S.pass) { S.pass = pass; pass ? html.setAttribute("data-ig-pass", "") : html.removeAttribute("data-ig-pass"); }
     S.vals = {
       sh: [shx, coarse ? 90 : 130, shz, still ? 1.3 : sec * .085 + 1.3],
       ph: [sec * .02 + 1.3, sec / 40, sx, sw * 2.6 * Math.sin(Math.PI * ease(age / 1.4))],
@@ -1008,30 +1036,17 @@ function world(o, { PAGE }) {
 
   try { window.__pmoIntaglio = { vals: () => ({ ...frame(), cards: S.cards.map(cur), pads: S.pads.map(cur), spads: S.spads.map(cur), moment: S.moment.state, share: S.share, nScan: S.nScan, scanMs: Math.round(S.scanMs) }) }; } catch {}
 
-  const heroLive = () => { const s = html.getAttribute("data-living-hero"); return s === "gl" || s === "still"; };
-  const stageLive = () => { const s = html.getAttribute("data-living-stage"); return s === "gl" || s === "still"; };
   // the paper behind the whole app
   const appU = { ...common, u_base: rgb(PAGE), u_org: [0, 0, 0, 0], u_mast: () => (frame(), S.mast),
-    u_skip: () => ((S.hero ? heroLive() : stageLive()) ? 1 : 0) };
+    u_skip: 0 };
   for (let i = 0; i < N_CARDS; i++) appU["u_c" + i] = () => (frame(), cur(S.cards[i]));
   const appL = layer({ where: "app", name: "app", fragment: PAPER(coarse), uniforms: appU, still: 14, fallback: PAGE, scale: coarse ? 0.4 : 0.5, budget: coarse ? 220000 : 900000, fps: 24, idleFps: 15 });
-  // the engraving in the dashboard header, at device resolution
-  let heroL = null, stageL = null;
-  heroL = layer({ where: coarse ? "[data-ig-vig]" : "hero", name: "hero", fragment: ENGRAVING(false, coarse),
-    uniforms: { ...common, ...pads(() => S.pads), u_base: rgb("#FAF8F1"), u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; },
-      u_rc: rcFor(coarse), u_env: v("env"), u_raw: v("raw"), u_wm: v("wm"), u_fr: () => { const h = frame().hero; return h[2] > 1 ? [h[0] + 15.5, h[1] + 15.5, h[2] - 31, (h[2] < 720 ? 212 : h[3]) - 31] : Z; } },
-    still: 14, scale: 2, budget: coarse ? 280000 : 430000, fps: 30, idleFps: 20 });   // the engraving moves slowly: 30 fps is plenty   // (2: full device resolution, also after the engine's software-GL cut)
-  // the same engraving through the Projects strip or a project header
-  if (!coarse) stageL = layer({ where: '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])', name: "stage", fragment: ENGRAVING(true, coarse),
-    uniforms: { ...common, ...pads(() => S.spads), u_base: rgb("#FAF8F1"), u_org: () => { const s = frame().st; return [s[0], s[1], innerWidth, innerHeight]; },
-      u_rc: rcFor(coarse), u_env: v("env"), u_raw: [0, 0, 0, 1], u_wm: [0, 0, 0, -1e4], u_fr: () => { const h = frame().st; return h[2] > 1 ? [h[0] + 15.5, h[1] + 15.5, h[2] - 31, h[3] - 31] : Z; } },
-    still: 14, scale: coarse ? .8 : 2, budget: coarse ? 160000 : 300000, fps: 30, idleFps: 20 });
   // the kinegram strip at the sidebar's right edge (canvas 2D, full device resolution)
   if (!coarse) layer({ where: "[data-ig-kine]", name: "kine", draw2d: kinegram(), uniforms: { u_k: v("k"), u_k2: v("k2") },
-    scale: Math.min(devicePixelRatio || 1, 2), budget: 60000, still: 14, fps: 30, idleFps: 20 });
+    scale: Math.min(devicePixelRatio || 1, 2), budget: 60000, still: 14, fps: 24, idleFps: 15 });
   scanSoon(50);
   // reduced motion: the still frame is redrawn once the rects are known
-  const redrawStill = () => { if (!calm()) return; const n = Math.random(); for (const l of [appL, heroL, stageL]) l && l.set && l.set("u_tick", n); };
+  const redrawStill = () => { if (!calm()) return; const n = Math.random(); for (const l of [appL]) l && l.set && l.set("u_tick", n); };
   S.onScan = () => { redrawStill();
     if (coarse && appL) { const open = S.side[2] > 1; if (open !== S.drawer) { S.drawer = open; open ? appL.pause() : appL.resume(); } } };
   // the sidebar's engraving: drawn once when the browser is idle

@@ -1,21 +1,28 @@
-// Hashiya (Version 2.0, preview only; round 2, the LIVING theme). GILD.
+// Hashiya (Version 2.0, preview only; round 3, the LIVING theme). GILD.
 // Mughal and Persian book art, alive and restrained. Two motifs only: a burnished, tooled gold shamsa (strictly abstract:
 // a 16-ray petal crown, a knot ring and a punched ground, no inscription, no text) and zar-afshan, gold-flecked paper.
 // A thin jadwal frame carries the data (its gold rule is gilded, right to left from the top-right corner, to the share of
 // the DF Recommended budget already released); the lapis margin carries a gold vine on its outer edge. Reveals run right
 // to left, the nastaliq direction: a pen of light, then the gold.
 //
-// Two WebGL layers from the living engine:
-//  - "app": the gold-flecked paper behind the whole app (fibre, flakes that catch the light only inside a lamp radius,
-//    mount shadows under every card, the gilding wave on a page change) and the lapis lazuli of the sidebar;
-//  - "hero": the dashboard header at full resolution: the shamsa (relief, anisotropic burnish whose highlight turns
-//    toward the pointer, punched ground, lapis knot ring and rays), the stage paper, and glass plates under every figure.
+// Round 3: everything with a crisp edge is VECTOR, so it is razor-sharp at any device resolution and in any capture:
+//  - the shamsa is inline SVG (petals, pearls, knot, punched ground, star, boss, 32 lapis rays) plus the tarsi' hairline
+//    rays round it. It never rotates (no resampling): the LIGHT turns over it, a soft anisotropic streak (a conic
+//    gradient seen through a static mask of the gold) rotated by a transform toward the pointer, or slowly by itself;
+//  - the flakes are SVG tiles (seeded, the same on every load): the hero's stage and a sparse tile on the main column.
+// Two WebGL layers from the living engine paint only soft fields under the vector art:
+//  - "app" (low resolution): the paper behind the whole app (fibre, the lamp's warmth, the passing light, mount shadows
+//    under every card, the gilding wave on a page change) and the lapis lazuli of the sidebar;
+//  - "hero" (device resolution): the stage paper, the shamsa's shadow, thrown light and slow breath of warm light, the
+//    light the stage's flakes catch (the shader knows every flake of the tile), and glass plates under every figure.
 // Engine gaps filled in this file (living.js has no world mode, App.jsx sends no pmo:portfolio, no data-counted, no
 // hero-verdict/cpi/spi hooks): card rects with cached offsets shifted by the scroll position, text-extent protect rects,
 // the lamp, the moment (Tazhib), the page-change wave, the frame's data binding, a read-only tap on portfolio_dashboard.
 import { chrome2, font, pointer, alive, layer, livingCss, enterCss, GLSL, rgb } from "./kit2.js";
 
 const N_CARDS = 12;
+const PHONE_BAND = 172;   // phones: the art band at the top of the hero (the verdict and Total CAPEX stay on the first screen)
+let SHAMSA = null;        // the vector shamsa (built once with the theme)
 const PEN = "cubic-bezier(.45,0,.2,1)";   // the gild beat: a pen reveal (700 ms), then a 300 ms gold fill
 
 // ── shaders ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -35,49 +42,6 @@ vec3 paperCol(vec2 q, vec3 base){
   float cl = vn(q * .0042 + 3.) * .65 + vn(q * .011 + 9.) * .35 - .5;
   vec3 c = base * (1. + .06 * cl + .02 * (h21(floor(q * .9)) - .5));
   return mix(c, base * 1.025 + .01, f * .3);
-}
-// zar-afshan: one irregular gold flake per occupied cell (it never crosses its cell, so one cell is read per pixel).
-// amt = body alpha, gk = glint gain, eb = extra light near a card edge. Glints are a soft lobe: a flake brightens as
-// its own orientation lines up with the lamp, inside the lamp radius only.
-vec3 flakes(vec2 q, vec3 col, float cell, float dens, float smin, float smax, float amt, float gk, float eb){
-  vec2 id = floor(q / cell);
-  float hp = h21(id + 11.7);
-  if (hp > dens) return col;
-  vec2 hh = vec2(h21(id + 1.3), h21(id + 4.9));
-  float s = mix(smin, smax, pow(h21(id + 8.1), 1.8));
-  vec2 c = (id + .2 + .6 * hh) * cell;
-  vec2 d = q - c; float L = length(d);
-  float o = 6.2832 * h21(id + 2.2); vec2 od = vec2(cos(o), sin(o));
-  // the light it catches: the lamp (a soft lobe inside its radius) and the slow passing light (u_band)
-  vec2 ld = u_lamp.xy - c; float dl = length(ld);
-  float g = pow(max(0., dot(ld / max(dl, 1.), od)), 10.) * exp(-(dl * dl) / (u_lamp.z * u_lamp.z)) * u_lamp.w * (1. + eb);
-  float bd = dot(c, u_band.xy) - u_band.z;
-  g += exp(-bd * bd / 9000.) * u_band.w * (.18 + .82 * pow(abs(dot(od, vec2(.8, .6))), 6.)) * (.6 + .4 * h21(id + 9.4)) * (1. + .6 * eb);
-  float bd2 = dot(c, u_band.xy) - u_band.z - 1400.;
-  g += exp(-bd2 * bd2 / 9000.) * u_band.w * (.18 + .82 * pow(abs(dot(od, vec2(-.6, .8))), 6.)) * (.6 + .4 * h21(id + 7.1)) * (1. + .6 * eb);
-  // the gilding wave: flakes brighten in turn as its front passes
-  if (u_wave.y > .001) g += exp(-pow((c.x - u_wave.x) / 70., 2.)) * u_wave.y * (.55 + .45 * h21(id + 5.5));
-  g = clamp(g, 0., 1.5);
-  float spk = smoothstep(.8, 1.4, g) * step(2.4, s);
-  if (L > s * 2.6 + 2. + spk * s * 4.) return col;
-  float an = atan(d.y, d.x);
-  float rr = s * (.74 + .16 * sin(3. * an + 6.2832 * hh.x) + .1 * sin(5. * an + 6.2832 * hh.y) + .05 * sin(8. * an + hp * 40.));
-  float px = .75 / u_dpr;
-  float cov = 1. - smoothstep(-px, px, L - rr);
-  float fold = dot(d, vec2(-od.y, od.x)) > 0. ? 1. : -1.;
-  float facet = .5 + .24 * fold * (h21(id + 6.6) - .3) + .22 * h21(id + 3.3);
-  // beaten leaf: pale warm gold with a folded facet (never a brown speck)
-  vec3 body = mix(vec3(.70, .52, .17), vec3(.97, .84, .48), facet);
-  body *= .92 + .14 * smoothstep(.2, 1., 1. - L / max(rr, .01));
-  vec3 lit = mix(body, vec3(1., .96, .80), clamp(g, 0., 1.));
-  col = mix(col, lit, cov * amt);
-  col += vec3(1., .86, .5) * g * gk * .34 * exp(-pow(max(L - rr, 0.) / (s * 1.6), 2.)) * (1. - cov);
-  // a strong glint flares: a fine four-ray star, as gold leaf does in a raking light
-  if (spk > .001) {
-    float st = exp(-abs(d.y) * 1.6) * exp(-abs(d.x) / (s * 1.5)) + exp(-abs(d.x) * 1.6) * exp(-abs(d.y) / (s * 1.5));
-    col += vec3(1., .93, .74) * st * spk * gk * .55 * (1. - cov * .5);
-  }
-  return col;
 }
 `;
 
@@ -128,18 +92,7 @@ void main(){
   { float bd = dot(q, u_band.xy) - u_band.z, bd2 = bd - 1400.; col += vec3(.030, .021, .006) * (exp(-bd * bd / 52000.) + exp(-bd2 * bd2 / 52000.)) * u_band.w; }
   // mount shadows: every card sits on the paper
   if (dm > 0.) col *= 1. - (.085 * exp(-max(sh, 0.) / 8.) + .05 * exp(-dm / 1.6));
-  // flakes: full in the shell, half density and at most .30 alpha inside the page column; margins catch more light
-  float eb = dm < 1e3 ? 1.1 * exp(-max(dm, 0.) / 30.) : 0.;
-  if (u_fa > .01 && u_fc.z > 1.) { float df = sdR(q, u_fc, 6.); eb += u_fa * 2.2 * exp(-max(df, 0.) / 26.); }
-#ifdef PHONE
-  float cell = 78.;
-#else
-  float cell = 66.;
-#endif
-  if (dm > 0.) {
-    col = flakes(q, col, cell, mix(.72, .36, inMain), 2.0, 5.2, mix(1., .30, inMain), mix(1., .7, inMain), eb);
-    if (inMain < .5) col = flakes(q + 7.3, col, 19., .20, .55, 1.1, .75, .5, eb * .6);   // fine dust: the shell only
-  }
+  // (the flakes are vector art over this canvas: a static tile on the page columns)
   // the wave's warm band (a page change)
   if (u_wave.y > .001) col += vec3(.040, .030, .010) * exp(-pow((q.x - u_wave.x) / 150., 2.)) * u_wave.y * (1. - .5 * inMain);
   gl_FragColor = vec4(clamp(col, 0., 1.) + dither(), 1.);
@@ -151,74 +104,10 @@ uniform vec4 u_org;    // canvas origin in viewport css px
 uniform vec4 u_sh;     // shamsa centre x, y (css), radius, mode (1 full, 2 quarter)
 uniform vec4 u_bur;    // burnish angle, burnish gain, sweep, gild (0..1, the moment's fill)
 uniform vec4 u_pv; uniform vec4 u_pc; uniform vec4 u_ps; uniform vec4 u_pt;
+uniform vec4 u_leaf;   // the flake tile's origin (viewport css px)
 const float TAU = 6.2831853;
-#define PROT(R) if (R.z > 1.) { vec2 hc = R.xy + .5 * R.zw; m = min(m, smoothstep(0., 20., sdBox(q - hc, .5 * R.zw + 14.))); }
-
-// relief height, material (1 gold, 2 tooled gold ground, 3 lapis) and coverage at u (units of R); e = one css px in u
-vec3 shamsa(vec2 u, float e, out float mat){
-  float r = length(u), a = atan(u.y, u.x);
-  mat = 0.;
-  const float R0 = .32, R1 = .35, R2 = .465, R3 = .50, R4 = .80, R5 = .85;
-  if (r > R5) {
-    if (r > 1.03) return vec3(0.);
-    // 32 lapis rays, alternating lengths, tapering to a point
-    float k = 32., sct = a * k / TAU + .5, t = fract(sct) - .5;
-    float len = mod(floor(sct), 2.) < .5 ? 1. : .935;
-    float s = clamp((r - R5) / (len - R5), 0., 1.);
-    float w = .15 * pow(1. - s, 1.3) + .01;
-    float dpx = (abs(t) - w) * (TAU * r / k) / e;
-    float cov = (1. - smoothstep(-.7, .7, dpx)) * (1. - smoothstep(len - 1.4 * e, len, r));
-    mat = 3.; return vec3(.35 * cov * (1. - s), cov, 0.);
-  }
-  float cov = 1. - smoothstep(R5 - 1.2 * e, R5, r);
-  if (r > R4) {   // the outer ring: raised gold with a fine groove
-    mat = 1.; float mid = (R4 + R5) * .5;
-    float h = .55 + .35 * (1. - smoothstep(0., (R5 - R4) * .5, abs(r - mid))) - .45 * (1. - smoothstep(0., 1.1 * e, abs(r - mid)));
-    h *= 1. - smoothstep(R5 - 1.5 * e, R5, r);
-    return vec3(h, cov, 0.);
-  }
-  if (r > R3) {   // the crown: 16 pointed petals of burnished gold on lapis
-    float k = 16., t = fract(a * k / TAU + .5) - .5;
-    float s = (r - R3) / (R4 - R3);
-    float w = .46 * pow(max(sin(3.14159 * s), 0.), .9) * (1. - .18 * s);
-    float dpx = (abs(t) - w) * (TAU * r / k) / e;
-    if (dpx < 0.) {
-      mat = 1.;
-      float d01 = clamp(-dpx / max(w * (TAU * r / k) / e, 1.), 0., 1.);
-      float h = .3 + .3 * smoothstep(0., 3., -dpx) + .32 * sqrt(d01);   // a beveled edge, then a domed cushion
-      h += .22 * (1. - smoothstep(0., 1., abs(t) * (TAU * r / k) / e)) * smoothstep(.08, .3, s) * (1. - smoothstep(.7, .96, s));
-      h -= .32 * (1. - smoothstep(0., .9, abs(dpx + 3.4)));
-      return vec3(h, cov, 0.);
-    }
-    float ridge = 1. - smoothstep(0., 1.3, dpx);
-    if (ridge > .5) { mat = 1.; return vec3(.32 + .45 * ridge, cov, 0.); }
-    mat = 3.; return vec3(.08, cov, 0.);
-  }
-  if (r > R2) { mat = 1.; return vec3(.5 + .3 * (1. - smoothstep(0., (R3 - R2) * .5, abs(r - (R2 + R3) * .5))), cov, 0.); }
-  if (r > R1) {   // the lapis knot ring: two gold strands interlaced
-    float mid = (R1 + R2) * .5, amp = (R2 - R1) * .3;
-    float s1 = (r - (mid + amp * sin(8. * a))) / e, s2 = (r - (mid - amp * sin(8. * a))) / e;
-    float top = sin(16. * a) > 0. ? s1 : s2, und = sin(16. * a) > 0. ? s2 : s1;
-    float tw = 1. - smoothstep(.9, 1.8, abs(top)), uw = (1. - smoothstep(.9, 1.8, abs(und))) * smoothstep(1.4, 3., abs(top));
-    float g = max(tw, uw);
-    if (g > .5) { mat = 1.; return vec3(.35 + .45 * max(tw, uw * .75), cov, 0.); }
-    mat = 3.; return vec3(.05, cov, 0.);
-  }
-  if (r > R0) { mat = 1.; return vec3(.45 + .35 * (1. - smoothstep(0., (R1 - R0) * .5, abs(r - (R0 + R1) * .5))), cov, 0.); }
-  // the centre: a tooled ground of punched dots around a small raised boss
-  mat = 2.;
-  if (r < .075) { mat = 1.; return vec3(.55 + .4 * sqrt(max(0., 1. - pow(r / .075, 2.))), cov, 0.); }
-  // an eight-pointed star of two squares: a raised fillet along its outline
-  vec2 ua = abs(u), ub = abs(vec2(u.x + u.y, u.x - u.y) * .7071);
-  float st = min(max(ua.x, ua.y), max(ub.x, ub.y)) - .19;
-  float fil = 1. - smoothstep(.6, 1.6, abs(st) / e);
-  if (fil > .02) { mat = 1.; return vec3(.32 + .5 * fil, cov, 0.); }
-  if (st < 0.) { mat = 1.; float d01 = clamp(-st / .19, 0., 1.); return vec3(.36 + .22 * sqrt(d01), cov, 0.); }
-  vec2 g = u / e / 4.2; vec2 f = fract(g) - .5;
-  float dd = length(f) * 4.2;
-  float h = .3 - .5 * (1. - smoothstep(.0, 1.25, dd)) * (1. - pow(min(dd / 1.25, 1.), 2.));
-  return vec3(h, cov, 0.);
-}
+${leafGlsl()}
+#define PROT(R) if (R.z > 1.) { vec2 hc = R.xy + .5 * R.zw; m = min(m, smoothstep(0., 38., sdBox(q - hc, .5 * R.zw + 8.))); }
 
 void main(){
   vec2 fc = gl_FragCoord.xy;
@@ -230,89 +119,195 @@ void main(){
   vec2 lq = q - u_lamp.xy;
   col += vec3(.036, .026, .008) * exp(-dot(lq, lq) / (u_lamp.z * u_lamp.z * 3.)) * u_lamp.w * m;
   { float bd = dot(q, u_band.xy) - u_band.z, bd2 = bd - 1400.; col += vec3(.030, .021, .006) * (exp(-bd * bd / 52000.) + exp(-bd2 * bd2 / 52000.)) * u_band.w * m; }
-  // the stage flakes (full strength, nothing under the figures)
-#ifdef PHONE
-  col = flakes(q, col, 46., .6 * m, 1.9, 4.8, .9 * m, 1., 0.);
-#else
-  col = flakes(q, col, 44., .58 * m, 1.9, 4.8, .9 * m, 1., 0.);
-#endif
-  col = flakes(q + 5.1, col, 17., .2 * m, .55, 1.1, .8 * m, .5, 0.);
-
+  // the stage's flakes are vector art over this canvas (.hs-leaf); the canvas paints the light they catch
+  if (m > .02) col = mix(col, leafLight(q, col), m);
+  // the shamsa itself is vector art over this canvas (razor-sharp at any resolution); the canvas gives it the page:
+  // a soft shadow cast away from the light, the warm light its gold throws back, and the light along the burnish
   if (u_sh.z > 1.) {
-    float R = u_sh.z, e = 1. / R;
-    vec2 u = (q - u_sh.xy) / R;
-    float r = length(u);
-    if (r < 1.05) {
-      float mat; vec3 s0 = shamsa(u, e, mat);
-      if (s0.y > .002) {
-        float mx, my;
-        vec3 sx = shamsa(u + vec2(e, 0.), e, mx), sy = shamsa(u + vec2(0., e), e, my);
-        vec3 N = normalize(vec3(-(sx.x - s0.x) * 1.7, -(sy.x - s0.x) * 1.7, 1.));
-        float phi = u_bur.x;
-        vec3 Ld = normalize(vec3(cos(phi) * .78, sin(phi) * .78, .62));
-        vec3 Hv = normalize(Ld + vec3(0., 0., 1.));
-        vec3 T = vec3(-u.y, u.x, 0.) / max(r, 1e-4); T = normalize(T - N * dot(T, N));
-        float th = dot(T, Hv), sTH = sqrt(max(0., 1. - th * th));
-        float df = max(dot(N, Ld), 0.);
-        float bl = pow(max(dot(N, Hv), 0.), 46.);
-        vec3 c;
-        if (mat > 2.5) {   // lapis
-          vec3 lp = mix(vec3(.05, .08, .27), vec3(.11, .17, .46), vn(u * 9. + 3.));
-          c = lp * (.72 + .45 * df) + vec3(.55, .65, 1.) * bl * .45;
-        } else {
-          float an = (pow(sTH, 70.) * 1.25 + pow(sTH, 9.) * .28) * mix(.6, 1., smoothstep(.22, .34, r));   // softer on the centre boss
-          float dull = mat > 1.5 ? .55 : 1.;   // the tooled ground is matte: it sparkles in its dots, not in a sheet
-          vec3 alb = vec3(.79, .60, .18);
-          vec3 Lp = normalize(vec3((u_lamp.xy - q) / R, 1.1));
-          float hp = pow(max(dot(N, normalize(Lp + vec3(0., 0., 1.))), 0.), 70.) * u_lamp.w * exp(-dot(u_lamp.xy - q, u_lamp.xy - q) / (R * R * 9.));
-          vec3 hdr = alb * (.48 + .64 * df) + vec3(1., .84, .5) * (u_bur.y * an * dull + 1.1 * bl + 1.3 * hp + u_bur.z * pow(sTH, 30.) * 1.6);
-          c = hdr / (1. + hdr * .55) * 1.34;
-          c = mix(c, vec3(.43, .31, .07), .35 * (1. - df) * (1. - an));   // the shadow side: #6E4E12
-        }
-        float edge = clamp(length(vec2(sx.x - s0.x, sy.x - s0.x)) * 2.2, 0., 1.);
-        // the Tazhib: before the gold arrives the medallion is an ink drawing on the paper; the gold floods outward
-        float gr = u_bur.w * 1.12;
-        float gild = 1. - smoothstep(gr - .04, gr, r);
-        vec3 ink = mix(col, vec3(.42, .33, .18), .55 * max(edge, mat > 2.5 ? .25 : .08) * s0.y);
-        vec3 gold = mix(col, c, s0.y);
-        vec3 outc = mix(ink, gold, gild);
-        outc += vec3(1., .86, .5) * .55 * exp(-pow((r - gr) / .035, 2.)) * step(.001, u_bur.w) * step(u_bur.w, .999) * s0.y;
-        col = mix(col, outc, m);
-      }
-    }
-    // outside the medallion: a soft shadow cast away from the light, and warm light thrown back by the gold
+    float R = u_sh.z;
     vec2 l2 = vec2(cos(u_bur.x), sin(u_bur.x));
     vec2 w2 = (q - u_sh.xy) / R;
-    float rr = length(w2), rs = length(w2 + l2 * .05);
-    if (rr > .845) {   // (the gold disc ends at .85; the rays beyond it are thin)
-      col *= 1. - .12 * (1. - smoothstep(.84, .97, rs)) * m;
-      float face = max(0., dot(w2 / rr, l2));
-      col += vec3(.10, .066, .0) * exp(-(rr - .85) / .16) * pow(face, 3.) * u_bur.w * m;
-      // the tarsi': a crown of fine hairline rays, lapis and gold by turns, spreading across the page (as around a
-      // manuscript's shamsa); the gold ones on the light's side flash as the burnish turns
-      if (rr > 1.06 && rr < 2.8 && u_bur.w > .001 && m > .01) {
-        float a = atan(w2.y, w2.x), k = 64., sct = a * k / TAU + .5, t = fract(sct) - .5, idx = mod(floor(sct), 4.);
-        float len = idx < .5 ? 2.75 : (idx > 1.5 && idx < 2.5 ? 2.05 : 1.55);
-        float reach = 1.02 + (len - 1.02) * u_bur.w;
-        float dpx = abs(t) * TAU * rr * R / k;
-        float wpx = idx < .5 ? .42 : .30;
-        float fe = min(min(q.x - u_org.x, u_org.x + u_org.z - q.x), min(q.y - u_org.y, u_org.y + u_org.w - q.y));
-        float line = (1. - smoothstep(wpx, wpx + .85, dpx)) * smoothstep(1.06, 1.22, rr) * (1. - smoothstep(reach * .55, reach, rr)) * smoothstep(20., 36., fe);
-        vec2 dir = w2 / rr;
-        float lit = pow(max(0., dot(dir, l2)), 8.);
-        vec3 rc = mod(idx, 2.) < .5 ? mix(vec3(.66, .48, .13), vec3(1., .88, .52), lit) : vec3(.16, .23, .56);
-        col = mix(col, rc, line * (mod(idx, 2.) < .5 ? .5 + .5 * lit : .42) * m);
-        // the ray's tip: a tiny gold dot on the long ones
-        if (idx < .5) { float ac = floor(sct) * TAU / k; float td = length(w2 - vec2(cos(ac), sin(ac)) * (reach * .9)) * R;
-          col = mix(col, vec3(.86, .66, .22) + .3 * lit, (1. - smoothstep(.9, 1.8, td)) * m * u_bur.w * smoothstep(20., 36., fe)); }
-      }
-    }
+    float rr = length(w2), rs = length(w2 + l2 * .06);
+    col *= 1. - .16 * (1. - smoothstep(.80, 1.02, rs)) * m * u_bur.w;   // (no shadow while it is still an ink drawing)
+    float face = max(0., dot(w2 / max(rr, 1e-3), l2));
+    col += vec3(.13, .085, .0) * exp(-max(rr - .85, 0.) / .22) * (.35 + .65 * pow(face, 2.)) * u_bur.w * m * step(.84, rr);
+    // a slow breath of warm light round the gold (one breath in 7 s)
+    float br = .5 + .5 * sin(u_time * 6.2832 / 7. + 1.2);
+    col += vec3(.16, .11, .02) * (.4 + .6 * br) * exp(-pow(max(rr - .82, 0.) / (.27 + .09 * br), 1.5)) * step(.8, rr) * u_bur.w * (.55 + .45 * m);
+    // the burnish streak continues as light on the page, on both sides of the medallion
+    float al = abs(dot(w2 / max(rr, 1e-3), vec2(-l2.y, l2.x)));
+    col += vec3(.06, .045, .012) * exp(-al * al / .006) * exp(-max(rr - .9, 0.) / .9) * step(.86, rr) * u_bur.w * m;
   }
-  // the glass under the figures: the page colour at .66 over the paper
-  col = mix(col, vec3(.984, .965, .922), .66 * (1. - m));
+  // a breath of clear page under the figures (soft-edged, never a visible plate)
+  col = mix(col, vec3(.984, .965, .922), .42 * (1. - m));
   if (u_wave.y > .001) col += vec3(.035, .026, .009) * exp(-pow((q.x - u_wave.x) / 150., 2.)) * u_wave.y * m;
   gl_FragColor = vec4(clamp(col, 0., 1.) + dither(), 1.);
 }`;
+
+// ── the shamsa as vector art (round 3): razor-sharp at any device resolution, never resampled (it does not rotate:
+// the light turns over it). Units: R = 100 = the tips of the long lapis rays (u_sh.z in css px). ──
+const f = (n) => (Math.round(n * 100) / 100).toString();
+const P = (r, a) => [r * Math.cos(a), r * Math.sin(a)];
+const pt = (r, a) => { const [x, y] = P(r, a); return f(x) + " " + f(y); };
+const TAU2 = Math.PI * 2;
+const circle = (r) => `M${f(r)} 0A${f(r)} ${f(r)} 0 1 1 ${f(-r)} 0A${f(r)} ${f(r)} 0 1 1 ${f(r)} 0Z`;
+const ring = (r0, r1) => circle(r1) + circle(r0);   // evenodd annulus
+// a petal of the crown at angle 0 (pointing right): pointed almond from r0 to r1, half-angle ha(s)
+function petal(r0, r1, wmax, shrink = 1) {
+  const n = 18, up = [], dn = [];
+  for (let i = 0; i <= n; i++) {
+    const s = i / n, r = r0 + (r1 - r0) * s;
+    const w = wmax * shrink * Math.pow(Math.max(Math.sin(Math.PI * s), 0), .85) * (1 - .2 * s);
+    up.push(pt(r, -w)); dn.push(pt(r, w));
+  }
+  return "M" + up.join("L") + "L" + dn.reverse().join("L") + "Z";
+}
+function spike(r0, r1, ha) { return `M${pt(r0, -ha)}L${pt(r1, 0)}L${pt(r0, ha)}Z`; }
+function star8(s) {   // two squares of half-size s, as one outline: corners at s*sqrt2, inner crossings at s / cos(22.5deg)
+  const out = []; for (let k = 0; k < 16; k++) out.push(pt(k % 2 ? s / Math.cos(Math.PI / 8) : s * Math.SQRT2, k * TAU2 / 16 + Math.PI / 4));
+  return "M" + out.join("L") + "Z";
+}
+function strand(sign, a0, a1, mid, amp) {   // r = mid + sign*amp*sin(8a)
+  const n = Math.max(4, Math.ceil((a1 - a0) / (TAU2 / 360))); const p = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; p.push(pt(mid + sign * amp * Math.sin(8 * a), a)); }
+  return "M" + p.join("L");
+}
+function shamsaSvg() {
+  const R0 = 32, R1 = 35, R2 = 46.5, R3 = 50, R4 = 80, R5 = 85;
+  const PET = 16, RAYS = 32;
+  // geometry
+  let rays = ""; for (let k = 0; k < RAYS; k++) { const a = k * TAU2 / RAYS; rays += `<path transform="rotate(${f(k * 360 / RAYS)})" d="${spike(R5 - 1, k % 2 ? 93 : 100, k % 2 ? .028 : .036)}"/>`; }
+  const pet = petal(R3 + .6, R4 - .4, TAU2 / PET * .44), petIn = petal(R3 + 4.2, R4 - 3.4, TAU2 / PET * .44, .56);
+  let crown = "", crownIn = "", veins = "", beads = "";
+  for (let k = 0; k < PET; k++) {
+    const d = f(k * 360 / PET);
+    crown += `<use href="#hsP" transform="rotate(${d})"/>`;
+    crownIn += `<use href="#hsPi" transform="rotate(${d})"/>`;
+    const am = (k + .5) * TAU2 / PET;
+    beads += `<circle cx="${f(P(76.4, am)[0])}" cy="${f(P(76.4, am)[1])}" r="1.5"/><circle cx="${f(P(71.2, am)[0])}" cy="${f(P(71.2, am)[1])}" r=".95"/>`;
+  }
+  let pearls = ""; for (let k = 0; k < 64; k++) { const [x, y] = P(82.5, k * TAU2 / 64); pearls += `<circle cx="${f(x)}" cy="${f(y)}" r="1.05"/>`; }
+  let centreDots = ""; for (let k = 0; k < 8; k++) { const [x, y] = P(9.6, k * TAU2 / 8 + TAU2 / 16); centreDots += `<circle cx="${f(x)}" cy="${f(y)}" r=".9"/>`; }
+  const mid = (R1 + R2) / 2, amp = (R2 - R1) * .3;
+  const sA = strand(1, 0, TAU2, mid, amp) + "Z", sB = strand(-1, 0, TAU2, mid, amp) + "Z";
+  // the crossings: at a = k*pi/8; strand A over on even k, B over on odd k
+  let overA = "", overB = "";
+  for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, w = .2; (k % 2 ? (overB += strand(-1, a - w, a + w, mid, amp)) : (overA += strand(1, a - w, a + w, mid, amp))); }
+  const STAR = star8(18.5), STAR_IN = star8(15.2);
+  // the gold, as one shape (for masks)
+  const goldShape = `<path d="${ring(R4, R5)}" fill-rule="evenodd"/><use href="#hsCrown"/><path d="${ring(R2, R3)}" fill-rule="evenodd"/><path d="${ring(R0, R1)}" fill-rule="evenodd"/>`
+    + `<g fill="none" stroke-width="2.3" stroke-linejoin="round"><path d="${sA}"/><path d="${sB}"/></g><path d="${circle(R0)}"/>`;
+  const defs = (id) => `<defs>
+<path id="hsP" d="${pet}"/><path id="hsPi" d="${petIn}"/><g id="hsCrown">${crown}</g>
+<radialGradient id="${id}L" cx="-.18" cy="-.24" r="1.15" gradientUnits="objectBoundingBox" fx="-.1" fy="-.1"><stop offset="0" stop-color="#3550B4"/><stop offset=".45" stop-color="#1C2C80"/><stop offset="1" stop-color="#0C154A"/></radialGradient>
+<radialGradient id="${id}Lg" cx="0" cy="0" r="86" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2B44A6"/><stop offset=".55" stop-color="#1A2A7C"/><stop offset=".93" stop-color="#101A58"/><stop offset="1" stop-color="#0A1244"/></radialGradient>
+<linearGradient id="${id}G" x1="-70" y1="-85" x2="70" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FBE6A2"/><stop offset=".28" stop-color="#E4BD5C"/><stop offset=".55" stop-color="#C08F2E"/><stop offset=".8" stop-color="#9A6D1C"/><stop offset="1" stop-color="#C69A3C"/></linearGradient>
+<linearGradient id="${id}P" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8C6216"/><stop offset=".22" stop-color="#D3A647"/><stop offset=".5" stop-color="#FCEBB4"/><stop offset=".74" stop-color="#DDB052"/><stop offset="1" stop-color="#94681A"/></linearGradient>
+<radialGradient id="${id}B" cx=".38" cy=".34" r=".7"><stop offset="0" stop-color="#FFF6D2"/><stop offset=".35" stop-color="#EFCB72"/><stop offset=".8" stop-color="#B58424"/><stop offset="1" stop-color="#7E5812"/></radialGradient>
+<pattern id="${id}D" width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(22.5)"><circle cx="1.8" cy="1.8" r=".78" fill="#6E4C10"/><circle cx="1.55" cy="1.5" r=".34" fill="#FFF1C2" opacity=".75"/></pattern>
+<linearGradient id="${id}K" x1="-60" y1="-75" x2="60" y2="75" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/><stop offset=".42" stop-color="#FFFFFF" stop-opacity="0"/><stop offset=".6" stop-color="#3A2600" stop-opacity="0"/><stop offset="1" stop-color="#3A2600" stop-opacity=".3"/></linearGradient>
+<mask id="${id}M" maskUnits="userSpaceOnUse" x="-104" y="-104" width="208" height="208"><g fill="#fff" stroke="#fff">${goldShape}</g></mask>
+</defs>`;
+  const art = (id) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-104 -104 208 208" aria-hidden="true">${defs(id)}
+<g fill="url(#${id}Lg)" stroke="#C99A2E" stroke-width=".35" stroke-linejoin="round">${rays}</g>
+<circle r="${R5}" fill="url(#${id}Lg)"/>
+<circle r="${R5 + .3}" fill="none" stroke="#7C5A15" stroke-width=".6"/>
+<path d="${ring(R4, R5)}" fill-rule="evenodd" fill="url(#${id}G)"/>
+<g fill="none" stroke-width=".45"><circle r="${R4 + .55}" stroke="#6E4E12"/><circle r="${R5 - .55}" stroke="#6E4E12"/><circle r="${R5 - 1.1}" stroke="#FFF2C6" stroke-opacity=".6"/></g>
+<g fill="#F7DE98" stroke="#6E4E12" stroke-width=".3">${pearls}</g>
+<g fill="url(#${id}P)" stroke="#6E4E12" stroke-width=".5" stroke-linejoin="round">${crown}</g>
+<g fill="none" stroke="#7A5612" stroke-width=".42" stroke-opacity=".8">${crownIn}</g>
+<g fill="none" stroke="#FFF4CC" stroke-width=".38" stroke-opacity=".75" transform="translate(-.35 -.35)">${crownIn}</g>
+<g fill="#E9C56A" stroke="#6E4E12" stroke-width=".3">${beads}</g>
+<path d="${ring(R2, R3)}" fill-rule="evenodd" fill="url(#${id}G)" stroke="#6E4E12" stroke-width=".4"/>
+<circle r="${(R2 + R3) / 2}" fill="none" stroke="#FFF2C6" stroke-width=".35" stroke-opacity=".7"/>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+ <path d="${sB}" stroke="#0E1850" stroke-width="3.6"/><path d="${sB}" stroke="url(#${id}G)" stroke-width="2.1"/><path d="${sB}" stroke="#FFF2C6" stroke-width=".4" stroke-opacity=".7"/>
+ <path d="${sA}" stroke="#0E1850" stroke-width="3.6"/><path d="${sA}" stroke="url(#${id}G)" stroke-width="2.1"/><path d="${sA}" stroke="#FFF2C6" stroke-width=".4" stroke-opacity=".7"/>
+ <path d="${overB}" stroke="#0E1850" stroke-width="3.6"/><path d="${overB}" stroke="url(#${id}G)" stroke-width="2.1"/><path d="${overB}" stroke="#FFF2C6" stroke-width=".4" stroke-opacity=".7"/>
+</g>
+<path d="${ring(R0, R1)}" fill-rule="evenodd" fill="url(#${id}G)" stroke="#6E4E12" stroke-width=".4"/>
+<circle r="${R0}" fill="#B98A2C"/><circle r="${R0}" fill="url(#${id}D)"/>
+<path d="${STAR}" fill="url(#${id}G)" stroke="#5E420C" stroke-width=".7" stroke-linejoin="round"/>
+<path d="${STAR_IN}" fill="none" stroke="#FFF2C6" stroke-width=".45" stroke-opacity=".8" stroke-linejoin="round"/>
+<circle r="11.6" fill="url(#${id}Lg)" stroke="#6E4E12" stroke-width=".5"/>
+<g fill="#F2D58A">${centreDots}</g>
+<circle r="7.2" fill="url(#${id}B)" stroke="#6E4E12" stroke-width=".45"/>
+<rect x="-104" y="-104" width="208" height="208" fill="url(#${id}K)" mask="url(#${id}M)"/>
+</svg>`;
+  const mask = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-104 -104 208 208"><defs><path id="hsP" d="${pet}"/><g id="hsCrown">${crown}</g></defs><g fill="#fff" stroke="#fff">${goldShape}</g></svg>`;
+  const ink = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-104 -104 208 208" aria-hidden="true"><defs><path id="hsP" d="${pet}"/><path id="hsPi" d="${petIn}"/></defs><g fill="none" stroke="#5A4520" stroke-opacity=".62" stroke-width=".55" stroke-linejoin="round">`
+    + `${rays}<circle r="${R5}"/><circle r="${R4}"/>${crown}${crownIn}<circle r="${R3}"/><circle r="${R2}"/><path d="${sA}"/><path d="${sB}"/><circle r="${R1}"/><circle r="${R0}"/><path d="${STAR}"/><circle r="11.6"/><circle r="7.2"/></g></svg>`;
+  return { art, mask, ink };
+}
+// the tarsi': hairline rays round the medallion (units: R = 100), 64 rays, lapis and gold by turns
+function tarsiSvg() {
+  let g = "", b = "", dots = "";
+  for (let k = 0; k < 64; k++) {
+    const idx = k % 4, len = idx === 0 ? 275 : idx === 2 ? 205 : 155, a = k * TAU2 / 64;
+    const [x0, y0] = P(106, a), [x1, y1] = P(len, a);
+    const l = `<line x1="${f(x0)}" y1="${f(y0)}" x2="${f(x1)}" y2="${f(y1)}"/>`;
+    if (idx % 2 === 0) g += l; else b += l;
+    if (idx === 0) { const [dx, dy] = P(len + 4, a); dots += `<circle cx="${f(dx)}" cy="${f(dy)}" r="1.5"/>`; }
+  }
+  // the fade is an ellipse (its radii are set from the free space round the medallion: placeSh), an SVG mask painted
+  // with the art, so the compositor never has to mask a layer
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-290 -290 580 580" aria-hidden="true"><defs>`
+    + `<radialGradient id="hsTf" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="scale(200 120)"><stop offset="0" stop-color="#fff"/><stop offset=".52" stop-color="#fff"/><stop offset=".76" stop-color="#8c8c8c"/><stop offset="1" stop-color="#000"/></radialGradient>`
+    + `<mask id="hsTm" maskUnits="userSpaceOnUse" x="-290" y="-290" width="580" height="580"><rect x="-290" y="-290" width="580" height="580" fill="url(#hsTf)"/></mask></defs>`
+    + `<g mask="url(#hsTm)"><g stroke-linecap="round" vector-effect="non-scaling-stroke">`
+    + `<g stroke="#B88A26" stroke-width=".9" stroke-opacity=".75">${g}</g><g stroke="#2A3A8E" stroke-width=".7" stroke-opacity=".5">${b}</g></g><g fill="#C99A2E">${dots}</g></g></svg>`;
+}
+
+
+// zar-afshan as vector art: a tile of irregular beaten-gold flakes (crisp at any resolution; a seeded PRNG, so the tile
+// is the same on every load, and the hero shader knows where every flake of tile A lies, to light it: leafGlsl)
+function flakeList(seed, size, n, rmin, rmax) {
+  let x = seed >>> 0; const rnd = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const cx = rnd() * size, cy = rnd() * size, r = rmin + (rmax - rmin) * Math.pow(rnd(), 1.8), h1 = rnd() * 6.28, h2 = rnd() * 6.28, rot = rnd() * 360, tone = rnd();
+    const pts = []; const k = r > 1.6 ? 11 : 6;
+    for (let j = 0; j < k; j++) { const a = j / k * TAU2, rr = r * (.74 + .16 * Math.sin(3 * a + h1) + .1 * Math.sin(5 * a + h2) + .06 * (rnd() - .5)); pts.push(f(rr * Math.cos(a)) + " " + f(rr * Math.sin(a))); }
+    out.push({ i, cx, cy, r, rot, tone, d: "M" + pts.join("L") + "Z" });
+  }
+  return out;
+}
+// light = true draws the flakes in white (a mask), light = "parts" returns [defs, body] for an inline pattern; op = opacity
+function flakeTile(seed, size, n, rmin, rmax, light, op = 1) {
+  let defs = "", body = "";
+  for (const { i, cx, cy, r, rot, tone, d } of flakeList(seed, size, n, rmin, rmax)) {
+    // every flake is drawn where it wraps, so the tile repeats seamlessly
+    for (const ox of [0, -size, size]) for (const oy of [0, -size, size]) {
+      if (cx + ox < -r * 2 || cx + ox > size + r * 2 || cy + oy < -r * 2 || cy + oy > size + r * 2) continue;
+      const tr = `translate(${f(cx + ox)} ${f(cy + oy)}) rotate(${f(rot)})`;
+      if (light === true) { body += `<path transform="${tr}" d="${d}" fill="#fff"/>`; continue; }
+      if (ox === 0 && oy === 0) defs += `<linearGradient id="g${seed}_${i}" x1="0" y1="0" x2="1" y2=".35"><stop offset="0" stop-color="${tone > .5 ? "#F4DC97" : "#E6C474"}"/><stop offset=".48" stop-color="${tone > .5 ? "#E2BC62" : "#CFA24A"}"/><stop offset=".52" stop-color="#B98B2E"/><stop offset="1" stop-color="${tone > .3 ? "#D8B25A" : "#A9802A"}"/></linearGradient>`;
+      body += `<path transform="${tr}" d="${d}" fill="url(#g${seed}_${i})"${r > 1.6 ? ' stroke="#9A7424" stroke-opacity=".45" stroke-width=".3"' : ""}/>`;
+    }
+  }
+  if (light === "parts") return [defs, body];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${defs ? "<defs>" + defs + "</defs>" : ""}<g opacity="${op}">${body}</g></svg>`;
+}
+// the light the stage's flakes catch (drawn by the hero canvas UNDER the vector flakes: an aura and, when a flake lines
+// up with the lamp or a passing band, a fine four-ray star). Soft by nature, so the canvas resolution never shows.
+const LEAF_A = [7, 331, 30, 1.9, 4.6];
+function leafGlsl() {
+  const [seed, size, n, rmin, rmax] = LEAF_A;
+  const one = (c) => `GL(${c.cx.toFixed(2)}, ${c.cy.toFixed(2)}, ${c.r.toFixed(2)}, ${(c.rot * Math.PI / 180).toFixed(3)})`;
+  return `
+#define GL(X, Y, R, O) { vec2 d = p - vec2(X, Y); d -= ${size}. * floor(d / ${size}. + .5); float L = length(d); if (L < R * 9.) { vec2 c = q - d, od = vec2(cos(O), sin(O)); vec2 ld = u_lamp.xy - c; float dl = length(ld); float g = pow(max(0., dot(ld / max(dl, 1.), od)), 6.) * exp(-(dl * dl) / (u_lamp.z * u_lamp.z)) * u_lamp.w * 1.3; float bd = dot(c, u_band.xy) - u_band.z, bd2 = bd - 1400.; g += (exp(-bd * bd / 9000.) + exp(-bd2 * bd2 / 9000.)) * u_band.w * (.25 + .75 * pow(abs(dot(od, vec2(.8, .6))), 4.)); if (u_wave.y > .001) g += exp(-pow((c.x - u_wave.x) / 70., 2.)) * u_wave.y * .6; g = clamp(g, 0., 1.4); col += vec3(1., .84, .46) * g * .42 * exp(-pow(max(L - R * .8, 0.) / (R * 1.5), 2.)); float sp = smoothstep(.55, 1.2, g) * step(2.6, R); if (sp > .001) col += vec3(1., .93, .74) * sp * .75 * (exp(-abs(d.y) * 1.3) * exp(-abs(d.x) / (R * 1.7)) + exp(-abs(d.x) * 1.3) * exp(-abs(d.y) / (R * 1.7))); } }
+vec3 leafLight(vec2 q, vec3 col){
+  // most of the page is far from every light: skip the flakes there (cheap on any GPU)
+  vec2 lq = q - u_lamp.xy; float bq = dot(q, u_band.xy) - u_band.z, bq2 = bq - 1400.;
+  float near = max(exp(-dot(lq, lq) / (u_lamp.z * u_lamp.z * 4.)) * u_lamp.w, (exp(-bq * bq / 40000.) + exp(-bq2 * bq2 / 40000.)) * u_band.w);
+  if (near < .02 && u_wave.y < .001) return col;
+  vec2 p = q - u_leaf.xy;
+  ${flakeList(seed, size, n, rmin, rmax).map(one).join("\n  ")}
+  return col;
+}
+`;
+}
 
 export const __hashiya = { APP, HERO, N_CARDS };   // test hook
 let cache = null;
@@ -376,6 +371,21 @@ export default function hashiya() {
   const FRAME = `radial-gradient(9px circle at var(--pen-x, -40px) var(--pen-y, -40px), rgba(255,246,214,.98), rgba(242,213,138,.55) 45%, transparent 70%), `
     + goldRule(10, 3) + ", " + rule(INK(.38), 11, 1, "p") + ", " + rule("rgba(23,37,106,.78)", 6, 1, "p") + ", " + rule("rgba(178,58,38,.78)", 15, 1, "p");
 
+  // the vector shamsa: the art, its ink drawing (before the gold arrives), the gold as a mask, the tarsi' and its mask
+  if (!SHAMSA) {
+    const sv = shamsaSvg(), ts = tarsiSvg();
+    const u = (x) => `url("data:image/svg+xml,${encodeURIComponent(x)}")`;
+    SHAMSA = { art: sv.art("hsA"), ink: sv.ink, tarsi: ts, mask: u(sv.mask),
+      leafA: flakeTile(...LEAF_A, "parts"), leafB: flakeTile(19, 211, 26, .55, 1.15, "parts"),
+      dust: u(flakeTile(3, 397, 20, 2, 5, false, .5)) };
+  }
+  // the burnish of radially burnished gold: a streak through the centre toward the light and away from it, a darker
+  // band across it (conic: 0deg = up; the streak is drawn at 90deg = toward +x, then the element turns to the light)
+  const STREAK = (a, b, c) => `conic-gradient(from 0deg, rgba(70,44,0,${c}) 0deg 2deg, transparent 40deg, `
+    + `rgba(255,228,150,.10) 58deg, rgba(255,236,176,${b}) 78deg, rgba(255,246,214,${a}) 88deg 92deg, rgba(255,236,176,${b}) 102deg, rgba(255,228,150,.10) 122deg, `
+    + `transparent 140deg, rgba(70,44,0,${c}) 178deg 182deg, transparent 220deg, `
+    + `rgba(255,228,150,.10) 238deg, rgba(255,236,176,${b}) 258deg, rgba(255,248,222,${a}) 268deg 272deg, rgba(255,236,176,${b}) 282deg, rgba(255,228,150,.10) 302deg, `
+    + `transparent 320deg, rgba(70,44,0,${c}) 358deg 360deg)`;
   cache = {
     key: K, name: "Hashiya", mode: "light", group: "2.0",
     blurb: "A burnished shamsa on gold-flecked paper with a lapis margin. The gilded share of the frame is the DF released.",
@@ -514,7 +524,7 @@ ${H} [data-tour="hero"] { background: #F6EEDD !important; border: 0 !important; 
 @media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 70px 44px 70px 44px !important; } }
 @media (min-width: 1600px) { ${H} [data-tour="hero"] { padding: 82px 52px !important; } }
 /* phones: the canvas paints only the 236 px stage at the top (sharper, cheaper); it feathers into the paper below */
-@media (max-width: 719px) { ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living { height: 248px !important; bottom: auto !important;
+@media (max-width: 719px) { ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living { height: ${PHONE_BAND + 18}px !important; bottom: auto !important;
   -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); } }
 /* narrower windows: the CPI and SPI captions break after the middle dot, so the shamsa keeps its room */
 @media (min-width: 900px) and (max-width: 1439px) { ${H} [data-tour="hero-cpi-hint"] { max-width: 86px; } ${H} [data-tour="hero-spi-hint"] { max-width: 106px; } }
@@ -533,6 +543,36 @@ ${H}[data-hs-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > 
 ${H}[data-hs-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child { --hc: ${TEXT}; color: transparent !important; animation: hsSweep .4s linear .24s both; }
 ${H}[data-hs-sweep] [data-tour="hero-total"] > div:nth-child(2) > span { -webkit-text-fill-color: ${MUTED}; }
 @keyframes hsSweep { from { background-position: 120% 0 } to { background-position: -20% 0 } }
+
+/* ── the shamsa: vector art over the canvas; only the light moves (a transform on a masked streak) ── */
+${H} .hs-shw { position: absolute; width: 0; height: 0; pointer-events: none; --R: 80; }
+${H} .hs-shw > div { position: absolute; pointer-events: none; }
+${H} .hs-shw svg { display: block; width: 100%; height: 100%; overflow: visible; }
+${H} .hs-art, ${H} .hs-ink, ${H} .hs-sheen { left: calc(var(--R) * -1.04px); top: calc(var(--R) * -1.04px); width: calc(var(--R) * 2.08px); height: calc(var(--R) * 2.08px); }
+${H} .hs-ink { opacity: 0; }
+${H} .hs-sheen { -webkit-mask: ${SHAMSA.mask} center / 100% 100% no-repeat; mask: ${SHAMSA.mask} center / 100% 100% no-repeat; }
+${H} .hs-sheen > i { position: absolute; inset: 0; border-radius: 50%; background: ${STREAK(.86, .5, .2)}; will-change: transform; transform: rotate(-45deg); }
+${H} .hs-tarsi { left: calc(var(--R) * -2.9px); top: calc(var(--R) * -2.9px); width: calc(var(--R) * 5.8px); height: calc(var(--R) * 5.8px); }
+${H} .hs-shw[data-mode="corner"] .hs-tarsi { display: none; }
+/* the Tazhib: an ink drawing first, then the gold rises into it and the rays reach out (opacity and transforms only:
+   the compositor runs it, nothing is repainted) */
+${H}:is([data-hs-pre], [data-hs-ink]) :is(.hs-art, .hs-sheen, .hs-tarsi) { opacity: 0; }
+${H}:is([data-hs-pre], [data-hs-ink]) .hs-ink { opacity: 1; transition: opacity .3s; }
+${H}[data-hs-gild] :is(.hs-art, .hs-sheen) { animation: hsGild .85s ${PEN} both; }
+${H}[data-hs-gild] .hs-tarsi { animation: hsRays 1.3s ${PEN} .25s both; }
+${H}[data-hs-gild] .hs-ink { animation: hsInkOut .9s ${PEN} both; }
+@keyframes hsGild { from { opacity: 0; transform: scale(.9) } 40% { opacity: 1 } to { opacity: 1; transform: none } }
+@keyframes hsRays { from { opacity: 0; transform: scale(.55) } to { opacity: 1; transform: none } }
+@keyframes hsInkOut { from { opacity: 1 } to { opacity: 0 } }
+@media (forced-colors: active), print { ${H} .hs-shw { display: none !important; } }
+
+/* ── the stage's zar-afshan: vector flakes over the paper; light passes over them as moving soft gradients (transforms
+   only) seen through a static mask of the same flakes. Nothing under the figures (the protect mask is written in JS) ── */
+${H} .hs-leaf { position: absolute; inset: 0; pointer-events: none; }
+${H} .hs-leaf > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* the page's zar-afshan: a sparse static tile on the main column (over the paper canvas, under every surface; the lapis is left clear) */
+${H}[data-living-app="gl"] [data-see="shell"] > div[style*="flex: 1 1 0%"][style*="min-width: 0px"], ${H}[data-living-app="still"] [data-see="shell"] > div[style*="flex: 1 1 0%"][style*="min-width: 0px"],
+${H}[data-living-app="paused"] [data-see="shell"] > div[style*="flex: 1 1 0%"][style*="min-width: 0px"] { background-image: ${SHAMSA.dust}; background-position: 61px 23px; background-size: 397px 397px; }
 
 /* ── the projects strip and the project header: paper glass in a jadwal ── */
 ${H} [data-tour="projects-hero"] { background: rgba(251,246,235,.66) !important; border-color: transparent !important; box-shadow: 0 0 0 1px ${G(.55)}, 0 2px 3px rgba(80,60,20,.07), 0 16px 30px -22px rgba(80,60,20,.4) !important; }
@@ -562,7 +602,11 @@ ${each(CARDS, "::after")} { content: ""; position: absolute; inset: 0; border-ra
 ${H} [data-tour="kpi-strip"] > div > div[data-spot]::after, ${H} [data-tour="health-cards"] > div > div[data-spot]::after, ${H} [data-kpi] > div[data-spot]::after { opacity: 1; }
 ${H} .pmo-near > .pmo-cursor-light, ${H} .pmo-near > .pmo-sheen { display: none !important; }
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
-@media (max-width: 1599px) { ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .05em !important; } }
+/* labels stay whole at every desktop width: a narrower icon tile and tighter tracking below 1600 px */
+@media (min-width: 720px) and (max-width: 1599px) {
+  ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .03em !important; font-size: 10px !important; }
+  ${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 24px !important; height: 24px !important; }
+}
 ${H} .pmo-near[style*="0px 0px 0px 4px"] { box-shadow: 0 0 0 1.5px ${LAPIS_UI}, 0 0 0 4px rgba(36,49,143,.14), 0 14px 26px -16px rgba(80,60,20,.4) !important; }
 @media (hover: hover) and (pointer: fine) {
   ${H} .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; bottom: 8px; right: 8px; width: 24px !important; height: 24px !important; opacity: 0 !important; background: ${RAISED} !important; border-color: ${G(.5)} !important; z-index: 2; }
@@ -642,7 +686,10 @@ ${H}[data-calm] .hs-bead { display: none; }
 /* ── phone ── */
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
-  ${H} [data-tour="hero"] { padding: 236px 22px 24px !important; }
+  ${H} [data-tour="hero"] { padding: ${PHONE_BAND}px 22px 24px !important; row-gap: 14px !important; }
+  /* CPI and SPI side by side, so Total CAPEX opens on the first screen */
+  ${H} [data-tour="hero"] > :has([data-tour="hero-cpi-hint"]), ${H} [data-tour="hero"] > :has([data-tour="hero-spi-hint"]) { flex: 1 1 calc(50% - 10px) !important; min-width: 0 !important; }
+  ${H} [data-tour="hero"] > :has([data-tour="hero-cpi-hint"]) > div, ${H} [data-tour="hero"] > :has([data-tour="hero-spi-hint"]) > div { min-width: 0 !important; }
   ${H} [data-tour="page-title"] { font-size: 23px !important; }
   ${H} [data-tour="hero"] .pmo-verdict { font-size: 30px !important; }
   ${H} [data-tour="detail-hero"] h2 { font-size: 25px !important; }
@@ -681,6 +728,7 @@ function world(o) {
     moment: { state: "wait", t0: 0, stopAt: 0, from: 0 }, frameKey: "",
   };
   const KEY = "pmo-v2-moment-hashiya";
+  const BAND_DIR = [.83, .56], BAND_DEG = Math.atan2(.56, .83) * 180 / Math.PI;
   let done = false; try { done = !!sessionStorage.getItem(KEY); } catch {}
   if (done || window.__PMO_SIM__ || calm()) S.moment.state = "done";
   else html.setAttribute("data-hs-pre", "");
@@ -731,6 +779,42 @@ function world(o) {
     const dot = el.querySelector(".pmo-verdict-dot, [class*='dot']"); if (dot) { const r = dot.getBoundingClientRect(); if (r.width) l = Math.min(l, r.left); }
     return rr > l ? { left: l, top: t, width: rr - l, height: b - t, right: rr, bottom: b } : null;
   };
+  // ── the shamsa (vector, inside the hero's .pmo-scan, after the canvas, under every figure and the frame) ──
+  const SHW = DOC.createElement("div"); SHW.className = "hs-shw"; SHW.setAttribute("aria-hidden", "true");
+  SHW.innerHTML = `<div class="hs-tarsi">${SHAMSA.tarsi}</div>`
+    + `<div class="hs-ink">${SHAMSA.ink}</div><div class="hs-art">${SHAMSA.art}</div><div class="hs-sheen"><i></i></div>`;
+  const SHEEN = SHW.querySelector(".hs-sheen > i");
+  const LEAF = DOC.createElement("div"); LEAF.className = "hs-leaf"; LEAF.setAttribute("aria-hidden", "true");
+  LEAF.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${SHAMSA.leafA[0]}${SHAMSA.leafB[0]}`
+    + `<pattern id="hsLA" width="331" height="331" patternUnits="userSpaceOnUse">${SHAMSA.leafA[1]}</pattern>`
+    + `<pattern id="hsLB" x="37" y="91" width="211" height="211" patternUnits="userSpaceOnUse">${SHAMSA.leafB[1]}</pattern>`
+    + `<mask id="hsLM" maskUnits="userSpaceOnUse" x="0" y="0" width="4000" height="2000"><rect width="4000" height="2000" fill="#fff"/><g fill="#000"></g></mask></defs>`
+    + `<g mask="url(#hsLM)"><rect width="100%" height="100%" fill="url(#hsLA)"/><rect width="100%" height="100%" fill="url(#hsLB)"/></g></svg>`;
+  const HOLES = LEAF.querySelector("mask > g"), TF = SHW.querySelector("#hsTf");
+  let protKey = "";
+  // the protect mask: everything but the figures' boxes (inflated 14 px)
+  function protect(hr) {
+    const rs = S.pads.filter(Boolean).map((b) => [b.x - hr.left - 14, b.y - hr.top - 14, b.w + 28, b.h + 28].map((v) => Math.round(v)));
+    const key = rs.join("|") + "|" + Math.round(hr.width) + "x" + Math.round(hr.height); if (key === protKey) return; protKey = key;
+    HOLES.innerHTML = rs.map((r) => `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="10"/>`).join("");
+  }
+  let shKey = "", rotQ = 1e9;
+  function placeSh(sc) {
+    const p = S.shp;
+    if (sc && S.hero && LEAF.parentNode !== sc) { sc.appendChild(LEAF); protKey = ""; }
+    if (sc && S.hero) protect(S.hero.el.getBoundingClientRect());
+    if (!sc || !p || (S.dbg && S.dbg.noSh)) { if (SHW.parentNode) SHW.remove(); shKey = ""; return; }
+    // last child of .pmo-scan (after the engine's canvas), so it paints over the paper and under the frame
+    if (SHW.parentNode !== sc || SHW.nextSibling) sc.appendChild(SHW);
+    if (LEAF.nextSibling !== SHW) sc.insertBefore(LEAF, SHW);
+    const key = [p.dx, p.dy, p.R, p.mode, p.tw || 0, p.th || 0].map((x) => Math.round(x * 2) / 2).join();
+    if (key === shKey) return; shKey = key;
+    SHW.style.cssText = `left:${p.dx.toFixed(1)}px;top:${p.dy.toFixed(1)}px;--R:${p.R.toFixed(2)}`;
+    // the tarsi' fade: the free space round the medallion, in the art's units (R = 100)
+    if (TF) TF.setAttribute("gradientTransform", `scale(${((p.tw || p.R) * 100 / p.R).toFixed(1)} ${((p.th || p.R) * 100 / p.R).toFixed(1)})`);
+    SHW.setAttribute("data-mode", p.mode === 2 ? "corner" : vwNow() <= 719 ? "stage" : "gap");
+  }
+  const vwNow = () => innerWidth;
   function scan() {
     scCache = new WeakMap();
     const t0 = now(); S.nScan = (S.nScan || 0) + 1; S.scanAt = t0;
@@ -764,15 +848,15 @@ function world(o) {
         S.pads = boxes;
         // the shamsa: the free gap right of the verdict's text (desktop), a stage at the top (phone)
         if (vw <= 719) {
-          const R = Math.min(94, hr.width * .3);
-          S.shp = { dx: hr.width / 2, dy: 118, R, mode: 1 };
+          const R = Math.min(66, hr.width * .19);
+          S.shp = { dx: hr.width / 2, dy: 88, R, mode: 1, tw: hr.width / 2 - 20, th: PHONE_BAND - 88 - 4 };
         } else if (vb && boxes[0]) {
           const vr = vb.getBoundingClientRect(); const div = vb.nextElementSibling;
           const right = div ? div.getBoundingClientRect().left : vr.right;
           const x0 = boxes[0].x + boxes[0].w + 18, x1 = right - 16, gap = x1 - x0;
           if (gap >= 120) {
             const R = Math.min(gap * .44, hr.height / 2 - 24);
-            S.shp = { dx: (x0 + x1) / 2 - hr.left, dy: hr.height / 2, R, mode: 1 };
+            S.shp = { dx: (x0 + x1) / 2 - hr.left, dy: hr.height / 2, R, mode: 1, tw: gap / 2 + 4, th: hr.height / 2 - 17 };
           } else {
             const R = Math.min(hr.height * .62, 120);
             S.shp = { dx: hr.width - 16, dy: hr.height - 14, R, mode: 2 };
@@ -780,6 +864,7 @@ function world(o) {
         }
         // the frame geometry for the perimeter path
         S.fw = hr.width - 20; S.fh = hr.height - 20;
+        placeSh(sc);
       }
     }
     // surfaces: the named cards plus every top-level paper surface inside the page (mount shadows, edge light)
@@ -862,7 +947,7 @@ function world(o) {
   const resolve = () => { const M = S.moment; if (M.state !== "run") return; M.state = "stop"; M.stopAt = now(); M.from = Math.min(LEN, now() - M.t0); };
   for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) addEventListener(ev, resolve, { passive: true });
   const mt = () => { const M = S.moment; if (M.state === "run") return Math.min(LEN, now() - M.t0); if (M.state === "stop") return Math.min(LEN, M.from + (LEN - M.from) * Math.min(1, (now() - M.stopAt) / 300)); return M.state === "done" ? LEN : 0; };
-  const finish = () => { const M = S.moment; if (M.state === "done") return; M.state = "done"; try { sessionStorage.setItem(KEY, "1"); } catch {} setTimeout(() => html.removeAttribute("data-hs-sweep"), 900); };
+  const finish = () => { const M = S.moment; if (M.state === "done") return; M.state = "done"; try { sessionStorage.setItem(KEY, "1"); } catch {} html.removeAttribute("data-hs-ink"); setTimeout(() => { html.removeAttribute("data-hs-sweep"); html.removeAttribute("data-hs-gild"); }, 900); };
   const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 
   // the perimeter path of the frame, from the top-right corner right to left (top, left side, bottom, right side)
@@ -896,7 +981,7 @@ function world(o) {
     const M = S.moment;
     if (M.state === "wait") {
       if (still || window.__PMO_SIM__) { M.state = "done"; html.removeAttribute("data-hs-pre"); }
-      else if (hero[2] > 1 && hero[1] < innerHeight && hero[1] + hero[3] > 0 && (html.getAttribute("data-living-hero") === "gl" || t - T0 > 2600)) { M.state = "run"; M.t0 = t; html.removeAttribute("data-hs-pre"); }
+      else if (hero[2] > 1 && hero[1] < innerHeight && hero[1] + hero[3] > 0 && (html.getAttribute("data-living-hero") === "gl" || t - T0 > 2600)) { M.state = "run"; M.t0 = t; html.setAttribute("data-hs-ink", ""); html.removeAttribute("data-hs-pre"); }
     }
     const tm = mt();
     if ((M.state === "run" || M.state === "stop") && tm >= LEN) finish();
@@ -935,11 +1020,13 @@ function world(o) {
     if (S.shp && hero[2] > 1) sh = [hero[0] + S.shp.dx, hero[1] + S.shp.dy, S.shp.R, S.shp.mode];
     if (S.dbg && S.dbg.noSh) sh = Z;
     // at rest the light walks slowly round the medallion (one turn in 26 s), from wherever the pointer left it
-    if (t - Lm.moved < 5000 || S.idlePhi == null) S.idlePhi = S.phi; else S.idlePhi += dt * TAU / 26;
+    // the burnish follows the pointer only while it is over the header (or near it); elsewhere the light keeps walking
+    const near = !coarse && t - Lm.moved < 5000 && hero[2] > 1 && Lm.tx > hero[0] - 140 && Lm.tx < hero[0] + hero[2] + 140 && Lm.ty > hero[1] - 140 && Lm.ty < hero[1] + hero[3] + 140;
+    if (near || S.idlePhi == null) S.idlePhi = S.phi; else S.idlePhi += dt * TAU / 24;
     let phiT;
     if (still) phiT = -Math.PI / 4;
-    else if (coarse) phiT = S.scrollY * .007 + sec * .12;
-    else if (sh[2] > 1) phiT = t - Lm.moved < 5000 ? Math.atan2(Lm.y - sh[1], Lm.x - sh[0]) : S.idlePhi;
+    else if (coarse) phiT = S.scrollY * .007 + sec * .21;
+    else if (sh[2] > 1) phiT = near ? Math.atan2(Lm.y - sh[1], Lm.x - sh[0]) : S.idlePhi;
     else phiT = sec * TAU / 30;
     let dphi = ((phiT - S.phi) % TAU + TAU * 1.5) % TAU - Math.PI;
     S.phi += still ? dphi : dphi * (1 - Math.exp(-dt / .22));
@@ -951,7 +1038,7 @@ function world(o) {
     const wv = still || age > 1.2 ? [0, 0, 0, 0] : [vw + 120 - ease(age / 1.2) * (vw + 120 - x0), (S.wave.small ? .55 : 1) * Math.sin(Math.PI * Math.min(1, age / 1.2)), S.wave.endY, 0];
     // the slow passing light: a broad band crossing the page diagonally (two bands 1400 px apart, 9 s per crossing);
     // the sheen down the lapis (one pass in 11 s, then a rest)
-    const BD = [.83, .56];
+    const BD = BAND_DIR;
     const span = BD[0] * vw + BD[1] * vh;
     const band = still ? [BD[0], BD[1], span * .42, .55] : [BD[0], BD[1], -300 + ((sec * 155) % 1400), coarse ? .85 : .75];
     const sp = (sec % 11) / 11;
@@ -959,6 +1046,10 @@ function world(o) {
     // the held card
     const F = S.focus; const ftgt = F.el && !still ? 1 : 0; F.a += (ftgt - F.a) * (1 - Math.exp(-dt / .18));
     S.vals = { hero, sc, sh, lamp, wv, band, sun, bur: [phi, 1, sweep, gild], fc: F.rec ? cur(F.rec) : Z, fa: F.a };
+    // the burnish on the vector shamsa: a soft anisotropic streak that turns with the light (a transform only)
+    const deg = Math.round(((phi * 180 / Math.PI) % 360) * 10) / 10;
+    if (Math.abs(deg - rotQ) > .09) { rotQ = deg; const tr = `rotate(${deg}deg)`; SHEEN.style.transform = tr; }
+    if ((M.state === "run" || M.state === "stop") && !M.gilt && tm > 1150) { M.gilt = true; html.setAttribute("data-hs-gild", ""); html.removeAttribute("data-hs-ink"); }
     return S.vals;
   }
   const v = (k) => () => frame()[k];
@@ -967,12 +1058,13 @@ function world(o) {
   const appU = { ...common, u_side: () => (frame(), S.side), u_navr: () => S.navr, u_main: () => S.main, u_hero: v("hero"),
     u_skip: () => [heroLive() ? 1 : 0, 0, 0, 0], u_fc: v("fc"), u_fa: v("fa") };
   for (let i = 0; i < N_CARDS; i++) appU["u_c" + i] = () => (frame(), cur(S.cards[i]));
-  const heroU = { ...common, u_org: () => { const s = frame().sc; return [s[0], s[1], s[2], s[3]]; }, u_sh: v("sh"), u_bur: v("bur") };
+  const heroU = { ...common, u_org: () => { const s = frame().sc; return [s[0], s[1], s[2], s[3]]; }, u_sh: v("sh"), u_bur: v("bur"), u_leaf: () => { const s = frame().sc; return [s[0], s[1], 0, 0]; } };
   ["u_pv", "u_pc", "u_ps", "u_pt"].forEach((n, i) => { heroU[n] = () => (frame(), cur(S.pads[i])); });
 
   try { window.__pmoHashiya = { dbg: (d) => { S.dbg = d; }, vals: () => ({ ...frame(), side: S.side, main: S.main, cards: S.cards.map(cur), pads: S.pads.map(cur), shp: S.shp, moment: S.moment.state, share: S.share, nScan: S.nScan, scanMs: Math.round(S.scanMs || 0) }) }; } catch {}
-  const appL = layer({ where: "app", fragment: APP(coarse), uniforms: appU, still: 18, fallback: "#EFE6D3", scale: coarse ? 0.55 : 0.55, budget: coarse ? 220000 : 900000 });
-  layer({ where: "hero", fragment: HERO(coarse), uniforms: heroU, still: 18, scale: coarse ? 2.0 : 1.0, budget: coarse ? 180000 : 420000 });
+  const appL = layer({ where: "app", fragment: APP(coarse), uniforms: appU, still: 18, fallback: "#EFE6D3", scale: coarse ? 0.4 : 0.42, budget: coarse ? 220000 : 900000 });
+  // the hero at device resolution (its flakes and rules are crisp; the shamsa itself is vector art over it)
+  layer({ where: "hero", fragment: HERO(coarse), uniforms: heroU, still: 18, scale: "device" });
   scanSoon(50);
   // without a live layer (no WebGL, reduced motion) the frame and the moment are still clocked, once a second
   setInterval(() => { if (!DOC.hidden && now() - S.lastF > 1500) frame(); }, 1000);

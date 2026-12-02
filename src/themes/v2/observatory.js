@@ -13,7 +13,9 @@
 //             violet nebula wash, a baffle shadow and a cool starlight rim round every card, a lens pulse when a
 //             card is first hovered, a telescope slew (2 deg) on each page change. Kept dim for AA in the gutters.
 //  - hero:    the deep field (art = 0 under every figure and caption, feathered), the lens, the spiked stars, the
-//             First Light moment. On phones the top 220 px of the stacked header is a full-bleed field.
+//             First Light moment. On phones the top 190 px of the stacked header is a full-bleed field. Region
+//             layers (hero, mirror) render at device resolution; the gas drifts on a slow closed path and the core
+//             breathes, so the field is alive at rest; below device resolution the edge widens analytically.
 //  - sidebar: (computers) the mirror in a bay under the crest, a faint hex lattice behind the navigation.
 // Engine gaps filled here (living.js has no world mode, no u_card array, no moment clock, no data feed, no trail,
 // and App.jsx sends no pmo:portfolio): tight text boxes of the hero figures (text ranges, measured at 1 Hz, never per
@@ -59,47 +61,63 @@ float spike(vec2 d, float b){
 `;
 
 const FIELD = `
-float W, Hh, F_CY, F_K, F_SW, F_STILL; vec2 F_CORE, F_PAR, F_PH; vec3 F_FLOW;
+float W, Hh, F_CY, F_K, F_SW, F_STILL, F_BR, F_HF; vec2 F_CORE, F_PAR, F_PH, F_DR; vec3 F_FLOW;
 // gas rising off the front (photoevaporation): two noise layers scrolling upward, crossfaded so it never jumps
 float wispN(vec2 cs, float w, float d, float off){ float y = cs.y + off;
   return vn(vec2(cs.x * .035 + w * 4. + d * 2., y * .016 + d * 1.5)) * .7 + vn(vec2(cs.x * .09 + d * 3., y * .03)) * .3; }
 vec3 dustAt(vec2 cs, float yb, float knots, float sweep, vec3 rust){
-  // the lit face of the cliff: textured rust dust, brightest just under the edge, falling into darkness
-  float tex = vn(cs * .05) * .55 + vn(cs * .12 + 3.3) * .30 + vn(cs * .27) * .15;
-  float face = exp(-yb / (14. + 10. * tex)) * (1. + .5 * sweep);
-  vec3 dust = rust * (.06 + .10 * tex) * exp(-yb / 40.) + rust * (.55 + .7 * tex) * face + vec3(1., .78, .55) * face * face * .25 * knots;
-  return dust * (1. - .55 * smoothstep(.55, .75, vn(cs * .035 + 7.)) * (1. - face));   // darker gullies
+  // the lit face of the cliff: billowing rust dust (domain-warped clumps, their crests lit from the core above and
+  // their undersides in shadow), embedded young stars glowing through it, brightest just under the edge
+  vec2 wq = cs * .016;
+  vec2 q = cs + (vec2(vn(wq + 1.7), vn(wq + 8.3)) - .5) * 36.;
+  float tex = fbm(q * .034);
+  float lit = clamp((tex - fbm((q - vec2(-1.5, 3.2)) * .034)) * 5.5, -1., 1.);
+  float face = exp(-yb / (14. + 14. * tex)) * (1. + .5 * sweep);
+  float body = exp(-yb / (30. + 34. * tex));
+  vec3 dust = rust * (.05 + .14 * tex) * body + rust * (.48 + .80 * tex) * face + vec3(1., .78, .55) * face * face * .25 * knots;
+  dust += vec3(.98, .66, .44) * max(lit, 0.) * (.12 + .50 * face) * body * smoothstep(.30, .55, tex);   // lit crests
+  dust *= 1. - .45 * max(-lit, 0.) * body;                                                              // shadowed undersides
+  dust *= 1. - .55 * smoothstep(.52, .76, vn(q * .03 + 7.)) * (1. - face);   // darker gullies
+  // protostars: a few embedded stars warming the dust round them
+  vec2 pc = floor(cs / 64.); float ph = h21(pc + 4.4);
+  if (ph < .16 && yb > 6.) { vec2 po = (pc + .25 + .5 * vec2(h21(pc + 1.3), h21(pc + 2.9))) * 64.; vec2 dd = cs - po; float r2 = dot(dd, dd);
+    dust += vec3(1., .55, .30) * (exp(-r2 / 90.) * .30 + exp(-r2 / 1.6) * .9) * (.5 + ph * 3.); }
+  return dust;
 }
 vec3 sky(vec2 hp, vec2 src, float D, float E){
   vec3 violet = vec3(.416, .310, .847), rust = vec3(.710, .353, .227), teal = vec3(.247, .659, .659);
   float cy = F_CY, k = F_K;
   // the cliff (near): its top edge, with a ragged pillar rising into the open sky round the core
   vec2 cs = src + F_PAR * 14. * k;
-  float ridge = vn(vec2(cs.x * .011, 3.1)) * .55 + vn(vec2(cs.x * .031, 8.7)) * .30 + vn(vec2(cs.x * .083, 1.9)) * .15;
+  // below device resolution the finest crinkles of the edge fade out (they would alias into stair steps)
+  F_HF = clamp(u_dpr * 1.6 - .3, 0., 1.);
+  float ridge = vn(vec2(cs.x * .011, 3.1)) * .55 + vn(vec2(cs.x * .031, 8.7)) * .30 + vn(vec2(cs.x * .083, 1.9)) * .15 + (vn(vec2(cs.x * .19, 4.4)) * .07 + vn(vec2(cs.x * .43, 6.6)) * .03) * F_HF;
   float px0 = (cs.x - F_CORE.x) / max(54. * k, W * .05);
   float pill = exp(-px0 * px0 * (1. + .8 * vn(vec2(cs.x * .05, 2.)))) * (.75 + .35 * vn(vec2(cs.x * .09, 6.))) + exp(-pow((cs.x - F_CORE.x - W * .12) / 30., 2.)) * .38;
-  float rag = vn(vec2(cs.x * .16, cs.y * .05)) - .5;
+  float rag = (vn(vec2(cs.x * .16, cs.y * .05)) - .5) * (.4 + .6 * F_HF);
   float top = cy + 26. * k - ridge * 34. * k - pill * cy * .62 + (vn(cs * .045 + 5.) - .5) * 16. * k + rag * (6. + 10. * pill) * k;
   float yb = cs.y - top;                                         // > 0 inside the cliff
   float knots = smoothstep(.70, .95, vn(vec2(cs.x * .07, 4.2)));
-  float sweep = exp(-pow((cs.x - (F_SW * (W + 500.) - 250.)) / 90., 2.)) * (1. - F_STILL);   // light travels along the rim
+  float sweep = exp(-pow((cs.x - (F_SW * (W + 240.) - 120.)) / max(90., W * .07), 2.)) * (1. - F_STILL);   // light travels along the rim
   // deep in the cliff: dust only (most of the header's lower half; no gas noise is evaluated there)
   if (yb > 14.) return 1. - exp(-dustAt(cs, yb, knots, sweep, rust) * E);
   vec2 dr1 = vec2(sin(6.2831853 * F_PH.x), cos(6.2831853 * F_PH.x)), dr2 = vec2(cos(6.2831853 * F_PH.y), sin(6.2831853 * F_PH.y));
   // the gas (far): a two-step warp
-  float w = fbm(src * .0042 + F_PAR * .010 + dr1 * .22);
+  // the gas drifts slowly behind the still cliff (F_DR: a slow closed path, css px), so the field breathes at rest
+  vec2 gs = src + F_DR;
+  float w = fbm(gs * .0042 + F_PAR * .010 + dr1 * .22);
 #ifdef PHONE
-  float d = fbm(src * .0075 + vec2(w * 2., w * 1.3) + F_PAR * .02 + dr2 * .16);
+  float d = fbm(gs * .0075 + vec2(w * 2., w * 1.3) + F_PAR * .02 + dr2 * .16);
 #else
-  float d = fbm(src * .0072 + F_PAR * .022 + vec2(w * 2.2, w * 1.4 - .5) + dr2 * .16);
+  float d = fbm(gs * .0072 + F_PAR * .022 + vec2(w * 2.2, w * 1.4 - .5) + dr2 * .16);
 #endif
   // filaments: ridged value noise in the warped space
-  vec2 fc = src * .016 + vec2(d * 1.6, w * 2.);
+  vec2 fc = gs * .016 + vec2(d * 1.6, w * 2.);
   float rg = 1. - abs(2. * vn(fc) - 1.); rg = rg * rg * (1. - .45 * abs(2. * vn(fc * 2.3 + 3.) - 1.));
   float above = max(-yb, 0.);
   float reach = exp(-above / (26. + 80. * D));                  // how far up the gas is exposed
   vec2 e = (hp - F_CORE) / vec2(max(W * .26, 150.), max(cy * 1.4, 60.));
-  float env = exp(-dot(e, e) * 1.4);
+  float env = exp(-dot(e, e) * 1.4) * F_BR;
   float gas = smoothstep(.34, .80, d);
   // wisps rising off the edge: value noise stretched upward
   float ws = mix(wispN(cs, w, d, F_FLOW.y), wispN(cs, w, d, F_FLOW.x), F_FLOW.z);
@@ -108,13 +126,19 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   vec3 F = violet * gas * (.22 + 1.15 * env) * (.25 + .75 * reach) * (1. - .55 * hiSky);
   F += violet * pow(rg, 3.) * gas * reach * (.30 + .9 * D);
   F += mix(violet, vec3(.85, .80, 1.), .4) * wisp * (.55 + .5 * env);
+  // fine filaments streaming up off the front (high frequency, only close above the edge)
+  float fil = 1. - abs(2. * vn(vec2(gs.x * .052 + d * 2.6 + w * 1.5, gs.y * .013)) - 1.);
+  F += vec3(.72, .64, 1.) * pow(fil, 7.) * exp(-above / (16. + 34. * D)) * (1. - step(0., yb)) * (.22 + .25 * env);
   F += teal * smoothstep(.50, .86, w) * (1. - gas * .6) * exp(-above / (50. + 120. * D)) * (.34 + .50 * D) * (1. - env * .5);
   F += vec3(.60, .52, 1.) * env * .18 * (1. - hiSky * .7);       // the glow of the core
   // the ionised front: a hot rim on the cliff edge with bright knots, a rust glow just above it
-  float rim = exp(-abs(yb) / 2.6) * (1. + 1.1 * sweep) * (.84 + .32 * vn(vec2(cs.x * .045, u_time * .35 * (1. - F_STILL))));
+  // analytic anti-aliasing: when a layer runs below device resolution the rim and the edge widen to one internal
+  // pixel (energy kept), so the cliff never shows stair steps
+  float aa = 1. / max(u_dpr, .25), rw = max(2.6, 1.8 * aa);
+  float rim = exp(-abs(yb) / rw) * (2.6 / rw) * (1. + 1.1 * sweep) * (.84 + .32 * vn(vec2(cs.x * .045, u_time * .35 * (1. - F_STILL))));
   F += mix(rust * 1.7, vec3(1., .84, .66), .40) * rim * (.80 + .5 * env + .9 * knots) * (.75 + .25 * gas);
   F += (rust * exp(-above / 8.) * .55 + violet * exp(-above / 24.) * .30 + vec3(.80, .74, 1.) * knots * exp(-above / 7.) * .35) * (1. - step(0., yb));
-  if (yb > 0.) F = mix(F * exp(-yb / 3.), dustAt(cs, yb, knots, sweep, rust), smoothstep(0., 3.5, yb));
+  if (yb > 0.) F = mix(F * exp(-yb / max(3., 1.5 * aa)), dustAt(cs, yb, knots, sweep, rust), smoothstep(0., max(3.5, 3. * aa), yb));
   return 1. - exp(-F * E);
 }
 `;
@@ -150,7 +174,7 @@ void main(){
       vec2 hp = pc - org; W = u_c7.z / u_dpr; Hh = u_c7.w / u_dpr;
       float gl = u_k0.z > 0. ? u_k0.x + u_k0.z : W * .3, gr = u_k1.z > 0. ? u_k1.x : W * .8;
       F_CORE = vec2(gl + (gr - gl) * .55, Hh * .38); F_CY = Hh * .52; F_K = clamp(Hh / 150., .42, .9);
-      F_PAR = u_par; F_PH = u_ph; F_SW = u_fx.z; F_STILL = u_fx.w; F_FLOW = u_flow;
+      F_PAR = u_par; F_PH = u_ph; F_SW = u_fx.z; F_STILL = u_fx.w; F_FLOW = u_flow; F_DR = vec2(0.); F_BR = 1.;
       float m = 1.;
       if (u_k0.z > 0.) m = min(m, smoothstep(0., 28., sdBox(hp - u_k0.xy - u_k0.zw * .5, u_k0.zw * .5 - 4.) - 16.));
       if (u_k1.z > 0.) m = min(m, smoothstep(0., 28., sdBox(hp - u_k1.xy - u_k1.zw * .5, u_k1.zw * .5 - 4.) - 16.));
@@ -218,7 +242,7 @@ void main(){
 const HERO = (phone) => (phone ? "#define PHONE\n" : "") + GLSL + STARS + SPIKE + FIELD + `
 uniform vec4 u_pv; uniform vec4 u_pc; uniform vec4 u_ps; uniform vec4 u_pt;
 uniform vec4 u_s0; uniform vec4 u_s1; uniform vec4 u_s2; uniform vec4 u_s3; uniform vec4 u_s4; uniform vec4 u_s5; uniform vec4 u_s6; uniform vec4 u_s7;
-uniform vec4 u_lp; uniform vec4 u_ex; uniform vec3 u_flow; uniform vec2 u_core; uniform vec2 u_par; uniform vec2 u_ph; uniform float u_band; uniform float u_still; uniform float u_sw;
+uniform vec4 u_lp; uniform vec4 u_ex; uniform vec3 u_flow; uniform vec2 u_core; uniform vec2 u_par; uniform vec2 u_ph; uniform float u_band; uniform float u_still; uniform float u_sw; uniform vec3 u_dr;
 float prot(vec2 hp, vec4 r){ if (r.z <= 0.) return 1.; vec2 c = r.xy + r.zw * .5; return smoothstep(0., 30., sdBox(hp - c, r.zw * .5 - 4.) - 18.); }
 // the composition: a cliff of dust along the foot of the field (its lit rim the bright core of the image), violet gas
 // above it, teal wisps further out, the core of the nebula over the open sky between the verdict and CPI. The faint
@@ -228,7 +252,7 @@ void main(){
   W = u_res.x / u_dpr; Hh = u_res.y / u_dpr;
   vec2 hp = vec2(p.x / u_dpr, (u_res.y - p.y) / u_dpr);
   vec3 base = vec3(.027, .035, .071);
-  F_CORE = u_core; F_PAR = u_par; F_PH = u_ph; F_SW = u_sw; F_STILL = u_still; F_K = 1.; F_FLOW = u_flow;
+  F_CORE = u_core; F_PAR = u_par; F_PH = u_ph; F_SW = u_sw; F_STILL = u_still; F_K = 1.; F_FLOW = u_flow; F_DR = u_dr.xy; F_BR = u_dr.z;
 #ifdef PHONE
   F_CY = u_band * .70;
 #else
@@ -255,8 +279,8 @@ void main(){
   vec2 b1 = starLayer(src + u_par * 5., 26., .20, 2.3, .95);
   vec2 b2 = starLayer(src + u_par * 12., 46., .26, 8.1, 1.05);
   float r1 = smoothstep(1. - .5 * b1.x - .55, 1.05 - .5 * b1.x - .55, rev), r2 = smoothstep(.45 - .4 * b2.x, .55 - .4 * b2.x, rev);
-  float t1 = 1. - tws * .35 * (.5 + .5 * sin(6.2831853 * (u_time * (.2 + .3 * b1.y) + b1.y * 9.)));
-  float t2 = 1. - tws * .35 * (.5 + .5 * sin(6.2831853 * (u_time * (.2 + .3 * b2.y) + b2.y * 7.)));
+  float t1 = 1. - tws * .55 * (.5 + .5 * sin(6.2831853 * (u_time * (.2 + .3 * b1.y) + b1.y * 9.)));
+  float t2 = 1. - tws * .5 * (.5 + .5 * sin(6.2831853 * (u_time * (.2 + .3 * b2.y) + b2.y * 7.)));
   vec3 st = starTint(b1.y) * b1.x * t1 * r1 * .55 + starTint(b2.y) * b2.x * t2 * r2 * .95;
 #ifndef PHONE
   vec2 b3 = starLayer(src + u_par * 20., 78., .30, 4.9, 1.15);
@@ -265,7 +289,9 @@ void main(){
 #endif
   // the art-directed spiked stars (JS places them clear of every figure); each appears at its brightness rank
   vec3 sp = vec3(0.);
-#define SPK(S, I) if (S.z > 0.) { float vis = smoothstep(I, I + .12, rev); sp += spike((src - S.xy) * u_dpr, S.z * (I < .01 ? 1. + .2 * fl : 1.) * (1. - tws * .18 * (.5 + .5 * sin(6.2831853 * (u_time * .3 + S.w))))) * vis * vec3(.92, .94, 1.); }
+  // spikes are drawn in css px (x0.9), so they keep the same size at every resolution and stay razor thin on retina
+  const float SPK_K = .9;
+#define SPK(S, I) if (S.z > 0.) { float vis = smoothstep(I, I + .12, rev); sp += spike((src - S.xy) * SPK_K, S.z * (I < .01 ? 1. + .2 * fl : 1.) * (1. - tws * .18 * (.5 + .5 * sin(6.2831853 * (u_time * .3 + S.w))))) * vis * vec3(.92, .94, 1.); }
   SPK(u_s0, 0.0) SPK(u_s1, .08) SPK(u_s2, .16) SPK(u_s3, .24)
 #ifndef PHONE
   SPK(u_s4, .32) SPK(u_s5, .40) SPK(u_s6, .48) SPK(u_s7, .56)
@@ -618,6 +644,12 @@ ${H} [data-kpi] > div .pmo-cursor-light { display: none; }
 ${H} [data-tour="kpi-strip"] > div.pmo-lift:hover, ${H} [data-tour="health-cards"] > div.pmo-lift:hover { transform: none !important; }
 ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: .9 !important; }
 ${H} [data-kpi] button[aria-label^="Edit"] { position: absolute !important; right: 8px; bottom: 8px; }
+/* KPI labels stay whole at 1280-1440: a slightly smaller, tighter caption and a smaller icon tile give the longest
+   words ("RECOMMENDED", "NON-BUDGETED") a full line */
+${H} [data-kpi] div[title][style*="line-clamp"] { font-size: 10px !important; letter-spacing: .035em !important; }
+${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 22px !important; height: 22px !important; }
+${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] svg { width: 12px !important; height: 12px !important; }
+${H} [data-kpi] div:has(> div[style*="width: 28px"][style*="height: 28px"]) { gap: 7px !important; }
 @media (min-width: 720px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; } }
 @media (min-width: 1700px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 24px !important; } }
 @media (max-width: 719px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; } }
@@ -685,11 +717,11 @@ ${H} #pmo-bottom-tabs::after { animation: flTabSheen 14s linear infinite; }
 ${H} #pmo-bottom-tabs .pmo-live-dot { width: 22px !important; height: 2px !important; border-radius: 2px !important; top: 16px !important; background: ${VIO2} !important; box-shadow: 0 0 10px ${V(0.7)} !important; }
 ${H}[data-calm] #pmo-bottom-tabs::after { animation: none; }
 
-/* ── phone: the top 220 px of the stacked header is a full-bleed deep field; the verdict sits on a plate below it ── */
+/* ── phone: the top 190 px of the stacked header is a full-bleed deep field; the verdict sits on a plate below it ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] { padding-top: 232px !important; }
+  ${H} [data-tour="hero"] { padding-top: 196px !important; }
   ${SCAN} { background: radial-gradient(70% 90px at 60% 90px, rgba(106,79,216,.45), transparent 75%), radial-gradient(40% 60px at 40% 110px, rgba(181,90,58,.25), transparent 75%), ${skyDots} 0 0 / 600px 240px repeat-x, #070912; background-size: auto, auto, 600px 220px, auto; background-repeat: no-repeat, no-repeat, repeat-x, no-repeat; }
-  ${SCAN} > canvas.pmo-living-hero { height: 232px !important; bottom: auto !important; border-radius: 18px 18px 0 0 !important; }
+  ${SCAN} > canvas.pmo-living-hero { height: 196px !important; bottom: auto !important; border-radius: 18px 18px 0 0 !important; }
   ${H} [data-tour="hero"] > div:has(.pmo-verdict) { background: rgba(7,9,18,.80); border-radius: 12px; padding: 10px 12px; margin: -8px -4px 0; }
   ${H} [data-tour="hero"] .pmo-verdict { font-size: 30px !important; }
   ${H} [data-sidebar] > [data-tour="brand"] { padding-bottom: 130px !important; }
@@ -704,6 +736,8 @@ ${H}[data-calm] #pmo-bottom-tabs::after { animation: none; }
   };
   return cache;
 }
+
+const PBAND = 190;   // phones: the deep-field band above the figures (css px; the plate starts just under it)
 
 // ── the living part ─────────────────────────────────────────────────────────────────────────────────────────────────
 function start(calm0) {
@@ -784,7 +818,7 @@ function start(calm0) {
     const W = hr.width, Hh = hr.height, boxes = [Hr.pv, Hr.pc, Hr.ps, Hr.pt];
     const st = Hr.st; st.forEach((s) => { s[0] = s[1] = s[2] = s[3] = 0; });
     if (phone) {
-      const band = 220;
+      const band = PBAND;
       [[.16, 62, .82], [.44, 150, .62], [.70, 44, .95], [.88, 168, .55]].forEach(([fx, y, b], i) => { st[i] = [W * fx, Math.min(y, band - 30), b, i * .27]; });
       Hr.core = [W * .58, 96];
       if (calm()) { st.forEach((s, i) => { if (i !== 2) s[2] = 0; }); }
@@ -961,9 +995,10 @@ function start(calm0) {
     } });
 
   // ── the deep field ──
-  heroL = layer({ where: "hero", name: "hero", fragment: HERO(phone), still: 18, scale: phone ? 1.1 : .85, budget: phone ? 200000 : 480000, fallback: "#070912",
+  heroL = layer({ where: "hero", name: "hero", fragment: HERO(phone), still: 18, scale: "device", fallback: "#070912",
     uniforms: {
-      u_still: calm() ? 1 : 0, u_band: 220,
+      u_still: calm() ? 1 : 0, u_band: PBAND,
+      u_dr: () => { const a = 6.2831853 * S.t / 96; return calm() ? [0, 0, 1] : [Math.cos(a) * (phone ? 58 : 30), Math.sin(a) * (phone ? 30 : 16), 1 + (phone ? .24 : .16) * Math.sin(6.2831853 * S.t / 11)]; },
       u_pv: pick(() => S.hero.pv), u_pc: () => S.hero.pc, u_ps: () => S.hero.ps, u_pt: () => S.hero.pt,
       u_s0: () => S.hero.st[0], u_s1: () => S.hero.st[1], u_s2: () => S.hero.st[2], u_s3: () => S.hero.st[3],
       u_s4: () => S.hero.st[4], u_s5: () => S.hero.st[5], u_s6: () => S.hero.st[6], u_s7: () => S.hero.st[7],
@@ -974,7 +1009,7 @@ function start(calm0) {
     } });
 
   // ── the mirror (computers) ──
-  if (!phone) sideL = layer({ where: "sidebar", name: "sidebar", fragment: SIDE, alpha: false, still: 18, scale: 1.6, budget: 700000, fps: 30, fallback: "#0F0A22",
+  if (!phone) sideL = layer({ where: "sidebar", name: "sidebar", fragment: SIDE, alpha: false, still: 18, scale: "device", fps: 30, fallback: "#0F0A22",
     uniforms: {
       u_still: calm() ? 1 : 0,
       u_bay: pick(() => S.side.bay), u_nav: () => S.side.nav,

@@ -4,7 +4,9 @@
 // by the UI itself. The floor deepens from the content into the sidebar, the deep end, where sunbeams reach down as
 // far as the share of approved projects. The pointer bends the light behind it; a page change sends one ring across
 // the floor that lights the KPI rims in turn; once per session the sun climbs to zenith and a drop falls by the figures.
-// Two WebGL layers (the pool behind the app, crisp glints inside the dashboard header) on the shared living engine.
+// Three WebGL layers on the shared living engine: the pool behind the app (soft, out of focus, low resolution is fine),
+// the dashboard header (the same light in focus, at device resolution, with the frosted plates the figures sit on) and
+// the stage (the Projects strip / project header, pale and crisp). Only one of header / stage is ever live at a time.
 // Nothing here runs until the builder is called: the production bundle, which drops V2, carries none of it.
 import { chrome2, font, alive, layer, livingCss, enterCss, GLSL } from "./kit2.js";
 
@@ -15,7 +17,7 @@ const N_TR = 16, N_CARD = 12;
 const TR_DECL = Array.from({ length: N_TR }, (_, i) => `uniform vec4 u_t${i};`).join("");
 const TR_SUM = Array.from({ length: N_TR }, (_, i) => `wake(p, u_t${i}, w, we);`).join("");
 const CARD_DECL = Array.from({ length: N_CARD }, (_, i) => `uniform vec4 u_c${i};`).join("");
-const CARD_SUM = Array.from({ length: N_CARD }, (_, i) => `card(p, u_c${i}, ${i === 7 ? "0." : "1."}, sh, pg, rim, inC, w);`).join("");
+const CARD_SUM = Array.from({ length: N_CARD }, (_, i) => `card(p, u_c${i}, sh, pg, inC, w);`).join("");
 
 const COMMON = `
 uniform vec2 u_off; uniform vec2 u_vp;
@@ -30,7 +32,7 @@ float vor(vec2 x, vec2 ph){
   vec2 n = floor(x), f = fract(x); float F1 = 9., F2 = 9.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     vec2 g = vec2(float(i), float(j)); vec2 o = h22(n + g);
-    o = .5 + .41 * sin(6.2831853 * (o + ph));
+    o = .5 + .38 * sin(6.2831853 * (o + ph));
     vec2 r = g + o - f; float d = dot(r, r);
     if (d < F1) { F2 = F1; F1 = d; } else if (d < F2) { F2 = d; }
   }
@@ -40,7 +42,7 @@ float vor(vec2 x, vec2 ph){
 vec2 bend(vec2 q){
   vec2 a = q / 260. + u_d1 * 3.4; vec2 w = (vec2(vn(a), vn(a + 7.3)) - .5) * 120.;
   #ifndef PHONE
-  w += 11. * vec2(sin(q.y / 41. + 6.2831853 * u_phr.x), cos(q.x / 47. - 6.2831853 * u_phr.y));
+  w += 5. * vec2(sin(q.y / 41. + 6.2831853 * u_phr.x), cos(q.x / 47. - 6.2831853 * u_phr.y));
   #endif
   return q + w;
 }
@@ -96,17 +98,14 @@ float sunPool(vec2 p){
 }
 `;
 
-// The pool behind the whole app.
+// The pool behind the whole app: the SAME light as the header, seen out of focus (soft fields only, so it may render at
+// low resolution without steps). Cards cast soft blue-green shadows and a soft focused patch; the sidebar is the deep end.
 const POOL = GLSL + COMMON + `
-uniform vec4 u_side; uniform vec4 u_nav; uniform vec4 u_acct; uniform vec4 u_brand; uniform vec4 u_hero; uniform vec4 u_dh;
-uniform vec4 u_pv; uniform vec4 u_pc; uniform vec4 u_ps; uniform vec4 u_pt;
+uniform vec4 u_side; uniform vec4 u_nav; uniform vec4 u_acct; uniform vec4 u_brand;
 uniform float u_lift; uniform vec4 u_lp; uniform float u_lpA;
 ${CARD_DECL}
 bool inR(vec2 p, vec4 r){ return r.z > 0. && p.x >= r.x && p.x <= r.x + r.z && p.y >= r.y && p.y <= r.y + r.w; }
-float prot(vec2 p, vec4 r){ if (r.z < 1.) return 1.; r = WR(r); vec2 hb = r.zw * .5; return smoothstep(0., 12., sdBox(p - r.xy - hb, hb - 6.) - 18.); }
-float protV(vec2 p, vec4 r){ if (r.z < 1.) return 1.; r = WR(r); vec2 hb = r.zw * .5; return smoothstep(0., 12., sdBox(p - r.xy - hb, hb + vec2(-2., 18.)) - 18.); }
-// a glass block standing in the pool: soft blue-green shadow down-right, a focused seam beyond it, a focal patch
-void card(vec2 p, vec4 r0, float op, inout float sh, inout float pg, inout float rim, inout float inC, inout vec2 w){
+void card(vec2 p, vec4 r0, inout float sh, inout float pg, inout float inC, inout vec2 w){
   if (r0.z < 1.) return;
   float lf = u_lift * (1. - step(4., length(r0.xy - u_focus.xy) + abs(r0.z - u_focus.z)));
   #ifdef PHONE
@@ -114,225 +113,201 @@ void card(vec2 p, vec4 r0, float op, inout float sh, inout float pg, inout float
   #endif
   vec4 r = WR(r0); vec2 hb = r.zw * .5, c = r.xy + hb;
   float d0 = sdBox(p - c, hb - 14.) - 14.;
-  if (d0 < -3.) { inC = max(inC, op); return; }
-  if (d0 > 150.) return;
-  vec2 sdir = vec2(.7071, -.7071);
-  float ds = sdBox(p - c - vec2(16., -16.) * (1. + .35 * lf), hb - 14.) - 14.;
-  sh = max(sh, (1. - smoothstep(-8., 26. * (1. + .5 * lf), ds)) * (.85 + .15 * smoothstep(0., 40., -d0 + 40.)));
-  float far = max(smoothstep(-12., 6., p.x - (c.x + hb.x)), smoothstep(-12., 6., (c.y - hb.y) - p.y));
-  float tight = 1. - .38 * lf;
-  float seam = exp(-pow((ds - 13.) / (11. * tight), 2.)) * far;
-  // the glass focuses the sun into a crisp bright bar just beyond its shadow, shimmering with the water
-  float bar = exp(-pow((ds - 21.) / (4.5 * tight), 2.)) * far;
-  vec2 F = c + vec2(hb.x, -hb.y) + sdir * 42.;
-  vec2 dF = p - F; float rf = 64. * tight;
+  if (d0 < -2.) { inC = 1.; return; }
+  if (d0 > 160.) return;
+  float ds = sdBox(p - c - vec2(14., -16.) * (1. + .4 * lf), hb - 14.) - 14.;
+  sh = max(sh, 1. - smoothstep(-14., 34. * (1. + .5 * lf), ds));
+  float far = max(smoothstep(-20., 10., p.x - (c.x + hb.x)), smoothstep(-20., 10., (c.y - hb.y) - p.y));
+  // the glass focuses the sun into a soft bright band beyond its shadow, and a patch past its lower right corner
+  vec2 F = c + vec2(hb.x, -hb.y) + vec2(.7071, -.7071) * 46.;
+  vec2 dF = p - F; float rf = 70. * (1. - .3 * lf);
   float fp = exp(-dot(dF, dF) / (rf * rf));
-  pg += (seam * .75 + fp) * (1. + 1.8 * lf) + lf * exp(-max(d0, 0.) / 22.) * 1.3;
-  float nearS = max(smoothstep(6., -10., p.x - (c.x - hb.x)), smoothstep(-6., 10., p.y - (c.y + hb.y)));
-  rim = max(rim, exp(-pow((d0 - 2.5) / 3.5, 2.)) * nearS * (1. + .6 * lf));
-  rim = max(rim, bar * (.55 + .45 * lf));
-  pg += bar * .8;
-  w += dF * .85 * fp + (p - c) * .05 * seam;
+  pg += (fp * .9 + exp(-pow((ds - 26.) / 15., 2.)) * far * .55) * (1. + 1.6 * lf);
+  w += dF * .7 * fp;
 }
 void main(){
   vec2 lp = gl_FragCoord.xy / u_dpr; vec2 p = lp + u_off; float su = sunAt(p);
   vec4 side = WR(u_side);
   float sideR = side.z > 0. ? side.x + side.z : -1.;
   bool inSide = side.z > 0. && p.x < sideR && p.y > side.y - 2. && p.y < side.y + side.w + 2.;
-  vec2 w = vec2(0.); float sh = 0., pg = 0., rim = 0., inC = 0., we = 0.;
+  vec2 w = vec2(0.); float sh = 0., pg = 0., inC = 0., we = 0.;
   if (!inSide) { ${CARD_SUM} }
-  // under a solid card nothing shows: skip the water (and the wake, rings and drop) there
-  if (inC > .5) { gl_FragColor = vec4(.96, .98, .985, 1.); return; }
+  if (inC > .5) { gl_FragColor = vec4(.965, .985, .99, 1.); return; }
   #ifndef PHONE
   ${TR_SUM}
   #else
-  wake(p, u_t0, w, we); wake(p, u_t1, w, we); wake(p, u_t2, w, we); wake(p, u_t3, w, we); wake(p, u_t4, w, we); wake(p, u_t5, w, we);
+  wake(p, u_t0, w, we); wake(p, u_t1, w, we); wake(p, u_t2, w, we); wake(p, u_t3, w, we);
   #endif
-  float rb = ringAt(p, u_ring, 26., w);
+  float rb = ringAt(p, u_ring, 30., w);
   float db = dropAt(p, w);
-  float rip = rb + db;
   vec2 q = p + w; q.y -= u_scroll * .12;
   #ifdef PHONE
   q.x += u_shear * (q.y - u_vp.y * .5) * .06;
   #endif
-  float wid = mix(.46, .11, su) * (1. + .5 * sin(q.x / 113. + q.y / 157. + 6.2831853 * u_phr.y) * sin(q.y / 89. - 6.2831853 * u_phr.x));
   vec2 qb = bend(q);
   float e1 = vor(qb / 150. + u_d1, u_ph1);
-  float k1 = net(e1, wid * .62), g1 = net(e1, wid * 2.6);
   #ifndef PHONE
   float e2 = vor(rot(.55) * qb / 196. + u_d2, u_ph2);
-  float k2 = net(e2, wid * .70), g2 = net(e2, wid * 2.7);
-  float caus = k1 * .8 + k2 * .62 + k1 * k2 * 1.5;
-  float glow = g1 * .55 + g2 * .45;
   #else
-  float caus = k1 * 1.2; float glow = g1 * .8;
+  float e2 = 1.;
   #endif
-  float shoulder = clamp(glow - caus * .9, 0., 1.);
-  // slow swells of sunlight drift across the floor (the surface above is never flat)
-  float region = .42 + .75 * vn(q / 560. + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .9 - u_d2 * .25);
-  caus *= region; shoulder *= region;
+  // out of focus: gaussian lines ~10-14 px wide, the crossings a little hotter
+  float s1 = exp(-e1 * e1 / .0058), s2 = exp(-e2 * e2 / .0072);
+  float caus = s1 * .62 + s2 * .48 + s1 * s2 * .9;
+  float glow = exp(-e1 * e1 / .045) * .6 + exp(-e2 * e2 / .05) * .5;
+  float region = .45 + .7 * vn(q / 560. + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .9 - u_d2 * .25);
+  caus *= region;
   float sun = sunPool(p);
   vec3 col;
   if (inSide) {
-    // the deep end: dark water, brighter teal-white caustics, slanting sunbeams that reach down to u_appr, motes
+    // the deep end: dark water, soft teal light, slanting sunbeams that reach down as far as the approved share
     float sy = clamp((p.y - side.y) / side.w, 0., 1.);
-    col = mix(vec3(.012, .086, .114), vec3(.031, .176, .212), sy * sy);
+    col = mix(vec3(.012, .082, .108), vec3(.030, .168, .204), sy * sy);
     float u = p.x + (side.y + side.w - p.y) * .2126;
-    float ray = (.5 + .5 * sin(u * .052 + 6.2831853 * u_phr.x)) * (.5 + .5 * sin(u * .021 - 6.2831853 * u_phr.y + 1.3));
-    ray = ray * ray;
+    float ray = (.5 + .5 * sin(u * .045 + 6.2831853 * u_phr.x)) * (.5 + .5 * sin(u * .019 - 6.2831853 * u_phr.y + 1.3));
+    ray *= ray;
     float depth = 1. - sy;
-    float reach = 1. - smoothstep(u_appr - .14, u_appr + .03, depth);
-    float near = (u_pointer.x * u_vp.x < sideR) ? exp(-pow((p.y - u_pointer.y * u_vp.y) / 34., 2.)) * (.4 + u_energy) : 0.;
+    float reach = 1. - smoothstep(u_appr - .16, u_appr + .04, depth);
+    float near = (u_pointer.x * u_vp.x < sideR) ? exp(-pow((p.y - u_pointer.y * u_vp.y) / 40., 2.)) * (.35 + u_energy) : 0.;
     vec3 tw = vec3(.52, .90, .94);
-    // the sunbeams: soft-edged shafts, brightest near the surface, reaching down to the approved share
-    float shaft = smoothstep(.15, .9, ray) * reach * (.35 + .65 * sy);
-    col += vec3(.10, .34, .36) * shaft * .9;
-    col += tw * (caus * (.09 + .10 * reach + .12 * near) * (.55 + .45 * sy) + shoulder * .06 * reach + max(rb, 0.) * .18);
-    // light from the surface
-    col += vec3(.05, .16, .17) * smoothstep(.55, 1., sy) * (.6 + .4 * su);
-    // suspended motes, rising about 2 px/s
-    vec2 mc = vec2(p.x, p.y - u_time * 2.) / 46.; vec2 mi = floor(mc); vec2 mh = h22(mi + 17.);
-    vec2 mp = (mi + .2 + .6 * mh) * 46.; float md = length(vec2(p.x, p.y - u_time * 2.) - mp);
-    col += tw * step(.7, mh.x) * exp(-md * md / 1.8) * (.18 + .3 * reach);
-    // the pool wall: a lit edge on the right
-    col += tw * exp(-pow((sideR - p.x) / 1.2, 2.)) * .18;
-    // text sits on this: cap the luminance under nav labels, the account card and the brand block
+    col += vec3(.09, .32, .34) * smoothstep(.12, .9, ray) * reach * (.3 + .7 * sy);
+    col += tw * (caus * (.07 + .08 * reach + .10 * near) * (.5 + .5 * sy) + max(rb, 0.) * .14);
+    col += vec3(.05, .15, .16) * smoothstep(.55, 1., sy) * (.6 + .4 * su);
     bool txt = inR(p, WR(u_nav)) || inR(p, WR(u_acct)) || inR(p, WR(u_brand));
-    float cap = txt ? .078 : .16;
-    col *= .72 + .28 * su;
+    float cap = txt ? .075 : .15;
+    col *= .74 + .26 * su;
     vec3 lin = pow(col, vec3(2.2)); float L = dot(lin, vec3(.2126, .7152, .0722));
     if (L > cap) col *= pow(cap / L, 1. / 2.2);
   } else {
-    // the shallow floor: luminous aqua; the cells sink to turquoise, the net burns white with turquoise shoulders,
-    // the cards throw blue-green shadows and focused patches
-    vec3 base = vec3(.80, .93, .95);
+    // the shallow floor seen through frosted water: pale aqua, the light soft and low in contrast
     float wd = p.x - sideR;
-    if (side.z > 0.) base = mix(vec3(.66, .86, .89), base, smoothstep(0., 300., wd));
-    vec3 ink = vec3(.184, .498, .557);
-    vec4 hr = WR(u_hero);
-    bool stage = inR(p, hr);
-    bool dash = stage && u_dh.z > 0.;
-    float cell = (1. - smoothstep(0., .7, glow));
-    // cells: deeper turquoise toward the sun pool's edge, so the floor has chroma and depth, not grey
-    vec3 deep = mix(vec3(.50, .80, .86), vec3(.58, .85, .90), sun);
-    col = mix(base, deep, cell * (.42 + .25 * (1. - sun)) * (.7 + .3 * region));
-    float shA = sh * (stage ? .36 : .30);
-    float light = clamp(caus * (.65 + .8 * sun) * (1. + 2.2 * pg + min(we, 1.2)) * (1. - .8 * sh) + pg * .30 * (1. - sh) + rim * .7 + max(rip, 0.) * .8, 0., 1.);
-    float inkA = shA + max(-rip, 0.) * .16;
-    if (dash) {
-      // under the dashboard header's glass: a soft water field only (the header layer draws the net and glints),
-      // and nothing under its text
-      float m = min(min(protV(p, u_pv), prot(p, u_pc)), min(prot(p, u_ps), prot(p, u_pt)));
-      col = mix(base, col, m);
-      inkA = (.08 + .10 * cell) * m;
-      light = clamp(light * .35 + max(rip, 0.) * .6, 0., 1.) * m;
-    } else if (stage) {
-      // the Projects strip and the project header: clear water under thinner glass, the net at full brilliance
-      light = min(1., light * 1.35);
-      col = mix(col, deep, cell * .45);
-      inkA = max(inkA, cell * .07);
-    }
-    // a lit lip and a soft shadow where the floor meets the deep end
-    if (side.z > 0.) { light = max(light, exp(-pow((wd - 1.) / 1.4, 2.)) * .8); inkA = max(inkA, exp(-wd / 30.) * .22); }
-    #ifndef PHONE
-    if (!stage) {
-      // faint pool tiles seen through the moving water
-      vec2 tq = (p + w * 1.6 + vec2(sin(q.y / 90. + u_phr.x * 6.2831853), cos(q.x / 110. + u_phr.y * 6.2831853)) * 3.) / 56.;
-      vec2 tf = abs(fract(tq) - .5);
-      float grout = smoothstep(.47, .495, max(tf.x, tf.y));
-      inkA += grout * .06 * (1. - sh * .5);
-    }
-    #endif
-    col = mix(col, ink, min(inkA, stage ? .38 : .32));
-    // the shoulders of the lines glow turquoise (chroma, so the light reads on a light page)
-    col = mix(col, vec3(.30, .78, .85), shoulder * (dash ? .08 : .42) * (.5 + .6 * sun) * (1. - .7 * sh));
-    // the focused patch beside each card: a cyan halo around a white-hot core
-    col = mix(col, vec3(.56, .93, .97), clamp(pg * .55, 0., .55) * (1. - sh) * (dash ? 0. : 1.));
-    col = mix(col, vec3(1.), light * .94);
-    #ifndef PHONE
-    float gl = smoothstep(1.0, 1.8, caus * (1. + pg)) * sun * (1. - sh) * (dash ? 0. : 1.);
-    col = mix(col, vec3(1., .99, .94), gl * .7);
-    if (caus > .35 && !dash) {
-      float gz = glitter(q, 15.) * smoothstep(.35, 1.1, caus) * sun * (1. - sh);
-      col = mix(col, vec3(1.), clamp(gz, 0., 1.) * .9);
-    }
-    #endif
-    // before zenith the light is low and hazy
-    col = mix(col, vec3(.60, .75, .79), (1. - su) * .52);
+    vec3 base = mix(vec3(.835, .935, .948), vec3(.885, .958, .966), sun);
+    if (side.z > 0.) base = mix(vec3(.74, .885, .905), base, smoothstep(0., 260., wd));
+    col = mix(base, vec3(.74, .885, .91), (1. - smoothstep(0., .8, glow)) * .30 * (.7 + .3 * region));
+    col = mix(col, vec3(.62, .86, .89), clamp(glow * .22, 0., 1.) * (1. - .6 * sh));
+    col = mix(col, vec3(.24, .52, .58), sh * .20 + max(-(rb + db), 0.) * .10);
+    col = mix(col, vec3(.93, .995, 1.), clamp(pg * .42, 0., .5) * (1. - .7 * sh));
+    col = mix(col, vec3(.985, 1., 1.), clamp(caus * (.42 + .30 * sun) * (1. + .8 * pg + min(we, 1.)) * (1. - .75 * sh) + max(rb + db, 0.) * .5, 0., .8));
+    if (side.z > 0.) col = mix(col, vec3(.30, .55, .60), exp(-wd / 34.) * .16);
+    col = mix(col, vec3(.66, .78, .81), (1. - su) * .5);
   }
   gl_FragColor = vec4(col + dither(), 1.);
 }`;
 
-// The glints inside the dashboard header (premultiplied alpha, over its aqua glass, under every figure).
+// The dashboard header: clear noon water at device resolution, every line crisp. The figures sit on frosted glass
+// plates the shader draws itself (opaque, so no light ever crosses a figure); each plate stands in the water and throws
+// a blue-green shadow with a focused seam of light beyond it.
 const HERO = GLSL + COMMON + `
 uniform vec4 u_pv; uniform vec4 u_pc; uniform vec4 u_ps; uniform vec4 u_pt; uniform float u_stage;
-// the text blocks sit on frosted glass tiles: signed distance to each tile (rounded 18 px), the art fades in over 12 px
-// on phones the stacked tiles all span the header's width, so they line up as one even column of glass
 vec4 fullW(vec4 r){ if (u_stage > .5) { float W = u_res.x; r.x = 14. * u_dpr; r.z = W - 28. * u_dpr; } return r; }
 float pd(vec2 lp, vec4 r){ if (r.z < 1.) return 999.; r = fullW(r) / u_dpr; vec2 hb = r.zw * .5; return sdBox(lp - r.xy - hb, hb - 6.) - 18.; }
-float pdV(vec2 lp, vec4 r){ if (r.z < 1.) return 999.; r = fullW(r) / u_dpr; vec2 hb = r.zw * .5; return sdBox(lp - r.xy - hb, hb + vec2(-2., 18.)) - 18.; }
+float pdV(vec2 lp, vec4 r){ if (r.z < 1.) return 999.; r = fullW(r) / u_dpr; vec2 hb = r.zw * .5; return sdBox(lp - r.xy - hb - vec2(-6., 0.), hb - vec2(0., 2.)) - 18.; }
+// on phones the stacked blocks share ONE glass column (from the verdict's top to the total's foot), with hairlines between
+float column(vec2 lp){
+  vec4 a = u_pv / u_dpr, b = u_pt / u_dpr; if (u_pv.z < 1. || u_pt.z < 1.) return 999.;
+  float top = a.y + a.w + 14., bot = b.y - 10.; vec2 hb = vec2((u_res.x / u_dpr - 12.) * .5, (top - bot) * .5);
+  return sdBox(lp - vec2(6. + hb.x, bot + hb.y), hb - 18.) - 18.;
+}
+float plates(vec2 lp){ if (u_stage > .5) return column(lp); return min(min(pdV(lp, u_pv), pd(lp, u_pc)), min(pd(lp, u_ps), pd(lp, u_pt))); }
+float hair(vec2 lp, vec4 hi, vec4 lo){ if (hi.z < 1. || lo.z < 1.) return 0.; float y = (hi.y + lo.y + lo.w) * .5 / u_dpr;
+  return exp(-pow((lp.y - y) * u_dpr / 1.1, 2.)) * smoothstep(30., 44., lp.x) * smoothstep(30., 44., u_res.x / u_dpr - lp.x); }
 void main(){
   vec2 lp = gl_FragCoord.xy / u_dpr; vec2 p = lp + u_off; vec2 hs = u_res / u_dpr; float su = sunAt(p);
-  float dm = min(min(pdV(lp, u_pv), pd(lp, u_pc)), min(pd(lp, u_ps), pd(lp, u_pt)));
-  float m = smoothstep(0., 12., dm);
-  // a hairline of light along each tile's edge, where the glass catches the sun
-  float tileRim = exp(-pow((dm - .5) / 1.1, 2.)) * .55;
-  if (m < .002 && tileRim < .01) { gl_FragColor = vec4(0.); return; }
-  vec2 w = vec2(0.);
-  float we = 0.;
+  float px = 1. / u_dpr;
+  float dm = plates(lp);
+  float yv = lp.y / hs.y, xv = lp.x / hs.x;
+  float sun = sunPool(p);
+  // water body: sunlit turquoise at the surface (top), deeper teal toward the lower right
+  vec3 deepC = vec3(.075, .45, .56), midC = vec3(.18, .62, .70), surfC = vec3(.50, .84, .87);
+  float dep = clamp(yv * .78 + (1. - xv) * .30 - .08 + .12 * sun, 0., 1.);
+  vec3 water = mix(deepC, midC, smoothstep(0., .55, dep));
+  water = mix(water, surfC, smoothstep(.45, 1.05, dep));
+  vec3 col = water;
+  if (dm > -1.5) {
+    vec2 w = vec2(0.); float we = 0.;
+    wake(p, u_t0, w, we); wake(p, u_t1, w, we); wake(p, u_t2, w, we); wake(p, u_t3, w, we); wake(p, u_t4, w, we); wake(p, u_t5, w, we);
+    wake(p, u_t6, w, we); wake(p, u_t7, w, we); wake(p, u_t8, w, we); wake(p, u_t9, w, we); wake(p, u_t10, w, we); wake(p, u_t11, w, we);
+    float rb = ringAt(p, u_ring, 22., w);
+    float db = dropAt(p, w);
+    float rip = rb + db;
+    vec2 q = p + w; q.y -= u_scroll * .12;
+    vec2 qb = bend(q);
+    float e1 = vor(qb / 150. + u_d1, u_ph1), e2 = vor(rot(.55) * qb / 196. + u_d2, u_ph2);
+    // line cores: about 1.5-3 px wide at noon, wider (softer) before the sun climbs; sampled at device resolution
+    float cw = mix(.14, .046, su) * (1. + .55 * sin(q.x / 113. + q.y / 157. + 6.2831853 * u_phr.y) * sin(q.y / 89. - 6.2831853 * u_phr.x));
+    float k1 = net(e1, cw), k2 = net(e2, cw * 1.12);
+    float core = k1 * .85 + k2 * .72 + k1 * k2 * 1.7;
+    float glow = net(e1, cw * 6.5) * .62 + net(e2, cw * 7.) * .52;
+    // a broad, slow sheet of light from a larger, higher swell: the brilliant patches of a real pool floor
+    float sheet = smoothstep(.45, .95, vn(rot(-.35) * qb / 300. + vec2(cos(6.2831853 * u_phr.y), sin(6.2831853 * u_phr.x)) * .6 + 3.1));
+    float region = .55 + .6 * vn(q / 520. + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .45 - u_d2 * .25);
+    float cell = 1. - smoothstep(0., .6, glow);
+    // the floor: cells sink a little deeper, shoulders glow aqua, cores burn white
+    col = mix(col, col * vec3(.80, .86, .90), cell * .16);
+    col = mix(col, vec3(.62, .93, .95), clamp(glow * .42 * region + sheet * .30, 0., .85));
+    // plates throw a blue-green shadow down-right, and focus the sun into a seam just beyond it
+    float dS = plates(lp - vec2(9., -11.));
+    float shp = (1. - smoothstep(-4., 20., dS)) * smoothstep(-1., 1.5, dm);
+    float seam = exp(-pow((dS - 14.) / 2.6, 2.)) * smoothstep(0., 6., dm) * smoothstep(-2., 8., dS);
+    col = mix(col, vec3(.035, .30, .38), shp * .42);
+    float wA = clamp(core * (.72 + .42 * sun) * (region + sheet * .5) * (1. - .65 * shp) * (1. + min(we, 1.)) + seam * .65 + max(rip, 0.) * .8, 0., 1.);
+    col = mix(col, vec3(1.), wA);
+    col = mix(col, col * vec3(.72, .82, .86), max(-rip, 0.) * .35);
+    // hot crossings flare warm white; a few sparks glitter on the brightest lines, with a hint of dispersion
+    float hot = smoothstep(1.25, 2.1, core * region * (1. + max(rip, 0.)));
+    col = mix(col, vec3(1., .985, .93), hot * .8 * su);
+    float g = glitter(q, 13.) * smoothstep(.35, 1.1, core) * su;
+    col = mix(col, vec3(1.), clamp(g, 0., 1.) * .9);
+    // the sun's own reflection breathes along the surface at the top
+    vec2 gd = (lp - vec2(hs.x * (.68 + .05 * sin(6.2831853 * u_phr.x)), hs.y - 6.)) / vec2(300., 60.);
+    float glare = exp(-dot(gd, gd)) * (.8 + .2 * sin(6.2831853 * u_phr.y + 1.)) * su;
+    col = mix(col, vec3(1., .995, .97), glare * .42);
+    // a bright refraction line where the water meets each plate
+    col = mix(col, vec3(1.), exp(-pow((dm - 1.6) / 1.1, 2.)) * .55);
+    col = mix(col, vec3(.56, .70, .74), (1. - su) * .45);
+  }
+  if (dm < 1.) {
+    // a frosted plate: near white with the faintest tint of the water, brighter toward the top, a crisp inner highlight
+    // along its upper edge and a turquoise hairline along its foot
+    float up = plates(lp + vec2(0., 1.5)) - dm;
+    vec3 plate = mix(vec3(.958, .984, .988), water, .07);
+    plate = mix(plate, vec3(1.), .35 * smoothstep(-60., 0., -abs(dm)) * smoothstep(-.2, 1.2, up));
+    float inner = exp(-pow((dm + 1.3) / .8, 2.));
+    plate = mix(plate, vec3(1.), inner * smoothstep(-.4, 1., up) * .9);
+    plate = mix(plate, vec3(.20, .60, .66), inner * smoothstep(.3, -1., up) * .30);
+    if (u_stage > .5) plate = mix(plate, vec3(.20, .55, .62), (hair(lp, u_pv, u_pc) + hair(lp, u_pc, u_ps) + hair(lp, u_ps, u_pt)) * .22);
+    float tA = 1. - smoothstep(-px, px * .5, dm);
+    col = mix(col, plate, tA);
+  }
+  gl_FragColor = vec4(col + dither(), 1.);
+}`;
+
+// The Projects strip and the project header: the same water, pale and calm under text (crisp, never dark).
+const STAGE = GLSL + COMMON + `
+void main(){
+  vec2 lp = gl_FragCoord.xy / u_dpr; vec2 p = lp + u_off; vec2 hs = u_res / u_dpr; float su = sunAt(p);
+  vec2 w = vec2(0.); float we = 0.;
   wake(p, u_t0, w, we); wake(p, u_t1, w, we); wake(p, u_t2, w, we); wake(p, u_t3, w, we); wake(p, u_t4, w, we); wake(p, u_t5, w, we);
-  wake(p, u_t6, w, we); wake(p, u_t7, w, we); wake(p, u_t8, w, we); wake(p, u_t9, w, we); wake(p, u_t10, w, we); wake(p, u_t11, w, we);
   float rb = ringAt(p, u_ring, 22., w);
-  float db = dropAt(p, w);
   vec2 q = p + w; q.y -= u_scroll * .12;
-  float wid = mix(.46, .11, su) * (1. + .5 * sin(q.x / 113. + q.y / 157. + 6.2831853 * u_phr.y) * sin(q.y / 89. - 6.2831853 * u_phr.x));
   vec2 qb = bend(q);
   float e1 = vor(qb / 150. + u_d1, u_ph1), e2 = vor(rot(.55) * qb / 196. + u_d2, u_ph2);
-  // the stage strip (and the phone's stage) burns brighter: wider cores, so the light reads at a glance
-  float stg = max(smoothstep(hs.y - 52., hs.y - 14., lp.y), u_stage * smoothstep(hs.y - 230., hs.y - 150., lp.y));
-  float k1 = net(e1, wid * (.5 + .35 * stg)), k2 = net(e2, wid * (.55 + .35 * stg));
-  float glow = net(e1, wid * 2.) * .6 + net(e2, wid * 2.1) * .5;
-  float core = k1 * .85 + k2 * .7 + k1 * k2 * 1.6;
-  float shoulder = clamp(glow - core * .9, 0., 1.);
-  // a diagonal band of sunlight from the top-left corner to the bottom-right
-  vec2 a = vec2(0., hs.y), b = vec2(hs.x, 0.); vec2 ab = b - a;
-  float dl = abs((lp.x - a.x) * ab.y - (lp.y - a.y) * ab.x) / length(ab);
-  float band = exp(-pow(dl / (52. + 30. * su), 2.)) * (.45 + .55 * su);
-  // the strip above the row (and the phone's stage) carries the full water
-  float stage = max(smoothstep(hs.y - 52., hs.y - 14., lp.y), u_stage * smoothstep(hs.y - 170., hs.y - 130., lp.y));
+  float cw = mix(.14, .045, su);
+  float k1 = net(e1, cw), k2 = net(e2, cw * 1.12);
+  float core = k1 * .85 + k2 * .72 + k1 * k2 * 1.6;
+  float glow = net(e1, cw * 6.5) * .6 + net(e2, cw * 7.) * .5;
+  float region = .5 + .6 * vn(q / 520. + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .9 - u_d2 * .25);
   float sun = sunPool(p);
-  float lift = .55 + .45 * max(band, stage);
-  // aqua ink: shoulders of the caustic lines and a whisper in the cells; the water reads as chroma on the light glass
-  float rip = rb + db;
-  float inkA = (shoulder * .42 + (1. - smoothstep(0., .5, glow)) * .09) * lift * (.75 + .5 * sun) + max(-rip, 0.) * .22;
-  // white line cores, brightest in the band
-  float wA = clamp(core * (.6 + .6 * band + .3 * stage + min(we, 1.)) * (.65 + .5 * sun) + max(rip, 0.) * .85, 0., .95);
-  // glints where the light converges, with aqua halos; dispersion on the glints only
-  float g = clamp((core - .75) * 1.1 * (1. + 1.5 * band + .6 * stage) * (1. + max(rip, 0.)), 0., 1.);
-  vec3 disp = vec3(pow(g, 3.2), pow(g, 3.6), pow(g, 4.2));
-  g = max(g, glitter(q, 13.) * smoothstep(.3, 1.1, core) * (.6 + band));
-  g *= .4 + .6 * su;
-  float halo = smoothstep(.0, .45, g) * .45;
-  vec3 aqua = vec3(.37, .83, .89);
-  // the sun's own reflection: a soft glare that breathes on the surface at the top of the header
-  vec2 gd = (lp - vec2(hs.x * (.70 + .04 * sin(6.2831853 * u_phr.x)), hs.y - 26.)) / vec2(220., 70.);
-  float glare = exp(-dot(gd, gd)) * (.75 + .25 * sin(6.2831853 * u_phr.y + 1.)) * su;
-  float wash = band * .14 * su + stage * .05 + glare * .30;
-  wA *= .45 + .55 * su;
-  // composite (premultiplied): wash, ink, halo, white cores, glint fringes
-  // the water seen through the clear parts of the glass: turquoise, deeper in the cells, lighter in the sun band
-  float wt = (.44 + .22 * (1. - smoothstep(0., .6, glow)) + .10 * stage - .10 * band) * (.6 + .4 * su);
-  vec3 rgbA = mix(vec3(.10, .56, .67), vec3(.22, .70, .78), sun) * wt; float aA = wt;
-  rgbA = rgbA * (1. - wash) + vec3(1.) * wash; aA = aA + wash - aA * wash;
-  rgbA = rgbA * (1. - inkA) + vec3(.055, .522, .592) * inkA; aA = aA + inkA - aA * inkA;
-  rgbA = rgbA * (1. - halo) + aqua * halo; aA = aA + halo - aA * halo;
-  rgbA = rgbA * (1. - wA) + vec3(1.) * wA; aA = aA + wA - aA * wA;
-  float ca = clamp(max(disp.r, disp.b) * 1.3, 0., 1.);
-  rgbA = rgbA * (1. - ca) + clamp(disp * 1.5 + .2, 0., 1.) * ca; aA = aA + ca - aA * ca;
-  vec4 o = vec4(rgbA, aA) * m;
-  o = o * (1. - tileRim) + vec4(tileRim);
-  gl_FragColor = o;
+  vec3 col = mix(vec3(.84, .945, .955), vec3(.90, .968, .975), smoothstep(0., 1., lp.y / hs.y * .7 + sun * .3));
+  col = mix(col, vec3(.76, .905, .925), (1. - smoothstep(0., .6, glow)) * .16);
+  col = mix(col, vec3(.64, .89, .92), clamp(glow * .30 * region, 0., .5));
+  col = mix(col, vec3(1.), clamp(core * .78 * region * (1. + min(we, 1.)) + max(rb, 0.) * .6, 0., .95));
+  float g = glitter(q, 14.) * smoothstep(.4, 1.1, core) * su;
+  col = mix(col, vec3(1.), clamp(g, 0., 1.));
+  col = mix(col, vec3(.70, .80, .83), (1. - su) * .45);
+  gl_FragColor = vec4(col + dither(), 1.);
 }`;
+
 
 let cache = null;
 
@@ -418,7 +393,7 @@ ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `${H}[data-enter] [data-tour="kpi-strip"] 
 /* ── the sidebar is the deep end: transparent while the pool is drawn behind it (desktop), deep water otherwise ── */
 ${H} [data-sidebar] { box-shadow: none !important; border-right: 0 !important; }
 ${H} [data-sidebar]::before { background: linear-gradient(180deg, rgba(127,216,224,.0), rgba(127,216,224,.0)); }
-@media (min-width: 720px) { ${LIVE} [data-sidebar] { background: transparent !important; } }
+@media (min-width: 720px) { ${LIVE} [data-sidebar] { background: transparent !important; box-shadow: inset -1px 0 0 rgba(127,216,224,.30), inset -2px 0 10px -6px rgba(127,216,224,.35) !important; } }
 ${H} [data-sidebar] [data-nav] { border-radius: 10px !important; transition: background .2s ease, color .2s ease !important; }
 ${H} [data-sidebar] [data-nav] > div { transition: box-shadow .46s ${SPRING}, background .2s ease !important; }
 ${H} [data-sidebar] [data-nav]:not([aria-current]):hover > div { box-shadow: 0 0 0 1.5px rgba(127,216,224,.65), 0 0 12px -2px rgba(127,216,224,.5) !important; }
@@ -438,7 +413,7 @@ ${H} [data-tour="page-title"] { font-family: 'Schibsted Grotesk', sans-serif !im
 
 /* ── the dashboard header: aqua glass over the pool; the glints are drawn inside it, never under a figure ── */
 ${H} [data-tour="hero"] { box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; }
-@media (min-width: 720px) { ${H} [data-tour="hero"] { padding-top: 46px !important; padding-bottom: 30px !important; } }
+@media (min-width: 720px) { ${H} [data-tour="hero"] { padding-top: 62px !important; padding-bottom: 26px !important; } }
 ${H} [data-tour="hero"] > .pmo-scan { background: none; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: 'Schibsted Grotesk', sans-serif !important; font-weight: 700 !important; letter-spacing: -0.02em !important; }
 @media (min-width: 720px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 32px !important; } }
@@ -456,6 +431,7 @@ ${H}[data-noon-sweep] [data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"]) 
 ${H}[data-noon-sweep] [data-tour="hero"] div:has(> [data-tour="hero-spi-hint"]) > div:nth-child(2) > span:first-child { animation-delay: 240ms; }
 
 /* ── the Projects strip and the project header: the same glass, the water behind them ── */
+${H} [data-tour="projects-hero"], ${PHDR} { position: relative; isolation: isolate; }
 ${H} [data-tour="projects-hero"] { background: ${GLASS2} !important; box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; border-color: ${W(.75)} !important; }
 ${H} [data-tour="projects-hero"]::before { background: none; }
 ${PHDR} { background: ${GLASS2} !important; box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; }
@@ -464,7 +440,7 @@ ${H} [data-tour="detail-hero"] > div:first-child > div:first-child { width: fit-
 ${H} [data-tour="detail-approved"] > div:nth-child(2) { color: ${BLUE} !important; }
 
 /* ── KPI cards: glass blocks standing in the pool (the card and its figures never move; only the backplate tilts) ── */
-${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 16px !important; }
+${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 13px !important; }
 @media (min-width: 1760px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 24px !important; } }
 ${KPI} { background: #FFFFFF !important; transform: none !important; isolation: isolate;
   border-color: var(--edge, ${A(.16)}) !important;
@@ -482,7 +458,12 @@ ${H}[data-noon-rim] [data-tour="kpi-strip"] > div > div::after, ${H}[data-noon-r
 @keyframes noonRim { 0% { opacity: 0; transform: scale(.985); } 38% { opacity: 1; transform: scale(1.012); } 70% { opacity: .55; transform: scale(.997); } 100% { opacity: 0; transform: scale(1); } }
 ${H} [data-kpi] > div .pmo-cursor-light { display: none; }
 /* the labels get the room the pencil took: the pencil floats in the corner and shows on hover (fine pointers) */
-${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .035em !important; }
+${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .02em !important; }
+@media (min-width: 720px) {
+  ${H} [data-tour="kpi-strip"] > div > div.pmo-near { padding-left: 13px !important; padding-right: 13px !important; }
+  ${H} [data-tour="kpi-strip"] .pmo-near div[style*="width: 28px"][style*="height: 28px"] { width: 26px !important; height: 26px !important; }
+  ${H} [data-tour="kpi-strip"] .pmo-near div:has(> div[title]) { gap: 7px !important; }
+}
 @media (hover: hover) and (pointer: fine) {
   ${H} .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; top: 10px; right: 10px; width: 26px !important; height: 26px !important; opacity: 0 !important; background: #FFFFFF !important; z-index: 4; transition: opacity .2s ease !important; }
   ${H} .pmo-near:hover > div > button[aria-label^="Edit "], ${H} .pmo-near > div > button[aria-label^="Edit "]:focus-visible { opacity: 1 !important; }
@@ -544,8 +525,9 @@ ${H}[data-calm] #pmo-bottom-tabs::before { animation: none; transform: none; }
 
 /* ── phone ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] { padding-top: 150px !important; }
-  ${H} [data-tour="hero"] > div:has(.pmo-verdict) { background: rgba(244,250,251,.82); border-radius: 12px; padding: 10px 12px; margin: -6px -6px 0; box-shadow: 0 0 0 6px rgba(244,250,251,.0); }
+  ${H} [data-tour="hero"] { padding-top: 92px !important; }
+  ${H} [data-tour="hero"] > div:has(.pmo-verdict) { background: rgba(244,250,251,.82); border-radius: 12px; padding: 10px 12px; margin: -6px -6px 0; }
+  ${H}[data-living-hero="gl"] [data-tour="hero"] > div:has(.pmo-verdict), ${H}[data-living-hero="still"] [data-tour="hero"] > div:has(.pmo-verdict) { background: transparent; }
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-sidebar] { background: linear-gradient(180deg, #0A3640, #06222C) !important; }
 }
@@ -579,7 +561,7 @@ function start(calm) {
     mo: { state: "done", t0: 0, k: 1, base: 0, at: 0, rimDone: false, sweepDone: false },
     lastScroll: null, lastScrollT: 0,
   };
-  let app = null, hero = null;
+  let app = null, hero = null, stage = null;
   const appH = () => { const c = app && app.canvas; return (c && c._hr && c._hr.height) || innerHeight; };
   const toW = (x, y) => [x, appH() - y];
 
@@ -659,9 +641,9 @@ function start(calm) {
       u_vp: () => [innerWidth, appH()],
       u_d1: () => { step(); return [pp(S.t * .008, 40), pp(S.t * .0031, 40)]; },
       u_d2: () => [-pp(S.t * .008, 40) + 7.3, pp(S.t * .0022, 40) + 3.1],
-      u_ph1: () => [fr(S.t / 6.7), fr(S.t / 8.3)],
-      u_ph2: () => [fr(S.t / 7.9 + .37), fr(S.t / 10.1 + .11)],
-      u_phr: () => [fr(S.t / 17), fr(S.t / 23)],
+      u_ph1: () => [fr(S.t / 47.3), fr(S.t / 59.7)],
+      u_ph2: () => [fr(S.t / 54.1 + .37), fr(S.t / 68.9 + .11)],
+      u_phr: () => [fr(S.t / 21), fr(S.t / 29)],
       u_sharp: () => S.sharp, u_sun: () => S.sun, u_appr: () => S.appr.v,
       u_ring: () => { if (!S.ring) return [0, 0, -1, 0]; const age = (now() - S.ring.t) / 1000; if (age > 2.2) { S.ring = null; return [0, 0, -1, 0]; } const [x, y] = toW(S.ring.x, S.ring.y); return [x, y, age, S.ring.v]; },
       u_drop: () => S.drop || [0, 0, -1, 0],
@@ -687,8 +669,9 @@ function start(calm) {
   const SEL = (n) => `[data-tour="kpi-strip"] > div:nth-child(${n}) > div, [data-tour="health-cards"] > div:nth-child(${n}) > div`;
   const rects = {
     u_side: "[data-sidebar]", u_nav: "[data-sidebar] > nav", u_acct: '[data-sidebar] [data-tour="account-tools"]', u_brand: '[data-sidebar] > [data-tour="brand"]',
-    u_hero: '[data-tour="hero"], [data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])', u_dh: '[data-tour="hero"]',
-    u_pv: '[data-tour="hero"] > div:has(.pmo-verdict) > div:has(> .pmo-verdict)', u_pc: '[data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"])',
+  };
+  const plates = {
+    u_pv: '[data-tour="hero"] > div:has(.pmo-verdict)', u_pc: '[data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"])',
     u_ps: '[data-tour="hero"] div:has(> [data-tour="hero-spi-hint"])', u_pt: '[data-tour="hero-total"]',
   };
   for (let i = 0; i < 7; i++) rects["u_c" + i] = SEL(i + 1);
@@ -703,13 +686,17 @@ function start(calm) {
   appU.u_lp = () => { const r = S.lp.rect; if (!r || !app || !app.canvas) return [0, 0, 0, 0]; const c = app.canvas, k = c.width / (c._hr ? c._hr.width : innerWidth);
     return [r.left * k, (appH() - r.bottom) * k, r.width * k, r.height * k]; };
   appU.u_lpA = () => Math.max(0, S.lp.v);
+  // the pool behind the app is soft light only, so it may stay at low resolution; the header and the stage are crisp
   app = layer({ where: "app", name: "app", fragment: (phone ? "#define PHONE\n" : "") + POOL, uniforms: appU, rects, fallback: "#F4FAFB",
-    still: STILL, scale: phone ? .4 : .5, budget: phone ? 220000 : 900000 });
+    still: STILL, scale: phone ? .4 : .5 });
 
   const heroU = common(() => hero);
   heroU.u_stage = phone ? 1 : 0;
-  hero = layer({ where: "hero", name: "hero", fragment: POOL_HERO(), uniforms: heroU, still: STILL, scale: phone ? .6 : .75, budget: phone ? 140000 : 320000,
-    rects: { u_pv: rects.u_pv, u_pc: rects.u_pc, u_ps: rects.u_ps, u_pt: rects.u_pt } });
+  hero = layer({ where: "hero", name: "hero", fragment: HERO, uniforms: heroU, still: STILL, scale: "device", rects: plates });
+
+  const stageU = common(() => stage);
+  stage = layer({ where: '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])', name: "stage", fragment: STAGE, uniforms: stageU,
+    still: STILL, scale: "device" });
 
   if (calm) return;
   chartLife();
@@ -764,7 +751,6 @@ function start(calm) {
   }, 500);
 }
 
-function POOL_HERO() { return HERO; }
 
 // Alive data: when a line chart lands, its last point sends out ONE ripple; every 14 s a wave of light glides along
 // the cumulative line (an overlay stroke that exists only while it plays). Paths are read once per chart, never per frame.

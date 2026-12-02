@@ -39,17 +39,21 @@ const WIPE = "cubic-bezier(.65,0,.35,1)";       // a wipe: in-out arc
 
 // ── the window ─────────────────────────────────────────────────────────────────────────────────────────────────────
 // Coordinates: q = CSS px of the viewport, y down. Rects arrive in the same space (x, y, w, h).
+// Round 3 (Dec 2026): one evaluation of the city per pixel, at a refracted coordinate (a water drop shows the city
+// beyond sharp, inverted and magnified, the way a real drop on a window does); every drop is anti-aliased analytically
+// in internal pixels (PX), so the hero and the windows are drawn at device resolution and stay razor-sharp. The app
+// layer (APP) carries only the soft things (fog, glow, far bokeh, the wipe): no crisp detail is ever drawn at low res.
 const CARDS = Array.from({ length: N_CARDS }, (_, i) => `CARD(u_c${i})`).join(" ");
 const RAINS = Array.from({ length: N_RAIN }, (_, i) => `RAIN(u_rn${i})`).join(" ");
 const RAINBS = Array.from({ length: N_RAIN }, (_, i) => `RAINB(u_rn${i})`).join(" ");
 const PADS = Array.from({ length: N_PADS }, (_, i) => `PAD(u_p${i})`).join(" ");
-const MONSOON = (phone) => (phone ? "#define PHONE 1\n" : "") + GLSL + `
-const vec3 BASE = vec3(.027, .039, .110);   // #070A1C indigo night
-const vec3 PLUM = vec3(.118, .047, .149);   // #1E0C26 wet plum glass
-const vec3 ROSE = vec3(1., .435, .620);     // #FF6F9E
-const vec3 CYAN = vec3(.310, .847, .918);   // #4FD8EA
-const vec3 COOL = vec3(.812, .890, 1.);     // #CFE3FF
-const vec3 VIOL = vec3(.624, .482, 1.);     // #9F7BFF
+const MONSOON = (phone, app) => (phone ? "#define PHONE 1\n" : "") + (app ? "#define APP 1\n" : "") + GLSL + `
+const vec3 BASE = vec3(.019, .027, .058);   // #05070F night glass
+const vec3 SLATE = vec3(.033, .045, .085);  // #080B16 the sidebar's glass
+const vec3 AMB  = vec3(1., .62, .30);       // sodium street lights
+const vec3 WARM = vec3(1., .84, .64);       // lit windows
+const vec3 TEAL = vec3(.34, .80, .90);      // signage, wet reflections
+const vec3 RED  = vec3(1., .28, .33);       // tail lights
 uniform vec4 u_org; uniform float u_skip; uniform float u_wok;
 uniform vec4 u_dA; uniform vec4 u_dB;       // drift (css px): grid 90 xy, grid 160 xy | grid 260 xy, fog xy (/1000)
 uniform vec4 u_side; uniform vec4 u_navr; uniform vec4 u_acct; uniform vec4 u_free;
@@ -61,9 +65,9 @@ uniform vec4 u_arc;    // the pre-cleared arc: centre x, y, radius, half width (
 uniform vec4 u_arcX;   // x from, x to, reveal 0..1, on
 uniform vec4 u_m;      // x moment seconds (9 = done), y city glow, z scroll thinning, w gust
 uniform vec4 u_drop;   // sliding drop: x (<0 none), head y, start y, head alpha
-uniform vec4 u_sdrop;  // sidebar drop
+uniform vec4 u_sdrop;  // sidebar drop (unused since round 3: the sidebar's drops are vector art)
 uniform vec4 u_foc;    // long-pressed / hovered card (css rect)
-uniform vec4 u_m2;     // x focus strength, y lite, z twinkle clock (s), w unused
+uniform vec4 u_m2;     // x focus strength, y lane offset, z clock (s), w wipe active
 uniform vec4 u_sw;     // a passing car's light: band centre x (css), strength, warm 0 / cyan 1, width
 uniform vec4 u_wk;     // 1 / (map w * cell), 1 / (map h * cell)
 uniform sampler2D u_wipe;
@@ -71,184 +75,192 @@ uniform sampler2D u_wipe;
 vec4 h42(vec2 p){ vec4 p4 = fract(vec4(p.xyxy) * vec4(.1031, .1030, .0973, .1099)); p4 += dot(p4, p4.wzxy + 33.33);
   return fract((p4.xxyz + p4.yzzw) * p4.zywx); }
 float hexd(vec2 v){ v = abs(v); return max(v.x * .866 + v.y * .5, v.y); }
-vec3 pal(float h){ return h < .35 ? ROSE : h < .65 ? CYAN : h < .90 ? COOL : VIOL; }
+vec3 pal(float h){ return h < .42 ? AMB : h < .68 ? WARM : h < .93 ? TEAL : RED; }
 float sq(float x){ return x * x; }
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 float sdR(vec2 p, vec4 r, float rad){ vec2 c = r.xy + .5 * r.zw; vec2 d = abs(p - c) - .5 * r.zw + rad;
   return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - rad; }
 float inR(vec2 p, vec4 r){ return r.z > 1. && p.x >= r.x && p.x < r.x + r.z && p.y >= r.y && p.y < r.y + r.w ? 1. : 0.; }
 float fbmF(vec2 p){ float s = 0., a = .5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-#ifdef PHONE
-  for (int i = 0; i < 3; i++) { s += a * vn(p); p = m * p; a *= .5; } return s / .875;
-#else
-  for (int i = 0; i < 3; i++) { s += a * vn(p); p = m * p; a *= .5; } return s / .875;
-#endif
-}
+  for (int i = 0; i < 3; i++) { s += a * vn(p); p = m * p; a *= .5; } return s / .875; }
 
-float SMALLW = 0.;  // a short window (the Projects strip): no giant discs in it
-float GYS = 1. / 900.;   // GY per css px
-float SWP = 0.;   // the passing light, set per pixel (droplets glint as it crosses)
-float GY = -1.;   // set per pixel: the window-relative height inside the header / strip (else the viewport's)
-// one grid of out-of-focus lights: a 6-blade aperture disc per occupied cell. Sharp (wiped glass): an even disc with
-// a slightly brighter rim, crisp edge, colours at full neon. Fogged: the light spreads into a wider, softer disc with a
-// scattered halo round it (the condensation glows with it). Discs stay within .15 cell of their cell's centre and the
-// halo ends by .8 cell, so the 2 x 2 nearest cells are all a pixel can see.
-vec3 grid(vec2 q, float S, vec2 off, float dens, float blur, float g, vec3 band){
+float PX = 1.;       // one internal pixel, in css px
+float SMALLW = 0.;   // a short window (the Projects strip): no giant discs in it
+float GY0 = 0., GYK = 1. / 900., GYE = 9.;   // window-relative height: yy = GY0 + GYK * y; the city ends at GYE
+float SWP = 0.;      // the passing light at this pixel (drops glint as it crosses)
+float yOf(vec2 p){ return GY0 + GYK * p.y; }
+
+// one grid of out-of-focus lights: a 6-blade aperture disc per occupied cell, a clean edge on clear glass, spread into
+// a wider soft disc with a scattered halo when fogged. Discs stay within .15 cell of their centre and the halo ends by
+// .8 cell, so the 2 x 2 nearest cells are all a pixel can see.
+vec3 grid(vec2 q, float S, vec2 off, float dens, float blur, float g, float band){
   vec2 p = (q + off) / S; vec2 id = floor(p - .5);
   vec3 acc = vec3(0.);
   for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
     vec2 cid = id + vec2(float(i), float(j));
     vec4 h = h42(cid + g * 37.1);
-    // a band's density follows the height of the cell's centre (never the pixel's: a disc is whole or absent)
-    float dn = band.z > 0. ? smoothstep(.72, 1.02, band.x + ((cid.y + .5) * S - off.y) * band.y) * band.z : dens;
+    float dn = dens;
+    float yc = yOf(vec2(0., (cid.y + .5) * S - off.y));
+    if (band > 0.) dn = smoothstep(.70, .98, yc) * (1. - smoothstep(GYE, GYE + .14, yc)) * band;   // a band follows the cell's height
+    else if (yc > GYE + .12) continue;   // below a phone's art band: no disc at all
     if (h.x > dn) continue;
     vec4 k = fract(h.wzyx * 7.13 + .37);
     vec2 v = (p - (cid + .5 + (h.yz - .5) * .3)) * S;
-    float r = (.13 + .16 * k.x) * S;
-    float rb = r * (1. + .32 * blur);
-    float d = mix(length(v), hexd(v), .32 * (1. - blur));
-    float soft = max(mix(.9, .55 * rb, blur * blur), 1.15 / u_dpr);
+    float r = (.12 + .15 * k.x) * S;
+    float rb = r * (1. + .30 * blur);
+    float d = mix(length(v), hexd(v), .28 * (1. - blur));
+    float soft = max(mix(.05, .55, blur * blur) * rb, PX * .9);
     float a = 1. - smoothstep(rb - soft, rb + soft * .35, d);
-    float halo = blur * exp(-d * d / (rb * rb * 1.5)) * (1. - smoothstep(.42 * S, .78 * S, d));
+    float halo = blur * exp(-d * d / (rb * rb * 1.4)) * (1. - smoothstep(.42 * S, .78 * S, d));
     if (a + halo < .003) continue;
-    float rim = smoothstep(rb * .62, rb - .6, d) * a * (1. - blur) * (S > 200. ? .3 : 1.);   // a giant disc has no ring: it would read as a bubble
-    float tw = .80 + .20 * sin(6.2831853 * (k.y + u_m2.z * (.03 + .06 * k.z)));
+    // the onion ring of a real lens: a slightly brighter rim on clear glass (never on a giant disc: a bubble)
+    float rim = smoothstep(rb * .66, rb - PX, d) * a * (1. - blur) * (S > 150. ? .25 : 1.);
+    float tw = .80 + .20 * sin(6.2831853 * (k.y + u_m2.z * (.03 + .05 * k.z)));
     vec3 pc = pal(h.w);
-    float cool = h.w >= .65 && h.w < .9 ? 1. : 0.;   // white lights: no glassy ring, a little dimmer (else they read as bubbles)
-    rim *= 1. - .65 * cool;
-    float amp = (.30 + .70 * k.w * k.w) * (1. - .22 * cool) * tw * mix(1.15, .62, k.x * step(150., S));   // the biggest discs are the faintest
-    acc += (pc * (a * (.58 + .70 * rim) * mix(1., .70, blur) + halo * .44) + vec3(.6, .65, .75) * rim * .12) * amp;
+    float amp = (.30 + .70 * k.w * k.w) * tw * mix(1.1, .55, step(150., S) * k.x);
+    acc += (pc * (a * (.55 + .55 * rim) * mix(1., .72, blur) + halo * .40) + vec3(.55, .6, .7) * rim * .08) * amp;
   }
   return acc;
 }
-vec3 bokeh(vec2 q, float blur, float dk, float yy){
+vec3 bokeh(vec2 q, float blur, float dk){
   vec3 b = vec3(0.);
+#ifdef APP
+  b += grid(q, 170., u_dA.zw, .26 + dk, max(blur, .6), 1., 0.) * .42;
+  b += grid(q, 300., u_dB.xy, .30, max(blur, .7), 2., 0.) * .34;
+#else
   // the city itself, low in the window: a dense band of small lights
-  if (yy > .62) b += grid(q, 54., u_dA.xy * .7 + vec2(0., 11.), 0., blur, 3., vec3(yy - q.y * GYS, GYS, .66)) * 1.05;
+  b += grid(q, 30., u_dA.xy * .6 + vec2(0., 7.), 0., blur, 3., .78) * 1.0;
 #ifndef PHONE
-  b += grid(q, 96., u_dA.xy, .40 + dk, blur, 0., vec3(0.)) * .78;
+  b += grid(q, 84., u_dA.xy, .16 + dk, blur, 0., 0.) * .62;
 #endif
-  if (SMALLW < .5) b += grid(q, 168., u_dA.zw, .50 + dk, blur, 1., vec3(0.)) * .86;
-  if (SMALLW < .5) b += grid(q, 280., u_dB.xy, .56 + dk * .5, blur, 2., vec3(0.)) * .74;
+  if (SMALLW < .5) b += grid(q, 176., u_dA.zw, .26 + dk, blur, 1., 0.) * .50;
+#endif
   return b;
 }
-// the city glow low on the window (its strength = the share of projects approved, never below a calm night)
+// the city glow low on the window: sodium haze on the low cloud (its strength = the share of projects approved)
 vec3 glow(vec2 q){
-  float yy = GY >= 0. ? GY : q.y / u_org.w;
-  float band = exp(-sq((yy - 1.04) / .36));
-  float sky = .55 + .6 * vn(vec2(q.x * .0034 + 3.7, 1.3));
-  float lowC = exp(-sq((yy - .95) / .3)) * exp(-sq((q.x / u_org.z - .25) / .35));
-  float band2 = exp(-sq((yy - .80) / .22));
-  return (mix(VIOL, ROSE, .75) * (GY >= 0. ? .24 : .26) * band * sky + mix(CYAN, VIOL, .4) * .085 * band2 * (1.2 - sky) + CYAN * .08 * lowC + vec3(.008, .016, .04) * exp(-sq((yy - .45) / .6))) * u_m.y;
+  float yy = yOf(q);
+  float sky = .62 + .5 * vn(vec2(q.x * .0031 + 3.7, 1.3));
+  float cut = 1. - smoothstep(GYE + .05, GYE + .45, yy);
+  vec3 c = mix(AMB, RED, .22) * (.20 * exp(-sq((yy - 1.05) / .34)) + .035 * exp(-sq((yy - .7) / .3))) * sky
+    + TEAL * .05 * exp(-sq((yy - .80) / .20)) * (1.25 - sky)
+    + vec3(.006, .011, .028) * exp(-sq((yy - .42) / .6));
+  return c * cut * u_m.y;
 }
-// the far city: small points of light low in the window (windows, street lights) and two lanes of slow traffic;
-// sharp where the glass is clear, a soft smear of light where it is fogged
-vec3 cityPts(vec2 q, float yy, float blur){
-#ifdef PHONE
+// the far city: windows and street lights, and two lanes of slow traffic; sharp where the glass is clear
+vec3 cityPts(vec2 q, float blur){
+#ifdef APP
   return vec3(0.);
-#endif
-  if (yy < .62 || blur > .62) return vec3(0.);
+#else
+  float yy = yOf(q);
+  if (yy < .66 || yy > GYE + .1 || blur > .7) return vec3(0.);
   vec3 c = vec3(0.);
-  float S = 21.;
-  vec2 p = q / S + vec2(u_dB.x * .003, 0.); vec2 id = floor(p), f = fract(p) - .5;
+  float S = 17.;
+  vec2 p = q / S + vec2(u_dB.x * .002, 0.); vec2 id = floor(p), f = fract(p) - .5;
   vec4 h = h42(id + 311.);
-  float sh = 1. - smoothstep(.25, .62, blur);
-  if (h.x < smoothstep(.62, .98, yy) * .55) {
+  float sh = 1. - smoothstep(.22, .7, blur);
+  if (h.x < smoothstep(.66, .98, yy) * .5) {
     vec2 o = (h.yz - .5) * .5; float d = length((f - o) * S);
-    float r = 1.5 + 1.5 * h.w;
-    float tw = .7 + .3 * sin(6.2831853 * (h.z + u_m2.z * (.04 + .12 * h.y)));
-    vec3 pc = h.w < .45 ? vec3(1., .82, .62) : pal(fract(h.y * 3.1));
-    c += pc * exp(-d * d / (r * r)) * .9 * tw * sh;
+    float r = .9 + 1.2 * h.w + PX * .6;
+    float tw = .72 + .28 * sin(6.2831853 * (h.z + u_m2.z * (.04 + .1 * h.y)));
+    vec3 pc = h.w < .55 ? WARM : pal(fract(h.y * 3.1));
+    c += pc * exp(-d * d / (r * r)) * .85 * tw * sh;
   }
   // traffic: headlights drifting one way, tail lights the other, in two thin lanes
   for (int k = 0; k < 2; k++) {
-    float dir = k == 0 ? 1. : -1., y0 = k == 0 ? 0. : 6.;
-    float dy = (yy - .955) / GYS - y0;   // px from the lane
-    float lx = q.x + dir * u_m2.y; float cell = floor(lx / 54.), fx = lx - cell * 54.;
+    float dir = k == 0 ? 1. : -1., y0 = k == 0 ? 0. : 5.;
+    float dy = (yy - .96) / GYK - y0;
+    float lx = q.x + dir * u_m2.y; float cell = floor(lx / 58.), fx = lx - cell * 58.;
     vec4 hc = h42(vec2(cell, float(k) * 7.3) + 5.1);
-    if (hc.x < .55 && abs(dy) < 8.) {
-      float cx = 12. + 30. * hc.y; float so = mix(.7, 4.5, blur);
-      vec3 lc = k == 0 ? vec3(1., .93, .8) : vec3(1., .25, .35);
-      float e = exp(-(sq(fx - cx) + sq(dy)) / (1.6 + so * so)) + exp(-(sq(fx - cx - 4.) + sq(dy)) / (1.6 + so * so));
-      c += lc * e * mix(.8, .14, blur);
+    if (hc.x < .5 && abs(dy) < 8.) {
+      float cx = 12. + 30. * hc.y; float so = mix(.5, 4.5, blur) + PX * .5;
+      vec3 lc = k == 0 ? WARM : RED;
+      float e = exp(-(sq(fx - cx) + sq(dy)) / (1.2 + so * so)) + exp(-(sq(fx - cx - 4.) + sq(dy)) / (1.2 + so * so));
+      c += lc * e * mix(.75, .12, blur);
     }
   }
-  return c;
+  return c * (1. - smoothstep(GYE, GYE + .1, yy));
+#endif
 }
-// a bead of water: a small lens showing the city sharp, upside down and magnified, never fogged
-vec3 bead(vec3 col, vec2 q, vec2 c, float r, float vis){
-  vec2 v = (q - c) / r; float d2 = dot(v, v);
-  if (d2 >= 1. || vis < .01) return col;
-  float d = sqrt(d2), rp = r * u_dpr, aa = min(.5, 1.3 / rp);
-  float m = (1. - smoothstep(1. - aa - .08, 1., d)) * vis;
-  vec3 lens;
-  if (rp < 5.) {
-    // a small bead (a few internal pixels): a darker body, a lit lower edge and one highlight, no detail to alias
-    lens = col * .55 + BASE * .3 + pal(fract(c.x * .0131 + c.y * .0077)) * .22 * clamp(.3 + v.y, 0., 1.);
-    lens += vec3(.85, .9, 1.) * .34 * (1. + 2. * SWP) * smoothstep(.75, .1, length(v + vec2(.35, .38)));
-  } else {
-    vec2 rq = c - v * r * 6. - vec2(0., r * 4.);
-    lens = BASE + vec3(.03, .035, .07) + glow(rq) * 1.8 + grid(rq, 280., u_dB.xy, .8, .1, 2., vec3(0.)) * 1.1;
-    lens *= 1. - .62 * smoothstep(.4, 1., d) * (.35 + .65 * clamp(.5 + v.y, 0., 1.));
-    lens += vec3(.92, .95, 1.) * .32 * (1. + 2. * SWP) * exp(-dot(v + vec2(.34, .40), v + vec2(.34, .40)) * 18.);
-    lens += (ROSE + CYAN) * .09 * smoothstep(.5, .95, d) * clamp(v.y, 0., 1.);
-    vec2 cv = v - vec2(.05, .42);
-    lens += pal(fract(c.x * .0131 + c.y * .0077)) * .5 * exp(-dot(cv, cv) * 10.);   // the city, inverted, glowing in the drop's lower half
-  }
-  return mix(col, lens, m);
-}
-// rivulets: drops that ran down the glass earlier. One per 64 px column at most: a thin wavy line of clear glass with a
-// bead at its foot. Each column renews every 36 s (offset per column): the drop runs down at <= 30 css px/s, the line
-// stays clear, then condenses back over its last 12 s, so somewhere on the glass a drop is always slowly running.
-vec4 rivulet(vec2 q, out vec3 head){
-  head = vec3(-1.);
-  float W = 64.; float cx = floor(q.x / W);
-  vec4 h = h42(vec2(cx, 91.7));
-  float T = u_m2.z + h.z * 36., ep = floor(T / 36.), age = T - ep * 36.;
-  vec4 e = h42(vec2(cx, ep) + 17.3);
-  if (e.x > .62) return vec4(0.);
-  float top = 70. + e.y * (u_org.w - 40.) - 120.;
-  float len = 50. + 230. * e.z * e.z, v = 16. + 12. * e.w;
-  float run = min(len, age * v);
-  float x0 = (cx + .22 + .56 * e.w) * W;
-  float yy = clamp(q.y, top, top + run);
-  float xs = x0 + 3.2 * sin(yy * .034 + e.z * 6.) + 1.4 * sin(yy * .107 + e.y * 9.);
-  float hx = x0 + 3.2 * sin((top + run) * .034 + e.z * 6.) + 1.4 * sin((top + run) * .107 + e.y * 9.);
-  float fade = 1. - smoothstep(24., 36., age);
-  head = vec3(hx, top + run + 2., (run < len ? 4.4 : 3.6 + 1.4 * e.y) * smoothstep(0., .5, age) * (1. - smoothstep(33., 36., age)));
-  if (q.y < top - 2. || q.y > top + run + 1.) return vec4(0., 0., 0., fade);
-  float w = 1.2 + 1.6 * (q.y - top) / max(len, 1.);
-  float line = (1. - smoothstep(w * .5, w + 1.1 / u_dpr + .6, abs(q.x - xs))) * smoothstep(top - 2., top + 14., q.y);
-  return vec4(line * fade, xs, 0., fade);
+
+// ── water on the glass ──
+// a drop: the nearest one wins (DM = coverage, DV = local coords, DR = radius, DQ = where the lens looks)
+float DM = 0., DR = 1.; vec2 DV = vec2(0.), DQ = vec2(0.);
+void drop(vec2 q, vec2 c, float r, float vis){
+  if (vis < .01) return;
+  vec2 v = (q - c) / r; v.y = v.y * .95 - .05;   // a drop sags: a touch fuller at the bottom
+  float d = length(v);
+  if (d >= 1.2) return;
+  float aa = 1.15 * PX / r;
+  float m = (1. - smoothstep(1. - aa, 1. + aa * .35, d)) * vis;
+  if (m <= DM) return;
+  DM = m; DV = v; DR = r;
+  // the lens: an inverted, magnified piece of the city above and behind it
+  DQ = r * PX < 2.5 ? q : vec2(c.x - v.x * r * 7., (.93 - GY0) / GYK - v.y * r * 7.);
 }
 float wipeR(vec2 p){ return u_wok > .5 ? texture2D(u_wipe, p * u_wk.xy).r : 0.; }
-// the pre-cleared arc of a window (hero / strip / project header), revealed left to right by the moment's hand wipe
 float arcD(vec2 p){ return abs(length(p - u_arc.xy) - u_arc.z) - u_arc.w; }
 float arcAlong(vec2 p){
   float a = smoothstep(u_arcX.x - 70., u_arcX.x + 10., p.x) * (1. - smoothstep(u_arcX.y - 10., u_arcX.y + 70., p.x));
   float front = mix(u_arcX.x - 90., u_arcX.y + 90., u_arcX.z);
   return a * (1. - smoothstep(front - 70., front, p.x));
 }
-// a sliding drop's cleared trail (24 px/s, the trail fogs back over ~6 s)
+// rivulets: drops that ran down the glass. One per 64 px column at most: a thin wavy line of clear glass with a drop at
+// its head. Each column renews every 36 s: the drop runs down at <= 28 px/s, the line stays clear, then condenses back.
+vec4 rivulet(vec2 q, out vec3 head){
+  head = vec3(-1.);
+  float W = 64.; float cx = floor(q.x / W);
+  vec4 h = h42(vec2(cx, 91.7));
+  float T = u_m2.z + h.z * 36., ep = floor(T / 36.), age = T - ep * 36.;
+  vec4 e = h42(vec2(cx, ep) + 17.3);
+  if (e.x > .5) return vec4(0.);
+  float top = u_org.y - 20. + e.y * 200.;
+  float len = 40. + 200. * e.z * e.z, v = 14. + 12. * e.w;
+  float run = min(len, age * v);
+  float x0 = (cx + .22 + .56 * e.w) * W;
+  float yy = clamp(q.y, top, top + run);
+  float xs = x0 + 3. * sin(yy * .034 + e.z * 6.) + 1.3 * sin(yy * .107 + e.y * 9.);
+  float hx = x0 + 3. * sin((top + run) * .034 + e.z * 6.) + 1.3 * sin((top + run) * .107 + e.y * 9.);
+  float fade = 1. - smoothstep(24., 36., age);
+  head = vec3(hx, top + run + 1.5, (run < len ? 3.6 : 2.8 + 1.2 * e.y) * smoothstep(0., .5, age) * (1. - smoothstep(33., 36., age)));
+  if (q.y < top - 2. || q.y > top + run + 1.) return vec4(0.);
+  float w = (u_org.z < 720. ? .6 : 1.) + 1.2 * (q.y - top) / max(len, 1.);
+  float line = (1. - smoothstep(w * .5, w + PX * 1.1, abs(q.x - xs))) * smoothstep(top - 2., top + 14., q.y);
+  return vec4(line * fade, xs, 0., fade);
+}
 float trail(vec2 q, vec4 D){
   if (D.x < 0. || q.y < D.z - 4. || q.y > D.y + 2.) return 0.;
   float xs = D.x + 2.6 * sin(q.y * .043 + 1.7) + 1.2 * sin(q.y * .13);
   float ag = (D.y - q.y) / 24.;
-  return exp(-ag / 2.4) * (1. - smoothstep(2.2, 4.4, abs(q.x - xs))) * smoothstep(D.z - 4., D.z + 4., q.y);
+  return exp(-ag / 2.4) * (1. - smoothstep(2., 2. + PX * 1.5 + 1.2, abs(q.x - xs))) * smoothstep(D.z - 4., D.z + 4., q.y);
 }
 vec2 dropHead(vec4 D){ float y = D.y; return vec2(D.x + 2.6 * sin(y * .043 + 1.7) + 1.2 * sin(y * .13), y); }
+// condensation drops: a static field that slowly renews (each drop lives ~70 s, fading in and out over seconds)
+void dropField(vec2 q, float k){
+  if (k < .01) return;
+  { vec2 cid = floor(q / 22.); vec4 h0 = h42(cid + 21.7);
+    float T = u_m2.z + h0.y * 70., ep = floor(T / 70.), age = T - ep * 70.;
+    vec4 h = h42(cid + ep * 13.1 + 4.2);
+    if (h.x < .46) { vec2 c = (cid + .5 + (h.yz - .5) * .5) * 22.; float r = .9 + 2.6 * h.w * h.w;
+      drop(q, c, r, k * smoothstep(0., 4., age) * (1. - smoothstep(64., 70., age)) * (1. - smoothstep(.1, .3, wipeR(c)))); } }
+  { vec2 cid = floor(q / 62.); vec4 h0 = h42(cid + 71.3);
+    float T = u_m2.z + h0.y * 90., ep = floor(T / 90.), age = T - ep * 90.;
+    vec4 h = h42(cid + ep * 9.7 + 8.8);
+    if (h.x < .28) { vec2 c = (cid + .5 + (h.yz - .5) * .34) * 62.; float r = 3.4 + 5.2 * pow(h.w, 1.6);
+      drop(q, c, r, k * smoothstep(0., 5., age) * (1. - smoothstep(82., 90., age)) * (1. - smoothstep(.1, .3, wipeR(c)))); } }
+}
 
 #define RAIN(R) if (R.z >= 0.) { float d_ = length(q - R.xy); rainC = max(rainC, exp(-R.z / 2.3) * (1. - smoothstep(R.w * 1.5, R.w * 2.7, d_ + wn * 7.))); }
-#define RAINB(R) if (R.z >= 0.) { float d_ = length(q - R.xy); if (R.z < .42) col += vec3(.85, .9, 1.) * .16 * exp(-sq((d_ - R.w * (.8 + R.z * 9.)) / 1.4)) * (1. - R.z / .42) * pm; \
-  col = bead(col, q, R.xy + vec2(0., min(R.z, 30.) * .18), R.w, smoothstep(0., .06, R.z) * (1. - smoothstep(20., 28., R.z)) * pm); }
+#define RAINB(R) if (R.z >= 0.) { float d_ = length(q - R.xy); if (R.z < .42) ring += .16 * exp(-sq((d_ - R.w * (.8 + R.z * 9.)) / (.9 + PX))) * (1. - R.z / .42); \
+  drop(q, R.xy + vec2(0., min(R.z, 30.) * .16), R.w, smoothstep(0., .06, R.z) * (1. - smoothstep(20., 28., R.z)) * pm); }
 #define CARD(R) if (R.z > 1.) { dm = min(dm, sdR(q, R, 14.)); }
-#define PAD(R) if (R.z > 1.) { vec2 c_ = R.xy + .5 * R.zw; vec2 hb_ = .5 * R.zw + 6.; float rr_ = min(hb_.y, 26.); pm = min(pm, smoothstep(0., 32., sdBox(q - c_, hb_ - rr_) - rr_)); }
+#define PAD(R) if (R.z > 1.) { vec2 c_ = R.xy + .5 * R.zw; vec2 hb_ = .5 * R.zw + 8.; float rr_ = min(hb_.y, 26.); pm = min(pm, smoothstep(0., 44., sdBox(q - c_, hb_ - rr_) - rr_)); }
 
 void main(){
-  vec2 q = u_org.xy + vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) / u_dpr;
-  // the app pass leaves the header to its own sharper canvas while that one is live
+  PX = 1. / max(u_dpr, .1);
+  vec2 q = u_org.xy + vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y) * PX;
+  GYK = 1. / u_org.w;
   if ((u_skip > .5 && u_hero.z > 1. && sdR(q, u_hero, 18.) < -2.) || (u_skip > 1.5 && u_win.z > 1. && sdR(q, u_win, 14.) < -2.)) { gl_FragColor = vec4(BASE + glow(q) + dither(), 1.); return; }
-  // solid cards: nothing of the window shows through them
   float dm = 1e4;
   ${CARDS}
   if (dm < -3.) { gl_FragColor = vec4(BASE, 1.); return; }
@@ -259,9 +271,11 @@ void main(){
   float glass = max(inHero, inWin);
   float pm = 1.;
   ${PADS}
-  GYS = 1. / u_org.w;
-  if (inHero > .5) { float hh = u_org.z < 720. ? min(u_hero.w, 236.) : u_hero.w; GY = .45 + .6 * (q.y - u_hero.y) / hh; GYS = .6 / hh; } else if (inWin > .5) { GY = .5 + .55 * (q.y - u_win.y) / u_win.w; GYS = .55 / u_win.w; SMALLW = u_win.w < 130. ? 1. : 0.; }
-  if (pm < .02) { gl_FragColor = vec4(BASE + glow(q) * .14 + dither(), 1.); return; }   // deep under a figure: dark glass only
+  if (inHero > .5) {
+    // the phone's header stacks the figures under an art band: the city lives in that band only
+    float hh = u_org.z < 720. ? min(u_hero.w, 150.) : u_hero.w;
+    GY0 = .45 - .6 * u_hero.y / hh; GYK = .6 / hh; GYE = u_org.z < 720. ? 1.04 : 9.;
+  } else if (inWin > .5) { GY0 = .5 - .55 * u_win.y / u_win.w; GYK = .55 / u_win.w; SMALLW = u_win.w < 130. ? 1. : 0.; }
   float wn = vn(q * .085) - .5;
 
   // the wipe map: R = clearance (decays), G = the stroke's profile (static: streaks and the droplet line)
@@ -269,12 +283,12 @@ void main(){
   if (u_wok > .5) { vec4 t = texture2D(u_wipe, q * u_wk.xy); Rw = t.r; Gw = t.a; }
   float fresh = Gw > .01 ? clamp(Rw / Gw, 0., 1.) : 0.;
 
-  // condensation: one fbm, thicker low on the glass, swirled by a gust on a page change
-  vec2 fq = q * .0045 + u_dB.zw + u_m.w * vec2(.9 * sin(q.y * .006 + 1.), .6 * cos(q.x * .005));
+  // condensation: one fbm, thicker low on the glass; it breathes: slow waves of mist roll across the glass
+  vec2 fq = q * .0042 + u_dB.zw + u_m.w * vec2(.9 * sin(q.y * .006 + 1.), .6 * cos(q.x * .005));
   float fb = fbmF(fq);
-  float fogF = .52 + .48 * smoothstep(.2, .8, fb);
-  fogF = clamp(fogF * mix(.86, 1.12, q.y / u_org.w), 0., 1.);
-  // the moment, 0-1 s: the breath rises from the bottom of the window
+  float breathW = .5 + .5 * sin(u_m2.z * .42 + fq.x * 3.1 - fq.y * 1.7 + fb * 2.2);
+  float fogF = .50 + .46 * smoothstep(.2, .8, fb) + .10 * (breathW - .5);
+  fogF = clamp(fogF * mix(.88, 1.1, q.y / u_org.w), 0., 1.);
   float breath = 1.;
   if (tm < 1.3 && u_hero.z > 1.) { float e = smoothstep(.3, 1.25, tm); float front = mix(u_hero.y + u_hero.w + 40., u_hero.y - 80., e);
     breath = smoothstep(front - 26. + wn * 40., front + 60. + wn * 40., q.y); fogF *= breath; }
@@ -290,121 +304,104 @@ void main(){
       wedge = exp(-sq((q.x - fr + 30.) / 26.)) * (1. - smoothstep(-6., 20., dd)); }
     streak = max(streak, pow(abs(sin(dd * .62 + wn * 3.)), 12.) * exp(-sq((dd + 5.) / 8.)) * al * .9);
   }
-  float clearT = max(trail(q, u_drop), trail(q, u_sdrop));
-  // raindrops that land on the glass clear a small round of fog that condenses back over ~6 s
+  float clearT = 0.;
+  float ring = 0.;
+  vec3 rh = vec3(-1.); vec4 rv = vec4(0.);
+#ifndef APP
+  clearT = trail(q, u_drop);
   float rainC = 0.;
   ${RAINS}
   clearT = max(clearT, rainC);
-  vec3 rh; vec4 rv = rivulet(q, rh);
-  clearT = max(clearT, rv.x);
+  if (glass > .5) { rv = rivulet(q, rh); clearT = max(clearT, rv.x * (u_org.z < 720. ? .6 : 1.)); }
+#endif
   float clearAll = max(max(clearW, arcC), clearT);
   float fog = fogF * (1. - clearAll) + fogF * regrow;
-  if (glass > .5) fog = max(fog, (1. - clearAll) * ((u_org.z < 720. ? .5 : .72) + .28 * smoothstep(.2, .8, fb)) * breath);
+  if (glass > .5) fog = max(fog, (1. - clearAll) * ((u_org.z < 720. ? .68 : .70) + .26 * smoothstep(.2, .8, fb)) * breath);
   fog = max(fog, streak * .55 * max(fogF, .6));
-  // each card keeps a halo of clear glass round it; the hovered or long-pressed card a wider one
   float halo = dm > 0. ? 1. - smoothstep(6., 18., dm) : 0.;
   if (u_m2.x > .001) { float df = sdR(q, u_foc, 14.); if (df > 0.) halo = max(halo, (1. - smoothstep(6., 18. + 44. * u_m2.x, df)) * u_m2.x); }
   fog *= 1. - .86 * halo;
   fog *= 1. - .16 * u_m.z;
-  fog = mix(1., clamp(fog, 0., 1.), pm);   // under the figures the glass stays fogged and dim
+  fog = mix(1., clamp(fog, 0., 1.), pm);
 
-  // the city beyond, softened and dimmed by the fog (35 % and greyer when fogged), the fog lit from behind
-  float blur = mix(.14, 1., fog);
-  vec3 L = glow(q), B = bokeh(q, blur, glass * .14, GY >= 0. ? GY : q.y / u_org.w) + cityPts(q, GY >= 0. ? GY : q.y / u_org.w, blur);
-  if (u_m.w > .01) B *= 1. + u_m.w * .3 * sin(q.x * .021 + q.y * .013 + u_time * 7.);
-  vec3 sc = L * mix(1.2, .95, fog) + B * mix(1.25, .78, fog);
-  sc = mix(sc, vec3(lum(sc)), .12 * fog);
-  // the fog scatters the city's light: a milky, softly coloured veil, lighter than clear glass, with the frosted grain
-  // of fine condensation in it (never grey smoke). Clear glass is the deep night itself.
-  float hz = vn(q * .0021 + vec2(u_dB.z * .3, 4.)), hz2 = fract(hz * 3.7 + fb);
-  float mt = vn(q * .21 + vec2(3.1, u_dB.w * 2.));
-  vec3 milk = vec3(.020, .024, .050) + mix(mix(ROSE, VIOL, hz2), CYAN, smoothstep(.35, .75, hz)) * (.012 + .022 * hz2) + L * .42 + B * .30;
-  milk *= .80 + .40 * mt * smoothstep(.35, .9, fog);
-  // now and then a car passes on the street below: a broad soft light slides across the fogged glass
+  // the passing light of a car on the street below
   float swp = u_sw.y > .001 ? u_sw.y * exp(-sq((q.x - u_sw.x + (q.y - u_org.w * .5) * .45) / u_sw.w)) : 0.;
-  vec3 swc = mix(vec3(1., .80, .62), CYAN, u_sw.z); SWP = swp;
-  milk += swc * swp * .05 * (.6 + .8 * mt);
-  vec3 col = BASE * (.72 + .28 * fog) + sc + milk * fog;
-  col += (vec3(.10, .10, .16) + L * .8) * wedge;   // the hand's wet edge as it sweeps
-  // a rivulet's water catches the light along both its edges
-  float rspec = smoothstep(.08, .45, rv.x) * (1. - smoothstep(.55, .98, rv.x));
-  col += (vec3(.42, .46, .62) * .32 + L * .7 + B * .45 + swc * swp * .5) * rspec * pm;
-  // the wiped edge: condensation piles up along it in a faint bright line
-  col += (vec3(.05, .055, .09) + L * .4) * clearW * (1. - clearW) * 2.2 * (1. - fresh * .3);
-  col += (ROSE * .35 + CYAN * .65) * halo * .035 * (1. - fog);   // the clear halo catches the neon
+  vec3 swc = mix(WARM, TEAL, u_sw.z); SWP = swp;
 
-  // beads on the fogged glass (none where it was wiped)
-  {
-    vec2 cell = floor(q / 30.); vec4 bh = h42(cell + 13.7);
-    float dens = side > .5 ? .12 : glass > .5 ? .2 : .08;
-    if (bh.x < dens) {
-#ifdef PHONE
-      vec2 c = (cell + .3 + .4 * bh.yz) * 30.; float r = 4.5 + 6. * bh.w * bh.w;
-#else
-      vec2 c = (cell + .3 + .4 * bh.yz) * 30.; float r = 3.6 + 5. * bh.w * bh.w;
-#endif
-      float vis = smoothstep(.45, .7, fogF) * (1. - smoothstep(.1, .3, wipeR(c)));
-      if (glass > .5) vis *= 1. - (1. - smoothstep(-14., 4., arcD(c))) * arcAlong(c);
-      vis *= 1. - (dm > 0. ? 1. - smoothstep(4., 14., dm) : 0.);
-      // the moment, 1.0-1.6 s: a few drops strike the glass (a small ring, a brief light), then the bead forms
-      if (tm < 2.) { float ti = 1. + .6 * fract(bh.y * 7.31);
-        if (bh.w > .82 && glass > .5) {
-          float a = tm - ti, dd = length(q - c);
-          vis *= smoothstep(0., .08, a);
-          if (a > 0. && a < .34) col += vec3(.9, .95, 1.) * .14 * exp(-sq((dd - (3. + a * 50.)) / 1.6)) * (1. - a / .34);
-          if (a > 0. && a < .15) col *= 1. + .12 * (1. - a / .15) * exp(-dd * dd / 500.);
-        } else vis *= smoothstep(.6, 1.1, tm);
-      }
-      col = bead(col, q, c, r, vis);
-    }
-    // the hand wipe leaves a line of droplets along its edges
-    if (glass > .5 && u_arcX.w > .5) {
+  // ── water: condensation drops, the drops of rain that land, the rivulets' heads, the sliding drop ──
+#ifndef APP
+  if (glass > .5) {
+    float k = smoothstep(.42, .66, fogF) * smoothstep(.25, .8, pm) * (dm > 0. ? smoothstep(6., 16., dm) : 1.);
+    if (u_arcX.w > .5) { float ad = arcD(q); k *= 1. - (1. - smoothstep(-14., 6., ad)) * arcAlong(q); }
+    if (tm < 2.2) k *= smoothstep(.9, 1.9, tm);
+    dropField(q, k * (1. - clearT));
+    // the hand wipe leaves a line of fine droplets along its edges
+    if (u_arcX.w > .5) {
       vec2 c2 = floor(q / 11.); vec4 b2 = h42(c2 + 77.1);
       vec2 cc = (c2 + .25 + .5 * b2.yz) * 11.; float de = arcD(cc);
-      float on = exp(-sq((de - 3.) / 5.)) * arcAlong(cc) * step(b2.x, .62) * smoothstep(1.7, 2.3, tm);
-      if (on > .05) col = bead(col, q, cc + vec2(0., 2. + 3. * b2.w), 1.8 + 2.2 * b2.w * b2.w, on);
+      float on = exp(-sq((de - 3.) / 5.)) * arcAlong(cc) * step(b2.x, .55) * smoothstep(1.7, 2.3, tm) * pm;
+      if (on > .05) drop(q, cc + vec2(0., 1.5 + 2.5 * b2.w), 1.1 + 1.9 * b2.w * b2.w, on);
     }
-  }
-#ifndef PHONE
-  // droplets along the wiped edges, sagging lower as the stroke ages
-  if (u_wok > .5 && u_m2.w > .5) {
-    for (int k = 0; k < 2; k++) {
-      vec2 cell = floor(q / 13.) - vec2(0., float(k)); vec4 bh = h42(cell + 51.3);
-      if (bh.x < .6) {
-        vec2 anc = (cell + .5) * 13.; vec4 wt = texture2D(u_wipe, anc * u_wk.xy);
-        float onE = smoothstep(.12, .2, wt.a) * (1. - smoothstep(.36, .48, wt.a)) * smoothstep(.05, .14, wt.r);
-        if (onE > .01) { float ag = 1. - clamp(wt.r / max(wt.a, .001), 0., 1.);
-          col = bead(col, q, anc + (bh.yz - .5) * 9. + vec2(0., ag * 14. * (.5 + bh.w)), 1.6 + 1.8 * bh.w, onE); }
-      }
-    }
+    ${RAINBS}
+    if (rh.z > .5) drop(q, rh.xy, rh.z, pm);
+    if (u_drop.x > 0. && u_drop.w > .01) drop(q, dropHead(u_drop), 4.6, u_drop.w);
   }
 #endif
-  // the raindrops that have landed: a faint ring as each strikes, then a bead that slowly sags
-  ${RAINBS}
-  // the rivulet's bead: at the foot of the line, or running at its head
-  if (rh.z > .5) col = bead(col, q, rh.xy, rh.z, pm * (1. - side * .3));
-  // the sliding drops
-  if (u_drop.x > 0. && u_drop.w > .01) col = bead(col, q, dropHead(u_drop), 5., u_drop.w);
-  if (u_sdrop.x > 0. && u_sdrop.w > .01) col = bead(col, q, dropHead(u_sdrop), 4., u_sdrop.w);
 
-  // a faint contact shadow round each card
+  // ── the city beyond: once per pixel, through the drop's lens where there is one ──
+  float lensK = DM * step(3.5, DR / PX);   // a fine droplet keeps the fog's light; a lens drop is clear glass
+  float fogE = fog * (1. - .55 * lensK);
+  float blur = mix(mix(.10, 1., fog), .05, lensK);
+  vec2 qs = mix(q, DQ, smoothstep(0., .25, lensK));
+  vec3 L = glow(qs), B = pm > .02 && yOf(qs) < GYE + .3 ? (bokeh(qs, blur, glass * .10) + cityPts(qs, blur)) * pm : vec3(0.);
+  L *= mix(.45, 1., pm);
+  if (u_m.w > .01) B *= 1. + u_m.w * .3 * sin(q.x * .021 + q.y * .013 + u_time * 7.);
+  vec3 sc = L * mix(1.15, .95, fogE) + B * mix(1.25, .74, fogE);
+  sc = mix(sc, vec3(lum(sc)), .10 * fogE);
+  // the fog scatters the city's light: a milky veil lit from behind, with the frosted grain of fine condensation
+  float hz = vn(q * .0021 + vec2(u_dB.z * .3, 4.)), hz2 = fract(hz * 3.7 + fb);
+  float mt = vn(q * .19 + vec2(3.1, u_dB.w * 2.));
+  vec3 milk = vec3(.024, .030, .056) + mix(mix(AMB, TEAL, hz2), WARM, smoothstep(.4, .8, hz)) * (.008 + .014 * hz2) + L * .45 + B * .26;
+  milk *= .84 + .32 * mt * smoothstep(.35, .9, fogE);
+  milk += swc * swp * .05 * (.6 + .8 * mt);
+  vec3 col = BASE * (.74 + .26 * fogE) + sc + milk * fogE;
+  col += (vec3(.08, .08, .11) + L * .8) * wedge;
+  float rspec = smoothstep(.08, .45, rv.x) * (1. - smoothstep(.55, .98, rv.x));
+  col += (vec3(.40, .44, .55) * .22 + L * .5 + B * .3 + swc * swp * .5) * rspec * pm;
+  col += (vec3(.045, .05, .07) + L * .4) * clearW * (1. - clearW) * 2.2 * (1. - fresh * .3);
+  col += (AMB * .5 + TEAL * .5) * halo * .03 * (1. - fog);
+  col += vec3(.85, .9, 1.) * ring * pm;
+
+  // the drop itself: a dark rim where the light is bent away, a bright crescent where it is focused, one highlight
+  if (DM > .001) {
+    float d = length(DV), rp = DR / PX;
+    float rim = smoothstep(.55, 1., d), cres = smoothstep(.5, .97, d) * clamp(DV.y * 1.4 + .25, 0., 1.);
+    vec2 s = DV - vec2(-.34, -.40);
+    if (rp < 3.5) {
+      // a fine droplet: a grain of light (it scatters the city's glow), never a dark speck
+      col += (vec3(.03, .034, .045) + L * .9 + milk * .35) * (.25 + .6 * cres) * DM;
+      col += vec3(.9, .93, 1.) * (.26 + 1.2 * SWP) * exp(-dot(s, s) * 5.) * DM;
+    } else {
+      col = col * (1. - .22 * rim * DM) + (milk * .3 + L * .35) * DM;
+      col += (L * 1.2 + B * .3 + vec3(.05, .055, .07)) * cres * .6 * DM;
+      col += vec3(.93, .95, 1.) * (.48 + 1.6 * SWP) * exp(-dot(s, s) * 24.) * DM;
+    }
+    col += vec3(.9, .94, 1.) * .10 * smoothstep(.86, .99, d) * (1. - smoothstep(.99, 1.05, d)) * clamp(-DV.y, 0., 1.) * DM;
+  }
+
   if (dm > 0.) col *= 1. - .34 * exp(-dm / 2.6);
 
   // ── zones ──
   if (side > .5) {
-    // the sidebar: wet plum glass, a dimmer city; under labels never brighter than #2E1A3A
-    col = PLUM + (col - BASE) * .5 + vec3(.03, .01, .04) * exp(-(q.y - u_side.y) / 280.);
-    col += vec3(.06, .03, .08) * exp(-((u_side.x + u_side.z) - q.x) / 1.5);   // the wet edge
-    float capT = max(max(inR(q, u_navr), inR(q, u_acct)), 0.);
+    // the sidebar: dark slate glass, a dimmer city; under labels never brighter than the cap
+    col = SLATE + (col - BASE) * .5 + vec3(.012, .016, .03) * exp(-(q.y - u_side.y) / 280.);
+    col += vec3(.05, .045, .03) * exp(-((u_side.x + u_side.z) - q.x) / 1.5);   // the wet edge catches the street light
+    float capT = max(inR(q, u_navr), inR(q, u_acct));
     float edgeS = q.x > u_side.x + u_side.z - 22. ? 1. : 0.;
-    // caps in the same (encoded) luma as lum(): #2E1A3A under the labels = .128; PLUM itself = .0695
-    float cap = inR(q, u_free) > .5 ? .24 : edgeS > .5 ? .2 : capT > .5 ? .128 : .16;
-    // a soft knee: the city still shows as a dim plum glow under the labels, never brighter than the cap
-    vec3 ad = max(col - PLUM, 0.); float a = lum(ad), room = cap - lum(PLUM);
-    col = PLUM + ad * (a > 1e-4 ? room * (1. - exp(-a / room)) / a : 1.);
+    float cap = inR(q, u_free) > .5 ? .21 : edgeS > .5 ? .18 : capT > .5 ? .11 : .14;
+    vec3 ad = max(col - SLATE, 0.); float a = lum(ad), room = cap - lum(SLATE);
+    col = SLATE + ad * (a > 1e-4 ? room * (1. - exp(-a / room)) / a : 1.);
   }
-  // text pads: the figures sit on dark, deeply fogged glass (the city only a faint glow under them)
-  col = mix(BASE + (col - BASE) * .14, col, pm);
   gl_FragColor = vec4(clamp(col, 0., 1.) + dither(), 1.);
 }`;
 
@@ -414,10 +411,10 @@ let cache = null;
 export default function signal() {
   if (cache) return cache;
   const K = "signal", H = `html[data-theme="${K}"]`;
-  const PAGE = "#070A1C", SIDE = "#1E0C26", SURF = "#0E1226", RAISED = "#131830", HI = "#171C38", FLOAT = "#111630";
-  const ORCH = "#F06ADF", ORCH2 = "#F58BE6", CY = "#4FD8EA", RO = "#FF6F9E";
-  const TEXT = "#EEF0F8", SOFT = "#CACEE0", MUTED = "#A0A6C0", DIM = "#8D93AD";
-  const W = (a) => `rgba(255,255,255,${a})`, P = (a) => `rgba(7,10,28,${a})`;
+  const PAGE = "#05070F", SIDE = "#080B16", SURF = "#0C111F", RAISED = "#111827", HI = "#151C2E", FLOAT = "#0F1524";
+  const ORCH = "#7CCFE4", ORCH2 = "#A9E2F0", CY = "#F0B46A", RO = "#F0B46A";
+  const TEXT = "#EEF1F6", SOFT = "#C9D0DC", MUTED = "#A0A9BA", DIM = "#8C95A8";
+  const W = (a) => `rgba(255,255,255,${a})`, P = (a) => `rgba(5,7,15,${a})`;
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
   const CARD = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi] > div`;
   const each = (sel, suf) => sel.split(", ").map((x) => x + suf).join(", ");
@@ -425,11 +422,24 @@ export default function signal() {
   const FR = "'Monsoon Fraunces','Fraunces',Georgia,serif", TIGHT = "'Inter Tight','Inter',system-ui,sans-serif";
   const MONO = "'JetBrains Mono','Geist Mono',monospace";
   const FRV = `"opsz" 36, "SOFT" 100, "WONK" 0`;
+  // the sidebar's water: condensation drops drawn as vector art (crisp at any resolution), one 240 x 360 tile
+  const DROPS = (() => {
+    let z = 7; const rnd = () => ((z = (z * 16807) % 2147483647) / 2147483647);
+    let g = "";
+    for (let i = 0; i < 64; i++) {
+      const x = (rnd() * 240).toFixed(1), y = (rnd() * 360).toFixed(1), r = (0.8 + 3.4 * Math.pow(rnd(), 2.4)).toFixed(2);
+      const big = r > 1.6;
+      g += `<circle cx='${x}' cy='${y}' r='${r}' fill='url(%23d)' stroke='rgba(0,0,0,.28)' stroke-width='${big ? .6 : .4}'/>`;
+      g += `<circle cx='${(x - r * .32).toFixed(1)}' cy='${(y - r * .38).toFixed(1)}' r='${(r * (big ? .26 : .34)).toFixed(2)}' fill='rgba(235,242,255,${big ? .75 : .5})'/>`;
+    }
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='360'><defs><radialGradient id='d' cx='50%' cy='70%' r='60%'><stop offset='0' stop-color='rgba(240,190,130,.20)'/><stop offset='.7' stop-color='rgba(160,180,210,.10)'/><stop offset='1' stop-color='rgba(0,0,0,.25)'/></radialGradient></defs>${g}</svg>`;
+    return `url("data:image/svg+xml,${svg.replace(/"/g, "'").replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
+  })();
 
   cache = {
     key: K, name: "Monsoon", mode: "dark", group: "2.0",
     blurb: "Monsoon night through fogged glass; wipe it clear with a finger. The city beyond brightens as approvals rise.",
-    swatch: { side: SIDE, page: PAGE, hero: "#0E1226", accent: ORCH, line: CY },
+    swatch: { side: SIDE, page: PAGE, hero: "#0C111F", accent: ORCH, line: CY },
     fonts: [font("Monsoon Fraunces", "v2/signal-fraunces.woff2", "100 900"), font("Inter Tight", "v2/inter-tight.woff2", "100 900"), font("JetBrains Mono", "v2/jetbrains-mono.woff2", "100 800")],
     font: { display: FR, body: TIGHT, mono: MONO },
     type: {
@@ -443,17 +453,17 @@ export default function signal() {
       mono: { fontFeatureSettings: "'zero' 1" },
     },
     r: { sm: 8, md: 12, lg: 16, xl: 20 },
-    brand: { blue: ORCH, blueBright: ORCH2, gold: CY, goldDeep: "#2FB5C8", goldText: CY },
+    brand: { blue: ORCH, blueBright: ORCH2, gold: CY, goldDeep: "#C98A3E", goldText: CY },
     data: { positive: "#57D68D", info: "#6FB6FF", warning: "#FFB547", danger: "#FF6A5C", neutral: MUTED, violet: "#B79CFF", cyan: CY },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: FLOAT, surfaceOver: FLOAT, glass: FLOAT,
-      sidebar: SIDE, sidebarFg: "#EEE2F2", sidebarFgSoft: "#B9A3C6", sidebarFgOn: "#FFFFFF", sidebarName: "#EEE2F2",
-      sidebarBorder: W(.07), sidebarHover: "rgba(240,106,223,.08)", sidebarLogoFilter: "brightness(0) invert(1)",
-      header: "rgba(7,10,28,0.72)",
-      border: W(.07), borderStrong: W(.14), borderAccent: "rgba(240,106,223,.42)",
-      text: TEXT, textSoft: SOFT, muted: MUTED, dim: DIM, onAccent: "#22061E",
-      inputBg: "#0B0F22", inputBorder: W(.12), inputFocus: ORCH,
-      rowAlt: "transparent", rowHover: "rgba(79,216,234,.06)", rowActive: "rgba(240,106,223,.10)",
+      sidebar: SIDE, sidebarFg: "#E6ECF5", sidebarFgSoft: "#A5B0C4", sidebarFgOn: "#FFFFFF", sidebarName: "#E6ECF5",
+      sidebarBorder: W(.07), sidebarHover: "rgba(124,207,228,.08)", sidebarLogoFilter: "brightness(0) invert(1)",
+      header: "rgba(5,7,15,0.74)",
+      border: W(.07), borderStrong: W(.14), borderAccent: "rgba(124,207,228,.42)",
+      text: TEXT, textSoft: SOFT, muted: MUTED, dim: DIM, onAccent: "#041219",
+      inputBg: "#0A0E1A", inputBorder: W(.12), inputFocus: ORCH,
+      rowAlt: "transparent", rowHover: "rgba(240,180,106,.06)", rowActive: "rgba(124,207,228,.10)",
       shadowSm: "0 1px 2px rgba(0,0,0,.5)",
       shadow: `inset 0 1px 0 ${W(.05)}, 0 0 0 1px var(--edge, ${W(.07)}), 0 16px 32px -20px rgba(0,0,0,.85)`,
       shadowLg: `inset 0 1px 0 ${W(.06)}, 0 0 0 1px ${W(.08)}, 0 30px 60px -28px rgba(0,0,0,.9)`,
@@ -461,20 +471,20 @@ export default function signal() {
       glowRingHover: (c) => `0 0 0 1px ${c}66, 0 14px 30px -12px ${c}66`,
       wash: "14", washStrong: "24", badge: "22", ring: "4D", glow: "38",
       goldText: CY, cursorLight: "transparent", cursorLightHero: "transparent", ambient: "none",
-      hero: "rgba(10,14,36,0.62)", heroBorder: W(.08),
-      heroFg: TEXT, heroFgSoft: SOFT, heroFgMuted: MUTED, heroFgDim: DIM, heroDivider: W(.10), heroAccent: "#FFF0FA",
+      hero: "rgba(8,11,22,0.62)", heroBorder: W(.08),
+      heroFg: TEXT, heroFgSoft: SOFT, heroFgMuted: MUTED, heroFgDim: DIM, heroDivider: W(.10), heroAccent: "#FFF6EA",
       heroMotifA: "transparent", heroMotifB: "transparent", heroGlowA: "transparent", heroGlowB: "transparent",
       blue: ORCH, blueBright: ORCH2, gold: CY,
     },
     css: chrome2(K, {
-      tip: FLOAT, navActive: "linear-gradient(90deg, rgba(240,106,223,.16), rgba(240,106,223,.05))", navShadow: `inset 0 0 0 1px rgba(240,106,223,.22)`, navOn: "#FFFFFF",
-      rail: ORCH, railGlow: `0 0 8px ${ORCH}, 0 0 18px rgba(240,106,223,.6)`, tile: "transparent", icon: ORCH2, hoverIcon: "#F7D4F1", hoverTile: "transparent",
+      tip: FLOAT, navActive: "linear-gradient(90deg, rgba(124,207,228,.16), rgba(124,207,228,.05))", navShadow: `inset 0 0 0 1px rgba(124,207,228,.22)`, navOn: "#FFFFFF",
+      rail: ORCH, railGlow: `0 0 8px ${ORCH}, 0 0 18px rgba(124,207,228,.6)`, tile: "transparent", icon: ORCH2, hoverIcon: "#D8F2F9", hoverTile: "transparent",
       tabOn: ORCH2, tabArt: "",
     }) + livingCss(K, { see: { shell: "transparent", page: "rgba(7,10,28,.32)" }, tilt: false }) +
       enterCss(K, { rise: 10, ms: 640, step: 45, ease: QUINT }) + `
 ${H} body { background: ${PAGE} !important; }
 ${H} .pmo-grid { display: none !important; }
-${H} ::selection { background: rgba(240,106,223,.4); color: #FFFFFF; }
+${H} ::selection { background: rgba(124,207,228,.4); color: #FFFFFF; }
 ${H} { --edge: ${W(.07)}; --glow: .35; }
 ${H} body > canvas, ${H} .pmo-scan > canvas { animation: msIn .6s ease-out both; }
 @keyframes msIn { from { opacity: 0 } }
@@ -488,64 +498,66 @@ ${LIVE} [data-tour="hero"], ${LIVE} [data-tour="projects-hero"], ${LIVE} ${PHDR.
 ${H} [data-tour="hero"] > .pmo-scan { background: none; }
 
 /* ── sidebar: wet plum glass ── */
-${H} [data-sidebar] { border-right: none !important; box-shadow: 1px 0 0 rgba(240,106,223,.10), 12px 0 32px -20px rgba(0,0,0,.9) !important; }
-${H} [data-sidebar]::before { background: linear-gradient(90deg, transparent calc(100% - 1px), rgba(255,200,240,.16)); }
+${H} [data-sidebar] { border-right: none !important; box-shadow: 1px 0 0 rgba(124,207,228,.10), 12px 0 32px -20px rgba(0,0,0,.9) !important; }
+${H} [data-sidebar]::before { background: linear-gradient(90deg, transparent calc(100% - 1px), rgba(200,230,255,.14)); }
+${H} [data-sidebar]::after { background-image: ${DROPS}; background-size: 240px 360px; background-position: 6px 40px; opacity: 1;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.5), rgba(0,0,0,.7) 55%, #000 85%); mask-image: linear-gradient(180deg, rgba(0,0,0,.5), rgba(0,0,0,.7) 55%, #000 85%); }
 ${H} [data-sidebar] [data-nav] { position: relative; transition: background-color .5s ${QUINT}, color .25s ease !important; }
-${H} [data-sidebar] [data-nav]:not([aria-current]):hover { background: rgba(240,106,223,.06) !important; }
+${H} [data-sidebar] [data-nav]:not([aria-current]):hover { background: rgba(124,207,228,.06) !important; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 2px !important; top: 9px !important; bottom: 9px !important; border-radius: 2px !important; }
-${H} [data-sidebar] [data-nav] svg { color: #B9A3C6; }
-${H} [data-sidebar] button[aria-label$="sidebar"] { background: #2A1434 !important; border-color: rgba(240,106,223,.25) !important; color: #EEE2F2 !important; }
-${H} [data-tour="account-tools"] > div > div:first-child { background: radial-gradient(circle at 35% 30%, ${ORCH2}, ${ORCH} 55%, #9B3F8F) !important; color: #22061E !important; box-shadow: 0 0 0 2px rgba(30,12,38,.9), 0 0 14px rgba(240,106,223,.45) !important; }
-${H} [data-role-label] { color: #F7D4F1 !important; background: rgba(240,106,223,.14) !important; box-shadow: inset 0 0 0 1px rgba(240,106,223,.28); }
-${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: linear-gradient(90deg, ${ORCH}, ${CY}) !important; box-shadow: 0 0 6px rgba(240,106,223,.6); }
-${H} [data-tour="account-tools"] > div { background-color: rgba(30,12,38,.72); }
+${H} [data-sidebar] [data-nav] svg { color: #A5B0C4; }
+${H} [data-sidebar] button[aria-label$="sidebar"] { background: #101A2C !important; border-color: rgba(124,207,228,.25) !important; color: #E6ECF5 !important; }
+${H} [data-tour="account-tools"] > div > div:first-child { background: radial-gradient(circle at 35% 30%, ${ORCH2}, ${ORCH} 55%, #2C7F95) !important; color: #041219 !important; box-shadow: 0 0 0 2px rgba(8,11,22,.9), 0 0 14px rgba(124,207,228,.45) !important; }
+${H} [data-role-label] { color: #D8F2F9 !important; background: rgba(124,207,228,.14) !important; box-shadow: inset 0 0 0 1px rgba(124,207,228,.28); }
+${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: linear-gradient(90deg, ${ORCH}, ${CY}) !important; box-shadow: 0 0 6px rgba(124,207,228,.6); }
+${H} [data-tour="account-tools"] > div { background-color: rgba(8,11,22,.72); }
 
 /* ── phone tab bar: neon bokeh through wet glass (CSS only) ── */
-${H} #pmo-bottom-tabs { background: ${SIDE} !important; border-top: none !important; box-shadow: 0 -1px 0 rgba(240,106,223,.18), 0 -12px 30px -16px rgba(0,0,0,.9) !important; }
+${H} #pmo-bottom-tabs { background: ${SIDE} !important; border-top: none !important; box-shadow: 0 -1px 0 rgba(124,207,228,.18), 0 -12px 30px -16px rgba(0,0,0,.9) !important; }
 ${H} #pmo-bottom-tabs::before { inset: -60% -30%; background:
-  radial-gradient(9% 34% at 14% 40%, rgba(255,111,158,calc(.30 + var(--glow) * .35)), transparent 70%),
-  radial-gradient(12% 44% at 38% 66%, rgba(79,216,234,.34), transparent 72%),
-  radial-gradient(8% 30% at 62% 34%, rgba(207,227,255,.22), transparent 70%),
-  radial-gradient(11% 40% at 84% 60%, rgba(255,111,158,calc(.22 + var(--glow) * .35)), transparent 72%),
-  radial-gradient(60% 90% at 50% 120%, rgba(159,123,255,calc(.10 + var(--glow) * .25)), transparent 70%);
+  radial-gradient(9% 34% at 14% 40%, rgba(240,180,106,calc(.30 + var(--glow) * .35)), transparent 70%),
+  radial-gradient(12% 44% at 38% 66%, rgba(240,180,106,.34), transparent 72%),
+  radial-gradient(8% 30% at 62% 34%, rgba(220,232,250,.22), transparent 70%),
+  radial-gradient(11% 40% at 84% 60%, rgba(240,180,106,calc(.22 + var(--glow) * .35)), transparent 72%),
+  radial-gradient(60% 90% at 50% 120%, rgba(90,140,200,calc(.10 + var(--glow) * .25)), transparent 70%);
   filter: blur(3px); animation: msTab 26s ease-in-out infinite alternate; will-change: transform; }
 ${H} #pmo-bottom-tabs::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background-image: radial-gradient(circle at 30% 30%, rgba(255,255,255,.55) 0 1px, rgba(255,255,255,.08) 1.5px, transparent 2.6px),
     radial-gradient(circle at 30% 30%, rgba(255,255,255,.45) 0 .8px, rgba(255,255,255,.06) 1.2px, transparent 2px);
   background-size: 47px 31px, 29px 23px; background-position: 7px 5px, 19px 14px; opacity: .6; }
 @keyframes msTab { 0% { transform: translate3d(-6%, 0, 0) } 100% { transform: translate3d(6%, -4%, 0) } }
-${H} #pmo-bottom-tabs button { color: #B9A3C6 !important; }
+${H} #pmo-bottom-tabs button { color: #A5B0C4 !important; }
 ${H} #pmo-bottom-tabs button.pmo-hot { color: ${ORCH2} !important; }
-${H} #pmo-bottom-tabs .pmo-live-dot { width: 14px !important; height: 2px !important; border-radius: 2px !important; background: ${ORCH} !important; box-shadow: 0 0 6px ${ORCH}, 0 3px 0 -1px rgba(79,216,234,.35) !important; }
+${H} #pmo-bottom-tabs .pmo-live-dot { width: 14px !important; height: 2px !important; border-radius: 2px !important; background: ${ORCH} !important; box-shadow: 0 0 6px ${ORCH}, 0 3px 0 -1px rgba(240,180,106,.35) !important; }
 ${H} div[style*="position: fixed"][style*="rgba(3, 8, 16"], ${H} div[style*="position: fixed"][style*="rgba(3, 10, 20"] { background: rgba(4,5,14,.55) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 /* ── top bar: dark glass, one neon seam ── */
 ${H} [data-topbar] { border-bottom-color: transparent !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ${H} [data-topbar]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, rgba(240,106,223,.5), rgba(79,216,234,.28) 45%, ${W(.04)}); }
+  background: linear-gradient(90deg, rgba(124,207,228,.5), rgba(240,180,106,.28) 45%, ${W(.04)}); }
 ${H} [data-tour="page-title"] { font-family: ${FR} !important; font-weight: 560 !important; font-variation-settings: ${FRV}; letter-spacing: -0.01em !important; }
 ${H} [data-pt="toolbar"] { background: ${P(.88)} !important; }
 ${H} .pmo-page h2, ${H} .pmo-page h1 { font-variation-settings: ${FRV}; }
 
 /* ── the dashboard header: a wiped window ── */
-${H} [data-tour="hero"] { border-color: ${W(.09)} !important; box-shadow: inset 0 1px 0 ${W(.07)}, 0 0 0 1px rgba(240,106,223,.08), 0 30px 60px -36px rgba(0,0,0,.95) !important; }
+${H} [data-tour="hero"] { border-color: ${W(.09)} !important; box-shadow: inset 0 1px 0 ${W(.07)}, 0 0 0 1px rgba(124,207,228,.08), 0 30px 60px -36px rgba(0,0,0,.95) !important; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${FR} !important; font-weight: 560 !important; font-variation-settings: "opsz" 72, "SOFT" 100, "WONK" 0; letter-spacing: -0.01em; }
 @media (min-width: 900px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 36px !important; } ${H} [data-tour="hero"] { padding-bottom: 76px !important; } }
 ${H} .pmo-verdict::before { animation: none; opacity: .14; transform: none; }
 ${H} .pmo-hot .pmo-verdict::before { animation: thVerdict 3s ease-in-out infinite; }
 ${H} .pmo-verdict-dot::after { animation: none; opacity: 0; }
 ${H} [data-tour="hero"] > div:not(.pmo-scan):not(.pmo-drift) { position: relative; }
-${H} [data-tour="hero-total"] > div:nth-child(2) { text-shadow: 0 0 22px rgba(255,111,158,.25); }
+${H} [data-tour="hero-total"] > div:nth-child(2) { text-shadow: 0 0 22px rgba(240,180,106,.25); }
 /* the climax: one 400 ms neon light sweep across Total CAPEX, then CPI and SPI (never darker than the figure) */
 ${H}[data-ms-sweep] [data-tour="hero-total"] > div:nth-child(2), ${H}[data-ms-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > span:first-child, ${H}[data-ms-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child {
-  --c: currentColor; background: linear-gradient(100deg, transparent 0 38%, #FFFFFF 44%, #FFD3E6 50%, #CDF7FC 56%, transparent 62% 100%) 120% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; }
+  --c: currentColor; background: linear-gradient(100deg, transparent 0 38%, #FFFFFF 44%, #FFE3BF 50%, #CDF7FC 56%, transparent 62% 100%) 120% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; }
 ${H}[data-ms-sweep] [data-tour="hero-total"] > div:nth-child(2) { animation: msSweep .4s linear both; }
 ${H}[data-ms-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > span:first-child { animation: msSweep .4s linear .12s both; }
 ${H}[data-ms-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child { animation: msSweep .4s linear .24s both; }
 @keyframes msSweep { from { background-position: 120% 0 } to { background-position: -20% 0 } }
 
 /* ── windows: the Projects strip and the project header are fogged glass with a cleared arc ── */
-${H} [data-tour="projects-hero"], ${PHDR} { border-color: ${W(.08)} !important; box-shadow: inset 0 1px 0 ${W(.06)}, 0 0 0 1px rgba(240,106,223,.06), 0 24px 48px -32px rgba(0,0,0,.9) !important; }
+${H} [data-tour="projects-hero"], ${PHDR} { border-color: ${W(.08)} !important; box-shadow: inset 0 1px 0 ${W(.06)}, 0 0 0 1px rgba(124,207,228,.06), 0 24px 48px -32px rgba(0,0,0,.9) !important; }
 ${H} [data-tour="projects-hero"] > * { position: relative; }
 ${H} [data-tour="projects-hero"], ${PHDR} { transform: none !important; isolation: isolate; }
 ${H} [data-tour="projects-hero"] > canvas, ${PHDR} > canvas { animation: msIn .6s ease-out both; }
@@ -553,56 +565,64 @@ ${PHDR} > *:not(.pmo-drift) { position: relative; }
 ${H} [data-tour="projects-hero"]::before { background: none !important; }
 
 /* ── KPI cards: dark wet-slate panels; a water sheen on a backplate that tilts, the figures stay flat ── */
-${CARD} { background: linear-gradient(180deg, #151A34 0%, #0F1329 62%, #0D1125 100%) !important; border-color: transparent !important; isolation: isolate; transform: none !important;
+${CARD} { background: linear-gradient(180deg, #131A2A 0%, #0E1421 62%, #0C111D 100%) !important; border-color: transparent !important; isolation: isolate; transform: none !important;
   box-shadow: inset 0 1px 0 ${W(.06)}, 0 0 0 1px var(--edge, ${W(.07)}), 0 16px 30px -18px rgba(0,0,0,.9) !important; transition: box-shadow .4s ease !important; }
 ${each(CARD, "::before")} { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none; opacity: 1 !important;
-  background: linear-gradient(calc(168deg + var(--tilt-y, 0deg) * 7), ${W(.075)} 0%, ${W(.018)} 22%, transparent 40%, transparent 72%, rgba(79,216,234,.045) 100%) !important;
+  background: linear-gradient(calc(168deg + var(--tilt-y, 0deg) * 7), ${W(.075)} 0%, ${W(.018)} 22%, transparent 40%, transparent 72%, rgba(240,180,106,.045) 100%) !important;
   transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition: none; }
 ${each(CARD, "::after")} { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
-  background: radial-gradient(180px circle at var(--spot-x, 50%) var(--spot-y, 0%), rgba(255,111,158,.07), transparent 70%); opacity: 0; transition: opacity .4s ease; }
+  background: radial-gradient(180px circle at var(--spot-x, 50%) var(--spot-y, 0%), rgba(240,180,106,.07), transparent 70%); opacity: 0; transition: opacity .4s ease; }
 ${H} [data-tour="kpi-strip"] > div > div[data-spot]::after, ${H} [data-tour="health-cards"] > div > div[data-spot]::after, ${H} [data-kpi] > div[data-spot]::after { opacity: 1; }
 ${H} [data-tour="kpi-strip"] > div > div > div[style*="height: 2px"][style*="top: 0px"], ${H} [data-kpi] > div > div[style*="height: 2px"][style*="top: 0px"] { transition: background .4s ease, box-shadow .4s ease; }
-${H} [data-kpi] > div[data-spot] > div[style*="height: 2px"][style*="top: 0px"], ${H} [data-tour="kpi-strip"] > div > div[data-spot] > div[style*="height: 2px"][style*="top: 0px"] { background: ${CY} !important; box-shadow: 0 0 8px rgba(79,216,234,.8) !important; }
+${H} [data-kpi] > div[data-spot] > div[style*="height: 2px"][style*="top: 0px"], ${H} [data-tour="kpi-strip"] > div > div[data-spot] > div[style*="height: 2px"][style*="top: 0px"] { background: ${CY} !important; box-shadow: 0 0 8px rgba(240,180,106,.8) !important; }
 ${H} .pmo-near > .pmo-cursor-light, ${H} .pmo-near > .pmo-sheen { display: none !important; }
 ${H} [data-ms-slab] { box-shadow: inset 0 1px 0 ${W(.05)}, 0 0 0 1px var(--edge, ${W(.07)}), 0 18px 36px -22px rgba(0,0,0,.9) !important; transition: box-shadow .4s ease !important; }
+/* KPI labels are never cut: the icon sits above the label (the label gets the card's whole width) and the pencil floats
+   in the corner, shown on hover / focus (always on touch) */
+${H} [data-kpi] .pmo-near { padding-left: 16px !important; padding-right: 14px !important; }
+${H} [data-kpi] .pmo-near > div[style*="space-between"] { align-items: flex-start !important; }
+${H} [data-kpi] .pmo-near > div[style*="space-between"] > div:first-child { flex-direction: column; align-items: flex-start !important; gap: 9px !important; flex: 1 1 auto; min-width: 0; }
+${H} [data-kpi] .pmo-near > div[style*="space-between"] > div:first-child > div[title] { font-size: 10px !important; letter-spacing: .055em !important; line-height: 1.25 !important; overflow-wrap: normal; word-break: keep-all; }
+${H} [data-kpi] .pmo-near > div[style*="space-between"] > button[aria-label^="Edit "] { position: absolute !important; top: 12px; right: 10px; width: 26px !important; height: 26px !important; z-index: 2; background: ${HI} !important; border-color: ${W(.10)} !important; }
 @media (hover: hover) and (pointer: fine) {
-  ${H} .pmo-near > div > button[aria-label^="Edit "] { opacity: .35; transition: opacity .3s ease; }
-  ${H} .pmo-near:hover > div > button[aria-label^="Edit "] { opacity: 1; }
+  ${H} [data-kpi] .pmo-near > div[style*="space-between"] > button[aria-label^="Edit "] { opacity: 0; transition: opacity .3s ease !important; }
+  ${H} [data-kpi] .pmo-near:hover > div[style*="space-between"] > button[aria-label^="Edit "], ${H} [data-kpi] .pmo-near > div[style*="space-between"] > button[aria-label^="Edit "]:focus-visible { opacity: 1; }
 }
+@media (max-width: 1400px) { ${H} [data-kpi] .pmo-near > div[style*="white-space: nowrap"][style*="font-size: 30px"] { font-size: 26px !important; } }
 /* the dashboard gaps widen so the window shows between the cards */
-${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
-${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)) !important; }
+${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 12px !important; }
+${H} [data-tour="kpi-strip"] { grid-template-columns: repeat(auto-fit, minmax(min(116px, 100%), 1fr)) !important; }
 @media (min-width: 1500px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 20px !important; } }
 @media (min-width: 1640px) { ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 24px !important; } }
-${H} [role="tooltip"], ${H} .recharts-tooltip-wrapper > div { background: ${FLOAT} !important; border: 1px solid ${W(.10)} !important; box-shadow: inset 0 1px 0 ${W(.06)}, 0 0 0 1px rgba(240,106,223,.10), 0 24px 48px -20px rgba(0,0,0,.95) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+${H} [role="tooltip"], ${H} .recharts-tooltip-wrapper > div { background: ${FLOAT} !important; border: 1px solid ${W(.10)} !important; box-shadow: inset 0 1px 0 ${W(.06)}, 0 0 0 1px rgba(124,207,228,.10), 0 24px 48px -20px rgba(0,0,0,.95) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ${H} button { transition: scale .3s ${QUINT}, background-color .2s, color .2s, box-shadow .3s !important; }
 ${H} button:active { scale: .975; }
 ${H}[data-calm] button:active { scale: none; }
 /* primary buttons are neon orchid with dark ink (the app writes white on them) */
-${H} button[style*="background: rgb(240, 106, 223)"], ${H} button[style*="background: rgb(245, 139, 230)"] { color: #22061E !important; box-shadow: inset 0 1px 0 ${W(.35)}, 0 0 0 1px rgba(240,106,223,.6), 0 8px 22px -8px rgba(240,106,223,.7) !important; }
+${H} button[style*="background: rgb(124, 207, 228)"], ${H} button[style*="background: rgb(169, 226, 240)"] { color: #041219 !important; box-shadow: inset 0 1px 0 ${W(.35)}, 0 0 0 1px rgba(124,207,228,.6), 0 8px 22px -8px rgba(124,207,228,.7) !important; }
 /* loose text over the window sits on a feathered scrim plate */
 ${H} [data-tour="tab-strip"] { background: ${P(.93)}; border-radius: 14px; border-bottom-color: ${W(.06)} !important; isolation: isolate; box-shadow: 0 0 0 1px ${W(.05)}, 0 0 0 7px ${P(.9)}, 0 12px 26px -10px rgba(0,0,0,.9); }
 ${H} .pmo-page h2, ${H} .pmo-page h3, ${H} [data-tour="projects-filters"] *, ${H} [data-legend] * { text-shadow: 0 0 14px ${P(.95)}, 0 0 4px ${P(.95)}; }
 ${H} .pmo-page button[style*="background: transparent"]:not([data-tab]) { background-color: ${P(.92)} !important; }
 /* tinted (accent) buttons over the window: an opaque base, the tint drawn on top from the button's own ink */
-${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not([style*="background: rgba(7, 10, 28"]) { background: #0B0F22 !important; box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 13%, transparent) !important; }
-${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not([style*="background: rgba(7, 10, 28"]):hover { box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 20%, transparent) !important; }
+${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not([style*="background: rgba(5, 7, 15"]) { background: #0A0E1A !important; box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 13%, transparent) !important; }
+${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not([style*="background: rgba(5, 7, 15"]):hover { box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 20%, transparent) !important; }
 /* notification counts: dark ink on the coral (the app writes white on it) */
 ${H} span[style*="background: rgb(255, 106, 92)"], ${H} div[style*="background: rgb(255, 106, 92)"] { color: #2A0905 !important; }
 
 /* ── tab strip: an orchid neon tube with a cyan reflection, gliding 520 ms ── */
 ${H} [data-tour="tab-strip"] > div:last-child { height: 2px !important; border-radius: 2px !important; background: ${ORCH} !important;
-  box-shadow: 0 0 6px ${ORCH}, 0 0 16px rgba(240,106,223,.55), 0 3px 0 -1px rgba(79,216,234,.3) !important;
+  box-shadow: 0 0 6px ${ORCH}, 0 0 16px rgba(124,207,228,.55), 0 3px 0 -1px rgba(240,180,106,.3) !important;
   transition: left .52s ${QUINT}, width .52s ${QUINT} !important; }
 ${H} [data-tour="tab-strip"] button[data-tab] { background: transparent !important; transition: color .3s ease !important; }
 
 /* ── projects register: a header plate; a cyan wash condenses up the row from its bottom edge ── */
 ${H} table { font-feature-settings: 'tnum', 'lnum'; }
 ${H} .pmo-page table { background-color: ${SURF}; }
-${H} table thead th { background: #0B0F22 !important; color: ${MUTED} !important; font-family: ${TIGHT} !important; font-weight: 600 !important;
+${H} table thead th { background: #0A0E1A !important; color: ${MUTED} !important; font-family: ${TIGHT} !important; font-weight: 600 !important;
   font-size: 10.5px !important; text-transform: uppercase; letter-spacing: .07em !important; box-shadow: inset 0 -1px 0 ${W(.08)} !important; border-bottom-color: transparent !important; }
 ${H} table tbody td { border-bottom-color: ${W(.05)} !important; }
-${H} table tbody tr > td { background-image: linear-gradient(0deg, rgba(79,216,234,.085), rgba(79,216,234,.02) 70%, transparent); background-size: 100% 0%; background-position: 0 100%; background-repeat: no-repeat;
+${H} table tbody tr > td { background-image: linear-gradient(0deg, rgba(240,180,106,.085), rgba(240,180,106,.02) 70%, transparent); background-size: 100% 0%; background-position: 0 100%; background-repeat: no-repeat;
   transition: background-size .4s ${QUINT}, background-color .3s ease !important; }
 ${H} table tbody tr:hover > td { background-size: 100% 100%; }
 ${H} table tbody tr:hover > td:first-child { box-shadow: inset 2px 0 0 ${ORCH}; }
@@ -612,22 +632,22 @@ ${H} table td[style*="monospace"], ${H} table td code { font-family: ${MONO} !im
 ${H} .recharts-cartesian-grid line { stroke: ${W(.06)} !important; stroke-dasharray: 2 6; }
 ${H} .recharts-cartesian-grid-vertical line, ${H} .recharts-cartesian-axis-line, ${H} .recharts-cartesian-axis-tick-line { stroke-opacity: 0 !important; }
 ${H} .recharts-cartesian-axis-tick-value, ${H} .recharts-cartesian-axis-tick text { fill: ${MUTED} !important; font-variant-numeric: tabular-nums; }
-${H} .recharts-line-curve, ${H} .recharts-area-curve { stroke-width: 2.2px; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(240,106,223,.35)) drop-shadow(0 0 1px rgba(255,255,255,.25)); }
+${H} .recharts-line-curve, ${H} .recharts-area-curve { stroke-width: 2.2px; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(124,207,228,.35)) drop-shadow(0 0 1px rgba(255,255,255,.25)); }
 ${H} #pmoActualFill stop:first-child { stop-color: ${RO}; stop-opacity: .30; }
 ${H} #pmoActualFill stop:last-child { stop-color: ${RO}; stop-opacity: 0; }
 ${H} #pmoPlannedFill stop:first-child { stop-opacity: .10; }
 ${H} .recharts-bar-rectangle { filter: drop-shadow(0 -1px 0 rgba(255,255,255,.22)); }
 ${H} .recharts-sector { stroke: ${SURF} !important; stroke-width: 2px; }
-${H} .recharts-tooltip-cursor { fill: rgba(240,106,223,.06) !important; stroke: rgba(240,106,223,.25); }
+${H} .recharts-tooltip-cursor { fill: rgba(124,207,228,.06) !important; stroke: rgba(124,207,228,.25); }
 ${H} .recharts-reference-line line { stroke: ${CY} !important; stroke-dasharray: 4 4; stroke-opacity: .6; }
-${H} .recharts-area-dot circle:last-of-type, ${H} .recharts-line-dots circle:last-of-type { fill: ${CY} !important; stroke: #E9FCFF !important; stroke-width: 1.5px; filter: drop-shadow(0 0 4px rgba(79,216,234,.9)); }
+${H} .recharts-area-dot circle:last-of-type, ${H} .recharts-line-dots circle:last-of-type { fill: ${CY} !important; stroke: #E9FCFF !important; stroke-width: 1.5px; filter: drop-shadow(0 0 4px rgba(240,180,106,.9)); }
 ${H}[data-enter] .recharts-area-area, ${H}[data-enter] .recharts-bar-rectangles { animation: msRise .8s ${QUINT} .1s backwards; }
 ${H}[data-enter] .recharts-line-curve, ${H}[data-enter] .recharts-area-curve { animation: msDraw .8s ${QUINT} .1s backwards; }
 @keyframes msRise { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0 0 0 0) } }
 @keyframes msDraw { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
 /* a neon light passes along the cumulative line every 14 s (a small element on the line's own path) */
 ${H} .ms-bead { position: absolute; left: 0; top: 0; width: 70px; height: 3px; border-radius: 2px; pointer-events: none; z-index: 2; opacity: 0;
-  background: linear-gradient(90deg, rgba(255,111,158,0), rgba(255,170,205,.9) 75%, #FFFFFF); box-shadow: 0 0 8px 1px rgba(255,111,158,.8), 0 0 16px 3px rgba(240,106,223,.4);
+  background: linear-gradient(90deg, rgba(240,180,106,0), rgba(255,214,160,.9) 75%, #FFFFFF); box-shadow: 0 0 8px 1px rgba(240,180,106,.8), 0 0 16px 3px rgba(124,207,228,.4);
   offset-rotate: auto; offset-anchor: 100% 50%; offset-distance: 0%; }
 ${H} .ms-bead.ms-go { will-change: transform, opacity; animation: msBead 3.6s ${WIPE} 1 both; }
 @keyframes msBead { 0% { offset-distance: 0%; opacity: 0 } 10% { opacity: 1 } 88% { opacity: 1 } 100% { offset-distance: 100%; opacity: 0 } }
@@ -639,11 +659,11 @@ ${H}[data-calm] .ms-bead { display: none; }
 /* ── phone ── */
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
-  ${H} [data-tour="hero"] { padding-top: 206px !important; padding-bottom: 22px !important; }
+  ${H} [data-tour="hero"] { padding-top: 168px !important; padding-bottom: 22px !important; }
 }
 `,
     live(o) {
-      alive(o, { see: PAGE, tiltMax: 3, magnet: 'button[style*="background: rgb(240, 106, 223)"], button[style*="background: rgb(245, 139, 230)"]' });
+      alive(o, { see: PAGE, tiltMax: 3, magnet: 'button[style*="background: rgb(124, 207, 228)"], button[style*="background: rgb(169, 226, 240)"]' });
       world(o, { PAGE });
     },
   };
@@ -765,7 +785,7 @@ function world(o) {
 
   // ── measurement (layout reads only here; scheduled, never per frame) ──
   const FIXED_CARDS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div';
-  const SOLID = ["rgb(14, 18, 38)", "rgb(19, 24, 48)", "rgb(23, 28, 56)", "rgb(17, 22, 48)", "rgb(11, 15, 34)"];
+  const SOLID = ["rgb(12, 17, 31)", "rgb(17, 24, 39)", "rgb(21, 28, 46)", "rgb(15, 21, 36)", "rgb(10, 14, 26)"];
   let scCache = new WeakMap();
   const scrollerOf = (el) => {
     if (scCache.has(el)) return scCache.get(el);
@@ -973,8 +993,8 @@ function world(o) {
     const box = cur(S.hero)[2] > 1 ? cur(S.hero) : cur(S.win);
     for (let k = 0; k < 14; k++) {
       let x, y;
-      if (box[2] > 1 && Math.random() < .5) { x = box[0] + 12 + Math.random() * (box[2] - 24); y = box[1] + 10 + Math.random() * (box[3] - 20); }
-      else { x = Math.random() * innerWidth; y = 72 + Math.random() * (innerHeight - 72); }
+      if (!(box[2] > 1)) return;
+      x = box[0] + 12 + Math.random() * (box[2] - 24); y = Math.max(box[1], 0) + 10 + Math.random() * (Math.min(box[1] + box[3], innerHeight) - Math.max(box[1], 0) - 20);
       if (!okSpot(x, y)) continue;
       S.rain.push({ x, y, t0: t, r: (coarse ? 4.2 : 3.4) + Math.random() * Math.random() * 4.2 });
       if (S.rain.length > N_RAIN) S.rain.shift();
@@ -1070,7 +1090,7 @@ function world(o) {
       }
       const rv = tm >= 9 ? 1 : (S.hero ? (tm < 1.6 ? 0 : Math.min(1, (tm - 1.6) / .9)) : 1);
       const e = rv < .5 ? 4 * rv * rv * rv : 1 - Math.pow(-2 * rv + 2, 3) / 2;
-      arcX = [x0 - 20, x1 + 20, e, 1];
+      arcX = phoneStack && box === hero ? Z : [x0 - 20, x1 + 20, e, 1];   // a phone's stacked figures keep plain fogged glass
     }
     const off = (sp, S0) => [((sec * sp[0]) % (S0 * 64)), ((sec * sp[1]) % (S0 * 64))];
     const g0 = off([2.2, .5], 100), g1 = off([3.4, -.4], 180), g2 = off([4.8, .7], 300);
@@ -1106,20 +1126,20 @@ function world(o) {
   const heroLive = () => { const s = html.getAttribute("data-living-hero"); return s === "gl" || s === "still"; };
   const winLive = () => { const s = html.getAttribute("data-living-win"); return s === "gl" || s === "still"; };
   let appL = null, heroL = null;
-  appL = layer({ where: "app", fragment: MONSOON(coarse), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (winLive() ? 2 : heroLive() ? 1 : 0), u_wok: binder(() => appL) },
+  appL = layer({ where: "app", fragment: MONSOON(coarse, true), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (winLive() ? 2 : heroLive() ? 1 : 0), u_wok: binder(() => appL) },
     still: 30, fallback: "#070A1C", scale: coarse ? 0.4 : 0.5, budget: coarse ? 220000 : 900000 });
   heroL = layer({ where: "hero", fragment: MONSOON(coarse), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0, u_wok: binder(() => heroL) },
-    still: 30, scale: coarse ? 0.6 : 0.75, budget: coarse ? 160000 : 420000 });
+    still: 30, scale: "device" });
   // the Projects strip and the project header draw their window in their own canvas (their own layer)
   let winL = null;
   winL = layer({ where: '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])', name: "win", alpha: false, fragment: MONSOON(coarse),
     uniforms: { ...uniforms, u_org: () => { const w = frame().win; return [w[0] + 1, w[1] + 1, innerWidth, innerHeight]; }, u_skip: 0, u_wok: binder(() => winL) },
-    still: 30, scale: coarse ? 0.6 : 0.8, budget: coarse ? 160000 : 260000 });
+    still: 30, scale: "device" });
   scanSoon(50);
   // phones: the canvas rests while the drawer is open over it
   S.onScan = () => { if (!coarse || !appL) return; const open = S.side[2] > 1; if (open !== S.drawer) { S.drawer = open; open ? appL.pause() : appL.resume(); } };
   // every card's 1 px edge picks up the nearest neon (twice a second, only when it changes visibly)
-  const ROSE = [255, 111, 158], CYAN = [79, 216, 234];
+  const ROSE = [240, 180, 106], CYAN = [124, 207, 228];
   setInterval(() => {
     if (DOC.hidden) return;
     const sec = calm() ? 0 : (now() - T0) / 1000;
