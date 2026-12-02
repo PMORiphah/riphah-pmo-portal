@@ -89,12 +89,12 @@ float PX = 1.;       // one internal pixel, in css px
 #define BREATHA0 .38
 #define BREATHA1 .92
 #ifdef PHONE
-#define VEILV .075
+#define VEILV .085
 #define VEIL0 .5
 #define VEIL1 2.2
 #define VEILW .16
 #else
-#define VEILV .12
+#define VEILV .105
 #define VEIL0 .6
 #define VEIL1 1.75
 #define VEILW .11

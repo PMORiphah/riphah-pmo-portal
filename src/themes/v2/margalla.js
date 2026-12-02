@@ -910,7 +910,7 @@ function start(calm) {
     const n = now(); if (n - S.stamp < 4) return; const rdt = S.stamp < 0 ? 0 : Math.min(2, (n - S.stamp) / 1000), dt = Math.min(.05, rdt); S.stamp = n;
     S.t = calm ? 40 : (n - T0) / 1000;
     // the mist's own clock: a little livelier when the high sun's cloud shadows are gone (dawn, golden hour, dusk, night)
-    if (!calm) S.mz += rdt * .042 * (1 + .55 * (1 - Math.max(0, Math.min(1, ((S.sun ? S.sun.el : 20) - 4) / 10))));
+    if (!calm) S.mz += rdt * .042 * (1 + .55 * (1 - Math.max(0, Math.min(1, ((S.sun ? S.sun.el : 20) - 4) / 10))) + .25 * (S.L ? S.L.night : 0));
     if (n - S.lightAt > 60e3) relight();
     springStep(S.shift, S.shift.t, dt); S.shift.t *= Math.exp(-dt * 3);
     moment(n);

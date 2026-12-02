@@ -106,11 +106,10 @@ vec4 prism(vec2 q, vec2 c, float r, vec2 din, float bx0, float th, float sp, flo
       // light travels outward along the fan in slow, broad pulses
       // and the whole fan breathes, slowly brightening and fading like light through a moving cloud
 #ifdef PHONE
-      float br = .14;
+      float a = edge * fall * (.81 + .19 * sin(d * .018 - tm * .38)) * (.92 + .08 * sin(tm * .42));
 #else
-      float br = .17;
+      float a = edge * fall * (.81 + .19 * sin(d * .016 - tm * .43)) * (.92 + .08 * sin(tm * .42));
 #endif
-      float a = edge * fall * (.9 + .1 * sin(d * .018 - tm * .35)) * (1. - br + br * sin(tm * .42));
       L += spec(t + .012 * sin(tm * .15 + d * .004)) * a; A = max(A, a);
     }
   }

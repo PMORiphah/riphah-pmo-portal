@@ -125,7 +125,7 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   #ifdef PHONE
   float sweep = exp(-pow((cs.x - (F_SW * (W + 180.) - 90.)) / 90., 2.)) * (1. - F_STILL);   // light travels along the rim (mostly in view)
 #else
-  float sweep = .75 * exp(-pow((cs.x - (F_SW * (W + 240.) - 120.)) / max(90., W * .07), 2.)) * (1. - F_STILL);   // light travels along the rim
+  float sweep = .86 * exp(-pow((cs.x - (F_SW * (W + 240.) - 120.)) / max(90., W * .07), 2.)) * (1. - F_STILL);   // light travels along the rim
 #endif
   // deep in the cliff: dust only (most of the header's lower half; no gas noise is evaluated there)
   if (yb > 14.) return 1. - exp(-dustAt(cs, yb, knots, sweep, rust) * E);
