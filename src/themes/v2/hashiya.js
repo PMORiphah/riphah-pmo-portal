@@ -133,7 +133,11 @@ void main(){
     col += vec3(.13, .085, .0) * exp(-max(rr - .85, 0.) / .22) * (.35 + .65 * pow(face, 2.)) * u_bur.w * m * step(.84, rr);
     // a slow breath of warm light round the gold (one breath in 7 s)
     float br = .5 + .5 * sin(u_time * 6.2832 / 7. + 1.2);
-    col += vec3(.16, .11, .02) * (.5 + .5 * br) * exp(-pow(max(rr - .82, 0.) / (.27 + .09 * br), 1.5)) * step(.8, rr) * u_bur.w * (.55 + .45 * m);
+    float bg = 1.;
+#ifdef PHONE
+    bg = 1.7;
+#endif
+    col += vec3(.16, .11, .02) * bg * (.5 + .5 * br) * exp(-pow(max(rr - .82, 0.) / (.27 + .09 * br), 1.5)) * step(.8, rr) * u_bur.w * (.55 + .45 * m);
     // the burnish streak continues as light on the page, on both sides of the medallion
     float al = abs(dot(w2 / max(rr, 1e-3), vec2(-l2.y, l2.x)));
     col += vec3(.06, .045, .012) * exp(-al * al / .006) * exp(-max(rr - .9, 0.) / .9) * step(.86, rr) * u_bur.w * m;
@@ -162,6 +166,15 @@ function petal(r0, r1, wmax, shrink = 1) {
   }
   return "M" + up.join("L") + "L" + dn.reverse().join("L") + "Z";
 }
+// one half of a petal (the -w side, back along its axis): the shade of a leaf folded down its midrib
+function petalHalf(r0, r1, wmax, shrink = 1) {
+  const n = 18, up = [];
+  for (let i = 0; i <= n; i++) {
+    const s = i / n, r = r0 + (r1 - r0) * s;
+    up.push(pt(r, -wmax * shrink * Math.pow(Math.max(Math.sin(Math.PI * s), 0), .85) * (1 - .2 * s)));
+  }
+  return "M" + up.join("L") + "Z";
+}
 function spike(r0, r1, ha) { return `M${pt(r0, -ha)}L${pt(r1, 0)}L${pt(r0, ha)}Z`; }
 function star8(s) {   // two squares of half-size s, as one outline: corners at s*sqrt2, inner crossings at s / cos(22.5deg)
   const out = []; for (let k = 0; k < 16; k++) out.push(pt(k % 2 ? s / Math.cos(Math.PI / 8) : s * Math.SQRT2, k * TAU2 / 16 + Math.PI / 4));
@@ -178,11 +191,14 @@ function shamsaSvg() {
   // geometry
   let rays = ""; for (let k = 0; k < RAYS; k++) { const a = k * TAU2 / RAYS; rays += `<path transform="rotate(${f(k * 360 / RAYS)})" d="${spike(R5 - 1, k % 2 ? 93 : 100, k % 2 ? .028 : .036)}"/>`; }
   const pet = petal(R3 + .6, R4 - .4, TAU2 / PET * .44), petIn = petal(R3 + 4.2, R4 - 3.4, TAU2 / PET * .44, .56);
-  let crown = "", crownIn = "", veins = "", beads = "";
+  const petH = petalHalf(R3 + .6, R4 - .4, TAU2 / PET * .44);
+  let crown = "", crownIn = "", veins = "", beads = "", halves = "";
   for (let k = 0; k < PET; k++) {
     const d = f(k * 360 / PET);
     crown += `<use href="#hsP" transform="rotate(${d})"/>`;
     crownIn += `<use href="#hsPi" transform="rotate(${d})"/>`;
+    halves += `<use href="#hsPh" transform="rotate(${d})"/>`;
+    veins += `<use href="#hsPv" transform="rotate(${d})"/>`;
     const am = (k + .5) * TAU2 / PET;
     beads += `<circle cx="${f(P(76.4, am)[0])}" cy="${f(P(76.4, am)[1])}" r="1.5"/><circle cx="${f(P(71.2, am)[0])}" cy="${f(P(71.2, am)[1])}" r=".95"/>`;
   }
@@ -198,7 +214,8 @@ function shamsaSvg() {
   const goldShape = `<path d="${ring(R4, R5)}" fill-rule="evenodd"/><use href="#hsCrown"/><path d="${ring(R2, R3)}" fill-rule="evenodd"/><path d="${ring(R0, R1)}" fill-rule="evenodd"/>`
     + `<g fill="none" stroke-width="2.3" stroke-linejoin="round"><path d="${sA}"/><path d="${sB}"/></g><path d="${circle(R0)}"/>`;
   const defs = (id) => `<defs>
-<path id="hsP" d="${pet}"/><path id="hsPi" d="${petIn}"/><g id="hsCrown">${crown}</g>
+<path id="hsP" d="${pet}"/><path id="hsPi" d="${petIn}"/><path id="hsPh" d="${petH}"/><path id="hsPv" d="M${f(R3 + 3)} 0L${f(R4 - 4.5)} 0"/><g id="hsCrown">${crown}</g>
+<linearGradient id="${id}H" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4A3005" stop-opacity=".34"/><stop offset=".55" stop-color="#4A3005" stop-opacity=".16"/><stop offset="1" stop-color="#4A3005" stop-opacity=".06"/></linearGradient>
 <radialGradient id="${id}L" cx="-.18" cy="-.24" r="1.15" gradientUnits="objectBoundingBox" fx="-.1" fy="-.1"><stop offset="0" stop-color="#3550B4"/><stop offset=".45" stop-color="#1C2C80"/><stop offset="1" stop-color="#0C154A"/></radialGradient>
 <radialGradient id="${id}Lg" cx="0" cy="0" r="86" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2B44A6"/><stop offset=".55" stop-color="#1A2A7C"/><stop offset=".93" stop-color="#101A58"/><stop offset="1" stop-color="#0A1244"/></radialGradient>
 <linearGradient id="${id}G" x1="-70" y1="-85" x2="70" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FBE6A2"/><stop offset=".28" stop-color="#E4BD5C"/><stop offset=".55" stop-color="#C08F2E"/><stop offset=".8" stop-color="#9A6D1C"/><stop offset="1" stop-color="#C69A3C"/></linearGradient>
@@ -216,6 +233,8 @@ function shamsaSvg() {
 <g fill="none" stroke-width=".45"><circle r="${R4 + .55}" stroke="#6E4E12"/><circle r="${R5 - .55}" stroke="#6E4E12"/><circle r="${R5 - 1.1}" stroke="#FFF2C6" stroke-opacity=".6"/></g>
 <g fill="#F7DE98" stroke="#6E4E12" stroke-width=".3">${pearls}</g>
 <g fill="url(#${id}P)" stroke="#6E4E12" stroke-width=".5" stroke-linejoin="round">${crown}</g>
+<g fill="url(#${id}H)">${halves}</g>
+<g fill="none" stroke-linecap="round"><g stroke="#6E4E12" stroke-width=".5" stroke-opacity=".7">${veins}</g><g stroke="#FFF4CC" stroke-width=".32" stroke-opacity=".8" transform="rotate(.6)">${veins}</g></g>
 <g fill="none" stroke="#7A5612" stroke-width=".42" stroke-opacity=".8">${crownIn}</g>
 <g fill="none" stroke="#FFF4CC" stroke-width=".38" stroke-opacity=".75" transform="translate(-.35 -.35)">${crownIn}</g>
 <g fill="#E9C56A" stroke="#6E4E12" stroke-width=".3">${beads}</g>
@@ -305,23 +324,29 @@ function flakeList(seed, size, n, rmin, rmax) {
   const out = [];
   for (let i = 0; i < n; i++) {
     const cx = rnd() * size, cy = rnd() * size, r = rmin + (rmax - rmin) * Math.pow(rnd(), 1.8), h1 = rnd() * 6.28, h2 = rnd() * 6.28, rot = rnd() * 360, tone = rnd();
-    const pts = []; const k = r > 1.6 ? 11 : 6;
-    for (let j = 0; j < k; j++) { const a = j / k * TAU2, rr = r * (.74 + .16 * Math.sin(3 * a + h1) + .1 * Math.sin(5 * a + h2) + .06 * (rnd() - .5)); pts.push(f(rr * Math.cos(a)) + " " + f(rr * Math.sin(a))); }
-    out.push({ i, cx, cy, r, rot, tone, d: "M" + pts.join("L") + "Z" });
+    // a torn scrap of beaten leaf: a few straight edges, a little elongated, never a round crumb
+    const k = r > 1.6 ? 7 : 5, el = Math.sqrt(1 + .9 * ((h1 / 6.28) % 1)), V = [];
+    for (let j = 0; j < k; j++) { const a = (j + .2 + .6 * rnd()) / k * TAU2, rr = r * (.6 + .4 * rnd()) * (1 + .1 * Math.sin(2 * a + h2)); V.push([rr * Math.cos(a) * el, rr * Math.sin(a) / el]); }
+    const pts = V.map(([x, y]) => f(x) + " " + f(y));
+    // the crease: a facet from the first vertex to the middle one through a point near the centre (it takes the light differently)
+    const m = Math.floor(k / 2), cx0 = r * .12 * Math.cos(h2), cy0 = r * .12 * Math.sin(h2);
+    const facet = "M" + V.slice(0, m + 1).map(([x, y]) => f(x) + " " + f(y)).join("L") + "L" + f(cx0) + " " + f(cy0) + "Z";
+    out.push({ i, cx, cy, r, rot, tone, d: "M" + pts.join("L") + "Z", facet });
   }
   return out;
 }
 // light = true draws the flakes in white (a mask), light = "parts" returns [defs, body] for an inline pattern; op = opacity
 function flakeTile(seed, size, n, rmin, rmax, light, op = 1) {
   let defs = "", body = "";
-  for (const { i, cx, cy, r, rot, tone, d } of flakeList(seed, size, n, rmin, rmax)) {
+  for (const { i, cx, cy, r, rot, tone, d, facet } of flakeList(seed, size, n, rmin, rmax)) {
     // every flake is drawn where it wraps, so the tile repeats seamlessly
     for (const ox of [0, -size, size]) for (const oy of [0, -size, size]) {
       if (cx + ox < -r * 2 || cx + ox > size + r * 2 || cy + oy < -r * 2 || cy + oy > size + r * 2) continue;
       const tr = `translate(${f(cx + ox)} ${f(cy + oy)}) rotate(${f(rot)})`;
       if (light === true) { body += `<path transform="${tr}" d="${d}" fill="#fff"/>`; continue; }
       if (ox === 0 && oy === 0) defs += `<linearGradient id="g${seed}_${i}" x1="0" y1="0" x2="1" y2=".35"><stop offset="0" stop-color="${tone > .5 ? "#F4DC97" : "#E6C474"}"/><stop offset=".48" stop-color="${tone > .5 ? "#E2BC62" : "#CFA24A"}"/><stop offset=".52" stop-color="#B98B2E"/><stop offset="1" stop-color="${tone > .3 ? "#D8B25A" : "#A9802A"}"/></linearGradient>`;
-      body += `<path transform="${tr}" d="${d}" fill="url(#g${seed}_${i})"${r > 1.6 ? ' stroke="#9A7424" stroke-opacity=".45" stroke-width=".3"' : ""}/>`;
+      body += `<g transform="${tr}"><path d="${d}" fill="url(#g${seed}_${i})"${r > 1.6 ? ' stroke="#8A6518" stroke-opacity=".55" stroke-width=".3" stroke-linejoin="round"' : ""}/>`
+        + (r > 1.2 ? `<path d="${facet}" fill="${tone > .5 ? "#FFF4CF" : "#5A3D08"}" fill-opacity="${tone > .5 ? ".42" : ".2"}"/>` : "") + `</g>`;
     }
   }
   if (light === "parts") return [defs, body];
@@ -329,7 +354,7 @@ function flakeTile(seed, size, n, rmin, rmax, light, op = 1) {
 }
 // the light the stage's flakes catch (drawn by the hero canvas UNDER the vector flakes: an aura and, when a flake lines
 // up with the lamp or a passing band, a fine four-ray star). Soft by nature, so the canvas resolution never shows.
-const LEAF_A = [7, 331, 36, 1.4, 3.5];
+const LEAF_A = [7, 331, 34, 1.3, 3.9];
 function leafGlsl() {
   const [seed, size, n, rmin, rmax] = LEAF_A;
   const one = (c) => `GL(${c.cx.toFixed(2)}, ${c.cy.toFixed(2)}, ${c.r.toFixed(2)}, ${(c.rot * Math.PI / 180).toFixed(3)})`;
@@ -407,7 +432,7 @@ export default function hashiya() {
     `${LEAF_H} left ${i}px top ${i}px / calc(100% - ${2 * i}px) ${t}px no-repeat`, `${LEAF_V} left ${i}px top ${i}px / ${t}px calc(100% - ${2 * i}px) no-repeat`,
     `${LEAF_H} left ${i}px bottom ${i}px / calc(100% - ${2 * i}px) ${t}px no-repeat`, `${LEAF_V} right ${i}px top ${i}px / ${t}px calc(100% - ${2 * i}px) no-repeat`].join(", ");
   const FRAME = `radial-gradient(9px circle at var(--pen-x, -40px) var(--pen-y, -40px), rgba(255,246,214,.98), rgba(242,213,138,.55) 45%, transparent 70%), `
-    + goldRule(10, 3) + ", " + rule(INK(.38), 11, 1, "p") + ", " + rule("rgba(23,37,106,.78)", 6, 1, "p") + ", " + rule("rgba(178,58,38,.78)", 15, 1, "p");
+    + goldRule(10, 3) + ", " + rule("rgba(201,154,46,.24)", 10, 3, "p") + ", " + rule(INK(.38), 11, 1, "p") + ", " + rule("rgba(23,37,106,.78)", 6, 1, "p") + ", " + rule("rgba(178,58,38,.78)", 15, 1, "p");
 
   // the vector shamsa: the art, its ink drawing (before the gold arrives), the gold as a mask, the tarsi' and its mask
   if (!SHAMSA) {
@@ -415,7 +440,7 @@ export default function hashiya() {
     const u = (x) => `url("data:image/svg+xml,${encodeURIComponent(x)}")`;
     SHAMSA = { art: sv.art("hsA"), ink: sv.ink, tarsi: ts, mask: u(sv.mask),
       leafA: flakeTile(...LEAF_A, "parts"), leafB: flakeTile(19, 211, 26, .55, 1.15, "parts"),
-      dust: u(flakeTile(3, 397, 24, 1.3, 3.4, false, .55)),
+      pyrite: u(flakeTile(11, 263, 30, .55, 1.45, false, .82)),
       crn: ["tl", "tr", "bl", "br"].map((c) => `<div class="${c}">${lachakSvg("hsK" + c)}<b><i></i></b></div>`).join(""), crnMask: u(lachakSvg("mask")) };
   }
   // the burnish of radially burnished gold: a streak through the centre toward the light and away from it, a darker
@@ -448,13 +473,13 @@ export default function hashiya() {
     },
     r: { sm: 3, md: 4, lg: 5, xl: 6 },
     brand: { blue: LAPIS_UI, blueBright: LAPIS_B, gold: GOLD, goldDeep: GOLD_D, goldText: GOLD_T, blueText: LAPIS_UI },
-    data: { positive: "#2E7D4F", info: "#1F4C9F", warning: "#9C6511", danger: VERM, neutral: "#625E70", violet: "#5E3F94", cyan: "#1F6E7A" },
-    dataText: { positive: "#256B43", info: "#1F4C9F", warning: "#83540C", danger: "#9E3220", neutral: MUTED, violet: "#523A80", cyan: "#175F68" },
+    data: { positive: "#22663F", info: "#1F4C9F", warning: "#9C6511", danger: VERM, neutral: "#625E70", violet: "#5E3F94", cyan: "#1F6E7A" },
+    dataText: { positive: "#1C5A36", info: "#1F4C9F", warning: "#83540C", danger: "#9E3220", neutral: MUTED, violet: "#523A80", cyan: "#175F68" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: RAISED, surfaceOver: RAISED, glass: RAISED,
       sidebar: LAPIS, sidebarFg: SF, sidebarFgSoft: SF2, sidebarFgOn: "#FFFFFF", sidebarName: SF,
       sidebarBorder: G(.35), sidebarHover: "rgba(242,213,138,.10)", sidebarLogoFilter: "brightness(0) invert(.88) sepia(.9) saturate(2.6) hue-rotate(-4deg)",
-      header: P(.84),
+      header: P(.95),
       border: INK(.10), borderStrong: INK(.18), borderAccent: G(.5),
       text: TEXT, textSoft: SOFT, muted: MUTED, dim: DIM, onAccent: "#FFFFFF",
       inputBg: RAISED, inputBorder: INK(.16), inputFocus: LAPIS_UI,
@@ -498,11 +523,22 @@ ${H} button[style*="color: rgb(156, 101, 17)"], ${H} [style^="color: rgb(156, 10
 /* project codes set in monospace take the lapis mono */
 ${H} button[style*="color: rgb(124, 90, 21)"][style*="font-family: monospace"] { color: ${LAPIS_UI} !important; font-family: ${MONO} !important; font-weight: 500; font-size: 12px !important; }
 ${H} [style^="color: rgb(74, 155, 224)"], ${H} [style*="; color: rgb(74, 155, 224)"] { color: #1F4C9F !important; }
+/* the WhatsApp link: its own green, deepened to an ink that reads on paper */
+${H} a[style*="color: rgb(37, 211, 102)"] { color: #17683A !important; border-color: rgba(23,104,58,.45) !important; background: rgba(23,104,58,.08) !important; }
+/* row actions (edit / delete) rest at full ink: quiet by their size, never faint */
+${H} tbody td div[style*="opacity: 0.4"] { opacity: 1 !important; }
+/* the unread dot: always full strength; a gold ring breathes out of it instead of the number fading */
+${H} .past-dot { animation: none !important; opacity: 1 !important; position: relative; }
+${H} .past-dot::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 1.5px ${GOLD};
+  animation: hsDotRing 2.6s ${PEN} infinite; will-change: transform, opacity; }
+@keyframes hsDotRing { 0% { transform: scale(1); opacity: .9 } 70%, 100% { transform: scale(1.6); opacity: 0 } }
+${H}[data-calm] .past-dot::after { animation: none; opacity: 0; }
 
 /* ── the lapis margin: the canvas draws the stone while it is live ── */
-${H} [data-sidebar] { background: linear-gradient(180deg, #1B2B78, ${LAPIS} 45%, #111C55) !important; border-right: 0 !important; box-shadow: 2px 0 5px -3px rgba(10,16,50,.35) !important; }
-${LIVE} [data-sidebar] { background: transparent !important; }
-@media (max-width: 719px) { ${LIVE} [data-sidebar] { background: linear-gradient(180deg, #1B2B78, ${LAPIS} 45%, #111C55) !important; } }
+/* pyrite: the fine brassy specks of real lapis lazuli (a static tile, crisp at any resolution) */
+${H} [data-sidebar] { background: ${SHAMSA.pyrite} 37px 11px / 263px 263px, linear-gradient(180deg, #1B2B78, ${LAPIS} 45%, #111C55) !important; border-right: 0 !important; box-shadow: 2px 0 5px -3px rgba(10,16,50,.35) !important; }
+${LIVE} [data-sidebar] { background: ${SHAMSA.pyrite} 37px 11px / 263px 263px !important; }
+@media (max-width: 719px) { ${LIVE} [data-sidebar] { background: ${SHAMSA.pyrite} 37px 11px / 263px 263px, linear-gradient(180deg, #1B2B78, ${LAPIS} 45%, #111C55) !important; } }
 /* the jadwal along its edge, and the vine on its outer 14 px (dim); the lit vine follows the light down (mask) */
 ${H} [data-sidebar]::before { background:
   linear-gradient(90deg, transparent calc(100% - 4px), ${GOLD} calc(100% - 4px) calc(100% - 2px), ${LAPIS} calc(100% - 2px) calc(100% - 1px), ${VERM} calc(100% - 1px)),
@@ -551,8 +587,8 @@ ${H} div[style*="position: fixed"][style*="rgba(3, 8, 16"], ${H} div[style*="pos
 
 /* ── top bar: paper glass, a gold and lapis double rule ── */
 ${H} [data-topbar] { border-bottom-color: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
-  box-shadow: 0 2px 0 -1px rgba(23,37,106,.35) !important; }
-${H} [data-topbar]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none; background: ${LEAF_H}; background-size: 640px 100%; }
+  box-shadow: inset 0 -1px 0 rgba(23,37,106,.35), 0 6px 10px -8px rgba(80,60,20,.25) !important; }
+${H} [data-topbar]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 1px; height: 1px; pointer-events: none; background: ${LEAF_H}; background-size: 640px 100%; }
 ${H}[data-enter-kind="page"] [data-topbar]::after, ${H}[data-enter] [data-tour="projects-hero"]::before, ${H}[data-enter] ${PHDR.replace(H + " ", "")}::after { animation: hsPen 1.1s ${PEN} both; }
 @keyframes hsPen { from { clip-path: inset(0 0 0 100%) } to { clip-path: inset(0 0 0 0) } }
 ${H} [data-tour="page-title"] { font-family: ${MARKAZI} !important; font-weight: 600 !important; font-size: 27px !important; letter-spacing: 0 !important; line-height: 1.05 !important; color: ${TEXT} !important; }
@@ -624,7 +660,7 @@ ${H} .hs-glint > i { position: absolute; top: 0; bottom: 0; right: 0; width: 140
   transform: translate3d(150px, 0, 0); animation: hsGlint 9s cubic-bezier(.45,0,.25,1) 2s infinite; will-change: transform; }
 @keyframes hsGlint { 0% { transform: translate3d(150px, 0, 0) } 42%, 100% { transform: translate3d(calc(-1 * var(--gd, 600px)), 0, 0) } }
 ${H}:is([data-hs-pre], [data-hs-ink], [data-calm]) .hs-glint { display: none; }
-@media (max-width: 719px) { ${H} .hs-glint { display: none; } }
+/* (phones keep the glint: one small layer, a transform only) */
 /* the Tazhib: an ink drawing first, then the gold rises into it and the rays reach out (opacity and transforms only:
    the compositor runs it, nothing is repainted) */
 ${H}:is([data-hs-pre], [data-hs-ink]) :is(.hs-art, .hs-sheen, .hs-tarsi) { opacity: 0; }
@@ -639,11 +675,9 @@ ${H}[data-hs-gild] .hs-ink { animation: hsInkOut .9s ${PEN} both; }
 
 /* ── the stage's zar-afshan: vector flakes over the paper; light passes over them as moving soft gradients (transforms
    only) seen through a static mask of the same flakes. Nothing under the figures (the protect mask is written in JS) ── */
-${H} .hs-leaf { position: absolute; inset: 0; pointer-events: none; }
+${H} .hs-leaf { position: absolute; inset: 0; pointer-events: none; clip-path: inset(17px round 2px); }
 ${H} .hs-leaf > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-/* the page's zar-afshan: a sparse static tile on the main column (over the paper canvas, under every surface; the lapis is left clear) */
-${H}[data-living-app="gl"] [data-see="shell"] > div[style*="flex: 1 1 0%"][style*="min-width: 0px"], ${H}[data-living-app="still"] [data-see="shell"] > div[style*="flex: 1 1 0%"][style*="min-width: 0px"],
-${H}[data-living-app="paused"] [data-see="shell"] > div[style*="flex: 1 1 0%"][style*="min-width: 0px"] { background-image: ${SHAMSA.dust}; background-position: 61px 23px; background-size: 397px 397px; }
+/* (the page itself carries no flakes: gold leaf lives on the header's page and, as pyrite, in the lapis) */
 
 /* ── the projects strip and the project header: paper glass in a jadwal ── */
 ${H} [data-tour="projects-hero"] { background: rgba(251,246,235,.66) !important; border-color: transparent !important; box-shadow: 0 0 0 1px ${G(.55)}, 0 2px 3px rgba(80,60,20,.07), 0 16px 30px -22px rgba(80,60,20,.4) !important; }
@@ -674,11 +708,17 @@ ${H} [data-tour="kpi-strip"] > div > div[data-spot]::after, ${H} [data-tour="hea
 ${H} .pmo-near > .pmo-cursor-light, ${H} .pmo-near > .pmo-sheen { display: none !important; }
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
 /* "View projects" rests at 55 % opacity in the app: here it stays readable on the paper (AA), and lifts to full on hover */
-${H} [data-kpi] > div div[style*="opacity: 0.55"], ${H} [data-tour="kpi-strip"] div[style*="opacity: 0.55"] { opacity: .88 !important; }
+${H} [data-kpi] > div div[style*="opacity: 0.55"], ${H} [data-tour="kpi-strip"] div[style*="opacity: 0.55"] { opacity: 1 !important; color: ${MUTED} !important; }
 /* labels stay whole at every desktop width: a narrower icon tile and tighter tracking below 1600 px */
 @media (min-width: 720px) and (max-width: 1599px) {
   ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .03em !important; font-size: 10px !important; }
   ${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 24px !important; height: 24px !important; }
+}
+/* one baseline across the strip: every label takes two lines' room, every "View projects" sits on the card's foot */
+@media (min-width: 720px) {
+  ${H} [data-kpi] > .pmo-near { display: flex !important; flex-direction: column; }
+  ${H} [data-kpi] > .pmo-near > div[style*="justify-content: space-between"] { min-height: 26px; }
+  ${H} [data-kpi] > .pmo-near > div:last-child:not(:first-of-type) { margin-top: auto !important; padding-top: 8px; }
 }
 ${H} .pmo-near[style*="0px 0px 0px 4px"] { box-shadow: 0 0 0 1.5px ${LAPIS_UI}, 0 0 0 4px rgba(36,49,143,.14), 0 14px 26px -16px rgba(80,60,20,.4) !important; }
 @media (hover: hover) and (pointer: fine) {
@@ -764,6 +804,12 @@ ${H}[data-calm] .hs-bead { display: none; }
   ${H} [data-tour="hero"] > :has([data-tour="hero-cpi-hint"]), ${H} [data-tour="hero"] > :has([data-tour="hero-spi-hint"]) { flex: 1 1 calc(50% - 10px) !important; min-width: 0 !important; }
   ${H} [data-tour="hero"] > :has([data-tour="hero-cpi-hint"]) > div, ${H} [data-tour="hero"] > :has([data-tour="hero-spi-hint"]) > div { min-width: 0 !important; }
   ${H} [data-tour="page-title"] { font-size: 23px !important; }
+  /* KPI labels stay whole beside the phone's pencil: tighter tracking, a smaller icon tile */
+  ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .02em !important; font-size: 10px !important; }
+  ${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 24px !important; height: 24px !important; }
+  /* the pencil leaves the label's line: a small gilt-edged button in the card's lower right corner */
+  ${H} [data-kpi] > .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; right: 8px; bottom: 7px; width: 26px !important; height: 26px !important; padding: 0 !important;
+    background: ${RAISED} !important; border-color: ${G(.55)} !important; z-index: 2; }
   ${H} [data-tour="hero"] .pmo-verdict { font-size: 30px !important; }
   ${H} [data-tour="detail-hero"] h2 { font-size: 25px !important; }
   ${H} [data-sidebar]::after { display: none; }

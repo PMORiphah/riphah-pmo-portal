@@ -58,11 +58,11 @@ uniform vec3 u_mistc; uniform float u_mistA; uniform float u_lit; uniform float 
 uniform vec3 u_haze; uniform vec4 u_sun; uniform vec4 u_moon; uniform vec2 u_drift; uniform vec2 u_tw;
 uniform float u_rev; uniform vec2 u_cloud; uniform float u_lights; uniform vec4 u_touch; uniform float u_shift; uniform float u_dayk;
 uniform vec4 u_pv; uniform vec4 u_pc; uniform vec4 u_ps; uniform vec4 u_pt;
-uniform vec4 u_ph; uniform float u_car;
+uniform vec4 u_ph; uniform float u_car; uniform vec4 u_vt;
 // the plate under a figure: a wide, soft rounded field (feathered 40 px), so the mist reads as air, never as a box
 float prot(vec2 p, vec4 r){ if (r.z <= 0.) return 1.; vec2 c = r.xy + r.zw * .5; float R = 24. * u_dpr;
   return smoothstep(0., 46. * u_dpr, sdBox(p - c, r.zw * .5 + vec2(30., 6.) * u_dpr - R) - R); }
-float BH, AA, X0, GLOW, CS;
+float BH, AA, X0, GLOW, CS, TXK;
 vec3 ridge(float k, vec3 base, float air, float crest, float yy, float facing){
   float rimd = max((crest - yy) * BH / u_dpr, 0.);
   vec3 c = mix(base, u_hor, air);
@@ -70,7 +70,14 @@ vec3 ridge(float k, vec3 base, float air, float crest, float yy, float facing){
   c *= 1. + .22 * facing * u_lit * nc;
   c = mix(c, c * (u_sunc * 1.45 + .12), max(facing, 0.) * u_lit * .36 * nc);
   // the forest on the faces of the two nearer ridges (fixed to the ridge: it moves with its parallax)
-  if (k > 1.5) c *= 1. - .085 * (k - 1.) * (vn(vec2(X0 * BH * 9. / u_dpr, yy * BH / u_dpr * .33)) - .5);
+  // tree crowns (round, ~3 CSS px) and broad gullies running down the slope (~40 px): woodland, never rain
+  if (k > 1.5) {
+    float crown = vn(vec2(TXK * .36, rimd * .42 + k * 7.)) * .62 + vn(vec2(TXK * .83 + 4.1, rimd * .9 + k * 3.)) * .38;
+    float gx = TXK / 46. + rimd * .006 * sin(TXK * .013 + k);
+    float gully = vn(vec2(gx, rimd / 70. + k * 5.));
+    float slope = smoothstep(2., 10., rimd);
+    c *= 1. - slope * ((.075 + .03 * (k - 2.)) * (crown - .5) * 2. + .10 * (gully - .5));
+  }
   c = mix(c, mix(u_hor, u_mistc, .5), (1. - exp(-rimd / (22. + k * 10.))) * (.14 + .05 * k));
   c += u_sunc * exp(-rimd / 1.3) * u_rim * (.30 + .70 * max(facing, 0.)) * .62;
   c += u_sunc * GLOW * (.08 + .12 * (3. - k));
@@ -94,7 +101,12 @@ void main(){
   float sh = u_shift;
   float x3 = x0 + pxo * .040 + sh * .024, x2 = x0 + pxo * .022 + sh * .013, x1 = x0 + pxo * .011 + sh * .006, xf = x0 + pxo * .004 + sh * .002;
   float V = .05;
-  float tx = x3 * W / d, tx2 = x2 * W / d;
+#ifdef PHONE
+  float SX0 = .24, SPAN = .42;
+#else
+  float SX0 = .012, SPAN = .976;
+#endif
+  float tx = (x3 - SX0) / SPAN * W / d, tx2 = (x2 - SX0) / SPAN * W / d;
   // the pine canopy on the crests: individual conifer tips (CSS px, drawn at device resolution, analytic edge)
   float bcss = bandH / d;
   float pk = smoothstep(.62, 1.15, d);   // the pine tips need >= ~1 internal px per CSS px; below that the crest stays smooth
@@ -145,11 +157,16 @@ void main(){
   }
   float disc = smoothstep(u_sun.z * d + 1.2, u_sun.z * d - .6, length(p - SP)) * u_sun.w * step(-1.5, u_sun.y);
   sky = mix(sky, mix(vec3(1., .985, .94), u_sunc, .22), disc);
-  vec2 mp = vec2(u_moon.x * W, bandY + bandH * (.70 + .03 * u_moon.y));   // low over the range, below the figures
+#ifdef PHONE
+  vec2 mp = vec2(u_moon.x * W, bandY + bandH * (.70 + .03 * u_moon.y));   // low over the range
+#else
+  // in the clear air between the verdict and the CPI figure, drifting a little through the night
+  float gapX = (u_vt.z > 0. && u_pc.z > 0.) ? mix(u_vt.x + u_vt.z, u_pc.x, .5) : .35 * W;
+  vec2 mp = vec2(gapX + (u_moon.x - .5) * 36. * d, bandY + bandH * (.80 + .02 * u_moon.y));
+#endif
   float md = length(p - mp) / d;
-  sky += vec3(.90, .93, 1.) * u_moon.w * (exp(-md * .018) * .16 + exp(-md * .085) * .22);
-  float mdisc = smoothstep(7.4, 6.4, md) * u_moon.w;
-  sky = mix(sky, vec3(.99, .985, .96) - .07 * vn((p - mp) / d * .55), mdisc);
+  float mR = 7.6, mdisc = clamp((mR - md) * d + .5, 0., 1.) * u_moon.w;
+  vec3 mcol = mix(vec3(1., .998, .99), vec3(.955, .962, .975), pow(clamp(md / mR, 0., 1.), 5.) * .8);
   // the ridges, composited far to near with a one-pixel soft edge (nothing behind a solid near ridge is shaded)
   if (yy < r1 + AA) CS = smoothstep(.46, .80, vn(vec2(x0 * 2.6 - u_ph.y, yy * 1.3 + 3.)) * .75 + vn(vec2(x0 * 6.1 - u_ph.y * 1.4, yy * 2.2 + 8.)) * .25);
   float k3 = 1. - smoothstep(-AA, AA, yy - r3), k2 = 1. - smoothstep(-AA, AA, yy - r2), k1 = 1. - smoothstep(-AA, AA, yy - r1), k0 = 1. - smoothstep(-AA, AA, yy - r0);
@@ -160,8 +177,10 @@ void main(){
       if (k1 < 1. && k0 > 0.) col = mix(col, ridge(0., u_k0, .60, r0, yy, 0.), k0);
       if (k1 > 0.) col = mix(col, ridge(1., u_k1, .42, r1, yy, 0.), k1);
     }
-    if (k2 > 0.) col = mix(col, ridge(2., u_k2, .20, c2, yy, clamp(-(PR(x2 + .016, .625) - PR(x2 - .016, .625)) * sgn * 6., -1., 1.)), k2);
+    TXK = tx2;
+  if (k2 > 0.) col = mix(col, ridge(2., u_k2, .20, c2, yy, clamp(-(PR(x2 + .016, .625) - PR(x2 - .016, .625)) * sgn * 6., -1., 1.)), k2);
   }
+  TXK = tx;
   if (k3 > 0.) col = mix(col, ridge(3., u_k3, 0., c3, yy, clamp(-(PR(x3 + .016, .875) - PR(x3 - .016, .875)) * sgn * 6., -1., 1.)), k3);
   float layer = yy < r3 ? 3. : yy < r2 ? 2. : yy < r1 ? 1. : yy < r0 ? 0. : -1.;
   float below = layer > 2.5 ? 0. : layer > 1.5 ? c3 : layer > .5 ? max(c2, c3) : layer > -.5 ? max(r1, max(c2, c3)) : max(max(r0, r1), max(c2, c3));
@@ -216,11 +235,12 @@ void main(){
       if (hh > 1. - .66 * dens) {
         vec2 lp = vec2(.2 + .6 * h21(ci + 3.), .25 + .5 * h21(ci + 9.));
         float ld = length((cf - lp) * vec2(8., 5.5));
+        float edge = min(min(cf.x, 1. - cf.x) * 8., min(cf.y, 1. - cf.y) * 5.5);
         float big = step(.93, h21(ci + 21.));
         float tw = .6 + .4 * sin(6.2831853 * (u_tw.x + hh * 4.));
         float on = smoothstep(hh * .9, hh * .9 + .06, u_lights);
         vec3 lc = mix(vec3(1., .72, .38), vec3(1., .94, .82), h21(ci + 5.));
-        col += lc * (smoothstep(.9 + big * .6, .05, ld) * 1.05 + exp(-ld * (.75 - big * .3)) * .22) * tw * on * u_night;
+        col += lc * (smoothstep(.9 + big * .6, .05, ld) * 1.05 + exp(-ld * (1.25 - big * .35)) * .26 * smoothstep(0., .9, edge)) * tw * on * u_night;
       }
     }
     // the traffic on the valley road: a slow procession of headlights one way, tail lights the other (~14 px/s)
@@ -232,7 +252,7 @@ void main(){
         float cq = xs / 15. - u_car * dir, ci = floor(cq), cf = fract(cq);
         float on = step(.58, h21(vec2(mod(ci, 64.), dir * 7. + 3.)));
         float ld = length(vec2((cf - .5) * 15., rd - dir * 1.2));
-        col += mix(vec3(1., .40, .26), vec3(1., .93, .80), step(0., dir)) * (smoothstep(1.35, .2, ld) * .95 + exp(-ld * .7) * .18) * on * u_night * u_lights;
+        col += mix(vec3(1., .40, .26), vec3(1., .93, .80), step(0., dir)) * (smoothstep(1.35, .2, ld) * .95 + exp(-ld * .9) * .18 * smoothstep(3.5, 2.2, abs(rd))) * on * u_night * u_lights;
       }
     }
     // the road to Daman-e-Koh and Pir Sohawa: a thread of lights climbing the main crest (north-east of F-6)
@@ -266,6 +286,13 @@ void main(){
   col = mix(col, u_haze, smoothstep(16. * d, 0., p.y) * .92);
 #endif
   col = mix(haze, col, m);
+  // the moon rides in the clear air (drawn over the haze, so it stays the brightest thing in the night): a cool veil
+  // close around it, a wide soft halo, then the clean disc; nearer ridges still pass in front of it
+  if (u_moon.w > .001 && layer < -.5) {
+    col = mix(col, col * vec3(.86, .885, .95), u_moon.w * exp(-md * .045) * .85);
+    col += vec3(.90, .93, 1.) * u_moon.w * (exp(-md * .012) * .08 + exp(-md * .22) * .20);
+    col = mix(col, mcol, mdisc);
+  }
   // the mist lifts (once per session): far ridges first, the nearest last, then the sky clears
   if (u_rev < 1.) {
     float th = layer < -.5 ? .50 : .10 + .17 * layer;
@@ -363,7 +390,7 @@ void main(){
   col += u_stint * smoothstep(.55, 1., sy) * .22;
   float zone = H * .42, zc = zone / d;
   float yy = p.y / zone;
-  if (yy < 1.05) {
+  {
     float xs = .30 + q.x / 880.;
     float pk = smoothstep(.62, 1.15, d);
     float r2 = .04 + .40 * PR(xs, .875) + pk * pines(q.x + 7., 4.6, 1.4, 3.4) / zc;
@@ -479,10 +506,15 @@ export default function margalla() {
   if (cache) return cache;
   const K = "margalla", H = `html[data-theme="${K}"]`;
   // palette
-  const PAGE = "#F5F6F1", HI = "#F1F3EB", TEXT = "#161E12", SOFT = "#2F3A29", MUTED = "#4D5946", DIM = "#59654F";
+  const PAGE = "#F5F6F1", HI = "#F1F3EB", TEXT = "#161E12", SOFT = "#2F3A29", MUTED = "#4D5946", DIM = "#4F5B48";
   const PINE = "#3B6B2C", PINE2 = "#467D35", SUN = "#D98A2B", SUN_DEEP = "#B8701C", SUN_TEXT = "#8E540C";
   const SIDE = "#1A2112", SIDE_FG = "#E8EDDC", SIDE_SOFT = "#B3BE9F";
   const EASE = "cubic-bezier(.16,1,.3,1)";
+  // fixed data colours the app writes inline (risk levels, RACI letters, avatars, WhatsApp, gold tabs) are tuned for a dark
+  // page; on these pale greens they take the deep ink of the same hue (text only: the sidebar and tab bar keep theirs)
+  const RECOLOR = [["37, 211, 102", "#0B7A3B"], ["242, 169, 59", "#8E540C"], ["232, 166, 60", "#8A5405"], ["216, 176, 74", "#765605"],
+    ["217, 138, 43", "#8E540C"], ["34, 196, 168", "#08705F"], ["74, 155, 224", "#1F5FA0"], ["229, 72, 77", "#A3202A"], ["14, 143, 110", "#0A7459"],
+    ["185, 116, 10", "#8A5405"], ["255, 107, 107", "#B42328"], ["240, 106, 106", "#B42328"], ["178, 106, 16", "#965808"]];
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
   const KPI = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div`;
   const KPI_B = (x) => `${H} [data-tour="kpi-strip"] > div > div${x}, ${H} [data-tour="health-cards"] > div > div${x}`;
@@ -515,7 +547,7 @@ export default function margalla() {
     },
     r: { sm: 6, md: 10, lg: 12, xl: 16 },
     brand: { blue: PINE, blueBright: PINE2, gold: SUN, goldDeep: SUN_DEEP, goldText: SUN_TEXT, blueText: PINE, navy: "#2A3A20", navyDeep: "#1A2112" },
-    data: { positive: "#2D7A3A", info: "#2F6EA8", warning: "#B26A10", danger: "#C5382E", neutral: "#5D6A58", violet: "#6A4FB0", cyan: "#147E8A" },
+    data: { positive: "#2D7A3A", info: "#2F6EA8", warning: "#965808", danger: "#C5382E", neutral: "#5D6A58", violet: "#6A4FB0", cyan: "#147E8A" },
     dataText: { positive: "#24662F", info: "#2F6EA8", warning: "#7F4B0B", danger: "#B5352B", neutral: "#56634F", violet: "#6A4FB0", cyan: "#11707B" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: "#FFFFFF", surfaceRaised: "#FFFFFF", surfaceHi: HI,
@@ -561,7 +593,9 @@ ${H}[data-enter-kind="tab"] [data-tour="hero"] > .pmo-scan { animation: none !im
 @keyframes mgFade { from { opacity: 0; } }
 
 /* ── the sidebar: an olive-pine hillside (drawn behind the app on computers; the static hills on phones) ── */
-${H} [data-sidebar] { box-shadow: 1px 0 0 rgba(22,30,18,.25) !important; border-right: 0 !important; }
+${H} [data-sidebar] { border-right: 0 !important; }
+@media (min-width: 720px) { ${H} [data-sidebar] { box-shadow: 1px 0 0 rgba(22,30,18,.25) !important; } }
+@media (max-width: 719px) { ${H} [data-sidebar] { box-shadow: none !important; } }
 ${H} [data-sidebar]::before { background: ${sideHills} bottom / 100% 42% no-repeat; }
 @media (min-width: 720px) { ${H}[data-living-sidebar="gl"] [data-sidebar]::before, ${H}[data-living-sidebar="still"] [data-sidebar]::before { background: none; } }
 ${H} [data-sidebar] [data-nav] { border-radius: 10px !important; position: relative; transition: background .2s ease, color .2s ease !important; }
@@ -690,6 +724,26 @@ ${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opac
 ${H} [data-kpi] div[title][style*="line-clamp"] { font-size: 10px !important; letter-spacing: .05em !important; font-variation-settings: 'wdth' 76 !important; }
 ${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 24px !important; height: 24px !important; }
 ${H} [data-kpi] div:has(> div[style*="width: 28px"]) { gap: 7px !important; }
+
+/* ── legibility: every word and control readable against what is really behind it ── */
+${RECOLOR.map(([c, to]) => `${H} :where([style^="color: rgb(${c})"], [style*="; color: rgb(${c})"]):not(:where([data-sidebar] *, #pmo-bottom-tabs *)) { color: ${to} !important; }`).join("\n")}
+/* quiet controls rest at a readable strength (they were 40 % ghosts); Delete turns red only under the pointer */
+${H} [data-kpi] button[aria-label^="Edit"] { opacity: .86 !important; color: ${MUTED} !important; }
+${H} [data-kpi] button[aria-label^="Edit"]:hover { opacity: 1 !important; color: ${PINE} !important; }
+${H} td > div[style*="opacity: 0.4"] { opacity: 1 !important; }
+${H} td button[aria-label="Edit project"] { color: ${MUTED} !important; }
+${H} tbody tr:not(:hover) button[aria-label="Delete project"] { color: ${MUTED} !important; }
+${H} tbody tr:hover button[aria-label="Delete project"] { color: #B42328 !important; }
+/* the unread dot keeps its pulse as a ring of sun, never by fading its figure */
+@keyframes mgDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,138,43,.55); } 60% { box-shadow: 0 0 0 5px rgba(217,138,43,0); } }
+${H} .past-dot { animation: mgDot 2.6s ease-out infinite !important; opacity: 1 !important; }
+${H}[data-calm] .past-dot { animation: none !important; }
+/* the project header's badges and buttons sit on white glass, never on the hills */
+${H} [data-tour="detail-badges"] > span, ${H} [data-tour="detail-hero"] button { box-shadow: inset 0 0 0 100px rgba(255,255,255,.66), 0 1px 2px rgba(22,30,18,.06) !important; }
+/* Updates: the list and the thread are white panes standing in the valley air */
+${H} [data-tour="updates-list"] { background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(250,251,247,.94)) !important; box-shadow: inset -1px 0 0 rgba(22,30,18,.08), ${SH_CARD} !important; }
+${H} [data-tour="updates-thread"] { background: rgba(252,253,250,.86) !important; }
+${H} [data-tour="updates-list"] button[data-tour^="updates-tab-"][style*="border-bottom: 2px solid rgb(242, 169, 59)"] { border-bottom-color: ${PINE} !important; color: ${PINE} !important; }
 
 /* ── phone tab bar: the skyline (the same profile), sky colours by the hour, a mist band crossing in 30 s ── */
 ${H} #pmo-bottom-tabs { background: ${tabRidge} 0 0 / 100% 16px no-repeat, linear-gradient(180deg, var(--mg-tab1, #D2E1F0) 0, var(--mg-tab2, #EEF1EA) 13px, ${SIDE} 13px, #141A0E) !important;
@@ -923,7 +977,7 @@ function start(calm) {
   // the panorama is crisp art: device resolution (2 internal px per CSS px on a retina Mac or iPhone)
   hero = layer({ where: "hero", name: "hero", fragment: HERO(phone), uniforms: heroU, still: 40, scale: "device",
     rects: { u_pv: '[data-tour="hero"] > div:has(.pmo-verdict) > div:has(> .pmo-verdict)', u_pc: '[data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"])',
-      u_ps: '[data-tour="hero"] div:has(> [data-tour="hero-spi-hint"])', u_pt: '[data-tour="hero-total"]' } });
+      u_ps: '[data-tour="hero"] div:has(> [data-tour="hero-spi-hint"])', u_pt: '[data-tour="hero-total"]', u_vt: '[data-tour="hero"] .pmo-verdict' } });
 
   // ── sidebar layer (computers): the hillside at device resolution, 30 fps is plenty for slow mist ──
   let side = null;
@@ -937,7 +991,7 @@ function start(calm) {
   chartLife();
   // the kites: three vector birds inside the panorama (re-added if React replaces the header)
   const KITE = `<svg viewBox="0 0 40 12" aria-hidden="true"><path d="M20 6.2C17 4.6 13 3.2 8.5 3.4 5.5 3.5 2.6 4.6 0 6.4c3-.8 5.8-1 8.6-.5 4 .7 7.8 1.9 10 3.3l.6 2 .8-1 .8 1 .6-2c2.2-1.4 6-2.6 10-3.3 2.8-.5 5.6-.3 8.6.5-2.6-1.8-5.5-2.9-8.5-3-4.5-.2-8.5 1.2-11.5 2.8z"/></svg>`;
-  const kiteHtml = [["39%", 104, 54, "52s", "-7s", "10.5s", 19, .62, 86], ["46%", 116, 40, "44s", "-29s", "13s", 15, .52, 74], ["74%", 110, 46, "58s", "-41s", "12s", 13, .45, 92]]
+  const kiteHtml = [["39%", 84, 54, "52s", "-7s", "10.5s", 19, .62, 86], ["46%", 96, 40, "44s", "-29s", "13s", 15, .52, 74], ["74%", 90, 46, "58s", "-41s", "12s", 13, .45, 92]]
     .map(([l, b, r, dd, dl, f, w, op, pt]) => `<span class="mg-kite" style="left:${l};bottom:${b}px;--r:${r}px;--d:${dd};--dl:${dl};--f:${f};--w:${w}px;--o:${op};--pt:${pt}px"><i>${KITE}</i></span>`).join("");
   setInterval(() => {
     if (document.hidden) return;

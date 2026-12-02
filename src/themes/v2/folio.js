@@ -152,21 +152,10 @@ void main(){
   ${CARD_LOOP}
   if (dm < -2.) { gl_FragColor = vec4(u_base, 1.); return; }
   vec3 col = u_base;
-  // the paper: grain, a slow cloud in the pulp, sparse red and blue security fibres (static)
+  // the paper: grain and a slow cloud in the pulp (no fibres: at the layer's low resolution they read as specks)
   float gr = h21(floor(q * 1.3) + 3.7) - .5;
   float cl = vn(q * .016 + 4.) - .5;
   col *= 1. + gr * .026 + cl * .032;
-  vec2 cell = floor(q / 72.); vec2 f = q - cell * 72.;
-  if (h21(cell + 11.3) < .085) {
-    vec2 c = 18. + 36. * vec2(h21(cell + 3.1), h21(cell + 9.7));
-    float ang = h21(cell + 5.5) * TAU; vec2 dir = vec2(cos(ang), sin(ang));
-    vec2 d = f - c; float al = dot(d, dir), pe = dot(d, vec2(-dir.y, dir.x));
-    pe += (h21(cell + 1.7) - .5) * .05 * al * al;
-    float len = 4. + 6. * h21(cell + 2.2);
-    float fib = (1. - smoothstep(len - 1., len, abs(al))) * (1. - smoothstep(.2, .2 + .9 / u_dpr, abs(pe)));
-    vec3 fcol = h21(cell + 4.4) > .5 ? vec3(.68, .20, .26) : vec3(.22, .35, .66);
-    col = mix(col, fcol, fib * .24);
-  }
   float Ls; vec2 Ld = lightDir(q, Ls);
   col *= .985 + .03 * Ls;
   // every card is printed into the paper: the paper around it is pressed, lit on the side facing the light
@@ -218,12 +207,13 @@ export default function folio() {
   const CPI = `[data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > span:first-child`;
   const SPI = `[data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child`;
   const FIG = { fontFamily: SERIF, fontWeight: 600, letterSpacing: "-0.01em", fontVariantNumeric: "lining-nums tabular-nums", fontVariationSettings: "'opsz' 20" };
-  // a faint certificate rosette for the corner of every KPI card (4 % ink)
-  const ros = (() => { let d = ""; for (let i = 0; i < 9; i++) { const r0 = 18 + i * 4.2; let s = "";
-      for (let a = 0; a <= 120; a++) { const t = a / 120 * Math.PI * 2; const r = r0 * (1 + .07 * Math.sin(12 * t + i * .7)) + 1.6 * Math.sin(7 * t);
-        s += (a ? "L" : "M") + (60 + r * Math.cos(t)).toFixed(1) + " " + (60 + r * Math.sin(t)).toFixed(1); }
-      d += s + "Z"; }
-    return svg(`<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'><path d='${d}' fill='none' stroke='#1E2C4A' stroke-opacity='.075' stroke-width='.6'/></svg>`); })();
+  // fixed data colours the app writes inline (risk levels, RACI letters, avatars, WhatsApp, gold tabs, the positive and
+  // warning greens and ambers) are tuned for a dark page; on ivory paper they take the deep ink of the same hue (text only:
+  // the oxblood sidebar and the tab bar keep theirs). Fills and bars keep the brighter data colours.
+  const RECOLOR = [["37, 211, 102", "#0B7A3B"], ["242, 169, 59", "#86560E"], ["232, 166, 60", "#865205"], ["216, 176, 74", "#735405"],
+    ["217, 138, 43", "#8A520C"], ["34, 196, 168", "#076E5D"], ["74, 155, 224", "#1F5C9C"], ["229, 72, 77", "#A3202A"], ["14, 143, 110", "#0A7158"],
+    ["185, 116, 10", "#865205"], ["255, 107, 107", "#AE2229"], ["240, 106, 106", "#AE2229"], ["178, 106, 16", "#8F5608"],
+    ["180, 138, 60", FOILT], ["154, 106, 18", "#76540E"], ["29, 122, 85", "#145E42"]];
   const SPECTRUM = "linear-gradient(90deg, #C9A04E, #E7D9A2 12%, #8FD3C1 26%, #8BB6E8 40%, #C6A2E6 54%, #EBA7B6 68%, #E6C98A 82%, #C9A04E)";
 
   cache = {
@@ -289,7 +279,7 @@ ${H} [data-sidebar] { background: ${SIDE} !important; box-shadow: inset -1px 0 0
 ${H} [data-sidebar]::before { background: var(--ig-vrib, none) right 14px top / 10px auto repeat-y, var(--ig-side, none) left top / 260px auto repeat-y; }
 ${H} [data-sidebar]::after { display: none; }
 ${H} [data-ig-kine] { position: absolute; top: 0; bottom: 0; right: 0; width: 12px; z-index: -1; isolation: isolate; pointer-events: none;
-  background: linear-gradient(180deg, ${Cl(.0)}, ${Cl(.0)} calc((1 - var(--ig-share)) * 100%), ${FOIL2} calc((1 - var(--ig-share)) * 100%), #D9C07A, #9FD2C2 70%, #B9A4DE); }
+  background: linear-gradient(180deg, #6A3440, #7A4650 calc((1 - var(--ig-share)) * 100% - 90px), #D9C07A calc((1 - var(--ig-share)) * 100% + 30px), #9FD2C2 80%, #B9A4DE); }
 ${H}[data-living-kine="2d"] [data-ig-kine], ${H}[data-living-kine="still"] [data-ig-kine] { background: none; }
 ${H} [data-ig-kine]::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: ${Fo(.55)}; z-index: 1; }
 ${H} [data-sidebar] [data-tour="brand"] { position: relative; }
@@ -337,7 +327,9 @@ ${H} [data-tour="hero"] > .pmo-scan { background: none; }
 ${H} [data-tour="hero"] > div[style*="width: 1px"] { opacity: 0; }
 @media (min-width: 1420px) { ${H} [data-tour="hero"] > div[style*="width: 1px"] { margin: 0 34px; } }
 /* a serial in claret along the top edge, like a banknote's */
-${H} [data-tour="hero"] > .pmo-scan::after { inset: 14px 26px auto auto; height: auto; width: auto; content: "SERIES FY 2026-27 · PMO · Nº A 0001" / ""; top: 25px; right: 34px;
+${H} [data-tour="hero"] > .pmo-scan::after { inset: 14px 26px auto auto; height: auto; width: auto; content: "SERIES FY 2026-27 · PMO · Nº A 0001" / ""; top: 24px; right: 36px;
+  font: 500 10px/1 ${MONO}; letter-spacing: .2em; color: ${CLARET}; white-space: nowrap; padding: 5px 9px 5px 12px; margin: 0; border-radius: 2px; background: #FAF8F1;
+  box-shadow: 0 0 0 1px ${Cl(.42)}, 0 0 0 3px #FAF8F1, 0 0 0 4px ${Cl(.2)}, 0 0 10px 5px rgba(250,248,241,.85); }
   font: 500 10px/1 ${MONO}; letter-spacing: .2em; color: ${CLARET}; white-space: nowrap; padding: 5px 16px; margin: -5px -16px; background: linear-gradient(90deg, rgba(250,248,241,0), #FAF8F1 14px, #FAF8F1 calc(100% - 14px), rgba(250,248,241,0)); }
 ${H} [data-tour="hero"] > .pmo-scan::before { inset: 8px; border-radius: 6px; box-shadow: inset 0 0 0 1px ${I(.42)}; z-index: 1; will-change: auto; }
 /* the vector engraving (built by world(): lattice tiles, a braided frame, a guilloche bar, the medallion, cartouches) */
@@ -362,10 +354,16 @@ ${H} .ig-sun { pointer-events: none; }
 @media (max-width: 719px) { ${H} .ig-sun { will-change: transform; animation: igTurn 300s linear infinite; } }
 ${H} .ig-mt { background: ${svg("<svg xmlns='http://www.w3.org/2000/svg' width='150' height='5'><text x='0' y='3.6' font-family='IBM Plex Mono, monospace' font-size='2.9' textLength='150' lengthAdjust='spacing' fill='#1E2C4A' fill-opacity='.62'>RIPHAH · PMO · FY 2026-27 · RIPHAH · PMO · FY 2026-27 · </text></svg>")} 0 0 / 150px 5px; }
 ${H} .ig-pass { inset: 0; overflow: hidden; }
-${H} .ig-pass > i { position: absolute; top: 0; height: 100%; left: 0; width: 300px; will-change: transform;
-  background: linear-gradient(106deg, rgba(255,226,170,0) 18%, rgba(255,226,170,.32) 42%, rgba(255,244,220,.5) 50%, rgba(255,226,170,.32) 58%, rgba(255,226,170,0) 82%); transform: translateX(-320px); animation: igPass 11s linear infinite 1.5s; }
+${H} .ig-pass > i { position: absolute; top: 0; height: 100%; left: 0; width: calc(var(--w, 1200px) * .9); will-change: transform; mix-blend-mode: multiply;
+  background: linear-gradient(100deg, rgba(255,255,255,0) 4%, rgba(200,236,222,.9) 22%, rgba(250,236,196,.9) 40%, rgba(246,212,222,.9) 58%, rgba(214,220,248,.9) 76%, rgba(255,255,255,0) 96%);
+  opacity: .36; transform: translateX(calc(var(--w, 1200px) * -.9)); animation: igIri 96s linear infinite -26s; }
+@media (max-width: 719px) { ${H} .ig-pass > i { opacity: .46; animation-duration: 70s; animation-delay: -20s; } }
+@keyframes igIri { to { transform: translateX(var(--w, 1200px)); } }
+${H} .ig-pass > b { position: absolute; top: 0; height: 100%; left: 0; width: 300px; will-change: transform;
+  background: linear-gradient(106deg, rgba(255,240,206,0) 18%, rgba(255,240,206,.34) 42%, rgba(255,250,236,.5) 50%, rgba(255,240,206,.34) 58%, rgba(255,240,206,0) 82%); transform: translateX(-320px); animation: igPass 11s linear infinite 1.5s; }
 @keyframes igPass { 0% { transform: translateX(-320px); } 38%, 100% { transform: translateX(calc(var(--w, 1200px) + 20px)); } }
 ${H} .ig-plates { inset: 0; }
+${H} .ig-mg { inset: 0; border-radius: inherit; pointer-events: none; }
 ${H} .ig-plates > .ig-plate { position: absolute; }
 ${H} .ig-plate { border-radius: 18px; background: #FAF8F1; box-shadow: 0 0 6px 6px #FAF8F1, 0 0 16px 12px rgba(250,248,241,.75); }
 ${H} .ig-wm { opacity: 0; }
@@ -421,10 +419,9 @@ ${CARDS} { background: #FFFFFF !important; border-color: transparent !important;
   box-shadow: inset 0 0 0 1px ${I(.30)}, inset 0 0 0 3px #FFFFFF, inset 0 0 0 4px ${I(.18)}, 0 0 0 1px var(--edge, ${I(.14)}), 0 10px 22px -18px ${I(.45)} !important; }
 ${H} .pmo-near, ${H} [data-tour="kpi-strip"] > div, ${H} [data-tour="health-cards"] > div, ${H} [data-kpi] { transform: none !important; translate: none !important; }
 ${each("::before")} { content: ""; position: absolute; inset: 4px; border-radius: 3px; pointer-events: none; z-index: -1; opacity: 1;
-  background: linear-gradient(calc(112deg + var(--tilt-y, 0deg) * 9), transparent 30%, rgba(244,232,198,.0) 38%, rgba(240,226,186,.6) 50%, rgba(244,232,198,0) 62%, transparent 70%) 0 0 / 100% 100% no-repeat,
-    ${ros} right -26px bottom -26px / 120px 120px no-repeat;
+  background: linear-gradient(calc(112deg + var(--tilt-y, 0deg) * 9), transparent 32%, rgba(206,236,224,.32) 41%, rgba(250,238,206,.46) 47%, rgba(246,222,230,.4) 53%, rgba(220,226,248,.3) 59%, transparent 68%) 0 0 / 100% 100% no-repeat;
   transform: perspective(520px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transform-origin: 50% 50%; transition: none; }
-${each(":not([data-tilt])::before")} { background: ${ros} right -26px bottom -26px / 120px 120px no-repeat; }
+${each(":not([data-tilt])::before")} { background: none; }
 ${each("::after")} { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0;
   background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 30%), ${Fo(.12)}, ${Fo(.0)} 70%); transition: opacity .42s ${LIN}; }
 ${each("[data-spot]::after")} { opacity: 1; }
@@ -436,7 +433,7 @@ ${H} [data-kpi] div[style*="opacity: 0.55"] { opacity: .9 !important; }
 ${H} [data-tour="kpi-strip"] div[style*="width: 28px"][style*="height: 28px"] { display: none !important; }
 ${H} [data-tour="kpi-strip"] div[style*="space-between"] > button { position: absolute !important; top: 10px; right: 8px; }
 ${H} [data-tour="kpi-strip"] div[style*="space-between"] > div:first-child { padding-right: 22px; }
-${H} [data-tour="kpi-strip"] div[style*="line-clamp"] { letter-spacing: .06em !important; color: ${SOFT} !important; }
+${H} [data-tour="kpi-strip"] div[style*="line-clamp"] { letter-spacing: .06em !important; color: ${SOFT} !important; line-height: 1.32 !important; min-height: 2.64em; }
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
 ${H} .raci-card { background: #FFFFFF !important; }
 ${H} .pmo-world [style*="linear-gradient(158deg"]:not(${CARDS.replace(/html\[data-theme="folio"\] /g, "")}) { background-image: none !important; background-color: ${SURF} !important; }
@@ -458,7 +455,7 @@ ${H} [data-tour="tab-strip"] button[data-tab][style*="linear-gradient"] { backgr
 /* ── tables: a ledger; double rule under the head; rows take an ivory wash and a claret serial mark engraves in ── */
 ${H} table td, ${H} table th { font-variant-numeric: lining-nums tabular-nums; }
 ${H} .pmo-page table { background: ${SURF}; }
-${H} table thead th { background: #FFFFFF !important; color: ${SOFT} !important; font-weight: 650 !important; font-size: 10px !important; text-transform: uppercase; letter-spacing: .11em !important;
+${H} table thead th { background: #FFFFFF !important; color: ${SOFT} !important; font-weight: 650 !important; font-size: 10px !important; text-transform: uppercase; letter-spacing: .065em !important;
   box-shadow: inset 0 -1px 0 ${Ik(.55)}, inset 0 -3px 0 #FFFFFF, inset 0 -4px 0 ${Ik(.30)} !important; border-bottom-color: transparent !important; }
 ${H} table tbody td { border-bottom-color: ${Ik(.07)} !important; }
 ${H} table tbody tr:hover > td { background-color: #F7F3E6 !important; }
@@ -494,6 +491,20 @@ ${H} .ig-ring { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 
 /* institutional navy leftovers: blue-black medallions */
 ${H} div[style*="rgb(138, 88, 16))"], ${H} div[style*="rgb(10, 48, 96))"], ${H} div[style*="rgb(16, 96, 160))"] { background: radial-gradient(circle at 35% 30%, #2C3E63, ${BB} 70%) !important; color: #F3DDA4 !important; text-shadow: none !important; box-shadow: 0 0 0 1.5px ${FOIL} !important; }
 
+/* ── legibility: every word and control readable against what is really behind it ── */
+${RECOLOR.map(([c, to]) => `${H} :where([style^="color: rgb(${c})"], [style*="; color: rgb(${c})"]):not(:where([data-sidebar] *, #pmo-bottom-tabs *)) { color: ${to} !important; }`).join("\n")}
+/* quiet controls rest as engraved ink, never as 40 % ghosts; Delete turns claret only under the pointer */
+${H} [data-kpi] button[aria-label^="Edit"] { opacity: .9 !important; color: ${MUTED} !important; }
+${H} [data-kpi] button[aria-label^="Edit"]:hover { opacity: 1 !important; color: ${CLARET} !important; }
+${H} div[style*="opacity: 0.4"]:has(> button[aria-label="Edit project"]) { opacity: 1 !important; }
+${H} button[aria-label="Edit project"] { color: ${MUTED} !important; }
+${H} tbody tr:not(:hover) button[aria-label="Delete project"], ${H} .pmo-lift:not(:hover) button[aria-label="Delete project"] { color: ${MUTED} !important; }
+${H} button[aria-label="Delete project"]:hover { color: #A3202A !important; }
+/* the unread dot keeps its pulse as a ring of foil, never by fading its figure */
+@keyframes igDot { 0%, 100% { box-shadow: 0 0 0 0 ${Fo(.55)}; } 60% { box-shadow: 0 0 0 5px ${Fo(0)}; } }
+${H} .past-dot { animation: igDot 2.6s ${LIN} infinite !important; opacity: 1 !important; }
+${H}[data-calm] .past-dot { animation: none !important; }
+
 /* ── reduced motion: crisp, still ── */
 ${H}[data-calm] #pmo-bottom-tabs::after { animation: none !important; }
 ${H}[data-calm] .recharts-line-curve, ${H}[data-calm] .recharts-area-curve, ${H}[data-calm] .recharts-area-area { animation: none !important; }
@@ -504,7 +515,7 @@ ${H}[data-calm] .ig-ring, ${H}[data-calm] path.ig-glint { display: none !importa
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-tour="hero"] { padding-top: 188px !important; padding-bottom: 22px !important; }
   ${H} [data-tour="hero"] .pmo-verdict { font-size: 28px !important; }
-  ${H} [data-tour="hero"] > .pmo-scan::after { content: "SERIES FY 2026-27 · Nº A 0001" / ""; top: 30px; right: auto; left: 32px; font-size: 8.5px; letter-spacing: .14em; }
+  ${H} [data-tour="hero"] > .pmo-scan::after { content: "SERIES FY 2026-27 · Nº A 0001" / ""; top: 30px; right: auto; left: 30px; font-size: 8.5px; letter-spacing: .14em; padding: 4px 7px 4px 9px; }
   ${H} [data-tour="hero"] > .pmo-scan::before { bottom: auto; height: 156px; }
   ${H} [data-tour="page-title"] { font-size: 20px !important; }
   ${H} [data-ig-kine] { display: none; }
@@ -589,30 +600,24 @@ function kinegram() {
     ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, w, h);
     const top = Math.round(h * (1 - share));
-    if (top > 0) {   // the unfoiled part: a printed silver strip (cool metallic grey, a slow sheen), its line pattern over it
-      const sg0 = ctx.createLinearGradient(0, 0, 0, top);
-      for (let i = 0; i <= 6; i++) { const tt = i / 6; const l = 46 + 16 * Math.sin(tt * 7 + ang * 9 + ph * 6.28); sg0.addColorStop(tt, `hsla(350, 12%, ${l.toFixed(0)}%, .55)`); }
-      ctx.fillStyle = sg0; ctx.fillRect(0, 0, w, top); ctx.drawImage(P, 0, 0, w, top, 0, 0, w, top); }
-    // the foil: thin-film colour whose hue follows the viewing angle along the strip
-    const g = ctx.createLinearGradient(0, top, 0, h); const base = ang * 300 + spec * 360 + sweep * 220;
-    for (let i = 0; i <= 8; i++) { const t = i / 8; const hue = (base + t * 420) % 360;
-      g.addColorStop(t, `hsl(${hue.toFixed(0)}, ${f.calm ? 34 : 44}%, ${(70 + 10 * Math.sin(t * 9 + ph * 6.28)).toFixed(0)}%)`); }
-    ctx.fillStyle = g; ctx.fillRect(0, top, w, h - top);
-    // the two images flip with the angle: a crossfade per tile, shown as a complementary colour (difference)
+    // one continuous strip of foil, top to bottom: thin-film colour whose hue follows the viewing angle; the part not yet
+    // released is the same foil under an oxblood varnish that thins smoothly into the bare foil at the share (no seam)
+    const g = ctx.createLinearGradient(0, 0, 0, h); const base = ang * 300 + spec * 360 + sweep * 220;
+    for (let i = 0; i <= 12; i++) { const t = i / 12; const hue = (base + t * 520) % 360;
+      g.addColorStop(t, `hsl(${hue.toFixed(0)}, ${f.calm ? 34 : 46}%, ${(70 + 9 * Math.sin(t * 11 + ph * 6.28)).toFixed(0)}%)`); }
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // the printed line pattern runs the whole length
+    ctx.globalAlpha = .3; ctx.drawImage(P, 0, 0); ctx.globalAlpha = 1;
+    if (top > 0) { const ramp = Math.max(90 * dpr, h * .2), v = ctx.createLinearGradient(0, 0, 0, h), k = (y) => Math.max(0, Math.min(1, y / h));
+      v.addColorStop(0, "rgba(70,20,32,.74)"); v.addColorStop(k(top - ramp), "rgba(70,20,32,.66)");
+      v.addColorStop(k(top - ramp * .45), "rgba(70,20,32,.4)"); v.addColorStop(k(top), "rgba(70,20,32,.12)"); v.addColorStop(k(top + ramp * .35), "rgba(70,20,32,0)"); v.addColorStop(1, "rgba(70,20,32,0)");
+      ctx.fillStyle = v; ctx.fillRect(0, 0, w, h); }
+    // the two images flip with the angle: a crossfade per tile, shown as a complementary colour (difference), all the way
     ctx.globalCompositeOperation = "difference";
-    // above the foil the two images are printed (pale, still flipping)
-    ctx.globalCompositeOperation = "source-over";
-    for (let y = 0; y < top; y += tile) { const hh = Math.min(tile, top - y); if (hh <= 0) continue;
+    for (let y = 0; y < h; y += tile) { const hh = Math.min(tile, h - y); if (hh <= 0) continue;
       const wA = .5 + .5 * Math.sin((ang * 2 + y / h * 2.2 + ph) * Math.PI * 2 + sweep * 9); const s = wA * wA * (3 - 2 * wA);
-      ctx.globalAlpha = .34 * s; ctx.drawImage(A, 0, 0, w, hh, 0, y, w, hh); ctx.globalAlpha = .34 * (1 - s); ctx.drawImage(B, 0, 0, w, hh, 0, y, w, hh); }
-    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "difference";
-    for (let y = top - (top % tile); y < h; y += tile) {
-      const yy = Math.max(y, top); const hh = Math.min(tile - (yy - y), h - yy); if (hh <= 0) continue;
-      const wA = .5 + .5 * Math.sin((ang * 2 + y / h * 2.2 + ph) * Math.PI * 2 + sweep * 9);
-      const s = wA * wA * (3 - 2 * wA);
-      ctx.globalAlpha = .6 * s; ctx.drawImage(A, 0, yy - y, w, hh, 0, yy, w, hh);
-      ctx.globalAlpha = .6 * (1 - s); ctx.drawImage(B, 0, yy - y, w, hh, 0, yy, w, hh);
-    }
+      const a = y + tile < top ? .42 : .58;
+      ctx.globalAlpha = a * s; ctx.drawImage(A, 0, 0, w, hh, 0, y, w, hh); ctx.globalAlpha = a * (1 - s); ctx.drawImage(B, 0, 0, w, hh, 0, y, w, hh); }
     ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
     // a silver sheen that slides along the foil with the viewing angle
     if (h - top > 4) { const sy = top + (h - top) * ((ang * 1.7 + sweep) % 1), sg = ctx.createLinearGradient(0, sy - 60 * dpr, 0, sy + 60 * dpr);
@@ -622,8 +627,7 @@ function kinegram() {
     if (!f.calm) { const gp = (f.t % 5) / 1.6; if (gp < 1) { const gy = h * (1 - gp), gg = ctx.createLinearGradient(0, gy - 50 * dpr, 0, gy + 50 * dpr);
       gg.addColorStop(0, "rgba(255,255,255,0)"); gg.addColorStop(.5, `rgba(255,246,222,${(.7 * Math.sin(Math.PI * gp)).toFixed(2)})`); gg.addColorStop(1, "rgba(255,255,255,0)");
       ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = gg; ctx.fillRect(0, gy - 50 * dpr, w, 100 * dpr); ctx.globalCompositeOperation = "source-over"; } }
-    // the foil's edge, and a flash at the height of the row under the hand
-    if (top > 0 && top < h) { ctx.fillStyle = "rgba(233,215,155,.95)"; ctx.fillRect(0, top - Math.round(dpr), w, Math.max(1, Math.round(dpr))); }
+    // a flash at the height of the row under the hand
     if (rowA > .01) { const ry = rowY * dpr, rg = ctx.createLinearGradient(0, ry - 40 * dpr, 0, ry + 40 * dpr);
       rg.addColorStop(0, "rgba(255,255,255,0)"); rg.addColorStop(.5, `rgba(255,250,235,${(.85 * rowA).toFixed(2)})`); rg.addColorStop(1, "rgba(255,255,255,0)");
       ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = rg; ctx.fillRect(0, ry - 40 * dpr, w, 80 * dpr); ctx.globalCompositeOperation = "source-over"; }
@@ -768,12 +772,13 @@ function world(o, { PAGE }) {
     let h = `<div class="ig-iris"></div><div class="ig-lat" style="background-image:${TILES[0]}"></div><div class="ig-lat ig-lat2" style="background-image:${TILES[1]}"></div>`;
     // the chains and the bar are printed in split-fountain ink (green, bronze, claret, blue across the note)
     const gid = "igirs" + mode, iris = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0"><stop offset="0" stop-color="${IK2}"/><stop offset=".38" stop-color="#7A5A1E"/><stop offset=".68" stop-color="${IKC}"/><stop offset="1" stop-color="${IK1}"/></linearGradient></defs>`;
-    h += svgEl(W, H, iris + `<path d="${fr}" fill="none" stroke="${IK1}" stroke-opacity=".7" stroke-width="${sw}"/>` + (bar ? `<path d="${bar}" fill="none" stroke="url(#${gid})" stroke-opacity=".66" stroke-width="${sw}"/>` : "") + (bands ? `<path d="${bands}" fill="none" stroke="url(#${gid})" stroke-opacity=".62" stroke-width="${sw}"/>` : ""), "ig-fr");
+
     if (med) {   // an engraved sunburst round the medallion: fine rays fading out over half a radius
       const D = med[2], R1 = D * .5, R2 = D * (phone ? .74 : .82), nR = Math.round(D * 1.25), B = Math.ceil(R2 * 2 + 4), bc = B / 2;
       let rays = ""; for (let i = 0; i < nR; i++) { const a = i / nR * 2 * Math.PI, w = Math.sin(a * 6) * .04;
         rays += `M${f2(bc + R1 * Math.cos(a))} ${f2(bc + R1 * Math.sin(a))}L${f2(bc + R2 * Math.cos(a + w))} ${f2(bc + R2 * Math.sin(a + w))}`; }
       h += `<div class="ig-sun" style="left:${f2(med[0] - bc)}px;top:${f2(med[1] - bc)}px">${svgEl(B, B, `<defs><radialGradient id="igsun${mode}" gradientUnits="userSpaceOnUse" cx="${bc}" cy="${bc}" r="${f2(R2)}"><stop offset="${f2(R1 / R2)}" stop-color="${IK1}" stop-opacity=".5"/><stop offset="1" stop-color="${IK1}" stop-opacity="0"/></radialGradient></defs><path d="${rays}" fill="none" stroke="url(#igsun${mode})" stroke-width="${sw}"/>`)}</div>`; }
+    const frH = svgEl(W, H, iris + `<path d="${fr}" fill="none" stroke="${IK1}" stroke-opacity=".7" stroke-width="${sw}"/>` + (bar ? `<path d="${bar}" fill="none" stroke="url(#${gid})" stroke-opacity=".66" stroke-width="${sw}"/>` : "") + (bands ? `<path d="${bands}" fill="none" stroke="url(#${gid})" stroke-opacity=".62" stroke-width="${sw}"/>` : ""), "ig-fr");
     let medH = "";
     if (med) { const m = medallion(med[2], coarse);
       medH = `<div class="ig-med" style="left:${f2(med[0] - med[2] / 2)}px;top:${f2(med[1] - med[2] / 2)}px;width:${med[2]}px;height:${med[2]}px">${m.base}<div class="ig-rot ig-ra">${m.rotA}</div><div class="ig-rot ig-rc">${m.rotB}</div></div>`; }
@@ -790,10 +795,14 @@ function world(o, { PAGE }) {
           `<g filter="url(#igwmf)"><path d="${arch(1.06)}" fill="${IK1}" fill-opacity=".07"/><path d="${arch(1)}" fill="#C9C2AE" fill-opacity=".34"/><path d="${arch(.72)}" fill="url(#igwmg)"/></g>`)}</div>`; void x0; void y0; }
       h += `<div class="ig-glow"></div>`;
     }
-    h += `<div class="ig-pass"><i></i></div>`;
     h += `<div class="ig-plates">`;
     for (const r of rel) h += `<div class="ig-plate" style="left:${f2(r[0] - 12)}px;top:${f2(r[1] - 9)}px;width:${f2(r[2] + 24)}px;height:${f2(r[3] + 18)}px"></div>`;
-    h += `</div>` + medH;
+    h += `</div>` + frH + medH;   // the frame and the chains print over the plates (they never cross a text block)
+    // the note tilted under a lamp: one wide, soft thin-film sheen drifts across the whole note (plates and medallion
+    // included, as one sheet), and a narrower warm light follows it every 11 s
+    h += `<div class="ig-pass"><i></i><b></b></div>`;
+    // a clean margin of paper outside the frame (the lattice, the tint and the sheen stop at the rope, as on a printed note)
+    h += `<div class="ig-mg" style="box-shadow: inset 0 0 0 ${Math.max(2, ins - 4.6)}px #FAF8F1, inset 0 0 2px ${Math.max(2, ins - 4.6)}px rgba(250,248,241,.7)"></div>`;
     el.innerHTML = h;
     if (mode === "hero" && !phone && !coarse) {   // the loupe: the same engraving, magnified 2.2x inside a lens that follows the hand
       const lens = DOC.createElement("div"); lens.className = "ig-lens";

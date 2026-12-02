@@ -21,7 +21,7 @@ const CARD_SUM = Array.from({ length: N_CARD }, (_, i) => `card(p, u_c${i}, sh, 
 
 const COMMON = `
 uniform vec2 u_off; uniform vec2 u_vp;
-uniform vec2 u_d1; uniform vec2 u_d2; uniform vec2 u_ph1; uniform vec2 u_ph2; uniform vec2 u_phr;
+uniform vec2 u_d1; uniform vec2 u_d2; uniform vec2 u_ph1; uniform vec2 u_ph2; uniform vec2 u_phr; uniform vec2 u_phs;
 uniform float u_sharp; uniform float u_sun; uniform float u_appr;
 uniform vec4 u_ring; uniform vec4 u_drop; uniform float u_shear;
 ${TR_DECL}
@@ -38,11 +38,33 @@ float vor(vec2 x, vec2 ph){
   }
   return sqrt(F2) - sqrt(F1);
 }
+// the same pass, also tracking F3: returns (F2 - F1, F3 - F1); both small at a vertex where three cells meet (a knot)
+vec2 vor3(vec2 x, vec2 ph){
+  vec2 n = floor(x), f = fract(x); float F1 = 9., F2 = 9., F3 = 9.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)); vec2 o = h22(n + g);
+    o = .5 + .38 * sin(6.2831853 * (o + ph));
+    vec2 r = g + o - f; float d = dot(r, r);
+    if (d < F1) { F3 = F2; F2 = F1; F1 = d; } else if (d < F2) { F3 = F2; F2 = d; } else if (d < F3) { F3 = d; }
+  }
+  float s1 = sqrt(F1); return vec2(sqrt(F2) - s1, sqrt(F3) - s1);
+}
+// focused light along a caustic line: a hot core whose width and energy vary along the line (narrow = bright, as light
+// is conserved), a soft bloom around it, and a burning knot where three cells meet. Returns (core, bloom, knot).
+vec3 beam(vec2 v, float w, float en){
+  float x = v.x / w;
+  float core = en / (1. + x * x * x * x);
+  float bloom = en * exp(-v.x * v.x / (w * w * 26.));
+  float kn = exp(-v.y * v.y / (w * w * 7.)) * en * en;
+  return vec3(core, bloom, kn);
+}
 // bend the cell lattice with two octaves of slow noise so the net is made of curves, as real caustics are
 vec2 bend(vec2 q){
-  vec2 a = q / 260. + u_d1 * 3.4; vec2 w = (vec2(vn(a), vn(a + 7.3)) - .5) * 120.;
+  vec2 a = q / 260. + u_d1 * 1.3; vec2 w = (vec2(vn(a), vn(a + 7.3)) - .5) * 120.;
   #ifndef PHONE
   w += 5. * vec2(sin(q.y / 41. + 6.2831853 * u_phr.x), cos(q.x / 47. - 6.2831853 * u_phr.y));
+  // a finer, slower warp rounds the cell walls into the soft curves of real caustics
+  w += (vec2(vn(q / 78. + u_d2 * .6), vn(q / 78. + 9.1 - u_d2 * .6)) - .5) * 30.;
   #endif
   return q + w;
 }
@@ -185,7 +207,7 @@ void main(){
     if (side.z > 0.) base = mix(vec3(.74, .885, .905), base, smoothstep(0., 260., wd));
     col = mix(base, vec3(.74, .885, .91), (1. - smoothstep(0., .8, glow)) * .30 * (.7 + .3 * region));
     col = mix(col, vec3(.62, .86, .89), clamp(glow * .22, 0., 1.) * (1. - .6 * sh));
-    col = mix(col, vec3(.24, .52, .58), sh * .20 + max(-(rb + db), 0.) * .10);
+    col = mix(col, vec3(.24, .52, .58), sh * .14 + max(-(rb + db), 0.) * .10);
     col = mix(col, vec3(.93, .995, 1.), clamp(pg * .42, 0., .5) * (1. - .7 * sh));
     col = mix(col, vec3(.985, 1., 1.), clamp(caus * (.42 + .30 * sun) * (1. + .8 * pg + min(we, 1.)) * (1. - .75 * sh) + max(rb + db, 0.) * .5, 0., .8));
     if (side.z > 0.) col = mix(col, vec3(.30, .55, .60), exp(-wd / 34.) * .16);
@@ -208,6 +230,8 @@ float column(vec2 lp){
   float top = a.y + a.w + 14., bot = b.y - 10.; vec2 hb = vec2((u_res.x / u_dpr - 12.) * .5, (top - bot) * .5);
   return sdBox(lp - vec2(6. + hb.x, bot + hb.y), hb - 18.) - 18.;
 }
+// phones: the light stays in the band above the column; the slim rims beside the glass are calm water (no stray glints)
+float bandOnly(vec2 lp){ if (u_stage < .5 || u_pv.z < 1.) return 1.; float top = (u_pv.y + u_pv.w) / u_dpr + 14.; return smoothstep(top - 26., top + 8., lp.y); }
 float plates(vec2 lp){ if (u_stage > .5) return column(lp); return min(min(pdV(lp, u_pv), pd(lp, u_pc)), min(pd(lp, u_ps), pd(lp, u_pt))); }
 float hair(vec2 lp, vec4 hi, vec4 lo){ if (hi.z < 1. || lo.z < 1.) return 0.; float y = (hi.y + lo.y + lo.w) * .5 / u_dpr;
   return exp(-pow((lp.y - y) * u_dpr / 1.1, 2.)) * smoothstep(30., 44., lp.x) * smoothstep(30., 44., u_res.x / u_dpr - lp.x); }
@@ -232,35 +256,45 @@ void main(){
     float rip = rb + db;
     vec2 q = p + w; q.y -= u_scroll * .12;
     vec2 qb = bend(q);
-    float e1 = vor(qb / 150. + u_d1, u_ph1), e2 = vor(rot(.55) * qb / 196. + u_d2, u_ph2);
-    // line cores: about 1.5-3 px wide at noon, wider (softer) before the sun climbs; sampled at device resolution
-    float cw = mix(.14, .046, su) * (1. + .55 * sin(q.x / 113. + q.y / 157. + 6.2831853 * u_phr.y) * sin(q.y / 89. - 6.2831853 * u_phr.x));
-    float k1 = net(e1, cw), k2 = net(e2, cw * 1.12);
-    float core = k1 * .85 + k2 * .72 + k1 * k2 * 1.7;
-    float glow = net(e1, cw * 6.5) * .62 + net(e2, cw * 7.) * .52;
+    vec2 v1 = vor3(qb / 150. + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / 196. + u_d2, u_ph2);
+    // focus: a slow field along the net. Where it is high the lines pull thin and burn; where low they spread and dim.
+    float fA = vn(qb / 170. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .22);
+    float fB = vn(rot(.9) * qb / 210. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
+    float w0 = mix(.075, .015, su);
+    vec3 b1 = beam(v1, w0 * mix(1.9, .62, fA), mix(.35, 1.35, fA * fA));
+    vec3 b2 = beam(v2, w0 * 1.1 * mix(1.9, .7, fB), mix(.28, 1.15, fB * fB));
+    float core = b1.x + b2.x * .85;
+    float bloom = b1.y + b2.y * .8;
+    float knot = b1.z + b2.z * .8 + b1.y * b2.y * 1.6;
     // a broad, slow sheet of light from a larger, higher swell: the brilliant patches of a real pool floor
-    float sheet = smoothstep(.45, .95, vn(rot(-.35) * qb / 300. + vec2(cos(6.2831853 * u_phr.y), sin(6.2831853 * u_phr.x)) * .6 + 3.1));
-    float region = .55 + .6 * vn(q / 520. + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .45 - u_d2 * .25);
-    float cell = 1. - smoothstep(0., .6, glow);
-    // the floor: cells sink a little deeper, shoulders glow aqua, cores burn white
-    col = mix(col, col * vec3(.80, .86, .90), cell * .16);
-    col = mix(col, vec3(.62, .93, .95), clamp(glow * .42 * region + sheet * .30, 0., .85));
+    float sheet = smoothstep(.45, .95, vn(rot(-.35) * qb / 300. + vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .6 + 3.1));
+    float region = .62 + .5 * vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .45 - u_d2 * .25);
+    float cell = 1. - smoothstep(0., .5, bloom);
+    // the floor: the cells sink a little deeper and cooler, so the light between them reads as light
+    col = mix(col, col * vec3(.78, .86, .91), cell * .2);
     // plates throw a blue-green shadow down-right, and focus the sun into a seam just beyond it
     float dS = plates(lp - vec2(9., -11.));
     float shp = (1. - smoothstep(-4., 20., dS)) * smoothstep(-1., 1.5, dm);
     float seam = exp(-pow((dS - 14.) / 2.6, 2.)) * smoothstep(0., 6., dm) * smoothstep(-2., 8., dS);
     col = mix(col, vec3(.035, .30, .38), shp * .42);
-    float wA = clamp(core * (.72 + .42 * sun) * (region + sheet * .5) * (1. - .65 * shp) * (1. + min(we, 1.)) + seam * .65 + max(rip, 0.) * .8, 0., 1.);
-    col = mix(col, vec3(1.), wA);
+    float bo = bandOnly(lp);
+    float lit0 = (1. - .65 * shp) * (1. + min(we, 1.)) * (.75 + .4 * sun) * region, lit = lit0 * bo;
+    // bloom: an additive aqua-white glow, so the lines light the water around them instead of sitting on it
+    col += vec3(.30, .42, .40) * clamp(bloom * .55 + sheet * .22, 0., 1.) * lit0 * mix(.55, 1., bo);
+    // the cores: white, faintly warm where they burn hottest
+    float wA = clamp(core * .95 * lit + seam * .65 + max(rip, 0.) * .8, 0., 1.);
+    col = mix(col, vec3(1., .995, .975), wA);
     col = mix(col, col * vec3(.72, .82, .86), max(-rip, 0.) * .35);
-    // hot crossings flare warm white; a few sparks glitter on the brightest lines, with a hint of dispersion
-    float hot = smoothstep(1.25, 2.1, core * region * (1. + max(rip, 0.)));
-    col = mix(col, vec3(1., .985, .93), hot * .8 * su);
-    float g = glitter(q, 13.) * smoothstep(.35, 1.1, core) * su;
+    // knots flare: a hot warm-white point with its own halo, a hint of dispersion at the rim
+    float hot = clamp(knot * lit * (1. + max(rip, 0.)), 0., 2.5);
+    col += vec3(.55, .48, .30) * smoothstep(.2, 1.8, hot) * .35 * su;
+    col = mix(col, vec3(1., .98, .90), smoothstep(.6, 1.6, hot) * .85 * su);
+    float g = glitter(q, 13.) * smoothstep(.35, 1.1, core) * su * bo;
     col = mix(col, vec3(1.), clamp(g, 0., 1.) * .9);
+    col = min(col, vec3(1.));
     // the sun's own reflection breathes along the surface at the top
-    vec2 gd = (lp - vec2(hs.x * (.68 + .05 * sin(6.2831853 * u_phr.x)), hs.y - 6.)) / vec2(300., 60.);
-    float glare = exp(-dot(gd, gd)) * (.8 + .2 * sin(6.2831853 * u_phr.y + 1.)) * su;
+    vec2 gd = (lp - vec2(hs.x * (.68 + .05 * sin(6.2831853 * u_phs.x)), hs.y - 6.)) / vec2(300., 60.);
+    float glare = exp(-dot(gd, gd)) * (.8 + .2 * sin(6.2831853 * u_phs.y + 1.)) * su;
     col = mix(col, vec3(1., .995, .97), glare * .42);
     // a bright refraction line where the water meets each plate
     col = mix(col, vec3(1.), exp(-pow((dm - 1.6) / 1.1, 2.)) * .55);
@@ -275,7 +309,15 @@ void main(){
     float inner = exp(-pow((dm + 1.3) / .8, 2.));
     plate = mix(plate, vec3(1.), inner * smoothstep(-.4, 1., up) * .9);
     plate = mix(plate, vec3(.20, .60, .66), inner * smoothstep(.3, -1., up) * .30);
-    if (u_stage > .5) plate = mix(plate, vec3(.20, .55, .62), (hair(lp, u_pv, u_pc) + hair(lp, u_pc, u_ps) + hair(lp, u_ps, u_pt)) * .22);
+    if (u_stage > .5) {
+      // phones: the noon light drifts through the glass as soft brighter pools (only ever toward white, so text gains contrast)
+      vec2 gq = p / 150. + vec2(u_d1.x * 6., -u_d1.y * 9.);
+      float pool = smoothstep(.42, .9, vn(gq + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .32)) * smoothstep(.28, .8, vn(rot(.7) * gq * 1.7 + 5.3 - vec2(cos(6.2831853 * u_phr.y), sin(6.2831853 * u_phr.x)) * .26));
+      float cool = smoothstep(.55, .95, vn(gq * .8 + 11.7 + vec2(cos(6.2831853 * u_phr.x), sin(6.2831853 * u_phr.y)) * .3));
+      plate = mix(plate, vec3(.86, .94, .955), cool * .85 * su);
+      plate = mix(plate, vec3(1.), pool * su);
+      plate = mix(plate, vec3(.20, .55, .62), (hair(lp, u_pv, u_pc) + hair(lp, u_pc, u_ps) + hair(lp, u_ps, u_pt)) * .22);
+    }
     float tA = 1. - smoothstep(-px, px * .5, dm);
     col = mix(col, plate, tA);
   }
@@ -291,17 +333,21 @@ void main(){
   float rb = ringAt(p, u_ring, 22., w);
   vec2 q = p + w; q.y -= u_scroll * .12;
   vec2 qb = bend(q);
-  float e1 = vor(qb / 150. + u_d1, u_ph1), e2 = vor(rot(.55) * qb / 196. + u_d2, u_ph2);
-  float cw = mix(.14, .045, su);
-  float k1 = net(e1, cw), k2 = net(e2, cw * 1.12);
-  float core = k1 * .85 + k2 * .72 + k1 * k2 * 1.6;
-  float glow = net(e1, cw * 6.5) * .6 + net(e2, cw * 7.) * .5;
-  float region = .5 + .6 * vn(q / 520. + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .9 - u_d2 * .25);
+  vec2 v1 = vor3(qb / 150. + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / 196. + u_d2, u_ph2);
+  float fA = vn(qb / 170. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .22);
+  float fB = vn(rot(.9) * qb / 210. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
+  float w0 = mix(.075, .016, su);
+  vec3 b1 = beam(v1, w0 * mix(1.9, .62, fA), mix(.35, 1.3, fA * fA));
+  vec3 b2 = beam(v2, w0 * 1.1 * mix(1.9, .7, fB), mix(.28, 1.1, fB * fB));
+  float core = b1.x + b2.x * .85, bloom = b1.y + b2.y * .8, knot = b1.z + b2.z * .8 + b1.y * b2.y * 1.6;
+  float region = .55 + .5 * vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .9 - u_d2 * .25);
   float sun = sunPool(p);
-  vec3 col = mix(vec3(.84, .945, .955), vec3(.90, .968, .975), smoothstep(0., 1., lp.y / hs.y * .7 + sun * .3));
-  col = mix(col, vec3(.76, .905, .925), (1. - smoothstep(0., .6, glow)) * .16);
-  col = mix(col, vec3(.64, .89, .92), clamp(glow * .30 * region, 0., .5));
-  col = mix(col, vec3(1.), clamp(core * .78 * region * (1. + min(we, 1.)) + max(rb, 0.) * .6, 0., .95));
+  // pale and calm under text: never darker than the frosted floor, the light only ever brightens it
+  vec3 col = mix(vec3(.855, .95, .96), vec3(.905, .97, .977), smoothstep(0., 1., lp.y / hs.y * .7 + sun * .3));
+  col = mix(col, vec3(.80, .925, .94), (1. - smoothstep(0., .5, bloom)) * .12);
+  col += vec3(.035, .07, .065) * clamp(bloom, 0., 1.) * region;
+  col = mix(col, vec3(1.), clamp(core * .92 * region * (1. + min(we, 1.)) + max(rb, 0.) * .6, 0., .95));
+  col = mix(col, vec3(1., .985, .93), smoothstep(.6, 1.6, knot * region) * .8 * su);
   float g = glitter(q, 14.) * smoothstep(.4, 1.1, core) * su;
   col = mix(col, vec3(1.), clamp(g, 0., 1.));
   col = mix(col, vec3(.70, .80, .83), (1. - su) * .45);
@@ -315,7 +361,7 @@ export default function meridian() {
   if (cache) return cache;
   const K = "meridian", H = `html[data-theme="${K}"]`;
   // palette
-  const PAGE = "#F4FAFB", HI = "#F0F8F9", TEXT = "#0C2230", SOFT = "#2E4756", MUTED = "#4C6370", DIM = "#57707C";
+  const PAGE = "#F4FAFB", HI = "#F0F8F9", TEXT = "#0C2230", SOFT = "#263F4E", MUTED = "#3E5664", DIM = "#475F6B";
   const BLUE = "#0A5E9E", BLUE2 = "#0C6FB8", SUN = "#F2A93B", AQUA = "#0E8597", DEEP = "#08303E";
   const A = (a) => `rgba(14,133,151,${a})`, B = (a) => `rgba(10,94,158,${a})`, W = (a) => `rgba(255,255,255,${a})`;
   const GLASS = "rgba(232,246,248,0.70)", GLASS2 = "rgba(236,248,250,0.40)";
@@ -327,6 +373,8 @@ export default function meridian() {
   const KPI_SPOT = `${H} [data-tour="kpi-strip"] > div > div[data-spot], ${H} [data-tour="health-cards"] > div > div[data-spot]`;
   const KPI_B = (x) => `${H} [data-tour="kpi-strip"] > div > div${x}, ${H} [data-tour="health-cards"] > div > div${x}`;
   const PHDR = `${H} div:has(> [data-tour="detail-hero"])`;
+  const RECOLOR = [["37, 211, 102", "#0B7A3B"], ["242, 169, 59", "#8F5A06"], ["232, 166, 60", "#8A5405"], ["216, 176, 74", "#765605"],
+    ["34, 196, 168", "#08705F"], ["74, 155, 224", "#1F5FA0"], ["229, 72, 77", "#B42328"], ["14, 143, 110", "#0A7459"], ["185, 116, 10", "#8A5405"]];
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
 
   cache = {
@@ -352,8 +400,8 @@ export default function meridian() {
     },
     r: { sm: 8, md: 10, lg: 14, xl: 18 },
     brand: { blue: BLUE, blueBright: BLUE2, gold: SUN, goldDeep: "#D98A1F", goldText: "#8F5A06", blueText: BLUE },
-    data: { positive: "#0E8F6E", info: "#2266D4", warning: "#B9740A", danger: "#D63A3A", neutral: "#5E7380", violet: "#6E4BD8", cyan: "#0B7F95" },
-    dataText: { positive: "#0B7559", warning: "#8F5A06", danger: "#B23030", cyan: "#0A6E81", info: "#2266D4", violet: "#6E4BD8", neutral: "#5E7380" },
+    data: { positive: "#0A7459", info: "#2266D4", warning: "#9A6006", danger: "#C42F2F", neutral: "#5E7380", violet: "#6E4BD8", cyan: "#0B7F95" },
+    dataText: { positive: "#08604A", warning: "#7E4E05", danger: "#A82A2A", cyan: "#0A6E81", info: "#2266D4", violet: "#6E4BD8", neutral: "#4E6370" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: "#FFFFFF", surfaceRaised: "#FFFFFF", surfaceHi: HI,
       surfaceFloat: "#FFFFFF", surfaceOver: "#FFFFFF", glass: "#FFFFFF",
@@ -413,7 +461,7 @@ ${H} [data-tour="page-title"] { font-family: 'Schibsted Grotesk', sans-serif !im
 
 /* ── the dashboard header: aqua glass over the pool; the glints are drawn inside it, never under a figure ── */
 ${H} [data-tour="hero"] { box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; }
-@media (min-width: 720px) { ${H} [data-tour="hero"] { padding-top: 62px !important; padding-bottom: 26px !important; } }
+@media (min-width: 720px) { ${H} [data-tour="hero"] { padding-top: 90px !important; padding-bottom: 30px !important; } }
 ${H} [data-tour="hero"] > .pmo-scan { background: none; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: 'Schibsted Grotesk', sans-serif !important; font-weight: 700 !important; letter-spacing: -0.02em !important; }
 @media (min-width: 720px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 32px !important; } }
@@ -467,6 +515,11 @@ ${H} .pmo-near div[title][style*="line-clamp"] { letter-spacing: .02em !importan
 @media (hover: hover) and (pointer: fine) {
   ${H} .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; top: 10px; right: 10px; width: 26px !important; height: 26px !important; opacity: 0 !important; background: #FFFFFF !important; z-index: 4; transition: opacity .2s ease !important; }
   ${H} .pmo-near:hover > div > button[aria-label^="Edit "], ${H} .pmo-near > div > button[aria-label^="Edit "]:focus-visible { opacity: 1 !important; }
+}
+/* phones: the pencil steps down to the card's foot, beside "View projects", so the label keeps the whole width */
+@media (max-width: 719px) {
+  ${H} [data-tour="kpi-strip"] .pmo-near { position: relative; }
+  ${H} [data-tour="kpi-strip"] .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; right: 10px; bottom: 9px; width: 30px !important; height: 30px !important; background: #FFFFFF !important; z-index: 4; }
 }
 ${H} [data-tour="kpi-strip"] > div.pmo-lift:hover, ${H} [data-tour="health-cards"] > div.pmo-lift:hover { transform: none !important; }
 
@@ -523,6 +576,28 @@ ${H} #pmo-bottom-tabs .pmo-live-dot { width: 24px !important; height: 3px !impor
 /* ── reduced motion: crisp noon, frozen ── */
 ${H}[data-calm] #pmo-bottom-tabs::before { animation: none; transform: none; }
 
+/* ── legibility: every word readable against what is really behind it ── */
+/* fixed data colours written inline by the app (risk levels, RACI letters, WhatsApp, the gold accent) are tuned for a
+   dark page; on this light pool they take the deep version of the same hue (text only; the sidebar and tab bar keep theirs) */
+${RECOLOR.map(([c, to]) => `${H} :where([style^="color: rgb(${c})"], [style*="; color: rgb(${c})"]):not(:where([data-sidebar] *, #pmo-bottom-tabs *)) { color: ${to} !important; }`).join("\n")}
+/* the "View projects" hint sits at full strength in a quiet slate-teal (it was a 55 % ghost) */
+${H} [data-kpi] > .pmo-near > div[style*="opacity: 0.55"] { opacity: 1 !important; color: #2F6276 !important; }
+/* row actions read at rest; Delete turns red only under the pointer */
+${H} td > div[style*="opacity: 0.4"] { opacity: 1 !important; }
+${H} tbody tr:not(:hover) button[aria-label="Delete project"] { color: ${MUTED} !important; }
+/* the unread dot keeps its pulse as a ring of light, never by fading its figure */
+@keyframes noonDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,169,59,.55); } 60% { box-shadow: 0 0 0 5px rgba(242,169,59,0); } }
+${H} .past-dot { animation: noonDot 2.6s ease-out infinite !important; opacity: 1 !important; }
+${H}[data-calm] .past-dot { animation: none !important; }
+/* PM avatar: the gold disc deepens so its white initial reads */
+${H} div[style*="rgb(138, 88, 16)"] { background: linear-gradient(135deg, #B0701A, #6B4108) !important; }
+/* badges and buttons in the project header sit on frosted glass, not on the water */
+${H} [data-tour="detail-badges"] > span, ${H} [data-tour="detail-hero"] button { box-shadow: inset 0 0 0 100px rgba(255,255,255,.62) !important; }
+/* Updates: the list and the thread are frosted panes standing in the pool */
+${H} [data-tour="updates-list"] { background: linear-gradient(180deg, rgba(250,253,253,.94), rgba(244,250,251,.90)) !important; box-shadow: inset -1px 0 0 rgba(14,133,151,.16), 6px 0 24px -18px rgba(10,94,158,.35); }
+${H} [data-tour="updates-thread"] { background: rgba(247,252,252,.80) !important; }
+${H} [data-tour="updates-list"] button[data-tour^="updates-tab-"][style*="border-bottom: 2px solid rgb(242, 169, 59)"] { border-bottom-color: ${BLUE} !important; color: ${BLUE} !important; }
+
 /* ── phone ── */
 @media (max-width: 719px) {
   ${H} [data-tour="hero"] { padding-top: 92px !important; }
@@ -548,6 +623,7 @@ function start(calm) {
   const phone = coarse || innerWidth < 720;
   const sim = !!window.__PMO_SIM__;
   const STILL = 14;
+  const TS = phone ? 1 : .38;   // the water's pace: slow enough that the floor breathes, never churns
   const now = () => performance.now();
   const T0 = now();
   const pp = (v, m) => { const x = v % (2 * m); return m - Math.abs(m - x); };   // ping-pong, never jumps
@@ -639,11 +715,12 @@ function start(calm) {
     const u = {
       u_off: () => { const h = layerRef(); const c = h && h.canvas; const r = c && c._hr; if (!r || h === app) return [0, 0]; return [r.left, appH() - r.top - r.height]; },
       u_vp: () => [innerWidth, appH()],
-      u_d1: () => { step(); return [pp(S.t * .008, 40), pp(S.t * .0031, 40)]; },
-      u_d2: () => [-pp(S.t * .008, 40) + 7.3, pp(S.t * .0022, 40) + 3.1],
-      u_ph1: () => [fr(S.t / 47.3), fr(S.t / 59.7)],
-      u_ph2: () => [fr(S.t / 54.1 + .37), fr(S.t / 68.9 + .11)],
+      u_d1: () => { step(); return [pp(S.t * TS * .0062, 40), pp(S.t * TS * .0024, 40)]; },
+      u_d2: () => [-pp(S.t * TS * .008, 40) + 7.3, pp(S.t * TS * .0022, 40) + 3.1],
+      u_ph1: () => [fr(S.t * TS / 132.4), fr(S.t * TS / 167.2)],
+      u_ph2: () => [fr(S.t * TS / 151.5 + .37), fr(S.t * TS / 192.9 + .11)],
       u_phr: () => [fr(S.t / 21), fr(S.t / 29)],
+      u_phs: () => [fr(S.t * TS / 71), fr(S.t * TS / 97)],
       u_sharp: () => S.sharp, u_sun: () => S.sun, u_appr: () => S.appr.v,
       u_ring: () => { if (!S.ring) return [0, 0, -1, 0]; const age = (now() - S.ring.t) / 1000; if (age > 2.2) { S.ring = null; return [0, 0, -1, 0]; } const [x, y] = toW(S.ring.x, S.ring.y); return [x, y, age, S.ring.v]; },
       u_drop: () => S.drop || [0, 0, -1, 0],
@@ -679,7 +756,7 @@ function start(calm) {
   rects.u_c8 = '.pmo-page div:has(> .recharts-responsive-container), [data-tour="projects-table"]';
   rects.u_c9 = ".pmo-page .pmo-reveal > div";
   rects.u_c10 = ".pmo-page .pmo-reveal + .pmo-reveal > div";
-  rects.u_c11 = ".pmo-page .pmo-card-in, [data-tour=\"projects-filters\"]";
+  rects.u_c11 = ".pmo-page .pmo-card-in:not(tr), [data-tour=\"projects-filters\"]";
 
   const appU = common(() => app);
   appU.u_lift = () => S.lift.v;

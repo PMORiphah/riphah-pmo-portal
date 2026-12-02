@@ -97,7 +97,7 @@ void main(){
   vec2 fc = gl_FragCoord.xy;
   vec2 q = u_org.xy + vec2(fc.x, u_res.y - fc.y) / u_dpr;
   float W = u_org.z, Hh = u_org.w;
-  if (u_skip > .5 && u_hero.z > 1. && sdR(q, u_hero, 0.) < -2.) { gl_FragColor = vec4(u_base, 1.); return; }
+  if (u_skip > .5 && u_hero.z > 1. && sdR(q, u_hero, 20.) < -2.) { gl_FragColor = vec4(u_base, 1.); return; }
   if (u_skipS > .5 && u_side.z > 1. && sdR(q, u_side, 0.) < -2.) { gl_FragColor = vec4(u_base, 1.); return; }
 
   float inHero = u_hero.z > 1. ? 1. - smoothstep(-1., 1., sdR(q, u_hero, 18.)) : 0.;
@@ -140,7 +140,7 @@ void main(){
     B += .34 * sw * sw * exp(-dot(dd, dd) / (2. * pow(.2 * max(W, 600.), 2.))); }
   // the header's own light rests behind its seam and swells at the climax
   if (inHero > .5) { float ys = (q.y - (u_hero.y + .5 * u_hero.w)) / max(u_hero.w, 80.);
-    B += (.55 + .5 * u_m.w + .22 * sin(TAU * u_ph.z)) * exp(-seamD * seamD / 9000.) * exp(-ys * ys * 1.6); }
+    B += (.55 + .5 * u_m.w + .32 * sin(TAU * u_ph.z)) * exp(-seamD * seamD / 9000.) * exp(-ys * ys * 1.6); }
   // the sidebar's light pools in its free stone, around the seam
   if (inSide > .5) { float dy = q.y - u_seam.y; B += .35 * exp(-dy * dy / 26000.); }
   // a touch places a lamp behind the stone (phones); scrolling swells the whole backlight
@@ -173,7 +173,7 @@ void main(){
   float cur2 = .5 + .5 * sin(TAU * (dot(q, vec2(-.38, .92)) / 540. + .3 * stoneW.y + u_ph.y * 2.));
   float flow = .62 + .55 * cur * cur + .28 * cur2;
   // light streams slowly along the laminations (glints running through the thin layers)
-  float stream = .5 + .5 * sin(stoneAng * 3.1 - TAU * u_ph.y * 4. + stoneA2 * .35);
+  float stream = .5 + .5 * sin(stoneAng * 3.1 - TAU * u_ph.y * 6. + stoneA2 * .35);
   float stream2 = .5 + .5 * sin(stoneAng * 1.7 + TAU * u_ph.x * 5. - stoneA1 * .5 + 1.9);
   float glint = .25 + 1.6 * stream * stream * stream + .6 * stream2 * stream2;
   // transmission (0 opaque .. >1 clear): thin layers and milky zones let the most light through
@@ -226,7 +226,7 @@ void main(){
   float navCap = (u_navr.z > 1. && q.y < u_navr.y + u_navr.w) || (u_acct.z > 1. && q.y > u_acct.y - 6.) ? 1. : 0.;
   float brandCap = u_brand.z > 1. ? step(sdR(q, u_brand, 0.), 0.) : 0.;
   float inMast = u_mast.z > 1. ? 1. - smoothstep(-4., 3., sdR(q, u_mast, 0.)) : 0.;
-  vec3 GUT = vec3(.165, .384, .286), NAV = vec3(.075, .204, .149), BRAND = vec3(.110, .290, .214), MAST = vec3(.130, .300, .224), STG = vec3(.74, .95, .86);
+  vec3 GUT = vec3(.092, .215, .160), NAV = vec3(.075, .204, .149), BRAND = vec3(.090, .244, .180), MAST = vec3(.130, .300, .224), STG = vec3(.74, .95, .86);
   vec3 gut = capTo(max(art, 0.) * 1.7, GUT - u_base) + min(art, 0.) * .7;
   gut *= mix(1., joint, 1. - inSide);
   gut *= .70 + .46 * cur * cur + .12 * cur2;   // sheets of light ebbing behind the cards (intensity only)
@@ -263,7 +263,7 @@ export default function nero() {
   // ── palette (jade-led) ──
   const PAGE = "#050D0A", SIDE = "#04170F", SURF = "#0D1713", RAISED = "#121E19", HI = "#15221C", FLOAT = "#101B16";
   const JADE = "#5FC79A", JADE2 = "#7DD6AE", PALE = "#8FD1AE", HONEY = "#D9B36A", HONEY2 = "#B08A45";
-  const TEXT = "#EEF3EE", SOFT = "#CFDDD4", MUTED = "#9FB0A6", DIM = "#8B9C92", ON = "#FFFFFF", INK = "#04140C";
+  const GARNET = "#C2303A", TEXT = "#EEF3EE", SOFT = "#CFDDD4", MUTED = "#9FB0A6", DIM = "#8B9C92", ON = "#FFFFFF", INK = "#04140C";
   const J = (a) => `rgba(95,199,154,${a})`, P = (a) => `rgba(143,209,174,${a})`, Hn = (a) => `rgba(217,179,106,${a})`;
   const Nk = (a) => `rgba(184,188,194,${a})`, W = (a) => `rgba(255,255,255,${a})`, L = (a) => `rgba(220,235,226,${a})`;
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
@@ -304,7 +304,7 @@ export default function nero() {
     data: { positive: "#7EDFA8", info: "#8DB4E8", warning: "#F29B54", danger: "#F06A6A", neutral: MUTED, violet: "#C59BE0", cyan: "#6FD3D0" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: FLOAT, surfaceOver: FLOAT, glass: FLOAT,
-      sidebar: SIDE, sidebarFg: "#DCEBE2", sidebarFgSoft: "#93ADA0", sidebarFgOn: ON, sidebarName: TEXT,
+      sidebar: SIDE, sidebarFg: "#DCEBE2", sidebarFgSoft: "#A9C1B4", sidebarFgOn: ON, sidebarName: TEXT,
       sidebarBorder: L(.07), sidebarHover: J(.07), sidebarLogoFilter: "brightness(0) invert(1)",
       header: "rgba(5,13,10,0.72)",
       border: L(.07), borderStrong: L(.14), borderAccent: J(.42),
@@ -342,8 +342,8 @@ ${LIVE} [data-sidebar] { background: transparent !important; }
 @media (max-width: 719px) { ${LIVE} [data-sidebar] { background: ${SIDE} !important; } }
 ${LIVE} [data-tour="hero"] { background: rgba(10,20,16,.10) !important; }
 ${LIVE} [data-tour="hero"] > div[style*="width: 1px"] { opacity: 0; }
-${LIVE} [data-tour="projects-hero"] { background-color: rgba(10,20,16,.62) !important; }
-${LIVE} ${PHDR.replace(H + " ", "")} { background: rgba(10,20,16,.62) !important; }
+${LIVE} [data-tour="projects-hero"] { background-color: rgba(10,20,16,.44) !important; }
+${LIVE} ${PHDR.replace(H + " ", "")} { background: rgba(10,20,16,.44) !important; }
 
 /* ── sidebar: an emerald slab; a 1 px polished nickel edge whose highlight slides to the row under the hand ── */
 ${H} [data-sidebar] { background: linear-gradient(180deg, #06201A, ${SIDE} 40%, #03120C) !important; }
@@ -445,7 +445,12 @@ ${H} .pmo-near > div[style*="height: 2px"][style*="top: 0px"] { background: line
 ${H} .pmo-near[data-spot] > div[style*="height: 2px"][style*="top: 0px"] { opacity: 1; box-shadow: 0 0 10px ${Hn(.55)} !important; }
 /* KPI labels: engraved sentence case (narrower than capitals, so every word stays whole down to 1280 px), up to 3 lines */
 ${H} .pmo-near div[title][style*="line-clamp"] { text-transform: none !important; font-size: 11.5px !important; font-weight: 600 !important; letter-spacing: .01em !important;
-  line-height: 1.22 !important; -webkit-line-clamp: 3 !important; line-clamp: 3 !important; color: ${SOFT} !important; }
+  line-height: 1.22 !important; -webkit-line-clamp: 3 !important; line-clamp: 3 !important; color: ${SOFT} !important;
+}
+/* every figure in a row of cards starts on the same line: the label row is two label lines tall (three on phones);
+   the icon and a one-line label stay centred in it */
+${H} .pmo-near div:has(> div > div[title][style*="line-clamp"]) { min-height: 28.1px; }
+@media (max-width: 719px) { ${H} .pmo-near div:has(> div > div[title][style*="line-clamp"]) { min-height: 42.1px; } }
 ${H} [data-kpi] div[style*="opacity: 0.55"] { opacity: .9 !important; }
 ${H} .pmo-near[style*="0px 0px 0px 4px"]::before { box-shadow: inset 0 0 0 1px ${JADE}; }
 @media (hover: hover) and (pointer: fine) {
@@ -496,7 +501,8 @@ ${H} .recharts-area-area { animation: onyxFade 1.1s ${SINE} .2s both; }
 @keyframes onyxFade { from { opacity: 0 } }
 ${H} #pmoActualFill stop:first-child { stop-opacity: .30; }
 ${H} #pmoActualFill stop:last-child { stop-opacity: 0; }
-${H} .recharts-bar-rectangle { filter: drop-shadow(0 -1px 0 ${P(.55)}); }
+${H} .recharts-bar-rectangle { filter: drop-shadow(0 -1px 0 ${P(.7)}); }
+${H} .recharts-bar-rectangle path { fill-opacity: .84; }
 ${H} .recharts-sector { stroke: ${SURF} !important; stroke-width: 2px; }
 ${H} .recharts-tooltip-cursor { fill: ${J(.05)} !important; stroke: ${J(.18)}; }
 ${H} .recharts-reference-line line { stroke: ${HONEY} !important; stroke-dasharray: 4 4; stroke-opacity: .55; }
@@ -514,6 +520,23 @@ ${H} path.onyx-band.onyx-band-soft { stroke: ${PALE}; stroke-width: 9px; stroke-
 /* person discs and the institutional navy leftovers: jade on deep green */
 ${H} div[style*="rgb(138, 88, 16))"], ${H} div[style*="rgb(10, 48, 96))"], ${H} div[style*="rgb(16, 96, 160))"] { background: linear-gradient(135deg, ${PALE}, ${JADE}) !important; color: ${INK} !important; text-shadow: none !important; }
 ${H} button[style*="background: rgb(21, 34, 28)"][style*="color: rgb(255, 255, 255)"], ${H} button[style*="background: rgb(24, 80, 120)"] { background: ${JADE} !important; color: ${INK} !important; box-shadow: none !important; }
+
+
+/* ── legibility: every badge, dimmed control and loose label passes 4.5:1 against the pixels behind it ── */
+/* unread counts: white on a deep garnet (the portal's rose is too light under white text) */
+${H} span[style*="background: rgb(240, 106, 106)"][style*="color: rgb(255, 255, 255)"],
+${H} [data-nav="upd"] > div ~ span[style*="min-width"] { background: ${GARNET} !important; color: #FFFFFF !important; box-shadow: 0 0 0 1px rgba(255,190,190,.22), 0 0 10px rgba(196,47,55,.45) !important; }
+/* the Past Projects unread dot: solid honey; its pulse is a glow, never a fade of the figure */
+${H} .past-dot { opacity: 1 !important; animation: onyxDot 2.6s ${SINE} infinite !important; background: ${HONEY} !important; color: #1A1206 !important; }
+@keyframes onyxDot { 0%, 100% { box-shadow: 0 0 0 0 ${Hn(.0)}, 0 2px 6px -1px ${Hn(.5)} } 50% { box-shadow: 0 0 0 3px ${Hn(.18)}, 0 0 12px ${Hn(.6)} } }
+${H}[data-calm] .past-dot { animation: none !important; }
+/* row actions rest at a readable strength */
+${H} div[style*="opacity: 0.4"]:has(> button[aria-label="Edit project"]) { opacity: .85 !important; }
+/* the risk register's critical count: a brighter coral on the stone */
+${H} [data-tour="risk-header"] span[style*="color: rgb(229, 72, 77)"] { color: #FF8F8F !important; }
+${H} [data-tour="risk-header"] { text-shadow: 0 0 2px ${PAGE}, 0 0 8px ${PAGE}, 0 0 16px rgba(5,13,10,.9); }
+/* Updates: the conversation list is a lit panel set into the stone */
+${H} [data-tour="updates-list"] { background: linear-gradient(180deg, ${W(.03)}, transparent 30%), ${SURF} !important; box-shadow: inset -1px 0 0 ${Nk(.18)}, 18px 0 36px -26px rgba(0,0,0,.9) !important; }
 
 /* ── reduced motion: the lit stone, still ── */
 ${H}[data-calm] [data-sidebar]::after { transition: none !important; animation: none !important; }
@@ -587,7 +610,7 @@ function world(o, { PAGE }) {
 
   // ── measurement (layout reads only here; scheduled, never per frame) ──
   const SURFACES = ["rgb(13, 23, 19)", "rgb(18, 30, 25)", "rgb(21, 34, 28)", "rgb(16, 27, 22)", "rgb(10, 18, 15)"];
-  const FIXED_CARDS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div, [data-tour="projects-hero"]';
+  const FIXED_CARDS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div, [data-tour="projects-hero"], [data-tour="updates-list"]';
   let scCache = new WeakMap();
   const scrollerOf = (el) => {
     if (scCache.has(el)) return scCache.get(el);

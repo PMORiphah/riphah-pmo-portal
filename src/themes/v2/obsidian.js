@@ -54,6 +54,8 @@ const HERODEF = `#define HEROPASS 1
 #define PADF0 -2.
 #define PADF1 44.
 #define PADSH .6
+#define RIBA .55
+#define RIBL .55
 `;
 const SILK = (phone, hero) => (hero ? HERODEF : "") + (phone ? "#define PHONE 1\n" : "") + GLSL + `
 uniform vec3 u_base; uniform vec3 u_champ; uniform vec3 u_ph;
@@ -224,7 +226,12 @@ vec3 capTo(vec3 c, vec3 cap){ const vec3 Y = vec3(.2126, .7152, .0722); float l 
   return c * (lc * (1. - exp(-l / lc)) / max(l, 1e-5)); }
 
 #define CARD(R) if (R.z > 1.) { float d_ = sdR(q, R, 10.); if (d_ < dm) { dm = d_; nn = nR(q, R, 10.); lk = 1. - step(4., length(R - u_lift)); } }
-#define PAD(R) if (R.z > 1.) { float d_ = sdR(q, R + vec4(-10., -8., 20., 16.), 20.); if (d_ < dp) { dp = d_; np = nR(q, R + vec4(-10., -8., 20., 16.), 20.); } }
+#ifdef PHONE
+#define PADX vec4(-12., -4., 24., 8.)
+#else
+#define PADX vec4(-10., -8., 20., 16.)
+#endif
+#define PAD(R) if (R.z > 1.) { float d_ = sdR(q, R + PADX, 20.); if (d_ < dp) { dp = d_; np = nR(q, R + PADX, 20.); } }
 
 void main(){
   vec2 fc = gl_FragCoord.xy;
@@ -254,6 +261,21 @@ void main(){
 #ifndef PHONE
   float a3 = TAU * (dot(s, D3) / 1.4 + u_ph.z);
   h += .3 * sin(a3); G += .3 * cos(a3) * TAU / 1.4 * D3;
+#endif
+  // the focal ribbon (desktop header): one long satin ribbon lies across the stage through the gap between the verdict
+  // and CPI, rising to the right. It twists slowly along its length, so its light travels and its width breathes.
+  float ribOn = 0., ribD = 0., ribAl = 0., ribL = 0.;
+#if defined(RIBA) && !defined(PHONE)
+  if (u_hero.z > 1. && u_p1.z > 1. && u_p1.x > u_p0.x + u_p0.z + 90.) {
+    ribOn = 1.;
+    vec2 rc = vec2(.5 * (u_p0.x + u_p0.z + u_p1.x), u_p1.y + .62 * u_p1.w);
+    vec2 Dr = normalize(vec2(1., -.92)), Nr = vec2(-Dr.y, Dr.x);
+    vec2 dq = q - rc; ribAl = dot(dq, Dr); ribL = clamp((u_lt.x - rc.x) / 700., -1., 1.);
+    ribD = dot(dq, Nr) - 9. * sin(ribAl * .011 + 1.1) - 4. * sin(u_ph.y * TAU);
+    // the cloth rises a little under it
+    float sg = 40., bk = exp(-ribD * ribD / (2. * sg * sg));
+    h += RIBA * bk; G += RIBA * bk * (-ribD / (sg * sg)) * Nr * S;
+  }
 #endif
   // the header gathers the cloth: diagonal folds run through the gaps between the pads and the strip below them
   if (u_hero.z > 1.) {
@@ -367,7 +389,31 @@ void main(){
 #endif
   // the Unveiling's crest: a sharp highlight races along the travelling fold
   spec += u_champ * crest * (.8 + .4 * fib) * 1.25;
+
   vec3 col = u_base + cloth + spec;
+#ifdef RIBL
+  if (ribOn > .5) {
+    float tw = ribAl * .0068 + u_time * .045 + 1.9, ct = cos(tw), stw = sin(tw);
+    float hw = 21. * (.32 + .68 * abs(ct));
+    float u = ribD / hw;
+    float inR = smoothstep(-30., 4., -sdR(q, u_hero, 16.));
+    float a = (1. - smoothstep(1. - 1.6 / hw, 1. + .6 / hw, abs(u))) * inR;
+    // its shadow on the cloth, below and to the right
+    float so = max(abs(ribD - 10.) - hw * .7, 0.);
+    col *= 1. - .55 * exp(-so * so / 160.) * inR * (1. - a);
+    // across the band the satin curves, so a crisp streak of light rides across it as it twists
+    // the studio light follows the pointer, so its gleam slides across the ribbon
+    float n = u * .5 + stw * .85 - .45 * ribL;
+    float streak = exp(-n * n / .018), sheen = exp(-n * n / .35);
+    float edge = exp(-(1. - abs(u)) * (1. - abs(u)) / .012);
+    float wv = .8 + .4 * vn(vec2(ribAl * .9, u * 6.) + u_seed);
+    vec3 rb = vec3(.07, .062, .055) * (.7 + .3 * abs(ct))
+            + vec3(.50, .37, .25) * .22 * sheen
+            + u_champ * (.95 * streak * wv + .16 * edge)
+            + vec3(1., .96, .9) * .7 * streak * streak * streak;
+    col = mix(col, u_base + rb, a);
+  }
+#endif
   // ahead of the fold the heavy cloth lies matte and dark; just behind its crest a deep shadow
   col = mix(col, u_base * (.62 + .25 * smoothstep(0., 600., q.x - u_hero.x)) + cloth * .35 + u_champ * crest * 1.2, covered);
   col *= 1. - .55 * trail;
@@ -505,7 +551,7 @@ ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 
 ${H} [data-sidebar] button[aria-label$="sidebar"] { background: ${RAISED} !important; border-color: ${C(.22)} !important; color: ${SOFT} !important; box-shadow: 0 0 0 3px ${SIDE} !important; }
 ${H} [data-tour="account-tools"] > div > div:first-child { background: ${EMBER} !important; color: #1A0E06 !important; box-shadow: 0 0 0 2px ${SIDE}, 0 0 14px ${E(.35)} !important; font-family: ${MONA} !important; }
 ${BADGES} { background: ${EMBER} !important; color: #1A0E06 !important; box-shadow: none !important; }
-${H} [data-nav="upd"] > div ~ span[style*="min-width"] { color: #1A0E06 !important; box-shadow: none !important; }
+${H} [data-nav="upd"] > div ~ span[style*="min-width"] { color: #FFFFFF !important; box-shadow: none !important; }
 ${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: linear-gradient(90deg, ${EMBER}, ${CHAMP}) !important; }
 ${H} [data-role-label] { color: ${CHAMP} !important; background: ${C(.08)} !important; box-shadow: inset 0 0 0 1px ${C(.18)}; }
 ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: ${EMBER} !important; color: #1A0E06 !important; box-shadow: none !important; }
@@ -648,6 +694,16 @@ ${H} path.silk-glint { fill: none !important; stroke: #FFF2DA; stroke-width: 2.2
 /* primary buttons are ember: their text is ink */
 ${H} button[style*="background: rgb(255, 122, 61)"], ${H} button[style*="background: rgb(255, 148, 96)"], ${H} a[style*="background: rgb(255, 122, 61)"] { color: #1A0E06 !important; }
 
+/* ── legibility: hints, row actions, badges and initials keep AA at rest ── */
+${H} .pmo-near > div[style*="opacity: 0.55"], ${H} .pmo-near button[data-opens][style*="opacity: 0.55"] { opacity: 1 !important; color: ${MUTED} !important; }
+${H} .pmo-near > div[style*="opacity: 1"][style*="color: rgb(143, 136, 126)"], ${H} .pmo-near button[data-opens][style*="opacity: 1"] { color: ${CHAMP} !important; }
+${H} td > div[style*="opacity: 0.4"] { opacity: .86 !important; }
+${H} span[style*="background: rgb(255, 95, 109)"][style*="color: rgb(255, 255, 255)"] { background: linear-gradient(180deg, #D0313F, #B5222F) !important; text-shadow: 0 1px 0 rgba(60,0,8,.35); }
+${H} .past-dot { animation: silkDot 2.6s ease-in-out infinite !important; }
+@keyframes silkDot { 0%, 100% { box-shadow: 0 0 0 0 ${C(0)}, 0 2px 8px -1px ${C(.5)} } 50% { box-shadow: 0 0 0 4px ${C(.16)}, 0 2px 10px -1px ${C(.7)} } }
+${H} div[style*="rgb(138, 88, 16)"][style*="border-radius: 50%"] { background: linear-gradient(135deg, #F3E9D6, #B9A98C) !important; color: #1A1206 !important; box-shadow: inset 0 1px 0 ${W(.5)}, 0 0 0 1px ${C(.3)}; }
+${H}[data-calm] .past-dot { animation: none !important; }
+
 /* ── reduced motion: the still frame (thread lit to the share, no bead, no sweep) ── */
 ${H}[data-calm] [data-sidebar]::after, ${H}[data-calm] #pmo-bottom-tabs::after { animation: none !important; transition: none !important; background-position: 50% 120%, center, center; }
 ${H}[data-calm] #pmo-bottom-tabs::after { background-position: -20px 0, 0 0, 0 0; }
@@ -658,6 +714,8 @@ ${H}[data-calm] #pmo-bottom-tabs::before { animation: none; }
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-tour="hero"] { padding-top: 116px !important; padding-bottom: 20px !important; }
+  /* narrow cards: long labels take a third line rather than an ellipsis */
+  ${H} .pmo-near div[title][style*="line-clamp"] { -webkit-line-clamp: 3 !important; letter-spacing: .02em !important; }
 }
 `,
     live(o) {
@@ -792,6 +850,11 @@ function world(o, { PAGE, CHAMP }) {
           const v = DOC.querySelector('[data-tour="hero"] .pmo-verdict'), vb = v && v.closest('[data-tour="hero"] > div');
           const cpi = DOC.querySelector('[data-tour="hero-cpi-hint"]'), spi = DOC.querySelector('[data-tour="hero-spi-hint"]'), tot = DOC.querySelector('[data-tour="hero-total"]');
           for (const b of [vb, cpi && cpi.parentElement, spi && spi.parentElement, tot]) { const tb = textBox(b); if (tb) S.pads.push(rec(b, tb)); }
+          // phones stack the four blocks: one column of plinths, all the width of the widest
+          if (vw < 720 && S.pads.length > 1) {
+            const L = Math.min(...S.pads.map((p) => p.x)), R = Math.max(...S.pads.map((p) => p.x + p.w));
+            for (const p of S.pads) { p.x = L; p.w = R - L; }
+          }
         } else for (const tb of clusters(stageEl, 4)) S.pads.push(rec(stageEl, tb));
       }
     }

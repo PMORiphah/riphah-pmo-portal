@@ -58,9 +58,9 @@ vec3 slabLight(vec2 q, vec4 R){
   p.x -= u_off.x * 3.5;
   float t = u_off.y * 6.;
 #ifdef PHONE
-  t *= .6;
+  t *= .5;
 #else
-  t *= 1.6;
+  t *= 2.8;
 #endif
   return vec3(caustic(p, t), caustic(p + vec2(.045, .02), t), caustic(p + vec2(.095, .04), t));
 }
@@ -150,31 +150,35 @@ void main(){
   }
 
   // which glass is this pixel under?
-  float rimW = 12., rimZ = 10.;   // the header bevel is thin, so its open glass reads as one plate, never a box
+  float rimW = 7., rimS = 12., rimZ = 10.;   // the header bevel is thin, so its open glass reads as one plate, never a box
   float inHero = dh < 0. ? 1. : 0.;
   float inZone = inHero > .5 && dz < 0. ? 1. : 0.;
   float inRim = dm < 0. && dm > -rimW && inHero < .5 ? 1. : 0.;
   float zoneRim = inZone > .5 && dz > -rimZ ? 1. : 0.;
   float heroLip = inHero > .5 && dh > -7. ? 1. : 0.;
   float sideRim = 0.; float sideR = 0.;
-  if (inSide > .5) { sideR = (u_side.x + u_side.z) - q.x; sideRim = sideR < rimW ? 1. : 0.; }
+  if (inSide > .5) { sideR = (u_side.x + u_side.z) - q.x; sideRim = sideR < rimS ? 1. : 0.; }
 
+  // the open stage (phones) looks through the slab at a closer, finer weave of the light: several dyes in one view
+  // (only the stage above the plate: beside and below the plate the glass shows the calm, wide field again)
+  float stg = inHero > .5 && inZone < .5 ? (u_zone.z > 1. && u_zone.y > u_hero.y + 40. ? 1. - smoothstep(u_zone.y - 30., u_zone.y + 10., q.y) : 1.) : 0.;
+  vec2 qq = mix(q, u_hero.xy + (q - u_hero.xy) * 2.6 + vec2(-140., 60.), stg);
   vec3 col; vec3 fl3 = vec3(0.);
   if (inRim > .5 || zoneRim > .5 || sideRim > .5 || heroLip > .5) {
     // refraction: a rim bends the field from further inside (deeper while scrolling and when lifted) and splits it
-    float r = zoneRim > .5 ? 1. + dz / rimZ : inRim > .5 ? 1. + dm / rimW : sideRim > .5 ? 1. - sideR / rimW : 1. + dh / 7.;
+    float r = zoneRim > .5 ? 1. + dz / rimZ : inRim > .5 ? 1. + dm / rimW : sideRim > .5 ? 1. - sideR / rimS : 1. + dh / 7.;
     vec2 n = zoneRim > .5 ? nz : inRim > .5 ? nn : sideRim > .5 ? vec2(1., 0.) : vec2(0., -1.);
     float k = r * r * ((zoneRim > .5 ? 40. : 34.) + 34. * u_m.z + 28. * lift);
     float ed = zoneRim > .5 ? -dz : inRim > .5 ? -dm : sideRim > .5 ? sideR : -dh;   // css px inside the glass edge
     k *= smoothstep(0., 3.5, ed);
     vec2 o = -n * k;
 #ifdef PHONE
-    float f1; col = field(q + o, 0., f1); fl3 = vec3(f1);
+    float f1; col = field(qq + o, 0., f1); fl3 = vec3(f1);
 #else
     // two taps: red bends least, blue most, green between (dispersion)
     float f1, f3;
-    vec3 c1 = field(q + o, 0., f1), c3 = c1; f3 = f1;
-    if (u_lite < .5) c3 = field(q + o * 1.5, 0., f3);
+    vec3 c1 = field(qq + o, 0., f1), c3 = c1; f3 = f1;
+    if (u_lite < .5) c3 = field(qq + o * 1.5, 0., f3);
     col = vec3(c1.r, mix(c1.g, c3.g, .5), c3.b); fl3 = vec3(f1, mix(f1, f3, .5), f3);
 #endif
     // the rim gathers light: chroma up (a card rim sits under the page veil and the slab's white), a bright lip
@@ -182,7 +186,7 @@ void main(){
     col = mix(col, vec3(1.), pow(r, 5.) * .3 * smoothstep(0., 1.5, ed));
   } else {
     float def = inZone > .5 || dm < -rimW - 2. ? 1. : 0.;
-    col = field(q, def, fil); fl3 = vec3(fil);
+    col = field(qq, def, fil); fl3 = vec3(fil);
   }
   // filaments of light (white, slightly cool), split into fringes where a rim bends them
   // the sheen carries a faint nacre (thin-film) iridescence: champagne, then pearl blue, as it crosses a fold
@@ -198,8 +202,8 @@ void main(){
     float dps = sdR(q - vec2(0., 10. + 6. * lift), rc, 18.);
     float fall = 24. + 16. * lift;
     float pool = exp(-max(dps, 0.) / fall) * rev;
-    vec3 sat = clamp(u_base + (col - u_base) * (2.2 + .8 * lift), 0., 1.);
-    col = mix(col, sat, pool * (.62 + .3 * lift));
+    vec3 sat = clamp(u_base + (col - u_base) * (1.45 + .6 * lift), 0., 1.);
+    col = mix(col, sat, pool * (.34 + .3 * lift));
     // caustics: the light the slab focuses dances in a fine bright net just below it (it moves with the card)
     if (pool > .05) {
       float cl = caustic((q - rc.xy) / 34. + vec2(-u_off.x * 4., 0.), u_off.y * 9. + rc.x * .01);
@@ -247,16 +251,46 @@ void main(){
   // ── zones ──
   if (inZone > .5) {
     // the header plate: frosted glass, the field pale under the four text blocks (feathered, never a box)
+#ifdef PHONE
     float m = smoothstep(2., 46., dp);   // a wide feather: the calm glass under the figures never shows a box edge
+#else
+    float m = smoothstep(4., 30., dp);   // desktop: the frosted inlays are set into a slab of living light
+#endif
     vec3 calmc = mix(pale(col, .86), vec3(1.), .16);    // under the four text blocks: pale frosted glass that still breathes
     vec3 glassc = clamp(u_base + (col - u_base) * 1.08, 0., 1.);   // between them: the field, defocused, a little richer
+    float open = smoothstep(16., 120., dp) * smoothstep(0., 46., -dz);
+#ifndef PHONE
+    // desktop: between and around the figures the slab is a clear window onto the satin, in focus and in full colour,
+    // with the prism's caustic net burning through it (the focal light of the dashboard)
+    float win = smoothstep(10., 34., dp) * smoothstep(3., 22., -dz);
+    if (win > .01) { float fw; vec3 fv = field(u_zone.xy + (q - u_zone.xy) * 2.8 + vec2(220., 0.), 0., fw);
+      fv = clamp(u_base + (fv - u_base) * 1.42, 0., 1.);
+      fv += min(fw, .8) * vec3(.30, .30, .32);
+      // the prism's beam: a slow band of spectrum swinging through the window between the verdict and the indices
+      if (u_p1.z > 1.) {
+        float cx = .5 * (u_p0.x + u_p0.z + u_p1.x) + 26. * sin(u_time * .21) + 10. * sin(u_time * .53 + 1.);
+        float bx = (q.x - cx) + .62 * (q.y - (u_zone.y + .5 * u_zone.w)) * (1. + .25 * sin(u_time * .17));
+        float band = bx / 34.;
+        float a = exp(-band * band * 1.6);
+        vec3 spec = clamp(vec3(abs(band * 1.6 - 1.2) - .3, 1.2 - abs(band * 1.6), 1.2 - abs(band * 1.6 + 1.2)), 0., 1.);
+        spec = mix(vec3(1.), spec, .78);
+        float core = exp(-pow(bx / 5., 2.)) * (.55 + .25 * sin(u_time * .9));
+        fv = mix(fv, fv * .55 + spec * .62, a * .7) + vec3(core * .5);
+      }
+      glassc = mix(glassc, fv, win); }
+    open = max(open, win);
+#endif
     vec3 inner = mix(calmc, glassc, m);
     // in the open glass, away from the figures, the slab focuses the light into a slow caustic net
     // (light only ever adds here, and the ramp is wide, so the open glass never reads as a box)
-    float open = smoothstep(16., 120., dp) * smoothstep(0., 46., -dz);
     if (open > .01) { vec3 cs = slabLight(q, u_zone);
       // only the bright threads of the net show (its mean is taken out), so the open glass keeps its tone
+#ifdef PHONE
       inner += open * (max(cs - vec3(.10), 0.) * vec3(.70, .68, .63) + (cs - vec3(cs.g)) * .40); }
+#else
+      cs = max(cs, slabLight(q * 1.65 + vec2(91., 37.), u_zone) * win);   // a second, finer net only in the windows
+      inner += open * (max(cs - vec3(.06), 0.) * vec3(1.25, 1.2, 1.12) + (cs - vec3(cs.g)) * .9); }
+#endif
     // each text block sits on a frosted inlay with a crisp specular edge (top-left lit, lower-right in shade)
     if (dp < 9. && dp > -6.) { float e = exp(-abs(dp + 1.) / 1.4); inner = mix(inner, vec3(1.), e * .22); }
     col = zoneRim > .5 ? mix(inner, mix(col, vec3(1.), .04), smoothstep(.05, .7, 1. + dz / rimZ)) : inner;
@@ -272,8 +306,9 @@ void main(){
 #endif
   } else if (inHero > .5) {
     // the open stage: the field at full strength (it never carries text), the slab's caustic net laid over it
-    col = u_base + (col - u_base) * 1.12;
-    { vec3 cs = slabLight(q, u_hero); col += (cs * vec3(.34, .33, .31) + (cs - vec3(cs.g)) * .25) * smoothstep(0., 18., -dh); }
+    col = clamp(u_base + (col - u_base) * mix(.9, 1.3, stg), 0., 1.);
+    col = mix(pale(col, .80), col, stg);
+    { vec3 cs = slabLight(q, u_hero); col += (cs * vec3(.34, .33, .31) + (cs - vec3(cs.g)) * .25) * smoothstep(0., 18., -dh) * mix(.3, 1., stg); }
     col = mix(col, vec3(1.), exp(-max(-dh, 0.) / 2.) * .6);
   } else if (inSide > .5) {
     // the sidebar: frosted pearl glass; pale under the labels, thinner in the free glass around them
@@ -283,7 +318,7 @@ void main(){
     if (u_acct.z > 1.) navCap = max(navCap, 1. - smoothstep(-2., 24., sdR(q, u_acct, 0.)));
     if (u_brand.z > 1.) navCap = max(navCap, 1. - smoothstep(-2., 22., sdR(q, u_brand, 0.)));
     vec3 frost = vec3(.965, .969, .984);
-    if (sideRim > .5) { float r = 1. - sideR / rimW; col = mix(pale(col, .72), frost, .18); col = mix(col, vec3(1.), pow(r, 6.) * .7); }
+    if (sideRim > .5) { float r = 1. - sideR / rimS; col = mix(pale(col, .72), frost, .18); col = mix(col, vec3(1.), pow(r, 6.) * .7); }
     else col = mix(mix(pale(col, .79), frost, .24), mix(pale(col, .83), frost, .46), navCap);
     col = mix(col, vec3(1.), exp(-max(sideR - 12., 0.) / 1.2) * step(12., sideR) * .5);
   } else if (inRim < .5 && dm > 0.) {
@@ -303,9 +338,13 @@ export default function aurora() {
   const K = "aurora", H = `html[data-theme="${K}"]`;
   // palette: pearl and ink; the colour lives in the light
   const PAGE = "#EDEEF2", SIDE = "#F3F4F7", SURF = "#FFFFFF", HI = "#F3F4F8";
-  const INK = "#17181D", INK2 = "#2A2C33", APR = "#E9BF97", PERI = "#9AA7D3", SEA = "#9DCBBF", ROSE = "#D8AFB7";
-  const GOLD = "#C47A3D", TEXT = "#111318", SOFT = "#2B2F3A", MUTED = "#4B5060", DIM = "#565B6B";
+  const INK = "#17181D", INK2 = "#2A2C33", APR = "#E9BF97", PERI = "#9AA7D3", SEA = "#9DCBBF", ROSE = "#CBB6D2";
+  const GOLD = "#9A5A24", TEXT = "#111318", SOFT = "#2B2F3A", MUTED = "#4B5060", DIM = "#565B6B";
   const K0 = (a) => `rgba(17,19,24,${a})`, W = (a) => `rgba(255,255,255,${a})`;
+  // fixed data colours of the app (risk levels, RACI letters, avatars, WhatsApp, badges) deepened for ink-on-pearl
+  const RECOLOR = [["37, 211, 102", "#0B7A3B"], ["242, 169, 59", "#8A520C"], ["232, 166, 60", "#8A5405"], ["216, 176, 74", "#735405"],
+    ["217, 138, 43", "#8A520C"], ["34, 196, 168", "#08705F"], ["74, 155, 224", "#1F5FA0"], ["229, 72, 77", "#A8222B"], ["14, 143, 110", "#0A7459"],
+    ["185, 116, 10", "#875205"], ["255, 107, 107", "#B42328"], ["240, 106, 106", "#B42328"], ["178, 106, 16", "#8F5408"], ["196, 122, 61", "#8F5220"]];
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
   const HERO_LIVE = `${H}[data-living-hero="gl"], ${H}[data-living-hero="still"], ${H}[data-living-hero="paused"]`;
 
@@ -335,7 +374,7 @@ export default function aurora() {
       mono: { fontFeatureSettings: "'zero' 1" },
     },
     r: { sm: 8, md: 12, lg: 18, xl: 24 },
-    brand: { blue: INK, blueBright: INK2, gold: GOLD, goldDeep: "#A3612C", goldText: "#8A5A08", blueText: "#2459C9" },
+    brand: { blue: INK, blueBright: INK2, gold: GOLD, goldDeep: "#7E4718", goldText: "#8A5A08", blueText: "#2459C9" },
     data: { positive: "#127A55", info: "#2459C9", warning: "#8A5A08", danger: "#B8322E", neutral: "#5A5F6E", violet: "#6447C9", cyan: "#0D6E7E" },
     dataText: { positive: "#0C5F42" },
     tokens: {
@@ -361,7 +400,7 @@ export default function aurora() {
     },
     css: chrome2(K, {
       tip: SURF, navActive: W(.9), navShadow: `inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(52,60,100,.10), 0 8px 18px -10px ${TINT}, 0 0 0 1px ${K0(.05)}`, navOn: TEXT,
-      rail: `linear-gradient(180deg, ${APR}, ${ROSE} 45%, ${PERI})`, railGlow: `0 0 10px rgba(216,175,183,.7)`, tile: "transparent", icon: INK, hoverIcon: INK, hoverTile: "transparent",
+      rail: `linear-gradient(180deg, ${APR}, ${ROSE} 45%, ${PERI})`, railGlow: `0 0 10px rgba(203,182,210,.7)`, tile: "transparent", icon: INK, hoverIcon: INK, hoverTile: "transparent",
       tabOn: INK, tabArt: "",
     }) + livingCss(K, { see: { shell: "transparent", page: "rgba(237,238,242,.30)" }, tilt: false }) + enterCss(K, { rise: 6, ms: 640, step: 40, ease: SINE }) + `
 ${H} body { background: ${PAGE} !important; }
@@ -403,7 +442,7 @@ ${H} #pmo-bottom-tabs::before { inset: -40%; background:
   radial-gradient(38% 60% at 22% 40%, rgba(233,191,151,calc(.35 + var(--warm) * .5)), transparent 70%),
   radial-gradient(40% 70% at 70% 55%, rgba(154,167,211,calc(.85 - var(--warm) * .45)), transparent 70%),
   radial-gradient(36% 60% at 48% 30%, rgba(157,203,191,.7), transparent 72%),
-  radial-gradient(30% 50% at 90% 30%, rgba(216,175,183,calc(.3 + var(--warm) * .5)), transparent 72%), ${PAGE};
+  radial-gradient(30% 50% at 90% 30%, rgba(203,182,210,calc(.3 + var(--warm) * .5)), transparent 72%), ${PAGE};
   animation: lmTabFlow 24s ${SINE} infinite alternate; will-change: transform; }
 ${H} #pmo-bottom-tabs::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, ${W(.62)}, ${W(.50)}); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -1px 0 ${W(.5)}, inset 0 6px 10px -8px ${W(1)}; }
@@ -444,7 +483,7 @@ ${CARDS}, ${SLAB}, ${H} [data-tour="projects-hero"], ${PHDR} {
   box-shadow: ${SHADOW} !important; }
 ${H} [data-lm-pos] { position: relative; }
 ${each(CARDS, "::before")}, ${SLAB}::before, ${H} [data-tour="projects-hero"]::before, ${PHDR}::before {
-  content: ""; position: absolute; inset: 10px; border-radius: 10px; z-index: -1; pointer-events: none; opacity: 1 !important; transform: none;
+  content: ""; position: absolute; inset: 6px; border-radius: 12px; z-index: -1; pointer-events: none; opacity: 1 !important; transform: none;
   background: ${W(.88)} !important; box-shadow: 0 0 0 .5px ${K0(.05)}, 0 1px 3px rgba(52,60,100,.12), inset 0 1px 0 #FFFFFF; transition: none; }
 ${H} [data-lm-slab="t"]::before { background: ${W(.92)} !important; }
 ${H} [data-lm-slab][data-lm-tight]::before { inset: 3px; border-radius: 12px; }
@@ -456,7 +495,7 @@ ${PHDR} > *:not(.pmo-drift) { position: relative; }
 ${CARDS} { transition: box-shadow .5s ${SINE} !important; transform: none !important; }
 ${H} [data-tour="kpi-strip"] > div > div > div[style*="height: 2px"][style*="top: 0px"], ${H} [data-kpi] > div > div[style*="height: 2px"][style*="top: 0px"] {
   left: 18px !important; right: 18px !important; top: 4px !important; border-radius: 2px; opacity: .9 !important; }
-${each(CARDS, "::after")} { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; padding: 10px;
+${each(CARDS, "::after")} { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; padding: 6px;
   background:
     radial-gradient(140px circle at var(--spot-x, 50%) var(--spot-y, 0%), ${W(.95)}, ${W(0)} 70%),
     linear-gradient(125deg, ${W(.0)} 30%, ${W(.75)} 46%, ${W(.0)} 60%) calc(60% - var(--spot-x, 80px) * .4) 0 / 240% 100% no-repeat;
@@ -545,6 +584,31 @@ ${H} .pmo-page button[style*="background: transparent"]:not([data-tab]) { backgr
 ${H} .pmo-page button[style*="background: rgba("]:not([data-tab]) { background-image: linear-gradient(${W(.9)}, ${W(.9)}) !important; }
 /* primary buttons are ink: white text, a magnet */
 ${H} button[style*="background: rgb(23, 24, 29)"] { color: #FFFFFF !important; box-shadow: inset 0 1px 0 ${W(.18)}, 0 8px 18px -10px rgba(23,24,29,.6) !important; }
+
+/* ── legibility: every word and control readable against what is really behind it, in every frame ── */
+${RECOLOR.map(([c, to]) => `${H} :where([style^="color: rgb(${c})"], [style*="; color: rgb(${c})"]):not(:where([data-sidebar] *, #pmo-bottom-tabs *)) { color: ${to} !important; }`).join("\n")}
+/* quiet hints and row actions rest at full strength in a soft ink (they were 40-55 % ghosts); Delete reddens only under the pointer */
+${H} [data-kpi] div[style*="opacity: 0.55"], ${H} [data-kpi] button[style*="opacity: 0.55"] { opacity: 1 !important; color: ${MUTED} !important; }
+${H} td > div[style*="opacity: 0.4"] { opacity: 1 !important; }
+${H} td button[aria-label="Edit project"] { color: ${MUTED} !important; }
+${H} tbody tr:not(:hover) button[aria-label="Delete project"] { color: ${MUTED} !important; }
+${H} tbody tr:hover button[aria-label="Delete project"] { color: #B42328 !important; }
+${H} [data-kpi] button[aria-label^="Edit"] { color: ${MUTED} !important; }
+/* the unread dot: copper with white figures, its pulse is a ring of light (the figure never fades) */
+@keyframes lmDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(154,90,36,.45); } 60% { box-shadow: 0 0 0 5px rgba(154,90,36,0); } }
+${H} .past-dot { animation: lmDot 2.6s ${SINE} infinite !important; opacity: 1 !important; color: #FFFFFF !important; background: ${GOLD} !important; }
+${H}[data-calm] .past-dot { animation: none !important; }
+${H} [style*="color: rgb(26, 18, 6)"] { color: #FFFFFF !important; }
+${H} button[style*="background: rgb(24, 80, 120)"] { background: ${INK} !important; color: #FFFFFF !important; box-shadow: inset 0 1px 0 ${W(.18)}, 0 8px 18px -10px rgba(23,24,29,.6) !important; }
+${H} [data-tour="hero"] div[style*="width: 1px"][style*="align-self: stretch"] { background: linear-gradient(180deg, ${W(0)}, ${W(.95)} 30%, ${W(.95)} 70%, ${W(0)}) !important; box-shadow: 1px 0 0 rgba(64,74,120,.10); }
+/* loose captions in the gutters sit on small frosted plates */
+${H} [data-tour="risk-header"] { width: fit-content; padding: 2px 10px; margin-left: -10px; border-radius: 999px; background: ${W(.82)}; box-shadow: inset 0 0 0 1px ${W(.9)}, 0 4px 12px -8px ${TINT}; }
+${H} .pmo-page button.pmo-btn[style*="width: 100%"][style*="background: none"] { background: linear-gradient(90deg, ${W(.88)}, ${W(.72)} 55%, ${W(0)}) !important; border-radius: 10px !important; padding: 6px 10px !important; margin-bottom: 6px; }
+/* Updates: the list is a pane of frosted pearl glass, the reading pane a thinner glass over the light */
+${H} [data-tour="updates-list"] { background: linear-gradient(180deg, ${W(.95)}, ${W(.9)}) !important; box-shadow: inset -1px 0 0 ${K0(.06)}, 8px 0 24px -18px ${TINT}; }
+${H} [data-tour="updates-thread"] { background: ${W(.58)} !important; }
+${H} [data-tour="updates-list"] button[data-tour^="updates-tab-"] { color: ${SOFT} !important; }
+${H} [data-tour="updates-list"] button[data-tour^="updates-tab-"][style*="border-bottom: 2px solid"]:not([style*="transparent"]) { color: ${TEXT} !important; border-bottom-color: ${GOLD} !important; }
 
 /* ── reduced motion: the still frame ── */
 ${H}[data-calm] #pmo-bottom-tabs::before, ${H}[data-calm] .lm-bead { animation: none !important; }
