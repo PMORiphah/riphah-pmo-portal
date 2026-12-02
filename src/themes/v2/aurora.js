@@ -1025,7 +1025,7 @@ function world(o, { PAGE, APR, PERI, SEA, ROSE }) {
   const appL = layer({ where: "app", fragment: LUMEN(coarse), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (heroLive() ? 1 : 0) },
     still: 21, fallback: PAGE, scale: coarse ? 0.4 : 0.5, budget: coarse ? 220000 : 900000 });
   layer({ where: "hero", fragment: LUMEN(coarse), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0 },
-    still: 21, scale: coarse ? 1.6 : "device" });   // phones: 1.6 px per css px is sharp on the glass and keeps a phone cool
+    still: 21, scale: coarse ? 1.45 : "device" });   // phones: 1.45 px per css px is sharp on the glass and keeps a phone cool
   scanSoon(50);
   // a software renderer (no GPU) gets the lighter program: one refraction tap, no fine swirl
   const liteCheck = setInterval(() => { try { const d = appL.debug(); if (d && d.state && d.state !== "pending") { S.lite = d.software ? 1 : 0; clearInterval(liteCheck); } } catch { clearInterval(liteCheck); } }, 300);
