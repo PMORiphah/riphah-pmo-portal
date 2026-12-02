@@ -133,7 +133,7 @@ void main(){
     col += vec3(.13, .085, .0) * exp(-max(rr - .85, 0.) / .22) * (.35 + .65 * pow(face, 2.)) * u_bur.w * m * step(.84, rr);
     // a slow breath of warm light round the gold (one breath in 7 s)
     float br = .5 + .5 * sin(u_time * 6.2832 / 7. + 1.2);
-    col += vec3(.16, .11, .02) * (.4 + .6 * br) * exp(-pow(max(rr - .82, 0.) / (.27 + .09 * br), 1.5)) * step(.8, rr) * u_bur.w * (.55 + .45 * m);
+    col += vec3(.16, .11, .02) * (.5 + .5 * br) * exp(-pow(max(rr - .82, 0.) / (.27 + .09 * br), 1.5)) * step(.8, rr) * u_bur.w * (.55 + .45 * m);
     // the burnish streak continues as light on the page, on both sides of the medallion
     float al = abs(dot(w2 / max(rr, 1e-3), vec2(-l2.y, l2.x)));
     col += vec3(.06, .045, .012) * exp(-al * al / .006) * exp(-max(rr - .9, 0.) / .9) * step(.86, rr) * u_bur.w * m;
@@ -258,7 +258,45 @@ function tarsiSvg() {
     + `<g mask="url(#hsTm)"><g stroke-linecap="round" vector-effect="non-scaling-stroke">`
     + `<g stroke="#B88A26" stroke-width=".9" stroke-opacity=".75">${g}</g><g stroke="#2A3A8E" stroke-width=".7" stroke-opacity=".5">${b}</g></g><g fill="#C99A2E">${dots}</g></g></svg>`;
 }
-
+// the lachak: a quarter medallion of lapis and gold that fills each inner corner of the jadwal (as on a bound
+// manuscript's cover). Units: the corner at (0,0), the piece reaches r = 100 along both rules. One copy per corner,
+// each with its own ids (a hidden copy must never own the gradients the others use).
+function lachakSvg(id) {
+  const lobe = (a) => { const u = ((a / (Math.PI / 6)) % 1 + 1) % 1; return 80 + 13 * Math.pow(Math.sin(Math.PI * u), .7); };
+  const pts = []; const n = 90;
+  for (let i = 0; i <= n; i++) {
+    const a = (Math.PI / 2) * i / n; let r = lobe(a);
+    const d = Math.abs(a - Math.PI / 4); if (d < .07) r += 13 * (1 - d / .07);   // a finial on the diagonal
+    pts.push(pt(r, a));
+  }
+  const outline = "M0 0L" + pts.join("L") + "Z";
+  const pet = petal(36, 72, .2), petIn = petal(40, 68.5, .2, .55);
+  let petals = "", inner = "", dots = "";
+  for (const deg of [15, 45, 75]) { petals += `<path transform="rotate(${deg})" d="${pet}"/>`; inner += `<path transform="rotate(${deg})" d="${petIn}"/>`; }
+  for (const deg of [30, 60]) { const [x, y] = P(66, deg * Math.PI / 180); dots += `<circle cx="${f(x)}" cy="${f(y)}" r="1.9"/>`; const [x2, y2] = P(57, deg * Math.PI / 180); dots += `<circle cx="${f(x2)}" cy="${f(y2)}" r="1.1"/>`; }
+  let pearls = ""; for (let k = 1; k < 12; k++) { const [x, y] = P(30.5, k * Math.PI / 24); pearls += `<circle cx="${f(x)}" cy="${f(y)}" r=".95"/>`; }
+  if (id === "mask") return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110"><g fill="#fff" stroke="#fff" stroke-linejoin="round">`
+    + `<path d="${outline}" fill="none" stroke-width="2.6"/><g stroke-width=".5">${petals}</g><path d="M0 0L33 0A33 33 0 0 1 0 33Z" stroke="none"/></g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" aria-hidden="true"><defs>`
+    + `<radialGradient id="${id}L" cx="0" cy="0" r="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2E48AC"/><stop offset=".6" stop-color="#1A2A7C"/><stop offset="1" stop-color="#0E1752"/></radialGradient>`
+    + `<linearGradient id="${id}G" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FBE6A2"/><stop offset=".35" stop-color="#DDB052"/><stop offset=".7" stop-color="#A9781F"/><stop offset="1" stop-color="#D7AE52"/></linearGradient>`
+    + `<linearGradient id="${id}P" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8C6216"/><stop offset=".25" stop-color="#D3A647"/><stop offset=".5" stop-color="#FCEBB4"/><stop offset=".76" stop-color="#DDB052"/><stop offset="1" stop-color="#94681A"/></linearGradient>`
+    + `<pattern id="${id}D" width="3.6" height="3.6" patternUnits="userSpaceOnUse" patternTransform="rotate(22.5)"><circle cx="1.8" cy="1.8" r=".78" fill="#6E4C10"/><circle cx="1.55" cy="1.5" r=".34" fill="#FFF1C2" opacity=".75"/></pattern>`
+    + `</defs>`
+    + `<path d="${outline}" fill="url(#${id}L)"/>`
+    + `<path d="${outline}" fill="none" stroke="#5E420C" stroke-width="3.4" stroke-linejoin="round"/>`
+    + `<path d="${outline}" fill="none" stroke="url(#${id}G)" stroke-width="2.2" stroke-linejoin="round"/>`
+    + `<path d="${outline}" fill="none" stroke="#FFF2C6" stroke-width=".35" stroke-opacity=".7" stroke-linejoin="round" transform="translate(-.3 -.3)"/>`
+    + `<g fill="url(#${id}P)" stroke="#6E4E12" stroke-width=".5" stroke-linejoin="round">${petals}</g>`
+    + `<g fill="none" stroke="#FFF4CC" stroke-width=".4" stroke-opacity=".75">${inner}</g>`
+    + `<g fill="#F2D58A" stroke="#6E4E12" stroke-width=".3">${dots}</g>`
+    + `<path d="M0 0L33 0A33 33 0 0 1 0 33Z" fill="url(#${id}G)" stroke="#6E4E12" stroke-width=".45"/>`
+    + `<path d="M0 0L28 0A28 28 0 0 1 0 28Z" fill="#B98A2C"/><path d="M0 0L28 0A28 28 0 0 1 0 28Z" fill="url(#${id}D)"/>`
+    + `<g fill="#F7DE98" stroke="#6E4E12" stroke-width=".25">${pearls}</g>`
+    + `<path d="M0 0L13 0A13 13 0 0 1 0 13Z" fill="url(#${id}L)" stroke="#6E4E12" stroke-width=".45"/>`
+    + `<path d="M0 0L7 0A7 7 0 0 1 0 7Z" fill="url(#${id}G)" stroke="#6E4E12" stroke-width=".4"/>`
+    + `</svg>`;
+}
 
 // zar-afshan as vector art: a tile of irregular beaten-gold flakes (crisp at any resolution; a seeded PRNG, so the tile
 // is the same on every load, and the hero shader knows where every flake of tile A lies, to light it: leafGlsl)
@@ -291,7 +329,7 @@ function flakeTile(seed, size, n, rmin, rmax, light, op = 1) {
 }
 // the light the stage's flakes catch (drawn by the hero canvas UNDER the vector flakes: an aura and, when a flake lines
 // up with the lamp or a passing band, a fine four-ray star). Soft by nature, so the canvas resolution never shows.
-const LEAF_A = [7, 331, 30, 1.9, 4.6];
+const LEAF_A = [7, 331, 36, 1.4, 3.5];
 function leafGlsl() {
   const [seed, size, n, rmin, rmax] = LEAF_A;
   const one = (c) => `GL(${c.cx.toFixed(2)}, ${c.cy.toFixed(2)}, ${c.r.toFixed(2)}, ${(c.rot * Math.PI / 180).toFixed(3)})`;
@@ -377,7 +415,8 @@ export default function hashiya() {
     const u = (x) => `url("data:image/svg+xml,${encodeURIComponent(x)}")`;
     SHAMSA = { art: sv.art("hsA"), ink: sv.ink, tarsi: ts, mask: u(sv.mask),
       leafA: flakeTile(...LEAF_A, "parts"), leafB: flakeTile(19, 211, 26, .55, 1.15, "parts"),
-      dust: u(flakeTile(3, 397, 20, 2, 5, false, .5)) };
+      dust: u(flakeTile(3, 397, 24, 1.3, 3.4, false, .55)),
+      crn: ["tl", "tr", "bl", "br"].map((c) => `<div class="${c}">${lachakSvg("hsK" + c)}<b><i></i></b></div>`).join(""), crnMask: u(lachakSvg("mask")) };
   }
   // the burnish of radially burnished gold: a streak through the centre toward the light and away from it, a darker
   // band across it (conic: 0deg = up; the streak is drawn at 90deg = toward +x, then the element turns to the light)
@@ -554,6 +593,38 @@ ${H} .hs-sheen { -webkit-mask: ${SHAMSA.mask} center / 100% 100% no-repeat; mask
 ${H} .hs-sheen > i { position: absolute; inset: 0; border-radius: 50%; background: ${STREAK(.86, .5, .2)}; will-change: transform; transform: rotate(-45deg); }
 ${H} .hs-tarsi { left: calc(var(--R) * -2.9px); top: calc(var(--R) * -2.9px); width: calc(var(--R) * 5.8px); height: calc(var(--R) * 5.8px); }
 ${H} .hs-shw[data-mode="corner"] .hs-tarsi { display: none; }
+/* phones: the tarsi' breathe with the warm light (opacity only: the hairlines are never resampled); on a desktop the
+   canvas's breath and the turning burnish carry the life (an animated layer this large costs the compositor there) */
+
+@keyframes hsTb { 0%, 100% { opacity: .5 } 50% { opacity: 1 } }
+${H}:is([data-hs-pre], [data-hs-ink], [data-calm]) .hs-tarsi { animation: none; }
+/* the lachak: quarter medallions in the four inner corners of the jadwal (vector; mirrored by exact flips) */
+${H} .hs-crn { position: absolute; inset: 0; pointer-events: none; --lk: 56px; }
+${H} .hs-crn > div { position: absolute; width: var(--lk); height: var(--lk); }
+${H} .hs-crn svg { display: block; width: 100%; height: 100%; overflow: visible; }
+${H} .hs-crn > .tl { left: 16px; top: 16px; } ${H} .hs-crn > .tr { right: 16px; top: 16px; transform: scaleX(-1); }
+${H} .hs-crn > .bl { left: 16px; bottom: 16px; transform: scaleY(-1); } ${H} .hs-crn > .br { right: 16px; bottom: 16px; transform: scale(-1, -1); }
+@media (min-width: 1600px) { ${H} .hs-crn { --lk: 64px; } }
+@media (max-width: 719px) { ${H} .hs-crn { --lk: 42px; } ${H} .hs-crn > .bl, ${H} .hs-crn > .br { display: none; } }
+${H}:is([data-hs-pre], [data-hs-ink]) .hs-crn { opacity: 0; }
+${H}[data-hs-gild] .hs-crn { animation: hsCrn 1s ${PEN} .3s both; }
+@keyframes hsCrn { from { opacity: 0 } to { opacity: 1 } }
+/* light passes over each lachak's gold in turn (right to left, top to bottom): a streak seen through its gold (transform only) */
+${H} .hs-crn b { position: absolute; inset: 0; overflow: hidden; -webkit-mask: ${SHAMSA.crnMask} 0 0 / 100% 100% no-repeat; mask: ${SHAMSA.crnMask} 0 0 / 100% 100% no-repeat; }
+${H} .hs-crn i { position: absolute; left: -100%; top: -100%; width: 300%; height: 300%;
+  background: linear-gradient(135deg, transparent 43%, rgba(255,246,214,.25) 47%, rgba(255,251,236,.92) 50%, rgba(255,246,214,.25) 53%, transparent 57%);
+  transform: translate3d(-34%, -34%, 0); animation: hsKsh 11s cubic-bezier(.45,0,.3,1) infinite; will-change: transform; }
+${H} .hs-crn > .tl i { animation-delay: .7s; } ${H} .hs-crn > .bl i { animation-delay: 1.4s; } ${H} .hs-crn > .br i { animation-delay: 2.1s; }
+@keyframes hsKsh { 0%, 52% { transform: translate3d(-34%, -34%, 0) } 78%, 100% { transform: translate3d(34%, 34%, 0) } }
+${H} .hs-crn b { display: none; }
+/* a glint runs along the gilded part of the frame's gold rule, right to left, every 9 s */
+${H} .hs-glint { position: absolute; top: 9px; right: 10px; height: 5px; width: calc(var(--g1, 0) * (100% - 20px)); overflow: hidden; pointer-events: none; z-index: 2; }
+${H} .hs-glint > i { position: absolute; top: 0; bottom: 0; right: 0; width: 140px; border-radius: 3px;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255,251,232,.95), rgba(255,236,170,.55) 45%, transparent 75%);
+  transform: translate3d(150px, 0, 0); animation: hsGlint 9s cubic-bezier(.45,0,.25,1) 2s infinite; will-change: transform; }
+@keyframes hsGlint { 0% { transform: translate3d(150px, 0, 0) } 42%, 100% { transform: translate3d(calc(-1 * var(--gd, 600px)), 0, 0) } }
+${H}:is([data-hs-pre], [data-hs-ink], [data-calm]) .hs-glint { display: none; }
+@media (max-width: 719px) { ${H} .hs-glint { display: none; } }
 /* the Tazhib: an ink drawing first, then the gold rises into it and the rays reach out (opacity and transforms only:
    the compositor runs it, nothing is repainted) */
 ${H}:is([data-hs-pre], [data-hs-ink]) :is(.hs-art, .hs-sheen, .hs-tarsi) { opacity: 0; }
@@ -564,7 +635,7 @@ ${H}[data-hs-gild] .hs-ink { animation: hsInkOut .9s ${PEN} both; }
 @keyframes hsGild { from { opacity: 0; transform: scale(.9) } 40% { opacity: 1 } to { opacity: 1; transform: none } }
 @keyframes hsRays { from { opacity: 0; transform: scale(.55) } to { opacity: 1; transform: none } }
 @keyframes hsInkOut { from { opacity: 1 } to { opacity: 0 } }
-@media (forced-colors: active), print { ${H} .hs-shw { display: none !important; } }
+@media (forced-colors: active), print { ${H} .hs-shw, ${H} .hs-crn, ${H} .hs-glint { display: none !important; } }
 
 /* ── the stage's zar-afshan: vector flakes over the paper; light passes over them as moving soft gradients (transforms
    only) seen through a static mask of the same flakes. Nothing under the figures (the protect mask is written in JS) ── */
@@ -602,6 +673,8 @@ ${each(CARDS, "::after")} { content: ""; position: absolute; inset: 0; border-ra
 ${H} [data-tour="kpi-strip"] > div > div[data-spot]::after, ${H} [data-tour="health-cards"] > div > div[data-spot]::after, ${H} [data-kpi] > div[data-spot]::after { opacity: 1; }
 ${H} .pmo-near > .pmo-cursor-light, ${H} .pmo-near > .pmo-sheen { display: none !important; }
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
+/* "View projects" rests at 55 % opacity in the app: here it stays readable on the paper (AA), and lifts to full on hover */
+${H} [data-kpi] > div div[style*="opacity: 0.55"], ${H} [data-tour="kpi-strip"] div[style*="opacity: 0.55"] { opacity: .88 !important; }
 /* labels stay whole at every desktop width: a narrower icon tile and tighter tracking below 1600 px */
 @media (min-width: 720px) and (max-width: 1599px) {
   ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .03em !important; font-size: 10px !important; }
@@ -791,6 +864,8 @@ function world(o) {
     + `<mask id="hsLM" maskUnits="userSpaceOnUse" x="0" y="0" width="4000" height="2000"><rect width="4000" height="2000" fill="#fff"/><g fill="#000"></g></mask></defs>`
     + `<g mask="url(#hsLM)"><rect width="100%" height="100%" fill="url(#hsLA)"/><rect width="100%" height="100%" fill="url(#hsLB)"/></g></svg>`;
   const HOLES = LEAF.querySelector("mask > g"), TF = SHW.querySelector("#hsTf");
+  const CRN = DOC.createElement("div"); CRN.className = "hs-crn"; CRN.setAttribute("aria-hidden", "true"); CRN.innerHTML = SHAMSA.crn;
+  const GLINT = DOC.createElement("div"); GLINT.className = "hs-glint"; GLINT.setAttribute("aria-hidden", "true"); GLINT.innerHTML = "<i></i>";
   let protKey = "";
   // the protect mask: everything but the figures' boxes (inflated 14 px)
   function protect(hr) {
@@ -802,11 +877,12 @@ function world(o) {
   function placeSh(sc) {
     const p = S.shp;
     if (sc && S.hero && LEAF.parentNode !== sc) { sc.appendChild(LEAF); protKey = ""; }
+    if (sc && S.hero) { if (CRN.parentNode !== sc || CRN.previousSibling !== LEAF) LEAF.after(CRN); if (GLINT.parentNode !== sc) sc.appendChild(GLINT); }
     if (sc && S.hero) protect(S.hero.el.getBoundingClientRect());
     if (!sc || !p || (S.dbg && S.dbg.noSh)) { if (SHW.parentNode) SHW.remove(); shKey = ""; return; }
     // last child of .pmo-scan (after the engine's canvas), so it paints over the paper and under the frame
     if (SHW.parentNode !== sc || SHW.nextSibling) sc.appendChild(SHW);
-    if (LEAF.nextSibling !== SHW) sc.insertBefore(LEAF, SHW);
+    if (CRN.nextSibling !== SHW) { sc.insertBefore(LEAF, SHW); sc.insertBefore(CRN, SHW); }
     const key = [p.dx, p.dy, p.R, p.mode, p.tw || 0, p.th || 0].map((x) => Math.round(x * 2) / 2).join();
     if (key === shKey) return; shKey = key;
     SHW.style.cssText = `left:${p.dx.toFixed(1)}px;top:${p.dy.toFixed(1)}px;--R:${p.R.toFixed(2)}`;
@@ -965,6 +1041,7 @@ function world(o) {
     const key = p.map((x) => x.toFixed(3)).join() + "|" + g.map((x) => x.toFixed(3)).join() + "|" + (tip ? 1 : 0);
     if (key === S.frameKey) return; S.frameKey = key;
     for (let i = 0; i < 4; i++) { el.style.setProperty("--p" + (i + 1), p[i].toFixed(4)); el.style.setProperty("--g" + (i + 1), g[i].toFixed(4)); }
+    GLINT.style.setProperty("--gd", Math.round(g[0] * W + 150) + "px");
     if (tip && pen < 1) { const [x, y] = penAt(pen * P, W, Hh); el.style.setProperty("--pen-x", x.toFixed(1) + "px"); el.style.setProperty("--pen-y", y.toFixed(1) + "px"); }
     else { el.style.removeProperty("--pen-x"); el.style.removeProperty("--pen-y"); }
   }
