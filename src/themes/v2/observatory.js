@@ -164,7 +164,12 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   // pixel (energy kept), so the cliff never shows stair steps
   float aa = 1. / max(u_dpr, .25), rw = max(2.6, 1.8 * aa);
   float rim = exp(-abs(yb) / rw) * (2.6 / rw) * (1. + .8 * sweep) * (1. + (.32 * vn(vec2(cs.x * .045, u_time * .2 * (1. - F_STILL))) - .16) * mix(.4, 1., smoothstep(.3, .9, u_dpr)));   // the rim flickers; gentler where it is widened
+#ifdef PHONE
   F += mix(rust * 1.7, vec3(1., .84, .66), .40) * rim * (.80 + .5 * env + .9 * knots) * (.75 + .25 * gas);
+#else
+  // (on computers the rim follows the drifting gas less, so the long lit edge stays steady while the gas moves past it)
+  F += mix(rust * 1.7, vec3(1., .84, .66), .40) * rim * (.82 + .44 * env + .9 * knots) * (.86 + .14 * gas);
+#endif
   F += (rust * exp(-above / 8.) * .55 + violet * exp(-above / 24.) * .30 + vec3(.80, .74, 1.) * knots * exp(-above / 7.) * .35) * (1. - step(0., yb));
 #ifndef PHONE
   // depth: a farther range behind the cliff, hazed by the gas in front of it, with a faint cool rim of its own; it shows
@@ -329,7 +334,7 @@ void main(){
 #endif
   // the stars: brightest first while the field exposes; slow twinkle (0.2-0.5 Hz) only here, on the stage
   // twinkle: full on a sharp field; gentler where a layer runs far below device resolution (stars there are soft blobs)
-  float tws = (1. - u_still) * mix(.2, 1., smoothstep(.3, .9, u_dpr));
+  float tws = (1. - u_still) * mix(.12, 1., smoothstep(.3, .9, u_dpr));
   vec2 b1 = starLayer(src + u_par * 5., 26., .20, 2.3, .95);
   vec2 b2 = starLayer(src + u_par * 12., 46., .26, 8.1, 1.05);
   float r1 = smoothstep(1. - .5 * b1.x - .55, 1.05 - .5 * b1.x - .55, rev), r2 = smoothstep(.45 - .4 * b2.x, .55 - .4 * b2.x, rev);
@@ -1006,7 +1011,7 @@ function start(calm0) {
 
   // ── one step per frame (called from the first uniform read of each layer, guarded) ──
   function step() {
-    const n = now(); if (n - S.stamp < 4) return; const dt = S.stamp < 0 ? 0 : Math.min(.05, (n - S.stamp) / 1000); S.stamp = n; S.dt = dt;
+    const n = now(); if (n - S.stamp < 4) return; const dtR = S.stamp < 0 ? 0 : Math.min(.5, (n - S.stamp) / 1000), dt = Math.min(.05, dtR); S.stamp = n; S.dt = dt;
     S.t = (n - T0) / 1000;
     if (calm()) { S.D = S.Dt; return; }
     S.D += (S.Dt - S.D) * (1 - Math.exp(-dt / 1.2));
@@ -1015,7 +1020,7 @@ function start(calm0) {
     S.parT[0] = -px; S.parT[1] = -py + S.vel * .004;
     S.vel *= Math.exp(-dt * 3);
     // (time constant ~0.28 s: it follows the hand softly, then is fully at rest instead of creeping for seconds)
-    for (let i = 0; i < 2; i++) S.par[i] += (S.parT[i] - S.par[i]) * (1 - Math.exp(-dt * 3.6));
+    for (let i = 0; i < 2; i++) S.par[i] += (S.parT[i] - S.par[i]) * (1 - Math.exp(-dtR * 3.6));   // real time: settles on time on a slow GPU too
     // slew spring (critically damped, w = 5)
     const w = 5, x = S.slew - S.slewT - S.vel * .00004;
     S.slewV += (-w * w * x - 2 * w * S.slewV) * dt; S.slew += S.slewV * dt;

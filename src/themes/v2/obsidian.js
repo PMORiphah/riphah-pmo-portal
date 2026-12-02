@@ -786,9 +786,9 @@ function world(o, { PAGE, CHAMP }) {
   const now = () => performance.now();
   const T0 = now();
   // fold travel speed: heavy, slow satin on a computer; a touch quicker on a phone, whose header shows less cloth
-  // (the desktop clock starts 24 s in, where the folds are already moving through the band: the first minute is as
+  // (the desktop clock starts 22 s in, where the folds are already moving through the band: the first minute is as
   // alive as the rest, never a lull and never a rush)
-  const PK = coarse ? .9 : .42, PH0 = coarse ? 0 : 24;
+  const PK = coarse ? .9 : .47, PH0 = coarse ? 0 : 22;
   const Z = [0, 0, 0, 0];
   const S = {
     cards: [], pads: [], side: Z, mast: Z, navr: Z, acct: Z, brand: Z, hero: null,

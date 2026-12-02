@@ -84,7 +84,7 @@ vec4 prism(vec2 q, vec2 c, float r, vec2 din, float bx0, float th, float sp, flo
   float h = r * 1.7320508;
   vec2 E = c + vec2(-.5 * r, -h / 6.), X = c + vec2(.5 * r, -h / 6.);
   vec3 L = vec3(0.); float A = 0.; g = vec2(0.);
-  vec2 qc = q - c; bool near = r > 1. && dot(qc, qc) < (4.5 * r + 30.) * (4.5 * r + 30.);   // the glass and its glints: only near it
+  vec2 qc = q - c; float nR = 2.6 * r + 40.; bool near = r > 1. && dot(qc, qc) < nR * nR;   // the glass and its glints: only near it
   float sd = near ? sdTri(qc, r) : 1e4;
   // the incoming beam: a white core and a soft halo, ending on the prism's left face
   vec2 rel = q - E; float s = dot(rel, din), dperp = abs(dot(rel, vec2(-din.y, din.x)));
@@ -106,7 +106,7 @@ vec4 prism(vec2 q, vec2 c, float r, vec2 din, float bx0, float th, float sp, flo
       // light travels outward along the fan in slow, broad pulses
       // and the whole fan breathes, slowly brightening and fading like light through a moving cloud
 #ifdef PHONE
-      float a = edge * fall * (.81 + .19 * sin(d * .018 - tm * .38)) * (.92 + .08 * sin(tm * .42));
+      float a = edge * fall * (.78 + .22 * sin(d * .018 - tm * .45)) * (.92 + .08 * sin(tm * .42));
 #else
       float a = edge * fall * (.81 + .19 * sin(d * .016 - tm * .43)) * (.92 + .08 * sin(tm * .42));
 #endif
@@ -125,7 +125,7 @@ vec4 prism(vec2 q, vec2 c, float r, vec2 din, float bx0, float th, float sp, flo
     L += vec3(1.) * (g.x * (.08 + .24 * smoothstep(c.y + h / 3., c.y - 2. * h / 3., q.y)) + exp(-max(sd, 0.) / 8.) * .11 * step(0., sd));
     // a faint partial reflection off the left face, up and away
     { vec2 dr = vec2(-.3730, -.9278); vec2 re = q - E; float rs = dot(re, dr), rp = abs(dot(re, vec2(-dr.y, dr.x)));
-      if (rs > 0. && sd > 0. && rp < 24.) { float b = (exp(-rp * rp / 2.) * .38 + exp(-rp * rp / 30.) * .12) * exp(-rs / 60.); L += vec3(1.) * b; A = max(A, b); } }
+      if (rs > 0. && sd > 0. && rp < 24.) { float b = (exp(-rp * rp / 2.) * .38 + exp(-rp * rp / 30.) * .12) * exp(-rs / 60.) * smoothstep(nR, nR - 34., length(qc)); L += vec3(1.) * b; A = max(A, b); } }
     // light focused on the glass beneath: a small spectral pool under the base, a little to the right
     { vec2 pp = (q - (c + vec2(.45 * r, h / 3. + 5.))) / vec2(1.2 * r, 5.); float pl = exp(-dot(pp, pp)) * (.5 + .1 * sin(tm * .8));
       L += mix(vec3(1.), spec(.5 + .45 * clamp(pp.x, -1., 1.)), .55) * pl; A = max(A, pl * .8); }
@@ -168,7 +168,7 @@ vec3 field(vec2 q, float def, out float fil){
   vec2 d1 = vec2(.80, 1.60), d2 = vec2(-.55, 1.85);
   float g1 = dot(p, d1), g2 = dot(p, d2), ph = 6.2831853 * u_off.y;
 #ifdef PHONE
-  ph *= .40;   // the phone's open stage is a large share of its first screen: the folds travel slower there
+  ph *= .50;   // the phone's open stage is a large share of its first screen: the folds travel slower there
 #else
   ph *= .9;    // the desktop folds breathe slowly: the prism's light is the header's motion
 #endif
@@ -334,8 +334,9 @@ void main(){
   if (inHero > .5) {
 #ifdef PHONE
     float sh = u_zone.z > 1. ? u_zone.y - u_hero.y : 0.;
-    if (sh > 80.) { float r = min(30., sh * .23); vec2 c = vec2(u_hero.x + u_hero.z * .34, u_hero.y + sh * .5 + r * .29);
-      prC = c; PR = prism(q, c, r, normalize(vec2(1., -.2)), u_hero.x - 30., .15 + .025 * sin(u_time * .08), .6 + .03 * sin(u_time * .06 + 1.), 460., u_time, PG); }
+    if (sh > 80. && q.y < u_zone.y + 30.) { float r = min(30., sh * .23); vec2 c = vec2(u_hero.x + u_hero.z * .34, u_hero.y + sh * .5 + r * .29);
+      prC = c; PR = prism(q, c, r, normalize(vec2(1., -.2)), u_hero.x - 30., .15 + .025 * sin(u_time * .08), .6 + .03 * sin(u_time * .06 + 1.), 460., u_time, PG);
+      PR *= smoothstep(u_zone.y + 30., u_zone.y + 6., q.y); }   // the plate below the stage never pays for the prism
 #else
     if (u_p1.z > 1. && u_p0.z > 1.) { float gl = u_p0.x + u_p0.z, gr = u_p1.x;
       float r = clamp((gr - gl - 44.) * .5, 0., min(42., u_zone.w * .34));
@@ -381,7 +382,10 @@ void main(){
     // the open stage: the field at full strength (it never carries text), the slab's caustic net laid over it
     col = clamp(u_base + (col - u_base) * mix(.9, 1.3, stg), 0., 1.);
     col = mix(pale(col, .80), col, stg);
+#ifndef PHONE
     { vec3 cs = slabLight(q, u_hero); col += (cs * vec3(.34, .33, .31) + (cs - vec3(cs.g)) * .25) * smoothstep(0., 18., -dh) * mix(.3, 1., stg); }
+#endif
+    // (phones: the prism's beam and fan are the stage's light; the caustic net is left out to keep a phone cool)
     col = shine(lightUp(col, mix(.70, .82, stg)), PR, PG, .52, .88);
     col = mix(col, vec3(1.), exp(-max(-dh, 0.) / 2.) * .6);
   } else if (inSide > .5) {
@@ -1021,7 +1025,7 @@ function world(o, { PAGE, APR, PERI, SEA, ROSE }) {
   const appL = layer({ where: "app", fragment: LUMEN(coarse), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (heroLive() ? 1 : 0) },
     still: 21, fallback: PAGE, scale: coarse ? 0.4 : 0.5, budget: coarse ? 220000 : 900000 });
   layer({ where: "hero", fragment: LUMEN(coarse), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0 },
-    still: 21, scale: "device" });
+    still: 21, scale: coarse ? 1.6 : "device" });   // phones: 1.6 px per css px is sharp on the glass and keeps a phone cool
   scanSoon(50);
   // a software renderer (no GPU) gets the lighter program: one refraction tap, no fine swirl
   const liteCheck = setInterval(() => { try { const d = appL.debug(); if (d && d.state && d.state !== "pending") { S.lite = d.software ? 1 : 0; clearInterval(liteCheck); } } catch { clearInterval(liteCheck); } }, 300);
