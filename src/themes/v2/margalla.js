@@ -857,7 +857,7 @@ function start(calm) {
 
   const S = {
     stamp: -1, t: 0, L: null, sun: null, lightAt: -1e9,
-    rev: 1, lightsK: 1, cloud: null, touch: null,
+    rev: 1, lightsK: 1, cloud: null, touch: null, mz: calm ? 1.36 : 0,
     shift: { v: 0, w: 0, t: 0 }, lastScroll: null, lastScrollT: 0,
     mo: { state: "done", t0: 0, k: 1, base: 0, at: 0, swept: false, lastTxt: "", lastChange: 0 },
   };
@@ -907,8 +907,10 @@ function start(calm) {
 
   const springStep = (s, target, dt, k = 120, c = 20) => { const a = k * (target - s.v) - c * s.w; s.w += a * dt; s.v += s.w * dt; };
   function step() {
-    const n = now(); if (n - S.stamp < 4) return; const dt = S.stamp < 0 ? 0 : Math.min(.05, (n - S.stamp) / 1000); S.stamp = n;
+    const n = now(); if (n - S.stamp < 4) return; const rdt = S.stamp < 0 ? 0 : Math.min(2, (n - S.stamp) / 1000), dt = Math.min(.05, rdt); S.stamp = n;
     S.t = calm ? 40 : (n - T0) / 1000;
+    // the mist's own clock: a little livelier at night, when the sun's shafts and cloud shadows are gone
+    if (!calm) S.mz += rdt * .034 * (1 + .65 * (S.L ? S.L.night : 0));
     if (n - S.lightAt > 60e3) relight();
     springStep(S.shift, S.shift.t, dt); S.shift.t *= Math.exp(-dt * 3);
     moment(n);
@@ -1010,7 +1012,7 @@ function start(calm) {
     u_ok: binder(() => hero), ...shared,
     u_mie: L("mie"), u_k0: L("k0"), u_k1: L("k1"), u_k2: L("k2"), u_k3: L("k3"),
     u_mistA: () => Math.max(.44, S.L.mistA), u_lit: L("lit"), u_rim: L("rim"), u_haze: L("haze"), u_sun: sunU, u_moon: moonU,
-    u_ph: () => [pp(S.t * .030, 3000), pp(S.t * .015, 3000), pp(S.t * .034, 3000), pp(S.t * .16, 3000)],
+    u_ph: () => [pp(S.t * .030, 3000), pp(S.t * .015, 3000), pp(S.mz, 3000), pp(S.t * .16, 3000)],
     u_car: () => (S.t * .9) % 64, u_rev: () => S.rev, u_dayk: () => Math.max(0, Math.min(1, (S.sun.el - 4) / 10)), u_shift: () => Math.max(-1.2, Math.min(1.2, S.shift.v)),
     u_touch: () => { const t = S.touch; if (!t) return [0, 0, 0, 0]; const a = (now() - t.t) / 600; if (a >= 1) { S.touch = null; return [0, 0, 0, 0]; }
       const c = hero && hero.canvas; if (!c || !c._hr) return [0, 0, 0, 0]; const k = c.width / c._hr.width;

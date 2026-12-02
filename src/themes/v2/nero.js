@@ -146,11 +146,12 @@ void main(){
     vec2 pc = vec2(W * (.18 + .33 * fi), Hh * (.28 + .3 * fract(fi * .618 + .2)));
     vec2 dd = q - pc; float sw = .5 + .5 * sin(TAU * (u_ph.z + fi / 3.));
     B += .34 * sw * sw * exp(-dot(dd, dd) / (2. * pow(.2 * max(W, 600.), 2.))); }
-  // a sheet of light travels slowly through the slab, corner to corner, one pass every 60 s (it enters and leaves
-  // off screen, so the loop never shows). Only the thin translucent layers and the honey veins catch it, so it reads
+  // a sheet of light travels slowly through the slab, corner to corner, one pass every 60 s, the first one soon after
+  // the page opens (it enters and leaves off screen, so the loop never shows). Only the thin translucent layers and the honey veins catch it, so it reads
   // as light running along the strata, while the thick stone stays still
-  float sPos = dot(q, vec2(.88, .47)), sAt = mix(-560., W * .88 + Hh * .47 + 560., fract(u_ph.x * 2.));
+  float sPos = dot(q, vec2(.88, .47)), sAt = mix(-560., W * .88 + Hh * .47 + 560., fract(u_ph.x * 2. + .22));
   float sheet = exp(-pow((sPos - sAt) / 340., 2.));
+  sheet *= step(1e-6, u_ph.x + u_ph.y);   // reduced motion (the clocks rest at 0): no sheet in the still frame
   // the header's own light rests behind its seam and swells at the climax
   if (inHero > .5) { float ys = (q.y - (u_hero.y + .5 * u_hero.w)) / max(u_hero.w, 80.);
     B += (.55 + .5 * u_m.w + .32 * sin(TAU * u_ph.z)) * exp(-seamD * seamD / 9000.) * exp(-ys * ys * 1.6); }

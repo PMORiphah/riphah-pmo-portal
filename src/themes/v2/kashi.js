@@ -159,7 +159,7 @@ void main(){
     float sdf = min(sdBox(q, vec2(r0)), sdBox(vec2(q.x + q.y, q.x - q.y) * .70710678, vec2(r0)));
     float lw = max(1.5, 1.15 / u_dpr);
     float ln = (1. - smoothstep(lw * .3, lw, abs(sdf))) * min(1., 1.9 / lw + .2);
-    col = vec3(.036, .040, .050) * pool + vec3(.80, .64, .36) * ln * pool * .14 * smoothstep(y0 + S + 14., y0 + S + 50., hp.y);
+    col = (vec3(.036, .040, .050) * pool + vec3(.80, .64, .36) * ln * pool * .14 * smoothstep(y0 + S + 14., y0 + S + 50., hp.y)) * smoothstep(Hh, Hh - 70., hp.y);
   }
 #else
   if (hp.y < S) {
@@ -626,6 +626,8 @@ ${H}[data-calm] #pmo-bottom-tabs::after { animation: none; }
     background: ${GILT} 50% 0 / calc(var(--kz-hg, 0px) * 2) calc(20px + var(--kz-S, 48px)) no-repeat, ${stripG} 0 0 / 14px 10px repeat-x, ${tilesG} 0 10px / var(--kz-S, 48px) var(--kz-S, 48px) repeat-x,
       ${stripG} 0 calc(10px + var(--kz-S, 48px)) / 14px 10px repeat-x;
     clip-path: inset(0 calc(50% - var(--kz-hg, 0px)) calc(100% - 20px - var(--kz-S, 48px)) calc(50% - var(--kz-hg, 0px))); }
+  /* the light layer covers the course and the upper glass only (verdict, CPI, SPI): half the pixels to blend */
+  ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living-hero { height: calc(var(--kz-S, 48px) + 330px) !important; bottom: auto !important; }
   ${H} [data-tour="hero"] > div:has(.pmo-verdict) { background: rgba(10,20,40,.80); border-radius: 12px; padding: 10px 12px; margin: -6px -4px 0; }
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-sidebar] { background: ${brick} 0 0 / 60px 18px, ${BRICK} !important; }

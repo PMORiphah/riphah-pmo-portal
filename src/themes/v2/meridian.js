@@ -75,9 +75,9 @@ float net(float e, float w){ float c = 1. - smoothstep(0., w, e); c *= c; return
 // swell. A slow field decides which one rules where, so the floor shows wide luminous cells in one place and a dense
 // lace in the next (never one even mesh). Scales in CSS px: shared by the pool, the header and the stage so they line up.
 const float SC_FINE = 112., SC_BIG = 262.;
-// a caustic line never gets thinner than ~1.6 render pixels: on a weak device drawing at low resolution the lines stay
+// a caustic line never gets thinner than ~3 render pixels: on a weak device drawing at low resolution the lines stay
 // lines instead of dissolving into shimmer (at device resolution this floor is never reached)
-float wfl(float w, float sc){ return max(w, 1.6 / (u_dpr * sc)); }
+float wfl(float w, float sc){ return max(w, 2.8 / (u_dpr * sc)); }
 float zsAt(vec2 qb){ return smoothstep(.26, .74, vn(qb / 460. + vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .55 + 1.7)); }
 // a swell passing over the floor acts as a lens: m < 0 magnifies the net beneath it (bigger, brighter cells), m > 0
 // gathers it (a denser lace). |m| < .7 never folds the floor over itself.
@@ -87,7 +87,7 @@ vec2 swells(vec2 q, vec2 o, vec2 s, inout float at){
   float a = 6.2831853 * u_ph1.x, b = 6.2831853 * u_ph2.y; vec2 sc = vec2(0., u_scroll * .12);
   float R = clamp(min(s.x * .2, s.y * .9), 70., 230.);
   // they wander at most ~100 px (on a wide header too), so the floor drifts, never slides
-  vec2 A = min(s * .2, vec2(100., 40.));
+  vec2 A = min(s * .12, vec2(100., 40.));
   vec2 c1 = o + s * vec2(.30, .55) + A * vec2(.8 * sin(a), cos(b)) - sc;
   vec2 c2 = o + s * vec2(.72, .45) + A * vec2(.7 * cos(b + 1.), sin(a + 2.)) - sc;
   vec2 c3 = o + s * vec2(.52, .40) + A * vec2(sin(b - .7), .9 * cos(a + 4.)) - sc;
@@ -191,7 +191,7 @@ void main(){
   #ifdef PHONE
   q.x += u_shear * (q.y - u_vp.y * .5) * .06;
   #endif
-  vec2 qb = bend(q, .22);
+  vec2 qb = bend(q, 0.);
   float zs = zsAt(qb);
   float e1 = vor(qb / SC_FINE + u_d1, u_ph1);
   #ifndef PHONE
@@ -284,10 +284,10 @@ void main(){
     // the water band the swells drift through: the whole header on a computer, the strip above the glass on a phone
     float bTop = (u_stage > .5 && u_pv.z > 0.) ? (u_pv.y + u_pv.w) / u_dpr + 14. : 0.;
     float at = 0.;
-    vec2 qb = swells(bend(q, u_stage > .5 ? .12 : .22), u_off + vec2(0., bTop), vec2(hs.x, hs.y - bTop), at);
+    vec2 qb = swells(bend(q, 0.), u_off + vec2(0., bTop), vec2(hs.x, hs.y - bTop), at);
     // one slow field sets both how brightly a stretch of floor is lit and which net rules it (bright stretches lie under
     // the long swell, so they carry the wide cells)
-    float rgn = vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .45 - u_d2 * .25);
+    float rgn = vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .15 - u_d2 * .6);
     float zs = smoothstep(.3, .72, rgn);
     // a phone's band is narrow: the same floor seen a little closer to the surface, so its cells come in a richer count
     vec2 qn = qb * (u_stage > .5 ? 1.55 : 1.);
@@ -378,8 +378,8 @@ void main(){
   float rb = ringAt(p, u_ring, 22., w);
   vec2 q = p + w; q.y -= u_scroll * .12;
   float at = 0.;
-  vec2 qb = swells(bend(q, .22), u_off, hs, at);
-  float rgn = vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .9 - u_d2 * .25);
+  vec2 qb = swells(bend(q, 0.), u_off, hs, at);
+  float rgn = vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .3 - u_d2 * .6);
   float zs = smoothstep(.3, .72, rgn), mag = clamp(at, 0., 1.);
   vec2 v1 = vor3(qb / SC_FINE + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / SC_BIG + u_d2, u_ph2);
   float fA = vn(qb / 170. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .22);
@@ -671,7 +671,7 @@ function start(calm) {
   const phone = coarse || innerWidth < 720;
   const sim = !!window.__PMO_SIM__;
   const STILL = 14;
-  const TS = phone ? .4 : .3;   // the water's pace: slow enough that the floor breathes, never churns
+  const TS = phone ? .68 : .35;   // the water's pace: slow enough that the floor breathes, never churns
   const now = () => performance.now();
   const T0 = now();
   const pp = (v, m) => { const x = v % (2 * m); return m - Math.abs(m - x); };   // ping-pong, never jumps
@@ -765,8 +765,8 @@ function start(calm) {
       u_vp: () => [innerWidth, appH()],
       u_d1: () => { step(); return [pp(S.t * TS * .0062, 40), pp(S.t * TS * .0024, 40)]; },
       u_d2: () => [-pp(S.t * TS * .0052, 40) + 7.3, pp(S.t * TS * .0018, 40) + 3.1],
-      u_ph1: () => [fr(S.t * TS / 218.5), fr(S.t * TS / 275.9)],
-      u_ph2: () => [fr(S.t * TS / 250 + .37), fr(S.t * TS / 318.3 + .11)],
+      u_ph1: () => [fr(S.t * TS / 132.4), fr(S.t * TS / 167.2)],
+      u_ph2: () => [fr(S.t * TS / 151.5 + .37), fr(S.t * TS / 192.9 + .11)],
       u_phr: () => [fr(S.t / 21), fr(S.t / 29)],
       u_phs: () => [fr(S.t * TS / 71), fr(S.t * TS / 97)],
       u_sharp: () => S.sharp, u_sun: () => S.sun, u_appr: () => S.appr.v,

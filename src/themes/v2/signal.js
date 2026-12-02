@@ -125,12 +125,14 @@ vec3 grid(vec2 q, float S, vec2 off, float dens, float blur, float g, float band
     vec2 v = (p - (cid + .5 + (h.yz - .5) * .16)) * S;
     // a photographic spread of sizes: mostly small lights, a few large discs
     float sz = k.x * k.x;
-    // breath: about half the lights slowly swell and dim (9-22 s), as the rain beyond the glass thickens and thins
+    // breath: each light's slow twinkle (one sine, 8-33 s); about half of them also swell and dim with it, as the rain
+    // beyond the glass thickens and thins
 #ifdef PHONE
-    float brt = .5 + .5 * sin(6.2831853 * (k.z * 3.7 + u_m2.z * (.055 + .07 * k.y)));
+    float tws = sin(6.2831853 * (k.y + u_m2.z * (.05 + .08 * k.z)));
 #else
-    float brt = .5 + .5 * sin(6.2831853 * (k.z * 3.7 + u_m2.z * (.045 + .06 * k.y)));
+    float tws = sin(6.2831853 * (k.y + u_m2.z * (.03 + .05 * k.z)));
 #endif
+    float brt = .5 + .5 * tws;
     float brk = step(.45, fract(k.z * 5.3 + k.w));
     float r = (.05 + .22 * sz) * S * (1. + BREATHR * brk * (brt - .5));
     float rb = r * (1. + .28 * bl);
@@ -144,9 +146,9 @@ vec3 grid(vec2 q, float S, vec2 off, float dens, float blur, float g, float band
     // the faint ring of a real lens, on the largest discs only
     float rim = smoothstep(.6, .9, k.x) * smoothstep(rb * .72, rb - soft * .4, d) * a * (1. - bl) * .5;
 #ifdef PHONE
-    float tw = .68 + .32 * sin(6.2831853 * (k.y + u_m2.z * (.05 + .08 * k.z)));
+    float tw = .68 + .32 * tws;
 #else
-    float tw = .80 + .20 * sin(6.2831853 * (k.y + u_m2.z * (.03 + .05 * k.z)));
+    float tw = .80 + .20 * tws;
 #endif
     vec3 pc = pal(h.w);
     float amp = (.32 + .68 * k.w * k.w) * tw * mix(1.15, .48, sz) * mix(1., .72, bl) * mix(1., BREATHA0 + BREATHA1 * brt, brk);

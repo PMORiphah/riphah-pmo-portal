@@ -371,7 +371,7 @@ ${H} .ig-pass { inset: 0; overflow: hidden; }
 ${H} .ig-pass > i { position: absolute; top: 0; height: 100%; left: 0; width: calc(var(--w, 1200px) * .9); will-change: transform; mix-blend-mode: multiply;
   background: linear-gradient(100deg, rgba(255,255,255,0) 4%, rgba(200,236,222,.9) 22%, rgba(250,236,196,.9) 40%, rgba(246,212,222,.9) 58%, rgba(214,220,248,.9) 76%, rgba(255,255,255,0) 96%);
   opacity: .28; transform: translateX(calc(var(--w, 1200px) * -.9)); animation: igIri 150s linear infinite -40s; }
-@media (max-width: 719px) { ${H} .ig-pass > i { opacity: .4; animation-duration: 70s; animation-delay: -20s; }
+@media (max-width: 719px) { ${H} .ig-pass > i { opacity: .32; animation-duration: 120s; animation-delay: -34s; }
   ${H} .ig-pass > b { opacity: .75; } ${H} .ig-pass > b, ${H} .ig-shine, ${H} .ig-shine-in { animation-duration: 10s; } }
 @keyframes igIri { to { transform: translateX(var(--w, 1200px)); } }
 ${H} .ig-pass > b { position: absolute; top: 0; height: 100%; left: 0; width: 250px; will-change: transform;
