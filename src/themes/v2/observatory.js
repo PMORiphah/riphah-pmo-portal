@@ -91,7 +91,7 @@ vec3 dustAt(vec2 cs, float yb, float knots, float sweep, vec3 rust){
   vec2 q = cs + (vec2(vn(wq + 1.7), vn(wq + 8.3)) - .5) * 36.;
   float tex = fbm(q * .034);
   float lit = clamp((tex - fbm((q - vec2(-1.5, 3.2)) * .034)) * 5.5, -1., 1.);
-  float face = exp(-yb / (14. + 14. * tex)) * (1. + .35 * sweep);
+  float face = exp(-yb / (14. + 14. * tex)) * (1. + .24 * sweep);
   float body = exp(-yb / (30. + 34. * tex));
   vec3 dust = rust * (.05 + .14 * tex) * body + rust * (.48 + .80 * tex) * face + vec3(1., .78, .55) * face * face * .25 * knots;
   dust += vec3(.98, .66, .44) * max(lit, 0.) * (.12 + .50 * face) * body * smoothstep(.30, .55, tex);   // lit crests
@@ -145,7 +145,7 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   float gas = smoothstep(.34, .80, d);
   // wisps rising off the edge: value noise stretched upward
   float ws = mix(wispN(cs, w, d, F_FLOW.y), wispN(cs, w, d, F_FLOW.x), F_FLOW.z);
-  float wisp = smoothstep(.56, .93, ws) * exp(-above / (22. + 40. * D)) * (1. - step(0., yb)) * .6 * (1. + .9 * sweep);
+  float wisp = smoothstep(.56, .93, ws) * exp(-above / (22. + 40. * D)) * (1. - step(0., yb)) * .6 * (1. + .7 * sweep);
   float hiSky = smoothstep(0., cy * 1.1, above);                 // toward the top: black sky, the stars carry it
   vec3 F = violet * gas * (.22 + 1.15 * env) * (.25 + .75 * reach) * (1. - .55 * hiSky);
   F += violet * pow(rg, 3.) * gas * reach * (.30 + .9 * D);
@@ -159,7 +159,7 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   // analytic anti-aliasing: when a layer runs below device resolution the rim and the edge widen to one internal
   // pixel (energy kept), so the cliff never shows stair steps
   float aa = 1. / max(u_dpr, .25), rw = max(2.6, 1.8 * aa);
-  float rim = exp(-abs(yb) / rw) * (2.6 / rw) * (1. + .8 * sweep) * (.84 + .32 * vn(vec2(cs.x * .045, u_time * .35 * (1. - F_STILL))));
+  float rim = exp(-abs(yb) / rw) * (2.6 / rw) * (1. + .8 * sweep) * (.84 + .32 * vn(vec2(cs.x * .045, u_time * .24 * (1. - F_STILL))));
   F += mix(rust * 1.7, vec3(1., .84, .66), .40) * rim * (.80 + .5 * env + .9 * knots) * (.75 + .25 * gas);
   F += (rust * exp(-above / 8.) * .55 + violet * exp(-above / 24.) * .30 + vec3(.80, .74, 1.) * knots * exp(-above / 7.) * .35) * (1. - step(0., yb));
 #ifndef PHONE
@@ -261,7 +261,10 @@ void main(){
   vec2 a1 = starLayer(q + vec2(0., u_scroll * .02) + u_par * 4., 48., .13, 1.3, .95);
   vec2 a2 = starLayer(q + vec2(0., u_scroll * .05) + u_par * 9., 74., .17, 7.7, 1.);
   vec2 a3 = starLayer(q + vec2(0., u_scroll * .10) + u_par * 16., 112., .22, 3.1, 1.1);
-  vec3 sc = starTint(a1.y) * a1.x * .8 + starTint(a2.y) * a2.x + starTint(a3.y) * a3.x * 1.25;
+  // the nearest gutter stars scintillate, each at its own slow rate (dimming only, so the gutters never brighten)
+  float tw3 = 1. - (1. - u_fx.w) * .4 * (.5 + .5 * sin(6.2831853 * (u_time * (.07 + .18 * fract(a3.y * 5.7)) + a3.y * 11.)));
+  float tw2 = 1. - (1. - u_fx.w) * .25 * (.5 + .5 * sin(6.2831853 * (u_time * (.05 + .12 * fract(a2.y * 3.1)) + a2.y * 17.)));
+  vec3 sc = starTint(a1.y) * a1.x * .8 + starTint(a2.y) * a2.x * tw2 + starTint(a3.y) * a3.x * 1.25 * tw3;
 #endif
   // a faint violet nebula wash (one fbm), only as chroma under the veil
   vec2 dr = vec2(sin(6.2831853 * u_ph.x), cos(6.2831853 * u_ph.x)) * .35;
@@ -283,7 +286,7 @@ void main(){
 const HERO = (phone) => (phone ? "#define PHONE\n" : "") + GLSL + STARS + SPIKE + FIELD + `
 uniform vec4 u_pv; uniform vec4 u_pc; uniform vec4 u_ps; uniform vec4 u_pt;
 uniform vec4 u_s0; uniform vec4 u_s1; uniform vec4 u_s2; uniform vec4 u_s3; uniform vec4 u_s4; uniform vec4 u_s5; uniform vec4 u_s6; uniform vec4 u_s7;
-uniform vec4 u_lp; uniform vec4 u_ex; uniform vec3 u_flow; uniform vec2 u_core; uniform vec2 u_par; uniform vec2 u_ph; uniform float u_band; uniform float u_still; uniform float u_sw; uniform vec3 u_dr;
+uniform vec4 u_lp; uniform vec4 u_ex; uniform vec3 u_flow; uniform vec2 u_core; uniform vec2 u_par; uniform vec2 u_ph; uniform float u_band; uniform float u_still; uniform float u_sw; uniform vec3 u_dr; uniform vec4 u_met;
 float prot(vec2 hp, vec4 r){ if (r.z <= 0.) return 1.; vec2 c = r.xy + r.zw * .5; return smoothstep(0., 34., sdBox(hp - c, r.zw * .5 - 16.) - 6.); }
 // the composition: a cliff of dust along the foot of the field (its lit rim the bright core of the image), violet gas
 // above it, teal wisps further out, the core of the nebula over the open sky between the verdict and CPI. The faint
@@ -330,7 +333,9 @@ void main(){
 #ifndef PHONE
   vec2 b3 = starLayer(src + u_par * 20., 78., .30, 4.9, 1.15);
   float r3 = smoothstep(.15 - .15 * b3.x, .25 - .15 * b3.x, rev);
-  st += starTint(b3.y) * b3.x * r3 * 1.25;
+  // the nearest stars scintillate slowly, each at its own rate (0.08-0.28 Hz), never fully dimming
+  float t3 = 1. - tws * .32 * (.5 + .5 * sin(6.2831853 * (u_time * (.08 + .2 * fract(b3.y * 7.3)) + b3.y * 5.)));
+  st += starTint(b3.y) * b3.x * t3 * r3 * 1.25;
 #endif
   // the art-directed spiked stars (JS places them clear of every figure); each appears at its brightness rank
   vec3 sp = vec3(0.);
@@ -342,6 +347,15 @@ void main(){
   SPK(u_s4, .32) SPK(u_s5, .40) SPK(u_s6, .48) SPK(u_s7, .56)
 #endif
   art += st + sp * .85;
+  // a rare meteor high in the open sky (every 20-40 s, 0.9 s): a hairline streak with a warm head, fading in and out
+  if (u_met.w > 0. && u_met.w < 1.) {
+    vec2 md = vec2(cos(u_met.z), sin(u_met.z)), mn = vec2(-md.y, md.x);
+    vec2 head = u_met.xy + md * u_met.w * 260.;
+    vec2 rv = src - head; float al = dot(rv, md), pe = dot(rv, mn);
+    float mk = exp(-pe * pe / .7) * (al < 0. ? exp(al / 70.) : exp(-al * al / 2.));
+    float env = sin(3.14159 * u_met.w); env *= env;
+    art += mix(vec3(.80, .78, 1.), vec3(1., .92, .82), exp(al / 14.)) * mk * env * .85 * (1. - smoothstep(F_CY * .55, F_CY * .95, hp.y));
+  }
   if (lk > .001) {
     // the Einstein ring is the field's own light, smeared into an arc: bright where gas or stars are lensed, a faint
     // cool hairline over dark dust; red, green and blue land at slightly different radii (a touch of dispersion)
@@ -1030,7 +1044,7 @@ function start(calm0) {
   rects.u_c9 = ".pmo-page .pmo-reveal > div";
   rects.u_c10 = ".pmo-page .pmo-reveal + .pmo-reveal > div";
   rects.u_c11 = '.pmo-page .pmo-card-in, [data-tour="projects-filters"]';
-  const flow = () => { const a = (S.t / 12) % 1; return [a * 84, ((a + .5) % 1) * 84, 1 - Math.abs(2 * a - 1)]; };
+  const flow = () => { const a = (S.t / 17) % 1; return [a * 84, ((a + .5) % 1) * 84, 1 - Math.abs(2 * a - 1)]; };
   const lensT = () => { const a = (now() - S.pulse.t0) / 600; return calm() || a >= 1 ? 1 : Math.max(0, a); };
   appL = layer({ where: "app", name: "app", fragment: APP(phone), rects, fallback: "#04050C", still: 18, scale: phone ? .4 : .9, budget: phone ? 220000 : 1400000,
     uniforms: {
@@ -1045,14 +1059,14 @@ function start(calm0) {
   heroL = layer({ where: "hero", name: "hero", fragment: HERO(phone), still: 18, scale: "device", fallback: "#070912",
     uniforms: {
       u_still: calm() ? 1 : 0, u_band: PBAND,
-      u_dr: () => { const a = 6.2831853 * S.t / 96; return calm() ? [0, 0, 1] : [Math.cos(a) * (phone ? 54 : 26), Math.sin(a) * (phone ? 28 : 14), 1 + (phone ? .2 : .08) * Math.sin(6.2831853 * S.t / 11)]; },
+      u_dr: () => { const a = 6.2831853 * S.t / 140; return calm() ? [0, 0, 1] : [Math.cos(a) * (phone ? 54 : 24), Math.sin(a) * (phone ? 28 : 12), 1 + (phone ? .16 : .045) * Math.sin(6.2831853 * S.t / 16)]; },
       u_pv: pick(() => S.hero.pv), u_pc: () => S.hero.pc, u_ps: () => S.hero.ps, u_pt: () => S.hero.pt,
       u_s0: () => S.hero.st[0], u_s1: () => S.hero.st[1], u_s2: () => S.hero.st[2], u_s3: () => S.hero.st[3],
       u_s4: () => S.hero.st[4], u_s5: () => S.hero.st[5], u_s6: () => S.hero.st[6], u_s7: () => S.hero.st[7],
       u_lp: () => [S.lens.x, S.lens.y, S.lens.a, phone ? 40 : 48],
       u_ex: () => { const n = now(), m = momentVals(n); const rx = n - S.rexT0 < 2000 ? .3 + .7 * ease((n - S.rexT0) / 700) : 1;
         return [(.07 + .93 * m[1]) * rx * (1.1 + 1.2 * S.D), S.D, m[2], m[3]]; }, u_flow: flow,
-      u_core: () => S.hero.core, u_par: () => S.par, u_ph: () => [(S.t / 52) % 1, (S.t / 84) % 1], u_sw: () => (S.t / 15) % 1,
+      u_core: () => S.hero.core, u_par: () => S.par, u_ph: () => [(S.t / 80) % 1, (S.t / 128) % 1], u_sw: () => (S.t / 19) % 1,
     } });
 
   // ── the mirror (computers) ──

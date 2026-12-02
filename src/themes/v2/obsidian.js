@@ -30,8 +30,8 @@ const HERODEF = `#define HEROPASS 1
 #define GL2 700.
 #define SIG .34
 #define KEYY .15
-#define KSX .5
-#define KSY .16
+#define KSX .6
+#define KSY .21
 #define KEYW 1.0
 #define FILLW .4
 #define FILLX -.24
@@ -39,8 +39,8 @@ const HERODEF = `#define HEROPASS 1
 #define FILLC .1
 #define CORE 1.1
 #define CKY 5.5
-#define BODY .1
-#define BRD .25
+#define BODY .2
+#define BRD .36
 #define HALO .05
 #define RIM .35
 #define RIMW vec2(.55, .14)
@@ -56,6 +56,11 @@ const HERODEF = `#define HEROPASS 1
 #define PADSH .6
 #define RIBA .55
 #define RIBL .55
+#define CRD 1.
+#define HPX 1.4
+#define HPY 1.1
+#define TWS .028
+#define SWEEP .55
 `;
 const SILK = (phone, hero) => (hero ? HERODEF : "") + (phone ? "#define PHONE 1\n" : "") + GLSL + `
 uniform vec3 u_base; uniform vec3 u_champ; uniform vec3 u_ph;
@@ -202,6 +207,18 @@ const float TAU = 6.2831853;
 #ifndef CORE
 #define CORE .8
 #endif
+#ifndef CRD
+#define CRD 1.
+#endif
+#ifndef HPX
+#define HPX 2.
+#endif
+#ifndef HPY
+#define HPY 1.5
+#endif
+#ifndef TWS
+#define TWS .045
+#endif
 
 float sdR(vec2 p, vec4 r, float rad){ vec2 c = r.xy + .5 * r.zw; vec2 d = abs(p - c) - .5 * r.zw + rad;
   return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - rad; }
@@ -284,8 +301,8 @@ void main(){
     vec2 Dh = normalize(vec2(.62, 1.)); vec2 Dh2 = normalize(vec2(-.35, 1.));
     float bend = 26. * sin(hq.x * .006 + u_ph.y * TAU);
     float gk = clamp(W / 1200., .5, 1.), gl1 = GL1 * gk, gl2 = GL2 * gk;
-    float ah = TAU * ((dot(hq, Dh) + bend) / gl1 - u_ph.x * 2.);
-    float ah2 = TAU * ((dot(hq, Dh2) - .6 * bend) / gl2 + u_ph.y * 1.5);
+    float ah = TAU * ((dot(hq, Dh) + bend) / gl1 - u_ph.x * HPX);
+    float ah2 = TAU * ((dot(hq, Dh2) - .6 * bend) / gl2 + u_ph.y * HPY);
 #ifdef PHONE
     float A = GA * inH, A2 = 0.;
 #else
@@ -298,7 +315,7 @@ void main(){
   float flatK = mix(FMIN, 1., smoothstep(0., 110., dm)) * mix(.45, 1., smoothstep(0., 44., dp));
   h *= flatK; G *= flatK;
   // crumple: a faint irregularity in the folds (low octaves only, so it never reads as grain)
-  vec3 cr = crumple(s * 3.1 + vec2(u_m.z, -.6 * u_m.z));
+  vec3 cr = crumple(s * 3.1 + vec2(u_m.z, -.6 * u_m.z) * CRD);
   h += CRK * cr.x; G += CRK * cr.yz * 3.1;
   // a hand under the silk (pointer energy) and the touch glow on phones
   vec2 lp = u_lt.xy / S;
@@ -387,13 +404,26 @@ void main(){
   vec2 dkf = (r - vec2(FILLX, -.04)) / vec2(FILLS, .55);
   spec += mix(u_champ, vec3(.85, .86, .9), FILLC) * FILLW * exp(-dot(dkf, dkf)) * sparkle * ao;
 #endif
+#ifdef SWEEP
+  // the stage's slow light: a broad soft band of studio light drifts across the header (one pass every 2 min, eased
+  // at both ends), so the flanks of every fold it crosses warm up in turn and the whole band reads lit, not just the
+  // crests. It lights the cloth by its fold slope (flanks facing up-left), never as a flat wash.
+  if (u_hero.z > 1.) {
+    float sx = (q.x - u_hero.x) / max(u_hero.z, 1.) - .35 * (q.y - u_hero.y) / max(u_hero.z, 1.);
+    float sp = fract(u_time / 120. + .2), sc = mix(-.35, 1.35, sp * sp * (3. - 2. * sp));
+    float sd = (sx - sc) / .4, swp = exp(-sd * sd);
+    float face = smoothstep(-.35, .55, -(r.y * .8 + r.x * .35)) * ao;
+    spec += (vec3(.50, .37, .25) * .9 + u_champ * .35) * SWEEP * swp * face * (.75 + .25 * fib);
+    spec += u_champ * .25 * SWEEP * swp * key * sparkle;
+  }
+#endif
   // the Unveiling's crest: a sharp highlight races along the travelling fold
   spec += u_champ * crest * (.8 + .4 * fib) * 1.25;
 
   vec3 col = u_base + cloth + spec;
 #ifdef RIBL
   if (ribOn > .5) {
-    float tw = ribAl * .0068 + u_time * .045 + 1.9, ct = cos(tw), stw = sin(tw);
+    float tw = ribAl * .0068 + u_time * TWS + 1.9, ct = cos(tw), stw = sin(tw);
     float hw = 21. * (.32 + .68 * abs(ct));
     float u = ribD / hw;
     float inR = smoothstep(-30., 4., -sdR(q, u_hero, 16.));

@@ -69,6 +69,11 @@ vec3 ridge(float k, vec3 base, float air, float crest, float yy, float facing){
   float nc = exp(-rimd / (12. + 7. * k));
   c *= 1. + .22 * facing * u_lit * nc;
   c = mix(c, c * (u_sunc * 1.45 + .12), max(facing, 0.) * u_lit * .36 * nc);
+  // the low sun rakes across the whole face: sunlit slopes warm and bright, the turned-away slopes in cool shade
+  float fl = facing * u_lit * (1. - .35 * u_night);
+  c *= 1. + .15 * fl;
+  c = mix(c, c * (u_sunc * 1.30 + .06), max(fl, 0.) * .26);
+  c = mix(c, c * vec3(.90, .94, 1.04), max(-fl, 0.) * .30);
   // the forest on the faces of the two nearer ridges (fixed to the ridge: it moves with its parallax)
   // tree crowns (round, ~3 CSS px) and broad gullies running down the slope (~40 px): woodland, never rain
   if (k > 1.5) {
@@ -142,6 +147,11 @@ void main(){
     GLOW += RAYS * exp(-sd * 1.5) * .26;
   }
   sky += u_sunc * (GLOW + hband);
+  // depth in the air: a luminous band low over the far range, warmer and brighter toward the sun's side
+  float sside = u_sun.x < .5 ? 1. - u : u;
+  float lowAir = exp(-abs(yy - .62) / .16);
+  sky = mix(sky, mix(u_hor, vec3(1., .99, .96), .55), lowAir * .26 * (1. - .5 * u_night));
+  sky += u_sunc * (.06 + .22 * u_mie) * u_lit * exp(-(1. - sside) * 2.4) * exp(-abs(yy - .66) / .30) * (1. - u_night);
   sky += vec3(.20, .12, .05) * u_night * exp(-max(yy - .35, 0.) / .30);
   // fair-weather cloud drifting over the range, its shape slowly changing (catches the sun's colour; thin at night)
   float cy = (p.y - bandY) / bandH;
@@ -178,10 +188,10 @@ void main(){
       if (k1 > 0.) col = mix(col, ridge(1., u_k1, .42, r1, yy, 0.), k1);
     }
     TXK = tx2;
-  if (k2 > 0.) col = mix(col, ridge(2., u_k2, .20, c2, yy, clamp(-(PR(x2 + .016, .625) - PR(x2 - .016, .625)) * sgn * 6., -1., 1.)), k2);
+  if (k2 > 0.) col = mix(col, ridge(2., u_k2, .20, c2, yy, clamp(-((PR(x2 + .016, .625) - PR(x2 - .016, .625)) * 3.6 + (PR(x2 + .005, .625) - PR(x2 - .005, .625)) * 6.) * sgn, -1., 1.)), k2);
   }
   TXK = tx;
-  if (k3 > 0.) col = mix(col, ridge(3., u_k3, 0., c3, yy, clamp(-(PR(x3 + .016, .875) - PR(x3 - .016, .875)) * sgn * 6., -1., 1.)), k3);
+  if (k3 > 0.) col = mix(col, ridge(3., u_k3, 0., c3, yy, clamp(-((PR(x3 + .016, .875) - PR(x3 - .016, .875)) * 3.6 + (PR(x3 + .005, .875) - PR(x3 - .005, .875)) * 6.) * sgn, -1., 1.)), k3);
   float layer = yy < r3 ? 3. : yy < r2 ? 2. : yy < r1 ? 1. : yy < r0 ? 0. : -1.;
   float below = layer > 2.5 ? 0. : layer > 1.5 ? c3 : layer > .5 ? max(c2, c3) : layer > -.5 ? max(r1, max(c2, c3)) : max(max(r0, r1), max(c2, c3));
   // mist: veils lying just above each nearer crest, two layers drifting at their own speeds between the ridges
@@ -213,6 +223,13 @@ void main(){
 #else
   if (layer > 2.5) mist = u_mistA * .55 * exp(-yy / .08) * (.3 + 1. * bank);
 #endif
+  // valley fog lying level in the saddles of the nearer crest: a still lake of air, its surface slowly breathing
+  if (layer > .5 && layer < 2.5) {
+    float lvl = layer > 1.5 ? V + .155 : V + .36 - .14 * sc;
+    lvl += .016 * (n1 - .5) + .006 * sin(u_ph.w * 1.3 + x0 * 5.);
+    float pool = smoothstep(lvl + .018, lvl - .04, yy) * smoothstep(0., .05, lvl - below);
+    mist = max(mist, pool * u_mistA * (1.05 + .35 * bank));
+  }
   if (u_touch.z > 0.) mist *= 1. - u_touch.z * exp(-dot(p - u_touch.xy, p - u_touch.xy) / pow(70. * d, 2.));
 #ifndef PHONE
   vec2 pq = (p - u_pointer * u_res) / d;
@@ -224,6 +241,16 @@ void main(){
   mc = mix(mc, vec3(.96, .78, .56), u_night * exp(-max(yy, 0.) / .22) * .62);
   col = mix(col, mc, clamp(mist, 0., .86));
   col += u_sunc * RAYS * exp(-sd * 1.05) * (clamp(mist, 0., 1.) * .9 + .06) * .42;
+  // the low sun's shafts rake across the range from its side, gilding the mist they pass through
+  float rk = u_lit * (1. - u_night) * (.35 + u_mie);
+  if (rk > .02 && layer > -.5) {
+    vec2 cq2 = p / d;
+    float sdir = u_sun.x < .5 ? 1. : -1.;
+    float qq = cq2.y + cq2.x * .30 * sdir;
+    float bm = vn(vec2(qq / 34. + u_ph.x * .5, 2.7)) * .65 + vn(vec2(qq / 13. - u_ph.x * .4, 6.1)) * .35;
+    float shaft = smoothstep(.42, .80, bm) * exp(-(1. - sside) * 1.6);
+    col += mix(u_sunc, vec3(1., .82, .52), .45) * shaft * rk * (clamp(mist, 0., 1.) * .55 + .045) * .55;
+  }
   // night: the city glows along the valley, its lights twinkle (0.25 Hz), the road to Pir Sohawa climbs the crest
   if (u_night > .01) {
     col = mix(col, vec3(.98, .70, .40), u_night * exp(-max(yy + .02, 0.) / .085) * .34);
@@ -762,7 +789,8 @@ ${H}[data-mg-cloud] [data-tour="projects-hero"]::before { animation-delay: .18s;
 ${H} .mg-kites { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; opacity: 0; transition: opacity 2.4s ease; }
 ${H}[data-mg-birds] .mg-kites { opacity: 1; }
 ${H} .mg-kite { position: absolute; width: 0; height: 0; animation: mgKx var(--d) ease-in-out infinite alternate; animation-delay: var(--dl); }
-${H} .mg-kite > i { position: absolute; display: block; animation: mgKy var(--d) ease-in-out infinite alternate; animation-delay: calc(var(--dl) - var(--d) / 2); }
+${H} .mg-kite > i { position: absolute; display: block; animation: mgKy var(--d) ease-in-out infinite alternate, mgBank calc(var(--d) * 2) ease-in-out infinite; animation-delay: calc(var(--dl) - var(--d) / 2), var(--dl); }
+@keyframes mgBank { 0%, 50%, 100% { rotate: 0deg; scale: 1; } 25% { rotate: 9deg; scale: 1.06; } 75% { rotate: -9deg; scale: .94; } }
 ${H} .mg-kite svg { display: block; width: var(--w); height: auto; transform-origin: 50% 55%; margin: calc(var(--w) * -.15) 0 0 calc(var(--w) * -.5); animation: mgFlap var(--f) linear infinite; animation-delay: var(--dl); fill: rgba(28,36,30,var(--o)); }
 @keyframes mgKx { from { transform: translate3d(calc(var(--r) * -1), 0, 0); } to { transform: translate3d(var(--r), 0, 0); } }
 @keyframes mgKy { from { transform: translate3d(0, calc(var(--r) * -.26), 0); } to { transform: translate3d(0, calc(var(--r) * .26), 0); } }
@@ -967,7 +995,7 @@ function start(calm) {
     u_ok: binder(() => hero), ...shared,
     u_mie: L("mie"), u_k0: L("k0"), u_k1: L("k1"), u_k2: L("k2"), u_k3: L("k3"),
     u_mistA: () => Math.max(.44, S.L.mistA), u_lit: L("lit"), u_rim: L("rim"), u_haze: L("haze"), u_sun: sunU, u_moon: moonU,
-    u_ph: () => [pp(S.t * .035, 3000), pp(S.t * .042, 3000), pp(S.t * .075, 3000), pp(S.t * .16, 3000)],
+    u_ph: () => [pp(S.t * .030, 3000), pp(S.t * .032, 3000), pp(S.t * .054, 3000), pp(S.t * .16, 3000)],
     u_car: () => (S.t * .9) % 64, u_rev: () => S.rev, u_dayk: () => Math.max(0, Math.min(1, (S.sun.el - 4) / 10)), u_shift: () => Math.max(-1.2, Math.min(1.2, S.shift.v)),
     u_touch: () => { const t = S.touch; if (!t) return [0, 0, 0, 0]; const a = (now() - t.t) / 600; if (a >= 1) { S.touch = null; return [0, 0, 0, 0]; }
       const c = hero && hero.canvas; if (!c || !c._hr) return [0, 0, 0, 0]; const k = c.width / c._hr.width;

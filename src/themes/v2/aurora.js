@@ -65,6 +65,59 @@ vec3 slabLight(vec2 q, vec4 R){
   return vec3(caustic(p, t), caustic(p + vec2(.045, .02), t), caustic(p + vec2(.095, .04), t));
 }
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
+// lift a colour toward white until it is at least this light (keeps its hue: a pastel of itself, never grey)
+vec3 lightUp(vec3 c, float tgt){ float L = lum(c); if (L >= tgt) return c; return 1. - (1. - c) * ((1. - tgt) / max(1. - L, 1e-3)); }
+// the spectrum a prism throws: t 0 = red (bent least) .. 1 = violet (bent most)
+vec3 spec(float t){ return clamp(.5 + .5 * cos(6.2831853 * (clamp(t, 0., 1.) * .8 + vec3(0., -.333, -.667))), 0., 1.); }
+// an equilateral triangle, apex up (screen space, y down), r = half its side; < 0 inside
+float sdTri(vec2 p, float r){ const float k = 1.7320508; p.y = -p.y; p.x = abs(p.x) - r; p.y = p.y + r / k;
+  if (p.x + k * p.y > 0.) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.; p.x -= clamp(p.x, -2. * r, 0.); return -length(p) * sign(p.y); }
+// THE PRISM: a beam of white light enters a glass prism (centre c, half side r) and leaves it fanned into a slow, living
+// spectrum. Returns the light (rgb) and its strength (a); g = the prism's own glass (x inside 0..1, y edge light).
+// din = the beam's direction, th = the fan's centre angle (rad, + = down), sp = its spread, reach = its fall-off (px)
+vec4 prism(vec2 q, vec2 c, float r, vec2 din, float bx0, float th, float sp, float reach, float tm, out vec2 g){
+  float h = r * 1.7320508;
+  vec2 E = c + vec2(-.5 * r, -h / 6.), X = c + vec2(.5 * r, -h / 6.);
+  float sd = r > 1. ? sdTri(q - c, r) : 1e4;
+  g = vec2(1. - smoothstep(-.8, .8, sd), exp(-abs(sd) / .9));
+  vec3 L = vec3(0.); float A = 0.;
+  // the incoming beam: a white core and a soft halo, ending on the prism's left face
+  vec2 rel = q - E; float s = dot(rel, din), dperp = abs(dot(rel, vec2(-din.y, din.x)));
+  if (s < 0. && sd > -.5) {
+    float b = exp(-dperp * dperp / 1.6) * .9 + exp(-dperp * dperp / 40.) * .32 + exp(-dperp / 14.) * .10;
+    b *= (.82 + .18 * sin(tm * .7 + s * .02)) * smoothstep(bx0, bx0 + 46., q.x);
+    L += vec3(1.) * b; A = max(A, b);
+  }
+  // the bloom where it strikes the glass
+  { vec2 e = q - E; float bl = exp(-dot(e, e) / (2.2 * r)) * (.85 + .15 * sin(tm * 1.1)); L += vec3(1.) * bl; A = max(A, bl); }
+  // the fan: leaves the right face, red at the top, violet at the bottom; soft at its edges, softer further out
+  vec2 f = q - X; float d = length(f);
+  if (f.x > -2. && sd > -.5) {
+    float ang = atan(f.y, max(f.x, 1e-3));
+    float t = (ang - (th - .5 * sp)) / sp;
+    float soft = .05 + 14. / (d + 30.);
+    float edge = smoothstep(-soft, soft, t) * smoothstep(-soft, soft, 1. - t);
+    float fall = smoothstep(0., 10., d) * exp(-d / reach);
+    // light travels outward along the fan in slow, broad pulses
+    float pulse = .86 + .14 * sin(d * .018 - tm * .9);
+    float a = edge * fall * pulse;
+    vec3 sc = spec(t + .03 * sin(tm * .37 + d * .004));
+    L += sc * a; A = max(A, a);
+  }
+  // inside the glass the beam crosses and starts to split
+  if (g.x > .01) { vec2 ex = X - E; float u = clamp(dot(q - E, ex) / dot(ex, ex), 0., 1.);
+    vec2 pr = E + ex * u; float w = 2. + 9. * u; float dd = (q.y - pr.y) / w;
+    float a = exp(-dd * dd * 1.5) * g.x * .9; L += mix(vec3(1.), spec(.5 + .5 * clamp(dd, -1., 1.)), u) * a; A = max(A, a); }
+  // a slow twinkle on the apex, where the glass catches the key light
+  { vec2 ap = q - (c + vec2(0., -2. * h / 3.)); float tw = .55 + .45 * sin(tm * .6);
+    float st = (exp(-dot(ap, ap) / 5.) + exp(-abs(ap.x) / .7) * exp(-abs(ap.y) / 9.) * .5 + exp(-abs(ap.y) / .7) * exp(-abs(ap.x) / 9.) * .5) * tw;
+    L += vec3(1.) * st; A = max(A, st); }
+  return vec4(L, clamp(A, 0., 1.));
+}
+// lay the prism's light over a colour, never darker than tgt (luminance), then its glass
+vec3 shine(vec3 col, vec4 P, vec2 G, float tgt){
+  vec3 c = clamp(col * (1. - .5 * P.a) + P.rgb * .8, 0., 1.); c = lightUp(c, tgt);
+  c = mix(c, vec3(1.), .26 * G.x); return mix(c, vec3(1.), .7 * G.y); }
 // keep a colour at least this light (toward the pearl, never grey)
 vec3 pale(vec3 c, float tgt){ float L = lum(c), Lb = lum(u_base); if (L >= tgt) return c;
   return u_base + (c - u_base) * clamp((Lb - tgt) / max(Lb - L, 1e-3), 0., 1.); }
@@ -88,7 +141,7 @@ vec3 field(vec2 q, float def, out float fil){
   float bias = (u_warm - .5) * 1.1;
   wA *= 1. + bias; wR *= 1. + bias; wP *= 1. - bias; wS *= 1. - bias;
   vec3 hue = (u_cA * wA + u_cR * wR + u_cP * wP + u_cS * wS) / max(wA + wR + wP + wS, 1e-4);
-  hue = clamp(mix(vec3(lum(hue)), hue, 1.04), 0., 1.);
+  hue = clamp(mix(vec3(lum(hue)), hue, 1.12), 0., 1.);
   // silk: long folds running across the flow, bent by the same warp
   vec2 d1 = vec2(.80, 1.60), d2 = vec2(-.55, 1.85);
   float g1 = dot(p, d1), g2 = dot(p, d2), ph = 6.2831853 * u_off.y;
@@ -107,8 +160,8 @@ vec3 field(vec2 q, float def, out float fil){
   vec3 col = mix(u_base, hue, mix(.34, .86, dens));
   // valleys sink into a dusk slate (never violet), crests catch a pearl sheen
   vec3 deep = clamp(mix(hue * vec3(.84, .85, .91), vec3(.47, .52, .64), .16), 0., 1.);
-  col = mix(col, deep, clamp(-dif * 2.4, 0., .50));
-  col = mix(col, vec3(.995, .99, .98), clamp(dif * 1.5, 0., .28));
+  col = mix(col, deep, clamp(-dif * 2.0, 0., .30));
+  col = mix(col, vec3(1., .995, .985), clamp(dif * 1.7, 0., .36));
   if (def > .5) { fil = 0.; return col; }
   vec3 Hv = normalize(L + vec3(0., 0., 1.));
   fil = pow(max(dot(n, Hv), 0.), 90.) * (.35 + .65 * dens) * smoothstep(.004, .03, 1. - n.z);   // sheen on the folds only
@@ -248,6 +301,21 @@ void main(){
   // the pour lights each rim as the flow reaches it
   if ((inRim > .5 || zoneRim > .5) && u_m.x < .999) col = mix(col, vec3(1.), crest * .6);
 
+  // ── the prism (the header's focal light): between the verdict and the indices on desktop, on the open stage on phones
+  vec4 PR = vec4(0.); vec2 PG = vec2(0.);
+  if (inHero > .5) {
+#ifdef PHONE
+    float sh = u_zone.z > 1. ? u_zone.y - u_hero.y : 0.;
+    if (sh > 80.) { float r = min(30., sh * .23); vec2 c = vec2(u_hero.x + u_hero.z * .34, u_hero.y + sh * .5 + r * .29);
+      PR = prism(q, c, r, normalize(vec2(1., -.2)), u_hero.x - 30., .15 + .03 * sin(u_time * .1), .6 + .05 * sin(u_time * .077 + 1.), 460., u_time, PG); }
+#else
+    if (u_p1.z > 1. && u_p0.z > 1.) { float gl = u_p0.x + u_p0.z, gr = u_p1.x;
+      float r = clamp((gr - gl - 44.) * .5, 0., min(42., u_zone.w * .34));
+      vec2 c = vec2(.5 * (gl + gr), u_zone.y + .5 * u_zone.w + r * .29);
+      PR = prism(q, c, r, normalize(vec2(1., -.14)), gl - 30., .13 + .035 * sin(u_time * .11), .36 + .05 * sin(u_time * .083 + 1.), 820., u_time, PG); }
+#endif
+  }
+
   // ── zones ──
   if (inZone > .5) {
     // the header plate: frosted glass, the field pale under the four text blocks (feathered, never a box)
@@ -259,27 +327,6 @@ void main(){
     vec3 calmc = mix(pale(col, .86), vec3(1.), .16);    // under the four text blocks: pale frosted glass that still breathes
     vec3 glassc = clamp(u_base + (col - u_base) * 1.08, 0., 1.);   // between them: the field, defocused, a little richer
     float open = smoothstep(16., 120., dp) * smoothstep(0., 46., -dz);
-#ifndef PHONE
-    // desktop: between and around the figures the slab is a clear window onto the satin, in focus and in full colour,
-    // with the prism's caustic net burning through it (the focal light of the dashboard)
-    float win = smoothstep(10., 34., dp) * smoothstep(3., 22., -dz);
-    if (win > .01) { float fw; vec3 fv = field(u_zone.xy + (q - u_zone.xy) * 2.8 + vec2(220., 0.), 0., fw);
-      fv = clamp(u_base + (fv - u_base) * 1.42, 0., 1.);
-      fv += min(fw, .8) * vec3(.30, .30, .32);
-      // the prism's beam: a slow band of spectrum swinging through the window between the verdict and the indices
-      if (u_p1.z > 1.) {
-        float cx = .5 * (u_p0.x + u_p0.z + u_p1.x) + 26. * sin(u_time * .21) + 10. * sin(u_time * .53 + 1.);
-        float bx = (q.x - cx) + .62 * (q.y - (u_zone.y + .5 * u_zone.w)) * (1. + .25 * sin(u_time * .17));
-        float band = bx / 34.;
-        float a = exp(-band * band * 1.6);
-        vec3 spec = clamp(vec3(abs(band * 1.6 - 1.2) - .3, 1.2 - abs(band * 1.6), 1.2 - abs(band * 1.6 + 1.2)), 0., 1.);
-        spec = mix(vec3(1.), spec, .78);
-        float core = exp(-pow(bx / 5., 2.)) * (.55 + .25 * sin(u_time * .9));
-        fv = mix(fv, fv * .55 + spec * .62, a * .7) + vec3(core * .5);
-      }
-      glassc = mix(glassc, fv, win); }
-    open = max(open, win);
-#endif
     vec3 inner = mix(calmc, glassc, m);
     // in the open glass, away from the figures, the slab focuses the light into a slow caustic net
     // (light only ever adds here, and the ramp is wide, so the open glass never reads as a box)
@@ -288,9 +335,9 @@ void main(){
 #ifdef PHONE
       inner += open * (max(cs - vec3(.10), 0.) * vec3(.70, .68, .63) + (cs - vec3(cs.g)) * .40); }
 #else
-      cs = max(cs, slabLight(q * 1.65 + vec2(91., 37.), u_zone) * win);   // a second, finer net only in the windows
       inner += open * (max(cs - vec3(.06), 0.) * vec3(1.25, 1.2, 1.12) + (cs - vec3(cs.g)) * .9); }
 #endif
+    inner = shine(inner, PR, PG, mix(.875, .62, m));
     // each text block sits on a frosted inlay with a crisp specular edge (top-left lit, lower-right in shade)
     if (dp < 9. && dp > -6.) { float e = exp(-abs(dp + 1.) / 1.4); inner = mix(inner, vec3(1.), e * .22); }
     col = zoneRim > .5 ? mix(inner, mix(col, vec3(1.), .04), smoothstep(.05, .7, 1. + dz / rimZ)) : inner;
@@ -309,6 +356,7 @@ void main(){
     col = clamp(u_base + (col - u_base) * mix(.9, 1.3, stg), 0., 1.);
     col = mix(pale(col, .80), col, stg);
     { vec3 cs = slabLight(q, u_hero); col += (cs * vec3(.34, .33, .31) + (cs - vec3(cs.g)) * .25) * smoothstep(0., 18., -dh) * mix(.3, 1., stg); }
+    col = shine(lightUp(col, mix(.70, .80, stg)), PR, PG, .56);
     col = mix(col, vec3(1.), exp(-max(-dh, 0.) / 2.) * .6);
   } else if (inSide > .5) {
     // the sidebar: frosted pearl glass; pale under the labels, thinner in the free glass around them
@@ -322,8 +370,9 @@ void main(){
     else col = mix(mix(pale(col, .79), frost, .24), mix(pale(col, .83), frost, .46), navCap);
     col = mix(col, vec3(1.), exp(-max(sideR - 12., 0.) / 1.2) * step(12., sideR) * .5);
   } else if (inRim < .5 && dm > 0.) {
-    // gutters: under the page veil; never darker than a muted label can sit on
-    col = pale(col, .80);
+    // gutters: under the page veil; never darker than a muted label can sit on (lifted toward white, so the light keeps
+    // its colour: luminous, never milky)
+    col = lightUp(col, .80);
   }
   // touch: light blooms under the finger (phones)
   if (u_lt.z > .002) { vec2 dd = (q - u_lt.xy) / 120.; col = mix(col, vec3(1.), exp(-dot(dd, dd)) * .35 * u_lt.z); }
@@ -627,7 +676,7 @@ ${H}[data-calm] .lm-bead { display: none; }
     live(o) {
       pointer(o);
       alive(o, { see: PAGE, tiltMax: 3, magnet: 'button[style*="background: rgb(23, 24, 29)"]' });
-      world(o, { PAGE, APR, PERI, SEA, ROSE });
+      world(o, { PAGE, APR: "#F2B184", PERI: "#8E9FE8", SEA: "#80D2BD", ROSE: "#DFA3CC" });   // the light's dyes: clearer than the UI's swatches
     },
   };
   return cache;

@@ -90,23 +90,24 @@ function medallion(D, phone) {
   const base = svgEl(D, D,
     `<g fill="none" stroke-linejoin="round">` +
     `<circle cx="${f2(c)}" cy="${f2(c)}" r="${f2(R * .995)}" fill="#FAF8F1" fill-opacity=".86" stroke="none"/>` +
-    `<path d="${rope}" stroke="${IK1}" stroke-opacity=".78" stroke-width="${sw}"/>` +
-    ring(R * .872, sw, IK1, .7) + ring(R * .79, sw * .9, IK1, .55) +
+    `<path d="${rope}" stroke="${IK1}" stroke-opacity=".92" stroke-width="${sw * 1.08}"/>` +
+    ring(R * .872, sw, IK1, .86) + ring(R * .79, sw * .9, IK1, .72) +
     `<path id="${id}" d="${ptxt}" stroke="none"/>` +
-    `<text font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="${f2(fs)}" letter-spacing="${f2(fs * .08)}" fill="${IK2}" fill-opacity=".8"><textPath href="#${id}" textLength="${f2(circ - fs)}" lengthAdjust="spacing">${MICRO.repeat(reps)}</textPath></text>` +
-    `<g stroke="${IKC}" stroke-opacity=".62" stroke-width="${sw * .9}">${core}</g>` +
-    ring(R * .3, sw, IK1, .5) +
-    `<circle cx="${f2(c)}" cy="${f2(c)}" r="${f2(Math.max(1.6, R * .035))}" fill="${IKC}" stroke="none"/>` +
+    `<text font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="${f2(fs)}" letter-spacing="${f2(fs * .08)}" fill="${IK2}" fill-opacity=".92"><textPath href="#${id}" textLength="${f2(circ - fs)}" lengthAdjust="spacing">${MICRO.repeat(reps)}</textPath></text>` +
     `</g>`, "ig-mb");
+  // the core prints over the holographic heart (a foil disc inside the inner ring)
+  const coreS = svgEl(D, D, `<g fill="none"><g stroke="${IKC}" stroke-opacity=".86" stroke-width="${sw * .95}">${core}</g>` + ring(R * .3, sw * 1.1, IK1, .8) +
+    `<circle cx="${f2(c)}" cy="${f2(c)}" r="${f2(Math.max(1.6, R * .035))}" fill="${IKC}" stroke="none"/></g>`, "ig-mk");
+  const holo = `<div class="ig-holo" style="left:${f2(c - R * .3)}px;top:${f2(c - R * .3)}px;width:${f2(R * .6)}px;height:${f2(R * .6)}px"><div class="ig-holo-a"><div class="ig-holo-b"></div></div><i></i></div>`;
   const n = Math.round(Math.max(360, D * 3.2));
-  const rotA = svgEl(D, D, `<path d="${rosette(c, R * .58, R * .16, D < 120 ? 9 : 12, D < 120 ? 6 : 9, n)}" fill="none" stroke="${IK2}" stroke-opacity=".8" stroke-width="${sw}"/>`, "ig-ma");
-  const rotB = svgEl(D, D, `<path d="${rosette(c, R * .5, R * .17, D < 120 ? 7 : 9, D < 120 ? 5 : 7, n)}" fill="none" stroke="${IK1}" stroke-opacity=".62" stroke-width="${sw}"/>`, "ig-mc");
-  return { base, rotA, rotB };
+  const rotA = svgEl(D, D, `<path d="${rosette(c, R * .58, R * .16, D < 120 ? 9 : 12, D < 120 ? 6 : 9, n)}" fill="none" stroke="${IK2}" stroke-opacity=".96" stroke-width="${sw * 1.12}"/>`, "ig-ma");
+  const rotB = svgEl(D, D, `<path d="${rosette(c, R * .5, R * .17, D < 120 ? 7 : 9, D < 120 ? 5 : 7, n)}" fill="none" stroke="${IK1}" stroke-opacity=".82" stroke-width="${sw * 1.06}"/>`, "ig-mc");
+  return { base, rotA, rotB, coreS, holo };
 }
 // the lattice: two families of compound waves crossing, as tiles the browser rasterises at device resolution
 const TILE_W = 96, TILE_H = 5;
 function latticeTile(fam, phone) {
-  const lw = phone ? .6 : .55, s = fam ? -1 : 1, col = fam ? IK1 : IK2, op = fam ? .2 : .24;
+  const lw = phone ? .62 : .6, s = fam ? -1 : 1, col = fam ? IK1 : IK2, op = fam ? .34 : .38;
   let d = ""; for (const dy of [-TILE_H, 0, TILE_H])
     d += poly(96, (u) => { const x = u * TILE_W; return [x, TILE_H / 2 + dy + s * (2.7 * Math.sin(2 * Math.PI * x / TILE_W + (fam ? 1.1 : 0)) + .95 * Math.sin(2 * Math.PI * x / 32))]; });
   return `url('data:image/svg+xml,${encodeURIComponent(svgEl(TILE_W, TILE_H, `<path d="${d}" fill="none" stroke="${col}" stroke-opacity="${op}" stroke-width="${lw}"/>`)).replace(/'/g, "%27")}')`;
@@ -336,7 +337,7 @@ ${H} [data-tour="hero"] > .pmo-scan::before { inset: 8px; border-radius: 6px; bo
 ${H} [data-ig-art] { position: absolute !important; left: 0; top: 0; margin: 0 !important; overflow: hidden; pointer-events: none; contain: layout paint; background: #FAF8F1; }
 ${H} [data-ig-art="stage"] { z-index: -1; border-radius: inherit; }
 ${H} [data-ig-art] > * { position: absolute; }
-${H} .ig-iris { inset: 0; background: linear-gradient(90deg, rgba(198,232,212,.55), rgba(246,232,196,.5) 45%, rgba(244,214,220,.5) 80%, rgba(220,226,246,.45)); }
+${H} .ig-iris { inset: 0; background: linear-gradient(90deg, rgba(176,222,198,.72), rgba(242,222,170,.66) 45%, rgba(238,196,208,.66) 80%, rgba(198,212,244,.64)); }
 ${H} .ig-lat { inset: 0; background-size: 96px 5px; background-position: 0 0; }
 ${H} .ig-lat2 { left: 0; right: 0; }
 @keyframes igGlide { to { transform: translateX(96px); } }
@@ -345,11 +346,23 @@ ${H} .ig-fr, ${H} .ig-mb { filter: drop-shadow(.45px .6px .25px rgba(30,44,74,.2
 ${H} .ig-med { border-radius: 50%; }
 ${H} .ig-med > svg, ${H} .ig-rot, ${H} .ig-rot > svg { position: absolute; left: 0; top: 0; }
 ${H} .ig-rot { width: 100%; height: 100%; will-change: transform; }
+/* the holographic heart: a foil disc whose thin-film colour turns slowly by itself and follows the hand (or the scroll) */
+${H} .ig-holo { position: absolute; border-radius: 50%; overflow: hidden; isolation: isolate; box-shadow: inset 0 0 0 .6px ${I(.55)}, 0 0 0 1.2px rgba(250,248,241,.9); }
+${H} .ig-holo-a, ${H} .ig-holo-b { position: absolute; inset: -22%; will-change: transform; }
+${H} .ig-holo-b { border-radius: 50%; animation: igTurn 16s linear infinite;
+  background: conic-gradient(from 10deg, #E6C06E, #F4E3A6, #93D8C0, #86B4EA, #C29EEA, #EFA6BA, #EBC97E, #93D8C0, #A9C2F0, #E6C06E); }
+${H} .ig-holo > i { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.7), rgba(255,255,255,0) 46%), repeating-conic-gradient(rgba(255,255,255,.3) 0 1.6deg, rgba(255,255,255,0) 1.6deg 5deg); }
+/* optically variable ink: the light's window over a foil copy of the frame and the chains */
+${H} .ig-shine { left: 0; top: 0; height: 100%; width: 300px; overflow: hidden; will-change: transform; transform: translateX(-320px); animation: igPass 11s linear infinite 1.5s;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 38%, #000 62%, transparent); mask: linear-gradient(90deg, transparent, #000 38%, #000 62%, transparent); }
+${H} .ig-shine-in { position: absolute; left: 0; top: 0; will-change: transform; transform: translateX(320px); animation: igPassIn 11s linear infinite 1.5s; }
+@keyframes igPassIn { 0% { transform: translateX(320px); } 38%, 100% { transform: translateX(calc(-1 * var(--w, 1200px) - 20px)); } }
 
 /* the motion is compositor-only CSS: the two rosette families turn in opposite directions (the crossings bloom and
    travel), the sunburst turns on phones, and a light passes over the engraving every 11 s */
-${H} .ig-ra { animation: igTurn 160s linear infinite; }
-${H} .ig-rc { animation: igTurn 220s linear infinite reverse; }
+${H} .ig-ra { animation: igTurn 120s linear infinite; }
+${H} .ig-rc { animation: igTurn 170s linear infinite reverse; }
 ${H} .ig-sun { pointer-events: none; }
 @media (max-width: 719px) { ${H} .ig-sun { will-change: transform; animation: igTurn 300s linear infinite; } }
 ${H} .ig-mt { background: ${svg("<svg xmlns='http://www.w3.org/2000/svg' width='150' height='5'><text x='0' y='3.6' font-family='IBM Plex Mono, monospace' font-size='2.9' textLength='150' lengthAdjust='spacing' fill='#1E2C4A' fill-opacity='.62'>RIPHAH · PMO · FY 2026-27 · RIPHAH · PMO · FY 2026-27 · </text></svg>")} 0 0 / 150px 5px; }
@@ -381,7 +394,7 @@ ${H}[data-ig-held] [data-ig-art="hero"] > .ig-iris { animation: igBack 3.2s ${LI
 @keyframes igThin { 0% { opacity: 1; } 30%, 62% { opacity: .1; } 100% { opacity: 1; } }
 @keyframes igBack { 0%, 100% { filter: none; opacity: 1; } 40% { opacity: .25; } }
 ${H}[data-calm] [data-ig-art] * { animation: none !important; }
-${H}[data-calm] .ig-pass { display: none; }
+${H}[data-calm] .ig-pass, ${H}[data-calm] .ig-shine { display: none; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${SERIF} !important; font-size: 34px !important; font-weight: 620 !important; font-variation-settings: 'opsz' 60; letter-spacing: -0.012em !important; }
 ${H} .pmo-verdict::before { background: radial-gradient(closest-side, rgba(250,248,241,.95), rgba(250,248,241,0)); opacity: .9; animation: none; transform: none; }
 ${H} .pmo-hot .pmo-verdict::before { animation: none; }
@@ -777,11 +790,14 @@ function world(o, { PAGE }) {
       const D = med[2], R1 = D * .5, R2 = D * (phone ? .74 : .82), nR = Math.round(D * 1.25), B = Math.ceil(R2 * 2 + 4), bc = B / 2;
       let rays = ""; for (let i = 0; i < nR; i++) { const a = i / nR * 2 * Math.PI, w = Math.sin(a * 6) * .04;
         rays += `M${f2(bc + R1 * Math.cos(a))} ${f2(bc + R1 * Math.sin(a))}L${f2(bc + R2 * Math.cos(a + w))} ${f2(bc + R2 * Math.sin(a + w))}`; }
-      h += `<div class="ig-sun" style="left:${f2(med[0] - bc)}px;top:${f2(med[1] - bc)}px">${svgEl(B, B, `<defs><radialGradient id="igsun${mode}" gradientUnits="userSpaceOnUse" cx="${bc}" cy="${bc}" r="${f2(R2)}"><stop offset="${f2(R1 / R2)}" stop-color="${IK1}" stop-opacity=".5"/><stop offset="1" stop-color="${IK1}" stop-opacity="0"/></radialGradient></defs><path d="${rays}" fill="none" stroke="url(#igsun${mode})" stroke-width="${sw}"/>`)}</div>`; }
-    const frH = svgEl(W, H, iris + `<path d="${fr}" fill="none" stroke="${IK1}" stroke-opacity=".7" stroke-width="${sw}"/>` + (bar ? `<path d="${bar}" fill="none" stroke="url(#${gid})" stroke-opacity=".66" stroke-width="${sw}"/>` : "") + (bands ? `<path d="${bands}" fill="none" stroke="url(#${gid})" stroke-opacity=".62" stroke-width="${sw}"/>` : ""), "ig-fr");
+      h += `<div class="ig-sun" style="left:${f2(med[0] - bc)}px;top:${f2(med[1] - bc)}px">${svgEl(B, B, `<defs><radialGradient id="igsun${mode}" gradientUnits="userSpaceOnUse" cx="${bc}" cy="${bc}" r="${f2(R2)}"><stop offset="${f2(R1 / R2)}" stop-color="${IK1}" stop-opacity=".74"/><stop offset="1" stop-color="${IK1}" stop-opacity="0"/></radialGradient></defs><path d="${rays}" fill="none" stroke="url(#igsun${mode})" stroke-width="${sw}"/>`)}</div>`; }
+    const frH = svgEl(W, H, iris + `<path d="${fr}" fill="none" stroke="${IK1}" stroke-opacity=".9" stroke-width="${sw * 1.08}"/>` + (bar ? `<path d="${bar}" fill="none" stroke="url(#${gid})" stroke-opacity=".86" stroke-width="${sw * 1.08}"/>` : "") + (bands ? `<path d="${bands}" fill="none" stroke="url(#${gid})" stroke-opacity=".84" stroke-width="${sw * 1.08}"/>` : ""), "ig-fr");
+    // optically variable ink: as the light passes, the engraved lines under it turn to foil (a moving window over a gold copy)
+    const ovi = `<defs><linearGradient id="igovi${mode}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0"><stop offset="0" stop-color="#B07A1C"/><stop offset=".5" stop-color="#C4922E"/><stop offset="1" stop-color="#1F7A5E"/></linearGradient></defs>`;
+    const shH = `<div class="ig-shine"><div class="ig-shine-in" style="width:${W}px;height:${H}px">` + svgEl(W, H, ovi + `<g fill="none" stroke="url(#igovi${mode})" stroke-width="${sw * 1.6}" stroke-opacity=".95"><path d="${fr}"/>` + (bar ? `<path d="${bar}"/>` : "") + (bands ? `<path d="${bands}"/>` : "") + `</g>`) + `</div></div>`;
     let medH = "";
     if (med) { const m = medallion(med[2], coarse);
-      medH = `<div class="ig-med" style="left:${f2(med[0] - med[2] / 2)}px;top:${f2(med[1] - med[2] / 2)}px;width:${med[2]}px;height:${med[2]}px">${m.base}<div class="ig-rot ig-ra">${m.rotA}</div><div class="ig-rot ig-rc">${m.rotB}</div></div>`; }
+      medH = `<div class="ig-med" style="left:${f2(med[0] - med[2] / 2)}px;top:${f2(med[1] - med[2] / 2)}px;width:${med[2]}px;height:${med[2]}px">${m.base}${m.holo}${m.coreS}<div class="ig-rot ig-ra">${m.rotA}</div><div class="ig-rot ig-rc">${m.rotB}</div></div>`; }
     // desktop header: held to the light (a watermark appears where the medallion was), the raking light and the loupe
     if (mode === "hero" && !phone) {
       if (med) { const D = med[2], aw = D * .36, ah = D * .7, x0 = D / 2 - aw / 2, y1 = D / 2 + ah * .48, y0 = y1 - ah;
@@ -797,7 +813,7 @@ function world(o, { PAGE }) {
     }
     h += `<div class="ig-plates">`;
     for (const r of rel) h += `<div class="ig-plate" style="left:${f2(r[0] - 12)}px;top:${f2(r[1] - 9)}px;width:${f2(r[2] + 24)}px;height:${f2(r[3] + 18)}px"></div>`;
-    h += `</div>` + frH + medH;   // the frame and the chains print over the plates (they never cross a text block)
+    h += `</div>` + frH + medH + shH;   // the frame and the chains print over the plates (they never cross a text block)
     // the note tilted under a lamp: one wide, soft thin-film sheen drifts across the whole note (plates and medallion
     // included, as one sheet), and a narrower warm light follows it every 11 s
     h += `<div class="ig-pass"><i></i><b></b></div>`;
@@ -989,6 +1005,18 @@ function world(o, { PAGE }) {
         A.__lensIn.style.transform = `translate(${f2(92 - lx * 2.2)}px, ${f2(92 - ly * 2.2)}px) scale(2.2)`;
         A.__lensPl.style.transform = `translate(${f2(92 - lx)}px, ${f2(92 - ly)}px)`;
         if (A.__glow) { A.__glow.style.transform = `translate(${f2(lx)}px, ${f2(ly)}px)`; A.__glow.style.opacity = go; } }
+    }
+    // the holographic heart turns with the hand's angle round the medallion (fine pointers) or with the scroll (phones)
+    const HA = S.art || S.stageArt;
+    if (HA && !still) {
+      if (!HA.__holo || HA.__holoKey !== HA.__key) { HA.__holoKey = HA.__key; HA.__holo = [...HA.querySelectorAll(".ig-holo-a")]; const m = HA.querySelector(":scope > .ig-med"); HA.__mc = m ? [m.offsetLeft + m.offsetWidth / 2, m.offsetTop + m.offsetHeight / 2] : null; }
+      const box = S.art ? hero : stage;
+      let deg = 0;
+      if (!coarse && ptrOn && HA.__mc && box[2] > 1) { const dx = S.ptr.x - (box[0] + HA.__mc[0]), dy = S.ptr.y - (box[1] + HA.__mc[1]); deg = Math.atan2(dy, dx) * 57.3 * 1.6 + Math.hypot(dx, dy) * .25; }
+      else if (coarse) deg = lastScrollY * .45 + Math.max(0, 1 - (t - S.touch.t) / 900) * 90;
+      S.holoD = S.holoD == null ? deg : S.holoD + (deg - S.holoD) * (1 - Math.exp(-dt / .25));
+      const dk = Math.round(S.holoD);
+      if (dk !== HA.__hd) { HA.__hd = dk; for (const e of HA.__holo) e.style.transform = `rotate(${dk}deg)`; }
     }
     if (S.micro && S.hero) {
       const lx = Math.round(S.ptr.x - hero[0] - 1 - hero[2] / 2), ly = Math.round(S.ptr.y - hero[1] - 1);

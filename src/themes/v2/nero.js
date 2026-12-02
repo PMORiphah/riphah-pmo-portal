@@ -39,6 +39,8 @@ const float TAU = 6.2831853;
 
 float sdR(vec2 p, vec4 r, float rad){ vec2 c = r.xy + .5 * r.zw; vec2 d = abs(p - c) - .5 * r.zw + rad;
   return length(max(d, 0.)) + min(max(d.x, d.y), 0.) - rad; }
+// a soft fold: |x| with its crease rounded over r CSS px, so a bookmatch reads as polished stone, never as a crack
+float sabs(float x, float r){ return sqrt(x * x + r * r) - r; }
 float fbm3(vec2 p){ float s = 0., a = .5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
 #if defined(PHONE) || defined(APP)
   for (int i = 0; i < 2; i++) { s += a * vn(p); p = m * p; a *= .5; }
@@ -48,7 +50,7 @@ float fbm3(vec2 p){ float s = 0., a = .5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
   return s; }
 vec3 capTo(vec3 c, vec3 cap){ return cap * (1. - exp(-c / max(cap, vec3(1e-4)))); }
 
-float stoneA1, stoneA2, stoneA3, stoneAng; vec2 stoneW;   // the broad band phases of the last stone() call (for the scattered light)
+float stoneA1, stoneA2, stoneA3, stoneAng, stoneG, stoneVM; vec2 stoneW;   // the broad band phases of the last stone() call (for the scattered light)
 float gAp;   // radians of band phase per INTERNAL pixel (set by stone()): the lines below are band-limited by it
 // a lamination line pow(sin(a), n), band-limited: where the internal resolution cannot hold a line of exponent n, the
 // exponent drops so the line is at least ~1.5 internal px wide, and its strength drops so the ink stays the same.
@@ -84,7 +86,12 @@ vec4 stone(vec2 p, vec2 C, float k, float S){
   float vv = abs(fract(g * .95 + .5) - .5);
   float cs = 1.5 / S, aa = cs / u_dpr, c0 = .5 * cs, wv = max(c0, .9 * aa);
   float vein = (c0 / wv) * (1. - smoothstep(wv - .9 * aa, wv + .9 * aa, vv));
-  if (vein > .001) vein *= smoothstep(.38, .6, vn(p * .9 + 7.3)) * (.7 + .3 * cloud);
+#ifdef HERO
+  stoneVM = smoothstep(.38, .6, vn(p * .9 + 7.3)); vein *= stoneVM * (.7 + .3 * cloud);
+#else
+  stoneVM = 0.; if (vein > .001) vein *= smoothstep(.38, .6, vn(p * .9 + 7.3)) * (.7 + .3 * cloud);
+#endif
+  stoneG = g;
   float slope = .45 * cos(a1) + .3 * cos(a2) + .25 * cos(a3);
   stoneAng = atan(p.y - C.y, p.x - C.x) * d;   // arc length along the band
   return vec4(t, thin, vein, slope);
@@ -107,16 +114,16 @@ void main(){
   vec2 p, C; float S, seamD, k;
   if (inSide > .5) {
     float sy = u_seam.y; S = 230.; k = 8.;
-    p = vec2(q.x - u_side.x, sy - abs(q.y - sy)) / S + vec2(4.1, 7.4); C = vec2(4.1 + 1.9, 7.4 + .9);
+    p = vec2(q.x - u_side.x, sy - sabs(q.y - sy, 22.)) / S + vec2(4.1, 7.4); C = vec2(4.1 + 1.9, 7.4 + .9);
     seamD = abs(q.y - sy);
   } else if (inHero > .5) {
     float sx = u_seam.x; S = W < 720. ? 120. : 230.; k = 7.5;
     // phones: a part of the slab further from the deposit's centre, where the strata run long and mineral
-    p = vec2(sx - abs(q.x - sx), q.y - u_hero.y) / S + (W < 720. ? vec2(12.9, 3.3) : vec2(11.3, 2.)); C = vec2(11.3 - .6, 2. - 2.6);
+    p = vec2(sx - sabs(q.x - sx, W < 720. ? 8. : 30.), q.y - u_hero.y) / S + (W < 720. ? vec2(12.9, 3.3) : vec2(11.3, 2.)); C = vec2(11.3 - .6, 2. - 2.6);
     seamD = abs(q.x - sx);
   } else {
     float cx = u_seam.z; S = 330.; k = 7.5;
-    p = vec2(cx - abs(q.x - cx), q.y) / S + vec2(23., 5.); C = vec2(23. + .55, 5. - 1.9);
+    p = vec2(cx - sabs(q.x - cx, 44.), q.y) / S + vec2(23., 5.); C = vec2(23. + .55, 5. - 1.9);
     seamD = abs(q.x - cx);
   }
   // surfaces first: under a solid card or a header pad the stone is never seen, so it is not computed there
@@ -138,13 +145,23 @@ void main(){
     vec2 pc = vec2(W * (.18 + .33 * fi), Hh * (.28 + .3 * fract(fi * .618 + .2)));
     vec2 dd = q - pc; float sw = .5 + .5 * sin(TAU * (u_ph.z + fi / 3.));
     B += .34 * sw * sw * exp(-dot(dd, dd) / (2. * pow(.2 * max(W, 600.), 2.))); }
+  // a broad sheet of light travels slowly behind the slab, corner to corner, one pass every 60 s (it enters and
+  // leaves off screen, so the loop never shows); the polished surface catches a narrower glint of it
+  float sPos = dot(q, vec2(.88, .47)), sAt = mix(-560., W * .88 + Hh * .47 + 560., fract(u_ph.x * 2.));
+  float sheet = exp(-pow((sPos - sAt) / 340., 2.));
+  B += .12 * sheet;
   // the header's own light rests behind its seam and swells at the climax
   if (inHero > .5) { float ys = (q.y - (u_hero.y + .5 * u_hero.w)) / max(u_hero.w, 80.);
     B += (.55 + .5 * u_m.w + .32 * sin(TAU * u_ph.z)) * exp(-seamD * seamD / 9000.) * exp(-ys * ys * 1.6); }
   // the sidebar's light pools in its free stone, around the seam
   if (inSide > .5) { float dy = q.y - u_seam.y; B += .35 * exp(-dy * dy / 26000.); }
   // a touch places a lamp behind the stone (phones); scrolling swells the whole backlight
+#ifdef PHONE
   if (u_tp.z > .001) { vec2 dt = q - u_tp.xy; B += .9 * u_tp.z * exp(-dot(dt, dt) / 9000.); }
+#else
+  // the hand over the header: a lamp follows it slowly behind the stone (eases in and out)
+  if (u_tp.z > .001) { vec2 dt = q - u_tp.xy; B += .55 * u_tp.z * exp(-dot(dt, dt) / 30000.); }
+#endif
   B *= 1. + .3 * u_lt.w;
   // the page-change wave: light runs outward from the sidebar, along the bands
   if (u_sw.w > .001) { float r = length((q - u_sw.xy) * vec2(1., 1.6)); float front = u_sw.z / 1.4 * (W + 300.);
@@ -166,7 +183,7 @@ void main(){
   // the deep layer: broad light bands lying BELOW the polished surface. They shift a little against the surface
   // strata as the pointer moves (parallax of light inside the stone; the stone itself never moves).
   vec2 nrm = (p - C) / max(length(p - C), 1e-3);
-  float par = k * dot((u_cc - .5) * vec2(.30, -.24), nrm);
+  float par = k * dot((u_cc - .5) * vec2(.30, -.24), nrm) + .35 * sin(TAU * u_ph.y);   // + the deep light's own slow drift
   float deep = .5 + .5 * (.62 * sin(stoneA1 + par + .7) + .38 * sin(stoneA2 * .5 + .5 * par + 2.1));
   // light currents: slow sheets of light ebbing diagonally through the slab (continuous phases, no wrap)
   float cur = .5 + .5 * sin(TAU * (dot(q, vec2(.74, .46)) / 760. + .22 * stoneW.x - u_ph.x * 3.));
@@ -191,6 +208,12 @@ void main(){
   float scat = .5 + .5 * (.62 * sin(stoneA1 + par) + .38 * sin(stoneA2));
   col += glowC * B * B * (.03 + .12 * scat * scat) * pwBody;
   col = mix(col, vec3(.851, .702, .416) * (.42 + .5 * min(B, 1.4)), vein * .66 * pwBody);
+#ifdef HERO
+  // depth: each honey vein has a soft glow a few px beneath the polish, offset like a reflection seen through glass;
+  // it shifts against the vein as the pointer moves and as the deep light drifts
+  float gv = abs(fract(stoneG * .95 + .5 + .022 + .03 * (u_cc.x - .5) + .016 * sin(TAU * u_ph.y)) - .5);
+  col += vec3(.851, .702, .416) * exp(-gv * gv / .0016) * stoneVM * .15 * min(B, 1.4) * pwBody * (1. - vein);
+#endif
   float trans = T;
 
   // ── polished clear-coat: a broad softbox reflection that slides as the pointer moves ──
@@ -202,7 +225,7 @@ void main(){
   float box = 1. - smoothstep(-.02, .20, sdBox(bu, vec2(.80, .03)) - .035);
   float cosA = clamp(1. - .9 * length(uv - vec2(.5, .42)), 0., 1.);
   float F = .04 + .96 * pow(1. - cosA, 5.);
-  cc = box * (.55 + 3.2 * F) * pw;
+  cc = (box * (.55 + 3.2 * F) + .2 * exp(-pow((sPos - sAt - 80.) / 130., 2.))) * pw;
 #else
   cc = (1. - smoothstep(.0, .35, length((uv - vec2(.78, .12)) * vec2(1., 1.8)))) * .55 * pw;
 #endif
@@ -220,7 +243,7 @@ void main(){
 
   // ── zones ──
   vec3 art = col - u_base;
-  float joint = 1. - .55 * (1. - smoothstep(3., 7., seamD));
+  float joint = 1. - .14 * (1. - smoothstep(6., 40., seamD));
   float stage = inHero;
   // the sidebar: dark under the labels, full stone below the navigation, nickel-cool light on the hovered row
   float navCap = (u_navr.z > 1. && q.y < u_navr.y + u_navr.w) || (u_acct.z > 1. && q.y > u_acct.y - 6.) ? 1. : 0.;
@@ -239,12 +262,12 @@ void main(){
   // crisp plates: black glass inlaid in the slab, a short contact shadow and a polished light-catching rim
   float mc = smoothstep(0., 1.4, dp) * mix(.34, 1., 1. - exp(-max(dp, 0.) / 20.));
   m = mix(m, mc, u_crisp);
-  float hj = 1. - .5 * (1. - smoothstep(.6, 2.2, seamD));
+  float hj = 1.;   // no dark line on the header seam: the fold is rounded and the light rests there instead
   stg *= m * hj;
   stg += (vec3(.50, .80, .70) * (.10 + .16 * min(B, 1.4)) * exp(-abs(dp - .9) / .6) + glowC * .05 * exp(-max(dp, 0.) / 7.) * min(B, 1.4)) * u_crisp * step(0., dp) * pw;
-  stg += glowC * .5 * u_m.w * exp(-seamD * seamD / 60.) * m;
+  stg += glowC * .35 * u_m.w * exp(-seamD * seamD / 1400.) * m;
   vec3 sideFull = capTo(max(art, 0.), STG * .82 - u_base) + min(art, 0.) + ccC * cc * .10;
-  sideFull *= 1. - .5 * (1. - smoothstep(.5, 2., seamD));
+  sideFull *= 1. - .14 * (1. - smoothstep(4., 30., seamD));
   vec3 sideCap = capTo(max(art * .6, 0.), mix(NAV, BRAND, brandCap) - u_base) + min(art, 0.) * .5;
   vec3 sd = mix(sideFull, sideCap, max(navCap, brandCap));
   vec3 mst = capTo(max(art, 0.), MAST - u_base) + min(art, 0.) + ccC * cc * .05;
@@ -574,7 +597,7 @@ function world(o, { PAGE }) {
     cards: [], pads: [], side: Z, mast: Z, navr: Z, acct: Z, brand: Z, hero: null, seamX: -1, freeTop: 0, freeBot: 0,
     st: new Map(), lastF: -1, vals: null,
     lift: { el: null, a: 0, rect: Z, rec: null, keep: Z }, wave: { t0: -1e9, x: 0, y: 0 },
-    touch: { x: 0, y: 0, t: -1e9 }, vel: 0, swell: 0, cc: [.5, .5], ptr: [.5, .5],
+    touch: { x: 0, y: 0, t: -1e9 }, lamp: { x: 0, y: 0, a: 0 }, vel: 0, swell: 0, cc: [.5, .5], ptr: [.5, .5],
     share: .35, shareT: .35, warmCss: -1, rowY: -1,
     moment: { state: "wait", t0: 0, stopAt: 0, from: 0 },
   };
@@ -698,8 +721,9 @@ function world(o, { PAGE }) {
           // the seam: the divider column between the verdict and CPI (phones: the centre of the stage)
           const div = hero.querySelector(':scope > div[style*="width: 1px"]');
           const dr = div && div.getBoundingClientRect();
-          if (dr && dr.height > 10 && hr.width > 720) S.seamX = dr.left + dr.width / 2;
-          else if (hr.width > 720 && S.pads.length > 1) S.seamX = (S.pads[0].x + S.pads[0].w + S.pads[1].x) / 2;
+          // desktop: the centre of the open stone between the two plates, so the fold sits in clear stone, framed
+          if (hr.width > 720 && S.pads.length > 1 && S.pads[1].x > S.pads[0].x + S.pads[0].w) S.seamX = (S.pads[0].x + S.pads[0].w + S.pads[1].x) / 2;
+          else if (dr && dr.height > 10 && hr.width > 720) S.seamX = dr.left + dr.width / 2;
           else S.seamX = hr.left + hr.width / 2;
         } else {
           for (const tb of clusters(stageEl, 4)) S.pads.push(rec(stageEl, tb));
@@ -887,7 +911,16 @@ function world(o, { PAGE }) {
     const sx = S.hero && S.seamX > 0 ? S.seamX - (S.hero ? (stOf(S.hero.sc) - S.hero.st0) * 0 : 0) : W * .6;
     const wallX = sd[2] > 1 ? (sd[0] + sd[2] + W) / 2 : W / 2;
     const seamOy = hero[2] > 1 ? hero[1] + hero[3] * .5 : Hh * .3;
-    S.vals = { ph, hero, lt: [hx, hy, hi, still ? 0 : S.swell], tp: [S.touch.x, S.touch.y, tk, -1], sw: [wv.x, wv.y, Math.max(0, age), amp],
+    // desktop: a lamp behind the stone follows the hand over the header (500 ms lag, eases in and out over 700 ms)
+    let tp = [S.touch.x, S.touch.y, tk, -1];
+    if (!coarse) {
+      const La = S.lamp, px = S.ptr[0] * W, py = S.ptr[1] * Hh;
+      const inH = !still && hero[2] > 1 && px > hero[0] && px < hero[0] + hero[2] && py > hero[1] && py < hero[1] + hero[3];
+      if (inH) { if (La.a < .02) { La.x = px; La.y = py; } const kl = 1 - Math.exp(-dt / .5); La.x += (px - La.x) * kl; La.y += (py - La.y) * kl; }
+      La.a += ((inH ? 1 : 0) - La.a) * (1 - Math.exp(-dt / .7)); if (La.a < .002) La.a = 0;
+      tp = [La.x, La.y, La.a, -1];
+    }
+    S.vals = { ph, hero, lt: [hx, hy, hi, still ? 0 : S.swell], tp, sw: [wv.x, wv.y, Math.max(0, age), amp],
       m: [power, Lf.a, warmth(), flare], seam: [sx, seamY, wallX, seamOy], cc: S.cc.slice(), lift: Lf.keep };
     return S.vals;
   }

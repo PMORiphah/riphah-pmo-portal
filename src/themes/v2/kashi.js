@@ -1,7 +1,7 @@
 // Kashi (Version 2.0, preview only). KINETIC TILES: Lahore's own cuerda-seca tilework (the glazed panels of Wazir Khan
 // and the Lahore Fort) distilled to its most restrained geometry: an eight-point lapis star, a tin-white star inside it
 // with a saffron heart, on a turquoise field whose corners meet in saffron lozenges. The fired (glazed) share of each
-// frieze is the share of projects approved; the rest is the same drawing on dark unfired slip, waiting for the kiln.
+// course is the share of projects approved; the rest is the same drawing on dark unfired slip, waiting for the kiln.
 // No calligraphy, no arches, no religious imagery: a geometric craft pattern, framed as the city's heritage.
 //
 // How it stays crisp everywhere: every tile, rule and frame is drawn as SVG/CSS at device resolution (it never goes
@@ -12,7 +12,9 @@
 // Light is soft by nature, so it may render at any internal scale without a seam.
 //
 // Layers on the shared living engine (living.js):
-//  - hero:    light over the dashboard header's friezes and the rosette cartouche (screen blend; black = no change).
+//  - hero:    light over the dashboard header's single glazed course (screen blend; black = no change): a sheen that
+//             glides along it, gilt sparkles, a gleam along the gilt rules, and a lattice of stars etched into the
+//             smoked glass that shows only where the wandering lamp (or the hand) falls.
 //  - sidebar: (computers) burnished lime plaster over brick with a raking lamp; the glazed course under the crest is CSS.
 //  - app:     the hall behind everything: a midnight cobalt tile wall in the gutters (kept dark for AA), every card set
 //             into it with a contact shadow and a rim on the lit side.
@@ -104,15 +106,24 @@ vec3 light(vec2 pc, vec2 cc, float S, float ga, float hv, float LR){
   float wx = R.x - .30 * sin(sa + 1.3);
   float win = smoothstep(.25, .17, abs(wx)) * smoothstep(-.28, -.38, R.y) * smoothstep(-.74, -.64, R.y);
   win *= .45 + .55 * smoothstep(.03, .07, abs(fract(wx * 2.4 + .5) - .5));
-  // a slow sheen that drifts along the frieze (the glaze is never dead, even with no lamp near)
-  float sh = exp(-pow((pc.x * .8 + pc.y * .35 - u_ph.x * 2600. + 600.) / 120., 2.)) + exp(-pow((pc.x * .8 + pc.y * .35 - u_ph.x * 2600. + 1900.) / 120., 2.));
+  // the sheen: a broad warm light glides along the frieze (one band every 20 s), bending over each cushioned face, so
+  // the glaze is never dead even with no lamp near
+  float shd = mod(pc.x * .8 + pc.y * .35 + N.x * 90. - u_ph.x * 2600., 1300.) - 650.;
+  float sh = exp(-shd * shd / (110. * 110.)) * (.55 + .45 * smoothstep(.2, .9, e));
+  // gilt sparkles: now and then a point of the star (or its saffron heart) flashes, one tile at a time
+  float hh = h21(cc * .131 + 7.7), sph = fract(u_time / 7.3 + hh);
+  float sa2 = smoothstep(0., .035, sph) * (1. - smoothstep(.035, .12, sph)) * (1. - u_still);
+  float ang = floor(h21(cc * .53 + 2.1) * 10.) * .7853982;
+  vec2 so = h21(cc * .29 + 4.4) < .3 ? vec2(0.) : vec2(cos(ang), sin(ang)) * S * .45;
+  vec2 sd = pc - cc - so;
+  float spk = (exp(-abs(sd.x) / (S * .11)) * exp(-sd.y * sd.y / 3.) + exp(-abs(sd.y) / (S * .11)) * exp(-sd.x * sd.x / 3.)) * .8 + exp(-dot(sd, sd) / (S * S * .006));
   vec3 g = vec3(1., .96, .88) * (spP + spK) + vec3(.82, .90, 1.) * win * .22 + vec3(1., .94, .82) * (gb * .50 + FL * .55)
-         + vec3(.55, .72, .82) * sh * .13 * (1. - u_still) + vec3(.40, .55, .70) * gw * .05;
+         + vec3(.95, .93, .86) * sh * .30 * (1. - u_still) + vec3(.40, .55, .70) * gw * .05;
   // unfired slip: matte, the lamp reads only as a faint warm pool and the glint as a whisper
   float dP = max(dot(normalize(vec3(tl + vec2(q0.x, -q0.y) * .10, 1.)), Lp), 0.);
   float pk = LR < 200. ? 1.9 : 1.;   // phones: a stronger pool on the slip, so the small frieze still breathes
   vec3 m = vec3(.62, .52, .40) * (.15 * pk * dP * lampF) + vec3(.80, .70, .55) * gb * .07 + vec3(.45, .55, .70) * sh * .035 * pk * (1. - u_still);
-  vec3 c = mix(m, g, ga) * face;
+  vec3 c = mix(m, g, ga) * face + vec3(1., .93, .74) * spk * sa2 * ga;
   // the kiln front: heat runs through the joints of every tile once (an ember rim, never a muddy fill)
   float rim = 1. - smoothstep(.0, .20, e);
   c += vec3(1., .62, .26) * HT * (.42 * rim + .05);
@@ -120,9 +131,9 @@ vec3 light(vec2 pc, vec2 cc, float S, float ga, float hv, float LR){
 }
 `;
 
-// ── the dashboard header: light over the crisp friezes (u_g = tile size (css px), columns, glazed tiles now) ────────
+// ── the dashboard header: light over the crisp course (u_g = tile size (css px), columns, glazed tiles now) ────────
 const HERO = (phone) => (phone ? "#define PHONE\n" : "") + GLSL + BASE + LIGHT + `
-uniform vec3 u_g; uniform vec4 u_pd;
+uniform vec3 u_g;
 float glazedAt(float ci){ return step(abs(ci + .5 - u_g.y * .5), u_g.z * .5 - .01); }
 void main(){
   vec2 p = gl_FragCoord.xy; vec2 pc = css(p); vec2 hp = pc - u_org;
@@ -130,35 +141,52 @@ void main(){
   vec3 col = vec3(0.);
 #ifdef PHONE
   float y0 = 10.;
-  if (hp.y > y0 && hp.y < y0 + 2. * S) {
-    vec2 cell = vec2(floor(hp.x / S), floor((hp.y - y0) / S));
-    vec2 cc = u_org + vec2((cell.x + .5) * S, y0 + (cell.y + .5) * S);
-    float ga = glazedAt(cell.x);
-    kilnAt(abs(cell.x + .5 - nc * .5) / (nc * .5), ga);
-    col = light(pc, cc, S, ga, h21(cell + 3.1), 150.);
-  } else if (hp.y > y0 + 2. * S + 10.) {
-    vec2 dl = (pc - u_light.xy - vec2(0., 150.)) * vec2(1., .8);
-    col = vec3(.060, .064, .072) * u_light.z * exp(-dot(dl, dl) / (200. * 200.));
-  }
-#else
-  bool top = hp.y < S, bot = hp.y > Hh - S;
-  if (top || bot) {
+  if (hp.y > y0 && hp.y < y0 + S) {
+    // the one glazed course across the top of the stage
     float ci = floor(hp.x / S);
-    vec2 cc = u_org + vec2((ci + .5) * S, top ? S * .5 : Hh - S * .5);
+    vec2 cc = u_org + vec2((ci + .5) * S, y0 + S * .5);
     float ga = glazedAt(ci);
     kilnAt(abs(ci + .5 - nc * .5) / (nc * .5), ga);
-    col = light(pc, cc, S, ga, h21(vec2(ci, top ? 0. : 3.) + 3.1), 240.);
-  } else {
-    // behind the smoked glass the lamp is only a breath
-    vec2 dl = (pc - u_light.xy) * vec2(1., 1.6);
-    col = vec3(.044, .048, .054) * u_light.z * exp(-dot(dl, dl) / (300. * 300.));
+    col = light(pc, cc, S, ga, h21(vec2(ci, 1.) + 3.1), 150.);
+  } else if (hp.y > y0 + S + 10.) {
+    // the glass below: a slow pool of light drifts through it (a touch calls it), showing the etched lattice
+    vec2 lc = u_org + vec2(W * (.5 + .38 * sin(u_time * .21)), Hh * (.46 + .30 * sin(u_time * .13 + 1.1)));
+    vec2 dl = (pc - lc) * vec2(1., .9);
+    float pool = exp(-dot(dl, dl) / (170. * 170.)) * (1. - u_still * .4);
+    float Cc = 64.;
+    vec2 q = mod(hp - vec2(W * .5, y0 + S + 10.), Cc) - Cc * .5;
+    float r0 = Cc * .30;
+    float sdf = min(sdBox(q, vec2(r0)), sdBox(vec2(q.x + q.y, q.x - q.y) * .70710678, vec2(r0)));
+    float ln = 1. - smoothstep(.45, 1.5, abs(sdf));
+    col = vec3(.034, .038, .046) * pool + vec3(.80, .64, .36) * ln * pool * .085 * smoothstep(y0 + S + 14., y0 + S + 50., hp.y);
   }
-  // the rosette cartouche in the divider column (crisp in CSS; here only its glaze catches the light)
-  if (u_pd.z > 0.) {
-    vec2 dc = css(u_pd.xy + u_pd.zw * .5);
-    float Sd = 52.;
-    vec2 d = abs(pc - dc);
-    if (max(d.x, d.y) < Sd * .5) { kilnAt(0., 1.); col = light(pc, dc, Sd, 1., .37, 240.); }
+#else
+  if (hp.y < S) {
+    // the one glazed course along the top edge
+    float ci = floor(hp.x / S);
+    vec2 cc = u_org + vec2((ci + .5) * S, S * .5);
+    float ga = glazedAt(ci);
+    kilnAt(abs(ci + .5 - nc * .5) / (nc * .5), ga);
+    col = light(pc, cc, S, ga, h21(vec2(ci, 0.) + 3.1), 240.);
+  } else if (hp.y < S + 10.) {
+    // the gilt rules of the border course: a gleam runs along them every ~20 s and the lamp warms them
+    float yy = hp.y - S, ga = glazedAt(floor(hp.x / S));
+    float rl = exp(-pow(yy - .4, 2.) / 1.6) + .7 * exp(-pow(yy - 9.6, 2.) / 1.6);
+    float gx = hp.x - (mod(u_time * 95., W + 1000.) - 500.);
+    vec2 dl = pc - u_light.xy;
+    float lampG = u_light.z * exp(-dot(dl, dl) / (220. * 220.));
+    col = vec3(1., .80, .46) * rl * (exp(-gx * gx / (70. * 70.)) * .62 * (1. - u_still) + lampG * .26) * (.40 + .60 * ga);
+  } else {
+    // the smoked glass: the lamp is only a breath, and a lattice of stars etched into the glass shows where it falls
+    vec2 dl = (pc - u_light.xy) * vec2(1., 1.25);
+    float pool = u_light.z * exp(-dot(dl, dl) / (250. * 250.));
+    float Cc = 76.;
+    vec2 q = mod(hp - vec2(W * .5, S + 10.), Cc) - Cc * .5;
+    float r0 = Cc * .30;
+    float sdf = min(sdBox(q, vec2(r0)), sdBox(vec2(q.x + q.y, q.x - q.y) * .70710678, vec2(r0)));
+    float ln = 1. - smoothstep(.35, 1.25, abs(sdf));
+    float fade = smoothstep(S + 14., S + 46., hp.y);
+    col = vec3(.040, .044, .052) * pool + vec3(.80, .64, .36) * ln * pool * .085 * fade;
   }
 #endif
   gl_FragColor = vec4(col + dither(), 1.);
@@ -290,13 +318,6 @@ function starTile(glazed) {
     `<rect width='100' height='100' fill='url(#h)'/><path d='M1.3 98.7V1.3H98.7' fill='none' stroke='#fff' stroke-opacity='.05' stroke-width='1.2'/>` +
     `<rect x='.45' y='.45' width='99.1' height='99.1' fill='none' stroke='#04060B' stroke-width='1.2'/></svg>`;
 }
-// the rosette cartouche: one glazed tile in a gilt frame (62 x 62 css px)
-function cartouche() {
-  const t = starTile(true).replace("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>", "<svg x='5' y='5' width='52' height='52' viewBox='0 0 100 100'>");
-  return `<svg xmlns='http://www.w3.org/2000/svg' width='62' height='62' viewBox='0 0 62 62'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#F2CE7E'/><stop offset='.5' stop-color='#C2913F'/><stop offset='1' stop-color='#7E5A22'/></linearGradient></defs>` +
-    `<rect x='.5' y='.5' width='61' height='61' rx='2' fill='#07101F' stroke='url(#g)' stroke-width='1'/><rect x='2.5' y='2.5' width='57' height='57' fill='none' stroke='url(#g)' stroke-width='2.4'/>${t}</svg>`;
-}
-
 let cache = null;
 
 export default function kashi() {
@@ -322,7 +343,7 @@ export default function kashi() {
   // burnished lime plaster with the brick coursing barely showing (sidebar fallback, phone drawer): 30 x 9 px courses
   const brick = svg(`<svg xmlns='http://www.w3.org/2000/svg' width='60' height='18' viewBox='0 0 60 18'><rect width='60' height='18' fill='#19110E'/>` +
     `<path d='M0 .25h60M0 9.25h60M.25 0v9M30.25 0v9M15.25 9v9M45.25 9v9' stroke='#140C0A' stroke-width='.5'/></svg>`);
-  const tilesG = svg(starTile(true)), tilesB = svg(starTile(false)), cart = svg(cartouche());
+  const tilesG = svg(starTile(true)), tilesB = svg(starTile(false));
   // the slim border course (phone tab bar, tab strip art): gilt rules and a row of lozenges, glazed or biscuit; 14 x 10
   const course = (g) => svg(`<svg xmlns='http://www.w3.org/2000/svg' width='14' height='10' viewBox='0 0 14 10'><rect width='14' height='10' fill='${g ? "#0B0D14" : "#0C111B"}'/>` +
     `<path d='M7 2.2 L12.6 5 L7 7.8 L1.4 5Z' fill='${g ? "#1E3A9C" : "#1A2236"}' stroke='${g ? "#05060A" : "#3A3830"}' stroke-width='.5'/><path d='M7 3.6 L9.8 5 L7 6.4 L4.2 5Z' fill='${g ? "#3FB3AA" : "#222C44"}'/>` +
@@ -418,30 +439,32 @@ ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"][style*="rgba(255, 2
 ${H} [data-topbar] { border-bottom: 1px solid ${G(0.10)} !important; box-shadow: inset 0 -1px 0 rgba(0,0,0,.35), 0 1px 0 rgba(217,164,65,.08) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ${H} [data-tour="page-title"] { font-weight: 600 !important; letter-spacing: -0.01em !important; }
 
-/* ── the dashboard header: friezes above and below, the figures on smoked glass between ── */
+/* ── the dashboard header: one slim glazed course along its top edge (the fired panel framed in gilt, the unfired
+   biscuit fading into the wall towards the ends), the figures on smoked glass below; a gilt hairline divides them ── */
 ${H} [data-tour="hero"] { border-color: ${G(0.16)} !important; box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 18px 40px -24px rgba(0,0,0,.9) !important; }
 @media (min-width: 720px) {
-  ${H} [data-tour="hero"] { padding-top: 88px !important; padding-bottom: 88px !important; }
-  ${H} [data-tour="hero"] > div[style^="width: 1px; align-self: stretch"] { width: 62px !important; align-self: center !important; height: 62px; margin: 0 -10px; background: ${cart} 50% 50% / 62px 62px no-repeat !important;
-    filter: drop-shadow(0 6px 10px rgba(0,0,0,.55)); }
-  /* the friezes are crisp SVG tiles laid edge to edge (--kz-S = the width / a whole number of tiles), each with a border
-     course of lozenges between gilt rules; the smoked glass between them carries the figures */
+  ${H} [data-tour="hero"] { padding-top: calc(var(--kz-S, 40px) + 36px) !important; padding-bottom: 30px !important; }
+  ${H} [data-tour="hero"] > div[style^="width: 1px; align-self: stretch"] { position: relative; width: 1px !important; align-self: stretch !important; margin: 4px 0;
+    background: linear-gradient(180deg, transparent, rgba(194,145,63,.75) 22%, #E9C27A 50%, rgba(194,145,63,.75) 78%, transparent) !important; overflow: visible; }
+  /* a glint runs down the gilt now and then; a small gilt lozenge sits at its middle */
+  ${H} [data-tour="hero"] > div[style^="width: 1px; align-self: stretch"]::after { content: ""; position: absolute; left: -1px; right: -1px; top: 0; bottom: 0; pointer-events: none;
+    background: linear-gradient(180deg, transparent, #FFF6DC 50%, transparent) 0 -60px / 100% 60px no-repeat; filter: drop-shadow(0 0 3px rgba(255,230,170,.9)); animation: kzGiltRun 9s ease-in-out 3s infinite; }
+  ${H} [data-tour="hero"] > div[style^="width: 1px; align-self: stretch"]::before { content: ""; position: absolute; left: -4px; top: calc(50% - 4.5px); width: 9px; height: 9px; transform: rotate(45deg); pointer-events: none;
+    background: linear-gradient(135deg, #F7DA95, #B98A3A 55%, #7E5A22); box-shadow: 0 0 0 1.5px #0A1428, 0 0 10px rgba(233,194,122,.45); }
   ${H} [data-tour="hero"] > .pmo-scan {
-    background: linear-gradient(90deg, rgba(3,6,12,.55), transparent 22%, transparent 78%, rgba(3,6,12,.55)) 0 0 / 100% var(--kz-S, 60px) no-repeat,
-      linear-gradient(90deg, rgba(3,6,12,.55), transparent 22%, transparent 78%, rgba(3,6,12,.55)) 0 100% / 100% var(--kz-S, 60px) no-repeat,
-      ${stripB} 0 var(--kz-S, 60px) / 14px 10px repeat-x, ${stripB} 0 calc(100% - var(--kz-S, 60px)) / 14px 10px repeat-x,
-      ${tilesB} 0 0 / var(--kz-S, 60px) var(--kz-S, 60px) repeat-x, ${tilesB} 0 100% / var(--kz-S, 60px) var(--kz-S, 60px) repeat-x,
-      linear-gradient(180deg, rgba(0,0,0,.55), transparent) 0 calc(var(--kz-S, 60px) + 10px) / 100% 16px no-repeat,
-      linear-gradient(0deg, rgba(0,0,0,.55), transparent) 0 calc(100% - var(--kz-S, 60px) - 10px) / 100% 16px no-repeat,
-      radial-gradient(60% 120% at 50% 50%, #0E1D3A, #0A1528 70%, #08111F);
+    background: linear-gradient(90deg, rgba(10,21,40,.94), rgba(10,21,40,.70) 16%, rgba(10,21,40,.42) 34%, rgba(10,21,40,.30) 45%, rgba(10,21,40,.30) 55%, rgba(10,21,40,.42) 66%, rgba(10,21,40,.70) 84%, rgba(10,21,40,.94)) 0 0 / 100% calc(var(--kz-S, 40px) + 10px) no-repeat,
+      ${stripB} 0 var(--kz-S, 40px) / 14px 10px repeat-x, ${tilesB} 0 0 / var(--kz-S, 40px) var(--kz-S, 40px) repeat-x,
+      linear-gradient(180deg, rgba(0,0,0,.50), transparent) 0 calc(var(--kz-S, 40px) + 10px) / 100% 14px no-repeat,
+      radial-gradient(70% 140% at 50% 100%, #0E1D3A, #0A1528 70%, #08111F);
   }
   ${H} [data-tour="hero"] > .pmo-scan::before {
-    background: ${GILT} 50% 0 / calc(var(--kz-hg, 0px) * 2) calc(var(--kz-S, 60px) + 10px) no-repeat, ${GILT} 50% 100% / calc(var(--kz-hg, 0px) * 2) calc(var(--kz-S, 60px) + 10px) no-repeat,
-      ${stripG} 0 var(--kz-S, 60px) / 14px 10px repeat-x, ${stripG} 0 calc(100% - var(--kz-S, 60px)) / 14px 10px repeat-x,
-      ${tilesG} 0 0 / var(--kz-S, 60px) var(--kz-S, 60px) repeat-x, ${tilesG} 0 100% / var(--kz-S, 60px) var(--kz-S, 60px) repeat-x;
-    clip-path: inset(0 calc(50% - var(--kz-hg, 0px)));
+    background: ${GILT} 50% 0 / calc(var(--kz-hg, 0px) * 2) calc(var(--kz-S, 40px) + 10px) no-repeat,
+      ${stripG} 0 var(--kz-S, 40px) / 14px 10px repeat-x, ${tilesG} 0 0 / var(--kz-S, 40px) var(--kz-S, 40px) repeat-x;
+    clip-path: inset(0 calc(50% - var(--kz-hg, 0px)) calc(100% - var(--kz-S, 40px) - 10px) calc(50% - var(--kz-hg, 0px)));
   }
 }
+@keyframes kzGiltRun { 0%, 62% { background-position: 0 -60px; } 100% { background-position: 0 calc(100% + 60px); } }
+${H}[data-calm] [data-tour="hero"] > div[style^="width: 1px"]::after, ${H}[data-calm] [data-tour="hero"] > div[style^="width: 1px"]::before { animation: none; }
 /* the light: a WebGL layer that only adds light (screen), so the crisp tiles under it are never resampled */
 ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living-hero { mix-blend-mode: screen; }
 ${H} [data-tour="hero"] > div:not(.pmo-scan), ${H} [data-tour="hero"] > span:not(.pmo-cursor-light) { position: relative; }
@@ -467,12 +490,14 @@ ${H} [data-tour="detail-hero"] [style*="monospace"], ${H} [data-tour="detail-her
    crosses them every 11 s and on arrival */
 ${H} [data-tour="projects-hero"]::before, ${PHDR}::before { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: var(--kz-fh, 42px); pointer-events: none; z-index: 0;
   background: ${tilesB} 0 0 / var(--kz-fw, var(--kz-fh, 42px)) 100% repeat-x; border-radius: 3px; opacity: 1 !important; inset: auto 12px 6px 12px;
-  box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 -1px 0 ${OCHRE}55; }
+  box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 -1px 0 ${OCHRE}55;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,.30), rgba(0,0,0,.62) 22%, #000 42%, #000 58%, rgba(0,0,0,.62) 78%, rgba(0,0,0,.30));
+  mask-image: linear-gradient(90deg, rgba(0,0,0,.30), rgba(0,0,0,.62) 22%, #000 42%, #000 58%, rgba(0,0,0,.62) 78%, rgba(0,0,0,.30)); }
 ${H} [data-tour="projects-hero"]::after, ${PHDR}::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 6px; height: var(--kz-fh, 42px); pointer-events: none; z-index: 0;
   background: linear-gradient(100deg, transparent 42%, rgba(255,255,255,.42) 50%, transparent 58%) -60% 0 / 40% 100% no-repeat, ${GILT} 50% 0 / calc(var(--kz-gw, 0px) * 2) 100% no-repeat, ${tilesG} 0 0 / var(--kz-fw, var(--kz-fh, 42px)) 100% repeat-x;
-  clip-path: inset(0 calc(50% - var(--kz-gw, calc(var(--kz-share, .3) * 50%)))); animation: kzFriezeGlint 11s ease-in-out infinite; border-radius: 3px; }
+  clip-path: inset(0 calc(50% - var(--kz-gw, calc(var(--kz-share, .3) * 50%)))); animation: kzFriezeGlint 8s ease-in-out infinite; border-radius: 3px; }
 ${PHDR} { --kz-fh: 38px; }
-@keyframes kzFriezeGlint { 0%, 80% { background-position: -60% 0, 50% 0, 0 0; } 100% { background-position: 160% 0, 50% 0, 0 0; } }
+@keyframes kzFriezeGlint { 0%, 55% { background-position: -60% 0, 50% 0, 0 0; } 100% { background-position: 160% 0, 50% 0, 0 0; } }
 ${H}[data-enter] [data-tour="projects-hero"]::after, ${H}[data-enter] ${PHDR.slice(H.length + 1)}::after { animation: kzFriezeArrive 1.1s ease-out both; }
 @keyframes kzFriezeArrive { from { background-position: -60% 0, 50% 0, 0 0; } to { background-position: 160% 0, 50% 0, 0 0; } }
 ${H}[data-calm] [data-tour="projects-hero"]::after, ${H}[data-calm] ${PHDR.slice(H.length + 1)}::after { animation: none; }
@@ -585,16 +610,15 @@ ${H}[data-calm] #pmo-bottom-tabs::after { animation: none; }
 
 /* ── phone: the top of the stacked header is a full-bleed frieze stage; the verdict sits on a plate below it ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] { padding-top: calc(var(--kz-S, 58px) * 2 + 36px) !important; background: #0A1428 !important; }
+  ${H} [data-tour="hero"] { padding-top: calc(var(--kz-S, 48px) + 46px) !important; background: #0A1428 !important; }
   ${H} [data-tour="hero"] > .pmo-scan {
-    background: ${stripB} 0 0 / 14px 10px repeat-x, ${tilesB} 0 10px / var(--kz-S, 58px) var(--kz-S, 58px) repeat-x,
-      ${tilesB} 0 calc(10px + var(--kz-S, 58px)) / var(--kz-S, 58px) var(--kz-S, 58px) repeat-x, ${stripB} 0 calc(10px + 2 * var(--kz-S, 58px)) / 14px 10px repeat-x,
-      linear-gradient(180deg, rgba(0,0,0,.55), transparent) 0 calc(20px + 2 * var(--kz-S, 58px)) / 100% 16px no-repeat, #0A1428; }
+    background: linear-gradient(90deg, rgba(10,20,40,.88), rgba(10,20,40,.45) 30%, rgba(10,20,40,.25) 50%, rgba(10,20,40,.45) 70%, rgba(10,20,40,.88)) 0 0 / 100% calc(20px + var(--kz-S, 48px)) no-repeat,
+      ${stripB} 0 0 / 14px 10px repeat-x, ${tilesB} 0 10px / var(--kz-S, 48px) var(--kz-S, 48px) repeat-x, ${stripB} 0 calc(10px + var(--kz-S, 48px)) / 14px 10px repeat-x,
+      linear-gradient(180deg, rgba(0,0,0,.55), transparent) 0 calc(20px + var(--kz-S, 48px)) / 100% 16px no-repeat, #0A1428; }
   ${H} [data-tour="hero"] > .pmo-scan::before {
-    background: ${GILT} 50% 0 / calc(var(--kz-hg, 0px) * 2) calc(20px + 2 * var(--kz-S, 58px)) no-repeat, ${stripG} 0 0 / 14px 10px repeat-x, ${tilesG} 0 10px / var(--kz-S, 58px) var(--kz-S, 58px) repeat-x,
-      ${tilesG} 0 calc(10px + var(--kz-S, 58px)) / var(--kz-S, 58px) var(--kz-S, 58px) repeat-x, ${stripG} 0 calc(10px + 2 * var(--kz-S, 58px)) / 14px 10px repeat-x;
-    clip-path: inset(0 calc(50% - var(--kz-hg, 0px)) calc(100% - 20px - 2 * var(--kz-S, 58px)) calc(50% - var(--kz-hg, 0px))); }
-  ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living-hero { height: calc(20px + 2 * var(--kz-S, 58px)) !important; bottom: auto !important; border-radius: 14px 14px 0 0 !important; }
+    background: ${GILT} 50% 0 / calc(var(--kz-hg, 0px) * 2) calc(20px + var(--kz-S, 48px)) no-repeat, ${stripG} 0 0 / 14px 10px repeat-x, ${tilesG} 0 10px / var(--kz-S, 48px) var(--kz-S, 48px) repeat-x,
+      ${stripG} 0 calc(10px + var(--kz-S, 48px)) / 14px 10px repeat-x;
+    clip-path: inset(0 calc(50% - var(--kz-hg, 0px)) calc(100% - 20px - var(--kz-S, 48px)) calc(50% - var(--kz-hg, 0px))); }
   ${H} [data-tour="hero"] > div:has(.pmo-verdict) { background: rgba(10,20,40,.80); border-radius: 12px; padding: 10px 12px; margin: -6px -4px 0; }
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-sidebar] { background: ${brick} 0 0 / 60px 18px, ${BRICK} !important; }
@@ -622,7 +646,7 @@ function start(calm) {
 
   // ── the fired share: approved / total projects (pmo:portfolio, window.__PMO_PORTFOLIO__, else the Approved card) ──
   const SH = { v: .3, t: .3, at: now() };
-  const GE = { S: 60, nc: 24, now: 0 };
+  const GE = { S: 40, nc: 29, now: 0 };
   try { const s = parseFloat(sessionStorage.getItem("pmo-kashi-share")); if (s >= 0 && s <= 1) SH.v = SH.t = s; } catch {}
   const setShare = (s) => { if (!(s >= 0 && s <= 1)) return; SH.t = s; if (calm) SH.v = s; try { sessionStorage.setItem("pmo-kashi-share", String(s)); } catch {}
     html.style.setProperty("--kz-share", s.toFixed(3)); };
@@ -685,10 +709,10 @@ function start(calm) {
     if (r) {
       if (phone) {
         const sy = S.scrollY;
-        ax = r.l + r.w * (.5 + .44 * Math.sin(sy * .0065 + S.t * .30)); ay = r.t + (r.hero ? 10 + GE.S * (1 + .55 * Math.sin(S.t * .21)) : r.h - 22); az = .85;
+        ax = r.l + r.w * (.5 + .44 * Math.sin(sy * .0065 + S.t * .30)); ay = r.t + (r.hero ? 10 + GE.S * (.5 + .6 * Math.sin(S.t * .21)) : r.h - 22); az = .85;
       } else {
         const tt = S.t;
-        ax = r.l + r.w * (.5 + .42 * Math.sin(tt * 6.2832 / 56)); ay = r.t + (r.hero ? r.h * (.5 + .36 * Math.sin(tt * 6.2832 / 17.3)) : r.h - 24); az = .8;
+        ax = r.l + r.w * (.5 + .42 * Math.sin(tt * 6.2832 / 56)); ay = r.t + (r.hero ? r.h * (.44 + .38 * Math.sin(tt * 6.2832 / 17.3)) : r.h - 24); az = .8;
       }
     }
     let tk = 0;
@@ -774,7 +798,7 @@ function start(calm) {
   function geo() {
     const el = document.querySelector('[data-tour="hero"]'); if (!el) return;
     const w = el.clientWidth; if (!w) return;
-    const ph = innerWidth < 720, nc = ph ? 6 : Math.max(4, Math.round(w / 60)), sz = w / nc;
+    const ph = innerWidth < 720, nc = ph ? 7 : Math.max(6, Math.round(w / 40)), sz = w / nc;
     const want = SH.v * nc;
     let nT = SH.v <= 0.001 ? 0 : Math.round(want);
     if ((nc - nT) % 2) nT += want > nT ? 1 : -1;
@@ -815,8 +839,7 @@ function start(calm) {
 
   // ── the dashboard header ──
   hero = layer({ where: "hero", name: "hero", fragment: HERO(phone), uniforms: { ...shared(() => hero), u_kiln: kilnU, u_g: () => [GE.S, GE.nc, GE.now] },
-    still: 18, scale: 1, alpha: false,
-    rects: { u_pd: '[data-tour="hero"] > div[style^="width: 1px; align-self: stretch"]' } });
+    still: 18, scale: 1, alpha: false });
 
   // ── the sidebar (computers) ──
   if (!phone) side = layer({ where: "sidebar", name: "sidebar", fragment: SIDE, uniforms: { ...shared(() => side) }, alpha: false,

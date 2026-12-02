@@ -69,6 +69,24 @@ vec2 bend(vec2 q){
   return q + w;
 }
 float net(float e, float w){ float c = 1. - smoothstep(0., w, e); c *= c; return c * c * c; }
+// The floor is lit by two nets of very different size: a fine one from the small ripples and a large one from the long
+// swell. A slow field decides which one rules where, so the floor shows wide luminous cells in one place and a dense
+// lace in the next (never one even mesh). Scales in CSS px: shared by the pool, the header and the stage so they line up.
+const float SC_FINE = 112., SC_BIG = 262.;
+float zsAt(vec2 qb){ return smoothstep(.26, .74, vn(qb / 640. + vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .55 + 1.7)); }
+// a swell passing over the floor acts as a lens: m < 0 magnifies the net beneath it (bigger, brighter cells), m > 0
+// gathers it (a denser lace). |m| < .7 never folds the floor over itself.
+vec2 lens(vec2 q, vec2 c, float R, float m, inout float at){ vec2 d = q - c; float g = exp(-dot(d, d) / (R * R)); at += g * -m; return d * m * g; }
+// three swells drift across the host (o = its origin, s = its size, world px) over minutes, never leaving it
+vec2 swells(vec2 q, vec2 o, vec2 s, inout float at){
+  float a = 6.2831853 * u_phs.x, b = 6.2831853 * u_phs.y; vec2 sc = vec2(0., u_scroll * .12);
+  float R = clamp(min(s.x * .2, s.y * .9), 70., 230.);
+  vec2 c1 = o + s * vec2(.30 + .18 * sin(a), .55 + .25 * cos(b)) - sc;
+  vec2 c2 = o + s * vec2(.72 + .16 * cos(a * 2. + 1.), .45 + .28 * sin(b + 2.)) - sc;
+  vec2 c3 = o + s * vec2(.52 + .30 * sin(b * 2. - .7), .40 + .22 * cos(a + 4.)) - sc;
+  vec2 w = lens(q, c1, R * 1.25, -.48, at) + lens(q, c2, R, -.36, at) + lens(q, c3, R * .8, .52, at);
+  return q + w;
+}
 // the pointer's wake: the light bends where it passed, then stills over 2.5 s with a springy two-cycle wobble
 void wake(vec2 p, vec4 s, inout vec2 w, inout float e){
   if (s.w <= 0. || s.z > 2.6) return;
@@ -167,15 +185,16 @@ void main(){
   q.x += u_shear * (q.y - u_vp.y * .5) * .06;
   #endif
   vec2 qb = bend(q);
-  float e1 = vor(qb / 150. + u_d1, u_ph1);
+  float zs = zsAt(qb);
+  float e1 = vor(qb / SC_FINE + u_d1, u_ph1);
   #ifndef PHONE
-  float e2 = vor(rot(.55) * qb / 196. + u_d2, u_ph2);
+  float e2 = vor(rot(.55) * qb / SC_BIG + u_d2, u_ph2);
   #else
   float e2 = 1.;
   #endif
-  // out of focus: gaussian lines ~10-14 px wide, the crossings a little hotter
-  float s1 = exp(-e1 * e1 / .0058), s2 = exp(-e2 * e2 / .0072);
-  float caus = s1 * .62 + s2 * .48 + s1 * s2 * .9;
+  // out of focus: gaussian lines ~10-14 px wide, the crossings a little hotter; fine lace and wide cells take turns
+  float s1 = exp(-e1 * e1 / .0075), s2 = exp(-e2 * e2 / .0034);
+  float caus = s1 * mix(.66, .28, zs) + s2 * mix(.30, .70, zs) + s1 * s2 * .9;
   float glow = exp(-e1 * e1 / .045) * .6 + exp(-e2 * e2 / .05) * .5;
   float region = .45 + .7 * vn(q / 560. + vec2(sin(6.2831853 * u_phr.x), cos(6.2831853 * u_phr.y)) * .9 - u_d2 * .25);
   caus *= region;
@@ -255,17 +274,28 @@ void main(){
     float db = dropAt(p, w);
     float rip = rb + db;
     vec2 q = p + w; q.y -= u_scroll * .12;
-    vec2 qb = bend(q);
-    vec2 v1 = vor3(qb / 150. + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / 196. + u_d2, u_ph2);
+    // the water band the swells drift through: the whole header on a computer, the strip above the glass on a phone
+    float bTop = (u_stage > .5 && u_pv.z > 0.) ? (u_pv.y + u_pv.w) / u_dpr + 14. : 0.;
+    float at = 0.;
+    vec2 qb = swells(bend(q), u_off + vec2(0., bTop), vec2(hs.x, hs.y - bTop), at);
+    float zs = zsAt(qb);
+    // a phone's band is narrow: the same floor seen a little closer to the surface, so its cells come in a richer count
+    vec2 qn = qb * (u_stage > .5 ? 1.55 : 1.);
+    vec2 v1 = vor3(qn / SC_FINE + u_d1, u_ph1), v2 = vor3(rot(.55) * qn / SC_BIG + u_d2, u_ph2);
     // focus: a slow field along the net. Where it is high the lines pull thin and burn; where low they spread and dim.
     float fA = vn(qb / 170. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .22);
-    float fB = vn(rot(.9) * qb / 210. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
-    float w0 = mix(.075, .015, su);
-    vec3 b1 = beam(v1, w0 * mix(1.9, .62, fA), mix(.35, 1.35, fA * fA));
-    vec3 b2 = beam(v2, w0 * 1.1 * mix(1.9, .7, fB), mix(.28, 1.15, fB * fB));
-    float core = b1.x + b2.x * .85;
-    float bloom = b1.y + b2.y * .8;
-    float knot = b1.z + b2.z * .8 + b1.y * b2.y * 1.6;
+    float fB = vn(rot(.9) * qb / 230. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
+    // depth of field: the deep end of the band (lower right) is softer and dimmer, the shallows by the surface crisp
+    float dof = mix(1.4, .82, smoothstep(.05, .9, yv * .8 + (1. - xv) * .35));
+    float w0 = mix(.075, .015, su) * dof;
+    float mag = clamp(at, 0., 1.);
+    vec3 b1 = beam(v1, w0 * mix(1.9, .62, fA), mix(.38, 1.3, fA * fA) * mix(1.1, .62, zs));
+    vec3 b2 = beam(v2, w0 * .62 * mix(1.9, .7, fB), mix(.30, 1.4, fB * fB) * mix(.5, 1.2, zs) * (1. + .45 * mag));
+    float core = b1.x + b2.x * .95;
+    float bloom = b1.y + b2.y * .9;
+    // knots: where three cells meet the light piles up; the wide swell's knots burn hottest and carry a broad halo
+    float halo = exp(-v2.y * v2.y / (w0 * w0 * .38 * 70.)) * b2.y;
+    float knot = (b1.z * .85 + b2.z * 1.5 + b1.y * b2.y * 1.8 + halo * .55) * 1.2;
     // a broad, slow sheet of light from a larger, higher swell: the brilliant patches of a real pool floor
     float sheet = smoothstep(.45, .95, vn(rot(-.35) * qb / 300. + vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .6 + 3.1));
     float region = .62 + .5 * vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .45 - u_d2 * .25);
@@ -281,6 +311,10 @@ void main(){
     float lit0 = (1. - .65 * shp) * (1. + min(we, 1.)) * (.75 + .4 * sun) * region, lit = lit0 * bo;
     // bloom: an additive aqua-white glow, so the lines light the water around them instead of sitting on it
     col += vec3(.30, .42, .40) * clamp(bloom * .55 + sheet * .22, 0., 1.) * lit0 * mix(.55, 1., bo);
+    // shafts of noon light slant down through the water and fade with depth: the floor lies well below the surface
+    float ru = lp.x + (hs.y - lp.y) * .42;
+    float shaft = (.5 + .5 * sin(ru * .019 + 6.2831853 * u_phs.x)) * (.5 + .5 * sin(ru * .0071 - 6.2831853 * u_phs.y * 2. + 1.3));
+    col += vec3(.15, .23, .21) * smoothstep(.22, .95, shaft) * smoothstep(.1, 1., yv) * (1. - .6 * shp) * su * .6;
     // the cores: white, faintly warm where they burn hottest
     float wA = clamp(core * .95 * lit + seam * .65 + max(rip, 0.) * .8, 0., 1.);
     col = mix(col, vec3(1., .995, .975), wA);
@@ -288,7 +322,7 @@ void main(){
     // knots flare: a hot warm-white point with its own halo, a hint of dispersion at the rim
     float hot = clamp(knot * lit * (1. + max(rip, 0.)), 0., 2.5);
     col += vec3(.55, .48, .30) * smoothstep(.2, 1.8, hot) * .35 * su;
-    col = mix(col, vec3(1., .98, .90), smoothstep(.6, 1.6, hot) * .85 * su);
+    col = mix(col, vec3(1., .98, .90), smoothstep(.45, 1.35, hot) * .9 * su);
     float g = glitter(q, 13.) * smoothstep(.35, 1.1, core) * su * bo;
     col = mix(col, vec3(1.), clamp(g, 0., 1.) * .9);
     col = min(col, vec3(1.));
@@ -332,14 +366,16 @@ void main(){
   wake(p, u_t0, w, we); wake(p, u_t1, w, we); wake(p, u_t2, w, we); wake(p, u_t3, w, we); wake(p, u_t4, w, we); wake(p, u_t5, w, we);
   float rb = ringAt(p, u_ring, 22., w);
   vec2 q = p + w; q.y -= u_scroll * .12;
-  vec2 qb = bend(q);
-  vec2 v1 = vor3(qb / 150. + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / 196. + u_d2, u_ph2);
+  float at = 0.;
+  vec2 qb = swells(bend(q), u_off, hs, at);
+  float zs = zsAt(qb), mag = clamp(at, 0., 1.);
+  vec2 v1 = vor3(qb / SC_FINE + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / SC_BIG + u_d2, u_ph2);
   float fA = vn(qb / 170. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .22);
-  float fB = vn(rot(.9) * qb / 210. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
+  float fB = vn(rot(.9) * qb / 230. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
   float w0 = mix(.075, .016, su);
-  vec3 b1 = beam(v1, w0 * mix(1.9, .62, fA), mix(.35, 1.3, fA * fA));
-  vec3 b2 = beam(v2, w0 * 1.1 * mix(1.9, .7, fB), mix(.28, 1.1, fB * fB));
-  float core = b1.x + b2.x * .85, bloom = b1.y + b2.y * .8, knot = b1.z + b2.z * .8 + b1.y * b2.y * 1.6;
+  vec3 b1 = beam(v1, w0 * mix(1.9, .62, fA), mix(.35, 1.25, fA * fA) * mix(1.05, .45, zs));
+  vec3 b2 = beam(v2, w0 * .62 * mix(1.9, .7, fB), mix(.30, 1.3, fB * fB) * mix(.5, 1.15, zs) * (1. + .4 * mag));
+  float core = b1.x + b2.x * .95, bloom = b1.y + b2.y * .9, knot = b1.z * .75 + b2.z * 1.3 + b1.y * b2.y * 1.6;
   float region = .55 + .5 * vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .9 - u_d2 * .25);
   float sun = sunPool(p);
   // pale and calm under text: never darker than the frosted floor, the light only ever brightens it
@@ -600,7 +636,7 @@ ${H} [data-tour="updates-list"] button[data-tour^="updates-tab-"][style*="border
 
 /* ── phone ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] { padding-top: 92px !important; }
+  ${H} [data-tour="hero"] { padding-top: 186px !important; }
   ${H} [data-tour="hero"] > div:has(.pmo-verdict) { background: rgba(244,250,251,.82); border-radius: 12px; padding: 10px 12px; margin: -6px -6px 0; }
   ${H}[data-living-hero="gl"] [data-tour="hero"] > div:has(.pmo-verdict), ${H}[data-living-hero="still"] [data-tour="hero"] > div:has(.pmo-verdict) { background: transparent; }
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }

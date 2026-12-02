@@ -391,7 +391,9 @@ export default function hashiya() {
   const CARDS = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi] > div`;
   const each = (sel, suf) => sel.split(", ").map((x) => x + suf).join(", ");
   const FEAT = ["su_requested", "carry_forward", "total_capex"].map((k) => `${H} [data-kpi="${k}"] > div`).join(", ");
-  const PHDR = `${H} div:has(> [data-tour="detail-hero"])`;
+  // (no :has() anywhere in this theme: on a phone a descendant :has() made every DOM insertion re-style the whole page;
+  // the project header's frame and the sweep's figures are tagged by world() instead)
+  const PHDR = `${H} [data-hs-phdr]`;
   // the mount: a gold hairline (its light follows the lamp: --edge) and a soft shadow on the paper
   const MOUNT = `0 0 0 1px var(--edge, ${G(.5)}), 0 1px 0 rgba(255,255,255,.7), 0 2px 3px rgba(80,60,20,.08), 0 12px 24px -16px rgba(80,60,20,.30)`;
   const TRIPLE = `0 0 0 1px var(--edge, ${G(.75)}), 0 0 0 2px ${RAISED}, 0 0 0 3px ${LAPIS_UI}, 0 2px 3px rgba(80,60,20,.08), 0 14px 26px -16px rgba(80,60,20,.34)`;
@@ -604,18 +606,21 @@ ${H} [data-tour="hero"] { background: #F6EEDD !important; border: 0 !important; 
 /* narrower windows: the CPI and SPI captions break after the middle dot, so the shamsa keeps its room */
 @media (min-width: 900px) and (max-width: 1439px) { ${H} [data-tour="hero-cpi-hint"] { max-width: 86px; } ${H} [data-tour="hero-spi-hint"] { max-width: 106px; } }
 ${H} [data-tour="hero"] > .pmo-scan { background: none; }
-${H} [data-tour="hero"] > .pmo-scan::after { inset: 0; z-index: 1; background: ${FRAME}; border-radius: inherit; }
-${H}[data-hs-pre] [data-tour="hero"] > .pmo-scan { --p1: 0; --p2: 0; --p3: 0; --p4: 0; --g1: 0; --g2: 0; --g3: 0; --g4: 0; }
+/* the jadwal is its own childless element (its lengths change during the Tazhib: a custom property written on the
+   .pmo-scan re-styled every vector node inside it) */
+${H} [data-tour="hero"] > .pmo-scan::after { background: none; }
+${H} .hs-frm { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: ${FRAME}; border-radius: inherit; }
+${H}[data-hs-pre] .hs-frm { --p1: 0; --p2: 0; --p3: 0; --p4: 0; --g1: 0; --g2: 0; --g3: 0; --g4: 0; }
 ${H} [data-tour="hero"] > div:not(.pmo-scan):not(.pmo-drift) { position: relative; z-index: 2; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${MARKAZI} !important; font-weight: 600 !important; font-size: 36px !important; line-height: 1 !important; letter-spacing: 0 !important; }
 ${H} .pmo-verdict::before { animation: none; opacity: .12; transform: none; }
 ${H} .pmo-hot .pmo-verdict::before { animation: thVerdict 2.6s ease-in-out infinite; }
 /* the climax of the Tazhib: one 400 ms burnished sweep across Total CAPEX, then CPI and SPI (never lighter than the ink) */
-${H}[data-hs-sweep] [data-tour="hero-total"] > div:nth-child(2), ${H}[data-hs-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > span:first-child, ${H}[data-hs-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child {
+${H}[data-hs-sweep] [data-tour="hero-total"] > div:nth-child(2), ${H}[data-hs-sweep] [data-hs-fig] {
   --c: currentColor; background: linear-gradient(100deg, var(--hc, ${LAPIS_UI}) 0 36%, #5C420C 44%, #3E2C06 50%, #5C420C 56%, var(--hc, ${LAPIS_UI}) 64% 100%) 120% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; background-color: var(--hc, ${LAPIS_UI}); }
 ${H}[data-hs-sweep] [data-tour="hero-total"] > div:nth-child(2) { color: transparent !important; animation: hsSweep .4s linear both; }
-${H}[data-hs-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-cpi-hint"]) > span:first-child { --hc: ${TEXT}; color: transparent !important; animation: hsSweep .4s linear .12s both; }
-${H}[data-hs-sweep] [data-tour="hero"] div:has(+ [data-tour="hero-spi-hint"]) > span:first-child { --hc: ${TEXT}; color: transparent !important; animation: hsSweep .4s linear .24s both; }
+${H}[data-hs-sweep] [data-hs-fig="cpi"] { --hc: ${TEXT}; color: transparent !important; animation: hsSweep .4s linear .12s both; }
+${H}[data-hs-sweep] [data-hs-fig="spi"] { --hc: ${TEXT}; color: transparent !important; animation: hsSweep .4s linear .24s both; }
 ${H}[data-hs-sweep] [data-tour="hero-total"] > div:nth-child(2) > span { -webkit-text-fill-color: ${MUTED}; }
 @keyframes hsSweep { from { background-position: 120% 0 } to { background-position: -20% 0 } }
 
@@ -801,8 +806,8 @@ ${H}[data-calm] .hs-bead { display: none; }
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-tour="hero"] { padding: ${PHONE_BAND}px 22px 24px !important; row-gap: 14px !important; }
   /* CPI and SPI side by side, so Total CAPEX opens on the first screen */
-  ${H} [data-tour="hero"] > :has([data-tour="hero-cpi-hint"]), ${H} [data-tour="hero"] > :has([data-tour="hero-spi-hint"]) { flex: 1 1 calc(50% - 10px) !important; min-width: 0 !important; }
-  ${H} [data-tour="hero"] > :has([data-tour="hero-cpi-hint"]) > div, ${H} [data-tour="hero"] > :has([data-tour="hero-spi-hint"]) > div { min-width: 0 !important; }
+  ${H} [data-tour="hero"] > span[style*="inline-flex"]:not([style*="margin"]) { flex: 1 1 calc(50% - 10px) !important; min-width: 0 !important; }
+  ${H} [data-tour="hero"] > span[style*="inline-flex"]:not([style*="margin"]) > div { min-width: 0 !important; }
   ${H} [data-tour="page-title"] { font-size: 23px !important; }
   /* KPI labels stay whole beside the phone's pencil: tighter tracking, a smaller icon tile */
   ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .02em !important; font-size: 10px !important; }
@@ -815,7 +820,7 @@ ${H}[data-calm] .hs-bead { display: none; }
   ${H} [data-sidebar]::after { display: none; }
 }
 @media (forced-colors: active), print {
-  ${H} [data-tour="hero"] > .pmo-scan::after, ${PHDR}::after, ${each(CARDS, "::before")}, ${H} .hs-bead { display: none !important; }
+  ${H} [data-tour="hero"] > .pmo-scan::after, ${H} .hs-frm, ${PHDR}::after, ${each(CARDS, "::before")}, ${H} .hs-bead { display: none !important; }
 }
 `,
     live(o) {
@@ -838,6 +843,11 @@ function world(o) {
   const T0 = now();
   const Z = [0, 0, 0, 0];
   const TAU = Math.PI * 2;
+  // DOM writes made while a frame is computed run in a microtask, after the engine's tick: the engine reads innerWidth
+  // between its layers, and a write before that read forced a style recalc in the middle of every frame
+  const WQ = new Map(); let wqOn = false;
+  const flushW = () => { wqOn = false; const fs = [...WQ.values()]; WQ.clear(); for (const fn of fs) fn(); };
+  const later = (k, fn) => { WQ.set(k, fn); if (!wqOn) { wqOn = true; queueMicrotask(flushW); } };
   const S = {
     cards: [], pads: [], side: Z, navr: Z, main: Z, hero: null, scan: null, shp: null, st: new Map(), lastF: -1, vals: null,
     lamp: { x: innerWidth * .6, y: innerHeight * .4, tx: 0, ty: 0, moved: -1e9, tt: -1e9, tpx: 0, tpy: 0, w: .8 },
@@ -847,6 +857,8 @@ function world(o) {
     moment: { state: "wait", t0: 0, stopAt: 0, from: 0 }, frameKey: "",
   };
   const KEY = "pmo-v2-moment-hashiya";
+  // the phone tab bar's gold rule: written on the bar itself (on the root it re-styled the whole page)
+  const applyRs = () => { if (S.shareCss < 0) return; const bt = DOC.getElementById("pmo-bottom-tabs"); if (bt && bt.style.getPropertyValue("--hs-rs") !== S.shareCss.toFixed(3)) bt.style.setProperty("--hs-rs", S.shareCss.toFixed(3)); };
   const BAND_DIR = [.83, .56], BAND_DEG = Math.atan2(.56, .83) * 180 / Math.PI;
   let done = false; try { done = !!sessionStorage.getItem(KEY); } catch {}
   if (done || window.__PMO_SIM__ || calm()) S.moment.state = "done";
@@ -911,6 +923,7 @@ function world(o) {
     + `<g mask="url(#hsLM)"><rect width="100%" height="100%" fill="url(#hsLA)"/><rect width="100%" height="100%" fill="url(#hsLB)"/></g></svg>`;
   const HOLES = LEAF.querySelector("mask > g"), TF = SHW.querySelector("#hsTf");
   const CRN = DOC.createElement("div"); CRN.className = "hs-crn"; CRN.setAttribute("aria-hidden", "true"); CRN.innerHTML = SHAMSA.crn;
+  const FRM = DOC.createElement("div"); FRM.className = "hs-frm"; FRM.setAttribute("aria-hidden", "true");
   const GLINT = DOC.createElement("div"); GLINT.className = "hs-glint"; GLINT.setAttribute("aria-hidden", "true"); GLINT.innerHTML = "<i></i>";
   let protKey = "";
   // the protect mask: everything but the figures' boxes (inflated 14 px)
@@ -923,7 +936,7 @@ function world(o) {
   function placeSh(sc) {
     const p = S.shp;
     if (sc && S.hero && LEAF.parentNode !== sc) { sc.appendChild(LEAF); protKey = ""; }
-    if (sc && S.hero) { if (CRN.parentNode !== sc || CRN.previousSibling !== LEAF) LEAF.after(CRN); if (GLINT.parentNode !== sc) sc.appendChild(GLINT); }
+    if (sc && S.hero) { if (CRN.parentNode !== sc || CRN.previousSibling !== LEAF) LEAF.after(CRN); if (GLINT.parentNode !== sc) sc.appendChild(GLINT); if (FRM.parentNode !== sc) sc.appendChild(FRM); }
     if (sc && S.hero) protect(S.hero.el.getBoundingClientRect());
     if (!sc || !p || (S.dbg && S.dbg.noSh)) { if (SHW.parentNode) SHW.remove(); shKey = ""; return; }
     // last child of .pmo-scan (after the engine's canvas), so it paints over the paper and under the frame
@@ -940,6 +953,11 @@ function world(o) {
   function scan() {
     scCache = new WeakMap();
     const t0 = now(); S.nScan = (S.nScan || 0) + 1; S.scanAt = t0;
+    // tags first (before any read): the project header's frame, the figures the Tazhib's sweep crosses
+    const PH0 = DOC.querySelector('[data-tour="detail-hero"]'); if (PH0 && PH0.parentElement && !PH0.parentElement.hasAttribute("data-hs-phdr")) PH0.parentElement.setAttribute("data-hs-phdr", "");
+    for (const k of ["cpi", "spi"]) { const h = DOC.querySelector(`[data-tour="hero-${k}-hint"]`), row = h && h.previousElementSibling, sp = row && row.firstElementChild;
+      if (sp && sp.getAttribute("data-hs-fig") !== k) sp.setAttribute("data-hs-fig", k); }
+    applyRs();
     const vh = innerHeight, vw = innerWidth;
     const side = DOC.querySelector("[data-sidebar]");
     let sideR = 0;
@@ -1081,15 +1099,17 @@ function world(o) {
     return [10 + W, 10 + Hh - (L - 2 * W - Hh)];
   };
   function writeFrame(pen, gold, tip) {
-    const el = S.scan && S.scan.el; if (!el || !S.fw) return;
+    const el = FRM; if (!S.scan || !S.fw) return;
     const W = S.fw, Hh = S.fh, P = 2 * (W + Hh);
     const p = edges(pen * P, W, Hh), g = edges(Math.min(pen, gold) * P, W, Hh);
     const key = p.map((x) => x.toFixed(3)).join() + "|" + g.map((x) => x.toFixed(3)).join() + "|" + (tip ? 1 : 0);
     if (key === S.frameKey) return; S.frameKey = key;
+    later("frame", () => {
     for (let i = 0; i < 4; i++) { el.style.setProperty("--p" + (i + 1), p[i].toFixed(4)); el.style.setProperty("--g" + (i + 1), g[i].toFixed(4)); }
-    GLINT.style.setProperty("--gd", Math.round(g[0] * W + 150) + "px");
+    GLINT.style.setProperty("--g1", g[0].toFixed(4)); GLINT.style.setProperty("--gd", Math.round(g[0] * W + 150) + "px");
     if (tip && pen < 1) { const [x, y] = penAt(pen * P, W, Hh); el.style.setProperty("--pen-x", x.toFixed(1) + "px"); el.style.setProperty("--pen-y", y.toFixed(1) + "px"); }
     else { el.style.removeProperty("--pen-x"); el.style.removeProperty("--pen-y"); }
+    });
   }
 
   // ── per frame: everything the shaders read, computed once a frame from cached rects (no layout) ──
@@ -1111,7 +1131,7 @@ function world(o) {
     if ((M.state === "run" || M.state === "stop") && !M.swept && tm > 2150) { M.swept = true; html.setAttribute("data-hs-sweep", ""); }
     // the released share eases to the data over 4 s
     S.share += (S.shareT - S.share) * (still ? 1 : 1 - Math.exp(-dt / 1.3));
-    if (Math.abs(S.share - S.shareCss) > .004) { S.shareCss = S.share; html.style.setProperty("--hs-rs", S.share.toFixed(3)); S.frameKey = ""; }
+    if (Math.abs(S.share - S.shareCss) > .006) { S.shareCss = S.share; later("rs", applyRs); S.frameKey = ""; }
     // the frame: the pen paints the rules (0-1.2 s), the gold runs to the released share
     const pen = M.state === "wait" ? 0 : M.state === "done" ? 1 : ease(Math.min(1, tm / 1200));
     writeFrame(pen, S.share, M.state === "run" || M.state === "stop");
@@ -1136,7 +1156,7 @@ function world(o) {
     if (!coarse) {
       if (!sideEl || !sideEl.isConnected) sideEl = DOC.querySelector("[data-sidebar]");
       const ly = Math.round(Lm.y / 6) * 6;
-      if (sideEl && ly !== lyQ) { lyQ = ly; sideEl.style.setProperty("--hs-ly", ly + "px"); }
+      if (sideEl && ly !== lyQ) { lyQ = ly; const se = sideEl; later("ly", () => se.style.setProperty("--hs-ly", ly + "px")); }
     }
     // the shamsa: centre, radius; the burnish turns toward the pointer (else it turns slowly by itself)
     let sh = Z;
@@ -1171,7 +1191,7 @@ function world(o) {
     S.vals = { hero, sc, sh, lamp, wv, band, sun, bur: [phi, 1, sweep, gild], fc: F.rec ? cur(F.rec) : Z, fa: F.a };
     // the burnish on the vector shamsa: a soft anisotropic streak that turns with the light (a transform only)
     const deg = Math.round(((phi * 180 / Math.PI) % 360) * 10) / 10;
-    if (Math.abs(deg - rotQ) > .09) { rotQ = deg; const tr = `rotate(${deg}deg)`; SHEEN.style.transform = tr; }
+    if (Math.abs(deg - rotQ) > .09) { rotQ = deg; const tr = `rotate(${deg}deg)`; later("sheen", () => { SHEEN.style.transform = tr; }); }
     if ((M.state === "run" || M.state === "stop") && !M.gilt && tm > 1150) { M.gilt = true; html.setAttribute("data-hs-gild", ""); html.removeAttribute("data-hs-ink"); }
     return S.vals;
   }

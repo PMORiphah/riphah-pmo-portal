@@ -85,6 +85,20 @@ float fbmF(vec2 p){ float s = 0., a = .5; mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
   for (int i = 0; i < 3; i++) { s += a * vn(p); p = m * p; a *= .5; } return s / .875; }
 
 float PX = 1.;       // one internal pixel, in css px
+#define BREATHR .16
+#define BREATHA0 .38
+#define BREATHA1 .92
+#ifdef PHONE
+#define VEILV .085
+#define VEIL0 .5
+#define VEIL1 2.2
+#define VEILW .16
+#else
+#define VEILV .06
+#define VEIL0 .62
+#define VEIL1 1.5
+#define VEILW .09
+#endif
 float SMALLW = 0.;   // a short window (the Projects strip): no giant discs in it
 float GY0 = 0., GYK = 1. / 900., GYE = 9.;   // window-relative height: yy = GY0 + GYK * y; the city ends at GYE
 float PMG = 1.;      // the text pads' mask at this pixel
@@ -111,7 +125,14 @@ vec3 grid(vec2 q, float S, vec2 off, float dens, float blur, float g, float band
     vec2 v = (p - (cid + .5 + (h.yz - .5) * .16)) * S;
     // a photographic spread of sizes: mostly small lights, a few large discs
     float sz = k.x * k.x;
-    float r = (.05 + .22 * sz) * S;
+    // breath: about half the lights slowly swell and dim (9-22 s), as the rain beyond the glass thickens and thins
+#ifdef PHONE
+    float brt = .5 + .5 * sin(6.2831853 * (k.z * 3.7 + u_m2.z * (.055 + .07 * k.y)));
+#else
+    float brt = .5 + .5 * sin(6.2831853 * (k.z * 3.7 + u_m2.z * (.045 + .06 * k.y)));
+#endif
+    float brk = step(.45, fract(k.z * 5.3 + k.w));
+    float r = (.05 + .22 * sz) * S * (1. + BREATHR * brk * (brt - .5));
     float rb = r * (1. + .28 * bl);
     float d = mix(length(v), hexd(v), .10 * (1. - bl) * sz);
     float soft = max(mix(.16, .62, bl) * rb * (1. - .35 * sz), PX * 1.1);
@@ -128,7 +149,7 @@ vec3 grid(vec2 q, float S, vec2 off, float dens, float blur, float g, float band
     float tw = .80 + .20 * sin(6.2831853 * (k.y + u_m2.z * (.03 + .05 * k.z)));
 #endif
     vec3 pc = pal(h.w);
-    float amp = (.32 + .68 * k.w * k.w) * tw * mix(1.15, .48, sz) * mix(1., .72, bl);
+    float amp = (.32 + .68 * k.w * k.w) * tw * mix(1.15, .48, sz) * mix(1., .72, bl) * mix(1., BREATHA0 + BREATHA1 * brt, brk);
     acc += (pc * (a * core * (1. + .45 * rim) + halo * .30) + vec3(.55, .6, .7) * rim * .05) * amp;
   }
   return acc;
@@ -152,9 +173,9 @@ vec3 bokeh(vec2 q, float blur, float dk){
 // the city glow low on the window: sodium haze on the low cloud (its strength = the share of projects approved)
 vec3 glow(vec2 q){
   float yy = yOf(q);
-  float sky = .62 + .5 * vn(vec2(q.x * .0031 + 3.7, 1.3));
+  float sky = .62 + .5 * vn(vec2(q.x * .0031 + 3.7 + u_m2.z * .011, 1.3 + u_m2.z * .007));
   float cut = 1. - smoothstep(GYE + .05, GYE + .45, yy);
-  vec3 c = mix(AMB, RED, .22) * (.20 * exp(-sq((yy - 1.05) / .34)) + .035 * exp(-sq((yy - .7) / .3))) * sky
+  vec3 c = mix(AMB, RED, .26) * (.25 * exp(-sq((yy - 1.05) / .34)) + .045 * exp(-sq((yy - .7) / .3))) * sky
     + TEAL * .05 * exp(-sq((yy - .80) / .20)) * (1.25 - sky)
     + vec3(.006, .011, .028) * exp(-sq((yy - .42) / .6));
   return c * cut * u_m.y;
@@ -229,7 +250,7 @@ vec4 rivulet(vec2 q, out vec3 head){
   vec4 h = h42(vec2(cx, 91.7));
   float T = u_m2.z + h.z * 36., ep = floor(T / 36.), age = T - ep * 36.;
   vec4 e = h42(vec2(cx, ep) + 17.3);
-  if (e.x > .34) return vec4(0.);
+  if (e.x > .46) return vec4(0.);
   float top = u_org.y - 20. + e.y * 200.;
   float len = 30. + 120. * e.z * e.z, v = 12. + 10. * e.w;
   float run = min(len, age * v);
@@ -243,11 +264,13 @@ vec4 rivulet(vec2 q, out vec3 head){
   // the path it cleared: a channel through the fog, widest near the drop, with a few beads left behind in it
   float w = (u_org.z < 720. ? 1.4 : 2.0) + 2.2 * smoothstep(top, top + len, q.y);
   float line = (1. - smoothstep(w * .2, w * 1.9 + PX * 1.5, abs(q.x - xs))) * smoothstep(top - 4., top + 18., q.y);
+  // the water's two edges bend the city's light into thin bright lines
+  float rim = exp(-sq((abs(q.x - xs) - w * 1.25) / (.55 + PX * .8))) * smoothstep(top - 2., top + 22., q.y) * (.55 + .45 * smoothstep(top, top + len, q.y));
   float bs = 13. + 5. * e.y; float bi = floor((q.y - top) / bs); vec4 hb = h42(vec2(cx * 3.1 + bi, ep));
   if (hb.x < .55 && bi >= 1.) { float by = top + (bi + .3 + .4 * hb.y) * bs; if (by < top + run - 6.) {
     float bx = x0 + 3. * sin(by * .034 + e.z * 6.) + 1.3 * sin(by * .107 + e.y * 9.) + (hb.z - .5) * 2.;
     drop(q, vec2(bx, by), 1.1 + 1.4 * hb.w, fade * PMG * (u_org.z < 720. ? .8 : 1.)); } }
-  return vec4(line * fade, xs, 0., fade);
+  return vec4(line * fade, xs, rim * fade, fade);
 }
 float trail(vec2 q, vec4 D){
   if (D.x < 0. || q.y < D.z - 4. || q.y > D.y + 2.) return 0.;
@@ -390,11 +413,19 @@ void main(){
   vec3 milk = vec3(.024, .030, .056) + mix(mix(AMB, TEAL, hz2), WARM, smoothstep(.4, .8, hz)) * (.008 + .014 * hz2) + L * .45 + B * .26;
   milk *= .84 + .32 * mt * smoothstep(.35, .9, fogE);
   milk += swc * swp * .05 * (.6 + .8 * mt);
+#ifndef APP
+  // the mist rolls: slow lit veils drift across the fogged glass and the street's warmth swells in them (windows only)
+  // two sheets of mist cross each other (one drifts along the glass, one rises): where they meet the glass glows
+  float veil = vn(q * .0062 + vec2(u_m2.z * VEILV, -u_m2.z * .022) + fb * .7) * vn(q * .0043 + vec2(-u_m2.z * VEILV * .6, u_m2.z * .03) + 3.1);
+  milk *= VEIL0 + VEIL1 * veil;
+  milk += mix(AMB, WARM, .4) * VEILW * veil * veil * pm;
+#endif
   vec3 col = BASE * (.74 + .26 * fogE) + sc + milk * fogE;
   col += (vec3(.08, .08, .11) + L * .8) * wedge;
   col += (vec3(.045, .05, .07) + L * .4) * clearW * (1. - clearW) * 2.2 * (1. - fresh * .3);
   col += (AMB * .5 + TEAL * .5) * halo * .03 * (1. - fog);
   col += vec3(.85, .9, 1.) * ring * pm;
+  col += (L * 1.6 + B * .35 + vec3(.05, .055, .07)) * rv.z * .55 * PMG;
 
   // the drop itself: a dark rim where the light is bent away, a bright crescent where it is focused, one highlight
   if (DM > .001) {
