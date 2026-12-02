@@ -58,7 +58,8 @@ export function chooseTheme(key, meta) {
   const m = (meta && meta.swatch ? meta : null) || themeList().find((t) => t.key === key) || ORIGINAL_META;
   const ap = openApply({ ...m, key: key || null }, 0);
   const t0 = Date.now();
-  ap.step(16, "Loading the theme", 52);
+  const v2 = isV2(key);
+  ap.step(12, v2 ? "Waking the living engine" : "Loading the theme", 52);
   const go = () => {
     ap.step(Math.max(ap.shown(), 70), "Opening the portal", 74);
     setTimeout(() => {
@@ -68,8 +69,9 @@ export function chooseTheme(key, meta) {
       location.reload();
     }, 320);
   };
-  const later = () => setTimeout(go, Math.max(0, 1000 - (Date.now() - t0)));   // never a flash: at least a second
-  if (isV2(key)) {
+  // never a flash: give the title time to assemble (Version 2.0 a little longer)
+  const later = () => setTimeout(go, Math.max(0, (v2 ? 1700 : 1200) - (Date.now() - t0)));
+  if (v2) {
     // fetch the theme before reloading, so the next load has its colours (and the chunk is in the browser cache)
     loadV2(key).then((build) => { ap.step(56, "Mixing the colours", 66); writeCache(build()); }).catch(() => {}).finally(later);
   } else { ap.step(40, "Mixing the colours", 62); later(); }
