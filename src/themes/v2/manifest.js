@@ -104,7 +104,7 @@ export const V2_META = [
     "name": "Lumen",
     "mode": "light",
     "group": "2.0",
-    "blurb": "Every card is a thick glass slab bending a flowing light. The light warms as more of the released budget is paid out.",
+    "blurb": "A beam of white light enters a glass prism in the header and fans into a slow, living spectrum. Every card is a glass slab bending the flowing light, which warms as more of the released budget is paid out.",
     "swatch": {
       "side": "#F3F4F7",
       "page": "#EDEEF2",
