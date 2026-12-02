@@ -163,7 +163,7 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   // analytic anti-aliasing: when a layer runs below device resolution the rim and the edge widen to one internal
   // pixel (energy kept), so the cliff never shows stair steps
   float aa = 1. / max(u_dpr, .25), rw = max(2.6, 1.8 * aa);
-  float rim = exp(-abs(yb) / rw) * (2.6 / rw) * (1. + .8 * sweep) * (.84 + .32 * vn(vec2(cs.x * .045, u_time * .24 * (1. - F_STILL))));
+  float rim = exp(-abs(yb) / rw) * (2.6 / rw) * (1. + .8 * sweep) * (1. + (.32 * vn(vec2(cs.x * .045, u_time * .2 * (1. - F_STILL))) - .16) * mix(.4, 1., smoothstep(.3, .9, u_dpr)));   // the rim flickers; gentler where it is widened
   F += mix(rust * 1.7, vec3(1., .84, .66), .40) * rim * (.80 + .5 * env + .9 * knots) * (.75 + .25 * gas);
   F += (rust * exp(-above / 8.) * .55 + violet * exp(-above / 24.) * .30 + vec3(.80, .74, 1.) * knots * exp(-above / 7.) * .35) * (1. - step(0., yb));
 #ifndef PHONE
@@ -329,7 +329,7 @@ void main(){
 #endif
   // the stars: brightest first while the field exposes; slow twinkle (0.2-0.5 Hz) only here, on the stage
   // twinkle: full on a sharp field; gentler where a layer runs far below device resolution (stars there are soft blobs)
-  float tws = (1. - u_still) * mix(.35, 1., smoothstep(.3, .9, u_dpr));
+  float tws = (1. - u_still) * mix(.2, 1., smoothstep(.3, .9, u_dpr));
   vec2 b1 = starLayer(src + u_par * 5., 26., .20, 2.3, .95);
   vec2 b2 = starLayer(src + u_par * 12., 46., .26, 8.1, 1.05);
   float r1 = smoothstep(1. - .5 * b1.x - .55, 1.05 - .5 * b1.x - .55, rev), r2 = smoothstep(.45 - .4 * b2.x, .55 - .4 * b2.x, rev);
@@ -1014,7 +1014,8 @@ function start(calm0) {
     const px = S.ptr.in ? S.ptr.x / innerWidth - .5 : 0, py = S.ptr.in ? S.ptr.y / innerHeight - .5 : 0;
     S.parT[0] = -px; S.parT[1] = -py + S.vel * .004;
     S.vel *= Math.exp(-dt * 3);
-    for (let i = 0; i < 2; i++) S.par[i] += (S.parT[i] - S.par[i]) * (1 - Math.exp(-dt * 2.2));
+    // (time constant ~0.28 s: it follows the hand softly, then is fully at rest instead of creeping for seconds)
+    for (let i = 0; i < 2; i++) S.par[i] += (S.parT[i] - S.par[i]) * (1 - Math.exp(-dt * 3.6));
     // slew spring (critically damped, w = 5)
     const w = 5, x = S.slew - S.slewT - S.vel * .00004;
     S.slewV += (-w * w * x - 2 * w * S.slewV) * dt; S.slew += S.slewV * dt;
