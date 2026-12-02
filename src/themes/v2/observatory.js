@@ -662,7 +662,8 @@ ${SCAN}::after { background: linear-gradient(180deg, transparent 0 60%, rgba(4,5
 ${H} [data-tour="hero"] > div:not(.pmo-scan), ${H} [data-tour="hero"] > span:not(.pmo-cursor-light) { position: relative; }
 ${H} .pmo-verdict { ${CORMORANT} letter-spacing: 0 !important; line-height: 1 !important; }
 @media (min-width: 720px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 36px !important; } }
-${H} .pmo-verdict::before { opacity: .18; inset: -12px -26px; }
+${H} .pmo-verdict::before { opacity: .18; inset: -12px -26px; animation-name: flVerdict; }
+@keyframes flVerdict { 0%, 100% { opacity: .24; transform: scale(.975) } 50% { opacity: .40; transform: scale(1.025) } }
 /* the Total in the same proportional face as CPI and SPI (lining, tabular figures) */
 ${H} [data-tour="hero-total"] > div:nth-child(2) { font-family: 'Inter Tight', 'Inter', sans-serif !important; font-weight: 600 !important; letter-spacing: -0.02em !important; font-variant-numeric: tabular-nums lining-nums !important; }
 ${H} [data-tour="hero-total"] > div:nth-child(2) > span:first-child { font-family: 'Inter Tight', sans-serif !important; letter-spacing: .06em !important; font-weight: 600 !important; }
