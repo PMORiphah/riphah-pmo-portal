@@ -1,11 +1,20 @@
 // Optional themes (24 Nov 2026; production since 24 Nov 2026 at the PMO's request). Imported first by main.jsx so the
 // chosen theme is in place before theme.js builds its token sets. Never on the simulation page.
 // The choice lives on this device (localStorage "pmo-theme"); changing it reloads the page.
-import { THEMES } from "./themes/index.js";
+//
+// Version 2.0 themes (production since 2 Dec 2026) are large (WebGL art), so each is its own chunk, downloaded only
+// when chosen. theme.js needs the colours synchronously, before the app's modules run, so the chosen V2 theme's
+// colours are kept on this device ("pmo-theme-cache"); the theme's CSS and living art arrive a moment later while the
+// page is held invisible (at most HOLD_MS). When a deploy changed the theme's colours, the cache is renewed and the
+// page reloads once.
+import { THEMES, V2_META, isV2, loadV2 } from "./themes/index.js";
 
 // To withdraw from production: limit this to the preview base ("/riphah-pmo-portal/preview/").
 export const THEMES_ON = true;
 const KEY = "pmo-theme";
+const CACHE = "pmo-theme-cache";
+const RELOADED = "pmo-theme-reloaded";   // sessionStorage: the one reload that renews the cache has happened
+const HOLD_MS = 4000;
 // The sign-in screen always shows the Original look (PMO, 1 Dec 2026): a chosen theme is applied only while a
 // session is stored on this device. App.jsx reloads once after sign-in (themeWaiting) and once after sign-out.
 const SESSION_KEY = "pmo_session";   // same key as src/auth.js
@@ -26,16 +35,47 @@ export function themeWaiting() { return !!waiting && !activeTheme(); }
 
 export function themeList() {
   if (!THEMES_ON) return [];
-  return THEMES.map((build) => { const t = build(); return { key: t.key, name: t.name, mode: t.mode, blurb: t.blurb, swatch: t.swatch, group: t.group || null }; });
+  const early = THEMES.map((build) => { const t = build(); return { key: t.key, name: t.name, mode: t.mode, blurb: t.blurb, swatch: t.swatch, group: t.group || null }; });
+  return [...early, ...V2_META.map((m) => ({ ...m, group: m.group || "2.0" }))];
 }
 export function activeTheme() {
   return (THEMES_ON && typeof window !== "undefined" && window.__PMO_THEME__ && window.__PMO_THEME__.key) || null;
 }
+
+// The part of a theme theme.js reads (plain data, so it can be kept on the device).
+const payload = (t) => ({ key: t.key, mode: t.mode, tokens: t.tokens, data: t.data, dataText: t.dataText, font: t.font, type: t.type, r: t.r, brand: t.brand });
+function readCache(key) {
+  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.key === key ? c : null; } catch { return null; }
+}
+function writeCache(t) { try { localStorage.setItem(CACHE, JSON.stringify(payload(t))); } catch {} }
+
 export function chooseTheme(key) {
-  try { key ? localStorage.setItem(KEY, key) : localStorage.removeItem(KEY); } catch {}
   const html = document.documentElement;
   html.style.transition = "opacity .28s ease"; html.style.opacity = "0";
-  setTimeout(() => location.reload(), 260);
+  const go = () => {
+    try { key ? localStorage.setItem(KEY, key) : localStorage.removeItem(KEY); } catch {}
+    try { sessionStorage.removeItem(RELOADED); } catch {}
+    location.reload();
+  };
+  if (isV2(key)) {
+    // fetch the theme before reloading, so the next load has its colours (and the chunk is in the browser cache)
+    const started = Date.now();
+    loadV2(key).then((build) => writeCache(build())).catch(() => {})
+      .finally(() => setTimeout(go, Math.max(0, 260 - (Date.now() - started))));
+  } else setTimeout(go, 260);
+}
+
+// Put a theme's CSS, fonts and living layer on the page.
+function dress(t, calm) {
+  const html = document.documentElement;
+  html.setAttribute("data-theme", t.key);
+  html.style.colorScheme = t.mode;
+  const faces = (t.fonts || []).map((f) => `@font-face{font-family:'${f.family}';src:url(${f.url}) format('woff2');font-weight:${f.weight};font-style:${f.style};font-display:swap}`).join("\n");
+  const st = document.createElement("style"); st.id = "pmo-theme-css"; st.textContent = faces + "\n" + t.css;
+  document.head.appendChild(st);
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta && t.swatch) meta.setAttribute("content", t.mode === "light" ? t.swatch.page : t.swatch.side);
+  const go = () => { try { t.live && t.live({ calm }); } catch (e) { console.warn("theme live layer failed", e); } };
+  document.readyState === "loading" ? addEventListener("DOMContentLoaded", go) : setTimeout(go, 0);
 }
 
 function boot() {
@@ -47,21 +87,47 @@ function boot() {
     if (q !== null) { q && q !== "original" ? localStorage.setItem(KEY, q) : localStorage.removeItem(KEY); }
     key = localStorage.getItem(KEY);
   } catch {}
-  const build = key && THEMES.find((b) => b().key === key);
+  if (!key) return;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  if (isV2(key)) {
+    if (!hasStoredSession()) { waiting = key; return; }   // sign-in screen: Original look
+    const cached = readCache(key);
+    // hold the page invisible until the theme's CSS is on it (never longer than HOLD_MS)
+    html.style.opacity = "0";
+    let shown = false;
+    const show = () => { if (shown) return; shown = true; html.style.transition = "opacity .32s ease"; html.style.opacity = ""; };
+    const timer = setTimeout(show, HOLD_MS);
+    if (cached) {
+      window.__PMO_THEME__ = cached;
+      html.setAttribute("data-theme", key);
+      html.style.colorScheme = cached.mode;
+      if (calm) html.setAttribute("data-calm", "");
+    }
+    loadV2(key).then((build) => {
+      const t = build();
+      const fresh = payload(t);
+      if (!cached || JSON.stringify(fresh) !== JSON.stringify(cached)) {
+        writeCache(t);
+        // the colours this page started with are missing or out of date: reload once with the right ones
+        let again = false;
+        try { again = !sessionStorage.getItem(RELOADED); sessionStorage.setItem(RELOADED, "1"); } catch {}
+        if (again) { location.reload(); return; }
+        if (!cached) { clearTimeout(timer); show(); return; }   // no reload allowed: stay on the Original
+      } else { try { sessionStorage.removeItem(RELOADED); } catch {} }
+      dress(t, calm);
+      requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); show(); }));
+    }).catch((e) => { console.warn("theme failed to load", e); clearTimeout(timer); show(); });
+    return;
+  }
+
+  const build = THEMES.find((b) => b().key === key);
   if (!build) return;
   const t = build();
   if (!hasStoredSession()) { waiting = t.key; return; }   // sign-in screen: Original look
-  window.__PMO_THEME__ = { key: t.key, mode: t.mode, tokens: t.tokens, data: t.data, dataText: t.dataText, font: t.font, type: t.type, r: t.r, brand: t.brand };
-  html.setAttribute("data-theme", t.key);
-  html.style.colorScheme = t.mode;
-  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.__PMO_THEME__ = payload(t);
   if (calm) html.setAttribute("data-calm", "");
-  const faces = (t.fonts || []).map((f) => `@font-face{font-family:'${f.family}';src:url(${f.url}) format('woff2');font-weight:${f.weight};font-style:${f.style};font-display:swap}`).join("\n");
-  const st = document.createElement("style"); st.id = "pmo-theme-css"; st.textContent = faces + "\n" + t.css;
-  document.head.appendChild(st);
-  const meta = document.querySelector('meta[name="theme-color"]'); if (meta && t.swatch) meta.setAttribute("content", t.mode === "light" ? t.swatch.page : t.swatch.side);
-  const go = () => { try { t.live && t.live({ calm }); } catch (e) { console.warn("theme live layer failed", e); } };
-  document.readyState === "loading" ? addEventListener("DOMContentLoaded", go) : setTimeout(go, 0);
+  dress(t, calm);
 }
 
 if (THEMES_ON) boot();
