@@ -354,27 +354,29 @@ ${H} .ig-holo-b { border-radius: 50%; animation: igTurn 16s linear infinite;
 ${H} .ig-holo > i { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle at 34% 28%, rgba(255,255,255,.7), rgba(255,255,255,0) 46%), repeating-conic-gradient(rgba(255,255,255,.3) 0 1.6deg, rgba(255,255,255,0) 1.6deg 5deg); }
 /* optically variable ink: the light's window over a foil copy of the frame and the chains */
-${H} .ig-shine { left: 0; top: 0; height: 100%; width: 300px; overflow: hidden; will-change: transform; transform: translateX(-320px); animation: igPass 11s linear infinite 1.5s;
+${H} .ig-shine { left: 0; top: 0; height: 100%; width: 230px; overflow: hidden; will-change: transform; transform: translateX(-320px); animation: igPass 7s linear infinite 1.5s;
   -webkit-mask: linear-gradient(90deg, transparent, #000 38%, #000 62%, transparent); mask: linear-gradient(90deg, transparent, #000 38%, #000 62%, transparent); }
-${H} .ig-shine-in { position: absolute; left: 0; top: 0; will-change: transform; transform: translateX(320px); animation: igPassIn 11s linear infinite 1.5s; }
-@keyframes igPassIn { 0% { transform: translateX(320px); } 38%, 100% { transform: translateX(calc(-1 * var(--w, 1200px) - 20px)); } }
+${H} .ig-shine-in { position: absolute; left: 0; top: 0; will-change: transform; transform: translateX(320px); animation: igPassIn 7s linear infinite 1.5s; }
+@keyframes igPassIn { 0% { transform: translateX(320px); } 74%, 100% { transform: translateX(calc(-1 * var(--w, 1200px) - 20px)); } }
 
 /* the motion is compositor-only CSS: the two rosette families turn in opposite directions (the crossings bloom and
-   travel), the sunburst turns on phones, and a light passes over the engraving every 11 s */
-${H} .ig-ra { animation: igTurn 120s linear infinite; }
-${H} .ig-rc { animation: igTurn 170s linear infinite reverse; }
+   travel), the sunburst turns on phones, and a light passes over the engraving every 7 s; as it passes, the engraved lines under it turn to foil (optically variable ink) */
+${H} .ig-ra { animation: igTurn 150s linear infinite; }
+${H} .ig-rc { animation: igTurn 210s linear infinite reverse; }
+@media (min-width: 720px) { ${H} .ig-ra { animation-duration: 115s; } ${H} .ig-rc { animation-duration: 165s; } }
 ${H} .ig-sun { pointer-events: none; }
 @media (max-width: 719px) { ${H} .ig-sun { will-change: transform; animation: igTurn 300s linear infinite; } }
 ${H} .ig-mt { background: ${svg("<svg xmlns='http://www.w3.org/2000/svg' width='150' height='5'><text x='0' y='3.6' font-family='IBM Plex Mono, monospace' font-size='2.9' textLength='150' lengthAdjust='spacing' fill='#1E2C4A' fill-opacity='.62'>RIPHAH · PMO · FY 2026-27 · RIPHAH · PMO · FY 2026-27 · </text></svg>")} 0 0 / 150px 5px; }
 ${H} .ig-pass { inset: 0; overflow: hidden; }
 ${H} .ig-pass > i { position: absolute; top: 0; height: 100%; left: 0; width: calc(var(--w, 1200px) * .9); will-change: transform; mix-blend-mode: multiply;
   background: linear-gradient(100deg, rgba(255,255,255,0) 4%, rgba(200,236,222,.9) 22%, rgba(250,236,196,.9) 40%, rgba(246,212,222,.9) 58%, rgba(214,220,248,.9) 76%, rgba(255,255,255,0) 96%);
-  opacity: .36; transform: translateX(calc(var(--w, 1200px) * -.9)); animation: igIri 96s linear infinite -26s; }
-@media (max-width: 719px) { ${H} .ig-pass > i { opacity: .46; animation-duration: 70s; animation-delay: -20s; } }
+  opacity: .28; transform: translateX(calc(var(--w, 1200px) * -.9)); animation: igIri 150s linear infinite -40s; }
+@media (max-width: 719px) { ${H} .ig-pass > i { opacity: .4; animation-duration: 70s; animation-delay: -20s; }
+  ${H} .ig-pass > b { opacity: .75; } ${H} .ig-pass > b, ${H} .ig-shine, ${H} .ig-shine-in { animation-duration: 10s; } }
 @keyframes igIri { to { transform: translateX(var(--w, 1200px)); } }
-${H} .ig-pass > b { position: absolute; top: 0; height: 100%; left: 0; width: 300px; will-change: transform;
-  background: linear-gradient(106deg, rgba(255,240,206,0) 18%, rgba(255,240,206,.34) 42%, rgba(255,250,236,.5) 50%, rgba(255,240,206,.34) 58%, rgba(255,240,206,0) 82%); transform: translateX(-320px); animation: igPass 11s linear infinite 1.5s; }
-@keyframes igPass { 0% { transform: translateX(-320px); } 38%, 100% { transform: translateX(calc(var(--w, 1200px) + 20px)); } }
+${H} .ig-pass > b { position: absolute; top: 0; height: 100%; left: 0; width: 250px; will-change: transform;
+  background: linear-gradient(106deg, rgba(255,240,206,0) 26%, rgba(255,240,206,.28) 43%, rgba(255,250,236,.42) 50%, rgba(255,240,206,.28) 57%, rgba(255,240,206,0) 74%); transform: translateX(-320px); animation: igPass 7s linear infinite 1.5s; }
+@keyframes igPass { 0% { transform: translateX(-320px); } 74%, 100% { transform: translateX(calc(var(--w, 1200px) + 20px)); } }
 ${H} .ig-plates { inset: 0; }
 ${H} .ig-mg { inset: 0; border-radius: inherit; pointer-events: none; }
 ${H} .ig-plates > .ig-plate { position: absolute; }
@@ -794,9 +796,11 @@ function world(o, { PAGE }) {
     const frH = svgEl(W, H, iris + `<path d="${fr}" fill="none" stroke="${IK1}" stroke-opacity=".9" stroke-width="${sw * 1.08}"/>` + (bar ? `<path d="${bar}" fill="none" stroke="url(#${gid})" stroke-opacity=".86" stroke-width="${sw * 1.08}"/>` : "") + (bands ? `<path d="${bands}" fill="none" stroke="url(#${gid})" stroke-opacity=".84" stroke-width="${sw * 1.08}"/>` : ""), "ig-fr");
     // optically variable ink: as the light passes, the engraved lines under it turn to foil (a moving window over a gold copy)
     const ovi = `<defs><linearGradient id="igovi${mode}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0"><stop offset="0" stop-color="#B07A1C"/><stop offset=".5" stop-color="#C4922E"/><stop offset="1" stop-color="#1F7A5E"/></linearGradient></defs>`;
-    const shH = `<div class="ig-shine"><div class="ig-shine-in" style="width:${W}px;height:${H}px">` + svgEl(W, H, ovi + `<g fill="none" stroke="url(#igovi${mode})" stroke-width="${sw * 1.6}" stroke-opacity=".95"><path d="${fr}"/>` + (bar ? `<path d="${bar}"/>` : "") + (bands ? `<path d="${bands}"/>` : "") + `</g>`) + `</div></div>`;
-    let medH = "";
+    const shH = () => `<div class="ig-shine"><div class="ig-shine-in" style="width:${W}px;height:${H}px">` + medS + svgEl(W, H, ovi + `<g fill="none" stroke="url(#igovi${mode})" stroke-width="${sw * 1.45}" stroke-opacity=".92"><path d="${fr}"/>` + (bar ? `<path d="${bar}"/>` : "") + (bands ? `<path d="${bands}"/>` : "") + `</g>`) + `</div></div>`;
+    let medH = "", medS = "";
     if (med) { const m = medallion(med[2], coarse);
+      // the turning rosette, in foil, for the light's window (same animation, so it stays in step with the ink copy)
+      medS = `<div style="position:absolute;left:${f2(med[0] - med[2] / 2)}px;top:${f2(med[1] - med[2] / 2)}px;width:${med[2]}px;height:${med[2]}px"><div class="ig-rot ig-ra">${m.rotA.replace(`stroke="${IK2}"`, 'stroke="#B8862A"')}</div></div>`;
       medH = `<div class="ig-med" style="left:${f2(med[0] - med[2] / 2)}px;top:${f2(med[1] - med[2] / 2)}px;width:${med[2]}px;height:${med[2]}px">${m.base}${m.holo}${m.coreS}<div class="ig-rot ig-ra">${m.rotA}</div><div class="ig-rot ig-rc">${m.rotB}</div></div>`; }
     // desktop header: held to the light (a watermark appears where the medallion was), the raking light and the loupe
     if (mode === "hero" && !phone) {
@@ -813,7 +817,7 @@ function world(o, { PAGE }) {
     }
     h += `<div class="ig-plates">`;
     for (const r of rel) h += `<div class="ig-plate" style="left:${f2(r[0] - 12)}px;top:${f2(r[1] - 9)}px;width:${f2(r[2] + 24)}px;height:${f2(r[3] + 18)}px"></div>`;
-    h += `</div>` + frH + medH + shH;   // the frame and the chains print over the plates (they never cross a text block)
+    h += `</div>` + frH + medH + shH();   // the frame and the chains print over the plates (they never cross a text block)
     // the note tilted under a lamp: one wide, soft thin-film sheen drifts across the whole note (plates and medallion
     // included, as one sheet), and a narrower warm light follows it every 11 s
     h += `<div class="ig-pass"><i></i><b></b></div>`;

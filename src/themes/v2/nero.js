@@ -6,8 +6,9 @@
 //
 // One continuous wall of stone is drawn by the living engine's "app" layer (behind the whole app, sidebar included)
 // plus a sharper pass of the same stone in the dashboard header ("hero" layer). Three slabs, each bookmatched: the
-// header mirrors about its seam (the column between the verdict and CPI, where the light rests), the sidebar about a
-// horizontal seam low in its free stone, the app wall about the viewport centre (drawn as a dark stone joint).
+// header mirrors about its seam (the centre of the open stone between its two glass plates, where the light rests), the
+// sidebar about a horizontal seam low in its free stone, the app wall about the viewport centre. Every seam is a rounded
+// fold (sabs), never a hard crease or a dark line, so the bookmatch reads as polished stone and not as a crack.
 // Engine gaps filled in this file (living.js has no world mode, no u_card array, App.jsx sends no pmo:portfolio and
 // no data-counted): card / pad / sidebar rects are measured here (resize, mutation, scroll offsets; never a layout
 // read per frame); data = pmo:portfolio or window.__PMO_PORTFOLIO__ if ever sent, else a read-only tap on the
@@ -31,7 +32,7 @@ uniform vec4 u_lift;   // the card whose light swells (css rect)
 uniform vec4 u_m;      // x power (Backlight, 1 = lit), y swell 0..1, z warmth 0..1 (approved share), w seam flare
 uniform vec4 u_sw;     // page-change wave: origin x, y (css), age (s), amplitude
 uniform vec4 u_lt;     // drifting hotspot x, y (css), its intensity, scroll swell (phones)
-uniform vec4 u_tp;     // touch lamp x, y (css), intensity; w = sidebar hover row y (css) or -1
+uniform vec4 u_tp;     // lamp behind the stone: a touch (phones) or the hand over the header (desktop); x, y (css), intensity
 uniform vec4 u_seam;   // x header seam (css), y sidebar seam (css), z wall seam (css), w power origin y (css)
 uniform vec2 u_cc;     // clear-coat softbox offset (smoothed pointer, 0..1)
 uniform float u_crisp; // 1 = the dashboard header: its figure blocks sit on crisp inlaid glass plates
@@ -145,11 +146,11 @@ void main(){
     vec2 pc = vec2(W * (.18 + .33 * fi), Hh * (.28 + .3 * fract(fi * .618 + .2)));
     vec2 dd = q - pc; float sw = .5 + .5 * sin(TAU * (u_ph.z + fi / 3.));
     B += .34 * sw * sw * exp(-dot(dd, dd) / (2. * pow(.2 * max(W, 600.), 2.))); }
-  // a broad sheet of light travels slowly behind the slab, corner to corner, one pass every 60 s (it enters and
-  // leaves off screen, so the loop never shows); the polished surface catches a narrower glint of it
+  // a sheet of light travels slowly through the slab, corner to corner, one pass every 60 s (it enters and leaves
+  // off screen, so the loop never shows). Only the thin translucent layers and the honey veins catch it, so it reads
+  // as light running along the strata, while the thick stone stays still
   float sPos = dot(q, vec2(.88, .47)), sAt = mix(-560., W * .88 + Hh * .47 + 560., fract(u_ph.x * 2.));
   float sheet = exp(-pow((sPos - sAt) / 340., 2.));
-  B += .12 * sheet;
   // the header's own light rests behind its seam and swells at the climax
   if (inHero > .5) { float ys = (q.y - (u_hero.y + .5 * u_hero.w)) / max(u_hero.w, 80.);
     B += (.55 + .5 * u_m.w + .32 * sin(TAU * u_ph.z)) * exp(-seamD * seamD / 9000.) * exp(-ys * ys * 1.6); }
@@ -183,18 +184,23 @@ void main(){
   // the deep layer: broad light bands lying BELOW the polished surface. They shift a little against the surface
   // strata as the pointer moves (parallax of light inside the stone; the stone itself never moves).
   vec2 nrm = (p - C) / max(length(p - C), 1e-3);
-  float par = k * dot((u_cc - .5) * vec2(.30, -.24), nrm) + .35 * sin(TAU * u_ph.y);   // + the deep light's own slow drift
+  float par = k * dot((u_cc - .5) * vec2(.30, -.24), nrm) + .22 * sin(TAU * u_ph.y);   // + the deep light's own slow drift
   float deep = .5 + .5 * (.62 * sin(stoneA1 + par + .7) + .38 * sin(stoneA2 * .5 + .5 * par + 2.1));
   // light currents: slow sheets of light ebbing diagonally through the slab (continuous phases, no wrap)
   float cur = .5 + .5 * sin(TAU * (dot(q, vec2(.74, .46)) / 760. + .22 * stoneW.x - u_ph.x * 3.));
   float cur2 = .5 + .5 * sin(TAU * (dot(q, vec2(-.38, .92)) / 540. + .3 * stoneW.y + u_ph.y * 2.));
   float flow = .62 + .55 * cur * cur + .28 * cur2;
   // light streams slowly along the laminations (glints running through the thin layers)
-  float stream = .5 + .5 * sin(stoneAng * 3.1 - TAU * u_ph.y * 6. + stoneA2 * .35);
-  float stream2 = .5 + .5 * sin(stoneAng * 1.7 + TAU * u_ph.x * 5. - stoneA1 * .5 + 1.9);
+#ifdef PHONE
+  const float SP1 = 6., SP2 = 5.;   // the phone's short stage keeps its quicker glints, or it would read as still
+#else
+  const float SP1 = 4., SP2 = 3.5;
+#endif
+  float stream = .5 + .5 * sin(stoneAng * 3.1 - TAU * u_ph.y * SP1 + stoneA2 * .35);
+  float stream2 = .5 + .5 * sin(stoneAng * 1.7 + TAU * u_ph.x * SP2 - stoneA1 * .5 + 1.9);
   float glint = .25 + 1.6 * stream * stream * stream + .6 * stream2 * stream2;
   // transmission (0 opaque .. >1 clear): thin layers and milky zones let the most light through
-  float T = (.05 + 1.05 * pow(t, 2.3) + .42 * milk) * (.55 + .62 * deep) * flow + 1.25 * thin * glint;
+  float T = (.05 + 1.05 * pow(t, 2.3) + .42 * milk) * (.55 + .62 * deep) * flow + thin * (1.25 * glint + 1.5 * sheet);
   vec3 tc = mix(vec3(.030, .245, .160), vec3(.180, .600, .420), smoothstep(.08, .75, T));
   tc = mix(tc, vec3(.700, .955, .840), smoothstep(.95, 2.3, T));
   tc = mix(tc, glowC, .28);
@@ -207,7 +213,7 @@ void main(){
   // light scattered inside: a soft halo that follows only the broad bands
   float scat = .5 + .5 * (.62 * sin(stoneA1 + par) + .38 * sin(stoneA2));
   col += glowC * B * B * (.03 + .12 * scat * scat) * pwBody;
-  col = mix(col, vec3(.851, .702, .416) * (.42 + .5 * min(B, 1.4)), vein * .66 * pwBody);
+  col = mix(col, vec3(.851, .702, .416) * (.42 + .5 * min(B, 1.4) + .5 * sheet), vein * (.66 + .3 * sheet) * pwBody);
 #ifdef HERO
   // depth: each honey vein has a soft glow a few px beneath the polish, offset like a reflection seen through glass;
   // it shifts against the vein as the pointer moves and as the deep light drifts
@@ -225,7 +231,7 @@ void main(){
   float box = 1. - smoothstep(-.02, .20, sdBox(bu, vec2(.80, .03)) - .035);
   float cosA = clamp(1. - .9 * length(uv - vec2(.5, .42)), 0., 1.);
   float F = .04 + .96 * pow(1. - cosA, 5.);
-  cc = (box * (.55 + 3.2 * F) + .2 * exp(-pow((sPos - sAt - 80.) / 130., 2.))) * pw;
+  cc = box * (.55 + 3.2 * F) * pw;
 #else
   cc = (1. - smoothstep(.0, .35, length((uv - vec2(.78, .12)) * vec2(1., 1.8)))) * .55 * pw;
 #endif
@@ -898,7 +904,7 @@ function world(o, { PAGE }) {
     let hx = W * (.58 + .26 * Math.sin(ph[0] * 6.2832)), hy = Hh * (.42 + .26 * Math.sin(ph[1] * 6.2832 + 1));
     // reduced motion: the light rests behind the header seam
     if (still) { hx = S.seamX > 0 ? S.seamX : W * .55; hy = hero[2] > 1 ? hero[1] + hero[3] * .6 : Hh * .25; }
-    const hi = still ? .75 : .72 + (coarse ? .14 : .2) * Math.sin(sec * .26);
+    const hi = still ? .75 : .72 + .14 * Math.sin(sec * .26);
     // the page-change wave
     const wv = S.wave, age = (t - wv.t0) / 1000, amp = still || age > 1.6 ? 0 : Math.pow(1 - age / 1.6, 1.5);
     // phones: a touch lamp (600 ms) and scroll velocity swelling the light (1.2 s lag)

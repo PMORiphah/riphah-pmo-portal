@@ -40,6 +40,7 @@ const HERODEF = `#define HEROPASS 1
 #define CORE 1.1
 #define CKY 5.5
 #define BODY .2
+#define BODYT vec3(1., .9, .77)
 #define BRD .36
 #define HALO .05
 #define RIM .35
@@ -56,9 +57,6 @@ const HERODEF = `#define HEROPASS 1
 #define PADSH .6
 #define RIBA .55
 #define RIBL .55
-#define CRD 1.
-#define HPX 1.4
-#define HPY 1.1
 #define TWS .028
 #define SWEEP .55
 `;
@@ -210,11 +208,21 @@ const float TAU = 6.2831853;
 #ifndef CRD
 #define CRD 1.
 #endif
-#ifndef HPX
-#define HPX 2.
+#ifndef BODYT
+#define BODYT vec3(1., .95, .88)
 #endif
-#ifndef HPY
+// the header's own fold travel: slow and heavy on a computer's wide stage, livelier on a phone's narrow one
+#ifndef HPX
+#if defined(HEROPASS) && !defined(PHONE)
+#define HPX .5
+#define HPY .45
+#elif defined(HEROPASS)
+#define HPX 1.2
+#define HPY 1.
+#else
+#define HPX 2.
 #define HPY 1.5
+#endif
 #endif
 #ifndef TWS
 #define TWS .045
@@ -248,7 +256,11 @@ vec3 capTo(vec3 c, vec3 cap){ const vec3 Y = vec3(.2126, .7152, .0722); float l 
 #else
 #define PADX vec4(-10., -8., 20., 16.)
 #endif
-#define PAD(R) if (R.z > 1.) { float d_ = sdR(q, R + PADX, 20.); if (d_ < dp) { dp = d_; np = nR(q, R + PADX, 20.); } }
+// the cloth's flattening reads the pads through a smooth minimum (dps): a plain min creases the distance field halfway
+// between two plinths, and the brighter stage drew that crease as a thin vertical seam below them. The plinths
+// themselves keep the exact distance (dp).
+float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+#define PAD(R) if (R.z > 1.) { float d_ = sdR(q, R + PADX, 20.); if (d_ < dp) { dp = d_; np = nR(q, R + PADX, 20.); } dps = smin(dps, d_, 36.); }
 
 void main(){
   vec2 fc = gl_FragCoord.xy;
@@ -259,7 +271,7 @@ void main(){
   vec2 s = q / S * FW;
 
   // embedded surfaces: nearest card and nearest header pad
-  float dm = 1e4, dp = 1e4, lk = 0.; vec2 nn = vec2(0., 1.), np = vec2(0., 1.);
+  float dm = 1e4, dp = 1e4, dps = 1e4, lk = 0.; vec2 nn = vec2(0., 1.), np = vec2(0., 1.);
   ${cards}
   ${pads}
   // under a solid surface nothing shows: skip the cloth (cards cover about half of a dashboard)
@@ -312,7 +324,7 @@ void main(){
     G += (A * cos(ah) * TAU / gl1 * Dh + A2 * cos(ah2) * TAU / gl2 * Dh2) * S;
   }
   // the cloth is pulled flat close to anything resting on it
-  float flatK = mix(FMIN, 1., smoothstep(0., 110., dm)) * mix(.45, 1., smoothstep(0., 44., dp));
+  float flatK = mix(FMIN, 1., smoothstep(0., 110., dm)) * mix(.45, 1., smoothstep(0., 44., dps));
   h *= flatK; G *= flatK;
   // crumple: a faint irregularity in the folds (low octaves only, so it never reads as grain)
   vec3 cr = crumple(s * 3.1 + vec2(u_m.z, -.6 * u_m.z) * CRD);
@@ -388,7 +400,7 @@ void main(){
   // a broad bronze sheen, the champagne gleam and a hot cream core ride on top (the falloff warms as it fades)
   float ao = mix(.5, 1., smoothstep(-.75, .45, h));
   float body = clamp(BOFF - BSL * (r.y + .04 * r.x), 0., 1.);
-  vec3 cloth = mix(vec3(.016, .016, .018), vec3(BODY, BODY * .95, BODY * .88), body * body) * ao;
+  vec3 cloth = mix(vec3(.016, .016, .018), BODY * BODYT, body * body) * ao;
   vec2 dkb = dk * vec2(.5, BRW), dkc = dk * vec2(CKX, CKY);
   float broad = exp(-dot(dkb, dkb)), core = exp(-dot(dkc, dkc));
   float I = KEYW * key * sparkle + PTRW * box * sparkle;
@@ -405,13 +417,13 @@ void main(){
   spec += mix(u_champ, vec3(.85, .86, .9), FILLC) * FILLW * exp(-dot(dkf, dkf)) * sparkle * ao;
 #endif
 #ifdef SWEEP
-  // the stage's slow light: a broad soft band of studio light drifts across the header (one pass every 2 min, eased
+  // the stage's slow light: a broad soft band of studio light drifts across the header (one pass every 4 min, eased
   // at both ends), so the flanks of every fold it crosses warm up in turn and the whole band reads lit, not just the
   // crests. It lights the cloth by its fold slope (flanks facing up-left), never as a flat wash.
   if (u_hero.z > 1.) {
     float sx = (q.x - u_hero.x) / max(u_hero.z, 1.) - .35 * (q.y - u_hero.y) / max(u_hero.z, 1.);
-    float sp = fract(u_time / 120. + .2), sc = mix(-.35, 1.35, sp * sp * (3. - 2. * sp));
-    float sd = (sx - sc) / .4, swp = exp(-sd * sd);
+    float sp = fract(u_time / 240. + .2), sc = mix(-.35, 1.35, sp * sp * (3. - 2. * sp));
+    float sd = (sx - sc) / .45, swp = exp(-sd * sd);
     float face = smoothstep(-.35, .55, -(r.y * .8 + r.x * .35)) * ao;
     spec += (vec3(.50, .37, .25) * .9 + u_champ * .35) * SWEEP * swp * face * (.75 + .25 * fib);
     spec += u_champ * .25 * SWEEP * swp * key * sparkle;
@@ -433,7 +445,8 @@ void main(){
     col *= 1. - .55 * exp(-so * so / 160.) * inR * (1. - a);
     // across the band the satin curves, so a crisp streak of light rides across it as it twists
     // the studio light follows the pointer, so its gleam slides across the ribbon
-    float n = u * .5 + stw * .85 - .45 * ribL;
+    // (the offset is squashed so the streak wanders across the band but never leaves it: the ribbon always holds a light)
+    float ox = stw * .85 - .45 * ribL, n = u * .5 + .4 * ox / sqrt(1. + ox * ox);
     float streak = exp(-n * n / .018), sheen = exp(-n * n / .35);
     float edge = exp(-(1. - abs(u)) * (1. - abs(u)) / .012);
     float wv = .8 + .4 * vn(vec2(ribAl * .9, u * 6.) + u_seed);
@@ -463,13 +476,15 @@ void main(){
   // the stage (the dashboard header): crests up to 70 % champagne, tone-mapped so they never clip
   vec3 st = capTo(max(art, 0.) * SG, STCAP) + min(art, 0.);
   // the header pads: pressed plinths, the art is 0 under every figure (deeper at the moment's climax)
-  float m = smoothstep(PADF0, PADF1, dp); m *= m * (3. - 2. * m);
+  // (exact at the plinth's edge, the smooth field farther out, so no seam runs down from the gap between two)
+  float dpm = dp - smoothstep(4., 30., dp) * (dp - dps);
+  float m = smoothstep(PADF0, PADF1, dpm); m *= m * (3. - 2. * m);
   // under the figures the cloth still runs, pressed and dim (capped so every text keeps AA)
   vec3 stu = capTo(max(art, 0.) * UTK, UTC) + min(art, 0.) * .5;
   st = mix(stu, st, m); st -= u_base * (1. - m) * .25 * u_m.w;
 #ifdef PADSH
   // the pressed edge: a soft contact shadow just outside every plinth
-  if (dp > 0.) st -= (st + u_base * .7) * PADSH * exp(-dp / 9.);
+  if (dp > 0.) st -= (st + u_base * .7) * PADSH * exp(-dpm / 9.);
 #endif
   // the sidebar: a darker weave under the labels, full sheen in the free cloth below them
   float navCap = (u_navr.z > 1. && step(sdR(q, u_navr, 0.), 0.) > .5) || (u_acct.z > 1. && sdR(q, u_acct, 0.) < 6.) ? 1. : 0.;
@@ -513,9 +528,11 @@ export default function obsidian() {
       display: { fontWeight: 640, letterSpacing: "-0.02em", fontStretch: "112%" },
       h1: { fontWeight: 600, letterSpacing: "-0.015em", fontStretch: "106%" }, h2: { fontWeight: 600, letterSpacing: "-0.015em", fontStretch: "106%" },
       h3: { fontWeight: 600, fontStretch: "104%" },
-      metricXL: { fontFamily: MONA, fontWeight: 560, letterSpacing: "-0.02em", fontStretch: "100%", fontVariantNumeric: "tabular-nums lining-nums" },
-      metric: { fontFamily: MONA, fontWeight: 560, letterSpacing: "-0.02em", fontStretch: "100%", fontVariantNumeric: "tabular-nums lining-nums" },
-      metricSm: { fontFamily: MONA, fontWeight: 560, fontStretch: "100%", fontVariantNumeric: "tabular-nums lining-nums" },
+      // proportional lining figures: Mona Sans' tabular set swaps in a slab 1 and a slashed 0, which made CPI / SPI look
+      // like a different (monospace) face beside Total CAPEX
+      metricXL: { fontFamily: MONA, fontWeight: 560, letterSpacing: "-0.02em", fontStretch: "100%", fontVariantNumeric: "proportional-nums lining-nums" },
+      metric: { fontFamily: MONA, fontWeight: 560, letterSpacing: "-0.02em", fontStretch: "100%", fontVariantNumeric: "proportional-nums lining-nums" },
+      metricSm: { fontFamily: MONA, fontWeight: 560, fontStretch: "100%", fontVariantNumeric: "proportional-nums lining-nums" },
       label: { fontFamily: MONA, fontWeight: 620, fontSize: 10.5, letterSpacing: "0.08em", fontStretch: "86%" },
       mono: { fontFeatureSettings: "'zero' 1" },
     },
@@ -728,6 +745,8 @@ ${H} button[style*="background: rgb(255, 122, 61)"], ${H} button[style*="backgro
 ${H} .pmo-near > div[style*="opacity: 0.55"], ${H} .pmo-near button[data-opens][style*="opacity: 0.55"] { opacity: 1 !important; color: ${MUTED} !important; }
 ${H} .pmo-near > div[style*="opacity: 1"][style*="color: rgb(143, 136, 126)"], ${H} .pmo-near button[data-opens][style*="opacity: 1"] { color: ${CHAMP} !important; }
 ${H} td > div[style*="opacity: 0.4"] { opacity: .86 !important; }
+/* the Updates thread is open cloth (no surface): its dim hints read in muted with a dark halo over the folds */
+${H} [data-tour="updates-thread"] div[style*="color: rgb(143, 136, 126)"] { color: ${MUTED} !important; text-shadow: 0 0 6px rgba(8,8,10,.95), 0 0 14px rgba(8,8,10,.8); }
 ${H} span[style*="background: rgb(255, 95, 109)"][style*="color: rgb(255, 255, 255)"] { background: linear-gradient(180deg, #D0313F, #B5222F) !important; text-shadow: 0 1px 0 rgba(60,0,8,.35); }
 ${H} .past-dot { animation: silkDot 2.6s ease-in-out infinite !important; }
 @keyframes silkDot { 0%, 100% { box-shadow: 0 0 0 0 ${C(0)}, 0 2px 8px -1px ${C(.5)} } 50% { box-shadow: 0 0 0 4px ${C(.16)}, 0 2px 10px -1px ${C(.7)} } }
@@ -766,6 +785,8 @@ function world(o, { PAGE, CHAMP }) {
   const calm = () => html.hasAttribute("data-calm") || !!o.calm;
   const now = () => performance.now();
   const T0 = now();
+  // fold travel speed: heavy, slow satin on a computer; a touch quicker on a phone, whose header shows less cloth
+  const PK = coarse ? .9 : .45;
   const Z = [0, 0, 0, 0];
   const S = {
     cards: [], pads: [], side: Z, mast: Z, navr: Z, acct: Z, brand: Z, hero: null,
@@ -1017,9 +1038,9 @@ function world(o, { PAGE, CHAMP }) {
     const kL = still ? 1 : 1 - Math.exp(-dtR / (coarse ? .55 : .3)); G.x += (tx - G.x) * kL; G.y += (ty - G.y) * kL;
     S.vel *= Math.exp(-dt / .5);
     const sw = S.swell, age = (t - sw.t0) / 1000, amp = still || age > 1.4 ? 0 : Math.pow(1 - age / 1.4, 2);
-    // scrolling drags the folds along with a heavy lag (the cloth follows the page, then settles)
+    // the folds travel slowly (heavy satin); scrolling drags them along with a heavy lag (the cloth follows the page, then settles)
     S.sph = (S.sph || 0) + (still ? 0 : S.vel * dt * .09);
-    const ph = [(sec * .0042 + S.sph) % 1, (sec * .0069 + S.sph * .7) % 1, (sec * .0105 + S.sph * .4) % 1].map((x) => (x + 1) % 1);
+    const ph = [(sec * .0042 * PK + S.sph) % 1, (sec * .0069 * PK + S.sph * .7) % 1, (sec * .0105 * PK + S.sph * .4) % 1].map((x) => (x + 1) % 1);
     const P = S.ptr; P.side += (P.sideT - P.side) * (still ? 1 : 1 - Math.exp(-dt / .25)); P.e *= Math.exp(-dtR / .7);
     const bump = still ? 0 : coarse ? .8 * G.touch : P.e * (1 - P.side);
     S.vals = { ph, hero, ptr: [coarse ? G.tx : P.x, coarse ? G.ty - innerHeight * .3 : P.y, still ? 0 : P.side, bump], reveal, plinth, lift: L.a, sw: [sw.x, sw.y, Math.max(0, age), amp], lt: [G.x, G.y - (coarse ? 0 : innerHeight * .3), G.touch, Math.abs(S.vel)], drift: sec * .012 };

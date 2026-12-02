@@ -89,15 +89,15 @@ float PX = 1.;       // one internal pixel, in css px
 #define BREATHA0 .38
 #define BREATHA1 .92
 #ifdef PHONE
-#define VEILV .085
+#define VEILV .095
 #define VEIL0 .5
 #define VEIL1 2.2
 #define VEILW .16
 #else
-#define VEILV .06
-#define VEIL0 .62
-#define VEIL1 1.5
-#define VEILW .09
+#define VEILV .12
+#define VEIL0 .6
+#define VEIL1 1.75
+#define VEILW .11
 #endif
 float SMALLW = 0.;   // a short window (the Projects strip): no giant discs in it
 float GY0 = 0., GYK = 1. / 900., GYE = 9.;   // window-relative height: yy = GY0 + GYK * y; the city ends at GYE
@@ -160,11 +160,11 @@ vec3 bokeh(vec2 q, float blur, float dk){
   b += grid(q, 150., u_dA.zw, .34 + dk, max(blur, .6), 1., 0.) * .40;
 #else
   // the city itself, low in the window: a dense band of small lights
-  b += grid(q, 30., u_dA.xy * .6 + vec2(0., 7.), 0., blur, 3., .78) * 1.0;
+  b += grid(q, 30., u_dA.xy * .6 + vec2(0., 7.), 0., blur, 3., .78) * 1.12;
 #ifdef PHONE
   b += grid(q, 22., u_dA.xy * .4 + vec2(11., 3.), 0., blur, 4., .55) * .8;
 #else
-  b += grid(q, 84., u_dA.xy, .24 + dk, blur, 0., 0.) * .66;
+  b += grid(q, 84., u_dA.xy, .24 + dk, blur, 0., 0.) * .74;
 #endif
   if (SMALLW < .5) b += grid(q, 176., u_dA.zw, .36 + dk, blur, 1., 0.) * .56;
 #endif
@@ -412,13 +412,22 @@ void main(){
   float mt = vn(q * .19 + vec2(3.1, u_dB.w * 2.));
   vec3 milk = vec3(.024, .030, .056) + mix(mix(AMB, TEAL, hz2), WARM, smoothstep(.4, .8, hz)) * (.008 + .014 * hz2) + L * .45 + B * .26;
   milk *= .84 + .32 * mt * smoothstep(.35, .9, fogE);
-  milk += swc * swp * .05 * (.6 + .8 * mt);
 #ifndef APP
   // the mist rolls: slow lit veils drift across the fogged glass and the street's warmth swells in them (windows only)
   // two sheets of mist cross each other (one drifts along the glass, one rises): where they meet the glass glows
-  float veil = vn(q * .0062 + vec2(u_m2.z * VEILV, -u_m2.z * .022) + fb * .7) * vn(q * .0043 + vec2(-u_m2.z * VEILV * .6, u_m2.z * .03) + 3.1);
+  float vw = .5 + .25 * (sin(q.x * .0105 + q.y * .0042 + u_m2.z * VEILV + fb * 4.2) + sin(q.y * .0086 - q.x * .0057 - u_m2.z * VEILV * .72 + fb * 3.1));
+  float veil = vw * vw;
   milk *= VEIL0 + VEIL1 * veil;
   milk += mix(AMB, WARM, .4) * VEILW * veil * veil * pm;
+#ifdef PHONE
+  // the phone's tall pane: the mist itself is lit (a pale breath that wanders over the figures, never bright)
+  milk += vec3(.024, .026, .038) * smoothstep(.10, .70, veil);
+#endif
+#endif
+#ifdef PHONE
+  milk += swc * swp * .016 * (.6 + .8 * mt);   // on the small pane the passing light lives in the drops' glints
+#else
+  milk += swc * swp * .032 * (.6 + .8 * mt);
 #endif
   vec3 col = BASE * (.74 + .26 * fogE) + sc + milk * fogE;
   col += (vec3(.08, .08, .11) + L * .8) * wedge;
@@ -1179,7 +1188,7 @@ function world(o) {
       if (t > S.swT + 5200) { S.swT = t + 11000 + Math.random() * 6000; S.swDir = Math.random() < .5 ? 1 : -1; S.swC = Math.random() < .6 ? 0 : 1; }
       const e = (t - S.swT) / 5200;
       if (e > 0 && e < 1) { const W = innerWidth, k = S.swDir > 0 ? e : 1 - e;
-        sw = [-.35 * W + k * 1.7 * W, Math.sin(Math.PI * e) * (.75 + .25 * Math.sin(e * 9.)), S.swC, Math.max(220, W * .2)]; }
+        sw = [-.35 * W + k * 1.7 * W, Math.sin(Math.PI * e) * (.75 + .25 * Math.sin(e * 9.)), S.swC, coarse ? 130 : Math.max(170, W * .13)]; }
     }
     S.vals = { hero, win, tm, drop, sdrop, arc, arcX, rain, sw,
       dA: [g0[0], g0[1], g1[0], g1[1]], dB: [g2[0], g2[1], (sec * .010) % 100, (sec * .004) % 100], tw: sec % 1008, lane: (sec * 15) % (54 * 400) };
@@ -1214,6 +1223,14 @@ function world(o) {
     uniforms: { ...uniforms, u_org: () => { const w = frame().win; return [w[0] + 1, w[1] + 1, innerWidth, innerHeight]; }, u_skip: 0, u_wok: binder(() => winL) },
     still: 30, scale: "device" });
   scanSoon(50);
+  // a once-a-second check that the window under the text has not moved since the last scan (an entrance or a late
+  // badge can move the header without resizing it): one rect read, a rescan only when it moved
+  setInterval(() => {
+    if (DOC.hidden || scanT || scanRaf) return;
+    const w = S.hero || S.win; if (!w || !w.el.isConnected) return;
+    const r = w.el.getBoundingClientRect(), c = cur(w);
+    if (Math.abs(r.top - c[1]) > 2 || Math.abs(r.height - c[3]) > 2 || Math.abs(r.left - c[0]) > 2) scanSoon(0);
+  }, 1000);
   // phones: the canvas rests while the drawer is open over it
   S.onScan = () => { if (!coarse || !appL) return; const open = S.side[2] > 1; if (open !== S.drawer) { S.drawer = open; open ? appL.pause() : appL.resume(); } };
   // every card's 1 px edge picks up the nearest neon (twice a second, only when it changes visibly)

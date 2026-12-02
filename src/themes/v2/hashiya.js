@@ -118,7 +118,8 @@ void main(){
   PROT(u_pv) PROT(u_pc) PROT(u_ps) PROT(u_pt)
   vec2 lq = q - u_lamp.xy;
   col += vec3(.036, .026, .008) * exp(-dot(lq, lq) / (u_lamp.z * u_lamp.z * 3.)) * u_lamp.w * m;
-  { float bd = dot(q, u_band.xy) - u_band.z, bd2 = bd - 1400.; col += vec3(.030, .021, .006) * (exp(-bd * bd / 52000.) + exp(-bd2 * bd2 / 52000.)) * u_band.w * m; }
+  // (on the page in the frame the passing light is a little warmer than on the paper outside: the leaf catches it)
+  { float bd = dot(q, u_band.xy) - u_band.z, bd2 = bd - 1400.; col += vec3(.042, .030, .009) * (exp(-bd * bd / 52000.) + exp(-bd2 * bd2 / 52000.)) * u_band.w * m; }
   // the stage's flakes are vector art over this canvas (.hs-leaf); the canvas paints the light they catch
   if (m > .02) col = mix(col, leafLight(q, col), m);
   // the shamsa itself is vector art over this canvas (razor-sharp at any resolution); the canvas gives it the page:
@@ -257,7 +258,13 @@ function shamsaSvg() {
   const mask = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-104 -104 208 208"><defs><path id="hsP" d="${pet}"/><g id="hsCrown">${crown}</g></defs><g fill="#fff" stroke="#fff">${goldShape}</g></svg>`;
   const ink = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-104 -104 208 208" aria-hidden="true"><defs><path id="hsP" d="${pet}"/><path id="hsPi" d="${petIn}"/></defs><g fill="none" stroke="#5A4520" stroke-opacity=".62" stroke-width=".55" stroke-linejoin="round">`
     + `${rays}<circle r="${R5}"/><circle r="${R4}"/>${crown}${crownIn}<circle r="${R3}"/><circle r="${R2}"/><path d="${sA}"/><path d="${sB}"/><circle r="${R1}"/><circle r="${R0}"/><path d="${STAR}"/><circle r="11.6"/><circle r="7.2"/></g></svg>`;
-  return { art, mask, ink };
+  // the petals' breath: two pale-gold copies of the crown (even and odd petals), faded in and out by turns (opacity only:
+  // the compositor runs it, the vector art is never repainted)
+  const lit = (grp) => { let g = "", gi = ""; for (let k = grp; k < PET; k += 2) { const d = f(k * 360 / PET); g += `<use href="#hsP" transform="rotate(${d})"/>`; gi += `<use href="#hsPi" transform="rotate(${d})"/>`; }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-104 -104 208 208" aria-hidden="true"><defs><path id="hsP" d="${pet}"/><path id="hsPi" d="${petIn}"/>`
+      + `<radialGradient id="hsLit${grp}" cx="0" cy="0" r="80" gradientUnits="userSpaceOnUse"><stop offset=".62" stop-color="#FFF8DE" stop-opacity="0"/><stop offset=".78" stop-color="#FFF7D8" stop-opacity=".78"/><stop offset=".9" stop-color="#FFF3C6" stop-opacity=".5"/><stop offset="1" stop-color="#FFEDB4" stop-opacity=".12"/></radialGradient></defs>`
+      + `<g fill="url(#hsLit${grp})">${g}</g><g fill="none" stroke="#FFFCEC" stroke-width=".55" stroke-opacity=".9">${gi}</g></svg>`; };
+  return { art, mask, ink, lit0: lit(0), lit1: lit(1) };
 }
 // the tarsi': hairline rays round the medallion (units: R = 100), 64 rays, lapis and gold by turns
 function tarsiSvg() {
@@ -294,6 +301,10 @@ function lachakSvg(id) {
   for (const deg of [15, 45, 75]) { petals += `<path transform="rotate(${deg})" d="${pet}"/>`; inner += `<path transform="rotate(${deg})" d="${petIn}"/>`; }
   for (const deg of [30, 60]) { const [x, y] = P(66, deg * Math.PI / 180); dots += `<circle cx="${f(x)}" cy="${f(y)}" r="1.9"/>`; const [x2, y2] = P(57, deg * Math.PI / 180); dots += `<circle cx="${f(x2)}" cy="${f(y2)}" r="1.1"/>`; }
   let pearls = ""; for (let k = 1; k < 12; k++) { const [x, y] = P(30.5, k * Math.PI / 24); pearls += `<circle cx="${f(x)}" cy="${f(y)}" r=".95"/>`; }
+  // the light that passes over a lachak: its gold in a pale highlight (faded in and out: opacity only)
+  if (id === "lit") return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" aria-hidden="true"><g stroke-linejoin="round">`
+    + `<path d="${outline}" fill="none" stroke="#FFF6D6" stroke-width="2" stroke-opacity=".95"/><g fill="#FFF7DC" fill-opacity=".62">${petals}</g>`
+    + `<g fill="none" stroke="#FFFDF2" stroke-width=".6">${inner}</g><path d="M0 0L33 0A33 33 0 0 1 0 33Z" fill="#FFF4CE" fill-opacity=".5"/></g></svg>`;
   if (id === "mask") return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110"><g fill="#fff" stroke="#fff" stroke-linejoin="round">`
     + `<path d="${outline}" fill="none" stroke-width="2.6"/><g stroke-width=".5">${petals}</g><path d="M0 0L33 0A33 33 0 0 1 0 33Z" stroke="none"/></g></svg>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" aria-hidden="true"><defs>`
@@ -440,10 +451,10 @@ export default function hashiya() {
   if (!SHAMSA) {
     const sv = shamsaSvg(), ts = tarsiSvg();
     const u = (x) => `url("data:image/svg+xml,${encodeURIComponent(x)}")`;
-    SHAMSA = { art: sv.art("hsA"), ink: sv.ink, tarsi: ts, mask: u(sv.mask),
+    SHAMSA = { art: sv.art("hsA"), ink: sv.ink, lit0: sv.lit0, lit1: sv.lit1, tarsi: ts, mask: u(sv.mask),
       leafA: flakeTile(...LEAF_A, "parts"), leafB: flakeTile(19, 211, 26, .55, 1.15, "parts"),
       pyrite: u(flakeTile(11, 263, 30, .55, 1.45, false, .82)),
-      crn: ["tl", "tr", "bl", "br"].map((c) => `<div class="${c}">${lachakSvg("hsK" + c)}<b><i></i></b></div>`).join(""), crnMask: u(lachakSvg("mask")) };
+      crn: ["tl", "tr", "bl", "br"].map((c) => `<div class="${c}">${lachakSvg("hsK" + c)}<em>${lachakSvg("lit")}</em></div>`).join("") + `<p class="hs-spk"></p>` };
   }
   // the burnish of radially burnished gold: a streak through the centre toward the light and away from it, a darker
   // band across it (conic: 0deg = up; the streak is drawn at 90deg = toward +x, then the element turns to the light)
@@ -514,7 +525,7 @@ ${H} body > canvas.pmo-living, ${H} .pmo-scan > canvas.pmo-living { opacity: 0; 
 ${H}:is([data-living-app="gl"], [data-living-app="2d"], [data-living-app="still"], [data-living-app="paused"]) body > canvas.pmo-living { opacity: 1; }
 ${H}:is([data-living-hero="gl"], [data-living-hero="2d"], [data-living-hero="still"], [data-living-hero="paused"]) .pmo-scan > canvas.pmo-living { opacity: 1; }
 /* Alegreya Sans defaults to oldstyle figures: every figure set in it is lining and tabular */
-${H} [style*="Alegreya"], ${H} [style*="Alegreya"] * { font-variant-numeric: lining-nums tabular-nums !important; }
+${H} [style*="Alegreya"] { font-variant-numeric: lining-nums tabular-nums !important; }   /* inherited by the children (a [style] selector with a descendant re-styled the whole subtree on every inline style change) */
 /* the risk register's literal colours, as text, take mineral inks on paper */
 ${H} [style^="color: rgb(229, 72, 77)"], ${H} [style*="; color: rgb(229, 72, 77)"] { color: #9E3220 !important; text-shadow: none !important; }
 ${H} [style^="color: rgb(232, 166, 60)"], ${H} [style*="; color: rgb(232, 166, 60)"] { color: #83540C !important; text-shadow: none !important; }
@@ -549,6 +560,15 @@ ${H} [data-sidebar]::after { left: auto; width: 14px; right: 5px; background: ${
   -webkit-mask: radial-gradient(22px 150px at 50% var(--hs-ly, 30%), #000 25%, rgba(0,0,0,.35) 60%, transparent);
           mask: radial-gradient(22px 150px at 50% var(--hs-ly, 30%), #000 25%, rgba(0,0,0,.35) 60%, transparent);
   will-change: auto; }
+/* the vine is alive: a soft light rises along it from the foot of the margin every 14 s (transform and opacity only),
+   under the lit vine that follows the lamp */
+${H} .hs-sap { position: absolute; top: 0; bottom: 0; right: 4px; width: 16px; overflow: hidden; pointer-events: none; z-index: -1; }
+${H} .hs-sap > i { position: absolute; left: -8px; right: -8px; top: 0; height: 130px; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255,240,190,.9), rgba(242,213,138,.38) 42%, rgba(242,213,138,.1) 62%, transparent 74%);
+  animation: hsSap 14s infinite; }
+@keyframes hsSap { 0% { transform: translate3d(0, 100vh, 0); opacity: 0; animation-timing-function: cubic-bezier(.4,0,.6,1) } 8% { opacity: 1 } 50% { opacity: .9 } 58%, 100% { transform: translate3d(0, -140px, 0); opacity: 0 } }
+@media (max-width: 719px) { ${H} .hs-sap { display: none; } }
+${H}[data-calm] .hs-sap { display: none; }
 ${H} [data-sidebar] > [data-tour="brand"] { border-bottom-color: ${G(.45)} !important; }
 ${H} [data-sidebar] > [data-tour="account-tools"] { border-top-color: ${G(.45)} !important; }
 ${H} [data-sidebar] > [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: ${GOLD} !important; opacity: 1 !important; }
@@ -628,10 +648,15 @@ ${H}[data-hs-sweep] [data-tour="hero-total"] > div:nth-child(2) > span { -webkit
 ${H} .hs-shw { position: absolute; width: 0; height: 0; pointer-events: none; --R: 80; }
 ${H} .hs-shw > div { position: absolute; pointer-events: none; }
 ${H} .hs-shw svg { display: block; width: 100%; height: 100%; overflow: visible; }
-${H} .hs-art, ${H} .hs-ink, ${H} .hs-sheen { left: calc(var(--R) * -1.04px); top: calc(var(--R) * -1.04px); width: calc(var(--R) * 2.08px); height: calc(var(--R) * 2.08px); }
+${H} .hs-art, ${H} .hs-ink, ${H} .hs-lit, ${H} .hs-sheen { left: calc(var(--R) * -1.04px); top: calc(var(--R) * -1.04px); width: calc(var(--R) * 2.08px); height: calc(var(--R) * 2.08px); }
 ${H} .hs-ink { opacity: 0; }
 ${H} .hs-sheen { -webkit-mask: ${SHAMSA.mask} center / 100% 100% no-repeat; mask: ${SHAMSA.mask} center / 100% 100% no-repeat; }
 ${H} .hs-sheen > i { position: absolute; inset: 0; border-radius: 50%; background: ${STREAK(.86, .5, .2)}; will-change: transform; transform: rotate(-45deg); }
+/* the petals breathe: the even and the odd petals take the light by turns, one breath in 8 s (opacity only) */
+${H} .hs-lit { opacity: 0; animation: hsPetal 8s ease-in-out infinite; will-change: opacity; }
+${H} .hs-lit.b { animation-delay: -4s; }
+@keyframes hsPetal { 0%, 100% { opacity: 0 } 50% { opacity: .85 } }
+${H}:is([data-hs-pre], [data-hs-ink], [data-hs-gild], [data-calm]) .hs-lit { animation: none; opacity: 0; }
 ${H} .hs-tarsi { left: calc(var(--R) * -2.9px); top: calc(var(--R) * -2.9px); width: calc(var(--R) * 5.8px); height: calc(var(--R) * 5.8px); }
 ${H} .hs-shw[data-mode="corner"] .hs-tarsi { display: none; }
 /* phones: the tarsi' breathe with the warm light (opacity only: the hairlines are never resampled); on a desktop the
@@ -650,14 +675,23 @@ ${H} .hs-crn > .bl { left: 16px; bottom: 16px; transform: scaleY(-1); } ${H} .hs
 ${H}:is([data-hs-pre], [data-hs-ink]) .hs-crn { opacity: 0; }
 ${H}[data-hs-gild] .hs-crn { animation: hsCrn 1s ${PEN} .3s both; }
 @keyframes hsCrn { from { opacity: 0 } to { opacity: 1 } }
-/* light passes over each lachak's gold in turn (right to left, top to bottom): a streak seen through its gold (transform only) */
-${H} .hs-crn b { position: absolute; inset: 0; overflow: hidden; -webkit-mask: ${SHAMSA.crnMask} 0 0 / 100% 100% no-repeat; mask: ${SHAMSA.crnMask} 0 0 / 100% 100% no-repeat; }
-${H} .hs-crn i { position: absolute; left: -100%; top: -100%; width: 300%; height: 300%;
-  background: linear-gradient(135deg, transparent 43%, rgba(255,246,214,.25) 47%, rgba(255,251,236,.92) 50%, rgba(255,246,214,.25) 53%, transparent 57%);
-  transform: translate3d(-34%, -34%, 0); animation: hsKsh 11s cubic-bezier(.45,0,.3,1) infinite; will-change: transform; }
-${H} .hs-crn > .tl i { animation-delay: .7s; } ${H} .hs-crn > .bl i { animation-delay: 1.4s; } ${H} .hs-crn > .br i { animation-delay: 2.1s; }
-@keyframes hsKsh { 0%, 52% { transform: translate3d(-34%, -34%, 0) } 78%, 100% { transform: translate3d(34%, 34%, 0) } }
-${H} .hs-crn b { display: none; }
+/* light passes over each lachak's gold in turn (right to left, top to bottom): a pale copy of its gold fades in and out
+   (opacity only; no masks, nothing repainted) */
+${H} .hs-crn em { position: absolute; inset: 0; opacity: 0; animation: hsKlit 12s ease-in-out infinite; will-change: opacity; }
+${H} .hs-crn > .tl em { animation-delay: .8s; } ${H} .hs-crn > .bl em { animation-delay: 1.6s; } ${H} .hs-crn > .br em { animation-delay: 2.4s; }
+@keyframes hsKlit { 0%, 50% { opacity: 0 } 60% { opacity: .9 } 74%, 100% { opacity: 0 } }
+${H}:is([data-hs-pre], [data-hs-ink], [data-calm]) .hs-crn em { animation: none; opacity: 0; }
+/* zar-afshan catching the passing light: a four-ray glint on a few large flakes of the stage, timed by world() to the
+   moment the slow band of light crosses each one (transform and opacity only) */
+${H} .hs-spk { position: absolute; inset: 0; margin: 0; pointer-events: none; }
+${H} .hs-spk > i { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(circle, #FFFEF6 0 1.3px, rgba(255,238,178,.95) 2.3px, rgba(226,180,74,.5) 4.4px, rgba(226,180,74,.14) 7px, transparent 10px),
+    linear-gradient(90deg, rgba(190,140,40,0) 6%, rgba(214,166,58,.5) 30%, #FFF8DE 50%, rgba(214,166,58,.5) 70%, rgba(190,140,40,0) 94%) 50% 50% / 100% 1.5px no-repeat,
+    linear-gradient(0deg, rgba(190,140,40,0) 6%, rgba(214,166,58,.5) 30%, #FFF8DE 50%, rgba(214,166,58,.5) 70%, rgba(190,140,40,0) 94%) 50% 50% / 1.5px 100% no-repeat;
+  animation: hsSpk ${(1400 / 155).toFixed(3)}s linear infinite; }
+@keyframes hsSpk { 0%, 41% { opacity: 0; transform: scale(.25) rotate(0deg); animation-timing-function: cubic-bezier(.3,0,.4,1) } 50% { opacity: 1; transform: scale(1) rotate(24deg); animation-timing-function: cubic-bezier(.5,0,.7,1) } 61%, 100% { opacity: 0; transform: scale(.4) rotate(48deg) } }
+@media (max-width: 719px) { ${H} .hs-spk > i { width: 24px; height: 24px; margin: -12px 0 0 -12px; } }
+${H}[data-calm] .hs-spk { display: none; }
 /* a glint runs along the gilded part of the frame's gold rule, right to left, every 9 s */
 ${H} .hs-glint { position: absolute; top: 9px; right: 10px; height: 5px; width: calc(var(--g1, 0) * (100% - 20px)); overflow: hidden; pointer-events: none; z-index: 2; }
 ${H} .hs-glint > i { position: absolute; top: 0; bottom: 0; right: 0; width: 140px; border-radius: 3px;
@@ -676,7 +710,7 @@ ${H}[data-hs-gild] .hs-ink { animation: hsInkOut .9s ${PEN} both; }
 @keyframes hsGild { from { opacity: 0; transform: scale(.9) } 40% { opacity: 1 } to { opacity: 1; transform: none } }
 @keyframes hsRays { from { opacity: 0; transform: scale(.55) } to { opacity: 1; transform: none } }
 @keyframes hsInkOut { from { opacity: 1 } to { opacity: 0 } }
-@media (forced-colors: active), print { ${H} .hs-shw, ${H} .hs-crn, ${H} .hs-glint { display: none !important; } }
+@media (forced-colors: active), print { ${H} .hs-shw, ${H} .hs-crn, ${H} .hs-glint, ${H} .hs-sap { display: none !important; } }
 
 /* ── the stage's zar-afshan: vector flakes over the paper; light passes over them as moving soft gradients (transforms
    only) seen through a static mask of the same flakes. Nothing under the figures (the protect mask is written in JS) ── */
@@ -807,7 +841,7 @@ ${H}[data-calm] .hs-bead { display: none; }
   ${H} [data-tour="hero"] { padding: ${PHONE_BAND}px 22px 24px !important; row-gap: 14px !important; }
   /* CPI and SPI side by side, so Total CAPEX opens on the first screen */
   ${H} [data-tour="hero"] > span[style*="inline-flex"]:not([style*="margin"]) { flex: 1 1 calc(50% - 10px) !important; min-width: 0 !important; }
-  ${H} [data-tour="hero"] > span[style*="inline-flex"]:not([style*="margin"]) > div { min-width: 0 !important; }
+  ${H} [data-tour="hero"] div[style*="min-width: 96px"] { min-width: 0 !important; }
   ${H} [data-tour="page-title"] { font-size: 23px !important; }
   /* KPI labels stay whole beside the phone's pencil: tighter tracking, a smaller icon tile */
   ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .02em !important; font-size: 10px !important; }
@@ -913,7 +947,7 @@ function world(o) {
   // ── the shamsa (vector, inside the hero's .pmo-scan, after the canvas, under every figure and the frame) ──
   const SHW = DOC.createElement("div"); SHW.className = "hs-shw"; SHW.setAttribute("aria-hidden", "true");
   SHW.innerHTML = `<div class="hs-tarsi">${SHAMSA.tarsi}</div>`
-    + `<div class="hs-ink">${SHAMSA.ink}</div><div class="hs-art">${SHAMSA.art}</div><div class="hs-sheen"><i></i></div>`;
+    + `<div class="hs-ink">${SHAMSA.ink}</div><div class="hs-art">${SHAMSA.art}</div><div class="hs-lit a">${SHAMSA.lit0}</div><div class="hs-lit b">${SHAMSA.lit1}</div><div class="hs-sheen"><i></i></div>`;
   const SHEEN = SHW.querySelector(".hs-sheen > i");
   const LEAF = DOC.createElement("div"); LEAF.className = "hs-leaf"; LEAF.setAttribute("aria-hidden", "true");
   LEAF.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>${SHAMSA.leafA[0]}${SHAMSA.leafB[0]}`
@@ -926,6 +960,52 @@ function world(o) {
   const FRM = DOC.createElement("div"); FRM.className = "hs-frm"; FRM.setAttribute("aria-hidden", "true");
   const GLINT = DOC.createElement("div"); GLINT.className = "hs-glint"; GLINT.setAttribute("aria-hidden", "true"); GLINT.innerHTML = "<i></i>";
   let protKey = "";
+  // the glints: large flakes of tile A that are clear of the figures, the corners and the medallion (phones: only in the
+  // art band), spread apart; each glints when the passing band crosses it (the band: x·(.83,.56) = -300 + 155·t mod 1400)
+  const SPK = CRN.querySelector(".hs-spk"), SPK_P = 1400 / 155, BIGF = flakeList(...LEAF_A).filter((c) => c.r >= 2.3);
+  let spkKey = "", spkPos = [];
+  function placeSpk(hr) {
+    if (!SPK) return;
+    const W = hr.width, Hh = hr.height, ph = innerWidth <= 719;
+    const key0 = [W, Hh, ...S.pads.filter(Boolean).map((b) => [b.x - hr.left, b.y - hr.top, b.w, b.h]).flat(), S.shp ? [S.shp.dx, S.shp.dy, S.shp.R] : 0].flat().map((v) => Math.round(v / 6)).join();
+    if (key0 !== spkKey) {
+      spkKey = key0;
+      const lk = ph ? 42 : innerWidth >= 1600 ? 64 : 56, edge = 16 + lk + 10;
+      const pads = S.pads.filter(Boolean).map((b) => [b.x - hr.left - 34, b.y - hr.top - 34, b.w + 68, b.h + 68]);
+      const sh = S.shp, cand = [];
+      for (let i = 0; i * 331 < W; i++) for (let j = 0; j * 331 < Hh; j++) for (const c of BIGF) {
+        const x = c.cx + i * 331, y = c.cy + j * 331;
+        if (x < 28 || y < 28 || x > W - 28 || y > Hh - 28 || (ph && y > PHONE_BAND - 14)) continue;
+        if ((x < edge || x > W - edge) && (y < edge || y > Hh - edge)) continue;
+        if (pads.some((r) => x > r[0] && x < r[0] + r[2] && y > r[1] && y < r[1] + r[3])) continue;
+        if (sh && Math.hypot(x - sh.dx, y - sh.dy) < sh.R * 1.12) continue;
+        cand.push([x, y]);
+      }
+      const n = ph ? 4 : 9, pick = [];
+      while (pick.length < n && cand.length) {
+        let bi = 0, bd = -1;
+        for (let k = 0; k < cand.length; k++) { const [x, y] = cand[k]; const d = pick.length ? Math.min(...pick.map((q) => Math.hypot(q[0] - x, q[1] - y))) : -Math.abs(x - W * .3); if (d > bd) { bd = d; bi = k; } }
+        if (pick.length && bd < 70) break;
+        pick.push(cand.splice(bi, 1)[0]);
+      }
+      spkPos = pick;
+      SPK.innerHTML = pick.map(([x, y]) => `<i style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px"></i>`).join("");
+      S.spkVp = null;
+    }
+    // the timing follows the hero's place in the window (re-timed when it moved more than 30 px)
+    const vp = [hr.left, hr.top];
+    if (S.spkVp && Math.abs(S.spkVp[0] - vp[0]) + Math.abs(S.spkVp[1] - vp[1]) < 30) return;
+    S.spkVp = vp;
+    const sec = (now() - T0) / 1000, els = SPK.children;
+    spkPos.forEach(([x, y], k) => {
+      const bd = (vp[0] + x) * BAND_DIR[0] + (vp[1] + y) * BAND_DIR[1];
+      const tau = (((bd + 300) % 1400) + 1400) % 1400 / 155;
+      const prog = (((sec - tau + SPK_P / 2) % SPK_P) + SPK_P) % SPK_P;
+      if (els[k]) els[k].style.animationDelay = (-prog).toFixed(2) + "s";
+    });
+  }
+  // the light rising along the vine (desktop margin)
+  const SAP = DOC.createElement("div"); SAP.className = "hs-sap"; SAP.setAttribute("aria-hidden", "true"); SAP.innerHTML = "<i></i>";
   // the protect mask: everything but the figures' boxes (inflated 14 px)
   function protect(hr) {
     const rs = S.pads.filter(Boolean).map((b) => [b.x - hr.left - 14, b.y - hr.top - 14, b.w + 28, b.h + 28].map((v) => Math.round(v)));
@@ -937,7 +1017,7 @@ function world(o) {
     const p = S.shp;
     if (sc && S.hero && LEAF.parentNode !== sc) { sc.appendChild(LEAF); protKey = ""; }
     if (sc && S.hero) { if (CRN.parentNode !== sc || CRN.previousSibling !== LEAF) LEAF.after(CRN); if (GLINT.parentNode !== sc) sc.appendChild(GLINT); if (FRM.parentNode !== sc) sc.appendChild(FRM); }
-    if (sc && S.hero) protect(S.hero.el.getBoundingClientRect());
+    if (sc && S.hero) { const hr0 = S.hero.el.getBoundingClientRect(); protect(hr0); placeSpk(hr0); }
     if (!sc || !p || (S.dbg && S.dbg.noSh)) { if (SHW.parentNode) SHW.remove(); shKey = ""; return; }
     // last child of .pmo-scan (after the engine's canvas), so it paints over the paper and under the frame
     if (SHW.parentNode !== sc || SHW.nextSibling) sc.appendChild(SHW);
@@ -970,6 +1050,7 @@ function world(o) {
         const nr = nav.getBoundingClientRect(), last = rows[rows.length - 1].getBoundingClientRect();
         S.navr = [r.left, nr.top - 4, r.width, Math.max(nr.bottom, Math.min(r.bottom, last.bottom + 10)) - nr.top + 4];
       } else S.navr = Z;
+      if (!coarse && SAP.parentNode !== side) side.appendChild(SAP);
       const act = side.querySelector('[data-nav][aria-current="page"]');
       if (act) { const ar = act.getBoundingClientRect(); S.wave.endY = ar.top + ar.height / 2; }
     } else { S.side = S.navr = Z; }

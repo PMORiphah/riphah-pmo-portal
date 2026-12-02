@@ -122,7 +122,11 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   float top = cy + 26. * k - eh + (vn(cs * .045 + 5.) - .5) * (10. + 8. * hold) * k + rag * (4. + 7. * mass + 1.5 * pill) * k + 9. * k * (1. - hold);
   float yb = cs.y - top;                                         // > 0 inside the cliff
   float knots = smoothstep(.70, .95, vn(vec2(cs.x * .07, 4.2)));
+  #ifdef PHONE
+  float sweep = exp(-pow((cs.x - (F_SW * (W + 180.) - 90.)) / 90., 2.)) * (1. - F_STILL);   // light travels along the rim (mostly in view)
+#else
   float sweep = exp(-pow((cs.x - (F_SW * (W + 240.) - 120.)) / max(90., W * .07), 2.)) * (1. - F_STILL);   // light travels along the rim
+#endif
   // deep in the cliff: dust only (most of the header's lower half; no gas noise is evaluated there)
   if (yb > 14.) return 1. - exp(-dustAt(cs, yb, knots, sweep, rust) * E);
   vec2 dr1 = vec2(sin(6.2831853 * F_PH.x), cos(6.2831853 * F_PH.x)), dr2 = vec2(cos(6.2831853 * F_PH.y), sin(6.2831853 * F_PH.y));
@@ -256,7 +260,8 @@ void main(){
   }
   vec2 a1 = starLayer(q + vec2(0., u_scroll * .03) + u_par * 6., 52., .16, 1.3, .95);
   vec2 a2 = starLayer(q + vec2(0., u_scroll * .08) + u_par * 14., 88., .22, 7.7, 1.05);
-  float st = a1.x + a2.x * 1.2; vec3 sc = starTint(a1.y) * a1.x + starTint(a2.y) * a2.x * 1.2;
+  float tw2 = 1. - (1. - u_fx.w) * .4 * (.5 + .5 * sin(6.2831853 * (u_time * (.07 + .18 * fract(a2.y * 5.7)) + a2.y * 11.)));
+  vec3 sc = starTint(a1.y) * a1.x + starTint(a2.y) * a2.x * 1.2 * tw2;
 #else
   vec2 a1 = starLayer(q + vec2(0., u_scroll * .02) + u_par * 4., 48., .13, 1.3, .95);
   vec2 a2 = starLayer(q + vec2(0., u_scroll * .05) + u_par * 9., 74., .17, 7.7, 1.);
@@ -323,7 +328,8 @@ void main(){
   art *= 1. - .72 * smoothstep(F_CY + 34., F_CY + 118., hp.y);
 #endif
   // the stars: brightest first while the field exposes; slow twinkle (0.2-0.5 Hz) only here, on the stage
-  float tws = 1. - u_still;
+  // twinkle: full on a sharp field; gentler where a layer runs far below device resolution (stars there are soft blobs)
+  float tws = (1. - u_still) * mix(.35, 1., smoothstep(.3, .9, u_dpr));
   vec2 b1 = starLayer(src + u_par * 5., 26., .20, 2.3, .95);
   vec2 b2 = starLayer(src + u_par * 12., 46., .26, 8.1, 1.05);
   float r1 = smoothstep(1. - .5 * b1.x - .55, 1.05 - .5 * b1.x - .55, rev), r2 = smoothstep(.45 - .4 * b2.x, .55 - .4 * b2.x, rev);
@@ -1044,7 +1050,7 @@ function start(calm0) {
   rects.u_c9 = ".pmo-page .pmo-reveal > div";
   rects.u_c10 = ".pmo-page .pmo-reveal + .pmo-reveal > div";
   rects.u_c11 = '.pmo-page .pmo-card-in, [data-tour="projects-filters"]';
-  const flow = () => { const a = (S.t / 17) % 1; return [a * 84, ((a + .5) % 1) * 84, 1 - Math.abs(2 * a - 1)]; };
+  const flow = () => { const a = (S.t / (phone ? 14 : 17)) % 1; return [a * 84, ((a + .5) % 1) * 84, 1 - Math.abs(2 * a - 1)]; };
   const lensT = () => { const a = (now() - S.pulse.t0) / 600; return calm() || a >= 1 ? 1 : Math.max(0, a); };
   appL = layer({ where: "app", name: "app", fragment: APP(phone), rects, fallback: "#04050C", still: 18, scale: phone ? .4 : .9, budget: phone ? 220000 : 1400000,
     uniforms: {
@@ -1055,18 +1061,36 @@ function start(calm0) {
       u_fx: () => { const n = now(), rx = n - S.rexT0 < 2000 ? .3 + .7 * ease((n - S.rexT0) / 700) : 1; return [rx * (1.1 + 1.2 * S.D), S.D, (S.t / 15) % 1, calm() ? 1 : 0]; },
     } });
 
+  // a rare meteor: every 20-40 s a hairline crosses the open sky above the ridge in 0.9 s (never under reduced motion)
+  const met = { t0: -1e9, next: 9 + Math.random() * 10, v: [0, 0, 0, -1] };
+  const meteor = () => {
+    if (calm()) return [0, 0, 0, -1];
+    const hc = heroL && heroL.canvas && heroL.canvas._hr;
+    if (S.t >= met.next && hc && hc.width > 200) {
+      met.next = S.t + 20 + Math.random() * 20; met.t0 = S.t;
+      const cy = phone ? PBAND * .7 : S.hero.core[1], ltr = Math.random() < .5;
+      const x = hc.width * (.1 + .6 * Math.random()) + (ltr ? 0 : 200), y = Math.max(8, cy * (.08 + .3 * Math.random()));
+      met.v = [x, y, (ltr ? 0 : Math.PI) + (ltr ? 1 : -1) * (.12 + .16 * Math.random()), 0];
+    }
+    const a = (S.t - met.t0) / .9; met.v[3] = a >= 0 && a < 1 ? a : -1; return met.v;
+  };
   // ── the deep field ──
   heroL = layer({ where: "hero", name: "hero", fragment: HERO(phone), still: 18, scale: "device", fallback: "#070912",
     uniforms: {
       u_still: calm() ? 1 : 0, u_band: PBAND,
-      u_dr: () => { const a = 6.2831853 * S.t / 140; return calm() ? [0, 0, 1] : [Math.cos(a) * (phone ? 54 : 24), Math.sin(a) * (phone ? 28 : 12), 1 + (phone ? .16 : .045) * Math.sin(6.2831853 * S.t / 16)]; },
+      u_dr: () => { const a = 6.2831853 * S.t / (phone ? 100 : 150); if (calm()) return [0, 0, 1];
+        // the core breathes on two slow incommensurate beats, so its glow is never quite at rest (broad light: it reads the
+        // same on a phone's soft canvas and on a sharp one)
+        const br = phone ? .06 * Math.sin(6.2831853 * S.t / 13) + .04 * Math.sin(6.2831853 * S.t / 21 + 1) : .045 * Math.sin(6.2831853 * S.t / 16);
+        return [Math.cos(a) * (phone ? 50 : 22), Math.sin(a) * (phone ? 38 : 11), 1 + br]; },
       u_pv: pick(() => S.hero.pv), u_pc: () => S.hero.pc, u_ps: () => S.hero.ps, u_pt: () => S.hero.pt,
       u_s0: () => S.hero.st[0], u_s1: () => S.hero.st[1], u_s2: () => S.hero.st[2], u_s3: () => S.hero.st[3],
       u_s4: () => S.hero.st[4], u_s5: () => S.hero.st[5], u_s6: () => S.hero.st[6], u_s7: () => S.hero.st[7],
       u_lp: () => [S.lens.x, S.lens.y, S.lens.a, phone ? 40 : 48],
       u_ex: () => { const n = now(), m = momentVals(n); const rx = n - S.rexT0 < 2000 ? .3 + .7 * ease((n - S.rexT0) / 700) : 1;
         return [(.07 + .93 * m[1]) * rx * (1.1 + 1.2 * S.D), S.D, m[2], m[3]]; }, u_flow: flow,
-      u_core: () => S.hero.core, u_par: () => S.par, u_ph: () => [(S.t / 80) % 1, (S.t / 128) % 1], u_sw: () => (S.t / 19) % 1,
+      u_core: () => S.hero.core, u_par: () => S.par, u_ph: () => [(S.t / (phone ? 80 : 88)) % 1, (S.t / (phone ? 128 : 140)) % 1], u_sw: () => (S.t / 19) % 1,
+      u_met: meteor,
     } });
 
   // ── the mirror (computers) ──

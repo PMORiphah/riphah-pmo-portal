@@ -123,7 +123,7 @@ void main(){
   c2 -= .14 * sc;
   float r3 = c3 + tree, r2 = c2 + tree2, r1 = V + .33 + .34 * h1 - .28 * sc;
 #ifdef PHONE
-  float r0 = -1.;
+  float r0 = V + .56 + .24 * PR(xf, .125) - .42 * sc;   // the Murree hills, faint behind everything
 #else
   float r0 = V + .50 + .28 * PR(xf, .125) - .42 * sc;
 #endif
@@ -165,10 +165,25 @@ void main(){
     cc = mix(cc, cc * .9 + u_sunc * .12, smoothstep(.0, .5, GLOW));
     sky = mix(sky, cc, cl * .74);
   }
+  // a bank of fair-weather cumulus far beyond the Murree hills, standing on the horizon, sunlit on their tops
+  if (yy > .50 && yy < 1.12 && yy > min(r0, r1) - .03) {
+    float cxp = p.x / d;
+    #ifdef PHONE
+    float hb0 = .74;
+#else
+    float hb0 = .67;
+#endif
+    float hb = hb0 + .16 * vn(vec2(cxp / 160. - u_ph.x * .20, 1.3)) + .06 * vn(vec2(cxp / 44. - u_ph.x * .28, 4.2));
+    float cu = smoothstep(hb + .022, hb - .05, yy) * smoothstep(.50, .64, yy);
+    float under = smoothstep(hb - .03, hb - .17, yy);
+    vec3 cuc = mix(mix(vec3(1., .995, .985), u_sunc, .28), u_hor * .95 + vec3(0., .008, .025), under * .55);
+    cuc += u_sunc * .07 * u_lit * sside * (1. - under);
+    sky = mix(sky, cuc, cu * .52 * (1. - .45 * u_night));
+  }
   float disc = smoothstep(u_sun.z * d + 1.2, u_sun.z * d - .6, length(p - SP)) * u_sun.w * step(-1.5, u_sun.y);
   sky = mix(sky, mix(vec3(1., .985, .94), u_sunc, .22), disc);
 #ifdef PHONE
-  vec2 mp = vec2(u_moon.x * W, bandY + bandH * (.70 + .03 * u_moon.y));   // low over the range
+  vec2 mp = vec2(u_moon.x * W, bandY + bandH * (.90 + .03 * u_moon.y));   // over the range
 #else
   // in the clear air between the verdict and the CPI figure, drifting a little through the night
   float gapX = (u_vt.z > 0. && u_pc.z > 0.) ? mix(u_vt.x + u_vt.z, u_pc.x, .5) : .35 * W;
@@ -201,7 +216,7 @@ void main(){
   float dk = clamp(layer + 1., 0., 4.) / 4.;
   float lsp = .30 + 1.05 * dk;
 #ifdef PHONE
-  float tz = u_ph.z * 1.35;
+  float tz = u_ph.z * 2.0;
 #else
   float tz = u_ph.z;
 #endif
@@ -214,7 +229,7 @@ void main(){
   n1 = n1 * .7 + vn(mq * vec2(2.1, 2.4) + vec2(-tz * .3, 3.7)) * .3;
 #endif
   float bank = smoothstep(.40, .68, n1);
-  float swell = 1. + .22 * sin(u_ph.w * 2.2 + x0 * 7. + layer * 1.3);
+  float swell = 1. + .14 * sin(u_ph.w * 1.6 + x0 * 7. + layer * 1.3);
   float above = max(yy - below, 0.);
   float mist = exp(-above / ((.05 + .10 * n1) * swell)) * u_mistA * (.14 + 1.5 * bank) * 1.3;
   if (layer < -.5) mist *= .5;
@@ -247,7 +262,7 @@ void main(){
     vec2 cq2 = p / d;
     float sdir = u_sun.x < .5 ? 1. : -1.;
     float qq = cq2.y + cq2.x * .30 * sdir;
-    float bm = vn(vec2(qq / 34. + u_ph.x * .5, 2.7)) * .65 + vn(vec2(qq / 13. - u_ph.x * .4, 6.1)) * .35;
+    float bm = vn(vec2(qq / 26. + u_ph.x * .5, 2.7));
     float shaft = smoothstep(.42, .80, bm) * exp(-(1. - sside) * 1.6);
     col += mix(u_sunc, vec3(1., .82, .52), .45) * shaft * rk * (clamp(mist, 0., 1.) * .55 + .045) * .55;
   }
@@ -575,7 +590,7 @@ export default function margalla() {
     r: { sm: 6, md: 10, lg: 12, xl: 16 },
     brand: { blue: PINE, blueBright: PINE2, gold: SUN, goldDeep: SUN_DEEP, goldText: SUN_TEXT, blueText: PINE, navy: "#2A3A20", navyDeep: "#1A2112" },
     data: { positive: "#2D7A3A", info: "#2F6EA8", warning: "#965808", danger: "#C5382E", neutral: "#5D6A58", violet: "#6A4FB0", cyan: "#147E8A" },
-    dataText: { positive: "#24662F", info: "#2F6EA8", warning: "#7F4B0B", danger: "#B5352B", neutral: "#56634F", violet: "#6A4FB0", cyan: "#11707B" },
+    dataText: { positive: "#1F5D29", info: "#2F6EA8", warning: "#7F4B0B", danger: "#B5352B", neutral: "#56634F", violet: "#6A4FB0", cyan: "#11707B" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: "#FFFFFF", surfaceRaised: "#FFFFFF", surfaceHi: HI,
       surfaceFloat: "#FFFFFF", surfaceOver: "#FFFFFF", glass: "#FFFFFF",
@@ -920,7 +935,7 @@ function start(calm) {
     const e = Math.min(1, tm / 2.0); S.rev = 1 - Math.pow(1 - e, 2.2);
     const counted = n - M.lastChange > 180 || M.k > 1;
     if (!M.swept && ((tm >= 2.0 && counted) || tm >= 2.55)) {
-      M.swept = true; M.sweptAt = tm; html.setAttribute("data-mg-sweep", ""); setTimeout(() => html.removeAttribute("data-mg-sweep"), 900);
+      M.swept = true; M.sweptAt = tm; html.setAttribute("data-mg-sweep", ""); setTimeout(() => html.removeAttribute("data-mg-sweep"), 720);
     }
     S.lightsK = M.swept ? Math.min(1, (tm - M.sweptAt) / .55) : 0;
     if (tm >= 3 && M.swept) { M.state = "done"; S.rev = 1; S.lightsK = 1; try { sessionStorage.setItem(MKEY, "1"); } catch {} relight(); }
@@ -995,7 +1010,7 @@ function start(calm) {
     u_ok: binder(() => hero), ...shared,
     u_mie: L("mie"), u_k0: L("k0"), u_k1: L("k1"), u_k2: L("k2"), u_k3: L("k3"),
     u_mistA: () => Math.max(.44, S.L.mistA), u_lit: L("lit"), u_rim: L("rim"), u_haze: L("haze"), u_sun: sunU, u_moon: moonU,
-    u_ph: () => [pp(S.t * .030, 3000), pp(S.t * .032, 3000), pp(S.t * .054, 3000), pp(S.t * .16, 3000)],
+    u_ph: () => [pp(S.t * .030, 3000), pp(S.t * .015, 3000), pp(S.t * .034, 3000), pp(S.t * .16, 3000)],
     u_car: () => (S.t * .9) % 64, u_rev: () => S.rev, u_dayk: () => Math.max(0, Math.min(1, (S.sun.el - 4) / 10)), u_shift: () => Math.max(-1.2, Math.min(1.2, S.shift.v)),
     u_touch: () => { const t = S.touch; if (!t) return [0, 0, 0, 0]; const a = (now() - t.t) / 600; if (a >= 1) { S.touch = null; return [0, 0, 0, 0]; }
       const c = hero && hero.canvas; if (!c || !c._hr) return [0, 0, 0, 0]; const k = c.width / c._hr.width;
