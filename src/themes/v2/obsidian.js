@@ -786,7 +786,9 @@ function world(o, { PAGE, CHAMP }) {
   const now = () => performance.now();
   const T0 = now();
   // fold travel speed: heavy, slow satin on a computer; a touch quicker on a phone, whose header shows less cloth
-  const PK = coarse ? .9 : .45;
+  // (the desktop clock starts 24 s in, where the folds are already moving through the band: the first minute is as
+  // alive as the rest, never a lull and never a rush)
+  const PK = coarse ? .9 : .42, PH0 = coarse ? 0 : 24;
   const Z = [0, 0, 0, 0];
   const S = {
     cards: [], pads: [], side: Z, mast: Z, navr: Z, acct: Z, brand: Z, hero: null,
@@ -1040,7 +1042,7 @@ function world(o, { PAGE, CHAMP }) {
     const sw = S.swell, age = (t - sw.t0) / 1000, amp = still || age > 1.4 ? 0 : Math.pow(1 - age / 1.4, 2);
     // the folds travel slowly (heavy satin); scrolling drags them along with a heavy lag (the cloth follows the page, then settles)
     S.sph = (S.sph || 0) + (still ? 0 : S.vel * dt * .09);
-    const ph = [(sec * .0042 * PK + S.sph) % 1, (sec * .0069 * PK + S.sph * .7) % 1, (sec * .0105 * PK + S.sph * .4) % 1].map((x) => (x + 1) % 1);
+    const fs = (sec + PH0) * PK, ph = [(fs * .0042 + S.sph) % 1, (fs * .0069 + S.sph * .7) % 1, (fs * .0105 + S.sph * .4) % 1].map((x) => (x + 1) % 1);
     const P = S.ptr; P.side += (P.sideT - P.side) * (still ? 1 : 1 - Math.exp(-dt / .25)); P.e *= Math.exp(-dtR / .7);
     const bump = still ? 0 : coarse ? .8 * G.touch : P.e * (1 - P.side);
     S.vals = { ph, hero, ptr: [coarse ? G.tx : P.x, coarse ? G.ty - innerHeight * .3 : P.y, still ? 0 : P.side, bump], reveal, plinth, lift: L.a, sw: [sw.x, sw.y, Math.max(0, age), amp], lt: [G.x, G.y - (coarse ? 0 : innerHeight * .3), G.touch, Math.abs(S.vel)], drift: sec * .012 };

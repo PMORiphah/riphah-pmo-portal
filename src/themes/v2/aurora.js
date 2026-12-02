@@ -83,48 +83,58 @@ float sdTri(vec2 p, float r){ const float k = 1.7320508; p.y = -p.y; p.x = abs(p
 vec4 prism(vec2 q, vec2 c, float r, vec2 din, float bx0, float th, float sp, float reach, float tm, out vec2 g){
   float h = r * 1.7320508;
   vec2 E = c + vec2(-.5 * r, -h / 6.), X = c + vec2(.5 * r, -h / 6.);
-  float sd = r > 1. ? sdTri(q - c, r) : 1e4;
-  g = vec2(1. - smoothstep(-.8, .8, sd), exp(-abs(sd) / .9));
-  vec3 L = vec3(0.); float A = 0.;
+  vec3 L = vec3(0.); float A = 0.; g = vec2(0.);
+  vec2 qc = q - c; bool near = r > 1. && dot(qc, qc) < (4.5 * r + 30.) * (4.5 * r + 30.);   // the glass and its glints: only near it
+  float sd = near ? sdTri(qc, r) : 1e4;
   // the incoming beam: a white core and a soft halo, ending on the prism's left face
   vec2 rel = q - E; float s = dot(rel, din), dperp = abs(dot(rel, vec2(-din.y, din.x)));
-  if (s < 0. && sd > -.5) {
+  if (s < 0. && dperp < 40. && sd > -.5) {
     float b = exp(-dperp * dperp / 1.6) * .9 + exp(-dperp * dperp / 40.) * .30 + exp(-dperp / 14.) * .06;
     b *= (.82 + .18 * sin(tm * .7 + s * .02)) * smoothstep(bx0, bx0 + 46., q.x);
     L += vec3(1.) * b; A = max(A, b);
   }
-  // the bloom where it strikes the glass
-  { vec2 e = q - E; float bl = exp(-dot(e, e) / (1.6 * r)) * (.62 + .12 * sin(tm * 1.1)); L += vec3(1.) * bl; A = max(A, bl); }
   // the fan: leaves the right face, red at the top, violet at the bottom; soft at its edges, softer further out
-  vec2 f = q - X; float d = length(f);
+  vec2 f = q - X;
   if (f.x > -2. && sd > -.5) {
     float ang = atan(f.y, max(f.x, 1e-3));
     float t = (ang - (th - .5 * sp)) / sp;
-    float soft = .05 + 14. / (d + 30.);
-    float edge = smoothstep(-soft, soft, t) * smoothstep(-soft, soft, 1. - t);
-    float fall = smoothstep(0., 10., d) * exp(-d / reach);
-    // light travels outward along the fan in slow, broad pulses
-    float pulse = .9 + .1 * sin(d * .018 - tm * .35);
-    float a = edge * fall * pulse;
-    vec3 sc = spec(t + .012 * sin(tm * .15 + d * .004));
-    L += sc * a; A = max(A, a);
+    if (t > -.6 && t < 1.6) {
+      float d = length(f);
+      float soft = .05 + 14. / (d + 30.);
+      float edge = smoothstep(-soft, soft, t) * smoothstep(-soft, soft, 1. - t);
+      float fall = smoothstep(0., 10., d) * exp(-d / reach);
+      // light travels outward along the fan in slow, broad pulses
+      // and the whole fan breathes, slowly brightening and fading like light through a moving cloud
+#ifdef PHONE
+      float br = .14;
+#else
+      float br = .17;
+#endif
+      float a = edge * fall * (.9 + .1 * sin(d * .018 - tm * .35)) * (1. - br + br * sin(tm * .42));
+      L += spec(t + .012 * sin(tm * .15 + d * .004)) * a; A = max(A, a);
+    }
   }
-  // inside the glass the beam crosses and starts to split
-  if (g.x > .01) { vec2 ex = X - E; float u = clamp(dot(q - E, ex) / dot(ex, ex), 0., 1.);
-    vec2 pr = E + ex * u; float w = 2. + 9. * u; float dd = (q.y - pr.y) / w;
-    float a = exp(-dd * dd * 1.5) * g.x * .9; L += mix(vec3(1.), spec(.5 + .5 * clamp(dd, -1., 1.)), u) * a; A = max(A, a); }
-  // the glass body: brighter toward the apex, a soft bloom just outside its edges
-  L += vec3(1.) * (g.x * (.08 + .24 * smoothstep(c.y + h / 3., c.y - 2. * h / 3., q.y)) + exp(-max(sd, 0.) / 8.) * .11 * step(0., sd));
-  // a faint partial reflection off the left face, up and away
-  { vec2 dr = normalize(vec2(-.373, -.927)); vec2 re = q - E; float rs = dot(re, dr), rp = abs(dot(re, vec2(-dr.y, dr.x)));
-    if (rs > 0. && sd > 0.) { float b = (exp(-rp * rp / 2.) * .38 + exp(-rp * rp / 30.) * .12) * exp(-rs / 60.); L += vec3(1.) * b; A = max(A, b); } }
-  // light focused on the glass beneath: a small spectral pool under the base, a little to the right
-  { vec2 pp = (q - (c + vec2(.45 * r, h / 3. + 5.))) / vec2(1.2 * r, 5.); float pl = exp(-dot(pp, pp)) * (.5 + .1 * sin(tm * .8));
-    L += mix(vec3(1.), spec(.5 + .45 * clamp(pp.x, -1., 1.)), .55) * pl; A = max(A, pl * .8); }
-  // a slow twinkle on the apex, where the glass catches the key light
-  { vec2 ap = q - (c + vec2(0., -2. * h / 3.)); float tw = .72 + .28 * sin(tm * .4);
-    float st = (exp(-dot(ap, ap) / 5.) + exp(-abs(ap.x) / .7) * exp(-abs(ap.y) / 9.) * .5 + exp(-abs(ap.y) / .7) * exp(-abs(ap.x) / 9.) * .5) * tw;
-    L += vec3(1.) * st; A = max(A, st); }
+  if (near) {
+    g = vec2(1. - smoothstep(-.8, .8, sd), exp(-abs(sd) / .9));
+    // the bloom where it strikes the glass
+    { vec2 e = q - E; float bl = exp(-dot(e, e) / (1.6 * r)) * (.62 + .12 * sin(tm * 1.1)); L += vec3(1.) * bl; A = max(A, bl); }
+    // inside the glass the beam crosses and starts to split
+    if (g.x > .01) { vec2 ex = X - E; float u = clamp(dot(q - E, ex) / dot(ex, ex), 0., 1.);
+      vec2 pr = E + ex * u; float w = 2. + 9. * u; float dd = (q.y - pr.y) / w;
+      float a = exp(-dd * dd * 1.5) * g.x * .9; L += mix(vec3(1.), spec(.5 + .5 * clamp(dd, -1., 1.)), u) * a; A = max(A, a); }
+    // the glass body: brighter toward the apex, a soft bloom just outside its edges
+    L += vec3(1.) * (g.x * (.08 + .24 * smoothstep(c.y + h / 3., c.y - 2. * h / 3., q.y)) + exp(-max(sd, 0.) / 8.) * .11 * step(0., sd));
+    // a faint partial reflection off the left face, up and away
+    { vec2 dr = vec2(-.3730, -.9278); vec2 re = q - E; float rs = dot(re, dr), rp = abs(dot(re, vec2(-dr.y, dr.x)));
+      if (rs > 0. && sd > 0. && rp < 24.) { float b = (exp(-rp * rp / 2.) * .38 + exp(-rp * rp / 30.) * .12) * exp(-rs / 60.); L += vec3(1.) * b; A = max(A, b); } }
+    // light focused on the glass beneath: a small spectral pool under the base, a little to the right
+    { vec2 pp = (q - (c + vec2(.45 * r, h / 3. + 5.))) / vec2(1.2 * r, 5.); float pl = exp(-dot(pp, pp)) * (.5 + .1 * sin(tm * .8));
+      L += mix(vec3(1.), spec(.5 + .45 * clamp(pp.x, -1., 1.)), .55) * pl; A = max(A, pl * .8); }
+    // a slow twinkle on the apex, where the glass catches the key light
+    { vec2 ap = q - (c + vec2(0., -2. * h / 3.)); float tw = .72 + .28 * sin(tm * .4);
+      float st = (exp(-dot(ap, ap) / 5.) + exp(-abs(ap.x) / .7) * exp(-abs(ap.y) / 9.) * .5 + exp(-abs(ap.y) / .7) * exp(-abs(ap.x) / 9.) * .5) * tw;
+      L += vec3(1.) * st; A = max(A, st); }
+  }
   return vec4(L, clamp(A, 0., 1.));
 }
 // lay the prism's light over a colour, never darker than tgt (luminance), then its glass

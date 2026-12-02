@@ -125,7 +125,7 @@ vec3 sky(vec2 hp, vec2 src, float D, float E){
   #ifdef PHONE
   float sweep = exp(-pow((cs.x - (F_SW * (W + 180.) - 90.)) / 90., 2.)) * (1. - F_STILL);   // light travels along the rim (mostly in view)
 #else
-  float sweep = exp(-pow((cs.x - (F_SW * (W + 240.) - 120.)) / max(90., W * .07), 2.)) * (1. - F_STILL);   // light travels along the rim
+  float sweep = .75 * exp(-pow((cs.x - (F_SW * (W + 240.) - 120.)) / max(90., W * .07), 2.)) * (1. - F_STILL);   // light travels along the rim
 #endif
   // deep in the cliff: dust only (most of the header's lower half; no gas noise is evaluated there)
   if (yb > 14.) return 1. - exp(-dustAt(cs, yb, knots, sweep, rust) * E);
@@ -1051,7 +1051,7 @@ function start(calm0) {
   rects.u_c9 = ".pmo-page .pmo-reveal > div";
   rects.u_c10 = ".pmo-page .pmo-reveal + .pmo-reveal > div";
   rects.u_c11 = '.pmo-page .pmo-card-in, [data-tour="projects-filters"]';
-  const flow = () => { const a = (S.t / (phone ? 14 : 17)) % 1; return [a * 84, ((a + .5) % 1) * 84, 1 - Math.abs(2 * a - 1)]; };
+  const flow = () => { const a = (S.t / (phone ? 14 : 21)) % 1; return [a * 84, ((a + .5) % 1) * 84, 1 - Math.abs(2 * a - 1)]; };
   const lensT = () => { const a = (now() - S.pulse.t0) / 600; return calm() || a >= 1 ? 1 : Math.max(0, a); };
   appL = layer({ where: "app", name: "app", fragment: APP(phone), rects, fallback: "#04050C", still: 18, scale: phone ? .4 : .9, budget: phone ? 220000 : 1400000,
     uniforms: {
@@ -1083,7 +1083,7 @@ function start(calm0) {
         // the core breathes on two slow incommensurate beats, so its glow is never quite at rest (broad light: it reads the
         // same on a phone's soft canvas and on a sharp one)
         const br = phone ? .06 * Math.sin(6.2831853 * S.t / 13) + .04 * Math.sin(6.2831853 * S.t / 21 + 1) : .045 * Math.sin(6.2831853 * S.t / 16);
-        return [Math.cos(a) * (phone ? 50 : 22), Math.sin(a) * (phone ? 38 : 11), 1 + br]; },
+        return [Math.cos(a) * (phone ? 50 : 20), Math.sin(a) * (phone ? 38 : 10), 1 + br]; },
       u_pv: pick(() => S.hero.pv), u_pc: () => S.hero.pc, u_ps: () => S.hero.ps, u_pt: () => S.hero.pt,
       u_s0: () => S.hero.st[0], u_s1: () => S.hero.st[1], u_s2: () => S.hero.st[2], u_s3: () => S.hero.st[3],
       u_s4: () => S.hero.st[4], u_s5: () => S.hero.st[5], u_s6: () => S.hero.st[6], u_s7: () => S.hero.st[7],

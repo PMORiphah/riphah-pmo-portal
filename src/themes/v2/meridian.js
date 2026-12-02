@@ -25,7 +25,7 @@ const COMMON = `
 uniform vec2 u_off; uniform vec2 u_vp;
 uniform vec2 u_d1; uniform vec2 u_d2; uniform vec2 u_ph1; uniform vec2 u_ph2; uniform vec2 u_phr; uniform vec2 u_phs;
 uniform float u_sharp; uniform float u_sun; uniform float u_appr;
-uniform vec4 u_ring; uniform vec4 u_drop; uniform float u_shear;
+uniform vec4 u_ring; uniform vec4 u_drop; uniform float u_shear; uniform vec4 u_lz; uniform vec2 u_lw;
 ${TR_DECL}
 vec4 WR(vec4 r){ return vec4(r.xy / u_dpr + u_off, r.zw / u_dpr); }
 vec2 h22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
@@ -61,10 +61,9 @@ vec3 beam(vec2 v, float w, float en){
   return vec3(core, bloom, kn);
 }
 // bend the cell lattice with two octaves of slow noise so the net is made of curves, as real caustics are
-vec2 bend(vec2 q, float k){
+vec2 bend(vec2 q){
   vec2 a = q / 260. + u_d1 * 1.3; vec2 w = (vec2(vn(a), vn(a + 7.3)) - .5) * 120.;
   #ifndef PHONE
-  w += 5. * k * vec2(sin(q.y / 41. + 6.2831853 * u_phr.x), cos(q.x / 47. - 6.2831853 * u_phr.y));
   // a finer, slower warp rounds the cell walls into the soft curves of real caustics
   w += (vec2(vn(q / 78. + u_d2 * .6), vn(q / 78. + 9.1 - u_d2 * .6)) - .5) * 30.;
   #endif
@@ -84,13 +83,13 @@ float zsAt(vec2 qb){ return smoothstep(.26, .74, vn(qb / 460. + vec2(cos(6.28318
 vec2 lens(vec2 q, vec2 c, float R, float m, inout float at){ vec2 d = q - c; float g = exp(-dot(d, d) / (R * R)); at += g * -m; return d * m * g; }
 // three swells drift across the host (o = its origin, s = its size, world px) over minutes, never leaving it
 vec2 swells(vec2 q, vec2 o, vec2 s, inout float at){
-  float a = 6.2831853 * u_ph1.x, b = 6.2831853 * u_ph2.y; vec2 sc = vec2(0., u_scroll * .12);
+  vec2 sc = vec2(0., u_scroll * .12);
   float R = clamp(min(s.x * .2, s.y * .9), 70., 230.);
   // they wander at most ~100 px (on a wide header too), so the floor drifts, never slides
   vec2 A = min(s * .12, vec2(100., 40.));
-  vec2 c1 = o + s * vec2(.30, .55) + A * vec2(.8 * sin(a), cos(b)) - sc;
-  vec2 c2 = o + s * vec2(.72, .45) + A * vec2(.7 * cos(b + 1.), sin(a + 2.)) - sc;
-  vec2 c3 = o + s * vec2(.52, .40) + A * vec2(sin(b - .7), .9 * cos(a + 4.)) - sc;
+  vec2 c1 = o + s * vec2(.30, .55) + A * u_lz.xy * vec2(.8, 1.) - sc;
+  vec2 c2 = o + s * vec2(.72, .45) + A * u_lz.zw * vec2(.7, 1.) - sc;
+  vec2 c3 = o + s * vec2(.52, .40) + A * u_lw * vec2(1., .9) - sc;
   vec2 w = lens(q, c1, R * 1.25, -.48, at) + lens(q, c2, R, -.36, at) + lens(q, c3, R * .8, .52, at);
   return q + w;
 }
@@ -191,7 +190,7 @@ void main(){
   #ifdef PHONE
   q.x += u_shear * (q.y - u_vp.y * .5) * .06;
   #endif
-  vec2 qb = bend(q, 0.);
+  vec2 qb = bend(q);
   float zs = zsAt(qb);
   float e1 = vor(qb / SC_FINE + u_d1, u_ph1);
   #ifndef PHONE
@@ -284,17 +283,17 @@ void main(){
     // the water band the swells drift through: the whole header on a computer, the strip above the glass on a phone
     float bTop = (u_stage > .5 && u_pv.z > 0.) ? (u_pv.y + u_pv.w) / u_dpr + 14. : 0.;
     float at = 0.;
-    vec2 qb = swells(bend(q, 0.), u_off + vec2(0., bTop), vec2(hs.x, hs.y - bTop), at);
+    vec2 qb = swells(bend(q), u_off + vec2(0., bTop), vec2(hs.x, hs.y - bTop), at);
     // one slow field sets both how brightly a stretch of floor is lit and which net rules it (bright stretches lie under
     // the long swell, so they carry the wide cells)
-    float rgn = vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .15 - u_d2 * .6);
+    float rgn = vn(q / 520. - u_d2 * .6);
     float zs = smoothstep(.3, .72, rgn);
     // a phone's band is narrow: the same floor seen a little closer to the surface, so its cells come in a richer count
     vec2 qn = qb * (u_stage > .5 ? 1.55 : 1.);
     vec2 v1 = vor3(qn / SC_FINE + u_d1, u_ph1), v2 = vor3(rot(.55) * qn / SC_BIG + u_d2, u_ph2);
     // focus: a slow field along the net. Where it is high the lines pull thin and burn; where low they spread and dim.
-    float fA = vn(qb / 170. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .22);
-    float fB = vn(rot(.9) * qb / 230. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
+    float fA = vn(qb / 170. + u_d1 * 2.6);
+    float fB = vn(rot(.9) * qb / 230. - u_d2.yx * 2.4 + 4.2);
     // depth of field: the deep end of the band (lower right) is softer and dimmer, the shallows by the surface crisp
     float dof = mix(1.4, .82, smoothstep(.05, .9, yv * .8 + (1. - xv) * .35));
     float w0 = mix(.075, .015, su) * dof;
@@ -308,7 +307,7 @@ void main(){
     float halo = exp(-v2.y * v2.y / (w0 * w0 * .38 * 70.)) * b2.y;
     float knot = (b1.z * .85 + b2.z * 1.5 + b1.y * b2.y * 1.8 + halo * .7) * 1.35;
     // a broad, slow sheet of light from a larger, higher swell: the brilliant patches of a real pool floor
-    float sheet = smoothstep(.45, .95, vn(rot(-.35) * qb / 300. + vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .6 + 3.1));
+    float sheet = smoothstep(.45, .95, vn(rot(-.35) * qb / 300. + u_d1 * 3.5 + 3.1));
     float region = .62 + .5 * rgn;
     float cell = 1. - smoothstep(0., .5, bloom);
     // the floor: the cells sink a little deeper and cooler, so the light between them reads as light
@@ -338,8 +337,8 @@ void main(){
     col = mix(col, vec3(1.), clamp(g, 0., 1.) * .9);
     col = min(col, vec3(1.));
     // the sun's own reflection breathes along the surface at the top
-    vec2 gd = (lp - vec2(hs.x * (.68 + .05 * sin(6.2831853 * u_phs.x)), hs.y - 6.)) / vec2(300., 60.);
-    float glare = exp(-dot(gd, gd)) * (.8 + .2 * sin(6.2831853 * u_phs.y + 1.)) * su;
+    vec2 gd = (lp - vec2(hs.x * .68, hs.y - 6.)) / vec2(300., 60.);
+    float glare = exp(-dot(gd, gd)) * .9 * su;
     col = mix(col, vec3(1., .995, .97), glare * .42);
     // a bright refraction line where the water meets each plate
     col = mix(col, vec3(1.), exp(-pow((dm - 1.6) / 1.1, 2.)) * .55);
@@ -378,12 +377,12 @@ void main(){
   float rb = ringAt(p, u_ring, 22., w);
   vec2 q = p + w; q.y -= u_scroll * .12;
   float at = 0.;
-  vec2 qb = swells(bend(q, 0.), u_off, hs, at);
-  float rgn = vn(q / 520. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .3 - u_d2 * .6);
+  vec2 qb = swells(bend(q), u_off, hs, at);
+  float rgn = vn(q / 520. - u_d2 * .6);
   float zs = smoothstep(.3, .72, rgn), mag = clamp(at, 0., 1.);
   vec2 v1 = vor3(qb / SC_FINE + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / SC_BIG + u_d2, u_ph2);
-  float fA = vn(qb / 170. + vec2(sin(6.2831853 * u_phs.x), cos(6.2831853 * u_phs.y)) * .22);
-  float fB = vn(rot(.9) * qb / 230. - vec2(cos(6.2831853 * u_phs.y), sin(6.2831853 * u_phs.x)) * .22 + 4.2);
+  float fA = vn(qb / 170. + u_d1 * 2.6);
+  float fB = vn(rot(.9) * qb / 230. - u_d2.yx * 2.4 + 4.2);
   float w0 = mix(.075, .016, su);
   vec3 b1 = beam(v1, wfl(w0 * mix(1.9, .62, fA), SC_FINE), mix(.35, 1.25, fA * fA) * mix(1.05, .45, zs));
   vec3 b2 = beam(v2, wfl(w0 * .62 * mix(1.9, .7, fB), SC_BIG), mix(.30, 1.3, fB * fB) * mix(.5, 1.15, zs) * (1. + .4 * mag));
@@ -671,11 +670,12 @@ function start(calm) {
   const phone = coarse || innerWidth < 720;
   const sim = !!window.__PMO_SIM__;
   const STILL = 14;
-  const TS = phone ? .68 : .35;   // the water's pace: slow enough that the floor breathes, never churns
+  const TS = phone ? .5 : .32;   // the water's pace: slow enough that the floor breathes, never churns
   const now = () => performance.now();
   const T0 = now();
   const pp = (v, m) => { const x = v % (2 * m); return m - Math.abs(m - x); };   // ping-pong, never jumps
   const fr = (v) => v - Math.floor(v);
+  const tri = (v) => 4 * Math.abs(fr(v) - .5) - 1;
 
   // ── shared frame state (computed once per frame, read by both layers) ──
   const S = {
@@ -769,6 +769,9 @@ function start(calm) {
       u_ph2: () => [fr(S.t * TS / 151.5 + .37), fr(S.t * TS / 192.9 + .11)],
       u_phr: () => [fr(S.t / 21), fr(S.t / 29)],
       u_phs: () => [fr(S.t * TS / 71), fr(S.t * TS / 97)],
+      // the swells wander at a steady pace (triangle waves in -1..1), so the floor never speeds up or stalls
+      u_lz: () => [tri(S.t * TS / 300 + .1), tri(S.t * TS / 410 + .6), tri(S.t * TS / 350 + .35), tri(S.t * TS / 470 + .8)],
+      u_lw: () => [tri(S.t * TS / 380 + .45), tri(S.t * TS / 330 + .2)],
       u_sharp: () => S.sharp, u_sun: () => S.sun, u_appr: () => S.appr.v,
       u_ring: () => { if (!S.ring) return [0, 0, -1, 0]; const age = (now() - S.ring.t) / 1000; if (age > 2.2) { S.ring = null; return [0, 0, -1, 0]; } const [x, y] = toW(S.ring.x, S.ring.y); return [x, y, age, S.ring.v]; },
       u_drop: () => S.drop || [0, 0, -1, 0],

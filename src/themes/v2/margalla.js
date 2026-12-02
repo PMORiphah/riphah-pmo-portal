@@ -909,8 +909,8 @@ function start(calm) {
   function step() {
     const n = now(); if (n - S.stamp < 4) return; const rdt = S.stamp < 0 ? 0 : Math.min(2, (n - S.stamp) / 1000), dt = Math.min(.05, rdt); S.stamp = n;
     S.t = calm ? 40 : (n - T0) / 1000;
-    // the mist's own clock: a little livelier at night, when the sun's shafts and cloud shadows are gone
-    if (!calm) S.mz += rdt * .034 * (1 + .65 * (S.L ? S.L.night : 0));
+    // the mist's own clock: a little livelier when the high sun's cloud shadows are gone (dawn, golden hour, dusk, night)
+    if (!calm) S.mz += rdt * .042 * (1 + .55 * (1 - Math.max(0, Math.min(1, ((S.sun ? S.sun.el : 20) - 4) / 10))));
     if (n - S.lightAt > 60e3) relight();
     springStep(S.shift, S.shift.t, dt); S.shift.t *= Math.exp(-dt * 3);
     moment(n);
@@ -1012,7 +1012,7 @@ function start(calm) {
     u_ok: binder(() => hero), ...shared,
     u_mie: L("mie"), u_k0: L("k0"), u_k1: L("k1"), u_k2: L("k2"), u_k3: L("k3"),
     u_mistA: () => Math.max(.44, S.L.mistA), u_lit: L("lit"), u_rim: L("rim"), u_haze: L("haze"), u_sun: sunU, u_moon: moonU,
-    u_ph: () => [pp(S.t * .030, 3000), pp(S.t * .015, 3000), pp(S.mz, 3000), pp(S.t * .16, 3000)],
+    u_ph: () => [pp(S.t * .030, 3000), pp(S.t * .028, 3000), pp(S.mz, 3000), pp(S.t * .16, 3000)],
     u_car: () => (S.t * .9) % 64, u_rev: () => S.rev, u_dayk: () => Math.max(0, Math.min(1, (S.sun.el - 4) / 10)), u_shift: () => Math.max(-1.2, Math.min(1.2, S.shift.v)),
     u_touch: () => { const t = S.touch; if (!t) return [0, 0, 0, 0]; const a = (now() - t.t) / 600; if (a >= 1) { S.touch = null; return [0, 0, 0, 0]; }
       const c = hero && hero.canvas; if (!c || !c._hr) return [0, 0, 0, 0]; const k = c.width / c._hr.width;

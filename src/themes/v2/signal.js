@@ -89,7 +89,7 @@ float PX = 1.;       // one internal pixel, in css px
 #define BREATHA0 .38
 #define BREATHA1 .92
 #ifdef PHONE
-#define VEILV .095
+#define VEILV .075
 #define VEIL0 .5
 #define VEIL1 2.2
 #define VEILW .16
@@ -257,6 +257,7 @@ vec4 rivulet(vec2 q, out vec3 head){
   float len = 30. + 120. * e.z * e.z, v = 12. + 10. * e.w;
   float run = min(len, age * v);
   float x0 = (cx + .22 + .56 * e.w) * W;
+  if (abs(q.x - x0) > 14.) return vec4(0.);   // the path wanders <= 4.3 px and its head drop is <= 4.4 px: nothing to draw here
   float yy = clamp(q.y, top, top + run);
   float xs = x0 + 3. * sin(yy * .034 + e.z * 6.) + 1.3 * sin(yy * .107 + e.y * 9.);
   float hx = x0 + 3. * sin((top + run) * .034 + e.z * 6.) + 1.3 * sin((top + run) * .107 + e.y * 9.);
