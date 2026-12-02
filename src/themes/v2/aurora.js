@@ -249,7 +249,8 @@ void main(){
 #endif
     // the rim gathers light: chroma up (a card rim sits under the page veil and the slab's white), a bright lip
     col = u_base + (col - u_base) * (inRim > .5 || sideRim > .5 ? 1.45 : 1.2);
-    if (inRim > .5) col = lightUp(col, .74);   // the low-res canvas spreads a rim a few px into the gutter: never darker than a label can sit by
+    if (inRim > .5) col = lightUp(col, .74);
+    else if (zoneRim > .5 || heroLip > .5) col = mix(col, lightUp(col, .84), .6);   // the header's own bevel stays calm   // the low-res canvas spreads a rim a few px into the gutter: never darker than a label can sit by
     col = mix(col, vec3(1.), pow(r, 5.) * .3 * smoothstep(0., 1.5, ed));
   } else {
     float def = inZone > .5 || dm < -rimW - 2. ? 1. : 0.;

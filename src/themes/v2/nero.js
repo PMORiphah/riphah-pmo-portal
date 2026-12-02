@@ -194,7 +194,7 @@ void main(){
 #ifdef PHONE
   const float SP1 = 6., SP2 = 5.;   // the phone's short stage keeps its quicker glints, or it would read as still
 #else
-  const float SP1 = 4., SP2 = 3.5;
+  const float SP1 = 4.6, SP2 = 4.;
 #endif
   float stream = .5 + .5 * sin(stoneAng * 3.1 - TAU * u_ph.y * SP1 + stoneA2 * .35);
   float stream2 = .5 + .5 * sin(stoneAng * 1.7 + TAU * u_ph.x * SP2 - stoneA1 * .5 + 1.9);
@@ -904,7 +904,7 @@ function world(o, { PAGE }) {
     let hx = W * (.58 + .26 * Math.sin(ph[0] * 6.2832)), hy = Hh * (.42 + .26 * Math.sin(ph[1] * 6.2832 + 1));
     // reduced motion: the light rests behind the header seam
     if (still) { hx = S.seamX > 0 ? S.seamX : W * .55; hy = hero[2] > 1 ? hero[1] + hero[3] * .6 : Hh * .25; }
-    const hi = still ? .75 : .72 + .14 * Math.sin(sec * .26);
+    const hi = still ? .75 : .72 + (coarse ? .14 : .17) * Math.sin(sec * .26);
     // the page-change wave
     const wv = S.wave, age = (t - wv.t0) / 1000, amp = still || age > 1.6 ? 0 : Math.pow(1 - age / 1.6, 1.5);
     // phones: a touch lamp (600 ms) and scroll velocity swelling the light (1.2 s lag)
