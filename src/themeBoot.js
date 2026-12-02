@@ -8,6 +8,7 @@
 // page is held invisible (at most HOLD_MS). When a deploy changed the theme's colours, the cache is renewed and the
 // page reloads once.
 import { THEMES, V2_META, isV2, loadV2 } from "./themes/index.js";
+import { openApply, resumeApply, applyPending, portalDrawn } from "./themeApply.js";
 
 // To withdraw from production: limit this to the preview base ("/riphah-pmo-portal/preview/").
 export const THEMES_ON = true;
@@ -49,20 +50,36 @@ function readCache(key) {
 }
 function writeCache(t) { try { localStorage.setItem(CACHE, JSON.stringify(payload(t))); } catch {} }
 
-export function chooseTheme(key) {
-  const html = document.documentElement;
-  html.style.transition = "opacity .28s ease"; html.style.opacity = "0";
+const ORIGINAL_META = { key: null, name: "Original", mode: "dark", swatch: { side: "#0D2440", page: "#070E1B", hero: "#14395C", accent: "#E0A94A", line: "#4A9BE0" } };
+
+// Choosing a theme opens the "Applying theme" screen (src/themeApply.js), fetches a Version 2.0 theme's code, then
+// reloads; the next load picks the screen up where it left off and closes it once the themed portal is drawn.
+export function chooseTheme(key, meta) {
+  const m = (meta && meta.swatch ? meta : null) || themeList().find((t) => t.key === key) || ORIGINAL_META;
+  const ap = openApply({ ...m, key: key || null }, 0);
+  const t0 = Date.now();
+  ap.step(16, "Loading the theme", 52);
   const go = () => {
-    try { key ? localStorage.setItem(KEY, key) : localStorage.removeItem(KEY); } catch {}
-    try { sessionStorage.removeItem(RELOADED); } catch {}
-    location.reload();
+    ap.step(Math.max(ap.shown(), 70), "Opening the portal", 74);
+    setTimeout(() => {
+      ap.save();
+      try { key ? localStorage.setItem(KEY, key) : localStorage.removeItem(KEY); } catch {}
+      try { sessionStorage.removeItem(RELOADED); } catch {}
+      location.reload();
+    }, 320);
   };
+  const later = () => setTimeout(go, Math.max(0, 1000 - (Date.now() - t0)));   // never a flash: at least a second
   if (isV2(key)) {
     // fetch the theme before reloading, so the next load has its colours (and the chunk is in the browser cache)
-    const started = Date.now();
-    loadV2(key).then((build) => writeCache(build())).catch(() => {})
-      .finally(() => setTimeout(go, Math.max(0, 260 - (Date.now() - started))));
-  } else setTimeout(go, 260);
+    loadV2(key).then((build) => { ap.step(56, "Mixing the colours", 66); writeCache(build()); }).catch(() => {}).finally(later);
+  } else { ap.step(40, "Mixing the colours", 62); later(); }
+}
+
+// Close a resumed "Applying theme" screen once the portal is on screen.
+function finishApply(ap) {
+  if (!ap) return;
+  ap.step(86, "Setting the light", 96);
+  portalDrawn().then(() => setTimeout(() => ap.finish(), 250));
 }
 
 // Put a theme's CSS, fonts and living layer on the page.
@@ -87,16 +104,21 @@ function boot() {
     if (q !== null) { q && q !== "original" ? localStorage.setItem(KEY, q) : localStorage.removeItem(KEY); }
     key = localStorage.getItem(KEY);
   } catch {}
-  if (!key) return;
+  if (!key) { if (applyPending(null)) finishApply(resumeApply(null)); return; }
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (isV2(key)) {
     if (!hasStoredSession()) { waiting = key; return; }   // sign-in screen: Original look
     const cached = readCache(key);
-    // hold the page invisible until the theme's CSS is on it (never longer than HOLD_MS)
-    html.style.opacity = "0";
+    const ap = resumeApply(key);   // coming from the chooser: the "Applying theme" screen covers the page
+    // otherwise hold the page invisible until the theme's CSS is on it (never longer than HOLD_MS)
+    if (!ap) html.style.opacity = "0";
     let shown = false;
-    const show = () => { if (shown) return; shown = true; html.style.transition = "opacity .32s ease"; html.style.opacity = ""; };
+    const show = () => {
+      if (shown) return; shown = true;
+      if (ap) { finishApply(ap); return; }
+      html.style.transition = "opacity .32s ease"; html.style.opacity = "";
+    };
     const timer = setTimeout(show, HOLD_MS);
     if (cached) {
       window.__PMO_THEME__ = cached;
@@ -112,7 +134,7 @@ function boot() {
         // the colours this page started with are missing or out of date: reload once with the right ones
         let again = false;
         try { again = !sessionStorage.getItem(RELOADED); sessionStorage.setItem(RELOADED, "1"); } catch {}
-        if (again) { location.reload(); return; }
+        if (again) { if (ap) ap.save(); location.reload(); return; }
         if (!cached) { clearTimeout(timer); show(); return; }   // no reload allowed: stay on the Original
       } else { try { sessionStorage.removeItem(RELOADED); } catch {} }
       dress(t, calm);
@@ -128,6 +150,7 @@ function boot() {
   window.__PMO_THEME__ = payload(t);
   if (calm) html.setAttribute("data-calm", "");
   dress(t, calm);
+  if (applyPending(t.key)) finishApply(resumeApply(t.key));
 }
 
 if (THEMES_ON) boot();

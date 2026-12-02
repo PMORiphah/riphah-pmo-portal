@@ -97,7 +97,7 @@ export default function ThemeChooser({ T, isCompact }) {
                   </div>
                 )}
                 <button role="radio" aria-checked={on} className="pmo-theme-opt pmo-focusable"
-                  onClick={() => { if (on) { setOpen(false); return; } chooseTheme(it.key); }}
+                  onClick={() => { if (on) { setOpen(false); return; } chooseTheme(it.key, it); }}
                   style={{
                     display: "flex", alignItems: "center", gap: 12, textAlign: "left", width: "100%",
                     padding: "8px 10px", borderRadius: 10, cursor: "pointer", color: T.text,
