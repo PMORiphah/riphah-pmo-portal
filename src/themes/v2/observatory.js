@@ -1088,14 +1088,14 @@ function start(calm0) {
         // the core breathes on two slow incommensurate beats, so its glow is never quite at rest (broad light: it reads the
         // same on a phone's soft canvas and on a sharp one)
         const br = phone ? .06 * Math.sin(6.2831853 * S.t / 13) + .04 * Math.sin(6.2831853 * S.t / 21 + 1) : .045 * Math.sin(6.2831853 * S.t / 16);
-        return [Math.cos(a) * (phone ? 50 : 20), Math.sin(a) * (phone ? 38 : 10), 1 + br]; },
+        return [Math.cos(a) * (phone ? 50 : 17), Math.sin(a) * (phone ? 38 : 8.5), 1 + br]; },
       u_pv: pick(() => S.hero.pv), u_pc: () => S.hero.pc, u_ps: () => S.hero.ps, u_pt: () => S.hero.pt,
       u_s0: () => S.hero.st[0], u_s1: () => S.hero.st[1], u_s2: () => S.hero.st[2], u_s3: () => S.hero.st[3],
       u_s4: () => S.hero.st[4], u_s5: () => S.hero.st[5], u_s6: () => S.hero.st[6], u_s7: () => S.hero.st[7],
       u_lp: () => [S.lens.x, S.lens.y, S.lens.a, phone ? 40 : 48],
       u_ex: () => { const n = now(), m = momentVals(n); const rx = n - S.rexT0 < 2000 ? .3 + .7 * ease((n - S.rexT0) / 700) : 1;
         return [(.07 + .93 * m[1]) * rx * (1.1 + 1.2 * S.D), S.D, m[2], m[3]]; }, u_flow: flow,
-      u_core: () => S.hero.core, u_par: () => S.par, u_ph: () => [(S.t / (phone ? 80 : 88)) % 1, (S.t / (phone ? 128 : 140)) % 1], u_sw: () => (S.t / 19) % 1,
+      u_core: () => S.hero.core, u_par: () => S.par, u_ph: () => [(S.t / (phone ? 80 : 100)) % 1, (S.t / (phone ? 128 : 160)) % 1], u_sw: () => (S.t / 19) % 1,
       u_met: meteor,
     } });
 
