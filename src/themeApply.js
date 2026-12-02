@@ -178,7 +178,7 @@ export function openApply(meta, from = 0) {
   root.setAttribute("role", "status"); root.setAttribute("aria-live", "polite");
   root.style.cssText = `--ap-space:${space};--ap-a:${A};--ap-l:${L};--ap-h:${H};--ap-a2:${A2};--ap-l2:${L2};--ap-size:${size};` +
     `--ap-x:${Math.round(pt.x)}px;--ap-y:${Math.round(pt.y)}px;--ap-full:${Math.round(full)}px;--ap-rimscale:${(full * 2 / 120).toFixed(2)}`;
-  const letters = [...title].map((c, i) => c === " " ? `<span class="ap-sp"></span>` : `<span class="ap-ch" style="--i:${i}">${esc(c)}</span>`).join("");
+  const letters = [...title].map((c, i) => c === " " ? `<span class="ap-sp"> </span>` : `<span class="ap-ch" style="--i:${i}">${esc(c)}</span>`).join("");
   const chips = [sw.side, sw.page, sw.hero, sw.accent, sw.line].filter(Boolean);
   root.innerHTML = `<style>${CSS}</style><canvas aria-hidden="true"></canvas>
   <div class="ap-neb ap-n1"></div><div class="ap-neb ap-n2"></div><div class="ap-neb ap-n3"></div>
