@@ -1,4 +1,4 @@
-# Fonts used by the Observatory theme (Version 2.0)
+# Fonts used by the First Light theme (Version 2.0; schema key `observatory`)
 
 SIL Open Font License 1.1 (OFL-1.1), latin subset, unmodified Fontsource files.
 
