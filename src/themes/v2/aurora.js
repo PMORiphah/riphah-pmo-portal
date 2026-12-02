@@ -618,6 +618,10 @@ ${H}[data-calm] .lm-bead { display: none; }
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
   ${H} [data-tour="hero"] { padding-top: 172px !important; padding-bottom: 22px !important; }
+  /* phone KPI labels keep their full width: the pencil moves to the card's foot, beside "View projects" */
+  ${H} [data-kpi] .pmo-near { position: relative; }
+  ${H} [data-kpi] .pmo-near > div > button[aria-label^="Edit "] { position: absolute !important; top: auto !important; right: 12px; bottom: 10px; width: 28px !important; height: 28px !important; z-index: 2; }
+  ${H} [data-kpi] div[title][style*="line-clamp"] { font-size: 10px !important; letter-spacing: .03em !important; -webkit-line-clamp: 3 !important; overflow-wrap: normal; }
 }
 `,
     live(o) {
