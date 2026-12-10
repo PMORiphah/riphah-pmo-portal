@@ -35,6 +35,7 @@ import { BiometricButton } from "./BiometricButton.jsx";
 import { NotificationButton } from "./NotificationButton.jsx";
 import { biometricAvailable, signInWithBiometric, BIOMETRIC_HINT_KEY } from "./biometric.js";
 import { GOOGLE_SIGNIN, startGoogleSignIn, isGoogleReturn, finishGoogleSignIn, takeGoogleError } from "./googleAuth.js";
+import { CaptchaBox, CAPTCHA_ON, captchaBody } from "./Captcha.jsx";
 import {
   LayoutDashboard, FolderKanban, TrendingUp, MessageSquare,
   Users, Activity, Settings, LogOut, Search, Eye, EyeOff,
@@ -215,7 +216,7 @@ const _supaFetch = async (path, opts = {}, token = null) => {
   const body = await r.json().catch(() => ({}));
   // Edge functions return {error: "..."}; PostgREST returns {message}. Without
   // `error` here a friendly message becomes a bare "HTTP 503".
-  if (!r.ok) throw new Error(body.error || body.message || body.error_description || "HTTP " + r.status);
+  if (!r.ok) throw new Error(body.error || body.message || body.error_description || body.msg || "HTTP " + r.status);
   return body;
 };
 
@@ -11578,6 +11579,12 @@ function Login({ T, dark, onLogin }) {
   const [err, setErr] = useState(() => takeGoogleError());   // a refused Google sign-in comes back here
   const [remember, setRemember] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  // "I am human" check (hCaptcha, PMO 10 Dec 2026): the token goes to the login server with the password
+  // sign-in and the reset request; Supabase refuses them without it once CAPTCHA protection is on. Single use.
+  const [captchaToken, setCaptchaToken] = useState(null);
+  const captchaRef = useRef(null);
+  const human = !CAPTCHA_ON || !!captchaToken;
+  const ROBOT_MSG = "Please tick \u201cI am human\u201d first.";
   // The username form opens after a refused Google sign-in, or when this device last signed in with a password.
   const [showPw, setShowPw] = useState(() => {
     if (!GOOGLE_SIGNIN) return true;
@@ -11634,6 +11641,7 @@ function Login({ T, dark, onLogin }) {
 
   const handleLogin = async () => {
     if (!user.trim() || !pass) return;
+    if (!human) { setErr(ROBOT_MSG); return; }
     // Three sequential round-trips take roughly 1.9s on this connection, so the
     // button must acknowledge the click on the first frame. Without this the
     // user presses Sign In and watches nothing happen for two seconds.
@@ -11652,9 +11660,13 @@ function Login({ T, dark, onLogin }) {
       setAuthStep("Authenticating…");
       try {
         auth = await supa("/auth/v1/token?grant_type=password", {
-          method:"POST", body: JSON.stringify({ email, password:pass })
+          method:"POST", body: JSON.stringify({ email, password:pass, ...captchaBody(captchaToken) })
         });
-      } catch(e) { throw new Error("Incorrect password. Try again."); }
+      } catch(e) {
+        captchaRef.current?.reset();
+        if (/captcha/i.test(e.message || "")) throw new Error("The \u201cI am human\u201d check failed or expired. Tick it again.");
+        throw new Error("Incorrect password. Try again.");
+      }
       let profiles;
       setAuthStep("Loading your portfolio…");
       try {
@@ -11691,6 +11703,7 @@ function Login({ T, dark, onLogin }) {
 
   const handleReset = async () => {
     if (!resetUser.trim()) return;
+    if (!human) { setResetStatus("robot"); return; }
     setResetStatus("sending");
     try {
       const emailResult = await supa("/rest/v1/rpc/resolve_login_email", {
@@ -11698,13 +11711,15 @@ function Login({ T, dark, onLogin }) {
       });
       const email = typeof emailResult === "string" ? emailResult : null;
       if (!email) { setResetStatus("error"); return; }
-      await fetch(SUPA_URL + "/auth/v1/recover", {
+      const r = await fetch(SUPA_URL + "/auth/v1/recover", {
         method:"POST",
         headers: { "Content-Type":"application/json", apikey: SUPA_KEY },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, ...captchaBody(captchaToken) }),
       });
+      captchaRef.current?.reset();
+      if (!r.ok && /captcha/i.test(await r.text().catch(() => ""))) { setResetStatus("robot"); return; }
       setResetStatus("sent");
-    } catch(_) { setResetStatus("error"); }
+    } catch(_) { captchaRef.current?.reset(); setResetStatus("error"); }
   };
 
   const BG   = "#040d1c";
@@ -11747,6 +11762,10 @@ function Login({ T, dark, onLogin }) {
           <div style={{ padding:"14px", background:"rgba(248,113,113,0.1)", border:"1px solid rgba(248,113,113,0.3)", borderRadius:R.md, color:T.textOf(ROSE), fontSize:13, textAlign:"center", marginBottom:20 }}>
             Username not found. Contact the PMO.
           </div>
+        ) : resetStatus === "robot" ? (
+          <div style={{ padding:"14px", background:"rgba(248,113,113,0.1)", border:"1px solid rgba(248,113,113,0.3)", borderRadius:R.md, color:T.textOf(ROSE), fontSize:13, textAlign:"center", marginBottom:20 }}>
+            Please tick &ldquo;I am human&rdquo; first.
+          </div>
         ) : null}
         {resetStatus !== "sent" && (
           <>
@@ -11754,6 +11773,7 @@ function Login({ T, dark, onLogin }) {
               <label style={{ display:"block", fontSize:11, fontWeight:700, color:"rgba(255,255,255,0.5)", letterSpacing:1.5, textTransform:"uppercase", marginBottom:8 }}>Username</label>
               <input value={resetUser} onChange={e=>setResetUser(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleReset()} placeholder="Your username" style={{ ...fieldStyle, paddingLeft:14 }} />
             </div>
+            {CAPTCHA_ON && <CaptchaBox ref={captchaRef} compact={vpL.width < 360} onToken={t => { setCaptchaToken(t); if (t) setResetStatus(st => st === "robot" ? null : st); }} />}
             <button className="pmo-focusable pmo-btn" onClick={handleReset} disabled={resetStatus==="sending"} style={{ width:"100%", padding:"13px", background:"linear-gradient(135deg,#E8A020,#C87820)", border:"none", borderRadius:R.md, color:"#fff", fontSize:14, fontWeight:700, cursor:"pointer", marginBottom:14 }}>
               {resetStatus==="sending" ? "Sending…" : "Send Reset Link"}
             </button>
@@ -12009,6 +12029,8 @@ function Login({ T, dark, onLogin }) {
 
           {/* Sign in with Google first (PMO, 17 Nov 2026): the username form only opens on request, after a
               refused Google sign-in, or when this device last signed in with a password. /preview/ first. */}
+          {CAPTCHA_ON && <CaptchaBox ref={captchaRef} compact={vpL.width < 360} onToken={t => { setCaptchaToken(t); if (t) setErr(e => e === ROBOT_MSG ? null : e); }} />}
+
           {GOOGLE_SIGNIN && (
             <div className="pmo-g-wrap">
               <style>{`
@@ -12031,7 +12053,7 @@ function Login({ T, dark, onLogin }) {
               <div style={{ position:"relative", borderRadius:16, padding:2 }}>
                 <span aria-hidden="true" className="pmo-g-ring" />
                 <button className="pmo-focusable pmo-btn pmo-g-btn" data-google-signin disabled={googleBusy || loading}
-                  onClick={async () => { setErr(null); setGoogleBusy(true);
+                  onClick={async () => { if (!human) { setErr(ROBOT_MSG); return; } setErr(null); setGoogleBusy(true);
                     try { localStorage.setItem("pmo-login-method", "google"); } catch { /* ignore */ }
                     try { await startGoogleSignIn(true); } catch (e) { setErr("Google sign-in could not start. Please try again."); setGoogleBusy(false); } }}
                   style={{
