@@ -7,6 +7,14 @@
 // manager does in the portal (only what RLS lets a PM do: WBS, deliverable
 // ticks, Updates, past-project replies; no uploads, no project edits) and the
 // person's own projects.
+//
+// Two options (PMO, 10 Dec 2026, first for Saad Sharjeel):
+//  - signIn "google": the person signs in with their Riphah Google account, so
+//    the email shows the Google button instead of username/password and never
+//    carries or mentions a password;
+//  - audience "viewer": a guest who follows the whole portfolio and past
+//    projects (no projects of their own), told what they can see and do
+//    instead of a project manager's tasks and project tables.
 
 export type WelcomeProject = { code?: string | null; name: string; campus?: string | null; workflow_stage?: string | null; start_date?: string | null };
 export type PastProject = { code?: string | null; name: string; fiscal_year?: string | null; campus?: string | null };
@@ -20,6 +28,17 @@ export type WelcomeInput = {
   imgBase: string;              // where email/login.jpg and email/after-signin.jpg are served
   portalUrl: string;
   contactEmail?: string;        // the PMO's address in the footer (default the PMO mailbox; the simulation passes its own)
+  signIn?: "password" | "google"; // how they sign in (default password)
+  email?: string | null;        // their Riphah address, shown when they sign in with Google
+  audience?: "pm" | "viewer";   // default pm
+  viewer?: ViewerInfo;          // what a viewer can see (audience "viewer")
+};
+export type ViewerInfo = {
+  projects: number;             // FY 2026-27 projects they can see
+  sites: number;                // campuses / sites those sit at
+  past: number;                 // projects from previous fiscal years they can see
+  pastViewer: boolean;          // may follow up and ask status on every past project
+  copied: boolean;              // copied when a PMO member asks a manager for a status or an update
 };
 
 export const STAGE_LABEL: Record<string, string> = {
@@ -59,8 +78,15 @@ export function composeWelcome(a: WelcomeInput) {
   const past = pastList.length;
   const total = n + past;
   const img = (f: string) => `${a.imgBase.replace(/\/?$/, "/")}email/${f}`;
+  const google = a.signIn === "google";
+  const viewer = a.audience === "viewer";
+  const v: ViewerInfo = a.viewer ?? { projects: 0, sites: 0, past: 0, pastViewer: false, copied: false };
+  const gmail = String(a.email ?? "").trim();
+  const plural = (k: number, w: string, ws = `${w}s`) => `${k} ${k === 1 ? w : ws}`;
   const subject = "Welcome to the PMO Portal: your account is ready";
-  const preheader = `Your PMO Portal account is ready. Sign in as ${a.username}, change your password and take the 2-minute tour.`;
+  const preheader = google
+    ? "Your PMO Portal account is ready. Sign in with your Riphah Google account: no password needed."
+    : `Your PMO Portal account is ready. Sign in as ${a.username}, change your password and take the 2-minute tour.`;
   const projWord = `${n} project${n === 1 ? "" : "s"}`;
 
   // ── pieces ────────────────────────────────────────────────────────────────
@@ -93,7 +119,7 @@ export function composeWelcome(a: WelcomeInput) {
   const mono = (t: string) =>
     `<span style="display:inline-block;font:700 15px Consolas,Menlo,monospace;color:${INK};background:#ffffff;border:1px solid ${LINE};border-radius:6px;padding:4px 10px;letter-spacing:0.3px;white-space:nowrap;">${esc(t)}</span>`;
   const row = (label: string, value: string) => `<tr>
-<td style="padding:9px 0;border-bottom:1px solid ${LINE};font:12px ${FONT};color:${MUTED};text-transform:uppercase;letter-spacing:1px;width:120px;vertical-align:middle;" class="lbl">${label}</td>
+<td style="padding:9px 0;border-bottom:1px solid ${LINE};font:12px ${FONT};color:${MUTED};text-transform:uppercase;letter-spacing:1px;width:120px;padding-right:10px;vertical-align:middle;" class="lbl">${label}</td>
 <td style="padding:9px 0;border-bottom:1px solid ${LINE};font:15px ${FONT};color:${INK};vertical-align:middle;">${value}</td></tr>`;
   const card = (icon: string, title: string, body: string) => `
 <td class="col" width="50%" valign="top" style="padding:6px;">
@@ -103,14 +129,24 @@ export function composeWelcome(a: WelcomeInput) {
 <div style="font:13.5px/1.6 ${FONT};color:${BODY};">${body}</div>
 </td></tr></table></td>`;
 
-  const cards: [string, string, string][] = [
+  type Card = [string, string, string];
+  const cards: Card[] = viewer ? [
+    ["&#128202;", "The whole portfolio", `The dashboard and all ${plural(v.projects, "FY 2026-27 project")}: stage, DF recommended, approved and released budget, dates, documents, site photos, the campus comparison, risks and the timeline.`],
+    ...(v.past ? [["&#128336;", "Past Projects", v.pastViewer
+      ? `All ${plural(v.past, "project")} from previous fiscal years, with every follow-up conversation and each project manager&rsquo;s chat. Write in any of them and the project manager is emailed.`
+      : `The ${plural(v.past, "project")} from previous fiscal years you follow, with their follow-up conversations.`] as Card] : []),
+    ...(v.pastViewer ? [["&#128203;", "Ask for a status or an update", "<b>Ask status</b> on a past project, or <b>Ask update</b> on a current one in Updates. The project manager is emailed and answers in a short form; you are emailed when they reply."] as Card] : []),
+    ...(v.copied ? [["&#9993;&#65039;", "Copied on PMO requests", "Whenever a PMO member asks a project manager for a status or an update, you receive a copy of that email, so you see what was asked and of whom."] as Card] : []),
+    ["&#128172;", "Updates", "Read each project&rsquo;s conversation with the PMO and add a comment where it helps."],
+    ["&#10024;", "Ask the assistant", "The robot at the bottom right answers questions such as &ldquo;Which G-7 projects are in MT review?&rdquo;"],
+  ] : [
     ["&#128193;", "Follow your projects", "Stage, DF recommended, approved and released budget, planned dates and documents for each of your projects."],
     ["&#9989;", "Tick deliverables", "On projects with an approved PDD or a charter, tick each item when it is delivered and add a short note."],
     ["&#128467;", "Plan the work (WBS)", "Break each project into tasks with dates and keep their progress up to date."],
     ["&#128172;", "Talk to the PMO", "Post progress or a question in <b>Updates</b>. The PMO is told straight away, and you are told when they reply."],
   ];
-  if (past > 0) cards.push(["&#128336;", "Previous fiscal years", `Keep the PMO updated on the ${past} project${past === 1 ? "" : "s"} from previous fiscal years under <b>Past Projects</b>, and reply to their follow-ups there.`]);
-  cards.push(["&#10024;", "Ask the assistant", "The robot at the bottom right answers questions such as &ldquo;Which of my projects are overdue?&rdquo;"]);
+  if (!viewer && past > 0) cards.push(["&#128336;", "Previous fiscal years", `Keep the PMO updated on the ${past} project${past === 1 ? "" : "s"} from previous fiscal years under <b>Past Projects</b>, and reply to their follow-ups there.`]);
+  if (!viewer) cards.push(["&#10024;", "Ask the assistant", "The robot at the bottom right answers questions such as &ldquo;Which of my projects are overdue?&rdquo;"]);
   const cardRows: string[] = [];
   for (let i = 0; i < cards.length; i += 2) {
     const [x, y] = [cards[i], cards[i + 1]];
@@ -145,9 +181,39 @@ ${pastShown.map(r => `<tr><td style="${td}white-space:nowrap;font-family:Consola
   const scope = past
     ? `You are the project manager for <b>${projWord} in FY 2026-27</b> and <b>${pastWord} from previous fiscal years</b>: <b>${total} projects in all</b>${site && !showSite ? `, at <b>${esc(site)}</b>` : ""}. They are already in the portal for you.`
     : `You are the project manager for <b>${projWord} in FY 2026-27</b>${site && !showSite ? ` at <b>${esc(site)}</b>` : ""}, and they are already in the portal for you.`;
-  const intro = (n || past)
+  const intro = viewer
+    ? `The Project Management Office has opened your account on the <b>PMO Capital Projects Portal</b>, where Riphah&rsquo;s capital projects are planned, approved and followed up. Your account lets you see the <b>whole FY 2026-27 portfolio</b> (${plural(v.projects, "project")} at ${plural(v.sites, "campus or site", "campuses and sites")})${v.past ? ` and <b>${v.pastViewer ? "all " : ""}${plural(v.past, "project")} from previous fiscal years</b>` : ""}, and follow them up with their project managers.`
+    : (n || past)
     ? `The Project Management Office has opened your account on the <b>PMO Capital Projects Portal</b>, where Riphah&rsquo;s capital projects are planned, approved and followed up: the current FY 2026-27 portfolio and projects from previous fiscal years. ${scope}`
     : `The Project Management Office has opened your account on the <b>PMO Capital Projects Portal</b>, where Riphah&rsquo;s FY 2026-27 capital projects are planned, approved and followed up. Your projects will appear as soon as the PMO assigns them to you.`;
+
+  // Google sign-in (no password anywhere in the email).
+  const googleStep = `${stepHead("1", "Sign in with Google", "Works on a computer, an iPhone or an Android phone")}
+${shot("google-signin.jpg", "The PMO Portal sign-in page: 1 Sign in with Google", ["google-signin-m.jpg"])}
+${p(`Press <b>Sign in with Google</b> ${pill("1")} and choose your Riphah account${gmail ? ` <b>${esc(gmail)}</b>` : ""} (Google may ask you to confirm it is you). That is all: there is no password to remember, and on your own computer or phone you stay signed in. Only Riphah accounts that the PMO has added can sign in.`, "margin-top:16px;")}`;
+  const tourText = viewer
+    ? "On a computer, the portal assistant greets you and offers a short guided tour of the dashboard and the main pages. Press <b>Start tour</b>. You can take it again any time from <b>Take the tour</b> at the bottom of the left menu. The tour runs on a computer, not on a phone."
+    : "On a computer, the portal assistant greets you and offers a short guided tour: your projects, a project&rsquo;s page (financials, timeline, WBS, documents), how to post updates and how to reach the PMO. Press <b>Start tour</b>. You can take it again any time from <b>Take the tour</b> at the bottom of the left menu. The tour runs on a computer, not on a phone.";
+  const afterGoogle = `${stepHead("2", "Right after you sign in", viewer ? "Let the assistant show you around" : "Take the 2-minute tour")}
+${viewer ? "" : `${picture("tour-m.jpg", "The portal assistant offers the 2-minute tour")}`}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${viewer ? 0 : 18}px;">
+<tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0;">${badge(viewer ? "&#9654;" : "4", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 0;">
+<div style="font:700 15px ${FONT};color:${INK};margin-bottom:3px;">Take the tour</div>
+<div style="font:14px/1.7 ${FONT};color:${BODY};">${tourText}</div>
+</td></tr></table>`;
+  // What a viewer finds waiting, in three figures (instead of project tables).
+  const tile = (num: number, label: string) => `<td class="col" width="33%" valign="top" style="padding:6px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PANEL};border:1px solid ${LINE};border-top:3px solid ${GOLD};border-radius:10px;"><tr><td style="padding:14px 16px;">
+<div style="font:700 26px/1.1 ${FONT};color:${NAVY};">${num}</div>
+<div style="font:13px/1.45 ${FONT};color:${BODY};margin-top:4px;">${label}</div>
+</td></tr></table></td>`;
+  const viewerStrip = `
+${sectionHead("Waiting for you in the portal", "As of the day this email was sent")}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+${tile(v.projects, `FY 2026-27 project${v.projects === 1 ? "" : "s"}`)}
+${tile(v.sites, v.sites === 1 ? "campus or site" : "campuses and sites")}
+${v.past ? tile(v.past, `project${v.past === 1 ? "" : "s"} from previous fiscal years`) : ""}
+</tr></table>`;
 
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><meta name="x-apple-disable-message-reformatting"><title>${esc(subject)}</title>
 <style>
@@ -181,8 +247,12 @@ ${a.note && a.note.trim() ? `<table role="presentation" width="100%" cellpadding
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PANEL};border:1px solid ${LINE};border-radius:12px;margin:8px 0 6px;"><tr><td style="padding:18px 22px 20px;">
 <div style="font:700 11px ${FONT};color:${NAVY};letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px;">Your account</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-${row("Username", mono(a.username))}
-${row("Password", passwordCell)}
+${google
+  ? `${row("Sign in with", `<b>Google</b> <span style="color:${BODY};">(your Riphah account)</span>`)}
+${row("Account", gmail ? mono(gmail) : `<span style="font:14px ${FONT};color:${BODY};">your riphah.edu.pk address</span>`)}
+${row("Password", `<span style="font:14px ${FONT};color:${BODY};">Not needed: Google confirms it is you.</span>`)}`
+  : `${row("Username", mono(a.username))}
+${row("Password", passwordCell)}`}
 ${row("Portal", `<a href="${a.portalUrl}" style="color:${NAVY};font-weight:700;text-decoration:none;word-break:break-all;">${esc(a.portalUrl.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>`)}
 </table>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:18px;"><tr><td style="border-radius:8px;background:${GOLD};">
@@ -190,11 +260,11 @@ ${row("Portal", `<a href="${a.portalUrl}" style="color:${NAVY};font-weight:700;t
 </td></tr></table>
 </td></tr></table>
 
-${stepHead("1", "Sign in", "Works on a computer, an iPhone or an Android phone")}
+${google ? googleStep : `${stepHead("1", "Sign in", "Works on a computer, an iPhone or an Android phone")}
 ${shot("login.jpg", "The PMO Portal login page: 1 username, 2 password, 3 Sign in", ["login-m.jpg"])}
-${p(`Type your username ${pill("1")} and password ${pill("2")}, then press <b>Sign in</b> ${pill("3")}. On your own computer or phone, tick <b>Remember me</b> so you stay signed in. If you forget your password, ask the PMO to reset it.`, "margin-top:16px;")}
+${p(`Type your username ${pill("1")} and password ${pill("2")}, then press <b>Sign in</b> ${pill("3")}. On your own computer or phone, tick <b>Remember me</b> so you stay signed in. If you forget your password, ask the PMO to reset it.`, "margin-top:16px;")}`}
 
-${stepHead("2", "Right after you sign in", "Two things worth doing first")}
+${google ? afterGoogle : `${stepHead("2", "Right after you sign in", "Two things worth doing first")}
 ${shot("after-signin.jpg", "The first screen after sign-in: 4 the 2-minute tour, 5 Change password", ["tour-m.jpg", "password-m.jpg"])}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px;">
 <tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0 0 16px;">${badge("4", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 16px;">
@@ -204,15 +274,15 @@ ${shot("after-signin.jpg", "The first screen after sign-in: 4 the 2-minute tour,
 <tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0;">${badge("5", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 0;">
 <div style="font:700 15px ${FONT};color:${INK};margin-bottom:3px;">Change your password <span style="font:700 10.5px ${FONT};color:#A15C07;background:#FDF1DC;border-radius:10px;padding:2px 8px;letter-spacing:0.5px;vertical-align:2px;">RECOMMENDED</span></div>
 <div style="font:14px/1.7 ${FONT};color:${BODY};">Your first password was set by the PMO. Press <b>Change password</b> at the bottom of the left menu (on a phone, open the &#9776; menu first) and choose a new one that only you know, at least 8 characters.</div>
-</td></tr></table>
+</td></tr></table>`}
 
-${stepHead("3", "What you do in the portal", "As a project manager")}
+${viewer ? stepHead("3", "What you can do in the portal", "With your access") : stepHead("3", "What you do in the portal", "As a project manager")}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${cardRows.join("\n")}
 </table>
 
-${projectTable}
-${pastTable}
+${viewer ? viewerStrip : `${projectTable}
+${pastTable}`}
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px;background:${INK};border-radius:12px;"><tr><td style="padding:20px 22px;">
 <div style="font:700 15px ${FONT};color:#ffffff;margin-bottom:8px;">&#128241; Keep it on your phone</div>
@@ -233,22 +303,43 @@ ${p(`Kind regards,<br><b style="color:${INK};">Project Management Office</b><br>
   const text = [
     `Dear ${name},`,
     "",
-    (n || past) ? `The Project Management Office has opened your account on the PMO Capital Projects Portal, where Riphah's capital projects are planned, approved and followed up. You are the project manager for ${projWord} in FY 2026-27${past ? ` and ${pastWord} from previous fiscal years (${total} projects in all)` : ""}.`
+    viewer ? `The Project Management Office has opened your account on the PMO Capital Projects Portal, where Riphah's capital projects are planned, approved and followed up. You can see the whole FY 2026-27 portfolio (${plural(v.projects, "project")} at ${plural(v.sites, "campus or site", "campuses and sites")})${v.past ? ` and ${v.pastViewer ? "all " : ""}${plural(v.past, "project")} from previous fiscal years` : ""}, and follow them up with their project managers.`
+    : (n || past) ? `The Project Management Office has opened your account on the PMO Capital Projects Portal, where Riphah's capital projects are planned, approved and followed up. You are the project manager for ${projWord} in FY 2026-27${past ? ` and ${pastWord} from previous fiscal years (${total} projects in all)` : ""}.`
       : "The Project Management Office has opened your account on the PMO Capital Projects Portal. Your projects will appear as soon as the PMO assigns them to you.",
     ...(a.note && a.note.trim() ? ["", a.note.trim(), "- Project Management Office"] : []),
     "",
     "YOUR ACCOUNT",
     `Portal:   ${a.portalUrl}`,
-    `Username: ${a.username}`,
-    `Password: ${a.password ? `${a.password} (temporary: please change it after you sign in)` : "the PMO will share it with you separately"}`,
+    ...(google ? [
+      `Sign in with: Google (your Riphah account${gmail ? `, ${gmail}` : ""})`,
+      "Password: not needed",
+      "",
+      "1. SIGN IN WITH GOOGLE",
+      "Open the portal, press Sign in with Google and choose your Riphah account. There is no password to remember; on your own device you stay signed in.",
+      "",
+      "2. RIGHT AFTER YOU SIGN IN",
+      "- Take the tour: on a computer the portal assistant offers it when you sign in (Start tour). You can take it again from 'Take the tour' at the bottom of the left menu.",
+    ] : [
+      `Username: ${a.username}`,
+      `Password: ${a.password ? `${a.password} (temporary: please change it after you sign in)` : "the PMO will share it with you separately"}`,
+      "",
+      "1. SIGN IN",
+      "Open the portal, type your username and password, then press Sign in. Tick Remember me on your own device.",
+      "",
+      "2. RIGHT AFTER YOU SIGN IN",
+      "- Take the 2-minute tour: on a computer the portal assistant offers it when you sign in (Start tour). You can take it again from 'Take the tour' at the bottom of the left menu.",
+      "- Change your password (recommended): 'Change password' at the bottom of the left menu (on a phone, open the menu first).",
+    ]),
     "",
-    "1. SIGN IN",
-    "Open the portal, type your username and password, then press Sign in. Tick Remember me on your own device.",
-    "",
-    "2. RIGHT AFTER YOU SIGN IN",
-    "- Take the 2-minute tour: on a computer the portal assistant offers it when you sign in (Start tour). You can take it again from 'Take the tour' at the bottom of the left menu.",
-    "- Change your password (recommended): 'Change password' at the bottom of the left menu (on a phone, open the menu first).",
-    "",
+    ...(viewer ? [
+      "3. WHAT YOU CAN DO IN THE PORTAL",
+      `- See the whole portfolio: the dashboard and all ${plural(v.projects, "FY 2026-27 project")}.`,
+      ...(v.past ? [v.pastViewer ? `- Past Projects: all ${plural(v.past, "project")} from previous fiscal years, every follow-up conversation and each project manager's chat. Write in any of them and the project manager is emailed.` : `- Past Projects: the ${plural(v.past, "project")} from previous fiscal years you follow.`] : []),
+      ...(v.pastViewer ? ["- Ask status on a past project, or Ask update on a current one in Updates. The project manager is emailed; you are emailed when they reply."] : []),
+      ...(v.copied ? ["- Copied on PMO requests: whenever a PMO member asks a project manager for a status or an update, you receive a copy."] : []),
+      "- Updates: read each project's conversation with the PMO and add a comment.",
+      "- Ask the assistant, e.g. 'Which G-7 projects are in MT review?'",
+    ] : [
     "3. WHAT YOU DO IN THE PORTAL",
     "- Follow your projects: stage, budget, dates and documents.",
     "- Tick deliverables as they are delivered, with a short note.",
@@ -256,8 +347,9 @@ ${p(`Kind regards,<br><b style="color:${INK};">Project Management Office</b><br>
     "- Talk to the PMO in Updates.",
     ...(past > 0 ? [`- Keep the PMO updated on your ${pastWord} from previous fiscal years under Past Projects.`] : []),
     "- Ask the assistant, e.g. 'Which of my projects are overdue?'",
-    ...(n ? ["", `YOUR FY 2026-27 PROJECTS (${n})`, ...shown.map((r, i) => `${i + 1}. ${codeOf(r.code)}  ${r.name}${showSite && r.campus ? ` (${r.campus})` : ""}  - planned start ${fmtDate(r.start_date)} - ${STAGE_LABEL[String(r.workflow_stage)] ?? ""}`), ...(n > MAX ? [`... and ${n - MAX} more in the portal.`] : [])] : []),
-    ...(past ? ["", `PROJECTS FROM PREVIOUS FISCAL YEARS (${past})`, ...pastShown.map((r, i) => `${i + 1}. ${codeOf(r.code)}  ${r.name} (${r.fiscal_year ?? "-"})`), ...(past > MAX ? [`... and ${past - MAX} more in the portal.`] : [])] : []),
+    ]),
+    ...(!viewer && n ? ["", `YOUR FY 2026-27 PROJECTS (${n})`, ...shown.map((r, i) => `${i + 1}. ${codeOf(r.code)}  ${r.name}${showSite && r.campus ? ` (${r.campus})` : ""}  - planned start ${fmtDate(r.start_date)} - ${STAGE_LABEL[String(r.workflow_stage)] ?? ""}`), ...(n > MAX ? [`... and ${n - MAX} more in the portal.`] : [])] : []),
+    ...(!viewer && past ? ["", `PROJECTS FROM PREVIOUS FISCAL YEARS (${past})`, ...pastShown.map((r, i) => `${i + 1}. ${codeOf(r.code)}  ${r.name} (${r.fiscal_year ?? "-"})`), ...(past > MAX ? [`... and ${past - MAX} more in the portal.`] : [])] : []),
     "",
     "On your phone: iPhone - Safari, Share, Add to Home Screen. Android - Chrome, menu, Add to Home screen.",
     "",

@@ -147,6 +147,8 @@ export function AskUpdateModal({ T, session, supa, project, managers, remind, is
   const need = needText(known && typeof pv.lines === "number" ? pv.lines : null);
   // A viewer's request also goes to the PMO (notify-update returns those names as `also`).
   const also = known && Array.isArray(pv.also) ? pv.also : [];
+  // People always copied on requests (settings.request_cc; PMO, 10 Dec 2026), as notify-update says.
+  const copied = known && Array.isArray(pv.copied) ? pv.copied : [];
   const send = async () => {
     setBusy(true); setErr(null);
     try {
@@ -190,6 +192,7 @@ export function AskUpdateModal({ T, session, supa, project, managers, remind, is
           The request{remind ? " (a reminder)" : ""} and the answer are posted in this thread.
         </>)}
         {also.length > 0 && <span data-also> The PMO ({also.join(", ")}) is copied.</span>}
+        {copied.length > 0 && <span data-copied> {copied.join(", ")} {copied.length === 1 ? "is" : "are"} also copied.</span>}
       </div>
       <div style={{ marginTop:SP.lg }}>
         <Label T={T} sub="Optional. It is added to the email and to the request in this thread.">Note to the manager</Label>
