@@ -9223,7 +9223,7 @@ function UserManagementPage({ T, session }) {
                     {!ro && <td style={{ ...td, textAlign:"right" }}>
                       {!me && (
                         <div style={{ display:"flex", gap:8, justifyContent:"flex-end", alignItems:"center" }}>
-                          {u.is_active && (u.role === "project_manager" || (u.role === "guest" && assigns.length > 0)) && (
+                          {u.is_active && (u.role === "project_manager" || u.role === "guest") && (
                             <Button T={T} variant="ghost" size="sm" icon={Mail} onClick={() => setWelcomeFor(u.id)}
                               title="Preview and send the welcome email that invites them to the portal">
                               Welcome

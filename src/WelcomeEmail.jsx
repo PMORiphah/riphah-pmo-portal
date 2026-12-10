@@ -24,15 +24,29 @@ const PORTAL = "https://pmoriphah.github.io/riphah-pmo-portal/";
 const when = (s) => new Date(s).toLocaleString("en-GB", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Asia/Karachi" });
 
 export function WelcomeEmailModal({ T, session, supa, users, assignCount, initialUserId, onClose, isMobile }) {
-  // Project managers, and guests who manage projects, largest first.
+  // Project managers and guests, largest first. A guest with no projects of
+  // their own (a portfolio / past-projects viewer such as Saad Sharjeel, 10 Dec
+  // 2026) gets the viewer version of the email.
   const people = useMemo(() => users
-    .filter(u => u.is_active && (u.role === "project_manager" || (u.role === "guest" && (assignCount[u.id] || 0) > 0)))
+    .filter(u => u.is_active && (u.role === "project_manager" || u.role === "guest"))
     .sort((a, b) => (assignCount[b.id] || 0) - (assignCount[a.id] || 0) || (a.full_name || a.username).localeCompare(b.full_name || b.username)),
   [users, assignCount]);
   const [uid, setUid] = useState(initialUserId && people.some(p => p.id === initialUserId) ? initialUserId : people[0]?.id || "");
   const person = people.find(p => p.id === uid) || null;
+  const isViewer = !!person && person.role === "guest" && !(assignCount[person.id] > 0);
 
-  const [data, setData] = useState({ projects: [], past: [], sent: [] });
+  const [data, setData] = useState({ projects: [], past: [], sent: [], viewer: null });
+  // Riphah Google sign-in list: a listed, active person signs in with Google,
+  // so the email shows the Google button and carries no password.
+  const [gList, setGList] = useState(null);
+  const [signIn, setSignIn] = useState("password");
+  useEffect(() => {
+    supa("/rest/v1/google_allowlist?select=email,active", {}, session.access_token)
+      .then(r => setGList(new Map((r || []).map(x => [String(x.email).toLowerCase(), !!x.active])))).catch(() => setGList(new Map()));
+  }, [supa, session.access_token]);
+  const listed = !!person && !!gList?.get(String(person.email || "").toLowerCase());
+  useEffect(() => { setSignIn(listed ? "google" : "password"); }, [uid, listed]);
+  const google = signIn === "google" && listed;
   const [loading, setLoading] = useState(false);
   const [withPw, setWithPw] = useState(true);
   const [pw, setPw] = useState("");
@@ -76,9 +90,17 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
       supa(`/rest/v1/project_assignments?user_id=eq.${uid}&select=projects(code,name,campus,workflow_stage,start_date)`, {}, session.access_token).catch(() => []),
       supa(`/rest/v1/past_projects?pm_user_id=eq.${uid}&select=code,name,fiscal_year,campus`, {}, session.access_token).catch(() => []),
       supa(`/rest/v1/notifications_log?channel=eq.welcome-email&recipient_id=eq.${uid}&status=eq.sent&select=created_at&order=created_at.desc&limit=3`, {}, session.access_token).catch(() => []),
-    ]).then(([a, p, s]) => {
+      // What a viewer can see (same figures the edge function computes).
+      supa("/rest/v1/projects?select=campus", {}, session.access_token).catch(() => []),
+      supa("/rest/v1/past_projects?select=id", {}, session.access_token).catch(() => []),
+      supa("/rest/v1/settings?key=in.(past_viewers,request_cc)&select=key,value", {}, session.access_token).catch(() => []),
+    ]).then(([a, p, s, all, allPast, st]) => {
       if (!live) return;
-      setData({ projects: (a || []).map(r => r.projects).filter(Boolean), past: p || [], sent: s || [] });
+      const ids = (k) => ((st || []).find(r => r.key === k)?.value?.user_ids || []).map(String);
+      const pastViewer = ids("past_viewers").includes(uid);
+      const viewer = { projects: (all || []).length, sites: new Set((all || []).map(r => r.campus).filter(Boolean)).size,
+        past: pastViewer ? (allPast || []).length : (p || []).length, pastViewer, copied: ids("request_cc").includes(uid) };
+      setData({ projects: (a || []).map(r => r.projects).filter(Boolean), past: p || [], sent: s || [], viewer });
       setLoading(false);
     });
     return () => { live = false; };
@@ -87,8 +109,10 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
   const imgBase = useMemo(() => new URL(import.meta.env.BASE_URL || "/", window.location.origin).href, []);
   const email = useMemo(() => person ? composeWelcome({
     name: person.full_name || person.username, username: person.username, projects: data.projects,
-    past: data.past, password: withPw ? pw : null, note, imgBase, portalUrl: PORTAL,
-  }) : null, [person, data, withPw, pw, note, imgBase]);
+    past: data.past, password: !google && withPw ? pw : null, note, imgBase, portalUrl: PORTAL,
+    signIn: google ? "google" : "password", email: person.email, audience: isViewer ? "viewer" : "pm",
+    viewer: data.viewer || undefined,
+  }) : null, [person, data, withPw, pw, note, imgBase, google, isViewer]);
 
   // "M Firstname" → Firstname, "Maj. Firstname Middle Last" → Firstname, "Syed Firstname Last" → Firstname.
   const TITLES = /^(mr|ms|mrs|dr|engr|col|maj|brig|capt|lt|gen|syed|sayed|muhammad|mohammad|m)\.?$/i;
@@ -105,7 +129,8 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
   }, [email, view]);
 
   const first = (person?.full_name || "").split(/\s+/).find(w => w.length > 1 && !TITLES.test(w)) || person?.username || "";
-  const pwOk = !withPw || pw.trim().length >= 8;
+  const usePw = !google && withPw;
+  const pwOk = !usePw || pw.trim().length >= 8;
 
   const call = async (mode) => {
     if (!person || !pwOk) return;
@@ -113,7 +138,7 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
     setBusy(mode); setStatus(null);
     try {
       const r = await supa("/functions/v1/send-welcome-email", { method:"POST",
-        body: JSON.stringify({ user_id: person.id, note, mode, cc, ...(withPw ? { password: pw.trim() } : {}) }) }, session.access_token);
+        body: JSON.stringify({ user_id: person.id, note, mode, cc, sign_in: google ? "google" : "password", ...(usePw ? { password: pw.trim() } : {}) }) }, session.access_token);
       setStatus({ ok:true, msg: mode === "test"
         ? `Test sent to ${r.sent_to} only (no CC). Nobody's password was changed.`
         : `Sent to ${r.sent_to}${r.cc ? `, copied to ${r.cc}` : ""}.${r.password_set ? ` ${first}'s password is now the one in the email.` : ""}` });
@@ -132,20 +157,34 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
   const controls = (
     <div style={{ display:"flex", flexDirection:"column", gap:SP.lg }}>
       <div>
-        <span style={label}>Project manager</span>
+        <span style={label}>Person</span>
         <Select T={T} full value={uid} onChange={e => setUid(e.target.value)}>
-          {people.map(p => <option key={p.id} value={p.id}>{`${p.full_name || p.username} (${p.username}) · ${assignCount[p.id] || 0} project${(assignCount[p.id] || 0) === 1 ? "" : "s"}`}</option>)}
+          {people.map(p => <option key={p.id} value={p.id}>{`${p.full_name || p.username} (${p.username}) · ${p.role === "guest" && !(assignCount[p.id] > 0) ? "viewer" : `${assignCount[p.id] || 0} project${(assignCount[p.id] || 0) === 1 ? "" : "s"}`}`}</option>)}
         </Select>
         {person && (
           <div style={{ ...TYPE.caption, color: person.email ? T.muted : T.textOf(T.danger), marginTop:6 }}>
             {person.email ? <>To <b style={{ color:T.text }}>{person.email}</b>{cc.length ? <>, CC {cc.length} {cc.length === 1 ? "person" : "people"}</> : null}</> : "This user has no email address."}
-            {person.role === "guest" && <div style={{ marginTop:3 }}>Guest account that manages projects.</div>}
+            {person.role === "guest" && <div style={{ marginTop:3 }}>{isViewer ? "Guest who follows the portfolio: gets the viewer version (what they can see and do)." : "Guest account that manages projects."}</div>}
             {data.sent.length > 0 && <div style={{ marginTop:3, color:T.textOf(T.warning || "#D89840") }}>Already sent {data.sent.map(s => when(s.created_at)).join(", ")}</div>}
           </div>
         )}
       </div>
 
-      <div>
+      {listed && (
+        <div>
+          <span style={label}>How they sign in</span>
+          <div style={{ display:"flex", gap:6 }}>
+            <button type="button" className="pmo-focusable" data-signin="google" style={seg(google)} onClick={() => setSignIn("google")}>Google</button>
+            <button type="button" className="pmo-focusable" data-signin="password" style={seg(!google)} onClick={() => setSignIn("password")}><KeyRound size={13} />Username</button>
+          </div>
+          <div style={{ ...TYPE.caption, color:T.muted, marginTop:6, lineHeight:1.5 }}>
+            {google ? <>On the Google sign-in list: the email shows <b>Sign in with Google</b> and has no password. Their password is not changed.</>
+              : "The email shows the username and password sign-in."}
+          </div>
+        </div>
+      )}
+
+      {!google && <div>
         <span style={label}>Password in the email</span>
         <div style={{ display:"flex", gap:6 }}>
           <button type="button" className="pmo-focusable" style={seg(!withPw)} onClick={() => setWithPw(false)}>Not included</button>
@@ -167,7 +206,7 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
         ) : (
           <div style={{ ...TYPE.caption, color:T.muted, marginTop:6, lineHeight:1.5 }}>The email says the PMO will share the password separately. Their current password is not changed.</div>
         )}
-      </div>
+      </div>}
 
       <div>
         <span style={label}>CC on this email</span>
@@ -199,7 +238,7 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
 
       {confirm && !status && (
         <div style={{ padding:"10px 12px", borderRadius:R.md, fontSize:12.5, lineHeight:1.5, background:`${T.blue}18`, color:T.text }}>
-          Press <b>Confirm</b> to send this email to <b>{person?.email}</b>{cc.length ? <> (CC {cc.length})</> : null}{withPw ? <> and set this password on {first}&rsquo;s account</> : null}.
+          Press <b>Confirm</b> to send this email to <b>{person?.email}</b>{cc.length ? <> (CC {cc.length})</> : null}{usePw ? <> and set this password on {first}&rsquo;s account</> : null}.
         </div>
       )}
       {status && (
@@ -248,7 +287,7 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
   return createPortal(<div style={{ position:"relative", zIndex:1300 }}>
     <Modal T={T} icon={Mail} isMobile={isMobile} width={1180} onClose={onClose}
       title="Welcome email"
-      sub="Invites a project manager to the portal. Nothing is sent until you press Send."
+      sub="Invites a project manager or a viewer to the portal. Nothing is sent until you press Send."
       footer={<>
         <Button T={T} variant="ghost" icon={Mail} loading={busy === "test"} disabled={!person || !!busy || !pwOk} onClick={() => call("test")}
           title="Sends this email to you only; nobody's password changes">Send test to me</Button>
@@ -257,7 +296,7 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
         </Button>
       </>}>
       {people.length === 0 ? (
-        <div style={{ color:T.muted, fontSize:13 }}>No active project managers.</div>
+        <div style={{ color:T.muted, fontSize:13 }}>No active project managers or guests.</div>
       ) : isMobile ? (
         <div style={{ display:"flex", flexDirection:"column", gap:SP.xl }}>{controls}{preview}</div>
       ) : (
