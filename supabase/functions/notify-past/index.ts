@@ -19,7 +19,7 @@
 //       and the viewers who asked since the previous answer.
 // Same rules: author only, once per post, {preview: true} returns the emails.
 import { composeEmail, statusRequestEmail, statusAnswerEmail, statusNote, dayPkt, type Row } from "./email.ts";
-import { mail, push, log, pmoRecipients, toAscii, PORTAL_URL, type Ctx, type Recipient, type Sent }
+import { mail, push, log, pmoRecipients, requestCc, toAscii, PORTAL_URL, type Ctx, type Recipient, type Sent }
   from "../epdd-sync/notify.ts";
 
 const CORS = {
@@ -132,7 +132,11 @@ Deno.serve(async (req: Request) => {
     await log(ctx, [{ channel, status: "skipped", detail: `msg ${id}: no recipient with an email address` }]);
     return json({ ok: true, sent: 0, skipped: "no recipient with an email address" });
   }
-  if (body.preview) return json({ ok: true, preview: true,
+  // A follow-up from the PMO or a viewer asks the manager for an update: the people in settings.request_cc
+  // are copied on the manager's email (PMO, 10 Dec 2026). A manager's reply is not copied.
+  const pmGroup = (fromPmo || fromViewer) ? groups.findIndex(g => g.to.some(r => r.id === pmId)) : -1;
+  const watchers = pmGroup >= 0 ? (await requestCc(ctx, String(msg.author_id))).filter(w => !groups.some(g => g.to.some(r => r.id === w.id))) : [];
+  if (body.preview) return json({ ok: true, preview: true, copied: watchers.map(w => w.name),
     emails: groups.map(g => ({ to: g.to.map(r => r.email), subject: g.mail.subject, text: g.mail.text, html: g.mail.html })),
     // Older callers read these from the first email.
     to: groups[0].to.map(r => r.email), subject: groups[0].mail.subject, text: groups[0].mail.text, html: groups[0].mail.html });
@@ -141,18 +145,19 @@ Deno.serve(async (req: Request) => {
   const pushRes: unknown[] = [];
   // The team (MAIL_CC) is copied once per post, on the first email only.
   for (const [gi, g] of groups.entries()) {
-    sent.push(...await mail(g.to, g.mail.subject, g.mail.text, g.mail.html, gi === 0));
+    sent.push(...await mail(g.to, g.mail.subject, g.mail.text, g.mail.html, gi === 0, gi === pmGroup ? watchers.map(w => w.email) : []));
     pushRes.push(await push(ctx, g.to.map(r => r.id), {
       title: g.title,
       body: `${project ? project.name : "Update requested"}: ${toAscii(String(msg.body ?? "")).slice(0, 120)}`,
       tag: kind === "pm" ? `pastpm-${pmId}` : `past-${projectId}`, url: link.replace(PORTAL_URL, "./"),
     }));
   }
-  await log(ctx, sent.map(s => ({
+  await log(ctx, [...sent.map(s => ({
     channel, status: s.ok ? "sent" : "failed", recipient_id: s.r.id, recipient_address: s.r.email,
     project_code: (project?.code as string) ?? null,
     detail: `msg ${id}${s.ok ? "" : `: ${s.error}`}`,
-  })));
+  })), ...watchers.map(w => ({ channel, status: sent.some(s => s.ok && s.r.id === pmId) ? "copied" : "failed", recipient_id: w.id,
+    recipient_address: w.email, project_code: (project?.code as string) ?? null, detail: `msg ${id}: copied (request_cc)` }))]);
   return json({ ok: true, sent: sent.filter(s => s.ok).length, failed: sent.filter(s => !s.ok).length, push: pushRes });
 });
 
@@ -247,6 +252,10 @@ async function statusNotice(ctx: Ctx, uid: string, kind: "status_request" | "sta
       add([asRecipient(v)], toName => statusAnswerEmail({ ...base, toName, forAsker: true }), `Status from ${author}`, pushText);
   }
 
+  // A status request is also copied to the people in settings.request_cc, on the manager's email
+  // (PMO, 10 Dec 2026). Answers are not copied.
+  const pmGroup = kind === "status_request" ? groups.findIndex(g => g.to.some(r => r.id === pmId)) : -1;
+  const watchers = pmGroup >= 0 ? (await requestCc(ctx, uid)).filter(w => !groups.some(g => g.to.some(r => r.id === w.id))) : [];
   const codes = projects.map(p => String(p.code ?? "").trim()).filter(Boolean);
   const projectCode = codes.length <= 3 ? codes.join(", ") || null : `${codes.slice(0, 2).join(", ")} +${codes.length - 2}`;
   const detail = `msg ${ids.join(" ")}`;
@@ -254,16 +263,17 @@ async function statusNotice(ctx: Ctx, uid: string, kind: "status_request" | "sta
     if (!body.preview) await log(ctx, [{ channel, status: "skipped", project_code: projectCode, detail: `${detail}: no recipient with an email address` }]);
     return json({ ok: true, sent: 0, skipped: "no recipient with an email address" });
   }
-  if (body.preview) return json({ ok: true, preview: true,
+  if (body.preview) return json({ ok: true, preview: true, copied: watchers.map(w => w.name),
     emails: groups.map(g => ({ to: g.to.map(r => r.name), subject: g.mail.subject, text: g.mail.text, html: g.mail.html })),
     to: groups[0].to.map(r => r.name), subject: groups[0].mail.subject, text: groups[0].mail.text, html: groups[0].mail.html });
 
   const sent: Sent[] = [];
   const pushRes: unknown[] = [];
   let cc = true;
-  for (const g of groups) {
-    const lead = cc ? g.to.slice(0, 1) : [];
-    if (lead.length) sent.push(...await mail(lead, g.mail.subject, g.mail.text, g.mail.html, true));
+  for (const [gi, g] of groups.entries()) {
+    const extra = gi === pmGroup ? watchers.map(w => w.email) : [];
+    const lead = cc || extra.length ? g.to.slice(0, 1) : [];
+    if (lead.length) sent.push(...await mail(lead, g.mail.subject, g.mail.text, g.mail.html, cc, extra));
     if (g.to.length > lead.length) sent.push(...await mail(g.to.slice(lead.length), g.mail.subject, g.mail.text, g.mail.html, false));
     cc = false;
     pushRes.push(await push(ctx, g.to.map(r => r.id), {
@@ -272,9 +282,10 @@ async function statusNotice(ctx: Ctx, uid: string, kind: "status_request" | "sta
       url: `./?past=${projects[0].id}`,
     }));
   }
-  await log(ctx, sent.map(s => ({
+  await log(ctx, [...sent.map(s => ({
     channel, status: s.ok ? "sent" : "failed", recipient_id: s.r.id, recipient_address: s.r.email,
     project_code: projectCode, detail: `${detail}${s.ok ? "" : `: ${s.error}`}`,
-  })));
+  })), ...watchers.map(w => ({ channel, status: sent.some(s => s.ok && s.r.id === pmId) ? "copied" : "failed", recipient_id: w.id,
+    recipient_address: w.email, project_code: projectCode, detail: `${detail}: copied (request_cc)` }))]);
   return json({ ok: true, sent: sent.filter(s => s.ok).length, failed: sent.filter(s => !s.ok).length, push: pushRes });
 }

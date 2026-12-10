@@ -43,6 +43,19 @@ export async function pmoRecipients(ctx: Ctx): Promise<Recipient[]> {
     .map((u: Row) => ({ id: String(u.id), email: String(u.email).trim(), name: String(u.full_name || u.username || "there").trim() }));
 }
 
+// People copied on every request for an update or a status sent to a project manager (PMO, 10 Dec 2026:
+// Saad Sharjeel): the PMO-only setting request_cc {"user_ids": [...]}. Active accounts with an email only;
+// the person who asked is never copied on their own request.
+export async function requestCc(ctx: Ctx, exceptId?: string): Promise<Recipient[]> {
+  const s = await ctx.rest("settings?key=eq.request_cc&select=value").then(r => r.json()).catch(() => []);
+  const ids = ((Array.isArray(s) ? s[0]?.value?.user_ids : null) ?? []).map(String).filter((x: string) => /^[0-9a-f-]{36}$/.test(x) && x !== exceptId);
+  if (!ids.length) return [];
+  const r = await ctx.rest(`user_profiles?id=in.(${ids.join(",")})&is_active=eq.true&select=id,email,full_name,username`);
+  const j = await r.json().catch(() => []);
+  return (Array.isArray(j) ? j : []).filter((u: Row) => String(u.email ?? "").trim())
+    .map((u: Row) => ({ id: String(u.id), email: String(u.email).trim(), name: String(u.full_name || u.username || "").trim() }));
+}
+
 export async function push(ctx: Ctx, userIds: string[], n: { title: string; body: string; tag: string; url: string }) {
   if (!userIds.length) return { sent: 0, skipped: "no recipients" };
   try {
@@ -57,7 +70,8 @@ export async function push(ctx: Ctx, userIds: string[], n: { title: string; body
 // `cc: false` sends to the recipients alone (used for the PMO's test message).
 export type Sent = { r: Recipient; ok: boolean; error?: string; cc?: number };
 // `cc` may also be a list of addresses (the welcome email's own CC list, 8 Oct 2026).
-export async function mail(to: Recipient[], subject: string, text: string, html: string, cc: boolean | string[] = true): Promise<Sent[]> {
+export async function mail(to: Recipient[], subject: string, text: string, html: string, cc: boolean | string[] = true,
+                           extraCc: string[] = []): Promise<Sent[]> {
   const user = Deno.env.get("GMAIL_USER"), pass = Deno.env.get("GMAIL_APP_PASSWORD");
   if (!user || !pass) return to.map(r => ({ r, ok: false, error: "GMAIL_USER / GMAIL_APP_PASSWORD not configured" }));
   const fromName = (toAscii(Deno.env.get("MAIL_FROM_NAME") || DEFAULT_FROM_NAME).replace(/["\\]/g, "")) || DEFAULT_FROM_NAME;
@@ -67,7 +81,8 @@ export async function mail(to: Recipient[], subject: string, text: string, html:
   const out: Sent[] = [];
   try {
     for (const r of to) {
-      const c = (Array.isArray(cc) ? cc.map(x => x.trim().toLowerCase()) : cc ? ccList : []).filter(a => a && a !== r.email.toLowerCase());
+      const c = [...new Set([...(Array.isArray(cc) ? cc.map(x => x.trim().toLowerCase()) : cc ? ccList : []),
+                             ...extraCc.map(x => x.trim().toLowerCase())])].filter(a => a && a !== r.email.toLowerCase());
       try {
         await client.send({ from: `"${fromName}" <${user}>`, to: r.email, ...(c.length ? { cc: c } : {}),
           ...(replyTo ? { replyTo } : {}), subject: toAscii(subject), content: mailSafe(text), html: mailSafe(html) });

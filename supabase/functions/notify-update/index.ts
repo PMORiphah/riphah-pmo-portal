@@ -17,7 +17,7 @@
 // notify-comment is never called for these two kinds. The link opens the project's Updates thread
 // (?upd=<project id>).
 import { requestEmail, updateEmail, requestNote, isItem, dayPkt, OVERALL, type Row, type Line } from "./email.ts";
-import { mail, push, log, pmoRecipients, toAscii, PORTAL_URL, type Ctx, type Recipient, type Sent }
+import { mail, push, log, pmoRecipients, requestCc, toAscii, PORTAL_URL, type Ctx, type Recipient, type Sent }
   from "../epdd-sync/notify.ts";
 
 const CORS = {
@@ -165,6 +165,11 @@ Deno.serve(async (req: Request) => {
       add([asRecipient(r)], toName => updateEmail({ ...base, forPmo: false, toName, youAsked: true }), `Update from ${author}`, pushText);
   }
 
+  // A request is also copied to the people in settings.request_cc (PMO, 10 Dec 2026), once, on the first
+  // email to a manager.
+  const watchers = isRequest ? (await requestCc(ctx, String(u.id))).filter(w => !groups.some(g => g.to.some(r => r.id === w.id))) : [];
+  const firstMgr = groups.findIndex(g => !g.pmo);
+
   if (body.preview) {
     // A project nobody can be emailed about still shows the email the manager would get.
     const shown = groups[0]?.mail ?? (isRequest ? requestEmail({ asker: author, askerIsPmo: fromPmo, project, managers: managerNames,
@@ -176,6 +181,7 @@ Deno.serve(async (req: Request) => {
       // The request window says who is emailed: `to` = the managers, `also` = the PMO copy (a viewer's request).
       to: isRequest ? mgrs : (groups[0]?.to.map(r => r.name) ?? []),
       also: isRequest ? groups.filter(g => g.pmo).flatMap(g => g.to.map(r => r.name)) : [],
+      copied: firstMgr >= 0 ? watchers.map(w => w.name) : [],
       subject: shown?.subject ?? "", text: shown?.text ?? "", html: shown?.html ?? "" });
   }
 
@@ -189,9 +195,10 @@ Deno.serve(async (req: Request) => {
   const pushLog: Row[] = [];
   const pushChannel = isRequest ? "update-request-push" : "update-answer-push";
   let cc = true;
-  for (const g of groups) {
-    const lead = cc ? g.to.slice(0, 1) : [];
-    if (lead.length) sent.push(...await mail(lead, g.mail.subject, g.mail.text, g.mail.html, true));
+  for (const [gi, g] of groups.entries()) {
+    const extra = gi === firstMgr ? watchers.map(w => w.email) : [];
+    const lead = cc || extra.length ? g.to.slice(0, 1) : [];
+    if (lead.length) sent.push(...await mail(lead, g.mail.subject, g.mail.text, g.mail.html, cc, extra));
     if (g.to.length > lead.length) sent.push(...await mail(g.to.slice(lead.length), g.mail.subject, g.mail.text, g.mail.html, false));
     cc = false;
     const r = await push(ctx, g.to.map(x => x.id), { title: g.title, body: toAscii(g.text).slice(0, 160),
@@ -202,6 +209,7 @@ Deno.serve(async (req: Request) => {
   await log(ctx, [...sent.map(s => ({
     channel, status: s.ok ? "sent" : "failed", recipient_id: s.r.id, recipient_address: s.r.email,
     project_code: (project.code as string) ?? null, detail: `msg ${id}${s.ok ? "" : `: ${s.error}`}`,
-  })), ...pushLog]);
+  })), ...(firstMgr >= 0 ? watchers.map(w => ({ channel, status: sent.some(s => s.ok) ? "copied" : "failed", recipient_id: w.id,
+    recipient_address: w.email, project_code: (project.code as string) ?? null, detail: `msg ${id}: copied (request_cc)` })) : []), ...pushLog]);
   return json({ ok: true, sent: sent.filter(s => s.ok).length, failed: sent.filter(s => !s.ok).length, lines: lineCount });
 });
