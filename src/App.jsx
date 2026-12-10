@@ -7764,7 +7764,9 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
     loadPendingPrs(supa, session.access_token).then(r => { setPrCount(r.projects[projectId] || 0); setPrDone(r.done?.projects[projectId] || 0); });
   }, [projectId, session?.role, session?.access_token]);
   const [details,      setDetails]      = useState(null);
-  const [pm,           setPm]           = useState(null);   // assigned PM
+  // Assigned project managers, oldest assignment first. A project may have more than one
+  // (PMO, 10 Dec 2026: Malakand has two); each is shown on Person Responsible.
+  const [pms,          setPms]          = useState([]);
   const [allPMs,       setAllPMs]       = useState([]);     // all PMs (for assign dropdown)
   const [commentCount, setCommentCount] = useState(0);
   const [loading,      setLoading]      = useState(true);
@@ -7799,19 +7801,20 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   // Whether the person reading this page is the project manager assigned to it.
   // Only decides what the interface offers — the database enforces the same
   // rule again on every write, so a wrong answer here cannot grant access.
-  const isAssignedPM = !!pm?.user_profiles?.id && pm.user_profiles.id === session?.user_id;
+  const isAssignedPM = pms.some(m => m.user_profiles?.id === session?.user_id);
 
   // PMO can set the PM's contact number straight from this card. It writes to
   // user_profiles, the same field the User Management page edits, so a number
   // added here also drives the WhatsApp nudge on Updates. Normalisation matches
   // that page exactly: strip spaces, dashes and brackets so wa.me gets digits.
-  const [editingPhone, setEditingPhone] = useState(false);
+  const [editingPhone, setEditingPhone] = useState(null);   // id of the manager whose number is being edited
   const [phoneDraft,   setPhoneDraft]   = useState("");
   const [savingPhone,  setSavingPhone]  = useState(false);
   const [phoneErr,     setPhoneErr]     = useState(null);
 
   const savePmPhone = async () => {
-    if (!pm?.user_profiles?.id) return;
+    const pid = editingPhone;
+    if (!pid) return;
     const raw = phoneDraft.trim();
     const cleaned = raw ? raw.replace(/[\s\-()]/g, "") : null;
     if (cleaned && !/^\+?\d{7,15}$/.test(cleaned)) {
@@ -7820,31 +7823,38 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
     }
     setSavingPhone(true); setPhoneErr(null);
     try {
-      await supa(`/rest/v1/user_profiles?id=eq.${pm.user_profiles.id}`, {
+      await supa(`/rest/v1/user_profiles?id=eq.${pid}`, {
         method:"PATCH", body: JSON.stringify({ phone: cleaned }),
         headers:{ "Prefer":"return=minimal" },
       }, session.access_token);
-      setPm(p => ({ ...p, user_profiles: { ...p.user_profiles, phone: cleaned } }));
-      setEditingPhone(false);
+      setPms(list => list.map(m => m.user_profiles?.id === pid ? { ...m, user_profiles: { ...m.user_profiles, phone: cleaned } } : m));
+      setEditingPhone(null);
     } catch (e) { setPhoneErr(e.message || "Could not save the number."); }
     setSavingPhone(false);
+  };
+
+  // Every manager assigned to this project, with their profiles, oldest assignment first.
+  const fetchPms = async () => {
+    const asg = await supa(`/rest/v1/project_assignments?project_id=eq.${projectId}&select=user_id,assigned_at&order=assigned_at.asc`, {}, session.access_token);
+    const ids = [...new Set((Array.isArray(asg) ? asg : []).map(a => a.user_id).filter(Boolean))];
+    if (!ids.length) return [];
+    const profs = await supa(`/rest/v1/user_profiles?id=in.(${ids.join(",")})&select=id,username,full_name,role,email,phone,whatsapp_opt_in`, {}, session.access_token);
+    const byId = Object.fromEntries((Array.isArray(profs) ? profs : []).map(p => [p.id, p]));
+    return ids.filter(id => byId[id]).map(id => ({ user_id: id, user_profiles: byId[id] }));
   };
 
   const loadDetail = async () => {
     setLoading(true); setErr(null);
     try {
-      const [evmData, detData, assignData, commentData] = await Promise.all([
+      const [evmData, detData, pmList, commentData] = await Promise.all([
         supa(`/rest/v1/project_metrics?id=eq.${projectId}&select=*`, {}, session.access_token),
         supa(`/rest/v1/projects?id=eq.${projectId}&select=*,sectors(name),regions(name),segments(name),cost_centers(name,code)`, {}, session.access_token),
-        supa(`/rest/v1/project_assignments?project_id=eq.${projectId}&select=user_id&limit=1`, {}, session.access_token),
+        fetchPms(),
         supa(`/rest/v1/comments?project_id=eq.${projectId}&select=id`, {}, session.access_token),
       ]);
       setEvm(evmData[0]); setDetails(detData[0]);
       setCommentCount(commentData.length);
-      if (assignData[0]?.user_id) {
-        const profileData = await supa(`/rest/v1/user_profiles?id=eq.${assignData[0].user_id}&select=id,username,full_name,role,email,phone,whatsapp_opt_in`, {}, session.access_token);
-        setPm(profileData[0] ? { user_id: assignData[0].user_id, user_profiles: profileData[0] } : null);
-      } else { setPm(null); }
+      setPms(pmList);
 
       // PMO: also load all project managers for assign dropdown
       if (session.role === "pmo") {
@@ -7860,29 +7870,41 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   // unmounts the open tab and loses anything half typed in it (the To-Do List).
   useEffect(() => { loadDetail(); }, [projectId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  // assigningPM: false, "change" (replace the only manager, or assign the first one) or "add" (another manager).
   const assignPM = async () => {
     if (!selectedPM) return;
     setSavingPM(true);
     try {
-      // Remove any existing assignment for this project (one responsible PM per project)
-      await supa(`/rest/v1/project_assignments?project_id=eq.${projectId}`, {
-        method:"DELETE", headers:{"Prefer":"return=minimal"},
-      }, session.access_token);
-      // Insert the new assignment
-      await supa("/rest/v1/project_assignments", {
-        method:"POST",
-        body:JSON.stringify({ project_id:projectId, user_id:selectedPM, assigned_by:session.user_id }),
-        headers:{"Prefer":"return=minimal"},
-      }, session.access_token);
-      // Refresh PM
-      const assignAfter = await supa(`/rest/v1/project_assignments?project_id=eq.${projectId}&select=user_id&limit=1`, {}, session.access_token);
-      if (assignAfter[0]?.user_id) {
-        const profileAfter = await supa(`/rest/v1/user_profiles?id=eq.${assignAfter[0].user_id}&select=id,username,full_name,role,email,phone,whatsapp_opt_in`, {}, session.access_token);
-        setPm(profileAfter[0] ? { user_id: assignAfter[0].user_id, user_profiles: profileAfter[0] } : null);
-      } else { setPm(null); }
+      if (assigningPM !== "add") {
+        // Change: the chosen person becomes the project's only manager
+        await supa(`/rest/v1/project_assignments?project_id=eq.${projectId}`, {
+          method:"DELETE", headers:{"Prefer":"return=minimal"},
+        }, session.access_token);
+      }
+      if (!(assigningPM === "add" && pms.some(m => m.user_id === selectedPM))) {
+        await supa("/rest/v1/project_assignments", {
+          method:"POST",
+          body:JSON.stringify({ project_id:projectId, user_id:selectedPM, assigned_by:session.user_id }),
+          headers:{"Prefer":"return=minimal"},
+        }, session.access_token);
+      }
+      setPms(await fetchPms());
       setAssigningPM(false); setSelectedPM("");
     } catch(e) { /* silent */ }
     setSavingPM(false);
+  };
+
+  // Take one manager off a project that has more than one.
+  const [removingPM, setRemovingPM] = useState(null);
+  const removePM = async (uid) => {
+    setSavingPM(true);
+    try {
+      await supa(`/rest/v1/project_assignments?project_id=eq.${projectId}&user_id=eq.${uid}`, {
+        method:"DELETE", headers:{"Prefer":"return=minimal"},
+      }, session.access_token);
+      setPms(await fetchPms());
+    } catch(e) { /* silent */ }
+    setRemovingPM(null); setSavingPM(false);
   };
 
   if (loading) return <div style={{flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13}}>Loading project…</div>;
@@ -8407,105 +8429,139 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           </Suspense>
         )}
 
-        <Card title="Person Responsible" style={{ flex:1, display:"flex", flexDirection:"column" }}>
-          {pm ? (
+        <Card title={pms.length > 1 ? "People Responsible" : "Person Responsible"} style={{ flex:1, display:"flex", flexDirection:"column" }}>
+          {pms.length ? (
             <>
-              <div style={{display:"flex", alignItems:"center", gap:14, padding:"8px 0 14px"}}>
-                <div style={{width:52, height:52, borderRadius:"50%", flexShrink:0, background:"linear-gradient(135deg,"+GOLD+",#8A5810)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, fontWeight:700, color:"#fff"}}>
-                  {(pm.user_profiles?.username||"P")[0].toUpperCase()}
-                </div>
-                <div>
-                  <div style={{fontSize:15, fontWeight:700, color:T.text}}>{pm.user_profiles?.full_name || pm.user_profiles?.username || "—"}</div>
-                  <div style={{fontSize:12, color:T.muted, marginTop:2}}>@{pm.user_profiles?.username}</div>
-                  <span style={{display:"inline-block", marginTop:5, fontSize:10, fontWeight:700, background:"rgba(59,130,246,0.12)", color:BRAND.blue, padding:"2px 10px", borderRadius:R.pill}}>Project Manager</span>
-                </div>
-              </div>
-
-              {/* Contact block. Email is always known; the number often isn't,
-                  and it is the thing that makes the WhatsApp nudge usable. */}
-              <div style={{ borderTop:`1px solid ${T.border}`, paddingTop:14, marginBottom:4 }}>
-                <div style={{ ...TYPE.label, color:T.muted, marginBottom:5 }}>Email</div>
-                {pm.user_profiles?.email ? (
-                  <a href={`mailto:${pm.user_profiles.email}`}
-                    style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:13,
-                      color:T.text, textDecoration:"none", wordBreak:"break-all" }}>
-                    <Mail size={13} color={T.muted} style={{ flexShrink:0 }} />
-                    {pm.user_profiles.email}
-                  </a>
-                ) : (
-                  <div style={{ fontSize:13, color:T.dim }}>Not on record</div>
-                )}
-
-                <div style={{ ...TYPE.label, color:T.muted, margin:"16px 0 5px" }}>Contact number</div>
-                {editingPhone ? (
-                  <div>
-                    <div style={{ display:"flex", gap:8 }}>
-                      <input autoFocus value={phoneDraft} inputMode="tel"
-                        onChange={e => setPhoneDraft(e.target.value)}
-                        onKeyDown={e => { if (e.key === "Enter") savePmPhone();
-                                          if (e.key === "Escape") { setEditingPhone(false); setPhoneErr(null); } }}
-                        placeholder="+92 300 1234567"
-                        style={{ flex:1, minWidth:0, background:T.inputBg, border:`1px solid ${T.inputBorder}`,
-                          borderRadius:R.sm, padding:"7px 10px", fontSize:13, color:T.text,
-                          fontFamily:TYPE.body.fontFamily, outline:"none", boxSizing:"border-box" }} />
-                      <button className="pmo-focusable pmo-btn" onClick={savePmPhone} disabled={savingPhone}
-                        style={{ padding:"7px 14px", borderRadius:R.sm, border:"none", background:NAVY,
-                          color:"#fff", fontSize:12, fontWeight:700, cursor:"pointer",
-                          fontFamily:TYPE.body.fontFamily }}>
-                        {savingPhone ? "Saving…" : "Save"}
-                      </button>
-                      <button className="pmo-focusable pmo-btn"
-                        onClick={() => { setEditingPhone(false); setPhoneErr(null); }}
-                        style={{ padding:"7px 10px", borderRadius:R.sm, border:`1px solid ${T.border}`,
-                          background:"none", color:T.muted, fontSize:12, cursor:"pointer",
-                          fontFamily:TYPE.body.fontFamily }}>Cancel</button>
+              {pms.map((m, idx) => {
+                const u = m.user_profiles || {};
+                const editingThis = editingPhone === u.id;
+                return (
+                  <div key={m.user_id} data-pm={u.username || u.id}
+                    style={{ borderTop: idx ? `1px solid ${T.border}` : "none", paddingTop: idx ? 14 : 0, marginTop: idx ? 14 : 0 }}>
+                    <div style={{display:"flex", alignItems:"center", gap:14, padding:"8px 0 14px"}}>
+                      <div style={{width:52, height:52, borderRadius:"50%", flexShrink:0, background:"linear-gradient(135deg,"+GOLD+",#8A5810)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, fontWeight:700, color:"#fff"}}>
+                        {(u.username||"P")[0].toUpperCase()}
+                      </div>
+                      <div style={{ flex:1, minWidth:0 }}>
+                        <div style={{fontSize:15, fontWeight:700, color:T.text}}>{u.full_name || u.username || "—"}</div>
+                        <div style={{fontSize:12, color:T.muted, marginTop:2}}>@{u.username}</div>
+                        <span style={{display:"inline-block", marginTop:5, fontSize:10, fontWeight:700, background:"rgba(59,130,246,0.12)", color:BRAND.blue, padding:"2px 10px", borderRadius:R.pill}}>Project Manager</span>
+                      </div>
+                      {canEditPmo(session) && pms.length > 1 && (
+                        removingPM === m.user_id ? (
+                          <div style={{ display:"flex", gap:6, flexShrink:0 }}>
+                            <button className="pmo-focusable pmo-btn" onClick={() => removePM(m.user_id)} disabled={savingPM}
+                              style={{ padding:"5px 10px", borderRadius:R.sm, border:"none", background:ROSE, color:"#fff", fontSize:11.5, fontWeight:700, cursor:"pointer", fontFamily:TYPE.body.fontFamily }}>
+                              {savingPM ? "Removing…" : "Remove"}
+                            </button>
+                            <button className="pmo-focusable pmo-btn" onClick={() => setRemovingPM(null)}
+                              style={{ padding:"5px 9px", borderRadius:R.sm, border:`1px solid ${T.border}`, background:"none", color:T.muted, fontSize:11.5, cursor:"pointer", fontFamily:TYPE.body.fontFamily }}>Cancel</button>
+                          </div>
+                        ) : (
+                          <button className="pmo-focusable pmo-btn" onClick={() => setRemovingPM(m.user_id)}
+                            aria-label={`Remove ${u.full_name || u.username} from this project`} title="Remove from this project"
+                            style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:R.sm, cursor:"pointer", color:T.muted, padding:"4px 6px", display:"inline-flex", flexShrink:0 }}>
+                            <X size={13} />
+                          </button>
+                        )
+                      )}
                     </div>
-                    {phoneErr && <div style={{ fontSize:11.5, color:T.textOf(ROSE), marginTop:6 }}>{phoneErr}</div>}
+
+                    {/* Contact block. Email is always known; the number often isn't,
+                        and it is the thing that makes the WhatsApp nudge usable. */}
+                    <div style={{ borderTop:`1px solid ${T.border}`, paddingTop:14, marginBottom:4 }}>
+                      <div style={{ ...TYPE.label, color:T.muted, marginBottom:5 }}>Email</div>
+                      {u.email ? (
+                        <a href={`mailto:${u.email}`}
+                          style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:13,
+                            color:T.text, textDecoration:"none", wordBreak:"break-all" }}>
+                          <Mail size={13} color={T.muted} style={{ flexShrink:0 }} />
+                          {u.email}
+                        </a>
+                      ) : (
+                        <div style={{ fontSize:13, color:T.dim }}>Not on record</div>
+                      )}
+
+                      <div style={{ ...TYPE.label, color:T.muted, margin:"16px 0 5px" }}>Contact number</div>
+                      {editingThis ? (
+                        <div>
+                          <div style={{ display:"flex", gap:8 }}>
+                            <input autoFocus value={phoneDraft} inputMode="tel"
+                              onChange={e => setPhoneDraft(e.target.value)}
+                              onKeyDown={e => { if (e.key === "Enter") savePmPhone();
+                                                if (e.key === "Escape") { setEditingPhone(null); setPhoneErr(null); } }}
+                              placeholder="+92 300 1234567"
+                              style={{ flex:1, minWidth:0, background:T.inputBg, border:`1px solid ${T.inputBorder}`,
+                                borderRadius:R.sm, padding:"7px 10px", fontSize:13, color:T.text,
+                                fontFamily:TYPE.body.fontFamily, outline:"none", boxSizing:"border-box" }} />
+                            <button className="pmo-focusable pmo-btn" onClick={savePmPhone} disabled={savingPhone}
+                              style={{ padding:"7px 14px", borderRadius:R.sm, border:"none", background:NAVY,
+                                color:"#fff", fontSize:12, fontWeight:700, cursor:"pointer",
+                                fontFamily:TYPE.body.fontFamily }}>
+                              {savingPhone ? "Saving…" : "Save"}
+                            </button>
+                            <button className="pmo-focusable pmo-btn"
+                              onClick={() => { setEditingPhone(null); setPhoneErr(null); }}
+                              style={{ padding:"7px 10px", borderRadius:R.sm, border:`1px solid ${T.border}`,
+                                background:"none", color:T.muted, fontSize:12, cursor:"pointer",
+                                fontFamily:TYPE.body.fontFamily }}>Cancel</button>
+                          </div>
+                          {phoneErr && <div style={{ fontSize:11.5, color:T.textOf(ROSE), marginTop:6 }}>{phoneErr}</div>}
+                        </div>
+                      ) : u.phone ? (
+                        <div style={{ display:"flex", alignItems:"center", gap:9, flexWrap:"wrap" }}>
+                          <a href={`tel:${u.phone}`}
+                            style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:13,
+                              color:T.text, textDecoration:"none" }}>
+                            <Phone size={13} color={T.muted} style={{ flexShrink:0 }} />
+                            {u.phone}
+                          </a>
+                          <a href={`https://wa.me/${u.phone.replace(/[^0-9]/g,"")}`}
+                            target="_blank" rel="noopener noreferrer"
+                            title={`Message ${u.full_name || u.username} on WhatsApp`}
+                            style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px",
+                              background:"rgba(37,211,102,0.10)", border:"1px solid rgba(37,211,102,0.45)",
+                              borderRadius:R.pill, color:"#25D366", fontSize:11.5, fontWeight:600,
+                              textDecoration:"none" }}>
+                            <MessageCircle size={12} /> WhatsApp
+                          </a>
+                          {canEditPmo(session) && (
+                            <button className="pmo-focusable pmo-btn"
+                              onClick={() => { setPhoneDraft(u.phone || ""); setPhoneErr(null); setEditingPhone(u.id); }}
+                              aria-label={`Edit contact number of ${u.full_name || u.username}`}
+                              style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:2 }}>
+                              <Edit2 size={12} />
+                            </button>
+                          )}
+                        </div>
+                      ) : canEditPmo(session) ? (
+                        <button className="pmo-focusable pmo-btn"
+                          onClick={() => { setPhoneDraft(""); setPhoneErr(null); setEditingPhone(u.id); }}
+                          style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"5px 12px",
+                            background:"none", border:`1px dashed ${T.borderStrong}`, borderRadius:R.pill,
+                            color:T.muted, fontSize:12, cursor:"pointer", fontFamily:TYPE.body.fontFamily }}>
+                          <Plus size={12} /> Add contact number
+                        </button>
+                      ) : (
+                        <div style={{ fontSize:13, color:T.dim }}>Not on record</div>
+                      )}
+                    </div>
                   </div>
-                ) : pm.user_profiles?.phone ? (
-                  <div style={{ display:"flex", alignItems:"center", gap:9, flexWrap:"wrap" }}>
-                    <a href={`tel:${pm.user_profiles.phone}`}
-                      style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:13,
-                        color:T.text, textDecoration:"none" }}>
-                      <Phone size={13} color={T.muted} style={{ flexShrink:0 }} />
-                      {pm.user_profiles.phone}
-                    </a>
-                    <a href={`https://wa.me/${pm.user_profiles.phone.replace(/[^0-9]/g,"")}`}
-                      target="_blank" rel="noopener noreferrer"
-                      title={`Message ${pm.user_profiles.full_name || pm.user_profiles.username} on WhatsApp`}
-                      style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px",
-                        background:"rgba(37,211,102,0.10)", border:"1px solid rgba(37,211,102,0.45)",
-                        borderRadius:R.pill, color:"#25D366", fontSize:11.5, fontWeight:600,
-                        textDecoration:"none" }}>
-                      <MessageCircle size={12} /> WhatsApp
-                    </a>
-                    {canEditPmo(session) && (
-                      <button className="pmo-focusable pmo-btn"
-                        onClick={() => { setPhoneDraft(pm.user_profiles.phone || ""); setEditingPhone(true); }}
-                        aria-label="Edit contact number"
-                        style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:2 }}>
-                        <Edit2 size={12} />
-                      </button>
-                    )}
-                  </div>
-                ) : canEditPmo(session) ? (
-                  <button className="pmo-focusable pmo-btn"
-                    onClick={() => { setPhoneDraft(""); setEditingPhone(true); }}
-                    style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"5px 12px",
-                      background:"none", border:`1px dashed ${T.borderStrong}`, borderRadius:R.pill,
-                      color:T.muted, fontSize:12, cursor:"pointer", fontFamily:TYPE.body.fontFamily }}>
-                    <Plus size={12} /> Add contact number
-                  </button>
-                ) : (
-                  <div style={{ fontSize:13, color:T.dim }}>Not on record</div>
-                )}
-              </div>
+                );
+              })}
 
               <div style={{ flex:1 }} />
               {canEditPmo(session) && !assigningPM && (
-                <button className="pmo-focusable pmo-btn" onClick={()=>setAssigningPM(true)} style={{width:"100%", marginTop:14, padding:"7px", background:"none", border:"1px solid "+T.border, borderRadius:R.sm, color:T.muted, fontSize:12, cursor:"pointer", fontFamily:TYPE.body.fontFamily}}>
-                  Change PM
-                </button>
+                <div style={{ display:"flex", gap:8, marginTop:14 }}>
+                  {pms.length === 1 && (
+                    <button className="pmo-focusable pmo-btn" onClick={()=>setAssigningPM("change")} style={{flex:1, padding:"7px", background:"none", border:"1px solid "+T.border, borderRadius:R.sm, color:T.muted, fontSize:12, cursor:"pointer", fontFamily:TYPE.body.fontFamily}}>
+                      Change PM
+                    </button>
+                  )}
+                  <button className="pmo-focusable pmo-btn" onClick={()=>setAssigningPM("add")} style={{flex:1, padding:"7px", background:"none", border:"1px solid "+T.border, borderRadius:R.sm, color:T.muted, fontSize:12, cursor:"pointer", fontFamily:TYPE.body.fontFamily, display:"inline-flex", alignItems:"center", justifyContent:"center", gap:6}}>
+                    <Plus size={12} /> Add another PM
+                  </button>
+                </div>
               )}
             </>
           ) : (
@@ -8517,7 +8573,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                 )}
               </div>
               {canEditPmo(session) && !assigningPM && (
-                <button className="pmo-focusable pmo-btn" onClick={()=>setAssigningPM(true)} style={{width:"100%", padding:"8px", background:NAVY, border:"none", borderRadius:R.sm, color:"#fff", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:TYPE.body.fontFamily}}>
+                <button className="pmo-focusable pmo-btn" onClick={()=>setAssigningPM("change")} style={{width:"100%", padding:"8px", background:NAVY, border:"none", borderRadius:R.sm, color:"#fff", fontSize:12, fontWeight:600, cursor:"pointer", fontFamily:TYPE.body.fontFamily}}>
                   Assign Project Manager
                 </button>
               )}
@@ -8525,16 +8581,23 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           )}
           {canEditPmo(session) && assigningPM && (
             <div style={{marginTop:10, padding:14, background:T.card2, borderRadius:R.md, border:"1px solid "+T.border}}>
-              <label style={{fontSize:11, color:T.muted, fontWeight:700, letterSpacing:1, textTransform:"uppercase", display:"block", marginBottom:7}}>Select Project Manager</label>
+              <label style={{fontSize:11, color:T.muted, fontWeight:700, letterSpacing:1, textTransform:"uppercase", display:"block", marginBottom:7}}>
+                {assigningPM === "add" ? "Add another Project Manager" : "Select Project Manager"}
+              </label>
               <Select T={T} value={selectedPM} onChange={e=>setSelectedPM(e.target.value)} style={{width:"100%", background:T.inputBg, border:"1px solid "+T.inputBorder, borderRadius:R.sm, padding:"8px 10px", fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", marginBottom:10, boxSizing:"border-box"}}>
                 <option value="">— Select PM —</option>
-                {allPMs.map(p=>(
+                {allPMs.filter(p => assigningPM !== "add" || !pms.some(m => m.user_id === p.id)).map(p=>(
                   <option key={p.id} value={p.id}>{p.full_name||p.username} (@{p.username})</option>
                 ))}
               </Select>
+              {assigningPM === "add" && (
+                <div style={{ fontSize:11.5, color:T.muted, margin:"-4px 0 10px", lineHeight:1.45 }}>
+                  Both will manage this project: they see it, post updates, keep its WBS and deliverables, and receive its update requests.
+                </div>
+              )}
               <div style={{display:"flex", gap:8}}>
                 <button className="pmo-focusable pmo-btn" onClick={assignPM} disabled={!selectedPM||savingPM} style={{flex:2, padding:"8px", background:(!selectedPM||savingPM)?T.muted:NAVY, border:"none", borderRadius:R.sm, color:"#fff", fontSize:12, fontWeight:700, cursor:"pointer", fontFamily:TYPE.body.fontFamily}}>
-                  {savingPM?"Saving…":"Assign"}
+                  {savingPM?"Saving…":(assigningPM === "add" ? "Add" : "Assign")}
                 </button>
                 <button className="pmo-focusable pmo-btn" onClick={()=>{setAssigningPM(false);setSelectedPM("");}} style={{flex:1, padding:"8px", background:"none", border:"1px solid "+T.border, borderRadius:R.sm, color:T.muted, fontSize:12, cursor:"pointer"}}>
                   Cancel
