@@ -16,7 +16,7 @@ import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from "re
    Google sign-in and passkeys are not covered by Supabase CAPTCHA. */
 export const SITE_KEY = "415a28de-7bf2-4026-8980-bec0c0f61f36";
 /* Production shows the box only once the PMO has checked it on /preview/. */
-const PROD_ON = false;
+const PROD_ON = true;
 const TEST_KEY = "10000000-ffff-ffff-ffff-000000000001";
 const PREVIEW = (import.meta.env.BASE_URL || "").includes("/preview/");
 export const CAPTCHA_KEY = PREVIEW ? (SITE_KEY || TEST_KEY) : (PROD_ON ? SITE_KEY : "");
