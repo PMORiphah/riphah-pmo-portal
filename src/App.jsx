@@ -6158,6 +6158,41 @@ function CampusPage({ T, session, onSelectProject,
   // whenever a project is opened, so anything kept as local state here was
   // silently lost on "Back to Campus / Sites".
   const [hoverRow, setHoverRow] = useState(null);
+  // Edit / delete a project from this list, as on the Projects page (PMO only).
+  const isPMO = canEditPmo(session);
+  const [editProject, setEditProject] = useState(null);
+  const [campLookups, setCampLookups] = useState(null);
+  const [confirmDel,  setConfirmDel]  = useState(null);
+  const [deleting,    setDeleting]    = useState(false);
+  const openEdit = async (p) => {
+    try {
+      const tk = session.access_token;
+      const [full, sectors, regions, segments, cost_centers, campuses] = await Promise.all([
+        supa(`/rest/v1/projects?id=eq.${p.id}&select=*`, {}, tk),
+        supa("/rest/v1/sectors?select=id,name&order=name.asc", {}, tk),
+        supa("/rest/v1/regions?select=id,name&order=name.asc", {}, tk),
+        supa("/rest/v1/segments?select=id,name&order=name.asc", {}, tk),
+        supa("/rest/v1/cost_centers?select=id,name&order=name.asc", {}, tk),
+        supa("/rest/v1/campuses?select=id,name&order=name.asc", {}, tk),
+      ]);
+      setCampLookups({ sectors, regions, segments, cost_centers, campuses });
+      setEditProject(full[0] || p);
+    } catch (e) { console.error("Edit project:", e); }
+  };
+  const startDelete = async (p) => {
+    const comments = await supa(`/rest/v1/comments?project_id=eq.${p.id}&select=id`,{},session.access_token).catch(()=>[]);
+    setConfirmDel({ id:p.id, code:p.code, name:p.name, comments:comments.length });
+  };
+  const doDelete = async () => {
+    if (!confirmDel) return;
+    setDeleting(true);
+    try {
+      await supa(`/rest/v1/projects?id=eq.${confirmDel.id}`,{method:"DELETE",headers:{"Prefer":"return=minimal"}},session.access_token);
+      await supa("/rest/v1/activity_log",{method:"POST",body:JSON.stringify({actor_id:session.user_id,actor_name:session.full_name||session.username,actor_role:session.role,action:"deleted",entity_type:"projects",entity_id:confirmDel.id,summary:`Deleted project ${confirmDel.code || "-"}: ${confirmDel.name}`,details:{comments_deleted:confirmDel.comments}}),headers:{"Prefer":"return=minimal"}},session.access_token);
+      setConfirmDel(null); load();
+    } catch(_) {}
+    setDeleting(false);
+  };
   const costCentreOptions = useMemo(
     () => [...new Set(rows.map(r => r.costCentre).filter(Boolean))].sort(),
     [rows]);
@@ -6475,6 +6510,7 @@ function CampusPage({ T, session, onSelectProject,
                 <SortHeader T={T} label="Approved Budget" sortKey="bac"      sort={sort} onToggle={toggle} align="right" />
                 <SortHeader T={T} label="Priority"        sortKey="priority" sort={sort} onToggle={toggle} minWidth={104} />
                 <SortHeader T={T} label="Stage" sortKey="stage" sort={sort} onToggle={toggle} />
+                {isPMO && <th style={{...th,width:84,textAlign:"center"}}>Actions</th>}
               </tr>
               {/* Filter band, pinned directly beneath the headers so the
                   controls visibly belong to the columns they filter. */}
@@ -6524,6 +6560,7 @@ function CampusPage({ T, session, onSelectProject,
                           {STAGE_FILTER_ORDER.map(k => <option key={k} value={k}>{STAGE_META[k].label}</option>)}
                         </Select>
                       </td>
+                      {isPMO && <td style={fc} />}
                     </>
                   );
                 })()}
@@ -6531,7 +6568,7 @@ function CampusPage({ T, session, onSelectProject,
             </thead>
             <tbody>
               {visible.length===0 ? (
-                <tr><td colSpan={8} style={{...td,textAlign:"center",color:T.dim,padding:"28px 12px"}}>No projects match this filter.</td></tr>
+                <tr><td colSpan={isPMO ? 10 : 9} style={{...td,textAlign:"center",color:T.dim,padding:"28px 12px"}}>No projects match this filter.</td></tr>
               ) : visible.map((p,i) => {
                 const hovered = hoverRow === p.id;
                 const pClr = PRIORITY_META[p.priority]?.color || T.dim;
@@ -6583,6 +6620,14 @@ function CampusPage({ T, session, onSelectProject,
                     </span>
                   </td>
                   <td style={td}><StageBadge T={T} stage={p.workflow_stage}/></td>
+                  {isPMO && (
+                    <td style={{...td,textAlign:"center"}} onClick={e => e.stopPropagation()}>
+                      <span style={{display:"inline-flex",gap:6}}>
+                        <IconButton T={T} icon={Edit2} size={13} title="Edit project" onClick={() => openEdit(p)} />
+                        <IconButton T={T} icon={Trash2} size={13} title="Delete project" tone={T.danger} onClick={() => startDelete(p)} />
+                      </span>
+                    </td>
+                  )}
                 </tr>
               ); })}
             </tbody>
@@ -6592,6 +6637,18 @@ function CampusPage({ T, session, onSelectProject,
       </div>
       </div>
 
+      {confirmDel && (
+        <div style={{position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",background:T.card,border:"1px solid rgba(248,113,113,0.4)",borderRadius:R.md,padding:"12px 20px",boxShadow:"0 8px 32px rgba(0,0,0,0.4)",zIndex:200,display:"flex",alignItems:"center",gap:14,fontSize:13,flexWrap:"wrap",maxWidth:"calc(100vw - 32px)"}}>
+          <span style={{color:T.textOf(T.danger), display:"flex", alignItems:"center", gap:6}}><AlertTriangle size={14}/>Delete <strong>{confirmDel.code && confirmDel.code !== "-" ? confirmDel.code : "this project"}</strong>?</span>
+          {confirmDel.comments>0&&<span style={{color:T.muted}}>({confirmDel.comments} comment{confirmDel.comments!==1?"s":""} will also be deleted)</span>}
+          <button className="pmo-focusable pmo-btn" onClick={doDelete} disabled={deleting} style={{padding:"5px 14px",background:ROSE,border:"none",borderRadius:R.sm,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}}>{deleting?"Deleting…":"Delete"}</button>
+          <button className="pmo-focusable pmo-btn" onClick={()=>setConfirmDel(null)} style={{padding:"5px 12px",background:"none",border:"1px solid "+T.border,borderRadius:R.sm,color:T.muted,fontSize:12,cursor:"pointer"}}>Cancel</button>
+        </div>
+      )}
+      {editProject && campLookups && (
+        <ProjectFormModal T={T} session={session} project={editProject} lookups={campLookups}
+          onSaved={() => { setEditProject(null); load(); }} onClose={() => setEditProject(null)} />
+      )}
       {bulkOpen && sel && (
         <BulkAssignPMModal
           T={T} session={session} campus={sel}
