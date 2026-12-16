@@ -116,6 +116,7 @@ import { nameInitials } from "./nameInitials.js";
 import { canEditPmo, isHeadView } from "./headView.js";
 import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeBoot.js";
 import ThemeChooser from "./ThemeChooser.jsx";
+import { WORKSPACE_ON } from "./workspace.js";
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip, Legend);
 
 // Settings rows written before the save path was fixed contain a JSON string
@@ -339,7 +340,8 @@ const NAV = [
 const PMO_NAV = [
   // PMO Achievements and PMO Goals: one tab with a switch from 12 Nov 2026, two tabs since 25 Nov 2026 (PMO).
   { id:"achievements", Icon:Trophy, label:"PMO Achievements" },
-  { id:"goals", Icon:Target, label:"PMO Goals" },
+  // Renamed "PMO Workspace" on /preview/ (16 Dec 2026, WORKSPACE_ON); the id stays "goals" for links and emails.
+  { id:"goals", Icon:Target, label: WORKSPACE_ON ? "PMO Workspace" : "PMO Goals" },
   // New PDDs from the E-PDD portal (PMO). Under Administration since 5 Nov 2026 (PMO), above User Management.
   { id:"review", Icon:ClipboardCheck, label:"PMO Review" },
   { id:"users", Icon:Users,    label:"User Management" },
@@ -8902,6 +8904,34 @@ const PmoGoalsPage = lazy(() => import("./PmoTasks.jsx").catch(() => {
   try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
   return { PmoTasksPage: () => null };
 }).then(m => ({ default: m.PmoTasksPage })));
+// PMO Presentations (PMO Workspace, /preview/ only since 16 Dec 2026): loaded only when the view is opened.
+const PmoPresentationsPage = WORKSPACE_ON ? lazy(() => import("./PmoPresentations.jsx").catch(() => {
+  try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
+  return { PmoPresentations: () => null };
+}).then(m => ({ default: m.PmoPresentations }))) : null;
+// PMO Workspace: a switch Goals & Tasks | Presentations above the page (same look as Campus Sites | Compare).
+// Last view kept in localStorage "pmo-workspace-view".
+function PmoWorkspace({ T, goals }) {
+  const [view, setViewRaw] = useState(() => { try { return localStorage.getItem("pmo-workspace-view") === "presentations" ? "presentations" : "goals"; } catch (_) { return "goals"; } });
+  const setView = (v) => { setViewRaw(v); try { localStorage.setItem("pmo-workspace-view", v); } catch (_) { /* ignore */ } };
+  const vp = useViewport();
+  return (
+    <>
+      <div data-workspace="bar" style={{ flexShrink:0, display:"flex", alignItems:"center", padding:`${SP.md}px ${vp.isCompact ? SP.md : SP.xl}px 0`, background:T.page }}>
+        <div role="tablist" aria-label="PMO Workspace view" style={{ display:"flex", padding:2, borderRadius:R.pill, border:`1px solid ${T.border}`, background:T.surface, flexShrink:0 }}>
+          {[["goals","Goals & Tasks"],["presentations","Presentations"]].map(([v,l]) => (
+            <button key={v} role="tab" data-view={v} aria-selected={view === v} className="pmo-focusable pmo-btn" onClick={() => setView(v)}
+              style={{ padding:"6px 14px", borderRadius:R.pill, border:"none", cursor:"pointer", fontSize:12.5, fontFamily:TYPE.body.fontFamily,
+                background: view === v ? `${BRAND.blue}22` : "transparent", color: view === v ? T.textOf(BRAND.blue) : T.muted, fontWeight: view === v ? 700 : 500 }}>{l}</button>
+          ))}
+        </div>
+      </div>
+      {view === "presentations"
+        ? <Suspense fallback={<div style={{ flex:1, color:T.muted, fontSize:13, padding:20 }}>Loading presentations…</div>}><PmoPresentationsPage T={T} /></Suspense>
+        : goals}
+    </>
+  );
+}
 // Inventory (PMO, 26 Oct 2026): loaded only when the page is opened. Reload once on a missing chunk, as above.
 const InventoryPage = lazy(() => import("./Inventory.jsx").catch(() => {
   try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
@@ -12322,7 +12352,9 @@ const PAGE_TITLES = {
   review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, checked every 5 minutes" },
   benefits: { title:"Benefits Realization", subtitle:"Revenue, student experience and patient experience from completed FY 25-26 and FY 26-27 projects" },
   achievements: { title:"PMO Achievements", subtitle:"What the PMO has achieved" },
-  goals: { title:"PMO Goals", subtitle:"The team's goals, tasks and pending PRs" },
+  goals: WORKSPACE_ON
+    ? { title:"PMO Workspace", subtitle:"Goals, tasks, pending PRs and PMO presentations" }
+    : { title:"PMO Goals", subtitle:"The team's goals, tasks and pending PRs" },
   inventory: { title:"Inventory", subtitle:"Items procured from FY 25-26 till present \u00b7 SAP ME2J" },
   cashflow: { title:"Project Cashflows", subtitle:"FY 26-27 monthly spend profile \u00b7 CAPEX including PMDC, with investment shown separately" },
   upd:  { title:"Updates",         subtitle:"Project comments and communications" },
@@ -13859,8 +13891,11 @@ export default function App() {
               {effectivePage === "achievements"
                 ? <PmoAchievementsPage T={T} session={session} supa={supa} onOpenProject={openProject}
                     onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
-                : <PmoGoalsPage T={T} session={session} supa={supa} onOpenProject={openProject}
-                    onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />}
+                : WORKSPACE_ON
+                  ? <PmoWorkspace T={T} goals={<PmoGoalsPage T={T} session={session} supa={supa} onOpenProject={openProject}
+                      onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />} />
+                  : <PmoGoalsPage T={T} session={session} supa={supa} onOpenProject={openProject}
+                      onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />}
             </div>
           </Suspense>
         )}
