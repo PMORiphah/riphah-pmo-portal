@@ -12,7 +12,10 @@ import { Input, useViewport } from "./ui.jsx";
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export const SITE = "https://pmo-presentations.vercel.app/";
-const deckUrl = (id) => `${SITE}?deck=${encodeURIComponent(id)}`;
+// One small page per deck (16 Dec 2026: 1.4-3.9 MB each instead of the 13.6 MB hub); fast=1 skips the deck's 1.4 s loader.
+const deckUrl = (id) => `${SITE}${encodeURIComponent(id)}.html?deck=${encodeURIComponent(id)}`;
+const viewUrl = (id) => `${deckUrl(id)}&fast=1`;
+const WARM_MAX = 3;   // decks kept loaded in the background (least recently used goes first)
 const IMG = (id, n) => `${import.meta.env.BASE_URL}presentations/${id}-${n}.webp`;
 
 // sort: YYYY-MM(-DD) for newest-first ordering; null = undated (shown last, no date on the card).
@@ -57,32 +60,46 @@ async function copyText(text) {
 }
 
 /* ─── Card ──────────────────────────────────────────────────────────────── */
-function DeckCard({ T, d, i, onPresent, onCopy }) {
+// The thumbnail plays through the deck's frames on its own while the card is on screen (staggered per card),
+// faster under the pointer; it pauses off screen, in a hidden tab and under reduced motion.
+function DeckCard({ T, d, i, onPresent, onCopy, onWarm }) {
   const [frame, setFrame] = useState(0);
-  const [warm, setWarm] = useState(false);   // preview frames are fetched on the first hover only
-  const timer = useRef(null);
+  const [seen, setSeen] = useState(false);     // preview frames are fetched once the card is on screen
+  const [hot, setHot] = useState(false);
+  const ref = useRef(null);
   const color = catColor(d.cat);
-  const start = () => {
-    setWarm(true);
-    if (reduced()) return;
-    clearInterval(timer.current);
-    timer.current = setInterval(() => setFrame(f => (f + 1) % FRAMES), 1300);
-    setFrame(1);
-  };
-  const stop = () => { clearInterval(timer.current); timer.current = null; setFrame(0); };
-  useEffect(() => () => clearInterval(timer.current), []);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    if (!("IntersectionObserver" in window)) { setSeen(true); return; }
+    const io = new IntersectionObserver(([e]) => setSeen(v => v || e.isIntersecting), { rootMargin: "120px" });
+    io.observe(el);
+    let vis = false;
+    const io2 = new IntersectionObserver(([e]) => { vis = e.isIntersecting; }, { threshold: 0.35 });
+    io2.observe(el);
+    if (reduced()) return () => { io.disconnect(); io2.disconnect(); };
+    let t = null;
+    const tick = () => {
+      if (vis && document.visibilityState === "visible") setFrame(f => (f + 1) % FRAMES);
+      t = setTimeout(tick, el.dataset.hot === "1" ? 1100 : 2400);
+    };
+    const first = setTimeout(tick, 900 + (i % 6) * 420);
+    return () => { io.disconnect(); io2.disconnect(); clearTimeout(first); clearTimeout(t); };
+  }, [i]);
+  const intent = () => { setHot(true); onWarm(d.id); };
   const btn = {
     display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, height: 32, padding: "0 12px",
     borderRadius: R.pill, border: `1px solid ${T.border}`, background: "transparent", color: T.text,
     fontSize: 12, fontWeight: 600, fontFamily: TYPE.body.fontFamily, cursor: "pointer", textDecoration: "none", whiteSpace: "nowrap",
   };
   return (
-    <article data-deck={d.id} className="pp-card pp-rise" onMouseEnter={start} onMouseLeave={stop} onFocus={start} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) stop(); }}
+    <article ref={ref} data-deck={d.id} data-hot={hot ? "1" : "0"} className="pp-card pp-rise"
+      onPointerEnter={intent} onPointerLeave={() => setHot(false)} onTouchStart={intent} onFocus={intent}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setHot(false); }}
       style={{ "--cc": color, animationDelay: `${Math.min(i, 8) * 60}ms`, display: "flex", flexDirection: "column", minWidth: 0,
         borderRadius: R.lg, overflow: "hidden", border: `1px solid ${T.border}`, background: T.surface, boxShadow: T.shadow }}>
       <button type="button" className="pp-thumb pmo-focusable" onClick={() => onPresent(d)} aria-label={`Present ${d.title}`}
         style={{ position: "relative", display: "block", width: "100%", aspectRatio: "16 / 9", padding: 0, border: "none", cursor: "pointer", background: BRAND.navyDeep, overflow: "hidden" }}>
-        {Array.from({ length: FRAMES }, (_, n) => (n === 0 || warm) && (
+        {Array.from({ length: FRAMES }, (_, n) => (n === 0 || seen) && (
           <img key={n} src={IMG(d.id, n)} alt={n === 0 ? `Cover of ${d.title}` : ""} aria-hidden={n === 0 ? undefined : "true"}
             loading="lazy" decoding="async" width="640" height="360" data-frame={n}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: frame === n ? 1 : 0,
@@ -125,11 +142,33 @@ function DeckCard({ T, d, i, onPresent, onCopy }) {
   );
 }
 
-/* ─── Viewer ────────────────────────────────────────────────────────────── */
-function Viewer({ d, onClose, compact }) {
-  const [loaded, setLoaded] = useState(false);
+/* ─── Viewer and stage ───────────────────────────────────────────────────── */
+// Decks are loaded ahead (on the first card at idle, and on hover / touch / focus) in iframes that stay in
+// one fixed layer: moving an iframe in the DOM reloads it, so opening a deck only changes its position and
+// the deck is already there. Off-screen frames are throttled by the browser.
+const BAR_H = 50;
+function Stage({ warm, open, loaded, onLoaded, frames }) {
+  return (
+    <div aria-hidden={open ? undefined : "true"} data-pp="stage">
+      {warm.map(id => {
+        const on = open === id;
+        const d = DECKS.find(x => x.id === id);
+        return (
+          <iframe key={id} ref={(el) => { if (el) frames.current[id] = el; else delete frames.current[id]; }}
+            src={viewUrl(id)} title={d ? d.title : id} data-deck-frame={id} tabIndex={on ? 0 : -1}
+            onLoad={() => onLoaded(id)} allow="fullscreen; clipboard-write" allowFullScreen
+            style={on
+              ? { position: "fixed", left: 0, right: 0, bottom: 0, top: `calc(${BAR_H}px + env(safe-area-inset-top, 0px))`, width: "100%", height: `calc(100% - ${BAR_H}px - env(safe-area-inset-top, 0px))`,
+                  border: "none", zIndex: 1401, background: "#050C17", opacity: loaded[id] ? 1 : 0, transition: "opacity 300ms ease" }
+              : { position: "fixed", left: "-300vw", top: 0, width: "100vw", height: `calc(100vh - ${BAR_H}px)`, border: "none", pointerEvents: "none", opacity: 0 }} />
+        );
+      })}
+    </div>
+  );
+}
+
+function Viewer({ d, onClose, compact, ready, frameEl }) {
   const [slow, setSlow] = useState(false);
-  const frame = useRef(null);
   const closeBtn = useRef(null);
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } };
@@ -139,18 +178,18 @@ function Viewer({ d, onClose, compact }) {
     closeBtn.current?.focus();
     return () => { window.removeEventListener("keydown", onKey); clearTimeout(t); try { prev?.focus?.(); } catch (_) { /* ignore */ } };
   }, [onClose]);
-  const onLoad = () => {
-    setLoaded(true);
-    // Arrow keys go to the deck once the frame has focus.
-    try { frame.current?.focus(); frame.current?.contentWindow?.focus(); } catch (_) { /* cross-origin: focus() on the element is enough */ }
-  };
+  useEffect(() => {   // arrow keys go to the deck once it is showing
+    if (!ready) return;
+    const el = frameEl();
+    try { el?.focus(); el?.contentWindow?.focus(); } catch (_) { /* cross-origin: focus() on the element is enough */ }
+  }, [ready, frameEl]);
   const url = deckUrl(d.id);
   const barBtn = { display: "inline-flex", alignItems: "center", gap: 6, height: 32, padding: "0 12px", borderRadius: R.pill, border: "1px solid rgba(255,255,255,0.18)",
     background: "rgba(255,255,255,0.06)", color: "#fff", fontSize: 12, fontWeight: 600, fontFamily: TYPE.body.fontFamily, cursor: "pointer", textDecoration: "none", whiteSpace: "nowrap" };
   return (
     <div role="dialog" aria-modal="true" aria-label={`${d.title}, presentation`} data-pp="viewer" className="pp-viewer"
       style={{ position: "fixed", inset: 0, zIndex: 1400, display: "flex", flexDirection: "column", background: "#050C17" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: compact ? "8px 10px" : "8px 14px", paddingTop: `max(8px, env(safe-area-inset-top))`,
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: compact ? "0 10px" : "0 14px", height: BAR_H, boxSizing: "content-box", paddingTop: "env(safe-area-inset-top, 0px)",
         background: `linear-gradient(90deg, ${BRAND.navyDeep}, ${BRAND.navy})`, borderBottom: `1px solid ${BRAND.gold}55`, color: "#fff", flexShrink: 0 }}>
         <Presentation size={16} style={{ color: BRAND.gold, flexShrink: 0 }} />
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -166,10 +205,7 @@ function Viewer({ d, onClose, compact }) {
         </button>
       </div>
       <div style={{ position: "relative", flex: 1, minHeight: 0 }}>
-        <iframe ref={frame} src={url} title={d.title} onLoad={onLoad}
-          allow="fullscreen; clipboard-write" allowFullScreen
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: "none", background: "#050C17", opacity: loaded ? 1 : 0, transition: "opacity 400ms ease" }} />
-        {!loaded && (
+        {!ready && (
           <div data-pp="loading" style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", pointerEvents: slow ? "auto" : "none" }}>
             <div style={{ textAlign: "center", color: "#fff", padding: SP.lg }}>
               <div style={{ position: "relative", width: 260, maxWidth: "70vw", aspectRatio: "16 / 9", margin: "0 auto 16px", borderRadius: R.md, overflow: "hidden", boxShadow: "0 20px 50px -20px #000" }}>
@@ -197,6 +233,23 @@ export function PmoPresentations({ T }) {
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("all");
   const [open, setOpen] = useState(null);
+  const [warm, setWarm] = useState([]);          // deck ids loaded in the background, most recent last
+  const [loaded, setLoaded] = useState({});
+  const frames = useRef({});
+  const warmDeck = useCallback((id) => setWarm(w => {
+    if (w.includes(id)) return w;
+    const next = [...w, id];
+    while (next.length > WARM_MAX) { const drop = next.find(x => x !== id && x !== open); if (!drop) break; next.splice(next.indexOf(drop), 1); }
+    return next;
+  }), [open]);
+  const onLoaded = useCallback((id) => setLoaded(l => (l[id] ? l : { ...l, [id]: true })), []);
+  const present = useCallback((d) => { warmDeck(d.id); setOpen(d.id); }, [warmDeck]);
+  useEffect(() => {   // get the newest deck ready while the page settles (not on a data-saving connection)
+    if (navigator.connection?.saveData) return;
+    const t = setTimeout(() => warmDeck(sorted[0].id), 1200);
+    return () => clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [toast, setToast] = useState(null);
   const toastT = useRef(null);
   useEffect(() => () => clearTimeout(toastT.current), []);
@@ -217,6 +270,7 @@ export function PmoPresentations({ T }) {
     clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(null), 2600);
   }, []);
   const close = useCallback(() => setOpen(null), []);
+  const frameOf = useCallback(() => (open ? frames.current[open] : null), [open]);
 
   const cols = vp.width >= 1500 ? 4 : vp.width >= 1000 ? 3 : vp.width >= 640 ? 2 : 1;
   const chip = (key, label, color, n) => {
@@ -290,7 +344,7 @@ export function PmoPresentations({ T }) {
         {/* Grid */}
         {shown.length ? (
           <div data-pp="grid" style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: compact ? SP.md : SP.lg }}>
-            {shown.map((d, i) => <DeckCard key={d.id} T={T} d={d} i={i} onPresent={setOpen} onCopy={onCopy} />)}
+            {shown.map((d, i) => <DeckCard key={d.id} T={T} d={d} i={i} onPresent={present} onCopy={onCopy} onWarm={warmDeck} />)}
           </div>
         ) : (
           <div data-pp="empty" style={{ textAlign: "center", padding: SP.xxxl, color: T.muted, border: `1px dashed ${T.border}`, borderRadius: R.lg }}>
@@ -313,7 +367,8 @@ export function PmoPresentations({ T }) {
           <Check size={15} style={{ color: DATA.positive, flexShrink: 0 }} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{toast}</span>
         </div>
       )}
-      {open && <Viewer d={open} onClose={close} compact={compact} />}
+      <Stage warm={warm} open={open} loaded={loaded} onLoaded={onLoaded} frames={frames} />
+      {open && <Viewer d={DECKS.find(x => x.id === open)} onClose={close} compact={compact} ready={!!loaded[open]} frameEl={frameOf} />}
     </div>
   );
 }
