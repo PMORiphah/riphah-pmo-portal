@@ -32,6 +32,8 @@ export const LISTS = [
   { key: "exec_pmo",    kind: "member", fallback: "Engr. Usman Ahmed Umar", title: "Executive PMO",    color: DATA.positive },
   { key: "po1",         kind: "member", fallback: "Mr. Abdullah Azhar",     title: "Executive PMO",    color: DATA.violet },
   { key: "po2",         kind: "member", fallback: "Mr. Atisham ul Haq",     title: "Projects Officer", color: "#A8D13A" },
+  // MTO PMO (PMO, 16 Dec 2026): orchid, the purple family of the MTO cards on Team & About, kept clear of Abdullah's violet.
+  { key: "mto1",        kind: "member", fallback: "Mr. Minhaj ul Hussain",  title: "MTO PMO",          color: "#D46BE3" },
 ];
 // Who can be recorded as having made a PR (PMO, 12 Nov 2026): the Executive PMOs and the Projects Officer.
 const PR_MAKERS = ["exec_pmo", "po1", "po2"];
@@ -158,13 +160,21 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const [history, setHistory] = useState(null);     // PR history window: { maker }
   const [filter, setFilter] = useState("all");
   const [prMore, setPrMore] = useState(false);
-  const [jumped, setJumped] = useState(null);   // the list just jumped to from the Team strip (flashes)
+  const [jumped, setJumped] = useState(null);
+  const [detail, setDetail] = useState(null);   // list key shown in the person pop-up   // the list just jumped to from the Team strip (flashes)
   const jumpT = useRef(null);
   const [toast, setToast] = useState(null);
   const [justDone, setJustDone] = useState(null);
   const toastT = useRef(null), doneT = useRef(null);
   const flash = (text) => { setToast(text); clearTimeout(toastT.current); toastT.current = setTimeout(() => setToast(null), 5000); };
   useEffect(() => () => { clearTimeout(toastT.current); clearTimeout(doneT.current); }, []);
+  useEffect(() => {
+    if (!detail) return;
+    const onKey = (e) => { if (e.key === "Escape" && !document.querySelector('[role="dialog"]:not([data-detail])')) setDetail(null); };
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [detail]);
   const [showDone, setShowDone] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [anim, setAnim] = useState(() => !reduced());
@@ -388,8 +398,10 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
   // ── team board: PMO To-Do + one column per member, plus a team pulse tile ──
   // PMO To-Do, the Head PMO, then each member (PMO, 15 Nov 2026: the Head PMO is a column like the rest).
   const boardLists = LISTS.filter(l => l.key !== "pending_pr");
-  // Six lists: always an even block (3 × 2 on a computer, 2 × 3 on a tablet, one column on a phone).
-  const boardCols = compact ? 1 : vp.width < 1180 ? 2 : 3;
+  // Seven lists plus the "Team this week" spotlight, always an even block (16 Dec 2026, with the MTO PMO):
+  // 4 × 2 on a wide screen, 3 × 3 (spotlight spans two) on a laptop, 2 × 4 on a tablet, one column on a phone.
+  const boardCols = compact ? 1 : vp.width < 1180 ? 2 : vp.width < 1560 ? 3 : 4;
+  const spotSpan = Math.max(1, boardCols - (boardLists.length % boardCols || boardCols));
   const COLH = 450;
   // The person's avatar inside their completion ring (columns and the Team strip).
   const ringAvatar = (m, done, total, size, glow) => {
@@ -431,9 +443,9 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
       </div>
     );
     return (
-      <div key={l.key} data-list={l.key} className={`pt-rise br-card${jumped === l.key ? " pt-flash" : ""}`} style={{ animationDelay: `${120 + i * 70}ms`, minWidth: 0, height: compact ? "auto" : COLH, background: T.card,
+      <div key={l.key} data-list={l.key} onClick={openDetail(l.key)} title="Click for the full view" className={`pt-rise br-card pt-openable${jumped === l.key ? " pt-flash" : ""}`} style={{ animationDelay: `${120 + i * 70}ms`, minWidth: 0, height: compact ? "auto" : COLH, background: T.card,
         border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadow, overflow: "hidden", display: "flex", flexDirection: "column", "--fc": m.color }}>
-        <div style={{ position: "relative", padding: compact ? "14px 14px 10px" : "16px 16px 12px", background: `linear-gradient(160deg, ${m.color}22, transparent 70%)` }}>
+        <div className="pt-colhead" style={{ position: "relative", overflow: "hidden", padding: compact ? "14px 14px 10px" : "16px 16px 12px", background: `linear-gradient(160deg, ${m.color}22, transparent 70%)` }}>
           <div style={{ position: "absolute", inset: "0 0 auto 0", height: 3, background: `linear-gradient(90deg, ${m.color}, ${m.color}33)` }} />
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             {ringAvatar(m, totalDone, allIn.length, 54)}
@@ -492,7 +504,9 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
       week: ts.filter(t => t.done && new Date(t.done_at) >= Date.now() - 7 * DAY).length, overdue: ts.filter(t => dueState(t, today) === "overdue").length };
   });
   const teamWeek = team.reduce((n, x) => n + x.week, 0), teamOpen = team.reduce((n, x) => n + x.open, 0), teamLate = team.reduce((n, x) => n + x.overdue, 0);
-  const stripCols = compact ? 2 : vp.width < 1180 ? 3 : 6;
+  // Seven people: one row on a computer or tablet; a sideways strip of cards on a phone (no uneven last row).
+  const stripCols = team.length;
+  const ringSize = compact ? 58 : vp.width < 1500 ? 58 : 68;
   const renderTeam = () => (
     <section data-team-strip="" className="pt-rise" style={{ animationDelay: "60ms", position: "relative", overflow: "hidden", borderRadius: R.xl, color: "#fff", marginBottom: compact ? SP.sm : SP.md,
       padding: compact ? "16px 14px" : "20px 22px", border: "1px solid rgba(255,255,255,0.08)", boxShadow: T.shadowLg,
@@ -512,14 +526,17 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
               <b style={{ ...TYPE.metric, fontSize: 15, color: c }}>{v}</b><span style={{ ...TYPE.caption, fontSize: 10.5, color: "rgba(255,255,255,0.7)" }}>{l}</span></span>))}
         </div>
       </div>
-      <div style={{ position: "relative", display: "grid", gap: compact ? 8 : 12, gridTemplateColumns: `repeat(${stripCols}, minmax(0, 1fr))` }}>
+      <div className={compact ? "pt-strip-scroll" : ""} style={compact
+        ? { position: "relative", display: "flex", gap: 8, overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -14px", padding: "2px 14px 6px", scrollPaddingLeft: 14 }
+        : { position: "relative", display: "grid", gap: vp.width < 1500 ? 8 : 12, gridTemplateColumns: `repeat(${stripCols}, minmax(0, 1fr))` }}>
         {team.map((x, i) => (
           <button key={x.key} type="button" onClick={() => jumpTo(x.key)} data-team={x.key} className="pmo-focusable pt-person pt-rise"
             aria-label={`${x.m.label}: ${x.open} open, ${x.overdue} late, ${x.week} done this week. Go to the list`}
             style={{ animationDelay: `${120 + i * 60}ms`, "--pc": x.m.color, display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 8, minWidth: 0,
-              padding: compact ? "12px 8px" : "16px 10px 14px", borderRadius: R.lg, cursor: "pointer", color: "#fff", fontFamily: TYPE.body.fontFamily,
+              ...(compact ? { flex: "0 0 136px", scrollSnapAlign: "start" } : null),
+              padding: compact ? "12px 8px" : vp.width < 1500 ? "14px 8px 12px" : "16px 10px 14px", borderRadius: R.lg, cursor: "pointer", color: "#fff", fontFamily: TYPE.body.fontFamily,
               background: `linear-gradient(180deg, ${x.m.color}1f, rgba(255,255,255,0.03) 70%)`, border: "1px solid rgba(255,255,255,0.1)" }}>
-            {ringAvatar(x.m, x.done, x.total, compact ? 58 : 68, true)}
+            {ringAvatar(x.m, x.done, x.total, ringSize, true)}
             <div style={{ minWidth: 0, width: "100%" }}>
               <div style={{ ...TYPE.bodySm, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.m.kind === "member" ? x.m.label.replace(/^(Mr|Mrs|Ms|Engr|Dr)\.?\s+/i, "") : "PMO To-Do"}</div>
               <div style={{ ...TYPE.caption, fontSize: 10.5, color: x.m.color === BRAND.blueBright ? "#9cc8f2" : x.m.color, fontWeight: 700, marginTop: 1, filter: "brightness(1.25)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -538,6 +555,244 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
     </section>
   );
 
+
+  // ── "Team this week" spotlight (16 Dec 2026): the tile that completes the board's even block ──
+  // Completions per day for the last 7 days (PKT), each bar split by person, plus each person's week.
+  const dayKey = (s) => new Date(new Date(s).getTime() + 5 * 3600000).toISOString().slice(0, 10);
+  const spotDays = (() => {
+    const out = [];
+    for (let i = 6; i >= 0; i--) {
+      const key = new Date(Date.now() + 5 * 3600000 - i * DAY).toISOString().slice(0, 10);
+      const d = new Date(key + "T00:00:00");
+      const parts = team.map(x => ({ key: x.key, color: x.m.color, n: all.filter(t => t.list === x.key && t.done && t.done_at && dayKey(t.done_at) === key).length })).filter(p => p.n);
+      out.push({ key, label: i === 0 ? "Today" : d.toLocaleDateString("en-GB", { weekday: "short" }), n: parts.reduce((a, p) => a + p.n, 0), parts });
+    }
+    return out;
+  })();
+  const spotMax = Math.max(1, ...spotDays.map(d => d.n));
+  const spotPeople = [...team].sort((a, b) => b.week - a.week || a.overdue - b.overdue);
+  const spotTop = spotPeople[0]?.week ? spotPeople[0] : null;
+  const weekMax = Math.max(1, ...team.map(x => x.week));
+  const addedWeek = all.filter(t => new Date(t.created_at) >= Date.now() - 7 * DAY).length;
+  const renderSpot = () => {
+    const wide = spotSpan >= 2;
+    const nameOf = (x) => x.m.kind === "member" ? x.m.label.replace(/^(Mr|Mrs|Ms|Engr|Dr)\.?\s+/i, "") : "PMO To-Do";
+    const bars = (
+      <div data-spot="days" style={{ display: "flex", alignItems: "flex-end", gap: wide ? 10 : 6, height: wide ? 150 : 66, padding: "0 2px" }}>
+        {spotDays.map((d, i) => (
+          <div key={d.key} title={`${d.label}: ${d.n} completed`} style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
+            <div style={{ ...TYPE.caption, fontSize: 10, fontWeight: 800, color: d.n ? "#fff" : "rgba(255,255,255,0.35)", lineHeight: 1 }}>{d.n || ""}</div>
+            <div className="pt-bar" style={{ animationDelay: `${300 + i * 70}ms`, width: "100%", maxWidth: wide ? 34 : 26, height: `${Math.max(d.n ? 10 : 3, (d.n / spotMax) * 100)}%`, borderRadius: 7, overflow: "hidden",
+              display: "flex", flexDirection: "column-reverse", background: d.n ? "transparent" : "rgba(255,255,255,0.1)", boxShadow: d.n ? "0 8px 18px -10px rgba(0,0,0,0.6)" : "none",
+              outline: i === 6 ? `1.5px solid ${BRAND.gold}aa` : "none", outlineOffset: 2 }}>
+              {d.parts.map(p => <span key={p.key} style={{ flex: p.n, background: `linear-gradient(180deg, ${p.color}, ${p.color}cc)` }} />)}
+            </div>
+            <div style={{ ...TYPE.label, fontSize: 8.5, color: i === 6 ? BRAND.gold : "rgba(255,255,255,0.55)", letterSpacing: 0.4 }}>{d.label}</div>
+          </div>
+        ))}
+      </div>
+    );
+    const people = (
+      <div data-spot="people" style={{ display: "flex", flexDirection: "column", gap: wide ? 7 : 2, minWidth: 0 }}>
+        {spotPeople.map((x, i) => (
+          <button key={x.key} type="button" onClick={() => jumpTo(x.key)} data-spot-person={x.key} className="pmo-focusable pt-spot-row"
+            aria-label={`${nameOf(x)}: ${x.week} completed this week${x.overdue ? `, ${x.overdue} late` : ""}`}
+            style={{ "--pc": x.m.color, display: "flex", alignItems: "center", gap: 8, width: "100%", padding: wide ? "5px 8px" : "2px 6px", borderRadius: 10, border: "1px solid transparent",
+              background: "transparent", cursor: "pointer", color: "#fff", fontFamily: TYPE.body.fontFamily, textAlign: "left" }}>
+            <span style={{ width: 22, height: 22, borderRadius: 7, flexShrink: 0, display: "grid", placeItems: "center", fontSize: 9, fontWeight: 800,
+              background: x.m.kind === "member" ? `linear-gradient(140deg, ${x.m.color}, ${x.m.color}aa)` : `linear-gradient(140deg, ${x.m.color}, ${BRAND.blue})` }}>
+              {x.m.kind === "member" ? initials(x.m.label) : <ListTodo size={11} color="#fff" />}</span>
+            <span style={{ width: wide ? 132 : 86, flexShrink: 0, display: "flex", alignItems: "center", gap: 4, ...TYPE.caption, fontSize: 11.5, fontWeight: 700, overflow: "hidden", whiteSpace: "nowrap" }}>
+              {i === 0 && x.week > 0 && !wide && <Trophy size={11} color={BRAND.gold} style={{ flexShrink: 0 }} />}{nameOf(x).split(" ")[0]}{wide && nameOf(x).includes(" ") ? ` ${nameOf(x).split(" ").slice(-1)[0]}` : ""}</span>
+            <span style={{ flex: 1, minWidth: 20, height: 6, borderRadius: 99, background: "rgba(255,255,255,0.1)", overflow: "hidden" }}>
+              <span className="pt-grow" style={{ animationDelay: `${400 + i * 60}ms`, display: "block", height: "100%", width: `${(x.week / weekMax) * 100}%`, borderRadius: 99,
+                background: `linear-gradient(90deg, ${x.m.color}aa, ${x.m.color})`, boxShadow: x.week ? `0 0 10px ${x.m.color}99` : "none" }} /></span>
+            <span style={{ width: 18, textAlign: "right", ...TYPE.metric, fontSize: 13, color: x.week ? "#fff" : "rgba(255,255,255,0.4)" }}>{x.week}</span>
+            {x.overdue > 0
+              ? <span title={`${x.overdue} late`} style={{ minWidth: 18, padding: "0 5px", borderRadius: 99, background: "#FF9AAE26", border: "1px solid #FF9AAE66", color: "#FF9AAE", fontSize: 9.5, fontWeight: 800, textAlign: "center" }}>{x.overdue}</span>
+              : <span style={{ width: 18 }} />}
+          </button>
+        ))}
+      </div>
+    );
+    return (
+      <div key="spot" data-spot="" className="pt-rise pt-spot" style={{ animationDelay: `${120 + boardLists.length * 70}ms`, gridColumn: `span ${spotSpan}`, minWidth: 0, height: compact ? "auto" : COLH,
+        position: "relative", overflow: "hidden", borderRadius: R.lg, color: "#fff", boxShadow: T.shadowLg, border: "1px solid rgba(255,255,255,0.08)", display: "flex", flexDirection: "column",
+        padding: compact ? "16px 14px" : wide ? "20px 22px" : "16px 16px 14px",
+        background: `radial-gradient(520px 240px at 100% 0%, ${BRAND.gold}2e, transparent 60%), radial-gradient(520px 260px at 0% 100%, ${DATA.violet}30, transparent 62%), linear-gradient(150deg, ${BRAND.navyDeep}, ${BRAND.navy})` }}>
+        <span aria-hidden="true" className="pt-sweep" />
+        <svg aria-hidden="true" width="260" height="260" viewBox="0 0 260 260" style={{ position: "absolute", right: -90, top: -100, opacity: 0.3, pointerEvents: "none" }}>
+          {[120, 92, 64].map((r, i) => <circle key={r} cx="130" cy="130" r={r} fill="none" stroke={BRAND.gold} strokeOpacity={0.55 - i * 0.14} strokeDasharray={i === 1 ? "3 7" : "none"}
+            style={{ animation: `ptGlow ${3.4 + i}s ease-in-out infinite` }} />)}
+        </svg>
+        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 10 }}>
+          <span style={{ width: 34, height: 34, borderRadius: 11, display: "grid", placeItems: "center", background: `${BRAND.gold}2e`, border: `1px solid ${BRAND.gold}66` }}><Sparkles size={17} color={BRAND.gold} /></span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ ...TYPE.h3, fontSize: 15.5 }}>Team this week</div>
+            <div style={{ ...TYPE.caption, fontSize: 10.5, color: "rgba(255,255,255,0.62)", display: "flex", alignItems: "center", gap: 6 }}>
+              <span className="pt-live" aria-hidden="true" /> Last 7 days · live from the board</div>
+          </div>
+        </div>
+        <div style={{ position: "relative", flex: 1, minHeight: 0, display: wide ? "grid" : "flex", flexDirection: "column", gridTemplateColumns: wide ? "minmax(0,1.05fr) minmax(0,1fr)" : undefined,
+          gap: wide ? 22 : 12, marginTop: wide ? 16 : 12 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: wide ? 14 : 10, minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <div style={{ ...TYPE.display, fontSize: wide ? 46 : 38, lineHeight: 0.95, fontVariantNumeric: "tabular-nums",
+                  background: `linear-gradient(120deg, #fff, ${BRAND.gold})`, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}><CountUp value={teamWeek} /></div>
+                <div style={{ ...TYPE.label, fontSize: 9, color: "rgba(255,255,255,0.65)", marginTop: 4 }}>tasks completed</div>
+              </div>
+              <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginLeft: "auto" }}>
+                {[[addedWeek, "added", "#9cc8f2"], [teamLate, "late", teamLate ? "#FF9AAE" : "rgba(255,255,255,0.6)"]].map(([v, l, c]) => (
+                  <span key={l} style={{ display: "inline-flex", alignItems: "baseline", gap: 4, padding: "3px 9px", borderRadius: R.pill, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                    <b style={{ ...TYPE.metric, fontSize: 13, color: c }}>{v}</b><span style={{ ...TYPE.caption, fontSize: 10, color: "rgba(255,255,255,0.7)" }}>{l}</span></span>))}
+              </div>
+            </div>
+            {bars}
+            {spotTop && wide && (
+              <div data-spot="top" style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 12, background: `linear-gradient(90deg, ${spotTop.m.color}33, rgba(255,255,255,0.04))`,
+                border: `1px solid ${spotTop.m.color}55` }}>
+                <Trophy size={15} color={BRAND.gold} />
+                <span style={{ ...TYPE.caption, fontSize: 11.5, color: "rgba(255,255,255,0.85)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <b style={{ color: "#fff" }}>{nameOf(spotTop)}</b> leads with {spotTop.week} done</span>
+              </div>
+            )}
+          </div>
+          <div className="pmo-scroll" style={{ minHeight: 0, overflow: compact ? "visible" : "auto", display: "flex", flexDirection: "column" }}>
+            {wide && <div style={{ ...TYPE.label, fontSize: 9, color: "rgba(255,255,255,0.55)", margin: "0 8px 6px" }}>Completed this week · late</div>}
+            {people}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+
+  // ── Person pop-up (16 Dec 2026, PMO): a click anywhere on a board tile (not on its buttons) opens an
+  // enlarged view of that list: KPIs, every open task with full notes, the completed list and an 8-week chart.
+  // Tick / edit / delete / add work as on the board (renderTask), so the same permissions apply.
+  const openDetail = (key) => (e) => { if (e.target.closest("button, a, input, textarea, select, [role=button]")) return; setDetail(key); };
+  const renderDetail = () => {
+    const l = LISTS.find(x => x.key === detail); if (!l) return null;
+    const m = listMeta[l.key], c = m.color;
+    const allIn = all.filter(t => t.list === l.key), doneN = allIn.filter(t => t.done).length;
+    const open = allIn.filter(t => !t.done).sort(byDue);
+    const done = allIn.filter(t => t.done).sort((a, b) => new Date(b.done_at) - new Date(a.done_at));
+    const overdue = open.filter(t => dueState(t, today) === "overdue").length;
+    const soon = open.filter(t => dueState(t, today) === "soon").length;
+    const pct = allIn.length ? Math.round((doneN / allIn.length) * 100) : 0;
+    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const wk = [];
+    for (let i = 7; i >= 0; i--) {
+      const a = new Date(start.getTime() - i * 7 * DAY), b = new Date(a.getTime() + 7 * DAY);
+      wk.push({ name: i === 0 ? "This wk" : `${a.getDate()} ${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[a.getMonth()]}`,
+        n: done.filter(t => new Date(t.done_at) >= a && new Date(t.done_at) < b).length });
+    }
+    const wkMax = Math.max(1, ...wk.map(w => w.n));
+    const dark = T.mode === "dark";
+    const kpi = (Icon, label, v, kc, i) => (
+      <div key={label} className="pt-rise" style={{ animationDelay: `${120 + i * 60}ms`, minWidth: 0, padding: compact ? "10px 12px" : "14px 16px", borderRadius: R.lg,
+        background: `linear-gradient(160deg, ${kc}22, ${dark ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.7)"} 70%)`, border: `1px solid ${kc}44`, boxShadow: `inset 3px 0 0 ${kc}` }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7, ...TYPE.label, fontSize: 9.5, color: T.muted }}>
+          <span style={{ width: 22, height: 22, borderRadius: 7, display: "grid", placeItems: "center", background: `${kc}2a` }}><Icon size={12} color={T.textOf(kc)} /></span>{label}</div>
+        <div style={{ ...TYPE.metric, fontSize: compact ? 22 : 28, color: T.text, marginTop: 6, lineHeight: 1 }}>{v}</div>
+      </div>
+    );
+    const head = (txt, n, hc) => (
+      <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 2px 4px" }}>
+        <span style={{ width: 8, height: 8, borderRadius: 99, background: hc, boxShadow: `0 0 10px ${hc}` }} />
+        <span style={{ ...TYPE.label, fontSize: 10.5, color: T.textSoft }}>{txt}</span>
+        <span style={{ padding: "0 7px", borderRadius: 99, background: `${hc}22`, color: T.textOf(hc), ...TYPE.caption, fontSize: 10.5, fontWeight: 800 }}>{n}</span>
+        <span style={{ flex: 1, height: 1, background: T.border }} />
+      </div>
+    );
+    const chart = (
+      <div data-detail="chart" style={{ padding: "14px 14px 10px", borderRadius: R.lg, border: `1px solid ${T.border}`, background: T.card }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+          <TrendingUp size={14} color={T.textOf(c)} style={{ alignSelf: "center" }} />
+          <span style={{ ...TYPE.h3, fontSize: 13.5, color: T.text }}>Completed per week</span>
+          <span style={{ ...TYPE.caption, color: T.muted }}>last 8 weeks</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 118, marginTop: 12 }}>
+          {wk.map((w, i) => (
+            <div key={w.name} title={`Week of ${w.name}: ${w.n} completed`} style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", gap: 4 }}>
+              <span style={{ ...TYPE.caption, fontSize: 10, fontWeight: 800, color: w.n ? T.text : T.dim }}>{w.n}</span>
+              <div className="pt-bar" style={{ animationDelay: `${250 + i * 60}ms`, width: "100%", maxWidth: 30, height: `${Math.max(w.n ? 10 : 4, (w.n / wkMax) * 82)}%`, borderRadius: 7,
+                background: w.n ? `linear-gradient(180deg, ${c}, ${c}88)` : T.border, boxShadow: w.n ? `0 8px 18px -10px ${c}` : "none", outline: i === 7 ? `1.5px solid ${c}` : "none", outlineOffset: 2 }} />
+              <span style={{ ...TYPE.label, fontSize: 8, color: i === 7 ? T.textOf(c) : T.dim, whiteSpace: "nowrap" }}>{w.name}</span>
+            </div>))}
+        </div>
+      </div>
+    );
+    return (
+      <div data-detail-overlay="" onMouseDown={(e) => { if (e.target === e.currentTarget) setDetail(null); }}
+        style={{ position: "fixed", inset: 0, zIndex: 900, display: "flex", alignItems: compact ? "stretch" : "center", justifyContent: "center", padding: compact ? 0 : SP.xl,
+          background: dark ? "rgba(3,8,16,0.74)" : "rgba(12,30,51,0.45)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)", animation: "pmoFade .2s ease" }}>
+        <div role="dialog" aria-modal="true" aria-label={`${m.label} tasks`} data-detail={l.key} className="pt-detail" style={{ "--fc": c, width: compact ? "100%" : "min(1120px, 100%)",
+          height: compact ? "100%" : "auto", maxHeight: compact ? "100%" : "90vh", display: "flex", flexDirection: "column", overflow: "hidden", background: T.surface,
+          borderRadius: compact ? 0 : R.xl, border: compact ? "none" : `1px solid ${c}55`, boxShadow: `0 40px 90px -30px rgba(0,0,0,0.65), 0 0 0 1px ${c}22, 0 30px 80px -50px ${c}` }}>
+          {/* Header band */}
+          <div style={{ position: "relative", overflow: "hidden", flexShrink: 0, color: "#fff", padding: compact ? "18px 16px 16px" : "26px 30px 22px",
+            background: `radial-gradient(620px 260px at 0% 0%, ${c}66, transparent 62%), radial-gradient(520px 260px at 100% 100%, ${BRAND.gold}2e, transparent 60%), linear-gradient(135deg, ${BRAND.navyDeep}, ${BRAND.navy})` }}>
+            <span aria-hidden="true" className="pt-sweep" />
+            <svg aria-hidden="true" width="360" height="360" viewBox="0 0 360 360" style={{ position: "absolute", right: -110, top: -150, opacity: 0.35, pointerEvents: "none" }}>
+              {[170, 130, 90].map((r, i) => <circle key={r} cx="180" cy="180" r={r} fill="none" stroke={c} strokeOpacity={0.6 - i * 0.15} strokeDasharray={i === 1 ? "4 8" : "none"}
+                style={{ animation: `ptGlow ${3 + i}s ease-in-out infinite` }} />)}
+            </svg>
+            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: compact ? 14 : 20 }}>
+              <div className="pt-detail-ava">{ringAvatar(m, doneN, allIn.length, compact ? 72 : 96, true)}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ ...TYPE.label, fontSize: 10, color: c, filter: "brightness(1.35)", letterSpacing: 1.2 }}>{m.kind === "member" ? m.title : "Team-wide tasks"}</div>
+                <div style={{ ...TYPE.display, fontSize: compact ? 22 : 32, lineHeight: 1.1, marginTop: 4, overflowWrap: "anywhere" }}>{m.label}</div>
+                <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.72)", marginTop: 6 }}>
+                  {open.length} open · {doneN} completed{overdue ? ` · ${overdue} overdue` : ""}</div>
+              </div>
+              {!compact && (
+                <div style={{ textAlign: "right", flexShrink: 0, marginRight: 8 }}>
+                  <div style={{ ...TYPE.display, fontSize: 44, lineHeight: 1, background: `linear-gradient(120deg, #fff, ${c})`, WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}><CountUp value={pct} />%</div>
+                  <div style={{ ...TYPE.label, fontSize: 9, color: "rgba(255,255,255,0.6)", marginTop: 4 }}>completed</div>
+                </div>)}
+              <button onClick={() => setDetail(null)} aria-label="Close" data-detail-close className="pmo-focusable pt-x"
+                style={{ alignSelf: "flex-start", width: 36, height: 36, flexShrink: 0, borderRadius: 12, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.08)", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center" }}>
+                <X size={17} /></button>
+            </div>
+          </div>
+          {/* Body */}
+          <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", padding: compact ? "14px 14px 24px" : "20px 30px 28px",
+            background: `linear-gradient(180deg, ${c}0f, transparent 220px), ${T.surface}` }}>
+            <div style={{ display: "grid", gap: compact ? 8 : 12, gridTemplateColumns: compact ? "1fr 1fr" : "repeat(5, minmax(0,1fr))" }}>
+              {kpi(ListTodo, "Open", open.length, c, 0)}
+              {kpi(CircleCheckBig, "Completed", doneN, DATA.positive, 1)}
+              {kpi(AlarmClock, "Overdue", overdue, overdue ? DATA.danger : DATA.neutral, 2)}
+              {kpi(CalendarClock, "Due in 7 days", soon, DATA.warning, 3)}
+              {compact ? <div style={{ gridColumn: "span 2", minWidth: 0 }}>{kpi(Percent, "Completion", `${pct}%`, BRAND.gold, 4)}</div> : kpi(Percent, "Completion", `${pct}%`, BRAND.gold, 4)}
+            </div>
+            <div style={{ display: "grid", gap: compact ? SP.md : SP.lg, marginTop: compact ? SP.md : SP.lg, gridTemplateColumns: compact ? "1fr" : "minmax(0,1.35fr) minmax(0,1fr)", alignItems: "start" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ flex: 1 }}>{head("Open tasks · by due date", open.length, c)}</div>
+                  <button onClick={() => setEdit({ list: l.key })} data-detail-add className="pmo-focusable pt-add" style={{ "--ac": c, display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px",
+                    borderRadius: R.pill, cursor: "pointer", border: `1.5px dashed ${c}88`, background: `${c}12`, color: T.textOf(c), ...TYPE.caption, fontWeight: 800, fontFamily: TYPE.body.fontFamily, marginBottom: 4 }}>
+                    <Plus size={13} /> Add task</button>
+                </div>
+                {open.length ? open.map(t => renderTask(t, c)) : (
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, padding: 16, marginTop: 8, borderRadius: R.lg, border: `1.5px dashed ${T.border}` }}>
+                    <Sparkles size={20} color={c} /><span style={{ ...TYPE.bodySm, color: T.muted }}>All clear: no open tasks.</span></div>)}
+              </div>
+              <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: compact ? SP.md : SP.lg }}>
+                {chart}
+                <div>
+                  {head("Completed", done.length, DATA.positive)}
+                  {done.length ? done.map(t => renderTask(t, c)) : <div style={{ ...TYPE.caption, color: T.muted, padding: "10px 4px" }}>Nothing completed yet.</div>}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.page }}>
     <div data-page="pmo-tasks" style={{ padding: compact ? SP.md : SP.xl, paddingTop: compact ? SP.sm : SP.md, display: "flex", flexDirection: "column", gap: compact ? SP.md : SP.lg }}>
@@ -549,7 +804,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
         @keyframes ptGrow { from { transform: scaleX(0) } to { transform: scaleX(1) } }
         @keyframes ptToast { from { opacity: 0; transform: translate(-50%, 16px) } to { opacity: 1; transform: translate(-50%, 0) } }
         @keyframes ptSpin { to { transform: rotate(360deg) } }
-        .pt-rise { animation: ptRise 600ms cubic-bezier(.2,.7,.2,1) both }
+        .pt-rise { animation: ptRise 600ms cubic-bezier(.2,.7,.2,1) backwards }
         .pt-pop { animation: ptPop 900ms ease-out }
         .pt-float { animation: ptFloat 3.2s ease-in-out infinite }
         .pt-grow { transform-origin: left; animation: ptGrow 1100ms cubic-bezier(.2,.7,.2,1) both }
@@ -584,7 +839,27 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
         .pt-chip:hover { transform: translateY(-1px) }
         .pt-maker { transition: transform ${MOTION.fast}, background ${MOTION.fast} }
         .pt-maker:hover { transform: translateY(-2px); background: rgba(255,255,255,0.14) !important }
-        @media (prefers-reduced-motion: reduce) { .pt-rise, .pt-glow, .pt-pop, .pt-float, .pt-grow { animation: none !important } .br-card:hover, .pt-pr:hover, .pt-row:hover, .pt-tick:hover { transform: none } }
+        .br-card:hover { border-color: color-mix(in srgb, var(--fc) 55%, transparent) !important; box-shadow: ${T.shadowLg}, 0 22px 44px -26px var(--fc) }
+        .br-card:hover .pt-avatar svg { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--fc) 75%, transparent)) !important }
+        .pt-colhead::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
+          background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--fc) 22%, transparent) 50%, transparent 70%) }
+        .br-card:hover .pt-colhead::after { transform: translateX(120%); transition: transform 1100ms cubic-bezier(.2,.7,.2,1) }
+        @keyframes ptBar { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+        @keyframes ptSweep { 0%, 70% { transform: translateX(-130%) } 100% { transform: translateX(130%) } }
+        @keyframes ptLive { 0% { box-shadow: 0 0 0 0 rgba(127,232,212,0.7) } 70%, 100% { box-shadow: 0 0 0 6px rgba(127,232,212,0) } }
+        .pt-bar { transform-origin: bottom; animation: ptBar 900ms cubic-bezier(.2,.7,.2,1) both }
+        .pt-sweep { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.06) 50%, transparent 65%); animation: ptSweep 9s ease-in-out infinite }
+        .pt-live { width: 7px; height: 7px; border-radius: 99px; background: #7FE8D4; display: inline-block; animation: ptLive 2.4s ease-out infinite }
+        .pt-spot { transition: transform ${MOTION.fast}, box-shadow ${MOTION.fast} }
+        .pt-spot:hover { transform: translateY(-3px) }
+        .pt-spot-row { transition: background ${MOTION.fast}, border-color ${MOTION.fast}, transform ${MOTION.fast} }
+        .pt-spot-row:hover { background: color-mix(in srgb, var(--pc) 16%, transparent) !important; border-color: color-mix(in srgb, var(--pc) 45%, transparent) !important; transform: translateX(2px) }
+        .pt-openable { cursor: zoom-in } .pt-openable button, .pt-openable a { cursor: pointer }
+        .pt-x { transition: background ${MOTION.fast}, transform ${MOTION.fast} } .pt-x:hover { background: rgba(255,255,255,0.18) !important; transform: rotate(90deg) }
+        .pt-detail { animation: ptPopIn 320ms cubic-bezier(.2,.8,.2,1) both }
+        @keyframes ptPopIn { from { opacity: 0; transform: translateY(18px) scale(.97) } to { opacity: 1; transform: none } }
+        .pt-strip-scroll { scrollbar-width: none } .pt-strip-scroll::-webkit-scrollbar { display: none }
+        @media (prefers-reduced-motion: reduce) { .pt-rise, .pt-glow, .pt-pop, .pt-float, .pt-grow, .pt-bar, .pt-sweep, .pt-live { animation: none !important } .pt-colhead::after { display: none } .br-card:hover, .pt-pr:hover, .pt-row:hover, .pt-tick:hover { transform: none } }
       `}</style>
 
       {/* Hero */}
@@ -710,6 +985,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
         {renderTeam()}
         <div data-board style={{ display: "grid", gap: compact ? SP.sm : SP.md, gridTemplateColumns: `repeat(${boardCols}, minmax(0,1fr))` }}>
           {boardLists.map((l, i) => renderCol(l, i))}
+          {renderSpot()}
         </div>
       </div>
 
@@ -794,6 +1070,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
         </div>
       )}
 
+      {detail && renderDetail()}
       {edit && <TaskEditor T={T} compact={compact} task={edit} listMeta={listMeta} past={past} supa={supa} tok={tok}
         projects={projects.filter(p => Number(p.amount_released) > 0 || p.id === edit.project_id)}
         onClose={() => setEdit(null)} onSaved={(row, isNew) => { setEdit(null); setRows(rs => isNew ? [...rs, row] : rs.map(x => x.id === row.id ? row : x)); }} />}
