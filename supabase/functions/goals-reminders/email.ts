@@ -1,10 +1,10 @@
 // goals-reminders — pure parts (which tasks, the email), shared by the function and its test.
 export type Row = Record<string, unknown>;
 export const STEPS = [3, 7, 15, 30];            // days overdue that get a reminder (PMO, 16 Nov 2026)
-export const MEMBER_LISTS = ["pmo_todo", "head_pmo", "manager_pmo", "exec_pmo", "po1", "po2"];
+export const MEMBER_LISTS = ["pmo_todo", "head_pmo", "manager_pmo", "exec_pmo", "po1", "po2", "mto1"];
 const DEFAULT_NAMES: Record<string, string> = {
   pmo_todo: "PMO", head_pmo: "Mr. Yahya Khan", manager_pmo: "Mr. Owais Javed",
-  exec_pmo: "Engr. Usman Ahmed Umar", po1: "Mr. Abdullah Azhar", po2: "Mr. Atisham ul Haq",
+  exec_pmo: "Engr. Usman Ahmed Umar", po1: "Mr. Abdullah Azhar", po2: "Mr. Atisham ul Haq", mto1: "Mr. Minhaj ul Hussain",
 };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
