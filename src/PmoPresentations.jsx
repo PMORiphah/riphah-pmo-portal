@@ -21,7 +21,7 @@ const IMG = (id, n) => `${import.meta.env.BASE_URL}presentations/${id}-${n}.webp
 // sort: YYYY-MM(-DD) for newest-first ordering; null = undated (shown last, no date on the card).
 export const DECKS = [
   { id: "pmo-dept", title: "PMO Department Overview", sub: "Project Management Office · IIMCT", date: "November 2026", sort: "2026-11", slides: 27, cat: "Portfolio reviews", pdf: "pdf/PMO-Department-Overview.pdf" },
-  { id: "habits7", title: "The 7 Habits of Highly Effective People", sub: "Signature Edition 4.0", date: "", sort: null, slides: 25, cat: "Training", pdf: "pdf/The-7-Habits-of-Highly-Effective-People.pdf" },
+  { id: "habits7", title: "The 7 Habits of Highly Effective People", sub: "Half-day PMO briefing · Signature Edition 4.0", date: "", sort: null, pos: 2, slides: 73, cat: "Training", pdf: "pdf/The-7-Habits-of-Highly-Effective-People.pdf" },
   { id: "pmbasics", title: "Basics of Project Management", sub: "PMO training · IIMCT", date: "28 Oct 2026", sort: "2026-10-28", slides: 52, cat: "Training", pdf: "pdf/Basics-of-Project-Management.pdf" },
   { id: "pmdcmz", title: "Review of PMDC Projects", sub: "Al-Mizan · IIMCT", date: "November 2026", sort: "2026-11", slides: 14, cat: "Projects", pdf: "pdf/Review-of-PMDC-Projects.pdf" },
   { id: "immod", title: "CAPEX Planning and Execution Report", sub: "SAP PS / IM", date: "December 2026", sort: "2026-12", slides: 16, cat: "Portfolio reviews", pdf: "pdf/CAPEX-Planning-and-Execution-Report.pdf" },
@@ -29,6 +29,7 @@ export const DECKS = [
   { id: "mkswat", title: "Campus Shifting Malakand to Swat", sub: "Project Budget Status · PMO", date: "18 Nov 2026", sort: "2026-11-18", slides: 7, cat: "Projects", pdf: "pdf/Campus-Shifting-Malakand-to-Swat.pdf" },
   { id: "rhs", title: "PMO Operational Processes & Documentation Briefing", sub: "PMO Presentation for RHS Session", date: "March 2026", sort: "2026-03", slides: 23, cat: "Training", pdf: "pdf/PMO-Operational-Processes-Documentation-Briefing.pdf" },
   { id: "hds", title: "From Paper to Portal", sub: "HDS Smarter Workflows · Innovation Showcase · Session 2", date: "18 Dec 2026", sort: "2026-12-18", slides: 10, cat: "Showcases", pdf: "pdf/From-Paper-to-Portal.pdf" },
+  { id: "habits7-v1", title: "The 7 Habits: Training Summary", sub: "Signature Edition 4.0 · earlier 25-slide version", date: "", sort: null, pos: 10, slides: 25, cat: "Training", pdf: "pdf/The-7-Habits-Training-Summary.pdf" },
 ];
 const FRAMES = 4;
 
@@ -41,12 +42,15 @@ const CATS = [
 const catColor = (c) => (CATS.find(x => x.key === c) || {}).color || DATA.neutral;
 const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-const sorted = [...DECKS].sort((a, b) => {
+// pos: a fixed place in the list (1 = first), set by the PMO; the others follow newest first.
+const byDate = [...DECKS].filter(d => !d.pos).sort((a, b) => {
   if (!a.sort && !b.sort) return 0;
   if (!a.sort) return 1;
   if (!b.sort) return -1;
   return b.sort.localeCompare(a.sort);
 });
+const sorted = [...DECKS].filter(d => d.pos).sort((a, b) => a.pos - b.pos)
+  .reduce((list, d) => { list.splice(Math.min(d.pos - 1, list.length), 0, d); return list; }, byDate);
 
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* fall back */ }
