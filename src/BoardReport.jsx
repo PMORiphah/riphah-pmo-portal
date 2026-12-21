@@ -605,8 +605,8 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
       <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, maxWidth:1100, width:"100%", boxSizing:"border-box", margin:"0 auto" }}>
         <div style={{ display:"flex", alignItems:"center", gap:SP.md, marginBottom:SP.lg, flexWrap:"wrap" }}>
           <div style={{ flex:1, minWidth:220 }}>
-            <div style={{ ...TYPE.h1, color:T.text }}>Monthly Report</div>
-            <div style={{ ...TYPE.bodySm, color:T.muted, marginTop:2 }}>
+            {/* The page title lives in the top bar (PAGE_TITLES.reports). */}
+            <div style={{ ...TYPE.bodySm, color:T.muted }}>
               {isPMO ? "Monthly reports for the Board and senior management. Build, check, then publish to the people you choose." : "Reports the PMO has shared with you."}
             </div>
           </div>

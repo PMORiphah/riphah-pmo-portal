@@ -59,11 +59,13 @@ export default function ThemeChooser({ T, isCompact }) {
     <>
       <span ref={btn} style={{ display: "inline-flex" }}>
         <IconButton T={T} data-tour="theme-chooser" icon={Palette} active={open} onClick={() => setOpen(o => !o)}
-          title="Themes (preview)" aria-haspopup="dialog" aria-expanded={open} />
+          title="Themes" aria-haspopup="dialog" aria-expanded={open} />
       </span>
       {open && pos && createPortal(
         <div ref={box} role="dialog" aria-label="Choose a theme" className="pmo-theme-pop" style={{
-          position: "fixed", top: pos.top, right: isCompact ? 12 : pos.right, width, maxHeight: `calc(100vh - ${pos.top + 16}px)`,
+          // Phones (Wave 1): opened from the More sheet, so it takes the screen above the tab bar.
+          position: "fixed", top: isCompact ? 12 : pos.top, right: isCompact ? 12 : pos.right, width,
+          maxHeight: isCompact ? "calc(100dvh - 24px - 58px - env(safe-area-inset-bottom, 0px))" : `calc(100vh - ${pos.top + 16}px)`,
           overflowY: "auto", zIndex: 2000, background: T.surfaceOver, color: T.text,
           border: `1px solid ${T.borderStrong}`, borderRadius: 14, boxShadow: T.shadowLg,
           fontFamily: T.TYPE?.body?.fontFamily, padding: 10,
@@ -77,7 +79,7 @@ export default function ThemeChooser({ T, isCompact }) {
             <Palette size={15} color={T.goldText} />
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 13.5, fontWeight: 650 }}>Themes</div>
-              <div style={{ fontSize: 11, color: T.muted }}>Preview only · saved on this device</div>
+              <div style={{ fontSize: 11, color: T.muted }}>Saved on this device</div>
             </div>
             <button onClick={() => setOpen(false)} aria-label="Close" className="pmo-focusable" style={{
               background: "transparent", border: "none", color: T.muted, cursor: "pointer", padding: 4, borderRadius: 6, display: "inline-flex" }}>
