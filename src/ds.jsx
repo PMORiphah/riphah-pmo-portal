@@ -12,6 +12,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import { ReferenceLine } from "recharts";
 import { TYPE, SP, R, MOTION, FONT, BRAND, DATA, STAGE_META, STAGE_ORDER, heroTokens, DK } from "./theme.js";
 import { CountUp, useViewport, dataProps, Dialog, Modal, Button } from "./ui.jsx";
@@ -710,13 +711,16 @@ function ToastStack({ T }) {
   const vp = useViewport();
   useEffect(() => { toastSubs.add(setList); return () => toastSubs.delete(setList); }, []);
   if (!list.length) return null;
-  return (
+  // Portalled to <body> (Wave 2, shell): inside the app tree a parent stacking context put the stack
+  // under a Dialog's backdrop in light mode, so a refused save was blurred behind the window.
+  const stack = (
     <div aria-live="polite" role="status" style={{ position:"fixed", left:"50%", transform:"translateX(-50%)", zIndex:1600,
       bottom: vp.isCompact ? "calc(70px + env(safe-area-inset-bottom, 0px))" : 24,
       display:"flex", flexDirection:"column", gap:8, alignItems:"center", width: vp.isMobile ? "calc(100% - 24px)" : "auto", pointerEvents:"none" }}>
       {list.map(t => <ToastItem key={t.id} T={T} t={t} />)}
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(stack, document.body) : stack;
 }
 
 function ToastItem({ T, t }) {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { AlertTriangle, Mail, Send, ExternalLink, X, ChevronRight } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND } from "./theme.js";
-import { CountUp } from "./ui.jsx";
+import { CountUp, Dialog, Button } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -110,96 +110,52 @@ export function PddAlertPMO({ T, session, supa, blockingAlertActive, setBlocking
     setSending(false);
   };
 
+  // Wave 2: the shared Dialog (Escape, focus trap, phone bottom sheet); same steps, wording and actions.
+  const word = rows.length === 1 ? "PDD" : "PDDs";
   return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 1310,
-      background: T.mode === "dark" ? "rgba(3,8,16,0.72)" : "rgba(12,30,51,0.42)",
-      backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: SP.xl,
-      animation: "pmoFade .18s ease",
-    }}>
-      <div className="pmo-scale" role="dialog" aria-modal="true" style={{
-        width: expanded ? 620 : 460, maxWidth: "100%", maxHeight: "86vh",
-        background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.xl,
-        boxShadow: T.shadowLg, overflow: "hidden", display: "flex", flexDirection: "column",
-        transition: `width ${MOTION.base}`,
-      }}>
-        <div style={{
-          display: "flex", alignItems: "center", gap: SP.md, padding: `${SP.md}px ${SP.xl}px`,
-          background: `linear-gradient(90deg, #E5484D22, transparent)`,
-          borderBottom: `1px solid #E5484D33`, flexShrink: 0,
-        }}>
-          <div style={{ width: 30, height: 30, borderRadius: R.sm, flexShrink: 0,
-            background: "#E5484D1E", border: "1px solid #E5484D44",
-            display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <AlertTriangle size={15} color="#E5484D" strokeWidth={2} />
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...TYPE.label, color: "#E5484D" }}>{rows.length === 1 ? "PDD" : "PDDs"} Pending Submission</div>
-            <div style={{ ...TYPE.caption, color: T.muted, marginTop: 1 }}>Planned start date under 20 days away</div>
-          </div>
-          {expanded && (
-            <button className="pmo-focusable" onClick={() => setDismissed(true)}
-              style={{ background: "none", border: "none", color: T.dim, cursor: "pointer", padding: 4 }}>
-              <X size={16} />
-            </button>
+    <Dialog T={T} zIndex={1310} width={expanded ? 620 : 460} icon={AlertTriangle} tone={T.danger} closeOnOutside={false}
+      onClose={sending ? undefined : () => setDismissed(true)} escape={!sending} data-pdd-alert="pmo"
+      title={`${word} Pending Submission`} sub="Planned start date under 20 days away"
+      bodyStyle={expanded ? { padding: `${SP.md}px ${SP.xl}px 0` } : undefined}
+      footer={!expanded ? <>
+        <Button T={T} variant="ghost" onClick={() => setDismissed(true)}>Dismiss</Button>
+        <Button T={T} variant="gold" onClick={() => setExpanded(true)}>Show list <ChevronRight size={14} /></Button>
+      </> : (
+        <div style={{ width: "100%" }}>
+          {result && (
+            <div style={{ marginBottom: 10, padding: "9px 13px", borderRadius: R.md, ...TYPE.caption,
+              background: result.ok ? `${T.positive}1A` : `${T.danger}1A`,
+              border: `1px solid ${result.ok ? T.positive : T.danger}4D`,
+              color: T.textOf(result.ok ? T.positive : T.danger) }}>
+              {result.ok
+                ? `Emailed ${result.pms} project manager${result.pms === 1 ? "" : "s"}, covering ${result.projects} project${result.projects === 1 ? "" : "s"}.${result.unassigned ? ` ${result.unassigned} project${result.unassigned === 1 ? "" : "s"} skipped — no PM assigned.` : ""}`
+                : result.msg}
+            </div>
           )}
-        </div>
-
-        {!expanded ? (
-          <div style={{ padding: `${SP.xxl}px ${SP.xl}px`, textAlign: "center" }}>
-            <div style={{ fontSize: 56, fontWeight: 800, color: "#E5484D", lineHeight: 1,
-              textShadow: "0 0 28px #E5484D55", marginBottom: 8 }}>
-              <CountUp value={rows.length} />
-            </div>
-            <div style={{ ...TYPE.bodySm, color: T.textSoft, marginBottom: 28 }}>
-              project{rows.length === 1 ? "" : "s"} with a planned start date coming up in under 20 days {rows.length === 1 ? "is" : "are"} still missing {rows.length === 1 ? "a PDD" : "PDDs"}.
-            </div>
-            <div style={{ display: "flex", gap: SP.sm, justifyContent: "center" }}>
-              <button className="pmo-focusable pmo-btn" onClick={() => setDismissed(true)}
-                style={{ padding: "10px 18px", background: "none", border: `1px solid ${T.border}`, borderRadius: R.md,
-                  color: T.muted, cursor: "pointer", fontSize: 13, fontFamily: TYPE.body.fontFamily }}>Dismiss</button>
-              <button className="pmo-focusable pmo-btn" onClick={() => setExpanded(true)}
-                style={{ display: "flex", alignItems: "center", gap: 6, padding: "10px 20px", background: "#185078",
-                  border: "none", borderRadius: R.md, color: "#fff", fontWeight: 700, fontSize: 13,
-                  fontFamily: TYPE.body.fontFamily, cursor: "pointer" }}>
-                Show list <ChevronRight size={14} />
-              </button>
-            </div>
+          <div style={{ display: "flex", gap: SP.sm, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ ...TYPE.caption, color: T.dim }}>
+              {unassigned > 0 ? `${unassigned} of ${rows.length} have no PM assigned` : "All projects have an assigned PM"}
+            </span>
+            <Button T={T} variant="gold" icon={Mail} onClick={sendEmails} loading={sending} disabled={unassigned === rows.length}>
+              {sending ? "Sending…" : "Send email to project managers"}
+            </Button>
           </div>
-        ) : (
-          <>
-            <div style={{ padding: `${SP.md}px ${SP.xl}px 0`, overflow: "auto", flex: 1 }} className="pmo-scroll">
-              {rows.map((p, i) => <ProjectRow key={p.id} T={T} p={p} index={i} showPM />)}
-            </div>
-            <div style={{ padding: `${SP.md}px ${SP.xl}px`, borderTop: `1px solid ${T.border}`, background: T.pageAlt, flexShrink: 0 }}>
-              {result && (
-                <div style={{ marginBottom: 10, padding: "9px 13px", borderRadius: R.md, ...TYPE.caption,
-                  background: result.ok ? "rgba(45,212,191,0.1)" : "rgba(248,113,113,0.1)",
-                  border: `1px solid ${result.ok ? "rgba(45,212,191,0.3)" : "rgba(248,113,113,0.3)"}`,
-                  color: result.ok ? T.textOf(T.positive) : "#F87171" }}>
-                  {result.ok
-                    ? `Emailed ${result.pms} project manager${result.pms === 1 ? "" : "s"}, covering ${result.projects} project${result.projects === 1 ? "" : "s"}.${result.unassigned ? ` ${result.unassigned} project${result.unassigned === 1 ? "" : "s"} skipped — no PM assigned.` : ""}`
-                    : result.msg}
-                </div>
-              )}
-              <div style={{ display: "flex", gap: SP.sm, justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ ...TYPE.caption, color: T.dim }}>
-                  {unassigned > 0 ? `${unassigned} of ${rows.length} have no PM assigned` : "All projects have an assigned PM"}
-                </span>
-                <button className="pmo-focusable pmo-btn" onClick={sendEmails} disabled={sending || unassigned === rows.length}
-                  style={{ display: "flex", alignItems: "center", gap: 7, padding: "10px 18px",
-                    background: sending ? T.muted : "#185078", border: "none", borderRadius: R.md, color: "#fff",
-                    fontWeight: 700, fontSize: 13, fontFamily: TYPE.body.fontFamily,
-                    cursor: sending ? "default" : "pointer", opacity: unassigned === rows.length ? 0.5 : 1 }}>
-                  <Mail size={14} /> {sending ? "Sending…" : "Send email to project managers"}
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+        </div>
+      )}>
+      {!expanded ? (
+        <div style={{ padding: `${SP.md}px 0`, textAlign: "center" }}>
+          <div style={{ fontSize: 56, fontWeight: 800, color: T.textOf(T.danger), lineHeight: 1,
+            textShadow: `0 0 28px ${T.danger}55`, marginBottom: 8, fontVariantNumeric: "tabular-nums" }}>
+            <CountUp value={rows.length} />
+          </div>
+          <div style={{ ...TYPE.bodySm, color: T.textSoft }}>
+            project{rows.length === 1 ? "" : "s"} with a planned start date coming up in under 20 days {rows.length === 1 ? "is" : "are"} still missing {rows.length === 1 ? "a PDD" : "PDDs"}.
+          </div>
+        </div>
+      ) : (
+        rows.map((p, i) => <ProjectRow key={p.id} T={T} p={p} index={i} showPM />)
+      )}
+    </Dialog>
   );
 }
 
@@ -219,58 +175,24 @@ export function PddAlertPM({ T, session, supa, blockingAlertActive, setBlockingA
   if (!readyToShow || (blockingAlertActive && !holdingLock.current)) return null;
 
   return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 1310,
-      background: T.mode === "dark" ? "rgba(3,8,16,0.72)" : "rgba(12,30,51,0.42)",
-      backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: SP.xl,
-      animation: "pmoFade .18s ease",
-    }}>
-      <div className="pmo-scale" role="dialog" aria-modal="true" style={{
-        width: 560, maxWidth: "100%", maxHeight: "86vh",
-        background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.xl,
-        boxShadow: T.shadowLg, overflow: "hidden", display: "flex", flexDirection: "column",
-      }}>
-        <div style={{
-          display: "flex", alignItems: "center", gap: SP.md, padding: `${SP.md}px ${SP.xl}px`,
-          background: `linear-gradient(90deg, #E5484D22, transparent)`,
-          borderBottom: "1px solid #E5484D33", flexShrink: 0,
-        }}>
-          <div style={{ width: 30, height: 30, borderRadius: R.sm, flexShrink: 0,
-            background: "#E5484D1E", border: "1px solid #E5484D44",
-            display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <AlertTriangle size={15} color="#E5484D" strokeWidth={2} />
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ ...TYPE.label, color: "#E5484D" }}>{rows.length === 1 ? "PDD" : "PDDs"} Submission Needed</div>
-            <div style={{ ...TYPE.caption, color: T.muted, marginTop: 1 }}>
-              {rows.length} of your project{rows.length === 1 ? "" : "s"} start{rows.length === 1 ? "s" : ""} within 20 days
-            </div>
-          </div>
-        </div>
-
-        <div style={{ padding: `${SP.md}px ${SP.xl}px 0`, ...TYPE.bodySm, color: T.textSoft, lineHeight: 1.55 }}>
-          Please submit the {rows.length === 1 ? "PDD" : "PDDs"} for the project{rows.length === 1 ? "" : "s"} below as soon as possible, so the planned start date isn't put at risk.
-        </div>
-
-        <div style={{ padding: `${SP.md}px ${SP.xl}px`, overflow: "auto", flex: 1 }} className="pmo-scroll">
-          {rows.map((p, i) => <ProjectRow key={p.id} T={T} p={p} index={i} showPM={false} />)}
-        </div>
-
-        <div style={{ padding: `${SP.md}px ${SP.xl}px`, borderTop: `1px solid ${T.border}`, background: T.pageAlt,
-          display: "flex", gap: SP.sm, justifyContent: "flex-end", flexShrink: 0 }}>
-          <button className="pmo-focusable pmo-btn" onClick={() => setDismissed(true)}
-            style={{ padding: "10px 18px", background: "none", border: `1px solid ${T.border}`, borderRadius: R.md,
-              color: T.muted, cursor: "pointer", fontSize: 13, fontFamily: TYPE.body.fontFamily }}>Dismiss</button>
-          <a href="https://pmo.riphah.edu.pk/login" target="_blank" rel="noopener noreferrer"
-            className="pmo-focusable pmo-btn" style={{ display: "flex", alignItems: "center", gap: 7,
-              padding: "10px 20px", background: `linear-gradient(135deg, ${BRAND.gold}, #C47818)`,
-              border: "none", borderRadius: R.md, color: "#1A1206", fontWeight: 700, fontSize: 13,
-              fontFamily: TYPE.body.fontFamily, cursor: "pointer", textDecoration: "none" }}>
-            <Send size={13} /> Submit {rows.length === 1 ? "PDD" : "PDDs"} <ExternalLink size={12} />
-          </a>
-        </div>
+    <Dialog T={T} zIndex={1310} width={560} icon={AlertTriangle} tone={T.danger} closeOnOutside={false}
+      onClose={() => setDismissed(true)} data-pdd-alert="pm"
+      title={`${rows.length === 1 ? "PDD" : "PDDs"} Submission Needed`}
+      sub={`${rows.length} of your project${rows.length === 1 ? "" : "s"} start${rows.length === 1 ? "s" : ""} within 20 days`}
+      footer={<>
+        <Button T={T} variant="ghost" onClick={() => setDismissed(true)}>Dismiss</Button>
+        <a href="https://pmo.riphah.edu.pk/login" target="_blank" rel="noopener noreferrer"
+          className="pmo-focusable pmo-btn" style={{ display: "flex", alignItems: "center", gap: 7,
+            padding: "9px 18px", background: `linear-gradient(135deg, ${BRAND.gold}, ${BRAND.goldDeep || "#C47818"})`,
+            border: "none", borderRadius: R.md, color: "#1A1206", fontWeight: 700, fontSize: 13,
+            fontFamily: TYPE.body.fontFamily, cursor: "pointer", textDecoration: "none" }}>
+          <Send size={13} /> Submit {rows.length === 1 ? "PDD" : "PDDs"} <ExternalLink size={12} />
+        </a>
+      </>}>
+      <div style={{ ...TYPE.bodySm, color: T.textSoft, lineHeight: 1.55, marginBottom: SP.md }}>
+        Please submit the {rows.length === 1 ? "PDD" : "PDDs"} for the project{rows.length === 1 ? "" : "s"} below as soon as possible, so the planned start date isn't put at risk.
       </div>
-    </div>
+      {rows.map((p, i) => <ProjectRow key={p.id} T={T} p={p} index={i} showPM={false} />)}
+    </Dialog>
   );
 }
