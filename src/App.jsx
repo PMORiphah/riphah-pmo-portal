@@ -7232,42 +7232,17 @@ function SettingsPage({ T, session }) {
         display:"flex", alignItems:"center", gap:8, padding:"10px 14px", borderRadius:R.md, marginTop:14,
         background: ok ? "rgba(45,212,191,0.1)" : "rgba(248,113,113,0.1)",
         border: `1px solid ${ok ? "rgba(45,212,191,0.3)" : "rgba(248,113,113,0.3)"}`,
-        color: ok ? EMERALD : ROSE, fontSize:13,
+        color: ok ? T.textOf(EMERALD) : T.textOf(ROSE), fontSize:13,
       }}>
         {ok ? <CheckCircle2 size={14} style={{flexShrink:0}} /> : <AlertCircle size={14} style={{flexShrink:0}} />}{status.msg}
       </div>
     );
   };
 
-  // Wrapped so every settings card joins the proximity field and settles in as
-  // it reaches the viewport, without each card being touched individually.
-  // Wrapped so every settings card joins the proximity field and settles in as
-  // it reaches the viewport, without each card being touched individually.
-  const SectionCard = ({ title, children, index = 0 }) => {
-    const nref = useNear();
-    return (
-      <Reveal delay={index * 55}>
-        <div ref={nref} className="pmo-near pmo-card-in" style={{
-          position:"relative",
-          background:T.surface, border:`1px solid ${T.border}`,
-          borderRadius:R.lg, boxShadow:T.shadow, padding:"20px 24px",
-          "--near-light": `${T.blue}1A`,
-        }}>
-          <div style={{ ...TYPE.label, color:T.muted, marginBottom:18,
-            position:"relative" }}>{title}</div>
-          <div style={{ position:"relative" }}>{children}</div>
-        </div>
-      </Reveal>
-    );
-  };
-
-  const Field = ({ label, hint, children }) => (
-    <div style={{ marginBottom:18 }}>
-      <label style={{ display:"block", fontSize:11, fontWeight:700, color:T.muted, letterSpacing:1, textTransform:"uppercase", marginBottom:6 }}>{label}</label>
-      {children}
-      {hint && <div style={{ fontSize:11, color:T.dim, marginTop:4 }}>{hint}</div>}
-    </div>
-  );
+  // Wave 2: the cards and fields are module-level components (SettingsCard, SettingsField below). Declared in
+  // here they were a new component on every render, so each keystroke remounted the input under the cursor.
+  const SectionCard = SettingsCardBound(T);
+  const Field = SettingsFieldBound(T);
 
   const inp = {
     background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.md,
@@ -7367,54 +7342,46 @@ function SettingsPage({ T, session }) {
     { value:"Critical", label:"Critical" },
   ];
 
+  const healthLabel = (HEALTH_OPTIONS.find(o => o.value === (cfg?.health_override ?? "")) || HEALTH_OPTIONS[0]).label;
+  const cpiV = cfg ? (cfg.cpi_threshold ?? 0.95) : null, spiV = cfg ? (cfg.spi_threshold ?? 0.95) : null;
+  const ABOUT = [
+    [FileText,  BRAND.blueBright, "What it is", "The PMO's portal for the FY 2026-27 CAPEX portfolio, past projects and PMO work"],
+    [Users,     GOLD,             "Run by", "Project Management Office, Riphah International University"],
+    [CalendarRange, DATA.violet,  "Fiscal year", "July 2026 – June 2027"],
+    [Lock,      DATA.positive,    "Your data", "Kept in a secure cloud database in Singapore; each role sees only what it is allowed to"],
+    [Mail,      DATA.cyan,        "Questions", "pmu@riphah.edu.pk"],
+  ];
+
   return (
     <div className="pmo-scroll" style={{ flex:1, overflow:"auto",
-      padding:`${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient }}>
+      padding: vpS.isMobile ? `${SP.md}px ${SP.md}px ${SP.xl}px` : `${SP.lg}px ${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient }}>
       <div style={{
         maxWidth:1180,
         display:"grid", alignItems:"start", gap:SP.lg,
         gridTemplateColumns: vpS.width >= 1100 ? "minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1fr)",
       }}>
-      <Surface T={T} pad={SP.md} style={{ gridColumn:"1 / -1" }}>
-        <div style={{ ...TYPE.bodySm, color:T.muted }}>
-          Signed in as <span style={{ color:T.text, fontWeight:600 }}>{session.username}</span>
-          <span style={{ color:T.dim }}> · {ro ? "Head PMO (view only)" : session.role?.replace("_", " ")}</span>
-        </div>
-      </Surface>
+      {/* Wave 2: a hero that says what the rules are, instead of a bare "Signed in as" strip */}
+      <div style={{ gridColumn:"1 / -1" }}>
+        <AdmPageHero T={T} data-settings-hero kicker="Administration · Settings" icon={Settings}
+          title={cfgLoading ? "Reading the portal configuration…"
+            : `Projects below CPI ${cpiV} are flagged over budget, below SPI ${spiV} delayed`}
+          sub={<>Signed in as <b style={{ color:"#fff", fontWeight:600 }}>{session.username}</b> · {ro ? "Head PMO (view only)" : session.role?.replace("_", " ")} · changes take effect on the next page load</>}
+          kpis={cfg ? [
+            { label:"CPI threshold", value:String(cpiV), sub:"over budget below this", icon:AdmGauge, color:GOLD, meter: Math.min(1, Number(cpiV) || 0) },
+            { label:"SPI threshold", value:String(spiV), sub:"delayed below this", icon:Clock, color:BRAND.blueBright, meter: Math.min(1, Number(spiV) || 0) },
+            { label:"Health verdict", value: cfg.health_override || "Auto", sub: cfg.health_override ? "set by hand" : "from CPI and SPI", icon:Activity,
+              color: cfg.health_override === "Critical" ? ROSE : cfg.health_override === "At Risk" ? AMBER : DATA.positive },
+            { label:"Fiscal year", value: cfg.fiscal_year ?? "FY 2026-27", sub: cfg.dashboard_title ?? "PMO CAPEX Dashboard", icon:CalendarRange, color:DATA.violet, countUp:false },
+          ] : []} />
+      </div>
 
-      {/* ── Security ── */}
-      <SectionCard title="Security">
-        <Field label="New Password" hint="Minimum 8 characters.">
-          <div style={{ position:"relative" }}>
-            <input type={showNp?"text":"password"} value={np} onChange={e=>setNp(e.target.value)}
-              onKeyDown={e=>e.key==="Enter"&&changePassword()}
-              placeholder="Enter new password" style={inp} />
-            <button className="pmo-focusable pmo-btn" title="Show or hide password" aria-label="Show or hide password" onClick={()=>setShowNp(s=>!s)} style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, padding:0, display:"flex" }}>
-              <Eye size={15} />
-            </button>
-          </div>
-        </Field>
-        <Field label="Confirm New Password">
-          <div style={{ position:"relative" }}>
-            <input type={showCp?"text":"password"} value={cp} onChange={e=>setCp(e.target.value)}
-              onKeyDown={e=>e.key==="Enter"&&changePassword()}
-              placeholder="Re-enter new password" style={inp} />
-            <button className="pmo-focusable pmo-btn" title="Show or hide password" aria-label="Show or hide password" onClick={()=>setShowCp(s=>!s)} style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, padding:0, display:"flex" }}>
-              <Eye size={15} />
-            </button>
-          </div>
-        </Field>
-        <Btn onClick={changePassword} loading={passLoading}>Change Password</Btn>
-        <Msg status={passStatus} />
-      </SectionCard>
-
-      {/* ── Portfolio configuration ── */}
-      <SectionCard title="Portfolio Configuration">
-        {cfgLoading ? (
-          <div style={{ color:T.muted, fontSize:13 }}>Loading configuration…</div>
-        ) : cfg && (
+      {/* ── Portfolio configuration: rules and dashboard, saved together ── */}
+      {cfgLoading ? (
+        <div style={{ gridColumn:"1 / -1", color:T.muted, fontSize:13 }}>Loading configuration…</div>
+      ) : cfg && (<>
+        <SectionCard title="Portfolio rules" icon={SlidersHorizontal} color={GOLD} insight="What counts as over budget, delayed, and the headline verdict">
           <fieldset disabled={ro} style={{ border:0, padding:0, margin:0, minWidth:0 }}>
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"0 24px" }}>
+            <div style={{ display:"grid", gridTemplateColumns: vpS.isMobile ? "1fr" : "1fr 1fr", gap:"0 24px" }}>
               <Field label="CPI Threshold" hint="Projects below this are flagged Over Budget. Drives the Portfolio Health verdict, the Over Budget card on Project Health, and the budget status column on Performance.">
                 <input type="number" min="0" max="1" step="0.01"
                   value={cfg.cpi_threshold ?? 0.95}
@@ -7434,35 +7401,66 @@ function SettingsPage({ T, session }) {
                 {HEALTH_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </Select>
             </Field>
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"0 24px" }}>
-              <Field label="Dashboard Title" hint="Shown as the page title on the Capex Dashboard.">
-                <input value={cfg.dashboard_title ?? "PMO CAPEX Dashboard"} onChange={e=>set("dashboard_title", e.target.value)} style={{ ...inp, width:"100%" }} />
-              </Field>
-              <Field label="Fiscal Year" hint="Appears in the dashboard subtitle, the hero footer and the sidebar strapline.">
-                <input value={cfg.fiscal_year ?? "FY 2026-27"} onChange={e=>set("fiscal_year", e.target.value)} style={{ ...inp, width:"100%" }} />
-              </Field>
-            </div>
-            {ro ? <div style={{ ...TYPE.caption, color:T.muted }}>View only. The PMO changes the configuration.</div>
-                : <Btn onClick={saveConfig} loading={saveLoading}>Save Configuration</Btn>}
-            <Msg status={cfgStatus} />
           </fieldset>
-        )}
+        </SectionCard>
+        <SectionCard title="Dashboard" icon={LayoutDashboard} color={BRAND.blueBright} insight="The title and fiscal year people see across the portal" index={1}>
+          <fieldset disabled={ro} style={{ border:0, padding:0, margin:0, minWidth:0 }}>
+            <Field label="Dashboard Title" hint="Shown as the page title on the Capex Dashboard.">
+              <input value={cfg.dashboard_title ?? "PMO CAPEX Dashboard"} onChange={e=>set("dashboard_title", e.target.value)} style={{ ...inp, width:"100%" }} />
+            </Field>
+            <Field label="Fiscal Year" hint="Appears in the dashboard subtitle, the hero footer and the sidebar strapline.">
+              <input value={cfg.fiscal_year ?? "FY 2026-27"} onChange={e=>set("fiscal_year", e.target.value)} style={{ ...inp, width:"100%" }} />
+            </Field>
+          </fieldset>
+        </SectionCard>
+        <div data-settings-save style={{ gridColumn:"1 / -1", display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap",
+          padding:"12px 16px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadowSm || T.shadow }}>
+          <div style={{ flex:"1 1 260px", minWidth:0 }}>
+            {ro ? <div style={{ ...TYPE.caption, color:T.muted }}>View only. The PMO changes the configuration.</div>
+              : <div style={{ ...TYPE.caption, color:T.muted }}>Saves the portfolio rules and the dashboard together.</div>}
+            <Msg status={cfgStatus} />
+          </div>
+          {!ro && <AdmGoldButton T={T} loading={saveLoading} onClick={saveConfig}>Save Configuration</AdmGoldButton>}
+        </div>
+      </>)}
+
+      {/* ── Your account ── */}
+      <SectionCard title="Your account" icon={Lock} color={DATA.positive} insight="Change the password you sign in with" index={2}>
+        <Field label="New Password" hint="Minimum 8 characters.">
+          <div style={{ position:"relative" }}>
+            <input type={showNp?"text":"password"} value={np} onChange={e=>setNp(e.target.value)}
+              onKeyDown={e=>e.key==="Enter"&&changePassword()}
+              placeholder="Enter new password" style={inp} autoComplete="new-password" />
+            <button className="pmo-focusable pmo-btn" title="Show or hide password" aria-label="Show or hide password" onClick={()=>setShowNp(s=>!s)} style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, padding:0, display:"flex" }}>
+              <Eye size={15} />
+            </button>
+          </div>
+        </Field>
+        <Field label="Confirm New Password">
+          <div style={{ position:"relative" }}>
+            <input type={showCp?"text":"password"} value={cp} onChange={e=>setCp(e.target.value)}
+              onKeyDown={e=>e.key==="Enter"&&changePassword()}
+              placeholder="Re-enter new password" style={inp} autoComplete="new-password" />
+            <button className="pmo-focusable pmo-btn" title="Show or hide password" aria-label="Show or hide password" onClick={()=>setShowCp(s=>!s)} style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, padding:0, display:"flex" }}>
+              <Eye size={15} />
+            </button>
+          </div>
+        </Field>
+        <Button T={T} variant="primary" icon={KeyRound} loading={passLoading} onClick={changePassword}>Change Password</Button>
+        <Msg status={passStatus} />
       </SectionCard>
 
-      {/* ── Danger zone ── */}
       {/* Wave 1: plain words for the people who use it (was project ID, repository, stack and "Phase 2 of 3") */}
-      <SectionCard title="About the portal">
+      <SectionCard title="About the portal" icon={Info} color={BRAND.blueBright} insight="Who runs it and where your data lives" index={3}>
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:16 }}>
-          {[
-            ["What it is", "The PMO's portal for the FY 2026-27 CAPEX portfolio, past projects and PMO work"],
-            ["Run by", "Project Management Office, Riphah International University"],
-            ["Fiscal year", "July 2026 – June 2027"],
-            ["Your data", "Kept in a secure cloud database in Singapore; each role sees only what it is allowed to"],
-            ["Questions", "pmu@riphah.edu.pk"],
-          ].map(([k,v]) => (
-            <div key={k}>
-              <div style={{ fontSize:10, fontWeight:700, color:T.dim, textTransform:"uppercase", letterSpacing:1, marginBottom:3 }}>{k}</div>
-              <div style={{ fontSize:13, color:T.muted }}>{v}</div>
+          {ABOUT.map(([Ic, c, k, v]) => (
+            <div key={k} style={{ display:"flex", gap:10, alignItems:"flex-start" }}>
+              <span aria-hidden="true" style={{ width:30, height:30, borderRadius:R.md, flexShrink:0, display:"grid", placeItems:"center",
+                background:`${c}1c`, border:`1px solid ${c}44` }}><Ic size={14} color={T.textOf(c)} /></span>
+              <div style={{ minWidth:0 }}>
+                <div style={{ fontSize:10, fontWeight:700, color:T.dim, textTransform:"uppercase", letterSpacing:1, marginBottom:3 }}>{k}</div>
+                <div style={{ fontSize:13, color:T.textSoft || T.muted, overflowWrap:"anywhere" }}>{v}</div>
+              </div>
             </div>
           ))}
         </div>
@@ -7471,6 +7469,48 @@ function SettingsPage({ T, session }) {
     </div>
   );
 }
+
+// Settings cards and fields (Wave 2): stable components so typing never remounts an input.
+function SettingsCard({ T, title, icon, color, insight, children, index = 0 }) {
+  const nref = useNear();
+  return (
+    <Reveal delay={index * 55}>
+      <div ref={nref} className="pmo-near pmo-card-in" style={{
+        position:"relative", height:"100%", boxSizing:"border-box",
+        background:T.surface, border:`1px solid ${T.border}`,
+        borderRadius:R.lg, boxShadow:T.shadow, padding:"18px 22px 20px",
+        "--near-light": `${T.blue}1A`,
+      }}>
+        <AdmSectionHead T={T} icon={icon} color={color} title={title} insight={insight} />
+        <div style={{ position:"relative" }}>{children}</div>
+      </div>
+    </Reveal>
+  );
+}
+function SettingsField({ T, label, hint, children }) {
+  return (
+    <div style={{ marginBottom:18 }}>
+      <label style={{ display:"block", fontSize:11, fontWeight:700, color:T.muted, letterSpacing:1, textTransform:"uppercase", marginBottom:6 }}>{label}</label>
+      {children}
+      {hint && <div style={{ fontSize:11, color:T.dim, marginTop:4, lineHeight:1.5 }}>{hint}</div>}
+    </div>
+  );
+}
+// Bound to the page's theme once per theme, so the component identity is stable between renders.
+const settingsBound = new WeakMap();
+function settingsFor(T) {
+  let b = settingsBound.get(T);
+  if (!b) {
+    b = {
+      Card: (p) => <SettingsCard T={T} {...p} />,
+      Field: (p) => <SettingsField T={T} {...p} />,
+    };
+    settingsBound.set(T, b);
+  }
+  return b;
+}
+const SettingsCardBound = (T) => settingsFor(T).Card;
+const SettingsFieldBound = (T) => settingsFor(T).Field;
 
 // ─── PERFORMANCE / EVM ────────────────────────────────────────────────────────
 // ─── PROJECT CASHFLOWS & TIMELINES ─────────────────────────────────────────────
@@ -9919,6 +9959,15 @@ const BoardReportPopup = lazy(() => loadBoardReport().then(m => ({ default: m.Bo
 const WelcomeEmailModal = lazy(() => import("./WelcomeEmail.jsx").then(m => ({ default: m.WelcomeEmailModal })));
 const GoogleAccessList = lazy(() => import("./GoogleAccessList.jsx"));
 
+// Wave 2 (admin pages: User Management, Activity Log, Settings, Team & About). Imported here, next to the pages
+// that use them, so the shared import lines at the top of the file stay untouched.
+import { PageHero as AdmPageHero, HeroSwitch as AdmHeroSwitch, SectionHead as AdmSectionHead, Meter as AdmMeter, RowActions as AdmRowActions, RowAction as AdmRowAction, GoldButton as AdmGoldButton, DateField as AdmDateField, tintBanner as AdmTintBanner, goldText as AdmGoldText } from "./ds.jsx";
+import { LogIn as AdmLogIn, UserPlus as AdmUserPlus, Gauge as AdmGauge, LayoutTemplate as AdmLayout, Database as AdmDatabase,
+  CalendarDays as AdmCalendar, ArrowRight as AdmArrow, Upload as AdmUpload } from "lucide-react";
+import { DiffChips as AdmDiffChips } from "./ActivityDetail.jsx";
+// Today ± n days as ISO yyyy-mm-dd in the browser's own day (the log's dates are filtered the same way).
+const todayISOLocal = (n = 0) => { const d = new Date(Date.now() + n * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
 function UserManagementPage({ T, session }) {
   const ro = isHeadView(session);   // Head PMO: sees the users, changes nothing
   const vpD = useViewport();
@@ -9962,6 +10011,7 @@ function UserManagementPage({ T, session }) {
   const [googleList,       setGoogleList]       = useState(new Map());   // email -> active
   const [showGoogle,       setShowGoogle]       = useState(false);
   const [roleBusy,         setRoleBusy]         = useState(null);
+  const [umView,           setUmView]           = useState(() => { try { return localStorage.getItem("pmo-users-view") || "cards"; } catch (_) { return "cards"; } });
 
   const savePhone = async (userId) => {
     const raw = phoneDraft.trim();
@@ -10143,50 +10193,30 @@ function UserManagementPage({ T, session }) {
   const td  = { padding: vpD.width < 1500 ? "11px 10px" : "12px 16px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" };
   const iconBtn = { padding:"6px 7px" };   // the Actions column's icon buttons (wave 1)
 
-  return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
+  // Wave 2 (admin): people cards by default, the table one click away. The PMO Simulation spotlights the
+  // table's rows and columns, so it always gets the table.
+  const simTab = typeof window !== "undefined" && !!window.__PMO_SIM__;
+  const showTable = !vpD.isMobile && (simTab || umView === "table");
+  const pickView = (v) => { setUmView(v); try { localStorage.setItem("pmo-users-view", v); } catch (_) { /* private mode */ } };
+  const nameOf = (u) => u.full_name || u.username;
+  const initialsOf = (u) => nameInitials(String(u.full_name || u.username || "").replace(/\(.*?\)/g, "").trim(), (u.username || "?")[0].toUpperCase());
+  const activeUsers = users.filter(u => u.is_active);
+  const countRole = (r) => activeUsers.filter(u => u.role === r).length;
+  const pmoN = countRole("pmo"), pmN = countRole("project_manager"), guestN = countRole("guest");
+  const inactiveN = users.length - activeUsers.length;
+  const googleN = activeUsers.filter(u => googleList.get(String(u.email || "").toLowerCase())).length;
+  const assignN = allAssignments.length;
+  const maxAssign = Math.max(1, ...users.map(u => getUserAssignments(u.id).length));
+  const joined = (d) => d ? new Date(d).toLocaleDateString("en-GB", { day:"2-digit", month:"short", year:"numeric" }) : null;
+  const heroBtn = { display:"inline-flex", alignItems:"center", gap:7, padding:"7px 13px", borderRadius:R.md, cursor:"pointer",
+    font:`600 12.5px ${TYPE.body.fontFamily}`, color:"#fff", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.18)" };
 
-      {/* Header */}
-      <div className="pmo-in" style={{ ...pageBar(T), gap:SP.md }}>
-        <div data-tour="users-header" style={{ ...TYPE.bodySm, color:T.muted }}>
-          {users.length} user{users.length === 1 ? "" : "s"} · only the PMO can create accounts{superAdmin ? " · you are the super admin: only you can change roles" : " · roles are changed by the super admin"}
-        </div>
-        {!ro && <div style={{ marginLeft:"auto", display:"flex", gap:SP.sm, flexWrap:"wrap" }}>
-          <Button T={T} variant="ghost" icon={Globe} onClick={() => setShowGoogle(true)} data-open-google
-            title="Riphah Google accounts allowed to sign in with Google">Google sign-in list</Button>
-          <Button T={T} variant="ghost" icon={Mail} onClick={() => setWelcomeFor("")}
-            title="Invite a project manager to the portal: preview the email, then send it">Welcome email</Button>
-          <Button T={T} variant="primary" icon={Plus} onClick={() => { setShowCreate(true); setCreateStatus(null); }}>Create user</Button>
-        </div>}
-      </div>
-
-      {/* Table */}
-      {loading ? (
-        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13 }}>Loading users…</div>
-      ) : err ? (
-        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.textOf(ROSE), fontSize:13 }}>{err}</div>
-      ) : (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page, overflowX: vpD.isCompact && !vpD.isMobile ? "auto" : "visible" }}>
-          {/* Phones (wave 1): one card per person instead of a desktop table scrolled sideways */}
-          <table data-tour="users-table" style={{ ...tableStyles(T).table, minWidth: vpD.isCompact && !vpD.isMobile ? 800 : undefined }}>
-            <thead style={{ position:"sticky", top:0, zIndex:2, display: vpD.isMobile ? "none" : undefined }}>
-              <tr>
-                <SortHeader T={T} label="Username" sortKey="username" sort={usort} onToggle={utoggle} />
-                <SortHeader T={T} label="Full Name" sortKey="fullname" sort={usort} onToggle={utoggle} />
-                <SortHeader T={T} label="Email" sortKey="email" sort={usort} onToggle={utoggle} />
-                <th style={th}>WhatsApp No.</th>
-                <SortHeader T={T} label="Role" sortKey="role" sort={usort} onToggle={utoggle} data-col="role" />
-                <SortHeader T={T} label="Status" sortKey="status" sort={usort} onToggle={utoggle} />
-                <th style={th} data-col="assigned">Assigned Projects</th>
-                {!ro && <th style={{ ...th, textAlign:"right", position:"sticky", right:0, zIndex:3 }}>Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {sortedUsers.map((u, i) => {
-                const rc = ROLE_CFG[u.role] || { label:u.role, c:T.dim };
-                const assigns = getUserAssignments(u.id);
-                const me = isMe(u.id);
-                const phoneEl = (<>
+  // One person's pieces, shared by the card and the table row.
+  const partsOf = (u) => {
+    const rc = ROLE_CFG[u.role] || { label:u.role, c:T.dim };
+    const assigns = getUserAssignments(u.id);
+    const me = isMe(u.id);
+    const phoneEl = (<>
                       {editPhoneId === u.id ? (
                         <input
                           autoFocus
@@ -10195,7 +10225,7 @@ function UserManagementPage({ T, session }) {
                           onBlur={()=>savePhone(u.id)}
                           onKeyDown={e=>{ if(e.key==="Enter") savePhone(u.id); if(e.key==="Escape") setEditPhoneId(null); }}
                           placeholder="+923001234567"
-                          style={{ width:150, background:T.inputBg, border:"1px solid "+GOLD, borderRadius:R.sm, padding:"4px 7px", fontSize:12, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none" }}
+                          style={{ width:150, maxWidth:"100%", background:T.inputBg, border:"1px solid "+GOLD, borderRadius:R.sm, padding:"4px 7px", fontSize:12, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none" }}
                         />
                       ) : (
                         <span
@@ -10204,8 +10234,8 @@ function UserManagementPage({ T, session }) {
                           style={ro ? undefined : { cursor:"pointer", borderBottom:"1px dashed "+T.border, paddingBottom:1 }}
                         >{u.phone || "—"}</span>
                       )}
-                                    </>);
-                const roleEl = (
+                    </>);
+    const roleEl = (
                       <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
                         {superAdmin && !me && !ro ? (
                           <Select T={T} size="sm" value={u.role} disabled={roleBusy === u.id} data-role-select={u.username}
@@ -10221,14 +10251,13 @@ function UserManagementPage({ T, session }) {
                         {googleList.get(String(u.email || "").toLowerCase()) && <span title="Can sign in with their Riphah Google account"
                           style={{ fontSize:10.5, fontWeight:700, color:T.textOf(DATA.info), background:`${DATA.info}18`, padding:"3px 8px", borderRadius:R.pill }}>Google</span>}
                       </div>
-                    
-                );
-                const statusEl = (
-                      <span style={{ fontSize:11, fontWeight:700, color:u.is_active?T.textOf(EMERALD):ROSE, background:u.is_active?"rgba(45,212,191,0.12)":"rgba(248,113,113,0.12)", padding:"3px 10px", borderRadius:R.pill }}>
+    );
+    const statusEl = (
+                      <span style={{ fontSize:11, fontWeight:700, color:u.is_active?T.textOf(EMERALD):T.textOf(ROSE), background:u.is_active?"rgba(45,212,191,0.12)":"rgba(248,113,113,0.12)", padding:"3px 10px", borderRadius:R.pill }}>
                         {u.is_active ? "Active" : "Inactive"}
                       </span>
-                );
-                const assignedEl = (<>
+    );
+    const assignedEl = (<>
                       {u.role === "pmo"   ? <span style={{ color:(T.goldText || GOLD), fontSize:11, fontWeight:600 }}>All projects</span> :
                        u.role === "guest" ? (
                          assigns.length === 0
@@ -10237,75 +10266,185 @@ function UserManagementPage({ T, session }) {
                        ) :
                        assigns.length === 0 ? <span style={{ color:T.dim, fontSize:11 }}>None assigned</span> :
                        <span style={{ color:T.text, fontSize:12 }}>{assigns.length} project{assigns.length!==1?"s":""}</span>}
-                </>);
-                const actionsEl = (<>
-                      {!me && (
-                        <div style={{ display:"flex", gap:4, justifyContent:"flex-end", alignItems:"center" }}>
-                          {u.is_active && (u.role === "project_manager" || u.role === "guest") && (
-                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={Mail} onClick={() => setWelcomeFor(u.id)}
-                              title="Welcome email: preview and send the email that invites them to the portal" aria-label={`Welcome email to ${u.full_name || u.username}`} />
-                          )}
-                          {(u.role === "project_manager" || u.role === "guest") && (
-                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={FolderKanban} onClick={() => openAssign(u)} aria-label={`Assign projects to ${u.full_name || u.username}`}
-                              title={u.role === "guest" ? "Assign projects: give this Guest PM-level management on specific projects — they keep full portfolio visibility everywhere else" : "Assign projects"} />
-                          )}
-                          {(u.role !== "pmo" || superAdmin) && !superIds.has(u.id) && (
-                            <Button T={T} variant="ghost" size="sm" style={iconBtn} tone={u.is_active ? undefined : T.positive} icon={u.is_active ? UserX : UserCheck}
-                              onClick={() => toggleActive(u)} aria-label={`${u.is_active ? "Deactivate" : "Reactivate"} ${u.full_name || u.username}`}
-                              title={u.is_active ? "Deactivate: suspend this account (reversible)" : "Reactivate: restore access for this account"} />
-                          )}
-                          {(u.role !== "pmo" || superAdmin) && !superIds.has(u.id) && (
-                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={KeyRound}
-                              onClick={() => setResettingUser(u)} aria-label={`Reset the password of ${u.full_name || u.username}`}
-                              title="Reset password: set a new password for this account directly" />
-                          )}
-                          {(u.role !== "pmo" || superAdmin) && !superIds.has(u.id) && (
-                            confirmDelete === u.id ? (
-                              <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+                    </>);
+    const canWelcome = u.is_active && (u.role === "project_manager" || u.role === "guest");
+    const canAssign = u.role === "project_manager" || u.role === "guest";
+    const canAdmin = (u.role !== "pmo" || superAdmin) && !superIds.has(u.id);
+    const deleteConfirm = canAdmin && confirmDelete === u.id && (
+                              <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", justifyContent:"flex-end" }}>
                                 <span style={{ ...TYPE.caption, color:T.textOf(T.danger), fontWeight:600 }}>Permanent —</span>
                                 <button className="pmo-focusable pmo-btn" onClick={() => deleteUser(u)} disabled={deleting === u.id} style={{ padding:"5px 12px", borderRadius:R.sm, border:"1px solid #F87171", background:"rgba(248,113,113,0.12)", color:T.textOf(ROSE), fontSize:12, cursor:"pointer", fontFamily:TYPE.body.fontFamily, fontWeight:700 }}>
                                   {deleting === u.id ? "Deleting…" : "Yes, Delete"}
                                 </button>
                                 <Button T={T} variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>Cancel</Button>
                               </div>
-                            ) : (
+    );
+    const actionsEl = (<>
+                      {!me && (
+                        <div style={{ display:"flex", gap:4, justifyContent:"flex-end", alignItems:"center" }}>
+                          {canWelcome && (
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={Mail} onClick={() => setWelcomeFor(u.id)}
+                              title="Welcome email: preview and send the email that invites them to the portal" aria-label={`Welcome email to ${nameOf(u)}`} />
+                          )}
+                          {canAssign && (
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={FolderKanban} onClick={() => openAssign(u)} aria-label={`Assign projects to ${nameOf(u)}`}
+                              title={u.role === "guest" ? "Assign projects: give this Guest PM-level management on specific projects — they keep full portfolio visibility everywhere else" : "Assign projects"} />
+                          )}
+                          {canAdmin && (
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} tone={u.is_active ? undefined : T.positive} icon={u.is_active ? UserX : UserCheck}
+                              onClick={() => toggleActive(u)} aria-label={`${u.is_active ? "Deactivate" : "Reactivate"} ${nameOf(u)}`}
+                              title={u.is_active ? "Deactivate: suspend this account (reversible)" : "Reactivate: restore access for this account"} />
+                          )}
+                          {canAdmin && (
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={KeyRound}
+                              onClick={() => setResettingUser(u)} aria-label={`Reset the password of ${nameOf(u)}`}
+                              title="Reset password: set a new password for this account directly" />
+                          )}
+                          {canAdmin && (
+                            deleteConfirm || (
                               <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={Trash2} tone={T.danger}
-                                onClick={() => setConfirmDelete(u.id)} title="Delete this account (asks first)" aria-label={`Delete ${u.full_name || u.username}`} />
+                                onClick={() => setConfirmDelete(u.id)} title="Delete this account (asks first)" aria-label={`Delete ${nameOf(u)}`} />
                             )
                           )}
                         </div>
                       )}
-                </>);
-                if (vpD.isMobile) return (
-                  <tr key={u.id} data-user={u.username}><td colSpan={8} style={{ padding:"6px 12px", borderBottom:"none" }}>
-                    <div data-user-card style={{ padding:"12px 14px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadow,
-                      borderLeft:`3px solid ${rc.c}` }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-                        <div style={{ width:34, height:34, borderRadius:"50%", background:`linear-gradient(135deg,${rc.c},${NAVY})`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:700, color:"#fff", flexShrink:0 }}>
-                          {nameInitials(String(u.full_name || u.username || "").replace(/\(.*?\)/g, "").trim(), (u.username || "?")[0].toUpperCase())}
-                        </div>
-                        <div style={{ flex:1, minWidth:0 }}>
-                          <div style={{ fontSize:14, fontWeight:700, color:T.text, lineHeight:1.25 }}>{u.full_name || u.username}{me && <span style={{ fontSize:10.5, color:T.dim, fontWeight:500 }}> (you)</span>}</div>
-                          <div style={{ fontSize:11.5, color:T.muted, overflowWrap:"anywhere" }}>{u.username}{u.designation ? ` · ${u.designation}` : ""}</div>
-                        </div>
-                        {statusEl}
-                      </div>
-                      <div data-col="role" style={{ marginTop:10 }}>{roleEl}</div>
-                      <div style={{ display:"grid", gridTemplateColumns:"auto minmax(0,1fr)", gap:"4px 10px", marginTop:10, fontSize:12, color:T.muted }}>
-                        <Mail size={13} style={{ marginTop:2 }} /><span style={{ overflowWrap:"anywhere" }}>{u.email || "—"}</span>
-                        <Phone size={13} style={{ marginTop:2 }} /><span>{phoneEl}</span>
-                        <FolderKanban size={13} style={{ marginTop:2 }} /><span>{assignedEl}</span>
-                      </div>
-                      {!ro && !me && <div style={{ display:"flex", justifyContent:"flex-end", marginTop:10, paddingTop:8, borderTop:`1px solid ${T.border}` }}>{actionsEl}</div>}
-                    </div>
-                  </td></tr>
-                );
+                    </>);
+    // The card's actions: icon buttons revealed on hover (always shown on touch), the bin neutral until hovered.
+    const cardActions = !me && !ro && (
+      <AdmRowActions T={T}>
+        {canWelcome && <AdmRowAction T={T} icon={Mail} title={`Welcome email to ${nameOf(u)}`} onClick={() => setWelcomeFor(u.id)} />}
+        {canAssign && <AdmRowAction T={T} icon={FolderKanban} title={`Assign projects to ${nameOf(u)}`} onClick={() => openAssign(u)} />}
+        {canAdmin && <AdmRowAction T={T} icon={u.is_active ? UserX : UserCheck} title={`${u.is_active ? "Deactivate" : "Reactivate"} ${nameOf(u)}`} onClick={() => toggleActive(u)} />}
+        {canAdmin && <AdmRowAction T={T} icon={KeyRound} title={`Reset the password of ${nameOf(u)}`} onClick={() => setResettingUser(u)} />}
+        {canAdmin && confirmDelete !== u.id && <AdmRowAction T={T} icon={Trash2} danger title={`Delete ${nameOf(u)}`} onClick={() => setConfirmDelete(u.id)} />}
+      </AdmRowActions>
+    );
+    return { rc, assigns, me, phoneEl, roleEl, statusEl, assignedEl, actionsEl, cardActions, deleteConfirm };
+  };
+
+  // People card (Wave 2): role-coloured initials with a status dot, name and designation, role chips,
+  // contact lines, the projects they manage as a meter, when the account was made, actions on hover.
+  const personCard = (u, i) => {
+    const P = partsOf(u);
+    const managed = u.role !== "pmo" && P.assigns.length > 0;
+    return (
+      <div key={u.id} data-user={u.username} data-user-card className="ds-tr ds-rise"
+        style={{ position:"relative", display:"flex", flexDirection:"column", gap:10, minWidth:0, padding:"14px 16px 12px 18px",
+          borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadowSm || T.shadow,
+          animationDelay:`${Math.min(i, 12) * 40}ms`, opacity: u.is_active ? 1 : 0.86 }}>
+        <span aria-hidden="true" style={{ position:"absolute", left:0, top:12, bottom:12, width:3, borderRadius:R.pill, background:P.rc.c, opacity:0.85 }} />
+        <div style={{ display:"flex", alignItems:"center", gap:12, minWidth:0 }}>
+          <div style={{ position:"relative", flexShrink:0 }}>
+            <div style={{ width:42, height:42, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center",
+              background:`linear-gradient(140deg, ${P.rc.c}, ${P.rc.c}66)`, color: u.role === "pmo" ? "#20160A" : "#08131F",
+              fontFamily:TYPE.display.fontFamily, fontSize:14, fontWeight:700, boxShadow:`0 0 0 2px ${T.surface}, 0 0 0 3.5px ${P.rc.c}55`,
+              filter: u.is_active ? "none" : "grayscale(0.8)" }}>{initialsOf(u)}</div>
+            <span title={u.is_active ? "Active" : "Inactive"} aria-label={u.is_active ? "Active" : "Inactive"} style={{ position:"absolute", right:-1, bottom:-1, width:11, height:11,
+              borderRadius:"50%", background: u.is_active ? T.positive : T.dim, boxShadow:`0 0 0 2px ${T.surface}` }} />
+          </div>
+          <div style={{ flex:1, minWidth:0 }} data-col="fullname">
+            <div title={nameOf(u)} style={{ fontSize:14.5, fontWeight:700, color:T.text, lineHeight:1.25, display:"-webkit-box", WebkitLineClamp:2,
+              WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere" }}>
+              {nameOf(u)}{P.me && <span style={{ fontSize:10.5, color:T.dim, fontWeight:500 }}> (you)</span>}
+            </div>
+            <div style={{ ...TYPE.caption, color:T.muted, overflowWrap:"anywhere", marginTop:1 }} data-col="username">
+              {u.username}{u.designation ? ` · ${u.designation}` : ""}
+            </div>
+          </div>
+          {!u.is_active && P.statusEl}
+        </div>
+        <div data-col="role">{P.roleEl}</div>
+        <div style={{ display:"grid", gridTemplateColumns:"auto minmax(0,1fr)", gap:"5px 9px", fontSize:12, color:T.muted, alignItems:"start" }}>
+          <Mail size={13} style={{ marginTop:2 }} aria-hidden="true" /><span style={{ overflowWrap:"anywhere" }} data-col="email">{u.email || "—"}</span>
+          <Phone size={13} style={{ marginTop:2 }} aria-hidden="true" /><span data-col="phone">{P.phoneEl}</span>
+          <FolderKanban size={13} style={{ marginTop:2 }} aria-hidden="true" />
+          <span data-col="assigned" style={{ minWidth:0 }}>
+            {P.assignedEl}
+            {managed && <span style={{ display:"block", marginTop:5 }}><AdmMeter T={T} parts={P.assigns.length / maxAssign} color={P.rc.c} height={3} /></span>}
+          </span>
+        </div>
+        <div style={{ display:"flex", alignItems:"center", gap:8, marginTop:"auto", paddingTop:8, borderTop:`1px solid ${T.border}`, minHeight:30 }}>
+          <span style={{ ...TYPE.caption, color:T.dim, flex:1, minWidth:0, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{joined(u.created_at) ? `Joined ${joined(u.created_at)}` : ""}</span>
+          {P.deleteConfirm || P.cardActions}
+        </div>
+      </div>
+    );
+  };
+  const GROUPS = [
+    { key:"pmo",   title:"PMO team",         icon:Shield,       c:GOLD,         list:activeUsers.filter(u => u.role === "pmo"),
+      insight:"Administrators: every project and every page" },
+    { key:"pm",    title:"Project managers", icon:FolderKanban, c:DATA.info,    list:activeUsers.filter(u => u.role === "project_manager"),
+      insight:`${assignN} project assignment${assignN === 1 ? "" : "s"} across the team` },
+    { key:"guest", title:"Guests",           icon:Eye,          c:DATA.neutral, list:activeUsers.filter(u => u.role === "guest"),
+      insight:"Read the whole portfolio and comment; some also manage projects" },
+    { key:"off",   title:"Inactive",         icon:UserX,        c:ROSE,         list:users.filter(u => !u.is_active),
+      insight:"Switched off: they cannot sign in until reactivated" },
+  ].filter(g => g.list.length);
+
+  return (
+    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
+      {loading ? (
+        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13 }}>Loading users…</div>
+      ) : err ? (
+        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.textOf(ROSE), fontSize:13 }}>{err}</div>
+      ) : (
+        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page, overflowX: showTable && vpD.isCompact ? "auto" : "visible" }}>
+          {/* Wave 2: the page opens with a hero that says who can sign in */}
+          <div style={{ padding: vpD.isMobile ? `${SP.md}px ${SP.md}px 0` : `${SP.lg}px ${SP.xl}px 0` }}>
+            <AdmPageHero T={T} data-tour="users-header" kicker="Administration · Accounts" icon={Users}
+              title={`${activeUsers.length} ${activeUsers.length === 1 ? "person can" : "people can"} sign in: ${pmoN} PMO, ${pmN} manager${pmN === 1 ? "" : "s"}, ${guestN} guest${guestN === 1 ? "" : "s"}`}
+              sub={`${users.length} user${users.length === 1 ? "" : "s"} · ${inactiveN} inactive · ${googleN} on the Google sign-in list · only the PMO can create accounts${superAdmin ? " · you are the super admin: only you can change roles" : " · roles are changed by the super admin"}`}
+              switches={!vpD.isMobile && !simTab && <AdmHeroSwitch T={T} value={showTable ? "table" : "cards"} onChange={pickView} items={[["cards", "Cards"], ["table", "Table"]]} />}
+              actions={!ro && <>
+                <button type="button" className="pmo-focusable pmo-btn" style={heroBtn} onClick={() => setShowGoogle(true)} data-open-google
+                  title="Riphah Google accounts allowed to sign in with Google"><Globe size={14} />Google sign-in list</button>
+                <button type="button" className="pmo-focusable pmo-btn" style={heroBtn} onClick={() => setWelcomeFor("")}
+                  title="Invite a project manager to the portal: preview the email, then send it"><Mail size={14} />Welcome email</button>
+                <AdmGoldButton T={T} icon={Plus} onClick={() => { setShowCreate(true); setCreateStatus(null); }}>Create user</AdmGoldButton>
+              </>}
+              kpis={[
+                { label:"PMO team", value:String(pmoN), sub: pmoN === 1 ? "administrator" : "administrators", icon:Shield, color:GOLD, meter: activeUsers.length ? pmoN / activeUsers.length : 0 },
+                { label:"Project managers", value:String(pmN), sub:`${assignN} project assignment${assignN === 1 ? "" : "s"}`, icon:FolderKanban, color:BRAND.blueBright, meter: activeUsers.length ? pmN / activeUsers.length : 0 },
+                { label:"Guests", value:String(guestN), sub:"portfolio viewers", icon:Eye, color:DATA.violet, meter: activeUsers.length ? guestN / activeUsers.length : 0 },
+                { label:"Inactive", value:String(inactiveN), sub: inactiveN ? "can be reactivated" : "every account is active", icon:UserX, color:ROSE, meter: users.length ? inactiveN / users.length : 0 },
+              ]} />
+          </div>
+          {!showTable ? (
+            <div data-tour="users-table" data-users-cards style={{ padding: vpD.isMobile ? `${SP.lg}px ${SP.md}px ${SP.xl}px` : `${SP.xl}px ${SP.xl}px ${SP.xxl}px`,
+              display:"flex", flexDirection:"column", gap:SP.xl }}>
+              {GROUPS.map(g => (
+                <section key={g.key} data-user-group={g.key}>
+                  <AdmSectionHead T={T} icon={g.icon} color={g.c} title={`${g.title} · ${g.list.length}`} insight={g.insight} />
+                  <div style={{ display:"grid", gap:SP.md, gridTemplateColumns: vpD.isMobile ? "minmax(0,1fr)" : "repeat(auto-fill, minmax(290px, 1fr))" }}>
+                    {g.list.map((u, i) => personCard(u, i))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          ) : (
+          <div style={{ marginTop:SP.lg, borderTop:`1px solid ${T.border}` }}>
+          <table data-tour="users-table" style={{ ...tableStyles(T).table, minWidth: vpD.isCompact ? 800 : undefined }}>
+            <thead style={{ position:"sticky", top:0, zIndex:2 }}>
+              <tr>
+                <SortHeader T={T} label="Username" sortKey="username" sort={usort} onToggle={utoggle} />
+                <SortHeader T={T} label="Full Name" sortKey="fullname" sort={usort} onToggle={utoggle} />
+                <SortHeader T={T} label="Email" sortKey="email" sort={usort} onToggle={utoggle} />
+                <th style={th}>WhatsApp No.</th>
+                <SortHeader T={T} label="Role" sortKey="role" sort={usort} onToggle={utoggle} data-col="role" />
+                <SortHeader T={T} label="Status" sortKey="status" sort={usort} onToggle={utoggle} />
+                <th style={th} data-col="assigned">Assigned Projects</th>
+                {!ro && <th style={{ ...th, textAlign:"right", position:"sticky", right:0, zIndex:3 }}>Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {sortedUsers.map((u, i) => {
+                const { rc, me, phoneEl, roleEl, statusEl, assignedEl, actionsEl } = partsOf(u);
                 return (
                   <tr key={u.id} data-user={u.username} style={{ background: i%2===0 ? "transparent" : T.tableRow }}>
                     <td style={td} data-col="username">
                       <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-                        <div style={{ width:30, height:30, borderRadius:"50%", background:`linear-gradient(135deg,${NAVY},#0A3060)`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:700, color:"#fff", flexShrink:0 }}>
-                          {(u.username||"?")[0].toUpperCase()}
+                        <div style={{ width:30, height:30, borderRadius:"50%", background:`linear-gradient(140deg, ${rc.c}, ${rc.c}66)`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:700, color: u.role === "pmo" ? "#20160A" : "#08131F", flexShrink:0 }}>
+                          {initialsOf(u)}
                         </div>
                         <span style={{ fontSize:13, fontWeight:600, color:T.text }}>{u.username}</span>
                         {me && <span style={{ fontSize:10, color:T.dim }}>(you)</span>}
@@ -10339,6 +10478,8 @@ function UserManagementPage({ T, session }) {
               })}
             </tbody>
           </table>
+          </div>
+          )}
         </div>
       )}
 
@@ -10934,217 +11075,233 @@ function ActivityLogPage({ T, session, supa }) {
     padding:"7px 10px", fontSize:12, color:T.text, fontFamily:TYPE.body.fontFamily,
     outline:"none", cursor:"pointer",
   };
-  const dateInp = {
-    ...sel, padding:"6px 10px",
+
+  // ── Wave 2 (admin): the log as a feed ─────────────────────────────────────
+  // Day groups with sticky headers, actor avatars with the action's icon, the summary as a sentence,
+  // the first changes as old → new chips. Bursts still fold, Load older still pages, emails and pushes
+  // are still in the same feed. The page reads exactly what it read before.
+  const ACT_ICON = {
+    created:Plus, updated:PenLine, deleted:Trash2, stage_changed:AdmArrow, import:AdmUpload, commented:MessageSquare,
+    comment_edited:PenLine, comment_deleted:Trash2, assigned:UserCog, unassigned:UserCog, assignment_updated:UserCog,
+    login:AdmLogIn, uploaded:Upload, task_date_changed:CalendarRange, task_progress:ListTree,
+    pdd_received:FileText, pdd_status:FileText, pdd_opened:Eye, pdd_linked:FileCheck2, pdd_changed:FileDiff,
+    notify_sent:Mail, notify_failed:Mail, notify_skipped:Mail,
+  };
+  const iconOf = (a) => ACT_ICON[a] || (String(a).startsWith("tour") ? Sparkles : Activity);
+  const dayKey = (d) => { const x = new Date(d); return `${x.getFullYear()}-${x.getMonth()}-${x.getDate()}`; };
+  const todayKey = dayKey(Date.now()), yesterdayKey = dayKey(Date.now() - 86400000);
+  const dayLabel = (d) => {
+    const k = dayKey(d);
+    if (k === todayKey) return "Today";
+    if (k === yesterdayKey) return "Yesterday";
+    return new Date(d).toLocaleDateString("en-GB", { weekday:"long", day:"numeric", month:"short", year:"numeric" });
+  };
+  const days = useMemo(() => {
+    const out = [];
+    for (const e of logRows) {
+      const k = dayKey(e.created_at);
+      const last = out[out.length - 1];
+      if (last && last.key === k) last.rows.push(e); else out.push({ key:k, at:e.created_at, rows:[e] });
+    }
+    return out;
+  }, [logRows]);
+  // The hero's figures come from the entries on screen (the latest page).
+  const DAY = 86400000, now = Date.now();
+  const recent = entries.filter(e => now - new Date(e.created_at) < 7 * DAY);
+  const changes7 = recent.filter(e => e.entity_type !== "notification" && e.entity_type !== "tour" && e.action !== "login").length;
+  const logins7 = recent.filter(e => e.action === "login").length;
+  const notif7 = recent.filter(e => e.entity_type === "notification").length;
+  const people7 = new Set(recent.map(e => e.actor_name).filter(Boolean)).size;
+  const spark14 = Array.from({ length:14 }, (_, i) => {
+    const k = dayKey(now - (13 - i) * DAY);
+    return entries.filter(e => dayKey(e.created_at) === k).length;
+  });
+  const oldest = entries.length ? fmtDT(entries[entries.length - 1].created_at).date : null;
+  const PRESETS = [["Today", 0], ["7 days", 6], ["30 days", 29]];
+  const presetOn = (n) => !dateTo && dateFrom && dateFrom === todayISOLocal(-n);
+  const avatarOf = (e, size = 36) => {
+    const ac = ACTION_CFG[e.action] || { c:T.muted, dot:T.muted };
+    const rc = ROLE_CFG[e.actor_role];
+    const roleHue = e.actor_role === "pmo" ? GOLD : e.actor_role === "project_manager" ? DATA.info : e.actor_role === "guest" ? DATA.neutral : null;
+    const Ic = iconOf(e.action);
+    const who = e.actor_name;
+    const ini = who ? nameInitials(String(who).replace(/\(.*?\)/g, "").trim(), String(who)[0]?.toUpperCase() || "?") : "";
+    return (
+      <span aria-hidden="true" style={{ position:"relative", width:size, height:size, flexShrink:0 }}>
+        {who ? (
+          <span style={{ width:size, height:size, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center",
+            background:`linear-gradient(140deg, ${roleHue || DATA.neutral}, ${(roleHue || DATA.neutral)}66)`, color: roleHue === GOLD ? "#20160A" : "#08131F",
+            fontSize: ini.length > 2 ? (size > 30 ? 10 : 8.5) : (size > 30 ? 12.5 : 10.5), fontWeight:700, fontFamily:TYPE.display.fontFamily }}
+            title={rc ? `${who} · ${rc.label}` : who}>{ini}</span>
+        ) : (
+          <span style={{ width:size, height:size, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center",
+            background:`${ac.dot || ac.c}24`, border:`1px solid ${(ac.dot || ac.c)}55` }}><Ic size={size > 30 ? 15 : 13} color={ac.c} /></span>
+        )}
+        {who && <span style={{ position:"absolute", right:-4, bottom:-3, width:18, height:18, borderRadius:"50%", display:"flex", alignItems:"center",
+          justifyContent:"center", background:T.surface, boxShadow:`0 0 0 1.5px ${(ac.dot || ac.c)}88` }}><Ic size={10} color={ac.c} strokeWidth={2.4} /></span>}
+      </span>
+    );
   };
 
   return (
     <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
-
-      {/* ── Filter bar ── */}
-      <div className="pmo-in" style={pageBar(T)}>
-
-        <Select T={T} value={actionFilter} onChange={e=>setActionFilter(e.target.value)} style={sel}>
-          {ACTION_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
-        </Select>
-
-        <Select T={T} value={entityFilter} onChange={e=>setEntityFilter(e.target.value)} style={sel}>
-          {ENTITY_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
-        </Select>
-
-        <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-          <span style={{ fontSize:11, color:T.muted }}>From</span>
-          <input type="date" value={dateFrom} onChange={e=>setDateFrom(e.target.value)} style={dateInp} />
-        </div>
-        <div style={{ display:"flex", alignItems:"center", gap:6 }}>
-          <span style={{ fontSize:11, color:T.muted }}>To</span>
-          <input type="date" value={dateTo} onChange={e=>setDateTo(e.target.value)} style={dateInp} />
+      <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page }}>
+        <div style={{ padding: vpL.isMobile ? `${SP.md}px ${SP.md}px 0` : `${SP.lg}px ${SP.xl}px 0` }}>
+          <AdmPageHero T={T} data-log-hero kicker="Administration · Audit trail" icon={Activity}
+            title={loading && !entries.length ? "Reading the activity log…"
+              : !entries.length ? (hasFilters ? "No entries match these filters" : "Nothing has been recorded yet")
+              : changes7 ? `${changes7.toLocaleString("en-US")} change${changes7 === 1 ? "" : "s"} in the last 7 days by ${people7} ${people7 === 1 ? "person" : "people"}`
+              : `A quiet week: the latest entry is from ${fmtDT(entries[0].created_at).date}`}
+            sub={`Every change, sign-in, email and push in one feed, newest first · nothing here can be edited${oldest ? ` · ${entries.length.toLocaleString("en-US")} entries back to ${oldest}` : ""}`}
+            kpis={spark14.some(Boolean) ? [
+              { label:"Entries (14 days)", value:String(spark14.reduce((a, b) => a + b, 0)), sub:"per day, oldest to today", icon:Activity, color:GOLD, spark:spark14 },
+              { label:"Changes (7 days)", value:String(changes7), sub:"records added, edited or moved", icon:PenLine, color:BRAND.blueBright, meter: recent.length ? changes7 / recent.length : 0 },
+              { label:"Sign-ins (7 days)", value:String(logins7), sub:`${people7} ${people7 === 1 ? "person" : "people"} active`, icon:AdmLogIn, color:DATA.violet, meter: recent.length ? logins7 / recent.length : 0 },
+              { label:"Emails & pushes (7 days)", value:String(notif7), sub:"sent by the portal", icon:Mail, color:DATA.cyan, meter: recent.length ? notif7 / recent.length : 0 },
+            ] : []} />
         </div>
 
-        {hasFilters && (
-          <button className="pmo-focusable pmo-btn" onClick={clearFilters} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:R.sm, padding:"6px 12px", cursor:"pointer", fontSize:11, color:T.muted, fontFamily:TYPE.body.fontFamily }}>
-            Clear filters
-          </button>
-        )}
-
-        <div style={{ marginLeft:"auto", fontSize:11, color:T.dim }}>
-          {loading ? "Loading…" : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}
-          {more && <span style={{ color:(T.goldText || GOLD) }}> · latest {limit.toLocaleString("en-US")} loaded</span>}
-        </div>
-      </div>
-
-      {/* ── Log table ── */}
-      {loading && !entries.length ? (
-        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13 }}>Loading activity log…</div>
-      ) : err ? (
-        <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:12 }}>
-          <AlertCircle color={ROSE}/>
-          <span style={{ color:T.textOf(ROSE), fontSize:13 }}>{err}</span>
-          <button className="pmo-focusable pmo-btn" onClick={load} style={{ padding:"6px 16px", background:NAVY, color:"#fff", border:"none", borderRadius:R.sm, cursor:"pointer", fontSize:12 }}>Retry</button>
-        </div>
-      ) : entries.length === 0 ? (
-        <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:10, color:T.dim }}>
-          <div style={{ fontSize:28 }}>📋</div>
-          <div style={{ fontSize:15, fontWeight:600, color:T.text }}>
-            {hasFilters ? "No entries match these filters" : "Activity log is empty"}
+        {/* ── Filters ── */}
+        <div className="pmo-in" data-log-filters style={{ position: vpL.isMobile ? "relative" : "sticky", top:0, zIndex:6, display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap",
+          padding: vpL.isMobile ? `${SP.sm}px ${SP.md}px` : `${SP.sm}px ${SP.xl}px`, marginTop:SP.md,
+          background:T.page, borderBottom:`1px solid ${T.border}` }}>
+          <Select T={T} value={actionFilter} onChange={e=>setActionFilter(e.target.value)} style={sel} aria-label="Action">
+            {ACTION_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+          <Select T={T} value={entityFilter} onChange={e=>setEntityFilter(e.target.value)} style={sel} aria-label="Type">
+            {ENTITY_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+          <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+            <span style={{ fontSize:11, color:T.muted }}>From</span>
+            <AdmDateField T={T} size="sm" full={false} value={dateFrom} onChange={setDateFrom} max={dateTo || undefined} placeholder="Any day" aria-label="From date" />
           </div>
-          <div style={{ fontSize:13, color:T.dim, textAlign:"center", maxWidth:360, lineHeight:1.6 }}>
-            {hasFilters
-              ? "Try adjusting the filters or clearing them to see all entries."
-              : "Actions taken in the portal — project updates, user management, comments — will appear here automatically."}
+          <div style={{ display:"flex", alignItems:"center", gap:6 }}>
+            <span style={{ fontSize:11, color:T.muted }}>To</span>
+            <AdmDateField T={T} size="sm" full={false} value={dateTo} onChange={setDateTo} min={dateFrom || undefined} placeholder="Any day" aria-label="To date" />
+          </div>
+          <div role="group" aria-label="Quick dates" style={{ display:"flex", gap:4 }}>
+            {PRESETS.map(([l, n]) => {
+              const on = presetOn(n);
+              return <button key={l} type="button" aria-pressed={!!on} className="pmo-focusable ds-chip"
+                onClick={() => { setDateFrom(on ? "" : todayISOLocal(-n)); setDateTo(""); }}
+                style={{ padding:"5px 10px", borderRadius:R.pill, cursor:"pointer", font:`600 11.5px ${TYPE.body.fontFamily}`,
+                  border:`1px solid ${on ? T.gold : T.border}`, background: on ? `${T.gold}24` : "transparent", color: on ? AdmGoldText(T) : T.muted }}>{l}</button>;
+            })}
           </div>
           {hasFilters && (
-            <button className="pmo-focusable pmo-btn" onClick={clearFilters} style={{ marginTop:4, padding:"7px 18px", background:NAVY, color:"#fff", border:"none", borderRadius:R.sm, cursor:"pointer", fontSize:12, fontFamily:TYPE.body.fontFamily }}>
+            <button className="pmo-focusable pmo-btn" onClick={clearFilters} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:R.sm, padding:"6px 12px", cursor:"pointer", fontSize:11, color:T.muted, fontFamily:TYPE.body.fontFamily }}>
               Clear filters
             </button>
           )}
+          <div style={{ marginLeft:"auto", fontSize:11, color:T.dim }}>
+            {loading ? "Loading…" : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}
+            {more && <span style={{ color:(T.goldText || GOLD) }}> · latest {limit.toLocaleString("en-US")} loaded</span>}
+          </div>
         </div>
+
+      {/* ── Feed ── */}
+      {loading && !entries.length ? (
+        <div style={{ padding:SP.xxxl, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13 }}>Loading activity log…</div>
+      ) : err ? (
+        <div style={{ padding:SP.xxxl, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:12 }}>
+          <AlertCircle color={ROSE}/>
+          <span style={{ color:T.textOf(ROSE), fontSize:13 }}>{err}</span>
+          <Button T={T} variant="primary" onClick={load}>Retry</Button>
+        </div>
+      ) : entries.length === 0 ? (
+        <EmptyState T={T} icon={History} tone={GOLD}
+          title={hasFilters ? "No entries match these filters" : "Activity log is empty"}
+          message={hasFilters
+            ? "Try adjusting the filters or clearing them to see all entries."
+            : "Actions taken in the portal — project updates, user management, comments — will appear here automatically."}
+          action={hasFilters && <Button T={T} variant="primary" onClick={clearFilters}>Clear filters</Button>} />
       ) : (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page }}>
-          <table style={tableStyles(T).table}>
-            <thead style={{ position:"sticky", top:0, zIndex:2, display: vpL.isMobile ? "none" : undefined }}>
-              <tr>
-                <SortHeader T={T} label="Timestamp" sortKey="when" sort={lsort} onToggle={ltoggle} />
-                <SortHeader T={T} label="Actor" sortKey="actor" sort={lsort} onToggle={ltoggle} />
-                <SortHeader T={T} label="Action" sortKey="action" sort={lsort} onToggle={ltoggle} />
-                <SortHeader T={T} label="Type" sortKey="type" sort={lsort} onToggle={ltoggle} />
-                <th style={{ fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:1, padding:"9px 14px", textAlign:"left", borderBottom:`1px solid ${T.border}`, background:T.card2 }}>Summary</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logRows.map((e, i) => {
-                const { date, time } = fmtDT(e.created_at);
-                const ac  = ACTION_CFG[e.action] || { c:T.muted, bg:`${T.border}40`, label:e.action };
-                const rc  = ROLE_CFG[e.actor_role] || { label:e.actor_role||"—", c:T.dim };
-                const ent = ENTITY_LABELS[e.entity_type] || e.entity_type || "—";
-                const rowBg = i%2===0 ? "transparent" : T.tableRow;
-                // Only a login row leads anywhere. Everything else in the log
-                // describes a change that is already fully summarised here.
-                const sid = e.action === "login" ? (e.details?.session_id || e.entity_id) : null;
-                const tourUser = e.entity_type === "tour" ? e._tourUser : null;
-                // Every other row expands in place to show what changed.
-                const isOpen = openRow === e.id;
-                const toggleRow = () => setOpenRow(o => o === e.id ? null : e.id);
-                const openIt = sid ? () => setOpenSession(sid) : tourUser ? () => setOpenTour({ userId: tourUser, name: e.actor_name }) : toggleRow;
-                const phoneRow = vpL.isMobile && (
-                  <tr style={{ background: isOpen ? T.card2 : rowBg, cursor:"pointer" }} onClick={openIt} aria-expanded={sid || tourUser ? undefined : isOpen}>
-                    <td colSpan={5} style={{ padding:"11px 14px", borderBottom:`1px solid ${T.border}` }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
-                        <span style={{ width:8, height:8, borderRadius:"50%", background:ac.dot || ac.c, flexShrink:0 }} />
-                        <span style={{ padding:"2px 8px", borderRadius:R.pill, background:ac.bg, color:ac.c, fontSize:10.5, fontWeight:700, whiteSpace:"nowrap" }}>{ac.label}</span>
-                        <span style={{ fontSize:11.5, color:T.muted }}>{ent}</span>
-                        <span style={{ marginLeft:"auto", ...TYPE.caption, color:T.dim, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap" }}>{date} · {time}</span>
+        <div data-log-feed style={{ padding: vpL.isMobile ? `${SP.sm}px ${SP.md}px ${SP.xl}px` : `${SP.md}px ${SP.xl}px ${SP.xxl}px` }}>
+          {days.map(day => (
+            <section key={day.key} data-log-day={day.key} style={{ marginBottom:SP.lg }}>
+              <div style={{ position:"sticky", top: vpL.isMobile ? 0 : 50, zIndex:4, display:"flex", alignItems:"center", gap:SP.sm, padding:"8px 0 6px",
+                background:T.page }}>
+                <AdmCalendar size={14} color={AdmGoldText(T)} aria-hidden="true" />
+                <span style={{ fontFamily:TYPE.display.fontFamily, fontSize:15.5, fontWeight:600, color:T.text }}>{dayLabel(day.at)}</span>
+                <span style={{ ...TYPE.caption, color:T.dim }}>· {day.rows.length} {day.rows.length === 1 ? "entry" : "entries"}</span>
+                <span aria-hidden="true" style={{ flex:1, height:1, background:T.border }} />
+              </div>
+              <div style={{ position:"relative", display:"flex", flexDirection:"column", gap:6 }}>
+                <span aria-hidden="true" style={{ position:"absolute", left: vpL.isMobile ? 16 : 18, top:14, bottom:14, width:2, borderRadius:2, background:T.borderStrong || T.border, opacity:0.6 }} />
+                {day.rows.map(e => {
+                  const { date, time } = fmtDT(e.created_at);
+                  const ac  = ACTION_CFG[e.action] || { c:T.muted, bg:`${T.border}40`, label:e.action };
+                  const rc  = ROLE_CFG[e.actor_role] || null;
+                  const ent = ENTITY_LABELS[e.entity_type] || e.entity_type || "—";
+                  // Only a login row leads anywhere else; a tour row opens the tour; everything else expands in place.
+                  const sid = e.action === "login" ? (e.details?.session_id || e.entity_id) : null;
+                  const tourUser = e.entity_type === "tour" ? e._tourUser : null;
+                  const isOpen = openRow === e.id;
+                  const toggleRow = () => setOpenRow(o => o === e.id ? null : e.id);
+                  const openIt = sid ? () => setOpenSession(sid) : tourUser ? () => setOpenTour({ userId: tourUser, name: e.actor_name }) : toggleRow;
+                  const burst = e._burst;
+                  return (
+                    <div key={e.id} data-log-entry={e.action} className="ds-tr" style={{ position:"relative", display:"flex", gap: vpL.isMobile ? 10 : 14,
+                      alignItems:"flex-start", padding: vpL.isMobile ? "10px 10px 10px 0" : "10px 14px 10px 0", borderRadius:R.md,
+                      background: isOpen ? T.card2 : "transparent" }}>
+                      <div style={{ position:"relative", zIndex:1, paddingLeft: vpL.isMobile ? 0 : 0, display:"flex" }}>
+                        {burst ? (
+                          <span aria-hidden="true" style={{ position:"relative", width: vpL.isMobile ? 32 : 36, height: vpL.isMobile ? 32 : 36 }}>
+                            {[2, 1].map(k => <span key={k} style={{ position:"absolute", inset:0, transform:`translate(${k * 4}px, ${k * -3}px)`, borderRadius:"50%",
+                              background:T.surfaceRaised || T.surface, border:`1px solid ${T.border}`, opacity: 1 - k * 0.25 }} />)}
+                            <span style={{ position:"absolute", inset:0 }}>{avatarOf(e, vpL.isMobile ? 32 : 36)}</span>
+                          </span>
+                        ) : avatarOf(e, vpL.isMobile ? 32 : 36)}
                       </div>
-                      <div style={{ display:"flex", alignItems:"flex-start", gap:6, marginTop:6 }}>
-                        <div style={{ flex:1, minWidth:0, fontSize:13, color:T.text, lineHeight:1.45, overflowWrap:"anywhere" }}>
-                          {e._burst ? <><b>{burstSummary(e)}</b><div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>{readableSummary(e._burst[0].summary)}{e._burst.length > 1 ? ` and ${e._burst.length - 1} more` : ""}</div></>
-                            : (readableSummary(e.summary) || "—")}
+                      <div role="button" tabIndex={0} onClick={openIt}
+                        onKeyDown={ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openIt(); } }}
+                        aria-expanded={sid || tourUser ? undefined : isOpen}
+                        title={sid ? "Open this session" : tourUser ? "See how far they got" : isOpen ? "Hide details" : "Show details"}
+                        className="pmo-focusable" style={{ flex:1, minWidth:0, cursor:"pointer", outline:"none", borderRadius:R.sm }}>
+                        <div style={{ display:"flex", alignItems:"center", gap:7, flexWrap:"wrap", minWidth:0 }}>
+                          <span style={{ fontSize:13, fontWeight:700, color:T.text }}>{e.actor_name || (e.entity_type === "notification" ? "Portal" : "System")}</span>
+                          {rc && <span style={{ fontSize:10, fontWeight:700, color:rc.c }}>{rc.label}</span>}
+                          <span style={{ padding:"1px 8px", borderRadius:R.pill, background:ac.bg, color:ac.c, fontSize:10.5, fontWeight:700, whiteSpace:"nowrap" }}>{ac.label}</span>
+                          <span style={{ fontSize:11.5, color:T.muted }}>{ent}</span>
+                          <span title={`${date} ${time}`} style={{ marginLeft:"auto", ...TYPE.caption, color:T.dim, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap" }}>
+                            {time}{!vpL.isMobile && <span style={{ color:T.dim, opacity:0.8 }}> · {timeAgo(e.created_at)}</span>}
+                          </span>
                         </div>
-                        {!sid && !tourUser && <ChevronRight size={14} color={T.dim} aria-hidden="true" style={{ flexShrink:0, marginTop:3, transition:"transform .18s ease", transform: isOpen ? "rotate(90deg)" : "none" }} />}
-                      </div>
-                      <div style={{ ...TYPE.caption, color:T.dim, marginTop:4 }}>{e.actor_name || "System"} · <span style={{ color:rc.c, fontWeight:600 }}>{rc.label}</span></div>
-                      {e.action === "import" && e.details?.snapshot_id && <div onClick={ev => ev.stopPropagation()}><RestoreSnapshotButton T={T} session={session} entry={e} /></div>}
-                    </td>
-                  </tr>
-                );
-                return (
-                  <Fragment key={e.id}>
-                  {phoneRow || <tr style={{ background: isOpen ? T.card2 : rowBg, cursor:"pointer" }}
-                    onClick={sid ? () => setOpenSession(sid)
-                           : tourUser ? () => setOpenTour({ userId: tourUser, name: e.actor_name }) : toggleRow}
-                    aria-expanded={sid || tourUser ? undefined : isOpen}
-                    title={sid ? "Open this session" : tourUser ? "See how far they got" : isOpen ? "Hide details" : "Show details"}>
-                    {/* Timestamp, on a continuous rail. The connector runs
-                        between rows so the log reads as a sequence of events
-                        rather than a grid of cells (§47). */}
-                    <td style={{ padding:"10px 20px", borderBottom:`1px solid ${T.border}`,
-                      verticalAlign:"middle", position:"relative" }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:11 }}>
-                        <div style={{ position:"relative", display:"flex", flexDirection:"column",
-                          alignItems:"center", alignSelf:"stretch", flexShrink:0 }}>
-                          <span style={{
-                            width:9, height:9, borderRadius:"50%", flexShrink:0,
-                            background:ac.dot || ac.c, boxShadow:`0 0 0 3px ${(ac.dot || ac.c)}22`,
-                          }} />
-                          <span aria-hidden="true" style={{
-                            position:"absolute", top:13, bottom:-30, width:2,
-                            borderRadius:2,
-                            background:`linear-gradient(180deg, ${(ac.dot || ac.c)}55, ${T.borderStrong} 55%)`,
-                            display: i === logRows.length - 1 || isOpen ? "none" : "block",
-                          }} />
+                        <div style={{ display:"flex", alignItems:"flex-start", gap:6, marginTop:3 }}>
+                          <div style={{ flex:1, minWidth:0, fontSize:13, color:T.text, lineHeight:1.5, overflowWrap:"anywhere" }}>
+                            {burst ? <><b>{burstSummary(e)}</b><div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>{readableSummary(burst[0].summary)}{burst.length > 1 ? ` and ${burst.length - 1} more` : ""}</div></>
+                              : (readableSummary(e.summary) || <span style={{ color:T.dim }}>—</span>)}
+                          </div>
+                          {!sid && !tourUser && <ChevronRight size={14} color={T.dim} aria-hidden="true" style={{ flexShrink:0, marginTop:3, transition:"transform .18s ease", transform: isOpen ? "rotate(90deg)" : "none" }} />}
+                          {(sid || tourUser) && <ArrowUpRight size={14} color={T.dim} aria-hidden="true" style={{ flexShrink:0, marginTop:3 }} />}
                         </div>
-                        <div>
-                          <div style={{ ...TYPE.bodySm, color:T.text, fontVariantNumeric:"tabular-nums" }}>{date}</div>
-                          <div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>{time}</div>
-                        </div>
-                      </div>
-                    </td>
-                    {/* Actor */}
-                    <td style={{ padding:"10px 14px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle", whiteSpace:"nowrap" }}>
-                      <div style={{ fontSize:12.5, color:T.text, fontWeight:500 }}>{e.actor_name || "System"}</div>
-                      <span style={{ fontSize:10, fontWeight:600, color:rc.c }}>{rc.label}</span>
-                    </td>
-                    {/* Action badge */}
-                    <td style={{ padding:"10px 14px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" }}>
-                      <span style={{ display:"inline-block", padding:"3px 9px", borderRadius:R.pill, background:ac.bg, color:ac.c, fontSize:11, fontWeight:700, whiteSpace:"nowrap" }}>
-                        {ac.label}
-                      </span>
-                    </td>
-                    {/* Entity */}
-                    <td style={{ padding:"10px 14px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle", fontSize:12, color:T.muted, whiteSpace:"nowrap" }}>
-                      {ent}
-                    </td>
-                    {/* Summary + Restore for import entries */}
-                    <td style={{ padding:"10px 14px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle", fontSize:12.5, color:T.text, maxWidth:400 }}>
-                      <div style={{ display:"flex", alignItems:"flex-start", gap:6 }}>
-                        <div style={{ flex:1, minWidth:0 }}>
-                          {e._burst ? (<>
-                            <div style={{ fontWeight:600 }}>{burstSummary(e)}</div>
-                            <div style={{ ...TYPE.caption, color:T.dim, marginTop:2, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-                              {readableSummary(e._burst[0].summary)}{e._burst.length > 1 ? ` and ${e._burst.length - 1} more` : ""}
-                            </div>
-                          </>) : (readableSummary(e.summary) || <span style={{ color:T.dim }}>—</span>)}
-                        </div>
-                        {!sid && !tourUser && (
-                          <ChevronRight size={14} color={T.dim} aria-hidden="true"
-                            style={{ flexShrink:0, marginTop:2, transition:"transform .18s ease", transform: isOpen ? "rotate(90deg)" : "none" }} />
+                        {!burst && !isOpen && <AdmDiffChips T={T} entry={e} names={names} max={vpL.isMobile ? 2 : 3} />}
+                        {e.action === "import" && e.details?.snapshot_id && <div onClick={ev => ev.stopPropagation()}><RestoreSnapshotButton T={T} session={session} entry={e} /></div>}
+                        {isOpen && (
+                          <div className="pmo-in" onClick={ev => ev.stopPropagation()} style={{ marginTop:SP.sm, padding:"10px 14px", borderRadius:R.md, cursor:"auto",
+                            background:T.surface, border:`1px solid ${T.border}`, boxSizing:"border-box", maxWidth:900 }}>
+                            {burst
+                              ? <BurstList T={T} entry={e} fmtTime={d => { const f = fmtDT(d); return `${f.date} ${f.time}`; }} />
+                              : <ActivityDetails T={T} entry={e} names={names} />}
+                          </div>
                         )}
                       </div>
-                      {e.action === "import" && e.details?.snapshot_id && (
-                        <RestoreSnapshotButton T={T} session={session} entry={e} />
-                      )}
-                    </td>
-                  </tr>}
-                  {isOpen && (
-                    <tr style={{ background:T.card2 }}>
-                      <td colSpan={5} style={{ padding:"4px 12px 14px", borderBottom:`1px solid ${T.border}` }}>
-                        {/* Sticky so it stays in view while the table scrolls sideways on a phone. */}
-                        <div className="pmo-in" style={{ position:"sticky", left:12, padding:"10px 14px", borderRadius:R.md,
-                          background:T.surface, border:`1px solid ${T.border}`, boxSizing:"border-box",
-                          width:"min(900px, calc(100vw - 24px))", maxWidth:"100%" }}>
-                          {e._burst
-                            ? <BurstList T={T} entry={e} fmtTime={d => { const f = fmtDT(d); return `${f.date} ${f.time}`; }} />
-                            : <ActivityDetails T={T} entry={e} names={names} />}
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
           {more && (
-            <div style={{ display:"flex", justifyContent:"center", padding:"16px 0 24px" }}>
-              <button className="pmo-focusable pmo-btn" disabled={loading} onClick={() => setLimit(l => l + PAGE)}
-                style={{ padding:"8px 18px", background:"none", border:`1px solid ${T.border}`, borderRadius:R.sm,
-                  cursor: loading ? "wait" : "pointer", fontSize:12, color:T.text, fontFamily:TYPE.body.fontFamily }}>
+            <div style={{ display:"flex", justifyContent:"center", padding:"8px 0 16px" }}>
+              <Button T={T} variant="ghost" icon={History} loading={loading} onClick={() => setLimit(l => l + PAGE)}>
                 {loading ? "Loading…" : "Load older entries"}
-              </button>
+              </Button>
             </div>
           )}
         </div>
       )}
+      </div>
       {openSession && (
         <SessionDetail T={T} session={session} supa={supa}
           sessionId={openSession} onClose={() => setOpenSession(null)} />
@@ -12233,38 +12390,36 @@ function TeamPage({ T, session }) {
   const mtoShown = ["mto1", "mto2"].filter(k => isPMO || team?.[k]?.name);
   const CONTACT_LABELS = { email:"Email", phone:"Phone", address:"Address", office:"Office Location", hours:"Office Hours", website:"Website" };
   const borderColor = T.border;
+  const teamN = Object.values(team || {}).filter(v => v && v.name).length;
 
   if (loading) return <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13 }}>Loading…</div>;
 
   return (
     <div className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden",
       padding:`${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient }}>
-      <div style={{ maxWidth:820, margin:"0 auto", display:"flex", flexDirection:"column", gap:16 }}>
+      <div style={{ maxWidth:1080, margin:"0 auto", display:"flex", flexDirection:"column", gap:16 }}>
 
-        {/* ── About Us ── */}
-        <div data-tour="team-about" className="pmo-near" style={{ position:"relative", "--near-light":`${BRAND.gold}14`, background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, padding:`${SP.xl}px ${SP.xxl}px`, boxShadow:T.shadow, borderTop:`2px solid ${BRAND.gold}` }}>
-          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:18, paddingBottom:12, borderBottom:`1px solid ${T.border}` }}>
-            <div style={{ fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:1.5 }}>About Us</div>
-            {isPMO && <button className="pmo-focusable pmo-btn" onClick={()=>setEditAbout(true)} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:R.sm, padding:"4px 12px", cursor:"pointer", fontSize:11, color:T.muted, fontFamily:TYPE.body.fontFamily }}>✏ Edit</button>}
-          </div>
-          <div style={{ display:"flex", flexDirection: vpT.isCompact ? "column" : "row",
-            gap: vpT.isCompact ? 14 : 24, alignItems: vpT.isCompact ? "flex-start" : "flex-start" }}>
-            <img src={LOGO} alt="Riphah" style={{ width: vpT.isCompact ? 56 : 90, flexShrink:0, opacity:.8, filter:T===DK?"brightness(0) invert(1)":"none" }} />
-            <div>
-              <div style={{ fontFamily:TYPE.display.fontFamily, fontSize:21, color:T.text, marginBottom:10, lineHeight:1.25 }}>
-                {about?.heading || "About the Project Management Office"}
-              </div>
-              <div style={{ fontSize:13.5, color:T.muted, lineHeight:1.8, whiteSpace:"pre-wrap" }}>
-                {about?.body || <em style={{ color:T.dim }}>{isPMO ? "Click Edit to add your About Us text." : "No content added yet."}</em>}
-              </div>
+        {/* ── About Us (Wave 2: the page's hero band) ── */}
+        <AdmPageHero T={T} data-tour="team-about" kicker="About us" icon={Landmark}
+          title={about?.heading || "About the Project Management Office"}
+          sub={`${teamN} ${teamN === 1 ? "person" : "people"} in the PMO · Riphah International University`}
+          actions={isPMO && <button type="button" className="pmo-focusable pmo-btn" onClick={()=>setEditAbout(true)}
+            style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 12px", borderRadius:R.md, cursor:"pointer",
+              font:`600 12px ${TYPE.body.fontFamily}`, color:"#fff", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.18)" }}>
+            <Edit2 size={13} />Edit</button>}>
+          <div style={{ display:"flex", gap: vpT.isCompact ? 14 : 22, alignItems:"flex-start", flexDirection: vpT.isCompact ? "column" : "row" }}>
+            <img src={LOGO} alt="Riphah" style={{ width: vpT.isCompact ? 64 : 96, flexShrink:0, marginTop:2, filter:"brightness(0) invert(1)", opacity:0.92 }} />
+            <div style={{ fontSize:14, lineHeight:1.8, whiteSpace:"pre-wrap", opacity:0.86, maxWidth:760 }}>
+              {about?.body || <em style={{ opacity:0.8 }}>{isPMO ? "Click Edit to add your About Us text." : "No content added yet."}</em>}
             </div>
           </div>
-        </div>
+        </AdmPageHero>
 
         {/* ── Our Team ── */}
         <div data-tour="team-org" className="pmo-near" style={{ position:"relative", "--near-light":`${BRAND.blue}16`, background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding:"22px 26px" }}>
-          <div style={{ fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:1.5, marginBottom:18, paddingBottom:12, borderBottom:`1px solid ${T.border}` }}>
-            Our Team {isPMO && <span style={{ fontSize:10, color:T.dim, fontWeight:400, marginLeft:6 }}>· click the ✏ icon on any card to edit</span>}
+          <div style={{ marginBottom:6, paddingBottom:4, borderBottom:`1px solid ${T.border}` }}>
+            <AdmSectionHead T={T} icon={Users} color={GOLD} title="Our team"
+              insight={isPMO ? "Hover a card and press its pencil to edit" : "The people who run the capital programme"} />
           </div>
 
           {/* Org chart.
@@ -12412,9 +12567,9 @@ function TeamPage({ T, session }) {
 
         {/* ── Contact Us ── */}
         <div data-tour="team-contact" style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding:"22px 26px", marginBottom:8 }}>
-          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:18, paddingBottom:12, borderBottom:`1px solid ${T.border}` }}>
-            <div style={{ fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:1.5 }}>Contact Us</div>
-            {isPMO && <button className="pmo-focusable pmo-btn" onClick={()=>setEditContact(true)} style={{ background:"none", border:`1px solid ${T.border}`, borderRadius:R.sm, padding:"4px 12px", cursor:"pointer", fontSize:11, color:T.muted, fontFamily:TYPE.body.fontFamily }}>✏ Edit</button>}
+          <div style={{ marginBottom:6, paddingBottom:4, borderBottom:`1px solid ${T.border}` }}>
+            <AdmSectionHead T={T} icon={Mail} color={BRAND.blueBright} title="Contact us" insight="How to reach the PMO"
+              right={isPMO && <Button T={T} variant="ghost" size="sm" icon={Edit2} onClick={()=>setEditContact(true)}>Edit</Button>} />
           </div>
           <div style={{ display:"grid", gridTemplateColumns: vpT.isCompact ? "1fr" : "1fr 1fr", gap:"4px 32px" }}>
             {Object.entries(CONTACT_LABELS).map(([key, label]) => {
