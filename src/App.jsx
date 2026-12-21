@@ -37,7 +37,7 @@ import { NotificationButton } from "./NotificationButton.jsx";
 import { biometricAvailable, signInWithBiometric, BIOMETRIC_HINT_KEY } from "./biometric.js";
 import { GOOGLE_SIGNIN, startGoogleSignIn, isGoogleReturn, finishGoogleSignIn, takeGoogleError } from "./googleAuth.js";
 import { CaptchaBox, CAPTCHA_ON, captchaBody } from "./Captcha.jsx";
-import { KpiGrid, ToastHost, SectionHead, RowActions, RowAction, dsTableVars, HeroSwitch } from "./ds.jsx";
+import { KpiGrid, ToastHost, SectionHead, RowActions, RowAction, dsTableVars, HeroSwitch, Dialog, toast, fmtDMY } from "./ds.jsx";
 // Wave 2 (portfolio): Campus / Sites and Performance heroes and tables.
 import { PageHero as WPageHero, KCard as WKCard, NameCell as WNameCell, MoneyBar as WMoneyBar, StageDots as WStageDots,
   RowActions as WRowActions, RowAction as WRowAction, LegendRow as WLegendRow, moneyLegend as wMoneyLegend, dsTableVars as wTableVars,
@@ -123,6 +123,7 @@ import {
 } from "chart.js";
 import { Bar, Scatter } from "react-chartjs-2";
 import { nameInitials } from "./nameInitials.js";
+import { useEscape } from "./useEscape.js";
 import { canEditPmo, isHeadView } from "./headView.js";
 import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeBoot.js";
 import ThemeChooser from "./ThemeChooser.jsx";
@@ -212,8 +213,21 @@ const supa = async (path, opts = {}, token = null) => {
   return run;
 };
 
+// Wave 2: a change the portal refuses (Head PMO, view only) or the database refuses (RLS) is also said in a
+// toast, so a refused save never passes silently. The error is still thrown to the caller as before.
+let _lastRefusal = { msg:"", at:0 };
+const refusalToast = (msg) => {
+  if (typeof window === "undefined" || window.__PMO_SIM__) return;
+  const now = Date.now();
+  if (msg === _lastRefusal.msg && now - _lastRefusal.at < 4000) return;
+  _lastRefusal = { msg, at:now };
+  toast({ tone:"warning", title:"Not saved", message:msg });
+};
+const RLS_REFUSED = /row-level security|permission denied|not allowed|violates.*policy/i;
+
 const _supaFetch = async (path, opts = {}, token = null) => {
-  if (headBlocks(path, (opts.method || "GET").toUpperCase())) throw new Error(HEAD_VIEW_MSG);
+  if (headBlocks(path, (opts.method || "GET").toUpperCase())) {
+    refusalToast(HEAD_VIEW_MSG); const e = new Error(HEAD_VIEW_MSG); e.refusalShown = true; throw e; }
   // no-store: every load, including a hard refresh, reads live figures.
   const r = await fetch(SUPA_URL + path, {
     cache: "no-store",
@@ -228,7 +242,15 @@ const _supaFetch = async (path, opts = {}, token = null) => {
   const body = await r.json().catch(() => ({}));
   // Edge functions return {error: "..."}; PostgREST returns {message}. Without
   // `error` here a friendly message becomes a bare "HTTP 503".
-  if (!r.ok) throw new Error(body.error || body.message || body.error_description || body.msg || "HTTP " + r.status);
+  if (!r.ok) {
+    const msg = body.error || body.message || body.error_description || body.msg || "HTTP " + r.status;
+    const m = (opts.method || "GET").toUpperCase();
+    const err = new Error(msg);
+    if (m !== "GET" && m !== "HEAD" && path.startsWith("/rest/v1/") && !path.startsWith("/rest/v1/rpc/")
+      && (r.status === 401 || r.status === 403 || RLS_REFUSED.test(String(msg)))) {
+      refusalToast("You don't have permission to make this change, so nothing was saved."); err.refusalShown = true; }
+    throw err;
+  }
   return body;
 };
 
@@ -776,7 +798,8 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
   }, [mobileOpen, isCompact]);
   useEffect(() => {
     if (!isCompact || !mobileOpen) return;
-    const onKey = (e) => { if (e.key === "Escape") setMobileOpen(false); };
+    // A window opened from the sheet (themes, Change password) closes first: Dialog marks its Escape handled.
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) setMobileOpen(false); };
     window.addEventListener("keydown", onKey);
     // The floating assistant steps aside while the sheet is open, so it never sits on the list.
     const html = document.documentElement; html.setAttribute("data-pmo-sheet", "");
@@ -899,6 +922,59 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     </div>
   );
 
+  // Phone More sheet (Wave 2): the same items as tiles, three to a row, badges on the tile's corner.
+  const NavTile = ({ id, Icon, label, admin }) => {
+    const active = page === id;
+    const go = () => { setPage(id); setMobileOpen(false); };
+    const badge = id === "review" ? [reviewCount, BRAND.gold, "#1A1206"] : id === "reports" ? [reportsNew, BRAND.gold, "#1A1206"]
+      : id === "past" ? [pastCount, BRAND.gold, "#1A1206"] : id === "upd" ? [unreadCount, DATA.danger, "#fff"] : null;
+    return (
+      <div data-nav={id} aria-current={active ? "page" : undefined} role="button" tabIndex={0} title={label}
+        onClick={go} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }}
+        className="pmo-focusable pmo-more-tile"
+        style={{
+          position:"relative", minWidth:0, minHeight:84, boxSizing:"border-box", padding:"12px 6px 10px",
+          display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-start", gap:7,
+          borderRadius:R.lg, cursor:"pointer", textAlign:"center",
+          background: active ? `linear-gradient(160deg, ${BRAND.gold}26, ${BRAND.gold}0A)` : T.sidebarHover,
+          border:`1px solid ${active ? BRAND.gold + "88" : T.sidebarBorder}`,
+          boxShadow: active ? `0 0 18px -6px ${BRAND.gold}88` : "none",
+          color: active ? T.sidebarFgOn : admin ? T.sidebarFgSoft : T.sidebarFg,
+        }}>
+        <span style={{ width:34, height:34, borderRadius:R.md, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+          background: active ? BRAND.gold + "2E" : BRAND.blue + (T.mode === "dark" ? "24" : "16") }}>
+          <Icon size={18} strokeWidth={active ? 2.2 : 1.8} color={active ? BRAND.gold : admin ? T.sidebarFgSoft : BRAND.blueBright} />
+        </span>
+        <span style={{ fontFamily:TYPE.body.fontFamily, fontSize:11.5, fontWeight: active ? 650 : 550, lineHeight:1.25,
+          display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere", maxWidth:"100%" }}>{label}</span>
+        {badge && badge[0] > 0 && (
+          <span style={{ position:"absolute", top:6, right:6 }}><Count n={badge[0]} tone={badge[1]} ink={badge[2]} /></span>
+        )}
+      </div>
+    );
+  };
+  const tileGrid = (items, admin) => (
+    <div style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0, 1fr))", gap:8, padding:"8px 14px 4px" }}>
+      {items.map(item => <NavTile key={item.id} {...item} admin={admin} />)}
+    </div>
+  );
+  const tileList = (
+    <>
+      {groups.map((g, i) => (
+        <div key={g.key} role="group" aria-label={g.label}>
+          <GroupLabel label={g.label} first={i === 0} />
+          {tileGrid(g.items)}
+        </div>
+      ))}
+      {adminItems.length > 0 && (
+        <div role="group" aria-label={adminLabel}>
+          <GroupLabel label={adminLabel} first={!groups.length} />
+          {tileGrid(adminItems, true)}
+        </div>
+      )}
+    </>
+  );
+
   const navList = (
     <>
       {groups.map((g, i) => (
@@ -982,7 +1058,10 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
           .pmo-more-scrim { animation: pmoScrimIn .22s ease both; }
           .pmo-more-scrim.is-closing { animation: pmoScrimIn .22s ease reverse both; }
           html[data-pmo-sheet] div:has(> [data-tour="assistant-launcher"]), html[data-pmo-sheet] [data-tour="assistant-launcher"] { opacity: 0 !important; pointer-events: none !important; transition: opacity .2s ease; }
-          @media (prefers-reduced-motion: reduce) { .pmo-more-sheet, .pmo-more-sheet.is-closing, .pmo-more-scrim, .pmo-more-scrim.is-closing { animation: none !important; } }
+          .pmo-more-tile { transition: transform .18s cubic-bezier(.2,.8,.2,1), background .18s ease, border-color .18s ease; animation: pmoTileIn .34s cubic-bezier(.16,1,.3,1) both; }
+          .pmo-more-tile:active { transform: scale(.96); }
+          @keyframes pmoTileIn { from { opacity:0; transform: translateY(8px); } to { opacity:1; transform:none; } }
+          @media (prefers-reduced-motion: reduce) { .pmo-more-sheet, .pmo-more-sheet.is-closing, .pmo-more-scrim, .pmo-more-scrim.is-closing, .pmo-more-tile { animation: none !important; transition: none !important; } }
         `}</style>
         <div onClick={() => setMobileOpen(false)} className={`pmo-more-scrim${closing ? " is-closing" : ""}`} style={{
           position:"fixed", top:0, left:0, right:0, bottom:TAB_BAR_H, background:"rgba(3,10,20,0.55)",
@@ -1013,8 +1092,8 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
             {/* One scroll for everything below, so nothing ever sits over a nav row. */}
             <nav className="pmo-scroll" style={{ flex:1, minHeight:0, overflowY:"auto", overflowX:"hidden", padding:"2px 0 14px",
               overscrollBehavior:"contain" }}>
-              {navList}
-              <div style={{ padding:"10px 18px 0" }}>{accountControls}</div>
+              {tileList}
+              <div style={{ padding:"12px 18px 0" }}>{accountControls}</div>
             </nav>
           </div>
         </div>
@@ -1450,24 +1529,19 @@ function DeadlineEmailModal({ T, session, pm, projects, onClose }) {
     outline:"none", width:"100%", boxSizing:"border-box" };
 
   return (
-    <div onMouseDown={e => { if (e.target === e.currentTarget && !sending) onClose(); }}
-      style={{ position:"fixed", inset:0, zIndex:1400, background:"rgba(3,8,16,0.74)",
-        backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)", display:"flex",
-        alignItems:"center", justifyContent:"center", padding:SP.lg, animation:"pmoFade .18s ease" }}>
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" aria-label="Email the project manager"
-        style={{ width:620, maxWidth:"100%", maxHeight:"90vh", overflow:"auto", background:T.surface,
-          border:`1px solid ${T.border}`, borderRadius:R.xl, boxShadow:T.shadowLg, padding:SP.xxl }}>
-
+    <Dialog T={T} zIndex={1400} width={620} icon={sent ? CheckCircle2 : Mail} tone={sent ? EMERALD : undefined}
+      onClose={sending ? undefined : onClose} escape={!sending} closeOnOutside={!sending} aria-label="Email the project manager"
+      title={sent ? "Email sent" : "Email the project manager"}
+      sub={sent ? null : "Read it over and change anything you like before sending."}
+      footer={sent ? <Button T={T} variant="gold" onClick={onClose}>Done</Button> : <>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={sending}>Cancel</Button>
+        <Button T={T} variant="gold" icon={Mail} onClick={send} loading={sending}
+          disabled={!subject.trim() || !body.trim()}>Send email</Button>
+      </>}>
         {sent ? (
           <div>
-            <div style={{ display:"flex", gap:14, alignItems:"center", marginBottom:SP.lg }}>
-              <div style={{ width:44, height:44, borderRadius:"50%", flexShrink:0,
-                background:`${EMERALD}1F`, border:`1px solid ${EMERALD}3D`,
-                display:"flex", alignItems:"center", justifyContent:"center" }}>
-                <CheckCircle2 size={22} strokeWidth={2.2} color={T.textOf(EMERALD)} />
-              </div>
+            <div>
               <div>
-                <div style={{ fontSize:15, fontWeight:700, color:T.textOf(EMERALD) }}>Email sent</div>
                 <div style={{ fontSize:12.5, color:T.muted, marginTop:3 }}>
                   {/* The server reports counts; a dry run reports the lists.
                       Normalise so the sentence reads the same either way. */}
@@ -1481,18 +1555,9 @@ function DeadlineEmailModal({ T, session, pm, projects, onClose }) {
                 </div>
               </div>
             </div>
-            <div style={{ display:"flex", justifyContent:"flex-end" }}>
-              <Button T={T} variant="primary" onClick={onClose}>Done</Button>
-            </div>
           </div>
         ) : (
           <>
-            <div style={{ marginBottom:SP.lg, paddingBottom:SP.md, borderBottom:`1px solid ${T.border}` }}>
-              <div style={{ ...TYPE.display, fontSize:17, color:T.text }}>Email the project manager</div>
-              <div style={{ fontSize:12, color:T.muted, marginTop:3 }}>
-                Read it over and change anything you like before sending.
-              </div>
-            </div>
 
             <div style={{ marginBottom:SP.md, padding:"9px 12px", borderRadius:R.sm,
               background:T.card2, border:`1px solid ${T.border}`, fontSize:12, color:T.muted }}>
@@ -1549,17 +1614,9 @@ function DeadlineEmailModal({ T, session, pm, projects, onClose }) {
                 color:T.textOf(ROSE) }}>{err}</div>
             )}
 
-            <div style={{ display:"flex", justifyContent:"flex-end", gap:SP.sm }}>
-              <Button T={T} variant="ghost" onClick={onClose} disabled={sending}>Cancel</Button>
-              <Button T={T} variant="primary" onClick={send} loading={sending}
-                disabled={!subject.trim() || !body.trim()}>
-                Send email
-              </Button>
-            </div>
           </>
         )}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -1651,40 +1708,13 @@ function DeadlineAlertPopups({ T, session, blockingAlertActive, setBlockingAlert
   const headColour = overdue ? T.danger : T.warning;
 
   return (
-    <div style={{
-      position:"fixed", inset:0, zIndex:1300,
-      background: T.mode === "dark" ? "rgba(3,8,16,0.72)" : "rgba(12,30,51,0.42)",
-      backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)",
-      display:"flex", alignItems:"center", justifyContent:"center", padding:SP.lg,
-      animation:"pmoFade .18s ease",
-    }}>
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" aria-label="Deadline alert" style={{
-        width:720, maxWidth:"100%", maxHeight:"88vh", overflow:"auto", background:T.surface,
-        border:`1px solid ${T.border}`, borderRadius:R.xl, boxShadow:T.shadowLg,
-      }}>
-        <div style={{
-          display:"flex", alignItems:"center", gap:SP.md, padding:`${SP.md}px ${SP.xl}px`,
-          background:`linear-gradient(90deg, ${headColour}${T.washStrong}, transparent)`,
-          borderBottom:`1px solid ${headColour}44`, position:"sticky", top:0, zIndex:2,
-          backdropFilter:"blur(10px)", WebkitBackdropFilter:"blur(10px)",
-        }}>
-          <div style={{
-            width:30, height:30, borderRadius:R.sm, flexShrink:0,
-            background:`${headColour}${T.badge}`, border:`1px solid ${headColour}44`,
-            display:"flex", alignItems:"center", justifyContent:"center",
-          }}>
-            <AlertTriangle size={15} color={headColour} strokeWidth={2} />
-          </div>
-          <div style={{ flex:1, minWidth:0 }}>
-            <div style={{ ...TYPE.label, color:T.textOf(headColour) }}>Deadline alert</div>
-            <div style={{ ...TYPE.caption, color:T.muted, marginTop:1 }}>
-              {queue.length} project{queue.length === 1 ? "" : "s"} at or near the planned end date
-              {overdue > 0 && <> · <span style={{ color:T.textOf(T.danger) }}>{overdue} overdue</span></>}
-            </div>
-          </div>
-          <Button T={T} variant="primary" onClick={() => setDismissed(true)}>Dismiss</Button>
-        </div>
-
+    <>
+    <Dialog T={T} zIndex={1300} width={720} icon={AlertTriangle} tone={headColour} closeOnOutside={false}
+      onClose={() => setDismissed(true)} escape={!emailing} data-deadline-alert="" title="Deadline alert"
+      sub={<>{queue.length} project{queue.length === 1 ? "" : "s"} at or near the planned end date
+        {overdue > 0 && <> · <span style={{ color:T.textOf(T.danger), fontWeight:600 }}>{overdue} overdue</span></>}</>}
+      footer={<Button T={T} variant="gold" onClick={() => setDismissed(true)}>Dismiss</Button>}
+      bodyStyle={{ padding:0 }}>
         <div style={{ padding:`${SP.lg}px ${SP.xl}px` }}>
           {groups.map((g, gi) => (
             <div key={gi} style={{ marginBottom:SP.lg }}>
@@ -1731,7 +1761,7 @@ function DeadlineAlertPopups({ T, session, blockingAlertActive, setBlockingAlert
                         <div style={{ fontSize:12, fontWeight:700, color:T.textOf(c) }}>
                           {dayLabel(p.days_remaining)}
                         </div>
-                        <div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>{p.end_date}</div>
+                        <div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>{fmtDMY(p.end_date) || p.end_date}</div>
                       </div>
                     </div>
                   );
@@ -1740,13 +1770,13 @@ function DeadlineAlertPopups({ T, session, blockingAlertActive, setBlockingAlert
             </div>
           ))}
         </div>
-      </div>
+    </Dialog>
 
       {emailing?.pm?.email && (
         <DeadlineEmailModal T={T} session={session} pm={emailing.pm} projects={emailing.projects}
           onClose={() => setEmailing(null)} />
       )}
-    </div>
+    </>
   );
 }
 
@@ -1781,8 +1811,14 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
     setEditing(true);
   };
   const cancel    = () => setEditing(false);
-  const save      = async () => {
+  // Wave 2: a refused or failed save says so in a toast and keeps the window open.
+  const guarded = async (fn, okMsg) => {
     setSaving(true);
+    try { await fn(); setEditing(false); toast({ tone:"success", message: okMsg }); }
+    catch (e) { if (!e?.refusalShown) toast({ tone:"danger", title:"Not saved", message: String(e?.message || e || "The card could not be saved.") }); }
+    setSaving(false);
+  };
+  const save      = () => guarded(async () => {
     // lockSub cards (live counts, not editable labels) never persist a sub
     // override — only the number can be manually corrected.
     // insightOnly cards (Campus/Sites) may edit the wording but not the
@@ -1799,8 +1835,12 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
           // Blank means "use the generated default" rather than "no hover text".
           insight: eIns.trim(),
         });
-    setSaving(false); setEditing(false);
-  };
+  }, `${label} saved`);
+  const goLive = () => guarded(async () => {
+    // A published figure is stored as text (the assistant quotes it), so Live writes the live figure itself.
+    const lit = PUBLISHED_ONLY_KPIS.has(kpiKey) && liveValue !== undefined;
+    await onSave(kpiKey, { value: lit ? String(liveValue) : "", sub: lit ? String(liveSub ?? "") : "", insight: eIns.trim() });
+  }, `${label} is back on the live figure`);
 
   const shownVal = editing ? value : (displayVal ?? value);
   const clr = accent || BRAND.blue;
@@ -1852,6 +1892,51 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
   })();
   const long = String(shownVal ?? "").length;
   const valSize = long > 9 ? "metricSm" : long > 6 ? "metric" : "metricXL";
+
+  // Wave 2: the editor is a window with labelled fields and a live preview of the card (was three bare
+  // inputs squeezed into the card). Same fields, same values saved.
+  const kLbl = { ...TYPE.label, color:T.muted, marginBottom:5, display:"block" };
+  const kpiEditDialog = (
+    <Dialog T={T} onClose={saving ? undefined : cancel} escape={!saving} closeOnOutside={!saving} icon={Icon || Edit2} tone={clr}
+      width={520} data-kpi-edit={kpiKey} title={insightOnly ? `Hover text: ${label}` : `Edit ${label}`}
+      sub={insightOnly ? "This wording is shared with the same metric on the dashboard." : "Saving the figure or label unchanged keeps it live."}
+      footer={<>
+        {!insightOnly && <Button T={T} variant="ghost" onClick={goLive} disabled={saving}
+          title={`Back to the live figure${liveValue !== undefined ? ` (${liveValue}${liveSub ? ` · ${liveSub}` : ""})` : ""}`}>Live</Button>}
+        <span style={{ flex:1 }} />
+        <Button T={T} variant="ghost" onClick={cancel} disabled={saving}>Cancel</Button>
+        <Button T={T} variant="gold" onClick={save} loading={saving}>Save</Button>
+      </>}>
+      <div style={{ display:"grid", gap:SP.md }}>
+        {/* Live preview: what the card will show. */}
+        <div aria-hidden="true" style={{ position:"relative", overflow:"hidden", borderRadius:R.lg, padding:`${SP.md}px ${SP.lg}px`,
+          background:`linear-gradient(158deg, ${T.surfaceRaised} 0%, ${T.surface} 55%, ${clr}${T.wash} 100%)`, border:`1px solid ${clr}55` }}>
+          <div style={{ position:"absolute", top:0, left:0, right:0, height:2, background:`linear-gradient(90deg, ${clr}, ${clr}44 70%, transparent)` }} />
+          <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:SP.sm }}>
+            <span style={{ ...TYPE.label, color:T.muted }}>{label}</span>
+            <span style={{ ...TYPE.caption, color:T.dim }}>Preview</span>
+          </div>
+          <div style={{ ...TYPE.metric, fontVariantNumeric:"tabular-nums", color:T.textOf(clr), marginTop:4,
+            overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{insightOnly ? shownVal : (eVal.trim() || "—")}</div>
+          {!insightOnly && !lockSub && <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>{eSub.trim() || " "}</div>}
+          {(eIns.trim() || insight) && <div style={{ ...TYPE.caption, color:T.textSoft, marginTop:SP.sm, paddingTop:SP.sm, borderTop:`1px dashed ${T.border}`, lineHeight:1.45 }}>
+            {eIns.trim() || insight}</div>}
+        </div>
+        {!insightOnly && (
+          <div style={{ display:"grid", gridTemplateColumns: lockSub ? "1fr" : "repeat(auto-fit, minmax(180px, 1fr))", gap:SP.md }}>
+            <label><span style={kLbl}>Figure</span>
+              <Input T={T} full value={eVal} onChange={e => setEVal(e.target.value)} placeholder="Value" autoFocus data-field="value" /></label>
+            {!lockSub && <label><span style={kLbl}>Sub-label</span>
+              <Input T={T} full value={eSub} onChange={e => setESub(e.target.value)} placeholder="Sub-label" data-field="sub" /></label>}
+          </div>
+        )}
+        <label><span style={kLbl}>Hover text</span>
+          <Input T={T} full value={eIns} onChange={e => setEIns(e.target.value)} autoFocus={insightOnly}
+            placeholder="Hover text (leave blank for default)" data-field="insight" />
+          <span style={{ ...TYPE.caption, color:T.dim, display:"block", marginTop:5 }}>Blank uses the generated description.</span></label>
+      </div>
+    </Dialog>
+  );
 
   return (
     <div data-kpi={KPI_HOOK[kpiKey] || kpiKey}
@@ -1912,44 +1997,8 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
           transition:`opacity ${MOTION.base}`,
         }} />
 
-        {editing ? (
-          <div>
-            <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.sm }}>{label}</div>
-            {!insightOnly && (
-              <>
-                <Input T={T} size="sm" full value={eVal} onChange={e => setEVal(e.target.value)}
-                  placeholder="Value" style={{ marginBottom:6 }} />
-                {!lockSub && (
-                  <Input T={T} size="sm" full value={eSub} onChange={e => setESub(e.target.value)}
-                    placeholder="Sub-label" style={{ marginBottom:6 }} />
-                )}
-              </>
-            )}
-            {insightOnly && (
-              <div style={{ ...TYPE.caption, color:T.muted, marginBottom:6, lineHeight:1.45 }}>
-                Editing the hover text. This wording is shared with the same
-                metric on the dashboard.
-              </div>
-            )}
-            {/* Hover text. Blank falls back to the generated description, so
-                the PMO only writes copy where the default is wrong. */}
-            <Input T={T} size="sm" full value={eIns} onChange={e => setEIns(e.target.value)}
-              placeholder="Hover text (leave blank for default)" style={{ marginBottom:SP.sm }} />
-            {/* Save on its own row, Live and Cancel under it: three buttons side by side ran
-                past the card's edge on a narrow card (Wave 1 bug 10). */}
-            <Button T={T} variant="primary" size="sm" onClick={save} loading={saving} full>Save</Button>
-            <div style={{ display:"flex", gap:5, marginTop:5, minWidth:0 }}>
-              {!insightOnly && <Button T={T} variant="accent" tone={T.positive} size="sm" style={{ flex:1, minWidth:0 }}
-                onClick={async () => { setSaving(true);
-                  // A published figure is stored as text (the assistant quotes it), so Live writes the live figure itself.
-                  const lit = PUBLISHED_ONLY_KPIS.has(kpiKey) && liveValue !== undefined;
-                  await onSave(kpiKey, { value: lit ? String(liveValue) : "", sub: lit ? String(liveSub ?? "") : "", insight: eIns.trim() });
-                  setSaving(false); setEditing(false); }}
-                title={`Back to the live figure${liveValue !== undefined ? ` (${liveValue}${liveSub ? ` · ${liveSub}` : ""})` : ""}`}>Live</Button>}
-              <Button T={T} variant="ghost" size="sm" onClick={cancel} title="Cancel" style={{ flex:1, minWidth:0 }}>Cancel</Button>
-            </div>
-          </div>
-        ) : (
+        {editing && kpiEditDialog}
+        {(
           <>
             {/* Wave 1 (Dec 2026): the icon tile, then the label on its own full-width line
                 (two lines allowed, never clipped), and the PMO pencil out of the flow in the
@@ -12654,14 +12703,17 @@ function ChangePasswordModal({ T, session, onClose }) {
   const lbl = { display:"block", fontSize:11, fontWeight:700, color:T.muted, letterSpacing:1, textTransform:"uppercase", marginBottom:5 };
 
   return (
-    <div style={{ position:"fixed", inset:0, background: T.mode === "dark" ? "rgba(3,8,16,0.72)" : "rgba(12,30,51,0.42)", backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)", zIndex:400, display:"flex", alignItems:"center", justifyContent:"center", padding:16, animation:"pmoFade .18s ease" }}>
-      <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.xl, padding:SP.xxl, animation:"pmoScaleIn .2s cubic-bezier(.2,.8,.3,1)", width:400, boxShadow:"0 24px 60px rgba(0,0,0,0.45)" }}>
-        <div style={{ fontSize:17, fontWeight:700, color:T.text, fontFamily:TYPE.display.fontFamily, marginBottom:18, paddingBottom:12, borderBottom:`1px solid ${T.border}` }}>Change Password</div>
+    <Dialog T={T} width={420} icon={Lock} title="Change password" sub="Choose a new password of at least 8 characters."
+      onClose={loading ? undefined : onClose} escape={!loading} closeOnOutside={!loading} data-change-password=""
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={loading}>{status?.ok ? "Close" : "Cancel"}</Button>
+        {!status?.ok && <Button T={T} variant="gold" onClick={handle} loading={loading}>{loading ? "Changing…" : "Change Password"}</Button>}
+      </>}>
         {status && (
           <div style={{ marginBottom:14, padding:"10px 14px", borderRadius:R.md, fontSize:13, display:"flex", gap:8,
             background:status.ok?"rgba(45,212,191,0.1)":"rgba(248,113,113,0.1)",
             border:`1px solid ${status.ok?"rgba(45,212,191,0.3)":"rgba(248,113,113,0.3)"}`,
-            color:status.ok?T.textOf(EMERALD):ROSE }}>
+            color:status.ok?T.textOf(EMERALD):T.textOf(ROSE) }}>
             {status.ok ? <CheckCircle2 size={14} style={{flexShrink:0,marginTop:1}} /> : <AlertCircle size={14} style={{flexShrink:0,marginTop:1}} />}<span style={{lineHeight:1.5}}>{status.msg}</span>
           </div>
         )}
@@ -12672,19 +12724,14 @@ function ChangePasswordModal({ T, session, onClose }) {
             <button className="pmo-focusable pmo-btn" title="Show or hide password" aria-label="Show or hide password" onClick={()=>setShowNp(s=>!s)} style={{ position:"absolute", right:10, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, padding:0, display:"flex" }}><Eye size={14}/></button>
           </div>
         </div>
-        <div style={{ marginBottom:22 }}>
+        <div style={{ marginBottom:4 }}>
           <label style={lbl}>Confirm Password</label>
           <div style={{ position:"relative" }}>
             <input type={showCp?"text":"password"} value={cp} onChange={e=>setCp(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handle()} style={inp} />
             <button className="pmo-focusable pmo-btn" title="Show or hide password" aria-label="Show or hide password" onClick={()=>setShowCp(s=>!s)} style={{ position:"absolute", right:10, top:"50%", transform:"translateY(-50%)", background:"none", border:"none", cursor:"pointer", color:T.muted, padding:0, display:"flex" }}><Eye size={14}/></button>
           </div>
         </div>
-        <div style={{ display:"grid", gap:SP.sm, gridTemplateColumns:"repeat(auto-fit, minmax(min(148px, 100%), 1fr))" }}>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} style={{ flex:1, padding:"10px", borderRadius:R.md, border:`1px solid ${T.border}`, background:"none", color:T.muted, cursor:"pointer", fontSize:13, fontFamily:TYPE.body.fontFamily }}>{status?.ok?"Close":"Cancel"}</button>
-          {!status?.ok && <button className="pmo-focusable pmo-btn" onClick={handle} disabled={loading} style={{ flex:2, padding:"10px", borderRadius:R.md, border:"none", background:loading?T.muted:NAVY, color:"#fff", cursor:loading?"default":"pointer", fontSize:13, fontWeight:700, fontFamily:TYPE.body.fontFamily }}>{loading?"Changing…":"Change Password"}</button>}
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -13657,12 +13704,10 @@ function NotificationsDrawer({ T, session, open, onClose, onSelectProject, onGoT
 
   // Escape closes the drawer, matching every modal in the product. Without it
   // the scrim stayed up and blocked the page underneath.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  // Wave 2: through the shared Escape stack, so a window opened over the drawer closes first.
+  useEscape(onClose, open);
+  const [filter, setFilter] = useState("all");
+  useEffect(() => { if (open) setFilter("all"); }, [open]);
 
   const ago = (iso) => {
     if (!iso) return "";
@@ -13678,40 +13723,56 @@ function NotificationsDrawer({ T, session, open, onClose, onSelectProject, onGoT
   const daysLate = (d) => Math.round((Date.now() - new Date(d)) / 86400000);
   const total = overdue.length + unread.length;
 
-  const Item = ({ tone, icon:Icon, title, meta, note, onClick, live }) => (
+  // Wave 2 polish: overdue rows carry a severity edge and a days-late pill (amber under 30 days, coral 30-59,
+  // coral with a slow glow from 60), most late first; update rows carry the author's initials, a two-line
+  // preview and an unread dot; filter chips narrow the list. Same data as before.
+  const sevOf = (d) => d >= 60 ? { c:T.danger, w:4, label:"critical" } : d >= 30 ? { c:T.danger, w:3, label:"late" } : { c:T.warning, w:3, label:"watch" };
+  const od = [...overdue].map(p => ({ ...p, __late: daysLate(p.end_date) })).sort((x, y) => y.__late - x.__late);
+  const worst = od[0]?.__late || 0;
+  const Item = ({ tone, icon:Icon, title, meta, note, onClick, live, edge, lead, right, clamp = 1, dot }) => (
     <div onClick={onClick} className={onClick ? "pmo-focusable" : ""}
       role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined}
       onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(); } }}
       style={{
-        display:"flex", gap:SP.md, padding:`${SP.md}px ${SP.lg}px`,
+        position:"relative", display:"flex", gap:SP.md, padding:`${SP.md}px ${SP.lg}px`,
         borderBottom:`1px solid ${T.border}`, cursor: onClick ? "pointer" : "default",
         transition:`background ${MOTION.fast}`,
       }}
       onMouseEnter={e => { if (onClick) e.currentTarget.style.background = T.rowHover; }}
       onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}>
-      <div style={{
-        width:28, height:28, borderRadius:R.sm, flexShrink:0, marginTop:1,
-        background:`${tone}${T.badge}`, border:`1px solid ${tone}33`,
-        display:"flex", alignItems:"center", justifyContent:"center",
-      }}>
-        <Icon className={live ? "pmo-awaiting" : ""} size={14} color={tone} strokeWidth={2} />
-      </div>
+      {edge && <span aria-hidden="true" style={{ position:"absolute", left:0, top:8, bottom:8, width:edge.w, borderRadius:"0 3px 3px 0", background:edge.c }} />}
+      {lead || (
+        <div style={{
+          width:28, height:28, borderRadius:R.sm, flexShrink:0, marginTop:1,
+          background:`${tone}${T.badge}`, border:`1px solid ${tone}33`,
+          display:"flex", alignItems:"center", justifyContent:"center",
+        }}>
+          <Icon className={live ? "pmo-awaiting" : ""} size={14} color={tone} strokeWidth={2} />
+        </div>
+      )}
       <div style={{ minWidth:0, flex:1 }}>
-        <div style={{ ...TYPE.bodySm, color:T.text, fontWeight:600, lineHeight:1.4 }}>{title}</div>
-        {note && <div style={{ ...TYPE.caption, color:T.textSoft, marginTop:2,
-          overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{note}</div>}
+        <div style={{ display:"flex", alignItems:"center", gap:6, minWidth:0 }}>
+          <div style={{ ...TYPE.bodySm, color:T.text, fontWeight:600, lineHeight:1.4, minWidth:0, flex:1,
+            overflow:"hidden", textOverflow:"ellipsis", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical" }}>{title}</div>
+          {dot && <span aria-label="Unread" style={{ width:8, height:8, borderRadius:"50%", background:T.blueBright || BRAND.blueBright, flexShrink:0,
+            boxShadow:`0 0 0 3px ${(T.blueBright || BRAND.blueBright)}2E` }} />}
+        </div>
+        {note && <div style={{ ...TYPE.caption, color:T.textSoft, marginTop:2, lineHeight:1.45, overflow:"hidden", textOverflow:"ellipsis",
+          ...(clamp > 1 ? { display:"-webkit-box", WebkitLineClamp:clamp, WebkitBoxOrient:"vertical" } : { whiteSpace:"nowrap" }) }}>{note}</div>}
         <div style={{ ...TYPE.caption, color:T.dim, marginTop:3 }}>{meta}</div>
       </div>
+      {right}
     </div>
   );
 
-  const Section = ({ label, count, children }) => (
+  const Section = ({ label, count, children, icon:SIcon, tone }) => (
     <>
       <div style={{
         display:"flex", alignItems:"center", gap:SP.sm,
         padding:`${SP.md}px ${SP.lg}px ${SP.sm}px`, background:T.pageAlt,
         borderBottom:`1px solid ${T.border}`, position:"sticky", top:0, zIndex:2,
       }}>
+        {SIcon && <SIcon size={12} color={T.textOf ? T.textOf(tone || T.muted) : (tone || T.muted)} />}
         <span style={{ ...TYPE.label, color:T.muted }}>{label}</span>
         <span style={{ ...TYPE.caption, color:T.dim }}>{count}</span>
       </div>
@@ -13720,6 +13781,9 @@ function NotificationsDrawer({ T, session, open, onClose, onSelectProject, onGoT
   );
 
   if (!open) return null;
+  const chips = [["all", "All", total + activity.length], ["overdue", "Overdue", od.length], ["updates", "Updates", unread.length], ["activity", "Activity", activity.length]];
+  const show = (k) => filter === "all" || filter === k;
+  const shownCount = filter === "all" ? total + activity.length : chips.find(c => c[0] === filter)[2];
 
   return (
     <>
@@ -13728,23 +13792,46 @@ function NotificationsDrawer({ T, session, open, onClose, onSelectProject, onGoT
         background: T.mode === "dark" ? "rgba(3,8,16,0.6)" : "rgba(12,30,51,0.35)",
         backdropFilter:"blur(4px)", WebkitBackdropFilter:"blur(4px)",
       }} />
-      <aside className="pmo-slide-r" aria-label="Notifications" style={{
+      <aside className="pmo-slide-r" aria-label="Notifications" data-notifications="" style={{
         position:"fixed", top:0, right:0, bottom:0, zIndex:1101,
         width: isCompact ? "100%" : 420, maxWidth:"100%",
         background:T.surface, borderLeft:`1px solid ${T.border}`,
         boxShadow:T.shadowLg, display:"flex", flexDirection:"column",
       }}>
-        <div style={{
-          display:"flex", alignItems:"center", gap:SP.md,
-          padding:`${SP.lg}px ${SP.lg}px`, borderBottom:`1px solid ${T.border}`, flexShrink:0,
-        }}>
-          <div style={{ flex:1, minWidth:0 }}>
-            <div style={{ ...TYPE.h2, color:T.text }}>Needs your attention</div>
-            <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>
-              {loading ? "Checking…" : total > 0 ? `${total} item${total === 1 ? "" : "s"}` : "Nothing outstanding"}
+        <div style={{ padding:`${SP.lg}px ${SP.lg}px ${SP.md}px`, borderBottom:`1px solid ${T.border}`, flexShrink:0,
+          background:`linear-gradient(180deg, ${(od.length ? T.danger : T.positive)}${T.wash || "10"}, transparent)` }}>
+          <div style={{ display:"flex", alignItems:"center", gap:SP.md }}>
+            <div style={{ width:34, height:34, borderRadius:R.md, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+              background:`${BRAND.gold}${T.badge}`, border:`1px solid ${BRAND.gold}44` }}>
+              <Bell size={16} color={T.goldText || BRAND.gold} />
             </div>
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontFamily:brandSerif(), fontSize:19, fontWeight:600, lineHeight:1.2, color:T.text }}>Needs your attention</div>
+              <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>
+                {loading ? "Checking…" : total > 0
+                  ? `${total} item${total === 1 ? "" : "s"}${od.length ? ` · ${od.length} past planned finish` : ""}${unread.length ? ` · ${unread.length} unread` : ""}`
+                  : "Nothing outstanding"}
+              </div>
+            </div>
+            <IconButton T={T} icon={X} onClick={onClose} title="Close notifications" />
           </div>
-          <IconButton T={T} icon={X} onClick={onClose} title="Close notifications" />
+          {!loading && (total + activity.length) > 0 && (
+            <div role="tablist" aria-label="Show" style={{ display:"flex", gap:6, marginTop:SP.md, flexWrap:"wrap" }}>
+              {chips.map(([k, label, n]) => {
+                const on = filter === k;
+                return (
+                  <button key={k} role="tab" aria-selected={on} data-notif-filter={k} onClick={() => setFilter(k)} disabled={!n && k !== "all"}
+                    className="pmo-focusable" style={{
+                      display:"inline-flex", alignItems:"center", gap:6, padding:"4px 10px", borderRadius:R.pill,
+                      cursor: (!n && k !== "all") ? "default" : "pointer", opacity: (!n && k !== "all") ? 0.45 : 1,
+                      border:`1px solid ${on ? (T.mode === "dark" ? BRAND.gold : T.text) : T.border}`,
+                      background: on ? `${BRAND.gold}${T.badge}` : "transparent",
+                      color: on ? (T.goldText || BRAND.gold) : T.muted, font:`600 11.5px ${TYPE.body.fontFamily}`,
+                    }}>{label}<span style={{ fontVariantNumeric:"tabular-nums", opacity:.8 }}>{n}</span></button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="pmo-scroll" style={{ flex:1, overflowY:"auto" }}>
@@ -13756,42 +13843,58 @@ function NotificationsDrawer({ T, session, open, onClose, onSelectProject, onGoT
 
           {!loading && total === 0 && activity.length === 0 && (
             <EmptyState T={T} icon={CheckCircle2} tone={T.positive}
-              title="You're all caught up"
+              title="All clear"
               message="No overdue projects and no unread updates. Anything needing attention will appear here." />
           )}
 
-          {!loading && overdue.length > 0 && (
-            <Section label="Past planned finish" count={overdue.length}>
-              {overdue.map(p => (
-                <Item key={p.id} tone={T.danger} icon={AlertTriangle} live
-                  title={p.name}
-                  note={`${p.code && p.code !== "-" ? p.code + " · " : ""}${STAGE_META[p.workflow_stage]?.label || ""}`}
-                  meta={`${daysLate(p.end_date)} days past planned finish`}
-                  onClick={() => { onSelectProject(p.id); onClose(); }} />
-              ))}
+          {!loading && show("overdue") && od.length > 0 && (
+            <Section label="Past planned finish" count={od.length} icon={AlertTriangle} tone={T.danger}>
+              {od.map((p, i) => {
+                const sv = sevOf(p.__late);
+                return (
+                  <Item key={p.id} tone={sv.c} icon={AlertTriangle} live={sv.label === "critical"} edge={sv}
+                    title={p.name}
+                    note={`${p.code && p.code !== "-" ? p.code + " · " : ""}${STAGE_META[p.workflow_stage]?.label || ""}`}
+                    meta={`Planned finish ${fmtDMY(p.end_date) || p.end_date}`}
+                    right={<span className={i === 0 && worst >= 60 ? "ds-breathe" : undefined} title={`${p.__late} days past planned finish`} style={{
+                      alignSelf:"center", flexShrink:0, padding:"3px 8px", borderRadius:R.pill, fontVariantNumeric:"tabular-nums",
+                      font:`700 11.5px ${TYPE.body.fontFamily}`, color:T.textOf ? T.textOf(sv.c) : sv.c,
+                      background:`${sv.c}${T.badge}`, border:`1px solid ${sv.c}44`, whiteSpace:"nowrap" }}>{p.__late} d late</span>}
+                    onClick={() => { onSelectProject(p.id); onClose(); }} />
+                );
+              })}
             </Section>
           )}
 
-          {!loading && unread.length > 0 && (
-            <Section label="Unread updates" count={unread.length}>
-              {unread.map(c => (
-                <Item key={c.id} tone={T.info} icon={MessageSquare}
-                  title={c.author_name || "Someone"}
-                  note={(c.body || "").slice(0, 80)}
-                  meta={ago(c.created_at)}
-                  onClick={() => { onGoToUpdates(); onClose(); }} />
-              ))}
+          {!loading && show("updates") && unread.length > 0 && (
+            <Section label="Unread updates" count={unread.length} icon={MessageSquare} tone={T.info}>
+              {unread.map(c => {
+                const who = c.author_name || "Someone";
+                return (
+                  <Item key={c.id} tone={T.info} icon={MessageSquare} dot clamp={2}
+                    lead={<span aria-hidden="true" style={{ width:30, height:30, borderRadius:"50%", flexShrink:0, marginTop:1,
+                      display:"flex", alignItems:"center", justifyContent:"center", font:`700 11px ${TYPE.body.fontFamily}`,
+                      color:"#fff", background:`linear-gradient(135deg, ${BRAND.blueBright}, ${BRAND.blue})` }}>{nameInitials(who, who[0]?.toUpperCase() || "?")}</span>}
+                    title={who}
+                    note={(c.body || "").slice(0, 160)}
+                    meta={ago(c.created_at)}
+                    onClick={() => { onGoToUpdates(); onClose(); }} />
+                );
+              })}
             </Section>
           )}
 
-          {!loading && activity.length > 0 && (
-            <Section label="Recent portfolio activity" count={activity.length}>
+          {!loading && show("activity") && activity.length > 0 && (
+            <Section label="Recent portfolio activity" count={activity.length} icon={Activity}>
               {activity.map(a => (
                 <Item key={a.id} tone={T.neutral} icon={Activity}
                   title={a.summary || `${a.action} ${a.entity_type}`}
                   meta={`${a.actor_name || "System"} · ${ago(a.created_at)}`} />
               ))}
             </Section>
+          )}
+          {!loading && filter !== "all" && shownCount === 0 && (
+            <EmptyState T={T} icon={CheckCircle2} tone={T.positive} title="All clear" message="Nothing in this group right now." />
           )}
         </div>
 

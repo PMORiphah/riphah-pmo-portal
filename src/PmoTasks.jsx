@@ -9,6 +9,7 @@ import {
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Modal, Section, SectionTitle, EmptyState, useViewport } from "./ui.jsx";
 import { EnhanceAI } from "./EnhanceAI.jsx";
+import { DateField } from "./ds.jsx";
 import { loadPrDocs, PrDocsModal } from "./ProjectPrs.jsx";
 import { nameInitials } from "./nameInitials.js";
 import { ChartCard, barValueLabel } from "./ds.jsx";
@@ -1540,10 +1541,10 @@ function TaskEditor({ T, compact, task, listMeta, projects, past, supa, tok, onC
           </L>
           <L T={T} label="Due date (optional)" group>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <input type="date" value={f.due_date} onChange={e => set("due_date", e.target.value)} style={{ ...box, width: 160, padding: "8px 10px" }} className="pt-in" data-field="due" />
+              {/* Wave 2: dd Mon yyyy with the gold calendar (the value stays yyyy-mm-dd); its × clears the date. */}
+              <DateField T={T} value={f.due_date} onChange={(v) => set("due_date", v)} full={false} style={{ width: 176 }}
+                placeholder="No due date" aria-label="Due date" data-field="due" />
               {quick.map(([label, n]) => chip(f.due_date === addDays(n), DATA.info, label, () => set("due_date", addDays(n)), { "data-due-quick": n }, label))}
-              {f.due_date && <button onClick={() => set("due_date", "")} aria-label="Clear due date" className="pmo-focusable"
-                style={{ border: "none", background: "none", cursor: "pointer", color: T.muted, padding: 4, display: "grid", placeItems: "center" }}><X size={14} /></button>}
             </div>
           </L>
         </div>

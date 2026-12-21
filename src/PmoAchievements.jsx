@@ -9,6 +9,7 @@ import {
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Modal, Section, SectionTitle, EmptyState, useViewport } from "./ui.jsx";
 import { EnhanceAI } from "./EnhanceAI.jsx";
+import { DateField } from "./ds.jsx";
 import { nameInitials } from "./nameInitials.js";
 import { ChartCard, LegendRow, todayRule, barValueLabel } from "./ds.jsx";
 
@@ -643,7 +644,7 @@ function EditAchievement({ T, compact, a, creditName, projects, past, supa, tok,
       </div>}>
       <div data-pa-edit style={{ display: "grid", gridTemplateColumns: compact ? "1fr" : "1fr 1fr", gap: SP.md }}>
         <L T={T} label="Achievement" wide><EnhanceAI T={T} supa={supa} token={tok} compact={compact} field="title" context="achievement" value={f.title} onApply={(t) => set("title", t)}><input value={f.title} onChange={e => set("title", e.target.value)} style={box} placeholder="e.g. QIE Campus renovation handed over" autoFocus data-field="title" /></EnhanceAI></L>
-        <L T={T} label="Achieved on"><input type="date" value={f.achieved_on} onChange={e => set("achieved_on", e.target.value)} style={box} data-field="achieved_on" /></L>
+        <L T={T} label="Achieved on"><DateField T={T} value={f.achieved_on} onChange={(v) => set("achieved_on", v)} clearable={false} required aria-label="Achieved on" data-field="achieved_on" /></L>
         <L T={T} label="Category">
           <select value={f.category} onChange={e => set("category", e.target.value)} style={box} data-field="category">
             {Object.entries(CATS).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
