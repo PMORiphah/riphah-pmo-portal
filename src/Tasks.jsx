@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { Plus, Pencil, Trash2, ChevronRight, ChevronDown, X, Upload, Download,
          IndentIncrease, IndentDecrease, Diamond, AlertTriangle, CheckCircle2, ListTree } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { Select, CAN_HOVER, EmptyState } from "./ui.jsx";
+import { Select, CAN_HOVER, EmptyState, Button } from "./ui.jsx";
+import { Dialog, GoldButton, DateField } from "./ds.jsx";
 
 let _xlsx;
 const loadXLSX = () => (_xlsx ||= import("xlsx"));
@@ -231,22 +232,14 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
     setSaving(false);
   };
 
+  // Wave 2: the shared Dialog (Escape, focus trap, phone sheet) and DateFields (dd Mon yyyy, ISO values as before).
   return (
-    <div onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose(); }}
-      style={{ position:"fixed", inset:0, zIndex:1200, background:"rgba(3,8,16,0.72)",
-        backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)", display:"flex",
-        alignItems: isMobile ? "flex-end" : "center", justifyContent:"center",
-        padding: isMobile ? 0 : SP.xl, animation:"pmoFade .18s ease" }}>
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" aria-label="Task"
-        style={{ width:540, maxWidth:"100%", maxHeight:"90vh", overflow:"auto",
-          background:T.surface, border:`1px solid ${T.border}`,
-          borderRadius: isMobile ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
-          boxShadow:T.shadowLg, padding:SP.xxl }}>
-        <div style={{ ...TYPE.display, fontSize:17, color:T.text, marginBottom:SP.lg,
-          paddingBottom:SP.md, borderBottom:`1px solid ${T.border}` }}>
-          {task ? "Edit task" : parentId ? "Add sub-task" : "Add task"}
-        </div>
-
+    <Dialog T={T} title={task ? "Edit task" : parentId ? "Add sub-task" : "Add task"} onClose={onClose}
+      escape={!saving} closeOnOutside={!saving} isMobile={isMobile} width={560} zIndex={1200} aria-label="Task"
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <GoldButton T={T} onClick={save} loading={saving} disabled={saving}>{task ? "Save changes" : "Add task"}</GoldButton>
+      </>}>
         <div style={{ marginBottom:SP.md }}>
           <div style={lbl}>Task name *</div>
           <input autoFocus value={f.name} onChange={e => set("name", e.target.value)} style={inp} />
@@ -263,12 +256,12 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
         <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:SP.sm, marginBottom:SP.md }}>
           <div>
             <div style={lbl}>{f.is_milestone ? "Date" : "Start date"}</div>
-            <input type="date" value={f.start_date || ""} onChange={e => set("start_date", e.target.value)} style={inp} />
+            <DateField T={T} value={f.start_date || ""} onChange={v => set("start_date", v)} aria-label={f.is_milestone ? "Date" : "Start date"} />
           </div>
           {!f.is_milestone && (
             <div>
               <div style={lbl}>End date</div>
-              <input type="date" value={f.end_date || ""} onChange={e => set("end_date", e.target.value)} style={inp} />
+              <DateField T={T} value={f.end_date || ""} onChange={v => set("end_date", v)} min={f.start_date || undefined} aria-label="End date" />
             </div>
           )}
         </div>
@@ -301,8 +294,8 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
               so slippage stays visible instead of being written over.
             </div>
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:SP.sm }}>
-              <input type="date" value={f.baseline_start || ""} onChange={e => set("baseline_start", e.target.value)} style={inp} />
-              <input type="date" value={f.baseline_end || ""} onChange={e => set("baseline_end", e.target.value)} style={inp} />
+              <DateField T={T} value={f.baseline_start || ""} onChange={v => set("baseline_start", v)} placeholder="Baseline start" aria-label="Baseline start" />
+              <DateField T={T} value={f.baseline_end || ""} onChange={v => set("baseline_end", v)} placeholder="Baseline end" aria-label="Baseline end" />
             </div>
           </div>
         )}
@@ -314,31 +307,14 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
         </div>
 
         {err && (
-          <div style={{ marginBottom:SP.md, padding:"9px 12px", borderRadius:R.sm,
+          <div style={{ padding:"9px 12px", borderRadius:R.sm,
             background:`${DATA.danger}14`, border:`1px solid ${DATA.danger}3D`,
             fontSize:12.5, color:T.textOf(DATA.danger) }}>{err}</div>
         )}
-
-        <div style={{ display:"flex", justifyContent:"flex-end", gap:SP.sm }}>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} disabled={saving}
-            style={{ padding:"9px 16px", borderRadius:R.md, border:`1px solid ${T.border}`,
-              background:"none", color:T.muted, fontSize:13, cursor:"pointer",
-              fontFamily:TYPE.body.fontFamily }}>Cancel</button>
-          <button className="pmo-focusable pmo-btn" onClick={save} disabled={saving}
-            style={{ padding:"9px 20px", borderRadius:R.md, border:"none",
-              background: saving ? T.muted : "#185078", color:"#fff", fontSize:13,
-              fontWeight:700, cursor: saving ? "default" : "pointer",
-              fontFamily:TYPE.body.fontFamily }}>
-            {saving ? "Saving…" : task ? "Save changes" : "Add task"}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
-
-/* ── Import ─────────────────────────────────────────────────────────────── */
 function ImportModal({ T, session, supa, src, projectId, existingCount, onClose, onDone, isMobile }) {
   const [parsed, setParsed] = useState(null);      // { tasks, errors, fileName }
   const [mode, setMode]     = useState("append");  // append | replace
@@ -1039,32 +1015,22 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
       )}
 
       {confirmDel && (
-        <div style={{ position:"fixed", inset:0, zIndex:1300, background:"rgba(3,8,16,0.72)",
-          backdropFilter:"blur(6px)", display:"flex", alignItems:"center", justifyContent:"center", padding:SP.lg }}>
-          <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.xl,
-            padding:SP.xl, width:400, maxWidth:"100%", boxShadow:T.shadowLg }}>
-            <div style={{ display:"flex", gap:10, marginBottom:SP.md }}>
-              <AlertTriangle size={18} color={T.textOf(DATA.danger)} style={{ flexShrink:0, marginTop:2 }} />
-              <div style={{ fontSize:13, color:T.text, lineHeight:1.6 }}>
-                Delete "<strong>{confirmDel.name}</strong>"?
-                {confirmDel.children?.length > 0 && (
-                  <div style={{ color:T.textOf(DATA.danger), marginTop:6 }}>
-                    Its {confirmDel.children.length} sub-task{confirmDel.children.length === 1 ? "" : "s"} will
-                    go with it.
-                  </div>
-                )}
+        <Dialog T={T} title="Delete this task?" icon={AlertTriangle} tone={DATA.danger} onClose={() => setConfirmDel(null)}
+          escape={!busy} width={420} zIndex={1300}
+          footer={<>
+            <Button T={T} variant="ghost" onClick={() => setConfirmDel(null)}>Cancel</Button>
+            <Button T={T} variant="danger" onClick={() => del(confirmDel)} disabled={busy}>Delete</Button>
+          </>}>
+          <div style={{ fontSize:13, color:T.text, lineHeight:1.6 }}>
+            Delete "<strong>{confirmDel.name}</strong>"?
+            {confirmDel.children?.length > 0 && (
+              <div style={{ color:T.textOf(DATA.danger), marginTop:6 }}>
+                Its {confirmDel.children.length} sub-task{confirmDel.children.length === 1 ? "" : "s"} will
+                go with it.
               </div>
-            </div>
-            <div style={{ display:"flex", gap:SP.sm, justifyContent:"flex-end" }}>
-              <button className="pmo-focusable pmo-btn" onClick={() => setConfirmDel(null)}
-                style={{ padding:"8px 16px", borderRadius:R.md, border:`1px solid ${T.border}`,
-                  background:"none", color:T.muted, fontSize:13, cursor:"pointer" }}>Cancel</button>
-              <button className="pmo-focusable pmo-btn" onClick={() => del(confirmDel)} disabled={busy}
-                style={{ padding:"8px 18px", borderRadius:R.md, border:"none", background:"#DC2626",
-                  color:"#fff", fontSize:13, fontWeight:700, cursor:"pointer" }}>Delete</button>
-            </div>
+            )}
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

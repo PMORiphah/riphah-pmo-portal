@@ -3,6 +3,7 @@ import { Upload, Trash2, Download, ChevronLeft, ChevronRight, X,
          Play, Pause, Maximize2, Camera, GripVertical, Check } from "lucide-react";
 import { TYPE, SP, R, MOTION } from "./theme.js";
 import { EmptyState, Skeleton } from "./ui.jsx";
+import { brandSerif } from "./brandSerif.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SITE VISIT GALLERY
@@ -24,6 +25,31 @@ const isVideo = (m) => VIDEO_RE.test(m?.mime_type || "") ||
   /\.(mp4|mov|webm|m4v|avi)$/i.test(m?.file_name || "");
 const isImage = (m) => IMAGE_RE.test(m?.mime_type || "") ||
   /\.(jpe?g|png|gif|webp|heic|avif)$/i.test(m?.file_name || "");
+
+/* Wave 2 polish: a readable caption from the file name ("Site visit 2026-10-13 skills-lab-beds.jpg" →
+   "Skills lab beds"), the visit day of each item, and one-time CSS for the slow Ken Burns + crossfade. */
+const DAY = (iso) => iso ? new Date(iso).toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) : "";
+const dayKey = (iso) => iso ? new Date(new Date(iso).getTime() + 5 * 3600e3).toISOString().slice(0, 10) : "";
+export const niceCaption = (name) => {
+  let t = String(name || "").replace(/\.[A-Za-z0-9]{2,5}$/, "")
+    .replace(/^(site[\s_-]*visit)?[\s_-]*\d{4}[-_.]\d{2}[-_.]\d{2}[\s_-]*/i, "")
+    .replace(/^(img|dsc|pxl|vid|wa)[_-]?\d[\d_-]*$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+};
+let svCss = false;
+function injectSvCss() {
+  if (svCss || typeof document === "undefined") return;
+  svCss = true;
+  const st = document.createElement("style");
+  st.setAttribute("data-pmo-sv", "");
+  st.textContent = `
+  @keyframes svFade { from { opacity:0; } to { opacity:1; } }
+  @keyframes svKen { from { transform:scale(1); } to { transform:scale(1.06); } }
+  .sv-fade { animation: svFade .7s ease both; }
+  .sv-ken { animation: svKen ${SLIDE_MS + 1200}ms ease-out both; transform-origin:50% 45%; }
+  @media (prefers-reduced-motion: reduce) { .sv-fade, .sv-ken { animation:none !important; } }`;
+  document.head.appendChild(st);
+}
 
 export function SiteVisitGallery({
   T, items, loading, canManage, err,
@@ -63,13 +89,20 @@ export function SiteVisitGallery({
   // Keep the current slide's thumbnail visible in the rail as the slideshow moves on (the rail only, never the page).
   const thumbsRef = useRef(null);
   useEffect(() => {
-    const box = thumbsRef.current, el = box?.children[safeIdx];
+    const box = thumbsRef.current, el = box?.querySelector(`[data-sv-i="${safeIdx}"]`);
     if (!rail || !box || !el) return;
     const top = el.offsetTop, bottom = top + el.offsetHeight;
     if (top < box.scrollTop) box.scrollTop = top - 4;
     else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 4;
   }, [safeIdx, rail]);
   const current = items[safeIdx];
+  injectSvCss();
+  // Visit days, newest first (from the upload date), for the header and the grouped strip.
+  const visits = useMemo(() => {
+    const m = new Map();
+    items.forEach(x => { const k = dayKey(x.uploaded_at); if (k && !m.has(k)) m.set(k, { k, at:x.uploaded_at }); });
+    return [...m.values()].sort((x, y) => (x.k < y.k ? 1 : -1));
+  }, [items]);
 
   // Signed URLs expire, so they are fetched per item and cached for this
   // mount rather than requested on every render.
@@ -279,6 +312,17 @@ export function SiteVisitGallery({
       );
     }
     if (isImage(m)) {
+      if (!big) return (
+        // A blurred copy of the photo fills the letterbox (no hard black bars), the photo itself
+        // eases in and drifts slowly (Ken Burns; still under reduced motion).
+        <div key={m.id} className="sv-fade" style={{ position:"absolute", inset:0, overflow:"hidden", background:"#05080F" }}>
+          <img src={url} alt="" aria-hidden="true"
+            style={{ position:"absolute", inset:"-8%", width:"116%", height:"116%", objectFit:"cover",
+              filter:"blur(28px) saturate(1.1)", opacity:0.5 }} />
+          <img src={url} alt={m.file_name} className={playing ? "sv-ken" : undefined}
+            style={{ position:"relative", width:"100%", height:"100%", objectFit:"contain", display:"block" }} />
+        </div>
+      );
       return (
         <img key={m.id} src={url} alt={m.file_name}
           style={{ width:"100%", height:"100%", objectFit:"contain", display:"block",
@@ -298,8 +342,15 @@ export function SiteVisitGallery({
       {/* Header + upload */}
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between",
         marginBottom:SP.md, gap:SP.md, flexWrap:"wrap" }}>
-        <div style={{ ...TYPE.label, color:T.muted }}>
-          Site Visit Media{items.length ? ` (${items.length})` : ""}
+        <div style={{ minWidth:0 }}>
+          <div style={{ fontFamily:brandSerif(), fontSize:18, fontWeight:600, lineHeight:1.25, color:T.text }}>
+            Site Visit Media{items.length ? ` (${items.length})` : ""}
+          </div>
+          {visits.length > 0 && (
+            <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>
+              {visits.length} visit day{visits.length === 1 ? "" : "s"} · latest {DAY(visits[0].at)}
+            </div>
+          )}
         </div>
         {canManage && (
           <>
@@ -472,9 +523,9 @@ export function SiteVisitGallery({
               background:"linear-gradient(0deg, rgba(3,7,15,.92), transparent)",
               pointerEvents:"none",
             }}>
-              <div style={{ ...TYPE.bodySm, color:"#fff", fontWeight:600,
+              <div title={current?.file_name} style={{ fontFamily:brandSerif(), fontSize:17, color:"#fff", fontWeight:600, lineHeight:1.3,
                 overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-                {current?.file_name}
+                {niceCaption(current?.file_name) || current?.file_name}
               </div>
               <div style={{ ...TYPE.caption, color:"rgba(255,255,255,.66)", marginTop:2 }}>
                 {safeIdx + 1} of {items.length}
@@ -512,8 +563,14 @@ export function SiteVisitGallery({
               minHeight:0, paddingRight:2, position:"relative" } : {
               display:"flex", gap:SP.sm, marginTop:SP.md, overflowX:"auto", paddingBottom:4,
               maxWidth:"100%", minWidth:0, WebkitOverflowScrolling:"touch" }}>
-              {items.map((m, i) => (
-                <button key={m.id} className="pmo-focusable"
+              {items.map((m, i) => [
+                visits.length > 1 && (i === 0 || dayKey(items[i - 1].uploaded_at) !== dayKey(m.uploaded_at)) && (
+                  <div key={"d-" + i} aria-hidden="true" style={{ flexShrink:0, ...TYPE.label, fontSize:9, color:T.dim,
+                    ...(rail ? { padding: i ? "6px 0 0" : 0 } : { writingMode:"vertical-rl", transform:"rotate(180deg)", alignSelf:"center", padding:"0 2px" }) }}>
+                    {DAY(m.uploaded_at).replace(/ \d{4}$/, "")}
+                  </div>
+                ),
+                <button key={m.id} className="pmo-focusable" data-sv-i={i}
                   onClick={() => setIdx(i)} title={m.file_name}
                   style={{
                     flexShrink:0, width: rail ? "100%" : 98, height: rail ? 72 : 60, padding:0, cursor:"pointer",
@@ -539,7 +596,7 @@ export function SiteVisitGallery({
                     </span>
                   )}
                 </button>
-              ))}
+              ])}
             </div>
           )}
         </div>

@@ -37,7 +37,7 @@ import { NotificationButton } from "./NotificationButton.jsx";
 import { biometricAvailable, signInWithBiometric, BIOMETRIC_HINT_KEY } from "./biometric.js";
 import { GOOGLE_SIGNIN, startGoogleSignIn, isGoogleReturn, finishGoogleSignIn, takeGoogleError } from "./googleAuth.js";
 import { CaptchaBox, CAPTCHA_ON, captchaBody } from "./Captcha.jsx";
-import { KpiGrid, ToastHost } from "./ds.jsx";
+import { KpiGrid, ToastHost, SectionHead, RowActions, RowAction, dsTableVars, HeroSwitch } from "./ds.jsx";
 import {
   LayoutDashboard, FolderKanban, TrendingUp, MessageSquare,
   Users, Activity, Settings, LogOut, Search, Eye, EyeOff,
@@ -7794,6 +7794,7 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
   const [upProgress, setUpProgress] = useState(null);   // { name, sent, total, i, n } while a file goes to R2
   const [err, setErr] = useState(null);
   const [globalBytes, setGlobalBytes] = useState(null);
+  const [dragOver, setDragOver] = useState(false);   // Documents shelf: file dragged over (Wave 2)
   const fileInputRef = useRef(null);
   const canManage = canEditPmo(session);
   // Cloudflare R2 free tier: 10 GB stored, portal-wide (files are kept in R2 since 27 Oct 2026; beyond it R2 bills
@@ -7964,7 +7965,8 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
 
   // The storage indicator, shared by both surfaces so the figure and the
   // thresholds can never disagree between tabs.
-  const storageBar = (canManage && globalBytes !== null) ? (() => {
+  const storageBar = (canManage && globalBytes !== null && globalBytes / STORAGE_CAP_BYTES >= 0.7) ? (() => {
+    // Wave 2: only shown once the portal-wide storage passes 70% (an empty bar on every project said nothing).
     const pct = Math.min(100, (globalBytes / STORAGE_CAP_BYTES) * 100);
     const barColor = pct >= 90 ? ROSE : pct >= 70 ? AMBER : EMERALD;
     return (
@@ -8015,13 +8017,41 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
     );
   }
 
+  // Document shelf (Wave 2): grouped by kind from the file name, full names, actions on hover,
+  // drop files on the shelf to upload (PMO). Same rows, same open / download / delete as before.
+  const docKind = (ext) =>
+      ["pdf"].includes(ext)                          ? { c:DATA.danger,   t:"PDF" }
+    : ["xlsx","xls","csv"].includes(ext)             ? { c:DATA.positive, t:"Sheet" }
+    : ["doc","docx"].includes(ext)                   ? { c:T.textOf(DATA.info),     t:"Doc" }
+    : ["png","jpg","jpeg","gif","webp"].includes(ext)? { c:DATA.violet,   t:"Image" }
+    : ["ppt","pptx"].includes(ext)                   ? { c:DATA.warning,  t:"Slides" }
+    :                                                  { c:T.textOf(DATA.neutral),  t:ext ? ext.toUpperCase() : "File" };
+  const SHELVES = [
+    { key:"pcr",   label:"PCR", short:"PCR",                   test:/(^|[^a-z])pcr([^a-z]|$)|change request/i, c:DATA.warning },
+    { key:"pdd",   label:"PDD and charter", short:"PDD / charter",       test:/(^|[^a-z])e?pdd|charter/i,                c:BRAND.gold },
+    { key:"quote", label:"Quotations", short:"quotations",            test:/quot|proforma|invoice|comparative|(^|[^a-z])cs([^a-z]|$)/i, c:DATA.info },
+    { key:"boq",   label:"BOQ and layouts", short:"BOQ / layouts",       test:/boq|bill of quant|layout|drawing|floor ?plan|design/i, c:DATA.violet },
+    { key:"appr",  label:"Approvals and letters", short:"approvals / letters", test:/approv|award|letter|sanction|notification|memo|(^|[^a-z])po([^a-z]|$)/i, c:DATA.positive },
+    { key:"other", label:"Other documents", short:"other",       test:/.*/, c:DATA.neutral },
+  ];
+  const shelfOf = (name) => SHELVES.find(x => x.test.test(name || "")) || SHELVES[SHELVES.length - 1];
+  const shelves = SHELVES.map(sh => ({ ...sh, items: items.filter(a => shelfOf(a.file_name).key === sh.key) })).filter(sh => sh.items.length);
+  const dropProps = canManage ? {
+    onDragOver: (e) => { if (e.dataTransfer?.types?.includes?.("Files")) { e.preventDefault(); if (!dragOver) setDragOver(true); } },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false); },
+    onDrop: (e) => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); setDragOver(false); if (!uploading) handleFiles(e.dataTransfer.files); },
+  } : {};
+  let rowIdx = 0;
+
   return (
-    <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding:"20px 22px" }}>
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:14, paddingBottom:12, borderBottom:`1px solid ${T.border}` }}>
-        <div style={{ fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:1.5 }}>
-          Attachments {items.length > 0 && <span style={{opacity:.6}}>({items.length})</span>}
-        </div>
-        {canManage && (
+    <div {...dropProps} style={{ background:T.surface, border:`1px solid ${dragOver ? T.gold : T.border}`, borderRadius:R.lg,
+      boxShadow: dragOver ? `0 0 0 3px ${T.gold}33, ${T.shadow}` : T.shadow, padding: vpA.isCompact ? "16px 14px" : "20px 22px",
+      transition:`border-color ${MOTION.fast}, box-shadow ${MOTION.fast}`, ...dsTableVars(T) }}>
+      <SectionHead T={T} icon={FileText} color={T.gold}
+        title={items.length ? `${items.length} document${items.length === 1 ? "" : "s"}` : "Documents"}
+        insight={items.length ? shelves.map(sh => `${sh.items.length} ${sh.short}`).join(" · ")
+          : canManage ? "Upload or drop files here" : null}
+        right={canManage && (
           <>
             {/* accept="image/*,video/*" makes a phone offer "Take Photo or
                 Video" alongside the photo library. Deliberately not
@@ -8031,37 +8061,16 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
             <input ref={fileInputRef} type="file" multiple style={{display:"none"}}
               {...(kind === "site_visit" ? { accept: "image/*,video/*" } : {})}
               onChange={e=>handleFiles(e.target.files)} />
-            <button className="pmo-focusable pmo-btn" onClick={()=>fileInputRef.current?.click()} disabled={uploading}
-              style={{ display:"flex", alignItems:"center", gap:6, padding:"5px 12px", background:uploading?T.muted:NAVY, border:"none", borderRadius:R.sm, color:"#fff", fontSize:11.5, fontWeight:700, cursor:uploading?"default":"pointer", fontFamily:TYPE.body.fontFamily }}>
-              <Upload size={12}/> {uploading ? "Uploading…" : "Upload"}
-            </button>
+            <Button T={T} size="sm" variant="gold" icon={Upload} onClick={()=>fileInputRef.current?.click()} disabled={uploading}>
+              {uploading ? "Uploading…" : "Upload"}
+            </Button>
           </>
-        )}
-      </div>
+        )} />
 
-      {canManage && globalBytes !== null && (() => {
-        const pct = Math.min(100, (globalBytes / STORAGE_CAP_BYTES) * 100);
-        const barColor = pct >= 90 ? ROSE : pct >= 70 ? AMBER : EMERALD;
-        return (
-          <div style={{ marginBottom:14 }}>
-            <div style={{ display:"flex", justifyContent:"space-between", flexWrap:"wrap", gap:"2px 8px", fontSize:10.5, color:T.dim, marginBottom:5 }}>
-              <span>Portal storage (all projects)</span>
-              <span>{fmtBytes(globalBytes)} of 10 GB free (Cloudflare R2) ({pct.toFixed(1)}%)</span>
-            </div>
-            <div style={{ height:5, background:T.border, borderRadius:3, overflow:"hidden" }}>
-              <div style={{ width:pct+"%", height:"100%", background:barColor, borderRadius:3, transition:"width .4s" }}/>
-            </div>
-            {pct >= 80 && (
-              <div style={{ fontSize:10.5, color:T.textOf(AMBER), marginTop:5 }}>
-                Approaching the 10 GB free storage on Cloudflare R2. Beyond it R2 bills about US$0.015 per GB a month; nothing stops working.
-              </div>
-            )}
-          </div>
-        );
-      })()}
-
+      {storageBar}
       {progressLine}
       {err && <div style={{ fontSize:11.5, color:T.textOf(ROSE), marginBottom:10 }}>{err}</div>}
+      {dragOver && <div style={{ ...TYPE.caption, color:T.textOf(BRAND.gold), fontWeight:700, marginBottom:8 }}>Drop to upload to this project</div>}
 
       {loading ? (
         <div style={{ fontSize:12, color:T.dim, padding:"8px 0" }}>Loading…</div>
@@ -8072,63 +8081,59 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
             ? "PDDs, approvals and correspondence attached to this project appear here. Use Upload to add the first one."
             : "PDDs, approvals and correspondence attached to this project will appear here once the PMO uploads them."} />
       ) : (
-        <div style={{ display:"grid", gap:SP.sm,
-          gridTemplateColumns: vpA.isCompact ? "1fr" : "repeat(auto-fill, minmax(min(280px,100%), 1fr))" }}>
-          {items.map((att, ai) => {
-            // File type drives the icon tint, so a folder of mixed artifacts is
-            // scannable by colour rather than needing every name read.
-            const ext = (att.file_name || "").split(".").pop().toLowerCase();
-            const kind =
-              ["pdf"].includes(ext)                          ? { c:DATA.danger,   t:"PDF" }
-            : ["xlsx","xls","csv"].includes(ext)             ? { c:DATA.positive, t:"Sheet" }
-            : ["doc","docx"].includes(ext)                   ? { c:T.textOf(DATA.info),     t:"Doc" }
-            : ["png","jpg","jpeg","gif","webp"].includes(ext)? { c:DATA.violet,   t:"Image" }
-            : ["ppt","pptx"].includes(ext)                   ? { c:DATA.warning,  t:"Slides" }
-            :                                                  { c:T.textOf(DATA.neutral),  t:ext ? ext.toUpperCase() : "File" };
-            return (
-            <div key={att.id} data-tour="doc-card" data-file={att.file_name} className="pmo-in pmo-lift" style={{
-                display:"flex", alignItems:"flex-start", gap:SP.md, minWidth:0,
-                padding:`${SP.md}px ${SP.md}px`, borderRadius:R.lg, cursor:"pointer",
-                background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadow,
-                animationDelay:`${ai * 45}ms`,
-                transition:`border-color ${MOTION.base}, box-shadow ${MOTION.base}, transform ${MOTION.base}`,
-              }}
-              onMouseEnter={e=>{ e.currentTarget.style.borderColor = kind.c + "66";
-                                 e.currentTarget.style.boxShadow = T.glowSoft(kind.c); }}
-              onMouseLeave={e=>{ e.currentTarget.style.borderColor = T.border;
-                                 e.currentTarget.style.boxShadow = T.shadow; }}
-              onClick={()=>handleOpen(att)} title="Open in a new tab">
-              <div style={{
-                width:38, height:38, borderRadius:R.md, flexShrink:0,
-                background:`${kind.c}${T.badge}`, border:`1px solid ${kind.c}33`,
-                display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:1,
-              }}>
-                <FileText size={15} color={kind.c} strokeWidth={2}/>
-                <span style={{ fontSize:7.5, fontWeight:700, letterSpacing:.4,
-                  color:T.textOf(kind.c) }}>{kind.t}</span>
+        <div style={{ display:"flex", flexDirection:"column", gap:SP.lg }}>
+          {shelves.map(sh => (
+            <div key={sh.key} data-doc-shelf={sh.key}>
+              <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }}>
+                <span aria-hidden="true" style={{ width:7, height:7, borderRadius:R.pill, background:sh.c }} />
+                <span style={{ ...TYPE.label, fontSize:9.5, color:T.muted }}>{sh.label}</span>
+                <span style={{ ...TYPE.caption, color:T.dim }}>{sh.items.length}</span>
+                <span aria-hidden="true" style={{ flex:1, height:1, background:T.border }} />
               </div>
-              <div style={{ flex:1, minWidth:0 }}>
-                {/* Two lines before it is cut, and the full name on hover (Wave 1 bug 30). */}
-                <div title={att.file_name} style={{ fontSize:12.5, fontWeight:600, color:T.text, lineHeight:1.4, overflow:"hidden",
-                  display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflowWrap:"anywhere" }}>{att.file_name}</div>
-                <div style={{ ...TYPE.caption, color:T.muted, marginTop:3, lineHeight:1.5 }}>
-                  {fmtBytes(att.file_size)} · {att.uploaded_by_name || "Unknown"}
+              <div style={{ border:`1px solid ${T.border}`, borderRadius:R.md, overflow:"hidden" }}>
+              {sh.items.map((att, si) => {
+                // File type drives the icon tint, so a folder of mixed artifacts is
+                // scannable by colour rather than needing every name read.
+                const ext = (att.file_name || "").split(".").pop().toLowerCase();
+                const kind = docKind(ext);
+                const ai = rowIdx++;
+                return (
+                <div key={att.id} data-tour="doc-card" data-file={att.file_name} className="pmo-in ds-tr" role="button" tabIndex={0}
+                  onKeyDown={e => { if (e.key === "Enter") handleOpen(att); }}
+                  style={{
+                    display:"flex", alignItems:"center", gap:SP.md, minWidth:0,
+                    padding: vpA.isCompact ? "10px 10px" : "10px 14px", cursor:"pointer",
+                    background:"var(--ds-row)", borderTop: si ? `1px solid ${T.border}` : "none",
+                    animationDelay:`${ai * 35}ms`, outline:"none",
+                  }}
+                  onMouseEnter={e=>{ e.currentTarget.style.background = "var(--ds-row-hover)"; e.currentTarget.style.boxShadow = `inset 2px 0 0 ${T.gold}`; }}
+                  onMouseLeave={e=>{ e.currentTarget.style.background = "var(--ds-row)"; e.currentTarget.style.boxShadow = "none"; }}
+                  onClick={()=>handleOpen(att)} title="Open in a new tab">
+                  <div style={{
+                    width:36, height:36, borderRadius:R.md, flexShrink:0,
+                    background:`${kind.c}${T.badge}`, border:`1px solid ${kind.c}33`,
+                    display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:1,
+                  }}>
+                    <FileText size={14} color={kind.c} strokeWidth={2}/>
+                    <span style={{ fontSize:7.5, fontWeight:700, letterSpacing:.4, color:T.textOf(kind.c) }}>{kind.t}</span>
+                  </div>
+                  <div style={{ flex:1, minWidth:0 }}>
+                    {/* Full name, wrapped (never cut; Wave 1 bug 30). */}
+                    <div title={att.file_name} style={{ fontSize:13, fontWeight:600, color:T.text, lineHeight:1.4, overflowWrap:"anywhere" }}>{att.file_name}</div>
+                    <div style={{ ...TYPE.caption, color:T.muted, marginTop:2, lineHeight:1.5 }}>
+                      {fmtBytes(att.file_size)} · {att.uploaded_by_name || "Unknown"} · <span style={{ color:T.dim }}>{new Date(att.uploaded_at).toLocaleDateString("en-GB",
+                        { day:"numeric", month:"short", year:"numeric" })}</span>
+                    </div>
+                  </div>
+                  <RowActions T={T}>
+                    <RowAction T={T} icon={Download} title="Download a copy" onClick={()=>handleForceDownload(att)} />
+                    {canManage && <RowAction T={T} icon={Trash2} title="Delete" danger onClick={()=>handleDelete(att)} />}
+                  </RowActions>
                 </div>
-                <div style={{ ...TYPE.caption, color:T.dim, marginTop:1 }}>
-                  {new Date(att.uploaded_at).toLocaleDateString("en-GB",
-                    { day:"numeric", month:"short", year:"numeric" })}
-                </div>
-              </div>
-              <div style={{ display:"flex", flexDirection:"column", gap:2, flexShrink:0 }}>
-                <IconButton T={T} icon={Download} size={13} title="Download a copy"
-                  onClick={e=>{e.stopPropagation(); handleForceDownload(att);}} />
-                {canManage && (
-                  <IconButton T={T} icon={Trash2} size={13} tone={T.danger} title="Delete"
-                    onClick={e=>{e.stopPropagation(); handleDelete(att);}} />
-                )}
+              ); })}
               </div>
             </div>
-          ); })}
+          ))}
         </div>
       )}
     </div>
@@ -8361,6 +8366,41 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
         <SectionTitle T={T} icon={ClipboardList} title="Approval journey"
           sub="Where this project has reached in the PDD-to-approval workflow" />
 
+        {/* Wave 2: a horizontal stepper on wide screens (gold line filled up to where the project is). */}
+        {!isCompact ? (
+          <div data-stepper="" style={{ position:"relative", display:"grid", gridTemplateColumns:`repeat(${steps.length}, minmax(0, 1fr))`,
+            gap:SP.sm, padding:"6px 0 2px" }}>
+            <span aria-hidden="true" style={{ position:"absolute", top:17, left:`${50 / steps.length}%`, right:`${50 / steps.length}%`, height:3,
+              borderRadius:R.pill, background:T.border }} />
+            {(() => { const reachedN = steps.filter(x => x.done).length; const cur = steps.findIndex(x => x.current);
+              const upto = cur >= 0 ? cur : Math.max(0, reachedN - 1);
+              return upto > 0 ? <span aria-hidden="true" className="ds-grow" style={{ position:"absolute", top:17, left:`${50 / steps.length}%`,
+                width:`${(upto / steps.length) * 100}%`, height:3, borderRadius:R.pill,
+                background:`linear-gradient(90deg, ${T.gold}, ${T.goldDeep || T.gold})` }} /> : null; })()}
+            {steps.map(st => {
+              const tone = st.done ? T.positive : st.current ? st.color : T.dim;
+              return (
+                <div key={st.key} style={{ position:"relative", display:"flex", flexDirection:"column", alignItems:"center", textAlign:"center", minWidth:0 }}>
+                  <div style={{ width:32, height:32, borderRadius:"50%", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+                    background: st.done ? T.surface : st.current ? T.surface : T.surface,
+                    border:`2px solid ${st.done || st.current ? tone : T.border}`,
+                    boxShadow: st.current ? `0 0 0 5px ${st.color}22` : st.done ? `inset 0 0 0 20px ${T.positive}22` : "none" }}>
+                    {st.done
+                      ? <CheckCircle2 size={15} color={T.positive} strokeWidth={2.5} />
+                      : st.current
+                        ? <span className="pmo-awaiting" style={{ width:9, height:9, borderRadius:"50%", background:st.color, color:st.color }} />
+                        : null}
+                  </div>
+                  <div style={{ ...TYPE.bodySm, fontWeight:600, marginTop:8, color: st.done || st.current ? T.text : T.muted, lineHeight:1.3 }}>{st.label}</div>
+                  <div style={{ marginTop:5 }}>
+                    <Badge T={T} size="sm" color={st.done ? T.positive : st.current ? st.color : T.neutral}>{st.state}</Badge>
+                  </div>
+                  {st.date && <div style={{ ...TYPE.caption, color:T.muted, marginTop:4 }}>{st.date}</div>}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
         <div style={{ position:"relative", paddingLeft:isCompact ? 0 : 4 }}>
           {steps.map((st, i) => {
             const last = i === steps.length - 1;
@@ -8401,6 +8441,7 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
             );
           })}
         </div>
+        )}
 
         <div style={{ display:"flex", alignItems:"flex-start", gap:9, marginTop:SP.md,
           padding:`${SP.sm}px ${SP.md}px`, borderRadius:R.sm,
@@ -8435,6 +8476,38 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
             title="No schedule recorded"
             message="Planned start and finish dates haven't been entered for this project yet." />
         )}
+        {/* Wave 2: schedule bullet: planned bar, actual bar, gold today needle (same dates as above). */}
+        {p.start_date && p.end_date && (() => {
+          const t = (d) => d ? new Date(d).getTime() : null;
+          const ps = t(p.start_date), pe = t(p.end_date), as = t(p.actual_start_date), ae = t(p.actual_end_date), now = today.getTime();
+          const lo = Math.min(...[ps, as].filter(Boolean)), hi = Math.max(...[pe, ae, isClosed ? null : now].filter(Boolean));
+          if (!(hi > lo)) return null;
+          const x = (v) => `${Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100))}%`;
+          const w = (a, b) => `${Math.max(0.8, Math.min(100, (b - a) / (hi - lo) * 100))}%`;
+          const actEnd = ae || (as ? Math.min(now, hi) : null);
+          const slip = !isClosed && now > pe;
+          return (
+            <div data-schedule-bullet="" style={{ marginTop:SP.lg }} aria-label="Planned and actual schedule">
+              <div style={{ position:"relative", height:34 }}>
+                <div style={{ position:"absolute", left:x(ps), width:w(ps, pe), top:4, height:10, borderRadius:R.pill,
+                  background: T.mode === "dark" ? "rgba(255,255,255,0.14)" : "rgba(16,42,71,0.14)" }} title="Planned" />
+                {as && actEnd && <div className="ds-grow" style={{ position:"absolute", left:x(as), width:w(as, actEnd), top:18, height:10, borderRadius:R.pill,
+                  background: slip ? T.danger : T.info }} title="Actual" />}
+                {slip && <div style={{ position:"absolute", left:x(pe), width:w(pe, Math.min(now, hi)), top:4, height:10, borderRadius:`0 ${R.pill}px ${R.pill}px 0`,
+                  background:`repeating-linear-gradient(135deg, ${AMBER}66 0 4px, transparent 4px 8px)` }} title="Past the planned finish" />}
+                {!isClosed && now >= lo && now <= hi && (
+                  <div aria-hidden="true" style={{ position:"absolute", left:x(now), top:-2, bottom:-2, width:2, marginLeft:-1, background:T.gold, borderRadius:1 }} />
+                )}
+              </div>
+              <div style={{ display:"flex", gap:SP.md, flexWrap:"wrap", ...TYPE.caption, color:T.muted, marginTop:4 }}>
+                <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:14, height:6, borderRadius:3, background: T.mode === "dark" ? "rgba(255,255,255,0.22)" : "rgba(16,42,71,0.22)" }} />Planned</span>
+                {as && <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:14, height:6, borderRadius:3, background: slip ? T.danger : T.info }} />Actual</span>}
+                {!isClosed && <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:2, height:10, background:T.gold }} />Today</span>}
+                {slip && <span style={{ color:T.textOf(AMBER), fontWeight:600 }}>{Math.round((now - pe) / 864e5)} days past the planned finish</span>}
+              </div>
+            </div>
+          );
+        })()}
         {evm && +evm.pct_complete > 0 && (
           <div style={{ marginTop:SP.lg }}>
             <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
@@ -8508,6 +8581,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   // excluded entirely. Enforced at the database (lessons_write policy), not
   // just here.
   const canManageLessons = canEditPmo(session);
+  const [lbView, setLbView] = useState("benefits");   // Lessons/Benefits tab on phones: which list (Wave 2)
   // Whether the person reading this page is the project manager assigned to it.
   // Only decides what the interface offers — the database enforces the same
   // rule again on every write, so a wrong answer here cannot grant access.
@@ -8952,7 +9026,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
       <div data-tour={tab === "financials" ? "detail-financials" : undefined} style={{
         padding: vpD.isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`,
         display: (tab === "timeline" || tab === "wbs") ? "none" : "grid",
-        gridTemplateColumns: vpD.isCompact ? "1fr" : "1fr 1fr", gap:SP.lg, alignItems:"start",
+        gridTemplateColumns: vpD.isCompact ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 1fr)", gap:SP.lg, alignItems:"start",
       }}>
 
         {/* Overview */}
@@ -9059,6 +9133,31 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         {/* Financial */}
         <div style={{ display: tab === "financials" ? "block" : "none" }}>
         <Card title="Financial Summary (PKR)">
+          {/* Wave 2: the budget as one ladder on a shared scale: SU → DF → approved → released → paid. */}
+          {(() => {
+            const L = [
+              { k:"SU requested",   v:+details.su_requested_amount || 0,   c: T.mode === "dark" ? "rgba(255,255,255,0.28)" : "rgba(16,42,71,0.28)" },
+              { k:"DF recommended", v:+details.df_recommended_amount || 0, c: T.mode === "dark" ? "rgba(255,255,255,0.45)" : "rgba(16,42,71,0.42)" },
+              { k:"Approved (BAC)", v:+details.bac || 0,                   c: GOLD },
+              { k:"Released",       v:+details.amount_released || 0,       c: EMERALD },
+              { k:"Paid",           v:+details.payments_made || 0,         c: T.info },
+            ];
+            const max = Math.max(...L.map(x => x.v));
+            if (!(max > 0)) return null;
+            return (
+              <div data-budget-ladder="" style={{ display:"grid", gridTemplateColumns:"112px minmax(0,1fr) auto", gap:"6px 10px", alignItems:"center",
+                padding:"4px 0 14px", marginBottom:10, borderBottom:`1px solid ${T.border}` }}>
+                {L.map((x, i) => [
+                  <span key={x.k + "l"} style={{ ...TYPE.caption, color:T.muted, whiteSpace:"nowrap" }}>{x.k}</span>,
+                  <span key={x.k + "b"} aria-hidden="true" style={{ height:8, borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", overflow:"hidden" }}>
+                    {x.v > 0 && <span className="ds-grow" style={{ display:"block", height:"100%", width:`${x.v / max * 100}%`, background:x.c, borderRadius:R.pill, animationDelay:`${i * 90}ms` }} />}
+                  </span>,
+                  <span key={x.k + "v"} title={fmtFull(x.v)} style={{ ...TYPE.caption, fontWeight:700, color: x.v ? T.text : T.dim, fontVariantNumeric:"tabular-nums", textAlign:"right", minWidth:54 }}>
+                    {x.v ? `${(x.v / 1e6).toFixed(1)}M` : "—"}</span>,
+                ])}
+              </div>
+            );
+          })()}
           <Row label="SU Requested"     value={fmtFull(details.su_requested_amount)} />
           <Row label="DF Recommended"   value={fmtFull(details.df_recommended_amount)} />
           {parseFloat(details.su_requested_amount) !== parseFloat(details.df_recommended_amount) && (
@@ -9078,10 +9177,23 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             vc={parseFloat(details.actual_cost||0) > 0 ? T.text : T.dim} />
           <Row label="Yet to Release"   value={fmtFull(parseFloat(details.bac||0) - parseFloat(details.amount_released||0))} vc={EMERALD} />
           <div style={{margin:"10px 0", height:1, background:T.border}} />
-          <Row label="Payments Pending" value={details.payments_pending ? "Yes — awaiting transfer" : "No"} vc={details.payments_pending ? AMBER : EMERALD} />
-          <Row label="Carry Forward"    value={details.is_carry_forward ? "Yes — prior FY obligation" : "No"} vc={details.is_carry_forward ? GOLD : T.muted} />
-          <Row label="Change in Scope"  value={details.scope_change ? "Yes — scope revised" : "No"} vc={details.scope_change ? VIOLET : T.muted} />
-          <Row label="Project change request (PCR)" value={details.pcr ? "Yes" : "No"} vc={details.pcr ? T.textOf(PCR_CLR) : T.muted} />
+          {/* Wave 2: the four yes/no flags as chips (lit when yes, the same wording in the tooltip). */}
+          <div data-fin-flags="" style={{ display:"flex", flexWrap:"wrap", gap:6, paddingTop:2 }}>
+            {[
+              { on:!!details.payments_pending, label:"Payments pending", yes:"Yes — awaiting transfer", c:AMBER },
+              { on:!!details.is_carry_forward, label:"Carry forward",    yes:"Yes — prior FY obligation", c:GOLD },
+              { on:!!details.scope_change,     label:"Change in scope",  yes:"Yes — scope revised", c:VIOLET },
+              { on:!!details.pcr,              label:"PCR",              yes:"Yes", c:PCR_CLR },
+            ].map(f => (
+              <span key={f.label} title={`${f.label}: ${f.on ? f.yes : "No"}`} style={{ display:"inline-flex", alignItems:"center", gap:6,
+                padding:"4px 10px", borderRadius:R.pill, ...TYPE.caption, fontWeight: f.on ? 700 : 500,
+                color: f.on ? T.textOf(f.c) : T.dim, background: f.on ? `${f.c}${T.badge}` : "transparent",
+                border:`1px ${f.on ? "solid" : "dashed"} ${f.on ? `${f.c}66` : T.border}` }}>
+                <span aria-hidden="true" style={{ width:6, height:6, borderRadius:"50%", background: f.on ? f.c : T.border }} />
+                {f.label}: {f.on ? "Yes" : "No"}
+              </span>
+            ))}
+          </div>
         </Card>
 
         </div>
@@ -9091,7 +9203,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         <Card title="EVM Analysis">
           {parseFloat(evm.pct_complete) > 0 ? (
             <>
-              <div style={{display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, marginBottom:16}}>
+              <div style={{display:"grid", gridTemplateColumns: vpD.isCompact ? "minmax(0,1fr)" : "repeat(3, minmax(0,1fr))", gap:10, marginBottom:16}}>
                 {[
                   {label:"Earned Value",  value:fmtFull(evm.earned_value),   sub:"EV = BAC × % done"},
                   {label:"Planned Value", value:fmtFull(evm.planned_value),  sub:"PV = BAC × elapsed"},
@@ -9434,28 +9546,25 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             {/* Lessons on the left, Benefits on the right. Two columns only
                 where there is room for them; below the tablet breakpoint they
                 stack, so neither ends up as a squeezed half-width list. */}
+            {/* Wave 2: Benefits first, then Lessons (each panel has its own heading); phones get a switch. */}
+            {vpD.isCompact && (
+              <div style={{ padding:`${SP.md}px ${SP.lg}px 0` }}>
+                <HeroSwitch T={T} onDark={false} value={lbView} onChange={setLbView}
+                  items={[["benefits","Benefits"],["lessons","Lessons"]]} />
+              </div>
+            )}
             <div style={{
-              display:"grid", gap: vpD.isCompact ? SP.xl : SP.lg,
+              display:"grid", gap: vpD.isCompact ? SP.xl : SP.xl,
               gridTemplateColumns: vpD.isCompact ? "1fr" : "1fr 1fr",
               alignItems:"start", padding: SP.lg,
             }}>
-              <section aria-label="Lessons learned">
-                <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:SP.md,
-                  paddingBottom:10, borderBottom:`1px solid ${T.border}` }}>
-                  <Lightbulb size={15} color={GOLD} />
-                  <h3 style={{ ...TYPE.label, color:T.text, margin:0, fontSize:11.5 }}>Lessons Learned</h3>
-                </div>
-                <ProjectLessonsPanel T={T} session={session} supa={supa} projectId={projectId}
+              <section aria-label="Benefits realized" style={{ display: vpD.isCompact && lbView !== "benefits" ? "none" : undefined, minWidth:0 }}>
+                <ProjectBenefitsPanel T={T} session={session} supa={supa} projectId={projectId}
                   canWrite={canManageLessons} />
               </section>
 
-              <section aria-label="Benefits realized">
-                <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:SP.md,
-                  paddingBottom:10, borderBottom:`1px solid ${T.border}` }}>
-                  <TrendingUp size={15} color={T.textOf(EMERALD)} />
-                  <h3 style={{ ...TYPE.label, color:T.text, margin:0, fontSize:11.5 }}>Benefits Realized</h3>
-                </div>
-                <ProjectBenefitsPanel T={T} session={session} supa={supa} projectId={projectId}
+              <section aria-label="Lessons learned" style={{ display: vpD.isCompact && lbView !== "lessons" ? "none" : undefined, minWidth:0 }}>
+                <ProjectLessonsPanel T={T} session={session} supa={supa} projectId={projectId}
                   canWrite={canManageLessons} />
               </section>
             </div>

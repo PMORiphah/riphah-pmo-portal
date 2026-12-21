@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from "react";
 import { Lightbulb, Plus, Pencil, Trash2, X } from "lucide-react";
-import { TYPE, SP, R, MOTION } from "./theme.js";
-import { useEscape } from "./useEscape.js";
-import { Select, EmptyState } from "./ui.jsx";
+import { TYPE, SP, R, MOTION, DATA, BRAND } from "./theme.js";
+import { Select, EmptyState, Button } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
+import { Dialog, GoldButton, SectionHead, goldText } from "./ds.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    LESSONS LEARNED
@@ -54,7 +54,7 @@ function previewOf(l) {
 }
 
 /* ── One lesson card ── */
-function LessonCard({ T, lesson, index, showProject, onOpen }) {
+function LessonCard({ T, lesson, index, showProject, onOpen, hidePhase }) {
   const near = useNear();
   const meta = CATEGORY_META[lesson.category];
   const [hover, setHover] = useState(false);
@@ -73,10 +73,10 @@ function LessonCard({ T, lesson, index, showProject, onOpen }) {
       }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 9px", borderRadius: R.pill,
-          background: `${meta.color}1E`, color: meta.color, ...TYPE.caption, fontWeight: 700 }}>
+          background: `${meta.color}1E`, color: T.textOf ? T.textOf(meta.color) : meta.color, ...TYPE.caption, fontWeight: 700 }}>
           {meta.label}
         </span>
-        <span style={{ ...TYPE.caption, color: T.dim }}>{PHASE_META[lesson.phase]?.label}</span>
+        {!hidePhase && <span style={{ ...TYPE.caption, color: T.dim }}>{PHASE_META[lesson.phase]?.label}</span>}
         {showProject && (
           <>
             <span style={{ ...TYPE.caption, color: T.dim }}>·</span>
@@ -87,10 +87,21 @@ function LessonCard({ T, lesson, index, showProject, onOpen }) {
         )}
         <span style={{ ...TYPE.caption, color: T.dim, marginLeft: "auto" }}>{relDate(lesson.created_at)}</span>
       </div>
-      <div style={{ ...TYPE.bodySm, color: T.text, fontWeight: 600, marginBottom: 4 }}>{lesson.title}</div>
-      {previewOf(lesson) && (
-        <div style={{ ...TYPE.caption, color: T.textSoft, lineHeight: 1.5 }}>{previewOf(lesson)}</div>
-      )}
+      <div style={{ ...TYPE.bodySm, fontSize: 13.5, color: T.text, fontWeight: 600, marginBottom: 4 }}>{lesson.title}</div>
+      {(() => {
+        // Wave 2: the recommendation (the part a future project acts on) as a gold quote line; else the first note.
+        const other = lesson.what_went_wrong || lesson.what_went_well || lesson.what_happened || "";
+        const cut = (t) => t.length > 160 ? t.slice(0, 157) + "…" : t;
+        return (<>
+          {lesson.recommendation && other && <div style={{ ...TYPE.caption, color: T.textSoft, lineHeight: 1.5 }}>{cut(other)}</div>}
+          {lesson.recommendation ? (
+            <div style={{ marginTop: other ? 8 : 2, padding: "2px 0 2px 10px", borderLeft: `2px solid ${BRAND.gold}`,
+              ...TYPE.caption, fontSize: 12, color: T.text, lineHeight: 1.5, fontStyle: "italic" }}>
+              <span style={{ fontStyle: "normal", fontWeight: 700, color: goldText(T) }}>Next time: </span>{cut(lesson.recommendation)}
+            </div>
+          ) : previewOf(lesson) && <div style={{ ...TYPE.caption, color: T.textSoft, lineHeight: 1.5 }}>{previewOf(lesson)}</div>}
+        </>);
+      })()}
     </div>
   );
 }
@@ -104,46 +115,24 @@ function LessonDetailModal({ T, lesson, canWrite, onClose, onEdit, onDelete }) {
     ["What went wrong", lesson.what_went_wrong],
     ["Recommendation for future projects", lesson.recommendation],
   ];
-  useEscape(onClose); // Escape closes this window (Wave 1)
-
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
-      WebkitBackdropFilter: "blur(6px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div className="pmo-scale pmo-scroll" style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.xl,
-        padding: SP.xxl, width: 560, maxHeight: "86vh", overflow: "auto", boxShadow: T.shadowLg }}>
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 6 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "3px 10px", borderRadius: R.pill,
-              background: `${meta.color}1E`, color: meta.color, ...TYPE.caption, fontWeight: 700 }}>{meta.label}</span>
-            <span style={{ ...TYPE.caption, color: T.dim }}>{PHASE_META[lesson.phase]?.label}</span>
-          </div>
-          <button className="pmo-focusable" onClick={onClose}
-            style={{ background: "none", border: "none", color: T.dim, cursor: "pointer", padding: 4 }}><X size={16} /></button>
-        </div>
-        <div style={{ ...TYPE.h2, color: T.text, marginBottom: 4 }}>{lesson.title}</div>
-        <div style={{ ...TYPE.caption, color: T.dim, marginBottom: 18 }}>
-          {lesson.project_name} · {lesson.logged_by_name || "PMO"} · {relDate(lesson.created_at)}
-        </div>
+    <Dialog T={T} title={lesson.title} icon={Lightbulb} tone={BRAND.gold} onClose={onClose} width={560} zIndex={300}
+      sub={<span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ padding: "1px 9px", borderRadius: R.pill, background: `${meta.color}1E`, color: T.textOf ? T.textOf(meta.color) : meta.color, fontWeight: 700 }}>{meta.label}</span>
+        <span>{PHASE_META[lesson.phase]?.label}</span>
+        <span>· {lesson.project_name} · {lesson.logged_by_name || "PMO"} · {relDate(lesson.created_at)}</span></span>}
+      footer={canWrite ? <>
+        <Button T={T} variant="ghost" icon={Trash2} onClick={() => onDelete(lesson)} style={{ color: T.textOf ? T.textOf(DATA.danger) : DATA.danger }}>Delete</Button>
+        <span style={{ flex: 1 }} />
+        <Button T={T} variant="ghost" icon={Pencil} onClick={() => onEdit(lesson)}>Edit</Button>
+      </> : null}>
         {FIELDS.filter(([, v]) => v).map(([label, value]) => (
           <div key={label} style={{ marginBottom: 16 }}>
-            <div style={{ ...TYPE.label, color: T.muted, marginBottom: 5 }}>{label}</div>
+            <div style={{ ...TYPE.label, color: label.startsWith("Recommendation") ? goldText(T) : T.muted, marginBottom: 5 }}>{label}</div>
             <div style={{ ...TYPE.bodySm, color: T.textSoft, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{value}</div>
           </div>
         ))}
-        {canWrite && (
-          <div style={{ display: "flex", gap: SP.sm, marginTop: 20, paddingTop: 16, borderTop: `1px solid ${T.border}` }}>
-            <button className="pmo-focusable pmo-btn" onClick={() => onEdit(lesson)}
-              style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 16px", background: "none",
-                border: `1px solid ${T.border}`, borderRadius: R.md, color: T.muted, cursor: "pointer", fontSize: 13,
-                fontFamily: TYPE.body.fontFamily }}><Pencil size={13} /> Edit</button>
-            <button className="pmo-focusable pmo-btn" onClick={() => onDelete(lesson)}
-              style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 16px", background: "none",
-                border: "1px solid rgba(248,113,113,0.3)", borderRadius: R.md, color: "#F87171", cursor: "pointer",
-                fontSize: 13, fontFamily: TYPE.body.fontFamily }}><Trash2 size={13} /> Delete</button>
-          </div>
-        )}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -158,7 +147,7 @@ function LessonFormModal({ T, session, supa, lesson, projectId, projects, onClos
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const inp = { background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: R.md, padding: "9px 12px",
     fontSize: 13.5, color: T.text, fontFamily: TYPE.body.fontFamily, outline: "none", width: "100%", boxSizing: "border-box" };
-  const lbl = { display: "block", fontSize: 11, fontWeight: 700, color: T.muted, letterSpacing: 1, textTransform: "uppercase", marginBottom: 5 };
+  const lbl = { display: "block", ...TYPE.label, color: T.muted, marginBottom: 5 };
   const ta = { ...inp, resize: "vertical", fontFamily: TYPE.body.fontFamily, minHeight: 60 };
 
   const save = async () => {
@@ -181,18 +170,13 @@ function LessonFormModal({ T, session, supa, lesson, projectId, projects, onClos
     setSaving(false);
   };
 
-  useEscape(onClose, !saving); // Escape closes this window (Wave 1)
-
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
-      WebkitBackdropFilter: "blur(6px)", zIndex: 310, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div className="pmo-scale" style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.xl,
-        padding: SP.xxl, width: 560, maxHeight: "90vh", overflow: "auto", boxShadow: T.shadowLg }}>
-        <div style={{ fontSize: 18, fontWeight: 700, color: T.text, fontFamily: TYPE.display.fontFamily,
-          marginBottom: 20, paddingBottom: 14, borderBottom: `1px solid ${T.border}` }}>
-          {lesson?.id ? "Edit Lesson" : "Add Lesson Learned"}
-        </div>
-
+    <Dialog T={T} title={lesson?.id ? "Edit Lesson" : "Add Lesson Learned"} icon={Lightbulb} tone={BRAND.gold}
+      onClose={onClose} escape={!saving} closeOnOutside={!saving} width={560} zIndex={310}
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <GoldButton T={T} onClick={save} loading={saving} disabled={saving}>{lesson?.id ? "Save Changes" : "Add Lesson"}</GoldButton>
+      </>}>
         {!projectId && (
           <div style={{ marginBottom: 14 }}>
             <label style={lbl}>Project *</label>
@@ -224,7 +208,7 @@ function LessonFormModal({ T, session, supa, lesson, projectId, projects, onClos
           <label style={lbl}>What Happened</label>
           <textarea value={form.what_happened || ""} onChange={e => set("what_happened", e.target.value)} rows={2} style={ta} />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: SP.sm, marginBottom: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: SP.sm, marginBottom: 14 }}>
           <div>
             <label style={lbl}>What Went Well</label>
             <textarea value={form.what_went_well || ""} onChange={e => set("what_went_well", e.target.value)} rows={2} style={ta} />
@@ -240,44 +224,22 @@ function LessonFormModal({ T, session, supa, lesson, projectId, projects, onClos
         </div>
 
         {err && (
-          <div style={{ marginBottom: 14, padding: "9px 13px", borderRadius: R.md, background: "rgba(248,113,113,0.1)",
-            border: "1px solid rgba(248,113,113,0.3)", color: "#F87171", ...TYPE.caption }}>{err}</div>
+          <div style={{ padding: "9px 13px", borderRadius: R.md, background: `${DATA.danger}1A`,
+            border: `1px solid ${DATA.danger}4D`, color: T.textOf ? T.textOf(DATA.danger) : DATA.danger, ...TYPE.caption }}>{err}</div>
         )}
-
-        <div style={{ display: "flex", gap: SP.sm }}>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} disabled={saving}
-            style={{ flex: 1, padding: 10, borderRadius: R.md, border: `1px solid ${T.border}`, background: "none",
-              color: T.muted, cursor: "pointer", fontSize: 13, fontFamily: TYPE.body.fontFamily }}>Cancel</button>
-          <button className="pmo-focusable pmo-btn" onClick={save} disabled={saving}
-            style={{ flex: 2, padding: 10, borderRadius: R.md, border: "none", background: saving ? T.muted : "#185078",
-              color: "#fff", cursor: saving ? "default" : "pointer", fontSize: 13, fontWeight: 700, fontFamily: TYPE.body.fontFamily }}>
-            {saving ? "Saving…" : lesson?.id ? "Save Changes" : "Add Lesson"}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
 function ConfirmDeleteLesson({ T, lesson, onCancel, onConfirm }) {
-  useEscape(onCancel); // Escape closes this window (Wave 1)
-
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
-      WebkitBackdropFilter: "blur(6px)", zIndex: 320, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.xl, padding: SP.xl,
-        width: 380, boxShadow: T.shadowLg }}>
-        <div style={{ ...TYPE.bodySm, color: T.text, marginBottom: 14 }}>Delete "<strong>{lesson.title}</strong>"? This can't be undone.</div>
-        <div style={{ display: "flex", gap: SP.sm }}>
-          <button className="pmo-focusable pmo-btn" onClick={onCancel}
-            style={{ flex: 1, padding: 9, borderRadius: R.md, border: `1px solid ${T.border}`, background: "none",
-              color: T.muted, cursor: "pointer", fontSize: 13 }}>Cancel</button>
-          <button className="pmo-focusable pmo-btn" onClick={onConfirm}
-            style={{ flex: 1, padding: 9, borderRadius: R.md, border: "none", background: "#DC2626",
-              color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 13 }}>Delete</button>
-        </div>
-      </div>
-    </div>
+    <Dialog T={T} title="Delete this lesson?" icon={Trash2} tone={DATA.danger} onClose={onCancel} width={400} zIndex={320}
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button T={T} variant="danger" onClick={onConfirm}>Delete</Button>
+      </>}>
+      <div style={{ ...TYPE.bodySm, color: T.text }}>Delete "<strong>{lesson.title}</strong>"? This can't be undone.</div>
+    </Dialog>
   );
 }
 
@@ -312,16 +274,9 @@ export function ProjectLessonsPanel({ T, session, supa, projectId, canWrite }) {
     // Padding and width are the parent's job now: this panel sits in one half
     // of the Lessons/Benefits grid, so a maxWidth here would strand it.
     <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SP.sm, marginBottom: SP.md, flexWrap: "wrap" }}>
-        <div style={{ ...TYPE.label, color: T.muted }}>{lessons?.length ?? 0} lesson{lessons?.length === 1 ? "" : "s"} logged</div>
-        {canWrite && lessons?.length > 0 && (
-          <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", background: "#185078",
-              border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
-            <Plus size={13} /> Add Lesson
-          </button>
-        )}
-      </div>
+      <SectionHead T={T} icon={Lightbulb} color={BRAND.gold} title="Lessons Learned"
+        insight={`${lessons?.length ?? 0} lesson${lessons?.length === 1 ? "" : "s"} logged`}
+        right={canWrite && lessons?.length > 0 && <GoldButton T={T} size="sm" icon={Plus} onClick={() => setModal({})}>Add Lesson</GoldButton>} />
 
       {err && <div style={{ ...TYPE.bodySm, color: T.textOf(T.danger), marginBottom: SP.md }}>{err}</div>}
 
@@ -333,15 +288,31 @@ export function ProjectLessonsPanel({ T, session, supa, projectId, canWrite }) {
             title="No lessons logged yet"
             message="What went well, what went wrong and what the next project should do differently. Lessons are shared across the portfolio so future projects can learn from this one."
             action={canWrite ? (
-              <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#185078",
-                  border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
-                <Plus size={13} /> Add Lesson
-              </button>) : null} />
+              <GoldButton T={T} size="sm" icon={Plus} onClick={() => setModal({})}>Add Lesson</GoldButton>) : null} />
         </div>
-      ) : lessons.map((l, i) => (
-        <LessonCard key={l.id} T={T} lesson={l} index={i} showProject={false} onOpen={setDetail} />
-      ))}
+      ) : (
+        // Phase timeline (Wave 2): Planning → Execution → Closeout, a dot per phase on a gold line.
+        <div data-lessons-timeline="" style={{ position: "relative", paddingLeft: 22 }}>
+          <span aria-hidden="true" style={{ position: "absolute", left: 6, top: 6, bottom: 6, width: 2, borderRadius: 2,
+            background: `linear-gradient(180deg, ${BRAND.gold}AA, ${BRAND.gold}22)` }} />
+          {[...Object.keys(PHASE_META), "other"].map(ph => {
+            const group = lessons.filter(l => ph === "other" ? !PHASE_META[l.phase] : l.phase === ph);
+            if (!group.length) return null;
+            return (
+              <div key={ph} style={{ position: "relative", marginBottom: SP.sm }}>
+                <span aria-hidden="true" style={{ position: "absolute", left: -21, top: 3, width: 12, height: 12, borderRadius: "50%",
+                  background: T.surface, border: `2px solid ${BRAND.gold}` }} />
+                <div style={{ ...TYPE.label, fontSize: 9.5, color: goldText(T), marginBottom: 8 }}>
+                  {PHASE_META[ph]?.label || "Other"} <span style={{ color: T.dim }}>· {group.length}</span>
+                </div>
+                {group.map((l, i) => (
+                  <LessonCard key={l.id} T={T} lesson={l} index={i} showProject={false} onOpen={setDetail} hidePhase />
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {detail && (
         <LessonDetailModal T={T} lesson={detail} canWrite={canWrite}
