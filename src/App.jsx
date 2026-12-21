@@ -37,6 +37,7 @@ import { NotificationButton } from "./NotificationButton.jsx";
 import { biometricAvailable, signInWithBiometric, BIOMETRIC_HINT_KEY } from "./biometric.js";
 import { GOOGLE_SIGNIN, startGoogleSignIn, isGoogleReturn, finishGoogleSignIn, takeGoogleError } from "./googleAuth.js";
 import { CaptchaBox, CAPTCHA_ON, captchaBody } from "./Captcha.jsx";
+import { KpiGrid, ToastHost } from "./ds.jsx";
 import {
   LayoutDashboard, FolderKanban, TrendingUp, MessageSquare,
   Users, Activity, Settings, LogOut, Search, Eye, EyeOff,
@@ -1748,46 +1749,7 @@ const PUBLISHED_ONLY_KPIS = new Set(["su_requested", "budget_reduction"]);
 // data-kpi hook names for the simulation director (attribute only; no behaviour).
 const KPI_HOOK = { approved_projects:"approved", budgeted_projects:"budgeted", non_budgeted_projects:"non_budgeted" };
 
-// ─── KPI GRID ────────────────────────────────────────────────────────────────
-// Wave 1 (Dec 2026): one grid for every KPI card row. It fits as many columns as
-// the width allows (min card width `min`), then balances the rows so no card is
-// left alone on the last one (7 cards at 1366 px lay out 4 + 3, not 6 + 1).
-// Phones always get two columns; an odd last card spans both. Before the first
-// measurement it falls back to an auto-fill grid.
-function KpiGrid({ children, min = 150, gap = SP.sm, style, ...rest }) {
-  const items = (Array.isArray(children) ? children.flat() : [children]).filter(Boolean);
-  const n = items.length;
-  const [w, setW] = useState(0);
-  const ro = useRef(null);
-  const ref = useCallback((el) => {
-    ro.current?.disconnect(); ro.current = null;
-    if (!el) return;
-    setW(el.getBoundingClientRect().width);
-    if (typeof ResizeObserver !== "undefined") {
-      ro.current = new ResizeObserver(([e]) => setW(e.contentRect.width));
-      ro.current.observe(el);
-    }
-  }, []);
-  let cols = 0;
-  if (w > 0) {
-    if (w < 520) cols = Math.min(2, n);
-    else {
-      const fit = Math.max(1, Math.min(n, Math.floor((w + gap) / (min + gap))));
-      cols = Math.ceil(n / Math.ceil(n / fit));
-      while (cols > 2 && n % cols === 1) cols--;
-    }
-  }
-  const spanLast = cols > 1 && n % cols === 1;
-  return (
-    <div ref={ref} {...rest} style={{ display:"grid", gap,
-      gridTemplateColumns: cols ? `repeat(${cols}, minmax(0,1fr))` : `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`,
-      ...style }}>
-      {items.map((c, i) => spanLast && i === n - 1
-        ? <div key={c.key ?? "last"} style={{ gridColumn:"1 / -1", display:"grid", minWidth:0 }}>{c}</div>
-        : c)}
-    </div>
-  );
-}
+// ─── KPI GRID ── moved to src/ds.jsx (Wave 2 foundation) so every page can use it.
 
 function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey, onSave, onCardClick, isSelected, index = 0, Icon, lockSub = false, dashData, insightOverride, valueOverridden, insightOnly = false, trendPoints = null, liveValue, liveSub, opens, opensRef }) {
   // opens: the card opens a window (Payments Made, 21 Oct 2026) rather than a
@@ -14340,6 +14302,7 @@ export default function App() {
           unreadCount={unreadCount} reviewCount={reviewCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed}
           moreOpen={navMobileOpen} onMore={() => setNavMobileOpen(o => !o)} />
       )}
+      <ToastHost T={T} />
       {/* §14 — this column is the "world" that pulls back behind an overlay. */}
       <div className="pmo-world" style={{ flex:1, display:"flex", flexDirection:"column", minWidth:0, overflow:"hidden",
         paddingBottom: vp.isCompact ? "calc(58px + env(safe-area-inset-bottom, 0px))" : 0 }}>
