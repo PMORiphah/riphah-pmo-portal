@@ -73,7 +73,7 @@ export const SLOTS = {
   releasedState: (p) => {
     const s = p.story.releasedState;
     const w = s === "full" ? "fully released" : s === "partly" ? "partly released" : "not yet released";
-    const screen = { default: fmtFull(p.story.released) };
+    const screen = { default: p.story.released > 0 ? fmtFull(p.story.released) : "—" };   // App strip: em dash for nothing
     if (s === "full") screen.approved = fmtFull(p.story.released);
     return { cap: w, say: w, screen };
   },

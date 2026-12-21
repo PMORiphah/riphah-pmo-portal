@@ -4,6 +4,22 @@ import { TYPE, SP, R, MOTION } from "./theme.js";
 import { Select, useViewport } from "./ui.jsx";
 import { storageUrl } from "./storageUrl.js";
 import { fileLink } from "./fileLinks.js";
+import { PageHero } from "./ds.jsx";
+
+// Wave 2: hover zoom on tiles, shimmer skeletons, lightbox crossfade (transform/opacity only).
+const GAL_CSS = `
+@keyframes galShimmer { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
+@keyframes galFade { from { opacity:0; } to { opacity:1; } }
+.gal-tile .gal-media { transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+.gal-tile:hover .gal-media, .gal-tile:focus-visible .gal-media { transform: scale(1.04); }
+.gal-tile .gal-open { opacity:0; transform:translateY(4px); transition: opacity .2s, transform .2s; }
+.gal-tile:hover .gal-open, .gal-tile:focus-visible .gal-open { opacity:1; transform:none; }
+@media (hover:none) { .gal-tile .gal-open { display:none; } }
+.gal-skel { position:relative; overflow:hidden; }
+.gal-skel::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg, transparent, rgba(255,255,255,.07), transparent); animation: galShimmer 1.4s ease-in-out infinite; }
+.gal-fade { animation: galFade .28s ease both; }
+@media (prefers-reduced-motion: reduce) { .gal-tile .gal-media { transition:none; } .gal-tile:hover .gal-media { transform:none; } .gal-skel::after, .gal-fade { animation:none; } }
+`;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PHOTO WALL
@@ -187,6 +203,15 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
     sortedItems.slice(0, 40).forEach(getUrl);
   }, [sortedItems, getUrl]);
 
+  const vpw = useViewport();
+  const compact = vpw.isCompact;
+  const pad = compact ? SP.md : SP.xl;
+  const heroFacts = useMemo(() => {
+    const list = items || [];
+    return { projects: new Set(list.map(x => x.project_id)).size, campuses: new Set(list.map(x => x.projects?.campus).filter(Boolean)).size,
+      videos: list.filter(isVideo).length, latest: list[0] || null };
+  }, [items]);
+
   const download = async (item) => {
     const url = await getUrl(item);
     if (!url) return;
@@ -196,36 +221,25 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
 
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "auto" }} className="pmo-scroll">
-      <div style={{ padding: `${SP.lg}px ${SP.xl}px ${SP.md}px`, display: "flex",
-        alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: SP.md }}>
-        <div>
-          {/* The page title lives in the top bar (PAGE_TITLES.photowall); this line carries the count. */}
-          <div data-tour="gallery-count" style={{ ...TYPE.bodySm, color: T.muted }}>
-            {items === null ? "Loading…" : activeFilterCount > 0
-              ? `${sortedItems.length} of ${items.length} photos and videos`
-              : `${items.length} photo${items.length === 1 ? "" : "s"} and video${items.length===1?"":"s"} across the portfolio`}
-          </div>
-        </div>
-        {items !== null && items.length > 1 && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <ArrowUpDown size={13} color={T.dim} />
-            <Select T={T} size="sm" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="recent">Most recent</option>
-              <option value="fiscal_year">Fiscal Year</option>
-              <option value="org">Organization</option>
-              <option value="segment">Segment</option>
-              <option value="priority">Strategic Priority</option>
-              <option value="campus">Campus</option>
-              <option value="cost_centre">Cost Centre</option>
-              <option value="project_name">Project Name</option>
-              <option value="project_id">Project ID</option>
-            </Select>
-          </div>
-        )}
+      <style>{GAL_CSS}</style>
+      {/* Wave 2: the page title lives in the top bar; the hero states what the wall holds. */}
+      <div style={{ padding: `${compact ? SP.md : SP.lg}px ${pad}px 0` }}>
+        <PageHero T={T} data-gallery-hero kicker="Gallery · site visits" icon={Camera}
+          title={items === null ? "Loading the site visits…" : items.length === 0 ? "No site visits documented yet"
+            : `${items.length} photo${items.length === 1 ? "" : "s"} and video${items.length === 1 ? "" : "s"} from ${heroFacts.projects} project${heroFacts.projects === 1 ? "" : "s"}`}
+          sub={<>
+            <span data-tour="gallery-count">
+              {items === null ? "Loading…" : activeFilterCount > 0
+                ? `${sortedItems.length} of ${items.length} photos and videos`
+                : `${items.length} photo${items.length === 1 ? "" : "s"} and video${items.length===1?"":"s"} across the portfolio`}
+            </span>
+            {heroFacts.campuses > 0 && ` · ${heroFacts.campuses} campus${heroFacts.campuses === 1 ? "" : "es"}`}
+            {heroFacts.videos > 0 && ` · ${heroFacts.videos} video${heroFacts.videos === 1 ? "" : "s"}`}
+            {heroFacts.latest && ` · latest: ${heroFacts.latest.projects?.name || "a project"}, ${relTime(heroFacts.latest.uploaded_at)}`}
+          </>} />
       </div>
-
       {items !== null && items.length > 1 && (
-        <div style={{ padding: `0 ${SP.xl}px ${SP.md}px`, display: "flex", flexWrap: "wrap",
+        <div style={{ padding: `${SP.md}px ${pad}px ${SP.sm}px`, display: "flex", flexWrap: "wrap",
           alignItems: "center", gap: SP.sm }}>
           <Filter size={13} color={T.dim} />
           <FilterSelect T={T} value={fFiscalYear} onChange={setFFiscalYear} label="All Fiscal Years" options={filterOptions.fFiscalYear} />
@@ -242,6 +256,20 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
               <X size={11} /> Clear {activeFilterCount} filter{activeFilterCount === 1 ? "" : "s"}
             </button>
           )}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto" }}>
+            <ArrowUpDown size={13} color={T.dim} />
+            <Select T={T} size="sm" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="recent">Most recent</option>
+              <option value="fiscal_year">Fiscal Year</option>
+              <option value="org">Organization</option>
+              <option value="segment">Segment</option>
+              <option value="priority">Strategic Priority</option>
+              <option value="campus">Campus</option>
+              <option value="cost_centre">Cost Centre</option>
+              <option value="project_name">Project Name</option>
+              <option value="project_id">Project ID</option>
+            </Select>
+          </div>
         </div>
       )}
 
@@ -269,46 +297,57 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
       )}
 
       <div data-tour="gallery-grid" style={{
-        padding: `${SP.md}px ${SP.xl}px ${SP.xxl}px`,
-        display: "grid", gap: SP.md,
-        gridTemplateColumns: "repeat(auto-fill, minmax(min(220px, 100%), 1fr))",
+        padding: `${SP.sm}px ${pad}px ${SP.xxl}px`,
+        display: "grid", gap: compact ? SP.sm : SP.md,
+        // Phones: two columns of 4:5 tiles (was one photo per screen). Desktop: the latest visit is a wide feature tile.
+        gridTemplateColumns: compact ? "repeat(2, minmax(0,1fr))" : "repeat(auto-fill, minmax(min(220px, 100%), 1fr))",
+        gridAutoFlow: "dense",
       }}>
         {sortedItems === null ? (
           Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} style={{ aspectRatio: "1/1", borderRadius: R.md, background: T.surfaceRaised }} />
+            <div key={i} className="gal-skel" style={{ aspectRatio: compact ? "4/5" : "1/1", borderRadius: R.md, background: T.surfaceRaised }} />
           ))
-        ) : sortedItems.map((item, i) => (
-          <button key={item.id} data-attachment={item.id} data-kind={isVideo(item) ? "video" : "photo"} className="pmo-focusable pmo-lift" onClick={() => setLightboxIdx(i)}
-            style={{ position: "relative", aspectRatio: "1/1", borderRadius: R.md, overflow: "hidden",
-              border: `1px solid ${T.border}`, background: "#05080F", cursor: "pointer", padding: 0,
-              textAlign: "left" }}>
+        ) : sortedItems.map((item, i) => {
+          const feature = !compact && i === 0 && sortedItems.length >= 5;
+          return (
+          <button key={item.id} data-attachment={item.id} data-kind={isVideo(item) ? "video" : "photo"} className="pmo-focusable pmo-lift gal-tile" onClick={() => setLightboxIdx(i)}
+            style={{ position: "relative", aspectRatio: feature ? undefined : compact ? "4/5" : "1/1", borderRadius: R.md, overflow: "hidden",
+              gridColumn: feature ? "span 2" : undefined, gridRow: feature ? "span 2" : undefined,
+              border: `1px solid ${feature ? `${T.gold}66` : T.border}`, background: "#05080F", cursor: "pointer", padding: 0,
+              textAlign: "left", minHeight: 0 }}>
             {urls[item.id] ? (
               isVideo(item) ? (
-                <video src={urls[item.id]} style={{ width: "100%", height: "100%", objectFit: "cover" }} muted preload="metadata" />
+                <video className="gal-media" src={urls[item.id]} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} muted preload="metadata" />
               ) : (
-                <img src={urls[item.id]} alt={item.file_name} loading="lazy"
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img className="gal-media" src={urls[item.id]} alt={item.file_name} loading="lazy"
+                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
               )
             ) : (
-              <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center",
+              <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center",
                 justifyContent: "center" }}><ImageOff size={16} color={T.dim} /></div>
             )}
+            {feature && <span style={{ position: "absolute", top: 10, left: 10, padding: "3px 10px", borderRadius: R.pill, background: T.gold,
+              color: "#0B2740", ...TYPE.caption, fontWeight: 700 }}>Latest visit</span>}
+            <span className="gal-open" aria-hidden="true" style={{ position: "absolute", top: 8, left: feature ? undefined : 8, right: feature ? 8 : undefined,
+              display: "inline-flex", alignItems: "center", gap: 4, padding: "3px 9px", borderRadius: R.pill, background: "rgba(3,7,15,.72)",
+              color: "#fff", ...TYPE.caption, fontWeight: 600, backdropFilter: "blur(6px)" }}>Open <ArrowUpRight size={11} /></span>
             {isVideo(item) && (
               <span style={{ position: "absolute", top: 8, right: 8, width: 24, height: 24, borderRadius: "50%",
                 background: "rgba(3,7,15,.72)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <Play size={11} color="#fff" />
               </span>
             )}
-            <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "22px 10px 8px",
+            <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: feature ? "40px 16px 14px" : "22px 10px 8px",
               background: "linear-gradient(0deg, rgba(3,7,15,.88), transparent)" }}>
-              <div style={{ ...TYPE.caption, color: "#fff", fontWeight: 600, overflow: "hidden",
+              <div style={{ ...(feature ? { fontSize: 16 } : TYPE.caption), color: "#fff", fontWeight: 600, overflow: "hidden",
                 textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.projects?.name}</div>
               <div style={{ ...TYPE.caption, color: "rgba(255,255,255,.65)", fontSize: 10.5, marginTop: 1 }}>
                 {item.projects?.campus} · {relTime(item.uploaded_at)}
               </div>
             </div>
           </button>
-        ))}
+          );
+        })}
       </div>
 
       {lightboxIdx !== null && sortedItems && sortedItems[lightboxIdx] && (
@@ -327,6 +366,10 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
   const swipe = useRef(null);
   const item = items[idx];
   useEffect(() => { getUrl(item); }, [item, getUrl]);
+  // Thumbnail strip (wave 2): links for the neighbours, and keep the current one in view.
+  useEffect(() => { for (let d = -6; d <= 6; d++) { const x = items[(idx + d + items.length) % items.length]; if (x) getUrl(x); } }, [idx, items, getUrl]);
+  const strip = useRef(null);
+  useEffect(() => { strip.current?.querySelector(`[data-thumb="${idx}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center", behavior: "smooth" }); }, [idx]);
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "Escape") onClose();
@@ -347,13 +390,13 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
         onTouchEnd={(e) => { const x0 = swipe.current; swipe.current = null; const x1 = e.changedTouches[0]?.clientX;
           if (x0 != null && x1 != null && Math.abs(x1 - x0) > 50 && items.length > 1) onNav(x1 < x0 ? 1 : -1); }}
         style={vp.isCompact
-        ? { position: "relative", width: "100%", height: "68vh" }
-        : { position: "relative", width: "min(1100px, 100%)", maxHeight: "82vh", aspectRatio: "16/10" }}>
+        ? { position: "relative", width: "100%", height: "58vh", marginBottom: "12vh" }
+        : { position: "relative", width: "min(1060px, 100%)", maxHeight: "70vh", aspectRatio: "16/10", marginBottom: "14vh" }}>
         {urls[item.id] ? (
           isVideo(item) ? (
-            <video src={urls[item.id]} controls autoPlay style={{ width: "100%", height: "100%", objectFit: "contain", background: "#05080F", borderRadius: R.md }} />
+            <video key={item.id} className="gal-fade" src={urls[item.id]} controls autoPlay style={{ width: "100%", height: "100%", objectFit: "contain", background: "#05080F", borderRadius: R.md }} />
           ) : (
-            <img src={urls[item.id]} alt={item.file_name} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#05080F", borderRadius: R.md }} />
+            <img key={item.id} className="gal-fade" src={urls[item.id]} alt={item.file_name} style={{ width: "100%", height: "100%", objectFit: "contain", background: "#05080F", borderRadius: R.md }} />
           )
         ) : (
           <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -379,16 +422,42 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
         </button>
       </div>
 
-      <div style={{ position: "fixed", left: 0, right: 0, bottom: 18, textAlign: "center" }}>
-        <div style={{ ...TYPE.bodySm, color: "#fff", marginBottom: 6 }}>
-          {item.projects?.name} · {item.projects?.campus} · {relTime(item.uploaded_at)}
+      <div style={{ position: "fixed", top: 22, left: 20, ...TYPE.caption, fontWeight: 700, color: "rgba(255,255,255,.8)",
+        padding: "5px 11px", borderRadius: R.pill, background: "rgba(8,16,32,.72)", border: "1px solid rgba(255,255,255,.16)",
+        fontVariantNumeric: "tabular-nums" }}>{idx + 1} / {items.length}</div>
+
+      <div style={{ position: "fixed", left: 0, right: 0, bottom: vp.isCompact ? 14 : 16, display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "0 16px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "center", maxWidth: "100%" }}>
+          <div style={{ textAlign: "center", minWidth: 0 }}>
+            <div style={{ ...TYPE.bodySm, color: "#fff", fontWeight: 600 }}>{item.projects?.name}</div>
+            <div style={{ ...TYPE.caption, color: "rgba(255,255,255,.65)" }}>
+              {[item.projects?.code && item.projects.code !== "-" ? item.projects.code : null, item.projects?.campus, relTime(item.uploaded_at), item.uploaded_by_name].filter(Boolean).join(" · ")}
+            </div>
+          </div>
+          <button className="pmo-focusable pmo-btn" onClick={() => onViewProject(item.project_id)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 14px",
+              background: "rgba(255,255,255,.08)", border: "1px solid rgba(255,255,255,.18)",
+              borderRadius: R.pill, color: "#fff", ...TYPE.caption, cursor: "pointer" }}>
+            View Project <ArrowUpRight size={11} />
+          </button>
         </div>
-        <button className="pmo-focusable pmo-btn" onClick={() => onViewProject(item.project_id)}
-          style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "6px 14px",
-            background: "rgba(255,255,255,.08)", border: "1px solid rgba(255,255,255,.18)",
-            borderRadius: R.pill, color: "#fff", ...TYPE.caption, cursor: "pointer" }}>
-          View Project <ArrowUpRight size={11} />
-        </button>
+        {items.length > 1 && (
+          <div ref={strip} data-lightbox-strip style={{ display: "flex", gap: 6, overflowX: "auto", justifyContent: "safe center", maxWidth: "min(880px, 100%)", padding: "4px 2px", scrollbarWidth: "none" }}>
+            {items.map((x, i) => (
+              <button key={x.id} data-thumb={i} onClick={() => onNav(i - idx)} title={x.projects?.name} aria-label={`Show ${i + 1} of ${items.length}`}
+                aria-current={i === idx ? "true" : undefined} className="pmo-focusable"
+                style={{ flex: "0 0 auto", width: vp.isCompact ? 44 : 56, height: vp.isCompact ? 44 : 56, padding: 0, borderRadius: R.sm, overflow: "hidden", cursor: "pointer",
+                  border: `2px solid ${i === idx ? T.gold : "rgba(255,255,255,.14)"}`, opacity: i === idx ? 1 : 0.6, background: "#0B1526", position: "relative", display: "flex", alignItems: "center", justifyContent: "center",
+                  transition: "opacity .2s" }}>
+                {urls[x.id] ? (isVideo(x)
+                  ? <video src={urls[x.id]} muted preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  : <img src={urls[x.id]} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />)
+                  : <Camera size={13} color="rgba(255,255,255,.35)" />}
+                {isVideo(x) && <Play size={10} color="#fff" style={{ position: "absolute", right: 3, bottom: 3 }} />}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

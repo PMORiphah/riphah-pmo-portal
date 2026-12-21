@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { createPortal } from "react-dom";
 import { PackageCheck, Sparkles, Plus, Pencil, Undo2, Check, X, TrendingUp, TrendingDown, FileText, ArrowRightLeft, FileDiff } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { useEscape } from "./useEscape.js";
 import { Button, CAN_HOVER, EmptyState } from "./ui.jsx";
+import { Dialog, GoldButton, fmtM, goldText } from "./ds.jsx";
+import { brandSerif } from "./brandSerif.js";
 import { canEditPmo } from "./headView.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -33,8 +33,7 @@ export const DELIV_STATUS = {
 };
 const DONE = new Set(["delivered", "installed", "handed_over"]);
 // Done · item · qty · unit cost · total · note · tools; with a revision: Done · item · revised to · qty · …
-const GRID = "24px minmax(0,1fr) 90px 100px 110px minmax(120px,200px) 64px";
-const GRID_REV = "24px minmax(0,1fr) minmax(0,1fr) 90px 100px 110px minmax(110px,170px) 64px";
+const GRID = "24px minmax(0,1fr) 90px 100px 110px minmax(160px,260px) 64px";
 const REV = DATA.warning;   // amber: revised against the PDD
 const money = (n, cur = "PKR") => n == null ? "—" : `${cur === "PKR" ? "" : cur + " "}${Number(n).toLocaleString("en", { maximumFractionDigits: 2 })}`;
 const qtyText = (r) => r.qty == null ? "—" : `${Number(r.qty).toLocaleString("en")}${r.unit ? ` ${r.unit}` : ""}`;
@@ -48,6 +47,41 @@ const revFigures = (r) => {
   if (r.revised_total != null) parts.push(`total ${money(r.revised_total, r.currency)}`);
   return parts.join(" · ");
 };
+/* Wave 2: one-time CSS for the delivered tick (ring fill on tick) and hover-only notes. */
+let delivCss = false;
+function injectDelivCss() {
+  if (delivCss || typeof document === "undefined") return;
+  delivCss = true;
+  const s = document.createElement("style");
+  s.setAttribute("data-pmo-deliv", "");
+  s.textContent = `
+  @keyframes delivPop { 0% { transform:scale(.6); } 55% { transform:scale(1.18); } 100% { transform:scale(1); } }
+  @keyframes delivRing { 0% { transform:scale(.7); opacity:.75; } 100% { transform:scale(2.1); opacity:0; } }
+  .deliv-pop { animation: delivPop .42s cubic-bezier(.2,.8,.2,1) both; }
+  .deliv-ring { position:absolute; inset:0; border-radius:6px; pointer-events:none; animation: delivRing .7s ease-out both; }
+  .deliv-row .deliv-note input::placeholder { opacity:0; transition: opacity .15s ease; }
+  .deliv-row:hover .deliv-note input::placeholder, .deliv-row:focus-within .deliv-note input::placeholder { opacity:1; }
+  @media (hover:none) { .deliv-row .deliv-note input::placeholder { opacity:1; } }
+  @media (prefers-reduced-motion: reduce) { .deliv-pop, .deliv-ring { animation:none !important; } .deliv-ring { display:none; } }`;
+  document.head.appendChild(s);
+}
+
+/** Progress ring (done of total), static svg. */
+function DelivRing({ T, done, total, size = 52 }) {
+  const r = (size - 6) / 2, c = 2 * Math.PI * r, f = total ? done / total : 0;
+  return (
+    <span style={{ position:"relative", width:size, height:size, flexShrink:0, display:"inline-flex" }} aria-hidden="true">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform:"rotate(-90deg)" }}>
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={T.mode === "dark" ? "rgba(255,255,255,0.10)" : "rgba(16,42,71,0.10)"} strokeWidth="5" />
+        {f > 0 && <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={DATA.positive} strokeWidth="5" strokeLinecap="round"
+          strokeDasharray={`${c * f} ${c}`} />}
+      </svg>
+      <span style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center",
+        fontSize:12, fontWeight:700, color:T.text, fontVariantNumeric:"tabular-nums" }}>{Math.round(f * 100)}%</span>
+    </span>
+  );
+}
+
 const revWho = (r) => [r.revised_by_name ? `Revised by ${r.revised_by_name}` : "Revised", r.revised_at ? fmtDay(r.revised_at) : ""].filter(Boolean).join(" · ");
 
 /** Whether a project has the tab. Asks the database, which knows the rule. */
@@ -72,6 +106,7 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
   const [showAside, setShowAside] = useState(false);
   const [hover, setHover] = useState(null);
   const [revise, setRevise] = useState(null);    // row being revised by the PMO
+  const [just, setJust] = useState(null);        // row just ticked (plays the ring once)
 
   const load = useCallback(async () => {
     try {
@@ -155,46 +190,72 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
   };
 
   if (rows === null) return <div style={{ padding:SP.lg, color:T.muted, fontSize:13 }}>Loading deliverables…</div>;
+  injectDelivCss();
 
-  const pct = active.length ? done / active.length * 100 : 0;
+  // Value delivered vs awaited, in the list's main currency (what is actually bought: revised total where given).
+  const cur = Object.keys(revTotals).sort((x, y) => (revTotals[y] || 0) - (revTotals[x] || 0))[0] || "PKR";
+  const val = (r) => (r.currency || "PKR") === cur ? Number(r.revised_total ?? r.total ?? 0) || 0 : 0;
+  const vDone = active.filter(r => DONE.has(r.status)).reduce((m, r) => m + val(r), 0);
+  const vWaitPcr = active.filter(r => !DONE.has(r.status) && r.source === "pcr").reduce((m, r) => m + val(r), 0);
+  const vWait = active.filter(r => !DONE.has(r.status) && r.source !== "pcr").reduce((m, r) => m + val(r), 0);
+  const vAll = vDone + vWait + vWaitPcr;
+  const curPre = cur === "PKR" ? "PKR " : cur + " ";
+  const pcrN = active.filter(r => r.source === "pcr").length, restN = active.length - pcrN;
+  const trackBg = T.mode === "dark" ? "rgba(255,255,255,0.09)" : "rgba(16,42,71,0.10)";
 
   return (
     <div>
-      {/* Summary: one line (left out while the list is empty: the empty state below says it all) */}
-      {active.length > 0 && <div style={{ display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap", marginBottom:SP.md }}>
-        <PackageCheck size={16} color={T.textOf(BRAND.gold)} />
-        <span style={{ fontSize:14, fontWeight:700, color:T.text }}>
-          {done} of {active.length} delivered
-        </span>
-        {Object.keys(totals).length > 0 && (totalsDiffer ? (
-          <span data-deliv="revised-total" style={{ ...TYPE.caption, color:T.muted }}>
-            <span style={{ color:T.textOf(REV), fontWeight:700 }}>
-              Revised total {Object.entries(revTotals).map(([c, v]) => `${c} ${Number(v).toLocaleString("en")}`).join(" · ")}
-            </span>
-            {" · "}{fromPdd ? "PDD" : "listed"} {Object.entries(totals).map(([c, v]) => `${c} ${Number(v).toLocaleString("en")}`).join(" · ")}
-          </span>
-        ) : (
-          <span style={{ ...TYPE.caption, color:T.muted }}>
-            {Object.entries(totals).map(([c, v]) => `${c} ${Number(v).toLocaleString("en")}`).join(" · ")}
-          </span>
-        ))}
-        {anyRev && (
-          <span data-deliv="revised-count" style={{ display:"inline-flex", alignItems:"center", gap:4, padding:"1px 8px", borderRadius:R.pill,
-            background:`${REV}1f`, border:`1px solid ${REV}55`, ...TYPE.caption, fontWeight:700, color:T.textOf(REV) }}>
-            <ArrowRightLeft size={11} /> {revised.length} revised
-          </span>
-        )}
-        {(() => { const pcrN = active.filter(r => r.source === "pcr").length, rest = active.length - pcrN;
-          return (
-            <span style={{ ...TYPE.caption, color:T.dim }}>
-              {pddLabel ? `from ${pddLabel}` : rest ? "from the charter" : ""}
-              {pcrN > 0 && <span data-deliv="pcr-count" style={{ color:T.textOf(PCR), fontWeight:700 }}>{(pddLabel || rest) ? " · " : ""}{pcrN} from PCR</span>}
-            </span>); })()}
-        {active.length > 0 && (
-          <span aria-hidden="true" style={{ flex:"1 1 120px", maxWidth:240, height:5, borderRadius:R.pill, background:T.card2, overflow:"hidden" }}>
-            <span style={{ display:"block", width:`${pct}%`, height:"100%", background:DATA.positive, transition:`width ${MOTION.base}` }} />
-          </span>
-        )}
+      {/* Summary card (Wave 2): ring + value delivered / awaited bar; left out while the list is empty */}
+      {active.length > 0 && <div data-deliv="summary" className="ds-rise" style={{ display:"flex", alignItems:"center", gap:SP.lg, flexWrap:"wrap",
+        marginBottom:SP.md, padding: isCompact ? "12px 14px" : "14px 18px", borderRadius:R.lg, background:T.surface,
+        border:`1px solid ${T.border}`, boxShadow:T.shadowSm }}>
+        <div style={{ display:"flex", alignItems:"center", gap:SP.md, flex:"1 1 320px", minWidth:0 }}>
+          <DelivRing T={T} done={done} total={active.length} />
+          <div style={{ minWidth:0, flex:1 }}>
+            <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+              <PackageCheck size={15} color={goldText(T)} />
+              <span style={{ fontFamily:brandSerif(), fontSize:18, fontWeight:600, color:T.text, lineHeight:1.2 }}>
+                {done} of {active.length} delivered
+              </span>
+              {anyRev && (
+                <span data-deliv="revised-count" style={{ display:"inline-flex", alignItems:"center", gap:4, padding:"1px 8px", borderRadius:R.pill,
+                  background:`${REV}1f`, border:`1px solid ${REV}55`, ...TYPE.caption, fontWeight:700, color:T.textOf(REV) }}>
+                  <ArrowRightLeft size={11} /> {revised.length} revised
+                </span>
+              )}
+            </div>
+            {vAll > 0 && (
+              <div style={{ marginTop:6 }}>
+                <div style={{ fontSize:12.5, color:T.textSoft, fontVariantNumeric:"tabular-nums" }}>
+                  <b style={{ color:T.textOf(DATA.positive) }}>{fmtM(vDone, { prefix: curPre }) === "—" ? `${curPre}0` : fmtM(vDone, { prefix: curPre })}</b> delivered
+                  {" · "}<b style={{ color:T.text }}>{fmtM(vWait + vWaitPcr) === "—" ? "0" : fmtM(vWait + vWaitPcr)}</b> awaited
+                  {vWaitPcr > 0 && <span style={{ color:T.textOf(PCR) }}> (incl. {fmtM(vWaitPcr)} from PCR)</span>}
+                </div>
+                <div aria-hidden="true" style={{ display:"flex", height:7, marginTop:5, maxWidth:520, borderRadius:R.pill, background:trackBg, overflow:"hidden" }}>
+                  {vDone > 0 && <span className="ds-grow" style={{ width:`${vDone / vAll * 100}%`, background:DATA.positive }} />}
+                  {vWait > 0 && <span className="ds-grow" style={{ width:`${vWait / vAll * 100}%`, background:T.mode === "dark" ? "rgba(255,255,255,0.16)" : "rgba(16,42,71,0.18)", animationDelay:"120ms" }} />}
+                  {vWaitPcr > 0 && <span className="ds-grow" style={{ width:`${vWaitPcr / vAll * 100}%`, background:PCR, opacity:0.85, animationDelay:"240ms" }} />}
+                </div>
+              </div>
+            )}
+            <div style={{ ...TYPE.caption, color:T.dim, marginTop:5 }}>
+              {Object.keys(totals).length > 0 && (totalsDiffer ? (
+                <span data-deliv="revised-total" style={{ color:T.muted }}>
+                  <span style={{ color:T.textOf(REV), fontWeight:700 }}>
+                    Revised total {Object.entries(revTotals).map(([c, v]) => `${c} ${Number(v).toLocaleString("en")}`).join(" · ")}
+                  </span>
+                  {" · "}{fromPdd ? "PDD" : "listed"} {Object.entries(totals).map(([c, v]) => `${c} ${Number(v).toLocaleString("en")}`).join(" · ")}
+                </span>
+              ) : (
+                <span style={{ color:T.muted }}>
+                  {Object.entries(totals).map(([c, v]) => `${c} ${Number(v).toLocaleString("en")}`).join(" · ")}
+                </span>
+              ))}
+              {(pddLabel || restN > 0) && <span>{Object.keys(totals).length ? " · " : ""}{pddLabel ? `from ${pddLabel}` : "from the charter"}</span>}
+              {pcrN > 0 && <span data-deliv="pcr-count" style={{ color:T.textOf(PCR), fontWeight:700 }}>{(pddLabel || restN) ? " · " : ""}{pcrN} from PCR</span>}
+            </div>
+          </div>
+        </div>
         {isPMO && (
           <div style={{ marginLeft:"auto", display:"flex", gap:SP.sm, flexWrap:"wrap" }}>
             {!fromPdd && (
@@ -230,39 +291,56 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
               : "Everything this project has to buy or hand over, item by item. The PMO will list them from the project's charter."}
             action={isPMO ? (
               <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", justifyContent:"center" }}>
-                {!fromPdd && <Button T={T} size="sm" variant="primary" icon={Sparkles} onClick={readCharter} loading={busy === "read"}>Read the charter</Button>}
+                {!fromPdd && <GoldButton T={T} size="sm" icon={Sparkles} onClick={readCharter} loading={busy === "read"}>Read the charter</GoldButton>}
                 <Button T={T} size="sm" variant="ghost" icon={Plus} onClick={() => setEdit({})}>Add item</Button>
               </div>) : null} />
         </div>
       ) : (
         <div style={{ border:`1px solid ${T.border}`, borderRadius:R.lg, overflow:"hidden", background:T.surface }}>
           {!isCompact && (
-            <div style={{ display:"grid", gridTemplateColumns: anyRev ? GRID_REV : GRID, gap:SP.sm, padding:"7px 12px",
+            <div style={{ display:"grid", gridTemplateColumns: GRID, gap:SP.sm, padding:"7px 12px",
               background:T.card2, ...TYPE.label, fontSize:9.5, color:T.dim }}>
               <span title="Delivered" style={{ display:"inline-flex", justifyContent:"center" }}><Check size={11} /></span>
-              <span>{anyRev ? (fromPdd ? "Item (PDD)" : "Item (original)") : "Item"}</span>
-              {anyRev && <span data-deliv="revised-head" style={{ color:T.textOf(REV) }}>Revised to</span>}
+              <span>{anyRev ? (fromPdd ? "Item (PDD)" : "Item (original)") : "Item"}
+                {anyRev && <span data-deliv="revised-head" style={{ color:T.textOf(REV) }}> · revised to</span>}</span>
               <span style={{ textAlign:"right" }}>Qty</span>
-              <span style={{ textAlign:"right" }}>Unit cost</span><span style={{ textAlign:"right" }}>Total</span><span>Note</span><span />
+              <span style={{ textAlign:"right" }}>Unit cost</span><span style={{ textAlign:"right" }}>Total</span><span style={{ paddingLeft:12 }}>Note</span><span />
             </div>
           )}
-          {active.map((r, i) => {
+          {(() => {
+            // Sections (Wave 2): the PDD / charter lines first, then the lines added from a PCR, each under a small heading
+            // when both kinds are present. Same rows, same order within each kind.
+            const main = active.filter(r => r.source !== "pcr"), extra = active.filter(r => r.source === "pcr");
+            const both = main.length > 0 && extra.length > 0;
+            const head = (label, n, color, first) => (
+              <div key={"h-" + label} style={{ display:"flex", alignItems:"center", gap:8, padding:"8px 12px 6px",
+                borderTop: first ? "none" : `1px solid ${T.border}`, background: T.pageAlt || T.card2 }}>
+                <span style={{ width:6, height:6, borderRadius:R.pill, background:color }} />
+                <span style={{ ...TYPE.label, fontSize:9.5, color: color === PCR ? T.textOf(PCR) : T.muted }}>{label}</span>
+                <span style={{ ...TYPE.caption, color:T.dim }}>{n} item{n === 1 ? "" : "s"}</span>
+              </div>
+            );
+            const srcLabel = fromPdd ? "From the PDD" : main.some(r => r.source === "charter") ? "From the charter" : "Listed by the PMO";
+            const list = [...main, ...extra];
+            return list.map((r, i) => {
             const isDone = DONE.has(r.status);
             const up = r.prev_total != null && r.total != null && Number(r.total) > Number(r.prev_total);
             const hot = hover === r.id;
             const on = CAN_HOVER ? { onMouseEnter:() => setHover(r.id), onMouseLeave:() => setHover(null) } : {};
-            const toggle = () => canUpdate && busy !== r.id && patch(r.id, isDone
+            const toggle = () => { if (!canUpdate || busy === r.id) return; if (!isDone) setJust(r.id);
+              patch(r.id, isDone
               ? { status:"not_started", status_date:null }
-              : { status:"delivered", status_date:new Date().toISOString().slice(0,10) });
+              : { status:"delivered", status_date:new Date().toISOString().slice(0,10) }); };
             const box = (
               <button onClick={toggle} disabled={!canUpdate || busy === r.id} aria-pressed={isDone}
                 aria-label={isDone ? "Delivered; untick" : "Mark delivered"} title={isDone && r.status_date ? `Delivered ${fmtDay(r.status_date)}` : "Mark delivered"}
                 className="pmo-focusable"
-                style={{ width:20, height:20, borderRadius:5, flexShrink:0, cursor: canUpdate ? "pointer" : "default",
+                style={{ position:"relative", width:20, height:20, borderRadius:5, flexShrink:0, cursor: canUpdate ? "pointer" : "default",
                   display:"inline-flex", alignItems:"center", justifyContent:"center", padding:0,
                   background: isDone ? DATA.positive : "transparent",
                   border:`1.5px solid ${isDone ? DATA.positive : T.borderStrong}`, transition:`all ${MOTION.fast}` }}>
-                {isDone && <Check size={13} color="#fff" strokeWidth={3} />}
+                {isDone && <Check size={13} color="#fff" strokeWidth={3} className={just === r.id ? "deliv-pop" : undefined} />}
+                {isDone && just === r.id && <span className="deliv-ring" style={{ border:`2px solid ${DATA.positive}` }} />}
               </button>
             );
             const priceTag = r.price_changed_at && (
@@ -283,9 +361,16 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
                   style={{ background:"none", border:"none", color:T.dim, cursor:"pointer", padding:3 }}><X size={13} /></button>
               </span>
             );
+            // Delivered = an emerald chip with the date and full-contrast text (no strike-through: achievement, not deletion).
+            const doneChip = isDone && (
+              <span data-deliv="done" style={{ display:"inline-flex", alignItems:"center", gap:3, marginLeft:7, verticalAlign:"1px",
+                fontSize:10, fontWeight:800, letterSpacing:0.3, color:T.textOf(DATA.positive), background:DATA.positive + T.badge,
+                border:`1px solid ${DATA.positive}55`, padding:"1px 7px", borderRadius:R.pill, whiteSpace:"nowrap" }}>
+                <Check size={10} strokeWidth={3} /> {DELIV_STATUS[r.status]?.label || "Delivered"}{r.status_date ? ` ${fmtDay(r.status_date).replace(/ \d{4}$/, "")}` : ""}
+              </span>
+            );
             const title = (
-              <span style={{ fontSize:13, color: isDone ? T.muted : T.text, fontWeight:600, lineHeight:1.4,
-                textDecoration: isDone ? "line-through" : "none", textDecorationColor:`${T.muted}88`, overflowWrap:"anywhere" }}>
+              <span style={{ fontSize:13, color:T.text, fontWeight:600, lineHeight:1.4, overflowWrap:"anywhere" }}>
                 {r.title}
                 {!r.confirmed && <span style={{ ...TYPE.caption, fontWeight:700, color:T.textOf(BRAND.gold), marginLeft:6 }}>draft</span>}
                 {r.source === "pcr" && (() => { const c = pcrs[r.pcr_id];
@@ -296,63 +381,58 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
                       border:`1px solid ${PCR}66`, padding:"1px 6px", borderRadius:R.pill, textDecoration:"none" }}>
                       <FileDiff size={10} /> PCR
                     </span>); })()}
+                {doneChip}
                 {priceTag}
               </span>
             );
-            const revCell = r.revised_title ? (
-              <span data-deliv="revised" title={[revWho(r), r.revised_reason ? `Reason: ${r.revised_reason}` : ""].filter(Boolean).join("\n")}
-                style={{ display:"block", minWidth:0, padding:"3px 0 3px 8px", borderLeft:`2px solid ${REV}` }}>
-                <span style={{ display:"block", fontSize:12.5, fontWeight:600, color:T.text, lineHeight:1.4, overflowWrap:"anywhere" }}>{r.revised_title}</span>
-                {(revFigures(r) || r.revised_reason) && (
-                  <span style={{ display:"block", ...TYPE.caption, color:T.textOf(REV), lineHeight:1.45 }}>
-                    {revFigures(r)}{revFigures(r) && r.revised_reason ? " · " : ""}
-                    {r.revised_reason && <span style={{ color:T.muted }}>{r.revised_reason}</span>}
-                  </span>
-                )}
-              </span>
-            ) : <span style={{ fontSize:12, color:T.dim }}>—</span>;
+            // Revision (Wave 2): an amber line under the item instead of a mostly empty column.
+            const revLine = r.revised_title ? (
+              <div data-deliv="revised" title={[revWho(r), r.revised_reason ? `Reason: ${r.revised_reason}` : ""].filter(Boolean).join("\n")}
+                style={{ marginTop:4, padding:"2px 0 2px 8px", borderLeft:`2px solid ${REV}`, fontSize:12, lineHeight:1.45 }}>
+                <span style={{ ...TYPE.caption, fontWeight:700, color:T.textOf(REV) }}><ArrowRightLeft size={10} style={{ verticalAlign:"-1px" }} /> Revised to: </span>
+                <span style={{ color:T.text, fontWeight:600, overflowWrap:"anywhere" }}>{r.revised_title}</span>
+                {revFigures(r) && <span style={{ color:T.textOf(REV) }}> · {revFigures(r)}</span>}
+                {r.revised_reason && <div style={{ ...TYPE.caption, color:T.muted }}>{r.revised_reason}</div>}
+              </div>
+            ) : null;
             const note = canUpdate
-              ? <NoteField T={T} value={r.note || ""} onSave={v => patch(r.id, { note: v || null })} />
-              : <span style={{ fontSize:12, color:T.muted }}>{r.note || ""}</span>;
-            const rowStyle = { borderTop: i ? `1px solid ${T.border}` : "none",
-              background: hot ? T.surfaceRaised : r.source === "pcr" ? PCR + "0F" : "transparent",
-              boxShadow: r.source === "pcr" ? `inset 3px 0 0 ${PCR}` : "none",
+              ? <span className="deliv-note" style={{ display:"block", minWidth:0, paddingLeft:isCompact ? 0 : 5 }}><NoteField T={T} value={r.note || ""} onSave={v => patch(r.id, { note: v || null })} /></span>
+              : <span title={r.note || undefined} style={{ fontSize:12, color:T.muted, paddingLeft:isCompact ? 0 : 12, minWidth:0, overflow:"hidden",
+                  display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflowWrap:"anywhere" }}>{r.note || ""}</span>;
+            const firstOfKind = both && (i === 0 || i === main.length);
+            const rowStyle = { borderTop: i && !firstOfKind ? `1px solid ${T.border}` : "none",
+              background: hot ? T.surfaceRaised : r.source === "pcr" ? PCR + "0F" : isDone ? DATA.positive + "0A" : "transparent",
+              boxShadow: isDone ? `inset 3px 0 0 ${DATA.positive}` : r.source === "pcr" ? `inset 3px 0 0 ${PCR}` : "none",
               transition:`background ${MOTION.fast}` };
-            if (isCompact) return (
-              <div key={r.id} {...on} style={{ ...rowStyle, display:"flex", gap:10, padding:"9px 12px", alignItems:"flex-start" }}>
+            const header = firstOfKind ? (i === 0 ? head(srcLabel, main.length, T.dim || T.muted, true) : head("From PCR", extra.length, PCR, false)) : null;
+            if (isCompact) return [header, (
+              <div key={r.id} {...on} className="deliv-row" style={{ ...rowStyle, display:"flex", gap:10, padding:"9px 12px", alignItems:"flex-start" }}>
                 <span style={{ paddingTop:1 }}>{box}</span>
                 <div style={{ flex:1, minWidth:0 }}>
                   {title}
                   <div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>
                     {qtyText(r)}{r.total != null ? ` · ${r.currency} ${Number(r.total).toLocaleString("en")}` : ""}
                   </div>
-                  {r.revised_title && (
-                    <div data-deliv="revised" style={{ marginTop:5, padding:"4px 0 4px 8px", borderLeft:`2px solid ${REV}`, fontSize:12, lineHeight:1.45 }}>
-                      <span style={{ ...TYPE.caption, fontWeight:700, color:T.textOf(REV) }}>Revised to: </span>
-                      <span style={{ color:T.text, fontWeight:600, overflowWrap:"anywhere" }}>{r.revised_title}</span>
-                      {revFigures(r) && <span style={{ color:T.textOf(REV) }}> · {revFigures(r)}</span>}
-                      {r.revised_reason && <div style={{ ...TYPE.caption, color:T.muted }}>{r.revised_reason}</div>}
-                    </div>
-                  )}
+                  {revLine}
                   <div style={{ marginTop:4 }}>{note}</div>
                 </div>
                 {tools}
               </div>
-            );
-            return (
-              <div key={r.id} {...on} style={{ ...rowStyle, display:"grid", gridTemplateColumns: anyRev ? GRID_REV : GRID, gap:SP.sm,
-                padding:"7px 12px", alignItems:"center" }}>
+            )];
+            return [header, (
+              <div key={r.id} {...on} className="deliv-row" style={{ ...rowStyle, display:"grid", gridTemplateColumns: GRID, gap:SP.sm,
+                padding:"8px 12px", alignItems:"center" }}>
                 {box}
-                {title}
-                {anyRev && revCell}
+                <div style={{ minWidth:0 }}>{title}{revLine}</div>
                 <span style={{ fontSize:12.5, color:T.textSoft, textAlign:"right", whiteSpace:"nowrap" }}>{qtyText(r)}</span>
                 <span style={{ fontSize:12.5, color:T.textSoft, textAlign:"right", whiteSpace:"nowrap" }}>{money(r.unit_cost, r.currency)}</span>
                 <span style={{ fontSize:12.5, color:T.text, fontWeight:700, textAlign:"right", whiteSpace:"nowrap" }}>{money(r.total, r.currency)}</span>
                 {note}
                 {tools || <span />}
               </div>
-            );
-          })}
+            )];
+            });
+          })()}
         </div>
       )}
 
@@ -393,7 +473,7 @@ function NoteField({ T, value, onSave }) {
   const [focus, setFocus] = useState(false);
   useEffect(() => setV(value), [value]);
   return (
-    <input value={v} onChange={e => setV(e.target.value)} placeholder="+ note" maxLength={200}
+    <input value={v} onChange={e => setV(e.target.value)} placeholder="+ note" maxLength={200} title={v || undefined}
       onFocus={() => setFocus(true)}
       onBlur={() => { setFocus(false); if (v !== value) onSave(v.trim()); }}
       onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setV(value); e.currentTarget.blur(); } }}
@@ -429,18 +509,14 @@ function EditDeliverable({ T, session, supa, projectId, row, nextOrder, currency
   const inp = { background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.sm, padding:"8px 10px",
     fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", width:"100%", boxSizing:"border-box" };
   const lab = (t) => <div style={{ fontSize:11.5, color:T.muted, marginBottom:4 }}>{t}</div>;
-  useEscape(onClose, !busy); // Escape closes this window (Wave 1)
-
-  return createPortal(
-    <div onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}
-      style={{ position:"fixed", inset:0, zIndex:1350, background:"rgba(3,8,16,0.74)", backdropFilter:"blur(6px)",
-        display:"flex", alignItems:"center", justifyContent:"center", padding:SP.lg }}>
-      <div role="dialog" aria-modal="true" aria-label={isNew ? "Add deliverable" : "Edit deliverable"}
-        style={{ width:560, maxWidth:"100%", background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.xl,
-          boxShadow:T.shadowLg, padding:SP.xl }}>
-        <div style={{ ...TYPE.display, fontSize:17, color:T.text, marginBottom:SP.md, display:"flex", alignItems:"center", gap:8 }}>
-          <FileText size={16} /> {isNew ? "Add deliverable" : "Edit deliverable"}
-        </div>
+  // Wave 2: the shared Dialog (Escape, focus trap, outside click, phone sheet).
+  return (
+    <Dialog T={T} title={isNew ? "Add deliverable" : "Edit deliverable"} icon={FileText} onClose={onClose}
+      escape={!busy} closeOnOutside={!busy} width={560} zIndex={1350} aria-label={isNew ? "Add deliverable" : "Edit deliverable"}
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+        <GoldButton T={T} onClick={save} loading={busy}>{isNew ? "Add" : "Save"}</GoldButton>
+      </>}>
         {row.source === "pdd" && (
           <div style={{ fontSize:11.5, color:T.textOf(DATA.warning), marginBottom:SP.sm, lineHeight:1.55 }}>
             This line comes from the PDD; the next change on E-PDD will set it back to the PDD's figures.
@@ -449,7 +525,7 @@ function EditDeliverable({ T, session, supa, projectId, row, nextOrder, currency
         <label style={{ display:"block", marginBottom:SP.sm }}>{lab("Item")}
           <textarea rows={2} value={f.title} onChange={e => setF(s => ({ ...s, title: e.target.value }))} style={{ ...inp, resize:"vertical" }} />
         </label>
-        <div style={{ display:"grid", gap:SP.sm, gridTemplateColumns:"repeat(auto-fit, minmax(110px, 1fr))", marginBottom:SP.md }}>
+        <div style={{ display:"grid", gap:SP.sm, gridTemplateColumns:"repeat(auto-fit, minmax(110px, 1fr))", marginBottom:SP.sm }}>
           {[["qty","Quantity"],["unit","Unit"],["unit_cost","Unit cost"],["total","Total"],["currency","Currency"]].map(([k, t]) => (
             <label key={k} style={{ display:"block" }}>{lab(t)}
               <input value={f[k]} onChange={e => setF(s => ({ ...s, [k]: e.target.value }))} style={inp}
@@ -457,14 +533,8 @@ function EditDeliverable({ T, session, supa, projectId, row, nextOrder, currency
             </label>
           ))}
         </div>
-        {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginBottom:SP.sm }}>{err}</div>}
-        <div style={{ display:"flex", justifyContent:"flex-end", gap:SP.sm }}>
-          <Button T={T} variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button T={T} variant="primary" onClick={save} loading={busy}>{isNew ? "Add" : "Save"}</Button>
-        </div>
-      </div>
-    </div>,
-    document.body
+        {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginTop:SP.sm }}>{err}</div>}
+    </Dialog>
   );
 }
 
@@ -500,25 +570,38 @@ function ReviseDeliverable({ T, session, supa, row, fromPdd, onClose, onSaved })
   const lab = (t) => <div style={{ fontSize:11.5, color:T.muted, marginBottom:4 }}>{t}</div>;
   const origFig = [qtyText(row), row.unit_cost != null ? `unit ${money(row.unit_cost, row.currency)}` : null,
                    row.total != null ? `total ${money(row.total, row.currency)}` : null].filter(Boolean).join(" · ");
-  useEscape(onClose, !busy); // Escape closes this window (Wave 1)
+  // Live difference against the original (Wave 2): what the revised figures would make the line.
+  const qN = num(f.qty), ucN = num(f.unit_cost);
+  const liveTotal = f.total !== "" && isFinite(Number(f.total)) ? Number(f.total)
+    : (ucN != null && isFinite(ucN) ? (qN ?? (row.qty != null ? Number(row.qty) : null)) * ucN : null);
+  const diff = liveTotal != null && isFinite(liveTotal) && row.total != null ? liveTotal - Number(row.total) : null;
+  const fmtDiff = (d) => { const a = Math.abs(d); const t = a >= 1e6 ? `${(a / 1e6).toFixed(1)}M` : a.toLocaleString("en", { maximumFractionDigits: 2 });
+    return d === 0 ? "no change" : `${d > 0 ? "+" : "−"}${t}`; };
 
-  return createPortal(
-    <div onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}
-      style={{ position:"fixed", inset:0, zIndex:1350, background:"rgba(3,8,16,0.74)", backdropFilter:"blur(6px)",
-        display:"flex", alignItems:"center", justifyContent:"center", padding:SP.lg }}>
-      <div role="dialog" aria-modal="true" aria-label="Revise deliverable"
-        style={{ width:600, maxWidth:"100%", maxHeight:"92vh", overflowY:"auto", background:T.surface, border:`1px solid ${T.border}`,
-          borderRadius:R.xl, boxShadow:T.shadowLg, padding:SP.xl, boxSizing:"border-box" }}>
-        <div style={{ ...TYPE.display, fontSize:17, color:T.text, marginBottom:SP.sm, display:"flex", alignItems:"center", gap:8 }}>
-          <ArrowRightLeft size={16} color={T.textOf(REV)} /> Revise deliverable
-        </div>
-        <div style={{ fontSize:12.5, color:T.muted, lineHeight:1.55, marginBottom:SP.md }}>
-          When a different item is bought against this line, record it here. The original stays as {fromPdd ? "the PDD has it" : "listed"} and both are shown.
-        </div>
-        <div style={{ padding:"10px 12px", borderRadius:R.md, background:T.card2, border:`1px solid ${T.border}`, marginBottom:SP.md }}>
+  return (
+    <Dialog T={T} title="Revise deliverable" icon={ArrowRightLeft} tone={REV} onClose={onClose}
+      escape={!busy} closeOnOutside={!busy} width={600} zIndex={1350} aria-label="Revise deliverable"
+      sub={`When a different item is bought against this line, record it here. The original stays as ${fromPdd ? "the PDD has it" : "listed"} and both are shown.`}
+      footer={<>
+        {had && <Button T={T} variant="ghost" icon={Undo2} onClick={undo} loading={busy === "undo"} disabled={!!busy}>Undo revision</Button>}
+        <span style={{ flex:1 }} />
+        <Button T={T} variant="ghost" onClick={onClose} disabled={!!busy}>Cancel</Button>
+        <GoldButton T={T} onClick={save} loading={busy === "save"} disabled={!!busy}>{had ? "Save revision" : "Revise"}</GoldButton>
+      </>}>
+        <div style={{ padding:"10px 12px", borderRadius:R.md, background:T.card2, border:`1px solid ${T.border}`, marginBottom:SP.sm }}>
           <div style={{ ...TYPE.label, fontSize:9.5, color:T.dim, marginBottom:4 }}>Original{fromPdd ? " (PDD)" : ""}{row.line_no != null ? ` · line ${row.line_no}` : ""}</div>
           <div style={{ fontSize:13, fontWeight:600, color:T.text, lineHeight:1.45, overflowWrap:"anywhere" }}>{row.title}</div>
           {origFig && <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>{origFig}</div>}
+        </div>
+        {/* Live strip: Original > Revised (difference) */}
+        <div data-deliv="revise-diff" aria-live="polite" style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginBottom:SP.md,
+          padding:"7px 12px", borderRadius:R.md, background:`${REV}14`, border:`1px solid ${REV}44`, fontSize:12.5, fontVariantNumeric:"tabular-nums" }}>
+          <span style={{ color:T.muted }}>Original</span>
+          <b style={{ color:T.text }}>{money(row.total, row.currency)}</b>
+          <span style={{ color:T.textOf(REV) }}>›</span>
+          <span style={{ color:T.muted }}>Revised</span>
+          <b style={{ color:T.text }}>{liveTotal != null && isFinite(liveTotal) ? money(liveTotal, row.currency) : "unchanged"}</b>
+          {diff != null && <span style={{ fontWeight:700, color: diff > 0 ? T.textOf(DATA.danger) : diff < 0 ? T.textOf(DATA.positive) : T.muted }}>({fmtDiff(diff)})</span>}
         </div>
         <div style={{ ...TYPE.label, fontSize:9.5, color:T.textOf(REV), marginBottom:6 }}>Revised to</div>
         <label style={{ display:"block", marginBottom:SP.sm }}>{lab("Item being bought instead")}
@@ -535,20 +618,12 @@ function ReviseDeliverable({ T, session, supa, row, fromPdd, onClose, onSaved })
           ))}
         </div>
         <div style={{ ...TYPE.caption, color:T.dim, marginBottom:SP.sm }}>Leave a figure blank if it did not change. A blank total is worked out from quantity × unit cost.</div>
-        <label style={{ display:"block", marginBottom:SP.md }}>{lab("Reason (optional)")}
+        <label style={{ display:"block", marginBottom:SP.sm }}>{lab("Reason (optional)")}
           <input value={f.reason} onChange={e => setF(s => ({ ...s, reason: e.target.value }))} maxLength={300}
             placeholder="e.g. original model discontinued; selected in procurement" style={inp} />
         </label>
         {had && <div style={{ ...TYPE.caption, color:T.muted, marginBottom:SP.sm }}>{revWho(row)}</div>}
-        {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginBottom:SP.sm }}>{err}</div>}
-        <div style={{ display:"flex", justifyContent:"flex-end", gap:SP.sm, flexWrap:"wrap" }}>
-          {had && <Button T={T} variant="ghost" icon={Undo2} onClick={undo} loading={busy === "undo"} disabled={!!busy}>Undo revision</Button>}
-          <span style={{ flex:1 }} />
-          <Button T={T} variant="ghost" onClick={onClose} disabled={!!busy}>Cancel</Button>
-          <Button T={T} variant="primary" onClick={save} loading={busy === "save"} disabled={!!busy}>{had ? "Save revision" : "Revise"}</Button>
-        </div>
-      </div>
-    </div>,
-    document.body
+        {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger) }}>{err}</div>}
+    </Dialog>
   );
 }

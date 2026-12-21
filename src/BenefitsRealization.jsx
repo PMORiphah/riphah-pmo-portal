@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA, DK } from "./theme.js";
 import { Button, Input, Select, Modal, Section, SectionTitle, EmptyState, useViewport } from "./ui.jsx";
+import { ChartCard, yAxisWidth } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -222,7 +223,10 @@ export function BenefitsRealizationPage({ T, session, supa }) {
   const [showWaiting, setShowWaiting] = useState(false);
   const [showRemoved, setShowRemoved] = useState(false);
   const [anim, setAnim] = useState(() => !reduced());
-  useEffect(() => { const t = setTimeout(() => setAnim(false), 1900); return () => clearTimeout(t); }, []);
+  // Wave 2: the draw-in is switched off only after the charts (mounted once the rows load) have finished it; switching it
+  // off mid-animation left recharts' value labels (bar totals, budget/revenue figures) hidden for good.
+  const loaded = rows !== null;
+  useEffect(() => { if (!loaded) return undefined; const t = setTimeout(() => setAnim(false), 2700); return () => clearTimeout(t); }, [loaded]);
   const A = (begin, dur) => ({ isAnimationActive: anim, animationBegin: begin, animationDuration: dur, animationEasing: "ease-out" });
 
   const load = useCallback(async () => {
@@ -286,12 +290,14 @@ export function BenefitsRealizationPage({ T, session, supa }) {
   if (rows === null) return <div style={{ flex: 1, padding: SP.xl, color: T.muted, fontSize: 13 }}>Loading Benefits Realization…</div>;
 
   // ── pieces ─────────────────────────────────────────────────────────────────
-  const card = (tone, icon, title, sub, body, attr) => (
-    <Section T={T} tone={tone} pad={compact ? SP.md : SP.lg} {...attr} style={{ minWidth: 0 }}>
-      <SectionTitle T={T} icon={icon} title={title} sub={sub} />
+  // Wave 2: the charts sit in the shared ChartCard (Fraunces title, one-line insight, legend in series order).
+  const card = (tone, icon, title, sub, body, attr, legend, footer) => (
+    <ChartCard T={T} color={tone} icon={icon} title={title} insight={sub} legend={legend} footer={footer} pad={compact ? SP.md : SP.lg} {...attr}>
       {body}
-    </Section>
+    </ChartCard>
   );
+  const catLegend = KEYS.filter(c => !cat || cat === c).map(c => ({ label: CAT[c].label, color: CAT[c].color }));
+  const moneyW = compact ? 110 : yAxisWidth(money.map(m => m.name), (v) => v, { font: `11.5px ${TYPE.body.fontFamily}`, min: 120, max: 330, pad: 14 });
   const blank = (txt) => <span style={{ color: T.dim, fontStyle: "italic", fontWeight: 400 }}>{txt}</span>;
   const editBtn = (r) => isPMO ? (
     <button onClick={(e) => { e.stopPropagation(); setEdit(r); }} title="Edit" aria-label={`Edit ${r.project_name}`} className="pmo-focusable pmo-btn"
@@ -438,13 +444,13 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                     )} />
                   <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <Tip {...p} T={T} fmtV={(v) => `${v} project${v === 1 ? "" : "s"}`} />} />
                   {KEYS.filter(c => !cat || cat === c).map((c, j, arr) => (
-                    <Bar key={c} dataKey={c} name={CAT[c].label} stackId="c" fill={CAT[c].color} radius={j === arr.length - 1 ? [0, 5, 5, 0] : 0} {...A(200 + j * 350, 900)}>
-                      {j === arr.length - 1 && <LabelList position="right" valueAccessor={totalOf} style={{ ...axis(T), fontWeight: 700, fill: T.textSoft }} />}
-                    </Bar>
+                    <Bar key={c} dataKey={c} name={CAT[c].label} stackId="c" fill={CAT[c].color} radius={j === arr.length - 1 ? [0, 5, 5, 0] : 0} {...A(200 + j * 350, 900)}
+                      label={(p) => { const d = byCampus[p.index] || {}; const lastKey = [...arr].reverse().find(x => d[x]); if (c !== lastKey) return null; const v = totalOf(d); return v ? (
+                        <text x={p.x + p.width + 6} y={p.y + p.height / 2 + 4} style={{ ...axis(T), fontWeight: 700, fill: T.textSoft }}>{v}</text>) : null; }} />
                   ))}
                 </BarChart>
               </ResponsiveContainer>
-            </div>, { "data-chart": "campus" })}
+            </div>, { "data-chart": "campus" }, catLegend)}
 
           {card(DATA.cyan, CalendarRange, "FY 25-26 and FY 26-27", "Completed projects per year · FY 26-27 grows as projects close",
             <div style={{ height: CH }}>
@@ -457,15 +463,14 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                     const d = p.payload?.[0]?.payload;
                     return <Tip {...p} T={T} fmtV={(v) => `${v} project${v === 1 ? "" : "s"}`} foot={d ? (d.budget ? `Budget ${pkrM(d.budget)}` : "Budgets not entered") : null} />;
                   }} />
-                  <Legend itemSorter={null} wrapperStyle={{ fontSize: 11, fontFamily: TYPE.body.fontFamily }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
                   {KEYS.filter(c => !cat || cat === c).map((c, j, arr) => (
-                    <Bar key={c} dataKey={c} name={CAT[c].label} stackId="f" fill={CAT[c].color} radius={j === arr.length - 1 ? [6, 6, 0, 0] : 0} {...A(200 + j * 350, 900)}>
-                      {j === arr.length - 1 && <LabelList position="top" valueAccessor={totalOf} style={{ ...axis(T), fontSize: 12, fontWeight: 800, fill: T.text }} />}
-                    </Bar>
+                    <Bar key={c} dataKey={c} name={CAT[c].label} stackId="f" fill={CAT[c].color} radius={j === arr.length - 1 ? [6, 6, 0, 0] : 0} {...A(200 + j * 350, 900)}
+                      label={(p) => { const d = byFy[p.index] || {}; const lastKey = [...arr].reverse().find(x => d[x]); if (c !== lastKey) return null; const v = totalOf(d); return v ? (
+                        <text x={p.x + p.width / 2} y={p.y - 6} textAnchor="middle" style={{ ...axis(T), fontSize: 12, fontWeight: 800, fill: T.text }}>{v}</text>) : null; }} />
                   ))}
                 </BarChart>
               </ResponsiveContainer>
-            </div>, { "data-chart": "years" })}
+            </div>, { "data-chart": "years" }, catLegend)}
         </div>
 
         {(!cat || cat === "revenue") && card(BRAND.blueBright, BarChart3, "Revenue against budget",
@@ -480,7 +485,7 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                   </defs>
                   <CartesianGrid stroke={T.border} horizontal={false} />
                   <XAxis type="number" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} tickFormatter={fmtM} />
-                  <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} width={compact ? 110 : 330}
+                  <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} width={moneyW}
                     tick={({ x, y, payload }) => (   // one line, never wrapped; the full name is in the tooltip
                       <text x={x} y={y} dy={4} textAnchor="end" style={{ ...axis(T), fontSize: compact ? 10.5 : 11.5, fill: T.textSoft }}>{payload.value}</text>
                     )} />
@@ -488,7 +493,6 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                     const d = p.payload?.[0]?.payload;
                     return <Tip {...p} T={T} label={d?.full || p.label} foot={d ? (d.roi !== null ? `Return ${d.roi.toFixed(2)}× the budget` : "Revenue not reported yet") : null} />;
                   }} />
-                  <Legend itemSorter={null} wrapperStyle={{ fontSize: 11, fontFamily: TYPE.body.fontFamily }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
                   <Bar dataKey="budget" name="Budget" fill="url(#brBud)" radius={[0, 5, 5, 0]} {...A(200, 900)}>
                     <LabelList dataKey="budget" position="right" formatter={(v) => v == null ? "" : fmtM(v)} style={{ ...axis(T), fontWeight: 700, fill: T.textOf(BRAND.blueBright) }} />
                   </Bar>
@@ -499,7 +503,11 @@ export function BenefitsRealizationPage({ T, session, supa }) {
               </ResponsiveContainer>
             </div>
           ) : noData(rev.length ? (isPMO ? "Add the budget and revenue of the revenue projects (pencil on each card below) and this chart fills in." : "Budget and revenue figures are being added by the PMO.")
-                                : "No revenue project in this view."), { "data-chart": "money" })}
+                                : "No revenue project in this view."), { "data-chart": "money" },
+          money.length ? [{ label: "Budget", color: BRAND.blueBright }, { label: "Revenue", color: DATA.positive }] : null,
+          // Wave 2: while few projects report, name the ones still awaiting revenue under the chart.
+          (() => { const wait = rev.filter(r => num(r.revenue) === null); return money.length && wait.length
+            ? `Awaiting revenue: ${wait.slice(0, 6).map(r => r.project_name).join(" · ")}${wait.length > 6 ? ` · and ${wait.length - 6} more` : ""}` : null; })())}
 
         {/* Revenue projects */}
         {rev.length > 0 && (

@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { TrendingUp, Plus, Pencil, Trash2, X } from "lucide-react";
-import { TYPE, SP, R, MOTION } from "./theme.js";
-import { useEscape } from "./useEscape.js";
-import { Select, EmptyState } from "./ui.jsx";
+import { TYPE, SP, R, MOTION, DATA } from "./theme.js";
+import { Select, EmptyState, Button } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
+import { Dialog, GoldButton, DateField, SectionHead, fmtM } from "./ds.jsx";
+import { brandSerif } from "./brandSerif.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BENEFITS REALIZED
@@ -45,32 +46,35 @@ const fmtDate = (d) => d ? new Date(d).toLocaleDateString("en-GB", { day: "numer
 const fmtPKR  = (n) => (n == null || n === "") ? null
   : parseFloat(n).toLocaleString("en-PK", { maximumFractionDigits: 0 });
 
-/* ── One benefit card ── */
+/* ── One benefit card (Wave 2: the value in the display face, status as a pill, category edge) ── */
 function BenefitCard({ T, benefit, index, showProject, onOpen }) {
   const near = useNear();
   const meta = BENEFIT_CATEGORY_META[benefit.category] || BENEFIT_CATEGORY_META.other;
   const st   = BENEFIT_STATUS_META[benefit.status] || BENEFIT_STATUS_META.realized;
   const [hover, setHover] = useState(false);
   const preview = (benefit.description || benefit.measure || "");
+  const tone = (c) => (T.textOf ? T.textOf(c) : c);
   return (
-    <div ref={near} className="pmo-near pmo-card-in" onClick={() => onOpen(benefit)}
+    <div ref={near} className="pmo-near pmo-card-in pmo-focusable" role="button" tabIndex={0} onClick={() => onOpen(benefit)}
+      onKeyDown={(e) => { if (e.key === "Enter") onOpen(benefit); }}
       onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
       style={{
         "--near-light": `${meta.color}16`,
-        padding: "14px 16px", borderRadius: R.lg, cursor: "pointer",
+        padding: "14px 16px 14px 18px", borderRadius: R.lg, cursor: "pointer", position: "relative",
         border: `1px solid ${hover ? `${meta.color}55` : T.border}`,
-        background: T.surface, marginBottom: 10,
+        background: T.surface, marginBottom: 10, boxSizing: "border-box",
         animationDelay: `${Math.min(index, 12) * 45}ms`,
         transform: hover ? "translateY(-2px)" : "translateY(0)",
-        boxShadow: hover ? `0 8px 20px -8px ${meta.color}44` : T.shadow,
+        boxShadow: `inset 3px 0 0 ${st.color}, ${hover ? `0 8px 20px -8px ${meta.color}44` : T.shadow}`,
         transition: `transform ${MOTION.base}, box-shadow ${MOTION.base}, border-color ${MOTION.base}`,
       }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 9px", borderRadius: R.pill,
-          background: `${meta.color}1E`, color: meta.color, ...TYPE.caption, fontWeight: 700 }}>
+          background: `${meta.color}1E`, color: tone(meta.color), ...TYPE.caption, fontWeight: 700 }}>
           {meta.label}
         </span>
-        <span style={{ ...TYPE.caption, color: st.color }}>{st.label}</span>
+        <span style={{ ...TYPE.caption, fontWeight: 700, color: tone(st.color), padding: "1px 8px", borderRadius: R.pill,
+          border: `1px solid ${st.color}55` }}>{st.label}</span>
         {showProject && (
           <>
             <span style={{ ...TYPE.caption, color: T.dim }}>·</span>
@@ -81,32 +85,35 @@ function BenefitCard({ T, benefit, index, showProject, onOpen }) {
         )}
         <span style={{ ...TYPE.caption, color: T.dim, marginLeft: "auto" }}>{relDate(benefit.created_at)}</span>
       </div>
-      <div style={{ ...TYPE.bodySm, color: T.text, fontWeight: 600, marginBottom: 4 }}>{benefit.title}</div>
-      {preview && (
-        <div style={{ ...TYPE.caption, color: T.textSoft, lineHeight: 1.5 }}>
-          {preview.length > 160 ? preview.slice(0, 157) + "…" : preview}
-        </div>
-      )}
-      {(fmtPKR(benefit.value_pkr) || benefit.realized_on) && (
-        <div style={{ display: "flex", gap: 12, marginTop: 8, flexWrap: "wrap" }}>
-          {fmtPKR(benefit.value_pkr) && (
-            <span style={{ ...TYPE.caption, color: T.textOf ? T.textOf("#22C55E") : "#22C55E", fontWeight: 700 }}>
-              PKR {fmtPKR(benefit.value_pkr)}
-            </span>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: SP.md }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ ...TYPE.bodySm, fontSize: 13.5, color: T.text, fontWeight: 600, marginBottom: 4 }}>{benefit.title}</div>
+          {preview && (
+            <div style={{ ...TYPE.caption, color: T.textSoft, lineHeight: 1.5 }}>
+              {preview.length > 160 ? preview.slice(0, 157) + "…" : preview}
+            </div>
           )}
           {benefit.realized_on && (
-            <span style={{ ...TYPE.caption, color: T.dim }}>Realized {fmtDate(benefit.realized_on)}</span>
+            <div style={{ ...TYPE.caption, color: T.dim, marginTop: 6 }}>Realized {fmtDate(benefit.realized_on)}</div>
           )}
         </div>
-      )}
+        {fmtPKR(benefit.value_pkr) && (
+          <div style={{ textAlign: "right", flexShrink: 0 }}>
+            <div style={{ fontFamily: brandSerif(), fontSize: 19, fontWeight: 600, lineHeight: 1.1, color: tone(DATA.positive),
+              fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }} title={`PKR ${fmtPKR(benefit.value_pkr)}`}>{fmtPKR(benefit.value_pkr)}</div>
+            <div style={{ ...TYPE.caption, color: T.dim }}>PKR value</div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-/* ── Full detail view ── */
+/* ── Full detail view (shared Dialog, Wave 2) ── */
 function BenefitDetailModal({ T, benefit, canWrite, onClose, onEdit, onDelete }) {
   const meta = BENEFIT_CATEGORY_META[benefit.category] || BENEFIT_CATEGORY_META.other;
   const st   = BENEFIT_STATUS_META[benefit.status] || BENEFIT_STATUS_META.realized;
+  const tone = (c) => (T.textOf ? T.textOf(c) : c);
   const FIELDS = [
     ["What the benefit is", benefit.description],
     ["How it was measured", benefit.measure],
@@ -114,66 +121,28 @@ function BenefitDetailModal({ T, benefit, canWrite, onClose, onEdit, onDelete })
     ["Realized on",         fmtDate(benefit.realized_on)],
   ].filter(([, v]) => v);
 
-  useEscape(onClose); // Escape closes this window (Wave 1)
-
   return (
-    <div onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
-        WebkitBackdropFilter: "blur(6px)", zIndex: 310, display: "flex", alignItems: "center",
-        justifyContent: "center", padding: 16 }}>
-      <div className="pmo-scale pmo-scroll" style={{ background: T.surface, border: `1px solid ${T.border}`,
-        borderRadius: R.xl, padding: SP.xxl, width: 560, maxWidth: "100%", maxHeight: "90vh",
-        overflow: "auto", boxShadow: T.shadowLg }}>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 18,
-          paddingBottom: 14, borderBottom: `1px solid ${T.border}` }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7, flexWrap: "wrap" }}>
-              <span style={{ padding: "2px 9px", borderRadius: R.pill, background: `${meta.color}1E`,
-                color: meta.color, ...TYPE.caption, fontWeight: 700 }}>{meta.label}</span>
-              <span style={{ ...TYPE.caption, color: st.color }}>{st.label}</span>
-            </div>
-            <div style={{ fontSize: 17, fontWeight: 700, color: T.text,
-              fontFamily: TYPE.display.fontFamily, lineHeight: 1.3 }}>{benefit.title}</div>
-          </div>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} aria-label="Close"
-            style={{ background: "none", border: "none", cursor: "pointer", color: T.muted, padding: 4 }}>
-            <X size={17} />
-          </button>
-        </div>
-
+    <Dialog T={T} title={benefit.title} icon={TrendingUp} tone={DATA.positive} onClose={onClose} width={560} zIndex={310}
+      sub={<span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ padding: "1px 9px", borderRadius: R.pill, background: `${meta.color}1E`, color: tone(meta.color), fontWeight: 700 }}>{meta.label}</span>
+        <span style={{ color: tone(st.color), fontWeight: 700 }}>{st.label}</span></span>}
+      footer={canWrite ? <>
+        <Button T={T} variant="ghost" icon={Trash2} onClick={() => onDelete(benefit)} style={{ color: tone(DATA.danger) }}>Delete</Button>
+        <span style={{ flex: 1 }} />
+        <Button T={T} variant="ghost" icon={Pencil} onClick={() => onEdit(benefit)}>Edit</Button>
+      </> : null}>
         {FIELDS.length === 0 ? (
           <div style={{ ...TYPE.caption, color: T.dim, marginBottom: 16 }}>No further detail was recorded.</div>
         ) : FIELDS.map(([label, value]) => (
           <div key={label} style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: T.muted, letterSpacing: 1,
-              textTransform: "uppercase", marginBottom: 4 }}>{label}</div>
+            <div style={{ ...TYPE.label, color: T.muted, marginBottom: 4 }}>{label}</div>
             <div style={{ ...TYPE.bodySm, color: T.text, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{value}</div>
           </div>
         ))}
-
-        <div style={{ ...TYPE.caption, color: T.dim, marginTop: 16, paddingTop: 12,
-          borderTop: `1px solid ${T.border}` }}>
+        <div style={{ ...TYPE.caption, color: T.dim, marginTop: 16, paddingTop: 12, borderTop: `1px solid ${T.border}` }}>
           Logged by {benefit.logged_by_name || "—"} · {relDate(benefit.created_at)}
         </div>
-
-        {canWrite && (
-          <div style={{ display: "flex", gap: SP.sm, marginTop: 18 }}>
-            <button className="pmo-focusable pmo-btn" onClick={() => onEdit(benefit)}
-              style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                padding: 9, borderRadius: R.md, border: `1px solid ${T.border}`, background: "none",
-                color: T.muted, cursor: "pointer", fontSize: 13, fontFamily: TYPE.body.fontFamily }}>
-              <Pencil size={13} /> Edit
-            </button>
-            <button className="pmo-focusable pmo-btn" onClick={() => onDelete(benefit)}
-              style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                padding: 9, borderRadius: R.md, border: "1px solid rgba(220,38,38,0.35)", background: "none",
-                color: "#DC2626", cursor: "pointer", fontSize: 13, fontFamily: TYPE.body.fontFamily }}>
-              <Trash2 size={13} /> Delete
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -188,7 +157,7 @@ function BenefitFormModal({ T, session, supa, benefit, projectId, onClose, onSav
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
   const inp = { background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: R.md, padding: "9px 12px",
     fontSize: 13.5, color: T.text, fontFamily: TYPE.body.fontFamily, outline: "none", width: "100%", boxSizing: "border-box" };
-  const lbl = { display: "block", fontSize: 11, fontWeight: 700, color: T.muted, letterSpacing: 1, textTransform: "uppercase", marginBottom: 5 };
+  const lbl = { display: "block", ...TYPE.label, color: T.muted, marginBottom: 5 };
   const ta  = { ...inp, resize: "vertical", fontFamily: TYPE.body.fontFamily, minHeight: 60 };
 
   const save = async () => {
@@ -219,24 +188,19 @@ function BenefitFormModal({ T, session, supa, benefit, projectId, onClose, onSav
     setSaving(false);
   };
 
-  useEscape(onClose, !saving); // Escape closes this window (Wave 1)
-
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
-      WebkitBackdropFilter: "blur(6px)", zIndex: 310, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div className="pmo-scale pmo-scroll" style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.xl,
-        padding: SP.xxl, width: 560, maxWidth: "100%", maxHeight: "90vh", overflow: "auto", boxShadow: T.shadowLg }}>
-        <div style={{ fontSize: 18, fontWeight: 700, color: T.text, fontFamily: TYPE.display.fontFamily,
-          marginBottom: 20, paddingBottom: 14, borderBottom: `1px solid ${T.border}` }}>
-          {benefit?.id ? "Edit Benefit" : "Add Benefit Realized"}
-        </div>
-
+    <Dialog T={T} title={benefit?.id ? "Edit Benefit" : "Add Benefit Realized"} icon={TrendingUp} tone={DATA.positive}
+      onClose={onClose} escape={!saving} closeOnOutside={!saving} width={560} zIndex={310}
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <GoldButton T={T} onClick={save} loading={saving} disabled={saving}>{benefit?.id ? "Save Changes" : "Add Benefit"}</GoldButton>
+      </>}>
         <div style={{ marginBottom: 14 }}>
           <label style={lbl}>Title *</label>
           <input value={form.title} onChange={e => set("title", e.target.value)}
             placeholder="e.g. Lab throughput up 40% after refit" style={inp} />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: SP.sm, marginBottom: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: SP.sm, marginBottom: 14 }}>
           <div>
             <label style={lbl}>Category</label>
             <Select T={T} value={form.category} onChange={e => set("category", e.target.value)} style={{ ...inp, cursor: "pointer" }}>
@@ -259,7 +223,7 @@ function BenefitFormModal({ T, session, supa, benefit, projectId, onClose, onSav
           <textarea value={form.measure || ""} onChange={e => set("measure", e.target.value)} rows={2} style={ta}
             placeholder="Evidence, baseline, or the figure it was compared against" />
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: SP.sm, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: SP.sm, marginBottom: 6 }}>
           <div>
             <label style={lbl}>Value (PKR)</label>
             <input value={form.value_pkr ?? ""} onChange={e => set("value_pkr", e.target.value)}
@@ -267,51 +231,30 @@ function BenefitFormModal({ T, session, supa, benefit, projectId, onClose, onSav
           </div>
           <div>
             <label style={lbl}>Realized on</label>
-            <input type="date" value={form.realized_on || ""} onChange={e => set("realized_on", e.target.value)} style={inp} />
+            <DateField T={T} value={form.realized_on || ""} onChange={v => set("realized_on", v)} aria-label="Realized on" />
           </div>
         </div>
 
         {err && (
-          <div style={{ marginBottom: 14, padding: "9px 13px", borderRadius: R.md, background: "rgba(248,113,113,0.1)",
-            border: "1px solid rgba(248,113,113,0.3)", color: "#F87171", ...TYPE.caption }}>{err}</div>
+          <div style={{ marginTop: 12, padding: "9px 13px", borderRadius: R.md, background: `${DATA.danger}1A`,
+            border: `1px solid ${DATA.danger}4D`, color: tone(DATA.danger), ...TYPE.caption }}>{err}</div>
         )}
-
-        <div style={{ display: "flex", gap: SP.sm }}>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} disabled={saving}
-            style={{ flex: 1, padding: 10, borderRadius: R.md, border: `1px solid ${T.border}`, background: "none",
-              color: T.muted, cursor: "pointer", fontSize: 13, fontFamily: TYPE.body.fontFamily }}>Cancel</button>
-          <button className="pmo-focusable pmo-btn" onClick={save} disabled={saving}
-            style={{ flex: 2, padding: 10, borderRadius: R.md, border: "none", background: saving ? T.muted : "#185078",
-              color: "#fff", cursor: saving ? "default" : "pointer", fontSize: 13, fontWeight: 700, fontFamily: TYPE.body.fontFamily }}>
-            {saving ? "Saving…" : benefit?.id ? "Save Changes" : "Add Benefit"}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
+  function tone(c) { return T.textOf ? T.textOf(c) : c; }
 }
 
 function ConfirmDeleteBenefit({ T, benefit, onCancel, onConfirm }) {
-  useEscape(onCancel); // Escape closes this window (Wave 1)
-
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
-      WebkitBackdropFilter: "blur(6px)", zIndex: 320, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.xl, padding: SP.xl,
-        width: 380, maxWidth: "100%", boxShadow: T.shadowLg }}>
-        <div style={{ ...TYPE.bodySm, color: T.text, marginBottom: 14 }}>
-          Delete "<strong>{benefit.title}</strong>"? This can't be undone.
-        </div>
-        <div style={{ display: "flex", gap: SP.sm }}>
-          <button className="pmo-focusable pmo-btn" onClick={onCancel}
-            style={{ flex: 1, padding: 9, borderRadius: R.md, border: `1px solid ${T.border}`, background: "none",
-              color: T.muted, cursor: "pointer", fontSize: 13 }}>Cancel</button>
-          <button className="pmo-focusable pmo-btn" onClick={onConfirm}
-            style={{ flex: 1, padding: 9, borderRadius: R.md, border: "none", background: "#DC2626",
-              color: "#fff", fontWeight: 700, cursor: "pointer", fontSize: 13 }}>Delete</button>
-        </div>
+    <Dialog T={T} title="Delete this benefit?" icon={Trash2} tone={DATA.danger} onClose={onCancel} width={400} zIndex={320}
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button T={T} variant="danger" onClick={onConfirm}>Delete</Button>
+      </>}>
+      <div style={{ ...TYPE.bodySm, color: T.text }}>
+        Delete "<strong>{benefit.title}</strong>"? This can't be undone.
       </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -341,21 +284,44 @@ export function ProjectBenefitsPanel({ T, session, supa, projectId, canWrite }) 
     setConfirmDel(null); setDetail(null); reload();
   };
 
+  // Summary (Wave 2): Realized / Partial / Expected bar and the value recorded, in the display face.
+  const list = benefits || [];
+  const counts = Object.keys(BENEFIT_STATUS_META).map(k => ({ k, n: list.filter(b => (b.status || "realized") === k).length }));
+  const value = list.reduce((m, b) => m + (parseFloat(b.value_pkr) || 0), 0);
+  const addBtn = canWrite && list.length > 0 && <GoldButton T={T} size="sm" icon={Plus} onClick={() => setModal({})}>Add Benefit</GoldButton>;
+
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between",
-        gap: SP.sm, marginBottom: SP.md, flexWrap: "wrap" }}>
-        <div style={{ ...TYPE.label, color: T.muted }}>
-          {benefits?.length ?? 0} benefit{benefits?.length === 1 ? "" : "s"} recorded
+      <SectionHead T={T} icon={TrendingUp} color={DATA.positive} title="Benefits Realized"
+        insight={`${list.length} benefit${list.length === 1 ? "" : "s"} recorded`} right={addBtn} />
+
+      {list.length > 0 && (
+        <div data-benefits-summary="" style={{ display: "flex", alignItems: "center", gap: SP.lg, flexWrap: "wrap", marginBottom: SP.md,
+          padding: "12px 16px", borderRadius: R.lg, background: T.surface, border: `1px solid ${T.border}` }}>
+          {value > 0 && (
+            <div>
+              <div style={{ fontFamily: brandSerif(), fontSize: 26, fontWeight: 600, lineHeight: 1.05, color: T.textOf ? T.textOf(DATA.positive) : DATA.positive,
+                fontVariantNumeric: "tabular-nums" }} title={`PKR ${fmtPKR(value)}`}>{fmtM(value, { prefix: "PKR " })}</div>
+              <div style={{ ...TYPE.caption, color: T.dim }}>value recorded</div>
+            </div>
+          )}
+          <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+            <div aria-hidden="true" style={{ display: "flex", height: 7, borderRadius: R.pill, overflow: "hidden",
+              background: T.mode === "dark" ? "rgba(255,255,255,0.08)" : "rgba(16,42,71,0.08)" }}>
+              {counts.filter(c => c.n).map((c, i) => <span key={c.k} className="ds-grow" style={{ width: `${c.n / list.length * 100}%`,
+                background: BENEFIT_STATUS_META[c.k].color, animationDelay: `${i * 120}ms` }} />)}
+            </div>
+            <div style={{ display: "flex", gap: SP.md, flexWrap: "wrap", marginTop: 6 }}>
+              {counts.map(c => (
+                <span key={c.k} style={{ ...TYPE.caption, color: c.n ? T.textSoft : T.dim, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <span style={{ width: 7, height: 7, borderRadius: R.pill, background: BENEFIT_STATUS_META[c.k].color }} />
+                  {c.n} {BENEFIT_STATUS_META[c.k].label.toLowerCase()}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
-        {canWrite && benefits?.length > 0 && (
-          <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", background: "#185078",
-              border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
-            <Plus size={13} /> Add Benefit
-          </button>
-        )}
-      </div>
+      )}
 
       {err && <div style={{ ...TYPE.bodySm, color: T.textOf(T.danger), marginBottom: SP.md }}>{err}</div>}
 
@@ -367,11 +333,7 @@ export function ProjectBenefitsPanel({ T, session, supa, projectId, canWrite }) 
             title="No benefits recorded yet"
             message="The results this project delivers once it is in use: savings, income, time saved or a better service, with the value where it can be measured."
             action={canWrite ? (
-              <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#185078",
-                  border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
-                <Plus size={13} /> Add Benefit
-              </button>) : null} />
+              <GoldButton T={T} size="sm" icon={Plus} onClick={() => setModal({})}>Add Benefit</GoldButton>) : null} />
         </div>
       ) : benefits.map((b, i) => (
         <BenefitCard key={b.id} T={T} benefit={b} index={i} showProject={false} onOpen={setDetail} />

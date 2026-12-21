@@ -21,6 +21,11 @@ import { composeWelcome } from "../supabase/functions/send-welcome-email/email.t
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const PORTAL = "https://pmoriphah.github.io/riphah-pmo-portal/";
+// A temporary password: 10 characters without look-alikes (0/O, 1/l/I).
+const makePassword = () => {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789", a = new Uint32Array(10);
+  crypto.getRandomValues(a); return Array.from(a, n => abc[n % abc.length]).join("");
+};
 const when = (s) => new Date(s).toLocaleString("en-GB", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit", timeZone:"Asia/Karachi" });
 
 export function WelcomeEmailModal({ T, session, supa, users, assignCount, initialUserId, onClose, isMobile }) {
@@ -60,8 +65,10 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
   // The saved CC list and standard password.
   useEffect(() => {
     supa("/rest/v1/settings?key=eq.welcome_email&select=value", {}, session.access_token)
-      .then(r => { const v = r?.[0]?.value || {}; const c = { cc: Array.isArray(v.cc) ? v.cc : [], password: v.password || "" }; setCfg(c); setPw(p => p || c.password); })
-      .catch(() => {});
+      .then(r => { const v = r?.[0]?.value || {}; const c = { cc: Array.isArray(v.cc) ? v.cc : [], password: v.password || "" }; setCfg(c);
+        // Wave 2: with no standard password saved, a temporary one is ready on open (the preview shows it; nothing is sent).
+        setPw(p => p || c.password || makePassword()); })
+      .catch(() => { setPw(p => p || makePassword()); });
   }, [supa, session.access_token]);
   const saveCfg = async (next) => {
     setCfg(next);
@@ -197,10 +204,7 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
                 onBlur={() => { if (pw.trim().length >= 8 && pw.trim() !== cfg.password) saveCfg({ ...cfg, password: pw.trim() }); }}
                 title="Saved as the standard password for every welcome email"
                 style={{ ...inp, fontFamily:"Consolas,Menlo,monospace", fontWeight:700, letterSpacing:0.3 }} />
-              <Button T={T} variant="ghost" icon={RefreshCw} title="Make a new temporary password" onClick={() => {
-                const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789", a = new Uint32Array(10);
-                crypto.getRandomValues(a); setPw(Array.from(a, n => abc[n % abc.length]).join(""));
-              }}>Generate</Button>
+              <Button T={T} variant="ghost" icon={RefreshCw} title="Make a new temporary password" onClick={() => setPw(makePassword())}>Generate</Button>
             </div>
             {/* Wave 1: no red message before anything is typed; it turns red only for a password that is too short */}
             <div style={{ ...TYPE.caption, color: pwOk ? T.textOf(T.warning || "#D89840") : pw.trim() ? T.textOf(T.danger) : T.muted, marginTop:6, lineHeight:1.5 }}>
@@ -232,8 +236,7 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
           <Button T={T} variant="ghost" icon={Plus} onClick={addCc} disabled={!ccDraft.trim()}>Add</Button>
         </div>
         <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>
-          {cfg.cc.length ? `The standing CC list (${cfg.cc.length} address${cfg.cc.length === 1 ? "" : "es"}) comes back for every email; removing or adding here changes this email only.`
-            : "No standing CC list is saved; an address added here is copied on this email only."} Tests go to you only.</div>
+          {cfg.cc.length ? `The standing CC list (${cfg.cc.length} address${cfg.cc.length === 1 ? "" : "es"}) comes back for every email; removing or adding here changes this email only. ` : ""}Tests go to you only.</div>
       </div>
 
       <div>
@@ -258,6 +261,8 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
     </div>
   );
 
+  const phoneFrame = view === "phone" && !isMobile;
+  const calm = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const preview = (
     <div style={{ display:"flex", flexDirection:"column", minHeight:0, flex:1 }}>
       <div style={{ display:"flex", alignItems:"center", gap:SP.sm, marginBottom:SP.sm, flexWrap:"wrap" }}>
@@ -271,13 +276,32 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
           </div>
         )}
       </div>
-      <div style={{ flex:1, minHeight: isMobile ? 520 : 0, background: T.mode === "dark" ? "#0B1424" : "#DDE6F0", borderRadius:R.lg,
-        border:`1px solid ${T.border}`, display:"flex", justifyContent:"center", overflow:"hidden", position:"relative" }}>
-        {loading && <div style={{ position:"absolute", top:10, right:12, ...TYPE.caption, color:T.muted }}>Loading their projects…</div>}
+      {/* Wave 2: the preview sits in a device frame that morphs between a laptop window and a phone */}
+      <div data-welcome-stage={phoneFrame ? "phone" : "computer"} style={{ flex:1, minHeight: isMobile ? 520 : 0,
+        background: T.mode === "dark" ? "radial-gradient(120% 90% at 50% 0%, #13233B, #0A1322)" : "radial-gradient(120% 90% at 50% 0%, #EEF3F9, #D6E0EC)",
+        borderRadius:R.lg, border:`1px solid ${T.border}`, display:"flex", justifyContent:"center", alignItems:"stretch", overflow:"hidden", position:"relative",
+        padding: isMobile ? 0 : phoneFrame ? "14px 0" : 14 }}>
+        {loading && <div style={{ position:"absolute", top:10, right:12, zIndex:2, ...TYPE.caption, color:T.muted }}>Loading their projects…</div>}
         {email && (
-          <iframe ref={frame} title="Email preview" sandbox="allow-same-origin"
-            style={{ border:0, width: view === "phone" && !isMobile ? 390 : "100%", maxWidth:"100%", height:"100%", minHeight: isMobile ? 520 : 0,
-              background:"#E8F0F8", boxShadow: view === "phone" ? "0 0 0 1px rgba(0,0,0,.08), 0 8px 30px rgba(0,0,0,.25)" : "none" }} />
+          <div className="pmo-welcome-device" style={{ display:"flex", flexDirection:"column", minHeight:0, maxWidth:"100%",
+            width: isMobile ? "100%" : phoneFrame ? 404 : "100%",
+            padding: isMobile ? 0 : phoneFrame ? "28px 7px 14px" : "0",
+            borderRadius: isMobile ? 0 : phoneFrame ? 40 : 12,
+            background: isMobile ? "transparent" : "#0C1626",
+            boxShadow: isMobile ? "none" : `0 0 0 1px ${T.mode === "dark" ? "rgba(255,255,255,.10)" : "rgba(12,30,51,.18)"}, 0 18px 44px rgba(4,12,24,${T.mode === "dark" ? ".55" : ".22"})`,
+            position:"relative", transition: calm ? "none" : "width .45s cubic-bezier(.2,.7,.2,1), border-radius .45s cubic-bezier(.2,.7,.2,1), padding .45s cubic-bezier(.2,.7,.2,1)" }}>
+            {!isMobile && (phoneFrame
+              ? <span aria-hidden="true" style={{ position:"absolute", top:10, left:"50%", width:88, height:9, marginLeft:-44, borderRadius:9, background:"#000" }} />
+              : <div aria-hidden="true" style={{ display:"flex", alignItems:"center", gap:6, padding:"8px 12px", borderBottom:"1px solid rgba(255,255,255,.06)" }}>
+                  {["#F87171", "#FBBF24", "#34D399"].map(c => <span key={c} style={{ width:9, height:9, borderRadius:"50%", background:c, opacity:.85 }} />)}
+                  <span style={{ flex:1, textAlign:"center", font:`500 11px ${TYPE.body.fontFamily}`, color:"rgba(255,255,255,.55)",
+                    whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>Inbox · {person?.email || ""}</span>
+                  <span style={{ width:39 }} />
+                </div>)}
+            <iframe ref={frame} title="Email preview" sandbox="allow-same-origin"
+              style={{ border:0, width:"100%", flex:1, minHeight: isMobile ? 520 : 0, display:"block",
+                borderRadius: isMobile ? 0 : phoneFrame ? 30 : "0 0 12px 12px", background:"#E8F0F8" }} />
+          </div>
         )}
       </div>
     </div>
@@ -292,13 +316,13 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
   }, []);
 
   return createPortal(<div style={{ position:"relative", zIndex:1300 }}>
-    <Modal T={T} icon={Mail} isMobile={isMobile} width={1180} onClose={onClose}
+    <Modal T={T} icon={Mail} isMobile={isMobile} width={1180} onClose={onClose} zIndex={1300}
       title="Welcome email"
       sub="Invites a project manager or a viewer to the portal. Nothing is sent until you press Send."
       footer={<>
         <Button T={T} variant="ghost" icon={Mail} loading={busy === "test"} disabled={!person || !!busy || !pwOk} onClick={() => call("test")}
           title="Sends this email to you only; nobody's password changes">Send test to me</Button>
-        <Button T={T} variant="primary" icon={Send} loading={busy === "send"} disabled={!person?.email || !!busy || !pwOk} onClick={() => call("send")}>
+        <Button T={T} variant="gold" icon={Send} loading={busy === "send"} disabled={!person?.email || !!busy || !pwOk} onClick={() => call("send")}>
           {confirm ? `Confirm: send to ${first || "them"}` : `Send to ${first || "them"}`}
         </Button>
       </>}>

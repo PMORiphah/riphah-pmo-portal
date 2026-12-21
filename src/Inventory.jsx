@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
-import { Boxes, Search, Download, Upload, ChevronDown, ChevronRight, X, ExternalLink, PackageCheck, Truck, Wrench, Building2, Users, FileText } from "lucide-react";
+import { Boxes, Search, Download, Upload, ChevronDown, ChevronRight, X, ExternalLink, PackageCheck, Truck, Wrench, Building2, Users, FileText, SlidersHorizontal, BarChart3, Package, HardHat, MapPin, Tag, Receipt } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Select, Modal, CAN_HOVER, useViewport } from "./ui.jsx";
 import { InventoryCharts } from "./InventoryCharts.jsx";
+import { PageHero, KpiGrid, KCard, HeroSwitch, DataTable, NameCell, DateField, SectionHead, Meter, goldText } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
 import { makeClassifier, CLASS_SETTING, CLASS_LABEL, CLASS_ORDER, lineKey } from "./inventoryClass.js";
 const InventoryImport = lazy(() => import("./InventoryImport.jsx").then(m => ({ default: m.InventoryImport })));
@@ -46,6 +47,11 @@ const SAP_STATE = {
   missing: { label: "Not in latest SAP sheet", color: DATA.warning },
   deleted: { label: "Deleted in SAP", color: DATA.danger },
 };
+// Wave 2: class-tinted icon tiles in the list and the detail window.
+const CLASS_ICON = { equipment: Boxes, building: HardHat, consumable: Package, service: Wrench };
+const CLASS_COLOR = { equipment: BRAND.blueBright, building: BRAND.gold, consumable: DATA.positive, service: "#8B7CF6" };
+// Hero sentence words for the class lens.
+const CLASS_WORD = { equipment: "equipment & assets", building: "building works & materials", consumable: "consumables", service: "services", goods: "goods", all: "purchases" };
 const PAGE = 1000;
 const GROUP_KEY = "pmo-inventory-group";
 const GROUPS = { site: "Grouped by campus / site", pc: "Grouped by profit centre", project: "Grouped by project", supplier: "Grouped by supplier", plant: "Grouped by plant" };
@@ -91,6 +97,9 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const [limit, setLimit] = useState({});              // group key → rows shown
   const [detail, setDetail] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
+  // Desktop refine row (wave 2): open by default; the choice stays in this browser.
+  const [filtersOpen, setFiltersOpenState] = useState(() => { try { return localStorage.getItem("pmo-inventory-refine") !== "off"; } catch { return true; } });
+  const setFiltersOpen = (v) => { setFiltersOpenState(v); try { if (v) localStorage.removeItem("pmo-inventory-refine"); else localStorage.setItem("pmo-inventory-refine", "off"); } catch { /* ignore */ } };
   const [map, setMap] = useState(null);                // setting inventory_profit_centres
   const [importing, setImporting] = useState(false);
   const [showCharts, setShowChartsState] = useState(() => { try { return localStorage.getItem(CHARTS_KEY) !== "off"; } catch { return true; } });
@@ -150,7 +159,8 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       pc: [...m.pc].sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), site, mg: s(m.mg) };
   }, [rows, map]);
 
-  const view = useMemo(() => {
+  // Every filter but the class (Wave 2: the Class switch shows how many lines each class holds).
+  const base = useMemo(() => {
     const words = norm(q).split(/\s+/).filter(Boolean);
     return (rows || []).filter(r => {
       if ((f.sap || "active") !== r.sapState) return false;
@@ -161,8 +171,6 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       if (f.pc && r.pc !== f.pc) return false;
       if (f.site && r.site !== f.site) return false;
       if (f.mg && r.material_group !== f.mg) return false;
-      // Class (PMO, 10 Nov 2026): Equipment & assets by default; "goods" = every goods line, "all" = everything.
-      if (f.type === "goods" ? r.is_service : (f.type !== "all" && r.cls !== f.type)) return false;
       if (f.status && r.delivery_status !== f.status) return false;
       if (f.from && (!r.po_date || r.po_date < f.from)) return false;
       if (f.to && (!r.po_date || r.po_date > f.to)) return false;
@@ -172,7 +180,15 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       }
       return true;
     });
-  }, [rows, f, q]);
+  }, [rows, f.sap, f.fy, f.project, f.supplier, f.plant, f.pc, f.site, f.mg, f.status, f.from, f.to, q]);
+  // Class (PMO, 10 Nov 2026): Equipment & assets by default; "goods" = every goods line, "all" = everything.
+  const inClass = (r, t) => !(t === "goods" ? r.is_service : (t !== "all" && r.cls !== t));
+  const view = useMemo(() => base.filter(r => inClass(r, f.type)), [base, f.type]);
+  const classCount = useMemo(() => {
+    const c = { goods: 0, all: base.length };
+    base.forEach(r => { c[r.cls] = (c[r.cls] || 0) + 1; if (!r.is_service) c.goods++; });
+    return c;
+  }, [base]);
 
   const kpi = useMemo(() => ({
     lines: view.length,
@@ -254,16 +270,6 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   if (rows === null) return <div style={{ flex: 1, padding: SP.xl, color: T.muted, fontSize: 13 }}>Loading the inventory…</div>;
 
-  const Kpi = ({ icon: Icon, label, value, sub, color, wide }) => (
-    <div className="pmo-lift" style={{ flex: "1 1 150px", minWidth: compact ? 0 : 150, gridColumn: wide ? "1 / -1" : undefined, padding: "12px 14px", borderRadius: R.lg,
-      background: T.surface, border: `1px solid ${T.border}`, boxShadow: T.shadow }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.label, fontSize: 9.5, color: T.dim }}>
-        <Icon size={12} color={T.textOf(color)} /> {label}
-      </div>
-      <div style={{ ...TYPE.display, fontSize: compact ? 19 : 22, color: T.text, marginTop: 4, fontVariantNumeric: "tabular-nums" }}>{value}</div>
-      {sub && <div style={{ ...TYPE.caption, color: T.muted, marginTop: 1 }}>{sub}</div>}
-    </div>
-  );
   const chip = (s) => {
     const m = STATUS[s] || SAP_STATE[s] || { label: s, color: T.muted };
     return (
@@ -272,58 +278,81 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       </span>
     );
   };
-  const GRID = "minmax(0,1fr) 92px 110px 118px 150px";
-  const Head = () => {
-    const h = (key, label, right) => (
-      <button className="pmo-focusable pmo-btn" onClick={() => setSort(s => ({ key, dir: s.key === key && s.dir === "desc" ? "asc" : "desc" }))}
-        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", ...TYPE.label, fontSize: 9.5,
-          color: sort.key === key ? T.text : T.dim, textAlign: right ? "right" : "left" }}>
-        {label}{sort.key === key ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}
-      </button>
-    );
-    return (
-      <div style={{ display: "grid", gridTemplateColumns: GRID, gap: SP.sm, padding: "7px 14px", background: T.card2 }}>
-        {h("description", "Item")}{h("qty", "Qty", true)}{h("total", "Total (PKR)", true)}{h("po_date", "PO date", true)}
-        <span style={{ ...TYPE.label, fontSize: 9.5, color: T.dim }}>Delivery</span>
-      </div>
-    );
+  // Delivered share of the ordered quantity (SAP "still to be delivered"), for the row's progress bar.
+  const delivShare = (r) => { const qn = Number(r.qty || 0); return qn > 0 ? Math.max(0, Math.min(1, (qn - Number(r.open_qty || 0)) / qn)) : (r.delivery_status === "delivered" ? 1 : 0); };
+  const sortBtn = (key, label, right) => (
+    <button className="pmo-focusable pmo-btn" onClick={() => setSort(s => ({ key, dir: s.key === key && s.dir === "desc" ? "asc" : "desc" }))}
+      aria-label={`Sort by ${label}`}
+      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", ...TYPE.label, color: sort.key === key ? T.text : T.muted,
+        textAlign: right ? "right" : "left", width: "100%" }}>
+      {label}{sort.key === key ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}
+    </button>
+  );
+  const metaOf = (r) => [SAP_STATE[r.sapState]?.label, groupBy !== "site" ? r.site : null, (f.type === "goods" || f.type === "all") ? CLASS_LABEL[r.cls] : (r.is_service ? "Service" : null)]
+    .filter(Boolean).join(" · ");
+  const projectChip = (r) => groupBy === "project" ? null : (
+    <span title={r.sap_project_name ? `${r.sap_project_name} (${r.sap_project_code})` : r.sap_project_code}
+      style={{ display: "inline-flex", alignItems: "center", gap: 4, maxWidth: "100%", padding: "1px 8px", borderRadius: R.pill,
+        background: `${BRAND.blueBright}${T.mode === "dark" ? "1F" : "14"}`, border: `1px solid ${BRAND.blueBright}33`,
+        color: T.textOf(BRAND.blueBright), fontSize: 11, fontWeight: 600, minWidth: 0 }}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sap_project_name ? `${r.sap_project_name} (${r.sap_project_code})` : r.sap_project_code}</span>
+    </span>
+  );
+  const classTile = (r, size = 30) => {
+    const Icon = CLASS_ICON[r.cls] || Boxes, c = CLASS_COLOR[r.cls] || BRAND.blueBright;
+    return <span aria-hidden="true" title={CLASS_LABEL[r.cls]} style={{ width: size, height: size, flexShrink: 0, borderRadius: R.sm, display: "flex",
+      alignItems: "center", justifyContent: "center", background: `${c}${T.mode === "dark" ? "24" : "1A"}` }}><Icon size={Math.round(size / 2)} color={T.textOf(c)} /></span>;
   };
-  const Row = ({ r, i }) => {
-    const meta = [SAP_STATE[r.sapState]?.label, r.supplier_name, `PO ${r.po_number}/${r.po_item}`, groupBy !== "project" ? (r.sap_project_name ? `${r.sap_project_name} (${r.sap_project_code})` : r.sap_project_code) : null, groupBy !== "site" ? r.site : null, (f.type === "goods" || f.type === "all") ? CLASS_LABEL[r.cls] : (r.is_service ? "Service" : null)]
-      .filter(Boolean).join(" · ");
-    if (compact) return (
-      <button key={r.id} onClick={() => setDetail(r)} className="pmo-focusable" data-inv-row
-        style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", borderTop: i ? `1px solid ${T.border}` : "none",
-          padding: "10px 12px", cursor: "pointer", fontFamily: TYPE.body.fontFamily }}>
+  const money = (r) => r.currency === "PKR" ? fmt(r.total) : <span title={`${r.currency} ${fmtQ(r.total)}`}>{r.currency} {fmtQ(r.total)}</span>;
+  const delivery = (r) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+      {r.sapState !== "active" ? chip(r.sapState) : chip(r.delivery_status)}
+      {r.sapState === "active" && <div title={`${fmtQ(Number(r.qty || 0) - Number(r.open_qty || 0))} of ${fmtQ(r.qty)} ${r.unit || ""} delivered`} style={{ maxWidth: 130 }}>
+        <Meter T={T} parts={delivShare(r)} color={(STATUS[r.delivery_status] || STATUS.delivered).color} height={3} />
+      </div>}
+    </div>
+  );
+  const COLUMNS = [
+    { key: "item", label: sortBtn("description", "Item"), render: (r) => (
+      <div style={{ display: "flex", gap: 10, alignItems: "flex-start", minWidth: 0 }}>
+        {classTile(r)}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <NameCell T={T} name={r.description} lines={1} />
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 8px", marginTop: 3, minWidth: 0 }}>
+            {projectChip(r)}
+            <span style={{ ...TYPE.caption, color: T.muted, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
+              {r.supplier_name || "—"} · <span style={{ ...TYPE.mono, fontSize: 10.5 }}>PO {r.po_number}/{r.po_item}</span>{metaOf(r) ? ` · ${metaOf(r)}` : ""}
+            </span>
+          </div>
+        </div>
+      </div>) },
+    { key: "qty", label: sortBtn("qty", "Qty", true), width: 92, align: "right", nowrap: true, render: (r) => <span style={{ color: T.textSoft }}>{fmtQ(r.qty)} {r.unit}</span> },
+    { key: "total", label: sortBtn("total", "Total (PKR)", true), width: 124, align: "right", nowrap: true,
+      render: (r) => <span style={{ fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums" }}>{money(r)}</span> },
+    { key: "po_date", label: sortBtn("po_date", "PO date", true), width: 112, align: "right", nowrap: true, render: (r) => <span style={{ color: T.muted }}>{fmtDay(r.po_date)}</span> },
+    { key: "delivery", label: "Delivery", width: 150, render: delivery },
+  ];
+  // Phone: one card per line (never sideways scroll).
+  const phoneCard = (r) => (
+    <div style={{ display: "flex", gap: 10, alignItems: "flex-start", minWidth: 0 }}>
+      {classTile(r, 28)}
+      <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.4, overflowWrap: "anywhere" }}>{r.description}</div>
-        <div style={{ ...TYPE.caption, color: T.muted, marginTop: 2, overflowWrap: "anywhere" }}>{meta}</div>
-        <div style={{ display: "flex", alignItems: "center", gap: SP.sm, marginTop: 4, flexWrap: "wrap" }}>
+        <div style={{ ...TYPE.caption, color: T.muted, marginTop: 2, overflowWrap: "anywhere" }}>
+          {[r.supplier_name, `PO ${r.po_number}/${r.po_item}`, groupBy !== "project" ? (r.sap_project_name ? `${r.sap_project_name} (${r.sap_project_code})` : r.sap_project_code) : null, metaOf(r)].filter(Boolean).join(" · ")}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: SP.sm, marginTop: 6, flexWrap: "wrap" }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, color: T.text }}>{r.currency === "PKR" ? `PKR ${fmt(r.total)}` : `${r.currency} ${fmtQ(r.total)}`}</span>
           <span style={{ ...TYPE.caption, color: T.dim }}>{fmtQ(r.qty)} {r.unit} · {fmtDay(r.po_date)}</span>
           <span style={{ marginLeft: "auto" }}>{r.sapState !== "active" ? chip(r.sapState) : chip(r.delivery_status)}</span>
         </div>
-      </button>
-    );
-    return (
-      <div key={r.id} role="button" tabIndex={0} data-inv-row onClick={() => setDetail(r)} onKeyDown={e => { if (e.key === "Enter") setDetail(r); }}
-        className="pmo-focusable inv-row"
-        style={{ display: "grid", gridTemplateColumns: GRID, gap: SP.sm, padding: "8px 14px", alignItems: "center", cursor: "pointer",
-          borderTop: i ? `1px solid ${T.border}` : "none", transition: `background ${MOTION.fast}` }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.description}>{r.description}</div>
-          <div style={{ ...TYPE.caption, color: T.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={meta}>{meta}</div>
-        </div>
-        <span style={{ fontSize: 12.5, color: T.textSoft, textAlign: "right", whiteSpace: "nowrap" }}>{fmtQ(r.qty)} {r.unit}</span>
-        <span style={{ fontSize: 12.5, color: T.text, fontWeight: 700, textAlign: "right", whiteSpace: "nowrap" }}>
-          {r.currency === "PKR" ? fmt(r.total) : <span title={`${r.currency} ${fmtQ(r.total)}`}>{r.currency} {fmtQ(r.total)}</span>}
-        </span>
-        <span style={{ fontSize: 12, color: T.muted, textAlign: "right", whiteSpace: "nowrap" }}>{fmtDay(r.po_date)}</span>
-        {r.sapState !== "active" ? chip(r.sapState) : chip(r.delivery_status)}
+        {r.sapState === "active" && <div style={{ marginTop: 6 }}><Meter T={T} parts={delivShare(r)} color={(STATUS[r.delivery_status] || STATUS.delivered).color} height={3} /></div>}
       </div>
-    );
-  };
+    </div>
+  );
 
-  // Desktop: an even grid (wave 1: at 1366 the flex row wrapped into ragged lines); phones: one per line.
+  const ctl = { width: "100%", minWidth: 0 };
+  // The refine row (wave 2): the selects in an even grid; Class moved to its own switch in the command bar.
   const filterBar = (
     <div data-inv-filters style={compact ? { display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center" }
       : { display: "grid", gap: SP.sm, alignItems: "center", gridTemplateColumns: "repeat(auto-fill, minmax(172px, 1fr))" }}>
@@ -338,100 +367,126 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
         ["status", "Any delivery", Object.entries(STATUS).map(([k, v]) => [k, v.label])],
       ].map(([k, all, list]) => (
         <Select key={k} T={T} size="sm" value={f[k]} active={!!f[k]} onChange={e => set(k, e.target.value)}
-          aria-label={all} style={compact ? { flex: "1 1 100%", maxWidth: "100%", minWidth: 0 } : { width: "100%", minWidth: 0 }}>
+          aria-label={all} style={compact ? { flex: "1 1 100%", maxWidth: "100%", minWidth: 0 } : ctl}>
           <option value="">{all}</option>
           {list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
       ))}
-      <Select T={T} size="sm" value={f.type} active={f.type !== "equipment"} onChange={e => set("type", e.target.value)} aria-label="Class"
-        style={compact ? { flex: "1 1 100%" } : { width: "100%", minWidth: 0 }}>
-        {CLASS_ORDER.map(c => <option key={c} value={c}>{CLASS_LABEL[c]}{c === "equipment" ? "" : " only"}</option>)}
-        <option value="goods">All goods (no services)</option>
-        <option value="all">Everything</option>
-      </Select>
+      {compact && (
+        <Select T={T} size="sm" value={f.type} active={f.type !== "equipment"} onChange={e => set("type", e.target.value)} aria-label="Class"
+          style={{ flex: "1 1 100%" }}>
+          {CLASS_ORDER.map(c => <option key={c} value={c}>{CLASS_LABEL[c]}{c === "equipment" ? "" : " only"} ({fmt(classCount[c] || 0)})</option>)}
+          <option value="goods">All goods (no services) ({fmt(classCount.goods)})</option>
+          <option value="all">Everything ({fmt(classCount.all)})</option>
+        </Select>
+      )}
       {(sapCount.missing > 0 || sapCount.deleted > 0) && (
         <Select T={T} size="sm" value={f.sap} active={!!f.sap} onChange={e => set("sap", e.target.value)} aria-label="SAP status"
-          style={compact ? { flex: "1 1 100%" } : { width: "100%", minWidth: 0 }}>
+          style={compact ? { flex: "1 1 100%" } : ctl}>
           <option value="">Lines in the latest SAP sheet</option>
           {sapCount.missing > 0 && <option value="missing">Not in latest SAP sheet ({fmt(sapCount.missing)})</option>}
           {sapCount.deleted > 0 && <option value="deleted">Deleted in SAP ({fmt(sapCount.deleted)})</option>}
         </Select>
       )}
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.caption, color: T.muted, flex: compact ? "1 1 100%" : "0 0 auto", gridColumn: compact ? undefined : "span 2", whiteSpace: "nowrap" }}>
-        PO date
-        <input type="date" value={f.from} onChange={e => set("from", e.target.value)} aria-label="PO date from"
-          style={{ background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: R.sm, color: T.text, padding: "4px 6px", fontSize: 12, colorScheme: T.mode === "dark" ? "dark" : "light" }} />
-        to
-        <input type="date" value={f.to} onChange={e => set("to", e.target.value)} aria-label="PO date to"
-          style={{ background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: R.sm, color: T.text, padding: "4px 6px", fontSize: 12, colorScheme: T.mode === "dark" ? "dark" : "light" }} />
-      </label>
+      <div data-inv-dates style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.caption, color: T.muted, flex: compact ? "1 1 100%" : undefined,
+        gridColumn: compact ? undefined : "span 2", minWidth: 0 }}>
+        <span style={{ whiteSpace: "nowrap" }}>PO date</span>
+        <DateField T={T} size="sm" value={f.from} onChange={v => set("from", v)} aria-label="PO date from" placeholder="From" max={f.to || undefined} />
+        <span>to</span>
+        <DateField T={T} size="sm" value={f.to} onChange={v => set("to", v)} aria-label="PO date to" placeholder="To" min={f.from || undefined} />
+      </div>
     </div>
   );
+  const classItems = [...CLASS_ORDER.map(c => [c, `${c === "equipment" ? "Equipment & assets" : CLASS_LABEL[c]} · ${fmt(classCount[c] || 0)}`]),
+    ["goods", `All goods · ${fmt(classCount.goods)}`], ["all", `Everything · ${fmt(classCount.all)}`]];
+  const word = CLASS_WORD[f.type] || "purchases";
+  const heroTitle = kpi.value > 0
+    ? `PKR ${fmtM(kpi.value)} of ${word} ordered · ${kpi.openValue > 0 ? `${fmtM(kpi.openValue)} still to arrive` : "all delivered"}`
+    : (view.length ? `${fmt(view.length)} lines of ${word}` : `No ${word} match these filters`);
+  const delivValue = Math.max(0, kpi.value - kpi.openValue);
 
   return (
     // The page scrolls inside its own area, like PMO Review: the portal's content column does not scroll by itself.
     <div className="pmo-scroll" data-inv-scroll style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}>
     <div data-page="inventory" style={{ padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: SP.md }}>
-      <style>{`.inv-row:hover{background:${T.surfaceRaised}}`}</style>
-      {/* Search, grouping, filters: at the top, above the figures and charts (PMO, 29 Oct 2026) */}
-      <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center" }}>
-        <Input T={T} icon={Search} value={q} onChange={e => { setQ(e.target.value); setLimit({}); }} onClear={() => setQ("")}
-          placeholder="Search item, material, PO, supplier or project…" aria-label="Search the inventory"
-          style={{ flex: "1 1 280px" }} />
-        <Select T={T} size="sm" value={groupBy} active={groupBy !== "none"} onChange={e => setGroupBy(e.target.value)} aria-label="Group by">
-          <option value="none">Group by…</option>
-          <option value="site">Group by campus / site</option>
-          <option value="pc">Group by profit centre</option>
-          <option value="project">Group by project</option>
-          <option value="supplier">Group by supplier</option>
-          <option value="plant">Group by plant</option>
-        </Select>
-        {compact && <Button T={T} size="sm" variant="ghost" onClick={() => setShowFilters(v => !v)}>{showFilters ? "Hide filters" : `Filters${activeFilters.length ? ` (${activeFilters.length})` : ""}`}</Button>}
-        <Button T={T} size="sm" variant="ghost" icon={Download} onClick={download} disabled={!view.length}>Download as Excel</Button>
-        {canEditPmo(session) && <Button T={T} size="sm" variant="accent" icon={Upload} onClick={() => setImporting(true)}>Import SAP sheet</Button>}
-      </div>
-      {(!compact || showFilters) && filterBar}
-      {(activeFilters.length > 0 || searching || groupBy !== "none") && (
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          {groupBy !== "none" && (
-            <button data-inv-group-chip onClick={() => setGroupBy("none")} className="pmo-focusable pmo-btn" title="Show the list without grouping"
-              style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 9px", borderRadius: R.pill, cursor: "pointer",
-                background: `${BRAND.gold}1f`, border: `1px solid ${BRAND.gold}66`, color: T.textOf(BRAND.gold), ...TYPE.caption, fontWeight: 700 }}>
-              {GROUPS[groupBy]} <X size={11} />
-            </button>
-          )}
-          {activeFilters.map(([k, v]) => (
-            <button key={k} onClick={() => set(k, k === "type" ? "equipment" : "")} className="pmo-focusable pmo-btn"
-              style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 9px", borderRadius: R.pill, cursor: "pointer",
-                background: `${BRAND.blueBright}1a`, border: `1px solid ${BRAND.blueBright}55`, color: T.textOf(BRAND.blueBright), ...TYPE.caption, fontWeight: 700 }}>
-              {k === "plant" ? plantName(v) : k === "status" ? STATUS[v]?.label : k === "sap" ? SAP_STATE[v]?.label : k === "type" ? (v === "all" ? "Everything" : v === "goods" ? "All goods" : CLASS_LABEL[v])
-                : k === "pc" ? (opts.pc.find(p => p[0] === v)?.[1] || `Profit centre ${v}`) : k === "mg" ? `Material group ${v}` : k === "from" ? `From ${fmtDay(v)}` : k === "to" ? `To ${fmtDay(v)}`
-                : k === "project" ? (opts.project.find(p => p[0] === v)?.[1] || v) : v} <X size={11} />
-            </button>
-          ))}
-          {(activeFilters.length > 0 || searching) && (
-            <button onClick={clearAll} className="pmo-focusable pmo-btn" title="Clear the search and filters (the grouping stays)"
-              style={{ background: "none", border: "none", cursor: "pointer", color: T.muted, ...TYPE.caption }}>Clear filters</button>
-          )}
+      {/* Wave 2: one sentence that states the situation; figures, filters and charts follow the lines shown. */}
+      <PageHero T={T} data-inv-hero kicker="Inventory · SAP ME2J" icon={Boxes} title={heroTitle}
+        sub={`${fmt(kpi.lines)} lines · ${fmt(kpi.projects)} project${kpi.projects === 1 ? "" : "s"} · ${fmt(kpi.suppliers)} supplier${kpi.suppliers === 1 ? "" : "s"}${lastImport ? ` · last import ${lastImport}` : ""}`} />
+      {/* Search, class, grouping, filters: at the top, above the figures and charts (PMO, 29 Oct 2026) */}
+      <div data-inv-command style={{ position: compact ? "relative" : "sticky", top: 8, zIndex: 6, display: "flex", flexDirection: "column", gap: SP.sm,
+        padding: compact ? SP.sm : `${SP.sm + 2}px ${SP.md}px`, borderRadius: R.lg, border: `1px solid ${T.border}`, boxShadow: T.shadowSm,
+        background: T.surfaceFloat || T.surface, backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)" }}>
+        <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center" }}>
+          <Input T={T} icon={Search} value={q} onChange={e => { setQ(e.target.value); setLimit({}); }} onClear={() => setQ("")}
+            placeholder="Search item, material, PO, supplier or project…" aria-label="Search the inventory"
+            style={{ flex: "1 1 260px" }} />
+          <Select T={T} size="sm" value={groupBy} active={groupBy !== "none"} onChange={e => setGroupBy(e.target.value)} aria-label="Group by">
+            <option value="none">Group by…</option>
+            <option value="site">Group by campus / site</option>
+            <option value="pc">Group by profit centre</option>
+            <option value="project">Group by project</option>
+            <option value="supplier">Group by supplier</option>
+            <option value="plant">Group by plant</option>
+          </Select>
+          <Button T={T} size="sm" variant={showFilters || (!compact && filtersOpen) ? "accent" : "ghost"} icon={SlidersHorizontal} data-inv-refine
+            onClick={() => compact ? setShowFilters(v => !v) : setFiltersOpen(!filtersOpen)}
+            aria-expanded={compact ? showFilters : filtersOpen}>
+            {compact ? (showFilters ? "Hide filters" : `Filters${activeFilters.length ? ` (${activeFilters.length})` : ""}`)
+              : `Refine${activeFilters.filter(([k]) => k !== "type").length ? ` · ${activeFilters.filter(([k]) => k !== "type").length}` : ""}`}
+          </Button>
+          <Button T={T} size="sm" variant="ghost" icon={Download} onClick={download} disabled={!view.length}>Download as Excel</Button>
+          {canEditPmo(session) && <Button T={T} size="sm" variant="gold" icon={Upload} onClick={() => setImporting(true)}>Import SAP sheet</Button>}
         </div>
-      )}
+        {!compact && <div data-inv-class-switch style={{ display: "flex", alignItems: "center", gap: SP.sm, flexWrap: "wrap" }}>
+          <span style={{ ...TYPE.label, color: T.muted }}>Class</span>
+          <HeroSwitch T={T} onDark={false} size="sm" value={f.type} onChange={v => set("type", v)} items={classItems} aria-label="Class" />
+        </div>}
+      </div>
+      {(compact ? showFilters : filtersOpen) && filterBar}
+        {(activeFilters.length > 0 || searching || groupBy !== "none") && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            {groupBy !== "none" && (
+              <button data-inv-group-chip onClick={() => setGroupBy("none")} className="pmo-focusable pmo-btn" title="Show the list without grouping"
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 9px", borderRadius: R.pill, cursor: "pointer",
+                  background: `${BRAND.blueBright}1a`, border: `1px solid ${BRAND.blueBright}55`, color: T.textOf(BRAND.blueBright), ...TYPE.caption, fontWeight: 700 }}>
+                {GROUPS[groupBy]} <X size={11} />
+              </button>
+            )}
+            {activeFilters.map(([k, v]) => (
+              <button key={k} onClick={() => set(k, k === "type" ? "equipment" : "")} className="pmo-focusable pmo-btn" title="Remove this filter"
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 9px", borderRadius: R.pill, cursor: "pointer",
+                  background: `${BRAND.gold}1f`, border: `1px solid ${BRAND.gold}66`, color: goldText(T), ...TYPE.caption, fontWeight: 700 }}>
+                {k === "plant" ? plantName(v) : k === "status" ? STATUS[v]?.label : k === "sap" ? SAP_STATE[v]?.label : k === "type" ? (v === "all" ? "Everything" : v === "goods" ? "All goods" : CLASS_LABEL[v])
+                  : k === "pc" ? (opts.pc.find(p => p[0] === v)?.[1] || `Profit centre ${v}`) : k === "mg" ? `Material group ${v}` : k === "from" ? `From ${fmtDay(v)}` : k === "to" ? `To ${fmtDay(v)}`
+                  : k === "project" ? (opts.project.find(p => p[0] === v)?.[1] || v) : v} <X size={11} />
+              </button>
+            ))}
+            {(activeFilters.length > 0 || searching) && (
+              <button onClick={clearAll} className="pmo-focusable pmo-btn" title="Clear the search and filters (the grouping stays)"
+                style={{ background: "none", border: "none", cursor: "pointer", color: T.muted, ...TYPE.caption }}>Clear filters</button>
+            )}
+          </div>
+        )}
       {err && <div style={{ fontSize: 12.5, color: T.textOf(DATA.danger) }}>{err}</div>}
 
       {/* Figures for what is shown */}
-      <div style={compact ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: SP.sm } : { display: "flex", gap: SP.sm, flexWrap: "wrap" }}>
-        <Kpi icon={Boxes} label="Items" value={fmt(kpi.lines)} sub={f.type === "equipment" ? "equipment & asset lines" : f.type === "goods" ? "goods lines" : f.type === "all" ? "PO lines" : `${(CLASS_LABEL[f.type] || "").toLowerCase()} lines`} color={BRAND.blueBright} wide={compact} />
-        <Kpi icon={PackageCheck} label="Total value" value={`PKR ${fmtM(kpi.value)}`}
-          sub={kpi.other.length ? `+ ${kpi.other.map(r => `${r.currency} ${fmtQ(r.total)}`).join(", ")}` : "ordered"} color={DATA.positive} />
-        <Kpi icon={Truck} label="Still to be delivered" value={`PKR ${fmtM(kpi.openValue)}`} sub={`${fmt(kpi.openLines)} lines not fully delivered`} color={DATA.warning} />
-        <Kpi icon={Building2} label="Projects" value={fmt(kpi.projects)} color={BRAND.gold} />
-        <Kpi icon={Users} label="Suppliers" value={fmt(kpi.suppliers)} color="#8B7CF6" />
-      </div>
+      <KpiGrid min={170} data-inv-kpis>
+        <KCard T={T} index={0} icon={Boxes} label="Items" value={fmt(kpi.lines)} color={BRAND.blueBright}
+          sub={f.type === "equipment" ? "equipment & asset lines" : f.type === "goods" ? "goods lines" : f.type === "all" ? "PO lines" : `${(CLASS_LABEL[f.type] || "").toLowerCase()} lines`}
+          meter={kpi.lines ? (kpi.lines - kpi.openLines) / kpi.lines : 0} />
+        <KCard T={T} index={1} icon={PackageCheck} label="Total value" value={`PKR ${fmtM(kpi.value)}`} color={DATA.positive}
+          sub={kpi.other.length ? `+ ${kpi.other.map(r => `${r.currency} ${fmtQ(r.total)}`).join(", ")}` : "ordered"}
+          meter={kpi.value ? delivValue / kpi.value : 0} />
+        <KCard T={T} index={2} icon={Truck} label="Still to be delivered" value={`PKR ${fmtM(kpi.openValue)}`} color={DATA.warning}
+          sub={`${fmt(kpi.openLines)} lines not fully delivered`} meter={kpi.value ? kpi.openValue / kpi.value : 0} />
+        <KCard T={T} index={3} icon={Building2} label="Projects" value={fmt(kpi.projects)} color={BRAND.gold} sub="SAP projects with these lines" />
+        <KCard T={T} index={4} icon={Users} label="Suppliers" value={fmt(kpi.suppliers)} color="#8B7CF6" sub="vendors on the POs" />
+      </KpiGrid>
 
       {/* Insights (PMO, 29 Oct 2026): four charts over the lines the list shows; a click filters the list */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ ...TYPE.label, color: T.muted }}>Insights</div>
-        <Button T={T} size="sm" variant="ghost" onClick={() => setShowCharts(!showCharts)} data-inv-charts-toggle>{showCharts ? "Hide charts" : "Show charts"}</Button>
-      </div>
+      <SectionHead T={T} icon={BarChart3} title="Insights" color={BRAND.blueBright}
+        insight="Four charts over exactly the lines below · click a bar, slice or month to filter"
+        right={<Button T={T} size="sm" variant="ghost" onClick={() => setShowCharts(!showCharts)} data-inv-charts-toggle>{showCharts ? "Hide charts" : "Show charts"}</Button>} />
       {showCharts && view.length > 0 && (
         <InventoryCharts T={T} rows={view} compact={compact} onPick={(kind, v) => {
           if (!v) return;
@@ -450,16 +505,20 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
           {rows.length ? "Nothing matches the search and filters." : "No inventory loaded yet."}
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: SP.sm }}>
+        <div data-list="inventory" style={{ display: "flex", flexDirection: "column", gap: SP.sm }}>
           {groups.map(g => {
             const exp = isOpen(g.key);
             const shown = limit[g.key] || SHOW;
+            const gDel = g.rows.length ? (g.rows.length - g.open) / g.rows.length : 0;
             return (
-              <div key={g.key} data-inv-group={g.key} style={{ border: `1px solid ${T.border}`, borderRadius: R.lg, overflow: "hidden", background: T.surface }}>
+              <div key={g.key} data-inv-group={g.key} style={{ border: `1px solid ${T.border}`, borderRadius: R.lg, overflow: compact ? "visible" : "hidden",
+                background: compact && g.label == null ? "transparent" : T.surface, borderColor: compact && g.label == null ? "transparent" : T.border }}>
                 {g.label != null && (
-                  <div style={{ display: "flex", alignItems: "center", gap: SP.sm, padding: compact ? "9px 12px" : "10px 14px",
-                    background: exp ? T.card2 : "transparent", cursor: "pointer" }}
-                    onClick={() => setOpen(o => ({ ...o, [g.key]: !exp }))}>
+                  <div role="button" tabIndex={0} aria-expanded={exp} className="pmo-focusable"
+                    style={{ display: "flex", alignItems: "center", gap: SP.sm, padding: compact ? "9px 12px" : "11px 14px",
+                    background: exp ? T.card2 : "transparent", cursor: "pointer", borderBottom: exp ? `1px solid ${T.border}` : "none" }}
+                    onClick={() => setOpen(o => ({ ...o, [g.key]: !exp }))}
+                    onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(o => ({ ...o, [g.key]: !exp })); } }}>
                     {exp ? <ChevronDown size={15} color={T.muted} /> : <ChevronRight size={15} color={T.muted} />}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 13.5, fontWeight: 700, color: T.text, lineHeight: 1.35, overflowWrap: "anywhere" }}>
@@ -474,15 +533,17 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
                       </div>
                       <div style={{ ...TYPE.caption, color: T.muted }}>{[g.sub, `${fmt(g.rows.length)} lines`, g.open ? `${fmt(g.open)} not fully delivered` : "all delivered"].filter(Boolean).join(" · ")}</div>
                     </div>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: T.text, whiteSpace: "nowrap" }}>PKR {fmt(g.value)}</div>
+                    {!compact && <div title={`${Math.round(gDel * 100)}% of lines fully delivered`} style={{ width: 90 }}>
+                      <Meter T={T} parts={gDel} color={DATA.positive} height={4} /></div>}
+                    <div style={{ fontSize: 13, fontWeight: 700, color: T.text, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>PKR {fmt(g.value)}</div>
                   </div>
                 )}
                 {exp && (
-                  <div>
-                    {!compact && Head()}
-                    {g.rows.slice(0, shown).map((r, i) => Row({ r, i }))}
+                  <div style={compact && g.label != null ? { padding: SP.sm } : undefined}>
+                    <DataTable T={T} columns={COLUMNS} rows={g.rows.slice(0, shown)} rowKey={(r) => r.id} onRowClick={(r) => setDetail(r)}
+                      rowProps={() => ({ "data-inv-row": "" })} card={phoneCard} style={{ borderRadius: 0 }} />
                     {g.rows.length > shown && (
-                      <div style={{ padding: "8px 14px", borderTop: `1px solid ${T.border}` }}>
+                      <div style={{ padding: "8px 14px", borderTop: compact ? "none" : `1px solid ${T.border}` }}>
                         <Button T={T} size="sm" variant="ghost" onClick={() => setLimit(l => ({ ...l, [g.key]: shown + SHOW * 2 }))}>
                           Show more ({fmt(g.rows.length - shown)} left)
                         </Button>
@@ -528,16 +589,58 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
     return () => { live = false; };
   }, [r.id, supa, session]);
   const line = (label, value) => (
-    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "180px minmax(0,1fr)", gap: isMobile ? 0 : SP.sm, padding: "6px 0", borderBottom: `1px solid ${T.border}` }}>
+    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "150px minmax(0,1fr)", gap: isMobile ? 0 : SP.sm, padding: "6px 0", borderBottom: `1px solid ${T.border}` }}>
       <span style={{ ...TYPE.caption, color: T.muted }}>{label}</span>
       <span style={{ fontSize: 13, color: T.text, overflowWrap: "anywhere" }}>{value ?? "—"}</span>
     </div>
   );
   const st = STATUS[r.delivery_status];
+  const stc = st?.color || T.muted;
+  // Wave 2: total and a delivery ring first, then three tiles, then Where / Who / What; the SAP row folds away.
+  const qn = Number(r.qty || 0), delivered = Math.max(0, qn - Number(r.open_qty || 0));
+  const share = qn > 0 ? Math.min(1, delivered / qn) : (r.delivery_status === "delivered" ? 1 : 0);
+  const RING = 30, CIRC = 2 * Math.PI * RING;
+  const group = (Icon, title, children) => (
+    <div style={{ marginTop: SP.md }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.muted, marginBottom: 2 }}><Icon size={12} /> {title}</div>
+      {children}
+    </div>
+  );
+  const tile = (label, value, sub, c, span) => (
+    <div style={{ minWidth: 0, gridColumn: span ? "1 / -1" : undefined, padding: "10px 12px", borderRadius: R.md, background: T.surfaceRaised, border: `1px solid ${T.border}`, position: "relative", overflow: "hidden" }}>
+      <span aria-hidden="true" style={{ position: "absolute", left: 0, top: 8, bottom: 8, width: 3, borderRadius: R.pill, background: c }} />
+      <div style={{ ...TYPE.label, fontSize: 9.5, color: T.muted }}>{label}</div>
+      <div style={{ fontSize: 15, fontWeight: 700, color: T.text, marginTop: 3, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{value}</div>
+      {sub && <div style={{ ...TYPE.caption, color: T.dim, marginTop: 1 }}>{sub}</div>}
+    </div>
+  );
   return (
-    <Modal T={T} title={r.description} sub={`PO ${r.po_number} / item ${r.po_item}`} icon={r.is_service ? Wrench : Boxes} onClose={onClose} isMobile={isMobile} width={640}
+    <Modal T={T} title={r.description} sub={`PO ${r.po_number} / item ${r.po_item}`} icon={r.is_service ? Wrench : Boxes} onClose={onClose} isMobile={isMobile} width={660}
       footer={<Button T={T} variant="ghost" onClick={onClose}>Close</Button>}>
-      <div>
+      <div data-inv-detail-head style={{ display: "flex", alignItems: "center", gap: SP.lg, padding: SP.md, borderRadius: R.lg,
+        background: `${stc}${T.mode === "dark" ? "14" : "10"}`, border: `1px solid ${stc}33` }}>
+        <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label={`${Math.round(share * 100)}% of the quantity delivered`} style={{ flexShrink: 0 }}>
+          <circle cx="38" cy="38" r={RING} fill="none" stroke={T.border} strokeWidth="7" />
+          <circle cx="38" cy="38" r={RING} fill="none" stroke={stc} strokeWidth="7" strokeLinecap="round" transform="rotate(-90 38 38)"
+            strokeDasharray={`${CIRC * share} ${CIRC}`} />
+          <text x="38" y="42" textAnchor="middle" fontSize="15" fontWeight="700" fill={T.text} style={{ fontFamily: TYPE.body.fontFamily }}>{Math.round(share * 100)}%</text>
+        </svg>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <div style={{ ...TYPE.label, color: T.muted }}>Total</div>
+          <div style={{ fontSize: isMobile ? 20 : 24, fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums", lineHeight: 1.15 }}>{r.currency} {fmtQ(r.total)}</div>
+          <div style={{ marginTop: 4, display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ color: T.textOf(stc), fontWeight: 700, fontSize: 12.5 }}>{st?.label || r.delivery_status}</span>
+            {r.sapState !== "active" && <span style={{ color: T.textOf(SAP_STATE[r.sapState].color), fontWeight: 700, fontSize: 12.5 }}>· {SAP_STATE[r.sapState].label}</span>}
+            <span style={{ ...TYPE.caption, color: T.muted }}>{fmtQ(delivered)} of {fmtQ(r.qty)} {r.unit || ""} delivered</span>
+          </div>
+        </div>
+      </div>
+      <div style={{ display: "grid", gap: SP.sm, marginTop: SP.sm, gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(3, minmax(0,1fr))" }}>
+        {tile("Quantity", `${fmtQ(r.qty)} ${r.unit || ""}`, `net price ${r.currency} ${fmtQ(r.net_price)}`, BRAND.blueBright)}
+        {tile("Still to be delivered", `${r.currency} ${fmtQ(r.open_value)}`, `${fmtQ(r.open_qty)} ${r.unit || ""}`, DATA.warning)}
+        {tile("Still to be invoiced", `${r.currency} ${fmtQ(r.to_invoice_value)}`, null, "#8B7CF6", isMobile)}
+      </div>
+      {group(MapPin, "Where", <>
         {line("Project", <span>{r.sap_project_name || "—"} <span style={{ color: T.muted }}>({r.sap_project_code} · {r.fiscal_year})</span>
           {(r.project_id || r.past_project_id) && (
             <button className="pmo-focusable pmo-btn" onClick={() => r.project_id ? onOpenProject(r.project_id) : onOpenPast(r.past_project_id)}
@@ -545,9 +648,17 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
               Open {r.project_id ? "project" : "on Past Projects"} <ExternalLink size={11} style={{ verticalAlign: "-1px" }} />
             </button>
           )}</span>)}
+        {line("Campus / site", r.site)}
+        {line("Profit centre", r.pc ? `${r.pc}${r.pc_name ? ` · ${r.pc_name}` : ""}` : null)}
+        {line("Plant", r.plant ? `${plantName(r.plant)} (${r.plant})` : null)}
+        {line("Storage location", r.profit_center)}
+      </>)}
+      {group(Users, "Who", <>
         {line("Supplier", r.supplier_name ? `${r.supplier_name}${r.supplier_code ? ` (${r.supplier_code})` : ""}` : null)}
         {line("PO date", fmtDay(r.po_date))}
         {line("PO type", r.po_type)}
+      </>)}
+      {group(Tag, "What", <>
         {line("Material", r.material)}
         {line("Material group", r.material_group)}
         {line("Goods / service", r.is_service ? "Service" : "Goods")}
@@ -562,11 +673,6 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
             </Select>)}
             {saveErr && <span style={{ ...TYPE.caption, color: T.textOf(DATA.danger) }}>{saveErr}</span>}
           </span>))}
-        {line("Plant", r.plant ? `${plantName(r.plant)} (${r.plant})` : null)}
-        {line("Profit centre", r.pc ? `${r.pc}${r.pc_name ? ` · ${r.pc_name}` : ""}` : null)}
-        {line("Campus / site", r.site)}
-        {line("Storage location", r.profit_center)}
-        {line("Quantity", `${fmtQ(r.qty)} ${r.unit || ""}`)}
         {line("Net price", `${r.currency} ${fmtQ(r.net_price)}`)}
         {line("Total", <b>{r.currency} {fmtQ(r.total)}</b>)}
         {r.sapState !== "active" && line("SAP status", <span style={{ color: T.textOf(SAP_STATE[r.sapState].color), fontWeight: 700 }}>
@@ -574,13 +680,13 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
         {line("Delivery", <span style={{ color: T.textOf(st?.color || T.muted), fontWeight: 700 }}>{st?.label || r.delivery_status}</span>)}
         {line("Still to be delivered", `${fmtQ(r.open_qty)} ${r.unit || ""} · ${r.currency} ${fmtQ(r.open_value)}`)}
         {line("Still to be invoiced", `${r.currency} ${fmtQ(r.to_invoice_value)}`)}
-      </div>
-      <div style={{ marginTop: SP.md }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.label, fontSize: 9.5, color: T.dim, marginBottom: 4 }}>
-          <FileText size={11} /> SAP row as exported{raw?.source ? ` · ${raw.source}` : ""}
-        </div>
+      </>)}
+      <details style={{ marginTop: SP.md }}>
+        <summary className="pmo-focusable" style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.label, color: T.muted, cursor: "pointer", padding: "4px 0" }}>
+          <FileText size={12} /> SAP row as exported{raw?.source ? ` · ${raw.source}` : ""}
+        </summary>
         {!raw ? <div style={{ ...TYPE.caption, color: T.muted }}>Loading…</div> : (
-          <div style={{ maxHeight: 220, overflowY: "auto", border: `1px solid ${T.border}`, borderRadius: R.md, padding: "4px 10px" }}>
+          <div style={{ maxHeight: 220, overflowY: "auto", border: `1px solid ${T.border}`, borderRadius: R.md, padding: "4px 10px", marginTop: 6 }}>
             {Object.entries(raw.raw || {}).map(([k, v]) => (
               <div key={k} style={{ display: "flex", gap: SP.sm, padding: "3px 0", fontSize: 12, borderBottom: `1px solid ${T.border}` }}>
                 <span style={{ flex: "0 0 45%", color: T.muted }}>{k}</span><span style={{ color: T.textSoft, overflowWrap: "anywhere", minWidth: 0 }}>{String(v)}</span>
@@ -588,7 +694,7 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
             ))}
           </div>
         )}
-      </div>
+      </details>
     </Modal>
   );
 }

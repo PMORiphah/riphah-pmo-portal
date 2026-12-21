@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { brandSerif } from "./brandSerif.js";
 import {
   ResponsiveContainer, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
@@ -9,8 +10,10 @@ import {
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Modal, Section, SectionTitle, EmptyState, useViewport } from "./ui.jsx";
 import { EnhanceAI } from "./EnhanceAI.jsx";
+import { DateField } from "./ds.jsx";
 import { loadPrDocs, PrDocsModal } from "./ProjectPrs.jsx";
 import { nameInitials } from "./nameInitials.js";
+import { ChartCard, barValueLabel } from "./ds.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TASKS / GOALS (PMO, 12 Nov 2026). PMO only (nav + RLS on pmo_tasks).
@@ -181,8 +184,16 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const [showDone, setShowDone] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [anim, setAnim] = useState(() => !reduced());
-  useEffect(() => { const t = setTimeout(() => setAnim(false), 1600); return () => clearTimeout(t); }, []);
+  // Draw once: the charts animate on first render, then stop. Timed from when the data has
+  // arrived (it was timed from mount, so a slow load cut the animation short and Recharts
+  // never showed the bar value labels, which wait for the animation to end; Wave 2).
+  const loaded = rows !== null;
+  useEffect(() => { if (!loaded) return; const t = setTimeout(() => setAnim(false), 2400); return () => clearTimeout(t); }, [loaded]);
   const A = (begin, dur) => ({ isAnimationActive: anim, animationBegin: begin, animationDuration: dur, animationEasing: "ease-out" });
+  // Bars that carry value labels keep one animation setting: Recharts 3 never shows a bar's
+  // labels once isAnimationActive is switched off mid-way, so these do not take part in the
+  // draw-once switch (they still draw in once; they only glide again if their data changes).
+  const AL = (begin, dur) => ({ isAnimationActive: !reduced(), animationBegin: begin, animationDuration: dur, animationEasing: "ease-out" });
 
   const load = useCallback(async () => {
     setErr(null);
@@ -280,11 +291,6 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const byDue = (a, b) => (a.due_date || "9999") < (b.due_date || "9999") ? -1 : (a.due_date || "9999") > (b.due_date || "9999") ? 1 : (b.priority === "high") - (a.priority === "high");
   const short = (key) => String(listMeta[key]?.label || "").replace(/^(Mr|Mrs|Ms|Engr|Dr)\.?\s+/i, "").split(" ")[0];
 
-  const card = (tone, icon, title, sub, body, attr) => (
-    <Section T={T} tone={tone} pad={compact ? SP.md : SP.lg} {...attr} style={{ minWidth: 0 }}>
-      <SectionTitle T={T} icon={icon} title={title} sub={sub} />{body}
-    </Section>
-  );
   const CH = 240;
   const iconBtn = (Icon, label, onClick, color, attr = {}) => (
     <button onClick={onClick} title={label} aria-label={label} className="pmo-focusable pmo-btn" {...attr}
@@ -876,7 +882,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
         <div style={{ position: "relative", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: SP.lg }}>
           <div style={{ minWidth: 0, flex: "1 1 320px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.label, color: BRAND.gold, letterSpacing: 1.4 }}><Target size={13} /> PMO Goals</div>
-            <div style={{ ...TYPE.display, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>
+            <div style={{ ...TYPE.display, fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>
               <CountUp value={k.open} /> open task{k.open === 1 ? "" : "s"} across the team
             </div>
             <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 6 }}>
@@ -951,7 +957,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
           )}
           <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap" }}>
             <Button T={T} size="sm" icon={History} onClick={() => setHistory({ maker: null })} data-pr-history>PR history · {prCleared.length}</Button>
-            <Button T={T} size="sm" variant="primary" icon={Plus} onClick={() => setEdit({ list: "pending_pr" })} data-add="pending_pr" aria-label="Add a pending PR">Add PR</Button>
+            <Button T={T} size="sm" variant="gold" icon={Plus} onClick={() => setEdit({ list: "pending_pr" })} data-add="pending_pr" aria-label="Add a pending PR">Add PR</Button>
           </div>
         </div>
         <div style={{ padding: compact ? "10px 14px 14px" : "12px 20px 20px" }}>
@@ -1001,62 +1007,103 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
             <span style={{ ...TYPE.h2, fontSize: compact ? 17 : 19, color: T.text }}>Insights</span>
             <span style={{ ...TYPE.caption, color: T.muted }}>Hover for the figures</span>
           </div>
+        {(() => {
+          // Wave 2 (Dec 2026): ChartCard frames with an insight computed from the data,
+          // 14 px bars with their numbers, paired weekly columns, due dates as one stacked bar.
+          const busiest = [...byList].sort((x, y) => y.open - x.open)[0];
+          const wkAdded = weeks.reduce((x, w) => x + w.added, 0), wkDone = weeks.reduce((x, w) => x + w.completed, 0);
+          const thisWeek = weeks[weeks.length - 1] || { added: 0, completed: 0 };
+          const dueTotal = dueSplit.reduce((x, d) => x + d.value, 0);
+          const overdueN = (dueSplit.find(d => d.name === "Overdue") || {}).value || 0;
+          const doneFill = `${DATA.positive}${T.mode === "dark" ? "73" : "80"}`;
+          const Tick = ({ x, y, payload }) => {
+            const row = byList.find(r => r.name === payload.value) || {};
+            const v = String(payload.value), n = compact ? 14 : 18;
+            return (
+              <g transform={`translate(${x},${y})`}>
+                <circle cx={-10} cy={0} r={8} fill={row.color || T.border} opacity={0.9} />
+                <text x={-10} y={3} textAnchor="middle" style={{ fontSize: 7.5, fontWeight: 800, fill: "#fff", fontFamily: TYPE.body.fontFamily }}>
+                  {(LISTS.find(l => l.key === row.key)?.kind === "member" ? initials(v) : v.split(" ").map(w => w[0]).join("").slice(0, 2)).toUpperCase()}</text>
+                <text x={-24} y={4} textAnchor="end" style={{ ...axis(T), fontSize: 11, fill: T.textSoft }}>{v.length > n ? v.slice(0, n - 1) + "…" : v}</text>
+              </g>
+            );
+          };
+          return (
         <div style={{ display: "grid", gap: SP.md, gridTemplateColumns: compact ? "1fr" : "repeat(auto-fit, minmax(340px, 1fr))" }}>
-          {card(BRAND.blueBright, BarChart3, "Open and completed by list", "Each person and list",
-            <div style={{ height: CH }}>
+          <ChartCard T={T} icon={BarChart3} color={BRAND.blueBright} data-chart="by-list"
+            title="Open and completed by list"
+            insight={busiest && busiest.open ? `${busiest.name} is the busiest list: ${busiest.open} open` : "Nothing open on any list"}
+            legend={[{ label: "Open (list colour)", color: BRAND.blueBright }, { label: "Completed", color: doneFill }]}>
+            <div style={{ height: Math.max(CH, byList.length * 30 + 30) }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byList} layout="vertical" margin={{ top: 4, right: 18, left: 8, bottom: 0 }} barCategoryGap={8} maxBarSize={18}>
+                <BarChart data={byList} layout="vertical" margin={{ top: 2, right: 30, left: 8, bottom: 0 }} barCategoryGap={8} barSize={14}>
                   <CartesianGrid stroke={T.border} horizontal={false} />
                   <XAxis type="number" allowDecimals={false} tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} />
-                  <YAxis type="category" dataKey="name" width={compact ? 112 : 128} tickLine={false} axisLine={false}
-                    tick={({ x, y, payload }) => <text x={x} y={y} dy={4} textAnchor="end" style={{ ...axis(T), fontSize: 11, fill: T.textSoft }}>{(() => { const v = String(payload.value), n = compact ? 16 : 20; return v.length > n ? v.slice(0, n - 1) + "…" : v; })()}</text>} />
+                  <YAxis type="category" dataKey="name" width={compact ? 128 : 148} tickLine={false} axisLine={false} tick={<Tick />} />
                   <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <Tip {...p} T={T} />} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
-                  <Bar dataKey="open" name="Open" stackId="s" fill={BRAND.blueBright} {...A(150, 900)}>
+                  <Bar dataKey="open" name="Open" stackId="s" fill={BRAND.blueBright} radius={[3, 0, 0, 3]} {...AL(150, 900)}>
                     {byList.map((d, i) => <Cell key={i} fill={d.color} fillOpacity={0.95} />)}
                   </Bar>
-                  <Bar dataKey="done" name="Completed" stackId="s" fill={`${DATA.positive}`} fillOpacity={0.45} radius={[0, 5, 5, 0]} {...A(500, 900)} />
+                  <Bar dataKey="done" name="Completed" stackId="s" fill={doneFill} radius={[0, 4, 4, 0]} {...AL(500, 900)}
+                    label={(p) => { const r = byList[p.index]; if (!r || !(r.open + r.done)) return null;
+                      return <text x={p.x + p.width + 6} y={p.y + p.height / 2 + 3.5} style={{ fontSize: 10.5, fontWeight: 700, fill: T.textSoft, fontFamily: TYPE.body.fontFamily, fontVariantNumeric: "tabular-nums" }}>{r.open} / {r.open + r.done}</text>; }} />
                 </BarChart>
               </ResponsiveContainer>
-            </div>, { "data-chart": "by-list" })}
-          {card(DATA.positive, TrendingUp, "Added and completed per week", "Last 10 weeks (from Monday) · the last point is this week so far",
+            </div>
+          </ChartCard>
+          <ChartCard T={T} icon={TrendingUp} color={DATA.positive} data-chart="weeks"
+            title="Added and completed per week"
+            insight={`${wkAdded} added and ${wkDone} completed in the last 10 weeks · this week so far: ${thisWeek.added} added, ${thisWeek.completed} completed`}
+            legend={[{ label: "Added", color: BRAND.gold }, { label: "Completed", color: DATA.positive }]}>
             <div style={{ height: CH }}>
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={weeks} margin={{ top: 8, right: 10, left: -18, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="ptDone" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={DATA.positive} stopOpacity={0.5} /><stop offset="100%" stopColor={DATA.positive} stopOpacity={0} /></linearGradient>
-                    <linearGradient id="ptAdd" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={BRAND.gold} stopOpacity={0.35} /><stop offset="100%" stopColor={BRAND.gold} stopOpacity={0} /></linearGradient>
-                  </defs>
+                <BarChart data={weeks} margin={{ top: 16, right: 6, left: -18, bottom: 0 }} barGap={2} barCategoryGap="24%">
                   <CartesianGrid stroke={T.border} vertical={false} />
-                  <XAxis dataKey="name" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} interval="preserveStartEnd" minTickGap={14} />
+                  <XAxis dataKey="name" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} interval={compact ? 1 : "preserveStartEnd"} minTickGap={8} />
                   <YAxis allowDecimals={false} tick={axis(T)} tickLine={false} axisLine={false} />
-                  <Tooltip content={(p) => <Tip {...p} T={T} label={p.label ? `Week of ${p.label}` : ""} />} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
-                  <Area type="monotone" dataKey="added" name="Added" stroke={BRAND.gold} strokeWidth={2} fill="url(#ptAdd)" {...A(150, 1100)} />
-                  <Area type="monotone" dataKey="completed" name="Completed" stroke={DATA.positive} strokeWidth={2.5} fill="url(#ptDone)" {...A(400, 1100)} />
-                </AreaChart>
+                  <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <Tip {...p} T={T} label={p.label ? `Week of ${p.label}` : ""} />} />
+                  <Bar dataKey="added" name="Added" fill={BRAND.gold} radius={[4, 4, 0, 0]} maxBarSize={14} {...AL(150, 900)}>
+                    {weeks.map((w, i) => <Cell key={i} fillOpacity={i === weeks.length - 1 ? 0.55 : 0.95} />)}
+                  </Bar>
+                  <Bar dataKey="completed" name="Completed" fill={DATA.positive} radius={[4, 4, 0, 0]} maxBarSize={14} {...AL(350, 900)}
+                    label={barValueLabel(T, (v) => v, { min: 0 })}>
+                    {weeks.map((w, i) => <Cell key={i} fillOpacity={i === weeks.length - 1 ? 0.55 : 0.95} />)}
+                  </Bar>
+                </BarChart>
               </ResponsiveContainer>
-            </div>, { "data-chart": "weeks" })}
-          {card(DATA.warning, PieIcon, "Open tasks by due date", "Overdue · due in the next 7 days · later · no date",
-            <div style={{ position: "relative", height: CH }}>
-              {dueSplit.length ? (<>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={dueSplit} dataKey="value" nameKey="name" innerRadius="60%" outerRadius="84%" paddingAngle={dueSplit.length > 1 ? 3 : 0} cornerRadius={6} stroke="none"
-                      startAngle={90} endAngle={-270} {...A(150, 1200)}>
-                      {dueSplit.map((s, i) => <Cell key={i} fill={s.color} />)}
-                    </Pie>
-                    <Tooltip content={(p) => <Tip {...p} T={T} />} />
-                    <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11 }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div style={{ position: "absolute", inset: "0 0 28px 0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-                  <div style={{ ...TYPE.metric, fontSize: 26, color: T.text }}>{k.open}</div>
-                  <div style={{ ...TYPE.label, color: T.muted }}>open</div>
+            </div>
+          </ChartCard>
+          <ChartCard T={T} icon={PieIcon} color={DATA.warning} data-chart="due"
+            title="Open tasks by due date"
+            insight={dueTotal ? `${overdueN} of ${dueTotal} open task${dueTotal === 1 ? " is" : "s are"} overdue` : "Everything is completed"}>
+            {dueSplit.length ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: SP.md, paddingTop: 4 }}>
+                <div role="img" aria-label={dueSplit.map(d => `${d.name} ${d.value}`).join(", ")}
+                  style={{ display: "flex", height: 22, borderRadius: 7, overflow: "hidden", gap: 2 }}>
+                  {dueSplit.map((d, i) => (
+                    <span key={d.name} title={`${d.name}: ${d.value}`} className="ds-grow"
+                      style={{ flex: `${d.value} 1 0`, background: d.color, animationDelay: `${i * 90}ms` }} />
+                  ))}
                 </div>
-              </>) : <div style={{ height: "100%", display: "grid", placeItems: "center", ...TYPE.bodySm, color: T.muted }}>Everything is completed.</div>}
-            </div>, { "data-chart": "due" })}
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {dueSplit.map(d => (
+                    <div key={d.name} style={{ display: "grid", gridTemplateColumns: "12px minmax(0,1fr) auto auto", alignItems: "center", gap: 10 }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: d.color }} />
+                      <span style={{ ...TYPE.bodySm, color: T.textSoft }}>{d.name}</span>
+                      <span style={{ ...TYPE.caption, color: T.muted, fontVariantNumeric: "tabular-nums" }}>{Math.round(d.value / dueTotal * 100)}%</span>
+                      <span style={{ ...TYPE.metricSm, fontSize: 16, color: T.textOf(d.color), minWidth: 28, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{d.value}</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ ...TYPE.caption, color: T.dim, borderTop: `1px solid ${T.border}`, paddingTop: 8 }}>
+                  {k.open} open task{k.open === 1 ? "" : "s"} across all lists, Pending PRs included
+                </div>
+              </div>
+            ) : <div style={{ height: 120, display: "grid", placeItems: "center", ...TYPE.bodySm, color: T.muted }}>Everything is completed.</div>}
+          </ChartCard>
         </div>
+          );
+        })()}
         </div>
       ) : (
         <Section T={T}><EmptyState T={T} icon={Sparkles} title="No tasks yet" message="Add the first task to any list above. The charts fill in as tasks are added and completed." /></Section>
@@ -1495,10 +1542,10 @@ function TaskEditor({ T, compact, task, listMeta, projects, past, supa, tok, onC
           </L>
           <L T={T} label="Due date (optional)" group>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-              <input type="date" value={f.due_date} onChange={e => set("due_date", e.target.value)} style={{ ...box, width: 160, padding: "8px 10px" }} className="pt-in" data-field="due" />
+              {/* Wave 2: dd Mon yyyy with the gold calendar (the value stays yyyy-mm-dd); its × clears the date. */}
+              <DateField T={T} value={f.due_date} onChange={(v) => set("due_date", v)} full={false} style={{ width: 176 }}
+                placeholder="No due date" aria-label="Due date" data-field="due" />
               {quick.map(([label, n]) => chip(f.due_date === addDays(n), DATA.info, label, () => set("due_date", addDays(n)), { "data-due-quick": n }, label))}
-              {f.due_date && <button onClick={() => set("due_date", "")} aria-label="Clear due date" className="pmo-focusable"
-                style={{ border: "none", background: "none", cursor: "pointer", color: T.muted, padding: 4, display: "grid", placeItems: "center" }}><X size={14} /></button>}
             </div>
           </L>
         </div>

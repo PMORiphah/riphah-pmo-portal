@@ -7,6 +7,8 @@ import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Select, Input, Button, Surface, Tabs, EmptyState, CAN_HOVER } from "./ui.jsx";
 import { storageUrl } from "./storageUrl.js";
 import { canEditPmo } from "./headView.js";
+import { PageHero, DataTable, NameCell, GoldButton } from "./ds.jsx";
+import { brandSerif } from "./brandSerif.js";
 // The PMO, or a PMO Review worker (settings.review_viewers, 24 Nov 2026): link / unlink, "Not in the plan", Check now.
 // Creating a CAPEX project and marking PDDs seen stay with the PMO.
 const canWork = (s) => canEditPmo(s) || !!s?.reviewWork;
@@ -214,6 +216,27 @@ function BudgetMatch({ T, session, supa, row, check, onRelink, busy }) {
   );
 }
 
+// Wave 2: the verdict's checks as a ring (fail red, look-at amber, passed green), the verdict icon in the middle.
+function ChecksRing({ T, fail, warn, pass, color, Icon, size = 46 }) {
+  const total = fail + warn + pass || 1, r = size / 2 - 4, C = 2 * Math.PI * r;
+  let off = 0;
+  const seg = (v, c) => {
+    if (!v) return null;
+    const len = (v / total) * C, el = <circle key={c} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={c} strokeWidth="5"
+      strokeDasharray={`${Math.max(0, len - 1.5)} ${C}`} strokeDashoffset={-off} transform={`rotate(-90 ${size / 2} ${size / 2})`} />;
+    off += len; return el;
+  };
+  return (
+    <div role="img" aria-label={`${fail} to fix, ${warn} to look at, ${pass} passed`} style={{ position:"relative", width:size, height:size, flexShrink:0 }}>
+      <svg width={size} height={size} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={T.border} strokeWidth="5" />
+        {seg(fail, DATA.danger)}{seg(warn, DATA.warning)}{seg(pass, DATA.positive)}
+      </svg>
+      <span style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center" }}><Icon size={17} color={T.textOf(color)} /></span>
+    </div>
+  );
+}
+
 function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -265,10 +288,7 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }
     <div style={{ display:"flex", flexDirection:"column", gap:SP.md }}>
       <Surface T={T} tone={vm.c} pad={isCompact ? SP.md : SP.lg}>
         <div style={{ display:"flex", gap:SP.md, alignItems:"flex-start", flexWrap:"wrap" }}>
-          <div style={{ width:38, height:38, borderRadius:R.md, flexShrink:0, display:"flex", alignItems:"center",
-            justifyContent:"center", background:`${vm.c}${T.badge}` }}>
-            <vm.Icon size={19} color={T.textOf(vm.c)} />
-          </div>
+          <ChecksRing T={T} fail={n("fail")} warn={n("warn")} pass={n("pass") + n("info")} color={vm.c} Icon={vm.Icon} />
           <div style={{ flex:"1 1 260px", minWidth:0 }}>
             <div style={{ ...TYPE.h3, fontSize:17, color:T.textOf(vm.c) }}>{vm.label}</div>
             <div style={{ fontSize:13, color:T.text, marginTop:3, lineHeight:1.55 }}>{review.summary}</div>
@@ -284,9 +304,25 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }
         </div>
       </Surface>
 
-      {CHECK_GROUPS.map(g => {
-        const list = checks.filter(c => c.group === g);
-        if (!list.length) return null;
+      {/* Wave 2: groups with something to fix come first; all-clear groups fold into one row of green pills
+          (Budget stays open: it holds the plan-project link). "Show all checks" opens them again. */}
+      {(() => {
+        const gl = CHECK_GROUPS.map(g => ({ g, list: checks.filter(c => c.group === g) })).filter(x => x.list.length);
+        const rank = (x) => x.list.some(c => c.status === "fail") ? 0 : x.list.some(c => c.status === "warn") ? 1 : 2;
+        const clear = gl.filter(x => !showPassed && x.g !== "Budget" && x.list.every(c => c.status === "pass" || c.status === "info"));
+        const open = [...gl].filter(x => !clear.includes(x)).sort((a, b) => rank(a) - rank(b));
+        return (<>
+          {clear.length > 0 && (
+            <button type="button" data-rev-allclear className="pmo-focusable pmo-btn" onClick={() => setShowPassed(true)} title="Show these checks"
+              style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", padding:`${SP.sm + 2}px ${SP.lg}px`, borderRadius:R.lg,
+                background:`${DATA.positive}${T.mode === "dark" ? "12" : "0F"}`, border:`1px solid ${DATA.positive}33`, cursor:"pointer",
+                textAlign:"left", fontFamily:"inherit" }}>
+              <CheckCircle2 size={15} color={T.textOf(DATA.positive)} />
+              <span style={{ ...TYPE.label, color:T.text, marginRight:4 }}>All clear</span>
+              {clear.map(x => <Pill key={x.g} T={T} color={DATA.positive}>{x.g} · {x.list.length}</Pill>)}
+            </button>
+          )}
+          {open.map(({ g, list }) => {
         const shown = showPassed ? list : list.filter(c => c.status !== "pass" || c.id === "budget");
         const hidden = list.length - shown.length;
         return (
@@ -325,6 +361,8 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }
           </Surface>
         );
       })}
+        </>);
+      })()}
       <div style={{ display:"flex", gap:SP.sm, alignItems:"center", flexWrap:"wrap" }}>
         <Button T={T} size="sm" variant="ghost" onClick={() => setShowPassed(v => !v)}>
           {showPassed ? "Hide passed checks" : `Show all ${checks.length} checks`}
@@ -566,7 +604,7 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
               <Pill T={T} color={sc}>{row.epdd_status || "—"}</Pill>
               {row.changed_at && <Pill T={T} color={DATA.warning}><PenLine size={10} /> Resubmitted {ago(row.changed_at)}</Pill>}
             </div>
-            <div style={{ ...TYPE.display, fontSize: isCompact ? 17 : 21, color:T.text, lineHeight:1.3, marginTop:4 }}>
+            <div style={{ fontFamily:brandSerif(), fontWeight:600, fontSize: isCompact ? 19 : 24, color:T.text, lineHeight:1.25, marginTop:6, letterSpacing:"-0.01em" }}>
               {row.project_name}
             </div>
             <div style={{ ...TYPE.caption, color:T.muted, marginTop:4, lineHeight:1.6 }}>
@@ -603,16 +641,16 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
             </a>
           </div>
         </div>
-        <div style={{ display:"flex", gap:SP.sm, marginTop:SP.md, flexWrap:"wrap" }}>
+        <div style={{ display:"grid", gap:SP.sm, marginTop:SP.md, gridTemplateColumns: isCompact ? "1fr 1fr" : "repeat(auto-fit, minmax(150px, 1fr))" }}>
           {[["Grand total", `${p.currency || "PKR"} ${fmtFull(row.grand_total)}`],
             ["Estimated total cost", `${p.currency || "PKR"} ${fmtFull(row.estimated_total)}`],
             ["Start → finish", `${fmtDate(row.start_date)} → ${fmtDate(row.finish_date)}`],
             ["Duration", p.estimated_duration || "—"],
             ["Attachments", `${attached}`]].map(([k, v]) => (
-            <div key={k} style={{ padding:"6px 12px", borderRadius:R.sm, background:T.card2,
+            <div key={k} style={{ padding:"8px 12px", borderRadius:R.md, background:T.card2,
               border:`1px solid ${T.border}`, minWidth:0 }}>
-              <div style={{ ...TYPE.label, color:T.dim, fontSize:8.5 }}>{k}</div>
-              <div style={{ fontSize:12.5, fontWeight:700, color:T.text }}>{v}</div>
+              <div style={{ ...TYPE.label, color:T.muted, fontSize:9.5 }}>{k}</div>
+              <div style={{ fontSize:13.5, fontWeight:700, color:T.text, marginTop:2, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere" }}>{v}</div>
             </div>
           ))}
         </div>
@@ -880,6 +918,35 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
   );
 }
 
+// Phone card for one PDD in the list (wave 2: the table becomes cards under 640 px).
+function PddCard({ T, r, review, isNew }) {
+  const sc = statusColor(r.epdd_status, T);
+  const waiting = r.queue === "manage";
+  const nFiles = (r.pdd?.file_slots || []).filter(s => s.file).length;
+  const vm = verdictMeta(review?.verdict);
+  return (
+    <div style={{ display:"flex", gap:SP.md, alignItems:"stretch" }}>
+      <span aria-hidden="true" style={{ width:3, borderRadius:2, background: waiting ? BRAND.gold : sc, flexShrink:0 }} />
+      <div style={{ flex:1, minWidth:0 }}>
+        <div style={{ ...TYPE.mono, fontSize:10, color:T.dim }}>{r.pdd_number}</div>
+        <div style={{ fontSize:13.5, color:T.text, fontWeight:600, lineHeight:1.35, overflowWrap:"anywhere" }}>{r.project_name}</div>
+        <div style={{ ...TYPE.caption, color:T.muted, marginTop:3 }}>{r.campus || "No campus"} · {r.initiated_by || "—"} · {r.project_type || "—"}</div>
+        <div style={{ ...TYPE.caption, color:T.dim, marginTop:3, display:"flex", gap:10, flexWrap:"wrap" }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Clock size={10} /> {fmtDateTime(r.received_at)}</span>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Paperclip size={10} /> {nFiles} file{nFiles === 1 ? "" : "s"}</span>
+        </div>
+        <div style={{ display:"flex", gap:6, flexWrap:"wrap", alignItems:"center", marginTop:8 }}>
+          {isNew && <Pill T={T} color={DATA.info} pulse>New</Pill>}
+          {r.changed_at && <Pill T={T} color={DATA.warning}><PenLine size={10} /> Resubmitted</Pill>}
+          <Pill T={T} color={vm.c}><vm.Icon size={10} /> {vm.label}</Pill>
+          {waiting ? <Pill T={T} color={BRAND.gold} strong>Waiting on PMO</Pill> : <Pill T={T} color={sc}>{r.epdd_status || "—"}</Pill>}
+          <span style={{ marginLeft:"auto", fontSize:12.5, fontWeight:700, color:T.text, whiteSpace:"nowrap" }}>{r.currency || "PKR"} {fmtM(r.grand_total)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ── Page ───────────────────────────────────────────────────────────────── */
 const LIST_COLS = "id,pdd_number,project_name,campus,initiated_by,initiated_by_designation,su_head,project_type,"
   + "cost_center,grand_total,estimated_total,currency,start_date,finish_date,received_at,epdd_status,queue,epdd_url,"
@@ -993,6 +1060,14 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
     };
   }, [rows]);
 
+  // Ready vs Needs changes among the PDDs waiting on the PMO (for the Waiting card's meter).
+  const waitingSplit = useMemo(() => {
+    const w = (rows || []).filter(r => r.queue === "manage");
+    const needs = w.filter(r => reviews[r.id]?.verdict === "needs_changes").length;
+    const ready = w.filter(r => reviews[r.id] && reviews[r.id].verdict !== "needs_changes").length;
+    return { needs, ready };
+  }, [rows, reviews]);
+
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (rows || []).filter(r =>
@@ -1033,32 +1108,29 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
               isCompact={isCompact} onBack={() => setOpenId(null)}
               onChanged={load} renderCreateProject={renderCreateProject} />
           ) : (<>
-            <div style={{ display:"grid", gap:SP.md, marginBottom:SP.lg,
-              gridTemplateColumns: isCompact ? "1fr 1fr" : "repeat(4, minmax(0,1fr))" }}>
-              {[
-                { k:"Waiting on PMO", v:counts.waiting, sub:"in Manage PMO Form", c:BRAND.gold, Icon:Inbox, go:"waiting" },
-                { k:"Not opened yet", v:counts.unseen, sub:"new since intake began", c:DATA.info, Icon:ClipboardCheck, go:"new" },
-                { k:"Value waiting", v:`PKR ${fmtM(counts.value)}`, sub:"grand total of waiting PDDs", c:DATA.positive, Icon:Banknote, go:"waiting" },
-                { k:"All PDDs", v:counts.total, sub:`${counts.notApproved} not approved`, c:T.muted, Icon:ListTree, go:"all" },
-              ].map(({ k, v, sub, c, Icon, go }, i) => (
-                <button key={k} className="rev-row pmo-focusable pmo-btn" onClick={() => setView(go)}
-                  style={{ animationDelay:`${i * 50}ms`, position:"relative", overflow:"hidden", textAlign:"left",
-                    padding:`${SP.md}px ${SP.lg}px`, background:T.surface, cursor:"pointer",
-                    border:`1px solid ${view === go ? T.borderStrong : T.border}`, borderRadius:R.lg,
-                    boxShadow:T.shadow, fontFamily:"inherit" }}>
-                  <div aria-hidden="true" style={{ position:"absolute", inset:0,
-                    background:`linear-gradient(135deg, ${c}${T.wash} 0%, transparent 58%)`, pointerEvents:"none" }} />
-                  <div style={{ position:"relative", display:"flex", alignItems:"center", gap:8 }}>
-                    <Icon size={13} color={c} />
-                    <span style={{ ...TYPE.label, color:T.muted }}>{k}</span>
-                  </div>
-                  <div style={{ position:"relative", ...TYPE.metricSm, fontSize:24, color:T.text, marginTop:6, lineHeight:1.1 }}>{v}</div>
-                  <div style={{ position:"relative", ...TYPE.caption, color:T.dim, marginTop:2 }}>{sub}</div>
-                </button>
-              ))}
-            </div>
+            {/* Wave 2: one sentence for the queue; the four figures switch the list like the old cards did. */}
+            <PageHero T={T} data-rev-hero kicker="PMO Review · E-PDD intake" icon={ClipboardCheck}
+              title={counts.waiting
+                ? `${counts.waiting} PDD${counts.waiting === 1 ? "" : "s"} waiting on the PMO · PKR ${fmtM(counts.value)}`
+                : "Inbox zero: no PDDs waiting on the PMO"}
+              sub={<span title={health.tip || ""}>
+                <span className="rev-dot" style={{ display:"inline-block", width:7, height:7, borderRadius:"50%", background:health.c, marginRight:6, verticalAlign:"1px" }} />
+                {health.t} · {counts.unseen} not opened yet · {counts.total} PDDs in all · {counts.notApproved} not approved</span>}
+              actions={canWork(session) && <GoldButton T={T} size="sm" icon={RefreshCw} onClick={syncNow} loading={syncing} disabled={syncing}>Check now</GoldButton>}
+              kpis={[
+                { label:"Waiting on PMO", value:String(counts.waiting), sub:`in Manage PMO Form${waitingSplit.needs ? ` · ${waitingSplit.needs} need changes` : ""}`, icon:Inbox, color:BRAND.gold,
+                  meter: counts.waiting ? [{ v:waitingSplit.ready / counts.waiting, c:DATA.positive }, { v:waitingSplit.needs / counts.waiting, c:DATA.danger }] : 0,
+                  onClick:() => setView("waiting"), selected:view === "waiting" },
+                { label:"Not opened yet", value:String(counts.unseen), sub:"new since intake began", icon:ClipboardCheck, color:DATA.info,
+                  meter: counts.total ? counts.unseen / counts.total : 0, onClick:() => setView("new"), selected:view === "new" },
+                { label:"Value waiting", value:`PKR ${fmtM(counts.value)}`, sub:"grand total of waiting PDDs", icon:Banknote, color:DATA.positive,
+                  onClick:() => setView("waiting") },
+                { label:"All PDDs", value:String(counts.total), sub:`${counts.notApproved} not approved`, icon:ListTree, color:BRAND.blueBright,
+                  meter: counts.total ? [{ v:counts.waiting / counts.total, c:BRAND.gold }, { v:counts.notApproved / counts.total, c:DATA.danger }] : 0,
+                  onClick:() => setView("all"), selected:view === "all" },
+              ]} />
 
-            <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", marginBottom:SP.md }}>
+            <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", margin:`${SP.lg}px 0 ${SP.md}px` }}>
               <Input T={T} icon={Search} value={q} onChange={e => setQ(e.target.value)} onClear={() => setQ("")}
                 placeholder="Search PDD number, project, initiator…" style={{ flex:"0 1 300px", minWidth:160 }} />
               <Select T={T} value={view || "all"} onChange={e => setView(e.target.value)}>
@@ -1072,16 +1144,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
                 <option value="">All campuses</option>
                 {campuses.map(c => <option key={c} value={c}>{c}</option>)}
               </Select>
-              <div style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap" }}>
-                <span title={health.tip || ""} style={{ ...TYPE.caption, color:T.muted, display:"inline-flex",
-                  alignItems:"center", gap:6 }}>
-                  <span className="rev-dot" style={{ width:7, height:7, borderRadius:"50%", background:health.c }} />
-                  {health.t}
-                </span>
-                {canWork(session) && <Button T={T} variant="ghost" icon={RefreshCw} onClick={syncNow} loading={syncing} disabled={syncing}>
-                  Check now
-                </Button>}
-              </div>
+              <span style={{ marginLeft:"auto", ...TYPE.caption, color:T.muted }}>{list.length} PDD{list.length === 1 ? "" : "s"} shown</span>
             </div>
             {syncMsg && <div style={{ ...TYPE.caption, color:T.muted, marginBottom:SP.md }}>{syncMsg}</div>}
             {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginBottom:SP.md }}>{err}</div>}
@@ -1103,56 +1166,39 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
                 )}
               </div>
             ) : (
-              <div style={{ display:"flex", flexDirection:"column", gap:SP.sm }}>
-                {list.map((r, i) => {
-                  const sc = statusColor(r.epdd_status, T);
-                  const waiting = r.queue === "manage";
-                  const rail = waiting ? BRAND.gold : sc;
-                  const nFiles = (r.pdd?.file_slots || []).filter(s => s.file).length;
-                  const on = CAN_HOVER ? { onMouseEnter:() => setHover(r.id), onMouseLeave:() => setHover(null) } : {};
-                  const hot = hover === r.id;
-                  return (
-                    <div key={r.id} {...on} onClick={() => open(r)} role="button" tabIndex={0}
-                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(r); } }}
-                      className="rev-row pmo-focusable" style={{ animationDelay:`${Math.min(i, 8) * 40}ms`,
-                        position:"relative", overflow:"hidden", cursor:"pointer", display:"flex", alignItems:"stretch",
-                        gap:SP.md, padding:`${SP.md}px ${SP.lg}px`,
-                        background: hot ? T.surfaceRaised : T.surface,
-                        border:`1px solid ${hot ? T.borderStrong : T.border}`, borderRadius:R.lg,
-                        boxShadow: hot ? T.glowSoft(rail) : T.shadow, transform: hot ? "translateY(-1px)" : "none",
-                        transition:`background ${MOTION.fast}, border-color ${MOTION.fast}, box-shadow ${MOTION.base}, transform ${MOTION.base}` }}>
-                      <span aria-hidden="true" style={{ width:3, borderRadius:2, background:rail, flexShrink:0,
-                        opacity: hot ? 1 : .75, transition:`opacity ${MOTION.fast}` }} />
-                      <div style={{ flex:1, minWidth:0 }}>
-                        <div style={{ display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap" }}>
-                          <span style={{ ...TYPE.mono, fontSize:9.5, color:T.dim }}>{r.pdd_number}</span>
-                          <span style={{ fontSize:13.5, color:T.text, fontWeight:600 }}>{r.project_name}</span>
+              <DataTable T={T} data-list="pdds" rows={list} rowKey={(r) => r.id} onRowClick={(r) => open(r)} minWidth={880}
+                style={{ border:`1px solid ${T.border}`, boxShadow:T.shadow }}
+                rowProps={(r) => ({ "data-pdd": r.pdd_number || r.id })}
+                card={(r) => <PddCard T={T} r={r} review={reviews[r.id]} isNew={isNew(r)} />}
+                columns={[
+                  { key:"pdd", label:"PDD", render:(r) => (
+                    <div style={{ display:"flex", gap:10, alignItems:"stretch", minWidth:0 }}>
+                      <span aria-hidden="true" style={{ width:3, borderRadius:2, flexShrink:0, background: r.queue === "manage" ? BRAND.gold : statusColor(r.epdd_status, T) }} />
+                      <NameCell T={T} code={r.pdd_number} name={r.project_name}
+                        sub={`${r.campus || "No campus"} · ${r.initiated_by || "—"} · ${r.project_type || "—"}`}>
+                        {(isNew(r) || r.changed_at) && <div style={{ display:"flex", gap:6, marginTop:4, flexWrap:"wrap" }}>
                           {isNew(r) && <Pill T={T} color={DATA.info} pulse>New</Pill>}
                           {r.changed_at && <Pill T={T} color={DATA.warning}><PenLine size={10} /> Resubmitted</Pill>}
-                        </div>
-                        <div style={{ ...TYPE.caption, color:T.muted, marginTop:3 }}>
-                          {r.campus || "No campus"} · {r.initiated_by || "—"} · {r.project_type || "—"}
-                        </div>
-                        <div style={{ ...TYPE.caption, color:T.dim, marginTop:3, display:"flex", gap:10, flexWrap:"wrap" }}>
-                          <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Clock size={10} /> received {fmtDateTime(r.received_at)}</span>
-                          <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Paperclip size={10} /> {nFiles} file{nFiles === 1 ? "" : "s"}</span>
-                          {r.start_date && <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}><CalendarRange size={10} /> {fmtDate(r.start_date)} → {fmtDate(r.finish_date)}</span>}
-                        </div>
-                      </div>
-                      <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", justifyContent:"space-between",
-                        flexShrink:0, gap:6 }}>
-                        {(() => {
-                          const vm = verdictMeta(reviews[r.id]?.verdict);
-                          return <Pill T={T} color={vm.c}><vm.Icon size={10} /> {vm.label}</Pill>;
-                        })()}
-                        {waiting ? <Pill T={T} color={BRAND.gold} strong>Waiting on PMO</Pill>
-                                 : <Pill T={T} color={sc}>{r.epdd_status || "—"}</Pill>}
-                        <div style={{ fontSize:12.5, fontWeight:700, color:T.text, whiteSpace:"nowrap" }}>{r.currency || "PKR"} {fmtM(r.grand_total)}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                        </div>}
+                      </NameCell>
+                    </div>) },
+                  { key:"recv", label:"Received", width:150, render:(r) => {
+                    const nFiles = (r.pdd?.file_slots || []).filter(sl => sl.file).length;
+                    return <div style={{ ...TYPE.caption, color:T.muted, lineHeight:1.5 }}>
+                      <div style={{ color:T.textSoft, whiteSpace:"nowrap" }}>{fmtDateTime(r.received_at)}</div>
+                      <div style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Paperclip size={10} /> {nFiles} file{nFiles === 1 ? "" : "s"}</div>
+                    </div>; } },
+                  { key:"sched", label:"Schedule", width:170, render:(r) => r.start_date
+                    ? <span style={{ ...TYPE.caption, color:T.textSoft, whiteSpace:"nowrap" }}>{fmtDate(r.start_date)} → {fmtDate(r.finish_date)}</span>
+                    : <span style={{ ...TYPE.caption, color:T.dim }}>—</span> },
+                  { key:"review", label:"Review", width:150, render:(r) => { const vm = verdictMeta(reviews[r.id]?.verdict);
+                    return <Pill T={T} color={vm.c}><vm.Icon size={10} /> {vm.label}</Pill>; } },
+                  { key:"status", label:"E-PDD status", width:150, render:(r) => r.queue === "manage"
+                    ? <Pill T={T} color={BRAND.gold} strong>Waiting on PMO</Pill>
+                    : <Pill T={T} color={statusColor(r.epdd_status, T)} style={{ whiteSpace:"normal" }}>{r.epdd_status || "—"}</Pill> },
+                  { key:"value", label:"Grand total", width:120, align:"right", nowrap:true, render:(r) => (
+                    <span style={{ fontWeight:700, color:T.text, fontVariantNumeric:"tabular-nums" }}>{r.currency || "PKR"} {fmtM(r.grand_total)}</span>) },
+                ]} />
             )}
           </>)}
         </div>

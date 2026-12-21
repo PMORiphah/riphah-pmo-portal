@@ -7,9 +7,11 @@
 //  All of them take `T` (the active theme) and read tokens from it, which is
 //  why light and dark both come out right without per-component branching.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
 import { createPortal } from "react-dom";
 import { TYPE, SP, R, MOTION, AURORA } from "./theme.js";
+import { useEscape } from "./useEscape.js";
+import { brandSerif } from "./brandSerif.js";
 
 // ─── FONTS + GLOBAL MOTION ───────────────────────────────────────────────────
 export const injectGlobals = () => {
@@ -396,6 +398,8 @@ export const injectGlobals = () => {
     .pmo-in      { animation: pmoIn .34s ${MOTION.ease} backwards; }
     .pmo-fade    { animation: pmoFade .28s ease backwards; }
     .pmo-scale   { animation: pmoScaleIn .2s ${MOTION.ease}; }
+    @keyframes pmoSheetIn { from { transform: translateY(100%); } to { transform: none; } }
+    .pmo-dlg-sheet { animation: pmoSheetIn .28s cubic-bezier(.16,1,.3,1); }
     .pmo-slide-r { animation: pmoSlideR .26s ${MOTION.ease} backwards; }
     .pmo-drift   { animation: pmoDrift 20s ease-in-out infinite; }
     .pmo-pulse   { animation: pmoPulse 2.4s ease-in-out infinite; }
@@ -514,7 +518,7 @@ export const injectGlobals = () => {
     .pmo-invite-card { animation: pmoInviteRise .5s cubic-bezier(.2,.8,.3,1), pmoInviteGlow 3.6s ease-in-out .5s infinite; }
 
     @media (prefers-reduced-motion: reduce) {
-      .pmo-in,.pmo-fade,.pmo-scale,.pmo-slide-r,.pmo-drift,.pmo-pulse,.pmo-skeleton,.pmo-rise,
+      .pmo-in,.pmo-fade,.pmo-scale,.pmo-dlg-sheet,.pmo-slide-r,.pmo-drift,.pmo-pulse,.pmo-skeleton,.pmo-rise,
       .pmo-aurora i,.pmo-scan::after,.pmo-breathe,.pmo-grow,.pmo-reveal,
       .pmo-page,.pmo-panel-r,.pmo-panel-l,.pmo-kenburns,
       .pmo-signin-out,.pmo-card-out,.pmo-confirm,
@@ -787,6 +791,8 @@ export function Button({
     ghost:   { bg: hover ? T.rowHover : "transparent", fg: hover ? T.text : T.muted, border:T.border, shadow:"none" },
     subtle:  { bg: hover ? T.rowHover : "transparent", fg: hover ? T.text : T.muted, border:"transparent", shadow:"none" },
     danger:  { bg: hover ? `${T.danger}2E` : `${T.danger}1A`, fg:T.danger, border:`${T.danger}55`, shadow:"none" },
+    // Wave 2: the gold primary of dialogs and heroes (navy text on gold clears AA in both modes).
+    gold:    { bg: hover ? `linear-gradient(180deg, ${T.gold}, ${T.goldDeep})` : T.gold, fg:"#0B2740", border:"transparent", shadow:`0 2px 12px ${T.gold}44` },
   }[variant];
 
   return (
@@ -1287,70 +1293,120 @@ export function EmptyState({ T, icon:Icon, title, message, action, tone, compact
   );
 }
 
-// ─── MODAL ───────────────────────────────────────────────────────────────────
-// Replaces 11 separately-styled overlays. Handles Escape, scroll lock, backdrop
-// click and focus, so no page has to reimplement them.
-export function Modal({ T, title, sub, onClose, children, footer, width = 560, icon:Icon, isMobile }) {
+// ─── DIALOG / MODAL ──────────────────────────────────────────────────────────
+// Wave 2 (Dec 2026): one Dialog for every window. Portalled to <body> (so a
+// parent's transform/filter/overflow can never clip or blur it), Escape through
+// the shared useEscape stack (only the top window closes), a focus trap that
+// cycles Tab inside the window and gives focus back on close, outside click,
+// scroll lock, a Fraunces title and, on phones, a bottom sheet with a grab bar.
+// `Modal` keeps its old props and now delegates here, so every Modal gains it.
+const FOCUSABLE = 'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+
+export function Dialog({
+  T, open = true, title, sub, icon:Icon, onClose, children, footer, width = 560,
+  isMobile, tone, closeOnOutside = true, escape = true, bodyStyle, headerRight, zIndex = 1000, ...rest
+}) {
+  const vp = useViewport();
+  const sheet = isMobile ?? vp.isMobile;
+  const panel = useRef(null);
+  const titleId = useRef("dlg-" + Math.random().toString(36).slice(2, 9)).current;
+  useEscape(onClose, open && escape);
+
   useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-    document.addEventListener("keydown", onKey);
+    if (!open) return undefined;
+    const back = document.activeElement;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [onClose]);
+    // Leave focus where an autoFocus field put it; otherwise focus the window itself
+    // (not the first field, which would pop the keyboard open on phones).
+    const t = setTimeout(() => {
+      const el = panel.current;
+      if (el && !el.contains(document.activeElement)) el.focus({ preventScroll:true });
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      document.body.style.overflow = prev;
+      try { if (back && back.focus && document.contains(back)) back.focus({ preventScroll:true }); } catch { /* ignore */ }
+    };
+  }, [open]);
 
-  return (
+  if (!open) return null;
+  const c = tone || T.gold;
+  const onKeyDown = (e) => {
+    if (e.key !== "Tab" || !panel.current) return;
+    const f = [...panel.current.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null || el === document.activeElement);
+    if (!f.length) { e.preventDefault(); return; }
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+
+  const node = (
     <div
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
+      data-dialog-backdrop=""
+      onMouseDown={(e) => { if (closeOnOutside && e.target === e.currentTarget) onClose?.(); }}
       style={{
-        position:"fixed", inset:0, zIndex:1000,
+        position:"fixed", inset:0, zIndex,
         background: T.mode === "dark" ? "rgba(3,8,16,0.72)" : "rgba(12,30,51,0.42)",
         backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)",
-        display:"flex", alignItems: isMobile ? "flex-end" : "center", justifyContent:"center",
-        padding: isMobile ? 0 : SP.xl,
+        display:"flex", alignItems: sheet ? "flex-end" : "center", justifyContent:"center",
+        padding: sheet ? 0 : SP.xl,
         animation:"pmoFade .18s ease",
       }}
     >
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" style={{
-        width: isMobile ? "100%" : width, maxWidth:"100%",
-        maxHeight: isMobile ? "92vh" : "88vh",
+      <div ref={panel} {...dataProps(rest)} className={`${sheet ? "pmo-dlg-sheet" : "pmo-scale"} pmo-scroll`} role="dialog" aria-modal="true"
+        aria-labelledby={title ? titleId : undefined} aria-label={!title ? rest["aria-label"] : undefined}
+        tabIndex={-1} onKeyDown={onKeyDown} style={{
+        width: sheet ? "100%" : width, maxWidth:"100%",
+        maxHeight: sheet ? "92vh" : "88vh",
         background:T.surface,
         border:`1px solid ${T.border}`,
-        borderRadius: isMobile ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
-        boxShadow:T.shadowLg,
+        borderRadius: sheet ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
+        boxShadow:T.shadowLg, outline:"none",
         display:"flex", flexDirection:"column", overflow:"hidden",
+        paddingBottom: sheet ? "env(safe-area-inset-bottom, 0px)" : 0,
       }}>
+        {sheet && <div aria-hidden="true" style={{ width:38, height:4, borderRadius:R.pill, background:T.borderStrong, margin:"8px auto 0", flexShrink:0 }} />}
         <div style={{
           display:"flex", alignItems:"flex-start", gap:SP.md,
-          padding:`${SP.lg}px ${SP.xl}px`, borderBottom:`1px solid ${T.border}`, flexShrink:0,
+          padding: sheet ? `${SP.md}px ${SP.lg}px` : `${SP.lg}px ${SP.xl}px`, borderBottom:`1px solid ${T.border}`, flexShrink:0,
         }}>
           {Icon && (
-            <div style={{ width:30, height:30, borderRadius:R.sm, background:T.blue+T.badge,
+            <div style={{ width:32, height:32, borderRadius:R.sm, background:c+T.badge,
               display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-              <Icon size={15} color={T.blueBright} />
+              <Icon size={16} color={T.textOf ? T.textOf(c) : c} />
             </div>
           )}
           <div style={{ flex:1, minWidth:0 }}>
-            <div style={{ ...TYPE.h2, color:T.text }}>{title}</div>
-            {sub && <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>{sub}</div>}
+            <div id={titleId} style={{ fontFamily:brandSerif(), fontSize: sheet ? 18 : 19, fontWeight:600, lineHeight:1.25,
+              letterSpacing:"-0.005em", color:T.text, overflowWrap:"anywhere" }}>{title}</div>
+            {sub && <div style={{ ...TYPE.caption, color:T.muted, marginTop:3 }}>{sub}</div>}
           </div>
-          <IconButton T={T} icon={XIcon} onClick={onClose} title="Close" />
+          {headerRight}
+          {onClose && <IconButton T={T} icon={XIcon} onClick={onClose} title="Close" aria-label="Close" />}
         </div>
 
-        <div className="pmo-scroll" style={{ padding:`${SP.xl}px`, overflowY:"auto", flex:1 }}>
+        <div className="pmo-scroll" style={{ padding: sheet ? `${SP.lg}px` : `${SP.xl}px`, overflowY:"auto", flex:1, ...bodyStyle }}>
           {children}
         </div>
 
         {footer && (
           <div style={{
-            display:"flex", justifyContent:"flex-end", gap:SP.sm,
-            padding:`${SP.md}px ${SP.xl}px`, borderTop:`1px solid ${T.border}`,
+            display:"flex", justifyContent:"flex-end", flexWrap:"wrap", gap:SP.sm,
+            padding: sheet ? `${SP.md}px ${SP.lg}px` : `${SP.md}px ${SP.xl}px`, borderTop:`1px solid ${T.border}`,
             background:T.pageAlt, flexShrink:0,
           }}>{footer}</div>
         )}
       </div>
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(node, document.body) : node;
+}
+
+// The old Modal: same props as before, now a Dialog.
+export function Modal({ T, title, sub, onClose, children, footer, width = 560, icon, isMobile, ...rest }) {
+  return <Dialog T={T} title={title} sub={sub} onClose={onClose} footer={footer} width={width} icon={icon}
+    isMobile={isMobile} tone={T.blue} {...rest}>{children}</Dialog>;
 }
 
 // ─── TOOLTIP ─────────────────────────────────────────────────────────────────
@@ -1472,7 +1528,11 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
         const on   = t.id === active;
         const hot  = hover === t.id;
         return (
-          <div key={t.id} style={{ position:"relative", display:"flex",
+          <Fragment key={t.id}>
+          {/* `sep`: a thin divider before the tab, so a long strip reads as groups (project page, Wave 2). */}
+          {t.sep && <span aria-hidden="true" data-tab-sep="" style={{ alignSelf:"center", width:1, height:18, margin:"0 6px",
+            background:T.borderStrong || T.border, flexShrink:0 }} />}
+          <div style={{ position:"relative", display:"flex",
             zIndex: hot ? 20 : undefined }}
             onMouseEnter={() => {
               setHover(t.id);
@@ -1521,15 +1581,19 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
               )}
               {t.label}
               {t.count != null && (
-                <span style={{
+                <span title={t.countTitle} style={{
                   ...TYPE.caption, fontWeight:600,
                   padding:"1px 6px", borderRadius:R.pill,
-                  background: on ? T.blue+T.badge : hot ? T.blue+T.wash
+                  background: t.countTone ? t.countTone + T.badge : on ? T.blue+T.badge : hot ? T.blue+T.wash
                     : T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)",
-                  color: on ? T.blueBright : T.dim,
+                  color: t.countTone ? (T.textOf ? T.textOf(t.countTone) : t.countTone) : on ? T.blueBright : T.dim,
+                  fontVariantNumeric:"tabular-nums",
                   transition:`background ${MOTION.fast}`,
                 }}>{t.count}</span>
               )}
+              {/* `dot`: a state dot (e.g. amber when the schedule is delayed); `dotTitle` says why. */}
+              {t.dot && <span role="img" aria-label={t.dotTitle} title={t.dotTitle}
+                style={{ width:7, height:7, borderRadius:"50%", background:t.dot, flexShrink:0, boxShadow:`0 0 0 2px ${t.dot}33` }} />}
             </button>
             {/* Live preview of what the section contains (§8) */}
             {t.insight && (
@@ -1538,6 +1602,7 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
                 title={t.insight.title} line={t.insight.line} stat={t.insight.stat} />
             )}
           </div>
+          </Fragment>
         );
       })}
       <div style={{
