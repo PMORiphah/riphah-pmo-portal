@@ -7,7 +7,7 @@
 //  All of them take `T` (the active theme) and read tokens from it, which is
 //  why light and dark both come out right without per-component branching.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
 import { createPortal } from "react-dom";
 import { TYPE, SP, R, MOTION, AURORA } from "./theme.js";
 import { useEscape } from "./useEscape.js";
@@ -1528,7 +1528,11 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
         const on   = t.id === active;
         const hot  = hover === t.id;
         return (
-          <div key={t.id} style={{ position:"relative", display:"flex",
+          <Fragment key={t.id}>
+          {/* `sep`: a thin divider before the tab, so a long strip reads as groups (project page, Wave 2). */}
+          {t.sep && <span aria-hidden="true" data-tab-sep="" style={{ alignSelf:"center", width:1, height:18, margin:"0 6px",
+            background:T.borderStrong || T.border, flexShrink:0 }} />}
+          <div style={{ position:"relative", display:"flex",
             zIndex: hot ? 20 : undefined }}
             onMouseEnter={() => {
               setHover(t.id);
@@ -1577,15 +1581,19 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
               )}
               {t.label}
               {t.count != null && (
-                <span style={{
+                <span title={t.countTitle} style={{
                   ...TYPE.caption, fontWeight:600,
                   padding:"1px 6px", borderRadius:R.pill,
-                  background: on ? T.blue+T.badge : hot ? T.blue+T.wash
+                  background: t.countTone ? t.countTone + T.badge : on ? T.blue+T.badge : hot ? T.blue+T.wash
                     : T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)",
-                  color: on ? T.blueBright : T.dim,
+                  color: t.countTone ? (T.textOf ? T.textOf(t.countTone) : t.countTone) : on ? T.blueBright : T.dim,
+                  fontVariantNumeric:"tabular-nums",
                   transition:`background ${MOTION.fast}`,
                 }}>{t.count}</span>
               )}
+              {/* `dot`: a state dot (e.g. amber when the schedule is delayed); `dotTitle` says why. */}
+              {t.dot && <span role="img" aria-label={t.dotTitle} title={t.dotTitle}
+                style={{ width:7, height:7, borderRadius:"50%", background:t.dot, flexShrink:0, boxShadow:`0 0 0 2px ${t.dot}33` }} />}
             </button>
             {/* Live preview of what the section contains (§8) */}
             {t.insight && (
@@ -1594,6 +1602,7 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
                 title={t.insight.title} line={t.insight.line} stat={t.insight.stat} />
             )}
           </div>
+          </Fragment>
         );
       })}
       <div style={{
