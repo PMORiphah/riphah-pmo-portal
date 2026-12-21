@@ -270,6 +270,7 @@ export function BenefitsRealizationPage({ T, session, supa }) {
       roi: num(r.revenue) !== null && num(r.budget) > 0 ? num(r.revenue) / num(r.budget) : null }))
     .sort((a, b) => (b.revenue || 0) - (a.revenue || 0) || (b.budget || 0) - (a.budget || 0)), [rev, compact]);
   const [hoverSlice, setHoverSlice] = useState(null);
+  const campusW = Math.min(compact ? 126 : 150, Math.max(64, Math.ceil(Math.max(0, ...byCampus.map(c => String(c.name).length)) * 6.2) + 12));
   const CH = 270;   // one height for the three small charts, so their cards line up
   // Stack total for a bar label (recharts hands the row either flat or under payload).
   const totalOf = (e) => { const d = e?.payload || e || {}; return (d.revenue || 0) + (d.student_experience || 0) + (d.patient_experience || 0) || ""; };
@@ -379,8 +380,8 @@ export function BenefitsRealizationPage({ T, session, supa }) {
             because with nine budgets entered it grew to ~440 px and stretched the donut's card into an empty box) */}
         <div style={{ display: "grid", gap: SP.md, gridTemplateColumns: compact ? "1fr" : "repeat(auto-fit, minmax(340px, 1fr))", alignItems: "stretch" }}>
           {card(BRAND.gold, PieIcon, "Benefit mix", "Completed projects by benefit · click a slice to filter",
-            <div>
-              <div style={{ position: "relative", height: CH - 64 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.05fr)", gap: SP.md, alignItems: "center", minHeight: CH - 14 }}>
+              <div style={{ position: "relative", height: Math.min(CH - 40, 210) }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <defs>{split.map((s, i) => (
@@ -400,15 +401,16 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                   <div style={{ ...TYPE.label, color: T.muted, marginTop: 4 }}>{hs ? hs.name : "projects"}</div>
                 </div>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.max(1, split.length)}, minmax(0,1fr))`, gap: SP.sm, marginTop: SP.sm }}>
+              {/* Wave 1: a vertical legend beside the donut (the three tiles under it cut every label) */}
+              <div data-br-mix-legend style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
                 {split.map((s, i) => (
                   <button key={s.key} type="button" onClick={() => setCat(c => c === s.key ? "" : s.key)} onMouseEnter={() => setHoverSlice(i)} onMouseLeave={() => setHoverSlice(null)}
                     className="pmo-focusable" style={{ textAlign: "left", cursor: "pointer", minWidth: 0, padding: "7px 10px", borderRadius: R.md,
                       background: `${s.color}14`, border: `1px solid ${cat === s.key ? s.color : `${s.color}40`}`, color: T.text, fontFamily: "inherit" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.caption, fontWeight: 700, color: T.textOf(s.color), whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.caption, fontWeight: 700, color: T.textOf(s.color), lineHeight: 1.25 }}>
                       <span style={{ width: 8, height: 8, borderRadius: 99, background: s.color, flexShrink: 0 }} />{s.name}
                     </div>
-                    <div style={{ ...TYPE.caption, color: T.muted, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <div style={{ ...TYPE.caption, color: T.muted, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
                       <b style={{ color: T.text }}>{s.value}</b> · {Math.round(100 * s.value / (view.length || 1))}%{s.budget ? ` · ${pkrM(s.budget)}` : ""}
                     </div>
                   </button>
@@ -422,7 +424,10 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                 <BarChart data={byCampus} layout="vertical" margin={{ top: 4, right: 28, left: 0, bottom: 0 }} barCategoryGap={7} maxBarSize={20}>
                   <CartesianGrid stroke={T.border} horizontal={false} />
                   <XAxis type="number" allowDecimals={false} tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} />
-                  <YAxis type="category" dataKey="name" tick={{ ...axis(T), fontSize: 11, fill: T.textSoft }} tickLine={false} axisLine={false} width={compact ? 70 : 96} />
+                  <YAxis type="category" dataKey="name" tickLine={false} axisLine={false} width={campusW}
+                    tick={({ x, y, payload }) => (   // one line, fitted to the longest name (wave 1: "iverside Hospital"), full name on hover
+                      <text x={x} y={y} dy={4} textAnchor="end" style={{ ...axis(T), fontSize: 11, fill: T.textSoft }}><title>{payload.value}</title>{short(String(payload.value), Math.floor((campusW - 10) / 6.2))}</text>
+                    )} />
                   <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <Tip {...p} T={T} fmtV={(v) => `${v} project${v === 1 ? "" : "s"}`} />} />
                   {KEYS.filter(c => !cat || cat === c).map((c, j, arr) => (
                     <Bar key={c} dataKey={c} name={CAT[c].label} stackId="c" fill={CAT[c].color} radius={j === arr.length - 1 ? [0, 5, 5, 0] : 0} {...A(200 + j * 350, 900)}>
@@ -444,7 +449,7 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                     const d = p.payload?.[0]?.payload;
                     return <Tip {...p} T={T} fmtV={(v) => `${v} project${v === 1 ? "" : "s"}`} foot={d ? (d.budget ? `Budget ${pkrM(d.budget)}` : "Budgets not entered") : null} />;
                   }} />
-                  <Legend wrapperStyle={{ fontSize: 11, fontFamily: TYPE.body.fontFamily }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
+                  <Legend itemSorter={null} wrapperStyle={{ fontSize: 11, fontFamily: TYPE.body.fontFamily }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
                   {KEYS.filter(c => !cat || cat === c).map((c, j, arr) => (
                     <Bar key={c} dataKey={c} name={CAT[c].label} stackId="f" fill={CAT[c].color} radius={j === arr.length - 1 ? [6, 6, 0, 0] : 0} {...A(200 + j * 350, 900)}>
                       {j === arr.length - 1 && <LabelList position="top" valueAccessor={totalOf} style={{ ...axis(T), fontSize: 12, fontWeight: 800, fill: T.text }} />}
@@ -475,7 +480,7 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                     const d = p.payload?.[0]?.payload;
                     return <Tip {...p} T={T} label={d?.full || p.label} foot={d ? (d.roi !== null ? `Return ${d.roi.toFixed(2)}× the budget` : "Revenue not reported yet") : null} />;
                   }} />
-                  <Legend wrapperStyle={{ fontSize: 11, fontFamily: TYPE.body.fontFamily }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
+                  <Legend itemSorter={null} wrapperStyle={{ fontSize: 11, fontFamily: TYPE.body.fontFamily }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
                   <Bar dataKey="budget" name="Budget" fill="url(#brBud)" radius={[0, 5, 5, 0]} {...A(200, 900)}>
                     <LabelList dataKey="budget" position="right" formatter={(v) => v == null ? "" : fmtM(v)} style={{ ...axis(T), fontWeight: 700, fill: T.textOf(BRAND.blueBright) }} />
                   </Bar>
@@ -524,7 +529,7 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                         ["Return", roi !== null ? `${roi.toFixed(2)}×` : blank("—"), DATA.cyan]].map(([l, val, c]) => (
                         <div key={l} style={{ padding: "8px 10px", borderRadius: R.md, background: `${c}12`, border: `1px solid ${c}33`, minWidth: 0 }}>
                           <div style={{ ...TYPE.label, fontSize: 9, color: T.dim }}>{l}</div>
-                          <div style={{ ...TYPE.h3, fontSize: 14.5, color: T.text, marginTop: 2, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{val}</div>
+                          <div style={{ ...TYPE.h3, fontSize: typeof val === "string" ? 14.5 : 12.5, lineHeight: 1.25, color: T.text, marginTop: 2, fontVariantNumeric: "tabular-nums", ...(typeof val === "string" ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } : {}) }}>{val}</div>
                         </div>
                       ))}
                     </div>

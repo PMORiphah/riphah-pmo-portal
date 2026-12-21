@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import { Mail, Send, Monitor, Smartphone, KeyRound, CheckCircle2, AlertCircle, X, Plus } from "lucide-react";
+import { Mail, Send, Monitor, Smartphone, KeyRound, CheckCircle2, AlertCircle, X, Plus, RefreshCw } from "lucide-react";
 import { TYPE, SP, R } from "./theme.js";
 import { Button, Modal, Select } from "./ui.jsx";
 import { composeWelcome } from "../supabase/functions/send-welcome-email/email.ts";
@@ -193,14 +193,19 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
         {withPw ? (
           <>
             <div style={{ display:"flex", gap:6, marginTop:8 }}>
-              <input value={pw} onChange={e => setPw(e.target.value)} spellCheck={false} autoComplete="off"
+              <input value={pw} onChange={e => setPw(e.target.value)} spellCheck={false} autoComplete="off" placeholder="At least 8 characters"
                 onBlur={() => { if (pw.trim().length >= 8 && pw.trim() !== cfg.password) saveCfg({ ...cfg, password: pw.trim() }); }}
                 title="Saved as the standard password for every welcome email"
                 style={{ ...inp, fontFamily:"Consolas,Menlo,monospace", fontWeight:700, letterSpacing:0.3 }} />
+              <Button T={T} variant="ghost" icon={RefreshCw} title="Make a new temporary password" onClick={() => {
+                const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789", a = new Uint32Array(10);
+                crypto.getRandomValues(a); setPw(Array.from(a, n => abc[n % abc.length]).join(""));
+              }}>Generate</Button>
             </div>
-            <div style={{ ...TYPE.caption, color: pwOk ? T.textOf(T.warning || "#D89840") : T.textOf(T.danger), marginTop:6, lineHeight:1.5 }}>
+            {/* Wave 1: no red message before anything is typed; it turns red only for a password that is too short */}
+            <div style={{ ...TYPE.caption, color: pwOk ? T.textOf(T.warning || "#D89840") : pw.trim() ? T.textOf(T.danger) : T.muted, marginTop:6, lineHeight:1.5 }}>
               {pwOk ? <>Pressing Send <b>replaces {first}&rsquo;s current password</b> with this one. The email asks them to change it after signing in.</>
-                : "At least 8 characters."}
+                : pw.trim() ? `Too short: ${pw.trim().length} of at least 8 characters.` : "Type a temporary password of at least 8 characters, or press Generate."}
             </div>
           </>
         ) : (
@@ -226,7 +231,9 @@ export function WelcomeEmailModal({ T, session, supa, users, assignCount, initia
             placeholder="name@riphah.edu.pk" style={inp} />
           <Button T={T} variant="ghost" icon={Plus} onClick={addCc} disabled={!ccDraft.trim()}>Add</Button>
         </div>
-        <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>The fixed list of {cfg.cc.length} comes back for every email; removing or adding here changes this email only. Tests go to you only.</div>
+        <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>
+          {cfg.cc.length ? `The standing CC list (${cfg.cc.length} address${cfg.cc.length === 1 ? "" : "es"}) comes back for every email; removing or adding here changes this email only.`
+            : "No standing CC list is saved; an address added here is copied on this email only."} Tests go to you only.</div>
       </div>
 
       <div>
