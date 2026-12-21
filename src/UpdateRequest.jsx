@@ -330,6 +330,19 @@ export function UpdateCard({ T, comment, titles, latest, isPMO, projectPct, onUs
             <ChevronDown size={13} style={{ transition:`transform ${MOTION.fast}`, transform: open ? "none" : "rotate(-90deg)" }} />
             Deliverables: {tt}
           </button>
+          {/* Wave 3: the same tally as a mini bar (arrived / ordered / not yet), one segment per line. */}
+          {(() => {
+            const t = tally(lines), n = t.arrived + t.ordered + t.not_yet;
+            if (!n) return null;
+            return (
+              <div data-deliv-bar role="img" aria-label={`Deliverables: ${tt}`} style={{ display:"flex", gap:2, height:6, marginTop:5, maxWidth:320 }}>
+                {["arrived", "ordered", "not_yet"].flatMap(k => Array.from({ length:t[k] }, (_, i) => (
+                  <span key={`${k}${i}`} title={LINE_STATUS[k].label} style={{ flex:1, borderRadius:R.pill, background:LINE_STATUS[k].color,
+                    opacity: k === "not_yet" ? 0.45 : 1 }} />
+                )))}
+              </div>
+            );
+          })()}
           {open && (
             <div className="pmo-in" style={{ marginTop:6, display:"flex", flexDirection:"column", gap:6 }}>
               {lines.map((l) => {
