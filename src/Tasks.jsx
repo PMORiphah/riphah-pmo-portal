@@ -822,8 +822,8 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
             </button>
             <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
               style={{ display:"flex", alignItems:"center", gap:6,
-                padding:"7px 13px", background:"#185078", border:"none", borderRadius:R.sm,
-                color:"#fff", fontWeight:700, ...TYPE.caption, cursor:"pointer" }}>
+                padding:"7px 13px", background:T.gold, border:"none", borderRadius:R.sm,
+                color:"#0B2740", fontWeight:700, ...TYPE.caption, cursor:"pointer", boxShadow:`0 2px 12px ${T.gold}44` }}>
               <Plus size={13} /> Add task
             </button>
           </div>
@@ -839,8 +839,8 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
             message="Break the project into the work that has to happen: phases, tasks and milestones. Parents take their dates and progress from the tasks under them."
             action={canWrite ? (
               <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
-                style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"8px 14px", background:"#185078", border:"none",
-                  borderRadius:R.sm, color:"#fff", fontWeight:700, ...TYPE.caption, cursor:"pointer" }}>
+                style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"8px 14px", background:T.gold, border:"none",
+                  borderRadius:R.sm, color:"#0B2740", fontWeight:700, ...TYPE.caption, cursor:"pointer", boxShadow:`0 2px 12px ${T.gold}44` }}>
                 <Plus size={13} /> Add the first task
               </button>) : null} />
         </div>

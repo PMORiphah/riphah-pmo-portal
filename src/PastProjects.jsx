@@ -12,7 +12,7 @@ import { loadPendingPrs, PendingPrBadge, EMPTY_PRS } from "./pendingPr.jsx";
 import { notifyPast, kindOf, statusThread, waitedFor, AskedChip, PctChip, StatusTile, StatusBeside,
          StatusRequestCard, StatusAnswerCard, StatusSentNote } from "./PastStatus.jsx";
 import { canEditPmo, isHeadView } from "./headView.js";
-import { PageHero, KpiGrid, KCard, goldText } from "./ds.jsx";
+import { PageHero, KpiGrid, KCard, WithHeroInk, heroGhost, goldText } from "./ds.jsx";
 
 // Ask status (20 Oct 2026): the window that asks and the manager's answer form load only when
 // one of them opens; reload once on a missing chunk (a deploy replaced it).
@@ -2029,15 +2029,15 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                 <PageHero T={T} data-past-hero="" kicker="Past projects · earlier fiscal years" icon={History}
                   title={`${totals.openCount} past project${totals.openCount === 1 ? "" : "s"} still open, ${totals.noProgress} with no progress`}
                   sub={`Approved PKR ${fmtM(totals.approved)} · released ${fmtM(totals.released)}${totals.approved ? ` (${Math.round(relShare * 100)}%)` : ""} · ${mgrs} manager${mgrs === 1 ? "" : "s"} · ${byAge.old} open over a year`}
-                  switches={viewSwitch(true)}
+                  switches={<WithHeroInk>{(ink) => viewSwitch(ink.onDark)}</WithHeroInk>}
                   actions={isPMO && (<>
                     <StatusReportButton T={T.mode === "light" ? DK : T} session={session} supa={supa} compact={isCompact} />
-                    <Button T={T} variant="ghost" icon={Download} onClick={downloadTemplate}
-                      style={{ background:"rgba(255,255,255,0.08)", color:"#FFFFFF", borderColor:"rgba(255,255,255,0.18)" }}>Download sheet</Button>
+                    <WithHeroInk>{(ink) => <Button T={T} variant="ghost" icon={Download} onClick={downloadTemplate}
+                      style={heroGhost(ink)}>Download sheet</Button>}</WithHeroInk>
                     {canEditPmo(session) && <Button T={T} variant="gold" icon={Upload} onClick={() => setImporting(true)}>Import</Button>}
                   </>)}>
                   <KpiGrid data-tour="past-cards" min={isCompact ? 130 : 178} gap={isCompact ? SP.sm : SP.md}>
-                    {cards.map((c, i) => <KCard key={c.label} T={T} onDark compact={isCompact} index={i}
+                    {cards.map((c, i) => <KCard key={c.label} T={T} compact={isCompact} index={i}
                       data-card={c.label.toLowerCase().replace(/\s+/g, "-")} {...c} />)}
                   </KpiGrid>
                 </PageHero>

@@ -99,9 +99,9 @@ function BenefitCard({ T, benefit, index, showProject, onOpen }) {
         </div>
         {fmtPKR(benefit.value_pkr) && (
           <div style={{ textAlign: "right", flexShrink: 0 }}>
-            <div style={{ fontFamily: brandSerif(), fontSize: 22, fontWeight: 600, lineHeight: 1.1, color: tone(DATA.positive),
-              fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmtM(benefit.value_pkr)}</div>
-            <div style={{ ...TYPE.caption, color: T.dim }} title={`PKR ${fmtPKR(benefit.value_pkr)}`}>PKR value</div>
+            <div style={{ fontFamily: brandSerif(), fontSize: 19, fontWeight: 600, lineHeight: 1.1, color: tone(DATA.positive),
+              fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }} title={`PKR ${fmtPKR(benefit.value_pkr)}`}>{fmtPKR(benefit.value_pkr)}</div>
+            <div style={{ ...TYPE.caption, color: T.dim }}>PKR value</div>
           </div>
         )}
       </div>

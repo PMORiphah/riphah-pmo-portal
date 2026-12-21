@@ -17,7 +17,12 @@ import { loadPendingPrs, PendingPrBadge, EMPTY_PRS } from "./pendingPr.jsx";
 import { kindOf, threadState, OVERALL, isItem, agoText, agoShort, dayText } from "./updateKinds.js";
 import { PmoReviewPage } from "./PmoReview.jsx";
 import { ActivityDetails, BurstList, groupBursts, burstSummary, notificationEntries, readableSummary } from "./ActivityDetail.jsx";
-import { CashflowsPage } from "./Cashflows.jsx";
+// Cashflows is lazy (review, Wave 2): its charts now use more of recharts (Area, ReferenceLine…),
+// which otherwise landed in the entry chunk for every user. Reload once on a missing chunk, as elsewhere.
+const CashflowsPage = lazy(() => import("./Cashflows.jsx").catch(() => {
+  try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
+  return { CashflowsPage: () => null };
+}).then(m => ({ default: m.CashflowsPage })));
 import { AskPanel } from "./AskPanel.jsx";
 import { AssistantAvatar } from "./AssistantAvatar.jsx";
 import { startSession, endSession, track, setTrackToken, getSessionId } from "./sessionTrack.js";
@@ -41,7 +46,7 @@ import { KpiGrid, ToastHost, SectionHead, RowActions, RowAction, dsTableVars, He
 // Wave 2 (portfolio): Campus / Sites and Performance heroes and tables.
 import { PageHero as WPageHero, KCard as WKCard, NameCell as WNameCell, MoneyBar as WMoneyBar, StageDots as WStageDots,
   RowActions as WRowActions, RowAction as WRowAction, LegendRow as WLegendRow, moneyLegend as wMoneyLegend, dsTableVars as wTableVars,
-  dsTh as wTh, dsTd as wTd, fmtM as wFmtM, SectionHead as WSectionHead } from "./ds.jsx";
+  dsTh as wTh, dsTd as wTd, fmtM as wFmtM, SectionHead as WSectionHead, WithHeroInk as WWithHeroInk, heroGhost as wHeroGhost } from "./ds.jsx";
 // Wave 2 (charts): aliased so other Wave 2 imports from ds.jsx never collide.
 import { StageDots as CStageDots, ChartCard as CChartCard, LegendRow as CLegendRow, MoneyBar as CMoneyBar,
   NameCell as CNameCell, DataTable as CDataTable, moneyLegend as cMoneyLegend } from "./ds.jsx";
@@ -247,7 +252,9 @@ const _supaFetch = async (path, opts = {}, token = null) => {
     const m = (opts.method || "GET").toUpperCase();
     const err = new Error(msg);
     if (m !== "GET" && m !== "HEAD" && path.startsWith("/rest/v1/") && !path.startsWith("/rest/v1/rpc/")
-      && (r.status === 401 || r.status === 403 || RLS_REFUSED.test(String(msg)))) {
+      // 403 or an RLS refusal only: a 401 is an expired/rotating session, not a permission
+      // problem, so the page's own message stands (review).
+      && (r.status === 403 || RLS_REFUSED.test(String(msg)))) {
       refusalToast("You don't have permission to make this change, so nothing was saved."); err.refusalShown = true; }
     throw err;
   }
@@ -4604,7 +4611,7 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
       sub={isEdit ? project.name : prefill ? "Filled in from the PDD. Check every field, then create." : "Add a capital project to the FY 2026-27 portfolio"}
       footer={<>
         <Button T={T} variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button T={T} variant="primary" onClick={save} loading={saving}>
+        <Button T={T} variant="gold" onClick={save} loading={saving}>
           {isEdit ? "Save changes" : "Create project"}
         </Button>
       </>}>
@@ -5961,14 +5968,6 @@ function ProjectsPage({ T, session, onSelectProject,
   );
 
   const inView = !!(activeFilterCount || search.trim() || fMark);
-  // A theme can paint this hero pale with dark text (Margalla): the cards then drop their glass-on-navy
-  // look, or their white figures would vanish. Read from the hero's own text colour.
-  const heroOnDark = (() => {
-    const m = /^#([0-9a-f]{6})$/i.exec(String(heroTokens(T).heroFg || "#FFFFFF"));
-    if (!m) return true;
-    const n = parseInt(m[1], 16);
-    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140;
-  })();
   // Hero, toolbar and marker legend scroll with the list (Wave 2), so the table keeps the height;
   // the toolbar is sticky and the table header pins right under it (tbH).
   const pageTop = (<>
@@ -5985,18 +5984,9 @@ function ProjectsPage({ T, session, onSelectProject,
           sub={[`${summary.approved} approved`, summary.bac > 0 ? `PKR ${dsM(summary.bac)} approved budget` : "no approved budget yet",
             summary.cf ? `${summary.cf} carry forward` : null, summary.closed ? `${summary.closed} closed` : null,
             summary.pcr ? `${summary.pcr} with a PCR` : null].filter(Boolean).join(" · ")}
-          // Phones: the sentence and the stage bar carry it; the four cards would fill the first screen.
-          kpis={vpP.isCompact ? [] : [
-            { key:"n", label: inView ? "In this view" : "All projects", value:String(sorted.length), sub:`of ${rows.length} projects`,
-              icon:FolderKanban, color:T.blueBright, meter: rows.length ? sorted.length / rows.length : 0, onDark:heroOnDark },
-            { key:"df", label:"DF Recommended", value: summary.df > 0 ? dsM(summary.df) : "—", sub:"PKR · Finance recommendation",
-              icon:Landmark, color:T.info || T.blueBright, onDark:heroOnDark },
-            { key:"bac", label:"Approved Budget", value: summary.bac > 0 ? dsM(summary.bac) : "—",
-              sub: summary.df > 0 && summary.bac > 0 ? `PKR · ${Math.round(summary.bac / summary.df * 100)}% of DF` : "PKR · sanctioned",
-              icon:Wallet, color:T.gold, meter: summary.df > 0 ? Math.min(1, summary.bac / summary.df) : 0, onDark:heroOnDark },
-            { key:"ap", label:"Approved", value:String(summary.approved), sub:`approved or closed · ${summary.cf} carry fwd`,
-              icon:CheckCircle2, color:T.positive, meter: sorted.length ? summary.approved / sorted.length : 0, onDark:heroOnDark },
-          ]}>
+          // Compact on every screen (review): the sentence and sub-line already carry the four figures,
+          // so the cards only pushed the list off the first screen. The stage bar stays.
+          compact>
           <StageMixBar T={T} counts={stageMix} active={fStage} onPick={setFStage} />
         </PageHero>
       </div>
@@ -6091,7 +6081,7 @@ function ProjectsPage({ T, session, onSelectProject,
           </Button>
           {isPMO && (
             <>
-              <Button T={T} variant="primary" icon={Plus}
+              <Button T={T} variant="gold" icon={Plus}
                 onClick={() => { setEditProject(null); setShowForm(true); }}>
                 {vpP.isCompact ? "New" : "New project"}
               </Button>
@@ -6284,7 +6274,13 @@ function ProjectsPage({ T, session, onSelectProject,
                     org:<Select T={T} size="sm" full active={!!fOrg} value={fOrg} onChange={e=>setFOrg(e.target.value)}>
                       <option value="">All orgs</option>{distinctOrgs.map(v=><option key={v} value={v}>{v}</option>)}</Select>,
                     code:<Input T={T} size="sm" full value={fCode} onChange={e=>setFCode(e.target.value)} placeholder="Filter ID…" />,
-                    name:<Input T={T} size="sm" full value={fName} onChange={e=>setFName(e.target.value)} placeholder="Filter name…" />,
+                    // With the Project ID column hidden (the default), its filter sits beside the name filter.
+                    name: visible.some(c => c.key === "code")
+                      ? <Input T={T} size="sm" full value={fName} onChange={e=>setFName(e.target.value)} placeholder="Filter name…" />
+                      : <div style={{ display:"flex", gap:6 }}>
+                          <div style={{ flex:"0 0 112px", minWidth:0 }}><Input T={T} size="sm" full value={fCode} onChange={e=>setFCode(e.target.value)} placeholder="Filter ID…" /></div>
+                          <div style={{ flex:1, minWidth:0 }}><Input T={T} size="sm" full value={fName} onChange={e=>setFName(e.target.value)} placeholder="Filter name…" /></div>
+                        </div>,
                     segment:<Select T={T} size="sm" full active={!!fSeg} value={fSeg} onChange={e=>setFSeg(e.target.value)}>
                       <option value="">All segments</option>{distinctSegs.map(v=><option key={v} value={v}>{v}</option>)}</Select>,
                     priority:<Select T={T} size="sm" full active={!!fPri} value={fPri} onChange={e=>setFPri(e.target.value)}>
@@ -6390,7 +6386,7 @@ function ProjectsPage({ T, session, onSelectProject,
                 rows.length > 0 && chips.length > 0
                   ? <Button T={T} variant="primary" onClick={clearAllFilters}>Clear all filters</Button>
                   : rows.length === 0 && isPMO
-                    ? <Button T={T} variant="primary" icon={Plus}
+                    ? <Button T={T} variant="gold" icon={Plus}
                         onClick={() => { setEditProject(null); setShowForm(true); }}>New project</Button>
                     : null} />
           )}
@@ -7007,8 +7003,8 @@ function CampusPage({ T, session, onSelectProject,
         const share = (a, b) => b > 0 ? Math.max(0, Math.min(1, a / b)) : 0;
         const pct = (a, b) => b > 0 ? Math.round((a / b) * 100) : 0;
         const title = sel
-          ? `${sel}: ${filtered.length} project${filtered.length === 1 ? "" : "s"}, ${k.approved} approved`
-          : `${filtered.length} project${filtered.length === 1 ? "" : "s"} across ${nCamp} campus${nCamp === 1 ? "" : "es"}, ${k.approved} approved`;
+          ? `${sel}: ${filtered.length} project${filtered.length === 1 ? "" : "s"}, ${k.approved + k.closed} approved`
+          : `${filtered.length} project${filtered.length === 1 ? "" : "s"} across ${nCamp} campus${nCamp === 1 ? "" : "es"}, ${k.approved + k.closed} approved`;
         const tiles = [
           { label:"Projects",  value:String(filtered.length), sub:`${k.approved + k.closed} approved or closed`, icon:FolderKanban, color:BRAND.blueBright, meter:share(k.approved + k.closed, filtered.length) },
           { label:"DF Rec",    value:fmtM(k.dfBudget), sub:"DF recommended", icon:Landmark, color:"#AFC3DA", meter:k.dfBudget > 0 ? 1 : 0 },
@@ -7020,7 +7016,8 @@ function CampusPage({ T, session, onSelectProject,
           <WPageHero T={T} data-campus-hero="" kicker={sel ? "Campus / Sites · one campus" : "Campus / Sites · all campuses"} icon={Building2}
             title={title}
             sub={`DF recommended ${fmtM(k.dfBudget)} · ${pct(k.budget, k.dfBudget)}% approved · ${pct(k.released, k.dfBudget)}% released`}
-            switches={renderViewSwitch(true)}>
+            switches={canCompare && <WWithHeroInk>{(ink) => renderViewSwitch(ink.onDark)}</WWithHeroInk>}>
+            <WWithHeroInk>{(ink) => (
             <div style={{ display:"flex", gap:SP.sm, alignItems:"center", flexWrap:"wrap" }}>
               <Select T={T} value={sel} active={!!sel} onChange={e=>setSel(e.target.value)}
                 style={{minWidth: vpC.isCompact ? 0 : 230, flex: vpC.isCompact ? "1 1 100%" : "0 0 auto"}} data-tour="sites-campus">
@@ -7037,13 +7034,14 @@ function CampusPage({ T, session, onSelectProject,
                   onClick={() => setBulkOpen(true)}
                   title={sel ? `Assign a project manager across ${sel}`
                              : "Select a campus first, then assign a PM across it"}
-                  style={{ background:"rgba(255,255,255,0.08)", color:"#FFFFFF", borderColor:"rgba(255,255,255,0.18)", opacity: sel ? 1 : 0.6 }}>
+                  style={{ ...wHeroGhost(ink), opacity: sel ? 1 : 0.6 }}>
                   Assign PM
                 </Button>
               )}
             </div>
+            )}</WWithHeroInk>
             <KpiGrid min={vpC.isCompact ? 130 : 150} gap={vpC.isCompact ? SP.sm : SP.md} style={{ marginTop:SP.md }}>
-              {tiles.map((t, i) => <WKCard key={t.label} T={T} onDark compact index={i} {...t} />)}
+              {tiles.map((t, i) => <WKCard key={t.label} T={T} compact index={i} {...t} />)}
             </KpiGrid>
           </WPageHero></div>
         );
@@ -7123,7 +7121,9 @@ function CampusPage({ T, session, onSelectProject,
             <WLegendRow T={T} items={wMoneyLegend(T)} />
           </div>
           <table className="ds-table" style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed"}}>
-            <thead style={{position:"sticky",top:0,background:T.surfaceRaised,zIndex:2}}>
+            {/* No sticky on the thead itself: each cell sticks at -SP.lg (the
+                scroll area's top padding), like the Projects table. */}
+            <thead>
               <tr>
                 {/* Wave 2: the code sits above the name (mono), so the name column
                     takes what the fixed columns leave; money as value + bar. */}
@@ -7153,6 +7153,15 @@ function CampusPage({ T, session, onSelectProject,
                             <Input T={T} size="sm" full value={fCode}
                               onChange={e=>setFCode(e.target.value)} placeholder="Filter ID…" />
                           </div>
+                          {/* The Project header sorts by name; the ID (merged into that column) sorts here. */}
+                          <button type="button" className="pmo-focusable pmo-btn" data-sort-code=""
+                            aria-pressed={sort?.key === "code"} onClick={() => toggle("code")}
+                            title={sort?.key === "code" ? (sort.dir === "asc" ? "Sorted by Project ID (A-Z): click for Z-A" : "Sorted by Project ID (Z-A): click to clear") : "Sort by Project ID"}
+                            style={{ flexShrink:0, height:30, padding:"0 8px", borderRadius:R.sm, cursor:"pointer", ...TYPE.label, fontSize:10.5,
+                              border:`1px solid ${sort?.key === "code" ? T.blueBright : T.border}`, background: sort?.key === "code" ? `${T.blueBright}1F` : "transparent",
+                              color: sort?.key === "code" ? T.text : T.muted }}>
+                            ID{sort?.key === "code" ? (sort.dir === "asc" ? " ↑" : " ↓") : " ↕"}
+                          </button>
                           <div style={{ flex:1, minWidth:0 }}>
                             <Input T={T} size="sm" full value={fName}
                               onChange={e=>setFName(e.target.value)} placeholder="Filter name…" />
@@ -7717,7 +7726,7 @@ function PerformancePage({ T, session, onSelectProject }) {
   const okCost = portCPI != null && portCPI >= 0.95, okSched = portSPI != null && portSPI >= 0.95;
   const heroTitle = executing.length === 0
     ? "No project is executing with progress and money released yet"
-    : `${executing.length} project${executing.length === 1 ? "" : "s"} executing: ${okCost ? "cost on track" : "cost overrunning"}, ${okSched ? "schedule on track" : "schedule behind"}`;
+    : `${executing.length} project${executing.length === 1 ? "" : "s"} executing with money released: ${okCost ? "cost on track" : "cost overrunning"}, ${okSched ? "schedule on track" : "schedule behind"}`;
   const delayedN = rows.filter(r => r.schedule_flag === "delayed").length;
   const overN = rows.filter(r => r.budget_flag === "over").length;
 
@@ -9075,12 +9084,12 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
               elapsed={evm.time_elapsed_fraction != null && (details.start_date && details.end_date) ? parseFloat(evm.time_elapsed_fraction) : null} />
             <div>
               <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>DF Recommended</div>
-              <div style={{ ...TYPE.metricSm, color:T.heroFg }}>{fmtFull(details.df_recommended_amount)}</div>
+              <div style={{ ...TYPE.metricSm, color:T.heroFg }}>{+details.df_recommended_amount ? fmtFull(details.df_recommended_amount) : "—"}</div>
             </div>
             <div data-tour="detail-approved">
               <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>Approved budget</div>
               <div style={{ ...TYPE.metricSm, color: +evm.bac > 0 ? T.heroAccent : T.heroFgDim }}>
-                {fmtFull(evm.bac)}
+                {+evm.bac ? fmtFull(evm.bac) : "—"}
               </div>
             </div>
             {onGoToDiscussion && (commentCount > 0 || !isHeadView(session)) && (
@@ -9108,7 +9117,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         gridTemplateColumns: vpD.isCompact ? "repeat(2, 1fr)" : "repeat(auto-fit, minmax(112px, 1fr))",
       }}>
         {[
-          { label:"Released",  value:fmtFull(evm.amount_released), c:T.text },
+          { label:"Released",  value:+evm.amount_released ? fmtFull(evm.amount_released) : "—", c:T.text },
           { label:"Progress",  value:fmtP(evm.pct_complete),    c:T.text },
           { label:"CPI",       value:fmtR(evm.cpi),             c:cpiClr(evm.cpi) },
           { label:"SPI",       value:fmtR(evm.spi),             c:cpiClr(evm.spi) },
@@ -10010,7 +10019,7 @@ const GoogleAccessList = lazy(() => import("./GoogleAccessList.jsx"));
 
 // Wave 2 (admin pages: User Management, Activity Log, Settings, Team & About). Imported here, next to the pages
 // that use them, so the shared import lines at the top of the file stay untouched.
-import { PageHero as AdmPageHero, HeroSwitch as AdmHeroSwitch, SectionHead as AdmSectionHead, Meter as AdmMeter, RowActions as AdmRowActions, RowAction as AdmRowAction, GoldButton as AdmGoldButton, DateField as AdmDateField, tintBanner as AdmTintBanner, goldText as AdmGoldText } from "./ds.jsx";
+import { PageHero as AdmPageHero, HeroSwitch as AdmHeroSwitch, SectionHead as AdmSectionHead, Meter as AdmMeter, RowActions as AdmRowActions, RowAction as AdmRowAction, GoldButton as AdmGoldButton, DateField as AdmDateField, tintBanner as AdmTintBanner, goldText as AdmGoldText, WithHeroInk as AdmWithHeroInk, heroGhost as admHeroGhost } from "./ds.jsx";
 import { LogIn as AdmLogIn, UserPlus as AdmUserPlus, Gauge as AdmGauge, LayoutTemplate as AdmLayout, Database as AdmDatabase,
   CalendarDays as AdmCalendar, ArrowRight as AdmArrow, Upload as AdmUpload } from "lucide-react";
 import { DiffChips as AdmDiffChips } from "./ActivityDetail.jsx";
@@ -10445,10 +10454,12 @@ function UserManagementPage({ T, session }) {
               sub={`${users.length} user${users.length === 1 ? "" : "s"} · ${inactiveN} inactive · ${googleN} on the Google sign-in list · only the PMO can create accounts${superAdmin ? " · you are the super admin: only you can change roles" : " · roles are changed by the super admin"}`}
               switches={!vpD.isMobile && !simTab && <AdmHeroSwitch T={T} value={showTable ? "table" : "cards"} onChange={pickView} items={[["cards", "Cards"], ["table", "Table"]]} />}
               actions={!ro && <>
-                <button type="button" className="pmo-focusable pmo-btn" style={heroBtn} onClick={() => setShowGoogle(true)} data-open-google
+                <AdmWithHeroInk>{(ink) => <>
+                <button type="button" className="pmo-focusable pmo-btn" style={{ ...heroBtn, ...admHeroGhost(ink), border:`1px solid ${admHeroGhost(ink).borderColor}` }} onClick={() => setShowGoogle(true)} data-open-google
                   title="Riphah Google accounts allowed to sign in with Google"><Globe size={14} />Google sign-in list</button>
-                <button type="button" className="pmo-focusable pmo-btn" style={heroBtn} onClick={() => setWelcomeFor("")}
+                <button type="button" className="pmo-focusable pmo-btn" style={{ ...heroBtn, ...admHeroGhost(ink), border:`1px solid ${admHeroGhost(ink).borderColor}` }} onClick={() => setWelcomeFor("")}
                   title="Invite a project manager to the portal: preview the email, then send it"><Mail size={14} />Welcome email</button>
+                </>}</AdmWithHeroInk>
                 <AdmGoldButton T={T} icon={Plus} onClick={() => { setShowCreate(true); setCreateStatus(null); }}>Create user</AdmGoldButton>
               </>}
               kpis={[
@@ -11166,6 +11177,14 @@ function ActivityLogPage({ T, session, supa }) {
     return entries.filter(e => dayKey(e.created_at) === k).length;
   });
   const oldest = entries.length ? fmtDT(entries[entries.length - 1].created_at).date : null;
+  // Only the latest page (500 per feed) is loaded. When older entries exist, the counts are
+  // complete only back to the later of the two feeds' oldest loaded rows; before that they
+  // are a floor, shown as "500+" / "At least …" (review: they read as exact before).
+  const oldestOf = (rows) => rows.length ? Math.min(...rows.map(e => new Date(e.created_at).getTime())) : -Infinity;
+  const loadedSince = more ? Math.max(oldestOf(entries.filter(e => e.entity_type !== "notification" && e.entity_type !== "tour")),
+    oldestOf(entries.filter(e => e.entity_type === "notification"))) : -Infinity;
+  const full7 = loadedSince <= now - 7 * DAY, full14 = loadedSince <= now - 14 * DAY;
+  const plus7 = full7 ? "" : "+", plus14 = full14 ? "" : "+";
   const PRESETS = [["Today", 0], ["7 days", 6], ["30 days", 29]];
   const presetOn = (n) => !dateTo && dateFrom && dateFrom === todayISOLocal(-n);
   const avatarOf = (e, size = 36) => {
@@ -11180,14 +11199,15 @@ function ActivityLogPage({ T, session, supa }) {
         {who ? (
           <span style={{ width:size, height:size, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center",
             background:`linear-gradient(140deg, ${roleHue || DATA.neutral}, ${(roleHue || DATA.neutral)}66)`, color: roleHue === GOLD ? "#20160A" : "#08131F",
-            fontSize: ini.length > 2 ? (size > 30 ? 10 : 8.5) : (size > 30 ? 12.5 : 10.5), fontWeight:700, fontFamily:TYPE.display.fontFamily }}
+            fontSize: ini.length > 2 ? (size > 30 ? 9.5 : 8) : (size > 30 ? 12.5 : 10.5), fontWeight:700, fontFamily:TYPE.display.fontFamily, letterSpacing: ini.length > 2 ? "-0.02em" : undefined }}
             title={rc ? `${who} · ${rc.label}` : who}>{ini}</span>
         ) : (
           <span style={{ width:size, height:size, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center",
             background:`${ac.dot || ac.c}24`, border:`1px solid ${(ac.dot || ac.c)}55` }}><Ic size={size > 30 ? 15 : 13} color={ac.c} /></span>
         )}
-        {who && <span style={{ position:"absolute", right:-4, bottom:-3, width:18, height:18, borderRadius:"50%", display:"flex", alignItems:"center",
-          justifyContent:"center", background:T.surface, boxShadow:`0 0 0 1.5px ${(ac.dot || ac.c)}88` }}><Ic size={10} color={ac.c} strokeWidth={2.4} /></span>}
+        {/* Out at the corner with a ring in the row colour, so it never sits on the initials (review). */}
+        {who && <span style={{ position:"absolute", right:-7, bottom:-6, width:17, height:17, borderRadius:"50%", display:"flex", alignItems:"center",
+          justifyContent:"center", background:T.surface, boxShadow:`0 0 0 2px ${T.surface}, 0 0 0 3px ${(ac.dot || ac.c)}88` }}><Ic size={10} color={ac.c} strokeWidth={2.4} /></span>}
       </span>
     );
   };
@@ -11199,14 +11219,14 @@ function ActivityLogPage({ T, session, supa }) {
           <AdmPageHero T={T} data-log-hero kicker="Administration · Audit trail" icon={Activity}
             title={loading && !entries.length ? "Reading the activity log…"
               : !entries.length ? (hasFilters ? "No entries match these filters" : "Nothing has been recorded yet")
-              : changes7 ? `${changes7.toLocaleString("en-US")} change${changes7 === 1 ? "" : "s"} in the last 7 days by ${people7} ${people7 === 1 ? "person" : "people"}`
+              : changes7 ? `${full7 ? "" : "At least "}${changes7.toLocaleString("en-US")} change${changes7 === 1 ? "" : "s"}${hasFilters ? " matching the filters" : ""} in the last 7 days by ${people7} ${people7 === 1 ? "person" : "people"}`
               : `A quiet week: the latest entry is from ${fmtDT(entries[0].created_at).date}`}
             sub={`Every change, sign-in, email and push in one feed, newest first · nothing here can be edited${oldest ? ` · ${entries.length.toLocaleString("en-US")} entries back to ${oldest}` : ""}`}
             kpis={spark14.some(Boolean) ? [
-              { label:"Entries (14 days)", value:String(spark14.reduce((a, b) => a + b, 0)), sub:"per day, oldest to today", icon:Activity, color:GOLD, spark:spark14 },
-              { label:"Changes (7 days)", value:String(changes7), sub:"records added, edited or moved", icon:PenLine, color:BRAND.blueBright, meter: recent.length ? changes7 / recent.length : 0 },
-              { label:"Sign-ins (7 days)", value:String(logins7), sub:`${people7} ${people7 === 1 ? "person" : "people"} active`, icon:AdmLogIn, color:DATA.violet, meter: recent.length ? logins7 / recent.length : 0 },
-              { label:"Emails & pushes (7 days)", value:String(notif7), sub:"sent by the portal", icon:Mail, color:DATA.cyan, meter: recent.length ? notif7 / recent.length : 0 },
+              { label:"Entries (14 days)", value:String(spark14.reduce((a, b) => a + b, 0)) + plus14, sub: full14 ? "per day, oldest to today" : `latest loaded only · back to ${oldest}`, icon:Activity, color:GOLD, spark:spark14 },
+              { label:"Changes (7 days)", value:String(changes7) + plus7, sub: full7 ? "records added, edited or moved" : "at least · latest entries loaded", icon:PenLine, color:BRAND.blueBright, meter: recent.length ? changes7 / recent.length : 0 },
+              { label:"Sign-ins (7 days)", value:String(logins7) + plus7, sub:`${people7} ${people7 === 1 ? "person" : "people"} active`, icon:AdmLogIn, color:DATA.violet, meter: recent.length ? logins7 / recent.length : 0 },
+              { label:"Emails & pushes (7 days)", value:String(notif7) + plus7, sub:"sent by the portal", icon:Mail, color:DATA.cyan, meter: recent.length ? notif7 / recent.length : 0 },
             ] : []} />
         </div>
 
@@ -12445,8 +12465,9 @@ function TeamPage({ T, session }) {
 
   return (
     <div className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden",
-      padding:`${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient }}>
-      <div style={{ maxWidth:1080, margin:"0 auto", display:"flex", flexDirection:"column", gap:16 }}>
+      // Phones: the standard 16 px page gutter (it was 32 px, which cost text width).
+      padding: vpT.isMobile ? `${SP.md}px ${SP.lg}px` : `${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient }}>
+      <div style={{ maxWidth: vpT.isMobile ? "none" : 1080, margin: vpT.isMobile ? 0 : "0 auto", display:"flex", flexDirection:"column", gap:16 }}>
 
         {/* ── About Us (Wave 2: the page's hero band) ── */}
         <AdmPageHero T={T} data-tour="team-about" kicker="About us" icon={Landmark}
@@ -12465,7 +12486,7 @@ function TeamPage({ T, session }) {
         </AdmPageHero>
 
         {/* ── Our Team ── */}
-        <div data-tour="team-org" className="pmo-near" style={{ position:"relative", "--near-light":`${BRAND.blue}16`, background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding:"22px 26px" }}>
+        <div data-tour="team-org" className="pmo-near" style={{ position:"relative", "--near-light":`${BRAND.blue}16`, background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding: vpT.isMobile ? "16px 14px" : "22px 26px" }}>
           <div style={{ marginBottom:6, paddingBottom:4, borderBottom:`1px solid ${T.border}` }}>
             <AdmSectionHead T={T} icon={Users} color={GOLD} title="Our team"
               insight={isPMO ? "Hover a card and press its pencil to edit" : "The people who run the capital programme"} />
@@ -12615,7 +12636,7 @@ function TeamPage({ T, session }) {
         </div>
 
         {/* ── Contact Us ── */}
-        <div data-tour="team-contact" style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding:"22px 26px", marginBottom:8 }}>
+        <div data-tour="team-contact" style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding: vpT.isMobile ? "16px 14px" : "22px 26px", marginBottom:8 }}>
           <div style={{ marginBottom:6, paddingBottom:4, borderBottom:`1px solid ${T.border}` }}>
             <AdmSectionHead T={T} icon={Mail} color={BRAND.blueBright} title="Contact us" insight="How to reach the PMO"
               right={isPMO && <Button T={T} variant="ghost" size="sm" icon={Edit2} onClick={()=>setEditContact(true)}>Edit</Button>} />
@@ -15233,8 +15254,8 @@ export default function App() {
             {effectivePage === "photowall" && <PhotoWallPage T={T} session={session} supa={supa} onSelectProject={openProject} />}
             {effectivePage === "perf" && <div data-tour="performance-page" style={{ display:"flex", flexDirection:"column", flex:1, minHeight:0 }}><PerformancePage T={T} session={session} onSelectProject={openProject} /></div>}
             {effectivePage === "risks" && <div data-tour="risk-register" style={{ display:"flex", flexDirection:"column", flex:1, minHeight:0 }}><RiskRegisterPage T={T} session={session} supa={supa} /></div>}
-            {effectivePage === "cashflow" && <CashflowsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
-              onSelectProject={openProject} />}
+            {effectivePage === "cashflow" && <Suspense fallback={<div style={{ flex:1 }} />}><CashflowsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
+              onSelectProject={openProject} /></Suspense>}
         {effectivePage === "schedule" && <div data-tour="schedule-page" style={{ display:"flex", flexDirection:"column", flex:1, minHeight:0 }}><SchedulePage T={T} session={session} onSelectProject={openProject} /></div>}
         {effectivePage === "past" && <PastProjectsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
           initialOpen={pastLink || deepPast.current} onUnreadChange={setPastCount}

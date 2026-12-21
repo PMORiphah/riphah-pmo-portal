@@ -33,7 +33,7 @@ export const DELIV_STATUS = {
 };
 const DONE = new Set(["delivered", "installed", "handed_over"]);
 // Done · item · qty · unit cost · total · note · tools; with a revision: Done · item · revised to · qty · …
-const GRID = "24px minmax(0,1fr) 90px 100px 110px minmax(120px,200px) 64px";
+const GRID = "24px minmax(0,1fr) 90px 100px 110px minmax(160px,260px) 64px";
 const REV = DATA.warning;   // amber: revised against the PDD
 const money = (n, cur = "PKR") => n == null ? "—" : `${cur === "PKR" ? "" : cur + " "}${Number(n).toLocaleString("en", { maximumFractionDigits: 2 })}`;
 const qtyText = (r) => r.qty == null ? "—" : `${Number(r.qty).toLocaleString("en")}${r.unit ? ` ${r.unit}` : ""}`;
@@ -304,7 +304,7 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
               <span>{anyRev ? (fromPdd ? "Item (PDD)" : "Item (original)") : "Item"}
                 {anyRev && <span data-deliv="revised-head" style={{ color:T.textOf(REV) }}> · revised to</span>}</span>
               <span style={{ textAlign:"right" }}>Qty</span>
-              <span style={{ textAlign:"right" }}>Unit cost</span><span style={{ textAlign:"right" }}>Total</span><span>Note</span><span />
+              <span style={{ textAlign:"right" }}>Unit cost</span><span style={{ textAlign:"right" }}>Total</span><span style={{ paddingLeft:12 }}>Note</span><span />
             </div>
           )}
           {(() => {
@@ -396,8 +396,9 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
               </div>
             ) : null;
             const note = canUpdate
-              ? <span className="deliv-note" style={{ display:"block", minWidth:0 }}><NoteField T={T} value={r.note || ""} onSave={v => patch(r.id, { note: v || null })} /></span>
-              : <span style={{ fontSize:12, color:T.muted }}>{r.note || ""}</span>;
+              ? <span className="deliv-note" style={{ display:"block", minWidth:0, paddingLeft:isCompact ? 0 : 5 }}><NoteField T={T} value={r.note || ""} onSave={v => patch(r.id, { note: v || null })} /></span>
+              : <span title={r.note || undefined} style={{ fontSize:12, color:T.muted, paddingLeft:isCompact ? 0 : 12, minWidth:0, overflow:"hidden",
+                  display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflowWrap:"anywhere" }}>{r.note || ""}</span>;
             const firstOfKind = both && (i === 0 || i === main.length);
             const rowStyle = { borderTop: i && !firstOfKind ? `1px solid ${T.border}` : "none",
               background: hot ? T.surfaceRaised : r.source === "pcr" ? PCR + "0F" : isDone ? DATA.positive + "0A" : "transparent",
@@ -472,7 +473,7 @@ function NoteField({ T, value, onSave }) {
   const [focus, setFocus] = useState(false);
   useEffect(() => setV(value), [value]);
   return (
-    <input value={v} onChange={e => setV(e.target.value)} placeholder="+ note" maxLength={200}
+    <input value={v} onChange={e => setV(e.target.value)} placeholder="+ note" maxLength={200} title={v || undefined}
       onFocus={() => setFocus(true)}
       onBlur={() => { setFocus(false); if (v !== value) onSave(v.trim()); }}
       onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setV(value); e.currentTarget.blur(); } }}

@@ -295,7 +295,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       style={{ display: "inline-flex", alignItems: "center", gap: 4, maxWidth: "100%", padding: "1px 8px", borderRadius: R.pill,
         background: `${BRAND.blueBright}${T.mode === "dark" ? "1F" : "14"}`, border: `1px solid ${BRAND.blueBright}33`,
         color: T.textOf(BRAND.blueBright), fontSize: 11, fontWeight: 600, minWidth: 0 }}>
-      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sap_project_name || r.sap_project_code}</span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sap_project_name ? `${r.sap_project_name} (${r.sap_project_code})` : r.sap_project_code}</span>
     </span>
   );
   const classTile = (r, size = 30) => {
@@ -339,7 +339,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.4, overflowWrap: "anywhere" }}>{r.description}</div>
         <div style={{ ...TYPE.caption, color: T.muted, marginTop: 2, overflowWrap: "anywhere" }}>
-          {[r.supplier_name, `PO ${r.po_number}/${r.po_item}`, groupBy !== "project" ? (r.sap_project_name || r.sap_project_code) : null, metaOf(r)].filter(Boolean).join(" · ")}
+          {[r.supplier_name, `PO ${r.po_number}/${r.po_item}`, groupBy !== "project" ? (r.sap_project_name ? `${r.sap_project_name} (${r.sap_project_code})` : r.sap_project_code) : null, metaOf(r)].filter(Boolean).join(" · ")}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: SP.sm, marginTop: 6, flexWrap: "wrap" }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, color: T.text }}>{r.currency === "PKR" ? `PKR ${fmt(r.total)}` : `${r.currency} ${fmtQ(r.total)}`}</span>

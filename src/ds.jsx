@@ -10,10 +10,9 @@
 //  transform/opacity motion only, calm under prefers-reduced-motion; never drop
 //  or rename a caller's data-* attributes (they are passed through).
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
-import { ReferenceLine } from "recharts";
 import { TYPE, SP, R, MOTION, FONT, BRAND, DATA, STAGE_META, STAGE_ORDER, heroTokens, DK } from "./theme.js";
 import { CountUp, useViewport, dataProps, Dialog, Modal, Button } from "./ui.jsx";
 import { brandSerif } from "./brandSerif.js";
@@ -89,7 +88,9 @@ export const fmtM = (v, { digits = 1, prefix = "" } = {}) => {
   const n = Number(v);
   if (v === null || v === undefined || v === "" || !isFinite(n) || n === 0) return "—";
   const a = Math.abs(n);
-  const s = a >= 1e6 ? `${(n / 1e6).toFixed(digits)}M` : a >= 1e3 ? `${(n / 1e3).toFixed(0)}K` : `${Math.round(n)}`;
+  // Same rounding as App.jsx's fmtM (toLocaleString, not toFixed): 14,350,000 = "14.4M" everywhere.
+  const loc = (x, d) => x.toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const s = a >= 1e6 ? `${loc(n / 1e6, digits)}M` : a >= 1e3 ? `${loc(n / 1e3, 0)}K` : `${Math.round(n)}`;
   return prefix + s;
 };
 /** Full rupees with separators, em dash for nothing. */
@@ -176,8 +177,10 @@ export function Spark({ T, points, color, height = 24, width = 96 }) {
 // (`meter` | `spark` | `ring` node). `onEdit` shows a hover-only pencil.
 // `onDark` styles it as glass for a navy band (PageHero uses that).
 export function KCard({ T, label, value, sub, icon:Icon, color, meter, spark, visual, onClick, onEdit, editTitle = "Edit",
-  onDark = false, compact = false, index = 0, selected = false, countUp = true, ...rest }) {
+  onDark: onDarkProp, compact = false, index = 0, selected = false, countUp = true, ...rest }) {
   injectDsCss();
+  const ink = useHeroInk();
+  const onDark = onDarkProp ?? (ink ? ink.onDark : false);
   const c = color || T.blueBright;
   const fg = onDark ? "#FFFFFF" : T.text;
   const fgMuted = onDark ? "rgba(255,255,255,0.72)" : T.muted;
@@ -223,6 +226,20 @@ export function KCard({ T, label, value, sub, icon:Icon, color, meter, spark, vi
   );
 }
 
+// Hero ink: PageHero tells what sits inside it (cards, switches, page buttons)
+// whether its band is dark or pale (a theme may paint it pale, e.g. Margalla,
+// Drawing Office), and which text colours to use, so nothing goes white on white.
+const HeroInk = createContext(null);
+/** { onDark, fg, fgSoft, panel, panelBorder } inside a PageHero, else null. */
+export const useHeroInk = () => useContext(HeroInk);
+const INK_DEFAULT = { onDark:true, fg:"#FFFFFF", fgSoft:"rgba(255,255,255,0.74)", panel:"rgba(255,255,255,0.05)", panelBorder:"rgba(255,255,255,0.10)" };
+/** Render prop for content handed to a PageHero by the page: {ink => …}. */
+export function WithHeroInk({ children }) { return children(useHeroInk() || INK_DEFAULT); }
+/** Ghost button colours on the hero band (white glass on navy, ink-tinted on a pale themed hero). */
+export const heroGhost = (ink = INK_DEFAULT) => ink.onDark
+  ? { background:"rgba(255,255,255,0.08)", color:ink.fg, borderColor:"rgba(255,255,255,0.18)" }
+  : { background:`${ink.fg}0F`, color:ink.fg, borderColor:`${ink.fg}33` };
+
 // ─── PAGE HERO ───────────────────────────────────────────────────────────────
 // Navy band in both modes (light Original: navy-to-indigo with a 1 px gold top
 // rule; optional themes use their own hero tokens). Kicker in gold small caps,
@@ -250,7 +267,13 @@ export function PageHero({ T, kicker, icon:Icon, title, sub, switches, actions, 
     const n = parseInt(m[1], 16);
     return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140;
   })();
+  const ink = { onDark:kOnDark, fg, fgSoft, panel: kOnDark ? "rgba(255,255,255,0.05)" : `${fg}0D`,
+    panelBorder: kOnDark ? "rgba(255,255,255,0.10)" : `${fg}1F` };
+  // Switches and actions together are wide: on a desktop they get their own row
+  // under the sub-line (switches left, actions right) instead of squeezing the title.
+  const splitRow = !compact && switches && actions;
   return (
+    <HeroInk.Provider value={ink}>
     <section {...dataProps(rest)} data-page-hero="" className="ds-rise" style={{ position:"relative", overflow:"hidden", isolation:"isolate",
       borderRadius:R.xl, padding: compact ? `${SP.lg}px ${SP.lg}px` : `${SP.xl}px ${SP.xxl}px`,
       background:bg, border:`1px solid ${H.heroBorder || "rgba(255,255,255,0.08)"}`, boxShadow:H.shadow || T.shadow, color:fg }}>
@@ -266,20 +289,27 @@ export function PageHero({ T, kicker, icon:Icon, title, sub, switches, actions, 
             fontSize: compact ? 21 : 28, lineHeight:1.18, letterSpacing:"-0.01em", color:fg, overflowWrap:"anywhere" }}>{title}</h2>}
           {sub && <div style={{ ...TYPE.bodySm, color:fgSoft, marginTop:5, lineHeight:1.5 }}>{sub}</div>}
         </div>
-        {(switches || actions) && <div style={{ display:"flex", flexWrap:"wrap", gap:SP.sm, alignItems:"center",
+        {(switches || actions) && !splitRow && <div style={{ display:"flex", flexWrap:"wrap", gap:SP.sm, alignItems:"center",
           justifyContent: compact ? "flex-start" : "flex-end", width: compact ? "100%" : undefined }}>
           {switches}{actions}</div>}
       </div>
+      {splitRow && <div style={{ display:"flex", flexWrap:"wrap", gap:SP.sm, alignItems:"center", justifyContent:"space-between", marginTop:SP.md }}>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:SP.sm, alignItems:"center" }}>{switches}</div>
+        <div style={{ display:"flex", flexWrap:"wrap", gap:SP.sm, alignItems:"center", justifyContent:"flex-end" }}>{actions}</div>
+      </div>}
       {list.length > 0 && <KpiGrid min={compact ? 140 : 170} gap={compact ? SP.sm : SP.md} style={{ marginTop: compact ? SP.md : SP.lg }}>
         {list.map((k, i) => <KCard key={k.key || k.label || i} T={T} onDark={kOnDark} compact={compact} index={i} {...k} />)}
       </KpiGrid>}
       {children && <div style={{ marginTop: SP.md }}>{children}</div>}
     </section>
+    </HeroInk.Provider>
   );
 }
 
 /** Pill switch for hero bands and toolbars: items = [[value, label, color?], …]. */
-export function HeroSwitch({ T, value, onChange, items, onDark = true, size = "md", ...rest }) {
+export function HeroSwitch({ T, value, onChange, items, onDark: onDarkProp, size = "md", ...rest }) {
+  const ink = useHeroInk();
+  const onDark = onDarkProp ?? (ink ? ink.onDark : true);
   return (
     <div {...dataProps(rest)} role="group" style={{ display:"inline-flex", flexWrap:"wrap", gap:2, padding:3, borderRadius:R.pill,
       background: onDark ? "rgba(255,255,255,0.08)" : T.surfaceRaised, border:`1px solid ${onDark ? "rgba(255,255,255,0.12)" : T.border}` }}>
@@ -397,7 +427,9 @@ export function StageDots({ T, stage, showLabel = true, size = 7, short = false 
             opacity: on && !cur ? 0.55 : 1, boxShadow: cur ? `0 0 0 2px ${c}33` : "none" }} />;
         })}
       </span>
-      {showLabel && <span style={{ ...TYPE.caption, fontWeight:600, color: meta ? hueText(T, c) : T.muted, whiteSpace:"nowrap" }}>{label}</span>}
+      {/* Dark rows: BRAND.blue as text is 3.7:1 at 11 px, so the label takes the bright blue (dots keep the stage hue). */}
+      {showLabel && <span style={{ ...TYPE.caption, fontWeight:600, whiteSpace:"nowrap",
+        color: !meta ? T.muted : (T.mode === "dark" && c === BRAND.blue && T.blueBright ? T.blueBright : hueText(T, c)) }}>{label}</span>}
     </span>
   );
 }
@@ -574,27 +606,6 @@ export const axisTitle = (T, text, { axis = "y", side = "left" } = {}) => axis =
       style:{ textAnchor:"middle", fill:T.muted, fontSize:10.5, fontFamily:FONT.body, fontWeight:600 } }
   : { value:text, position:"insideBottom", offset:-2, style:{ fill:T.muted, fontSize:10.5, fontFamily:FONT.body, fontWeight:600 } };
 
-/**
- * Gold "Today" rule with a pill. Returns a <ReferenceLine> ELEMENT (call it as
- * a function inside the chart: {todayRule(T, "Dec 26")}).
- */
-export function todayRule(T, x, { label = "Today", yAxisId, ...rest } = {}) {
-  if (x === undefined || x === null) return null;
-  const g = T.gold || BRAND.gold;
-  const Pill = ({ viewBox }) => {
-    if (!viewBox) return null;
-    const w = label.length * 6 + 14, px = viewBox.x - w / 2, py = Math.max(0, viewBox.y - 2);
-    return (
-      <g>
-        <rect x={px} y={py} width={w} height={16} rx={8} fill={g} />
-        <text x={viewBox.x} y={py + 11.5} textAnchor="middle" fontSize={10} fontWeight={700} fontFamily={FONT.body} fill="#0B2740">{label}</text>
-      </g>
-    );
-  };
-  return <ReferenceLine key="ds-today" x={x} yAxisId={yAxisId} stroke={g} strokeWidth={1.5} strokeDasharray="4 3" ifOverflow="extendDomain"
-    label={<Pill />} {...rest} />;
-}
-
 /** Value label renderer for <Bar label={barValueLabel(T, fmt)} />. */
 export const barValueLabel = (T, fmt = (v) => v, { position = "top", inside = false, min = 0 } = {}) => (p) => {
   const { x, y, width, height, value } = p;
@@ -718,14 +729,18 @@ function ToastStack({ T }) {
   const [list, setList] = useState(toastList);
   const vp = useViewport();
   useEffect(() => { toastSubs.add(setList); return () => toastSubs.delete(setList); }, []);
-  if (!list.length) return null;
   // Portalled to <body> (Wave 2, shell): inside the app tree a parent stacking context put the stack
   // under a Dialog's backdrop in light mode, so a refused save was blurred behind the window.
+  // Two live regions that always exist (so additions are announced): polite for news, assertive
+  // for errors (an alert nested in a polite region could be read twice).
+  const isDanger = (t) => t.tone === "danger" || t.tone === "error";
+  const region = { display:"flex", flexDirection:"column", gap:8, alignItems:"center", width:"100%" };
   const stack = (
-    <div aria-live="polite" role="status" style={{ position:"fixed", left:"50%", transform:"translateX(-50%)", zIndex:1600,
+    <div data-ds-toasts="" style={{ position:"fixed", left:"50%", transform:"translateX(-50%)", zIndex:1600,
       bottom: vp.isCompact ? "calc(70px + env(safe-area-inset-bottom, 0px))" : 24,
       display:"flex", flexDirection:"column", gap:8, alignItems:"center", width: vp.isMobile ? "calc(100% - 24px)" : "auto", pointerEvents:"none" }}>
-      {list.map(t => <ToastItem key={t.id} T={T} t={t} />)}
+      <div aria-live="assertive" aria-atomic="false" style={region}>{list.filter(isDanger).map(t => <ToastItem key={t.id} T={T} t={t} />)}</div>
+      <div aria-live="polite" role="status" style={region}>{list.filter(t => !isDanger(t)).map(t => <ToastItem key={t.id} T={T} t={t} />)}</div>
     </div>
   );
   return typeof document !== "undefined" ? createPortal(stack, document.body) : stack;
@@ -736,12 +751,25 @@ function ToastItem({ T, t }) {
   const timer = useRef(null);
   const left = useRef(t.duration);
   const started = useRef(0);
-  const start = () => { started.current = Date.now(); timer.current = setTimeout(() => dismissToast(t.id), left.current); };
-  const pause = () => { clearTimeout(timer.current); left.current -= Date.now() - started.current; };
-  useEffect(() => { start(); return () => clearTimeout(timer.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Paused while the pointer is over it OR keyboard focus is inside it (WCAG 2.2.1): an Undo
+  // reached with Tab never vanishes under the user. When it closes with focus inside, focus
+  // goes back to where it came from instead of falling to <body>.
+  const hover = useRef(false), focus = useRef(false), running = useRef(false), back = useRef(null);
+  const start = () => { if (running.current || hover.current || focus.current) return; running.current = true;
+    started.current = Date.now(); timer.current = setTimeout(() => dismissToast(t.id), Math.max(400, left.current)); };
+  const pause = () => { if (!running.current) return; running.current = false; clearTimeout(timer.current); left.current -= Date.now() - started.current; };
+  useEffect(() => { start(); return () => {
+    clearTimeout(timer.current);
+    const el = back.current;
+    if (focus.current && el && el.isConnected) setTimeout(() => { try { el.focus(); } catch { /* gone */ } }, 0);
+  }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const dark = T.mode === "dark";
   return (
-    <div className="ds-toast" role={t.tone === "danger" || t.tone === "error" ? "alert" : undefined} onMouseEnter={pause} onMouseLeave={start}
+    <div className="ds-toast"
+      onMouseEnter={() => { hover.current = true; pause(); }} onMouseLeave={() => { hover.current = false; start(); }}
+      onFocus={(e) => { if (!focus.current && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) back.current = e.relatedTarget;
+        focus.current = true; pause(); }}
+      onBlur={(e) => { if (e.currentTarget.contains(e.relatedTarget)) return; focus.current = false; start(); }}
       style={{ pointerEvents:"auto", position:"relative", overflow:"hidden", display:"flex", alignItems:"center", gap:12,
         minWidth:260, maxWidth:"min(520px, 100%)", width:"100%", padding:"11px 12px 13px 14px", borderRadius:R.md,
         background: dark ? "rgba(20,36,60,0.97)" : "rgba(255,255,255,0.98)", border:`1px solid ${T.borderStrong}`,
@@ -787,8 +815,11 @@ export const DATE_PRESETS = [{ label:"Today", days:0 }, { label:"In 3 days", day
  * still works. `presets` = true (Today / In 3 days / Next week) or a list of
  * { label, days } | { label, iso }.
  */
-export function DateField({ T, value, onChange, min, max, presets, placeholder = "Pick a date", clearable = true, disabled,
-  size = "md", full = true, id, "aria-label": ariaLabel, required, style, ...rest }) {
+// onCommit (optional): called as well when a preset chip or the × is pressed (single deliberate
+// clicks), so an editor that saves only on Enter/tick can still save those at once.
+// inputProps / clearProps: extra attributes (data-*, onKeyDown, onBlur) for the inner date input and the ×.
+export function DateField({ T, value, onChange, onCommit, min, max, presets, placeholder = "Pick a date", clearable = true, disabled,
+  size = "md", full = true, id, "aria-label": ariaLabel, required, style, inputProps, clearProps, ...rest }) {
   injectDsCss();
   const inp = useRef(null);
   const v = value ? String(value).slice(0, 10) : "";
@@ -797,6 +828,8 @@ export function DateField({ T, value, onChange, min, max, presets, placeholder =
   const open = () => { try { inp.current?.showPicker?.(); } catch { /* not allowed: focus is enough */ } };
   const list = presets === true ? DATE_PRESETS : (presets || []);
   const set = (iso) => onChange?.(iso);
+  const commit = (iso) => { set(iso); onCommit?.(iso); };
+  const { onKeyDown: inKey, ...inRest } = inputProps || {};
   return (
     <div {...dataProps(rest)} style={{ display:"flex", flexDirection:"column", gap:6, width: full ? "100%" : undefined, minWidth:0, ...style }}>
       <div className="ds-date" style={{ position:"relative", display:"flex", alignItems:"center", gap:8, height:h, minWidth: full ? 0 : 150,
@@ -807,15 +840,15 @@ export function DateField({ T, value, onChange, min, max, presets, placeholder =
         </svg>
         <span style={{ flex:1, minWidth:0, font:`${v ? 500 : 400} ${size === "sm" ? 12 : 13}px ${FONT.body}`, color: v ? T.text : T.dim || T.muted,
           fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{shown || placeholder}</span>
-        <input ref={inp} id={id} type="date" value={v} min={min} max={max} disabled={disabled} required={required}
+        <input ref={inp} {...inRest} id={id} type="date" value={v} min={min} max={max} disabled={disabled} required={required}
           aria-label={ariaLabel || placeholder} onClick={open}
-          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}
+          onKeyDown={(e) => { inKey?.(e); if (e.defaultPrevented) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}
           onChange={(e) => set(e.target.value || "")}
           style={{ position:"absolute", inset:0, width:"100%", height:"100%", opacity:0, cursor: disabled ? "not-allowed" : "pointer",
             border:0, padding:0, margin:0, fontSize:16 /* iOS: no zoom on focus */, colorScheme: T.mode === "dark" ? "dark" : "light",
             zIndex:1, WebkitAppearance:"none", appearance:"none", background:"transparent" }} />
         {clearable && v && !disabled && (
-          <button type="button" aria-label="Clear date" title="Clear date" onClick={() => set("")} className="pmo-focusable"
+          <button {...clearProps} type="button" aria-label="Clear date" title="Clear date" onClick={() => commit("")} className="pmo-focusable"
             style={{ position:"relative", zIndex:2, border:0, background:"transparent", color:T.muted, cursor:"pointer",
               width:22, height:22, borderRadius:R.sm, fontSize:15, lineHeight:1, flexShrink:0 }}>×</button>
         )}
@@ -825,7 +858,7 @@ export function DateField({ T, value, onChange, min, max, presets, placeholder =
           {list.map(p => {
             const iso = p.iso || todayISO(p.days || 0);
             const on = iso === v;
-            return <button key={p.label} type="button" onClick={() => set(iso)} aria-pressed={on} className="pmo-focusable ds-chip"
+            return <button key={p.label} type="button" onClick={() => commit(iso)} aria-pressed={on} className="pmo-focusable ds-chip"
               style={{ padding:"4px 10px", borderRadius:R.pill, cursor:"pointer", font:`600 11.5px ${FONT.body}`,
                 border:`1px solid ${on ? T.gold : T.border}`, background: on ? `${T.gold}24` : "transparent", color: on ? goldText(T) : T.muted }}>{p.label}</button>;
           })}

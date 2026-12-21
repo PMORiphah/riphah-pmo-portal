@@ -14,7 +14,8 @@ import {
   Select, Input, useCountUp, useCursorLight,
 } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
-import { ChartCard, LegendRow, todayRule, axisTitle, brandPalette, tickInterval, useChartWidth, yAxisWidth, barValueLabel } from "./ds.jsx";
+import { ChartCard, LegendRow, axisTitle, brandPalette, tickInterval, useChartWidth, yAxisWidth, barValueLabel } from "./ds.jsx";
+import { todayRule } from "./dsCharts.jsx";
 
 // charts.jsx pulls in recharts and is deliberately kept off the critical path
 // (see App.jsx) — it is loaded only after sign-in, when a chart is actually

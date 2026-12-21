@@ -385,8 +385,8 @@ export function SiteVisitGallery({
               onClick={() => fileRef.current?.click()}
               style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:6,
                 padding: narrow ? "11px 14px" : "6px 13px", ...(narrow ? { width:"100%", order:3 } : {}),
-                background: uploading ? T.muted : T.blue, border:"none",
-                borderRadius:R.sm, color:"#fff", ...TYPE.bodySm, fontWeight:600,
+                background: uploading ? T.muted : T.gold, border:"none",
+                borderRadius:R.sm, color: uploading ? "#fff" : "#0B2740", ...TYPE.bodySm, fontWeight:600,
                 cursor: uploading ? "default" : "pointer" }}>
               <Upload size={narrow ? 15 : 12} /> {uploading ? "Uploading…" : "Upload photos or video"}
             </button>

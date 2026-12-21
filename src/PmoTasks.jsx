@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { brandSerif } from "./brandSerif.js";
 import {
   ResponsiveContainer, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
@@ -881,7 +882,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
         <div style={{ position: "relative", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: SP.lg }}>
           <div style={{ minWidth: 0, flex: "1 1 320px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.label, color: BRAND.gold, letterSpacing: 1.4 }}><Target size={13} /> PMO Goals</div>
-            <div style={{ ...TYPE.display, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>
+            <div style={{ ...TYPE.display, fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>
               <CountUp value={k.open} /> open task{k.open === 1 ? "" : "s"} across the team
             </div>
             <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 6 }}>
@@ -956,7 +957,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
           )}
           <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap" }}>
             <Button T={T} size="sm" icon={History} onClick={() => setHistory({ maker: null })} data-pr-history>PR history · {prCleared.length}</Button>
-            <Button T={T} size="sm" variant="primary" icon={Plus} onClick={() => setEdit({ list: "pending_pr" })} data-add="pending_pr" aria-label="Add a pending PR">Add PR</Button>
+            <Button T={T} size="sm" variant="gold" icon={Plus} onClick={() => setEdit({ list: "pending_pr" })} data-add="pending_pr" aria-label="Add a pending PR">Add PR</Button>
           </div>
         </div>
         <div style={{ padding: compact ? "10px 14px 14px" : "12px 20px 20px" }}>

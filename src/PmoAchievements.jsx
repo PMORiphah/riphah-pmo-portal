@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { brandSerif } from "./brandSerif.js";
 import {
   ResponsiveContainer, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
@@ -11,7 +12,8 @@ import { Button, Input, Modal, Section, SectionTitle, EmptyState, useViewport } 
 import { EnhanceAI } from "./EnhanceAI.jsx";
 import { DateField } from "./ds.jsx";
 import { nameInitials } from "./nameInitials.js";
-import { ChartCard, LegendRow, todayRule, barValueLabel } from "./ds.jsx";
+import { ChartCard, LegendRow, barValueLabel } from "./ds.jsx";
+import { todayRule } from "./dsCharts.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PMO ACHIEVEMENTS (PMO, 12 Nov 2026): the first view of the Achievements/Goals
@@ -291,7 +293,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
         <div style={{ position: "relative", display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: SP.md }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.label, color: BRAND.gold, letterSpacing: 1.4 }}><Trophy size={13} /> PMO Achievements · {fy || "all years"}</div>
-            <div style={{ ...TYPE.display, fontSize: compact ? 24 : 32, marginTop: 6, lineHeight: 1.15 }}>
+            <div style={{ ...TYPE.display, fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 24 : 32, marginTop: 6, lineHeight: 1.15 }}>
               <CountUp value={k.total} /> achievement{k.total === 1 ? "" : "s"} by the PMO
             </div>
             <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
@@ -299,7 +301,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
             </div>
           </div>
           <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center" }}>
-            <Button T={T} variant="primary" icon={Plus} onClick={() => setEdit({})} data-add-achievement>Add achievement</Button>
+            <Button T={T} variant="gold" icon={Plus} onClick={() => setEdit({})} data-add-achievement>Add achievement</Button>
           </div>
         </div>
         <div style={{ position: "relative", display: "grid", gridTemplateColumns: compact ? "1fr 1fr" : "repeat(4, minmax(0,1fr))", gap: compact ? SP.sm : SP.md, marginTop: SP.lg }}>
@@ -324,7 +326,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
       {all.length === 0 ? (
         <Section T={T}><EmptyState T={T} icon={Trophy} title="No achievements yet"
           message="Add the first thing the PMO has achieved. Each one keeps its date and details, and the charts build up as you add more."
-          action={<Button T={T} variant="primary" icon={Plus} onClick={() => setEdit({})}>Add achievement</Button>} /></Section>
+          action={<Button T={T} variant="gold" icon={Plus} onClick={() => setEdit({})}>Add achievement</Button>} /></Section>
       ) : (<>
         {/* Timeline ribbon */}
         {compact ? card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? "Newest first · tap one to open it" : "No achievements in this fiscal year yet",

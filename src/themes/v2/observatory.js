@@ -684,7 +684,13 @@ ${H} [data-tour="projects-hero"]::before { background: radial-gradient(40% 140% 
    their text, so the strip itself goes clear while that layer runs */
 @media (min-width: 720px) {
   ${H}[data-living-app="gl"] [data-tour="projects-hero"], ${H}[data-living-app="gl"] ${PHDR.slice(H.length + 1)} { background: transparent !important; }
-  ${H}[data-living-app="gl"] [data-tour="projects-hero"]::before { opacity: 0 !important; }
+  /* Wave 2: the Projects strip is now a PageHero whose text spans the width, so the sky layer finds no empty
+     gap to paint in; keep a nebula of its own (violet core, ember rim) instead of flat space */
+  ${H}[data-living-app="gl"] [data-tour="projects-hero"]::before { opacity: 1 !important;
+    background: radial-gradient(1.2px 1.2px at 71% 22%, rgba(255,255,255,.85), transparent 100%), radial-gradient(1px 1px at 86% 64%, rgba(255,255,255,.7), transparent 100%),
+      radial-gradient(1.4px 1.4px at 93% 30%, rgba(230,220,255,.8), transparent 100%), radial-gradient(1px 1px at 63% 78%, rgba(255,255,255,.6), transparent 100%),
+      radial-gradient(38% 130% at 84% 0%, rgba(120,90,235,.52), transparent 68%), radial-gradient(30% 95% at 66% 115%, rgba(196,98,60,.34), transparent 70%),
+      radial-gradient(22% 70% at 96% 78%, rgba(80,120,230,.28), transparent 70%), linear-gradient(90deg, transparent 45%, rgba(40,30,90,.35)) !important; }
 }
 ${H} [data-tour="projects-hero"] > * { position: relative; }
 ${PHDR} { background: rgba(7,9,18,.64) !important; border-color: ${V(0.16)} !important; box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 18px 36px -24px rgba(0,0,0,.95) !important; }

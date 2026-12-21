@@ -172,12 +172,13 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
       if (!row?.id) throw new Error("not saved");
       saved.current[row.id] = row;
       if (alive.current) setItems(list => (list || []).map(x => x.id === id ? row : x));
-    } catch {
+    } catch (e) {
       if (!alive.current) return;
       setItems(list => (list || []).filter(x => x.id !== id));
       // Give the text back so nothing typed is lost.
       setDraft(d => d || title); setDraftDue(d => d || due || "");
-      setErr("The to-do could not be added. Check the connection and try again.");
+      // A refusal already has its own toast ("you don't have permission"): no second, contradicting message.
+      if (!e?.refusalShown) setErr("The to-do could not be added. Check the connection and try again.");
     }
   };
 
@@ -200,14 +201,14 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
         saved.current[id] = { ...saved.current[id], ...row, ...(patch.removed ? { removed: true } : null) };
         // Take the server's copy (its done time) only when nothing newer is waiting.
         if (alive.current && q.n === 1 && !patch.removed) setItems(list => (list || []).map(x => x.id === id ? { ...x, ...row } : x));
-      } catch {
+      } catch (e) {
         if (!alive.current) return;
         // Back to what the server last confirmed, not to the value before this change: that value
         // may itself be an earlier change that is still waiting, or that failed too.
         const base = saved.current[id] || before;
         const back = Object.fromEntries(Object.keys(local).map(k => [k, base[k]]));
         setItems(list => (list || []).map(x => x.id === id ? { ...x, ...back } : x));
-        fail(what);
+        if (!e?.refusalShown) fail(what);
       } finally { q.n--; }
     });
   };
@@ -407,7 +408,7 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
           style={{ ...inp, flex:"1 1 240px" }} />
         <span style={{ flex: isCompact ? "1 1 150px" : "0 0 180px", minWidth:0 }}>
           <DateField T={T} value={draftDue} onChange={setDraftDue} disabled={addOff} placeholder="Due date (optional)"
-            aria-label="Due date (optional)" data-todo-new-due="" />
+            aria-label="Due date (optional)" inputProps={{ "data-todo-new-due": "" }} />
         </span>
         <GoldButton T={T} type="submit" icon={Plus} disabled={!canAdd || addOff} data-todo-add style={{ height:38 }}>Add</GoldButton>
       </form>}
@@ -525,11 +526,13 @@ function TitleEditor({ T, value, inp, onDone }) {
 }
 
 // Inline date editor: opens the browser's calendar where it can. The tick, Enter
-// or leaving the box saves; Escape cancels; Clear removes the due date. Nothing
-// is saved while a date is being typed, so one change is one Activity Log line.
+// or leaving the editor saves; Escape or Cancel leaves it as it was. Nothing is
+// saved while a date is being typed, so one change is one Activity Log line.
+// Wave 2: the shared DateField (dd Mon yyyy); its preset chips and × are single
+// deliberate clicks, so they save at once (onCommit).
 function DueEditor({ T, value, onDone }) {
-  // Wave 2: the shared DateField (dd Mon yyyy, chip presets). A picked date or a preset saves at once (one change,
-  // one Activity Log line); Escape or Cancel leaves it as it was; the field's × clears the due date.
+  const [v, setV] = useState(value || "");
+  const vRef = useRef(v); vRef.current = v;
   const ref = useRef(null);
   const settled = useRef(false);
   const finish = (out) => { if (settled.current) return; settled.current = true; onDone(out); };
@@ -543,11 +546,20 @@ function DueEditor({ T, value, onDone }) {
     fontFamily:TYPE.body.fontFamily, fontSize:11.5, fontWeight:600, color:T.muted };
   return (
     <span ref={ref} style={{ display:"inline-flex", alignItems:"flex-start", gap:SP.xs, flexWrap:"wrap" }}
-      onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(undefined); } }}>
+      // Clicks on the chips and buttons keep focus in the date box, so it does not save first on blur.
+      onMouseDown={e => { if (e.target?.type !== "date") e.preventDefault(); }}
+      onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(undefined); } }}
+      onBlur={e => { if (!ref.current?.contains(e.relatedTarget)) finish(vRef.current); }}>
       <span style={{ width:210, maxWidth:"100%" }}>
-        <DateField T={T} size="sm" value={value || ""} data-todo-due-edit="" aria-label="Due date" presets
-          onChange={(iso) => finish(iso || "")} />
+        <DateField T={T} size="sm" value={v} aria-label="Due date" presets
+          onChange={(iso) => setV(iso || "")} onCommit={(iso) => finish(iso || "")}
+          inputProps={{ "data-todo-due-edit": "", onKeyDown: e => { if (e.key === "Enter") { e.preventDefault(); finish(vRef.current); } } }}
+          clearProps={{ "data-todo-due-clear": "" }} />
       </span>
+      <button type="button" data-todo-due-save aria-label="Save due date" title="Save" onClick={() => finish(vRef.current)}
+        className="pmo-focusable pmo-btn" style={{ ...small, height:32, color:T.textOf(DATA.positive), display:"inline-flex", alignItems:"center", padding:"4px 9px" }}>
+        <Check size={13} strokeWidth={2.5} />
+      </button>
       <button type="button" data-todo-due-cancel onClick={() => finish(undefined)} className="pmo-focusable pmo-btn" style={{ ...small, height:32 }}>Cancel</button>
     </span>
   );

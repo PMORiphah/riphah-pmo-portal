@@ -5,7 +5,8 @@ import {
 } from "recharts";
 import { MapPin, PieChart as PieIcon, CalendarRange, Truck } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { ChartCard, todayRule } from "./ds.jsx";
+import { ChartCard } from "./ds.jsx";
+import { todayRule } from "./dsCharts.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    INVENTORY INSIGHTS (PMO, 29 Oct 2026; /preview/ first)

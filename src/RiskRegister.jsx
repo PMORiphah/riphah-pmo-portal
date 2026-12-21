@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
 import { AlertTriangle, ShieldAlert, Shield, Plus, Pencil, Trash2, X, ChevronDown } from "lucide-react";
 import { TYPE, SP, R, MOTION, DATA, DK } from "./theme.js";
 import { Select, CountUp, useViewport, EmptyState, Button } from "./ui.jsx";
-import { PageHero, KpiGrid, KCard, Dialog, GoldButton, DateField, dsTableVars, dsTh, dsTd, RowActions, RowAction, SectionHead } from "./ds.jsx";
+import { PageHero, KpiGrid, KCard, WithHeroInk, Dialog, GoldButton, DateField, dsTableVars, dsTh, dsTd, RowActions, RowAction, SectionHead } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
 import { useNear } from "./presence.jsx";
 import { nameInitials } from "./nameInitials.js";
@@ -577,23 +577,27 @@ export function RiskRegisterPage({ T, session, supa }) {
           actions={canWrite && <GoldButton T={T} icon={Plus} onClick={() => setModal({})}>Add Risk</GoldButton>}>
           {/* Wave 2: the matrix lives in the hero (dark tokens on the navy band in every mode),
               beside the four severity cards that filter the table. */}
+          <WithHeroInk>{(ink) => (
           <div style={{ display: "grid", gridTemplateColumns: vp.isCompact ? "1fr" : "minmax(280px, 340px) minmax(0, 1fr)", gap: vp.isCompact ? SP.md : SP.lg, alignItems: "start" }}>
-            <div style={{ padding: SP.md, borderRadius: R.lg, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)" }}>
+            <div style={{ padding: SP.md, borderRadius: R.lg, background: ink.panel, border: `1px solid ${ink.panelBorder}` }}>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 8 }}>
-                <span style={{ ...TYPE.label, color: "#FFFFFF" }}>Risk matrix</span>
-                <span style={{ ...TYPE.caption, color: "rgba(255,255,255,0.7)", marginLeft: "auto" }}>{activeCell ? <button type="button" className="pmo-focusable" onClick={() => setActiveCell(null)}
-                  style={{ background: "none", border: 0, padding: 0, cursor: "pointer", color: "#E0A94A", ...TYPE.caption, fontWeight: 600 }}>Clear matrix filter</button> : "Click a cell to filter"}</span>
+                <span style={{ ...TYPE.label, color: ink.fg }}>Risk matrix</span>
+                <span style={{ ...TYPE.caption, color: ink.fgSoft, marginLeft: "auto" }}>{activeCell ? <button type="button" className="pmo-focusable" onClick={() => setActiveCell(null)}
+                  style={{ background: "none", border: 0, padding: 0, cursor: "pointer", color: ink.onDark ? "#E0A94A" : (T.goldText || T.gold), ...TYPE.caption, fontWeight: 600 }}>Clear matrix filter</button> : "Click a cell to filter"}</span>
               </div>
-              {risks === null ? <div style={{ ...TYPE.caption, color: "rgba(255,255,255,0.7)" }}>Loading…</div> : (
-                <RiskMatrix T={T.mode === "light" ? DK : T} risks={risks} activeCell={activeCell}
+              {risks === null ? <div style={{ ...TYPE.caption, color: ink.fgSoft }}>Loading…</div> : (
+                <RiskMatrix T={T.mode === "light" && ink.onDark ? DK : T} risks={risks} activeCell={activeCell}
                   onCellClick={(c) => setActiveCell(prev => prev && c && prev.prob === c.prob && prev.impact === c.impact ? null : c)} />
               )}
             </div>
-            <KpiGrid min={vp.isCompact ? 140 : 170} gap={vp.isCompact ? SP.sm : SP.md}>
+            {/* Desktop: always a 2 x 2 the height of the matrix (one row of four left a wide empty band). */}
+            <div style={{ display: "grid", gap: vp.isCompact ? SP.sm : SP.md,
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
               {[sevKpi("critical", AlertTriangle), sevKpi("high", ShieldAlert), sevKpi("medium", Shield), sevKpi("low", Shield)]
-                .map((k, i) => <KCard key={k.label} T={T} onDark compact={vp.isCompact} index={i} {...k} />)}
-            </KpiGrid>
+                .map((k, i) => <KCard key={k.label} T={T} compact={vp.isCompact} index={i} {...k} />)}
+            </div>
           </div>
+          )}</WithHeroInk>
         </PageHero>
       </div>
 
@@ -715,7 +719,7 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
   return (
     <div style={{ padding: vp.isCompact ? `${SP.md}px 0` : SP.lg, ...dsTableVars(T) }}>
       {risks?.length > 0 ? (
-        <SectionHead T={T} icon={ShieldAlert} color={topSev ? SEVERITY_META[topSev.k].color : "#E8A63C"}
+        <SectionHead T={T} icon={ShieldAlert} color={topSev ? SEVERITY_META[topSev.k].color : T.warning}
           title={`${risks.length} risk${risks.length === 1 ? "" : "s"} logged`}
           insight={<span style={{ display: "inline-flex", flexDirection: "column", gap: 5, width: "100%", maxWidth: 420 }}>
             <span>{bySev.filter(x => x.n).map(x => `${x.n} ${SEVERITY_META[x.k].label.toLowerCase()}`).join(" · ")}
@@ -727,9 +731,8 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
           </span>}
           right={addBtn} />
       ) : (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: SP.md }}>
-          <div style={{ ...TYPE.label, color: T.muted }}>{risks?.length ?? 0} risk{risks?.length === 1 ? "" : "s"} logged</div>
-        </div>
+        // Same heading as the filled tab (review: the empty one was an uppercase micro-label).
+        <SectionHead T={T} icon={ShieldAlert} color={T.warning} title={risks === null ? "Risks" : "0 risks logged"} />
       )}
 
       {err && <div style={{ ...TYPE.bodySm, color: T.textOf(T.danger), marginBottom: SP.md }}>{err}</div>}
@@ -738,7 +741,7 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
         <div style={{ ...TYPE.caption, color: T.dim }}>Loading…</div>
       ) : risks.length === 0 ? (
         <div data-empty="risks" style={{ background: T.surfaceRaised, borderRadius: R.lg, border: `1px dashed ${T.borderStrong}` }}>
-          <EmptyState T={T} icon={Shield} tone="#E8A63C" compact
+          <EmptyState T={T} icon={Shield} tone={T.warning} compact
             title="No risks logged yet"
             message="What could delay this project or push it over budget, how likely it is, and what is being done about it. One clear risk is better than many vague ones."
             action={canWrite ? (
