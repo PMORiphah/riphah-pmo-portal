@@ -4381,8 +4381,75 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
   const sel = {...inp, cursor:"pointer"};
   const lbl = {...TYPE.label, display:"block", color:T.muted, marginBottom:5};
 
+  // ── Wave 2 layout: a step rail (desktop) that scrolls the form to each section and lights the one in
+  //    view, a live preview of the row the project will make, coloured pills for Priority and Stage,
+  //    a "PKR 52.4M" reading under each money field and dd Mon yyyy date fields. Same fields, same
+  //    values, same payload.
+  const vpPF = useViewport();
+  const rail = !vpPF.isCompact;
+  const STEPS = [["basic","Basics"],["class","Classification"],["flow","Stage & flags"],["money","Money"],["sched","Schedule"],["notes","Notes"]];
+  const formRef = useRef(null);
+  const [step, setStep] = useState("basic");
+  useEffect(() => {
+    const root = formRef.current?.closest(".pmo-scroll");
+    if (!root || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((ents) => {
+      const vis = ents.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (vis) setStep(vis.target.getAttribute("data-step"));
+    }, { root, rootMargin:"0px 0px -60% 0px", threshold:0 });
+    root.querySelectorAll("[data-step]").forEach(el => io.observe(el));
+    // At the very bottom the last section never reaches the top band: light it then.
+    const onScroll = () => { if (root.scrollTop + root.clientHeight >= root.scrollHeight - 4) setStep(STEPS[STEPS.length - 1][0]); };
+    root.addEventListener("scroll", onScroll, { passive:true });
+    return () => { io.disconnect(); root.removeEventListener("scroll", onScroll); };
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const goStep = (k) => {
+    const el = formRef.current?.querySelector(`[data-step="${k}"]`);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el?.scrollIntoView({ behavior: still ? "auto" : "smooth", block:"start" });
+    setStep(k);
+  };
+  // Plain functions, not components: a component defined here would remount on every keystroke.
+  const sec = (k, title) => <div data-step={k} style={{ scrollMarginTop:4 }}><Sec T={T} title={title}/></div>;
+  // Coloured segmented pills (Priority, Stage): one tap, the colour says what it is.
+  const pills = ({ value, onPick, items, label }) => (
+    <div role="radiogroup" aria-label={label} style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+      {items.map(([v, text, c]) => {
+        const on = String(value || "") === String(v);
+        const col = c || T.dim;
+        return <button key={v || "none"} type="button" role="radio" aria-checked={on} onClick={() => onPick(v)}
+          className="pmo-focusable ds-chip"
+          style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:R.pill, cursor:"pointer",
+            font:`${on ? 700 : 500} 12px ${TYPE.body.fontFamily}`, whiteSpace:"nowrap",
+            border:`1px solid ${on ? col : T.inputBorder}`, background: on ? `${col}${T.mode === "dark" ? "2E" : "1F"}` : T.inputBg,
+            color: on ? T.textOf(col) : T.muted, boxShadow: on ? `0 0 0 1px ${col}55` : "none" }}>
+          {c && <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:col, opacity: on ? 1 : 0.6 }} />}
+          {text}
+        </button>;
+      })}
+    </div>
+  );
+  const priItems = [["", "None"], ["top_priority","1st Priority"], ["second_priority","2nd Priority"], ["third_priority","3rd Priority"], ["carry_forward","Carry Forward"]]
+    .concat(form.priority === "first_priority" ? [["first_priority","First Priority"]] : [])
+    .map(([v, t]) => [v, t, PRIORITY_META[v]?.color]);
+  const stageItems = ["pdd_not_submitted","identified","df_review","ed_review","mt_review","approved","closed"]
+    .map(k => [k, STAGE_META[k].label, STAGE_META[k].color]);
+  // Money field with its reading in millions underneath (values are stored in full rupees).
+  const money = (k, label) => (
+    <Col><label style={lbl}>{label}</label>
+      {/* A zero shows as an empty box with a "0" placeholder (saved the same: empty counts as 0). */}
+      <input type="number" step="0.1" value={form[k] === 0 ? "" : form[k]} placeholder="0" onChange={e=>set(k,e.target.value)} style={inp}/>
+      <div style={{ ...TYPE.caption, marginTop:4, color: +form[k] ? T.textSoft : T.dim, fontVariantNumeric:"tabular-nums" }}>
+        {+form[k] ? `PKR ${dsM(+form[k], { digits: Math.abs(+form[k]) < 1e7 ? 2 : 1 })}` : "—"}</div>
+    </Col>
+  );
+  const date = (k, label, extra) => (
+    <Col><label style={lbl}>{label}{extra}</label>
+      <DateField T={T} value={form[k]} onChange={v => set(k, v)} aria-label={label} /></Col>
+  );
+
   return (
-    <Modal T={T} onClose={onClose} width={720} icon={FolderKanban}
+    <Modal T={T} onClose={onClose} width={rail ? 900 : 720} icon={FolderKanban}
       title={isEdit ? `Edit project${project.code && project.code !== "-" ? ` — ${project.code}` : ""}` : "New project"}
       sub={isEdit ? project.name : prefill ? "Filled in from the PDD. Check every field, then create." : "Add a capital project to the FY 2026-27 portfolio"}
       footer={<>
@@ -4391,7 +4458,27 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
           {isEdit ? "Save changes" : "Create project"}
         </Button>
       </>}>
-      <div>
+      <div ref={formRef} style={rail ? { display:"grid", gridTemplateColumns:"148px minmax(0,1fr)", gap:SP.xl, alignItems:"start" } : undefined}>
+        {rail && (
+          <nav aria-label="Form sections" style={{ position:"sticky", top:0, display:"flex", flexDirection:"column", gap:2,
+            paddingLeft:10, borderLeft:`1px solid ${T.border}` }}>
+            {STEPS.map(([k, label], i) => {
+              const on = step === k;
+              return <button key={k} type="button" onClick={() => goStep(k)} aria-current={on ? "step" : undefined} className="pmo-focusable"
+                style={{ position:"relative", display:"flex", alignItems:"center", gap:9, textAlign:"left", border:0, cursor:"pointer",
+                  padding:"7px 8px", borderRadius:R.sm, background: on ? T.rowActive || T.rowHover : "transparent",
+                  font:`${on ? 700 : 500} 12.5px ${TYPE.body.fontFamily}`, color: on ? T.text : T.muted }}>
+                <span aria-hidden="true" style={{ position:"absolute", left:-11, top:6, bottom:6, width:2, borderRadius:2,
+                  background: on ? goldText(T) : "transparent" }} />
+                <span aria-hidden="true" style={{ width:20, height:20, borderRadius:"50%", flexShrink:0, display:"inline-flex",
+                  alignItems:"center", justifyContent:"center", fontSize:10.5, fontWeight:700,
+                  background: on ? `${T.gold}2E` : T.inputBg, color: on ? goldText(T) : T.dim, border:`1px solid ${on ? T.gold + "88" : T.border}` }}>{i + 1}</span>
+                {label}
+              </button>;
+            })}
+          </nav>
+        )}
+      <div style={{ minWidth:0 }}>
         {err && (
           <div style={{marginBottom:SP.md, padding:`${SP.sm}px ${SP.md}px`, borderRadius:R.sm,
             background:`${T.danger}${T.wash}`, border:`1px solid ${T.danger}44`,
@@ -4401,13 +4488,23 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
         )}
         {notice}
 
-        <Sec T={T} title="Basic"/>
+        {/* Live preview: the row this project will make in the Projects list. */}
+        <div data-form-preview="" aria-label="Preview of the project row" style={{ display:"grid", alignItems:"center", gap:SP.md,
+          gridTemplateColumns: vpPF.isCompact ? "minmax(0,1fr) auto" : "minmax(0,1fr) auto auto", padding:"10px 14px", marginBottom:SP.sm,
+          borderRadius:R.md, background:T.surfaceRaised || T.card2, border:`1px dashed ${T.borderStrong || T.border}` }}>
+          <NameCell T={T} name={form.name.trim() || "Project name"} code={form.code.trim() || "No project ID"} lines={1} />
+          {!vpPF.isCompact && <StageDots T={T} stage={form.workflow_stage} />}
+          <MoneyBar T={T} value={+form.bac > 0 ? +form.bac : null} track={+form.df_recommended_amount || 0} approved={+form.bac || 0}
+            released={+form.amount_released || 0} width={104} label="Approved" />
+        </div>
+
+        {sec("basic", "Basic")}
         <Row>
           <Col flex={1}><label style={lbl}>Code *</label><input value={form.code} onChange={e=>set("code",e.target.value)} placeholder="PRJ-2627-099" style={inp}/></Col>
           <Col flex={3}><label style={lbl}>Name *</label><input value={form.name} onChange={e=>set("name",e.target.value)} placeholder="Project name" style={inp}/></Col>
         </Row>
 
-        <Sec T={T} title="Classification"/>
+        {sec("class", "Classification")}
         <Row>
           <Col><label style={lbl}>Segment</label><Select T={T} value={form.sector_id} onChange={e=>set("sector_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.sectors.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Col>
           <Col><label style={lbl}>Region</label><Select T={T} value={form.region_id} onChange={e=>set("region_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.regions.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</Select></Col>
@@ -4417,42 +4514,47 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
           <Col flex={2}><label style={lbl}>Cost Centre</label><Select T={T} value={form.cost_center_id} onChange={e=>set("cost_center_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.cost_centers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Col>
           <Col flex={2}><label style={lbl}>Campus / Site</label><Select T={T} value={form.campus_id} onChange={e=>set("campus_id",e.target.value)} style={sel}><option value="">— None —</option>{(lookups.campuses||[]).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Col>
         </Row>
-        {/* Own row, so "e.g. Construction" and "1st Priority" are never cut (Wave 1 bug 28). */}
-        <Row mb={0}>
+        <Row>
           <Col><label style={lbl}>Project Type</label><input value={form.project_type} onChange={e=>set("project_type",e.target.value)} placeholder="e.g. Construction" style={inp}/></Col>
-          <Col><label style={lbl}>Priority</label><Select T={T} value={form.priority} onChange={e=>set("priority",e.target.value)} style={sel}><option value="">— None —</option><option value="top_priority">1st Priority</option><option value="second_priority">2nd Priority</option><option value="third_priority">3rd Priority</option><option value="carry_forward">Carry Forward</option></Select></Col>
+          <Col><label style={lbl}>Fiscal Year</label><input value={form.fiscal_year} onChange={e=>set("fiscal_year",e.target.value)} placeholder="e.g. FY 2026-27" style={inp}/></Col>
+          <Col flex={2}><label style={lbl}>Strategic Priority</label><input value={form.strategic_priority} onChange={e=>set("strategic_priority",e.target.value)} placeholder="e.g. Infrastructure Development" style={inp}/></Col>
         </Row>
+        <div style={{ marginBottom:4 }}>
+          <label style={lbl}>Priority</label>
+          {pills({ label:"Priority", value:form.priority, onPick:v => set("priority", v), items:priItems })}
+        </div>
 
-        <Sec T={T} title="Workflow"/>
-        <Row mb={0}>
-          <Col flex={2}><label style={lbl}>Stage</label><Select T={T} value={form.workflow_stage} onChange={e=>set("workflow_stage",e.target.value)} style={sel}><option value="pdd_not_submitted">PDD Not Submitted</option><option value="identified">PDD Submitted</option><option value="df_review">DF Review</option><option value="ed_review">ED Review</option><option value="mt_review">MT Review</option><option value="approved">Approved</option><option value="closed">Closed</option></Select></Col>
-          <Col>
-            <label style={{...lbl,marginBottom:10}}>Flags</label>
-            <div style={{display:"flex",flexDirection:"column",gap:7}}>
-              <label style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:T.text}}><input type="checkbox" checked={form.is_carry_forward} onChange={e=>set("is_carry_forward",e.target.checked)} style={{accentColor:GOLD}}/>Carry Forward</label>
-              <label style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:T.text}}><input type="checkbox" checked={form.payments_pending} onChange={e=>set("payments_pending",e.target.checked)} style={{accentColor:GOLD}}/>Payments Pending</label>
-              <label data-field="pcr" title="Tick when the project has a Project Change Request. The Projects tab marks these projects." style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:T.text}}><input type="checkbox" checked={!!form.pcr} onChange={e=>set("pcr",e.target.checked)} style={{accentColor:PCR_CLR}}/>PCR <span style={{color:T.muted}}>(project change request)</span></label>
-            </div>
-          </Col>
-        </Row>
+        {sec("flow", "Stage & flags")}
+        <div style={{ marginBottom:14 }}>
+          <label style={lbl}>Stage</label>
+          {pills({ label:"Stage", value:form.workflow_stage, onPick:v => set("workflow_stage", v), items:stageItems })}
+        </div>
+        <div>
+          <label style={{...lbl,marginBottom:8}}>Flags</label>
+          <div style={{display:"flex",flexWrap:"wrap",gap:"8px 20px"}}>
+            <label style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:T.text}}><input type="checkbox" checked={form.is_carry_forward} onChange={e=>set("is_carry_forward",e.target.checked)} style={{accentColor:GOLD}}/>Carry Forward</label>
+            <label style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:T.text}}><input type="checkbox" checked={form.payments_pending} onChange={e=>set("payments_pending",e.target.checked)} style={{accentColor:GOLD}}/>Payments Pending</label>
+            <label data-field="pcr" title="Tick when the project has a Project Change Request. The Projects tab marks these projects." style={{display:"flex",alignItems:"center",gap:7,cursor:"pointer",fontSize:13,color:T.text}}><input type="checkbox" checked={!!form.pcr} onChange={e=>set("pcr",e.target.checked)} style={{accentColor:PCR_CLR}}/>PCR <span style={{color:T.muted}}>(project change request)</span></label>
+          </div>
+        </div>
 
-        <Sec T={T} title="Financials (PKR Millions)"/>
+        {sec("money", "Money (PKR, full rupees)")}
         <Row>
-          <Col><label style={lbl}>SU Requested</label><input type="number" step="0.1" value={form.su_requested_amount} onChange={e=>set("su_requested_amount",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>DF Recommended</label><input type="number" step="0.1" value={form.df_recommended_amount} onChange={e=>set("df_recommended_amount",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>BAC (Sanctioned)</label><input type="number" step="0.1" value={form.bac} onChange={e=>set("bac",e.target.value)} style={inp}/></Col>
+          {money("su_requested_amount", "SU Requested")}
+          {money("df_recommended_amount", "DF Recommended")}
+          {money("bac", "BAC (Sanctioned)")}
         </Row>
         <Row mb={0}>
-          <Col><label style={lbl}>Amount Released</label><input type="number" step="0.1" value={form.amount_released} onChange={e=>set("amount_released",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>Budget Released Date</label><input type="date" value={form.budget_release_date} onChange={e=>set("budget_release_date",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>Payments Made</label><input type="number" step="0.1" value={form.payments_made} onChange={e=>set("payments_made",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>Actual Cost</label><input type="number" step="0.1" value={form.actual_cost} onChange={e=>set("actual_cost",e.target.value)} style={inp}/></Col>
+          {money("amount_released", "Amount Released")}
+          {date("budget_release_date", "Budget Released Date")}
+          {money("payments_made", "Payments Made")}
+          {money("actual_cost", "Actual Cost")}
         </Row>
 
-        <Sec T={T} title="Schedule"/>
+        {sec("sched", "Schedule")}
         <Row>
-          <Col><label style={lbl}>Planned Start Date</label><input type="date" value={form.start_date} onChange={e=>set("start_date",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>Planned End Date</label><input type="date" value={form.end_date} onChange={e=>set("end_date",e.target.value)} style={inp}/></Col>
+          {date("start_date", "Planned Start Date")}
+          {date("end_date", "Planned End Date")}
           <Col>
             <label style={lbl}>Duration (months)</label>
             <div style={{...inp, display:"flex", alignItems:"center", color:T.muted, cursor:"not-allowed", background:T.mainBg}} title="Calculated automatically from Planned Start and Planned End">
@@ -4461,26 +4563,20 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
           </Col>
         </Row>
         <Row>
-          <Col><label style={lbl}>Actual Start Date</label><input type="date" value={form.actual_start_date} onChange={e=>set("actual_start_date",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>Actual End Date <span style={{fontSize:10,color:T.dim}}>(closed only)</span></label><input type="date" value={form.actual_end_date} onChange={e=>set("actual_end_date",e.target.value)} style={inp}/></Col>
-          <Col><label style={lbl}>PCD Receiving Date</label><input type="date" value={form.pcd_received_date} onChange={e=>set("pcd_received_date",e.target.value)} style={inp}/></Col>
+          {date("actual_start_date", "Actual Start Date")}
+          {date("actual_end_date", "Actual End Date", <span style={{fontSize:10,color:T.dim}}> (closed only)</span>)}
+          {date("pcd_received_date", "PCD Receiving Date")}
         </Row>
         <Row mb={0}>
-          <Col><label style={lbl}>% Complete</label><input type="number" min="0" max="100" value={form.pct_complete} onChange={e=>set("pct_complete",e.target.value)} style={inp}/></Col>
+          <Col><label style={lbl}>% Complete</label><input type="number" min="0" max="100" value={form.pct_complete} onChange={e=>set("pct_complete",e.target.value)} style={inp}/>
+            <div style={{ marginTop:6 }}><Meter T={T} parts={Math.max(0, Math.min(100, +form.pct_complete || 0)) / 100} color={T.positive} /></div></Col>
           <Col><label style={lbl}>Schedule Status</label><Select T={T} value={form.manual_schedule_flag} onChange={e=>set("manual_schedule_flag",e.target.value)} style={sel}><option value="">— Auto —</option><option value="not_started">Not Started</option><option value="on_time">On Time</option><option value="delayed">Delayed</option></Select></Col>
           <Col><label style={lbl}>Budget Status</label><Select T={T} value={form.manual_budget_flag} onChange={e=>set("manual_budget_flag",e.target.value)} style={sel}><option value="">— Auto —</option><option value="not_started">Not Started</option><option value="within">Within Budget</option><option value="over">Over Budget</option></Select></Col>
         </Row>
 
-        <Sec T={T} title="Additional"/>
-        <Row>
-          <Col><label style={lbl}>Fiscal Year</label><input value={form.fiscal_year} onChange={e=>set("fiscal_year",e.target.value)} placeholder="e.g. FY 2026-27" style={inp}/></Col>
-          <Col flex={2}><label style={lbl}>Strategic Priority</label><input value={form.strategic_priority} onChange={e=>set("strategic_priority",e.target.value)} placeholder="e.g. Infrastructure Development" style={inp}/></Col>
-        </Row>
-        <Sec T={T} title="Notes"/>
-        <textarea value={form.notes} onChange={e=>set("notes",e.target.value)} rows={3} placeholder="Additional notes…" style={{...inp,resize:"vertical",lineHeight:1.6,marginBottom:18}}/>
-
-        <div style={{display:"flex",gap:10}}>
-        </div>
+        {sec("notes", "Notes")}
+        <textarea value={form.notes} onChange={e=>set("notes",e.target.value)} rows={3} placeholder="Additional notes…" style={{...inp,resize:"vertical",lineHeight:1.6,marginBottom:SP.sm}}/>
+      </div>
       </div>
     </Modal>
   );
@@ -5187,6 +5283,51 @@ function MobileProjectCard({ T, project: p, onSelect, badges, metrics, rightSlot
 }
 
 // ─── PROJECTS ─────────────────────────────────────────────────────────────────
+// Wave 2 (projects): design-system blocks for the Projects list, the project form and the project
+// page header. Kept as its own import here (imports are hoisted) so it never collides with the
+// other page agents' edits to the import block at the top.
+import { PageHero, MoneyBar, StageDots, NameCell, RowActions, RowAction, dsTableVars, LegendRow, moneyLegend,
+  DateField, Meter, fmtM as dsM, goldText } from "./ds.jsx";
+
+// Stacked stage bar for the Projects hero: one segment per stage, coloured like STAGE_META; a click
+// filters the list to that stage (a second click clears it). Counts ignore the stage filter, so the
+// whole mix stays visible while one stage is picked.
+function StageMixBar({ T, counts, active, onPick }) {
+  const order = [...STAGE_ORDER, "closed"].filter(k => counts[k] > 0);
+  const total = order.reduce((a, k) => a + counts[k], 0);
+  if (!total) return null;
+  const H = heroTokens(T);
+  const fg = H.heroFg || "#FFFFFF", fgSoft = H.heroFgSoft || "rgba(255,255,255,0.74)";
+  return (
+    <div data-stage-mix="" style={{ display:"flex", flexDirection:"column", gap:8 }}>
+      <div role="group" aria-label="Projects by stage" style={{ display:"flex", height:10, borderRadius:R.pill, overflow:"hidden",
+        gap:2, background:"rgba(127,140,160,0.18)" }}>
+        {order.map((k, i) => {
+          const m = STAGE_META[k]; const on = active === k;
+          return <button key={k} type="button" className="pmo-focusable ds-grow" aria-pressed={on}
+            title={`${m.label}: ${counts[k]} project${counts[k] === 1 ? "" : "s"}${on ? " (click to show all)" : ""}`}
+            onClick={() => onPick(on ? "" : k)}
+            style={{ flex:`${counts[k]} 1 0`, minWidth:6, border:0, padding:0, cursor:"pointer", background:m.color,
+              opacity: active && !on ? 0.35 : 1, animationDelay:`${i * 70}ms`, transition:`opacity ${MOTION.fast}` }} />;
+        })}
+      </div>
+      <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 14px" }}>
+        {order.map(k => {
+          const m = STAGE_META[k]; const on = active === k;
+          return <button key={k} type="button" className="pmo-focusable" aria-pressed={on} onClick={() => onPick(on ? "" : k)}
+            style={{ display:"inline-flex", alignItems:"center", gap:6, border:0, background:"none", padding:"2px 0", cursor:"pointer",
+              font:`${on ? 700 : 500} 11.5px ${TYPE.body.fontFamily}`, color: on ? fg : fgSoft,
+              opacity: active && !on ? 0.6 : 1 }}>
+            <span aria-hidden="true" style={{ width:8, height:8, borderRadius:"50%", background:m.color,
+              boxShadow: on ? `0 0 0 2px ${m.color}55` : "none" }} />
+            {m.label} <span style={{ fontVariantNumeric:"tabular-nums", color:fg, fontWeight:700 }}>{counts[k]}</span>
+          </button>;
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ProjectsPage({ T, session, onSelectProject,
   search, setSearch, fFY, setFFY, fOrg, setFOrg, fCode, setFCode, fName, setFName,
   fSeg, setFSeg, fPri, setFPri, fStrat, setFStrat, fStage, setFStage, fCC, setFCC, fMark = "", setFMark = () => {} }) {
@@ -5218,10 +5359,25 @@ function ProjectsPage({ T, session, onSelectProject,
   const [sort,     setSort]     = useState(null);
   const [page,     setPage]     = useState(1);
   const [perPage,  setPerPage]  = useState(50);
-  const [hiddenCols, setHiddenCols] = useState([]);
+  // The project ID now sits as a mono line above each name (Wave 2), so its own column starts hidden;
+  // the Columns menu brings it back.
+  const [hiddenCols, setHiddenCols] = useState(["code"]);
   const [showCols, setShowCols] = useState(false);
   const vpP = useViewport();
   const summaryNear = useNear();   // the slice summary responds to approach
+  // The sticky toolbar's height: the table header pins right under it (Wave 2).
+  const [toolbarEl, setToolbarEl] = useState(null);
+  const [tbH, setTbH] = useState(0);
+  const [headRowEl, setHeadRowEl] = useState(null);
+  const [headH, setHeadH] = useState(36);
+  useEffect(() => {
+    const upd = () => { if (toolbarEl) setTbH(toolbarEl.offsetHeight || 0); if (headRowEl) setHeadH(headRowEl.offsetHeight || 36); };
+    upd();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(upd) : null;
+    if (toolbarEl) ro?.observe(toolbarEl);
+    if (headRowEl) ro?.observe(headRowEl);
+    return () => ro?.disconnect();
+  }, [toolbarEl, headRowEl]);
 
   const load = useCallback(async () => {
     setLoading(true); setErr(null);
@@ -5247,7 +5403,8 @@ function ProjectsPage({ T, session, onSelectProject,
   const distinctSegs   = useMemo(()=>[...new Set(rows.map(p=>p.sectors?.name).filter(Boolean))].sort(),[rows]);
   const distinctStrats = useMemo(()=>[...new Set(rows.map(p=>p.strategic_priority).filter(Boolean))].sort(),[rows]);
 
-  const preMark = useMemo(() => {
+  // `skipStage`: the hero's stage bar counts every stage of the view, whatever stage is picked.
+  const applyFilters = (skipStage) => {
     let r = rows;
     // Global search
     if (search.trim()) { const q=search.toLowerCase(); r=r.filter(p=>p.name.toLowerCase().includes(q)||p.code?.toLowerCase().includes(q)); }
@@ -5259,10 +5416,17 @@ function ProjectsPage({ T, session, onSelectProject,
     if (fSeg)   r = r.filter(p=>(p.sectors?.name||"")=== fSeg);
     if (fPri)   r = r.filter(p=>p.priority === fPri);
     if (fStrat) { const q=fStrat.toLowerCase(); r=r.filter(p=>(p.strategic_priority||"").toLowerCase().includes(q)); }
-    if (fStage) r = r.filter(p=>p.workflow_stage === fStage);
+    if (fStage && !skipStage) r = r.filter(p=>p.workflow_stage === fStage);
     if (fCC)    r = r.filter(p=>(p.cost_centers?.name||"")=== fCC);
-    return sortRealCodeFirst(r);
-  }, [rows,search,fFY,fOrg,fCode,fName,fSeg,fPri,fStrat,fStage,fCC]);
+    return r;
+  };
+  const preMark = useMemo(() => sortRealCodeFirst(applyFilters(false)),
+    [rows,search,fFY,fOrg,fCode,fName,fSeg,fPri,fStrat,fStage,fCC]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const stageMix = useMemo(() => {
+    const c = {};
+    for (const p of applyFilters(true)) c[p.workflow_stage] = (c[p.workflow_stage] || 0) + 1;
+    return c;
+  }, [rows,search,fFY,fOrg,fCode,fName,fSeg,fPri,fStrat,fCC]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Clicking Closed or PCR in the marker legend shows only those projects; clicking it again shows all.
   const markOf = { closed: (p) => p.workflow_stage === "closed", pcr: (p) => !!p.pcr };
   const filtered = useMemo(() => markOf[fMark] ? preMark.filter(markOf[fMark]) : preMark, [preMark, fMark]);
@@ -5458,13 +5622,13 @@ function ProjectsPage({ T, session, onSelectProject,
     { key:"fiscal_year", label:"Fiscal Year", sort:"fiscal_year", min:92 },
     { key:"org",         label:"Organization",sort:"org",         min:104 },
     { key:"code",        label:"Project ID",  sort:"code",        min:118 },
-    { key:"name",        label:"Project Name",sort:"name",        min:258, grow:true },   // 230 + room kept for the hover Open button
+    { key:"name",        label:"Project",     sort:"name",        min:270, grow:true },   // ID line + name; room kept for the hover Open button
     { key:"df",          label:"DF Rec",      sort:"df",          min:96,  num:true },
-    { key:"bac",         label:"Approved",    sort:"bac",         min:96,  num:true },
+    { key:"bac",         label:"Approved",    sort:"bac",         min:112, num:true },
     { key:"segment",     label:"Segment",     sort:"segment",     min:104 },
     { key:"priority",    label:"Priority",    sort:"priority",    min:112 },   // "2nd Priority" badge fits whole
     { key:"strategic",   label:"Strategic Priority", sort:"strategic", min:150 },
-    { key:"stage",       label:"Stage",       sort:"stage",       min:132 },
+    { key:"stage",       label:"Stage",       sort:"stage",       min:176 },   // six dots + "PDD Not Submitted"
     { key:"cc",          label:"Cost Centre", sort:"cc",          min:112 },
   ];
   // Rather than guessing breakpoints, measure: add up what the columns actually
@@ -5476,7 +5640,7 @@ function ProjectsPage({ T, session, onSelectProject,
   const autoHidden = useMemo(() => {
     const sidebar = vpP.width >= BP.tablet ? 244 : 0;
     const avail = vpP.width - sidebar - 24;          // page gutters
-    const fixed = 44 + (isPMO ? 78 : 0);             // row number + actions
+    const fixed = 44 + (isPMO ? 84 : 0);             // row number + actions
     const drop = [];
     const width = () => COLS
       .filter(c => !hiddenCols.includes(c.key) && !drop.includes(c.key))
@@ -5498,7 +5662,7 @@ function ProjectsPage({ T, session, onSelectProject,
         ...TYPE.label, color: on ? T.text : T.muted, textAlign: col.num ? "right" : "left",
         padding:"10px 12px 8px", whiteSpace:"nowrap", background:T.surfaceRaised,
         boxShadow:`inset 0 -1px 0 ${T.border}`, minWidth:col.min, cursor:"pointer",
-        userSelect:"none", position:"sticky", top:0, zIndex:3,
+        userSelect:"none", position:"sticky", top:tbH, zIndex:3,
       }}
         onClick={() => toggleSort(col.sort)}
         title={`Sort by ${col.label}`}>
@@ -5565,43 +5729,50 @@ function ProjectsPage({ T, session, onSelectProject,
         // Every row keeps room for the hover Open chip (Wave 1), so the chip never sits over the name and
         // the row does not reflow on hover. A long name (or one with PCR / Pending PR badges) wraps to two
         // lines instead of being cut.
+        // Wave 2: the name is the focal column, with the project ID as a mono line above it (and the
+        // carry-forward tag beside the ID) unless the ID column itself is switched on.
+        const idLine = !visible.some(c => c.key === "code");
         return (
-          <span style={{ display:"flex", alignItems:"center", flexWrap:"wrap", columnGap:6, rowGap:3, minWidth:0,
-            paddingRight: onSelectProject ? 32 : 0 }}>
+          <span style={{ display:"flex", flexDirection:"column", gap:2, minWidth:0, paddingRight: onSelectProject ? 32 : 0 }}>
+          {idLine && (
+            <span style={{ display:"inline-flex", alignItems:"center", gap:6, minWidth:0, whiteSpace:"nowrap" }}>
+              <span style={{ ...TYPE.mono, fontSize:11, color: hovered ? T.textSoft : T.muted, overflow:"hidden", textOverflow:"ellipsis" }}>
+                {p.code && p.code !== "-" ? p.code : "No project ID"}</span>
+              {p.is_carry_forward && (
+                <span title="Carried forward from a prior fiscal year" style={{
+                  ...TYPE.caption, fontWeight:700, fontSize:9.5, letterSpacing:"0.05em", lineHeight:1.45,
+                  background:T.violet + T.badge, color:T.textOf(T.violet), padding:"0 5px", borderRadius:R.sm }}>CF</span>
+              )}
+            </span>
+          )}
+          <span style={{ display:"flex", alignItems:"center", flexWrap:"wrap", columnGap:6, rowGap:3, minWidth:0 }}>
             {closed && closedMark()}
             <span data-peek={p.name}
               data-peek-meta={[closed && "Closed", p.pcr && "Project change request (PCR)"].filter(Boolean).join(" · ") || undefined}
               style={{ display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", minWidth:0, overflow:"hidden",
               flex:"1 1 150px",
-              whiteSpace:"normal", lineHeight:1.35, overflowWrap:"anywhere", fontWeight: hovered ? 600 : 450,
-              color: closed ? T.textSoft : T.text, transition:`font-weight ${MOTION.fast}` }}>{p.name}</span>
+              whiteSpace:"normal", lineHeight:1.3, overflowWrap:"anywhere", fontSize:13.5, fontWeight:600,
+              color: closed ? T.textSoft : T.text }}>{p.name}</span>
             {p.pcr && pcrPill()}
             {seesPmo && <PendingPrBadge T={T} n={prs.projects[p.id]} />}
+          </span>
           </span>
         );
       }
       case "df": return (
-        <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:600, color:T.textSoft }}>
-          {fmtM(p.df_recommended_amount)}
+        <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:600, color: +p.df_recommended_amount ? T.textSoft : T.dim }}>
+          {dsM(p.df_recommended_amount)}
         </span>
       );
       case "bac": {
+        // Wave 2 money bar: approved figure (em dash before approval) over a hairline on the DF scale,
+        // approved in gold and released in teal; the tooltip lists DF, approved and released.
         const v = +p.bac || 0;
-        const pct = maxBac > 0 ? Math.round((v / maxBac) * 100) : 0;
         return (
-          <span style={{ display:"inline-flex", flexDirection:"column", alignItems:"flex-end", gap:3, minWidth:64 }}>
-            <span title={v > 0 ? undefined : "No approved budget yet"} style={{ fontVariantNumeric:"tabular-nums", fontWeight:700,
-              color: v > 0 ? (T.goldText || BRAND.gold) : T.dim }}>{v > 0 ? fmtM(p.bac) : "—"}</span>
-            {/* Replaces the earlier full-cell tint, which read as a muddy
-                block in dark mode. A hairline under the figure carries the
-                same comparison without fighting the row background. */}
-            {v > 0 && (
-              <span style={{ display:"block", width:56, height:2, borderRadius:2,
-                background: T.mode === "dark" ? "rgba(255,255,255,0.07)" : "rgba(16,42,71,0.07)" }}>
-                <span style={{ display:"block", width:`${pct}%`, height:"100%", borderRadius:2,
-                  background:BRAND.gold, opacity:0.75 }} />
-              </span>
-            )}
+          <span style={{ display:"flex", justifyContent:"flex-end" }}>
+            <MoneyBar T={T} value={v > 0 ? v : null} track={+p.df_recommended_amount || 0} approved={v}
+              released={+p.amount_released || 0} width={96}
+              title={v > 0 ? undefined : "No approved budget yet"} />
           </span>
         );
       }
@@ -5616,15 +5787,7 @@ function ProjectsPage({ T, session, onSelectProject,
         <span title={p.strategic_priority || ""} style={{ color:T.muted, display:"block",
           overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.strategic_priority || "—"}</span>
       );
-      case "stage": {
-        const st = STAGE_META[p.workflow_stage];
-        return (
-          <Badge T={T} color={st?.color || T.neutral} size="sm"
-            hintTitle={st?.label} hint={STAGE_HINT[p.workflow_stage]}>
-            {st?.label || p.workflow_stage || "—"}
-          </Badge>
-        );
-      }
+      case "stage": return <span data-stage={p.workflow_stage || undefined}><StageDots T={T} stage={p.workflow_stage} /></span>;
       case "cc": return <span style={{ color:T.muted }}>{p.cost_centers?.name || "—"}</span>;
       default: return null;
     }
@@ -5647,59 +5810,52 @@ function ProjectsPage({ T, session, onSelectProject,
     </div>
   );
 
-  return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
-
-      {/* ── SLICE SUMMARY ── */}
-      {/* Restates the portfolio for whatever is filtered, so the register always
-          answers "how much money is in what I'm looking at". */}
-      <div ref={summaryNear} data-tour="projects-hero" className="pmo-fade pmo-near" style={{
-        flexShrink:0, background:T.hero, position:"relative", overflow:"hidden",
-        borderBottom:`1px solid ${T.heroBorder}`,
-        "--near-light": `${BRAND.gold}12`,
-        padding: vpP.isCompact ? `${SP.md}px ${SP.lg}px` : `${SP.md}px ${SP.xxl}px`,
-        display:"flex", alignItems:"center", gap: vpP.isCompact ? SP.lg : SP.xxl, flexWrap:"wrap",
-      }}>
-        <div className="pmo-drift" style={{ position:"absolute", inset:0, pointerEvents:"none" }}>
-          <div style={{ position:"absolute", top:"-70%", right:"7%", width:260, height:260, borderRadius:"50%",
-            background:`radial-gradient(circle, ${T.heroGlowA} 0%, transparent 68%)` }} />
-        </div>
-        <div style={{ position:"relative" }}>
-          <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>
-            {activeFilterCount || search.trim() || fMark ? "In this view" : "All projects"}
-          </div>
-          <div style={{ display:"flex", alignItems:"baseline", gap:7 }}>
-            <span style={{ ...TYPE.metric, color:T.heroFg }}>{sorted.length}</span>
-            <span style={{ ...TYPE.caption, color:T.heroFgMuted }}>of {rows.length}</span>
-          </div>
-        </div>
-        <div style={{ position:"relative" }}>
-          <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>DF Recommended</div>
-          <div style={{ ...TYPE.metricSm, color:T.heroFg }}>PKR {fmtM(summary.df)}</div>
-        </div>
-        <div style={{ position:"relative" }}>
-          <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>Approved Budget</div>
-          <div style={{ ...TYPE.metricSm, color:T.heroAccent }}>PKR {fmtM(summary.bac)}</div>
-        </div>
-        {!vpP.isCompact && (
-          <div style={{ marginLeft:"auto", display:"flex", gap:SP.xl, position:"relative" }}>
-            <div style={{ textAlign:"right" }}>
-              <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>Approved</div>
-              <div style={{ ...TYPE.metricSm, color:T.textOf(T.positive) }}>{summary.approved}</div>
-            </div>
-            <div style={{ textAlign:"right" }}>
-              <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>Carry fwd</div>
-              <div style={{ ...TYPE.metricSm, color:T.heroFg }}>{summary.cf}</div>
-            </div>
-          </div>
-        )}
+  const inView = !!(activeFilterCount || search.trim() || fMark);
+  // A theme can paint this hero pale with dark text (Margalla): the cards then drop their glass-on-navy
+  // look, or their white figures would vanish. Read from the hero's own text colour.
+  const heroOnDark = (() => {
+    const m = /^#([0-9a-f]{6})$/i.exec(String(heroTokens(T).heroFg || "#FFFFFF"));
+    if (!m) return true;
+    const n = parseInt(m[1], 16);
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140;
+  })();
+  // Hero, toolbar and marker legend scroll with the list (Wave 2), so the table keeps the height;
+  // the toolbar is sticky and the table header pins right under it (tbH).
+  const pageTop = (<>
+      {/* ── HERO (Wave 2) ── */}
+      {/* Restates the portfolio for whatever is filtered, so the register always answers "how much
+          money is in what I'm looking at". One sentence, four figures and the stage mix (a click on a
+          stage filters the list). It scrolls away with the list; the toolbar then stays pinned. */}
+      <div ref={summaryNear} className="pmo-fade" style={{ flexShrink:0,
+        padding: vpP.isCompact ? `${SP.md}px ${SP.md}px ${SP.md}px` : `${SP.lg}px ${SP.xl}px ${SP.lg}px` }}>
+        <PageHero T={T} data-tour="projects-hero" icon={FolderKanban}
+          kicker={inView ? "Projects · in this view" : "Projects · capital portfolio"}
+          title={`${sorted.length} project${sorted.length === 1 ? "" : "s"}${inView ? ` of ${rows.length}` : ""}`
+            + (summary.df > 0 ? `, PKR ${dsM(summary.df)} DF recommended` : "")}
+          sub={[`${summary.approved} approved`, summary.bac > 0 ? `PKR ${dsM(summary.bac)} approved budget` : "no approved budget yet",
+            summary.cf ? `${summary.cf} carry forward` : null, summary.closed ? `${summary.closed} closed` : null,
+            summary.pcr ? `${summary.pcr} with a PCR` : null].filter(Boolean).join(" · ")}
+          // Phones: the sentence and the stage bar carry it; the four cards would fill the first screen.
+          kpis={vpP.isCompact ? [] : [
+            { key:"n", label: inView ? "In this view" : "All projects", value:String(sorted.length), sub:`of ${rows.length} projects`,
+              icon:FolderKanban, color:T.blueBright, meter: rows.length ? sorted.length / rows.length : 0, onDark:heroOnDark },
+            { key:"df", label:"DF Recommended", value: summary.df > 0 ? dsM(summary.df) : "—", sub:"PKR · Finance recommendation",
+              icon:Landmark, color:T.info || T.blueBright, onDark:heroOnDark },
+            { key:"bac", label:"Approved Budget", value: summary.bac > 0 ? dsM(summary.bac) : "—",
+              sub: summary.df > 0 && summary.bac > 0 ? `PKR · ${Math.round(summary.bac / summary.df * 100)}% of DF` : "PKR · sanctioned",
+              icon:Wallet, color:T.gold, meter: summary.df > 0 ? Math.min(1, summary.bac / summary.df) : 0, onDark:heroOnDark },
+            { key:"ap", label:"Approved", value:String(summary.approved), sub:`approved or closed · ${summary.cf} carry fwd`,
+              icon:CheckCircle2, color:T.positive, meter: sorted.length ? summary.approved / sorted.length : 0, onDark:heroOnDark },
+          ]}>
+          <StageMixBar T={T} counts={stageMix} active={fStage} onPick={setFStage} />
+        </PageHero>
       </div>
 
       {/* ── TOOLBAR ── */}
-      <div style={{
+      <div ref={setToolbarEl} data-projects-toolbar="" style={{
         padding:`${SP.sm}px ${vpP.isCompact ? SP.md : SP.xl}px`, display:"flex", alignItems:"center",
-        gap:SP.sm, flexShrink:0, borderBottom:`1px solid ${T.border}`,
-        background:T.surface, flexWrap:"wrap", position:"relative", zIndex:20,
+        gap:SP.sm, flexShrink:0, borderBottom:`1px solid ${T.border}`, borderTop:`1px solid ${T.border}`,
+        background:T.surface, flexWrap:"wrap", position: vpP.isCompact ? "relative" : "sticky", top:0, zIndex:20,
       }}>
         <Input T={T} icon={Search} value={search} onChange={e => setSearch(e.target.value)}
           onClear={() => setSearch("")} placeholder="Search name or project ID…"
@@ -5798,7 +5954,7 @@ function ProjectsPage({ T, session, onSelectProject,
       </div>
 
       {/* ── MARKER LEGEND: only the markers present in this view, with counts ── */}
-      {(markCounts.closed > 0 || markCounts.pcr > 0 || fMark) && (
+      {(markCounts.closed > 0 || markCounts.pcr > 0 || fMark || !vpP.isCompact) && (
         <div data-legend="project-markers" style={{
           flexShrink:0, display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap",
           padding:`6px ${vpP.isCompact ? SP.md : SP.xl}px`, borderBottom:`1px solid ${T.border}`,
@@ -5827,14 +5983,27 @@ function ProjectsPage({ T, session, onSelectProject,
               {fMark === "pcr" && <X size={12} aria-hidden="true" />}
             </button>
           )}
-          {!fMark && <span style={{ color:T.dim }}>Click one to show only those projects</span>}
+          {!fMark && (markCounts.closed > 0 || markCounts.pcr > 0) && <span style={{ color:T.dim }}>Click one to show only those projects</span>}
+          {/* What the hairline under each Approved figure means (Wave 2 money bar). */}
+          {!vpP.isCompact && (
+            <span data-legend-money="" style={{ marginLeft:"auto", display:"inline-flex", alignItems:"center", gap:SP.sm }}>
+              <span style={{ color:T.dim }}>Approved bar:</span>
+              <LegendRow T={T} items={moneyLegend(T)} />
+            </span>
+          )}
         </div>
       )}
 
+  </>);
+
+  return (
+    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
+
       {/* ── MOBILE: cards, not a squeezed table ── */}
       {vpP.isCompact ? (
-        <div className="pmo-scroll" style={{ flex:1, overflowY:"auto", padding:SP.md,
-          display:"flex", flexDirection:"column", gap:SP.sm, backgroundImage:T.ambient }}>
+        <div className="pmo-scroll" style={{ flex:1, overflowY:"auto", backgroundImage:T.ambient }}>
+          {pageTop}
+        <div style={{ padding:SP.md, display:"flex", flexDirection:"column", gap:SP.sm }}>
           {paged.map((p, i) => {
             const st = STAGE_META[p.workflow_stage];
             const pClr = PRIORITY_META[p.priority]?.color || T.dim;
@@ -5867,19 +6036,20 @@ function ProjectsPage({ T, session, onSelectProject,
                   </div>
                   <span style={{ width:3, alignSelf:"stretch", borderRadius:2, background:pClr, flexShrink:0 }} />
                 </div>
-                <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap", marginTop:SP.sm }}>
-                  <Badge T={T} color={st?.color || T.neutral} size="sm">{st?.label || "—"}</Badge>
+                <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:SP.sm }}>
+                  <span data-stage={p.workflow_stage || undefined}><StageDots T={T} stage={p.workflow_stage} /></span>
                   {p.priority && <Badge T={T} color={pClr} size="sm" dot>{PRIORITY_META[p.priority]?.label}</Badge>}
                   {p.is_carry_forward && <Badge T={T} color={T.violet} size="sm">Carry forward</Badge>}
                 </div>
                 <div style={{ display:"flex", gap:SP.xl, marginTop:SP.md, alignItems:"flex-end" }}>
                   <div>
                     <div style={{ ...TYPE.label, color:T.muted, marginBottom:2 }}>DF Rec</div>
-                    <div style={{ ...TYPE.bodySm, fontWeight:700, color:T.textSoft }}>{fmtM(p.df_recommended_amount)}</div>
+                    <div style={{ ...TYPE.bodySm, fontWeight:700, color: +p.df_recommended_amount ? T.textSoft : T.dim }}>{dsM(p.df_recommended_amount)}</div>
                   </div>
                   <div>
                     <div style={{ ...TYPE.label, color:T.muted, marginBottom:2 }}>Approved</div>
-                    <div style={{ ...TYPE.bodySm, fontWeight:700, color: +p.bac > 0 ? (T.goldText || BRAND.gold) : T.dim }}>{+p.bac > 0 ? fmtM(p.bac) : "—"}</div>
+                    <MoneyBar T={T} value={+p.bac > 0 ? +p.bac : null} track={+p.df_recommended_amount || 0} approved={+p.bac || 0}
+                      released={+p.amount_released || 0} align="left" width={92} />
                   </div>
                   {isPMO && (
                     <div style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:6 }} onClick={e => e.stopPropagation()}>
@@ -5916,9 +6086,12 @@ function ProjectsPage({ T, session, onSelectProject,
                 ? <Button T={T} variant="primary" onClick={clearAllFilters}>Clear all filters</Button> : null} />
           )}
         </div>
+        </div>
       ) : (
         /* ── DESKTOP TABLE ── */
-        <div className="pmo-scroll" style={{ flex:1, overflow:"auto", backgroundImage:T.ambient, backgroundAttachment:"local" }}>
+        <div className="pmo-scroll" style={{ flex:1, overflow:"auto", backgroundImage:T.ambient, backgroundAttachment:"local",
+          ...dsTableVars(T) }}>
+          {pageTop}
           {/* tableLayout:"fixed" with an explicit colgroup is what actually
               guarantees no horizontal overflow — with "auto", a long project
               name silently overrides every min-width and pushes Stage and
@@ -5926,8 +6099,8 @@ function ProjectsPage({ T, session, onSelectProject,
               with. Widths are proportional to each column's declared minimum. */}
           {/* Light mode: the table sits above the shell's fixed background glow (aurora, z 0-1), which
               otherwise tinted the first rows blue through the white rows (Wave 1 bug 21). */}
-          <table data-tour="projects-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, tableLayout:"fixed",
-            ...(T.mode === "dark" ? null : { position:"relative", zIndex:2 }) }}>
+          <table data-tour="projects-table" className="ds-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, tableLayout:"fixed",
+            position:"relative", zIndex:2 }}>
             <colgroup>
               <col style={{ width:58 }} />
               {(() => {
@@ -5936,24 +6109,24 @@ function ProjectsPage({ T, session, onSelectProject,
                   <col key={c.key} style={{ width:`${(c.min / totalMin) * 100}%` }} />
                 ));
               })()}
-              {isPMO && <col style={{ width:78 }} />}
+              {isPMO && <col style={{ width:84 }} />}
             </colgroup>
             <thead data-tour="projects-thead">
-              <tr>
+              <tr ref={setHeadRowEl}>
                 <th style={{ ...TYPE.label, color:T.muted, padding:"10px 12px 8px", width:58,
                   background:T.surfaceRaised, boxShadow:`inset 0 -1px 0 ${T.border}`,
-                  position:"sticky", top:0, zIndex:3, textAlign:"left" }}>#</th>
+                  position:"sticky", top:tbH, zIndex:3, textAlign:"left" }}>#</th>
                 {visible.map(c => <SortHead key={c.key} col={c} />)}
                 {isPMO && (
-                  <th style={{ ...TYPE.label, color:T.muted, padding:"10px 12px 8px", width:78,
+                  <th style={{ ...TYPE.label, color:T.muted, padding:"10px 12px 8px", width:84,
                     textAlign:"center", background:T.surfaceRaised, boxShadow:`inset 0 -1px 0 ${T.border}`,
-                    position:"sticky", top:0, zIndex:3 }}>Actions</th>
+                    position:"sticky", top:tbH, zIndex:3 }}>Actions</th>
                 )}
               </tr>
               {/* Filter row, pinned directly under the headers as one control band */}
               <tr data-tour="projects-filters">
                 {(() => {
-                  const fc = { padding:"5px 8px", background:T.surfaceRaised, position:"sticky", top:36, zIndex:2,
+                  const fc = { padding:"5px 8px", background:T.surfaceRaised, position:"sticky", top:tbH + headH, zIndex:2,
                     boxShadow:`inset 0 -2px 0 ${activeFilterCount > 0 ? BRAND.gold + "99" : T.border}` };
                   const F = {
                     fiscal_year:<Select T={T} size="sm" full active={!!fFY} value={fFY} onChange={e=>setFFY(e.target.value)}>
@@ -5999,19 +6172,17 @@ function ProjectsPage({ T, session, onSelectProject,
                     data-pcr={p.pcr ? "true" : undefined}
                     onClick={() => onSelectProject && onSelectProject(p.id)}
                     onMouseEnter={() => setHoverId(p.id)} onMouseLeave={() => setHoverId(null)}
+                    // Wave 2 rows (ds-tr): opaque, zebra from the theme, hover = 1 px lift + gold left edge +
+                    // actions revealed. Closed rows keep their emerald tint through the row variables.
+                    className="ds-tr"
                     style={{
-                      // Light mode: opaque rows, so the page's background glow does not band them blue.
-                      background: (hovered
-                        ? `linear-gradient(90deg, ${pClr}14, ${closed ? EMERALD + T.badge : T.rowHover} 22%)`
-                        : closed ? `linear-gradient(${closedTint}, ${closedTint})` : `linear-gradient(${i % 2 === 0 ? "transparent" : T.rowAlt}, ${i % 2 === 0 ? "transparent" : T.rowAlt})`)
-                        + (T.mode === "dark" ? "" : `, ${T.surface}`),
                       cursor: onSelectProject ? "pointer" : "default",
-                      transition:`background ${MOTION.fast}`,
+                      ...(closed ? { "--ds-row":`linear-gradient(${closedTint}, ${closedTint}), ${T.surface}`,
+                        "--ds-row-alt":`linear-gradient(${closedTint}, ${closedTint}), ${T.surface}`,
+                        "--ds-row-hover":`linear-gradient(${EMERALD}${T.badge}, ${EMERALD}${T.badge}), ${T.surface}` } : null),
                     }}>
                     <td style={{ ...td, color:T.dim, fontVariantNumeric:"tabular-nums", width:58,
-                      boxShadow: marks.length ? edgeShadow(marks, hovered ? 4 : 3)
-                        : hovered ? `inset 3px 0 0 ${pClr}` : "none",
-                      transition:`box-shadow ${MOTION.fast}` }}>{n}</td>
+                      ...(marks.length ? { boxShadow: edgeShadow(marks, hovered ? 4 : 3) } : null) }}>{n}</td>
                     {visible.map(c => (
                       <td key={c.key} style={{ ...td, textAlign: c.num ? "right" : "left",
                         position: c.key === "name" ? "relative" : undefined }}>
@@ -6034,23 +6205,21 @@ function ProjectsPage({ T, session, onSelectProject,
                       </td>
                     ))}
                     {isPMO && (
-                      <td style={{ ...td, textAlign:"center" }} onClick={e => e.stopPropagation()}>
+                      <td className="ds-sticky-r" style={{ ...td, textAlign:"center" }} onClick={e => e.stopPropagation()}>
                         {confirmDel?.id === p.id ? (
                           <div style={{ display:"flex", gap:4, justifyContent:"center" }}>
                             <Button T={T} variant="danger" size="sm" onClick={doDelete} loading={deleting}>Yes</Button>
                             <Button T={T} variant="ghost" size="sm" onClick={() => setConfirmDel(null)}>No</Button>
                           </div>
                         ) : (
-                          <div style={{ display:"flex", gap:2, justifyContent:"center",
-                            opacity: hovered ? 1 : 0.4, transition:`opacity ${MOTION.fast}` }}>
-                            <IconButton T={T} icon={Edit2} size={13} title="Edit project"
+                          <RowActions T={T}>
+                            <RowAction T={T} icon={Edit2} title="Edit project"
                               onClick={async () => {
                                 const full = await supa(`/rest/v1/projects?id=eq.${p.id}&select=*`, {}, session.access_token);
                                 setEditProject(full[0] || p); setShowForm(true);
                               }} />
-                            <IconButton T={T} icon={Trash2} size={13} title="Delete project"
-                              tone={T.danger} onClick={() => startDelete(p)} />
-                          </div>
+                            <RowAction T={T} icon={Trash2} title="Delete project" danger onClick={() => startDelete(p)} />
+                          </RowActions>
                         )}
                       </td>
                     )}
@@ -8000,6 +8169,75 @@ function ProjectStickyBar({ T, show, h, isCompact, onBack, returnLabel, code, na
   );
 }
 
+// ─── Project header visuals (Wave 2) ─────────────────────────────────────────
+// Progress ring: % complete as the main arc, time elapsed as a thin outer arc (planned dates), so
+// "how far the work is" and "how far the calendar is" sit side by side. Drawn once, no loop.
+function ProjectRing({ T, pct, elapsed, closed, size = 96 }) {
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const e = elapsed == null ? null : Math.max(0, Math.min(1, Number(elapsed) || 0));
+  const c = closed ? EMERALD : p >= 100 ? EMERALD : BRAND.gold;
+  const sw = size >= 80 ? 8 : 6, r = size / 2 - sw - 4, R2 = size / 2 - 2;
+  const C = 2 * Math.PI * r, C2 = 2 * Math.PI * R2;
+  const behind = e != null && !closed && p < e * 100 - 10;
+  const tip = `${p.toFixed(1)}% complete` + (e != null ? ` · ${Math.round(e * 100)}% of the planned time elapsed` : "")
+    + (behind ? " · work is behind the calendar" : "");
+  return (
+    <div data-ring="" role="img" aria-label={tip} title={tip} className="ds-rise"
+      style={{ position:"relative", width:size, height:size, flexShrink:0 }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" style={{ transform:"rotate(-90deg)" }}>
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={T.heroDivider || "rgba(255,255,255,0.16)"} strokeWidth={sw} />
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={c} strokeWidth={sw} strokeLinecap="round"
+          strokeDasharray={`${(p / 100) * C} ${C}`} />
+        {e != null && !closed && <>
+          <circle cx={size/2} cy={size/2} r={R2} fill="none" stroke={T.heroDivider || "rgba(255,255,255,0.16)"} strokeWidth={2} />
+          <circle cx={size/2} cy={size/2} r={R2} fill="none" stroke={behind ? AMBER : (T.heroFgSoft || "#fff")} strokeWidth={2}
+            strokeLinecap="round" strokeDasharray={`${e * C2} ${C2}`} opacity={0.9} />
+        </>}
+      </svg>
+      <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center" }}>
+        <span style={{ fontFamily:TYPE.body.fontFamily, fontWeight:700, fontSize: size >= 80 ? 19 : 15, lineHeight:1,
+          color:T.heroFg, fontVariantNumeric:"tabular-nums" }}>{Math.round(p)}%</span>
+        <span style={{ fontSize: size >= 80 ? 9.5 : 8.5, fontWeight:600, letterSpacing:"0.08em", textTransform:"uppercase",
+          color:T.heroFgMuted, marginTop:3 }}>{closed ? "closed" : "done"}</span>
+      </div>
+    </div>
+  );
+}
+
+// One stacked money bar under the title: DF recommended as the track, approved (gold), released (teal)
+// and paid (blue, lower half) on the same scale, with the four figures as a legend underneath.
+function ProjectMoneyBar({ T, df, su, approved, released, paid, isCompact }) {
+  const v = (x) => Math.max(0, Number(x) || 0);
+  const scale = Math.max(v(df), v(approved), v(released), v(paid), 1);
+  const w = (x) => `${Math.min(100, (v(x) / scale) * 100)}%`;
+  const gold = T.heroAccent || BRAND.gold;
+  const items = [
+    ["DF recommended", df, T.heroFgDim || "rgba(255,255,255,0.4)"],
+    ["Approved", approved, gold],
+    ["Released", released, EMERALD],
+    ["Paid", paid, DATA.info],
+  ];
+  const tip = [su ? `SU requested ${fmtFull(su)}` : null, ...items.map(([l, x]) => `${l} ${v(x) ? fmtFull(x) : "—"}`)].filter(Boolean).join(" · ");
+  return (
+    <div data-money-bar="" title={tip} style={{ marginTop:SP.md, maxWidth:620 }}>
+      <div aria-hidden="true" style={{ position:"relative", height:8, borderRadius:R.pill, overflow:"hidden",
+        background:T.heroDivider || "rgba(255,255,255,0.16)" }}>
+        {v(approved) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(approved), background:gold, opacity:0.9, borderRadius:R.pill }} />}
+        {v(released) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(released), background:EMERALD, borderRadius:R.pill, animationDelay:"120ms" }} />}
+        {v(paid) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:"50%", bottom:0, width:w(paid), background:DATA.info, animationDelay:"240ms" }} />}
+      </div>
+      <div style={{ display:"flex", flexWrap:"wrap", gap: isCompact ? "4px 12px" : "4px 18px", marginTop:7 }}>
+        {items.map(([l, x, c]) => (
+          <span key={l} style={{ display:"inline-flex", alignItems:"center", gap:6, ...TYPE.caption, color:T.heroFgMuted, whiteSpace:"nowrap" }}>
+            <span aria-hidden="true" style={{ width:8, height:8, borderRadius:2, background:c }} />
+            {l} <b style={{ color: v(x) ? T.heroFg : T.heroFgDim, fontWeight:700, fontVariantNumeric:"tabular-nums" }}>{v(x) ? dsM(x) : "—"}</b>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // The project's tab strip, pinned under the sticky bar, with edge fades and arrow buttons whenever
 // tabs run past the edge (bug 23), so it is clear there are more tabs.
 function ProjectTabStrip({ T, top, pad, deps, children }) {
@@ -8232,6 +8470,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   const [selectedPM,   setSelectedPM]   = useState("");
   const [savingPM,     setSavingPM]     = useState(false);
   const [tab,          setTab]          = useState("overview");
+  const [moreFigures,  setMoreFigures]  = useState(false);   // phones: CPI, SPI and EAC behind "More figures" (Wave 2)
   // Sticky project bar (Wave 1 bug 22): once the hero title starts to scroll under the top bar, a
   // slim bar with the project's name and stage takes its place at the top of the page, so a half-cut
   // title is never left on screen; the tab strip then sticks just under it.
@@ -8464,18 +8703,26 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   const budgetColor    = T.textOf(isClosed ? EMERALD     : evm.budget_flag   === "within"  ? EMERALD      : evm.budget_flag   === "over"    ? ROSE : T.dim);
 
   // The project's section tabs. Risks and Lessons/Benefits are not shown to project managers.
+  // Wave 2: three groups (plan & money · files · governance) split by a thin divider (`sep`), and a
+  // count or state dot where the page already knows it (no extra requests): the stage step on
+  // Timeline, a schedule/budget warning dot, the PRs made (a rose dot while one is still pending).
+  const stIdx = STAGE_ORDER.indexOf(evm.workflow_stage);
   const detailTabs = [
     { id:"overview",   label:"Overview",   Icon:FileText },
-    { id:"financials", label:"Financials", Icon:Wallet },
-    { id:"timeline",   label:"Timeline",   Icon:Clock },
+    { id:"financials", label:"Financials", Icon:Wallet,
+      ...(!isClosed && evm.budget_flag === "over" ? { dot:ROSE, dotTitle:"Over budget" } : {}) },
+    { id:"timeline",   label:"Timeline",   Icon:Clock,
+      ...(stIdx >= 0 ? { count:`${stIdx + 1}/${STAGE_ORDER.length}`, countTitle:`Stage ${stIdx + 1} of ${STAGE_ORDER.length}: ${STAGE_META[evm.workflow_stage]?.label}` } : {}),
+      ...(!isClosed && evm.schedule_flag === "delayed" ? { dot:AMBER, dotTitle:"Schedule delayed" } : {}) },
     { id:"wbs",        label:"WBS",        Icon:ListTree },
     ...(hasDeliv ? [{ id:"deliverables", label:"Deliverables", Icon:PackageCheck }] : []),
-    ...(details?.pcr || hasPcrDoc ? [{ id:"pcr", label:"PCR", Icon:FileDiff }] : []),
+    ...(details?.pcr || hasPcrDoc ? [{ id:"pcr", label:"PCR", Icon:FileDiff, ...(details?.pcr ? {} : { dot:PCR_CLR, dotTitle:"PCR document on file, project not ticked PCR" }) }] : []),
     // PMO only, once a Pending PR of this project has been ticked (Achievements/Goals, 13 Nov 2026).
-    ...(session?.role === "pmo" && prDone > 0 ? [{ id:"prs", label:"PRs", Icon:FileCheck2 }] : []),
-    { id:"documents",  label:"Documents",  Icon:ClipboardList, "data-tour":"detail-tabs" },
+    ...(session?.role === "pmo" && prDone > 0 ? [{ id:"prs", label:"PRs", Icon:FileCheck2, count:prDone, countTitle:`${prDone} PR${prDone === 1 ? "" : "s"} made`,
+      ...(prCount > 0 ? { dot:ROSE, dotTitle:`${prCount} pending PR${prCount === 1 ? "" : "s"}` } : {}) }] : []),
+    { id:"documents",  label:"Documents",  Icon:ClipboardList, "data-tour":"detail-tabs", sep:true },
     { id:"sitevisit",  label:"Site Visit", Icon:Camera },
-    { id:"risks",      label:"Risks",      Icon:ShieldAlert },
+    { id:"risks",      label:"Risks",      Icon:ShieldAlert, sep:true },
     { id:"lessons",    label:"Lessons/Benefits", Icon:Lightbulb },
     // Last, and for the PMO only (the table is PMO-only by row-level security too).
     ...(session?.role === "pmo" ? [{ id:"todo", label:"To-Do List", Icon:ListTodo }] : []),
@@ -8547,9 +8794,15 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                 <span style={{ ...TYPE.caption, color:T.heroFgMuted }}>· {details.segments.name}</span>
               )}
             </div>
+            {/* Wave 2: the money story in one bar (DF track, approved, released, paid). */}
+            <ProjectMoneyBar T={T} df={details.df_recommended_amount} su={details.su_requested_amount} approved={evm.bac}
+              released={evm.amount_released ?? details.amount_released} paid={details.payments_made} isCompact={vpD.isCompact} />
           </div>
 
-          <div style={{ display:"flex", gap:SP.xl, alignItems:"flex-start", flexWrap:"wrap" }}>
+          <div style={{ display:"flex", gap: vpD.isCompact ? SP.lg : SP.xl, alignItems:"center", flexWrap:"wrap" }}>
+            {/* Wave 2: progress ring (% complete) with the planned time elapsed as the thin outer arc. */}
+            <ProjectRing T={T} pct={evm.pct_complete} closed={isClosed} size={vpD.isCompact ? 72 : 96}
+              elapsed={evm.time_elapsed_fraction != null && (details.start_date && details.end_date) ? parseFloat(evm.time_elapsed_fraction) : null} />
             <div>
               <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>DF Recommended</div>
               <div style={{ ...TYPE.metricSm, color:T.heroFg }}>{fmtFull(details.df_recommended_amount)}</div>
@@ -8592,7 +8845,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           { label:"EAC",       value:fmtFull(evm.eac),          c:T.text },
           { label:"Schedule",  value:scheduleStatus,            c:scheduleColor, Icon: isClosed ? CheckCircle2 : null },
           { label:"Budget",    value:budgetStatus,              c:budgetColor,   Icon: isClosed ? CheckCircle2 : null },
-        ].map(({ label, value, c, Icon }) => (
+        ].filter(({ label }) => !vpD.isCompact || moreFigures || !["CPI", "SPI", "EAC"].includes(label)).map(({ label, value, c, Icon }) => (
           <div key={label} data-strip={label.toLowerCase()}>
             <div style={{ ...TYPE.label, color:T.muted, marginBottom:4 }}>{label}</div>
             <div style={{ ...TYPE.metricSm, fontSize:17, color:c, whiteSpace:"nowrap",
@@ -8602,6 +8855,14 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             </div>
           </div>
         ))}
+        {vpD.isCompact && (
+          <button type="button" onClick={() => setMoreFigures(v => !v)} aria-expanded={moreFigures} className="pmo-focusable"
+            style={{ gridColumn:"1 / -1", justifySelf:"start", display:"inline-flex", alignItems:"center", gap:5, padding:"4px 0",
+              border:0, background:"none", cursor:"pointer", ...TYPE.caption, fontWeight:600, color:T.blueBright }}>
+            <ChevronRight size={13} style={{ transform: moreFigures ? "rotate(-90deg)" : "rotate(90deg)", transition:`transform ${MOTION.fast}` }} />
+            {moreFigures ? "Fewer figures" : "More figures (CPI, SPI, EAC)"}
+          </button>
+        )}
       </div>
 
       {/* ── SECTION TABS ── */}
@@ -8697,29 +8958,93 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         {/* Overview */}
         <div style={{ display: tab === "overview" ? "block" : "none" }}>
         <Card title="Project Overview">
-          <Row label="Sector"       value={details.sectors?.name    || "—"} />
-          <Row label="Region"       value={details.regions?.name    || "—"} />
-          <Row label="Segment"      value={details.segments?.name   || "—"} />
-          <Row label="Cost Centre"  value={(() => {
-            // Cost-centre names carry their SAP code as "(Code:1197000)"; show the code once, in front.
-            const cc = details.cost_centers; if (!cc) return "—";
-            const m = /\s*\(\s*Code\s*:\s*([^)]+)\)\s*$/i.exec(cc.name || "");
-            const name = m ? (cc.name || "").slice(0, m.index) : (cc.name || "");
-            const code = cc.code || (m ? m[1].trim() : "");
-            return code ? `${code} · ${name}` : name || "—";
-          })()} />
-          <Row label="Project Type" value={details.project_type     || "—"} />
-          <Row label="Planned Start Date" value={fmtD(details.start_date)} />
-          <Row label="Planned End Date"   value={fmtD(details.end_date)} />
-          <Row label="Actual Start Date"  value={fmtD(details.actual_start_date)} />
-          <Row label="Actual End Date"    value={fmtD(details.actual_end_date)} />
-          {/* PCD = Project Closing Document. Its own date since 28 Sep 2026:
-              the PCD can arrive after the work actually ends. Shown even when
-              empty: "—" is the useful signal that no PCD is on record yet. */}
-          <Row label="PCD Receiving Date" value={fmtD(details.pcd_received_date)}
-               vc={details.pcd_received_date ? T.textOf(EMERALD) : undefined} />
-          <Row label="Campus / Site" value={details.campus || "—"} />
-          <Row label="Duration"     value={plannedDuration.long} />
+          {/* Wave 2: two tiles instead of a twelve-row list. Where (campus large, the classification as
+              chips) and When (planned and actual spans on one line with today's needle, then the dates). */}
+          {(() => {
+            const cc = details.cost_centers;
+            const ccText = (() => {
+              // Cost-centre names carry their SAP code as "(Code:1197000)"; show the code once, in front.
+              if (!cc) return null;
+              const m = /\s*\(\s*Code\s*:\s*([^)]+)\)\s*$/i.exec(cc.name || "");
+              const name = m ? (cc.name || "").slice(0, m.index) : (cc.name || "");
+              const code = cc.code || (m ? m[1].trim() : "");
+              return code ? `${code} · ${name}` : name || null;
+            })();
+            const tile = { background:T.card2, border:`1px solid ${T.border}`, borderRadius:R.md, padding:"14px 16px", minWidth:0 };
+            const lab = { ...TYPE.label, color:T.muted, display:"flex", alignItems:"center", gap:6, marginBottom:10 };
+            const chips = [["Sector", details.sectors?.name], ["Region", details.regions?.name], ["Segment", details.segments?.name],
+              ["Cost Centre", ccText], ["Project Type", details.project_type]];
+            // When: one scale from the earliest to the latest date on record (today included).
+            const t = (d) => d ? new Date(d).getTime() : null;
+            const now = Date.now();
+            const ps = t(details.start_date), pe = t(details.end_date), as = t(details.actual_start_date), ae = t(details.actual_end_date);
+            const all = [ps, pe, as, ae, now].filter(x => x != null);
+            const lo = Math.min(...all), hi = Math.max(...all), span = Math.max(1, hi - lo);
+            const x = (v) => `${((v - lo) / span) * 100}%`;
+            const wd = (a2, b2) => `${Math.max(0.8, ((b2 - a2) / span) * 100)}%`;
+            const hasSpan = (ps && pe) || as;
+            const late = !isClosed && pe && !ae && now > pe;
+            const dateCell = (label, v, c) => (
+              <div style={{ minWidth:0 }}>
+                <div style={{ fontSize:11, color:T.muted }}>{label}</div>
+                <div style={{ fontSize:13, fontWeight:600, color: v ? (c || T.text) : T.dim, whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>{fmtD(v)}</div>
+              </div>
+            );
+            return (
+              <div style={{ display:"grid", gap:SP.md }}>
+                <div data-ov="where" style={tile}>
+                  <div style={lab}><MapPin size={12} />Where</div>
+                  <div style={{ fontFamily:TYPE.display.fontFamily, fontSize:20, fontWeight:600, color:T.text, lineHeight:1.2 }}>
+                    {details.campus || "No campus / site recorded"}</div>
+                  <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop:10 }}>
+                    {chips.map(([l, v]) => (
+                      <span key={l} title={l} style={{ display:"inline-flex", alignItems:"baseline", gap:5, padding:"3px 9px", borderRadius:R.pill,
+                        background:T.surface, border:`1px solid ${T.border}`, fontSize:12, color: v ? T.text : T.dim, maxWidth:"100%" }}>
+                        <span style={{ fontSize:10.5, color:T.muted }}>{l}</span>
+                        <span style={{ fontWeight:600, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{v || "—"}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div data-ov="when" style={tile}>
+                  <div style={lab}><CalendarRange size={12} />When
+                    <span style={{ marginLeft:"auto", textTransform:"none", letterSpacing:0, fontWeight:600, fontSize:12,
+                      color: late ? T.textOf(AMBER) : T.textSoft }}>
+                      {late ? "Planned end passed" : plannedDuration.real ? `${plannedDuration.long} planned` : "No planned dates"}</span>
+                  </div>
+                  {hasSpan && (
+                    <div aria-hidden="true" style={{ position:"relative", height:30, margin:"4px 0 12px" }}>
+                      {ps && pe && <span title="Planned" style={{ position:"absolute", top:4, height:8, left:x(ps), width:wd(ps, pe), borderRadius:R.pill,
+                        background:`${T.gold}33`, border:`1px solid ${T.gold}88` }} />}
+                      {as && <span className="ds-grow" title="Actual" style={{ position:"absolute", top:16, height:8, left:x(as), width:wd(as, ae || now), borderRadius:R.pill,
+                        background: isClosed ? EMERALD : late ? AMBER : EMERALD, opacity:0.85 }} />}
+                      <span title="Today" style={{ position:"absolute", top:0, bottom:0, left:x(now), width:2, marginLeft:-1, borderRadius:1, background:goldText(T) }} />
+                    </div>
+                  )}
+                  <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:"10px 16px" }}>
+                    {dateCell("Planned Start Date", details.start_date)}
+                    {dateCell("Planned End Date", details.end_date, late ? T.textOf(AMBER) : undefined)}
+                    {dateCell("Actual Start Date", details.actual_start_date)}
+                    {dateCell("Actual End Date", details.actual_end_date)}
+                    {/* PCD = Project Closing Document. Its own date since 28 Sep 2026: the PCD can arrive after
+                        the work actually ends. "—" is the useful signal that no PCD is on record yet. */}
+                    {dateCell("PCD Receiving Date", details.pcd_received_date, T.textOf(EMERALD))}
+                    <div style={{ minWidth:0 }}>
+                      <div style={{ fontSize:11, color:T.muted }}>Duration</div>
+                      <div style={{ fontSize:13, fontWeight:600, color: plannedDuration.real ? T.text : T.dim }}>{plannedDuration.long}</div>
+                    </div>
+                  </div>
+                  {hasSpan && (
+                    <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 14px", marginTop:10, ...TYPE.caption, color:T.muted }}>
+                      <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:12, height:6, borderRadius:3, background:`${T.gold}33`, border:`1px solid ${T.gold}88` }} />Planned</span>
+                      <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:12, height:6, borderRadius:3, background:EMERALD }} />Actual</span>
+                      <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:2, height:10, background:goldText(T) }} />Today</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
           {details.notes && (
             <div style={{marginTop:12, padding:"10px 12px", background:T.card2, borderRadius:R.md, fontSize:12, color:T.muted, lineHeight:1.6}}>
               {details.notes}
