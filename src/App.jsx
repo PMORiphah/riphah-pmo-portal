@@ -1536,6 +1536,47 @@ const PUBLISHED_ONLY_KPIS = new Set(["su_requested", "budget_reduction"]);
 // data-kpi hook names for the simulation director (attribute only; no behaviour).
 const KPI_HOOK = { approved_projects:"approved", budgeted_projects:"budgeted", non_budgeted_projects:"non_budgeted" };
 
+// ─── KPI GRID ────────────────────────────────────────────────────────────────
+// Wave 1 (Dec 2026): one grid for every KPI card row. It fits as many columns as
+// the width allows (min card width `min`), then balances the rows so no card is
+// left alone on the last one (7 cards at 1366 px lay out 4 + 3, not 6 + 1).
+// Phones always get two columns; an odd last card spans both. Before the first
+// measurement it falls back to an auto-fill grid.
+function KpiGrid({ children, min = 150, gap = SP.sm, style, ...rest }) {
+  const items = (Array.isArray(children) ? children.flat() : [children]).filter(Boolean);
+  const n = items.length;
+  const [w, setW] = useState(0);
+  const ro = useRef(null);
+  const ref = useCallback((el) => {
+    ro.current?.disconnect(); ro.current = null;
+    if (!el) return;
+    setW(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver !== "undefined") {
+      ro.current = new ResizeObserver(([e]) => setW(e.contentRect.width));
+      ro.current.observe(el);
+    }
+  }, []);
+  let cols = 0;
+  if (w > 0) {
+    if (w < 520) cols = Math.min(2, n);
+    else {
+      const fit = Math.max(1, Math.min(n, Math.floor((w + gap) / (min + gap))));
+      cols = Math.ceil(n / Math.ceil(n / fit));
+      while (cols > 2 && n % cols === 1) cols--;
+    }
+  }
+  const spanLast = cols > 1 && n % cols === 1;
+  return (
+    <div ref={ref} {...rest} style={{ display:"grid", gap,
+      gridTemplateColumns: cols ? `repeat(${cols}, minmax(0,1fr))` : `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`,
+      ...style }}>
+      {items.map((c, i) => spanLast && i === n - 1
+        ? <div key={c.key ?? "last"} style={{ gridColumn:"1 / -1", display:"flex", minWidth:0 }}>{c}</div>
+        : c)}
+    </div>
+  );
+}
+
 function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey, onSave, onCardClick, isSelected, index = 0, Icon, lockSub = false, dashData, insightOverride, valueOverridden, insightOnly = false, trendPoints = null, liveValue, liveSub, opens, opensRef }) {
   // opens: the card opens a window (Payments Made, 21 Oct 2026) rather than a
   // project list. Its call to action is then a real button labelled with this
@@ -1547,6 +1588,8 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
   const [eIns,    setEIns]    = useState("");
   const [saving,  setSaving]  = useState(false);
   const [hover,   setHover]   = useState(false);
+  // Keyboard focus on the pencil shows it as a hover does (it is hidden at rest).
+  const [penFocus, setPenFocus] = useState(false);
   const displayVal = useCountUp(editing ? null : value);
 
   const startEdit = () => {
@@ -1711,70 +1754,66 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
                 the PMO only writes copy where the default is wrong. */}
             <Input T={T} size="sm" full value={eIns} onChange={e => setEIns(e.target.value)}
               placeholder="Hover text (leave blank for default)" style={{ marginBottom:SP.sm }} />
-            <div style={{ display:"flex", gap:5 }}>
-              <Button T={T} variant="primary" size="sm" onClick={save} loading={saving} full>Save</Button>
-              {!insightOnly && <Button T={T} variant="accent" tone={T.positive} size="sm"
+            {/* Save on its own row, Live and Cancel under it: three buttons side by side ran
+                past the card's edge on a narrow card (Wave 1 bug 10). */}
+            <Button T={T} variant="primary" size="sm" onClick={save} loading={saving} full>Save</Button>
+            <div style={{ display:"flex", gap:5, marginTop:5, minWidth:0 }}>
+              {!insightOnly && <Button T={T} variant="accent" tone={T.positive} size="sm" style={{ flex:1, minWidth:0 }}
                 onClick={async () => { setSaving(true);
                   // A published figure is stored as text (the assistant quotes it), so Live writes the live figure itself.
                   const lit = PUBLISHED_ONLY_KPIS.has(kpiKey) && liveValue !== undefined;
                   await onSave(kpiKey, { value: lit ? String(liveValue) : "", sub: lit ? String(liveSub ?? "") : "", insight: eIns.trim() });
                   setSaving(false); setEditing(false); }}
                 title={`Back to the live figure${liveValue !== undefined ? ` (${liveValue}${liveSub ? ` · ${liveSub}` : ""})` : ""}`}>Live</Button>}
-              <Button T={T} variant="ghost" size="sm" onClick={cancel} title="Cancel">✕</Button>
+              <Button T={T} variant="ghost" size="sm" onClick={cancel} title="Cancel" style={{ flex:1, minWidth:0 }}>Cancel</Button>
             </div>
           </div>
         ) : (
           <>
-            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", gap:SP.sm, marginBottom:SP.md }}>
-              <div style={{ display:"flex", alignItems:"center", gap:SP.sm, minWidth:0 }}>
-                {Icon && (
-                  <div style={{
-                    width:28, height:28, borderRadius:R.sm, flexShrink:0,
-                    background: hover ? `${clr}${T.washStrong}` : `${clr}${T.badge}`,
-                    border:`1px solid ${clr}${hover ? "4D" : "26"}`,
-                    display:"flex", alignItems:"center", justifyContent:"center",
-                    transition:`background ${MOTION.base}, border-color ${MOTION.base}`,
-                  }}>
-                    <Icon className={iconAnim} size={14} color={clr} strokeWidth={2} />
-                  </div>
-                )}
-                <div style={{ ...TYPE.label, color:T.muted, minWidth:0, lineHeight:1.3,
-                  letterSpacing:"0.07em",
-                  display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical",
-                  overflow:"hidden" }} title={label}>{label}</div>
+            {/* Wave 1 (Dec 2026): the icon tile, then the label on its own full-width line
+                (two lines allowed, never clipped), and the PMO pencil out of the flow in the
+                top-right corner. Side by side, icon + label + pencil left the label ~80 px and
+                cut it to "SU REQUES" / "APPROVI PROJEC". */}
+            {Icon && (
+              <div style={{
+                width:28, height:28, borderRadius:R.sm, flexShrink:0, marginBottom:SP.sm,
+                background: hover ? `${clr}${T.washStrong}` : `${clr}${T.badge}`,
+                border:`1px solid ${clr}${hover ? "4D" : "26"}`,
+                display:"flex", alignItems:"center", justifyContent:"center",
+                transition:`background ${MOTION.base}, border-color ${MOTION.base}`,
+              }}>
+                <Icon className={iconAnim} size={14} color={clr} strokeWidth={2} />
               </div>
-              {canEdit && (
-                // Three problems fixed here, all of which made this unclickable:
-                //   · 16×16px is below the 24px minimum for a pointer target
-                //   · zIndex:auto let the tilt wrapper sit on top, so clicks
-                //     landed on the card and never reached the button
-                //   · className was declared twice, so the second silently
-                //     dropped `pmo-btn` and its press feedback
-                <button
-                  className="pmo-focusable pmo-btn"
-                  onClick={e => { e.stopPropagation(); startEdit(); }}
-                  onMouseDown={e => e.stopPropagation()}
-                  title={insightOnly ? "Edit hover text" : "Edit value, sub-label and hover text"}
-                  aria-label={insightOnly ? `Edit hover text for ${label}` : `Edit ${label}`}
-                  style={{
-                    background: hover ? T.surfaceHi : (vpK.isCompact ? T.surfaceHi : "transparent"),
-                    border:`1px solid ${hover ? T.borderAccent : (vpK.isCompact ? T.border : "transparent")}`,
-                    borderRadius:R.sm, cursor:"pointer",
-                    color: (hover || vpK.isCompact) ? T.text : T.dim,
-                    // Full 32px hit area is kept — only the ink is reduced, so
-                    // it stays as easy to click while sitting quietly at rest.
-                    // On touch there's no hover to ever brighten it first, so
-                    // mobile skips the dim-at-rest treatment entirely.
-                    width:32, height:32, flexShrink:0, padding:0,
-                    display:"flex", alignItems:"center", justifyContent:"center",
-                    position:"relative", zIndex:5,
-                    opacity: (hover || vpK.isCompact) ? 1 : 0.4,
-                    transition:`opacity ${MOTION.fast}, background ${MOTION.fast}, color ${MOTION.fast}`,
-                  }}>
-                  <Edit2 size={13} />
-                </button>
-              )}
-            </div>
+            )}
+            <div data-kpi-label style={{ ...TYPE.label, color:T.muted, lineHeight:1.3,
+              letterSpacing:"0.07em", minHeight:"2.6em", marginBottom:SP.xs || 4,
+              overflowWrap:"anywhere", paddingRight: Icon ? 0 : (canEdit ? 30 : 0) }} title={label}>{label}</div>
+            {canEdit && (
+              // 32px target, above the tilt layer (zIndex 5). Shown on hover, on keyboard
+              // focus and always on touch screens, where there is no hover to reveal it.
+              <button
+                className="pmo-focusable pmo-btn"
+                onClick={e => { e.stopPropagation(); startEdit(); }}
+                onMouseDown={e => e.stopPropagation()}
+                onFocus={e => { if (focusVisible(e.currentTarget)) setPenFocus(true); }}
+                onBlur={() => setPenFocus(false)}
+                title={insightOnly ? "Edit hover text" : "Edit value, sub-label and hover text"}
+                aria-label={insightOnly ? `Edit hover text for ${label}` : `Edit ${label}`}
+                style={{
+                  position:"absolute", top:SP.md - 2, right:SP.md - 2, zIndex:5,
+                  background: (hover || penFocus || !CAN_HOVER) ? T.surfaceHi : "transparent",
+                  border:`1px solid ${(hover || penFocus) ? T.borderAccent : T.border}`,
+                  borderRadius:R.sm, cursor:"pointer",
+                  color: (hover || penFocus || !CAN_HOVER) ? T.text : T.dim,
+                  width:32, height:32, padding:0,
+                  display:"flex", alignItems:"center", justifyContent:"center",
+                  opacity: (hover || penFocus) ? 1 : CAN_HOVER ? 0 : 0.8,
+                  transform: (hover || penFocus || !CAN_HOVER) ? "none" : "scale(0.85)",
+                  transition:`opacity ${MOTION.fast}, transform ${MOTION.fast}, background ${MOTION.fast}, color ${MOTION.fast}`,
+                }}>
+                <Edit2 size={13} />
+              </button>
+            )}
 
             {/* Fill, border and glow keep the saturated accent; only the text
                 resolves to the AA-safe variant, which matters on light cards
@@ -2174,7 +2213,7 @@ function FinancialFlow({ T, d, isCompact }) {
                 <div style={{ display:"flex", alignItems:"baseline", gap:SP.md }}>
                   {drop != null && drop > 0 && (
                     <span style={{ ...TYPE.caption, color:T.textOf(T.danger) }}>
-                      −{fmtM(drop)} vs {steps[i - 1].label.toLowerCase()}
+                      −{fmtM(drop)} vs {steps[i - 1].label}
                     </span>
                   )}
                   <span style={{ ...TYPE.caption, color:T.muted, fontVariantNumeric:"tabular-nums" }}>
@@ -2258,7 +2297,41 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
         right={<span style={{ ...TYPE.caption, color:T.muted }}>{total} projects · click a stage to filter</span>}
       />
 
-      {/* Proportional flow strip */}
+      {/* Phones: one row per stage (label, share bar, count). The sideways strip ran past
+          the card, merged its labels and cut the last stage to "APPRO" (Wave 1, bug 18). */}
+      {isCompact ? (
+      <div style={{ display:"flex", flexDirection:"column", gap:6, marginTop:SP.sm }} data-tour="pipeline-stages">
+        {stages.map((st) => {
+          const pct = (st.value / total) * 100;
+          const on  = activeCard === st.key;
+          const dim = activeCard && !on;
+          return (
+            <button key={st.key} data-stage={st.key} onClick={() => onPick(st.key)}
+              className="pmo-focusable pmo-btn"
+              title={`${st.label} — ${st.value} project${st.value === 1 ? "" : "s"} (${pct.toFixed(1)}%)`}
+              style={{
+                display:"grid", gridTemplateColumns:"minmax(0, 104px) minmax(0,1fr) auto", alignItems:"center", gap:SP.sm,
+                width:"100%", padding:"7px 10px", borderRadius:R.sm, cursor:"pointer", textAlign:"left",
+                background: on ? `${st.color}${T.washStrong}` : `${st.color}${T.wash}`,
+                border:`1px solid ${on ? st.color : st.color + "33"}`,
+                opacity: dim ? 0.5 : 1, transition:`opacity ${MOTION.base}, border-color ${MOTION.base}`,
+              }}>
+              <span style={{ ...TYPE.label, color: on ? T.text : T.muted, lineHeight:1.25 }}>{st.label}</span>
+              <span className={AWAITING.has(st.key) && st.value > 0 ? "pmo-awaiting" : ""} style={{
+                height:8, borderRadius:R.pill, position:"relative", overflow:"hidden",
+                background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.07)" }}>
+                <span style={{ position:"absolute", inset:0, width:`${Math.max(pct, st.value > 0 ? 3 : 0)}%`,
+                  borderRadius:R.pill, background:`linear-gradient(90deg, ${st.color}AA, ${st.color})` }} />
+              </span>
+              <span style={{ display:"flex", alignItems:"baseline", gap:6, justifyContent:"flex-end", minWidth:62 }}>
+                <span style={{ ...TYPE.metricSm, fontSize:16, color:T.textOf(st.color) }}>{st.value}</span>
+                <span style={{ ...TYPE.caption, color:T.dim, fontVariantNumeric:"tabular-nums" }}>{pct.toFixed(0)}%</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      ) : (
       <div style={{ display:"flex", gap:3, marginTop:SP.sm }} data-tour="pipeline-stages">
         {stages.map((st) => {
           const pct = (st.value / total) * 100;
@@ -2297,6 +2370,7 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
           );
         })}
       </div>
+      )}
 
       <InsightNote T={T} insight={portfolioInsights(d).pipeline} />
 
@@ -3307,6 +3381,11 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
 
   const th = tableStyles(T).th;
   const td = tableStyles(T).td;
+  // The effective flag the cards filter on (project_metrics: the PMO's manual flag,
+  // else SPI / CPI against the thresholds), then the manual one. The Delayed list
+  // showed "—" in both columns because only the manual flag was read (Wave 1 bug 17).
+  const schedFlag  = (p) => p.schedule_flag || p.manual_schedule_flag || null;
+  const budgetFlag = (p) => p.budget_flag  || p.manual_budget_flag  || null;
 
   return (
     <div style={{ background:T.card, border:"1px solid "+T.border, borderRadius:R.lg, overflow:"hidden" }}>
@@ -3343,10 +3422,10 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
                   <Badge T={T} color={st?.color || T.neutral} size="sm">{st?.label || "—"}</Badge>
                   {p.priority && <Badge T={T} color={pClr} size="sm" dot>{PRIORITY_LABEL[p.priority]}</Badge>}
                   {p.is_carry_forward && <Badge T={T} color={T.violet} size="sm">Carry forward</Badge>}
-                  {tab === "execution" && p.manual_schedule_flag === "on_time" && <Badge T={T} color={EMERALD} size="sm">On Time</Badge>}
-                  {tab === "execution" && p.manual_schedule_flag === "delayed" && <Badge T={T} color={ROSE} size="sm">Delayed</Badge>}
-                  {tab === "execution" && p.manual_budget_flag === "within" && <Badge T={T} color={EMERALD} size="sm">Within Budget</Badge>}
-                  {tab === "execution" && p.manual_budget_flag === "over" && <Badge T={T} color={ROSE} size="sm">Over Budget</Badge>}
+                  {tab === "execution" && schedFlag(p) === "on_time" && <Badge T={T} color={EMERALD} size="sm">On Time</Badge>}
+                  {tab === "execution" && schedFlag(p) === "delayed" && <Badge T={T} color={ROSE} size="sm">Delayed</Badge>}
+                  {tab === "execution" && budgetFlag(p) === "within" && <Badge T={T} color={EMERALD} size="sm">Within Budget</Badge>}
+                  {tab === "execution" && budgetFlag(p) === "over" && <Badge T={T} color={ROSE} size="sm">Over Budget</Badge>}
                 </>}
                 metrics={metrics} />
             );
@@ -3396,18 +3475,18 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
                 <td style={td}><StageBadge T={T} stage={p.workflow_stage}/></td>
                 {tab === "execution" && (
                   <td style={td}>
-                    {p.manual_schedule_flag === "on_time"  && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(EMERALD), background:"rgba(45,212,191,0.1)", padding:"2px 7px", borderRadius:R.pill }}>On Time</span>}
-                    {p.manual_schedule_flag === "delayed"  && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE), background:"rgba(248,113,113,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Delayed</span>}
-                    {p.manual_schedule_flag === "not_started" && <span style={{ fontSize:10, color:T.dim }}>—</span>}
-                    {!p.manual_schedule_flag && <span style={{ fontSize:10, color:T.dim }}>—</span>}
+                    {schedFlag(p) === "on_time"  && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(EMERALD), background:"rgba(45,212,191,0.1)", padding:"2px 7px", borderRadius:R.pill }}>On Time</span>}
+                    {schedFlag(p) === "delayed"  && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE), background:"rgba(248,113,113,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Delayed</span>}
+                    {schedFlag(p) === "not_started" && <span style={{ fontSize:10, color:T.dim }}>—</span>}
+                    {!schedFlag(p) && <span style={{ fontSize:10, color:T.dim }}>—</span>}
                   </td>
                 )}
                 {tab === "execution" && (
                   <td style={td}>
-                    {p.manual_budget_flag === "within" && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(EMERALD), background:"rgba(45,212,191,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Within</span>}
-                    {p.manual_budget_flag === "over"   && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE), background:"rgba(248,113,113,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Over</span>}
-                    {p.manual_budget_flag === "not_started" && <span style={{ fontSize:10, color:T.dim }}>—</span>}
-                    {!p.manual_budget_flag && <span style={{ fontSize:10, color:T.dim }}>—</span>}
+                    {budgetFlag(p) === "within" && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(EMERALD), background:"rgba(45,212,191,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Within</span>}
+                    {budgetFlag(p) === "over"   && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE), background:"rgba(248,113,113,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Over</span>}
+                    {budgetFlag(p) === "not_started" && <span style={{ fontSize:10, color:T.dim }}>—</span>}
+                    {!budgetFlag(p) && <span style={{ fontSize:10, color:T.dim }}>—</span>}
                   </td>
                 )}
                 <td style={td}>
@@ -3600,6 +3679,14 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
   };
 
   const switchTab = (tab) => { setActiveTab(tab); setActiveCard(null); };
+  // Which edges of the phone tab strip have tabs hidden past them (for the fade).
+  const [tabEdges, setTabEdges] = useState({ l:false, r:true });
+  const readTabEdges = (el) => {
+    if (!el) return;
+    const l = el.scrollLeft > 4, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setTabEdges(e => (e.l === l && e.r === r ? e : { l, r }));
+  };
+  const tabEdgeRef = useCallback((el) => { if (el) requestAnimationFrame(() => readTabEdges(el)); }, []);
   const toggleCard = (cardId) => {
     setActiveCard(prev => prev === cardId ? null : cardId);
     // Scroll the page down so the project list is visible after a short delay
@@ -3795,8 +3882,12 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
               title="Total CAPEX portfolio"
               line={KPI_INSIGHT.total_capex(d)}
               stat={`${d.total_projects} projects · ${d.approved_count} approved · ${fmtM(d.budget_consumed)} released`}
-              style={{ marginLeft: vp.isCompact ? 0 : "auto" }}>
-            <div data-tour="hero-total" style={{ textAlign: vp.isCompact ? "left" : "right", position:"relative", cursor:"help" }}>
+              // flexShrink 0 keeps the block at its text's width (Wave 1, bug 13).
+              style={{ marginLeft: vp.isCompact ? 0 : "auto", flexShrink:0 }}>
+            <div data-tour="hero-total" style={{ textAlign: vp.isCompact ? "left" : "right", position:"relative", cursor:"help",
+              // Clear of the arch motif in the corner: its inner edge sits ~48 px in, so the
+              // label and the FY line looked cut by it (light mode especially).
+              paddingRight: vp.isCompact ? 0 : 24 }}>
               <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:6 }}>Total CAPEX portfolio</div>
               <div style={{ ...TYPE.metricXL, fontSize: vp.isCompact ? 26 : 32, color:T.heroAccent }}>
                 <span style={{ ...TYPE.caption, fontWeight:600, color:T.heroFgMuted, marginRight:6 }}>PKR</span>
@@ -3814,10 +3905,19 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
       {/* ── TAB BAR ── */}
       {/* Entrance order (§21): header → tabs → KPI strip → chart, each offset
           by ~60ms. Total under 900ms, so nobody waits on the animation. */}
-      <div className="pmo-in pmo-scroll" style={{
+      {/* On a phone the strip scrolls sideways; its edges fade where more tabs sit
+          beyond them, so a half-shown tab reads as "scroll for more" rather than a cut
+          label (Wave 1, bug 15). */}
+      <div className="pmo-in pmo-scroll" ref={vp.isCompact ? tabEdgeRef : undefined}
+        onScroll={vp.isCompact ? (e) => readTabEdges(e.currentTarget) : undefined}
+        style={{
         flexShrink:0, animationDelay:"90ms",
         position:"relative", zIndex:40,
         overflowX: vp.isCompact ? "auto" : "visible", overflowY:"visible",
+        ...(vp.isCompact ? (() => {
+          const m = `linear-gradient(90deg, ${tabEdges.l ? "transparent 0, #000 28px" : "#000 0"}, ${tabEdges.r ? "#000 calc(100% - 40px), transparent 100%" : "#000 100%"})`;
+          return { WebkitMaskImage:m, maskImage:m, scrollbarWidth:"none", scrollSnapType:"x proximity" };
+        })() : {}),
       }}>
         <TabsUI T={T} tabs={TABS} active={activeTab} onChange={switchTab} isMobile={vp.isCompact} />
       </div>
@@ -3845,7 +3945,7 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
       )}
 
       {activeTab === "budgeting" && (
-        <div data-tour="kpi-strip" style={{ display:"grid", gap:SP.sm, gridTemplateColumns:"repeat(auto-fit, minmax(min(148px, 100%), 1fr))" }}>
+        <KpiGrid data-tour="kpi-strip">
           <EditableKCard dashData={d} Icon={FileText} index={0} T={T} label="SU Requested"   featured accent={GOLD} canEdit={canEdit} kpiKey="su_requested" trendPoints={trends.su_requested}    onSave={saveKPI}
             onCardClick={suList.length ? () => toggleCard("su_requested") : undefined} isSelected={activeCard==="su_requested"}
             {...kv("su_requested", suList.length ? (suTotal / 1e6).toFixed(2) + "M" : fmtM(d.su_requested_total),
@@ -3856,17 +3956,17 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
           <EditableKCard dashData={d} Icon={AlertTriangle} index={4} T={T} label="Non-Budgeted Projects" accent={warn} canEdit={canEdit} kpiKey="non_budgeted_projects" onSave={saveKPI} lockSub onCardClick={() => toggleCard("non_budgeted_projects")} isSelected={activeCard==="non_budgeted_projects"} {...kv("non_budgeted_projects", fmtM(overviewKpis.nonBudgetedAmt), overviewKpis.nonBudgetedCount+" of "+d.total_projects+" projects")} />
           <EditableKCard dashData={d} Icon={Layers} index={5} T={T} label="Carry Forward"  featured accent={GOLD} canEdit={canEdit} kpiKey="carry_forward"   onSave={saveKPI} onCardClick={() => toggleCard("carry_forward")} isSelected={activeCard==="carry_forward"} {...kv("carry_forward",   fmtM(cfList.total), cfList.count+" projects from prior FY")} />
           <EditableKCard dashData={d} Icon={ClipboardList} index={6} T={T} label="PCDs Received" featured          canEdit={canEdit} kpiKey="pcds_received" trendPoints={trends.pcds_received}  onSave={saveKPI} onCardClick={() => toggleCard("pcds_received")} isSelected={activeCard==="pcds_received"} {...kv("pcds_received",  String(d.closed_count ?? 0), `${d.closed_count ?? 0} of ${d.total_projects ?? 0} projects`)} />
-        </div>
+        </KpiGrid>
       )}
       {activeTab === "pipeline" && (
-        <div style={{ display:"grid", gap:SP.sm, gridTemplateColumns:"repeat(auto-fit, minmax(min(148px, 100%), 1fr))" }}>
+        <KpiGrid>
           <EditableKCard dashData={d} Icon={FileText} index={0} T={T} label="PDDs Not Submitted" canEdit={canEdit} kpiKey="pdd_not_submitted" onSave={saveKPI} onCardClick={() => toggleCard("pdd_not_submitted")} isSelected={activeCard==="pdd_not_submitted"} {...kv("pdd_not_submitted", d.pdd_not_submitted_count||0, "Awaiting PDDs submission")} />
           <EditableKCard dashData={d} Icon={ClipboardList} index={1} T={T} label="PDDs Submitted" canEdit={canEdit} kpiKey="pdds_submitted" onSave={saveKPI} onCardClick={() => toggleCard("pdds_submitted")} isSelected={activeCard==="pdds_submitted"} {...kv("pdds_submitted", d.pdds_submitted, "Awaiting DF Review")} />
           <EditableKCard dashData={d} Icon={Landmark} index={2} T={T} label="DF Review"      canEdit={canEdit} kpiKey="in_df"          accent={GOLD}   onSave={saveKPI} onCardClick={() => toggleCard("in_df")}           isSelected={activeCard==="in_df"}           {...kv("in_df",          d.in_df,           "With Finance Director")} />
           <EditableKCard dashData={d} Icon={Shield} index={3} T={T} label="ED Review"      canEdit={canEdit} kpiKey="in_ed"          accent={GOLD}   onSave={saveKPI} onCardClick={() => toggleCard("in_ed")}           isSelected={activeCard==="in_ed"}           {...kv("in_ed",          d.in_ed,           "With Executive Director")} />
           <EditableKCard dashData={d} Icon={Users} index={4} T={T} label="MT Review"      canEdit={canEdit} kpiKey="in_mt"          accent={GOLD}   onSave={saveKPI} onCardClick={() => toggleCard("in_mt")}           isSelected={activeCard==="in_mt"}           {...kv("in_mt",          d.in_mt,           "With Managing Trustee")} />
           <EditableKCard dashData={d} Icon={CheckCircle} index={5} T={T} label="Approved"       canEdit={canEdit} kpiKey="approved" trendPoints={trends.approved}       accent={good}   featured onSave={saveKPI} onCardClick={() => toggleCard("approved")} isSelected={activeCard==="approved"}        {...kv("approved", d.approved_count, "Sanctioned for execution")} />
-        </div>
+        </KpiGrid>
       )}
       {activeTab === "pipeline" && (
         <ChartErrorBoundary T={T}>
@@ -3875,14 +3975,14 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
         </ChartErrorBoundary>
       )}
       {activeTab === "execution" && (
-        <div data-tour="health-cards" style={{ display:"grid", gap:SP.sm, gridTemplateColumns:"repeat(auto-fit, minmax(min(148px, 100%), 1fr))" }}>
+        <KpiGrid data-tour="health-cards">
           <EditableKCard dashData={d} Icon={Activity} index={0} T={T} label="Active Projects" featured canEdit={canEdit} kpiKey="active_projects" onSave={saveKPI} onCardClick={() => toggleCard("active_projects")} isSelected={activeCard==="active_projects"} {...kv("active_projects", d.approved_count,      "Currently executing")} />
           <EditableKCard dashData={d} Icon={CheckCircle} index={1} T={T} label="On Schedule"             canEdit={canEdit} kpiKey="on_schedule"     accent={good}   onSave={saveKPI} onCardClick={() => toggleCard("on_schedule")}     isSelected={activeCard==="on_schedule"}     {...kv("on_schedule",     d.on_time_count,        "SPI ≥ 0.95")} />
           <EditableKCard dashData={d} Icon={Clock} index={2} T={T} label="Delayed"                 canEdit={canEdit} kpiKey="delayed"         accent={warn}   onSave={saveKPI} onCardClick={() => toggleCard("delayed")}         isSelected={activeCard==="delayed"}         {...kv("delayed",         d.delayed_count,        "SPI < 0.95")} />
           <EditableKCard dashData={d} Icon={AlertTriangle} index={3} T={T} label="Over Budget"             canEdit={canEdit} kpiKey="over_budget"     accent={bad}    onSave={saveKPI} onCardClick={() => toggleCard("over_budget")}     isSelected={activeCard==="over_budget"}     {...kv("over_budget",     d.over_budget_count,    "CPI < 0.95")} />
           <EditableKCard dashData={d} Icon={RefreshCw} index={4} T={T} label="Change in Scope"         canEdit={canEdit} kpiKey="scope_change"    accent={VIOLET} onSave={saveKPI} onCardClick={() => toggleCard("scope_change")}    isSelected={activeCard==="scope_change"}    {...kv("scope_change",    d.scope_change_count||0,"Scope revised projects")} />
           <EditableKCard dashData={d} Icon={PauseCircle} index={5} T={T} label="Closed"                  canEdit={canEdit} kpiKey="closed"          accent={T.muted} onSave={saveKPI} onCardClick={() => toggleCard("closed")}        isSelected={activeCard==="closed"}          {...kv("closed",          d.closed_count,      "Completed & handed over")} />
-        </div>
+        </KpiGrid>
       )}
       {activeTab === "execution" && (() => {
         // A CPI/SPI plot is only meaningful for projects that actually carry
@@ -3915,7 +4015,7 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
         );
       })()}
       {activeTab === "financials" && (
-        <div data-tour="payments-flow" style={{ display:"grid", gap:SP.sm, gridTemplateColumns:"repeat(auto-fit, minmax(min(148px, 100%), 1fr))" }}>
+        <KpiGrid data-tour="payments-flow">
           <EditableKCard dashData={d} Icon={Wallet} index={0} T={T} label="Total CAPEX"      featured accent={GOLD} canEdit={canEdit} kpiKey="total_capex"       onSave={saveKPI} {...kv("total_capex",        fmtM(d.total_capex),              "Full portfolio value")} />
           <EditableKCard dashData={d} Icon={ArrowDownRight} index={1} T={T} label="Budget Released"           canEdit={canEdit} kpiKey="budget_released"    onSave={saveKPI} onCardClick={() => toggleCard("budget_released")} isSelected={activeCard==="budget_released"} {...kv("budget_released",     fmtM(d.budget_consumed),          fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX")} />
           <EditableKCard dashData={d} Icon={PiggyBank} index={2} T={T} label="Remaining CAPEX"  accent={good} canEdit={canEdit} kpiKey="remaining_capex"  onSave={saveKPI} {...kv("remaining_capex",    fmtM(d.df_recommended_total - d.approved_total),         fmtP(((d.df_recommended_total - d.approved_total)/d.df_recommended_total)*100)+" awaiting approval")} />
@@ -3923,7 +4023,7 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
             onCardClick={() => setPayOpen(true)} opens="View payments" opensRef={payCtaRef}
             {...kv("payments_made",       fmtM(d.payments_made_total),      "Finance-confirmed transfers")} />
           <EditableKCard dashData={d} Icon={Clock} index={4} T={T} label="Payments Pending" accent={warn} canEdit={canEdit} kpiKey="payments_pending" onSave={saveKPI} onCardClick={() => toggleCard("payments_pending")} isSelected={activeCard==="payments_pending"} {...kv("payments_pending",  fmtM(d.payments_pending_amount),  d.payments_pending_count+" projects awaiting transfer")} />
-        </div>
+        </KpiGrid>
       )}
       {payOpen && (
         <CapexPaymentsWindow T={T} session={session} supa={supa} canManage={canEdit}
@@ -6438,26 +6538,26 @@ function CampusPage({ T, session, onSelectProject,
       {/* Approvals */}
       <div style={{marginBottom:16}}>
         <div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:2,textTransform:"uppercase",marginBottom:8}}>Approvals</div>
-        <div className="pmo-card-row" style={{display:"flex",gap:10}}>
+        <KpiGrid gap={10}>
           <KCard index={0} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="PDDs Not Submitted" value={String(k.pddNot)}   sub="Awaiting PDD submission" onClick={()=>toggleCard("pddNot")}   isSelected={activeCard==="pddNot"} />
           <KCard index={1} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="PDDs Submitted"     value={String(k.pddSub)}   sub="Awaiting DF Review"      onClick={()=>toggleCard("pddSub")}   isSelected={activeCard==="pddSub"} />
           <KCard index={2} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="DF Review"          value={String(k.df)}       sub="With Finance Director"   accent={GOLD} onClick={()=>toggleCard("df")} isSelected={activeCard==="df"} />
           <KCard index={3} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="ED Review"          value={String(k.ed)}       sub="With Executive Director" accent={GOLD} onClick={()=>toggleCard("ed")} isSelected={activeCard==="ed"} />
           <KCard index={4} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="MT Review"          value={String(k.mt)}       sub="With Managing Trustee"    accent={GOLD} onClick={()=>toggleCard("mt")} isSelected={activeCard==="mt"} />
           <KCard index={5} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="Approved"           value={String(k.approved)} sub="Sanctioned for execution" accent={good} featured onClick={()=>toggleCard("approved")} isSelected={activeCard==="approved"} />
-        </div>
+        </KpiGrid>
       </div>
 
       {/* Execution */}
       <div style={{marginBottom:16}}>
         <div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:2,textTransform:"uppercase",marginBottom:8}}>Execution</div>
-        <div className="pmo-card-row" style={{display:"flex",gap:10}}>
+        <KpiGrid gap={10}>
           <KCard index={6} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="Active Projects" value={String(k.approved)} sub="Currently executing" featured onClick={()=>toggleCard("active")}  isSelected={activeCard==="active"} />
           <KCard index={0} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="On Schedule"     value={String(k.onTime)}   sub="SPI ≥ 0.95" accent={good}    onClick={()=>toggleCard("onTime")}  isSelected={activeCard==="onTime"} />
           <KCard index={1} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="Delayed"         value={String(k.delayed)}  sub="SPI < 0.95" accent={warn}    onClick={()=>toggleCard("delayed")} isSelected={activeCard==="delayed"} />
           <KCard index={2} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="Over Budget"     value={String(k.over)}     sub="CPI < 0.95" accent={bad}     onClick={()=>toggleCard("over")}    isSelected={activeCard==="over"} />
           <KCard index={3} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="Closed"          value={String(k.closed)}   sub="Completed & handed over" accent={T.muted} onClick={()=>toggleCard("closed")} isSelected={activeCard==="closed"} />
-        </div>
+        </KpiGrid>
       </div>
 
       {/* Project list */}
@@ -7043,6 +7143,9 @@ function PerformancePage({ T, session, onSelectProject }) {
   const thr = { ...th, textAlign:"right" };
   const td  = { fontSize:12.5, color:T.text, padding:"9px 14px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" };
   const tdr = { ...td, textAlign:"right", fontVariantNumeric:"tabular-nums" };
+  // Header cells may wrap to two lines ("Sched. / Var."): on one line the fixed columns
+  // made "SCHED. VAR." run into "SCHEDULE" at 1440 and clipped it at 1366 (Wave 1, bug 20).
+  const PERF_TH = { whiteSpace:"normal", lineHeight:1.25, verticalAlign:"bottom", padding:"10px 10px 8px" };
 
   return (
     <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.page }}>
@@ -7078,21 +7181,32 @@ function PerformancePage({ T, session, onSelectProject }) {
       </div>
 
       {/* ── Filter bar ── */}
-      <div data-tour="perf-filters" style={{ padding:"10px 24px", borderBottom:`1px solid ${T.border}`, background:T.headerBg, display:"flex", gap:6, flexShrink:0, alignItems:"center" }}>
+      {/* Wave 1 (bug 20): an opaque bar (the translucent header colour picked up a blue band
+          from the page glow in light mode); on a phone one sideways-scrolling row of chips
+          that never wrap, faded at the right edge, with the page's 16 px gutter. */}
+      <div data-tour="perf-filters" className={vpD.isCompact ? "pmo-scroll" : undefined} style={{
+        padding: vpD.isCompact ? `10px ${SP.lg}px` : "10px 24px", borderBottom:`1px solid ${T.border}`,
+        background:T.surface, display:"flex", gap:6, flexShrink:0, alignItems:"center",
+        ...(vpD.isCompact ? { overflowX:"auto", scrollbarWidth:"none",
+          WebkitMaskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)",
+          maskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)" } : {}) }}>
         {FILTERS.map(f => (
           <button className="pmo-focusable pmo-btn" key={f.id} data-filter={{ ontime:"on_schedule", over:"over_budget" }[f.id] || f.id} onClick={() => setFilter(f.id)} style={{
             padding:"4px 12px", borderRadius:R.pill, border:`1px solid ${filter===f.id ? GOLD : T.border}`,
             background: filter===f.id ? "rgba(216,152,64,0.12)" : T.card2,
-            color: filter===f.id ? GOLD : T.muted,
+            color: filter===f.id ? (T.goldText || GOLD) : T.muted,
             fontSize:11.5, fontWeight:filter===f.id ? 700 : 400,
             cursor:"pointer", fontFamily:TYPE.body.fontFamily,
+            whiteSpace:"nowrap", flexShrink:0,
           }}>
             {f.label} <span style={{ opacity:0.55 }}>({f.count})</span>
           </button>
         ))}
+        {vpD.isCompact ? <span aria-hidden="true" style={{ flex:"0 0 24px" }} /> : (
         <div style={{ marginLeft:"auto", fontSize:11, color:T.dim }}>
           Showing {filtered.length} projects · Approved & closed stages only
         </div>
+        )}
       </div>
 
       {/* ── Table ── */}
@@ -7109,7 +7223,7 @@ function PerformancePage({ T, session, onSelectProject }) {
           No projects match this filter.
         </div>
       ) : vpD.isCompact ? (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), display:"flex", flexDirection:"column", gap:SP.sm }}>
+        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:true, compact:true }), display:"flex", flexDirection:"column", gap:SP.sm }}>
           {filtered.map((r, i) => (
             <MobileProjectCard key={r.id} T={T} project={r} onSelect={onSelectProject} index={i}
               badges={<>
@@ -7136,25 +7250,27 @@ function PerformancePage({ T, session, onSelectProject }) {
             </colgroup>
             <thead style={{ position:"sticky", top:0, zIndex:2 }}>
               <tr>
-                <th style={{ ...th, position:"sticky", left:0, zIndex:3, minWidth:220, borderRight:`1px solid ${T.border}` }}>Project</th>
-                <SortHeader T={T} label="% Done" sortKey="done" sort={psort} onToggle={ptoggle} align="center" data-col="pct" />
-                <SortHeader T={T} label="BAC" sortKey="bac" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="EV" sortKey="ev" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="PV" sortKey="pv" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="AC" sortKey="ac" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="CPI" sortKey="cpi" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="SPI" sortKey="spi" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="EAC" sortKey="eac" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="Cost Var." sortKey="cv" sort={psort} onToggle={ptoggle} align="right" />
-                <SortHeader T={T} label="Sched. Var." sortKey="sv" sort={psort} onToggle={ptoggle} align="right" />
-                <th style={{ ...th,  minWidth:110 }}>Schedule</th>
-                <th style={{ ...th,  minWidth:110 }}>Budget</th>
+                <th style={{ ...th, ...PERF_TH, position:"sticky", left:0, zIndex:3, minWidth:220, borderRight:`1px solid ${T.border}` }}>Project</th>
+                <SortHeader T={T} label="% Done" sortKey="done" sort={psort} onToggle={ptoggle} style={PERF_TH} align="center" data-col="pct" />
+                <SortHeader T={T} label="BAC" sortKey="bac" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="EV" sortKey="ev" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="PV" sortKey="pv" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="AC" sortKey="ac" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="CPI" sortKey="cpi" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="SPI" sortKey="spi" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="EAC" sortKey="eac" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="Cost Var." sortKey="cv" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <SortHeader T={T} label="Sched. Var." sortKey="sv" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
+                <th style={{ ...th, ...PERF_TH }}>Schedule</th>
+                <th style={{ ...th, ...PERF_TH }}>Budget</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((r, i) => {
-                const rowBg = i % 2 === 0 ? "transparent" : T.tableRow;
                 const stickyBg = i % 2 === 0 ? T.mainBg : T.card;
+                // Opaque like the sticky name cell: a transparent row let the page glow show
+                // through as a blue band in light mode (Wave 1, bug 20).
+                const rowBg = stickyBg;
                 return (
                   <tr key={r.id} data-project-id={r.id}
                     onClick={() => onSelectProject && onSelectProject(r.id)}

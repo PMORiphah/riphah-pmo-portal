@@ -88,8 +88,49 @@ export function ChartTooltip({ T, active, payload, label, fmt, footer }) {
 // ─── PLANNED VS ACTUAL ───────────────────────────────────────────────────────
 // Dashed planned line over a filled actual area, hover crosshair, variance in
 // the tooltip (§10).
-export function PlannedActualChart({ T, data, height = 300, fmt, isMobile }) {
+export function PlannedActualChart({ T, data: rawData, height = 300, fmt, isMobile }) {
   const chartRemountKey = useDismissChartTooltipOnScroll();
+
+  // Wave 1 (Dec 2026): when the rows carry a month `key` ("YYYY-MM"), the chart knows
+  // where today is. The actual line stops at the current month (it used to run flat to
+  // the end of the year with its live dot on the last month), a gold "Today" rule marks
+  // the month, and the gap between plan and actual up to today is shaded.
+  const todayKey = new Date().toISOString().slice(0, 7);
+  const { data, todayIdx } = useMemo(() => {
+    const rows = Array.isArray(rawData) ? rawData : [];
+    if (!rows.length || !rows.every(r => typeof r?.key === "string" && r.key.length >= 7)) {
+      return { data: rows, todayIdx: -1 };
+    }
+    let idx = -1;
+    rows.forEach((r, i) => { if (r.key.slice(0, 7) <= todayKey) idx = i; });
+    const out = rows.map((r, i) => {
+      if (i > idx) return { ...r, actual: null, gap: null };
+      const plan = r.planned ?? 0, act = r.actual ?? 0;
+      return { ...r, gap: plan > act ? [act, plan] : null };
+    });
+    // The rule is drawn only while today falls inside the plotted months.
+    const inside = idx >= 0 && rows[rows.length - 1].key.slice(0, 7) >= todayKey;
+    return { data: out, todayIdx: inside ? idx : -1 };
+  }, [rawData, todayKey]);
+  const todayLabel = todayIdx >= 0 ? data[todayIdx]?.label : null;
+  const gapNow = todayIdx >= 0
+    ? Math.max(0, (data[todayIdx]?.planned ?? 0) - (data[todayIdx]?.actual ?? 0)) : 0;
+
+  // Gold pill at the top of the Today rule.
+  const TodayPill = ({ viewBox }) => {
+    if (!viewBox) return null;
+    const { x, y } = viewBox;
+    const w = 46, h = 18;
+    return (
+      <g style={{ pointerEvents:"none" }}>
+        <rect x={x - w / 2} y={y - 2} width={w} height={h} rx={9}
+          fill={T.gold} opacity={0.95} />
+        <text x={x} y={y + 10.5} textAnchor="middle"
+          style={{ fontFamily:TYPE.body.fontFamily, fontSize:10, fontWeight:700, letterSpacing:"0.04em" }}
+          fill="#14243C">Today</text>
+      </g>
+    );
+  };
 
   // §9 — the newest actual reading carries a slow pulse, so the series reads as
   // something still being written rather than a finished picture. Only the
@@ -107,8 +148,10 @@ export function PlannedActualChart({ T, data, height = 300, fmt, isMobile }) {
     if (index !== lastActualIdx || cx == null) return null;
     return (
       <g style={{ pointerEvents: "none" }}>
+        {/* Scale about its own centre: with SVG's default origin (0,0) the pulse flung the
+            halo off along the axis, a stray dot beside the line's end (Wave 1). */}
         <circle cx={cx} cy={cy} r={9} fill={T.positive} opacity={0.16}
-          className="pmo-live-dot" />
+          className="pmo-live-dot" style={{ transformBox:"fill-box", transformOrigin:"center" }} />
         <circle cx={cx} cy={cy} r={4.2} fill={T.positive}
           stroke={T.surface} strokeWidth={1.5} />
       </g>
@@ -124,7 +167,7 @@ export function PlannedActualChart({ T, data, height = 300, fmt, isMobile }) {
 
   return (
     <ResponsiveContainer key={chartRemountKey} width="100%" height={height}>
-      <AreaChart data={data} margin={{ top:8, right:isMobile?4:12, left:isMobile?-2:-6, bottom:0 }}
+      <AreaChart data={data} margin={{ top: todayLabel ? 14 : 8, right:isMobile?4:12, left:isMobile?-2:-6, bottom:0 }}
         onMouseLeave={() => setFocus(null)}>
         <defs>
           {/* Soft halo applied to the active data point (§12) */}
@@ -135,6 +178,10 @@ export function PlannedActualChart({ T, data, height = 300, fmt, isMobile }) {
           <linearGradient id="pmoActualFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%"   stopColor={T.positive} stopOpacity={0.32} />
             <stop offset="100%" stopColor={T.positive} stopOpacity={0} />
+          </linearGradient>
+          <linearGradient id="pmoGapFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stopColor={T.danger} stopOpacity={T.mode === "dark" ? 0.26 : 0.18} />
+            <stop offset="100%" stopColor={T.danger} stopOpacity={T.mode === "dark" ? 0.10 : 0.07} />
           </linearGradient>
           <linearGradient id="pmoPlannedFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%"   stopColor={T.info} stopOpacity={0.12} />
@@ -151,9 +198,12 @@ export function PlannedActualChart({ T, data, height = 300, fmt, isMobile }) {
         <Tooltip
           cursor={{ stroke:T.borderStrong, strokeWidth:1, strokeDasharray:"3 3" }}
           content={(p) => (
-            <ChartTooltip {...p} T={T} fmt={fmt} footer={(pl) => {
+            <ChartTooltip {...p} payload={(p.payload || []).filter(x => x.dataKey !== "gap" && x.value != null)}
+              T={T} fmt={fmt} footer={(pl) => {
               const plan = pl.find(x => x.dataKey === "planned")?.value ?? 0;
-              const act  = pl.find(x => x.dataKey === "actual")?.value ?? 0;
+              const actV = pl.find(x => x.dataKey === "actual")?.value;
+              if (actV == null) return null;
+              const act = actV;
               const d = act - plan;
               return { text:(d >= 0 ? "+" : "−") + fmt(Math.abs(d)), negative: d < 0 };
             }} />
@@ -169,6 +219,16 @@ export function PlannedActualChart({ T, data, height = 300, fmt, isMobile }) {
           onMouseEnter={(e) => setFocus(e?.dataKey || null)}
           onMouseLeave={() => setFocus(null)} />
 
+        {todayLabel && (
+          <Area type="monotone" dataKey="gap" name={`Behind plan${gapNow > 0 ? " · " + fmt(gapNow) : ""}`}
+            stroke={T.danger} strokeWidth={0} strokeOpacity={0} fill="url(#pmoGapFill)" fillOpacity={focus && focus !== "gap" ? 0.35 : 1}
+            legendType="square" tooltipType="none" connectNulls={false}
+            isAnimationActive animationDuration={1100} activeDot={false} />
+        )}
+        {todayLabel && (
+          <ReferenceLine x={todayLabel} stroke={T.gold} strokeWidth={1.5} strokeDasharray="4 3"
+            ifOverflow="extendDomain" label={<TodayPill />} />
+        )}
         <Area type="monotone" dataKey="planned" name="Planned" stroke={T.info}
           strokeWidth={focus === "planned" ? 2.5 : 1.75} strokeDasharray="5 4"
           fill="url(#pmoPlannedFill)" fillOpacity={dim("planned")}
@@ -184,8 +244,10 @@ export function PlannedActualChart({ T, data, height = 300, fmt, isMobile }) {
           fill="url(#pmoActualFill)" fillOpacity={dim("actual")}
           strokeOpacity={emph("actual")}
           dot={<LiveDot />}
-          activeDot={{ r:7, strokeWidth:2, stroke:T.surface, fill:T.positive,
-            filter:"url(#pmoDotGlow)" }}
+          activeDot={(pr) => pr?.payload?.actual == null || pr.cy == null ? <g key={pr?.index} /> : (
+            <circle key={pr.index} cx={pr.cx} cy={pr.cy} r={7} strokeWidth={2} stroke={T.surface}
+              fill={T.positive} filter="url(#pmoDotGlow)" />
+          )}
           onMouseEnter={() => setFocus("actual")}
           animationDuration={1100}
           style={{ transition:"stroke-opacity .2s, stroke-width .2s" }} />

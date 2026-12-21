@@ -1417,6 +1417,16 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
   const wrap = useRef(null);
   const [ind, setInd] = useState({ left:0, width:0 });
   const [hover, setHover] = useState(null);
+  // The insight preview opens only after a short dwell (a pointer passing over the
+  // strip no longer flashes it), closes on click, and stays shut on the tab just
+  // clicked until the pointer leaves it: before, a click left it open over the new
+  // tab's first cards (Wave 1, bug 14). Keyboard focus still opens it at once.
+  const [tip, setTip] = useState(null);
+  const tipTimer = useRef(null);
+  const tipHush = useRef(null);
+  const clearTip = () => { clearTimeout(tipTimer.current); tipTimer.current = null; setTip(null); };
+  useEffect(() => () => clearTimeout(tipTimer.current), []);
+  useEffect(() => { clearTimeout(tipTimer.current); setTip(null); }, [active]);
 
   const measure = useCallback(() => {
     // Each button sits in its own position:relative wrapper, so the button's
@@ -1464,9 +1474,15 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
         return (
           <div key={t.id} style={{ position:"relative", display:"flex",
             zIndex: hot ? 20 : undefined }}
-            onMouseEnter={() => setHover(t.id)} onMouseLeave={() => setHover(null)}>
+            onMouseEnter={() => {
+              setHover(t.id);
+              clearTimeout(tipTimer.current);
+              if (tipHush.current !== t.id) tipTimer.current = setTimeout(() => setTip(t.id), 600);
+            }}
+            onMouseLeave={() => { setHover(null); tipHush.current = null; clearTip(); }}>
             <button data-tab={t.id}
               onClick={() => {
+                tipHush.current = t.id; clearTip();
                 // §18 — hand the caller the direction of travel so content can
                 // enter from the side the reader moved toward.
                 const from = tabs.findIndex(x => x.id === active);
@@ -1474,7 +1490,11 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
                 onDirection?.(to > from ? "r" : "l");
                 onChange(t.id);
               }}
-              onFocus={() => setHover(t.id)} onBlur={() => setHover(null)}
+              onFocus={(e) => {
+                let kb = false; try { kb = e.currentTarget.matches(":focus-visible"); } catch { /* old browser */ }
+                if (kb) { setHover(t.id); setTip(t.id); }
+              }}
+              onBlur={() => { setHover(null); clearTip(); }}
               className={`pmo-focusable ${hot ? "pmo-hot" : ""}`}
               style={{
                 display:"flex", alignItems:"center", gap: dense ? 6 : 7,
@@ -1513,7 +1533,7 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
             </button>
             {/* Live preview of what the section contains (§8) */}
             {t.insight && (
-              <InsightTip T={T} show={hot} side="bottom" align="left" width={252}
+              <InsightTip T={T} show={tip === t.id} side="bottom" align="left" width={252}
                 tone={on ? T.gold : T.blueBright}
                 title={t.insight.title} line={t.insight.line} stat={t.insight.stat} />
             )}
@@ -2192,8 +2212,16 @@ export function TargetCard({
 
         {target > 0 && (
           <>
-            <div style={{ marginTop:SP.md }}>
+            {/* The target drawn as a dashed ghost around the whole track with a gold tick at its
+                end, so the section subtitle's "dashed ghost is target" is literally true
+                (Wave 1 bug 16). Solid = approved; the open part of the ghost = still to approve. */}
+            <div style={{ marginTop:SP.md, position:"relative" }}>
               <Progress T={T} value={value} max={target} color={c} height={7} delay={index * 70} />
+              <span aria-hidden="true" style={{ position:"absolute", inset:-3, borderRadius:R.pill,
+                border:`1px dashed ${c}${hot ? "99" : "66"}`, background:`${c}0D`, pointerEvents:"none",
+                transition:`border-color ${MOTION.base}` }} />
+              <span aria-hidden="true" title="Target" style={{ position:"absolute", right:-3, top:-6, bottom:-6,
+                width:2, borderRadius:1, background:T.gold, boxShadow:`0 0 6px ${T.gold}88`, pointerEvents:"none" }} />
             </div>
             <div style={{ display:"flex", justifyContent:"space-between", marginTop:6 }}>
               <span style={{ ...TYPE.caption, color:T.muted }}>{valueLabel}</span>

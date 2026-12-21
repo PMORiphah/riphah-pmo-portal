@@ -74,7 +74,7 @@ const axisStyle = (T) => ({ fontSize: 10.5, fontFamily: TYPE.body.fontFamily, fi
    page has no use for: proximity lift + cursor light on the same node, a
    sheen sweep on hover, an icon micro-animation, a hover insight, and a
    real count-up rather than a number that just appears. */
-function StatTile({ T, label, value, sub, colour, Icon, insight, index = 0, iconAnim = "pmo-ico-glow", hook }) {
+function StatTile({ T, label, value, sub, colour, Icon, insight, index = 0, iconAnim = "pmo-ico-glow", hook, wide = false }) {
   const [hover, setHover] = useState(false);
   const cl = useCursorLight(true);
   const nearRef = useNear();
@@ -117,7 +117,18 @@ function StatTile({ T, label, value, sub, colour, Icon, insight, index = 0, icon
         </div>
         <span style={{ ...TYPE.label, color: T.muted }}>{label}</span>
       </div>
-      <div style={{ position: "relative", ...TYPE.metricSm, fontSize: 25, color: T.text, lineHeight: 1.05 }}>{shown}</div>
+      {/* "PKR" as a small prefix and the figure on one line: on a phone "PKR 447.5M" at 25 px
+          broke into two lines inside the card (Wave 1, bug 38). */}
+      {(() => {
+        const m = /^PKR\s+(.*)$/.exec(String(shown ?? ""));
+        return (
+          <div style={{ position: "relative", ...TYPE.metricSm, fontSize: 25, color: T.text, lineHeight: 1.05,
+            whiteSpace: "nowrap", display: "flex", alignItems: "baseline", gap: 5, minWidth: 0 }}>
+            {m && <span style={{ ...TYPE.caption, fontWeight: 600, color: T.muted, letterSpacing: "0.04em" }}>PKR</span>}
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{m ? m[1] : shown}</span>
+          </div>
+        );
+      })()}
       <div style={{ position: "relative", ...TYPE.caption, color: hover ? T.textSoft : T.dim,
         marginTop: "auto", paddingTop: 4,
         transition: `color ${MOTION.base}` }}>{sub}</div>
@@ -131,8 +142,8 @@ function StatTile({ T, label, value, sub, colour, Icon, insight, index = 0, icon
   return insight ? (
     <WithInsight T={T} side="bottom" align="left" width={252} tone={c}
       title={label} line={insight}
-      style={{ width: "100%", height: "100%" }}>{body}</WithInsight>
-  ) : body;
+      style={{ width: "100%", height: "100%", ...(wide ? { gridColumn: "1 / -1" } : {}) }}>{body}</WithInsight>
+  ) : wide ? <div style={{ gridColumn: "1 / -1" }}>{body}</div> : body;
 }
 
 /* ── The page ────────────────────────────────────────────────────────────── */
@@ -228,7 +239,8 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
     let run = 0;
     return monthly.map(x => {
       run += m[x.month] || 0;
-      return { label:x.label, planned:x.cumulative, actual:run };
+      // key lets the chart stop the actual line at today and draw the Today rule.
+      return { label:x.label, key:String(x.month).slice(0,7), planned:x.cumulative, actual:run };
     });
   }, [monthly, rel]);
 
@@ -364,7 +376,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
             insight={totals.peak ? `The heaviest single month in the plan — ${totals.peak.count} project${totals.peak.count===1?"":"s"} draw against it.` : null} />
           <StatTile T={T} index={4} label="Investment" value={`PKR ${fmtM(totals.investment)}`}
             sub={`${totals.invProjects} projects · outside CAPEX`} colour={DATA.info} Icon={Landmark}
-            iconAnim="pmo-ico-pulse"
+            iconAnim="pmo-ico-pulse" wide={isCompact}
             insight="Kept separate from every CAPEX figure on this page, matching how the rest of the portal treats investment projects." />
         </div>
 
@@ -399,6 +411,14 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
         <Section T={T} tone={BRAND.blue} pad={SP.lg} data-tour="cf-monthly">
           <SectionTitle T={T} icon={BarChart3} title="Monthly cashflow profile"
             sub="Planned spend by month, with the running cumulative across the fiscal year" />
+          {/* Axis titles in the chart's own corners: the left axis is the month's spend, the
+              right one the running cumulative line. The legend used to sit at the right, so its
+              last item ("PMDC") read as the right axis's title (Wave 1, bug 37). */}
+          <div style={{ display:"flex", justifyContent:"space-between", gap:SP.md,
+            ...TYPE.caption, fontSize:10.5, color:T.dim, margin:`${SP.xs}px 2px -2px` }}>
+            <span>Monthly spend (PKR)</span>
+            <span style={{ color:T.textOf(DATA.positive), fontWeight:600 }}>Cumulative (PKR) →</span>
+          </div>
           <div style={{ height: isCompact ? 250 : 300 }}>
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={monthly} margin={{ top:8, right:8, left:isCompact?-6:0, bottom:0 }}>
@@ -419,7 +439,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
                   tickFormatter={fmtM} width={54} />
                 <Tooltip cursor={{ fill:`${BRAND.blue}12` }}
                   content={(p) => <ChartTooltip {...p} T={T} fmt={fmtM} />} />
-                <Legend verticalAlign="top" align="right" height={26} iconType="plainline" iconSize={14}
+                <Legend verticalAlign="top" align="center" height={26} iconType="plainline" iconSize={14}
                   wrapperStyle={{ ...TYPE.caption, paddingBottom:6 }}
                   formatter={(v, entry) => <span style={{ ...TYPE.caption, color:T.textOf(entry?.color) }}>{v}</span>} />
                 <Bar dataKey="capex" name="CAPEX" stackId="a" fill="url(#cfCap)" animationDuration={850} />
