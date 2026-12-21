@@ -75,7 +75,12 @@ function injectDsCss() {
 // ─── SMALL HELPERS ───────────────────────────────────────────────────────────
 const inLight = (T) => T && T.mode === "light";
 /** Gold that reads as text: goldDeep on pale backgrounds (light tokens, REPORT 3.2 #11). */
-export const goldText = (T) => (inLight(T) ? (T.goldDeep || BRAND.goldDeep) : (T.gold || BRAND.gold));
+// In light mode small gold text needs a deeper ink than goldDeep (#B8842E is 3.3:1 on white): #8A6217 is about 5:1.
+// A theme may set its own goldInk, or its own goldDeep, which wins.
+const GOLD_INK = "#8A6217";
+export const goldText = (T) => (inLight(T)
+  ? (T.goldInk || (T.goldDeep && T.goldDeep !== BRAND.goldDeep ? T.goldDeep : GOLD_INK))
+  : (T.gold || BRAND.gold));
 /** Text colour for a data hue on the current surface. */
 export const hueText = (T, c) => (T && T.textOf ? T.textOf(c) : c);
 /** Selection ring: T.text in light (blue rings vanish on white), accent in dark. */

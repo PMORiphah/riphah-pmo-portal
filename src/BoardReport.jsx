@@ -380,7 +380,7 @@ export function ReportDocument({ rep }) {
         <div style={{ marginTop:16 }}><H>Ten largest CAPEX projects</H></div>
         <Table head={["Project", "Campus", "Stage", { label:"DF Rec.", num:true }, { label:"Approved", num:true }, { label:"Released", num:true }]} widths={["40%", "13%", "17%", "10%", "10%", "10%"]}
           rows={f.top.map(p => <tr key={p.id}><td style={td}>{name(p)}</td><td style={td}>{p.campus}</td><td style={td}><DocStage stage={p.stage} /></td>
-            <td style={{ ...td, ...num }}>{fmtM(p.df)}</td><td style={{ ...td, ...num }}>{p.bac ? fmtM(p.bac) : "—"}</td><td style={{ ...td, ...num }}>{p.released ? fmtM(p.released) : "—"}</td></tr>)} />
+            <td style={{ ...td, ...num }}>{fmtM(p.df)}</td><td style={{ ...td, ...num }}>{fmtM(p.bac)}</td><td style={{ ...td, ...num }}>{fmtM(p.released)}</td></tr>)} />
       </>)}
 
       {pg(5, <>
@@ -665,7 +665,7 @@ function ReportReader({ T, rep }) {
           <div style={{ marginTop:8 }}><StageDots T={T} stage={p.stage} /></div>
           <div style={{ marginTop:8 }}><MoneyBar T={T} align="left" fmt={fmtM} track={p.df} approved={p.bac} released={p.released} value={p.df} label="DF" /></div>
           <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px 12px", marginTop:8 }}>
-            <Fact T={T} label="Approved">{p.bac ? fmtM(p.bac) : "—"}</Fact><Fact T={T} label="Released">{p.released ? fmtM(p.released) : "—"}</Fact>
+            <Fact T={T} label="Approved">{fmtM(p.bac)}</Fact><Fact T={T} label="Released">{fmtM(p.released)}</Fact>
           </div></>} />
       </ReaderCard>
 

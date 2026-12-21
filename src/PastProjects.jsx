@@ -14,6 +14,8 @@ import { notifyPast, kindOf, statusThread, waitedFor, AskedChip, PctChip, Status
          StatusRequestCard, StatusAnswerCard, StatusSentNote } from "./PastStatus.jsx";
 import { canEditPmo, isHeadView } from "./headView.js";
 import { PageHero, KpiGrid, KCard, WithHeroInk, heroGhost, goldText } from "./ds.jsx";
+import { loadPastUnread, isPastViewer } from "./pastUnread.js";
+export { loadPastUnread, isPastViewer };
 
 // Ask status (20 Oct 2026): the window that asks and the manager's answer form load only when
 // one of them opens; reload once on a missing chunk (a deploy replaced it).
@@ -64,7 +66,7 @@ const when = (iso) => {
   if (days === 0) return "today";
   if (days === 1) return "yesterday";
   if (days < 30) return `${days} days ago`;
-  return d.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" });
+  return d.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }).replace(/\bSept\b/, "Sep");
 };
 
 /* Injected once. Keyframes are namespaced so they cannot collide, and every
@@ -218,7 +220,7 @@ const DAY = 86400000;
 const d0 = (s) => { if (!s) return null; const d = new Date(String(s).slice(0,10) + "T00:00:00"); return isNaN(d) ? null : d; };
 const today0 = () => { const d = new Date(); d.setHours(0,0,0,0); return d; };
 const dayDiff = (a, b) => Math.round((b - a) / DAY);
-const fmtDate = (s) => { const d = d0(s); return d ? d.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) : "—"; };
+const fmtDate = (s) => { const d = d0(s); return d ? d.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }).replace(/\bSept\b/, "Sep") : "—"; };
 const span = (n) => {
   if (n == null) return "—";
   const a = Math.abs(n);
@@ -287,48 +289,7 @@ const DATE_FIELDS = [
    A message from the PMO emails the manager; a reply emails the PMO
    (edge function notify-past, PMO decision 5 Oct 2026).
    Read markers live in past_chat_reads, keyed 'pm:<id>' or 'project:<id>'. */
-export async function loadPastUnread(supa, session) {
-  const me = session?.user_id;
-  if (!me) return { total: 0, byThread: {} };
-  // A past-projects viewer (two guest accounts, PMO 6 Oct 2026) can read every
-  // conversation, so only the ones they opened or wrote in count as unread.
-  const viewer = session.role !== "pmo" && await isPastViewer(supa, session);
-  const [reads, pmMsgs, projMsgs] = await Promise.all([
-    supa("/rest/v1/past_chat_reads?select=thread,read_at", {}, session.access_token).catch(() => []),
-    supa("/rest/v1/past_pm_messages?select=pm_user_id,past_project_id,author_id,created_at", {}, session.access_token).catch(() => []),
-    supa("/rest/v1/past_project_updates?select=past_project_id,author_id,created_at", {}, session.access_token).catch(() => []),
-  ]);
-  const seen = Object.fromEntries((Array.isArray(reads) ? reads : []).map(r => [r.thread, r.read_at]));
-  const byThread = {};
-  const joined = new Set(Object.keys(seen));
-  if (viewer) {
-    (Array.isArray(pmMsgs) ? pmMsgs : []).forEach(m => { if (m.author_id === me) joined.add(`pm:${m.pm_user_id}`); });
-    (Array.isArray(projMsgs) ? projMsgs : []).forEach(m => { if (m.author_id === me) joined.add(`project:${m.past_project_id}`); });
-  }
-  const add = (thread, m) => {
-    if (m.author_id === me) return;
-    if (viewer && !joined.has(thread)) return;
-    if (seen[thread] && new Date(m.created_at) <= new Date(seen[thread])) return;
-    byThread[thread] = (byThread[thread] || 0) + 1;
-    // A manager-chat message tagged to a project also marks that project
-    // (the Unread filter, PMO 8 Oct 2026). Not added to the total twice.
-    if (thread.startsWith("pm:") && m.past_project_id) byThread[`tagged:${m.past_project_id}`] = (byThread[`tagged:${m.past_project_id}`] || 0) + 1;
-  };
-  (Array.isArray(pmMsgs) ? pmMsgs : []).forEach(m => add(`pm:${m.pm_user_id}`, m));
-  (Array.isArray(projMsgs) ? projMsgs : []).forEach(m => add(`project:${m.past_project_id}`, m));
-  return { total: Object.entries(byThread).filter(([k]) => !k.startsWith("tagged:")).reduce((s, [, n]) => s + n, 0), byThread };
-}
-// The two guest accounts the PMO gave Past Projects to (settings.past_viewers,
-// checked by the database). Cached per sign-in.
-const viewerCache = new Map();
-export async function isPastViewer(supa, session) {
-  if (!session?.user_id || session.role === "pmo") return false;
-  if (!viewerCache.has(session.user_id)) {
-    viewerCache.set(session.user_id, supa("/rest/v1/rpc/is_past_viewer", { method:"POST", body:"{}" }, session.access_token)
-      .then(r => r === true).catch(() => { viewerCache.delete(session.user_id); return false; }));
-  }
-  return viewerCache.get(session.user_id);
-}
+// loadPastUnread / isPastViewer live in pastUnread.js (small, in the entry for the nav badge; this page is lazy).
 async function markPastRead(supa, session, thread) {
   try {
     await supa("/rest/v1/past_chat_reads?on_conflict=user_id,thread", {
@@ -536,7 +497,7 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
     const k = dayKey(iso);
     if (k === dayKey(Date.now())) return "Today";
     if (k === dayKey(Date.now() - 86400000)) return "Yesterday";
-    try { return new Date(iso).toLocaleDateString("en-GB", { timeZone:"Asia/Karachi", weekday:"short", day:"numeric", month:"short", year:"numeric" }); } catch { return k; }
+    try { return new Date(iso).toLocaleDateString("en-GB", { timeZone:"Asia/Karachi", weekday:"short", day:"numeric", month:"short", year:"numeric" }).replace(/\bSept\b/, "Sep"); } catch { return k; }
   };
   const clock = (iso) => { try { return new Date(iso).toLocaleTimeString("en-GB", { timeZone:"Asia/Karachi", hour:"2-digit", minute:"2-digit" }); } catch { return ""; } };
   const wide = !isCompact;
@@ -1567,8 +1528,11 @@ function PastAging({ T, groups, isCompact, onOpen }) {
                     const mo = a.days != null ? `${Math.round(a.days / 30.44)} mo` : "";
                     const showMo = bw >= (dateInside ? 170 : 64);
                     return (
-                      <div key={r.id} data-river-row="" onClick={() => onOpen(r)}
+                      <div key={r.id} data-river-row="" role="button" tabIndex={0} className="pmo-focusable" onClick={() => onOpen(r)}
+                        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(r); } }}
+                        aria-label={`${r.name}${a.key === "closed" ? ", closed" : mo ? `, open ${mo.replace("mo", "months")}` : ""}${rp != null ? `, ${Math.round(rp)}% released` : ""}`}
                         onMouseEnter={() => setHover(r.id)} onMouseLeave={() => setHover(null)}
+                        onFocus={() => setHover(r.id)} onBlur={() => setHover(h => h === r.id ? null : h)}
                         style={{ height:ROWH, position:"relative", cursor:"pointer", borderBottom:`1px solid ${T.border}`,
                           background: on ? (light ? "rgba(16,42,71,0.05)" : "rgba(255,255,255,0.045)") : "transparent", transition:`background ${MOTION.fast}` }}>
                         <div className="ds-grow" style={{ position:"absolute", top:ROWH/2 - BARH/2, height:BARH, left:x0, width:bw,
@@ -1580,13 +1544,14 @@ function PastAging({ T, groups, isCompact, onOpen }) {
                             background:"rgba(255,255,255,0.55)" }} />)}
                           {rp != null && rp > 0 && <span aria-hidden="true" style={{ position:"absolute", left:0, bottom:0, height:3, width:`${rp}%`,
                             background: light ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.85)", borderRadius:2 }} />}
-                          {showMo && <span style={{ position:"absolute", right:9, top:0, bottom:0, display:"flex", alignItems:"center",
-                            fontSize:10, fontWeight:800, color:"#fff", letterSpacing:".02em", textShadow:"0 1px 2px rgba(0,0,0,.55)" }}>{mo}</span>}
+                          {showMo && <span style={{ position:"absolute", right:6, top:"50%", transform:"translateY(-50%)", display:"flex", alignItems:"center",
+                            padding:"0 6px", borderRadius:R.pill, background:"rgba(0,0,0,0.5)", lineHeight:"14px",
+                            fontSize:10, fontWeight:800, color:"#fff", letterSpacing:".02em" }}>{mo}</span>}
                         </div>
                         {/* The release date sits before the flow, or inside it when there is no room. */}
                         <span style={{ position:"absolute", top:ROWH/2 - 8, ...TYPE.caption, fontSize:10, whiteSpace:"nowrap", lineHeight:"16px",
-                          ...(!dateInside ? { right: W - x0 + 7, color:T.dim } : { left: x0 + 9, fontWeight:700,
-                            color:"#fff", textShadow:"0 1px 2px rgba(0,0,0,.6)" }) }}>{fmtDate(r.budget_release_date || r.start_date)}</span>
+                          ...(!dateInside ? { right: W - x0 + 7, color:T.dim } : { left: x0 + 6, fontWeight:700, padding:"0 6px", borderRadius:R.pill,
+                            background:"rgba(0,0,0,0.5)", color:"#fff" }) }}>{fmtDate(r.budget_release_date || r.start_date)}</span>
                         {fuX != null && <span aria-hidden="true" title={`Last follow-up ${fmtDate(r.last_followed_up)}`}
                           style={{ position:"absolute", left:fuX, top:ROWH/2 - BARH/2 - 6, width:10, height:10, marginLeft:-5, borderRadius:"50%",
                             background:"#fff", border:`2px solid ${BRAND.navy}`, boxShadow:"0 1px 4px rgba(0,0,0,.35)", zIndex:1 }} />}

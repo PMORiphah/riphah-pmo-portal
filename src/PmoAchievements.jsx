@@ -51,9 +51,9 @@ const reduced = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").
 const num = (v) => (v === null || v === undefined || v === "" ? null : Number(v));
 const fmt = (n) => Number(n || 0).toLocaleString("en", { maximumFractionDigits: 0 });
 const fmtM = (n) => { const v = Number(n || 0); return v >= 1e6 ? `${(v / 1e6).toFixed(v >= 1e8 ? 0 : 1)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}K` : fmt(v); };
-const fmtDay = (s) => s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+const fmtDay = (s) => s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).replace(/\bSept\b/, "Sep") : "";
 const fmtLong = (s) => s ? new Date(String(s).slice(0, 10) + "T00:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "";
-const fmtStamp = (s) => s ? new Date(s).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
+const fmtStamp = (s) => s ? new Date(s).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).replace(/\bSept\b/, "Sep") : "";
 // Fiscal year of a date: July to June ("FY 26-27").
 const fyOf = (s) => { const d = new Date(String(s).slice(0, 10) + "T00:00:00"); const y = d.getFullYear() % 100, a = d.getMonth() >= 6 ? y : y - 1; return `FY ${String(a).padStart(2, "0")}-${String(a + 1).padStart(2, "0")}`; };
 const todayPkt = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
@@ -304,7 +304,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: compact ? 6 : SP.sm }}>
               {[[Trophy, BRAND.gold, compact ? "Total" : "Achievements", k.total, fy || cat || q ? "in this view" : "all years"],
                 [Star, DATA.violet, compact ? "This FY" : "This fiscal year", k.fy, thisFy],
-                [CalendarCheck, DATA.positive, compact ? "Month" : "This month", k.month, new Date(today + "T00:00:00").toLocaleDateString("en-GB", { month: compact ? "short" : "long", year: "numeric" })]]
+                [CalendarCheck, DATA.positive, compact ? "Month" : "This month", k.month, new Date(today + "T00:00:00").toLocaleDateString("en-GB", { month: compact ? "short" : "long", year: "numeric" }).replace(/\bSept\b/, "Sep")]]
                 .map(([Icon, c, label, v, sub], i) => (
                 <div key={label} className="pa-rise" style={{ animationDelay: `${(i + 1) * 90}ms`, minWidth: 0, padding: compact ? "9px 10px" : "12px 14px", borderRadius: R.md,
                   background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.13)", boxShadow: `inset 0 -2px 0 ${c}` }}>
@@ -353,7 +353,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
             the month chart (later months faded), donut with its legend beside it (no orphan
             legend row), credit bars with avatars and counts. */}
         {(() => {
-          const monthIdx = tl.isCurrent ? MONTHS.indexOf(new Date(today + "T00:00:00").toLocaleDateString("en-GB", { month: "short" })) : -1;
+          const monthIdx = tl.isCurrent ? MONTHS.indexOf(new Date(today + "T00:00:00").toLocaleDateString("en-GB", { month: "short" }).replace(/\bSept\b/, "Sep")) : -1;
           const busiestM = [...byMonth].map(m => ({ m, n: Object.keys(CATS).reduce((x, c) => x + (m[c] || 0), 0) })).sort((x, y) => y.n - x.n)[0];
           const topCat = [...byCat].sort((x, y) => y.value - x.value)[0];
           const credSorted = byCredit;
@@ -559,7 +559,7 @@ function MilestoneRibbon({ T, compact, dots, today, isCurrent, onOpen, anim }) {
             const shown = list.slice(0, CAP), more = list.length - shown.length;
             const lead = list.length ? (CATS[list[list.length - 1].category] || CATS.other).color : null;
             return (
-              <div key={i} style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+              <div key={i} style={{ minWidth: 0, display: "flex", flexDirection: "column", paddingBottom: now ? 14 : 0 }}>
                 <div style={{ height: medalsHOf(m0, m1), display: "flex", flexWrap: "wrap-reverse", alignContent: "flex-start", justifyContent: "center", gap: 5, padding: "0 2px 4px" }}>
                   {shown.map((a, k) => {
                     const c = CATS[a.category] || CATS.other, Icon = c.icon, on = hot === a.id;
@@ -590,7 +590,7 @@ function MilestoneRibbon({ T, compact, dots, today, isCurrent, onOpen, anim }) {
                   <span style={{ ...TYPE.caption, fontSize: 9.5, color: list.length ? T.textOf(lead) : T.dim, lineHeight: 1.1, fontWeight: list.length ? 700 : 500, fontVariantNumeric: "tabular-nums" }}>
                     {list.length ? list.length : future ? "" : "·"}
                   </span>
-                  {now && <span style={{ position: "absolute", bottom: -8, left: `${Math.max(14, Math.min(86, dayFrac * 100))}%`, transform: "translateX(-50%)", padding: "0 6px",
+                  {now && <span style={{ position: "absolute", top: "100%", marginTop: 2, left: `${Math.max(14, Math.min(86, dayFrac * 100))}%`, transform: "translateX(-50%)", padding: "0 6px",
                     borderRadius: 99, fontSize: 8.5, fontWeight: 800, letterSpacing: ".04em", lineHeight: "14px", whiteSpace: "nowrap",
                     background: T.mode === "light" ? BRAND.navy : BRAND.gold, color: T.mode === "light" ? "#fff" : "#0B2740" }}>TODAY</span>}
                 </div>

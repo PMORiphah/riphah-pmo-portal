@@ -3,7 +3,12 @@ import { createPortal } from "react-dom";
 import { SiteVisitGallery } from "./SiteVisitGallery.jsx";
 import { storageUrl } from "./storageUrl.js";
 import { fileLink, uploadToR2, removeFromR2, R2_UPLOAD_MAX } from "./fileLinks.js";
-import { PhotoWallPage } from "./PhotoWall.jsx";
+// Gallery and Past Projects are lazy (Wave 3 review): both grew large and are not the landing page.
+const lazyPage = (load, name) => lazy(() => load().catch(() => {
+  try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
+  return { [name]: () => null };
+}).then(m => ({ default: m[name] })));
+const PhotoWallPage = lazyPage(() => import("./PhotoWall.jsx"), "PhotoWallPage");
 import { RiskRegisterPage, ProjectRisksPanel } from "./RiskRegister.jsx";
 import { ProjectLessonsPanel } from "./LessonsLearned.jsx";
 import { ProjectBenefitsPanel } from "./BenefitsRealized.jsx";
@@ -11,7 +16,8 @@ import { ProjectRaciCard } from "./RaciCard.jsx";
 import { PortfolioTimeline } from "./Timeline.jsx";
 import { ProjectTasks } from "./Tasks.jsx";
 import { ProjectDeliverables, hasDeliverables } from "./Deliverables.jsx";
-import { PastProjectsPage, loadPastUnread, isPastViewer } from "./PastProjects.jsx";
+const PastProjectsPage = lazyPage(() => import("./PastProjects.jsx"), "PastProjectsPage");
+import { loadPastUnread, isPastViewer } from "./pastUnread.js";
 import { StatusReportButton } from "./StatusReportButton.jsx";
 import { loadPendingPrs, PendingPrBadge, EMPTY_PRS } from "./pendingPr.jsx";
 import { kindOf, threadState, OVERALL, isItem, agoText, agoShort, dayText } from "./updateKinds.js";
@@ -1977,7 +1983,7 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
           ? `linear-gradient(158deg, ${T.surfaceHi} 0%, ${T.surfaceRaised} 52%, ${clr}${T.washStrong} 100%)`
           : `linear-gradient(158deg, ${T.surfaceRaised} 0%, ${T.surface} 55%, ${clr}${T.wash} 100%)`,
         border:`1px solid ${isSelected ? clr : hover ? clr + "66" : step ? "transparent" : T.border}`,
-        borderRadius: step ? R.md : R.lg, padding: step ? `${SP.sm}px ${SP.md}px ${SP.sm}px` : `${SP.lg}px ${SP.lg}px ${SP.md}px`,
+        borderRadius: step ? R.md : R.lg, padding: step ? `${vpK.isCompact ? SP.xs + 2 : SP.sm}px ${SP.md}px ${SP.sm}px` : `${SP.lg}px ${SP.lg}px ${SP.md}px`,
         cursor: onCardClick && !editing ? "pointer" : "default",
         // Glow is a token, so it can't drift brighter card by card (§19).
         boxShadow: isSelected ? T.glowRingHover(clr)
@@ -2028,7 +2034,7 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
               </div>
             )}
             <div data-kpi-label style={{ ...TYPE.label, color:T.muted, lineHeight:1.3,
-              letterSpacing:"0.07em", minHeight: step ? 0 : "2.6em", marginBottom:SP.xs || 4, marginTop: step ? 6 : 0,
+              letterSpacing:"0.07em", minHeight: step ? 0 : "2.6em", marginBottom:SP.xs || 4, marginTop: step ? (vpK.isCompact ? 3 : 6) : 0,
               overflowWrap:"anywhere", paddingRight: Icon ? 0 : (canEdit ? 30 : 0) }} title={label}>{label}</div>
             {canEdit && (
               // 32px target, above the tilt layer (zIndex 5). Shown on hover, on keyboard
@@ -2068,7 +2074,7 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
             <div
               onDoubleClick={canEdit && !opens ? (e) => { e.stopPropagation(); startEdit(); } : undefined}
               title={canEdit && !opens ? "Double-click to edit" : undefined}
-              style={{ ...TYPE[valSize], color: accent ? T.textOf(accent) : T.text,
+              style={{ ...TYPE[valSize], ...(step && valSize === "metricSm" ? { fontFamily: TYPE.metric.fontFamily } : null), color: accent ? T.textOf(accent) : T.text,
                 whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis",
                 cursor: canEdit && !opens ? "text" : "inherit", position:"relative", zIndex:2 }}>{shownVal}</div>
 
@@ -3912,7 +3918,9 @@ function BudgetFunnel({ T, isCompact, steps, split, insight }) {
   const parts = split?.parts || [];
   const max = Math.max(1e-9, ...steps.map(s => s.m), ...parts.map(p => p.m));
   const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : null);
-  const joins = steps.slice(1).map((s, i) => ({ p: pct(s.m, steps[i].m), of: s.label, from: steps[i] }));
+  const joins = steps.slice(1).map((s, i) => s.join ? { of: s.label, from: steps[i], ...s.join }
+    : { p: pct(s.m, steps[i].m), of: s.label, from: steps[i] });
+  const notes = steps.map(s => s.join?.note).filter(Boolean);
   const splitIdx = split ? steps.findIndex(s => s.id === split.parent) : -1;
   const head = (
     <div style={{ display:"flex", gap:SP.md, alignItems:"flex-start" }}>
@@ -3932,7 +3940,7 @@ function BudgetFunnel({ T, isCompact, steps, split, insight }) {
     display:"flex", flexDirection:"column", gap: isCompact ? SP.sm : SP.md,
   };
   const chip = (j, long) => j.p == null ? null : (
-    <span title={`${j.of[0].toUpperCase()}${j.of.slice(1)} is ${j.p}% of ${j.from.label}`} style={{
+    <span title={j.title || `${j.of[0].toUpperCase()}${j.of.slice(1)} is ${j.p}% of ${j.from.label}`} style={{
       display:"inline-flex", alignItems:"center", gap:3, whiteSpace:"nowrap",
       padding:"2px 8px", borderRadius:R.pill, fontSize:10.5, fontWeight:700, fontVariantNumeric:"tabular-nums",
       background:T.surfaceRaised, color:T.textSoft, border:`1px solid ${T.borderStrong || T.border}`, boxShadow:T.shadowSm }}>
@@ -3956,19 +3964,20 @@ function BudgetFunnel({ T, isCompact, steps, split, insight }) {
     return (
       <section data-funnel className="pmo-in" style={{ ...card, animationDelay:"160ms" }}>
         {head}
-        <div style={{ display:"flex", flexDirection:"column", gap:SP.xs }}>
+        <div style={{ display:"flex", flexDirection:"column", gap:SP.lg }}>
           {steps.map((s, i) => (
             <div key={s.id} style={{ position:"relative" }}>
               {s.node}
               {bar(s.m, s.color, i, i > 0 ? joins[i - 1] : null)}
               {i === splitIdx && parts.length > 0 && (
-                <div style={{ marginTop:SP.sm, marginLeft:SP.md, paddingLeft:SP.xs, borderLeft:`2px solid ${s.color}55`, display:"flex", flexDirection:"column", gap:SP.xs }}>
+                <div style={{ marginTop:SP.md, marginLeft:SP.md, paddingLeft:SP.xs, borderLeft:`2px solid ${s.color}55`, display:"flex", flexDirection:"column", gap:SP.md }}>
                   {parts.map((p, k) => <div key={k}>{p.node}{bar(p.m, p.color, i + 0.3 * (k + 1), null)}</div>)}
                 </div>
               )}
             </div>
           ))}
         </div>
+        {notes.length > 0 && <div data-funnel-note="" style={{ ...TYPE.caption, color:T.dim, lineHeight:1.5, margin:`0 ${SP.sm}px 0 ${SP.md}px` }}>{notes.join(" ")}</div>}
       </section>
     );
   }
@@ -4036,10 +4045,11 @@ function BudgetFunnel({ T, isCompact, steps, split, insight }) {
           {splitIdx > 0 && (
             <div style={{ gridColumn:`1 / span ${splitIdx}`, ...TYPE.caption, color:T.dim, lineHeight:1.5, padding:`${SP.sm}px ${SP.md}px`, alignSelf:"center" }}>
               Band height = amount, one scale for every step. The % on each join is the share of the step before it.
+              {notes.length > 0 && <span data-funnel-note=""> {notes.join(" ")}</span>}
             </div>
           )}
-          <div style={{ gridColumn:`${splitIdx + 1} / span ${Math.min(parts.length, n - splitIdx)}`, minWidth:0, position:"relative",
-            display:"grid", gridTemplateColumns:`repeat(${Math.min(parts.length, n - splitIdx)}, minmax(0,1fr))`, gap:SP.xs,
+          <div style={{ gridColumn:`${splitIdx + 1} / span 1`, minWidth:0, position:"relative",
+            display:"grid", gridTemplateColumns:"minmax(0,1fr)", gap:SP.xs,
             borderTop:`2px solid ${steps[splitIdx].color}55`, paddingTop:2 }}>
             <span aria-hidden="true" style={{ position:"absolute", top:-9, left:SP.md, width:2, height:9, background:`${steps[splitIdx].color}55` }} />
             <span style={{ position:"absolute", top:-19, left:SP.md + 8, ...TYPE.caption, fontSize:10.5, fontWeight:600, color:T.dim, whiteSpace:"nowrap" }}>
@@ -4146,6 +4156,8 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
     const sum = (arr) => arr.reduce((s,p) => s + (+p.bac||0), 0);
     return {
       approvedAmt: sum(approved), approvedCount: approved.length,
+      // Released on the approved projects only (the funnel's approved → released join); display only.
+      approvedReleased: approved.reduce((s,p) => s + (+p.amount_released||0), 0),
       budgetedAmt: sum(budgeted), budgetedCount: budgeted.length,
       nonBudgetedAmt: sum(nonBudgeted), nonBudgetedCount: nonBudgeted.length,
     };
@@ -4572,7 +4584,14 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
           { id:"ap", label:"approved", m:funnelM(apKv.value, overviewKpis.approvedAmt), color:C.ap,
             node:<EditableKCard step dashData={d} index={2} T={T} label="Approved Projects" accent={good} canEdit={canEdit} kpiKey="approved_projects" onSave={saveKPI} lockSub visual={null}
               onCardClick={() => toggleCard("approved_projects")} isSelected={activeCard==="approved_projects"} {...apKv} /> },
-          { id:"rl", label:"released", m:funnelM(rlKv.value, d.budget_consumed), color:C.rl,
+          { id:"rl", label:"released", m:funnelM(rlKv.value, d.budget_consumed), color:C.rl, join: (() => {
+              // Released counts every stage (money can move before MT approval), so the join measures only what was
+              // released on the approved projects; the rest is named, not hidden.
+              const ar = overviewKpis.approvedReleased, aa = overviewKpis.approvedAmt, pre = Math.max(0, (+d.budget_consumed || 0) - ar);
+              const p = aa > 0 ? Math.round((ar / aa) * 100) : null;
+              return { p, title:`Released on approved projects (${fmtM(ar)}) is ${p}% of approved`,
+                note: pre >= 1 ? `Budget released counts all stages: ${fmtM(pre)} was released on projects not yet approved, so the ${p}% join counts approved projects only.` : null };
+            })(),
             node:<EditableKCard step dashData={d} index={3} T={T} label="Budget Released" accent={C.rl} visual={null}
               value={rlKv.value} sub={rlKv.sub} insightOverride={rlKv.insightOverride || KPI_INSIGHT.released(d)} /> },
           { id:"pd", label:"payments made", m:funnelM(pdKv.value, d.payments_made_total), color:C.pd,
@@ -7679,6 +7698,8 @@ function SettingsPage({ T, session }) {
 
   // ── Portal configuration ──────────────────────────────────────────────────
   const [cfg, setCfg] = useState(null);
+  // What is saved (the hero, its cards and the rail state saved facts; drafts show only in the live previews).
+  const [savedCfg, setSavedCfg] = useState(null);
   const [cfgLoading, setCfgLoading] = useState(true);
   const [saveLoading, setSaveLoading] = useState(false);
   const [cfgStatus, setCfgStatus] = useState(null);
@@ -7691,8 +7712,8 @@ function SettingsPage({ T, session }) {
         // portal shows the intended text without a data migration.
         const map = {};
         rows.forEach(r => { map[r.key] = unquote(r.value); });
-        setCfg(map);
-      } catch(e) { setCfg({}); }
+        setCfg(map); setSavedCfg(map);
+      } catch(e) { setCfg({}); setSavedCfg({}); }
       setCfgLoading(false);
     })();
   }, [session.access_token]);
@@ -7717,6 +7738,7 @@ function SettingsPage({ T, session }) {
           headers: { "Prefer":"return=minimal" }
         }, session.access_token);
       }
+      { const done = { ...cfg, ...Object.fromEntries(patches) }; setSavedCfg(done); setCfg(done); }
       setCfgStatus({ok:true, msg:"Configuration saved. Changes take effect on the next page load."});
     } catch(e) {
       setCfgStatus({ok:false, msg: e.message || "Failed to save configuration."});
@@ -7734,7 +7756,12 @@ function SettingsPage({ T, session }) {
   ];
 
   const healthLabel = (HEALTH_OPTIONS.find(o => o.value === (cfg?.health_override ?? "")) || HEALTH_OPTIONS[0]).label;
-  const cpiV = cfg ? (cfg.cpi_threshold ?? 0.95) : null, spiV = cfg ? (cfg.spi_threshold ?? 0.95) : null;
+  const sCfg = savedCfg || cfg;
+  const cpiV = sCfg ? (sCfg.cpi_threshold ?? 0.95) : null, spiV = sCfg ? (sCfg.spi_threshold ?? 0.95) : null;
+  const SAVE_KEYS = ["cpi_threshold", "spi_threshold", "health_override", "dashboard_title", "fiscal_year"];
+  const unsaved = !!(cfg && savedCfg) && SAVE_KEYS.some(k => k.endsWith("_threshold")
+    ? (parseFloat(cfg[k] ?? 0.95) || 0) !== (parseFloat(savedCfg[k] ?? 0.95) || 0)
+    : String(cfg[k] ?? "") !== String(savedCfg[k] ?? ""));
   const ABOUT = [
     [FileText,  BRAND.blueBright, "What it is", "The PMO's portal for the FY 2026-27 CAPEX portfolio, past projects and PMO work"],
     [Users,     GOLD,             "Run by", "Project Management Office, Riphah International University"],
@@ -7752,7 +7779,7 @@ function SettingsPage({ T, session }) {
   const themeName = THEMES_ON ? ((setThemeList().find(t => t.key === activeTheme()) || {}).name || "Original") : null;
   const SECTIONS = [
     cfg && { id:"rules", label:"Portfolio rules", icon:SlidersHorizontal, color:GOLD, note:`CPI ${cpiV} · SPI ${spiV}` },
-    cfg && { id:"dashboard", label:"Dashboard", icon:LayoutDashboard, color:BRAND.blueBright, note: cfg.fiscal_year ?? "FY 2026-27" },
+    cfg && { id:"dashboard", label:"Dashboard", icon:LayoutDashboard, color:BRAND.blueBright, note: sCfg.fiscal_year ?? "FY 2026-27" },
     THEMES_ON && { id:"appearance", label:"Appearance", icon:SetPalette, color:DATA.violet, note: themeName },
     { id:"account", label:"Your account", icon:Lock, color:DATA.positive, note: session.username },
     { id:"about", label:"About the portal", icon:Info, color:DATA.cyan, note:"Who runs it" },
@@ -7795,12 +7822,12 @@ function SettingsPage({ T, session }) {
           title={cfgLoading ? "Reading the portal configuration…"
             : `Projects below CPI ${cpiV} are flagged over budget, below SPI ${spiV} delayed`}
           sub={<>Signed in as <b style={{ color:"#fff", fontWeight:600 }}>{session.username}</b> · {ro ? "Head PMO (view only)" : session.role?.replace("_", " ")} · changes take effect on the next page load</>}
-          kpis={cfg ? [
+          kpis={sCfg ? [
             { label:"CPI threshold", value:String(cpiV), sub:"over budget below this", icon:AdmGauge, color:GOLD, meter: Math.min(1, Number(cpiV) || 0) },
             { label:"SPI threshold", value:String(spiV), sub:"delayed below this", icon:Clock, color:BRAND.blueBright, meter: Math.min(1, Number(spiV) || 0) },
-            { label:"Health verdict", value: cfg.health_override || "Auto", sub: cfg.health_override ? "set by hand" : "from CPI and SPI", icon:Activity,
-              color: cfg.health_override === "Critical" ? ROSE : cfg.health_override === "At Risk" ? AMBER : DATA.positive },
-            { label:"Fiscal year", value: cfg.fiscal_year ?? "FY 2026-27", sub: cfg.dashboard_title ?? "PMO CAPEX Dashboard", icon:CalendarRange, color:DATA.violet, countUp:false },
+            { label:"Health verdict", value: sCfg.health_override || "Auto", sub: sCfg.health_override ? "set by hand" : "from CPI and SPI", icon:Activity,
+              color: sCfg.health_override === "Critical" ? ROSE : sCfg.health_override === "At Risk" ? AMBER : DATA.positive },
+            { label:"Fiscal year", value: sCfg.fiscal_year ?? "FY 2026-27", sub: sCfg.dashboard_title ?? "PMO CAPEX Dashboard", icon:CalendarRange, color:DATA.violet, countUp:false },
           ] : []} />
 
       <div style={{ display:"grid", alignItems:"start", gap:SP.lg,
@@ -7866,6 +7893,12 @@ function SettingsPage({ T, session }) {
               : <div style={{ ...TYPE.caption, color:T.muted }}>Saves the portfolio rules and the dashboard together.</div>}
             <Msg status={cfgStatus} />
           </div>
+          {!ro && unsaved && (
+            <span data-settings-unsaved="" style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"4px 10px", borderRadius:R.pill,
+              fontSize:11.5, fontWeight:650, color:T.textOf(AMBER), background:`${AMBER}1F`, border:`1px solid ${AMBER}55` }}>
+              <span aria-hidden="true" style={{ width:6, height:6, borderRadius:"50%", background:AMBER }} />Unsaved changes
+            </span>
+          )}
           {!ro && <AdmGoldButton T={T} loading={saveLoading} onClick={saveConfig}>Save Configuration</AdmGoldButton>}
         </div>
       </>)}
@@ -8065,13 +8098,16 @@ function ThresholdScale({ T, name, value, below, above }) {
       <div style={{ position:"relative", overflow:"hidden", padding:"0 1px", contain:"paint" }}>
         <div style={{ position:"relative", height:8, borderRadius:R.pill, overflow:"hidden", background:`${DATA.positive}40` }}>
           <div className="pmo-set-fill" style={{ position:"absolute", inset:0, background:`${ROSE}B3`, transform:`scaleX(${p})` }} />
+          <span aria-hidden="true" style={{ position:"absolute", top:0, bottom:0, left:`${(1 - SET_MIN) / (SET_MAX - SET_MIN) * 100}%`, width:1, background:T.dim, opacity:0.55 }} />
         </div>
         <div className="pmo-set-mark" aria-hidden="true" style={{ position:"absolute", left:0, right:0, top:-3, height:14, transform:`translateX(${p * 100}%)` }}>
           <span style={{ position:"absolute", left: p >= 1 ? -2 : -1, top:0, width:2, height:14, borderRadius:1, background:T.text }} />
         </div>
       </div>
-      <div style={{ display:"flex", justifyContent:"space-between", fontSize:10, color:T.dim, marginTop:3, fontVariantNumeric:"tabular-nums" }}>
-        <span>{SET_MIN.toFixed(2)}</span><span>1.00</span><span>{SET_MAX.toFixed(2)}</span>
+      <div style={{ position:"relative", display:"flex", justifyContent:"space-between", fontSize:10, color:T.dim, marginTop:3, fontVariantNumeric:"tabular-nums" }}>
+        <span>{SET_MIN.toFixed(2)}</span>
+        <span style={{ position:"absolute", left:`${(1 - SET_MIN) / (SET_MAX - SET_MIN) * 100}%`, transform:"translateX(-50%)" }}>1.00</span>
+        <span>{SET_MAX.toFixed(2)}</span>
       </div>
       {bad ? (
         <div style={{ fontSize:11.5, color:T.textOf(ROSE), marginTop:4 }}>Enter a number between 0 and 1.</div>
@@ -8207,7 +8243,17 @@ function SchedulePage({ T, session, onSelectProject }) {
 }
 
 // Wave 3 (perf): CPI/SPI gauges and the portfolio S-curve. The S-curve is lazy (recharts).
-import { EvmGauge, indexTone as evmTone, BudgetWaterfall, WorkTimeBullet, SignedBar, PairBars, ScheduleBullet } from "./evmViz.jsx";
+// The EVM visuals are lazy (Wave 3 review: they added ~7 KB gz to the entry); each renders inside its own Suspense
+// with an empty placeholder of about its height, so nothing jumps. Same props as before.
+const evmVizLoad = () => import("./evmViz.jsx");
+const lazyViz = (name, h) => {
+  const C = lazy(() => evmVizLoad().then(m => ({ default: m[name] })));
+  const W = (props) => <Suspense fallback={<span aria-hidden="true" style={{ display:"block", minHeight:h }} />}><C {...props} /></Suspense>;
+  W.displayName = `Lazy${name}`;
+  return W;
+};
+const EvmGauge = lazyViz("EvmGauge", 70), BudgetWaterfall = lazyViz("BudgetWaterfall", 220), WorkTimeBullet = lazyViz("WorkTimeBullet", 28),
+  SignedBar = lazyViz("SignedBar", 6), PairBars = lazyViz("PairBars", 40), ScheduleBullet = lazyViz("ScheduleBullet", 40);
 const SCurveChart = lazy(() => import("./SCurve.jsx").then(m => ({ default: m.SCurveChart })));
 
 function PerformancePage({ T, session, onSelectProject }) {
@@ -8268,7 +8314,8 @@ function PerformancePage({ T, session, onSelectProject }) {
   // the live portal that is today). Earned schedule = the date the plan reached today's earned value.
   const scurve = useMemo(() => {
     const ps = executing.map(r => ({ b:+r.bac || 0, s:r.start_date ? Date.parse(r.start_date) : NaN, e:r.end_date ? Date.parse(r.end_date) : NaN,
-      f:r.time_elapsed_fraction == null ? null : +r.time_elapsed_fraction })).filter(x => x.b > 0 && isFinite(x.s) && isFinite(x.e) && x.e > x.s);
+      f:r.time_elapsed_fraction == null ? null : +r.time_elapsed_fraction,
+      ev:parseFloat(r.earned_value) || 0, ac:parseFloat(r.amount_released) || 0 })).filter(x => x.b > 0 && isFinite(x.s) && isFinite(x.e) && x.e > x.s);
     if (!ps.length) return null;
     const ds = ps.filter(x => x.f > 0 && x.f < 1).map(x => x.s + x.f * (x.e - x.s)).sort((a, b) => a - b);
     const statusT = ds.length ? ds[Math.floor(ds.length / 2)] : Date.now();
@@ -8278,17 +8325,26 @@ function PerformancePage({ T, session, onSelectProject }) {
     for (let i = 0; i <= N; i++) ts.add(Math.round(lo + (hi - lo) * i / N));
     if (statusT > lo && statusT < hi) ts.add(Math.round(statusT));
     const data = [...ts].sort((a, b) => a - b).map(t => { const v = at(t); return { t, plan: t <= statusT ? v : null, future: t >= statusT ? v : null }; });
+    // The curve holds only the dated projects, so the earned-schedule reading and today's dots use the same
+    // projects (EV and AC summed over them, PV read off the curve). With every project dated these equal the totals.
+    const left = executing.length - ps.length;
+    const evC = ps.reduce((x, p) => x + p.ev, 0), acC = ps.reduce((x, p) => x + p.ac, 0), pvC = at(statusT);
     let esT = null;
-    if (totalEV > 0) {
-      if (totalEV >= at(hi)) esT = hi;
-      else { let a = lo, b = hi; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (at(m) < totalEV) a = m; else b = m; } esT = b; }
+    if (evC > 0) {
+      if (evC >= at(hi)) esT = hi;
+      else { let a = lo, b = hi; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (at(m) < evC) a = m; else b = m; } esT = b; }
     }
     const near = Math.abs(statusT - Date.now()) < 2 * 864e5;
     const md = (t) => { const d = new Date(t); return `${d.getDate()} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]}`; };
-    return { data, statusT, esT, bac: ps.reduce((x, p) => x + p.b, 0), left: executing.length - ps.length,
-      label: near ? "Today" : `As of ${md(statusT)}`, esLabel: esT != null ? md(esT) : null,
-      days: esT != null ? Math.round((statusT - esT) / 864e5) : null };
-  }, [executing, totalEV]);
+    let days = esT != null ? Math.round((statusT - esT) / 864e5) : null;
+    // Never let the reading contradict SV (and SPI) shown on the same page: when some projects are left out of the
+    // curve and the signs disagree, the days reading is withheld.
+    const sv = executing.reduce((x, r) => x + (parseFloat(r.earned_value) || 0) - (parseFloat(r.planned_value) || 0), 0);
+    const clash = left > 0 && days != null && days !== 0 && Math.abs(sv) > 0.5 && ((days > 0) !== (sv < 0));
+    if (clash) days = null;
+    return { data, statusT, esT: clash ? null : esT, bac: ps.reduce((x, p) => x + p.b, 0), left, evC, acC, pvC, clash,
+      label: near ? "Today" : `As of ${md(statusT)}`, esLabel: esT != null && !clash ? md(esT) : null, days };
+  }, [executing]);
 
   // Filter config
   const FILTERS = useMemo(() => [
@@ -8398,7 +8454,8 @@ function PerformancePage({ T, session, onSelectProject }) {
       {scurve && (
         <CChartCard T={T} data-perf-scurve="" icon={TrendingUp} color={GOLD}
           title="Planned against earned value"
-          insight={scurve.days == null ? "Cumulative planned value of the executing projects; nothing earned yet."
+          insight={scurve.clash ? `Cumulative planned value of the ${executing.length - scurve.left} executing projects with planned dates; read the schedule from SPI and SV.`
+            : scurve.days == null ? "Cumulative planned value of the executing projects; nothing earned yet."
             : Math.abs(scurve.days) < 1 ? `Earned value is where the plan expected it on ${scurve.label === "Today" ? "today" : scurve.label.replace("As of ", "")}.`
             : scurve.days > 0 ? `Earned value today is where the plan stood on ${scurve.esLabel}: about ${scurve.days} day${scurve.days === 1 ? "" : "s"} behind.`
             : `Earned value is ahead of the plan by about ${-scurve.days} day${scurve.days === -1 ? "" : "s"} (the plan reaches it on ${scurve.esLabel}).`}
@@ -8409,12 +8466,12 @@ function PerformancePage({ T, session, onSelectProject }) {
             ...(scurve.days ? [{ label: scurve.days > 0 ? "Behind the plan" : "Ahead of the plan", color: scurve.days > 0 ? AMBER : EMERALD, dash:true }] : []),
           ]}
           footer={`Plan to come is dashed. BAC ${fmtM(scurve.bac)} across ${executing.length - scurve.left} project${executing.length - scurve.left === 1 ? "" : "s"}`
-            + (scurve.left ? ` · ${scurve.left} without planned dates left out of the curve` : "")
+            + (scurve.left ? ` · ${scurve.left} without planned dates left out of the curve and today's dots` : "")
             + " · CPI = EV ÷ AC, SPI = EV ÷ PV"}>
           <div style={{ display:"grid", gridTemplateColumns: vpD.isCompact ? "minmax(0,1fr)" : "minmax(0,1fr) 248px", gap:SP.lg, alignItems:"stretch" }}>
             <Suspense fallback={<div style={{ height: vpD.isCompact ? 210 : 270 }} />}>
               <SCurveChart T={T} data={scurve.data} statusT={scurve.statusT} statusLabel={scurve.label} bac={scurve.bac}
-                ev={totalEV} ac={totalAC} pv={totalPV} esT={scurve.esT} fmt={(v) => fmtM(v)} isMobile={vpD.isCompact} height={vpD.isCompact ? 210 : 270} />
+                ev={scurve.left ? scurve.evC : totalEV} ac={scurve.left ? scurve.acC : totalAC} pv={scurve.left ? scurve.pvC : totalPV} esT={scurve.esT} fmt={(v) => fmtM(v)} isMobile={vpD.isCompact} height={vpD.isCompact ? 210 : 270} />
             </Suspense>
             {/* The status reading: the three figures that meet on the gold rule, on one scale, and what they mean. */}
             <div data-perf-status="" style={{ display:"flex", flexDirection:"column", gap:SP.md, padding:"14px 16px", borderRadius:R.md,
@@ -8424,11 +8481,11 @@ function PerformancePage({ T, session, onSelectProject }) {
                 {/* The one reading that matters, large: how far the earned value sits from the plan. */}
                 <div style={{ fontFamily:TYPE.display.fontFamily, fontSize: vpD.isCompact ? 24 : 28, fontWeight:600, lineHeight:1.1, marginTop:6,
                   color: scurve.days == null || scurve.days === 0 ? T.text : T.textOf(scurve.days > 0 ? AMBER : EMERALD) }}>
-                  {scurve.days == null ? "Nothing earned yet" : scurve.days === 0 ? "On the plan" : `${Math.abs(scurve.days)} day${Math.abs(scurve.days) === 1 ? "" : "s"} ${scurve.days > 0 ? "behind" : "ahead"}`}
+                  {scurve.clash ? "See SPI and SV" : scurve.days == null ? "Nothing earned yet" : scurve.days === 0 ? "On the plan" : `${Math.abs(scurve.days)} day${Math.abs(scurve.days) === 1 ? "" : "s"} ${scurve.days > 0 ? "behind" : "ahead"}`}
                 </div>
                 {scurve.esLabel && scurve.days !== 0 && (
                   <div style={{ ...TYPE.caption, color:T.muted, marginTop:4, lineHeight:1.45 }}>
-                    The plan reached {fmtM(totalEV)} on {scurve.esLabel}</div>
+                    The plan reached {fmtM(scurve.left ? scurve.evC : totalEV)} on {scurve.esLabel}{scurve.left ? " (projects with planned dates)" : ""}</div>
                 )}
               </div>
               <PairBars T={T} size="md" gap={10} rows={[
@@ -10210,9 +10267,9 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
               </div>
             );
           })() : (
-            <div style={{color:T.dim, fontSize:13, textAlign:"center", padding:"24px 0", lineHeight:1.6}}>
-              EVM data not available yet.<br/>
-              <span style={{fontSize:11}}>Project has not started execution.</span>
+            <div data-evm-empty="" style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", minHeight:220 }}>
+              <EmptyState T={T} icon={TrendingUp} tone={T.info} compact title="EVM starts when money is released"
+                message="EVM data not available yet. Project has not started execution." />
             </div>
           )}
         </Card>
@@ -12189,7 +12246,7 @@ const timeAgo = d => {
   if (s < 3600)  return `${Math.floor(s/60)}m ago`;
   if (s < 86400) return `${Math.floor(s/3600)}h ago`;
   if (s < 604800)return `${Math.floor(s/86400)}d ago`;
-  return new Date(d).toLocaleDateString("en-GB", { day:"numeric", month:"short" });
+  return new Date(d).toLocaleDateString("en-GB", { day:"numeric", month:"short" }).replace(/\bSept\b/, "Sep");
 };
 
 const buildTree = comments => {
@@ -12213,10 +12270,10 @@ const uDayLabel = (d) => {
   const k = uDayKey(d), today = uDayKey(Date.now()), yest = uDayKey(Date.now() - 864e5);
   if (k === today) return "Today";
   if (k === yest) return "Yesterday";
-  try { return new Date(d).toLocaleDateString("en-GB", { timeZone:U_PKT, weekday:"short", day:"numeric", month:"short", year:"numeric" }); } catch { return k; }
+  try { return new Date(d).toLocaleDateString("en-GB", { timeZone:U_PKT, weekday:"short", day:"numeric", month:"short", year:"numeric" }).replace(/\bSept\b/, "Sep"); } catch { return k; }
 };
 const uClock = (d) => { try { return new Date(d).toLocaleTimeString("en-GB", { timeZone:U_PKT, hour:"2-digit", minute:"2-digit" }); } catch { return ""; } };
-const uFull = (d) => { try { return new Date(d).toLocaleString("en-GB", { timeZone:U_PKT, day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) + " PKT"; } catch { return ""; } };
+const uFull = (d) => { try { return new Date(d).toLocaleString("en-GB", { timeZone:U_PKT, day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }).replace(/\bSept\b/, "Sep") + " PKT"; } catch { return ""; } };
 
 // Motion and reveal for the chat; transform/opacity only, calm under reduced motion.
 const UPD_CSS = `
@@ -12333,11 +12390,16 @@ function CommentBubble({ T, comment, replies, onReply, onDelete, depth, renderKi
 function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelReply, canPost, headView, nudge, isCompact }) {
   const taRef = useRef(null);
   const [waOpen, setWaOpen] = useState(false);
+  // Whole lines only (4 on a phone, 6 on a computer) plus the 7 px padding top and bottom, and a soft fade at the
+  // top once the text scrolls, so no line is ever sliced by the frame.
+  const taMax = isCompact ? 4 * 24 + 14 : Math.round(6 * 13.5 * 1.5) + 14;
+  const [taOver, setTaOver] = useState(false);
   useEffect(() => {
     const el = taRef.current; if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(140, Math.max(22, el.scrollHeight))}px`;
-  }, [value]);
+    el.style.height = `${Math.min(taMax, Math.max(22, el.scrollHeight))}px`;
+    setTaOver(el.scrollHeight > taMax + 1);
+  }, [value, taMax]);
   useEffect(() => { if (replyingTo) taRef.current?.focus(); }, [replyingTo]);
   if (!canPost) return (
     <div style={{ padding:"14px 20px", borderTop:`1px solid ${T.border}`, color:T.dim, fontSize:12, textAlign:"center", flexShrink:0, background:T.headerBg }}>
@@ -12378,7 +12440,8 @@ function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelR
           placeholder={isCompact ? "Write a comment…" : "Write a comment… (Ctrl+Enter to post)"}
           onKeyDown={e => { if (e.key==="Enter" && (e.ctrlKey||e.metaKey)) onPost(); }}
           style={{ flex:1, minWidth:0, background:"transparent", border:"none", padding:"7px 0", fontSize: isCompact ? 16 : 13.5, lineHeight:1.5,
-            color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", resize:"none", boxSizing:"border-box", maxHeight:140, overflowY:"auto" }} />
+            color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", resize:"none", boxSizing:"border-box", maxHeight:taMax, overflowY:"auto",
+            ...(taOver ? { WebkitMaskImage:"linear-gradient(to bottom, transparent 0, #000 12px)", maskImage:"linear-gradient(to bottom, transparent 0, #000 12px)" } : {}) }} />
         {nudge?.length === 1 && (
           <a className="pmo-focusable pmo-btn" href={nudge[0].href} target="_blank" rel="noopener noreferrer"
             aria-label={`Nudge on WhatsApp: ${nudge[0].name}`} title={`Nudge ${nudge[0].name} on WhatsApp`} style={waBtn}>
@@ -16353,19 +16416,19 @@ export default function App() {
               fCode={campFCode} setFCode={setCampFCode} fName={campFName} setFName={setCampFName}
               fSite={campFSite} setFSite={setCampFSite} fPri={campFPri} setFPri={setCampFPri}
               fStage={campFStage} setFStage={setCampFStage} fCC={campFCC} setFCC={setCampFCC} />}
-            {effectivePage === "photowall" && <PhotoWallPage T={T} session={session} supa={supa} onSelectProject={openProject} />}
+            {effectivePage === "photowall" && <Suspense fallback={<div style={{ flex:1 }} />}><PhotoWallPage T={T} session={session} supa={supa} onSelectProject={openProject} /></Suspense>}
             {effectivePage === "perf" && <div data-tour="performance-page" style={{ display:"flex", flexDirection:"column", flex:1, minHeight:0 }}><PerformancePage T={T} session={session} onSelectProject={openProject} /></div>}
             {effectivePage === "risks" && <div data-tour="risk-register" style={{ display:"flex", flexDirection:"column", flex:1, minHeight:0 }}><RiskRegisterPage T={T} session={session} supa={supa} /></div>}
             {effectivePage === "cashflow" && <Suspense fallback={<div style={{ flex:1 }} />}><CashflowsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
               onSelectProject={openProject} /></Suspense>}
         {effectivePage === "schedule" && <div data-tour="schedule-page" style={{ display:"flex", flexDirection:"column", flex:1, minHeight:0 }}><SchedulePage T={T} session={session} onSelectProject={openProject} /></div>}
-        {effectivePage === "past" && <PastProjectsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
+        {effectivePage === "past" && <Suspense fallback={<div style={{ flex:1 }} />}><PastProjectsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
           initialOpen={pastLink || deepPast.current} onUnreadChange={setPastCount}
           onInitialOpened={() => {
             deepPast.current = null; setPastLink(null);
             const u = new URL(window.location.href); u.searchParams.delete("past"); u.searchParams.delete("pastpm");
             window.history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
-          }} />}
+          }} /></Suspense>}
         {effectivePage === "reports" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <BoardReportsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}

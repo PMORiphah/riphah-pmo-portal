@@ -73,7 +73,7 @@ function relTime(iso) {
   if (s < 3600) return `${Math.max(1, Math.floor(s / 60))}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   const d = Math.floor(s / 86400);
-  return d === 1 ? "yesterday" : d < 30 ? `${d}d ago` : new Date(iso).toLocaleDateString("en-GB", { day:"numeric", month:"short" });
+  return d === 1 ? "yesterday" : d < 30 ? `${d}d ago` : new Date(iso).toLocaleDateString("en-GB", { day:"numeric", month:"short" }).replace(/\bSept\b/, "Sep");
 }
 // Dates in Pakistan time, like the rest of the portal.
 const pkt = (iso) => new Date(new Date(iso).getTime() + 5 * 3600e3);
@@ -561,7 +561,12 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
                     <span style={{ width: 3, height: 14, alignSelf: "center", borderRadius: 2, background: T.gold }} />
                     <span style={{ fontFamily: brandSerif(), fontSize: 16, fontWeight: 600, color: T.text }}>{monthLabel(g.key, true)}</span>
                     <span style={{ ...TYPE.caption, color: T.muted }}>
-                      {plural(g.entries.length, "item")} · {plural(new Set(g.entries.map(e => e.item.project_id)).size, "project")}
+                      {(() => {
+                        // The feature tile above belongs to its month too, so the month counts add up to the total.
+                        const withF = fItem && g.key !== "all" && monthKey(fItem.uploaded_at) === g.key;
+                        const all = withF ? [fItem, ...g.entries.map(e => e.item)] : g.entries.map(e => e.item);
+                        return `${plural(all.length, "item")} · ${plural(new Set(all.map(x => x.project_id)).size, "project")}${withF ? ", latest shown above" : ""}`;
+                      })()}
                     </span>
                   </div>
                 )}
@@ -599,8 +604,21 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
   useEffect(() => { strip.current?.querySelector(`[data-thumb="${idx}"]`)?.scrollIntoView?.({ block: "nearest", inline: "center", behavior: "smooth" }); }, [idx]);
   // Escape closes only this window (shared stack); arrows / Home / End move.
   useEscape(onClose);
+  const lbRoot = useRef(null);
   useEffect(() => {
     const onKey = (e) => {
+      if (e.key === "Tab") {
+        // Focus stays inside the window (aria-modal): Tab and Shift+Tab wrap around its controls.
+        const root = lbRoot.current; if (!root) return;
+        const f = [...root.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"]), video[controls]')]
+          .filter(el => el.offsetParent !== null || el === document.activeElement);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1], a = document.activeElement;
+        if (!root.contains(a)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+        else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+        return;
+      }
       if (e.key === "ArrowRight") { e.preventDefault(); onNav(1); }
       else if (e.key === "ArrowLeft") { e.preventDefault(); onNav(-1); }
       else if (e.key === "Home") { e.preventDefault(); onNav(-idx); }
@@ -701,7 +719,7 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
   );
 
   return (
-    <div data-tour="lightbox" role="dialog" aria-modal="true" aria-label={`Site visit: ${p.name || "photo"}`}
+    <div ref={lbRoot} data-tour="lightbox" role="dialog" aria-modal="true" aria-label={`Site visit: ${p.name || "photo"}`}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()} style={{
       position: "fixed", inset: 0, zIndex: 1600, background: "#03070F", overflow: "hidden",
       display: "flex", flexDirection: side ? "row" : "column", color: "#fff",

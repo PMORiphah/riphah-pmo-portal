@@ -116,7 +116,7 @@ function ThemeArt({ s, wide }) {
   );
 }
 
-const MODE_ITEMS = [["all", "All"], ["dark", "Dark"], ["light", "Light"]];
+const MODE_ITEMS = [["all", "All"], ["dark", "Dark themes"], ["light", "Light themes"]];
 const matchesMode = (it, f) => f === "all" || String(it.mode || "").includes(f);
 
 /** The gallery itself: used inside the Themes window and in Settings → Appearance.
@@ -129,17 +129,19 @@ export function ThemeGallery({ T, isCompact, columns, dark, setDark, autoFocusCu
   const items = all.filter((it) => !it.key || matchesMode(it, filter));
   const gold = T.goldText || T.gold;
   const cols = columns || (isCompact ? "1fr" : "repeat(2, minmax(0, 1fr))");
-  const seg = (list, value, on, label) => (
+  const cap = (t) => <span aria-hidden="true" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: T.muted }}>{t}</span>;
+  const seg = (list, value, on, label, iconOnly) => (
     <div role="group" aria-label={label} style={{ display: "inline-flex", gap: 2, padding: 3, borderRadius: 999,
       background: T.surfaceRaised || T.card2, border: `1px solid ${T.border}` }}>
       {list.map(([v, l, Ic]) => {
         const sel = v === value;
         return (
           <button key={v} type="button" aria-pressed={sel} className="pmo-focusable" onClick={() => on(v)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 5, border: 0, cursor: "pointer", borderRadius: 999, padding: "5px 12px",
+            aria-label={iconOnly ? l : undefined} title={iconOnly ? l : undefined}
+            style={{ display: "inline-flex", alignItems: "center", gap: 5, border: 0, cursor: "pointer", borderRadius: 999, padding: iconOnly ? "5px 9px" : "5px 12px",
               font: "600 12px Inter, system-ui, sans-serif", background: sel ? T.rowActive : "transparent",
               color: sel ? T.text : T.muted, boxShadow: sel ? `inset 0 0 0 1px ${T.gold}66` : "none" }}>
-            {Ic && <Ic size={12} />}{l}
+            {Ic && <Ic size={iconOnly ? 14 : 12} />}{iconOnly ? null : l}
           </button>
         );
       })}
@@ -152,10 +154,13 @@ export function ThemeGallery({ T, isCompact, columns, dark, setDark, autoFocusCu
     <div data-theme-gallery="">
       <style>{ART_CSS}</style>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 12 }}>
-        {seg(MODE_ITEMS, filter, setFilter, "Show themes")}
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{cap("Show")}{seg(MODE_ITEMS, filter, setFilter, "Show themes")}</span>
         <span style={{ flex: 1 }} />
-        {!current && setDark && seg([["dark", "Dark", Moon], ["light", "Light", Sun]], darkNow ? "dark" : "light",
-          (v) => { if ((v === "dark") !== darkNow) setDark(() => v === "dark"); }, "Original look")}
+        {!current && setDark && (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{cap("Original look")}
+            {seg([["dark", "Dark mode", Moon], ["light", "Light mode", Sun]], darkNow ? "dark" : "light",
+              (v) => { if ((v === "dark") !== darkNow) setDark(() => v === "dark"); }, "Original look", true)}</span>
+        )}
       </div>
       <div role="radiogroup" aria-label="Themes" style={{ display: "grid", gridTemplateColumns: cols, gap: 12 }}>
         {items.map((it, i) => {
@@ -198,13 +203,13 @@ export function ThemeGallery({ T, isCompact, columns, dark, setDark, autoFocusCu
                 )}
               </span>
               <span style={{ flex: 1, minWidth: 0, display: "block" }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0, flexWrap: isCompact ? "wrap" : "nowrap", rowGap: 3 }}>
                   <span style={{ fontFamily: brandSerif(), fontSize: 16, fontWeight: 600, lineHeight: 1.2, minWidth: 0,
-                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.name}</span>
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: isCompact ? "normal" : "nowrap" }}>{it.name}</span>
                   <span style={{ fontSize: 9.5, letterSpacing: ".06em", textTransform: "uppercase", color: T.muted, flexShrink: 0,
                     border: `1px solid ${T.border}`, borderRadius: 999, padding: "0 6px", lineHeight: "16px" }}>{it.mode}</span>
-                  <span style={{ flex: 1 }} />
-                  {on && <Check size={16} color={gold} style={{ flexShrink: 0 }} aria-label="Current theme" />}
+                  {!isCompact && <span style={{ flex: 1 }} />}
+                  {on && !isCompact && <Check size={16} color={gold} style={{ flexShrink: 0 }} aria-label="Current theme" />}
                 </span>
                 <span style={{ display: "-webkit-box", WebkitLineClamp: isCompact ? 3 : 2, WebkitBoxOrient: "vertical", overflow: "hidden",
                   fontSize: 12, lineHeight: 1.45, color: T.textSoft, marginTop: 4 }}>{it.blurb}</span>

@@ -94,14 +94,23 @@ export function SCurveChart({ T, data, statusT, statusLabel, bac, ev, ac, pv, es
         {(behind || ahead) && ev != null && (
           <ReferenceDot x={esT} y={ev} r={3.5} fill={T.surface} stroke={behind ? DATA.warning : DATA.positive} strokeWidth={2} ifOverflow="extendDomain" />
         )}
-        {pv != null && statusT != null && <ReferenceDot x={statusT} y={pv} r={5} fill={gold} stroke={T.surface} strokeWidth={2}
-/>}
-        {ac != null && statusT != null && <ReferenceDot x={statusT} y={ac} r={5.5} fill={acC} stroke={T.surface} strokeWidth={2}
-/>}
-        {ev != null && statusT != null && <ReferenceDot x={statusT} y={ev} r={6.5} fill={evC} stroke={T.surface} strokeWidth={2.5}
-/>}
+        {/* Today's three values side by side on the status rule (AC left, EV centre as a ring, PV right), so dots a few
+            pixels apart never hide one another. Same figures as before; only the drawing changed. */}
+        {pv != null && statusT != null && <ReferenceDot x={statusT} y={pv} r={4.5}
+          shape={(p) => <TodayDot {...p} dx={6} fill={gold} stroke={T.surface} />} />}
+        {ac != null && statusT != null && <ReferenceDot x={statusT} y={ac} r={4.5}
+          shape={(p) => <TodayDot {...p} dx={-6} fill={acC} stroke={T.surface} />} />}
+        {ev != null && statusT != null && <ReferenceDot x={statusT} y={ev} r={4.5}
+          shape={(p) => <TodayDot {...p} dx={0} fill={T.surface} stroke={evC} ring />} />}
       </AreaChart>
     </ResponsiveContainer>
   );
+}
+// A today dot nudged sideways by dx px, with a surface outline (or a ring for EV) so all three stay visible.
+function TodayDot({ cx, cy, r = 4.5, dx = 0, fill, stroke, ring }) {
+  if (cx == null || cy == null || !Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+  return ring
+    ? <circle cx={cx + dx} cy={cy} r={r} fill={fill} stroke={stroke} strokeWidth={2.6} />
+    : <circle cx={cx + dx} cy={cy} r={r} fill={fill} stroke={stroke} strokeWidth={2} />;
 }
 export { dShort, dLong };
