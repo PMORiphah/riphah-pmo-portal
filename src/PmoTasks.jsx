@@ -35,6 +35,9 @@ export const LISTS = [
   // MTO PMO (PMO, 16 Dec 2026): orchid, the purple family of the MTO cards on Team & About, kept clear of Abdullah's violet.
   { key: "mto1",        kind: "member", fallback: "Mr. Minhaj ul Hussain",  title: "MTO PMO",          color: "#D46BE3" },
 ];
+// One display name everywhere outside the column header (wave 1: "Mr. Minhaj ul Hussain", "Minhaj Hussain" and
+// "Dr. Ayesha Hartley" named the same people three ways): the name without its title, never shortened.
+const plainName = (label) => String(label || "").replace(/^((Mr|Mrs|Ms|Miss|Engr|Dr|Prof|Brig|Col|Maj|Capt)\.?\s+)+/i, "").trim();
 // Who can be recorded as having made a PR (PMO, 12 Nov 2026): the Executive PMOs and the Projects Officer.
 const PR_MAKERS = ["exec_pmo", "po1", "po2"];
 const PRIORITY = { high: { label: "High", color: DATA.danger }, normal: { label: "Normal", color: DATA.neutral }, low: { label: "Low", color: DATA.info } };
@@ -230,7 +233,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
   }, [all, today]);
   const byList = useMemo(() => LISTS.map(l => {
     const ts = all.filter(t => t.list === l.key);
-    return { key: l.key, name: listMeta[l.key].label.replace(/^(Mr|Engr)\.?\s+/i, ""), open: ts.filter(t => !t.done).length, done: ts.filter(t => t.done).length, color: l.color };
+    return { key: l.key, name: l.kind === "member" ? plainName(listMeta[l.key].label) : listMeta[l.key].label, open: ts.filter(t => !t.done).length, done: ts.filter(t => t.done).length, color: l.color };
   }), [all, listMeta]);
   const weeks = useMemo(() => {
     const out = [];
@@ -538,7 +541,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
               background: `linear-gradient(180deg, ${x.m.color}1f, rgba(255,255,255,0.03) 70%)`, border: "1px solid rgba(255,255,255,0.1)" }}>
             {ringAvatar(x.m, x.done, x.total, ringSize, true)}
             <div style={{ minWidth: 0, width: "100%" }}>
-              <div style={{ ...TYPE.bodySm, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.m.kind === "member" ? x.m.label.replace(/^(Mr|Mrs|Ms|Engr|Dr)\.?\s+/i, "") : "PMO To-Do"}</div>
+              <div style={{ ...TYPE.bodySm, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.m.kind === "member" ? plainName(x.m.label) : "PMO To-Do"}</div>
               <div style={{ ...TYPE.caption, fontSize: 10.5, color: x.m.color === BRAND.blueBright ? "#9cc8f2" : x.m.color, fontWeight: 700, marginTop: 1, filter: "brightness(1.25)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {x.m.kind === "member" ? x.m.title : "Team-wide"}</div>
             </div>
@@ -576,7 +579,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const addedWeek = all.filter(t => new Date(t.created_at) >= Date.now() - 7 * DAY).length;
   const renderSpot = () => {
     const wide = spotSpan >= 2;
-    const nameOf = (x) => x.m.kind === "member" ? x.m.label.replace(/^(Mr|Mrs|Ms|Engr|Dr)\.?\s+/i, "") : "PMO To-Do";
+    const nameOf = (x) => x.m.kind === "member" ? plainName(x.m.label) : "PMO To-Do";
     const bars = (
       <div data-spot="days" style={{ display: "flex", alignItems: "flex-end", gap: wide ? 10 : 6, height: wide ? 150 : 66, padding: "0 2px" }}>
         {spotDays.map((d, i) => (
@@ -602,8 +605,9 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
             <span style={{ width: 22, height: 22, borderRadius: 7, flexShrink: 0, display: "grid", placeItems: "center", fontSize: 9, fontWeight: 800,
               background: x.m.kind === "member" ? `linear-gradient(140deg, ${x.m.color}, ${x.m.color}aa)` : `linear-gradient(140deg, ${x.m.color}, ${BRAND.blue})` }}>
               {x.m.kind === "member" ? initials(x.m.label) : <ListTodo size={11} color="#fff" />}</span>
-            <span style={{ width: wide ? 132 : 86, flexShrink: 0, display: "flex", alignItems: "center", gap: 4, ...TYPE.caption, fontSize: 11.5, fontWeight: 700, overflow: "hidden", whiteSpace: "nowrap" }}>
-              {i === 0 && x.week > 0 && !wide && <Trophy size={11} color={BRAND.gold} style={{ flexShrink: 0 }} />}{nameOf(x).split(" ")[0]}{wide && nameOf(x).includes(" ") ? ` ${nameOf(x).split(" ").slice(-1)[0]}` : ""}</span>
+            <span title={nameOf(x)} style={{ width: wide ? 132 : 86, flexShrink: 0, display: "flex", alignItems: "center", gap: 4, ...TYPE.caption, fontSize: 11.5, fontWeight: 700, overflow: "hidden", whiteSpace: "nowrap" }}>
+              {i === 0 && x.week > 0 && !wide && <Trophy size={11} color={BRAND.gold} style={{ flexShrink: 0 }} />}
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{wide ? nameOf(x) : nameOf(x).split(" ")[0]}</span></span>
             <span style={{ flex: 1, minWidth: 20, height: 6, borderRadius: 99, background: "rgba(255,255,255,0.1)", overflow: "hidden" }}>
               <span className="pt-grow" style={{ animationDelay: `${400 + i * 60}ms`, display: "block", height: "100%", width: `${(x.week / weekMax) * 100}%`, borderRadius: 99,
                 background: `linear-gradient(90deg, ${x.m.color}aa, ${x.m.color})`, boxShadow: x.week ? `0 0 10px ${x.m.color}99` : "none" }} /></span>
@@ -643,8 +647,8 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
                 <div style={{ ...TYPE.label, fontSize: 9, color: "rgba(255,255,255,0.65)", marginTop: 4 }}>tasks completed</div>
               </div>
               <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginLeft: "auto" }}>
-                {[[addedWeek, "added", "#9cc8f2"], [teamLate, "late", teamLate ? "#FF9AAE" : "rgba(255,255,255,0.6)"]].map(([v, l, c]) => (
-                  <span key={l} style={{ display: "inline-flex", alignItems: "baseline", gap: 4, padding: "3px 9px", borderRadius: R.pill, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                {[[addedWeek, addedWeek === 1 ? "new task" : "new tasks", "#9cc8f2", "Tasks added to the board in the last 7 days"], [teamLate, "late", teamLate ? "#FF9AAE" : "rgba(255,255,255,0.6)", "Open tasks past their due date"]].map(([v, l, c, tip]) => (
+                  <span key={l} title={tip} style={{ display: "inline-flex", alignItems: "baseline", gap: 4, padding: "3px 9px", borderRadius: R.pill, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}>
                     <b style={{ ...TYPE.metric, fontSize: 13, color: c }}>{v}</b><span style={{ ...TYPE.caption, fontSize: 10, color: "rgba(255,255,255,0.7)" }}>{l}</span></span>))}
               </div>
             </div>
@@ -1015,7 +1019,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
                 </BarChart>
               </ResponsiveContainer>
             </div>, { "data-chart": "by-list" })}
-          {card(DATA.positive, TrendingUp, "Added and completed per week", "Last 10 weeks, weeks start on Monday",
+          {card(DATA.positive, TrendingUp, "Added and completed per week", "Last 10 weeks (from Monday) · the last point is this week so far",
             <div style={{ height: CH }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={weeks} margin={{ top: 8, right: 10, left: -18, bottom: 0 }}>

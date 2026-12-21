@@ -34,6 +34,16 @@ const parts = (r) => {
     : r.delivery_status === "partly" ? { del: total - open, part: open, open: 0 } : { del: 0, part: 0, open: total };
 };
 const short = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + "…" : s || "—");
+// Category labels on one line (recharts wraps long names into two cramped lines): cut to what fits the axis
+// width (~6 px a character at 11 px) and keep the full name as a hover title.
+function OneLineTick({ x, y, payload, w, T }) {
+  const full = String(payload?.value ?? ""), chars = Math.max(6, Math.floor((w - 10) / 6.4));
+  return (
+    <text x={x} y={y} dy={4} textAnchor="end" fontSize={11} fontFamily={TYPE.body.fontFamily} fill={T.textSoft}>
+      <title>{full}</title>{short(full, chars)}
+    </text>
+  );
+}
 
 // The portal's chart tooltip look, with a plain footer line and real swatch colours (the bars use gradients).
 const SWATCH = { del: C_DEL, part: C_PART, open: C_OPEN, value: BRAND.blueBright, cum: C_GOLD };
@@ -129,6 +139,8 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
     return out;
   }, [pkrRows]);
   const fyMark = months.find(x => x.ym === "2026-07")?.label;
+  // Tick density by width: about 12 month labels fit the desktop card, 6 a phone; never colliding labels.
+  const monthStep = Math.max(1, Math.ceil(months.length / (compact ? 6 : 12)));
 
   // 4. Suppliers
   const suppliers = useMemo(() => {
@@ -164,7 +176,7 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
               <defs><Grads id="invDel" color={C_DEL} /><Grads id="invPart" color={C_PART} /><Grads id="invOpen" color={C_OPEN} /></defs>
               <CartesianGrid stroke={T.border} horizontal={false} />
               <XAxis type="number" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} tickFormatter={fmtAxis} />
-              <YAxis type="category" dataKey="name" tick={{ ...axis(T), fontSize: 11, fill: T.textSoft }} tickLine={false} axisLine={false} width={compact ? 86 : 112} />
+              <YAxis type="category" dataKey="name" tick={<OneLineTick T={T} w={compact ? 100 : 128} />} tickLine={false} axisLine={false} width={compact ? 100 : 128} />
               <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <InvTip {...p} T={T} fmt={fmtPKR}
                 foot={p.payload?.[0] ? `${p.payload[0].payload.lines} lines · ${fmtPKR(p.payload[0].payload.total)}` : null} />} />
               {[["del", "Delivered", "url(#invDel)"], ["part", "Partly: still to come", "url(#invPart)"], ["open", "Not delivered", "url(#invOpen)"]].map(([k, n, fill], i) => (
@@ -218,15 +230,15 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
       {card(C_GOLD, CalendarRange, "Buying timeline", `Value ordered each month by PO date, with the running total${fyMark ? " · the gold line marks the start of FY 2026-27" : ""} · click a month to show it`,
         <div style={{ height: compact ? 230 : 260 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={months} margin={{ top: 8, right: 4, left: compact ? -10 : 0, bottom: 0 }}>
+            <ComposedChart data={months} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="invMon" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={BRAND.blueBright} stopOpacity={1} /><stop offset="100%" stopColor={BRAND.blueBright} stopOpacity={0.45} />
                 </linearGradient>
               </defs>
               <CartesianGrid stroke={T.border} vertical={false} />
-              <XAxis dataKey="label" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} interval={compact ? 2 : 0} />
-              <YAxis tick={axis(T)} tickLine={false} axisLine={false} tickFormatter={fmtAxis} width={compact ? 38 : 46} />
+              <XAxis dataKey="label" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} interval={monthStep - 1} />
+              <YAxis tick={axis(T)} tickLine={false} axisLine={false} tickFormatter={fmtAxis} width={compact ? 40 : 46} />
               <YAxis yAxisId="c" orientation="right" tick={axis(T)} tickLine={false} axisLine={false} tickFormatter={fmtAxis} width={46} hide={compact} />
               <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <InvTip {...p} T={T} fmt={fmtPKR}
                 foot={p.payload?.[0] ? `${p.payload[0].payload.lines} lines ordered` : null} />} />
@@ -245,7 +257,7 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
               <defs><Grads id="invSup" color="#8B7CF6" /></defs>
               <CartesianGrid stroke={T.border} horizontal={false} />
               <XAxis type="number" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} tickFormatter={fmtAxis} />
-              <YAxis type="category" dataKey="short" tick={{ ...axis(T), fontSize: 11, fill: T.textSoft }} tickLine={false} axisLine={false} width={compact ? 118 : 168} />
+              <YAxis type="category" dataKey="name" tick={<OneLineTick T={T} w={compact ? 120 : 160} />} tickLine={false} axisLine={false} width={compact ? 120 : 160} />
               <Tooltip cursor={{ fill: T.rowHover }} content={(p) => {
                 const d = p.payload?.[0]?.payload;
                 return <InvTip {...p} label={d?.name || p.label} T={T} fmt={fmtPKR} colors={{ del: "#8B7CF6" }} foot={d ? `${d.lines} lines · ${d.pct}% delivered` : null} />;

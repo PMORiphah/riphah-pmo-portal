@@ -39,8 +39,20 @@ export const fieldLabel = (k) => FIELD_LABELS[k]
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONEY = /amount|bac|total|value_pkr|released|approved/;
 
+// Stage keys as people read them (wave 1: the log showed "identified -> df_review").
+const STAGE_NAMES = { pdd_not_submitted: "PDD Not Submitted", identified: "PDD Submitted", df_review: "DF Review",
+  ed_review: "ED Review", mt_review: "MT Review", approved: "Approved", closed: "Closed" };
+const stageName = (w) => STAGE_NAMES[w] || w;
+// A stored summary for display: "a -> b" stage moves and underscore stage keys become names, "->" an arrow.
+// Plain words such as "approved" elsewhere in a sentence are left alone. The stored text is unchanged.
+export const readableSummary = (s) => typeof s !== "string" ? s : s
+  .replace(/\b([a-z_]+)\s*->\s*([a-z_]+)\b/g, (m, a, b) => `${stageName(a)} → ${stageName(b)}`)
+  .replace(/\b(pdd_not_submitted|df_review|ed_review|mt_review)\b/g, (m) => STAGE_NAMES[m])
+  .replace(/\s*->\s*/g, " → ");
+
 export function fmtValue(k, v, names) {
   if (v === null || v === undefined || v === "") return "—";
+  if (k === "workflow_stage" && typeof v === "string" && STAGE_NAMES[v]) return STAGE_NAMES[v];
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "number" || (typeof v === "string" && MONEY.test(k) && /^-?\d+(\.\d+)?$/.test(v))) {
     const n = Number(v);
@@ -183,7 +195,7 @@ export function BurstList({ T, entry, fmtTime }) {
       {entry._burst.map(b => (
         <div key={b.id} style={{ display: "flex", gap: 10, fontSize: 12, lineHeight: 1.45 }}>
           <span style={{ color: T.dim, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{fmtTime(b.created_at)}</span>
-          <span style={{ color: T.text, minWidth: 0, overflowWrap: "anywhere" }}>{b.summary || "—"}</span>
+          <span style={{ color: T.text, minWidth: 0, overflowWrap: "anywhere" }}>{readableSummary(b.summary) || "—"}</span>
         </div>
       ))}
     </div>

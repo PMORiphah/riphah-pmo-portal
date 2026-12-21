@@ -16,7 +16,7 @@ import { StatusReportButton } from "./StatusReportButton.jsx";
 import { loadPendingPrs, PendingPrBadge, EMPTY_PRS } from "./pendingPr.jsx";
 import { kindOf, threadState, OVERALL, isItem, agoText, agoShort, dayText } from "./updateKinds.js";
 import { PmoReviewPage } from "./PmoReview.jsx";
-import { ActivityDetails, BurstList, groupBursts, burstSummary, notificationEntries } from "./ActivityDetail.jsx";
+import { ActivityDetails, BurstList, groupBursts, burstSummary, notificationEntries, readableSummary } from "./ActivityDetail.jsx";
 import { CashflowsPage } from "./Cashflows.jsx";
 import { AskPanel } from "./AskPanel.jsx";
 import { AssistantAvatar } from "./AssistantAvatar.jsx";
@@ -48,6 +48,7 @@ import {
   Sparkles, Sun, Moon, Camera, Copy, ShieldAlert, Lightbulb, Ellipsis, SlidersHorizontal,
   Award, Target, Trophy, CalendarCheck, Mail, Phone, MessageCircle, ListTree, Info, CalendarRange, History, ClipboardCheck,
   PackageCheck, FileBarChart, MonitorPlay, ListTodo, FileDiff, FileCheck2, BellRing, Boxes, BellOff, UserCog,
+  UserX, UserCheck, KeyRound, MapPin,
 } from "lucide-react";
 // SheetJS is ~150KB gzipped and is only needed when someone actually imports
 // or exports a spreadsheet — a rare, PMO-only action. Loading it eagerly made
@@ -7214,15 +7215,15 @@ function SettingsPage({ T, session }) {
       </SectionCard>
 
       {/* ── Danger zone ── */}
-      <SectionCard title="Portal Information">
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16 }}>
+      {/* Wave 1: plain words for the people who use it (was project ID, repository, stack and "Phase 2 of 3") */}
+      <SectionCard title="About the portal">
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:16 }}>
           {[
-            ["Database", "Supabase · Singapore (ap-southeast-1)"],
-            ["Project ID", "prmxkecomqqngvrmytcj"],
-            ["Hosting", "GitHub Pages"],
-            ["Repository", "PMORiphah/riphah-pmo-portal"],
-            ["Stack", "React + Supabase + PostgreSQL 17"],
-            ["Phase", "2 of 3 — Portal Build"],
+            ["What it is", "The PMO's portal for the FY 2026-27 CAPEX portfolio, past projects and PMO work"],
+            ["Run by", "Project Management Office, Riphah International University"],
+            ["Fiscal year", "July 2026 – June 2027"],
+            ["Your data", "Kept in a secure cloud database in Singapore; each role sees only what it is allowed to"],
+            ["Questions", "pmu@riphah.edu.pk"],
           ].map(([k,v]) => (
             <div key={k}>
               <div style={{ fontSize:10, fontWeight:700, color:T.dim, textTransform:"uppercase", letterSpacing:1, marginBottom:3 }}>{k}</div>
@@ -9633,7 +9634,8 @@ function UserManagementPage({ T, session }) {
   // ── Shared table styles ────────────────────────────────────────────────────
   const inp = { background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.md, padding:"9px 12px", fontSize:13.5, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", width:"100%", boxSizing:"border-box" };
   const th  = { fontSize:10, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:1, padding:"9px 16px", textAlign:"left", borderBottom:`1px solid ${T.border}`, background:T.card2, whiteSpace:"nowrap" };
-  const td  = { padding:"12px 16px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" };
+  const td  = { padding: vpD.width < 1500 ? "11px 10px" : "12px 16px", borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" };
+  const iconBtn = { padding:"6px 7px" };   // the Actions column's icon buttons (wave 1)
 
   return (
     <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.page }}>
@@ -9658,9 +9660,10 @@ function UserManagementPage({ T, session }) {
       ) : err ? (
         <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.textOf(ROSE), fontSize:13 }}>{err}</div>
       ) : (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), overflowX: vpD.isCompact ? "auto" : "visible" }}>
-          <table data-tour="users-table" style={{ ...tableStyles(T).table, minWidth: vpD.isCompact ? 800 : undefined }}>
-            <thead style={{ position:"sticky", top:0, zIndex:2 }}>
+        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), overflowX: vpD.isCompact && !vpD.isMobile ? "auto" : "visible" }}>
+          {/* Phones (wave 1): one card per person instead of a desktop table scrolled sideways */}
+          <table data-tour="users-table" style={{ ...tableStyles(T).table, minWidth: vpD.isCompact && !vpD.isMobile ? 800 : undefined }}>
+            <thead style={{ position:"sticky", top:0, zIndex:2, display: vpD.isMobile ? "none" : undefined }}>
               <tr>
                 <SortHeader T={T} label="Username" sortKey="username" sort={usort} onToggle={utoggle} />
                 <SortHeader T={T} label="Full Name" sortKey="fullname" sort={usort} onToggle={utoggle} />
@@ -9669,7 +9672,7 @@ function UserManagementPage({ T, session }) {
                 <SortHeader T={T} label="Role" sortKey="role" sort={usort} onToggle={utoggle} data-col="role" />
                 <SortHeader T={T} label="Status" sortKey="status" sort={usort} onToggle={utoggle} />
                 <th style={th} data-col="assigned">Assigned Projects</th>
-                {!ro && <th style={{ ...th, textAlign:"right" }}>Actions</th>}
+                {!ro && <th style={{ ...th, textAlign:"right", position:"sticky", right:0, zIndex:3 }}>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -9677,23 +9680,7 @@ function UserManagementPage({ T, session }) {
                 const rc = ROLE_CFG[u.role] || { label:u.role, c:T.dim };
                 const assigns = getUserAssignments(u.id);
                 const me = isMe(u.id);
-                return (
-                  <tr key={u.id} data-user={u.username} style={{ background: i%2===0 ? "transparent" : T.tableRow }}>
-                    <td style={td} data-col="username">
-                      <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-                        <div style={{ width:30, height:30, borderRadius:"50%", background:`linear-gradient(135deg,${NAVY},#0A3060)`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:700, color:"#fff", flexShrink:0 }}>
-                          {(u.username||"?")[0].toUpperCase()}
-                        </div>
-                        <span style={{ fontSize:13, fontWeight:600, color:T.text }}>{u.username}</span>
-                        {me && <span style={{ fontSize:10, color:T.dim }}>(you)</span>}
-                      </div>
-                    </td>
-                    <td style={{ ...td, fontSize:13, color:T.text }} data-col="fullname">
-                      {u.full_name || "—"}
-                      {u.designation && <div style={{ fontSize:11, color:T.muted, marginTop:2 }}>{u.designation}</div>}
-                    </td>
-                    <td style={{ ...td, fontSize:12, color:T.muted }} data-col="email">{u.email || "—"}</td>
-                    <td style={{ ...td, fontSize:12, color:T.muted }} data-col="phone">
+                const phoneEl = (<>
                       {editPhoneId === u.id ? (
                         <input
                           autoFocus
@@ -9711,8 +9698,8 @@ function UserManagementPage({ T, session }) {
                           style={ro ? undefined : { cursor:"pointer", borderBottom:"1px dashed "+T.border, paddingBottom:1 }}
                         >{u.phone || "—"}</span>
                       )}
-                    </td>
-                    <td style={td} data-col="role">
+                                    </>);
+                const roleEl = (
                       <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
                         {superAdmin && !me && !ro ? (
                           <Select T={T} size="sm" value={u.role} disabled={roleBusy === u.id} data-role-select={u.username}
@@ -9728,13 +9715,14 @@ function UserManagementPage({ T, session }) {
                         {googleList.get(String(u.email || "").toLowerCase()) && <span title="Can sign in with their Riphah Google account"
                           style={{ fontSize:10.5, fontWeight:700, color:T.textOf(DATA.info), background:`${DATA.info}18`, padding:"3px 8px", borderRadius:R.pill }}>Google</span>}
                       </div>
-                    </td>
-                    <td style={td}>
+                    
+                );
+                const statusEl = (
                       <span style={{ fontSize:11, fontWeight:700, color:u.is_active?T.textOf(EMERALD):ROSE, background:u.is_active?"rgba(45,212,191,0.12)":"rgba(248,113,113,0.12)", padding:"3px 10px", borderRadius:R.pill }}>
                         {u.is_active ? "Active" : "Inactive"}
                       </span>
-                    </td>
-                    <td style={{ ...td, fontSize:12, color:T.muted }} data-col="assigned">
+                );
+                const assignedEl = (<>
                       {u.role === "pmo"   ? <span style={{ color:(T.goldText || GOLD), fontSize:11, fontWeight:600 }}>All projects</span> :
                        u.role === "guest" ? (
                          assigns.length === 0
@@ -9743,35 +9731,27 @@ function UserManagementPage({ T, session }) {
                        ) :
                        assigns.length === 0 ? <span style={{ color:T.dim, fontSize:11 }}>None assigned</span> :
                        <span style={{ color:T.text, fontSize:12 }}>{assigns.length} project{assigns.length!==1?"s":""}</span>}
-                    </td>
-                    {!ro && <td style={{ ...td, textAlign:"right" }}>
+                </>);
+                const actionsEl = (<>
                       {!me && (
-                        <div style={{ display:"flex", gap:8, justifyContent:"flex-end", alignItems:"center" }}>
+                        <div style={{ display:"flex", gap:4, justifyContent:"flex-end", alignItems:"center" }}>
                           {u.is_active && (u.role === "project_manager" || u.role === "guest") && (
-                            <Button T={T} variant="ghost" size="sm" icon={Mail} onClick={() => setWelcomeFor(u.id)}
-                              title="Preview and send the welcome email that invites them to the portal">
-                              Welcome
-                            </Button>
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={Mail} onClick={() => setWelcomeFor(u.id)}
+                              title="Welcome email: preview and send the email that invites them to the portal" aria-label={`Welcome email to ${u.full_name || u.username}`} />
                           )}
                           {(u.role === "project_manager" || u.role === "guest") && (
-                            <Button T={T} variant="ghost" size="sm" icon={FolderKanban} onClick={() => openAssign(u)}
-                              title={u.role === "guest" ? "Give this Guest PM-level management on specific projects — they keep full portfolio visibility everywhere else" : undefined}>
-                              Assign
-                            </Button>
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={FolderKanban} onClick={() => openAssign(u)} aria-label={`Assign projects to ${u.full_name || u.username}`}
+                              title={u.role === "guest" ? "Assign projects: give this Guest PM-level management on specific projects — they keep full portfolio visibility everywhere else" : "Assign projects"} />
                           )}
                           {(u.role !== "pmo" || superAdmin) && !superIds.has(u.id) && (
-                            <Button T={T} variant="ghost" size="sm" tone={u.is_active ? undefined : T.positive}
-                              onClick={() => toggleActive(u)}
-                              title={u.is_active ? "Suspend this account — reversible" : "Restore access for this account"}>
-                              {u.is_active ? "Deactivate" : "Reactivate"}
-                            </Button>
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} tone={u.is_active ? undefined : T.positive} icon={u.is_active ? UserX : UserCheck}
+                              onClick={() => toggleActive(u)} aria-label={`${u.is_active ? "Deactivate" : "Reactivate"} ${u.full_name || u.username}`}
+                              title={u.is_active ? "Deactivate: suspend this account (reversible)" : "Reactivate: restore access for this account"} />
                           )}
                           {(u.role !== "pmo" || superAdmin) && !superIds.has(u.id) && (
-                            <Button T={T} variant="ghost" size="sm"
-                              onClick={() => setResettingUser(u)}
-                              title="Set a new password for this account directly">
-                              Reset Password
-                            </Button>
+                            <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={KeyRound}
+                              onClick={() => setResettingUser(u)} aria-label={`Reset the password of ${u.full_name || u.username}`}
+                              title="Reset password: set a new password for this account directly" />
                           )}
                           {(u.role !== "pmo" || superAdmin) && !superIds.has(u.id) && (
                             confirmDelete === u.id ? (
@@ -9783,12 +9763,70 @@ function UserManagementPage({ T, session }) {
                                 <Button T={T} variant="ghost" size="sm" onClick={() => setConfirmDelete(null)}>Cancel</Button>
                               </div>
                             ) : (
-                              <Button T={T} variant="danger" size="sm" icon={Trash2}
-                                onClick={() => setConfirmDelete(u.id)}>Delete</Button>
+                              <Button T={T} variant="ghost" size="sm" style={iconBtn} icon={Trash2} tone={T.danger}
+                                onClick={() => setConfirmDelete(u.id)} title="Delete this account (asks first)" aria-label={`Delete ${u.full_name || u.username}`} />
                             )
                           )}
                         </div>
                       )}
+                </>);
+                if (vpD.isMobile) return (
+                  <tr key={u.id} data-user={u.username}><td colSpan={8} style={{ padding:"6px 12px", borderBottom:"none" }}>
+                    <div data-user-card style={{ padding:"12px 14px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadow,
+                      borderLeft:`3px solid ${rc.c}` }}>
+                      <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                        <div style={{ width:34, height:34, borderRadius:"50%", background:`linear-gradient(135deg,${rc.c},${NAVY})`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:12, fontWeight:700, color:"#fff", flexShrink:0 }}>
+                          {nameInitials(String(u.full_name || u.username || "").replace(/\(.*?\)/g, "").trim(), (u.username || "?")[0].toUpperCase())}
+                        </div>
+                        <div style={{ flex:1, minWidth:0 }}>
+                          <div style={{ fontSize:14, fontWeight:700, color:T.text, lineHeight:1.25 }}>{u.full_name || u.username}{me && <span style={{ fontSize:10.5, color:T.dim, fontWeight:500 }}> (you)</span>}</div>
+                          <div style={{ fontSize:11.5, color:T.muted, overflowWrap:"anywhere" }}>{u.username}{u.designation ? ` · ${u.designation}` : ""}</div>
+                        </div>
+                        {statusEl}
+                      </div>
+                      <div data-col="role" style={{ marginTop:10 }}>{roleEl}</div>
+                      <div style={{ display:"grid", gridTemplateColumns:"auto minmax(0,1fr)", gap:"4px 10px", marginTop:10, fontSize:12, color:T.muted }}>
+                        <Mail size={13} style={{ marginTop:2 }} /><span style={{ overflowWrap:"anywhere" }}>{u.email || "—"}</span>
+                        <Phone size={13} style={{ marginTop:2 }} /><span>{phoneEl}</span>
+                        <FolderKanban size={13} style={{ marginTop:2 }} /><span>{assignedEl}</span>
+                      </div>
+                      {!ro && !me && <div style={{ display:"flex", justifyContent:"flex-end", marginTop:10, paddingTop:8, borderTop:`1px solid ${T.border}` }}>{actionsEl}</div>}
+                    </div>
+                  </td></tr>
+                );
+                return (
+                  <tr key={u.id} data-user={u.username} style={{ background: i%2===0 ? "transparent" : T.tableRow }}>
+                    <td style={td} data-col="username">
+                      <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                        <div style={{ width:30, height:30, borderRadius:"50%", background:`linear-gradient(135deg,${NAVY},#0A3060)`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:700, color:"#fff", flexShrink:0 }}>
+                          {(u.username||"?")[0].toUpperCase()}
+                        </div>
+                        <span style={{ fontSize:13, fontWeight:600, color:T.text }}>{u.username}</span>
+                        {me && <span style={{ fontSize:10, color:T.dim }}>(you)</span>}
+                      </div>
+                    </td>
+                    <td style={{ ...td, fontSize:13, color:T.text }} data-col="fullname">
+                      {u.full_name || "—"}
+                      {u.designation && <div style={{ fontSize:11, color:T.muted, marginTop:2 }}>{u.designation}</div>}
+                    </td>
+                    <td style={{ ...td, fontSize:12, color:T.muted }} data-col="email">{u.email || "—"}</td>
+                    <td style={{ ...td, fontSize:12, color:T.muted }} data-col="phone">
+                      {phoneEl}
+</td>
+                    <td style={td} data-col="role">
+                      {roleEl}
+</td>
+                    <td style={td}>
+                      {statusEl}
+                    </td>
+                    <td style={{ ...td, fontSize:12, color:T.muted }} data-col="assigned">
+                      {assignedEl}
+                    </td>
+                    {/* Wave 1: icon buttons (named on hover and for screen readers) in a column that stays in view; at 1366 the
+                        five labelled buttons ran off the table with no header */}
+                    {!ro && <td data-col="actions" style={{ ...td, textAlign:"right", position:"sticky", right:0, zIndex:1, padding:"8px 12px",
+                      background: T.surface, boxShadow:`-8px 0 12px -10px ${T.mode === "dark" ? "rgba(0,0,0,0.6)" : "rgba(15,40,70,0.18)"}` }}>
+                      {actionsEl}
                     </td>}
                   </tr>
                 );
@@ -10120,6 +10158,7 @@ function ActivityLogPage({ T, session, supa }) {
   // A login row opens the session behind it; everything else is inert.
   const [openSession, setOpenSession] = useState(null);
   const [entries,      setEntries]      = useState([]);
+  const vpL = useViewport();   // phones (wave 1): each entry as a stacked card, not a five-column table
   const LOG_SORT = useMemo(() => ({
     when:   e => e.created_at || "",
     actor:  e => (e.actor_name || "").toLowerCase(),
@@ -10457,7 +10496,7 @@ function ActivityLogPage({ T, session, supa }) {
       ) : (
         <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }) }}>
           <table style={tableStyles(T).table}>
-            <thead style={{ position:"sticky", top:0, zIndex:2 }}>
+            <thead style={{ position:"sticky", top:0, zIndex:2, display: vpL.isMobile ? "none" : undefined }}>
               <tr>
                 <SortHeader T={T} label="Timestamp" sortKey="when" sort={lsort} onToggle={ltoggle} />
                 <SortHeader T={T} label="Actor" sortKey="actor" sort={lsort} onToggle={ltoggle} />
@@ -10480,9 +10519,31 @@ function ActivityLogPage({ T, session, supa }) {
                 // Every other row expands in place to show what changed.
                 const isOpen = openRow === e.id;
                 const toggleRow = () => setOpenRow(o => o === e.id ? null : e.id);
+                const openIt = sid ? () => setOpenSession(sid) : tourUser ? () => setOpenTour({ userId: tourUser, name: e.actor_name }) : toggleRow;
+                const phoneRow = vpL.isMobile && (
+                  <tr style={{ background: isOpen ? T.card2 : rowBg, cursor:"pointer" }} onClick={openIt} aria-expanded={sid || tourUser ? undefined : isOpen}>
+                    <td colSpan={5} style={{ padding:"11px 14px", borderBottom:`1px solid ${T.border}` }}>
+                      <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap" }}>
+                        <span style={{ width:8, height:8, borderRadius:"50%", background:ac.dot || ac.c, flexShrink:0 }} />
+                        <span style={{ padding:"2px 8px", borderRadius:R.pill, background:ac.bg, color:ac.c, fontSize:10.5, fontWeight:700, whiteSpace:"nowrap" }}>{ac.label}</span>
+                        <span style={{ fontSize:11.5, color:T.muted }}>{ent}</span>
+                        <span style={{ marginLeft:"auto", ...TYPE.caption, color:T.dim, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap" }}>{date} · {time}</span>
+                      </div>
+                      <div style={{ display:"flex", alignItems:"flex-start", gap:6, marginTop:6 }}>
+                        <div style={{ flex:1, minWidth:0, fontSize:13, color:T.text, lineHeight:1.45, overflowWrap:"anywhere" }}>
+                          {e._burst ? <><b>{burstSummary(e)}</b><div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>{readableSummary(e._burst[0].summary)}{e._burst.length > 1 ? ` and ${e._burst.length - 1} more` : ""}</div></>
+                            : (readableSummary(e.summary) || "—")}
+                        </div>
+                        {!sid && !tourUser && <ChevronRight size={14} color={T.dim} aria-hidden="true" style={{ flexShrink:0, marginTop:3, transition:"transform .18s ease", transform: isOpen ? "rotate(90deg)" : "none" }} />}
+                      </div>
+                      <div style={{ ...TYPE.caption, color:T.dim, marginTop:4 }}>{e.actor_name || "System"} · <span style={{ color:rc.c, fontWeight:600 }}>{rc.label}</span></div>
+                      {e.action === "import" && e.details?.snapshot_id && <div onClick={ev => ev.stopPropagation()}><RestoreSnapshotButton T={T} session={session} entry={e} /></div>}
+                    </td>
+                  </tr>
+                );
                 return (
                   <Fragment key={e.id}>
-                  <tr style={{ background: isOpen ? T.card2 : rowBg, cursor:"pointer" }}
+                  {phoneRow || <tr style={{ background: isOpen ? T.card2 : rowBg, cursor:"pointer" }}
                     onClick={sid ? () => setOpenSession(sid)
                            : tourUser ? () => setOpenTour({ userId: tourUser, name: e.actor_name }) : toggleRow}
                     aria-expanded={sid || tourUser ? undefined : isOpen}
@@ -10534,9 +10595,9 @@ function ActivityLogPage({ T, session, supa }) {
                           {e._burst ? (<>
                             <div style={{ fontWeight:600 }}>{burstSummary(e)}</div>
                             <div style={{ ...TYPE.caption, color:T.dim, marginTop:2, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-                              {e._burst[0].summary}{e._burst.length > 1 ? ` and ${e._burst.length - 1} more` : ""}
+                              {readableSummary(e._burst[0].summary)}{e._burst.length > 1 ? ` and ${e._burst.length - 1} more` : ""}
                             </div>
-                          </>) : (e.summary || <span style={{ color:T.dim }}>—</span>)}
+                          </>) : (readableSummary(e.summary) || <span style={{ color:T.dim }}>—</span>)}
                         </div>
                         {!sid && !tourUser && (
                           <ChevronRight size={14} color={T.dim} aria-hidden="true"
@@ -10547,7 +10608,7 @@ function ActivityLogPage({ T, session, supa }) {
                         <RestoreSnapshotButton T={T} session={session} entry={e} />
                       )}
                     </td>
-                  </tr>
+                  </tr>}
                   {isOpen && (
                     <tr style={{ background:T.card2 }}>
                       <td colSpan={5} style={{ padding:"4px 12px 14px", borderBottom:`1px solid ${T.border}` }}>
@@ -11573,7 +11634,11 @@ function TeamPage({ T, session }) {
     } catch(_) {}
   };
 
-  const CONTACT_ICONS = { email:"✉️", phone:"📞", address:"🏛️", office:"📍", hours:"🕐", website:"🌐" };
+  // Wave 1: lucide icons in tinted squares (were emoji, which render differently on every device)
+  const CONTACT_ICONS = { email:[Mail, BRAND.blueBright], phone:[Phone, DATA.positive], address:[Landmark, BRAND.gold],
+    office:[MapPin, DATA.danger], hours:[Clock, DATA.violet], website:[Globe, DATA.cyan] };
+  // Vacant MTO cards only for the PMO, who fills them in; everyone else sees the people who are there.
+  const mtoShown = ["mto1", "mto2"].filter(k => isPMO || team?.[k]?.name);
   const CONTACT_LABELS = { email:"Email", phone:"Phone", address:"Address", office:"Office Location", hours:"Office Hours", website:"Website" };
   const borderColor = T.border;
 
@@ -11647,8 +11712,8 @@ function TeamPage({ T, session }) {
                   title={MEMBER_TITLES[roleId]} initials={initials}
                   isPMO={isPMO} onEdit={()=>setEditMember(roleId)} />
               ))}
-              <div style={{ ...TYPE.label, color:T.dim, textAlign:"center", marginTop:SP.sm }}>Reporting to the Executive PMOs and Projects Officer</div>
-              {["mto1", "mto2"].map((roleId) => (
+              {mtoShown.length > 0 && <div style={{ ...TYPE.label, color:T.dim, textAlign:"center", marginTop:SP.sm }}>Reporting to the Executive PMOs and Projects Officer</div>}
+              {mtoShown.map((roleId) => (
                 <OrgCardInner key={roleId} T={T} roleId={roleId} data={team?.[roleId]}
                   title={MEMBER_TITLES[roleId]} initials="MT"
                   isPMO={isPMO} onEdit={()=>setEditMember(roleId)} />
@@ -11715,26 +11780,26 @@ function TeamPage({ T, session }) {
                         isPMO={isPMO} onEdit={()=>setEditMember(roleId)} />
                     </div>
                     {/* Usman, Abdullah and Atisham: a drop towards the MTOs below. */}
-                    {i > 0 && <div aria-hidden="true" style={{ width:2, height:22, background:borderColor, flexShrink:0 }} />}
-                    {i === 0 && <div aria-hidden="true" style={{ height:22, flexShrink:0 }} />}
+                    {i > 0 && mtoShown.length > 0 && <div aria-hidden="true" style={{ width:2, height:22, background:borderColor, flexShrink:0 }} />}
+                    {(i === 0 || !mtoShown.length) && <div aria-hidden="true" style={{ height:22, flexShrink:0 }} />}
                   </div>
                 ))}
               </div>
 
               {/* Tier 4 (18 Nov 2026): two MTO PMOs reporting to the three cards above (columns 2-4). The bar joins
                   those three drops; one line runs down from its middle (the centre of column 3) to the two MTOs. */}
-              <div data-tier="mto" style={{ display:"grid", gridTemplateColumns:"repeat(4, minmax(0, 1fr))", gap:SP.lg, width:"100%" }}>
+              {mtoShown.length > 0 && <div data-tier="mto" style={{ display:"grid", gridTemplateColumns:"repeat(4, minmax(0, 1fr))", gap:SP.lg, width:"100%" }}>
                 <div style={{ gridColumn:"2 / 5", display:"flex", flexDirection:"column", alignItems:"center", position:"relative" }}>
                   {/* bar from the centre of column 2 to the centre of column 4 */}
                   <span aria-hidden="true" style={{ position:"absolute", top:0, height:2, background:borderColor,
                     left:`calc((100% - ${2 * SP.lg}px) / 6)`, right:`calc((100% - ${2 * SP.lg}px) / 6)` }} />
                   <div aria-hidden="true" style={{ width:2, height:26, background:borderColor, flexShrink:0 }} />
-                  <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0, 1fr))", gap:SP.lg, width:"68%" }}>
-                    {["mto1", "mto2"].map((roleId, i) => (
+                  <div style={{ display:"grid", gridTemplateColumns:`repeat(${mtoShown.length}, minmax(0, 1fr))`, gap:SP.lg, width: mtoShown.length > 1 ? "68%" : "34%" }}>
+                    {mtoShown.map((roleId, i) => (
                       <div key={roleId} style={{ display:"flex", flexDirection:"column", alignItems:"center" }}>
                         <div aria-hidden="true" style={{ position:"relative", width:"100%", height:26 }}>
-                          <span style={{ position:"absolute", top:0, height:2, background:borderColor,
-                            left: i === 0 ? "50%" : `-${SP.lg / 2}px`, right: i === 1 ? "50%" : `-${SP.lg / 2}px` }} />
+                          {mtoShown.length > 1 && <span style={{ position:"absolute", top:0, height:2, background:borderColor,
+                            left: i === 0 ? "50%" : `-${SP.lg / 2}px`, right: i === 1 ? "50%" : `-${SP.lg / 2}px` }} />}
                           <span style={{ position:"absolute", top:0, bottom:0, left:"50%", width:2, marginLeft:-1, background:borderColor }} />
                         </div>
                         <div style={{ width:"100%", display:"flex", flex:1 }}>
@@ -11746,7 +11811,7 @@ function TeamPage({ T, session }) {
                     ))}
                   </div>
                 </div>
-              </div>
+              </div>}
 
             </div>
           </div>
@@ -11765,7 +11830,9 @@ function TeamPage({ T, session }) {
               if (!val) return null;
               return (
                 <div key={key} style={{ display:"flex", gap:12, padding:"10px 0", borderBottom:`1px solid ${T.border}22`, alignItems:"flex-start" }}>
-                  <span style={{ fontSize:18, flexShrink:0, lineHeight:1 }}>{CONTACT_ICONS[key]}</span>
+                  {(() => { const [Ic, c] = CONTACT_ICONS[key]; return (
+                    <span aria-hidden="true" style={{ width:32, height:32, borderRadius:R.md, flexShrink:0, display:"grid", placeItems:"center",
+                      background:`${c}1c`, border:`1px solid ${c}44` }}><Ic size={15} color={T.textOf(c)} strokeWidth={2} /></span>); })()}
                   <div>
                     <div style={{ fontSize:10, fontWeight:700, color:T.dim, textTransform:"uppercase", letterSpacing:1, marginBottom:2 }}>{label}</div>
                     <div style={{ fontSize:13.5, color:T.text, overflowWrap:"break-word" }}>{val}</div>
@@ -11797,7 +11864,7 @@ function ComingSoon({ T, title }) {
     <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:12, color:T.muted }}>
       <div style={{ fontSize:32 }}>🏗️</div>
       <div style={{ fontSize:16, fontWeight:600, color:T.text }}>{title}</div>
-      <div style={{ fontSize:13, color:T.muted }}>This section is being built as part of Phase 2.</div>
+      <div style={{ fontSize:13, color:T.muted }}>This section is on its way.</div>
     </div>
   );
 }
