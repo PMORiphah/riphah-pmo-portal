@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { Lightbulb, Plus, Pencil, Trash2, X } from "lucide-react";
 import { TYPE, SP, R, MOTION } from "./theme.js";
-import { Select } from "./ui.jsx";
+import { useEscape } from "./useEscape.js";
+import { Select, EmptyState } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -103,6 +104,8 @@ function LessonDetailModal({ T, lesson, canWrite, onClose, onEdit, onDelete }) {
     ["What went wrong", lesson.what_went_wrong],
     ["Recommendation for future projects", lesson.recommendation],
   ];
+  useEscape(onClose); // Escape closes this window (Wave 1)
+
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
       WebkitBackdropFilter: "blur(6px)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -177,6 +180,8 @@ function LessonFormModal({ T, session, supa, lesson, projectId, projects, onClos
     } catch (e) { setErr(e.message || "Could not save this lesson."); }
     setSaving(false);
   };
+
+  useEscape(onClose, !saving); // Escape closes this window (Wave 1)
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
@@ -255,6 +260,8 @@ function LessonFormModal({ T, session, supa, lesson, projectId, projects, onClos
 }
 
 function ConfirmDeleteLesson({ T, lesson, onCancel, onConfirm }) {
+  useEscape(onCancel); // Escape closes this window (Wave 1)
+
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
       WebkitBackdropFilter: "blur(6px)", zIndex: 320, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -307,7 +314,7 @@ export function ProjectLessonsPanel({ T, session, supa, projectId, canWrite }) {
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: SP.sm, marginBottom: SP.md, flexWrap: "wrap" }}>
         <div style={{ ...TYPE.label, color: T.muted }}>{lessons?.length ?? 0} lesson{lessons?.length === 1 ? "" : "s"} logged</div>
-        {canWrite && (
+        {canWrite && lessons?.length > 0 && (
           <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", background: "#185078",
               border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
@@ -321,10 +328,16 @@ export function ProjectLessonsPanel({ T, session, supa, projectId, canWrite }) {
       {lessons === null ? (
         <div style={{ ...TYPE.caption, color: T.dim }}>Loading…</div>
       ) : lessons.length === 0 ? (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: SP.xl,
-          color: T.muted, background: T.surfaceRaised, borderRadius: R.md, border: `1px solid ${T.border}` }}>
-          <Lightbulb size={22} color={T.dim} />
-          <div style={{ ...TYPE.bodySm }}>No lessons logged for this project yet.</div>
+        <div data-empty="lessons" style={{ background: T.surfaceRaised, borderRadius: R.lg, border: `1px dashed ${T.borderStrong}` }}>
+          <EmptyState T={T} icon={Lightbulb} tone="#D8B04A" compact
+            title="No lessons logged yet"
+            message="What went well, what went wrong and what the next project should do differently. Lessons are shared across the portfolio so future projects can learn from this one."
+            action={canWrite ? (
+              <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#185078",
+                  border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
+                <Plus size={13} /> Add Lesson
+              </button>) : null} />
         </div>
       ) : lessons.map((l, i) => (
         <LessonCard key={l.id} T={T} lesson={l} index={i} showProject={false} onOpen={setDetail} />

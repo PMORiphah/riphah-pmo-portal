@@ -4097,11 +4097,12 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
     background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.sm,
     padding:"9px 11px", fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily,
     outline:"none", width:"100%", boxSizing:"border-box",
+    // Native date fields draw their calendar icon for this scheme, so it is visible on navy (Wave 1 bug 28).
+    colorScheme: T.mode === "dark" ? "dark" : "light",
     transition:`border-color ${MOTION.fast}, box-shadow ${MOTION.fast}`,
   };
-  const sel = {...inp, cursor:"pointer", appearance:"none", WebkitAppearance:"none", MozAppearance:"none",
-    backgroundImage:"url(\"data:image/svg+xml;charset=UTF-8,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%237C95AF' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
-    backgroundRepeat:"no-repeat", backgroundPosition:"right 10px center", paddingRight:26 };
+  // The fields use the portal's Select, which draws its own chevron: no second chevron here (Wave 1 bug 28).
+  const sel = {...inp, cursor:"pointer"};
   const lbl = {...TYPE.label, display:"block", color:T.muted, marginBottom:5};
 
   return (
@@ -4136,9 +4137,12 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
           <Col><label style={lbl}>Region</label><Select T={T} value={form.region_id} onChange={e=>set("region_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.regions.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</Select></Col>
           <Col><label style={lbl}>Organization</label><Select T={T} value={form.segment_id} onChange={e=>set("segment_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.segments.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Col>
         </Row>
-        <Row mb={0}>
+        <Row>
           <Col flex={2}><label style={lbl}>Cost Centre</label><Select T={T} value={form.cost_center_id} onChange={e=>set("cost_center_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.cost_centers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Col>
           <Col flex={2}><label style={lbl}>Campus / Site</label><Select T={T} value={form.campus_id} onChange={e=>set("campus_id",e.target.value)} style={sel}><option value="">— None —</option>{(lookups.campuses||[]).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Col>
+        </Row>
+        {/* Own row, so "e.g. Construction" and "1st Priority" are never cut (Wave 1 bug 28). */}
+        <Row mb={0}>
           <Col><label style={lbl}>Project Type</label><input value={form.project_type} onChange={e=>set("project_type",e.target.value)} placeholder="e.g. Construction" style={inp}/></Col>
           <Col><label style={lbl}>Priority</label><Select T={T} value={form.priority} onChange={e=>set("priority",e.target.value)} style={sel}><option value="">— None —</option><option value="top_priority">1st Priority</option><option value="second_priority">2nd Priority</option><option value="third_priority">3rd Priority</option><option value="carry_forward">Carry Forward</option></Select></Col>
         </Row>
@@ -5178,11 +5182,11 @@ function ProjectsPage({ T, session, onSelectProject,
     { key:"fiscal_year", label:"Fiscal Year", sort:"fiscal_year", min:92 },
     { key:"org",         label:"Organization",sort:"org",         min:104 },
     { key:"code",        label:"Project ID",  sort:"code",        min:118 },
-    { key:"name",        label:"Project Name",sort:"name",        min:230, grow:true },
+    { key:"name",        label:"Project Name",sort:"name",        min:258, grow:true },   // 230 + room kept for the hover Open button
     { key:"df",          label:"DF Rec",      sort:"df",          min:96,  num:true },
     { key:"bac",         label:"Approved",    sort:"bac",         min:96,  num:true },
     { key:"segment",     label:"Segment",     sort:"segment",     min:104 },
-    { key:"priority",    label:"Priority",    sort:"priority",    min:104 },
+    { key:"priority",    label:"Priority",    sort:"priority",    min:112 },   // "2nd Priority" badge fits whole
     { key:"strategic",   label:"Strategic Priority", sort:"strategic", min:150 },
     { key:"stage",       label:"Stage",       sort:"stage",       min:132 },
     { key:"cc",          label:"Cost Centre", sort:"cc",          min:112 },
@@ -5282,16 +5286,18 @@ function ProjectsPage({ T, session, onSelectProject,
       );
       case "name": {
         const closed = isClosedRow(p);
-        // On hover a PCR row keeps room for the Open chip, so a long name ellipsises before the pill
-        // and the chip sits to its right instead of over it.
+        // Every row keeps room for the hover Open chip (Wave 1), so the chip never sits over the name and
+        // the row does not reflow on hover. A long name (or one with PCR / Pending PR badges) wraps to two
+        // lines instead of being cut.
         return (
-          <span style={{ display:"flex", alignItems:"center", gap:6, minWidth:0,
-            paddingRight: hovered && p.pcr && onSelectProject ? 64 : 0 }}>
+          <span style={{ display:"flex", alignItems:"center", flexWrap:"wrap", columnGap:6, rowGap:3, minWidth:0,
+            paddingRight: onSelectProject ? 32 : 0 }}>
             {closed && closedMark()}
             <span data-peek={p.name}
               data-peek-meta={[closed && "Closed", p.pcr && "Project change request (PCR)"].filter(Boolean).join(" · ") || undefined}
-              style={{ display:"block", minWidth:0, overflow:"hidden",
-              textOverflow:"ellipsis", whiteSpace:"nowrap", fontWeight: hovered ? 600 : 450,
+              style={{ display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", minWidth:0, overflow:"hidden",
+              flex:"1 1 150px",
+              whiteSpace:"normal", lineHeight:1.35, overflowWrap:"anywhere", fontWeight: hovered ? 600 : 450,
               color: closed ? T.textSoft : T.text, transition:`font-weight ${MOTION.fast}` }}>{p.name}</span>
             {p.pcr && pcrPill()}
             {seesPmo && <PendingPrBadge T={T} n={prs.projects[p.id]} />}
@@ -5308,8 +5314,8 @@ function ProjectsPage({ T, session, onSelectProject,
         const pct = maxBac > 0 ? Math.round((v / maxBac) * 100) : 0;
         return (
           <span style={{ display:"inline-flex", flexDirection:"column", alignItems:"flex-end", gap:3, minWidth:64 }}>
-            <span style={{ fontVariantNumeric:"tabular-nums", fontWeight:700,
-              color: v > 0 ? (T.goldText || BRAND.gold) : T.dim }}>{fmtM(p.bac)}</span>
+            <span title={v > 0 ? undefined : "No approved budget yet"} style={{ fontVariantNumeric:"tabular-nums", fontWeight:700,
+              color: v > 0 ? (T.goldText || BRAND.gold) : T.dim }}>{v > 0 ? fmtM(p.bac) : "—"}</span>
             {/* Replaces the earlier full-cell tint, which read as a muddy
                 block in dark mode. A hairline under the figure carries the
                 same comparison without fighting the row background. */}
@@ -5597,7 +5603,7 @@ function ProjectsPage({ T, session, onSelectProject,
                   </div>
                   <div>
                     <div style={{ ...TYPE.label, color:T.muted, marginBottom:2 }}>Approved</div>
-                    <div style={{ ...TYPE.bodySm, fontWeight:700, color: +p.bac > 0 ? (T.goldText || BRAND.gold) : T.dim }}>{fmtM(p.bac)}</div>
+                    <div style={{ ...TYPE.bodySm, fontWeight:700, color: +p.bac > 0 ? (T.goldText || BRAND.gold) : T.dim }}>{+p.bac > 0 ? fmtM(p.bac) : "—"}</div>
                   </div>
                   {isPMO && (
                     <div style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:6 }} onClick={e => e.stopPropagation()}>
@@ -5642,7 +5648,10 @@ function ProjectsPage({ T, session, onSelectProject,
               name silently overrides every min-width and pushes Stage and
               Actions off the right edge, which is the bug this page shipped
               with. Widths are proportional to each column's declared minimum. */}
-          <table data-tour="projects-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, tableLayout:"fixed" }}>
+          {/* Light mode: the table sits above the shell's fixed background glow (aurora, z 0-1), which
+              otherwise tinted the first rows blue through the white rows (Wave 1 bug 21). */}
+          <table data-tour="projects-table" style={{ width:"100%", borderCollapse:"separate", borderSpacing:0, tableLayout:"fixed",
+            ...(T.mode === "dark" ? null : { position:"relative", zIndex:2 }) }}>
             <colgroup>
               <col style={{ width:58 }} />
               {(() => {
@@ -5715,9 +5724,11 @@ function ProjectsPage({ T, session, onSelectProject,
                     onClick={() => onSelectProject && onSelectProject(p.id)}
                     onMouseEnter={() => setHoverId(p.id)} onMouseLeave={() => setHoverId(null)}
                     style={{
-                      background: hovered
+                      // Light mode: opaque rows, so the page's background glow does not band them blue.
+                      background: (hovered
                         ? `linear-gradient(90deg, ${pClr}14, ${closed ? EMERALD + T.badge : T.rowHover} 22%)`
-                        : closed ? closedTint : i % 2 === 0 ? "transparent" : T.rowAlt,
+                        : closed ? `linear-gradient(${closedTint}, ${closedTint})` : `linear-gradient(${i % 2 === 0 ? "transparent" : T.rowAlt}, ${i % 2 === 0 ? "transparent" : T.rowAlt})`)
+                        + (T.mode === "dark" ? "" : `, ${T.surface}`),
                       cursor: onSelectProject ? "pointer" : "default",
                       transition:`background ${MOTION.fast}`,
                     }}>
@@ -5733,19 +5744,15 @@ function ProjectsPage({ T, session, onSelectProject,
                             the row states what clicking will do (§14). */}
                         {c.key === "name" && hovered && onSelectProject && (
                           <>
-                          {!p.pcr && <span aria-hidden="true" style={{
-                            position:"absolute", right:0, top:0, bottom:0, width:96,
-                            background:`linear-gradient(90deg, transparent, ${T.surface} 55%)`,
-                            pointerEvents:"none",
-                          }} />}
-                          <span className="pmo-rise" style={{
-                            position:"absolute", right:8, top:"50%", transform:"translateY(-50%)",
-                            display:"inline-flex", alignItems:"center", gap:3,
-                            ...TYPE.caption, fontWeight:700, color:T.blueBright,
-                            background:T.surfaceRaised, borderRadius:R.pill,
-                            padding:"2px 8px", border:`1px solid ${T.blueBright}44`,
-                            boxShadow:T.shadowSm, pointerEvents:"none",
-                          }}>Open <ChevronRight size={11} /></span>
+                          {/* A round Open arrow in the room the name cell keeps free, so it never covers the name. */}
+                          <span aria-hidden="true" style={{ position:"absolute", right:6, top:0, bottom:0, display:"flex",
+                            alignItems:"center", pointerEvents:"none" }}>
+                            <span className="pmo-rise" title="Open project" style={{
+                              display:"inline-flex", alignItems:"center", justifyContent:"center", width:24, height:24,
+                              color:T.blueBright, background:T.surfaceRaised, borderRadius:R.pill,
+                              border:`1px solid ${T.blueBright}55`, boxShadow:T.shadowSm,
+                            }}><ChevronRight size={14} strokeWidth={2.4} /></span>
+                          </span>
                           </>
                         )}
                       </td>
@@ -7638,7 +7645,9 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
                   color:T.textOf(kind.c) }}>{kind.t}</span>
               </div>
               <div style={{ flex:1, minWidth:0 }}>
-                <div style={{ fontSize:12.5, fontWeight:600, color:T.text, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{att.file_name}</div>
+                {/* Two lines before it is cut, and the full name on hover (Wave 1 bug 30). */}
+                <div title={att.file_name} style={{ fontSize:12.5, fontWeight:600, color:T.text, lineHeight:1.4, overflow:"hidden",
+                  display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflowWrap:"anywhere" }}>{att.file_name}</div>
                 <div style={{ ...TYPE.caption, color:T.muted, marginTop:3, lineHeight:1.5 }}>
                   {fmtBytes(att.file_size)} · {att.uploaded_by_name || "Unknown"}
                 </div>
@@ -7659,6 +7668,97 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
           ); })}
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Project page chrome (Wave 1) ────────────────────────────────────────────
+// Slim bar that replaces the hero title once it scrolls away (bug 22). Height 0 in the flow, so the
+// page never jumps; it fades and slides in (transform/opacity only, still under reduced motion).
+function ProjectStickyBar({ T, show, h, isCompact, onBack, returnLabel, code, name, stage, isClosed }) {
+  const st = STAGE_META[stage];
+  return (
+    <div style={{ position:"sticky", top:0, height:0, zIndex:36 }}>
+      <div data-project-bar="" aria-hidden={!show} style={{
+        position:"absolute", left:0, right:0, top:0, height:h, boxSizing:"border-box",
+        display:"flex", alignItems:"center", gap:SP.md, padding:`0 ${isCompact ? SP.lg : SP.xxl}px`,
+        background:T.hero, borderBottom:`1px solid ${T.heroBorder}`, boxShadow: show ? "0 8px 22px -14px rgba(0,0,0,0.55)" : "none",
+        opacity: show ? 1 : 0, transform: show ? "none" : "translateY(-8px)", pointerEvents: show ? "auto" : "none",
+        transition:`opacity ${MOTION.base}, transform ${MOTION.base}`,
+      }}>
+        <button type="button" onClick={onBack} tabIndex={show ? 0 : -1} title={`Back to ${returnLabel || "Projects"}`}
+          aria-label={`Back to ${returnLabel || "Projects"}`} className="pmo-focusable"
+          style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", width:28, height:28, flexShrink:0,
+            borderRadius:R.pill, border:`1px solid ${T.heroDivider || T.heroBorder}`, background:"transparent",
+            color:T.heroFgSoft, cursor:"pointer", padding:0 }}>
+          <ChevronRight size={14} style={{ transform:"rotate(180deg)" }} />
+        </button>
+        <div style={{ minWidth:0, flex:1, display:"flex", alignItems:"baseline", gap:SP.sm }}>
+          <span style={{ ...TYPE.display, fontSize: isCompact ? 15 : 17, color:T.heroFg, lineHeight:1.2,
+            overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", minWidth:0 }}>{name}</span>
+          {!isCompact && code && code !== "-" && (
+            <span style={{ ...TYPE.mono, fontSize:11, color:T.heroFgMuted, whiteSpace:"nowrap", flexShrink:0 }}>{code}</span>
+          )}
+        </div>
+        <Badge T={T} size="sm" color={isClosed ? EMERALD : (st?.color || T.neutral)}>{st?.label || stage || "—"}</Badge>
+      </div>
+    </div>
+  );
+}
+
+// The project's tab strip, pinned under the sticky bar, with edge fades and arrow buttons whenever
+// tabs run past the edge (bug 23), so it is clear there are more tabs.
+function ProjectTabStrip({ T, top, pad, deps, children }) {
+  const ref = useRef(null);
+  const [edge, setEdge] = useState({ l:false, r:false });
+  const check = useCallback(() => {
+    const el = ref.current; if (!el) return;
+    const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdge(e => (e.l === l && e.r === r ? e : { l, r }));
+  }, []);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    check();
+    const t = setTimeout(check, 120);
+    el.addEventListener("scroll", check, { passive:true });
+    window.addEventListener("resize", check);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : null;
+    ro?.observe(el); if (el.firstElementChild) ro?.observe(el.firstElementChild);
+    return () => { clearTimeout(t); el.removeEventListener("scroll", check); window.removeEventListener("resize", check); ro?.disconnect(); };
+  }, [check, deps]);
+  const nudge = (dir) => {
+    const el = ref.current; if (!el) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: dir * Math.max(160, el.clientWidth * 0.6), behavior: still ? "auto" : "smooth" });
+  };
+  const fade = (side) => ({
+    position:"absolute", top:0, bottom:10, [side]:0, width:72, zIndex:2, pointerEvents:"none",
+    background:`linear-gradient(${side === "left" ? "90deg" : "270deg"}, ${T.surface} 38%, transparent)`,
+  });
+  const arrow = (side, dir) => (
+    <button type="button" aria-label={dir < 0 ? "Show earlier tabs" : "Show more tabs"} title={dir < 0 ? "Earlier tabs" : "More tabs"}
+      onClick={() => nudge(dir)} className="pmo-focusable"
+      style={{ position:"absolute", top:"calc(50% - 5px)", [side]:6, transform:"translateY(-50%)", zIndex:3,
+        width:28, height:28, borderRadius:R.pill, display:"inline-flex", alignItems:"center", justifyContent:"center",
+        padding:0, cursor:"pointer", background:T.surfaceRaised || T.surface, color:T.text,
+        border:`1px solid ${T.borderStrong || T.border}`, boxShadow:T.shadowSm }}>
+      <ChevronRight size={15} style={{ transform: dir < 0 ? "rotate(180deg)" : "none" }} />
+    </button>
+  );
+  return (
+    <div data-tabstrip="" style={{ position:"sticky", top, zIndex:30, marginBottom:-10 }}>
+      {/* Up to twelve tabs. The wrapper scrolls sideways when they do not fit; it keeps 10 px of
+          unpainted room below the strip (taken back by the negative margin) so the underline's glow
+          is not cut off, and pmo-tabs-clip draws the keyboard focus ring inside each tab. */}
+      <div ref={ref} className="pmo-scroll pmo-tabs-clip" style={{ padding:`0 ${pad}px 10px`,
+        background:`linear-gradient(${T.surface}, ${T.surface}) 0 0 / 100% calc(100% - 10px) no-repeat`,
+        overflowX:"auto", overflowY:"hidden", scrollbarWidth:"none" }}>
+        {children}
+      </div>
+      {edge.l && <span aria-hidden="true" style={fade("left")} />}
+      {edge.r && <span aria-hidden="true" style={fade("right")} />}
+      {edge.l && arrow("left", -1)}
+      {edge.r && arrow("right", 1)}
     </div>
   );
 }
@@ -7687,13 +7787,16 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
 
   const steps = STAGE_ORDER.map((key, i) => {
     const meta = STAGE_META[key];
-    const done    = stageIdx > i;
-    const current = stageIdx === i;
+    // Approval is the end of this journey: a project at "approved" has reached it, it is not
+    // "in progress" there (Wave 1 bug 26).
+    const reached = key === "approved" && stageIdx === i;
+    const done    = stageIdx > i || reached;
+    const current = stageIdx === i && !reached;
     // Only two of these stages have a date the schema can vouch for.
     const date = key === "approved" ? fmtDate(p.budget_release_date) : null;
     return {
       key, label:meta.label, color:meta.color, done, current, date,
-      state: done ? "Complete" : current ? "In progress" : "Pending",
+      state: reached ? "Reached" : done ? "Complete" : current ? "In progress" : "Pending",
     };
   });
 
@@ -7835,6 +7938,20 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   const [selectedPM,   setSelectedPM]   = useState("");
   const [savingPM,     setSavingPM]     = useState(false);
   const [tab,          setTab]          = useState("overview");
+  // Sticky project bar (Wave 1 bug 22): once the hero title starts to scroll under the top bar, a
+  // slim bar with the project's name and stage takes its place at the top of the page, so a half-cut
+  // title is never left on screen; the tab strip then sticks just under it.
+  const [scrollEl,     setScrollEl]     = useState(null);
+  const [titleEl,      setTitleEl]      = useState(null);
+  const [titleHidden,  setTitleHidden]  = useState(false);
+  useEffect(() => {
+    if (!scrollEl || !titleEl || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => {
+      setTitleHidden(e.intersectionRatio < 0.98 && e.boundingClientRect.top < (e.rootBounds?.top ?? 0) + 4);
+    }, { root: scrollEl, threshold: [0, 0.25, 0.5, 0.75, 0.98, 1] });
+    io.observe(titleEl);
+    return () => io.disconnect();
+  }, [scrollEl, titleEl]);
   // Deliverables: only projects with a PMO-approved E-PDD PDD or a charter (the database decides).
   const [hasDeliv,     setHasDeliv]     = useState(false);
   useEffect(() => { let on = true; setHasDeliv(false);
@@ -8069,8 +8186,12 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
     ...(session?.role === "pmo" ? [{ id:"todo", label:"To-Do List", Icon:ListTodo }] : []),
   ].filter(t => !((t.id === "risks" || t.id === "lessons") && session?.role === "project_manager"));
 
+  const barH = vpD.isCompact ? 44 : 50;
   return (
-    <div className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden", background:T.page }}>
+    <div ref={setScrollEl} className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden", background:T.page }}>
+
+      <ProjectStickyBar T={T} show={titleHidden} h={barH} isCompact={vpD.isCompact} onBack={onBack}
+        returnLabel={returnLabel} code={evm.code} name={evm.name} stage={evm.workflow_stage} isClosed={isClosed} />
 
       {/* ── COMMAND-CENTRE HEADER ── */}
       {/* Everything an officer needs to identify and situate the project,
@@ -8102,7 +8223,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             <div style={{ ...TYPE.mono, color:T.heroFgMuted, marginBottom:5 }}>
               {evm.code && evm.code !== "-" ? evm.code : "No project ID assigned"}
             </div>
-            <h2 style={{ ...TYPE.display, fontSize: vpD.isCompact ? 21 : 27, color:T.heroFg,
+            <h2 ref={setTitleEl} style={{ ...TYPE.display, fontSize: vpD.isCompact ? 21 : 27, color:T.heroFg,
               margin:0, lineHeight:1.2 }}>{evm.name}</h2>
             <div data-tour="detail-badges" style={{ display:"flex", alignItems:"center", gap:6, marginTop:SP.md, flexWrap:"wrap" }}>
               <Badge T={T} color={isClosed ? EMERALD : (STAGE_META[evm.workflow_stage]?.color || T.neutral)}>
@@ -8148,7 +8269,12 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
               <Button T={T} variant={commentCount > 0 ? "accent" : "ghost"}
                 tone={commentCount > 0 ? T.warning : undefined}
                 icon={MessageSquare} onClick={() => onGoToDiscussion(projectId)}
-                style={commentCount > 0 ? undefined : { color:T.heroFgSoft, borderColor:T.heroDivider }}>
+                // Light mode: the amber accent washed out on the pale hero and read as disabled; give it
+                // a stronger fill and readable text (Wave 1 bug 22).
+                style={commentCount > 0
+                  ? (T.mode === "dark" ? undefined : { color:"#fff", background:T.textOf(T.warning), borderColor:T.textOf(T.warning),
+                      boxShadow:`0 2px 10px ${T.warning}55` })
+                  : { color:T.heroFgSoft, borderColor:T.heroDivider }}>
                 {commentCount > 0 ? `Discussion (${commentCount})` : "Start discussion"}
               </Button>
             )}
@@ -8189,12 +8315,10 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           cut off. These tabs have no hover previews, so the wrapper may clip. It keeps 10 px of
           unpainted room below the strip (taken back by the negative margin) so the underline's glow
           is not cut off, and pmo-tabs-clip draws the keyboard focus ring inside each tab. */}
-      <div className="pmo-scroll pmo-tabs-clip" style={{ padding: vpD.isCompact ? `0 ${SP.lg}px 10px` : `0 ${SP.xxl}px 10px`,
-        marginBottom:-10, background:`linear-gradient(${T.surface}, ${T.surface}) 0 0 / 100% calc(100% - 10px) no-repeat`,
-        overflowX:"auto", overflowY:"hidden" }}>
+      <ProjectTabStrip T={T} top={titleHidden ? barH : 0} pad={vpD.isCompact ? SP.lg : SP.xxl} deps={detailTabs.length}>
         <TabsUI T={T} active={tab} onChange={setTab} isMobile={vpD.isCompact} dense={!vpD.isCompact && detailTabs.length >= 10}
           tabs={detailTabs} />
-      </div>
+      </ProjectTabStrip>
 
       {tab === "timeline" && (
         <div data-tour="detail-timeline" style={{ padding: vpD.isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px` }}>
@@ -8219,7 +8343,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         <div style={{ padding: vpD.isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px` }}>
           <Suspense fallback={<div style={{ color:T.muted, fontSize:13 }}>Loading the PCR…</div>}>
             <PcrTab T={T} session={session} supa={supa} projectId={projectId} isCompact={vpD.isCompact}
-              ticked={!!details.pcr} approved={evm.bac} />
+              ticked={!!details.pcr} approved={evm.bac} onGoDocuments={() => setTab("documents")} />
           </Suspense>
         </div>
       )}
@@ -8281,7 +8405,14 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           <Row label="Sector"       value={details.sectors?.name    || "—"} />
           <Row label="Region"       value={details.regions?.name    || "—"} />
           <Row label="Segment"      value={details.segments?.name   || "—"} />
-          <Row label="Cost Centre"  value={details.cost_centers ? (details.cost_centers.code ? `${details.cost_centers.code} · ${details.cost_centers.name}` : details.cost_centers.name) : "—"} />
+          <Row label="Cost Centre"  value={(() => {
+            // Cost-centre names carry their SAP code as "(Code:1197000)"; show the code once, in front.
+            const cc = details.cost_centers; if (!cc) return "—";
+            const m = /\s*\(\s*Code\s*:\s*([^)]+)\)\s*$/i.exec(cc.name || "");
+            const name = m ? (cc.name || "").slice(0, m.index) : (cc.name || "");
+            const code = cc.code || (m ? m[1].trim() : "");
+            return code ? `${code} · ${name}` : name || "—";
+          })()} />
           <Row label="Project Type" value={details.project_type     || "—"} />
           <Row label="Planned Start Date" value={fmtD(details.start_date)} />
           <Row label="Planned End Date"   value={fmtD(details.end_date)} />
@@ -8301,32 +8432,8 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           )}
         </Card>
 
-        {isClosed && (
-          <div style={{
-            marginTop:SP.lg, padding:"16px 18px", borderRadius:R.lg,
-            background:`linear-gradient(135deg, ${EMERALD}14, ${EMERALD}05)`,
-            border:`1px solid ${EMERALD}2E`,
-            display:"flex", gap:14, alignItems:"flex-start",
-          }}>
-            <div style={{
-              width:44, height:44, borderRadius:"50%", flexShrink:0,
-              background:`${EMERALD}1F`, border:`1px solid ${EMERALD}3D`,
-              display:"flex", alignItems:"center", justifyContent:"center",
-            }}>
-              <CheckCircle2 size={22} strokeWidth={2.2} color={T.textOf(EMERALD)} />
-            </div>
-            <div style={{ minWidth:0 }}>
-              <div style={{ fontSize:12.5, fontWeight:800, letterSpacing:1.2, textTransform:"uppercase",
-                color:T.textOf(EMERALD), marginBottom:6 }}>
-                Project Closed
-              </div>
-              <div style={{ fontSize:12.5, color:T.muted, lineHeight:1.65 }}>
-                This project has been successfully completed and officially closed.
-                All deliverables have been achieved.
-              </div>
-            </div>
-          </div>
-        )}
+        {/* The closed state is told once, by the Project Status card beside this one (Wave 1: the
+            banner that repeated it here was removed). */}
         </div>
 
         {/* Financial */}
