@@ -164,7 +164,8 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
       if (lift) { setAvatarRoom(0); return; }              // the window is in front of it
       const sc = topRef.current?.parentElement;           // the Modal's scrolling body
       const av = document.querySelector('[data-tour="assistant-launcher"]');
-      if (!sc || !av) { setAvatarRoom(0); return; }
+      // Under an open window the launcher now docks below it (Wave 1), so it no longer covers the list.
+      if (!sc || !av || av.closest('[data-assistant-dock="under"]')) { setAvatarRoom(0); return; }
       const a = av.getBoundingClientRect(), s = sc.getBoundingClientRect();
       const over = a.width > 0 && a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top;
       const up = s.bottom - a.top;                         // how far up from the window's bottom it reaches
