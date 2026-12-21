@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { AlertTriangle, ShieldAlert, Shield, Plus, Pencil, Trash2, X, ChevronDown } from "lucide-react";
-import { TYPE, SP, R, MOTION } from "./theme.js";
+import { TYPE, SP, R, MOTION, DATA } from "./theme.js";
 import { useEscape } from "./useEscape.js";
 import { Select, CountUp, useViewport, EmptyState } from "./ui.jsx";
 import { canEditPmo } from "./headView.js";
 import { useNear } from "./presence.jsx";
+import { SectionHead, GoldButton, RowActions, RowAction, dsTableVars } from "./ds.jsx";
+import { nameInitials } from "./nameInitials.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    RISK REGISTER
@@ -592,24 +594,41 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
   const [risks, reload, err] = useRisks(supa, session, projectId);
   const [modal, setModal] = useState(null);
   const [confirmDel, setConfirmDel] = useState(null);
+  const [cell, setCell] = useState(null);      // mini-matrix filter { prob, impact } (Wave 2)
 
   const del = async (r) => {
     await supa(`/rest/v1/project_risks?id=eq.${r.id}`, { method: "DELETE" }, session.access_token);
     setConfirmDel(null); reload();
   };
 
+  // Wave 2: header with a severity bar, a mini 3x3 matrix (click a cell to filter) and risk cards.
+  const live = (risks || []).filter(r => r.status !== "closed");
+  const bySev = ["critical", "high", "medium", "low"].map(k => ({ k, n: (risks || []).filter(r => (r.severity || "medium") === k).length }));
+  const shown = (risks || []).filter(r => !cell || (r.probability === cell.prob && r.impact === cell.impact && r.status !== "closed"));
+  const topSev = bySev.find(x => x.n > 0);
+  const addBtn = canWrite && risks?.length > 0 && (
+    <GoldButton T={T} size="sm" icon={Plus} onClick={() => setModal({})}>Add Risk</GoldButton>
+  );
+
   return (
-    <div style={{ padding: vp.isCompact ? `${SP.md}px 0` : SP.lg }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: SP.md }}>
-        <div style={{ ...TYPE.label, color: T.muted }}>{risks?.length ?? 0} risk{risks?.length === 1 ? "" : "s"} logged</div>
-        {canWrite && risks?.length > 0 && (
-          <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
-            style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", background: "#185078",
-              border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
-            <Plus size={13} /> Add Risk
-          </button>
-        )}
-      </div>
+    <div style={{ padding: vp.isCompact ? `${SP.md}px 0` : SP.lg, ...dsTableVars(T) }}>
+      {risks?.length > 0 ? (
+        <SectionHead T={T} icon={ShieldAlert} color={topSev ? SEVERITY_META[topSev.k].color : "#E8A63C"}
+          title={`${risks.length} risk${risks.length === 1 ? "" : "s"} logged`}
+          insight={<span style={{ display: "inline-flex", flexDirection: "column", gap: 5, width: "100%", maxWidth: 420 }}>
+            <span>{bySev.filter(x => x.n).map(x => `${x.n} ${SEVERITY_META[x.k].label.toLowerCase()}`).join(" · ")}
+              {live.length !== risks.length ? ` · ${risks.length - live.length} closed` : ""}</span>
+            <span aria-hidden="true" style={{ display: "flex", height: 5, borderRadius: R.pill, overflow: "hidden",
+              background: T.mode === "dark" ? "rgba(255,255,255,0.08)" : "rgba(16,42,71,0.08)" }}>
+              {bySev.filter(x => x.n).map(x => <span key={x.k} className="ds-grow" style={{ width: `${x.n / risks.length * 100}%`, background: SEVERITY_META[x.k].color }} />)}
+            </span>
+          </span>}
+          right={addBtn} />
+      ) : (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: SP.md }}>
+          <div style={{ ...TYPE.label, color: T.muted }}>{risks?.length ?? 0} risk{risks?.length === 1 ? "" : "s"} logged</div>
+        </div>
+      )}
 
       {err && <div style={{ ...TYPE.bodySm, color: T.textOf(T.danger), marginBottom: SP.md }}>{err}</div>}
 
@@ -621,11 +640,7 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
             title="No risks logged yet"
             message="What could delay this project or push it over budget, how likely it is, and what is being done about it. One clear risk is better than many vague ones."
             action={canWrite ? (
-              <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#185078",
-                  border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
-                <Plus size={13} /> Add Risk
-              </button>) : null} />
+              <GoldButton T={T} size="sm" icon={Plus} onClick={() => setModal({})}>Add Risk</GoldButton>) : null} />
         </div>
       ) : vp.isCompact ? (
         <div style={{ display: "flex", flexDirection: "column", gap: SP.sm }}>
@@ -636,24 +651,15 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
           ))}
         </div>
       ) : (
-        <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, overflowX: "auto", overflowY: "hidden" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ borderBottom: `1px solid ${T.border}` }}>
-                {["Severity", "Risk", "Category", "Prob / Impact", "Status", "Owner", "Identified", ""].map(h => (
-                  <th key={h} style={{ padding: "8px 12px", textAlign: h === "" ? "right" : "left", ...TYPE.caption,
-                    color: T.dim, textTransform: "uppercase", letterSpacing: 0.5 }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {risks.map((r, i) => (
-                <RiskRow key={r.id} T={T} risk={r} index={i}
-                  onEdit={canWrite ? () => setModal(r) : null}
-                  onDelete={canWrite ? () => setConfirmDel(r) : null} />
-              ))}
-            </tbody>
-          </table>
+        <div style={{ display: "grid", gridTemplateColumns: "220px minmax(0, 1fr)", gap: SP.lg, alignItems: "start" }}>
+          <MiniMatrix T={T} risks={risks} cell={cell} onCell={setCell} />
+          <div style={{ display: "grid", gap: SP.sm, gridTemplateColumns: "repeat(auto-fill, minmax(min(360px, 100%), 1fr))" }}>
+            {shown.map((r, i) => (
+              <ProjectRiskTile key={r.id} T={T} risk={r} index={i}
+                onEdit={canWrite ? () => setModal(r) : null}
+                onDelete={canWrite ? () => setConfirmDel(r) : null} />
+            ))}
+          </div>
         </div>
       )}
 
@@ -664,6 +670,92 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
       {confirmDel && (
         <ConfirmDeleteRisk T={T} risk={confirmDel} onCancel={() => setConfirmDel(null)} onConfirm={() => del(confirmDel)} />
       )}
+    </div>
+  );
+}
+
+/* ── Project tab only (Wave 2): mini 3x3 matrix with a dot per open risk; click a cell to filter the cards. ── */
+function MiniMatrix({ T, risks, cell, onCell }) {
+  const IMPACTS = ["high", "medium", "low"], PROBS = ["low", "medium", "high"];
+  return (
+    <div data-risk-mini="" style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, padding: "12px 12px 10px" }}>
+      <div style={{ ...TYPE.label, fontSize: 9.5, color: T.dim, marginBottom: 8 }}>Probability × impact</div>
+      <div style={{ display: "grid", gridTemplateColumns: "16px repeat(3, 1fr)", gap: 4 }}>
+        {IMPACTS.map(impact => [
+          <div key={"l" + impact} style={{ ...TYPE.caption, fontSize: 9, color: T.dim, writingMode: "vertical-rl", transform: "rotate(180deg)",
+            display: "flex", alignItems: "center", justifyContent: "center" }}>{LEVEL_LABEL[impact][0]}</div>,
+          ...PROBS.map(prob => {
+            const sev = severityOf(prob, impact), meta = SEVERITY_META[sev];
+            const rs = risks.filter(r => r.probability === prob && r.impact === impact && r.status !== "closed");
+            const on = cell && cell.prob === prob && cell.impact === impact;
+            return (
+              <button key={prob + impact} type="button" className="pmo-focusable" disabled={!rs.length}
+                aria-pressed={on} title={`${meta.label}: ${LEVEL_LABEL[prob]} probability, ${LEVEL_LABEL[impact]} impact · ${rs.length} open`}
+                onClick={() => onCell(on ? null : { prob, impact })}
+                style={{ aspectRatio: "1 / 1", borderRadius: R.sm, padding: 4, cursor: rs.length ? "pointer" : "default",
+                  border: `1.5px solid ${on ? T.text : rs.length ? meta.color + "66" : "transparent"}`,
+                  background: rs.length ? `${meta.color}33` : `${meta.color}12`,
+                  display: "flex", flexWrap: "wrap", alignContent: "center", justifyContent: "center", gap: 3 }}>
+                {rs.slice(0, 6).map(r => <span key={r.id} className={sev === "critical" ? "pmo-live-dot" : undefined}
+                  style={{ width: 8, height: 8, borderRadius: "50%", background: meta.color, boxShadow: `0 0 8px ${meta.color}99` }} />)}
+              </button>
+            );
+          }),
+        ])}
+        <div />
+        {PROBS.map(p => <div key={"b" + p} style={{ ...TYPE.caption, fontSize: 9, color: T.dim, textAlign: "center" }}>{LEVEL_LABEL[p]}</div>)}
+      </div>
+      <div style={{ ...TYPE.caption, fontSize: 10, color: T.dim, marginTop: 6, textAlign: "center" }}>
+        {cell ? <button type="button" onClick={() => onCell(null)} className="pmo-focusable"
+          style={{ background: "none", border: 0, color: T.textOf ? T.textOf(T.gold) : T.gold, cursor: "pointer", font: "inherit", fontWeight: 700 }}>Show all risks</button>
+          : "Probability →  ·  impact ↑"}
+      </div>
+    </div>
+  );
+}
+
+/* ── Project tab only (Wave 2): risk card with severity edge, the mitigation line in view,
+   owner avatar and how long ago it was identified; edit / delete on hover. ── */
+function ProjectRiskTile({ T, risk, onEdit, onDelete, index = 0 }) {
+  const meta = SEVERITY_META[risk.severity] || SEVERITY_META.medium;
+  const tone = (c) => (T.textOf ? T.textOf(c) : c);
+  const ageDays = risk.date_identified ? Math.floor((Date.now() - new Date(risk.date_identified).getTime()) / 86400000) : null;
+  const ageC = ageDays == null ? T.dim : ageDays > 60 ? tone(DATA.warning) : T.muted;
+  const chip = (t, c) => <span style={{ ...TYPE.caption, color: c || T.muted, padding: "1px 8px", borderRadius: R.pill, border: `1px solid ${T.border}`, whiteSpace: "nowrap" }}>{t}</span>;
+  return (
+    <div className="pmo-card-in ds-tr" style={{ animationDelay: `${Math.min(index, 12) * 45}ms`, position: "relative", minWidth: 0,
+      background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.md, padding: "12px 14px 12px 16px",
+      boxShadow: `inset 3px 0 0 ${meta.color}`, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: R.pill,
+          background: `${meta.color}1E`, color: tone(meta.color), ...TYPE.caption, fontWeight: 700 }}>
+          <span className={risk.severity === "critical" ? "pmo-live-dot" : ""} style={{ width: 6, height: 6, borderRadius: "50%", background: meta.color }} />{meta.label}
+        </span>
+        {chip(STATUS_META[risk.status]?.label || risk.status)}
+        {CATEGORY_META[risk.category] && chip(CATEGORY_META[risk.category].label)}
+        {(onEdit || onDelete) && <span style={{ marginLeft: "auto" }}><RowActions T={T}>
+          {onEdit && <RowAction T={T} icon={Pencil} title="Edit risk" onClick={() => onEdit(risk)} />}
+          {onDelete && <RowAction T={T} icon={Trash2} title="Delete risk" danger onClick={() => onDelete(risk)} />}
+        </RowActions></span>}
+      </div>
+      <div style={{ fontSize: 14, fontWeight: 600, color: T.text, lineHeight: 1.4 }}>{risk.title}</div>
+      {risk.description && <div style={{ ...TYPE.caption, color: T.textSoft, lineHeight: 1.55 }}>{risk.description}</div>}
+      <div style={{ ...TYPE.caption, lineHeight: 1.55, padding: "6px 10px", borderRadius: R.sm,
+        background: risk.mitigation_plan ? `${DATA.positive}12` : "transparent", border: `1px ${risk.mitigation_plan ? "solid" : "dashed"} ${risk.mitigation_plan ? DATA.positive + "44" : T.border}`,
+        color: risk.mitigation_plan ? T.textSoft : T.dim }}>
+        <span style={{ fontWeight: 700, color: risk.mitigation_plan ? tone(DATA.positive) : T.dim }}>Mitigation: </span>
+        {risk.mitigation_plan || "none recorded yet"}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
+        <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: "50%", flexShrink: 0, display: "inline-flex", alignItems: "center",
+          justifyContent: "center", fontSize: 10, fontWeight: 800, color: "#fff", background: risk.owner ? (T.blue || "#185078") : T.border }}>
+          {risk.owner ? nameInitials(risk.owner, "?") : "?"}</span>
+        <span style={{ ...TYPE.caption, color: T.textSoft }}>{risk.owner || "No owner"}</span>
+        <span style={{ ...TYPE.caption, color: T.dim }}>· P {LEVEL_LABEL[risk.probability] || "—"} / I {LEVEL_LABEL[risk.impact] || "—"}</span>
+        {ageDays != null && <span title={`Identified ${relDate(risk.date_identified)}`} style={{ marginLeft: "auto", ...TYPE.caption, color: ageC,
+          padding: "1px 8px", borderRadius: R.pill, background: ageDays > 60 ? DATA.warning + "1A" : "transparent", border: `1px solid ${ageDays > 60 ? DATA.warning + "55" : T.border}` }}>
+          {ageDays === 0 ? "logged today" : `logged ${ageDays < 30 ? `${ageDays}d` : ageDays < 365 ? `${Math.round(ageDays / 30)} mo` : `${(ageDays / 365).toFixed(1)} y`} ago`}</span>}
+      </div>
     </div>
   );
 }

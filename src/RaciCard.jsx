@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Plus, X, Pencil, ArrowRight, Trash2, GripVertical } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { Select, CAN_HOVER } from "./ui.jsx";
+import { Select, CAN_HOVER, Button } from "./ui.jsx";
+import { Dialog, GoldButton, goldText } from "./ds.jsx";
+import { brandSerif } from "./brandSerif.js";
 import { nameInitials } from "./nameInitials.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -96,18 +98,18 @@ function PersonChip({ T, entry, role, onHoverChange }) {
       background: hot ? `${role.color}12` : "transparent",
       transition:`background ${MOTION.fast}` }}>
       <div style={{
-        width:26, height:26, borderRadius:"50%", flexShrink:0,
+        width:32, height:32, borderRadius:"50%", flexShrink:0,
         display:"flex", alignItems:"center", justifyContent:"center",
-        fontSize:9.5, fontWeight:800, letterSpacing:.2,
-        color: role.color,
+        fontSize:11, fontWeight:800, letterSpacing:.2,
+        color: T.textOf ? T.textOf(role.color) : role.color,
         background:`${role.color}1A`,
-        border:`1px solid ${role.color}${hot ? "7A" : "3D"}`,
+        border:`2px solid ${role.color}${hot ? "CC" : "88"}`,
         boxShadow: hot ? `0 0 0 3px ${role.color}14, 0 4px 10px -4px ${role.color}66` : "none",
         transform: hot ? "scale(1.05)" : "scale(1)",
         transition:`transform ${MOTION.fast}, box-shadow ${MOTION.fast}, border-color ${MOTION.fast}`,
       }}>{initialsOf(entry.person_name)}</div>
       <div style={{ minWidth:0 }}>
-        <div style={{ fontSize:12.5, fontWeight:600, color:T.text, lineHeight:1.3,
+        <div style={{ fontSize:13, fontWeight:600, color:T.text, lineHeight:1.3,
           overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
           {entry.person_name}
         </div>
@@ -142,40 +144,35 @@ function PersonChip({ T, entry, role, onHoverChange }) {
   );
 }
 
-/* ── Empty slot ── */
-function EmptySlot({ T, role, canWrite, onAssign }) {
+/* ── Empty slot (Wave 2): a dashed "No one Accountable yet" slot with a gold Assign for the PMO ── */
+function EmptySlot({ T, role, canWrite, onAssign, compact }) {
   const [hot, setHot] = useState(false);
   const on = CAN_HOVER ? { onMouseEnter:() => setHot(true), onMouseLeave:() => setHot(false) } : {};
   const Tag = canWrite ? "button" : "div";
   return (
-    <Tag {...on} {...(canWrite ? { onClick:onAssign, className:"pmo-focusable pmo-btn", type:"button" } : {})}
-      style={{ position:"relative", display:"flex", alignItems:"center", gap:8, width:"100%",
-        padding:"5px 6px", margin:"0 -6px", borderRadius:R.sm, textAlign:"left",
-        background:"transparent", border:"none", font:"inherit",
-        cursor: canWrite ? "pointer" : "default" }}>
-      <div style={{ width:26, height:26, borderRadius:"50%", flexShrink:0,
+    <Tag {...on} data-raci-empty={role.key} {...(canWrite ? { onClick:onAssign, className:"pmo-focusable pmo-btn", type:"button",
+      "aria-label":`Assign someone ${role.label}` } : {})}
+      style={{ position:"relative", display:"flex", alignItems:"center", gap:9, width:"100%", boxSizing:"border-box",
+        padding:"7px 9px", borderRadius:R.md, textAlign:"left", font:"inherit",
+        background: hot && canWrite ? `${role.color}10` : "transparent",
+        border:`1.5px dashed ${hot && canWrite ? `${role.color}99` : T.borderStrong}`,
+        cursor: canWrite ? "pointer" : "default", transition:`background ${MOTION.fast}, border-color ${MOTION.fast}` }}>
+      <div style={{ width:30, height:30, borderRadius:"50%", flexShrink:0,
         display:"flex", alignItems:"center", justifyContent:"center",
-        border:`1px dashed ${hot && canWrite ? `${role.color}7A` : T.borderStrong}`,
-        color: hot && canWrite ? role.color : T.dim,
-        transition:`color ${MOTION.fast}, border-color ${MOTION.fast}` }}>
-        {canWrite ? <Plus size={12} /> : <span style={{ fontSize:11 }}>—</span>}
+        border:`1.5px dashed ${role.color}77`, color: T.textOf ? T.textOf(role.color) : role.color, opacity:0.85 }}>
+        {canWrite ? <Plus size={13} /> : <span style={{ fontSize:12, fontWeight:700 }}>?</span>}
       </div>
-      <div style={{ fontSize:12, color: hot && canWrite ? T.muted : T.dim }}>
-        {canWrite ? "Add" : "Not assigned"}
+      <div style={{ minWidth:0, flex:1 }}>
+        <div style={{ fontSize:12, color:T.muted, lineHeight:1.35 }}>{compact ? "No one yet" : `No one ${role.label} yet`}</div>
+        {canWrite && <div style={{ fontSize:11.5, fontWeight:700, color:goldText(T), display:"inline-flex", alignItems:"center", gap:3, marginTop:1 }}>
+          <Plus size={11} strokeWidth={2.6} /> Assign</div>}
       </div>
-      {hot && canWrite && (
-        <Floating T={T} align="left">
-          <div style={{ fontSize:11.5, color:T.textSoft, lineHeight:1.5 }}>
-            Assign a person to this RACI role
-          </div>
-        </Floating>
-      )}
     </Tag>
   );
 }
 
 /* ── One of the four columns ── */
-function RoleColumn({ T, role, entries, canWrite, onAssign, hovered, setHovered }) {
+function RoleColumn({ T, role, entries, canWrite, onAssign, hovered, setHovered, compact }) {
   const [personHot, setPersonHot] = useState(false);
   const active = hovered === role.key;
   const on = CAN_HOVER
@@ -214,7 +211,7 @@ function RoleColumn({ T, role, entries, canWrite, onAssign, hovered, setHovered 
 
       <div style={{ display:"flex", flexDirection:"column", gap:7 }}>
         {entries.length === 0
-          ? <EmptySlot T={T} role={role} canWrite={canWrite} onAssign={() => onAssign(role.key)} />
+          ? <EmptySlot T={T} role={role} canWrite={canWrite} onAssign={() => onAssign(role.key)} compact={compact} />
           : entries.map(e => (
               <PersonChip key={e.id} T={T} entry={e} role={role} onHoverChange={setPersonHot} />
             ))}
@@ -225,34 +222,8 @@ function RoleColumn({ T, role, entries, canWrite, onAssign, hovered, setHovered 
 
 /* ── Details modal ── */
 function RaciDetailsModal({ T, byRole, onClose, isMobile }) {
-  useEffect(() => {
-    const k = (e) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("keydown", k);
-    return () => document.removeEventListener("keydown", k);
-  }, [onClose]);
   return (
-    <div onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(3,8,16,0.66)",
-        backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)", display:"flex",
-        alignItems: isMobile ? "flex-end" : "center", justifyContent:"center",
-        padding: isMobile ? 0 : SP.xl, animation:"pmoFade .18s ease" }}>
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" aria-label="RACI details"
-        style={{ background:T.surfaceOver, border:`1px solid ${T.borderStrong}`,
-          borderRadius: isMobile ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
-          padding:SP.xxl, width:520, maxWidth:"100%", maxHeight:"88vh", overflow:"auto",
-          boxShadow:T.shadowLg }}>
-        <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between",
-          gap:12, marginBottom:18, paddingBottom:14, borderBottom:`1px solid ${T.border}` }}>
-          <div>
-            <div style={{ ...TYPE.display, fontSize:19, color:T.text, letterSpacing:1 }}>RACI</div>
-            <div style={{ fontSize:11.5, color:T.muted, marginTop:2 }}>Project Responsibility</div>
-          </div>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} aria-label="Close"
-            style={{ background:"none", border:"none", cursor:"pointer", color:T.muted, padding:4 }}>
-            <X size={17} />
-          </button>
-        </div>
-
+    <Dialog T={T} title="RACI" sub="Project Responsibility" onClose={onClose} isMobile={isMobile} width={520} aria-label="RACI details">
         {ROLES.map(role => (
           <div key={role.key} style={{ marginBottom:18 }}>
             <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:9 }}>
@@ -287,8 +258,7 @@ function RaciDetailsModal({ T, byRole, onClose, isMobile }) {
             )}
           </div>
         ))}
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -345,19 +315,12 @@ function RaciEditModal({ T, session, supa, projectId, entries, users, focusRole,
   };
 
   return (
-    <div onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      style={{ position:"fixed", inset:0, zIndex:1000, background:"rgba(3,8,16,0.66)",
-        backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)", display:"flex",
-        alignItems: isMobile ? "flex-end" : "center", justifyContent:"center",
-        padding: isMobile ? 0 : SP.xl, animation:"pmoFade .18s ease" }}>
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" aria-label="Edit RACI"
-        style={{ background:T.surfaceOver, border:`1px solid ${T.borderStrong}`,
-          borderRadius: isMobile ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
-          padding:SP.xxl, width:560, maxWidth:"100%", maxHeight:"88vh", overflow:"auto",
-          boxShadow:T.shadowLg }}>
-        <div style={{ ...TYPE.display, fontSize:18, color:T.text, marginBottom:18,
-          paddingBottom:14, borderBottom:`1px solid ${T.border}` }}>Edit RACI</div>
-
+    <Dialog T={T} title="Edit RACI" onClose={onClose} escape={!saving} closeOnOutside={!saving} isMobile={isMobile} width={560}
+      aria-label="Edit RACI"
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <GoldButton T={T} onClick={save} loading={saving} disabled={saving}>Save RACI</GoldButton>
+      </>}>
         {ROLES.map(role => {
           const mine = rows.filter(r => r.raci_role === role.key);
           return (
@@ -409,26 +372,11 @@ function RaciEditModal({ T, session, supa, projectId, entries, users, focusRole,
         })}
 
         {err && (
-          <div style={{ marginBottom:14, padding:"9px 13px", borderRadius:R.md,
-            background:"rgba(248,113,113,0.1)", border:"1px solid rgba(248,113,113,0.3)",
-            color:"#F87171", fontSize:12 }}>{err}</div>
+          <div style={{ padding:"9px 13px", borderRadius:R.md,
+            background:`${DATA.danger}1A`, border:`1px solid ${DATA.danger}4D`,
+            color:T.textOf ? T.textOf(DATA.danger) : DATA.danger, fontSize:12 }}>{err}</div>
         )}
-
-        <div style={{ display:"flex", gap:SP.sm, marginTop:6 }}>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} disabled={saving}
-            style={{ flex:1, padding:10, borderRadius:R.md, border:`1px solid ${T.border}`,
-              background:"none", color:T.muted, cursor:"pointer", fontSize:13,
-              fontFamily:TYPE.body.fontFamily }}>Cancel</button>
-          <button className="pmo-focusable pmo-btn" onClick={save} disabled={saving}
-            style={{ flex:2, padding:10, borderRadius:R.md, border:"none",
-              background: saving ? T.muted : "#185078", color:"#fff",
-              cursor: saving ? "default" : "pointer", fontSize:13, fontWeight:700,
-              fontFamily:TYPE.body.fontFamily }}>
-            {saving ? "Saving…" : "Save RACI"}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -520,8 +468,18 @@ export function ProjectRaciCard({ T, session, supa, projectId, canWrite, isCompa
               </button>
             )}
           </div>
-          <span style={{ fontSize:10.5, fontWeight:700, letterSpacing:1.4, textTransform:"uppercase",
-            color:T.muted }}>Project Responsibility</span>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:10 }}>
+            {entries && (() => { const filled = ROLES.filter(r => (byRole[r.key] || []).length).length; return (
+              <span data-raci-filled={filled} title={`${filled} of 4 roles filled`} style={{ display:"inline-flex", alignItems:"center", gap:6 }}>
+                <span aria-hidden="true" style={{ display:"inline-flex", gap:3 }}>
+                  {ROLES.map(r => <span key={r.key} style={{ width:14, height:4, borderRadius:R.pill,
+                    background: (byRole[r.key] || []).length ? r.color : (T.mode === "dark" ? "rgba(255,255,255,0.12)" : "rgba(16,42,71,0.12)") }} />)}
+                </span>
+                <span style={{ fontSize:11, fontWeight:600, color: filled === 4 ? T.textOf(DATA.positive) : T.muted }}>{filled} of 4 roles filled</span>
+              </span>); })()}
+            {!isCompact && <span style={{ fontSize:10.5, fontWeight:700, letterSpacing:1.4, textTransform:"uppercase",
+              color:T.muted }}>Project Responsibility</span>}
+          </span>
         </div>
 
         {/* Hairline that links the four columns; lights up with the hovered one */}
@@ -539,7 +497,7 @@ export function ProjectRaciCard({ T, session, supa, projectId, canWrite, isCompa
           <div style={{ display:"grid", gridTemplateColumns:cols, gap:2 }}>
             {ROLES.map(role => (
               <RoleColumn key={role.key} T={T} role={role} entries={byRole[role.key] || []}
-                canWrite={canWrite} onAssign={openEditor}
+                canWrite={canWrite} onAssign={openEditor} compact={isCompact}
                 hovered={hovered} setHovered={setHovered} />
             ))}
           </div>
