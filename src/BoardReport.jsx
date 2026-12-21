@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import { FileBarChart, Plus, ArrowLeft, Printer, Send, Mail, Users, RefreshCw, Trash2, CheckCircle2, AlertCircle, History, Eye } from "lucide-react";
-import { TYPE, SP, R, BRAND } from "./theme.js";
+import { TYPE, SP, R, BRAND, LT, STAGE_META } from "./theme.js";
 import { Button, Modal, EmptyState } from "./ui.jsx";
 import { loadReportRows, computeFigures, periodOf, prevYm, deltas, fmtM, fmtPKR, fmtPct, fmtDay, STAGE_NAME, CALC_VERSION } from "./reportCalc.js";
 import { canEditPmo } from "./headView.js";
-import { PageHero, GoldButton } from "./ds.jsx";
+import { PageHero, GoldButton, KpiGrid, KCard, SectionHead, PhoneCards, NameCell, StageDots, MoneyBar, moneyLegend, LegendRow, goldText, hueText, tintBanner } from "./ds.jsx";
 import { nameInitials } from "./nameInitials.js";
 import { brandSerif } from "./brandSerif.js";
 
@@ -45,10 +45,16 @@ function usePrintStyles() {
   html.br-printing .br-avoid { break-inside: avoid; }
   html.br-printing .br-fit { zoom: 1 !important; width: auto !important; }
   html.br-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .br-reader { display: none !important; }
+  .br-a4-print { display: block !important; }
 }
 /* Phones (wave 1): the A4 pages reflow to the screen at a readable size instead of being zoomed to ~0.45.
    Screen only and never while printing, so Save as PDF is still the A4 layout. */
 @media screen {
+  html:not(.br-printing) .br-a4-print { display: none; }
+  html.br-printing .br-reader { display: none !important; }
+  .br-rnav { scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 28px), transparent); }
+  .br-rnav::-webkit-scrollbar { display: none; }
   html:not(.br-printing) .br-reflow { zoom: 1.08; }
   html:not(.br-printing) .br-reflow .br-page { width: auto !important; min-height: 0 !important; margin: 0 10px 14px !important; padding: 20px 14px 16px !important; border-radius: 12px; overflow: hidden; }
   html:not(.br-printing) .br-reflow .br-cover { margin: -20px -14px 0 !important; padding: 20px 14px 16px !important; }
@@ -127,20 +133,115 @@ const Tile = ({ label, value, sub, delta, hook }) => (
 );
 const name = (p) => <>{p.code ? <span style={{ fontFamily:F, fontVariantNumeric:"tabular-nums", letterSpacing:.2, fontSize:9.5, color:C.muted }}>{p.code} </span> : null}{p.name}</>;
 
-function CumulativeChart({ months, upTo }) {
-  const W = 700, Hh = 190, L = 54, B = 26, T0 = 10;
+
+/* ── Report charts (Wave 3): drawn only from the figures frozen in rep.figures. Plain SVG in a palette
+   (`pal`), so the A4 document prints them exactly and the phone reader draws the same charts in the
+   portal's theme. Nothing here computes a new figure; it only draws the ones the report already holds. */
+const DOC_PAL = { ink:C.ink, muted:C.muted, line:C.line, plan:C.navy, rel:C.gold, track:"#E4EBF2", appr:C.gold, relBar:C.teal, mark:"#FDF8EE" };
+const MON3 = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const stageHue = (s) => STAGE_META[s]?.color || STAGE_META.closed.color;
+
+/** Released by month: one bar for the plan (outline) and one for what was released (gold). Months without
+    released figures yet show the plan only, faded. */
+function MonthBars({ months, upTo, pal = DOC_PAL, h = 150, W = 700 }) {
+  const L = W < 500 ? 34 : 44, B = 22, T0 = 16, n = Math.max(1, months.length);
+  const max = Math.max(1, ...months.map(m => Math.max(m.plan || 0, m.released || 0)));
+  const slot = (W - L - 6) / n, bw = Math.min(16, slot * 0.3);
+  const y = (v) => T0 + (h - T0 - B) * (1 - v / max);
+  const ticks = [0, .5, 1].map(t => t * max);
+  return (
+    <svg width="100%" viewBox={`0 0 ${W} ${h}`} style={{ display:"block" }} role="img" aria-label="Planned and released, month by month">
+      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - 6} y1={y(t)} y2={y(t)} stroke={pal.line} />
+        <text x={L - 6} y={y(t) + 3} fontSize="9" textAnchor="end" fill={pal.muted}>{(t / 1e6).toFixed(0)}M</text></g>)}
+      {months.map((m, i) => {
+        const cx = L + slot * i + slot / 2, fut = m.released == null, cur = m.ym === upTo;
+        return (
+          <g key={m.ym} opacity={fut ? 0.55 : 1}>
+            {cur && <rect x={cx - slot / 2 + 1} y={T0 - 12} width={slot - 2} height={h - T0 - B + 12} fill={pal.mark} rx="4" />}
+            <rect x={cx - bw - 1} y={y(m.plan || 0)} width={bw} height={Math.max(0, h - B - y(m.plan || 0))} fill="none" stroke={pal.plan} strokeWidth="1.2" strokeDasharray="3 2" rx="1.5" />
+            {!fut && <rect x={cx + 1} y={y(m.released || 0)} width={bw} height={Math.max(0, h - B - y(m.released || 0))} fill={pal.rel} rx="1.5" />}
+            {!fut && m.released > 0 && (W >= 500 || cur) && <text x={cx + 1 + bw / 2} y={y(m.released) - 4} fontSize="8.5" textAnchor="middle" fill={pal.ink} fontWeight="600">{(m.released / 1e6).toFixed(1)}</text>}
+            <text x={cx} y={h - 7} fontSize="9" textAnchor="middle" fill={cur ? pal.ink : pal.muted} fontWeight={cur ? 700 : 400}>{MON3[Number(m.ym.slice(5)) - 1]}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+/** Stage mix: projects at each stage (counts from f.stages) as a ring, with the total in the centre. */
+function StageRing({ stages, size = 132, pal = DOC_PAL, centre = "projects" }) {
+  const total = stages.reduce((a, s) => a + (s.count || 0), 0);
+  const r = size / 2 - 12, c = 2 * Math.PI * r;
+  let acc = 0;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Stage mix of ${total} projects`} style={{ display:"block", flexShrink:0 }}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={pal.track} strokeWidth="16" />
+      {total > 0 && stages.filter(s => s.count > 0).map(s => {
+        const len = (s.count / total) * c, off = acc; acc += len;
+        return <circle key={s.stage} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={stageHue(s.stage)} strokeWidth="16"
+          strokeDasharray={`${Math.max(0, len - 1.5)} ${c}`} strokeDashoffset={-off} transform={`rotate(-90 ${size / 2} ${size / 2})`} />;
+      })}
+      <text x={size / 2} y={size / 2 + 2} fontSize="24" fontWeight="700" textAnchor="middle" fill={pal.ink}>{total}</text>
+      <text x={size / 2} y={size / 2 + 18} fontSize="9.5" textAnchor="middle" fill={pal.muted}>{centre}</text>
+    </svg>
+  );
+}
+const biggestStage = (stages) => stages.reduce((b, s) => (s.count > (b?.count || 0) ? s : b), null);
+
+/** Approved and released against DF Recommended, one hairline per campus (A4 table cell). */
+const DocBar = ({ df, bac, rel, w = 56 }) => {
+  const pct = (x) => df > 0 ? Math.max(0, Math.min(100, (x / df) * 100)) : 0;
+  return (
+    <span aria-hidden="true" style={{ position:"relative", display:"inline-block", width:w, height:6, borderRadius:3, background:DOC_PAL.track, overflow:"hidden", verticalAlign:"middle" }}>
+      <span style={{ position:"absolute", left:0, top:0, bottom:0, width:`${pct(bac)}%`, background:C.gold, opacity:.8 }} />
+      <span style={{ position:"absolute", left:0, top:0, bottom:0, width:`${pct(rel)}%`, background:C.teal }} />
+    </span>
+  );
+};
+/** Stage as a coloured square and label in the A4 document (always the light palette). */
+const DocStage = ({ stage }) => {
+  const c = stageHue(stage);
+  return <span style={{ display:"inline-flex", alignItems:"baseline", gap:5, color:LT.textOf(c), fontSize:10.5, fontWeight:600, lineHeight:1.35 }}>
+    <span aria-hidden="true" style={{ width:7, height:7, borderRadius:2, background:c, flexShrink:0, transform:"translateY(-1px)" }} />{STAGE_NAME[stage] || stage}</span>;
+};
+
+/* The two lists on page 1, shared by the A4 document and the phone reader (same wording, same figures). */
+function ThisMonthItems({ f, thisMonth }) {
+  return <>
+    <li><b>{f.moved_to_approved.length}</b> project{f.moved_to_approved.length === 1 ? "" : "s"} moved to Approved in the portal{f.moved_to_approved.length ? <>, approved budget PKR {fmtM(f.moved_to_approved.reduce((s, p) => s + p.bac, 0))}</> : null}.</li>
+    {f.month ? <>
+      <li>PKR <b>{fmtM(f.month.released)}</b> released on {f.month.released_count} project{f.month.released_count === 1 ? "" : "s"}, as recorded in the portal during the month{f.month.backdated ? <> (PKR {fmtM(f.month.backdated)} of it carries an earlier release date)</> : null}.</li>
+      {f.month.corrections_list.length > 0 && <li>Corrections lowered released figures by PKR {fmtM(-f.month.corrections)} on {f.month.corrections_list.length} project{f.month.corrections_list.length === 1 ? "" : "s"}: {f.month.corrections_list.map((p, i) => <span key={p.id}>{i ? "; " : ""}{p.name} (−{fmtPKR(-p.change)})</span>)}.</li>}
+    </> : <li>PKR <b>{fmtM(thisMonth?.released || 0)}</b> released on {thisMonth?.released_count || 0} project{thisMonth?.released_count === 1 ? "" : "s"} (by budget release date).</li>}
+    <li>{f.pdds.received} PDD{f.pdds.received === 1 ? "" : "s"} received by the PMO on E-PDD; {f.pdds.pmo_approved} approved by the PMO and {f.pdds.sent_back} sent back for changes (document stage; a project is sanctioned only after DF → ED → MT).</li>
+  </>;
+}
+function AttentionItems({ att }) {
+  return <>
+    {att.approved_nothing_released.length > 0 && <li>Approved, nothing released yet: {att.approved_nothing_released.map((p, i) => <span key={p.id}>{i ? "; " : ""}<b>{p.name}</b> (PKR {fmtPKR(p.bac)})</span>)}.</li>}
+    {att.released_before_approval.length > 0 && <li>Released before approval: {att.released_before_approval.map((p, i) => <span key={p.id}>{i ? "; " : ""}<b>{p.name}</b>, {STAGE_NAME[p.stage]}, PKR {fmtPKR(p.released)}</span>)}.</li>}
+    {att.without_pm.length > 0 && <li>{att.without_pm.length} project{att.without_pm.length === 1 ? "" : "s"} without a project manager{att.without_pm.some(p => p.stage === "approved") ? `, ${att.without_pm.filter(p => p.stage === "approved").length} of them approved` : ""}.</li>}
+    {!att.approved_nothing_released.length && !att.released_before_approval.length && !att.without_pm.length && <li>Nothing outstanding.</li>}
+  </>;
+}
+const planNote = (f, h) => Math.abs(h.df_total - f.funding.plan_total) < 50000 ? "it matches DF Recommended."
+  : `DF Recommended is PKR ${fmtM(Math.abs(h.df_total - f.funding.plan_total))} ${h.df_total > f.funding.plan_total ? "above" : "below"} it.`;
+
+function CumulativeChart({ months, upTo, pal = DOC_PAL, label = "Planned against released, cumulative", W = 700, Hh = 190 }) {
+  const L = W < 500 ? 38 : 54, B = 26, T0 = 10;
   const max = Math.max(1, ...months.map(m => Math.max(m.plan_cum, m.released_cum || 0)));
   const x = (i) => L + i * ((W - L - 10) / (months.length - 1));
   const y = (v) => T0 + (Hh - T0 - B) * (1 - v / max);
   const line = (key) => months.map((m, i) => m[key] == null ? null : `${x(i)},${y(m[key])}`).filter(Boolean).join(" ");
   const ticks = [0, .25, .5, .75, 1].map(t => t * max);
   return (
-    <svg width="100%" viewBox={`0 0 ${W} ${Hh}`} style={{ display:"block" }} role="img" aria-label="Planned against released, cumulative">
-      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - 10} y1={y(t)} y2={y(t)} stroke={C.line} /><text x={L - 6} y={y(t) + 3} fontSize="9" textAnchor="end" fill={C.muted}>{(t / 1e6).toFixed(0)}M</text></g>)}
-      {months.map((m, i) => <text key={m.ym} x={x(i)} y={Hh - 8} fontSize="9" textAnchor="middle" fill={m.ym === upTo ? C.ink : C.muted} fontWeight={m.ym === upTo ? 700 : 400}>{["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m.ym.slice(5)) - 1]}</text>)}
-      <polyline points={line("plan_cum")} fill="none" stroke={C.navy} strokeWidth="2" strokeDasharray="5 4" />
-      <polyline points={line("released_cum")} fill="none" stroke={C.gold} strokeWidth="3" />
-      {months.map((m, i) => m.released_cum == null ? null : <circle key={i} cx={x(i)} cy={y(m.released_cum)} r="3" fill={C.gold} />)}
+    <svg width="100%" viewBox={`0 0 ${W} ${Hh}`} style={{ display:"block" }} role="img" aria-label={label}>
+      {ticks.map((t, i) => <g key={i}><line x1={L} x2={W - 10} y1={y(t)} y2={y(t)} stroke={pal.line} /><text x={L - 6} y={y(t) + 3} fontSize="9" textAnchor="end" fill={pal.muted}>{(t / 1e6).toFixed(0)}M</text></g>)}
+      {months.map((m, i) => <text key={m.ym} x={x(i)} y={Hh - 8} fontSize="9" textAnchor="middle" fill={m.ym === upTo ? pal.ink : pal.muted} fontWeight={m.ym === upTo ? 700 : 400}>{["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m.ym.slice(5)) - 1]}</text>)}
+      <polyline points={line("plan_cum")} fill="none" stroke={pal.plan} strokeWidth="2" strokeDasharray="5 4" />
+      <polyline points={line("released_cum")} fill="none" stroke={pal.rel} strokeWidth="3" />
+      {months.map((m, i) => m.released_cum == null ? null : <circle key={i} cx={x(i)} cy={y(m.released_cum)} r="3" fill={pal.rel} />)}
     </svg>
   );
 }
@@ -194,19 +295,11 @@ export function ReportDocument({ rep }) {
         )}
         <div style={{ marginTop:18 }}><H sub="Worked out from the figures; nothing here is typed by hand">This month</H></div>
         <ul style={{ margin:"0 0 0 18px", padding:0, fontSize:11.5, lineHeight:1.75, color:C.ink }}>
-          <li><b>{f.moved_to_approved.length}</b> project{f.moved_to_approved.length === 1 ? "" : "s"} moved to Approved in the portal{f.moved_to_approved.length ? <>, approved budget PKR {fmtM(f.moved_to_approved.reduce((s, p) => s + p.bac, 0))}</> : null}.</li>
-          {f.month ? <>
-            <li>PKR <b>{fmtM(f.month.released)}</b> released on {f.month.released_count} project{f.month.released_count === 1 ? "" : "s"}, as recorded in the portal during the month{f.month.backdated ? <> (PKR {fmtM(f.month.backdated)} of it carries an earlier release date)</> : null}.</li>
-            {f.month.corrections_list.length > 0 && <li>Corrections lowered released figures by PKR {fmtM(-f.month.corrections)} on {f.month.corrections_list.length} project{f.month.corrections_list.length === 1 ? "" : "s"}: {f.month.corrections_list.map((p, i) => <span key={p.id}>{i ? "; " : ""}{p.name} (−{fmtPKR(-p.change)})</span>)}.</li>}
-          </> : <li>PKR <b>{fmtM(thisMonth?.released || 0)}</b> released on {thisMonth?.released_count || 0} project{thisMonth?.released_count === 1 ? "" : "s"} (by budget release date).</li>}
-          <li>{f.pdds.received} PDD{f.pdds.received === 1 ? "" : "s"} received by the PMO on E-PDD; {f.pdds.pmo_approved} approved by the PMO and {f.pdds.sent_back} sent back for changes (document stage; a project is sanctioned only after DF → ED → MT).</li>
+          <ThisMonthItems f={f} thisMonth={thisMonth} />
         </ul>
         <div data-tour="report-attention-head" style={{ marginTop:18 }}><H sub="Listed so they can be followed up">Needs attention</H></div>
         <ul data-tour="report-attention" style={{ margin:"0 0 0 18px", padding:0, fontSize:11.5, lineHeight:1.75, color:C.ink }}>
-          {att.approved_nothing_released.length > 0 && <li>Approved, nothing released yet: {att.approved_nothing_released.map((p, i) => <span key={p.id}>{i ? "; " : ""}<b>{p.name}</b> (PKR {fmtPKR(p.bac)})</span>)}.</li>}
-          {att.released_before_approval.length > 0 && <li>Released before approval: {att.released_before_approval.map((p, i) => <span key={p.id}>{i ? "; " : ""}<b>{p.name}</b>, {STAGE_NAME[p.stage]}, PKR {fmtPKR(p.released)}</span>)}.</li>}
-          {att.without_pm.length > 0 && <li>{att.without_pm.length} project{att.without_pm.length === 1 ? "" : "s"} without a project manager{att.without_pm.some(p => p.stage === "approved") ? `, ${att.without_pm.filter(p => p.stage === "approved").length} of them approved` : ""}.</li>}
-          {!att.approved_nothing_released.length && !att.released_before_approval.length && !att.without_pm.length && <li>Nothing outstanding.</li>}
+          <AttentionItems att={att} />
         </ul>
       </>)}
 
@@ -217,12 +310,27 @@ export function ReportDocument({ rep }) {
             <div key={s.stage} className="br-stage" style={{ display:"grid", gridTemplateColumns:"170px 1fr 120px", alignItems:"center", gap:10, padding:"5px 0", fontSize:11.5 }}>
               <div style={{ color:C.ink, fontWeight:600 }}>{s.label}</div>
               <div style={{ height:14, background:C.soft, borderRadius:7, overflow:"hidden" }}>
-                <div style={{ width:`${(s.df / maxStageDf) * 100}%`, height:"100%", background: s.stage === "approved" || s.stage === "closed" ? C.teal : s.stage === "pdd_not_submitted" ? "#9AAABB" : C.blue }} />
+                <div style={{ width:`${(s.df / maxStageDf) * 100}%`, height:"100%", background: stageHue(s.stage) }} />
               </div>
               <div style={{ ...num }}><b>{s.count}</b> · {fmtM(s.df)}</div>
             </div>
           ))}
         </div>
+        {(() => { const big = biggestStage(f.stages); const tot = f.stages.reduce((a, s) => a + s.count, 0); return tot > 0 && (
+          <div className="br-avoid" data-chart="stage-mix" style={{ display:"flex", alignItems:"center", gap:22, marginTop:14, padding:"12px 16px", border:`1px solid ${C.line}`, borderRadius:10 }}>
+            <StageRing stages={f.stages} size={124} />
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontSize:12.5, fontWeight:700, color:C.ink }}>Stage mix</div>
+              <div style={{ fontSize:10.5, color:C.muted, margin:"2px 0 8px" }}>{big ? `${big.label} is the largest group: ${big.count} of ${tot} projects.` : ""}</div>
+              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"4px 18px" }}>
+                {f.stages.map(s => <div key={s.stage} style={{ display:"flex", alignItems:"center", gap:7, fontSize:10.5, color:C.body }}>
+                  <span style={{ width:9, height:9, borderRadius:3, background:stageHue(s.stage), flexShrink:0 }} />
+                  <span style={{ flex:1, minWidth:0 }}>{s.label}</span><b style={{ color:C.ink, fontVariantNumeric:"tabular-nums" }}>{s.count}</b>
+                  <span style={{ color:C.muted, width:34, textAlign:"right", fontVariantNumeric:"tabular-nums" }}>{Math.round((s.count / tot) * 100)}%</span></div>)}
+              </div>
+            </div>
+          </div>
+        ); })()}
         {cmp?.stages && (
           <Note>Since {since}: {f.stages.map(s => { const p = cmp.stages.find(x => x.stage === s.stage)?.count || 0; return s.count - p ? `${s.label} ${s.count - p > 0 ? "+" : "−"}${Math.abs(s.count - p)}` : null; }).filter(Boolean).join(" · ") || "no change"}.</Note>
         )}
@@ -240,14 +348,17 @@ export function ReportDocument({ rep }) {
           <span><span style={{ display:"inline-block", width:18, borderTop:`2px dashed ${C.navy}`, verticalAlign:"middle" }} /> Planned (cash-flow plan)</span>
           <span><span style={{ display:"inline-block", width:18, borderTop:`3px solid ${C.gold}`, verticalAlign:"middle" }} /> Released</span>
         </div>
+        <div className="br-avoid" data-chart="release-by-month" style={{ margin:"4px 0 12px" }}>
+          <div style={{ fontSize:11.5, fontWeight:700, color:C.ink, margin:"0 0 2px" }}>Month by month <span style={{ fontWeight:400, color:C.muted, fontSize:10 }}>· planned (dashed) and released (gold), PKR millions</span></div>
+          <MonthBars months={f.funding.months} upTo={f.ym} h={140} />
+        </div>
         <Table head={["Month", { label:"Planned", num:true }, { label:"Released", num:true }, { label:"Projects", num:true }, { label:"Planned to date", num:true }, { label:"Released to date", num:true }]}
           rows={f.funding.months.map(m => <tr key={m.ym} style={m.ym === f.ym ? { background:"#FDF8EE" } : null}>
             <td style={td}>{periodOf(m.ym).short}</td><td style={{ ...td, ...num }}>{fmtM(m.plan)}</td>
             <td style={{ ...td, ...num }}>{m.released == null ? "—" : fmtM(m.released)}</td><td style={{ ...td, ...num }}>{m.released == null ? "" : m.released_count}</td>
             <td style={{ ...td, ...num }}>{fmtM(m.plan_cum)}</td><td style={{ ...td, ...num }}>{m.released_cum == null ? "—" : fmtM(m.released_cum)}</td></tr>)} />
         <Note>
-          The cash-flow plan (PKR {fmtM(f.funding.plan_total)} on current projects, CAPEX including PMDC) has not been revised since it was loaded; {Math.abs(h.df_total - f.funding.plan_total) < 50000 ? "it matches DF Recommended."
-            : <>DF Recommended is PKR {fmtM(Math.abs(h.df_total - f.funding.plan_total))} {h.df_total > f.funding.plan_total ? "above" : "below"} it.</>}
+          The cash-flow plan (PKR {fmtM(f.funding.plan_total)} on current projects, CAPEX including PMDC) has not been revised since it was loaded; {planNote(f, h)}
           {f.funding.plan_on_deleted ? ` A further PKR ${fmtM(f.funding.plan_on_deleted)} is planned on a project that no longer exists.` : ""}
           {" "}This chart places each project's released amount in the month of its budget release date (one date per project, so a later top-up counts in the month of the first release); "released this month" on page 1 is what was recorded in the portal during the month.
           {f.funding.released_undated ? ` ${f.funding.released_undated} released project(s) have no release date and are not in the monthly figures.` : ""}
@@ -256,10 +367,10 @@ export function ReportDocument({ rep }) {
       </>)}
 
       {pg(4, <>
-        <H sub="CAPEX; approved = stage Approved or Closed">Where the portfolio sits</H>
+        <H sub="CAPEX; approved = stage Approved or Closed · bars: approved (gold) and released (teal) against DF Recommended">Where the portfolio sits</H>
         <Table head={["Campus / site", { label:"Projects", num:true }, { label:"DF Rec.", num:true }, { label:"Approved", num:true }, { label:"Released", num:true }, { label:"Released %", num:true }]}
           rows={f.breakdown.campus.map(g => <tr key={g.key}><td style={td}>{g.label}</td><td style={{ ...td, ...num }}>{g.count}</td><td style={{ ...td, ...num }}>{fmtM(g.df)}</td>
-            <td style={{ ...td, ...num }}>{fmtM(g.bac)}</td><td style={{ ...td, ...num }}>{fmtM(g.released)}</td><td style={{ ...td, ...num }}>{g.df ? fmtPct(g.released / g.df, 0) : "—"}</td></tr>)} />
+            <td style={{ ...td, ...num }}>{fmtM(g.bac)}</td><td style={{ ...td, ...num }}>{fmtM(g.released)}</td><td style={{ ...td, ...num }}><DocBar df={g.df} bac={g.bac} rel={g.released} /> <span style={{ display:"inline-block", minWidth:30 }}>{g.df ? fmtPct(g.released / g.df, 0) : "—"}</span></td></tr>)} />
         <div className="br-g2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginTop:14, alignItems:"start" }}>
           {[["Organisation", f.breakdown.organisation], ["Segment", f.breakdown.segment]].map(([l, list]) => (
             <Table key={l} head={[l, { label:"Projects", num:true }, { label:"DF Rec.", num:true }, { label:"Released", num:true }]} widths={["37%", "21%", "21%", "21%"]}
@@ -268,7 +379,7 @@ export function ReportDocument({ rep }) {
         </div>
         <div style={{ marginTop:16 }}><H>Ten largest CAPEX projects</H></div>
         <Table head={["Project", "Campus", "Stage", { label:"DF Rec.", num:true }, { label:"Approved", num:true }, { label:"Released", num:true }]} widths={["40%", "13%", "17%", "10%", "10%", "10%"]}
-          rows={f.top.map(p => <tr key={p.id}><td style={td}>{name(p)}</td><td style={td}>{p.campus}</td><td style={td}>{STAGE_NAME[p.stage] || p.stage}</td>
+          rows={f.top.map(p => <tr key={p.id}><td style={td}>{name(p)}</td><td style={td}>{p.campus}</td><td style={td}><DocStage stage={p.stage} /></td>
             <td style={{ ...td, ...num }}>{fmtM(p.df)}</td><td style={{ ...td, ...num }}>{fmtM(p.bac)}</td><td style={{ ...td, ...num }}>{fmtM(p.released)}</td></tr>)} />
       </>)}
 
@@ -325,6 +436,295 @@ export function ReportDocument({ rep }) {
           </ul>
         </div>
       </>)}
+    </div>
+  );
+}
+
+
+/* ── Phone reader (Wave 3) ─────────────────────────────────────────────────────
+   On phones the A4 pages were zoomed or squeezed; the reader shows the same report as a native reading view
+   in the portal's theme: a hero, sections as cards, figures as KCards, tables as phone cards and a sticky
+   section bar. Every figure is read from rep.figures (the frozen report), with the same wording and the
+   same formatting as the A4 document. Save as PDF still prints the A4 pages (the reader is hidden then). */
+const READER_SECTIONS = [["summary", "Summary"], ["month", "This month"], ["pipeline", "Pipeline"], ["funding", "Funding"],
+  ["sites", "Where it sits"], ["largest", "Ten largest"], ["risks", "Risks"], ["carry", "Carry forward"], ["register", "Register"], ["notes", "Definitions"]];
+
+function ReaderCard({ T, id, icon, title, insight, color, children }) {
+  return (
+    <section id={`br-r-${id}`} data-reader-section={id} className="ds-rise" style={{ scrollMarginTop:60, margin:`0 ${SP.lg}px ${SP.md}px`, padding:`${SP.lg}px`,
+      borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadowSm, minWidth:0 }}>
+      <SectionHead T={T} icon={icon} title={title} insight={insight} color={color} />
+      {children}
+    </section>
+  );
+}
+const RowLine = ({ T, label, value, strong, sub }) => (
+  <div style={{ display:"flex", alignItems:"baseline", gap:SP.sm, padding:"7px 0", borderBottom:`1px solid ${T.border}`, minWidth:0 }}>
+    <div style={{ flex:1, minWidth:0, fontSize:13, color:T.textSoft || T.text, overflowWrap:"anywhere" }}>{label}{sub && <div style={{ ...TYPE.caption, color:T.muted }}>{sub}</div>}</div>
+    <div style={{ fontSize:13, fontWeight: strong ? 700 : 600, color:T.text, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap" }}>{value}</div>
+  </div>
+);
+const Fact = ({ T, label, children }) => (
+  <div style={{ minWidth:0 }}>
+    <div style={{ ...TYPE.label, fontSize:9.5, color:T.muted }}>{label}</div>
+    <div style={{ fontSize:13, fontWeight:600, color:T.text, marginTop:2, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere" }}>{children}</div>
+  </div>
+);
+const readerList = (T) => ({ margin:"0 0 0 18px", padding:0, fontSize:13.5, lineHeight:1.65, color:T.text });
+
+function ReaderDelta({ T, v, money, since }) {
+  if (v == null) return <span>no earlier report</span>;
+  if (!v) return <span>no change since {since}</span>;
+  const up = v > 0;
+  return <span><b style={{ color: hueText(T, up ? T.positive : T.danger) }}>{up ? "+" : "−"}{money ? fmtM(Math.abs(v)) : Math.abs(v)}</b> since {since}</span>;
+}
+
+function ReportReader({ T, rep }) {
+  const f = rep.figures, h = f.headline, att = f.attention;
+  const cmp = f.compare || null;
+  const d = deltas(f, cmp);
+  const since = cmp?.period ? cmp.period.split(" ")[0] : "";
+  const title = rep.kind === "reconstructed" ? "Baseline (reconstructed)" : "Monthly Board Report";
+  const asAtText = f.month_in_progress ? `as at ${fmtDay(f.as_at)} (month in progress)` : `as at the end of ${f.period} (${fmtDay(new Date(new Date(f.as_at).getTime() - 1).toISOString())})`;
+  const thisMonth = f.funding.months.find(m => m.ym === f.ym);
+  const gold = goldText(T);
+  const pal = { ink:T.text, muted:T.muted, line:T.border, plan:T.blueBright, rel:T.gold, track: T.mode === "dark" ? "rgba(255,255,255,0.09)" : "rgba(16,42,71,0.10)", mark:`${T.gold}1F` };
+  const maxStageDf = Math.max(1, ...f.stages.map(s => s.df));
+  const stageTotal = f.stages.reduce((a, s) => a + s.count, 0);
+  const big = biggestStage(f.stages);
+  const [active, setActive] = useState("summary");
+  const [allReg, setAllReg] = useState(false);
+  const navRef = useRef(null);
+
+  // Which section is on screen: the last one whose top has passed the sticky bar.
+  useEffect(() => {
+    const root = navRef.current?.closest(".br-scroll");
+    if (!root) return;
+    const onScroll = () => {
+      const top = root.getBoundingClientRect().top + 72;
+      let cur = READER_SECTIONS[0][0];
+      for (const [id] of READER_SECTIONS) { const el = document.getElementById(`br-r-${id}`); if (el && el.getBoundingClientRect().top <= top) cur = id; }
+      setActive(a => a === cur ? a : cur);
+    };
+    root.addEventListener("scroll", onScroll, { passive:true });
+    return () => root.removeEventListener("scroll", onScroll);
+  }, []);
+  // Keep the active chip in view inside the bar (the bar scrolls sideways on its own; the page never does).
+  useEffect(() => {
+    const bar = navRef.current, chip = bar?.querySelector(`[data-chip="${active}"]`);
+    if (bar && chip) bar.scrollTo({ left: chip.offsetLeft - bar.clientWidth / 2 + chip.offsetWidth / 2, behavior:"smooth" });
+  }, [active]);
+  const go = (id) => {
+    const el = document.getElementById(`br-r-${id}`), root = navRef.current?.closest(".br-scroll");
+    if (!el || !root) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    root.scrollTo({ top: root.scrollTop + el.getBoundingClientRect().top - root.getBoundingClientRect().top - 56, behavior: reduce ? "auto" : "smooth" });
+    setActive(id);
+  };
+
+  const reg = allReg ? f.register : f.register.slice(0, 12);
+  return (
+    <div className="br-reader" data-reader="" style={{ paddingBottom:SP.xl, minWidth:0 }}>
+      <div style={{ padding:`0 ${SP.lg}px ${SP.md}px` }}>
+        <PageHero T={T} compact kicker={rep.kind === "reconstructed" ? "Baseline · reconstructed" : `${title} · ${f.period}`} icon={FileBarChart}
+          title={`PKR ${fmtM(h.released_total)} released of ${fmtM(h.df_total)}; ${h.approved_count} project${h.approved_count === 1 ? "" : "s"} approved`}
+          sub={`FY 2026-27 capital projects (CAPEX) · DF Recommended basis · figures ${asAtText}`} />
+      </div>
+
+      <nav ref={navRef} className="br-rnav" aria-label="Report sections" style={{ position:"sticky", top:-12, zIndex:5, display:"flex", gap:6, overflowX:"auto",
+        padding:`8px ${SP.lg}px`, marginBottom:SP.md, background: T.mode === "dark" ? "rgba(10,20,36,0.92)" : "rgba(238,242,247,0.94)",
+        backdropFilter:"blur(10px)", WebkitBackdropFilter:"blur(10px)", borderBottom:`1px solid ${T.border}` }}>
+        {READER_SECTIONS.map(([id, label]) => {
+          const on = id === active;
+          return <button key={id} type="button" data-chip={id} aria-current={on ? "true" : undefined} onClick={() => go(id)} className="pmo-focusable"
+            style={{ flexShrink:0, border:`1px solid ${on ? gold : T.border}`, borderRadius:R.pill, padding:"6px 12px", cursor:"pointer",
+              font:`600 12px ${TYPE.body.fontFamily}`, background: on ? `${T.gold}24` : T.surface, color: on ? gold : T.muted, transition:"background .2s, color .2s" }}>{label}</button>;
+        })}
+      </nav>
+
+      <ReaderCard T={T} id="summary" icon={FileBarChart} title="Executive summary" insight="The five figures the Board follows each month">
+        <KpiGrid min={140}>
+          <KCard T={T} compact index={0} label="Total CAPEX portfolio" value={`PKR ${fmtM(h.df_total)}`} color={T.blueBright}
+            sub={<>{h.capex_count} projects · <ReaderDelta T={T} v={d?.df_total} money since={since} /></>} />
+          <KCard T={T} compact index={1} label="Approved" value={`PKR ${fmtM(h.approved_bac)}`} color={T.gold} meter={h.df_total ? h.approved_bac / h.df_total : 0}
+            sub={<>{h.approved_count} projects · <ReaderDelta T={T} v={d?.approved_bac} money since={since} /></>} />
+          <KCard T={T} compact index={2} label="Released" value={`PKR ${fmtM(h.released_total)}`} color={T.positive} meter={h.released_pct_of_df || 0}
+            sub={<>{fmtPct(h.released_pct_of_df)} of DF · <ReaderDelta T={T} v={d?.released_total} money since={since} /></>} />
+          <KCard T={T} compact index={3} label="Approved, not yet released" value={`PKR ${fmtM(h.approved_not_released)}`} color={T.warning}
+            sub={<ReaderDelta T={T} v={d?.approved_not_released} money since={since} />} />
+          <KCard T={T} compact index={4} label="Of which PMDC" value={`PKR ${fmtM(h.pmdc_df)}`} color={T.violet || T.blueBright}
+            sub={`${h.pmdc_count} projects · inside CAPEX`} />
+          <KCard T={T} compact index={5} label="Investment (outside CAPEX)" value={`PKR ${fmtM(h.investment_df)}`} color={T.info || T.blueBright}
+            sub={`${h.investment_count} projects · PKR ${fmtM(h.investment_released)} released`} />
+        </KpiGrid>
+        <div style={{ ...TYPE.caption, color:T.muted, marginTop:SP.sm }}>Approved: {h.approved_in_execution} in execution, {h.approved_closed} closed. Approved, not yet released = approved budget less released, on approved projects.</div>
+        {rep.note && rep.note.trim() && (
+          <div style={{ ...tintBanner(T, T.gold), marginTop:SP.md, padding:"12px 14px", fontSize:13.5, lineHeight:1.6, whiteSpace:"pre-wrap", color:T.text }}>
+            {rep.note.trim()}<div style={{ ...TYPE.caption, color:T.muted, marginTop:4 }}>— Project Management Office</div>
+          </div>
+        )}
+      </ReaderCard>
+
+      <ReaderCard T={T} id="month" icon={CheckCircle2} title="This month" insight="Worked out from the figures; nothing here is typed by hand" color={T.positive}>
+        <ul style={readerList(T)}><ThisMonthItems f={f} thisMonth={thisMonth} /></ul>
+        <div style={{ height:1, background:T.border, margin:`${SP.md}px 0` }} />
+        <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }}><AlertCircle size={15} color={hueText(T, T.warning)} />
+          <span style={{ fontFamily:brandSerif(), fontSize:16, fontWeight:600, color:T.text }}>Needs attention</span></div>
+        <ul style={readerList(T)}><AttentionItems att={att} /></ul>
+      </ReaderCard>
+
+      <ReaderCard T={T} id="pipeline" icon={History} title="Approval pipeline" color={T.blueBright}
+        insight={big ? `${big.label} is the largest group: ${big.count} of ${stageTotal} projects` : "CAPEX projects at each stage"}>
+        <div style={{ display:"flex", alignItems:"center", gap:SP.md, marginBottom:SP.md }}>
+          <StageRing stages={f.stages} size={112} pal={pal} />
+          <div style={{ ...TYPE.caption, color:T.muted, lineHeight:1.5 }}>CAPEX projects at each stage at the end of the period; DF Recommended in PKR.</div>
+        </div>
+        {f.stages.map((s, i) => (
+          <div key={s.stage} style={{ padding:"7px 0", borderBottom:`1px solid ${T.border}` }}>
+            <div style={{ display:"flex", alignItems:"center", gap:8, fontSize:13 }}>
+              <span style={{ width:9, height:9, borderRadius:3, background:stageHue(s.stage), flexShrink:0 }} />
+              <span style={{ flex:1, minWidth:0, color:T.text, fontWeight:600 }}>{s.label}</span>
+              <span style={{ color:T.text, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap" }}><b>{s.count}</b> · {fmtM(s.df)}</span>
+            </div>
+            <div style={{ height:5, borderRadius:R.pill, background:pal.track, marginTop:6, overflow:"hidden" }}>
+              <div className="ds-grow" style={{ width:`${(s.df / maxStageDf) * 100}%`, height:"100%", background:stageHue(s.stage), borderRadius:R.pill, animationDelay:`${i * 60}ms` }} />
+            </div>
+          </div>
+        ))}
+        {cmp?.stages && <div style={{ ...TYPE.caption, color:T.muted, marginTop:SP.sm }}>Since {since}: {f.stages.map(s => { const p = cmp.stages.find(x => x.stage === s.stage)?.count || 0; return s.count - p ? `${s.label} ${s.count - p > 0 ? "+" : "−"}${Math.abs(s.count - p)}` : null; }).filter(Boolean).join(" · ") || "no change"}.</div>}
+        <div style={{ marginTop:SP.lg }}>
+          <div style={{ fontFamily:brandSerif(), fontSize:16, fontWeight:600, color:T.text }}>Moved to Approved this month ({f.moved_to_approved.length})</div>
+          <div style={{ ...TYPE.caption, color:T.muted, margin:"2px 0 10px" }}>Approved or Closed at the end of the month but not at its start; the portal stage date, which is not the MT sanction date</div>
+          {f.moved_to_approved.length ? (
+            <PhoneCards T={T} data-list="report-moved" rows={f.moved_to_approved} render={(p) => <>
+              <NameCell T={T} name={p.name} code={p.code || null} sub={p.campus} />
+              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px 12px", marginTop:10 }}>
+                <Fact T={T} label="Approved (PKR)">{fmtPKR(p.bac)}</Fact><Fact T={T} label="Released (PKR)">{fmtPKR(p.released)}</Fact>
+              </div></>} />
+          ) : <div style={{ fontSize:13, color:T.muted }}>None.</div>}
+        </div>
+      </ReaderCard>
+
+      <ReaderCard T={T} id="funding" icon={RefreshCw} title="Funding: planned against released" insight="Cumulative; released by each project's budget release date" color={T.gold}>
+        <CumulativeChart months={f.funding.months} upTo={f.ym} pal={pal} W={330} Hh={180} />
+        <LegendRow T={T} items={[{ label:"Planned (cash-flow plan)", color:pal.plan, dash:true, line:true }, { label:"Released", color:pal.rel, line:true }]} />
+        <div style={{ ...TYPE.label, color:T.muted, margin:`${SP.md}px 0 2px` }}>Month by month · PKR millions</div>
+        <MonthBars months={f.funding.months} upTo={f.ym} pal={pal} h={150} W={330} />
+        <div style={{ marginTop:SP.sm }}>
+          <div style={{ display:"grid", gridTemplateColumns:"minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr)", gap:8, ...TYPE.label, fontSize:9.5, color:T.muted, padding:"6px 8px", borderBottom:`1px solid ${T.border}` }}>
+            <span>Month</span><span style={{ textAlign:"right" }}>Planned</span><span style={{ textAlign:"right" }}>Released</span></div>
+          {f.funding.months.map(m => (
+            <div key={m.ym} style={{ display:"grid", gridTemplateColumns:"minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr)", gap:8, alignItems:"baseline", padding:"7px 8px", borderBottom:`1px solid ${T.border}`,
+              fontSize:13, fontVariantNumeric:"tabular-nums", color:T.text, background: m.ym === f.ym ? `${T.gold}14` : undefined, borderRadius: m.ym === f.ym ? R.sm : undefined }}>
+              <span style={{ fontWeight: m.ym === f.ym ? 700 : 500, minWidth:0 }}>{periodOf(m.ym).short}
+                <div style={{ ...TYPE.caption, fontSize:10.5, color:T.muted, fontWeight:400 }}>to date {fmtM(m.plan_cum)} / {m.released_cum == null ? "—" : fmtM(m.released_cum)}</div></span>
+              <span style={{ textAlign:"right" }}>{fmtM(m.plan)}</span>
+              <span style={{ textAlign:"right", fontWeight:600 }}>{m.released == null ? "—" : fmtM(m.released)}
+                {m.released != null && <div style={{ ...TYPE.caption, fontSize:10.5, color:T.muted, fontWeight:400 }}>{m.released_count} project{m.released_count === 1 ? "" : "s"}</div>}</span>
+            </div>
+          ))}
+          <div style={{ ...TYPE.caption, fontSize:10.5, color:T.muted, marginTop:4 }}>"to date" = planned / released, cumulative.</div>
+        </div>
+        <div style={{ ...TYPE.caption, color:T.muted, lineHeight:1.55, marginTop:SP.md }}>
+          The cash-flow plan (PKR {fmtM(f.funding.plan_total)} on current projects, CAPEX including PMDC) has not been revised since it was loaded; {planNote(f, h)}
+          {f.funding.plan_on_deleted ? ` A further PKR ${fmtM(f.funding.plan_on_deleted)} is planned on a project that no longer exists.` : ""}
+          {" "}This chart places each project's released amount in the month of its budget release date (one date per project, so a later top-up counts in the month of the first release); "released this month" in This month is what was recorded in the portal during the month.
+          {f.funding.released_undated ? ` ${f.funding.released_undated} released project(s) have no release date and are not in the monthly figures.` : ""}
+          {" "}Released means disbursed to the project, not spent.
+        </div>
+      </ReaderCard>
+
+      <ReaderCard T={T} id="sites" icon={Users} title="Where the portfolio sits" insight="CAPEX; approved = stage Approved or Closed" color={T.positive}>
+        <LegendRow T={T} items={moneyLegend(T)} />
+        <div style={{ marginTop:SP.sm }}>
+          {f.breakdown.campus.map((g, i) => (
+            <div key={g.key} style={{ padding:"9px 0", borderBottom:`1px solid ${T.border}` }}>
+              <div style={{ display:"flex", alignItems:"baseline", gap:8 }}>
+                <span style={{ flex:1, minWidth:0, fontSize:13.5, fontWeight:600, color:T.text, overflowWrap:"anywhere" }}>{g.label}</span>
+                <span style={{ fontSize:13, fontWeight:700, color:T.text, fontVariantNumeric:"tabular-nums" }}>{fmtM(g.df)}</span>
+              </div>
+              <div style={{ position:"relative", height:5, borderRadius:R.pill, background:pal.track, margin:"6px 0 5px", overflow:"hidden" }}>
+                <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.bac / g.df * 100) : 0}%`, background:T.gold, opacity:.85, borderRadius:R.pill, animationDelay:`${i * 50}ms` }} />
+                <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.released / g.df * 100) : 0}%`, background:T.positive, borderRadius:R.pill, animationDelay:`${i * 50 + 120}ms` }} />
+              </div>
+              <div style={{ ...TYPE.caption, color:T.muted, fontVariantNumeric:"tabular-nums" }}>{g.count} projects · approved {fmtM(g.bac)} · released {fmtM(g.released)} ({g.df ? fmtPct(g.released / g.df, 0) : "—"})</div>
+            </div>
+          ))}
+        </div>
+        {[["Organisation", f.breakdown.organisation], ["Segment", f.breakdown.segment]].map(([l, list]) => (
+          <div key={l} style={{ marginTop:SP.lg }}>
+            <div style={{ ...TYPE.label, color:T.muted, marginBottom:2 }}>{l} · projects · DF Rec. · released</div>
+            {list.map(g => <RowLine key={g.key} T={T} label={g.label} sub={`${g.count} projects · released ${fmtM(g.released)}`} value={fmtM(g.df)} />)}
+          </div>
+        ))}
+      </ReaderCard>
+
+      <ReaderCard T={T} id="largest" icon={FileBarChart} title="Ten largest CAPEX projects" insight="By DF Recommended" color={T.gold}>
+        <PhoneCards T={T} data-list="report-top" rows={f.top} render={(p) => <>
+          <NameCell T={T} name={p.name} code={p.code || null} sub={p.campus} />
+          <div style={{ marginTop:8 }}><StageDots T={T} stage={p.stage} /></div>
+          <div style={{ marginTop:8 }}><MoneyBar T={T} align="left" fmt={fmtM} track={p.df} approved={p.bac} released={p.released} value={p.df} label="DF" /></div>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"8px 12px", marginTop:8 }}>
+            <Fact T={T} label="Approved">{fmtM(p.bac)}</Fact><Fact T={T} label="Released">{fmtM(p.released)}</Fact>
+          </div></>} />
+      </ReaderCard>
+
+      <ReaderCard T={T} id="risks" icon={AlertCircle} title="Risks" color={T.danger}
+        insight={`Open risks from the Risk Register, as at ${fmtDay(f.built_at)}; register last reviewed ${f.risks.last_reviewed ? fmtDay(f.risks.last_reviewed) : "—"}`}>
+        <KpiGrid min={70}>
+          {[["Critical", "critical", T.danger], ["High", "high", T.warning], ["Medium", "medium", T.blueBright], ["Low", "low", T.positive]].map(([l, k, c], i) =>
+            <KCard key={k} T={T} compact index={i} label={l} value={String(f.risks.by_severity[k] || 0)} color={c} />)}
+        </KpiGrid>
+        <div style={{ marginTop:SP.md }}>
+          <PhoneCards T={T} data-list="report-risks" rows={f.risks.top} rowKey={(r, i) => i} render={(r) => {
+            const c = { critical:T.danger, high:T.warning, medium:T.blueBright, low:T.positive }[r.severity] || T.muted;
+            return <>
+              <div style={{ display:"flex", gap:8, alignItems:"flex-start" }}>
+                <div style={{ flex:1, minWidth:0 }}><NameCell T={T} name={r.project} code={r.code || null} /></div>
+                <span style={{ flexShrink:0, padding:"2px 9px", borderRadius:R.pill, background:`${c}22`, color:hueText(T, c), fontSize:11, fontWeight:700, textTransform:"capitalize" }}>{r.severity}</span>
+              </div>
+              <div style={{ fontSize:13.5, color:T.text, marginTop:8, lineHeight:1.5 }}>{r.title}</div>
+              {r.mitigation && <div style={{ ...TYPE.caption, color:T.muted, marginTop:4, lineHeight:1.5 }}>Mitigation: {r.mitigation}</div>}
+              <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>Owner: <span style={{ color:T.text }}>{r.owner || "—"}</span></div>
+            </>; }} />
+        </div>
+      </ReaderCard>
+
+      <ReaderCard T={T} id="carry" icon={History} title="Carry forward" insight="Finance's pending payments from FY 2025-26; not part of FY 2026-27 CAPEX" color={T.warning}>
+        <div style={{ fontSize:22, fontWeight:700, color:T.text, fontVariantNumeric:"tabular-nums" }}>PKR {fmtM(f.carry.amount)} <span style={{ fontSize:12.5, fontWeight:400, color:T.muted }}>on {f.carry.count} lines</span></div>
+        <div style={{ marginTop:SP.sm }}>{f.carry.by_status.map(s => <RowLine key={s.status} T={T} label={s.status} sub={`${s.count} lines`} value={fmtM(s.amount)} />)}</div>
+        {f.carry.credits > 0 && <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>Includes {f.carry.credits} credit line{f.carry.credits === 1 ? "" : "s"} (negative amounts) as given by Finance.</div>}
+        <div style={{ height:1, background:T.border, margin:`${SP.lg}px 0 ${SP.md}px` }} />
+        <div style={{ fontFamily:brandSerif(), fontSize:16, fontWeight:600, color:T.text }}>Past projects</div>
+        <div style={{ ...TYPE.caption, color:T.muted, marginBottom:6 }}>Projects from earlier fiscal years still open</div>
+        <div style={{ fontSize:22, fontWeight:700, color:T.text }}>{f.past.open} <span style={{ fontSize:12.5, fontWeight:400, color:T.muted }}>projects still open</span></div>
+        <RowLine T={T} label="Approved" value={fmtM(f.past.approved)} />
+        <RowLine T={T} label="Released" value={`${fmtM(f.past.released)} (${fmtPct(f.past.released_pct, 0)})`} />
+        <RowLine T={T} label={'Marked "No progress"'} value={`${f.past.no_progress} projects`} />
+        <RowLine T={T} label="Open since release: under 6 months / 6–12 / over a year" value={`${f.past.ages.under6} / ${f.past.ages["6to12"]} / ${f.past.ages.over12}`} />
+      </ReaderCard>
+
+      <ReaderCard T={T} id="register" icon={Users} title="Project register" insight={`Every CAPEX project at the end of the period, by campus (${f.register.length})`} color={T.blueBright}>
+        <PhoneCards T={T} data-list="report-register" gap={6} rows={reg} render={(p) => <>
+          <NameCell T={T} name={p.name} code={p.code || null} sub={`${p.campus} · ${p.pm || "Not assigned"}`} />
+          <div style={{ marginTop:6 }}><StageDots T={T} stage={p.stage} /></div>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8, marginTop:8 }}>
+            <Fact T={T} label="DF Rec.">{fmtM(p.df, 2)}</Fact><Fact T={T} label="Approved">{p.bac ? fmtM(p.bac, 2) : "—"}</Fact><Fact T={T} label="Released">{p.released ? fmtM(p.released, 2) : "—"}</Fact>
+          </div></>} />
+        {f.register.length > 12 && <div style={{ marginTop:SP.md }}>
+          <Button T={T} variant="ghost" onClick={() => setAllReg(v => !v)}>{allReg ? "Show fewer" : `Show all ${f.register.length} projects`}</Button></div>}
+      </ReaderCard>
+
+      <ReaderCard T={T} id="notes" icon={Eye} title="Definitions" insight="And what this report does not cover" color={T.muted}>
+        <ul style={{ ...readerList(T), fontSize:12.5, color:T.textSoft || T.text }}>
+          <li><b>Approved</b> = stage Approved or Closed in the portal (after DF → ED → MT). A PDD approved on E-PDD is not an approved project.</li>
+          <li><b>DF Recommended</b> is the base for the CAPEX total. <b>PMDC</b> projects are inside CAPEX and shown separately. <b>Investment</b> projects and <b>carry forward</b> are outside CAPEX.</li>
+          <li><b>Released</b> is money disbursed to a project, not money spent. The portal does not yet hold spending or physical progress, so neither is reported.</li>
+          <li>Portfolio figures are as at {fmtDay(f.as_at)}{rep.kind === "reconstructed" ? ", rebuilt from the Activity Log" : ""}; risks, PDDs, carry forward and past projects are as at {fmtDay(f.built_at)}. Calculation {f.calc_version}.</li>
+          <li>Projects without a PM are listed from today's assignments.</li>
+        </ul>
+        <div style={{ ...TYPE.caption, color:T.muted, marginTop:SP.md }}>Riphah International University · Project Management Office · {title} · {f.period}. Save as PDF gives the A4 pages.</div>
+      </ReaderCard>
     </div>
   );
 }
@@ -504,7 +904,9 @@ function ReportViewer({ T, session, supa, rep, recipients, onClose, onChanged, i
         </div>
       )}
       <div className="br-scroll pmo-scroll" style={{ flex:1, overflow:"auto", padding: isMobile ? "12px 0" : "24px 12px", background: T.mode === "dark" ? "#0A1424" : "#DCE4EE" }}>
-        <div className={isMobile ? "br-fit br-reflow" : "br-fit"}>
+        {/* Phones (Wave 3): the reader on screen; the A4 pages stay in the page, hidden, so Save as PDF prints them. */}
+        {isMobile && <ReportReader T={T} rep={{ ...rep, note }} />}
+        <div className={isMobile ? "br-fit br-a4-print" : "br-fit"}>
           <ReportDocument rep={{ ...rep, note }} />
         </div>
       </div>

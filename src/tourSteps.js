@@ -50,7 +50,7 @@ export function guestSteps() {
       title: "The seven figures I watch",
       body: "Requested, recommended, approved, released. Hover any of them and I'll tell you what it means and where it came from.",
       demo: async () => {
-        const card = bySel('[data-tour="kpi-strip"]')?.firstElementChild;
+        const card = bySel('[data-tour="kpi-strip"] [data-kpi]') || bySel('[data-tour="kpi-strip"]')?.firstElementChild;
         fire.hover(card); await wait(1600);
         return () => fire.unhover(card);
       } },
