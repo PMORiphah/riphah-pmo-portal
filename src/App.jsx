@@ -34,6 +34,10 @@ const CashflowsPage = lazy(() => import("./Cashflows.jsx").catch(() => {
   return { CashflowsPage: () => null };
 }).then(m => ({ default: m.CashflowsPage })));
 import { AskPanel } from "./AskPanel.jsx";
+import { AI_ON } from "./aiFlags.js";
+import { openAttachment } from "./ai/aiNav.js";
+// Smart search (Super AI, preview only): replaces GlobalSearch when AI_ON; a lazy chunk, absent from production.
+const SmartSearch = AI_ON ? lazy(() => import("./ai/SmartSearch.jsx")) : null;
 import { AssistantAvatar } from "./AssistantAvatar.jsx";
 import { startSession, endSession, track, setTrackToken, getSessionId } from "./sessionTrack.js";
 import { initTourTracking, endTourTracking, tourEvent } from "./tourTrack.js";
@@ -1406,7 +1410,7 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
       {/* Search affordance. Shown as a field on desktop so the shortcut is
           discoverable rather than hidden behind a keystroke nobody guesses. */}
       {onSearch && (isCompact ? (
-        <IconButton T={T} icon={Search} onClick={onSearch} title="Search projects" />
+        <IconButton T={T} icon={Search} onClick={onSearch} title={AI_ON ? "Search everything" : "Search projects"} />
       ) : (
         <button onClick={onSearch} className="pmo-focusable" title="Search projects"
           onMouseEnter={() => setSearchHot(true)} onMouseLeave={() => setSearchHot(false)}
@@ -1422,7 +1426,8 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
             transition:`border-color ${MOTION.fast}, background ${MOTION.fast}, color ${MOTION.fast}, box-shadow ${MOTION.fast}`,
           }}>
           <Search size={13} color={searchHot ? T.blueBright : undefined} />
-          <span data-tour="search-trigger" style={{ flex:1, textAlign:"left" }}>Search projects…</span>
+          <span data-tour="search-trigger" style={{ flex:1, textAlign:"left" }}>{AI_ON ? "Search everything…" : "Search projects…"}</span>
+          {AI_ON && <Sparkles size={12} color={BRAND.gold} aria-hidden="true" style={{ flexShrink:0 }} />}
           <kbd style={{ ...TYPE.caption, border:`1px solid ${T.border}`, borderRadius:4,
             padding:"1px 5px", color:T.dim, background:T.pageAlt }}>{mac ? "⌘K" : "Ctrl K"}</kbd>
         </button>
@@ -16396,6 +16401,33 @@ export default function App() {
         onSelectProject={(id) => openProject(id)}
         onGoToUpdates={() => navigateToPage("upd")}
       />
+      {AI_ON ? (searchOpen && (
+        <Suspense fallback={null}>
+          <SmartSearch T={T} session={session} supa={supa} open={searchOpen} isCompact={vp.isCompact}
+            onClose={() => setSearchOpen(false)}
+            pages={[...NAV, ...(session?.role === "pmo" ? PMO_NAV : reviewAllowed ? PMO_NAV.filter(n => n.id === "review") : [])]
+              .filter(n => !(n.pmoOnly && session?.role !== "pmo") && !(n.pastOnly && !(session?.role === "pmo" || pastAllowed))
+                && !(n.reportsOnly && !(session?.role === "pmo" || reportsAllowed))
+                && !(session?.role === "project_manager" && PM_HIDDEN.includes(n.id)))}
+            go={{
+              project: (id) => openProject(id),
+              past: (id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); },
+              page: (id) => navigateToPage(id),
+              photo: () => navigateToPage("photowall"),
+              pdd: (id) => {
+                deepReviewId.current = Number(id) || id;
+                if (effectivePage === "review") { setPage("cmd"); requestAnimationFrame(() => setPage("review")); }
+                else navigateToPage("review");
+              },
+              doc: (r) => {
+                openAttachment(supa, session.access_token, r.attachment_id || r.id, r.page).catch(() => {
+                  if (r.project_id) { openProject(r.project_id); toast({ tone:"info", message:"The document is in this project's Documents tab." }); }
+                  else toast({ tone:"warning", message:"Could not open this document." });
+                });
+              },
+            }} />
+        </Suspense>
+      )) : (
       <GlobalSearch
         onQuick={(what) => {
           // Quick actions land the user where the action actually happens,
@@ -16413,7 +16445,7 @@ export default function App() {
         T={T} session={session} open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSelect={(id) => openProject(id)}
-      />
+      />)}
     <div style={{ display:"flex", height:"100vh", fontFamily:TYPE.body.fontFamily,
       background:T.page, color:T.text, position:"relative",
       // Original light mode: the ambient field sits under the content (z-index -1 inside this
@@ -16576,7 +16608,8 @@ export default function App() {
         </div>
       </div>
       {session && (
-        <AskPanel T={T} session={session} supa={supa} isCompact={vp.isCompact} />
+        <AskPanel T={T} session={session} supa={supa} isCompact={vp.isCompact}
+          {...(AI_ON ? { nav: { project: openProject, page: navigateToPage } } : null)} />
       )}
       {/* A board report shared with this person and not yet opened (8 Oct 2026):
           once per sign-in, after any blocking deadline alert. */}
