@@ -32,7 +32,7 @@ const env = (n: string) => (Deno.env.get(n) ?? "").trim();
 const DAY_CAP = Number(env("AI_UI_DAY_CAP_USD") || "20");
 const HOUR_LIMIT = 60;
 const TOTAL_MS = 55_000;
-const MATERIAL_CHARS = 90_000;   // ~25k tokens
+const MATERIAL_CHARS = 56_000;   // ~20-28k tokens: figures and codes tokenise at ~2-3 chars per token (90k measured 41k tokens, ~$0.19 a call)
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -152,9 +152,21 @@ function matchProjects(list: Row[], q: string, max = 5): Row[] {
  *  so a question about a group gets the group's count and totals computed here, never by the model. */
 const STAGE_RX: [string, RegExp][] = [["mt_review", /\bmt\s*review\b/i], ["ed_review", /\bed\s*review\b/i], ["df_review", /\bdf\s*review\b/i],
   ["pdd_not_submitted", /\bpdds?\s*(is\s*|are\s*)?not\s*(yet\s*)?submitted\b/i], ["closed", /\bclosed\b/i]];
+// PMO rule (29 Sep 2026): approved = stage approved or closed; not approved = the five pre-approval stages (never closed).
+// "approved" counts as a filter only when it describes projects ("approved projects", "projects that are approved"),
+// not in "approved amount". "Not approved" is tested first.
+const NOT_APPROVED_RX = /\b(not\s+(yet\s+)?approved|unapproved|pending\s+approval|awaiting\s+approval)\b/i;
+const APPROVED_RX = /\bapproved\s+(capex\s+|investment\s+|fy\s*26-27\s+)?projects?\b|\bprojects?\s+((that|which)\s+(are|were|have\s+been)\s+|already\s+)?approved\b|\b(are|were|got)\s+approved\b|\bhow\s+many\s+(are\s+)?approved\b/i;
+const PRE_APPROVAL = ["identified", "pdd_not_submitted", "mt_review", "ed_review", "df_review"];
+function stagesIn(q: string): string[] {
+  const out = new Set(STAGE_RX.filter(([, rx]) => rx.test(q)).map(([k]) => k));
+  if (NOT_APPROVED_RX.test(q)) PRE_APPROVAL.forEach((x) => out.add(x));
+  else if (APPROVED_RX.test(q)) { out.add("approved"); out.add("closed"); }
+  return [...out];
+}
 const campusKey = (x: unknown) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 function selectionFor(rows: Row[], projects: Row[], q: string) {
-  const stages = STAGE_RX.filter(([, rx]) => rx.test(q)).map(([k]) => k);
+  const stages = stagesIn(q);
   const qk = ` ${q.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `, qc = campusKey(q);
   const camps = [...new Set(projects.map((p) => String(p.campus ?? "")).filter(Boolean))]
     .filter((cp) => { const k = campusKey(cp); return k.length >= 2 && (qk.includes(` ${cp.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `) || (/\d/.test(k) && qc.includes(k))); });
@@ -230,12 +242,12 @@ async function actAsk(c: Ctx, b: Row) {
   const sel = selectionFor(Array.isArray(rows) ? rows : [], projects, question);
   // A question about a group ("which projects are in MT review…") names no project: read the group's documents.
   const selKeys = new Set((sel?.rows ?? []).map((r) => `${String(r.code ?? "").replace(/^-+$/, "").trim()}|${String(r.name ?? "").trim()}`));
-  const docIds = ids.length ? ids : projects.filter((p) => selKeys.has(`${String(p.code ?? "").replace(/^-+$/, "").trim()}|${String(p.name ?? "").trim()}`)).map((p) => p.id).slice(0, 25);
+  const docIds = ids.length ? ids : projects.filter((p) => selKeys.has(`${String(p.code ?? "").replace(/^-+$/, "").trim()}|${String(p.name ?? "").trim()}`)).map((p) => p.id).slice(0, 10);
   const ws = words(question, 6).map(safeWord).filter((w) => w.length >= 3);
   const docOr = ws.length ? `&or=(${ws.flatMap((w) => [`title.ilike.*${w}*`, `summary.ilike.*${w}*`, `file_name.ilike.*${w}*`]).join(",")})` : "";
   const [full, briefs, docs, docsByWord, media, comments, sugg, pays, pcrs, past] = await Promise.all([
     ids.length ? c.db.get(`projects?select=${PROJ_COLS}&id=in.${inList(ids)}`) : [],
-    ids.length ? c.db.get(`project_briefs?select=project_id,situation,attention,questions,created_at&project_id=in.${inList(ids)}&order=created_at.desc`) : [],
+    ids.length && c.level !== "pm" ? c.db.get(`project_briefs?select=project_id,situation,attention,questions,created_at&project_id=in.${inList(ids)}&order=created_at.desc`) : [],
     docIds.length ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read&project_id=in.${inList(docIds)}&limit=30`) : [],
     docOr ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read${docOr}&limit=8`) : [],
     ids.length ? c.db.get(`media_readings?select=attachment_id,project_id,caption,stage_guess,tags,created_at&status=eq.read&project_id=in.${inList(ids)}&order=created_at.desc&limit=12`) : [],

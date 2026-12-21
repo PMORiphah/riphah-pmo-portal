@@ -135,7 +135,7 @@ export function Markdown({ T, text, compact = false }) {
             <table style={{ borderCollapse:"collapse", fontSize:12.5, width:"100%" }}>
               <thead>
                 <tr>{b.head.map((h, j) => (
-                  <th key={j} style={{ textAlign:b.align[j] || "left", padding:"6px 10px", whiteSpace:"nowrap",
+                  <th key={j} style={{ textAlign:b.align[j] || "left", padding:"6px 10px", whiteSpace: b.head.length > 3 ? "normal" : "nowrap",
                     borderBottom:`1px solid ${T.borderStrong || T.border}`, color:T.muted, background:T.surfaceRaised,
                     ...TYPE.label }}>{inlineMd(T, h, `${k}-h${j}`)}</th>))}</tr>
               </thead>
@@ -144,8 +144,8 @@ export function Markdown({ T, text, compact = false }) {
                   <tr key={j}>{b.head.map((_, c) => (
                     <td key={c} style={{ textAlign:b.align[c] || "left", padding:"6px 10px",
                       borderBottom: j === b.body.length - 1 ? "none" : `1px solid ${T.border}`,
-                      color: c === 0 ? T.text : T.textSoft, whiteSpace: c === 0 ? "normal" : "nowrap",
-                      minWidth: c === 0 ? 120 : undefined, fontVariantNumeric:"tabular-nums" }}>
+                      color: c === 0 ? T.text : T.textSoft, whiteSpace: c === 0 || !NUMERIC.test(String(r[c] ?? "")) ? "normal" : "nowrap",
+                      minWidth: c === 0 ? 120 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 90, overflowWrap:"anywhere", fontVariantNumeric:"tabular-nums" }}>
                       {inlineMd(T, r[c] ?? "", `${k}-${j}-${c}`)}</td>))}</tr>))}
               </tbody>
             </table>
@@ -155,6 +155,9 @@ export function Markdown({ T, text, compact = false }) {
     </div>
   );
 }
+
+// A figure cell (amounts, counts, %, dates) stays on one line; text cells wrap so a table fits a phone.
+const NUMERIC = /^[\s\d.,:%+\-–/()PKRMkmbn*_]*$/;
 
 /** Plain text of a markdown answer (copy / speech). */
 export function plainText(md) {

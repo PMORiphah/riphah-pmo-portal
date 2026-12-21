@@ -375,9 +375,11 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }
         {busy && !msg && <span style={{ ...TYPE.caption, color:T.muted }}>Saving and re-checking…</span>}
       </div>
 
-      <AiReading T={T} ai={ai} isCompact={isCompact} />
+      {/* Super AI (preview): the second reading below has its own states, so the empty "Not read yet" placeholder shows only when there is no second reading either. */}
+      {!(AI_ON && !ai) && <AiReading T={T} ai={ai} isCompact={isCompact} />}
       {AI_ON && PddSecondReading && (
-        <Suspense fallback={null}><PddSecondReading T={T} session={session} supa={supa} row={row} isCompact={isCompact} /></Suspense>
+        <Suspense fallback={null}><PddSecondReading T={T} session={session} supa={supa} row={row} isCompact={isCompact}
+          fallback={!ai ? <AiReading T={T} ai={ai} isCompact={isCompact} /> : null} /></Suspense>
       )}
 
       <Surface T={T} pad={isCompact ? SP.md : SP.lg}>

@@ -257,6 +257,19 @@ async function pddOne(d: any) {
 // (PDD / charter / PCR / quotation facts) with the portal's own figures. Results: ai_suggestions kind 'data_quality',
 // body {problem, evidence, fix, fields[], check}. A project is checked once (ai_usage job 'quality' ok=true lists its id)
 // and never while it has an open data_quality suggestion.
+// Since 21 Dec 2026 (review fix) a group is "done" only once its suggestions are saved: a separate ai_usage row
+// job 'quality_done' (ok=true, cost 0, ref = the ids) is written after the insert. A reply that could not be read or
+// a failed insert leaves no such row, so the group is tried again (and skipped after two failed calls).
+// 'quality' ok=true rows written before QUALITY_DONE_SINCE still count (all 115 checked; none had failed).
+const QUALITY_DONE_SINCE = "2026-12-21T15:30:00Z";
+// Document findings: money compared only in PKR, and a difference of 1% or less (or under PKR 10,000) is not reported.
+const NON_PKR = /\b(USD|US\$|EUR|GBP|AED|SAR|CNY|RMB|dollars?|euros?)\b|\$\s?\d/i;
+function smallDifference(text: string): boolean {
+  const nums = (String(text).match(/\d[\d,]*(\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, ""))).filter((n) => n >= 1000 && !(n >= 1900 && n <= 2100));
+  if (nums.length !== 2) return false;
+  const [a, b] = nums, d = Math.abs(a - b);
+  return d < 10_000 || d / Math.max(a, b) <= 0.01;
+}
 const QUALITY_FIELDS = ["df_recommended_amount", "su_requested_amount", "bac", "amount_released", "payments_made", "budget_release_date",
   "start_date", "end_date", "actual_start_date", "actual_end_date", "pct_complete", "workflow_stage", "pcr", "campus", "code", "project_type"];
 type Finding = { check: string; fields: string[]; evidence: string };
@@ -328,6 +341,7 @@ async function qualityOne(group: any) {
       `For each project (ref P..): (1) phrase every item of code_findings as a problem (check = its check key; keep its figures exactly); ` +
       `(2) compare the documents read by AI with the portal's figures and dates: report a clear mismatch (e.g. the PDD grand total or the approved PCR revised cost ` +
       `differs from DF recommended / approved; a printed finish date differs from the planned end) with check = "document", quoting both figures as printed. ` +
+      `Compare money only when the document is in PKR (never compare USD or other currencies with portal PKR figures), and do not report a difference of 1% or less. ` +
       `Report only real, specific problems; none is a fine answer. title: under 10 words. problem: one sentence. evidence: the figures and where they are ` +
       `(document name and page). fix: one practical sentence for the PMO. fields: portal columns involved, from ${QUALITY_FIELDS.join(", ")}.`,
     content: [{ type: "text", text: `<data>\n${JSON.stringify(blocks).slice(0, 150_000)}\n</data>\nCheck these ${projects.length} projects.` }] });
@@ -340,6 +354,10 @@ async function qualityOne(group: any) {
       const check = String(pr.check || "document");
       if (check !== "document" && !coded.some((f) => f.check === check)) continue;   // the model may not invent a code check
       if (check !== "document" && seen.has(check)) continue;
+      if (check === "document") {   // noise the PMO already settled: foreign-currency totals, rounding-size differences
+        const txt = `${pr.title ?? ""} ${pr.problem ?? ""} ${pr.evidence ?? ""}`;
+        if (NON_PKR.test(txt) || smallDifference(String(pr.evidence ?? ""))) continue;
+      }
       seen.add(check);
       rows.push({ kind: "data_quality", project_id: p.id, title: String(pr.title).slice(0, 140),
         body: { problem: pr.problem, evidence: pr.evidence, fix: pr.fix, fields: (pr.fields || []).filter((x: string) => QUALITY_FIELDS.includes(x)), check } });
@@ -354,6 +372,7 @@ async function qualityOne(group: any) {
     await insert("ai_suggestions", rows.map((r) => ({ ...r, model: MODEL, input_tokens: Math.round((usage.input_tokens || 0) / rows.length),
       output_tokens: Math.round((usage.output_tokens || 0) / rows.length), cost_usd: share })));
   }
+  await insert("ai_usage", [{ job: "quality_done", ref: ids.join(","), model: MODEL, ok: true, cost_usd: 0, ms: 0 }]);
   return rows.length;
 }
 
@@ -398,7 +417,9 @@ async function queue(job: string, n: number): Promise<any[]> {
   if (job === "quality") {
     const open = new Set((await rest(`ai_suggestions?kind=eq.data_quality&status=eq.open&select=project_id`)).map((r: any) => r.project_id));
     const done = new Set<string>();
-    for (const r of await rest(`ai_usage?job=eq.quality&ok=eq.true&select=ref`)) for (const id of String(r.ref ?? "").split(",")) if (id) done.add(id);
+    for (const r of [...await rest(`ai_usage?job=eq.quality_done&ok=eq.true&select=ref`),
+      ...await rest(`ai_usage?job=eq.quality&ok=eq.true&at=lt.${QUALITY_DONE_SINCE}&select=ref`)])
+      for (const id of String(r.ref ?? "").split(",")) if (id) done.add(id);
     const todo = (await rest(`projects?select=${PROJ_COLS}&portfolio=eq.capex&order=code.asc`))
       .filter((p: any) => !open.has(p.id) && !done.has(p.id) && !bad.has(p.id));
     const groups: any[] = [];

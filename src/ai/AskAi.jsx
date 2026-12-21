@@ -5,11 +5,10 @@ import { useState } from "react";
 import { FileText, FolderOpen, Image as ImageIcon, Database, Copy, Check, Volume2, Square,
          ArrowUpRight, RotateCcw, CornerDownRight, AlertTriangle } from "lucide-react";
 import { TYPE, SP, R, MOTION } from "../theme.js";
-import { AiBadge, SourceChip, AiThinking, aiTokens, fmtAiMs } from "../aikit.jsx";
+import { AiBadge, SourceChip, AiThinking, aiTokens, fmtAiMs, aiModelLabel } from "../aikit.jsx";
 import { goldText, toast } from "../ds.jsx";
 import { AssistantAvatar } from "../AssistantAvatar.jsx";
 import { Markdown, plainText } from "./Markdown.jsx";
-import { modelLabel } from "./aiNav.js";
 
 export const ASK_STEPS = ["Reading the portfolio", "Checking documents", "Writing"];
 
@@ -99,7 +98,7 @@ export function AiAnswer({ T, msg, id, speech, on, onFollow, last, busy }) {
         paddingTop:SP.sm, borderTop:`1px solid ${T.border}` }}>
         <AiBadge T={T} label="AI answer" live={false} title="Written by the assistant from the portal's data. Check the sources before quoting a figure." />
         <span data-ai-foot="" style={{ ...TYPE.caption, color:T.dim, fontVariantNumeric:"tabular-nums" }}>
-          {[modelLabel(ai.model), fmtAiMs(ms)].filter(Boolean).join(" · ")}
+          {[aiModelLabel(ai.model), fmtAiMs(ms)].filter(Boolean).join(" · ")}
         </span>
         <span style={{ flex:1 }} />
         {speech?.supported && (

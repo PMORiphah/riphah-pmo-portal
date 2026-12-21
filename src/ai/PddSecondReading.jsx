@@ -72,7 +72,7 @@ export function PddChecks({ T, body, collapseOk = true }) {
   );
 }
 
-export function PddSecondReading({ T, session, supa, row, isCompact }) {
+export function PddSecondReading({ T, session, supa, row, isCompact, fallback = null }) {
   const [st, setSt] = useState({ phase:"loading", at:Date.now() });
   const [busy, setBusy] = useState(false);
   const canMark = canEditPmo(session);
@@ -89,7 +89,7 @@ export function PddSecondReading({ T, session, supa, row, isCompact }) {
 
   if (st.phase === "loading") return <AiThinking T={T} compact lines={2} startedAt={st.at} label="Loading the second reading" />;
   // A role that cannot read suggestions (RLS) or a PDD not read yet: nothing to add to the page.
-  if (st.phase === "error" || !st.s) return null;
+  if (st.phase === "error" || !st.s) return fallback;
   const s = st.s;
   const body = bodyOf(s);
   const g = groupChecks(body);

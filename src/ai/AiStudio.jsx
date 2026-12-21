@@ -3,24 +3,25 @@
 // (Risks / PDD second readings / Data quality, campus filter, Accept / Dismiss for the PMO), the readings
 // explorer (document_readings + media_readings) and the cost chart (per day, per job).
 // Reads with the user's token (RLS: ai_suggestions and ai_usage are PMO / Head PMO only). Head PMO: view only.
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { Sparkles, ShieldAlert, ClipboardCheck, Database, FileText, Image as ImageIcon, Coins, BookOpen,
-  Inbox, Search, FolderOpen, RefreshCw, ChevronDown, Camera } from "lucide-react";
+  Inbox, Search, FolderOpen, RefreshCw, ChevronDown, Camera, Video, Play } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { TYPE, SP, R, FONT } from "../theme.js";
 import { Button, Input, Select } from "../ui.jsx";
 import { canEditPmo } from "../headView.js";
-import { PageHero, HeroSwitch, SectionHead, ChartCard, brandPalette, hueText, toast } from "../ds.jsx";
+import { PageHero, HeroSwitch, SectionHead, ChartCard, hueText, toast } from "../ds.jsx";
 import { ChartTooltip } from "../charts.jsx";
 import { AiSuggestion, AiThinking, AiEmpty, AiBadge, AiStatePill, SourceChip, aiTokens, aiStamp } from "../aikit.jsx";
 import { bodyOf, loadAttachments, openAttachment, attachmentUrl } from "./aiData.js";
 import { PddChecks, groupChecks } from "./PddSecondReading.jsx";
+import { riskPayload, RiskDetail, LEVEL, SEV_TONE } from "./riskAi.jsx";
 
 const fmtUsd = (v) => "$" + (Number(v) || 0).toFixed((Number(v) || 0) >= 100 ? 0 : 2);
 const pct = (a, b) => b ? Math.round((a / b) * 100) : 0;
-const LEVELS = ["low", "medium", "high"];
-const CATS = ["financial", "schedule", "technical", "vendor", "regulatory", "resource", "safety"];
-const lvl = (v, d = "medium") => LEVELS.includes(String(v || "").toLowerCase()) ? String(v).toLowerCase() : d;
+const isVideo = (r, att) => /^video\//i.test(att?.mime_type || "") || /\.(mp4|mov|webm|m4v|3gp|avi|mkv)$/i.test(r?.file_name || att?.file_name || "");
+const cap1 = (x) => String(x || "").replace(/[-_]+/g, " ").trim().replace(/^./, c => c.toUpperCase());
+const SHORT = { risk:"Risks", pdd_review:"PDDs", data_quality:"Data" };
 const KIND_META = {
   risk:         { label:"Risks", one:"Suggested risk", Icon:ShieldAlert },
   pdd_review:   { label:"PDD second readings", one:"PDD second reading", Icon:ClipboardCheck },
@@ -30,17 +31,15 @@ const KIND_META = {
 /** Accept a risk suggestion: add a project_risks row from its body, then mark the suggestion accepted.
  *  Returns the new risk id (for Undo). */
 export async function acceptRiskSuggestion(supa, session, s) {
-  const b = bodyOf(s);
-  const today = new Date().toISOString().slice(0, 10);
-  const payload = { project_id: s.project_id, title: b.title || s.title, description: b.description || null,
-    category: CATS.includes(b.category) ? b.category : "technical",
-    probability: lvl(b.probability), impact: lvl(b.impact), status: "open",
-    owner: null, mitigation_plan: b.mitigation || null, date_identified: today, date_last_reviewed: today,
-    created_by_name: session.username || session.full_name };
   const rows = await supa("/rest/v1/project_risks", { method:"POST", headers:{ Prefer:"return=representation" },
-    body: JSON.stringify(payload) }, session.access_token);
-  await decide(supa, session, s, "accepted");
-  return Array.isArray(rows) && rows[0] ? rows[0].id : null;
+    body: JSON.stringify(riskPayload(bodyOf(s), s, s.project_id, session)) }, session.access_token);
+  const riskId = Array.isArray(rows) && rows[0] ? rows[0].id : null;
+  try { await decide(supa, session, s, "accepted"); }
+  catch (e) {   // the suggestion could not be marked: take the new risk out again so it is never added twice
+    if (riskId) await supa(`/rest/v1/project_risks?id=eq.${riskId}`, { method:"DELETE" }, session.access_token).catch(() => {});
+    throw e;
+  }
+  return riskId;
 }
 export async function decide(supa, session, s, status) {
   const patch = status === "open" ? { status, decided_by:null, decided_at:null }
@@ -84,8 +83,8 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onCou
   const [decided, setDecided] = useState({});   // id → {status, riskId}
   const statusOf = (s) => decided[s.id]?.status || s.status;
   const openCount = (d?.sugg || []).filter(s => statusOf(s) === "open").length;
-  const firstCount = useRef(true);
-  useEffect(() => { if (d && !firstCount.current) onCountChange?.(); firstCount.current = false; }, [decided]); // eslint-disable-line
+  // Keep the sidebar badge in step with the inbox (PMO only; the Head PMO has no badge).
+  useEffect(() => { if (d && canAct) onCountChange?.(openCount); }, [d, openCount]); // eslint-disable-line
 
   if (err) return (
     <div className="pmo-scroll" style={{ flex:1, overflow:"auto", padding: isCompact ? SP.md : SP.xl }}>
@@ -145,12 +144,15 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onCou
   );
 }
 
+const JOB_LABELS = { ask:"Assistant answers", briefing:"Assistant briefing", brief:"Project briefs", briefs:"Project briefs",
+  draft:"Drafts", catchup:"Catch me up", search:"Smart search", docs:"Document readings", documents:"Document readings",
+  document:"Document readings", doc:"Document readings", media:"Photo captions", photos:"Photo captions", photo:"Photo captions",
+  risks:"Risk suggestions", risk:"Risk suggestions", pdd:"PDD reviews", pdd_review:"PDD reviews", pdds:"PDD reviews",
+  readings:"Document readings", past_briefs:"Past project briefs", quality:"Data checks", quality_done:"Data checks", data_quality:"Data checks", other:"Other" };
 function jobName(job) {
-  const j = String(job || "other");
-  const cap = (x) => x.replace(/[-_]/g, " ").replace(/^./, c => c.toUpperCase());
-  if (j.startsWith("ui:")) return "Assistant · " + j.slice(3).replace(/[-_]/g, " ");
-  if (j.includes(":")) return cap(j.slice(j.indexOf(":") + 1));
-  return cap(j);
+  const j = String(job || "other").toLowerCase();
+  const key = j.includes(":") ? j.slice(j.indexOf(":") + 1) : j;
+  return JOB_LABELS[key] || JOB_LABELS[key.replace(/-/g, "_")] || cap1(key);
 }
 
 // ─── SUGGESTIONS INBOX ───────────────────────────────────────────────────────
@@ -207,7 +209,7 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
         insight={canAct ? "The assistant proposes; you decide. Nothing changes until you accept." : "View only: the PMO accepts or dismisses suggestions."} />
       <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center" }}>
         <HeroSwitch T={T} onDark={false} value={kind} onChange={setKind} data-ai-inbox-tabs=""
-          items={Object.entries(KIND_META).map(([k, m]) => [k, `${m.label} · ${countOpen(k)}`])} />
+          items={Object.entries(KIND_META).map(([k, m]) => [k, isCompact ? `${SHORT[k]} ${countOpen(k)}` : `${m.label} · ${countOpen(k)}`])} />
         <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", marginLeft: isCompact ? 0 : "auto" }}>
           <HeroSwitch T={T} onDark={false} size="sm" value={show} onChange={setShow} items={[["open","Open"],["done","Decided"]]} />
           {campuses.length > 0 && (
@@ -225,7 +227,8 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
       ) : (
         <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
           {list.slice(0, limit).map(s => <SuggestionRow key={s.id} T={T} s={s} state={statusOf(s)} busy={busy === s.id}
-            canAct={canAct} chip={projectChip(s)} onAct={act} />)}
+            canAct={canAct} chip={projectChip(s)} onAct={act}
+            canUndo={!(s.kind === "risk" && statusOf(s) === "accepted" && !decided[s.id]?.riskId)} />)}
           {list.length > limit && <Button T={T} size="sm" variant="ghost" icon={ChevronDown} onClick={() => setLimit(l => l + 24)}
             style={{ alignSelf:"center" }}>Show more ({list.length - limit})</Button>}
         </div>
@@ -234,26 +237,27 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
   );
 }
 
-function SuggestionRow({ T, s, state, busy, canAct, chip, onAct }) {
+function SuggestionRow({ T, s, state, busy, canAct, chip, onAct, canUndo = true }) {
   const b = bodyOf(s);
   const [open, setOpen] = useState(false);
   const src = b.source ? (typeof b.source === "string" ? { name:b.source, icon:FileText } : { name:b.source.label || b.source.name || "Source", page:b.source.page, icon:FileText }) : null;
   const sources = [chip, src].filter(Boolean);
+  const undo = canUndo ? () => onAct(s, "undo") : undefined;
+  const line = (x, k) => x ? <span key={k} style={{ display:"block", marginTop: k ? 4 : 0 }}>{x}</span> : null;
   if (s.kind === "risk") {
-    const lv = [b.impact && `impact ${b.impact}`, b.probability && `probability ${b.probability}`, b.category].filter(Boolean).join(" · ");
-    return <AiSuggestion T={T} kind={KIND_META.risk.one} icon={ShieldAlert} tone={T.danger} title={b.title || s.title}
-      detail={[b.description, lv, b.mitigation && `Mitigation: ${b.mitigation}`].filter(Boolean).join(" — ")}
+    return <AiSuggestion T={T} kind={KIND_META.risk.one} icon={ShieldAlert} tone={SEV_TONE(T, LEVEL(b.probability), LEVEL(b.impact))}
+      title={b.title || s.title} detail={<RiskDetail T={T} b={b} />}
       sources={sources} state={state} readOnly={!canAct} busy={busy} acceptLabel="Add to risks"
-      onAccept={() => onAct(s, "accept")} onDismiss={() => onAct(s, "dismiss")} onUndo={() => onAct(s, "undo")} data-ai-kind="risk" />;
+      onAccept={() => onAct(s, "accept")} onDismiss={() => onAct(s, "dismiss")} onUndo={undo} data-ai-kind="risk" />;
   }
   if (s.kind === "pdd_review") {
     const g = groupChecks(b);
     return (
       <div style={{ display:"flex", flexDirection:"column", gap:6, minWidth:0 }}>
         <AiSuggestion T={T} kind={KIND_META.pdd_review.one} icon={ClipboardCheck} tone={T.warning} title={s.title}
-          detail={[b.summary, `${g.warn.length} to look at · ${g.note.length} note${g.note.length === 1 ? "" : "s"} · ${g.ok.length} fine`].filter(Boolean).join(" — ")}
+          detail={<>{line(b.summary, 0)}{line(`${g.warn.length} to look at · ${g.note.length} note${g.note.length === 1 ? "" : "s"} · ${g.ok.length} fine`, b.summary ? 1 : 0)}</>}
           sources={sources} state={state} readOnly={!canAct} busy={busy} acceptLabel="Mark read"
-          onAccept={() => onAct(s, "read")} onDismiss={() => onAct(s, "dismiss")} onUndo={() => onAct(s, "undo")} data-ai-kind="pdd_review" />
+          onAccept={() => onAct(s, "read")} onDismiss={() => onAct(s, "dismiss")} onUndo={undo} data-ai-kind="pdd_review" />
         <button type="button" onClick={() => setOpen(v => !v)} className="pmo-focusable" aria-expanded={open}
           style={{ alignSelf:"flex-start", marginLeft:SP.lg, background:"none", border:"none", cursor:"pointer", color:T.muted,
             ...TYPE.caption, display:"inline-flex", alignItems:"center", gap:4 }}>
@@ -267,12 +271,13 @@ function SuggestionRow({ T, s, state, busy, canAct, chip, onAct }) {
   const to = b.to ?? b.suggested ?? b.new;
   // ai-jobs writes {problem, evidence, fix, fields[], check}; older/other shapes {field, from, to, detail} still read.
   const field = (b.field || (Array.isArray(b.fields) && b.fields.length ? b.fields.join(", ") : "")).replace(/_/g, " ") || null;
-  const detail = b.detail || b.description || b.why ||
-    [b.evidence && b.evidence !== s.title && b.evidence, b.fix && `Fix: ${b.fix}`].filter(Boolean).join(" — ") || b.problem;
+  const ev = b.evidence && b.evidence !== s.title ? b.evidence : null;
+  const detail = b.detail || b.description || b.why || ((ev || b.fix) ? <>{line(ev, 0)}{b.fix && <span style={{ display:"block", marginTop: ev ? 4 : 0 }}>
+    <b style={{ color:T.textSoft || T.text }}>Fix: </b>{b.fix}</span>}</> : b.problem);
   return <AiSuggestion T={T} kind={field ? `Data check · ${field}` : KIND_META.data_quality.one} icon={Database} tone={T.blueBright || T.blue}
     title={s.title} detail={detail} from={from === undefined ? undefined : String(from ?? "")}
     to={to === undefined ? undefined : String(to)} sources={sources} state={state} readOnly={!canAct} busy={busy}
-    acceptLabel="Mark fixed" onAccept={() => onAct(s, "fixed")} onDismiss={() => onAct(s, "dismiss")} onUndo={() => onAct(s, "undo")}
+    acceptLabel="Mark fixed" onAccept={() => onAct(s, "fixed")} onDismiss={() => onAct(s, "dismiss")} onUndo={undo}
     data-ai-kind="data_quality" />;
 }
 
@@ -339,7 +344,7 @@ function Readings({ T, session, supa, isCompact, docs, media, projById, onOpenPr
         </div>
       ) : (
         <div style={{ display:"grid", gap:SP.sm, gridTemplateColumns: isCompact ? "repeat(2, minmax(0,1fr))" : "repeat(auto-fill, minmax(220px, 1fr))" }}>
-          {shown.map((r, i) => <PhotoReading key={r.id} T={T} r={r} i={i} url={thumbs[r.attachment_id]} onOpen={() => open(r)}
+          {shown.map((r, i) => <PhotoReading key={r.id} T={T} r={r} i={i} url={thumbs[r.attachment_id]} video={isVideo(r, atts[r.attachment_id])} onOpen={() => open(r)}
             projChip={projChip(r) && { ...projChip(r), page:undefined }} />)}
         </div>
       )}
@@ -381,20 +386,24 @@ function DocReading({ T, r, i, att, onOpen, projChip }) {
   );
 }
 
-function PhotoReading({ T, r, i, url, onOpen, projChip }) {
+function PhotoReading({ T, r, i, url, video, onOpen, projChip }) {
   const light = T.mode === "light";
   return (
     <article data-ai-photo-reading="" className="ai-rise" style={{ animationDelay:`${Math.min(i, 10) * 40}ms`, minWidth:0,
       display:"flex", flexDirection:"column", borderRadius:R.lg, overflow:"hidden", background:T.surface, border:`1px solid ${T.border}`,
       boxShadow: light ? T.shadowSm : "none" }}>
-      <button type="button" onClick={onOpen} className="pmo-focusable" aria-label={`Open the photo ${r.file_name}`}
+      <button type="button" onClick={onOpen} className="pmo-focusable" aria-label={`Open the ${video ? "video" : "photo"} ${r.file_name}`}
         style={{ position:"relative", padding:0, border:"none", cursor:"pointer", aspectRatio:"4 / 3", background: light ? "#E9EEF6" : "rgba(255,255,255,0.04)", overflow:"hidden" }}>
-        {url ? <img src={url} alt="" loading="lazy" style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }} />
+        {url && video ? <video src={url + "#t=0.5"} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true"
+            style={{ width:"100%", height:"100%", objectFit:"cover", display:"block", pointerEvents:"none", background:"#000" }} />
+          : url ? <img src={url} alt="" loading="lazy" style={{ width:"100%", height:"100%", objectFit:"cover", display:"block" }} />
           : <span style={{ position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted }}>
-              {url === "" ? <ImageIcon size={22} /> : <span className="ai-shim" style={{ position:"absolute", inset:0 }}><i /></span>}</span>}
+              {url === "" ? (video ? <Video size={22} /> : <ImageIcon size={22} />) : <span className="ai-shim" style={{ position:"absolute", inset:0 }}><i /></span>}</span>}
         <span style={{ position:"absolute", left:8, top:8 }}><AiBadge T={T} onDark live={false} /></span>
+        {video && <span data-ai-video="" style={{ position:"absolute", right:8, top:8, display:"inline-flex", alignItems:"center", gap:4, ...TYPE.caption,
+          fontWeight:600, padding:"2px 8px 2px 6px", borderRadius:R.pill, background:"rgba(7,14,27,0.72)", color:"#fff" }}><Play size={11} fill="#fff" /> Video</span>}
         {r.stage_guess && <span style={{ position:"absolute", right:8, bottom:8, ...TYPE.caption, fontWeight:600, padding:"2px 8px", borderRadius:R.pill,
-          background:"rgba(7,14,27,0.72)", color:"#fff", textTransform:"capitalize" }}>{r.stage_guess}</span>}
+          background:"rgba(7,14,27,0.72)", color:"#fff" }}>{cap1(r.stage_guess)}</span>}
       </button>
       <div style={{ padding:SP.sm, display:"flex", flexDirection:"column", gap:5, minWidth:0 }}>
         <div style={{ ...TYPE.bodySm, color:T.text, display:"-webkit-box", WebkitLineClamp:3, WebkitBoxOrient:"vertical", overflow:"hidden" }}>
@@ -415,18 +424,20 @@ function CostChart({ T, usage, isCompact, total }) {
     const tot = {};
     usage.forEach(u => { const j = jobName(u.job); tot[j] = (tot[j] || 0) + (Number(u.cost_usd) || 0); });
     const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([j]) => j);
-    const keys = Object.keys(tot).length > top.length ? [...top, "other"] : top;
+    const keys = Object.keys(tot).length > top.length ? [...top.filter(j => j !== "Other"), "Other"] : top;
     const days = {};
     usage.forEach(u => {
       const day = String(u.at || "").slice(0, 10); if (!day) return;
-      const j = top.includes(jobName(u.job)) ? jobName(u.job) : "other";
+      const j = keys.includes(jobName(u.job)) ? jobName(u.job) : "Other";
       days[day] = days[day] || { day };
       days[day][j] = (days[day][j] || 0) + (Number(u.cost_usd) || 0);
     });
     const dayLabel = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-GB", { day:"numeric", month:"short" });
     return { data: Object.values(days).sort((a, b) => a.day.localeCompare(b.day)).map(r => ({ ...r, label: dayLabel(r.day) })), keys };
   }, [usage]);
-  const pal = brandPalette(T, Math.max(keys.length, 1));
+  // Six clearly separate hues (brandPalette puts two blues and two teals side by side); "Other" is always grey.
+  const hues = [T.gold, T.blueBright || T.blue, T.positive, T.violet || "#8B7CF6", T.danger, T.cyan || "#5BC0DE"];
+  const pal = keys.map((k, i) => k === "Other" ? (T.dim || T.muted) : hues[i % hues.length]);
   return (
     <ChartCard T={T} data-ai-cost="" icon={Coins} color={T.gold} title="What the assistant cost"
       insight={data.length ? `${fmtUsd(total)} over ${data.length} day${data.length === 1 ? "" : "s"}, by job` : "No calls logged yet"}

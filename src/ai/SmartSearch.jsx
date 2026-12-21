@@ -10,8 +10,9 @@ import { Search, X, FolderOpen, FileText, Image as ImageIcon, ClipboardCheck, Hi
          ArrowUpRight, CornerDownLeft, RotateCcw, Sparkles, LayoutGrid } from "lucide-react";
 import { TYPE, SP, R, MOTION, STAGE_META } from "../theme.js";
 import { Badge } from "../ui.jsx";
-import { AiBadge, AiThinking, AiEmpty, aiTokens } from "../aikit.jsx";
+import { AiBadge, AiThinking, AiEmpty, aiTokens, aiModelLabel } from "../aikit.jsx";
 import { goldText, fmtM } from "../ds.jsx";
+import { useEscape } from "../useEscape.js";
 import { aiCall } from "../aiApi.js";
 
 const TYPES = {
@@ -179,6 +180,21 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
     else if (e.key === "Escape") { e.preventDefault(); onClose(); }
   };
 
+  // Esc closes from anywhere in the palette (not only the input), on the shared window stack.
+  useEscape(onClose, open);
+
+  // Keep focus inside the dialog: a click on a result row or empty space leaves it in the input, Tab wraps.
+  const keepFocus = (e) => { if (!e.target.closest("button, a, input, select, textarea, [tabindex]")) { e.preventDefault(); inputRef.current?.focus(); } };
+  const trapTab = (e) => {
+    if (e.key !== "Tab") return;
+    const els = [...e.currentTarget.querySelectorAll("button:not([disabled]), a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+      .filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!els.length) return;
+    const first = els[0], last = els[els.length - 1], cur = document.activeElement;
+    if (e.shiftKey && (cur === first || !e.currentTarget.contains(cur))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (cur === last || !e.currentTarget.contains(cur))) { e.preventDefault(); first.focus(); }
+  };
+
   if (!open) return null;
 
   let idx = -1;
@@ -238,7 +254,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
   const aiActive = term.length >= 3;
 
   const panel = (
-    <div role="dialog" aria-modal="true" aria-label="Smart search" data-smart-search=""
+    <div role="dialog" aria-modal="true" aria-label="Smart search" data-smart-search="" onMouseDown={keepFocus} onKeyDown={trapTab}
       className={isCompact ? "ask-sheet" : "pmo-scale"}
       style={{ width:"100%", maxWidth: isCompact ? "none" : 720, background:T.surface,
         border: isCompact ? "none" : "1px solid transparent",
@@ -303,7 +319,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
                 display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", background:`${T.warning}12`, border:`1px solid ${T.warning}40` }}
                 data-ss-error="">
                 <span style={{ flex:1, minWidth:180, fontSize:12.5, color:T.textSoft }}>{ai.error} The instant results above still work.</span>
-                <button type="button" onClick={() => runAi(term, true)} className="pmo-focusable pmo-btn"
+                <button type="button" onClick={() => { inputRef.current?.focus(); runAi(term, true); }} className="pmo-focusable pmo-btn"
                   style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"5px 11px", borderRadius:R.sm, cursor:"pointer",
                     background:"transparent", border:`1px solid ${T.borderStrong || T.border}`, color:goldText(T), fontWeight:600, fontSize:12.5 }}>
                   <RotateCcw size={12} /> Try again</button>
@@ -333,7 +349,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
           background:T.pageAlt, ...TYPE.caption, color:T.muted }}>
           <span>↑ ↓ to move</span><span>Enter to open</span><span>Esc to close</span>
           <span style={{ flex:1 }} />
-          {ai.state === "done" && ai.q === term && ai.ms != null && <span style={{ color:T.dim }}>Claude · {(ai.ms / 1000).toFixed(1)} s</span>}
+          {ai.state === "done" && ai.q === term && ai.ms != null && <span style={{ color:T.dim }}>{aiModelLabel(ai.model) || "PMO assistant"} · {(ai.ms / 1000).toFixed(1)} s</span>}
         </div>)}
     </div>
   );

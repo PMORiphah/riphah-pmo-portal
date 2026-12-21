@@ -24,18 +24,18 @@ import { TYPE, SP, R, FONT } from "../theme.js";
 import { Button } from "../ui.jsx";
 import { Dialog, toast } from "../ds.jsx";
 import { AiBadge, AiStatePill, AiCard, SourceChip, AiThinking, AiSuggestion, BriefCard, AiEmpty,
-  aiTokens, aiStamp, fmtAiMs } from "../aikit.jsx";
+  aiTokens, aiStamp, fmtAiMs, aiModelLabel } from "../aikit.jsx";
 import { aiCall } from "../aiApi.js";
 import { canEditPmo } from "../headView.js";
 import { fileLink } from "../fileLinks.js";
 import { storageUrl } from "../storageUrl.js";
 import { brandSerif } from "../brandSerif.js";
+import { LEVEL, SEV_TONE, riskPayload, RiskDetail } from "./riskAi.jsx";
 
 export const aiSkip = () => typeof window !== "undefined" && !!window.__PMO_SIM__;
 const isLight = (T) => T && T.mode === "light";
 const tok = (s) => s?.access_token;
 const nowIso = () => new Date().toISOString();
-const todayPkt = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 const enc = (p) => String(p).split("/").map(encodeURIComponent).join("/");
 const firstSentence = (t) => { const s = String(t || "").trim(); const m = s.match(/^.{20,}?[.!?](\s|$)/); return m ? m[0].trim() : s; };
 const DOC_KINDS = ["doc", "document", "attachment", "file", "pdf"];
@@ -191,28 +191,13 @@ export function ProjectBriefCard({ T, session, supa, projectId, pastProjectId, o
 }
 
 // ─── 2. Risk suggestions ─────────────────────────────────────────────────────
-const LEVEL = (v) => { const x = String(v || "").toLowerCase();
-  return /^(h|crit|very h|severe)/.test(x) ? "high" : /^l/.test(x) ? "low" : "medium"; };
-const CATS = ["financial", "schedule", "technical", "vendor", "regulatory", "resource", "safety"];
-const CAT = (v) => { const x = String(v || "").toLowerCase().trim();
-  if (CATS.includes(x)) return x;
-  if (/vendor|contract|supplier|procure/.test(x)) return "vendor";
-  if (/financ|budget|cost|money|fund/.test(x)) return "financial";
-  if (/sched|time|delay|deadline/.test(x)) return "schedule";
-  if (/regulat|complian|legal|approv|permit|accredit/.test(x)) return "regulatory";
-  if (/resourc|staff|people|manpower|hr\b/.test(x)) return "resource";
-  if (/safe|health|hse|fire/.test(x)) return "safety";
-  return "technical"; };
-const SEV_TONE = (T, p, i) => { const s = (p === "high" && i === "high") ? 3 : (p === "high" || i === "high") && (p !== "low" && i !== "low") ? 2 : 1;
-  return s === 3 ? T.danger : s === 2 ? (T.orange || T.warning) : T.warning; };
-const CAT_LABEL = { financial:"Financial", schedule:"Schedule", technical:"Technical", vendor:"Vendor / Contractor", regulatory:"Regulatory", resource:"Resource", safety:"Safety" };
-const LVL_LABEL = { low:"Low", medium:"Medium", high:"High" };
 
 export function RiskSuggestions({ T, session, supa, projectId, onAccepted, onOpenTab }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState(null);
   const [state, setState] = useState({});   // id → "accepted" | "dismissed"
   const [busy, setBusy] = useState(null);
+  const [riskIds, setRiskIds] = useState({});   // id → project_risks id added on accept (for Undo)
   const canDecide = canEditPmo(session);
 
   const load = useCallback(async () => {
@@ -231,16 +216,18 @@ export function RiskSuggestions({ T, session, supa, projectId, onAccepted, onOpe
   const accept = async (s) => {
     const b = s.body || {};
     setBusy(s.id);
+    let riskId = null;
     try {
-      // Same columns and values as the Risk Register's own form (RiskRegister.jsx RiskFormModal).
-      await supa("/rest/v1/project_risks", { method:"POST", headers:{ Prefer:"return=minimal" }, body: JSON.stringify({
-        project_id: projectId, title: (b.title || s.title || "").slice(0, 300), description: b.description || null,
-        category: CAT(b.category), probability: LEVEL(b.probability), impact: LEVEL(b.impact), status: "open",
-        owner: null, mitigation_plan: b.mitigation || null,
-        date_identified: todayPkt(), date_last_reviewed: todayPkt(),
-        created_by_name: session.username || session.full_name }) }, tok(session));
-      await decide(s, "accepted");
+      const rows = await supa("/rest/v1/project_risks", { method:"POST", headers:{ Prefer:"return=representation" },
+        body: JSON.stringify(riskPayload(b, s, projectId, session)) }, tok(session));
+      riskId = Array.isArray(rows) && rows[0] ? rows[0].id : null;
+      try { await decide(s, "accepted"); }
+      catch (e) {   // keep the register and the suggestion in step: take the new risk out again
+        if (riskId) await supa(`/rest/v1/project_risks?id=eq.${riskId}`, { method:"DELETE" }, tok(session)).catch(() => {});
+        throw e;
+      }
       setState(x => ({ ...x, [s.id]: "accepted" }));
+      if (riskId) setRiskIds(x => ({ ...x, [s.id]: riskId }));
       toast({ tone:"success", title:"Risk added", message:`"${b.title || s.title}" is now in this project's risk register.` });
       onAccepted?.();
     } catch (e) { toast({ tone:"warning", title:"Not added", message: e.message || "The risk could not be saved." }); }
@@ -254,7 +241,16 @@ export function RiskSuggestions({ T, session, supa, projectId, onAccepted, onOpe
   };
   const undo = async (s) => {
     setBusy(s.id);
-    try { await decide(s, "open"); setState(x => { const y = { ...x }; delete y[s.id]; return y; }); }
+    try {
+      const riskId = riskIds[s.id];
+      if (state[s.id] === "accepted") {
+        if (!riskId) throw new Error("Remove the risk from the register instead.");
+        await supa(`/rest/v1/project_risks?id=eq.${riskId}`, { method:"DELETE" }, tok(session));
+        onAccepted?.();
+      }
+      await decide(s, "open"); setState(x => { const y = { ...x }; delete y[s.id]; return y; });
+      setRiskIds(x => { const y = { ...x }; delete y[s.id]; return y; });
+    }
     catch (e) { toast({ tone:"warning", title:"Not saved", message: e.message }); }
     setBusy(null);
   };
@@ -279,18 +275,11 @@ export function RiskSuggestions({ T, session, supa, projectId, onAccepted, onOpe
         {rows.map(s => {
           const b = s.body || {};
           const p = LEVEL(b.probability), i = LEVEL(b.impact);
-          const detail = <>
-            {b.description && <span style={{ display:"block" }}>{b.description}</span>}
-            <span style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop:6 }}>
-              {[CAT_LABEL[CAT(b.category)], `Probability ${LVL_LABEL[p]}`, `Impact ${LVL_LABEL[i]}`].map(t =>
-                <span key={t} style={{ ...TYPE.caption, color:T.textSoft || T.text, padding:"1px 8px", borderRadius:R.pill, border:`1px solid ${T.border}` }}>{t}</span>)}
-            </span>
-            {b.mitigation && <span style={{ display:"block", marginTop:6 }}><b style={{ color:T.textSoft || T.text }}>Mitigation: </b>{b.mitigation}</span>}
-          </>;
+          const detail = <RiskDetail T={T} b={b} />;
           return <AiSuggestion key={s.id} T={T} kind="Suggested risk" icon={ShieldAlert} tone={SEV_TONE(T, p, i)}
             title={b.title || s.title} detail={detail} sources={chips(b.source, ctx)}
             state={state[s.id] || "open"} readOnly={!canDecide} busy={busy === s.id} acceptLabel="Add to risks"
-            onAccept={() => accept(s)} onDismiss={() => dismiss(s)} onUndo={state[s.id] === "dismissed" ? () => undo(s) : undefined}
+            onAccept={() => accept(s)} onDismiss={() => dismiss(s)} onUndo={state[s.id] === "dismissed" || (state[s.id] === "accepted" && riskIds[s.id]) ? () => undo(s) : undefined}
             data-suggestion-id={s.id} />;
         })}
       </div>
@@ -577,7 +566,7 @@ export function CatchUpButton({ T, session, supa, projectId, pastProjectId, name
     {open && (
       <Dialog T={T} title="Catch me up" sub={name} icon={History} tone={a.gold} onClose={close} width={600} data-ai-catchup-dialog=""
         footer={t0 ? undefined : <>
-          {res && <span style={{ ...TYPE.caption, color:T.muted, marginRight:"auto" }}>{[res.model, fmtAiMs(res.ms || res.clientMs)].filter(Boolean).join(" · ")}</span>}
+          {res && <span style={{ ...TYPE.caption, color:T.muted, marginRight:"auto" }}>{[aiModelLabel(res.model), fmtAiMs(res.ms || res.clientMs)].filter(Boolean).join(" · ")}</span>}
           {res && <Button T={T} size="sm" variant="ghost" icon={RefreshCw} onClick={run}>Ask again</Button>}
           <Button T={T} size="sm" variant="gold" onClick={close}>Done</Button>
         </>}>

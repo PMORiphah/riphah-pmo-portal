@@ -57,7 +57,7 @@ export async function openAttachment(supa, token, att) {
   const w = typeof window !== "undefined" ? window.open("about:blank", "_blank") : null;
   try {
     const url = await attachmentUrl(supa, token, att);
-    if (w && url) w.location.href = url; else if (url) window.open(url, "_blank", "noopener");
+    if (w && url) { w.opener = null; w.location.href = url; } else if (url) window.open(url, "_blank", "noopener");
     else if (w) w.close();
   } catch (e) {
     if (w) w.close();

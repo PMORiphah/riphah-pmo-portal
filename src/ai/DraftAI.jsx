@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, Check, X, RotateCcw, AlertTriangle, Copy } from "lucide-react";
+import { Sparkles, Check, X, RotateCcw, AlertTriangle, Copy, ChevronDown } from "lucide-react";
 import { TYPE, R, MOTION } from "../theme.js";
 import { AssistantAvatar } from "../AssistantAvatar.jsx";
-import { AiBadge, AiStatePill, aiTokens, fmtAiMs } from "../aikit.jsx";
+import { AiBadge, AiStatePill, aiTokens, fmtAiMs, aiModelLabel } from "../aikit.jsx";
 import { aiCall } from "../aiApi.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -61,8 +61,10 @@ export function pickOption(value, options) {
   return null;
 }
 
-// "claude-opus-5-5" → "Claude Opus 5.5"; other model names pass through.
-const modelName = (m) => /^claude-/i.test(m || "") ? m.replace(/^claude-/i, "Claude ").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-/g, " ").replace(/\b([a-z])/g, (x) => x.toUpperCase()) : m;
+// Structured fields from the reply (draft kind risk returns `fields`), kept to the form's own keys, non-empty only.
+const ownFields = (f, fields) => f && typeof f === "object" && fields
+  ? Object.fromEntries(Object.entries(f).filter(([k, v]) => k in fields && v != null && String(v).trim() !== "").map(([k, v]) => [k, String(v).trim()]))
+  : {};
 
 export default function DraftAI({ T, supa, token, kind, label, projectId, pastProjectId, context, onApply, fields,
   disabled, disabledReason, saveHint = "Nothing is sent or saved until you press Save.", copyOnly = false, align = "left", style }) {
@@ -92,7 +94,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
       if (c.signal.aborted) return;
       const text = String(r.text || "").trim();
       if (!text) throw new Error("The assistant returned an empty draft.");
-      setSt({ phase: "done", text, ms: r.ms || Math.round(performance.now() - t0), model: r.model });
+      setSt({ phase: "done", text, ms: r.ms || Math.round(performance.now() - t0), model: r.model, fields: r.fields });
     } catch (e) {
       if (c.signal.aborted) return;
       const m = String(e?.message || e || "");
@@ -103,7 +105,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
   const use = () => {
     // With `fields` ({ title: ["Title"], … }) the caller also gets the labelled lines parsed, and pickOption
     // to match a parsed value to a select's options; it fills only what parsed.
-    const r = onApply?.(st.text, fields ? parseLabelled(st.text, fields) : null, { pickOption });
+    const r = onApply?.(st.text, fields ? { ...parseLabelled(st.text, fields), ...ownFields(st.fields, fields) } : null, { pickOption });
     const fn = typeof r === "function" ? r : r?.undo;
     const note = (r && typeof r === "object" && r.note) || "Draft in place. Check it before you save.";
     setSt(null);
@@ -128,15 +130,15 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
         @media (prefers-reduced-motion: reduce) { .dr-panel { animation: none !important } .dr-btn:hover, .dr-chip:hover { transform: none !important } }
       `}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: align === "right" ? "flex-end" : "flex-start" }}>
-        <button type="button" onClick={working ? cancel : run} disabled={!working && disabled} data-draft-btn={kind}
-          className="pmo-focusable dr-btn" title={disabled && !working ? disabledReason : working ? "Stop" : "Draft with the PMO assistant"}
-          aria-label={working ? "Stop drafting" : `${label} with the assistant`}
+        <button type="button" onClick={run} disabled={working || disabled} data-draft-btn={kind}
+          className="pmo-focusable dr-btn" title={disabled && !working ? disabledReason : working ? "Drafting: Cancel stops it" : "Draft with the PMO assistant"}
+          aria-label={working ? "Drafting" : `${label} with the assistant`}
           style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 12px 5px 9px", borderRadius: R.pill,
-            cursor: disabled && !working ? "default" : "pointer", opacity: disabled && !working ? 0.55 : 1,
+            cursor: disabled || working ? "default" : "pointer", opacity: disabled && !working ? 0.55 : working ? 0.8 : 1,
             border: `1px solid transparent`,
             background: `linear-gradient(${T.surface}, ${T.surface}) padding-box, linear-gradient(120deg, ${a.gold}${T.mode === "light" ? "1F" : "24"}, ${a.indigo}${T.mode === "light" ? "1A" : "26"}) padding-box, ${a.edge} border-box`,
             color: T.text, ...TYPE.caption, fontSize: 12, fontWeight: 700, fontFamily: TYPE.body.fontFamily, whiteSpace: "nowrap" }}>
-          {working ? <X size={13} /> : <Sparkles size={13} color={a.goldInk} />}{working ? "Stop" : label}
+          <Sparkles size={13} color={a.goldInk} />{working ? "Drafting…" : label}
         </button>
         {disabled && !working && disabledReason && <span style={{ ...TYPE.caption, fontSize: 11, color: T.muted }}>{disabledReason}</span>}
         {undo && !st && (
@@ -167,7 +169,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
               </div>
               <div data-draft-time="" style={{ ...TYPE.caption, fontSize: 10.5, color: T.muted, fontVariantNumeric: "tabular-nums", marginTop: 2 }}>
                 {working ? `PMO assistant · ${secs.toFixed(1)} s`
-                  : st.phase === "done" ? [modelName(st.model), fmtAiMs(st.ms)].filter(Boolean).join(" · ") + ` · ${saveHint}`
+                  : st.phase === "done" ? [aiModelLabel(st.model), fmtAiMs(st.ms)].filter(Boolean).join(" · ") + ` · ${saveHint}`
                   : "Nothing was changed"}
               </div>
             </div>
@@ -196,8 +198,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
 
           {st.phase === "done" && (
             <div style={{ padding: "0 12px 12px" }}>
-              <div data-draft-result="" style={{ ...TYPE.bodySm, color: T.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55, padding: "8px 10px", borderRadius: R.md,
-                background: T.mode === "dark" ? "rgba(255,255,255,0.04)" : T.card, border: `1px solid ${T.border}`, maxHeight: 220, overflow: "auto" }}>{st.text}</div>
+              <ScrollText T={T}>{st.text}</ScrollText>
               <div style={{ display: "flex", gap: 6, marginTop: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
                 <PanelBtn T={T} onClick={run} attr={{ "data-draft-retry": "" }}><RotateCcw size={12} /> Try again</PanelBtn>
                 {copyOnly ? <>
@@ -212,6 +213,25 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// The draft text: scrolls inside its box; while more text is below, the bottom fades and says so.
+function ScrollText({ T, children }) {
+  const ref = useRef(null);
+  const [more, setMore] = useState(false);
+  const check = () => { const el = ref.current; if (el) setMore(el.scrollHeight - el.scrollTop - el.clientHeight > 4); };
+  useEffect(() => { check(); }, [children]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const fade = "linear-gradient(to bottom, #000 calc(100% - 44px), transparent)";
+  return (
+    <div style={{ position: "relative" }}>
+      <div ref={ref} onScroll={check} data-draft-result="" data-more={more ? "" : undefined} tabIndex={more ? 0 : undefined}
+        style={{ ...TYPE.bodySm, color: T.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55, padding: "8px 10px", borderRadius: R.md,
+          background: T.mode === "dark" ? "rgba(255,255,255,0.04)" : T.card, border: `1px solid ${T.border}`, maxHeight: 240, overflow: "auto",
+          WebkitMaskImage: more ? fade : "none", maskImage: more ? fade : "none" }}>{children}</div>
+      {more && <span aria-hidden="true" style={{ position: "absolute", right: 10, bottom: 6, display: "inline-flex", alignItems: "center", gap: 3,
+        ...TYPE.caption, fontSize: 10.5, fontWeight: 700, color: T.muted, pointerEvents: "none" }}><ChevronDown size={12} /> More below</span>}
     </div>
   );
 }

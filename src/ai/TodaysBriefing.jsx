@@ -10,7 +10,7 @@ import { Button } from "../ui.jsx";
 import { brandSerif } from "../brandSerif.js";
 import { canEditPmo } from "../headView.js";
 import { aiCall } from "../aiApi.js";
-import { AiBadge, AiStatePill, AiThinking, SourceChip, aiTokens, aiStamp, fmtAiMs } from "../aikit.jsx";
+import { AiBadge, AiStatePill, AiThinking, SourceChip, aiTokens, aiStamp, fmtAiMs, aiModelLabel } from "../aikit.jsx";
 import { pktToday, briefingScope, toneColor, normSource, loadAttachments, openAttachment } from "./aiData.js";
 
 const OPEN_KEY = "pmo-ai-briefing-open";
@@ -141,6 +141,13 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact })
               fontSize: isCompact ? 16 : 19, lineHeight:1.3, color:T.text,
               ...(open ? {} : { whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }) }}>{content.headline}</h2>
           )}
+          {state.phase === "error" && (
+            <div role="status" data-ai-briefing-error="" style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", marginTop:3,
+              ...TYPE.bodySm, color:T.muted }}>
+              <span style={{ minWidth:0 }}>Today's briefing is not available right now. The figures below are live as always.</span>
+              <Button T={T} size="sm" variant="ghost" icon={RefreshCw} onClick={() => load(false)}>Try again</Button>
+            </div>
+          )}
         </div>
         {!open && !isCompact && state.phase === "ready" && items.length > 0 && (
           <span aria-label={`${counts.bad} need action, ${counts.warn} to watch, ${counts.good} on track`}
@@ -173,17 +180,10 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact })
           fontFamily:brandSerif(), fontWeight:600, fontSize:16.5, lineHeight:1.32, color:T.text,
           ...(open ? {} : { display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }) }}>{content.headline}</h2>
       )}
-      {open && (
+      {open && state.phase !== "error" && (
         <div id="pmo-ai-briefing-body" className="aib-body" style={{ position:"relative", padding: isCompact ? `0 ${SP.md}px ${SP.md}px` : `0 ${SP.lg}px ${SP.lg}px` }}>
           {state.phase === "loading" && (
             <AiThinking T={T} compact framed={false} lines={2} startedAt={startedAt} label="Preparing today's briefing" />
-          )}
-          {state.phase === "error" && (
-            <div role="status" style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", padding:`${SP.sm}px 0`,
-              ...TYPE.bodySm, color:T.muted }}>
-              <span>Today's briefing is not available right now. The figures below are live as always.</span>
-              <Button T={T} size="sm" variant="ghost" icon={RefreshCw} onClick={() => load(false)}>Try again</Button>
-            </div>
           )}
           {state.phase === "ready" && items.length === 0 && (
             <div style={{ ...TYPE.bodySm, color:T.muted }}>Nothing stands out today.</div>
@@ -225,7 +225,7 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact })
           {state.phase === "ready" && (
             <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:SP.sm, ...TYPE.caption, color:T.muted }}>
               {isCompact && <AiStatePill T={T} state={refreshing ? "working" : "unchecked"} label={refreshing ? "Refreshing" : "AI · not checked"} />}
-              <span>Written by the assistant from the portal's own figures{[state.row?.model, fmtAiMs(state.row?.ms)].filter(Boolean).length ? " · " + [state.row?.model, fmtAiMs(state.row?.ms)].filter(Boolean).join(" · ") : ""}</span>
+              <span>Written by the assistant from the portal's own figures{[aiModelLabel(state.row?.model), fmtAiMs(state.row?.ms)].filter(Boolean).length ? " · " + [aiModelLabel(state.row?.model), fmtAiMs(state.row?.ms)].filter(Boolean).join(" · ") : ""}</span>
               {state.refreshError && <span style={{ color:T.danger }}>Refresh failed: {state.refreshError}</span>}
             </div>
           )}

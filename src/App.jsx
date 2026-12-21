@@ -16597,7 +16597,7 @@ export default function App() {
         {AI_ON && effectivePage === "aistudio" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <AiStudioPage T={T} session={session} supa={supa} isCompact={vp.isCompact} onOpenProject={openProject}
-              onCountChange={() => setAiTick(t => t + 1)} />
+              onCountChange={(n) => { if (typeof n === "number") setAiCount(n); else setAiTick(t => t + 1); }} />
           </Suspense>
         )}
         {effectivePage === "review" && <PmoReviewPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
