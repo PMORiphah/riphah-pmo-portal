@@ -81,6 +81,19 @@ export function aiTokens(T) {
 }
 const cssVars = (T) => { const a = aiTokens(T); return { "--ai-gold":a.gold, "--ai-indigo":a.indigo, "--ai-shine":a.shine }; };
 
+/** Model id → the name shown on every AI surface: "claude-opus-5-5" → "Claude Opus 5.5",
+ *  "gemini-3.5-flash-lite (key 2)" → "Gemini 3.5 Flash Lite", "code" → "Portal figures", "cache" → "Saved reading". */
+export function aiModelLabel(model) {
+  const m = String(model || "").trim();
+  if (!m) return "";
+  if (/^code$/i.test(m)) return "Portal figures";
+  if (/^cache$/i.test(m)) return "Saved reading";
+  const base = m.replace(/\s*\(key \d+\)\s*$/i, "").replace(/^(ai-\d+|rules-\d+):/i, "");
+  if (!/^(claude|gemini|gpt|openai)/i.test(base)) return m;
+  return base.replace(/^openai\//i, "").replace(/-(\d+)-(\d+)(?=-|$)/, " $1.$2").replace(/-/g, " ")
+    .replace(/\b([a-z])/g, (x) => x.toUpperCase()).replace(/\bGpt\b/, "GPT").replace(/\bOss\b/, "OSS");
+}
+
 /** 2400 → "2.4 s", 72000 → "1 min 12 s". Strings pass through. */
 export function fmtAiMs(ms) {
   if (ms === null || ms === undefined || ms === "") return "";
@@ -204,7 +217,7 @@ export function AiCard({ T, title, kicker, icon:Icon = Sparkles, state = "unchec
   const titleId = useId();
   const pad = compact ? SP.md : SP.lg;
   const checked = state === "checked";
-  const meta = [model, fmtAiMs(ms), aiStamp(at)].filter(Boolean);
+  const meta = [aiModelLabel(model), fmtAiMs(ms), aiStamp(at)].filter(Boolean);
   const confirmBtns = confirmSlot !== undefined ? confirmSlot : canConfirm && (checked
     ? (onUnconfirm && <Button T={T} size="sm" variant="ghost" icon={RotateCcw} onClick={onUnconfirm} disabled={busy} data-ai-unconfirm="">Unconfirm</Button>)
     : (onConfirm && state !== "working" && <Button T={T} size="sm" variant="gold" icon={Check} onClick={onConfirm} loading={busy} data-ai-confirm="">Confirm</Button>));

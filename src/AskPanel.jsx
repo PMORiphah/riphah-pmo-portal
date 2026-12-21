@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { Sparkles, X, Send, Loader2, AlertTriangle, RotateCcw, Database,
          Wallet, Layers, TrendingUp, CalendarRange, Volume2, Square } from "lucide-react";
@@ -9,6 +9,18 @@ import { useSpeech } from "./speech.js";
 import { track } from "./sessionTrack.js";
 import { AssistantAvatar, AssistantLauncher, launcherLift } from "./AssistantAvatar.jsx";
 import { useTour } from "./TourGuide.jsx";
+import { AI_ON } from "./aiFlags.js";
+import { aiCall } from "./aiApi.js";
+import { openAttachment } from "./ai/aiNav.js";
+import { toast } from "./ds.jsx";
+
+// Assistant 2.0 (Super AI, preview only): Claude answers through the `ai` function's `ask`
+// action. Everything AI is a lazy chunk behind AI_ON, so the production build is unchanged.
+const aiChunk = () => import("./ai/AskAi.jsx");
+const AiAnswer      = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiAnswer })))      : null;
+const AiAskThinking = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiAskThinking }))) : null;
+const AiAskError    = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiAskError })))    : null;
+const AiHeadBadge   = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiHeadBadge })))   : null;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ASK — the portal assistant
@@ -34,6 +46,15 @@ const PM_STARTERS = [
 // Asking for help using the portal is answered here, without the server: the
 // assistant offers the guided tour (Guest and Project Manager, desktop only).
 const TOUR_RE = /\b(tour|show me around|walk ?(me )?through|guide me|get(ting)? started|new here|what can i do here|how (does|do) (this|the) portal work|how (do|can|should) i (use|start|update|add|record|post|enter|fill))\b/i;
+
+// Under AI_ON Claude also reads documents and site photos, so the starters show that off.
+const AI_STARTERS = [
+  "Where do we stand overall?",
+  "Which projects need attention this week?",
+  "What do the latest documents say about delays?",
+  "Summarise the recent site photos",
+  "Which projects have budget released but no progress?",
+];
 
 const STARTERS = [
   "How much has been released across the portfolio?",
@@ -241,7 +262,19 @@ function HeadlineCard({ T, headline }) {
   );
 }
 
-function Bubble({ T, msg, speech, id, onStartTour }) {
+function Bubble({ T, msg, speech, id, onStartTour, on, onFollow, last, busy }) {
+  if (AI_ON && msg.ai) {
+    return (
+      <div className="ask-in" style={{ display:"flex", justifyContent:"flex-start" }}>
+        <div data-ai-bubble="" style={{ width:"100%", background:T.surfaceRaised, border:`1px solid ${T.border}`,
+          borderRadius:R.lg, padding:`${SP.md}px ${SP.md}px ${SP.sm}px`, color:T.text, minWidth:0 }}>
+          <Suspense fallback={<Rendered T={T} text={msg.content} />}>
+            <AiAnswer T={T} msg={msg} id={id} speech={speech} on={on} onFollow={onFollow} last={last} busy={busy} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
   const mine = msg.role === "user";
   const talking = speech?.speakingId === id;
   return (
@@ -339,7 +372,7 @@ function ThinkingBubble({ T }) {
   );
 }
 
-export function AskPanel({ T, session, supa, isCompact }) {
+export function AskPanel({ T, session, supa, isCompact, nav }) {
   useAskStyles();
   const [open, setOpen]   = useState(false);
   const [closing, setClosing] = useState(false);
@@ -354,6 +387,20 @@ export function AskPanel({ T, session, supa, isCompact }) {
   const tourRole = role === "guest" || isPM;
   const endRef  = useRef(null);
   const inputRef = useRef(null);
+
+  // Assistant 2.0 (AI_ON): the running call, its start, the step shown, the question that failed.
+  const aiCtrl = useRef(null);
+  const [aiStart, setAiStart] = useState(0);
+  const [aiStep, setAiStep] = useState(0);
+  const [failedQ, setFailedQ] = useState(null);
+  useEffect(() => {
+    if (!AI_ON || !busy) return;
+    setAiStep(0);
+    const t1 = setTimeout(() => setAiStep(1), 1500), t2 = setTimeout(() => setAiStep(2), 3600);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [busy]);
+  // Load the answer chunk as the panel opens, so the first answer never waits for it.
+  useEffect(() => { if (AI_ON && open) aiChunk().catch(() => {}); }, [open]);
 
   const scrollRef = useRef(null);
   const askedRef = useRef(null);    // the latest question's bubble
@@ -385,11 +432,13 @@ export function AskPanel({ T, session, supa, isCompact }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, busy, close]);
 
-  const send = useCallback(async (text) => {
+  const send = useCallback(async (text, base) => {
     const question = (text ?? q).trim();
     if (!question || busy) return;
     setQ(""); setErr(null); setBusy(true);
-    const next = [...msgs, { role: "user", content: question }];
+    if (AI_ON) setFailedQ(null);
+    const prior = AI_ON && base ? base : msgs;
+    const next = [...prior, { role: "user", content: question }];
     setMsgs(next);
     if (tourRole && TOUR_RE.test(question)) {
       const answer = isCompact
@@ -399,6 +448,36 @@ export function AskPanel({ T, session, supa, isCompact }) {
           : "Happy to. I'll walk you through the dashboard, the registers and one project in full. It takes about two minutes.";
       setMsgs([...next, { role: "assistant", content: answer, tourOffer: !isCompact }]);
       track("chat", question, { answer, used: { tour_offer: true } });
+      setBusy(false);
+      return;
+    }
+    if (AI_ON) {
+      const ctrl = new AbortController();
+      aiCtrl.current = ctrl;
+      setAiStart(Date.now());
+      try {
+        const r = await aiCall(supa, session.access_token, "ask", {
+          question,
+          // Only the text goes back (the contract's {role, text}), never the sources.
+          history: prior.filter((m) => m.content).slice(-12).map((m) => ({ role: m.role, text: m.content })),
+        }, { signal: ctrl.signal });
+        const answer = String(r.answer || "").trim();
+        if (!answer) throw new Error("The assistant returned an empty answer.");
+        setMsgs([...next, { role: "assistant", content: answer, ai: {
+          sources: r.sources || [], projects: r.projects || [], model: r.model, ms: r.ms, clientMs: r.clientMs,
+          followups: r.followups, isPM } }]);
+        track("chat", question, { answer, used: { ai: true, model: r.model, sources: (r.sources || []).length,
+          projects: (r.projects || []).length } });
+      } catch (e) {
+        if (ctrl.signal.aborted || e?.name === "AbortError") {
+          setMsgs(prior); setQ(question);           // cancelled: the question goes back into the box
+        } else {
+          const m = e?.message || "The assistant could not be reached.";
+          setErr(m); setFailedQ(question); setMsgs(next);
+          track("chat", question, { error: m, used: { ai: true } });
+        }
+      }
+      aiCtrl.current = null;
       setBusy(false);
       return;
     }
@@ -424,6 +503,23 @@ export function AskPanel({ T, session, supa, isCompact }) {
     }
     setBusy(false);
   }, [q, busy, msgs, supa, session, tourRole, isPM, isCompact]);
+
+  // AI_ON: Try again re-asks the failed question on the thread as it was before it.
+  const retry = useCallback(() => {
+    if (!failedQ) return;
+    const last = msgs[msgs.length - 1];
+    send(failedQ, last && last.role === "user" ? msgs.slice(0, -1) : msgs);
+  }, [failedQ, msgs, send]);
+  const cancelAsk = useCallback(() => { aiCtrl.current?.abort(); }, []);
+  // Where a source or project chip leads (AI_ON). The panel closes before the page changes.
+  const on = useMemo(() => (!AI_ON ? null : {
+    project: (id) => { close(); nav?.project?.(id); },
+    gallery: () => { close(); nav?.page?.("photowall"); },
+    doc: (id, page) => {
+      openAttachment(supa, session.access_token, id, page)
+        .catch((e) => toast({ tone: "warning", message: e?.message || "Could not open this document." }));
+    },
+  }), [close, nav, supa, session]);
 
   // Close the panel first: the tour's spotlight must not sit under the dialog.
   const startTour = useCallback(() => {
@@ -490,14 +586,18 @@ export function AskPanel({ T, session, supa, isCompact }) {
                          : err ? "error" : "idle"} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ ...TYPE.h3, fontSize: 15, color: T.text }}>Portal assistant</div>
+                <div style={{ ...TYPE.h3, fontSize: 15, color: T.text, display: "flex", alignItems: "center", gap: 7 }}>
+                  Portal assistant
+                  {AI_ON && !isCompact && <Suspense fallback={null}><AiHeadBadge T={T} /></Suspense>}
+                </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}>
                   <span style={{ width: 5, height: 5, borderRadius: "50%",
                     background: DATA.positive, boxShadow: `0 0 6px ${DATA.positive}` }} />
                   <span style={{ ...TYPE.caption, color: T.dim }}>
-                    Live portfolio intelligence
+                    {AI_ON ? "Reads projects, documents and photos" : "Live portfolio intelligence"}
                   </span>
                 </div>
+                {AI_ON && isCompact && <div style={{ marginTop: 5 }}><Suspense fallback={null}><AiHeadBadge T={T} /></Suspense></div>}
               </div>
               {msgs.length > 0 && (
                 <button onClick={() => { setMsgs([]); setErr(null); }} disabled={busy}
@@ -519,12 +619,14 @@ export function AskPanel({ T, session, supa, isCompact }) {
               {msgs.length === 0 && (
                 <div className="ask-in">
                   <div style={{ fontSize: 13.5, color: T.textSoft, lineHeight: 1.65, marginBottom: SP.md }}>
-                    Ask about projects, budgets, risks, cashflow or data gaps. Every figure comes
-                    from the database, and each answer shows what it was based on.
+                    {AI_ON
+                      ? "Ask about projects, budgets, documents, site photos or risks. Figures come from the portal's own data, and every answer lists its sources so you can open them."
+                      : <>Ask about projects, budgets, risks, cashflow or data gaps. Every figure comes
+                    from the database, and each answer shows what it was based on.</>}
                   </div>
                   <div style={{ ...TYPE.label, color: T.muted, marginBottom: SP.sm }}>Try</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {(isPM ? PM_STARTERS : STARTERS).map((s) => (
+                    {(isPM ? PM_STARTERS : AI_ON ? AI_STARTERS : STARTERS).map((s) => (
                       <button key={s} onClick={() => send(s)} className="pmo-focusable pmo-btn"
                         style={{ textAlign: "left", padding: "8px 11px", borderRadius: R.md,
                           background: T.card2, border: `1px solid ${T.border}`,
@@ -548,14 +650,24 @@ export function AskPanel({ T, session, supa, isCompact }) {
                 return (
                   <div key={i} ref={lastQ ? askedRef : undefined} style={{ scrollMarginTop: SP.md }}>
                     <Bubble T={T} msg={m} speech={speech} id={i}
-                      onStartTour={m.tourOffer && tourRole && !isCompact ? startTour : undefined} />
+                      onStartTour={m.tourOffer && tourRole && !isCompact ? startTour : undefined}
+                      {...(AI_ON ? { on, onFollow: send, last: i === msgs.length - 1, busy } : null)} />
                   </div>
                 );
               })}
 
-              {busy && <ThinkingBubble T={T} />}
+              {busy && (AI_ON
+                ? <Suspense fallback={<ThinkingBubble T={T} />}>
+                    <AiAskThinking T={T} startedAt={aiStart} step={aiStep} onCancel={cancelAsk} />
+                  </Suspense>
+                : <ThinkingBubble T={T} />)}
 
-              {err && (
+              {AI_ON && err && (
+                <Suspense fallback={null}>
+                  <AiAskError T={T} message={err} onRetry={failedQ ? retry : undefined} />
+                </Suspense>
+              )}
+              {!AI_ON && err && (
                 <div style={{ display: "flex", gap: 9, padding: `${SP.sm}px ${SP.md}px`,
                   borderRadius: R.md, background: `${DATA.warning}14`,
                   border: `1px solid ${DATA.warning}3D` }}>
