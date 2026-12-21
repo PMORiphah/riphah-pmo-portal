@@ -30,6 +30,7 @@ import { TourProvider, useTour } from "./TourGuide.jsx";
 import { guestSteps, pmSteps } from "./tourSteps.js";
 import { InvestmentsTab } from "./InvestmentsTab.jsx";
 import { CapexPaymentsWindow, focusVisible } from "./PaymentsWindow.jsx";
+import { orbClearance } from "./AssistantAvatar.jsx";
 import { InstallPrompt } from "./InstallPrompt.jsx";
 import { BiometricButton } from "./BiometricButton.jsx";
 import { NotificationButton } from "./NotificationButton.jsx";
@@ -10458,7 +10459,8 @@ function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelR
         onKeyDown={e => { if (e.key==="Enter" && (e.ctrlKey||e.metaKey)) onPost(); }}
         style={{ width:"100%", background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.md, padding:"9px 12px", fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", resize:"vertical", boxSizing:"border-box" }}
       />
-      <div style={{ display:"flex", justifyContent:"flex-end", marginTop:8 }}>
+      {/* Keeps clear of the assistant's orb in the bottom-right corner (Wave 1). */}
+      <div style={{ display:"flex", justifyContent:"flex-end", marginTop:8, paddingRight: orbClearance(false) - 20 }}>
         <button className="pmo-focusable pmo-btn" onClick={onPost} disabled={posting || !value.trim()} style={{
           padding:"7px 20px", borderRadius:R.sm, border:"none",
           background: posting||!value.trim() ? T.muted : NAVY,

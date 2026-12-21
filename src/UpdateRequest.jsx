@@ -6,7 +6,7 @@ import {
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Modal, Spinner } from "./ui.jsx";
 import { useTour } from "./TourGuide.jsx";
-import { launcherClearance } from "./AssistantAvatar.jsx";
+import { orbClearance } from "./AssistantAvatar.jsx";
 import {
   OVERALL, LINE_STATUS, DETAIL_MIN, NOTE_MAX, isItem, requestBody, requestNote, cleanPct, chars, needText, plainError,
   linesDone, missingOf, updateData, tally, tallyText, choiceFromStatus, agoText, agoShort, dayText, daysAgo,
@@ -605,11 +605,10 @@ export function UpdateForm({ T, session, supa, project, waiting, lastPct, isComp
       </div>
 
       {/* Stays in view at the bottom of the thread while the list scrolls (-16: over the thread's bottom padding).
-          The assistant's character rests at the bottom right of the window (and can be dragged up that edge), so the
-          bar keeps its width clear on every screen: less the thread's 20 px padding, plus a 16 px gap (the robot grows a
-          little on hover). One row on phones. */}
+          The assistant's character curls into an orb at the right edge whenever content lies under it (Wave 1), so the
+          bar keeps the orb's width clear on every screen, plus a 12 px gap. One row on phones. */}
       <div style={{ position:"sticky", bottom:-16, zIndex:1, display:"flex", alignItems:"center", gap: isCompact ? SP.sm : SP.md,
-        padding:`10px ${launcherClearance(isCompact) - 4}px 10px 14px`, marginTop:SP.md, borderTop:`1px solid ${T.border}`, background:T.surface,
+        padding:`10px ${orbClearance(isCompact) + 12}px 10px 14px`, marginTop:SP.md, borderTop:`1px solid ${T.border}`, background:T.surface,
         borderRadius:`0 0 ${R.lg}px ${R.lg}px`, boxShadow:`0 -8px 16px -12px rgba(0,0,0,0.35)` }}>
         <div style={{ flex:1, minWidth:0 }}>
           {lines && lines.length > 0 && (<>

@@ -79,9 +79,16 @@ function useAskStyles() {
 .ask-veil   { animation: askVeil .3s ease backwards; }
 .ask-veilout{ animation: askVeilOut .3s ease forwards; }
 
+/* Thinking bubble: three gold dots rise in turn, transform/opacity only. */
+@keyframes askDot { 0%,70%,100% { transform:translateY(0); opacity:.45; } 35% { transform:translateY(-4px); opacity:1; } }
+.ask-dots i { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:4px;
+  animation: askDot 1.2s ease-in-out infinite; }
+.ask-dots i:nth-child(2) { animation-delay:.15s; }
+.ask-dots i:nth-child(3) { animation-delay:.3s; margin-right:0; }
+
 @media (prefers-reduced-motion: reduce) {
   .ask-in, .ask-dot, .ask-grow, .ask-shrink, .ask-sheet, .ask-sheetout,
-  .ask-veil, .ask-veilout { animation: none !important; }
+  .ask-veil, .ask-veilout, .ask-dots i { animation: none !important; }
 }`;
     document.head.appendChild(el);
   }, []);
@@ -300,6 +307,38 @@ function Bubble({ T, msg, speech, id, onStartTour }) {
   );
 }
 
+/* While the answer is on its way: the assistant's own bubble, its face
+   thinking, three gold dots and a live timer, so a slow answer reads as work in
+   progress rather than a stalled panel. */
+function ThinkingBubble({ T }) {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    const t0 = performance.now();
+    const id = setInterval(() => setMs(performance.now() - t0), 100);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="ask-in" role="status" aria-live="polite"
+      style={{ display: "flex", alignItems: "center", gap: 4 }}>
+      <div style={{ width: 54, height: 54, flexShrink: 0, display: "grid", placeItems: "center", overflow: "visible" }}>
+        <AssistantAvatar T={T} size={62} boxScale={1.1} track={false} state="thinking" />
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: SP.sm,
+        background: T.surfaceRaised, border: `1px solid ${BRAND.gold}38`,
+        borderRadius: `${R.lg}px ${R.lg}px ${R.lg}px 4px`, padding: "9px 13px",
+        boxShadow: `0 0 18px -10px ${BRAND.gold}` }}>
+        <span className="ask-dots" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", height: 10 }}>
+          <i style={{ background: BRAND.gold }} /><i style={{ background: BRAND.gold }} /><i style={{ background: BRAND.gold }} />
+        </span>
+        <span style={{ fontSize: 13, color: T.textSoft }}>Reading the portfolio</span>
+        <span style={{ ...TYPE.caption, color: T.dim, fontVariantNumeric: "tabular-nums", minWidth: 34 }}>
+          {(ms / 1000).toFixed(1)} s
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function AskPanel({ T, session, supa, isCompact }) {
   useAskStyles();
   const [open, setOpen]   = useState(false);
@@ -316,7 +355,21 @@ export function AskPanel({ T, session, supa, isCompact }) {
   const endRef  = useRef(null);
   const inputRef = useRef(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
+  const scrollRef = useRef(null);
+  const askedRef = useRef(null);    // the latest question's bubble
+  // A new question or the thinking bubble: follow to the end. A new answer:
+  // bring its question to the top of the thread instead, so the question is
+  // never left half under the header and the answer reads from its start.
+  useEffect(() => {
+    const sc = scrollRef.current, last = msgs[msgs.length - 1];
+    if (sc && last?.role === "assistant" && askedRef.current) {
+      const top = askedRef.current.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      sc.scrollTo({ top: Math.max(0, top - SP.md), behavior: still ? "auto" : "smooth" });
+      return;
+    }
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [msgs, busy]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 240); }, [open]);
   // §30: contract, then unmount. 340ms matches the shrink animation.
   const close = useCallback(() => {
@@ -461,7 +514,7 @@ export function AskPanel({ T, session, supa, isCompact }) {
             </div>
 
             {/* conversation */}
-            <div className="pmo-scroll" style={{ flex: 1, overflowY: "auto", overflowX: "hidden",
+            <div ref={scrollRef} className="pmo-scroll" style={{ flex: 1, overflowY: "auto", overflowX: "hidden",
               padding: SP.lg, display: "flex", flexDirection: "column", gap: SP.md }}>
               {msgs.length === 0 && (
                 <div className="ask-in">
@@ -490,20 +543,17 @@ export function AskPanel({ T, session, supa, isCompact }) {
                 </div>
               )}
 
-              {msgs.map((m, i) => <Bubble key={i} T={T} msg={m} speech={speech} id={i}
-                onStartTour={m.tourOffer && tourRole && !isCompact ? startTour : undefined} />)}
+              {msgs.map((m, i) => {
+                const lastQ = m.role === "user" && !msgs.slice(i + 1).some((n) => n.role === "user");
+                return (
+                  <div key={i} ref={lastQ ? askedRef : undefined} style={{ scrollMarginTop: SP.md }}>
+                    <Bubble T={T} msg={m} speech={speech} id={i}
+                      onStartTour={m.tourOffer && tourRole && !isCompact ? startTour : undefined} />
+                  </div>
+                );
+              })}
 
-              {busy && (
-                <div style={{ display: "flex", alignItems: "center", gap: 2, color: T.muted }}>
-                  {/* 26px was too small to show the thinking state at all — the gold
-                      sweep, scanline and data streams were sub-pixel. At 78 the
-                      animation actually reads, which is the whole point of it. */}
-                  <AssistantAvatar T={T} size={78} boxScale={1.2} track={false} state="thinking" />
-                  <span className="ask-dot" style={{ ...TYPE.caption, marginLeft: -4 }}>
-                    Reading the portfolio…
-                  </span>
-                </div>
-              )}
+              {busy && <ThinkingBubble T={T} />}
 
               {err && (
                 <div style={{ display: "flex", gap: 9, padding: `${SP.sm}px ${SP.md}px`,
