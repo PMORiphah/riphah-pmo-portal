@@ -28,3 +28,24 @@ Read them with the user's token through PostgREST (RLS applies).
 Suggestions are accepted/dismissed directly with PATCH on `ai_suggestions` (PMO): accepting a risk also inserts a `project_risks` row from the body.
 
 Client: `aiCall(supa, token, action, body)` in `src/aiApi.js`.
+
+## Backend notes (edge function `ai`, source `supabase/functions/ai/`)
+- Errors: business failures (refusals, unknown draft kind, figure check failed, model chain failed) come back as HTTP 200
+  `{ok:false, error, model, ms, cost_usd}` so the calm message reaches the page; only a missing/invalid JWT is 401,
+  an inactive account 403, an unknown action 400. `detail` may carry the technical reason.
+- `model`: the model that wrote the reply (`claude-opus-5-5`, `gemini-… (key 2)`), `"code"` when no model was needed
+  (plain search match, catch-up with nothing new, ask answered from the computed answer alone) or `"cache"`/stored model
+  for a cached briefing. Smoke-test replies add `test:true`.
+- Roles: PMO = `user_profiles.role 'pmo'`; Head PMO = `rpc is_head_pmo()`; PMs get `ask`, `catchup`, `search`, `briefing`
+  only (brief/draft → `{ok:false}`); `briefing.refresh` is PMO only; `brief` and `draft` are PMO and Head PMO.
+- `briefing` reply also has `cached` (bool) and `scope`. Items without a project have no `project_id`.
+- `brief` reply: `{brief: <project_briefs row>}`; `questions` are `[{text}]` (same as the rows ai-jobs wrote).
+- `ask` reply also has `computed` (bool: the old assistant's code-computed answer was used), `fallback:'computed'` when only
+  that answer is shown, `history_dropped` (count) when rule-changing history turns were ignored. Source kinds
+  doc/photo carry `attachment_id` and `project_id`; a past project source has `kind:'project'` and `past_project_id`.
+- `draft` kind `risk` also returns `fields:{title, description, category, probability, impact, mitigation_plan}`
+  (the shape a `project_risks` insert needs).
+- `catchup` reply: `{summary, items:[{text, at?, source (label string), kind, project_id?, past_project_id?, attachment_id?}], since}`.
+- `search` results also carry `attachment_id` (document, photo) and `past_project_id` (past project); `id` is the row id
+  of its own table (projects / past_projects / document_readings / media_readings / epdd_pdds).
+- Spend guards: day cap `AI_UI_DAY_CAP_USD` (default 20, ui:* jobs) → Gemini only; >60 model calls by one user in an hour → refusal.
