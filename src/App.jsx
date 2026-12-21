@@ -136,6 +136,9 @@ import { Bar, Scatter } from "react-chartjs-2";
 import { nameInitials } from "./nameInitials.js";
 import { useEscape } from "./useEscape.js";
 import { canEditPmo, isHeadView } from "./headView.js";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): AI drafting ("Draft reply" in the Updates composer). Lazy, so production never loads it.
+const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
 import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeBoot.js";
 import ThemeChooser from "./ThemeChooser.jsx";
 import { FRAUNCES, brandSerif } from "./brandSerif.js";
@@ -12387,7 +12390,7 @@ function CommentBubble({ T, comment, replies, onReply, onDelete, depth, renderKi
 }
 
 // One docked bar: the text grows with what is typed, WhatsApp nudge and Post sit inside it.
-function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelReply, canPost, headView, nudge, isCompact }) {
+function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelReply, canPost, headView, nudge, isCompact, draft }) {
   const taRef = useRef(null);
   const [waOpen, setWaOpen] = useState(false);
   // Whole lines only (4 on a phone, 6 on a computer) plus the 7 px padding top and bottom, and a soft fade at the
@@ -12432,6 +12435,13 @@ function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelR
             </a>
           ))}
         </div>
+      )}
+      {AI_ON && draft && (
+        <Suspense fallback={null}>
+          <DraftAI T={T} supa={supa} token={draft.token} kind="reply" label={replyingTo ? "Draft reply" : "Draft a comment"} projectId={draft.projectId}
+            style={{ marginBottom:8 }} saveHint="Nothing is posted until you press Post." context={draft.context}
+            onApply={(t) => { const prev = value; onChange(t); return { undo: () => onChange(prev), note: "Draft placed in the box. Edit it, then Post." }; }} />
+        </Suspense>
       )}
       <div className="upd-bar" style={{ "--upd-ring":`${GOLD}33`, "--upd-ring-b":`${GOLD}88`, display:"flex", alignItems:"flex-end", gap:8,
         background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:22, padding:"5px 5px 5px 16px", transition:"box-shadow .16s ease" }}>
@@ -13264,6 +13274,13 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                 replyingTo={replyingTo} onCancelReply={() => setReplyingTo(null)}
                 canPost={canPost} headView={!!session.headView}
                 nudge={nudge} isCompact={vpD.isCompact}
+                draft={AI_ON && canEditPmo(session) && selProject ? { token: session.access_token, projectId: selProject.id, context: () => {
+                  const who = (c) => c?.author_name || c?.user_profiles?.full_name || c?.user_profiles?.username || "Someone";
+                  const last = (thread || []).filter(c => !c.parent_id).slice(-4).map(c => `${who(c)}: ${String(c.body || "").slice(0, 400)}`).join("\n");
+                  return [`Project ${selProject.code || "-"} · ${selProject.name}. A short comment by the PMO on the project's Updates thread.`,
+                    replyingTo ? `Replying to ${who(replyingTo)}: ${String(replyingTo.body || "").slice(0, 600)}` : null,
+                    last ? `Latest posts:\n${last}` : null, body.trim() ? `The PMO's own words so far: ${body.trim()}` : null].filter(Boolean).join("\n");
+                } } : null}
               />
             )}
           </>

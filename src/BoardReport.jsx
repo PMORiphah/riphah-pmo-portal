@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { FileBarChart, Plus, ArrowLeft, Printer, Send, Mail, Users, RefreshCw, Trash2, CheckCircle2, AlertCircle, History, Eye } from "lucide-react";
 import { TYPE, SP, R, BRAND, LT, STAGE_META } from "./theme.js";
@@ -8,6 +8,9 @@ import { canEditPmo } from "./headView.js";
 import { PageHero, GoldButton, KpiGrid, KCard, SectionHead, PhoneCards, NameCell, StageDots, MoneyBar, moneyLegend, LegendRow, goldText, hueText, tintBanner } from "./ds.jsx";
 import { nameInitials } from "./nameInitials.js";
 import { brandSerif } from "./brandSerif.js";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): "Draft the summary" for the PMO note. Lazy, so production never loads it.
+const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BOARD REPORTS (PMO, 8 Oct 2026)
@@ -901,6 +904,16 @@ function ReportViewer({ T, session, supa, rep, recipients, onClose, onChanged, i
           <span style={{ ...TYPE.label, color:T.muted, whiteSpace:"nowrap" }}>PMO note on page 1</span>
           <input value={note} onChange={e => setNote(e.target.value.slice(0, 800))} onBlur={saveNote} placeholder="Optional: a line for the Board, e.g. what to look at this month"
             style={{ flex:1, background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.md, padding:"7px 11px", fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none" }} />
+        </div>
+      )}
+      {AI_ON && canEditPmo(session) && draft && (
+        <div className="br-toolbar" data-ai-draft-summary="" style={{ padding:`0 ${SP.lg}px ${SP.sm}px`, borderBottom:`1px solid ${T.border}`, background:T.surface, maxHeight:"45vh", overflow:"auto" }}>
+          <Suspense fallback={null}>
+            <DraftAI T={T} supa={supa} token={session.access_token} kind="monthly_summary" label="Draft the summary"
+              context={() => `Monthly report "${rep.title}" (period ${ymOf(rep)}, figures as at ${rep.as_at || "today"}). The PMO note on page 1 is one or two short lines for the Board (at most 800 characters).${note.trim() ? ` Current note: ${note.trim()}` : ""}`}
+              saveHint="Saved to the draft only when you leave the note box or press Publish."
+              onApply={(t) => { const prev = note; setNote(t.slice(0, 800)); return { undo: () => setNote(prev), note: "Draft placed in the PMO note. Check it before you publish." }; }} />
+          </Suspense>
         </div>
       )}
       <div className="br-scroll pmo-scroll" style={{ flex:1, overflow:"auto", padding: isMobile ? "12px 0" : "24px 12px", background: T.mode === "dark" ? "#0A1424" : "#DCE4EE" }}>

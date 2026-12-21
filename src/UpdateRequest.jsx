@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
 import {
   BellRing, Send, PackageCheck, Truck, Hourglass, ClipboardCheck, CheckCircle2, AlertTriangle, Clock,
   ChevronDown, ChevronRight, History, MessageSquare,
@@ -11,6 +11,10 @@ import {
   OVERALL, LINE_STATUS, DETAIL_MIN, NOTE_MAX, isItem, requestBody, requestNote, cleanPct, chars, needText, plainError,
   linesDone, missingOf, updateData, tally, tallyText, choiceFromStatus, agoText, agoShort, dayText, daysAgo,
 } from "./updateKinds.js";
+import { canEditPmo } from "./headView.js";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): "Draft message" for the PMO. Lazy, so production never loads it.
+const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ASK UPDATE (PMO, 20 Oct 2026; plan docs/plans/status-requests.md)
@@ -199,6 +203,14 @@ export function AskUpdateModal({ T, session, supa, project, managers, remind, is
         <textarea value={note} onChange={e => setNote(e.target.value.slice(0, NOTE_MAX))} rows={2}
           placeholder={remind ? "e.g. The board meets on Friday; please update today." : "e.g. Needed for the monthly report."}
           style={{ ...inputStyle(T, isMobile), resize:"vertical" }} />
+        {AI_ON && canEditPmo(session) && (
+          <Suspense fallback={null}>
+            <DraftAI T={T} supa={supa} token={session.access_token} kind="ask_update" label="Draft message" projectId={project.id}
+              style={{ marginTop:8 }} saveHint="Nothing is sent until you press Send."
+              context={() => `Optional note to the manager(s) ${names.join(", ") || "of this project"} on an ${remind ? "update reminder (a request is already waiting)" : "update request"}; at most ${NOTE_MAX} characters.${note.trim() ? ` Current note: ${note.trim()}` : ""}`}
+              onApply={(t) => { const prev = note; setNote(t.slice(0, NOTE_MAX)); return { undo: () => setNote(prev), note: "Draft placed in the note. The email preview updates." }; }} />
+          </Suspense>
+        )}
       </div>
       <div style={{ marginTop:SP.lg }}>
         <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:7 }}>
