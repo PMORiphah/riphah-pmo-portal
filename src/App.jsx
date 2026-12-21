@@ -5286,7 +5286,7 @@ function MobileProjectCard({ T, project: p, onSelect, badges, metrics, rightSlot
 // Wave 2 (projects): design-system blocks for the Projects list, the project form and the project
 // page header. Kept as its own import here (imports are hoisted) so it never collides with the
 // other page agents' edits to the import block at the top.
-import { PageHero, MoneyBar, StageDots, NameCell, RowActions, RowAction, dsTableVars, LegendRow, moneyLegend,
+import { PageHero, MoneyBar, StageDots, NameCell, LegendRow, moneyLegend,
   DateField, Meter, fmtM as dsM, goldText } from "./ds.jsx";
 
 // Stacked stage bar for the Projects hero: one segment per stage, coloured like STAGE_META; a click
