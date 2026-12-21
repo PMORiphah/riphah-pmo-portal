@@ -13,6 +13,10 @@ import { brandSerif } from "./brandSerif.js";
 // Creating a CAPEX project and marking PDDs seen stay with the PMO.
 const canWork = (s) => canEditPmo(s) || !!s?.reviewWork;
 import { fileLink } from "./fileLinks.js";
+import { lazy, Suspense } from "react";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): the second reading of a PDD, its own lazy chunk.
+const PddSecondReading = AI_ON ? lazy(() => import("./ai/PddSecondReading.jsx").then(m => ({ default: m.PddSecondReading }))) : null;
 
 // Always run epdd-sync in Singapore, like the 5-minute pg_cron run. Called from the
 // browser it would run in the region nearest the PMO (Mumbai), where the E-PDD
@@ -372,6 +376,9 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }
       </div>
 
       <AiReading T={T} ai={ai} isCompact={isCompact} />
+      {AI_ON && PddSecondReading && (
+        <Suspense fallback={null}><PddSecondReading T={T} session={session} supa={supa} row={row} isCompact={isCompact} /></Suspense>
+      )}
 
       <Surface T={T} pad={isCompact ? SP.md : SP.lg}>
         <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6, flexWrap:"wrap" }}>
