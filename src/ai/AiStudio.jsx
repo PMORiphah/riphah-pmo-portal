@@ -266,7 +266,7 @@ function SuggestionRow({ T, s, state, busy, canAct, chip, onAct }) {
   const from = b.from ?? b.current ?? b.old;
   const to = b.to ?? b.suggested ?? b.new;
   // ai-jobs writes {problem, evidence, fix, fields[], check}; older/other shapes {field, from, to, detail} still read.
-  const field = b.field || (Array.isArray(b.fields) && b.fields.length ? b.fields.join(", ") : null);
+  const field = (b.field || (Array.isArray(b.fields) && b.fields.length ? b.fields.join(", ") : "")).replace(/_/g, " ") || null;
   const detail = b.detail || b.description || b.why ||
     [b.evidence && b.evidence !== s.title && b.evidence, b.fix && `Fix: ${b.fix}`].filter(Boolean).join(" — ") || b.problem;
   return <AiSuggestion T={T} kind={field ? `Data check · ${field}` : KIND_META.data_quality.one} icon={Database} tone={T.blueBright || T.blue}
