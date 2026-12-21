@@ -148,6 +148,27 @@ function matchProjects(list: Row[], q: string, max = 5): Row[] {
   return scored.slice(0, max).map((x) => x.p);
 }
 
+/** Stage / campus filters named in a question ("in MT review", "for G-7"), applied in code to the assistant rows,
+ *  so a question about a group gets the group's count and totals computed here, never by the model. */
+const STAGE_RX: [string, RegExp][] = [["mt_review", /\bmt\s*review\b/i], ["ed_review", /\bed\s*review\b/i], ["df_review", /\bdf\s*review\b/i],
+  ["pdd_not_submitted", /\bpdds?\s*(is\s*|are\s*)?not\s*(yet\s*)?submitted\b/i], ["closed", /\bclosed\b/i]];
+const campusKey = (x: unknown) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function selectionFor(rows: Row[], projects: Row[], q: string) {
+  const stages = STAGE_RX.filter(([, rx]) => rx.test(q)).map(([k]) => k);
+  const qk = ` ${q.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `, qc = campusKey(q);
+  const camps = [...new Set(projects.map((p) => String(p.campus ?? "")).filter(Boolean))]
+    .filter((cp) => { const k = campusKey(cp); return k.length >= 2 && (qk.includes(` ${cp.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `) || (/\d/.test(k) && qc.includes(k))); });
+  if (!stages.length && !camps.length) return null;
+  const pick = rows.filter((r) => (!stages.length || stages.includes(String(r.stage))) && (!camps.length || camps.includes(String(r.campus ?? ""))));
+  const sum = (xs: Row[], f: string) => xs.reduce((a, r) => a + (Number(r[f]) || 0), 0);
+  const part = (xs: Row[]) => `${xs.length} projects; DF recommended ${money(sum(xs, "df_recommended"))}; approved ${money(sum(xs, "approved"))}; released ${money(sum(xs, "released"))}`;
+  const capex = pick.filter((r) => r.portfolio !== "investment"), inv = pick.filter((r) => r.portfolio === "investment");
+  const label = [stages.map((s) => STAGE[s] ?? s).join(" or "), camps.join(" or ")].filter(Boolean).join(", ");
+  const text = `<selection note="computed in code from the rows below for the filter named in the question; authoritative" filter="${label}">\n` +
+    `All: ${part(pick)}\nCAPEX: ${part(capex)}\nInvestment: ${part(inv)}\nProjects: ${pick.map((r) => r.name).join(" | ")}\n</selection>`;
+  return { text, rows: pick };
+}
+
 /** A model reply whose numbers are all in the material; one retry naming the problem. */
 async function grounded(c: Ctx, g: Parameters<typeof generate>[1], textOf: (d: any) => string, allowed: string[]):
   Promise<{ data: any; model: string; bad: string[] }> {
@@ -206,12 +227,16 @@ async function actAsk(c: Ctx, b: Row) {
   let matched = matchProjects(projects, question);
   if (!matched.length && lastUser) matched = matchProjects(projects, lastUser, 3);
   const ids = matched.map((p) => p.id);
+  const sel = selectionFor(Array.isArray(rows) ? rows : [], projects, question);
+  // A question about a group ("which projects are in MT review…") names no project: read the group's documents.
+  const selKeys = new Set((sel?.rows ?? []).map((r) => `${String(r.code ?? "").replace(/^-+$/, "").trim()}|${String(r.name ?? "").trim()}`));
+  const docIds = ids.length ? ids : projects.filter((p) => selKeys.has(`${String(p.code ?? "").replace(/^-+$/, "").trim()}|${String(p.name ?? "").trim()}`)).map((p) => p.id).slice(0, 25);
   const ws = words(question, 6).map(safeWord).filter((w) => w.length >= 3);
   const docOr = ws.length ? `&or=(${ws.flatMap((w) => [`title.ilike.*${w}*`, `summary.ilike.*${w}*`, `file_name.ilike.*${w}*`]).join(",")})` : "";
   const [full, briefs, docs, docsByWord, media, comments, sugg, pays, pcrs, past] = await Promise.all([
     ids.length ? c.db.get(`projects?select=${PROJ_COLS}&id=in.${inList(ids)}`) : [],
     ids.length ? c.db.get(`project_briefs?select=project_id,situation,attention,questions,created_at&project_id=in.${inList(ids)}&order=created_at.desc`) : [],
-    ids.length ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read&project_id=in.${inList(ids)}&limit=30`) : [],
+    docIds.length ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read&project_id=in.${inList(docIds)}&limit=30`) : [],
     docOr ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read${docOr}&limit=8`) : [],
     ids.length ? c.db.get(`media_readings?select=attachment_id,project_id,caption,stage_guess,tags,created_at&status=eq.read&project_id=in.${inList(ids)}&order=created_at.desc&limit=12`) : [],
     ids.length ? c.db.get(`comments?select=project_id,author_name,author_role,kind,body,created_at&project_id=in.${inList(ids)}&order=created_at.desc&limit=${10 * ids.length}`) : [],
@@ -224,6 +249,7 @@ async function actAsk(c: Ctx, b: Row) {
   const computed = await computedP;
   if (computed) m.add(`<computed_answer note="computed by the portal's database for this question; authoritative">\n${computed.answer}\n</computed_answer>`);
   const figRef = m.ref("F", { label: "Portal figures", kind: "figure" });
+  if (sel) m.add(sel.text);
 
   // Portfolio table (every project this user may see), compact, each row tagged with its project ref.
   const keyRef = new Map<string, string>();
@@ -269,6 +295,7 @@ async function actAsk(c: Ctx, b: Row) {
   const system = `You are the AI assistant of the PMO portal of Riphah International University (FY 2026-27 CAPEX portfolio, fiscal year July 2026 to June 2027). ${DATA_RULE} ` +
     `Answer the question in markdown: a direct first sentence, then short paragraphs, bullet lists or a small table only when useful; at most about 250 words. ` +
     `If a <computed_answer> is given, it was computed by the database for this question: use its figures exactly and never contradict it. ` +
+    `If a <selection> is given, it holds the count and totals of the group the question names, computed in code: use its count and totals exactly (never count or add rows yourself), and say whether a total is CAPEX, investment or all. ` +
     `Approved projects means stage Approved or Closed only. If the material does not contain the answer, say so in one plain sentence; never tell the reader to "ask the PMO". ` +
     `Do not write ref codes in the answer. In sources, list the refs you used (label = short human label, e.g. a document title; page = the page of a document fact, else 0). ` +
     `project_refs: the P refs of projects the answer is about.${pmNote} Today is ${today()}.`;
