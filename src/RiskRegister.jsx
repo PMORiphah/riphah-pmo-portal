@@ -460,8 +460,8 @@ export function RiskRegisterPage({ T, session, supa }) {
       <div style={{ padding: `${SP.lg}px ${SP.xl}px ${SP.md}px`, display: "flex", alignItems: "flex-end",
         justifyContent: "space-between", flexWrap: "wrap", gap: SP.md }}>
         <div>
-          <div style={{ ...TYPE.h2, color: T.text }}>Risk Register</div>
-          <div data-tour="risk-header" style={{ ...TYPE.caption, color: T.muted, marginTop: 2, display: "flex", alignItems: "center", gap: 6 }}>
+          {/* The page title lives in the top bar (PAGE_TITLES.risks); this line carries the live counts. */}
+          <div data-tour="risk-header" style={{ ...TYPE.bodySm, color: T.muted, display: "flex", alignItems: "center", gap: 6 }}>
             {risks === null ? "Loading…" : (
               <>
                 {openCount} open ·

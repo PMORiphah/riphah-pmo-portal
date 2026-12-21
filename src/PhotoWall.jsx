@@ -199,8 +199,8 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
       <div style={{ padding: `${SP.lg}px ${SP.xl}px ${SP.md}px`, display: "flex",
         alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: SP.md }}>
         <div>
-          <div style={{ ...TYPE.h2, color: T.text }}>Gallery</div>
-          <div data-tour="gallery-count" style={{ ...TYPE.caption, color: T.muted, marginTop: 2 }}>
+          {/* The page title lives in the top bar (PAGE_TITLES.photowall); this line carries the count. */}
+          <div data-tour="gallery-count" style={{ ...TYPE.bodySm, color: T.muted }}>
             {items === null ? "Loading…" : activeFilterCount > 0
               ? `${sortedItems.length} of ${items.length} photos and videos`
               : `${items.length} photo${items.length === 1 ? "" : "s"} and video${items.length===1?"":"s"} across the portfolio`}

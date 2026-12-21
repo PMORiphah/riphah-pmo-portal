@@ -46,7 +46,7 @@ import {
   CheckCircle, ClipboardList, Landmark, ArrowDownRight, PauseCircle,
   Sparkles, Sun, Moon, Camera, Copy, ShieldAlert, Lightbulb, Ellipsis, SlidersHorizontal,
   Award, Target, Trophy, CalendarCheck, Mail, Phone, MessageCircle, ListTree, Info, CalendarRange, History, ClipboardCheck,
-  PackageCheck, FileBarChart, MonitorPlay, ListTodo, FileDiff, FileCheck2, BellRing, Boxes,
+  PackageCheck, FileBarChart, MonitorPlay, ListTodo, FileDiff, FileCheck2, BellRing, Boxes, BellOff, UserCog,
 } from "lucide-react";
 // SheetJS is ~150KB gzipped and is only needed when someone actually imports
 // or exports a spreadsheet — a rare, PMO-only action. Loading it eagerly made
@@ -116,6 +116,7 @@ import { nameInitials } from "./nameInitials.js";
 import { canEditPmo, isHeadView } from "./headView.js";
 import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeBoot.js";
 import ThemeChooser from "./ThemeChooser.jsx";
+import { FRAUNCES, brandSerif } from "./brandSerif.js";
 import { WORKSPACE_ON } from "./workspace.js";
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip, Legend);
 
@@ -421,8 +422,10 @@ function TourInviteCard({ T, show, role, name, projectCount, onDismiss, onAccept
   );
 }
 
-function SidebarTourButton({ T }) {
+function SidebarTourButton({ T, icon }) {
   const tour = useTour();
+  // Footer row (Wave 1): a small gold icon; its label stays in the DOM for screen readers.
+  if (icon) return <FootIcon T={T} icon={Sparkles} label="Take the tour" tone={T.goldText || BRAND.gold} onClick={() => tour.startDefault()} />;
   return (
     <button onClick={() => tour.startDefault()} className="pmo-focusable" style={{
       width:"100%", marginTop:7, padding:"8px 12px", borderRadius:R.sm, cursor:"pointer",
@@ -494,7 +497,7 @@ function useSimComputer(active) {
 // Guests: the simulation the PMO shared with them, under Take the tour and in the same look; an
 // icon when the sidebar is collapsed. data-tour="sim-launch": hidden inside the simulation itself.
 // The click opens the simulation tab at once (it must happen inside the click).
-function SidebarSharedSimButton({ T, sim, mini }) {
+function SidebarSharedSimButton({ T, sim, mini, icon }) {
   const { status, busy, fresh, onPlay } = sim;
   const label = status === "updating" ? "Simulation (being updated)" : status === "reload" ? "Simulation (reload the portal)" : "Simulation";
   const title = status === "updating" ? "The portal was updated after the PMO shared this simulation. The PMO will share it again."
@@ -510,11 +513,11 @@ function SidebarSharedSimButton({ T, sim, mini }) {
   // Collapsed: an icon; the panel clips anything drawn beside it, so the native tooltip names it.
   if (mini) {
     return (
-      <button onClick={click} disabled={disabled} className="pmo-focusable" data-tour="sim-launch" aria-label={label} title={`${label}: ${title}`} style={{
-        position:"relative", width:34, height:34, margin:"9px auto 0", borderRadius:R.sm, cursor: disabled ? "default" : "pointer",
-        background:"transparent", border:`1px solid ${T.sidebarBorder}`, color:T.sidebarFg, opacity: disabled ? 0.6 : 1,
-        display:"flex", alignItems:"center", justifyContent:"center",
-      }}>{busy ? <Spinner size={13} color={T.sidebarFg} /> : <MonitorPlay size={14} />}{dot}</button>
+      <button onClick={click} disabled={disabled} className="pmo-focusable pmo-foot-ico" data-tour="sim-launch" aria-label={label} title={`${label}: ${title}`} style={{
+        position:"relative", width: icon ? 30 : 34, height: icon ? 30 : 34, margin: icon ? 0 : "0 auto", borderRadius:R.sm, cursor: disabled ? "default" : "pointer",
+        background:"transparent", border:`1px solid ${icon ? "transparent" : T.sidebarBorder}`, color:T.sidebarFg, opacity: disabled ? 0.6 : 1,
+        display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, padding:0,
+      }}>{busy ? <Spinner size={13} color={T.sidebarFg} /> : <MonitorPlay size={14} />}<span style={SR_ONLY}>{label}</span>{dot}</button>
     );
   }
   return (
@@ -600,17 +603,21 @@ function SimShareNotice({ T, sim, kind, status, isMobile, onPlay, onClose }) {
 
 // Same place and look as Take the tour, which the PMO does not have. getSession returns the App's
 // current session (tokens renew in place while the tab is open), never a copy taken at opening.
-function SidebarSimButton({ T, session, getSession }) {
+function SidebarSimButton({ T, session, getSession, icon }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button onClick={() => { simBridgeUsed = true; setOpen(true); }} className="pmo-focusable" data-tour="sim-launch"
+      {icon ? (
+        <FootIcon T={T} icon={MonitorPlay} label="Simulation" data-tour="sim-launch"
+          title="Simulation: present the portal on its live data, read-only"
+          onClick={() => { simBridgeUsed = true; setOpen(true); }} />
+      ) : <button onClick={() => { simBridgeUsed = true; setOpen(true); }} className="pmo-focusable" data-tour="sim-launch"
         title="Present the portal on its live data, read-only" style={{
         width:"100%", marginTop:7, padding:"8px 12px", borderRadius:R.sm, cursor:"pointer",
         background:"transparent", border:`1px solid ${T.sidebarBorder}`,
         color:T.sidebarFg, fontSize:11.5, fontWeight:600, fontFamily:TYPE.body.fontFamily,
         display:"flex", alignItems:"center", justifyContent:"center", gap:7,
-      }}><MonitorPlay size={12} /> Simulation</button>
+      }}><MonitorPlay size={12} /> Simulation</button>}
       {open && (
         <Suspense fallback={null}>
           <SimLauncher T={T} session={session} getSession={getSession} onClose={() => setOpen(false)} />
@@ -620,9 +627,66 @@ function SidebarSimButton({ T, session, getSession }) {
   );
 }
 
+// Wave 1 (Dec 2026): the nav in three ruled groups, sized so every item fits a 900 px (and 768 px) tall
+// window; the footer is one row (avatar, name and role, small icons); the account controls open in a
+// small panel above it. On phones the same list opens as a bottom sheet above the tab bar.
+const NAV_GROUPS = [
+  { key:"portfolio", label:"Portfolio", ids:["cmd", "proj", "camp", "perf", "risks", "cashflow", "schedule"] },
+  { key:"records",   label:"Delivery & records", ids:["past", "inventory", "benefits", "reports", "upd", "photowall", "team"] },
+];
+const SR_ONLY = { position:"absolute", width:1, height:1, padding:0, margin:-1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap", border:0 };
+const TAB_BAR_H = "calc(58px + env(safe-area-inset-bottom, 0px))";
+
+// Window height, for fitting the nav (desktop only).
+function useWindowHeight(active) {
+  const [h, setH] = useState(() => (typeof window !== "undefined" ? window.innerHeight : 900));
+  useEffect(() => {
+    if (!active) return;
+    const on = () => setH(window.innerHeight);
+    on(); window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, [active]);
+  return h;
+}
+
+// Notifications blocked on this device (shown as a bell-slash icon in the footer row).
+function usePushBlocked(active) {
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    import("./push.js").then(m => m.pushStatus()).then(st => {
+      if (alive) setBlocked(!!st && ((st.supported && st.permission === "denied") || st.reason === "ios-not-installed"));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [active]);
+  return blocked;
+}
+
+// A small square icon button for the sidebar footer and the phone sheet. The label is read out and is
+// in the DOM as text (screen readers, and checks that look for "Simulation" or "Take the tour").
+function FootIcon({ T, icon: Icon, label, title, onClick, tone, dot, active, ...rest }) {
+  return (
+    <button {...rest} onClick={onClick} title={title || label} className="pmo-focusable pmo-foot-ico"
+      aria-pressed={active === undefined ? undefined : !!active}
+      style={{
+        position:"relative", width:30, height:30, flexShrink:0, borderRadius:R.sm, cursor:"pointer",
+        display:"inline-flex", alignItems:"center", justifyContent:"center", padding:0,
+        background: active ? T.sidebarHover : "transparent",
+        border:`1px solid ${active ? T.sidebarBorder : "transparent"}`,
+        color: tone || T.sidebarFg, transition:`background ${MOTION.fast}, border-color ${MOTION.fast}`,
+      }}>
+      <Icon size={15} strokeWidth={1.9} />
+      <span style={SR_ONLY}>{label}</span>
+      {dot && <span aria-hidden="true" style={{ position:"absolute", top:4, right:4, width:7, height:7, borderRadius:"50%",
+        background:BRAND.gold, boxShadow:`0 0 0 2px ${T.sidebar}` }} />}
+    </button>
+  );
+}
+
 function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
                   T, collapsed, setCollapsed, mobileOpen, setMobileOpen, isCompact,
-                  fyLabel = "FY 2026-27", navStats = null }) {
+                  fyLabel = "FY 2026-27", navStats = null, dark, setDark, onLogout }) {
   const roleFiltered = NAV.filter(n => {
     if (n.pmoOnly && session?.role !== "pmo") return false;
     if (n.pastOnly && !(session?.role === "pmo" || pastAllowed)) return false;
@@ -631,7 +695,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     return true;
   });
   // On mobile, the bottom tab bar already surfaces this user's top 4 — a
-  // "More" drawer that repeats them isn't the standard pattern and just
+  // "More" sheet that repeats them isn't the standard pattern and just
   // wastes the first screen of taps. Desktop keeps the full list, since it
   // has no separate bottom bar to defer to.
   const bottomBarIds = isCompact
@@ -641,10 +705,30 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
       }).slice(0, 4).map(n => n.id))
     : new Set();
   const navItems = roleFiltered.filter(n => !bottomBarIds.has(n.id));
+  const groups = NAV_GROUPS
+    .map(g => ({ ...g, items: g.ids.map(id => navItems.find(n => n.id === id)).filter(Boolean) }))
+    .filter(g => g.items.length);
+  // Anything not in a group (a future nav item) still shows, at the end of the last group.
+  const grouped = new Set(NAV_GROUPS.flatMap(g => g.ids));
+  const loose = navItems.filter(n => !grouped.has(n.id));
+  if (loose.length && groups.length) groups[groups.length - 1].items.push(...loose);
+  const adminItems = session?.role === "pmo" ? PMO_NAV
+    : reviewAllowed ? PMO_NAV.filter(item => item.id === "review") : [];
+  const adminLabel = session?.role === "pmo" ? "Administration" : "E-PDD";
 
-  // Icon-only when collapsed on desktop; full-width drawer on mobile.
+  // Icon-only when collapsed on desktop; a bottom sheet on phones.
   const mini = collapsed && !isCompact;
   const W = mini ? 68 : 244;
+
+  // Fit every item into the window: rows between 26 and 38 px, chosen from the window height.
+  const winH = useWindowHeight(!isCompact);
+  const short = winH < 860;
+  const brandH = mini ? 64 : short ? 74 : 86;
+  const FOOT_H = mini ? 58 : 60;
+  const sectionCount = groups.length + (adminItems.length ? 1 : 0);
+  const labelH = mini ? 13 : short ? 21 : 25;
+  const rowCount = groups.reduce((a, g) => a + g.items.length, 0) + adminItems.length;
+  const rowH = Math.max(26, Math.min(38, Math.floor((winH - brandH - FOOT_H - 12 - sectionCount * labelH) / Math.max(1, rowCount))));
 
   // The user card: name, designation, then role (PMO, 17 Nov 2026). Designation comes from the Google sign-in list.
   const [me, setMe] = useState({ designation: null });
@@ -659,6 +743,51 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
   const roleText = session?.headView ? "Head PMO"
     : ({ pmo:"PMO", project_manager:"Project Manager", guest:"Guest" }[session?.role] || session?.role || "—");
 
+  const pushBlocked = usePushBlocked(!mini);
+  const [acctOpen, setAcctOpen] = useState(false);
+  const acctRef = useRef(null), gearRef = useRef(null);
+  useEffect(() => {
+    if (!acctOpen) return;
+    const onKey = (e) => { if (e.key === "Escape") setAcctOpen(false); };
+    const onDown = (e) => { const t = e.target;
+      if (!(acctRef.current && acctRef.current.contains(t)) && !(gearRef.current && gearRef.current.contains(t))) setAcctOpen(false); };
+    window.addEventListener("keydown", onKey); window.addEventListener("pointerdown", onDown, true);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onDown, true); };
+  }, [acctOpen]);
+  useEffect(() => { if (mini) setAcctOpen(false); }, [mini]);
+
+  // Phone sheet: mounted while open and for its closing slide.
+  const [sheetShown, setSheetShown] = useState(false);
+  useEffect(() => {
+    if (!isCompact) return;
+    if (mobileOpen) { setSheetShown(true); return; }
+    const t = setTimeout(() => setSheetShown(false), 230);
+    return () => clearTimeout(t);
+  }, [mobileOpen, isCompact]);
+  useEffect(() => {
+    if (!isCompact || !mobileOpen) return;
+    const onKey = (e) => { if (e.key === "Escape") setMobileOpen(false); };
+    window.addEventListener("keydown", onKey);
+    // The floating assistant steps aside while the sheet is open, so it never sits on the list.
+    const html = document.documentElement; html.setAttribute("data-pmo-sheet", "");
+    return () => { window.removeEventListener("keydown", onKey); html.removeAttribute("data-pmo-sheet"); };
+  }, [isCompact, mobileOpen]);
+
+  const Count = ({ n, tone, ink }) => {
+    if (!(n > 0)) return null;
+    // Collapsed rail: an 8 px dot at the icon's corner, never over the icon.
+    if (mini) return <span aria-label={`${n} new`} style={{ position:"absolute", top: Math.max(2, Math.round(rowH / 2) - 15), right:9,
+      width:8, height:8, borderRadius:"50%", background:tone, boxShadow:`0 0 0 2px ${T.sidebar}, 0 0 8px ${tone}AA` }} />;
+    return (
+      <span style={{
+        minWidth:18, height:18, padding:"0 5px", borderRadius:R.pill,
+        background:tone, color:ink,
+        fontSize:10, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center",
+        boxSizing:"border-box", boxShadow:`0 2px 8px -1px ${tone}99`,
+      }}>{n > 99 ? "99+" : n}</span>
+    );
+  };
+
   const NavRow = ({ id, Icon, label, admin }) => {
     const active = page === id;
     const [hover, setHover] = useState(false);
@@ -666,17 +795,21 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     // §17 — the preview reports the portfolio's actual state for that section,
     // so hovering navigation tells you something rather than restating the label.
     const stat = navStats?.[id] || null;
+    const h = isCompact ? 46 : rowH - 2;
+    const [tipAt, setTipAt] = useState(null);   // collapsed rail: where the label pill goes
     const row = (
-      <div data-nav={id} aria-current={active ? "page" : undefined}
+      <div data-nav={id} aria-current={active ? "page" : undefined} aria-label={mini ? label : undefined}
         onClick={() => { setPage(id); if (isCompact) setMobileOpen(false); }}
-        onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
+        onMouseEnter={(e) => { setHover(true); if (mini) { const r = e.currentTarget.getBoundingClientRect(); setTipAt({ x: r.right + 10, y: r.top + r.height / 2 }); } }}
+        onMouseLeave={() => setHover(false)}
         role="button" tabIndex={0}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPage(id); } }}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPage(id); if (isCompact) setMobileOpen(false); } }}
         className="pmo-focusable"
         style={{
           display:"flex", alignItems:"center", gap:11,
-          margin: mini ? "3px 10px" : "2px 12px",
-          padding: mini ? "9px 0" : "9px 11px",
+          margin: mini ? "1px 10px" : isCompact ? "1px 14px" : "1px 12px",
+          height:h, boxSizing:"border-box", width: mini ? 48 : undefined,
+          padding: mini ? 0 : "0 11px",
           justifyContent: mini ? "center" : "flex-start",
           cursor:"pointer", borderRadius:R.md, position:"relative",
           background: active
@@ -684,7 +817,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
             : hover ? T.sidebarHover : "transparent",
           boxShadow: active ? `inset 0 0 22px -8px ${BRAND.gold}55` : "none",
           color: active ? T.sidebarFgOn : admin ? T.sidebarFgSoft : T.sidebarFg,
-          fontFamily:TYPE.body.fontFamily, fontSize:13, fontWeight: active ? 600 : 450,
+          fontFamily:TYPE.body.fontFamily, fontSize: isCompact ? 14 : 13, fontWeight: active ? 600 : 450,
           transition:`background ${MOTION.fast}, color ${MOTION.fast}`,
         }}>
         {/* Gold rail marks the active item — the one place gold appears in nav */}
@@ -696,61 +829,42 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
           }} />
         )}
         <div className={hover && !active ? "pmo-hot" : ""} style={{
-          width:26, height:26, borderRadius:R.sm, flexShrink:0,
+          width: Math.min(26, h - 4), height: Math.min(26, h - 4), borderRadius:R.sm, flexShrink:0,
           display:"flex", alignItems:"center", justifyContent:"center",
           background: active ? BRAND.blue+T.badge : hover ? BRAND.blue+T.wash : "transparent",
           transition:`background ${MOTION.fast}`,
         }}>
           <Icon className={active ? "pmo-ico-glow" : hover ? "pmo-ico-glow" : ""}
-            size={15} strokeWidth={active ? 2.1 : 1.7}
+            size={isCompact ? 17 : 15} strokeWidth={active ? 2.1 : 1.7}
             color={active ? BRAND.gold : hover ? BRAND.blueBright : "currentColor"}
             style={{ transition:`color ${MOTION.fast}` }} />
         </div>
         {!mini && <span style={{ flex:1, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{label}</span>}
         {/* New PDDs from the E-PDD portal that the PMO has not opened yet. */}
-        {id === "review" && reviewCount > 0 && (
-          <span style={{
-            position: mini ? "absolute" : "static", top: mini ? 4 : undefined, right: mini ? 8 : undefined,
-            minWidth:18, height:18, padding:"0 5px", borderRadius:R.pill,
-            background:BRAND.gold, color:"#1A1206",
-            fontSize:10, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center",
-            boxSizing:"border-box", boxShadow:`0 2px 8px -1px ${BRAND.gold}99`,
-          }}>{reviewCount > 99 ? "99+" : reviewCount}</span>
-        )}
+        {id === "review" && <Count n={reviewCount} tone={BRAND.gold} ink="#1A1206" />}
         {/* Board reports shared with this person and not yet opened. */}
-        {id === "reports" && reportsNew > 0 && (
-          <span style={{
-            position: mini ? "absolute" : "static", top: mini ? 4 : undefined, right: mini ? 8 : undefined,
-            minWidth:18, height:18, padding:"0 5px", borderRadius:R.pill,
-            background:BRAND.gold, color:"#1A1206",
-            fontSize:10, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center",
-            boxSizing:"border-box", boxShadow:`0 2px 8px -1px ${BRAND.gold}99`,
-          }}>{reportsNew}</span>
-        )}
+        {id === "reports" && <Count n={reportsNew} tone={BRAND.gold} ink="#1A1206" />}
         {/* Unread follow-up messages on past projects. */}
-        {id === "past" && pastCount > 0 && (
-          <span style={{
-            position: mini ? "absolute" : "static", top: mini ? 4 : undefined, right: mini ? 8 : undefined,
-            minWidth:18, height:18, padding:"0 5px", borderRadius:R.pill,
-            background:BRAND.gold, color:"#1A1206",
-            fontSize:10, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center",
-            boxSizing:"border-box", boxShadow:`0 2px 8px -1px ${BRAND.gold}99`,
-          }}>{pastCount > 99 ? "99+" : pastCount}</span>
-        )}
-        {id === "upd" && unreadCount > 0 && (
-          <span style={{
-            position: mini ? "absolute" : "static", top: mini ? 4 : undefined, right: mini ? 8 : undefined,
-            minWidth:18, height:18, padding:"0 5px", borderRadius:R.pill,
-            background:DATA.danger, color:"#fff",
-            fontSize:10, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center",
-            boxSizing:"border-box", boxShadow:`0 2px 8px -1px ${DATA.danger}99`,
-          }}>{unreadCount > 99 ? "99+" : unreadCount}</span>
-        )}
+        {id === "past" && <Count n={pastCount} tone={BRAND.gold} ink="#1A1206" />}
+        {id === "upd" && <Count n={unreadCount} tone={DATA.danger} ink="#fff" />}
       </div>
     );
     // Collapsed: the label itself is the tooltip. Expanded: the label is already
     // visible, so the hover adds the description instead of repeating it (§10).
-    if (mini) return <TooltipUI T={T} label={label} side="right" key={id}>{row}</TooltipUI>;
+    // Collapsed: the label is a pill beside the rail, drawn on the page so the rail never clips it.
+    if (mini) return (
+      <>
+        {row}
+        {hover && tipAt && createPortal(
+          <span className="pmo-fade" role="tooltip" style={{
+            position:"fixed", left:tipAt.x, top:tipAt.y, transform:"translateY(-50%)", zIndex:900,
+            background: T.mode === "dark" ? "#1A2C46" : "#0C1E33", color:"#fff",
+            padding:"5px 10px", borderRadius:R.pill, fontFamily:TYPE.body.fontFamily, fontSize:11.5, fontWeight:550,
+            whiteSpace:"nowrap", pointerEvents:"none", boxShadow:T.shadowLg, border:`1px solid ${BRAND.gold}44`,
+          }}>{label}</span>, document.body)}
+      </>
+    );
+    if (isCompact) return row;
     return (
       <div key={id} style={{ position:"relative" }}
         onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
@@ -763,7 +877,147 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     );
   };
 
-  const panel = (
+  // Group heading: small dim-gold label with a rule (a gold hairline on the collapsed rail).
+  const GroupLabel = ({ label, first }) => mini ? (
+    <div aria-hidden="true" style={{ height:1, margin:"6px 18px", background:`linear-gradient(90deg, transparent, ${BRAND.gold}66, transparent)` }} />
+  ) : (
+    <div role="presentation" style={{ display:"flex", alignItems:"center", gap:8,
+      height: isCompact ? 30 : labelH, boxSizing:"border-box", padding: isCompact ? "8px 22px 0" : `${first ? 2 : 6}px 22px 0` }}>
+      <span style={{ ...TYPE.label, fontSize: isCompact ? 10 : 9.5, letterSpacing:"0.14em",
+        color:T.goldText || BRAND.gold, opacity:0.78, whiteSpace:"nowrap" }}>{label}</span>
+      <div style={{ flex:1, height:1, background:T.sidebarBorder }} />
+    </div>
+  );
+
+  const navList = (
+    <>
+      {groups.map((g, i) => (
+        <div key={g.key} role="group" aria-label={g.label}>
+          {(groups.length + (adminItems.length ? 1 : 0) > 1 || isCompact) && <GroupLabel label={g.label} first={i === 0} />}
+          {g.items.map(item => <NavRow key={item.id} {...item} />)}
+        </div>
+      ))}
+      {/* PMO: Administration. PMO Review workers (settings.review_viewers, 24 Nov 2026) who are not Head PMO: the PMO Review page only. */}
+      {adminItems.length > 0 && (
+        <div role="group" aria-label={adminLabel}>
+          <GroupLabel label={adminLabel} first={!groups.length} />
+          {adminItems.map(item => <NavRow key={item.id} {...item} admin />)}
+        </div>
+      )}
+    </>
+  );
+
+  const avatar = (size) => (
+    <div style={{
+      width:size, height:size, borderRadius:"50%", flexShrink:0,
+      background:`linear-gradient(135deg, ${BRAND.gold}, ${BRAND.goldDeep})`,
+      boxShadow:`0 0 0 2px ${T.mode === "dark" ? "rgba(255,255,255,0.1)" : "rgba(16,42,71,0.08)"}`,
+      display:"flex", alignItems:"center", justifyContent:"center",
+      fontFamily:TYPE.display.fontFamily, fontSize: Math.round(size * 0.4), fontWeight:700, color:"#20160A",
+    }}>{(session?.username || "P")[0].toUpperCase()}</div>
+  );
+  const roleChip = (
+    <span style={{
+      display:"inline-flex", alignItems:"center", flexShrink:0,
+      fontSize:9.5, fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase",
+      color:T.goldText || BRAND.gold, background:BRAND.gold+"1E",
+      padding:"1px 6px", borderRadius:R.pill, lineHeight:"15px",
+    }} data-role-label="">{roleText}</span>
+  );
+  const nameBlock = (big) => (
+    <div style={{ flex:1, minWidth:0 }}>
+      <div title={session?.full_name || "PMO"} style={{ color:T.sidebarName, fontSize: big ? 14 : 12.5, fontWeight:600, lineHeight:1.3,
+        whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+        {session?.full_name || "PMO"}
+      </div>
+      <div style={{ display:"flex", alignItems:"center", gap:6, marginTop:2, minWidth:0 }}>
+        {roleChip}
+        {me.designation && (
+          <span data-designation-label="" title={me.designation} style={{ color:T.sidebarName, opacity:.72, fontSize:11, lineHeight:1.3,
+            whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", minWidth:0 }}>{me.designation}</span>
+        )}
+      </div>
+    </div>
+  );
+  // Biometric, notifications and (for everyone but the PMO) Change password: the account panel.
+  const accountControls = (
+    <>
+      {/* Biometric sign-in is shown for every role — PMO users want Face ID too — and it
+          hides itself on devices with no platform authenticator. */}
+      <BiometricButton T={T} session={session} mini={false} />
+      <NotificationButton T={T} session={session} mini={false} />
+      {(session?.role !== "pmo" || session?.headView) && (
+        <button onClick={() => { setAcctOpen(false); onChangePassword?.(); }} className="pmo-focusable" style={{
+          width:"100%", marginTop:9, padding:"8px 12px", borderRadius:R.sm, cursor:"pointer",
+          background:T.sidebarHover, border:`1px solid ${T.sidebarBorder}`,
+          color:T.sidebarFg, fontSize:11.5, fontWeight:600, fontFamily:TYPE.body.fontFamily,
+          display:"flex", alignItems:"center", justifyContent:"center", gap:7,
+        }}><Lock size={12} /> Change password</button>
+      )}
+    </>
+  );
+
+  // ── Phone: the More sheet ──────────────────────────────────────────────────
+  if (isCompact) {
+    if (!sheetShown && !mobileOpen) return null;
+    const closing = !mobileOpen;
+    return (
+      <>
+        <style>{`
+          @keyframes pmoSheetUp { from { transform: translateY(100%); } to { transform: none; } }
+          @keyframes pmoSheetDown { from { transform: none; } to { transform: translateY(100%); } }
+          @keyframes pmoScrimIn { from { opacity:0 } to { opacity:1 } }
+          .pmo-more-sheet { animation: pmoSheetUp .32s cubic-bezier(.16,1,.3,1) both; }
+          .pmo-more-sheet.is-closing { animation: pmoSheetDown .22s cubic-bezier(.4,0,1,1) both; }
+          .pmo-more-scrim { animation: pmoScrimIn .22s ease both; }
+          .pmo-more-scrim.is-closing { animation: pmoScrimIn .22s ease reverse both; }
+          html[data-pmo-sheet] div:has(> [data-tour="assistant-launcher"]), html[data-pmo-sheet] [data-tour="assistant-launcher"] { opacity: 0 !important; pointer-events: none !important; transition: opacity .2s ease; }
+          @media (prefers-reduced-motion: reduce) { .pmo-more-sheet, .pmo-more-sheet.is-closing, .pmo-more-scrim, .pmo-more-scrim.is-closing { animation: none !important; } }
+        `}</style>
+        <div onClick={() => setMobileOpen(false)} className={`pmo-more-scrim${closing ? " is-closing" : ""}`} style={{
+          position:"fixed", top:0, left:0, right:0, bottom:TAB_BAR_H, background:"rgba(3,10,20,0.55)",
+          backdropFilter:"blur(3px)", WebkitBackdropFilter:"blur(3px)", zIndex:800,
+        }} />
+        <div role="dialog" aria-modal="true" aria-label="More" className={`pmo-more-sheet${closing ? " is-closing" : ""}`}
+          style={{
+            position:"fixed", left:0, right:0, bottom:TAB_BAR_H, zIndex:801,
+            maxHeight:`calc(100dvh - ${TAB_BAR_H} - 40px)`, display:"flex", flexDirection:"column",
+            background:T.sidebar, color:T.sidebarFg,
+            borderRadius:"24px 24px 0 0", borderTop:`1px solid ${T.sidebarBorder}`,
+            boxShadow:"0 -18px 48px -12px rgba(0,0,0,0.55)", overflow:"hidden",
+          }}>
+          <div data-sidebar="" data-sheet="" style={{ display:"flex", flexDirection:"column", minHeight:0, flex:1, position:"relative" }}>
+            {/* Drag handle and account row: who you are, appearance and Sign out. */}
+            <div style={{ display:"flex", justifyContent:"center", padding:"9px 0 3px" }}>
+              <span aria-hidden="true" style={{ width:40, height:4, borderRadius:R.pill, background:T.sidebarBorder }} />
+            </div>
+            <div data-tour="account-tools" style={{ display:"flex", alignItems:"center", gap:10, padding:"8px 12px 12px 18px",
+              borderBottom:`1px solid ${T.sidebarBorder}` }}>
+              {avatar(38)}
+              {nameBlock(true)}
+              {THEMES_ON && <ThemeChooser T={T} isCompact />}
+              {!activeTheme() && <IconButton T={T} data-tour="theme-toggle" icon={dark ? Sun : Moon} onClick={() => setDark?.(d => !d)}
+                title={dark ? "Switch to light mode" : "Switch to dark mode"} />}
+              <IconButton T={T} icon={LogOut} onClick={() => { setMobileOpen(false); onLogout?.(); }} title="Sign out" />
+            </div>
+            {/* One scroll for everything below, so nothing ever sits over a nav row. */}
+            <nav className="pmo-scroll" style={{ flex:1, minHeight:0, overflowY:"auto", overflowX:"hidden", padding:"2px 0 14px",
+              overscrollBehavior:"contain" }}>
+              {navList}
+              <div style={{ padding:"10px 18px 0" }}>{accountControls}</div>
+            </nav>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const primaryIcons = [];
+  if ((session?.role === "guest" || session?.role === "project_manager") && !mini) primaryIcons.push("tour");
+  if (SIM_ENABLED && canEditPmo(session) && !mini) primaryIcons.push("sim");
+  if (SIM_ENABLED && session?.role === "guest" && simShared) primaryIcons.push("shared");
+
+  return (
     <div data-sidebar="" style={{
       width:W, flexShrink:0, display:"flex", flexDirection:"column",
       background:T.sidebar,
@@ -772,6 +1026,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
       transition:`width ${MOTION.base}`,
       height:"100%",
     }}>
+      <style>{`.pmo-foot-ico:hover { background: ${T.sidebarHover} !important; color: ${T.sidebarFgOn} !important; }`}</style>
       {/* Institutional arch, anchored at the base — deliberately almost invisible */}
       <svg data-arch="" width="220" height="240" viewBox="0 0 200 220" aria-hidden="true"
         style={{ position:"absolute", left:-34, bottom:-24, pointerEvents:"none" }}>
@@ -781,16 +1036,25 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
 
       {/* Brand */}
       <div data-tour="brand" style={{
-        padding: mini ? "18px 10px 14px" : "20px 18px 16px",
+        height:brandH, boxSizing:"border-box", flexShrink:0,
+        padding: mini ? "0 10px" : short ? "0 18px" : "0 18px",
         borderBottom:`1px solid ${T.sidebarBorder}`, position:"relative",
         display:"flex", alignItems:"center", justifyContent: mini ? "center" : "space-between", gap:8,
       }}>
         {mini ? (
-          <img src={CREST_LOGO} alt="Riphah" style={{ width:30, filter:T.sidebarLogoFilter, opacity:.92 }} />
+          // The crest on its own navy disc with a gold ring, as on the sign-in card: the image has a
+          // solid background, so a colour filter turned it into a white square in dark mode.
+          <div title="Riphah International University" style={{
+            width:34, height:34, borderRadius:"50%", background:"#193869", flexShrink:0,
+            border:`1.5px solid ${BRAND.gold}`, boxShadow:`0 0 12px -2px ${BRAND.gold}88`,
+            display:"flex", alignItems:"center", justifyContent:"center", overflow:"hidden",
+          }}>
+            <img src={CREST_LOGO} alt="Riphah" style={{ width:"86%", height:"86%", objectFit:"contain" }} />
+          </div>
         ) : (
           <div style={{ minWidth:0 }}>
-            <img src={LOGO} alt="Riphah International University" style={{ width:136, filter:T.sidebarLogoFilter, opacity:.95 }} />
-            <div style={{ marginTop:10, display:"flex", alignItems:"center", gap:8 }}>
+            <img src={LOGO} alt="Riphah International University" style={{ width: short ? 120 : 132, display:"block", filter:T.sidebarLogoFilter, opacity:.95 }} />
+            <div style={{ marginTop: short ? 6 : 9, display:"flex", alignItems:"center", gap:8 }}>
               <div style={{ width:13, height:1.5, background:BRAND.gold, opacity:0.65 }} />
               <div style={{ ...TYPE.label, color:T.sidebarFgSoft }}>PMO · {fyLabel}</div>
             </div>
@@ -798,141 +1062,88 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
         )}
       </div>
 
-      <nav className="pmo-scroll" style={{ flex:1, padding:"10px 0", position:"relative", overflowY:"auto", overflowX:"hidden" }}>
-        {navItems.map((item) => <NavRow key={item.id} {...item} />)}
-        {session?.role === "pmo" && (
-          <>
-            {mini ? (
-              <div style={{ height:1, background:T.sidebarBorder, margin:"14px 16px" }} />
-            ) : (
-              <div style={{ display:"flex", alignItems:"center", gap:8, margin:"18px 20px 8px" }}>
-                <span style={{ ...TYPE.label, color:T.sidebarFgSoft }}>Administration</span>
-                <div style={{ flex:1, height:1, background:T.sidebarBorder }} />
-              </div>
-            )}
-            {PMO_NAV.map((item) => <NavRow key={item.id} {...item} admin />)}
-          </>
-        )}
-        {/* PMO Review workers (settings.review_viewers, 24 Nov 2026) who are not Head PMO: the PMO Review page only. */}
-        {session?.role !== "pmo" && reviewAllowed && (
-          <>
-            {mini ? <div style={{ height:1, background:T.sidebarBorder, margin:"14px 16px" }} /> : (
-              <div style={{ display:"flex", alignItems:"center", gap:8, margin:"18px 20px 8px" }}>
-                <span style={{ ...TYPE.label, color:T.sidebarFgSoft }}>E-PDD</span>
-                <div style={{ flex:1, height:1, background:T.sidebarBorder }} />
-              </div>
-            )}
-            {PMO_NAV.filter((item) => item.id === "review").map((item) => <NavRow key={item.id} {...item} admin />)}
-          </>
-        )}
+      <nav className="pmo-scroll" style={{ flex:1, padding:"6px 0", position:"relative", overflowY:"auto", overflowX:"hidden", zIndex:1 }}>
+        {navList}
       </nav>
 
-
-      {/* Abstract light behind the sidebar's lower region. Absolutely
-          positioned and pointer-transparent: navigation must never lose space
-          to decoration, which is exactly what happened when this was in flow. */}
-      {!mini && (
-        <div data-ribbon="" aria-hidden="true" style={{
-          position:"absolute", left:0, right:0, bottom:64, height:230,
-          pointerEvents:"none", zIndex:0, opacity:.9,
+      {/* Account panel: opens above the footer row. */}
+      {acctOpen && !mini && (
+        <div ref={acctRef} role="dialog" aria-label="Your account" className="pmo-rise" style={{
+          position:"absolute", left:10, right:10, bottom:FOOT_H + 6, zIndex:6,
+          background:T.sidebar, border:`1px solid ${T.borderStrong || T.sidebarBorder}`,
+          backdropFilter:"blur(18px) saturate(140%)", WebkitBackdropFilter:"blur(18px) saturate(140%)",
+          borderRadius:R.lg, boxShadow:T.shadowLg || "0 18px 40px -12px rgba(0,0,0,0.6)", padding:"12px 12px 12px",
         }}>
-          <AmbientRibbon T={T} height={230} />
+          <div style={{ color:T.sidebarName, fontSize:12.5, fontWeight:650, lineHeight:1.35 }}>{session?.full_name || "PMO"}</div>
+          {me.designation && <div style={{ color:T.sidebarName, opacity:.72, fontSize:11, lineHeight:1.35, marginTop:1 }}>{me.designation}</div>}
+          <div style={{ marginTop:5 }}>{roleChip}</div>
+          {accountControls}
         </div>
       )}
 
-      {/* User */}
-      <div data-tour="account-tools" style={{ borderTop:`1px solid ${T.sidebarBorder}`, padding: mini ? "12px 10px" : "13px 15px", position:"relative" }}>
-        <div style={{ display:"flex", alignItems:"center", gap:11, justifyContent: mini ? "center" : "flex-start" }}>
-          <div style={{
-            width:34, height:34, borderRadius:"50%", flexShrink:0,
-            background:`linear-gradient(135deg, ${BRAND.gold}, ${BRAND.goldDeep})`,
-            boxShadow:`0 0 0 2px ${T.mode === "dark" ? "rgba(255,255,255,0.1)" : "rgba(16,42,71,0.08)"}`,
-            display:"flex", alignItems:"center", justifyContent:"center",
-            fontFamily:TYPE.display.fontFamily, fontSize:13, fontWeight:700, color:"#20160A",
-          }}>{(session?.username || "P")[0].toUpperCase()}</div>
-          {!mini && (
-            <div style={{ flex:1, minWidth:0 }}>
-              <div style={{ color:T.sidebarName, fontSize:12.5, fontWeight:600, lineHeight:1.3,
-                whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
-                {session?.full_name || "PMO"}
-              </div>
-              {me.designation && (
-                <div data-designation-label="" title={me.designation} style={{ color:T.sidebarName, opacity:.72, fontSize:11, lineHeight:1.3, marginTop:1,
-                  whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{me.designation}</div>
-              )}
-              <div style={{
-                display:"inline-flex", alignItems:"center", marginTop:3,
-                fontSize:10, fontWeight:600, letterSpacing:"0.06em", textTransform:"uppercase",
-                color:T.goldText || BRAND.gold, background:BRAND.gold+"1E",
-                padding:"1.5px 7px", borderRadius:R.pill,
-              }} data-role-label="">{roleText}</div>
+      {/* User: one row. Avatar, name and role, then small icons. The ribbon of light is masked to this row. */}
+      <div data-tour="account-tools" style={{
+        height:FOOT_H, boxSizing:"border-box", flexShrink:0,
+        borderTop:`1px solid ${T.sidebarBorder}`, padding: mini ? "0 10px" : "0 8px 0 14px", position:"relative",
+        display:"flex", alignItems:"center", gap:9, justifyContent: mini ? "center" : "flex-start",
+      }}>
+        {!mini && (
+          <div aria-hidden="true" style={{ position:"absolute", inset:0, overflow:"hidden", pointerEvents:"none", zIndex:0 }}>
+            <div data-ribbon="" style={{ position:"absolute", left:0, right:0, bottom:-40, height:230, opacity:.55,
+              WebkitMaskImage:"linear-gradient(to top, #000 30%, transparent 85%)", maskImage:"linear-gradient(to top, #000 30%, transparent 85%)" }}>
+              <AmbientRibbon T={T} height={230} />
             </div>
-          )}
-        </div>
-        {/* Biometric sign-in sits above Change password. Unlike that button
-            it is shown for every role — PMO users want Face ID too — and it
-            hides itself on devices with no platform authenticator. */}
-        {!mini && <BiometricButton T={T} session={session} mini={mini} />}
-        {!mini && <NotificationButton T={T} session={session} mini={mini} />}
-        {(session?.role !== "pmo" || session?.headView) && !mini && (
-          <button onClick={onChangePassword} className="pmo-focusable" style={{
-            width:"100%", marginTop:11, padding:"8px 12px", borderRadius:R.sm, cursor:"pointer",
-            background:T.sidebarHover, border:`1px solid ${T.sidebarBorder}`,
-            color:T.sidebarFg, fontSize:11.5, fontWeight:600, fontFamily:TYPE.body.fontFamily,
-            display:"flex", alignItems:"center", justifyContent:"center", gap:7,
-          }}><Lock size={12} /> Change password</button>
+          </div>
         )}
-        {/* Desktop-only now — mobile never sees the tour at all, not just a
-            repositioned version of it. Gated the same way as the invite
-            card and the offer-effect below. */}
-        {(session?.role === "guest" || session?.role === "project_manager") && !mini && !isCompact && (
-          <SidebarTourButton T={T} />
-        )}
-        {SIM_ENABLED && canEditPmo(session) && !mini && !isCompact && (
-          <SidebarSimButton T={T} session={session} getSession={getSession} />
-        )}
-        {/* A simulation the PMO shared with this guest: computers only (decided by the App). */}
-        {SIM_ENABLED && session?.role === "guest" && simShared && !isCompact && (
-          <SidebarSharedSimButton T={T} sim={simShared} mini={mini} />
+        {mini ? (
+          <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:6 }}>
+            {avatar(32)}
+            {/* A simulation the PMO shared with this guest: computers only (decided by the App). */}
+            {SIM_ENABLED && session?.role === "guest" && simShared && <SidebarSharedSimButton T={T} sim={simShared} mini />}
+          </div>
+        ) : (
+          <>
+            <div style={{ position:"relative", zIndex:1 }}>{avatar(32)}</div>
+            <div style={{ position:"relative", zIndex:1, flex:1, minWidth:0, display:"flex" }}>{nameBlock(false)}</div>
+            <div style={{ position:"relative", zIndex:1, display:"flex", alignItems:"center", gap:1 }}>
+              {pushBlocked && primaryIcons.length === 0 && (
+                <span title="Notifications are blocked for this site. Allow them in your browser or device settings, then reopen the portal."
+                  style={{ width:22, height:30, display:"inline-flex", alignItems:"center", justifyContent:"center", color:T.sidebarFgSoft, opacity:.8 }}>
+                  <BellOff size={13} /><span style={SR_ONLY}>Notifications blocked</span>
+                </span>
+              )}
+              {/* Desktop only, gated the same way as the tour invite card. */}
+              {primaryIcons.includes("tour") && <SidebarTourButton T={T} icon />}
+              {primaryIcons.includes("sim") && <SidebarSimButton T={T} session={session} getSession={getSession} icon />}
+              {primaryIcons.includes("shared") && <SidebarSharedSimButton T={T} sim={simShared} mini icon />}
+              <span ref={gearRef} style={{ display:"inline-flex" }}>
+                <FootIcon T={T} icon={UserCog} label="Account settings" active={acctOpen}
+                  title={pushBlocked ? "Account: sign-in, notifications (blocked on this device)" : "Account: sign-in and notifications"}
+                  dot={pushBlocked && primaryIcons.length > 0} onClick={() => setAcctOpen(o => !o)}
+                  aria-haspopup="dialog" aria-expanded={acctOpen} />
+              </span>
+            </div>
+          </>
         )}
       </div>
 
-      {/* Collapse control — desktop only */}
-      {!isCompact && (
-        <button className="pmo-focusable pmo-btn" onClick={() => setCollapsed(c => !c)} className="pmo-focusable"
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          style={{
-            position:"absolute", top:24, right:-11, width:22, height:22, borderRadius:"50%",
-            background: T.mode === "dark" ? "#14395C" : "#FFFFFF",
-            border:`1px solid ${T.mode === "dark" ? "rgba(255,255,255,0.18)" : T.borderStrong}`,
-            color:T.sidebarFg,
-            cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", zIndex:5,
-            boxShadow:T.shadow,
-          }}>
-          <ChevronRight size={13} style={{ transform: collapsed ? "none" : "rotate(180deg)", transition:`transform ${MOTION.base}` }} />
-        </button>
-      )}
+      {/* Collapse control — desktop only. On the rail it sits on the edge below the crest. */}
+      <button className="pmo-focusable pmo-btn" onClick={() => setCollapsed(c => !c)}
+        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        style={{
+          position:"absolute", top: mini ? brandH - 11 : 24, right: mini ? 0 : -11, width: mini ? 16 : 22, height:22,
+          borderRadius: mini ? "6px 0 0 6px" : "50%",
+          background: T.mode === "dark" ? "#14395C" : "#FFFFFF",
+          border:`1px solid ${T.mode === "dark" ? "rgba(255,255,255,0.18)" : T.borderStrong}`,
+          borderRight: mini ? "none" : undefined,
+          color:T.sidebarFg,
+          cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", zIndex:5,
+          boxShadow:T.shadow, padding:0,
+        }}>
+        <ChevronRight size={13} style={{ transform: collapsed ? "none" : "rotate(180deg)", transition:`transform ${MOTION.base}` }} />
+      </button>
     </div>
-  );
-
-  if (!isCompact) return panel;
-
-  // Mobile: off-canvas drawer over a scrim
-  return (
-    <>
-      {mobileOpen && (
-        <div onClick={() => setMobileOpen(false)} className="pmo-fade" style={{
-          position:"fixed", inset:0, background:"rgba(3,10,20,0.6)",
-          backdropFilter:"blur(3px)", zIndex:800,
-        }} />
-      )}
-      <div style={{
-        position:"fixed", top:0, bottom:0, left:0, zIndex:801,
-        transform: mobileOpen ? "translateX(0)" : "translateX(-100%)",
-        transition:`transform ${MOTION.base}`, boxShadow: mobileOpen ? "0 0 40px rgba(0,0,0,0.5)" : "none",
-      }}>{panel}</div>
-    </>
   );
 }
 
@@ -947,7 +1158,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
 // to change with it.
 const MOBILE_TAB_PRIORITY = ["cmd", "proj", "upd", "photowall", "camp", "perf", "risks", "cashflow", "team"];
 
-function BottomTabBar({ page, setPage, session, T, onMore, unreadCount = 0, reviewCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false }) {
+function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unreadCount = 0, reviewCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false }) {
   const filtered = NAV.filter(n => {
     if (n.pmoOnly && session?.role !== "pmo") return false;
     if (n.pastOnly && !(session?.role === "pmo" || pastAllowed)) return false;
@@ -960,7 +1171,6 @@ function BottomTabBar({ page, setPage, session, T, onMore, unreadCount = 0, revi
     return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
   });
   const primary = ordered.slice(0, 4);
-  const overflowCount = ordered.length - primary.length;
   // PMO Review lives in the More drawer on phones, so its unread count rides on
   // the More tab; otherwise a new PDD would only show once the drawer is opened.
   // (Under Administration since 5 Nov 2026, so always in the drawer for the PMO.)
@@ -1011,7 +1221,7 @@ function BottomTabBar({ page, setPage, session, T, onMore, unreadCount = 0, revi
   );
 
   return (
-    <div id="pmo-bottom-tabs" style={{
+    <nav id="pmo-bottom-tabs" aria-label="Main" style={{
       position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 800,
       display: "flex", alignItems: "stretch",
       background: T.sidebar, borderTop: `1px solid ${T.sidebarBorder}`,
@@ -1021,12 +1231,11 @@ function BottomTabBar({ page, setPage, session, T, onMore, unreadCount = 0, revi
     }}>
       {primary.map(item => (
         <Tab key={item.id} id={item.id} Icon={item.Icon} label={item.label.split(" ")[0]}
-          active={page === item.id} onClick={() => setPage(item.id)} />
+          active={!moreOpen && page === item.id} onClick={() => setPage(item.id)} />
       ))}
-      {overflowCount > 0 && (
-        <Tab id="more" Icon={Ellipsis} label="More" active={false} onClick={onMore} />
-      )}
-    </div>
+      {/* Always there: the More sheet also holds your account, appearance and Sign out (Wave 1). */}
+      <Tab id="more" Icon={Ellipsis} label="More" active={moreOpen} onClick={onMore} />
+    </nav>
   );
 }
 
@@ -1039,17 +1248,20 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
   return (
     <div data-topbar="" style={{
       minHeight:62, flexShrink:0, display:"flex", alignItems:"center",
-      padding: isCompact ? "0 14px" : "0 24px", gap:14,
+      padding: isCompact ? "0 10px 0 16px" : "0 24px", gap: isCompact ? 4 : 14,
       background:T.header,
       backdropFilter:"blur(14px)", WebkitBackdropFilter:"blur(14px)",
       borderBottom:`1px solid ${T.border}`,
       position:"sticky", top:0, zIndex:60,
     }}>
-      {isCompact && (
-        <IconButton T={T} icon={MenuIcon} onClick={onMenu} title="Open navigation" />
-      )}
+      {/* Phones (Wave 1): the full page title, never "PMO …". Navigation, appearance and Sign out live in the
+          More sheet of the tab bar, so the bar keeps only search and the bell. */}
       <div style={{ flex:1, minWidth:0 }}>
-        <h1 data-tour="page-title" style={{ ...TYPE.h1, color:T.text, margin:0, whiteSpace:"nowrap",
+        <h1 data-tour="page-title" style={isCompact
+          ? { fontFamily:brandSerif(), fontSize: title && title.length > 22 ? 17 : 19, fontWeight:600, lineHeight:1.15,
+              letterSpacing:"-0.01em", color:T.text, margin:0, display:"-webkit-box", WebkitLineClamp:2,
+              WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere" }
+          : { ...TYPE.h1, color:T.text, margin:0, whiteSpace:"nowrap",
           overflow:"hidden", textOverflow:"ellipsis" }}>{title}</h1>
         {subtitle && !isCompact && (
           <div style={{ display:"flex", alignItems:"center", gap:7, marginTop:1 }}>
@@ -1098,12 +1310,10 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
       ))}
       <IconButton T={T} icon={Bell} onClick={onBellClick} badge={unreadCount}
         title={unreadCount > 0 ? `${unreadCount} unread update${unreadCount === 1 ? "" : "s"}` : "Updates"} />
-      {THEMES_ON && <ThemeChooser T={T} isCompact={isCompact} />}
-      {!activeTheme() && <IconButton T={T} data-tour="theme-toggle" icon={dark ? Sun : Moon} onClick={() => setDark(d => !d)}
+      {!isCompact && THEMES_ON && <ThemeChooser T={T} isCompact={isCompact} />}
+      {!isCompact && !activeTheme() && <IconButton T={T} data-tour="theme-toggle" icon={dark ? Sun : Moon} onClick={() => setDark(d => !d)}
         title={dark ? "Switch to light mode" : "Switch to dark mode"} />}
-      {isCompact
-        ? <IconButton T={T} icon={LogOut} onClick={onLogout} title="Sign out" />
-        : <Button T={T} variant="ghost" icon={LogOut} onClick={onLogout}>Sign out</Button>}
+      {!isCompact && <Button T={T} variant="ghost" icon={LogOut} onClick={onLogout}>Sign out</Button>}
     </div>
   );
 }
@@ -11590,51 +11800,33 @@ function SetPasswordPage({ T, dark, token, refreshToken, type, onDone }) {
 }
 
 // ─── LOGIN ────────────────────────────────────────────────────────────────────
-// A single sign-in claim: glass icon tile, hover response, and a small
-// tooltip carrying the fuller sentence (§9, §10).
-function LoginFeature({ Icon, title, sub, tip, first, compact }) {
-  const [hot, setHot] = useState(false);
-  return (
-    <div
-      onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)}
-      style={{
-        position:"relative", display:"flex", flexDirection:"column", alignItems:"center",
-        padding: compact ? "10px 8px" : "14px 26px", gap: compact ? 6 : 7, cursor:"default",
-        flex: compact ? 1 : "none", minWidth:0,
-        borderLeft: first ? "none" : "1px solid rgba(255,255,255,0.12)",
-      }}>
-      <div style={{
-        width: compact ? 40 : 44, height: compact ? 40 : 44, borderRadius:"50%",
-        background: hot ? "rgba(224,169,74,0.14)" : "rgba(4,10,24,0.55)",
-        backdropFilter:"blur(10px)", WebkitBackdropFilter:"blur(10px)",
-        border:`1px solid rgba(216,152,64,${hot ? 0.72 : 0.35})`,
-        boxShadow: hot ? "0 0 22px -4px rgba(224,169,74,0.55)" : "none",
-        display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0,
-        transform: hot ? "translateY(-3px)" : "none",
-        transition:"all .3s cubic-bezier(.16,1,.3,1)",
-      }}>
-        <Icon size={compact ? 17 : 18} color={hot ? "#F3D08A" : "rgba(255,255,255,0.82)"} strokeWidth={1.9}
-          style={{ transition:"color .3s ease" }} />
-      </div>
-      <div style={{ fontSize: compact ? 10 : 11.5, fontWeight:700, textAlign:"center",
-        color: hot ? "#fff" : "rgba(255,255,255,0.92)", transition:"color .3s ease" }}>{title}</div>
-      <div style={{ fontSize: compact ? 8.5 : 10, color:"rgba(255,255,255,0.55)", textAlign:"center" }}>{sub}</div>
+// The fiscal year runs July to June (FY 2026-27 = Jul 2026 - Jun 2027): shown on the sign-in strap.
+function currentFyLabel(d = new Date()) {
+  const y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1;
+  return `FY ${y}-${String(y + 1).slice(2)}`;
+}
 
-      {hot && (
-        <div className="pmo-rise" role="tooltip" style={{
-          position:"absolute", bottom:"calc(100% + 10px)", left:"50%",
-          transform:"translateX(-50%)", width:216, zIndex:5,
-          background:"rgba(10,22,40,0.92)",
-          border:"1px solid rgba(224,169,74,0.30)", borderRadius:10,
-          padding:"9px 12px", pointerEvents:"none",
-          backdropFilter:"blur(14px) saturate(140%)", WebkitBackdropFilter:"blur(14px) saturate(140%)",
-          boxShadow:"0 14px 40px -12px rgba(0,0,0,0.8)",
-        }}>
-          <div style={{ fontSize:10, fontWeight:700, letterSpacing:1.2,
-            textTransform:"uppercase", color:"#E0A94A", marginBottom:3 }}>{title}</div>
-          <div style={{ fontSize:11.5, color:"rgba(255,255,255,0.86)", lineHeight:1.5 }}>{tip}</div>
-        </div>
-      )}
+// One slim glass strap in place of the three feature tiles (Wave 1): what the portal covers, plainly.
+function LoginStrap({ compact }) {
+  const items = [currentFyLabel(), "Campuses & hospitals", "Proposal to handover"];
+  return (
+    <div className="pmo-li" style={{
+      display:"inline-flex", alignItems:"center", flexWrap:"wrap", justifyContent: compact ? "center" : "flex-start",
+      gap: compact ? "4px 10px" : "4px 12px", alignSelf: compact ? "center" : "flex-start", maxWidth:"100%", boxSizing:"border-box",
+      padding: compact ? "8px 14px" : "9px 18px", borderRadius: compact ? 14 : 999,
+      background:"rgba(4,10,24,0.42)", border:"1px solid rgba(224,169,74,0.26)",
+      backdropFilter:"blur(12px) saturate(140%)", WebkitBackdropFilter:"blur(12px) saturate(140%)",
+      boxShadow:"inset 0 1px 0 rgba(255,255,255,0.06), 0 10px 30px -14px rgba(0,0,0,0.7)",
+      fontSize: compact ? 11.5 : 12.5, color:"rgba(255,255,255,0.82)", letterSpacing:0.1, animationDelay:"620ms",
+    }}>
+      {items.map((t, i) => (
+        // Phones: the year on its own line, the other two under it (no dot left at the start of a line).
+        <span key={t} style={{ display:"inline-flex", alignItems:"center", gap: compact ? 10 : 12, whiteSpace:"nowrap",
+          flexBasis: compact && i === 0 ? "100%" : undefined, justifyContent:"center" }}>
+          {i > (compact ? 1 : 0) && <span aria-hidden="true" style={{ width:4, height:4, borderRadius:"50%", background:GOLD, boxShadow:`0 0 8px ${GOLD}` }} />}
+          <span style={i === 0 ? { color:"#F3D08A", fontWeight:650 } : undefined}>{t}</span>
+        </span>
+      ))}
     </div>
   );
 }
@@ -11658,6 +11850,7 @@ function Login({ T, dark, onLogin }) {
   const [loginVh, setLoginVh] = useState(() => (typeof window !== "undefined" ? window.innerHeight : 900));
   useEffect(() => { const on = () => setLoginVh(window.innerHeight); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, []);
   const bigCard = vpL.width >= 1280 && loginVh >= 860;
+  const phoneL = vpL.width < 900;
   const anyFocus = focusField !== null;            // §16
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
@@ -11678,6 +11871,9 @@ function Login({ T, dark, onLogin }) {
     try { return localStorage.getItem("pmo-login-method") === "password"; } catch { return false; }
   });
   useEffect(() => { if (err && GOOGLE_SIGNIN) setShowPw(true); }, [err]);
+  // With the username form open the card keeps its width but drops to the compact spacing, so it never
+  // touches the top and bottom of a 900 px window (Wave 1).
+  const bigV = bigCard && !showPw;
   const [mode, setMode] = useState("login");       // "login" | "reset"
   const [resetUser, setResetUser] = useState("");
   const [resetStatus, setResetStatus] = useState(null);
@@ -11878,7 +12074,8 @@ function Login({ T, dark, onLogin }) {
     <div ref={parallax} data-login="" className={success ? "pmo-signin-out" : ""}
       style={{ height: vpL.width < 900 ? "auto" : "100vh", minHeight:"100vh",
         display:"flex", flexDirection: vpL.width < 900 ? "column" : "row",
-        position:"relative", overflow: vpL.width < 900 ? "visible" : "hidden",
+        // overflow-x hidden on phones too: the drifting photo layer sits 14 px outside the page (417 px wide at 390).
+        position:"relative", overflowX:"hidden", overflowY: vpL.width < 900 ? "visible" : "hidden",
         fontFamily:TYPE.body.fontFamily, transformOrigin:"58% 50%" }}>
 
       {/* Campus photograph. A very slow scale drift gives the still image the
@@ -11938,70 +12135,58 @@ function Login({ T, dark, onLogin }) {
 
       {/* ── LEFT PANEL ───────────────────────────────────────────────────── */}
       <div style={{
-        flex: vpL.width < 900 ? "0 0 auto" : 1,
-        // §34 — below 900px the hero used to step aside entirely so the card
-        // owned the screen. Now it stacks above the card instead of
-        // disappearing — same content, reflowed rather than dropped.
+        flex: phoneL ? "0 0 auto" : 1,
+        // Phones (Wave 1): logo and a two-line title only, so the sign-in card is on the first screen;
+        // the description and the strap follow the card.
         display:"flex",
-        flexDirection:"column", justifyContent: vpL.width < 900 ? "flex-start" : "center",
-        padding: vpL.width < 900 ? "28px 24px 190px" : vpL.width < 1200 ? "48px 44px" : "60px 72px",
+        flexDirection:"column", justifyContent: phoneL ? "flex-start" : "center",
+        padding: phoneL ? "24px 20px 4px" : vpL.width < 1200 ? "48px 44px" : "60px 72px",
         position:"relative", zIndex:1,
         minWidth:0,
       }}>
 
         {/* Logo */}
-        <div className="pmo-li" style={vpL.width < 900
-          ? { display:"flex", alignItems:"center", gap:14, marginBottom:22, animationDelay:"100ms" }
+        <div className="pmo-li" style={phoneL
+          ? { display:"flex", alignItems:"center", gap:14, marginBottom:16, animationDelay:"100ms" }
           : { position:"absolute", top:44, left:72, display:"flex", alignItems:"center", gap:14, animationDelay:"100ms" }}>
           {/* §6 — the existing mark, undistorted. Only a soft illumination. */}
-          <img src={LOGO} alt="Riphah" style={{ height: vpL.width < 900 ? 34 : 46, filter:"brightness(0) invert(1)", opacity:.94,
+          <img src={LOGO} alt="Riphah" style={{ height: phoneL ? 32 : 46, opacity:.94,
             filter:"brightness(0) invert(1) drop-shadow(0 0 14px rgba(224,169,74,0.30))" }} />
         </div>
 
         {/* Label */}
-        <div className="pmo-li" style={{ marginBottom:20, animationDelay:"200ms" }}>
-          <span style={{ fontSize:11, fontWeight:700, letterSpacing:3.4, textTransform:"uppercase",
+        <div className="pmo-li" style={{ marginBottom: phoneL ? 10 : 20, animationDelay:"200ms" }}>
+          <span style={{ fontSize: phoneL ? 10 : 11, fontWeight:700, letterSpacing: phoneL ? 2.6 : 3.4, textTransform:"uppercase",
             color:GOLD, textShadow:"0 0 18px rgba(224,169,74,0.35)" }}>
             Capital Project Monitoring
           </span>
-          <div style={{ width:44, height:2, marginTop:10, borderRadius:2,
+          {!phoneL && <div style={{ width:44, height:2, marginTop:10, borderRadius:2,
             background:`linear-gradient(90deg, ${GOLD}, ${GOLD}00)`,
-            boxShadow:`0 0 12px ${GOLD}66` }} />
+            boxShadow:`0 0 12px ${GOLD}66` }} />}
         </div>
 
-        {/* Heading */}
-        <div style={{ fontSize: vpL.width < 900 ? 35 : 54, fontWeight:800, lineHeight:1.15,
-          marginBottom: vpL.width < 900 ? 18 : 22, color:"#fff", letterSpacing:-1, textShadow:"0 2px 24px rgba(0,0,0,0.5)" }}>
-          Project<br />Management<br />Office{" "}
-          <span style={{ color:(T.goldText || GOLD) }}>Portal</span>
-        </div>
+        {/* Heading: Fraunces, with "Portal" in gold italic (Wave 1). */}
+        <h1 style={{ fontFamily:FRAUNCES, fontSize: phoneL ? 29 : 56, fontWeight:600, lineHeight: phoneL ? 1.12 : 1.06,
+          margin:0, marginBottom: phoneL ? 4 : 24, color:"#fff", letterSpacing: phoneL ? -0.4 : -1.2,
+          fontVariationSettings:'"opsz" 144, "SOFT" 30', textShadow:"0 2px 24px rgba(0,0,0,0.5)" }}>
+          {phoneL ? <>Project Management<br />Office </> : <>Project<br />Management<br />Office{" "}</>}
+          <span style={{ color:GOLD, fontStyle:"italic", fontWeight:500 }}>Portal</span>
+        </h1>
 
-        {/* Description */}
-        <p className="pmo-li" style={{ fontSize: vpL.width < 900 ? 15 : 15, color:"rgba(255,255,255,0.70)",
-          lineHeight: vpL.width < 900 ? 1.9 : 1.75, maxWidth: vpL.width < 900 ? "none" : 380,
-          marginBottom: vpL.width < 900 ? 34 : 56, textShadow:"0 1px 12px rgba(0,0,0,0.5)", animationDelay:"540ms" }}>
-          CAPEX portfolio monitoring, control, and execution across Riphah International University campuses / hospitals.
-        </p>
-
-        {/* §9 §10 — the same three claims, as small interactive modules with a
-            glass tooltip on hover. Content unchanged. */}
-        <div className="pmo-li" style={{ display:"flex", gap:0, animationDelay:"620ms" }}>
-          {[
-            { Icon:Shield,     title:"Secure Access",      sub:"Protected & Encrypted",
-              tip:"Protected authentication for authorized PMO users." },
-            { Icon:BarChart3,  title:"Real-time Insights", sub:"Data driven decisions",
-              tip:"Monitor portfolio performance and project activity." },
-            { Icon:Building2,  title:"Multi-Campus",       sub:"Unified Monitoring",
-              tip:"Unified CAPEX monitoring across campuses and hospitals." },
-          ].map((f, i) => (
-            <LoginFeature key={f.title} {...f} first={i === 0} compact={vpL.width < 900} />
-          ))}
-        </div>
+        {!phoneL && (
+          <>
+            <p className="pmo-li" style={{ fontSize:15, color:"rgba(255,255,255,0.70)", lineHeight:1.75, maxWidth:400,
+              margin:0, marginBottom:34, textShadow:"0 1px 12px rgba(0,0,0,0.5)", animationDelay:"540ms" }}>
+              CAPEX portfolio monitoring, control, and execution across Riphah International University campuses / hospitals.
+            </p>
+            <LoginStrap />
+          </>
+        )}
 
         {/* Footer credit — normal flow below the card on mobile, since the
             absolute bottom-anchored position only made sense against a
             full-height side panel. */}
-        {vpL.width >= 900 && (
+        {!phoneL && (
         <div style={{ position:"absolute", bottom:32, left:72, fontSize:11.5, color:"rgba(255,255,255,0.4)", display:"flex", alignItems:"center", gap:8 }}>
           <span style={{ color:(T.goldText || GOLD), fontSize:13 }}>✦</span>
           Designed & Developed by the Project Management Office — Riphah International University
@@ -12015,7 +12200,7 @@ function Login({ T, dark, onLogin }) {
         width: vpL.width < 900 ? "100%" : (bigCard ? 640 : 520),
         flex: vpL.width < 900 ? "1 1 100%" : `0 0 ${bigCard ? 640 : 520}px`,
         display:"flex", alignItems:"center", justifyContent:"center",
-        padding: vpL.width < 640 ? 18 : 36,
+        padding: vpL.width < 640 ? "12px 16px 14px" : vpL.width < 900 ? 24 : "24px 36px",
         position:"relative", zIndex:1, animationDelay:"500ms" }}>
         {/* A slow gold-and-blue glow behind the card. */}
         {vpL.width >= 900 && (
@@ -12050,13 +12235,15 @@ function Login({ T, dark, onLogin }) {
             backdropFilter: vpL.width < 900 ? "blur(2px) saturate(130%)" : "blur(30px) saturate(150%)",
             WebkitBackdropFilter: vpL.width < 900 ? "blur(2px) saturate(130%)" : "blur(30px) saturate(150%)",
             border:"1px solid transparent", borderRadius:R.xl,
-            padding: bigCard ? "52px 48px 44px" : "38px 34px",
+            padding: bigV ? "52px 48px 44px" : phoneL ? "28px 22px 24px" : "34px 34px 30px",
+            // Never taller than the window: the open username form scrolls inside the card instead.
+            maxHeight: phoneL ? undefined : "calc(100vh - 32px)", overflowY: phoneL ? "hidden" : "auto",
             boxShadow: cardHot
               ? "0 40px 110px rgba(0,0,0,0.62), 0 0 0 1px rgba(224,169,74,0.20), 0 0 60px -18px rgba(224,169,74,0.32), inset 0 1px 0 rgba(255,255,255,0.10)"
               : "0 32px 90px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.10), inset 0 1px 0 rgba(255,255,255,0.06)",
             transform: cardHot ? "translateY(-3px)" : "none",
             transition:"transform .38s cubic-bezier(.16,1,.3,1), box-shadow .38s ease, background .38s ease",
-            position:"relative", overflow:"hidden",
+            position:"relative", overflowX:"hidden",
           }}>
 
           {/* §12 — gradient hairline: blue into transparent into gold. */}
@@ -12077,7 +12264,7 @@ function Login({ T, dark, onLogin }) {
           <div style={{ position:"absolute", top:-1, left:"15%", right:"15%", height:1, background:"linear-gradient(90deg,transparent,rgba(216,152,64,0.8),transparent)" }} />
 
           {/* Logo badge */}
-          <div style={{ textAlign:"center", marginBottom: bigCard ? 34 : 26, position:"relative" }}>
+          <div style={{ textAlign:"center", marginBottom: bigV ? 34 : 26, position:"relative" }}>
             {/* §15 — the existing crest, in a premium ring that slowly brightens
                 and dims. It never spins. */}
             <div style={{ position:"relative", display:"inline-block", marginBottom:16 }}>
@@ -12087,7 +12274,7 @@ function Login({ T, dark, onLogin }) {
                 boxShadow:`0 0 26px ${GOLD}55, inset 0 0 18px ${GOLD}22`,
               }} />
               <div style={{
-                width: bigCard ? 96 : 74, height: bigCard ? 96 : 74, borderRadius:"50%",
+                width: bigV ? 96 : 74, height: bigV ? 96 : 74, borderRadius:"50%",
                 background:"#193869",
                 border:"2.5px solid " + GOLD,
                 boxShadow:"0 0 24px rgba(216,152,64,0.45), 0 0 60px rgba(216,152,64,0.15)",
@@ -12097,8 +12284,9 @@ function Login({ T, dark, onLogin }) {
                 <img src={CREST_LOGO} alt="" style={{ width:"84%", height:"84%", objectFit:"contain" }} />
               </div>
             </div>
-            <div style={{ fontSize: bigCard ? 32 : 23, fontWeight:800, color:"#fff", letterSpacing:-0.6, fontFamily:TYPE.display.fontFamily }}>Welcome Back</div>
-            <div style={{ fontSize: bigCard ? 15 : 12.5, color:"rgba(255,255,255,0.55)", marginTop: bigCard ? 8 : 5 }}>{GOOGLE_SIGNIN ? "Sign in with your Riphah Google account" : "Sign in to continue to PMO Portal"}</div>
+            <div style={{ fontSize: bigV ? 36 : 27, fontWeight:600, color:"#fff", letterSpacing:-0.5, lineHeight:1.1, fontFamily:FRAUNCES,
+              fontVariationSettings:'"opsz" 72, "SOFT" 30' }}>Welcome <span style={{ fontStyle:"italic", fontWeight:500, color:"#F3D08A" }}>back</span></div>
+            <div style={{ fontSize: bigV ? 15 : 12.5, color:"rgba(255,255,255,0.55)", marginTop: bigV ? 8 : 5 }}>{GOOGLE_SIGNIN ? "Sign in with your Riphah Google account" : "Sign in to continue to PMO Portal"}</div>
             <div style={{
               width: anyFocus ? 84 : 40, height:2, margin:"13px auto 0", borderRadius:1,
               background:`linear-gradient(90deg, ${GOLD}00, ${GOLD}, ${GOLD}00)`,
@@ -12109,8 +12297,9 @@ function Login({ T, dark, onLogin }) {
 
           {/* Error message */}
           {err && (
-            <div style={{ marginBottom:16, padding:"10px 14px", borderRadius:R.md, background:"rgba(248,113,113,0.12)", border:"1px solid rgba(248,113,113,0.35)", color:"#FCA5A5", fontSize:13, display:"flex", alignItems:"center", gap:8 }}>
-              <AlertCircle size={14} style={{flexShrink:0, marginTop:1}} /><span>{err}</span>
+            <div role="alert" style={{ marginBottom:14, padding:"8px 12px", borderRadius:R.md, background:"rgba(245,166,35,0.10)",
+              borderLeft:"3px solid #F5B341", color:"#FCD9A0", fontSize:12.5, lineHeight:1.45, display:"flex", alignItems:"flex-start", gap:8 }}>
+              <AlertCircle size={14} style={{flexShrink:0, marginTop:2}} color="#F5B341" /><span>{err}</span>
             </div>
           )}
 
@@ -12144,9 +12333,9 @@ function Login({ T, dark, onLogin }) {
                     try { localStorage.setItem("pmo-login-method", "google"); } catch { /* ignore */ }
                     try { await startGoogleSignIn(true); } catch (e) { setErr("Google sign-in could not start. Please try again."); setGoogleBusy(false); } }}
                   style={{
-                    position:"relative", width:"100%", padding: bigCard ? "19px 20px" : "15px 18px", borderRadius:14, cursor: googleBusy ? "default" : "pointer",
+                    position:"relative", width:"100%", padding: bigV ? "19px 20px" : "15px 18px", borderRadius:14, cursor: googleBusy ? "default" : "pointer",
                     background:"linear-gradient(180deg, #ffffff, #f3f5f8)", border:"none", color:"#1f1f1f",
-                    fontSize: bigCard ? 17.5 : 15.5, fontWeight:700, fontFamily:TYPE.body.fontFamily, letterSpacing:-0.1,
+                    fontSize: bigV ? 17.5 : 15.5, fontWeight:700, fontFamily:TYPE.body.fontFamily, letterSpacing:-0.1,
                     display:"flex", alignItems:"center", justifyContent:"center", gap:12,
                     boxShadow:"0 10px 30px -12px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,.5) inset", opacity: googleBusy ? 0.8 : 1,
                     transition:"transform .25s cubic-bezier(.16,1,.3,1), box-shadow .25s ease",
@@ -12154,7 +12343,7 @@ function Login({ T, dark, onLogin }) {
                   {googleBusy ? (
                     <span aria-hidden="true" style={{ width:18, height:18, borderRadius:"50%", border:"2.5px solid rgba(0,0,0,0.15)", borderTopColor:"#4285F4", animation:"pmoSpin .7s linear infinite", display:"inline-block" }} />
                   ) : (
-                    <svg width={bigCard ? 24 : 20} height={bigCard ? 24 : 20} viewBox="0 0 48 48" aria-hidden="true">
+                    <svg width={bigV ? 24 : 20} height={bigV ? 24 : 20} viewBox="0 0 48 48" aria-hidden="true">
                       <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/>
                       <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
                       <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
@@ -12164,19 +12353,19 @@ function Login({ T, dark, onLogin }) {
                   {googleBusy ? "Opening Google…" : "Sign in with Google"}
                 </button>
               </div>
-              <div style={{ fontSize: bigCard ? 13.5 : 12, color:"rgba(255,255,255,0.65)", textAlign:"center", marginTop: bigCard ? 16 : 12 }}>
+              <div style={{ fontSize: bigV ? 13.5 : 12, color:"rgba(255,255,255,0.65)", textAlign:"center", marginTop: bigV ? 16 : 12 }}>
                 Use your <span style={{ color:"#fff", fontWeight:600 }}>riphah.edu.pk</span> account: no password needed
               </div>
               <div style={{ display:"flex", justifyContent:"center", gap:5, flexWrap:"wrap", marginTop:14 }}>
                 {[["🛡", "Riphah only"], ["🔑", "No password"], ["✓", "Secured by Google"]].map(([i, t]) => (
-                  <span key={t} style={{ fontSize: bigCard ? 11.5 : 10.5, color:"rgba(255,255,255,0.62)", background:"rgba(255,255,255,0.05)", border:"1px solid rgba(255,255,255,0.10)",
-                    padding: bigCard ? "5px 11px" : "3px 8px", borderRadius:999, display:"inline-flex", alignItems:"center", gap:4, whiteSpace:"nowrap" }}>
+                  <span key={t} style={{ fontSize: bigV ? 11.5 : 10.5, color:"rgba(255,255,255,0.62)", background:"rgba(255,255,255,0.05)", border:"1px solid rgba(255,255,255,0.10)",
+                    padding: bigV ? "5px 11px" : "3px 8px", borderRadius:999, display:"inline-flex", alignItems:"center", gap:4, whiteSpace:"nowrap" }}>
                     <span style={{ color:GOLD, fontSize:10 }}>{i}</span>{t}</span>
                 ))}
               </div>
               <div style={{ textAlign:"center", marginTop: showPw ? 18 : 22 }}>
                 <button className="pmo-focusable" data-show-password onClick={() => setShowPw(v => !v)}
-                  style={{ background:"none", border:"none", cursor:"pointer", padding:"4px 6px", fontSize: bigCard ? 14 : 12.5, fontFamily:TYPE.body.fontFamily,
+                  style={{ background:"none", border:"none", cursor:"pointer", padding:"4px 6px", fontSize: bigV ? 14 : 12.5, fontFamily:TYPE.body.fontFamily,
                     color: showPw ? "rgba(255,255,255,0.5)" : (T.goldText || GOLD), fontWeight:600, textDecoration:"underline", textUnderlineOffset:3, textDecorationColor:"rgba(224,169,74,0.4)" }}>
                   {showPw ? "Hide username sign-in" : "Can't use Google? Use username and password"}
                 </button>
@@ -12329,6 +12518,15 @@ function Login({ T, dark, onLogin }) {
         </div>
       </div>
 
+      {phoneL && (
+        <div style={{ position:"relative", zIndex:1, padding:"6px 20px 0", display:"flex", flexDirection:"column", alignItems:"center", gap:14 }}>
+          <p style={{ fontSize:14, color:"rgba(255,255,255,0.72)", lineHeight:1.7, margin:0, textAlign:"center",
+            textShadow:"0 1px 12px rgba(0,0,0,0.6)" }}>
+            CAPEX portfolio monitoring, control, and execution across Riphah International University campuses / hospitals.
+          </p>
+          <LoginStrap compact />
+        </div>
+      )}
       {vpL.width < 900 && (
         <div style={{ textAlign:"center", fontSize:11, color:"rgba(255,255,255,0.4)",
           display:"flex", alignItems:"center", justifyContent:"center", gap:8,
@@ -12348,6 +12546,10 @@ const PAGE_TITLES = {
   proj: { title:"Projects",        subtitle:"All capital projects across the portfolio" },
   camp: { title:"Campus / Sites",  subtitle:"Projects and approvals by campus" },
   perf: { title:"Performance",     subtitle:"EVM analysis and schedule tracking" },
+  risks: { title:"Risk Register",  subtitle:"Project risks across the portfolio, by probability and impact" },
+  past: { title:"Past Projects",   subtitle:"Earlier fiscal years' projects still open, and their follow-ups" },
+  photowall: { title:"Gallery",    subtitle:"Site visit photos and videos from every project" },
+  reports: { title:"Monthly Report", subtitle:"Monthly Board reports on the CAPEX portfolio" },
   schedule: { title:"Timeline & Schedule", subtitle:"Planned and actual dates of the FY 2026-27 projects" },
   review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, checked every 5 minutes" },
   benefits: { title:"Benefits Realization", subtitle:"Revenue, student experience and patient experience from completed FY 25-26 and FY 26-27 projects" },
@@ -12832,30 +13034,45 @@ function GlobalSearch({ T, session, open, onClose, onSelect, onQuick }) {
               <div key={p.id} data-idx={i}
                 onMouseEnter={() => setCursor(i)} onClick={() => choose(p)}
                 style={{
-                  display:"flex", alignItems:"center", gap:SP.md,
-                  padding:`${SP.sm}px ${SP.lg}px`, cursor:"pointer",
+                  display:"flex", alignItems: vp.isCompact ? "flex-start" : "center", gap: vp.isCompact ? SP.sm : SP.md,
+                  padding:`${SP.sm}px ${vp.isCompact ? SP.md : SP.lg}px`, cursor:"pointer",
                   background: on ? T.rowActive : "transparent",
                   borderLeft:`2px solid ${on ? (pClr || T.blue) : "transparent"}`,
                   transition:`background ${MOTION.fast}`,
                 }}>
                 <div style={{ minWidth:0, flex:1 }}>
+                  {/* Phones: the name may take two lines; the code never breaks inside itself. */}
                   <div style={{ ...TYPE.bodySm, color:T.text, fontWeight: on ? 600 : 450,
-                    overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}
+                    ...(vp.isCompact
+                      ? { display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", lineHeight:1.35 }
+                      : { overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }) }}
                     data-peek={p.name}>{p.name}</div>
-                  <div style={{ display:"flex", alignItems:"center", gap:SP.sm, marginTop:2 }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:SP.sm, marginTop:2, minWidth:0 }}>
                     {p.code && p.code !== "-"
-                      ? <span style={{ ...TYPE.mono, color:T.muted }}>{p.code}</span>
-                      : <span style={{ ...TYPE.caption, color:T.dim, fontStyle:"italic" }}>No ID yet</span>}
-                    <span style={{ ...TYPE.caption, color:T.dim }}>
+                      ? <span style={{ ...TYPE.mono, color:T.muted, whiteSpace:"nowrap", flexShrink:0 }}>{p.code}</span>
+                      : <span style={{ ...TYPE.caption, color:T.dim, fontStyle:"italic", whiteSpace:"nowrap", flexShrink:0 }}>No ID yet</span>}
+                    <span style={{ ...TYPE.caption, color:T.dim, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
                       {[p.segments?.name, p.sectors?.name].filter(Boolean).join(" · ") || "—"}
                     </span>
                   </div>
                 </div>
-                {st && <Badge T={T} color={st.color} size="sm">{st.label}</Badge>}
-                <span style={{ ...TYPE.bodySm, fontWeight:700, minWidth:66, textAlign:"right",
-                  color: +p.bac > 0 ? (T.goldText || BRAND.gold) : T.dim, fontVariantNumeric:"tabular-nums" }}>
-                  {fmtM(p.bac || p.df_recommended_amount)}
-                </span>
+                {vp.isCompact ? (
+                  <div style={{ display:"flex", flexDirection:"column", alignItems:"flex-end", gap:4, flexShrink:0 }}>
+                    <span style={{ ...TYPE.bodySm, fontWeight:700, textAlign:"right", whiteSpace:"nowrap",
+                      color: +p.bac > 0 ? (T.goldText || BRAND.gold) : T.dim, fontVariantNumeric:"tabular-nums" }}>
+                      {fmtM(p.bac || p.df_recommended_amount)}
+                    </span>
+                    {st && <Badge T={T} color={st.color} size="sm">{st.label}</Badge>}
+                  </div>
+                ) : (
+                  <>
+                    {st && <Badge T={T} color={st.color} size="sm">{st.label}</Badge>}
+                    <span style={{ ...TYPE.bodySm, fontWeight:700, minWidth:66, textAlign:"right",
+                      color: +p.bac > 0 ? (T.goldText || BRAND.gold) : T.dim, fontVariantNumeric:"tabular-nums" }}>
+                      {fmtM(p.bac || p.df_recommended_amount)}
+                    </span>
+                  </>
+                )}
               </div>
             );
           })}
@@ -13809,10 +14026,12 @@ export default function App() {
         collapsed={navCollapsed} setCollapsed={setNavCollapsed}
         mobileOpen={navMobileOpen} setMobileOpen={setNavMobileOpen}
         isCompact={vp.isCompact} fyLabel={portal.fy} navStats={navStats}
+        dark={dark} setDark={setDark} onLogout={handleLogout}
       />
       {vp.isCompact && (
-        <BottomTabBar T={T} page={effectivePage} setPage={navigateToPage} session={session}
-          unreadCount={unreadCount} reviewCount={reviewCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed} onMore={() => setNavMobileOpen(true)} />
+        <BottomTabBar T={T} page={effectivePage} setPage={(id) => { setNavMobileOpen(false); navigateToPage(id); }} session={session}
+          unreadCount={unreadCount} reviewCount={reviewCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed}
+          moreOpen={navMobileOpen} onMore={() => setNavMobileOpen(o => !o)} />
       )}
       {/* §14 — this column is the "world" that pulls back behind an overlay. */}
       <div className="pmo-world" style={{ flex:1, display:"flex", flexDirection:"column", minWidth:0, overflow:"hidden",
