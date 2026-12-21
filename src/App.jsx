@@ -42,6 +42,9 @@ import { KpiGrid, ToastHost, SectionHead, RowActions, RowAction, dsTableVars, He
 import { PageHero as WPageHero, KCard as WKCard, NameCell as WNameCell, MoneyBar as WMoneyBar, StageDots as WStageDots,
   RowActions as WRowActions, RowAction as WRowAction, LegendRow as WLegendRow, moneyLegend as wMoneyLegend, dsTableVars as wTableVars,
   dsTh as wTh, dsTd as wTd, fmtM as wFmtM, SectionHead as WSectionHead } from "./ds.jsx";
+// Wave 2 (charts): aliased so other Wave 2 imports from ds.jsx never collide.
+import { StageDots as CStageDots, ChartCard as CChartCard, LegendRow as CLegendRow, MoneyBar as CMoneyBar,
+  NameCell as CNameCell, DataTable as CDataTable, moneyLegend as cMoneyLegend } from "./ds.jsx";
 import {
   LayoutDashboard, FolderKanban, TrendingUp, MessageSquare,
   Users, Activity, Settings, LogOut, Search, Eye, EyeOff,
@@ -2274,35 +2277,23 @@ function StrategicPriorityStackedBar({ T, byStrat, height = 340 }) {
 }
 
 function TopProjectsBarChart({ T, rows, field, color, valueFmt, height = 320, onSelectProject, ramp }) {
-  // Was a chart.js horizontal bar: every bar the same flat gold, project names
-  // clipped to 40 characters, and the figure only visible on hover. Rebuilt on
-  // the same ranked treatment as the rest of the Overview tab, so a reader can
-  // compare these against the organisation and segment rows without switching
-  // visual language mid-page.
+  // Wave 2 (Dec 2026): ranked rows with layered money bars instead of ten bars in one
+  // blue-teal gradient. Each row: a Fraunces rank, the name with its code and stage
+  // (StageDots, coloured like STAGE_META), and one bar on a shared scale: the DF track,
+  // approved (BAC) in gold, released in teal, value at the end. Rows open the project.
   const items = useMemo(() => {
     const top = [...rows]
       .filter(r => (r[field] || 0) > 0)
       .sort((a, b) => (b[field] || 0) - (a[field] || 0))
       .slice(0, 10);
-    const peak = top.length ? (top[0][field] || 0) : 0;
-    // `ramp` lets the caller pick the family: the neutral blue-to-teal ramp for
-    // ranked value, the amber-to-coral ramp where the list means "pending".
-    const stops = ramp || RANK_RAMP;
     return top.map((r, i) => ({
-      key: r.id || r.code || `${i}`,
-      // Full name — a ranked row gives the label the whole width, which is why
-      // truncating to 40 characters is no longer necessary.
-      label: r.name,
-      value: r[field] || 0,
-      // Hue carries rank alongside length. Ten bars in one colour left rows
-      // 8-10 (17.5M / 16.5M / 15.1M) nearly indistinguishable, and ten gold
-      // bars made gold the theme rather than an accent.
-      color: rampColor(i, top.length, stops),
-      meta: [r.code && r.code !== "-" ? r.code : null, STAGE_META[r.workflow_stage]?.label]
-        .filter(Boolean).join(" · "),
-      _id: r.id,
+      key: r.id || r.code || `${i}`, r,
+      value: +r[field] || 0,
+      df: +r.df_recommended_amount || 0,
+      bac: +r.bac || 0,
+      rel: +r.amount_released || 0,
     }));
-  }, [rows, field, ramp]);
+  }, [rows, field]);
 
   if (items.length === 0) return (
     <EmptyState T={T} icon={BarChart3} compact tone={T.info}
@@ -2310,14 +2301,54 @@ function TopProjectsBarChart({ T, rows, field, color, valueFmt, height = 320, on
       message="No project currently carries a value for this figure. This chart fills in as the PMO records the data." />
   );
 
+  const scale = Math.max(1, ...items.map(x => Math.max(x.value, x.df, x.bac, x.rel)));
+  const pct = (v) => `${Math.max(0, Math.min(100, (v / scale) * 100))}%`;
+  const lead = ramp ? T.textOf(ramp[0]) : (T.goldText || GOLD);
+  const trackBg = T.mode === "dark" ? "rgba(255,255,255,0.07)" : "rgba(16,42,71,0.08)";
+  const dfBg = T.mode === "dark" ? "rgba(255,255,255,0.16)" : "rgba(16,42,71,0.16)";
+  const fmt = valueFmt || fmtM;
   return (
-    <RankedBars
-      T={T} items={items} fmt={valueFmt} showTarget={false} barH={9}
-      onPick={onSelectProject ? (k) => {
-        const hit = items.find(x => x.key === k);
-        if (hit?._id) onSelectProject(hit._id);
-      } : undefined}
-    />
+    <div role="list" className="ds-top-list" style={{ display:"flex", flexDirection:"column", gap:2 }}>
+      <style>{`.ds-top-list{padding-right:36px} @media (max-width:640px){.ds-top-list{padding-right:0}}
+        .ds-top-row{transition:background ${MOTION.fast},border-color ${MOTION.fast},transform ${MOTION.fast}}
+        .ds-top-row:not(:disabled):hover,.ds-top-row:focus-visible{background:${T.rowHover};border-color:${T.border};transform:translateX(2px)}
+        @media (prefers-reduced-motion: reduce){.ds-top-row{animation:none!important}.ds-top-row:hover{transform:none!important}}`}</style>
+      {items.map((x, i) => {
+        const r = x.r;
+        const go = onSelectProject && r.id ? () => onSelectProject(r.id) : null;
+        const tip = [`DF recommended ${fmt(x.df)}`, `Approved ${fmt(x.bac)}`, `Released ${fmt(x.rel)}`].join(" · ");
+        return (
+          <div key={x.key} role="listitem">
+            <button type="button" onClick={go || undefined} disabled={!go} title={`${r.name}\n${tip}`}
+              className="pmo-focusable ds-top-row"
+              style={{ width:"100%", display:"grid", gridTemplateColumns:"34px minmax(0,1fr) auto", alignItems:"center",
+                gap:12, padding:"9px 10px", borderRadius:R.md, background:"transparent", border:"1px solid transparent",
+                cursor: go ? "pointer" : "default", textAlign:"left", color:T.text,
+                animation:`pmoRise 520ms ${i * 45}ms both` }}>
+              <span style={{ fontFamily:brandSerif(), fontSize:20, fontWeight:600, lineHeight:1, color: i < 3 ? lead : T.muted,
+                fontVariantNumeric:"tabular-nums", textAlign:"center" }}>{i + 1}</span>
+              <span style={{ minWidth:0, display:"flex", flexDirection:"column", gap:5 }}>
+                <span style={{ display:"flex", alignItems:"baseline", gap:10, minWidth:0, flexWrap:"wrap" }}>
+                  <span style={{ ...TYPE.bodySm, fontWeight:600, color:T.text, minWidth:0, overflow:"hidden", textOverflow:"ellipsis",
+                    whiteSpace:"nowrap", flex:"1 1 160px" }}>{r.name}</span>
+                  <span style={{ display:"inline-flex", alignItems:"center", gap:10, flexShrink:0 }}>
+                    {r.code && r.code !== "-" && <span style={{ ...TYPE.caption, fontFamily:"'JetBrains Mono',monospace", fontSize:10.5, color:T.dim }}>{r.code}</span>}
+                    <CStageDots T={T} stage={r.workflow_stage} short size={6} />
+                  </span>
+                </span>
+                <span aria-hidden="true" style={{ position:"relative", height:7, borderRadius:R.pill, background:trackBg, overflow:"hidden" }}>
+                  {x.df > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.df), background:dfBg, borderRadius:R.pill, animationDelay:`${i * 45}ms` }} />}
+                  {x.bac > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.bac), background:T.gold, opacity:0.9, borderRadius:R.pill, animationDelay:`${80 + i * 45}ms` }} />}
+                  {x.rel > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.rel), background:T.positive, borderRadius:R.pill, animationDelay:`${160 + i * 45}ms` }} />}
+                </span>
+              </span>
+              <span style={{ ...TYPE.metricSm, fontSize:15, color: i === 0 ? lead : T.text, fontVariantNumeric:"tabular-nums",
+                minWidth:58, textAlign:"right", whiteSpace:"nowrap" }}>{fmt(x.value)}</span>
+            </button>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -2355,12 +2386,9 @@ function FinancialFlow({ T, d, isCompact }) {
   const pending = +d.payments_pending_amount || 0;
 
   return (
-    <Section T={T} tone={T.gold} pad={SP.lg} style={{ flexShrink:0 }} data-tour="money-flow">
-      <SectionTitle
-        T={T} icon={Wallet}
-        title="Where the money is"
-        sub="Each stage of the CAPEX flow, as a share of the DF-recommended budget"
-      />
+    <CChartCard T={T} icon={Wallet} color={T.gold} style={{ flexShrink:0 }} data-tour="money-flow"
+      title="Where the money is"
+      insight={`Each stage of the CAPEX flow as a share of the DF-recommended budget · ${base > 1 ? Math.round(steps[3].value / base * 100) : 0}% of it paid so far`}>
 
       <div style={{ display:"flex", flexDirection:"column", gap:SP.md, marginTop:SP.sm }}>
         {steps.map((st, i) => {
@@ -2389,9 +2417,13 @@ function FinancialFlow({ T, d, isCompact }) {
                   {!isCompact && <span style={{ ...TYPE.caption, color:T.dim }}>{st.note}</span>}
                 </div>
                 <div style={{ display:"flex", alignItems:"baseline", gap:SP.md }}>
+                  {/* The narrowing is expected (not an error), so the step-down is a neutral chip. */}
                   {drop != null && drop > 0 && (
-                    <span style={{ ...TYPE.caption, color:T.textOf(T.danger) }}>
-                      −{fmtM(drop)} vs {steps[i - 1].label}
+                    <span title={`${fmtM(drop)} of ${steps[i - 1].label} is not yet ${st.label.toLowerCase()}`}
+                      style={{ ...TYPE.caption, color:T.muted, padding:"1px 8px", borderRadius:R.pill,
+                      background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", border:`1px solid ${T.border}`,
+                      whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
+                      not yet {st.label.toLowerCase()} {fmtM(drop)}
                     </span>
                   )}
                   <span style={{ ...TYPE.caption, color:T.muted, fontVariantNumeric:"tabular-nums" }}>
@@ -2420,7 +2452,7 @@ function FinancialFlow({ T, d, isCompact }) {
           {" "}A commitment stage (POs raised) is not recorded in the portal, so it is not shown.
         </span>
       </div>
-    </Section>
+    </CChartCard>
   );
 }
 
@@ -2462,18 +2494,12 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
   const worst = blocked.reduce((a, b) => (b.value > a.value ? b : a), blocked[0]);
   const worstPct = ((worst.value / total) * 100).toFixed(1);
 
-  const donut = stages
-    .filter(st => st.value > 0)
-    .map(st => ({ key:st.key, name:st.label, value:st.value, color:st.color }));
-
+  // Wave 2: ChartCard frame. The donut repeated the strip's counts, so it is gone; the
+  // stage key below keeps each stage's note and count (same data, one visual).
   return (
-    <Section T={T} tone={T.info} pad={SP.lg} style={{ flexShrink:0 }}>
-      <SectionTitle
-        T={T} icon={ClipboardList}
-        title="Approvals pipeline"
-        sub="Where every project sits, PDD submission through to approval"
-        right={<span style={{ ...TYPE.caption, color:T.muted }}>{total} projects · click a stage to filter</span>}
-      />
+    <CChartCard T={T} icon={ClipboardList} color={T.info} data-chart="pdd-pipeline" style={{ flexShrink:0 }}
+      title="Approvals pipeline"
+      insight={`${total} projects from PDD submission to approval · held at ${worst.label} (${worst.value}) · click a stage to filter`}>
 
       {/* Phones: one row per stage (label, share bar, count). The sideways strip ran past
           the card, merged its labels and cut the last stage to "APPRO" (Wave 1, bug 18). */}
@@ -2536,6 +2562,10 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
                 transition:`border-color ${MOTION.base}, box-shadow ${MOTION.base}`,
               }}>
                 <span style={{ ...TYPE.metricSm, fontSize:16, color:T.textOf(st.color) }}>{st.value}</span>
+                {st.key === worst.key && worst.value > 0 && (
+                  <span aria-hidden="true" className="ds-breathe" style={{ position:"absolute", inset:0, borderRadius:R.sm,
+                    boxShadow:`inset 0 0 0 1.5px ${st.color}, 0 0 14px -2px ${st.color}` }} />
+                )}
               </div>
               <div style={{ ...TYPE.label, color: on ? T.text : T.muted, marginTop:7, lineHeight:1.25,
                 display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>
@@ -2566,36 +2596,30 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
         </div>
       </div>
 
-      {/* Distribution */}
-      {donut.length > 1 && (
-        <div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:SP.xl, marginTop:SP.lg }}>
-          <div style={{ width: isCompact ? "100%" : 260, flexShrink:0 }}>
-            <Donut T={T} data={donut} height={200} total={total} totalLabel="Total projects"
-              activeKey={activeCard} onSlice={onPick} />
-          </div>
-          <div style={{ flex:1, minWidth:210, display:"flex", flexDirection:"column", gap:2 }}>
-            {stages.map(st => {
-              const on = activeCard === st.key;
-              return (
-                <button className="pmo-focusable pmo-btn" key={st.key} onClick={() => onPick(st.key)} className="pmo-focusable"
-                  style={{
-                    display:"flex", alignItems:"center", gap:10, padding:"6px 9px",
-                    background: on ? T.rowActive : "transparent", border:"none",
-                    borderRadius:R.sm, cursor:"pointer", textAlign:"left", width:"100%",
-                    transition:`background ${MOTION.fast}`,
-                  }}>
-                  <span style={{ width:9, height:9, borderRadius:3, background:st.color, flexShrink:0 }} />
-                  <span style={{ ...TYPE.bodySm, color: on ? T.text : T.textSoft }}>{st.label}</span>
-                  <span style={{ ...TYPE.caption, color:T.dim, flex:1 }}>{st.note}</span>
-                  <span style={{ ...TYPE.bodySm, fontWeight:700, color:T.text,
-                    fontVariantNumeric:"tabular-nums", minWidth:34, textAlign:"right" }}>{st.value}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </Section>
+      {/* Stage key: each stage's note and count, clickable like the strip (the donut that
+          repeated these counts was removed in Wave 2). */}
+      <div style={{ display:"grid", gap:2, marginTop:SP.md,
+        gridTemplateColumns: isCompact ? "1fr" : "repeat(auto-fill, minmax(250px, 1fr))" }}>
+        {stages.map(st => {
+          const on = activeCard === st.key;
+          return (
+            <button className="pmo-focusable pmo-btn" key={st.key} onClick={() => onPick(st.key)}
+              style={{
+                display:"flex", alignItems:"center", gap:10, padding:"6px 9px",
+                background: on ? T.rowActive : "transparent", border:"none",
+                borderRadius:R.sm, cursor:"pointer", textAlign:"left", width:"100%", minWidth:0,
+                transition:`background ${MOTION.fast}`,
+              }}>
+              <span style={{ width:9, height:9, borderRadius:3, background:st.color, flexShrink:0 }} />
+              <span style={{ ...TYPE.bodySm, color: on ? T.text : T.textSoft, whiteSpace:"nowrap" }}>{st.label}</span>
+              <span style={{ ...TYPE.caption, color:T.dim, flex:1, minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{st.note}</span>
+              <span style={{ ...TYPE.bodySm, fontWeight:700, color:T.text,
+                fontVariantNumeric:"tabular-nums", minWidth:26, textAlign:"right" }}>{st.value}</span>
+            </button>
+          );
+        })}
+      </div>
+    </CChartCard>
   );
 }
 
@@ -2627,67 +2651,125 @@ function PipelineFunnelChart({ T, d, height = 300 }) {
 // reference line at the 0.95 CPI threshold is drawn as a constant-value line
 // dataset rather than an annotation plugin, to avoid adding another
 // dependency for one straight line.
-function CpiSpiScatterChart({ T, rows, height = 340 }) {
-  const points = useMemo(() => rows.filter(r => r.cpi != null && r.spi != null), [rows]);
+function CpiSpiScatterChart({ T, rows, height = 340, onSelectProject, isCompact }) {
+  // Wave 2 (Dec 2026): axes fitted to the data (the 0-1.5 square left every point in one
+  // corner), four shaded quadrants with corner labels, bubbles sized by approved budget
+  // (BAC), the three furthest from plan labelled, and a click opens the project.
+  const points = useMemo(() => rows.filter(r => +r.cpi > 0 && +r.spi > 0), [rows]);
+  const TH = 0.95;
   const colorFor = (r) => {
-    if (r.cpi >= 0.95 && r.spi >= 0.95) return EMERALD;
-    if (r.cpi < 0.95 && r.spi < 0.95) return ROSE;
+    if (r.cpi >= TH && r.spi >= TH) return EMERALD;
+    if (r.cpi < TH && r.spi < TH) return ROSE;
     return AMBER;
   };
+  const vals = points.flatMap(r => [+r.cpi, +r.spi]);
+  const lo = Math.min(TH - 0.05, ...vals), hi = Math.max(TH + 0.05, 1.05, ...vals);
+  const min = Math.max(0, Math.floor((lo - 0.05) * 10) / 10), max = Math.ceil((hi + 0.05) * 10) / 10;
+  const bacMax = Math.max(1, ...points.map(r => +r.bac || 0));
+  const radius = (r) => 5 + 9 * Math.sqrt((+r.bac || 0) / bacMax);
+  // Worst three: furthest below the threshold on CPI and SPI together.
+  const worst = new Set([...points].map(r => ({ r, d: Math.max(0, TH - r.cpi) + Math.max(0, TH - r.spi) }))
+    .filter(x => x.d > 0).sort((a, b) => b.d - a.d).slice(0, 3).map(x => x.r.id ?? x.r.code));
+  const dark = T.mode === "dark";
   const data = {
     datasets: [{
       label: "Projects",
-      data: points.map(r => ({ x:r.spi, y:r.cpi, code:r.code, name:r.name })),
-      backgroundColor: points.map(colorFor),
-      pointRadius: 6, pointHoverRadius: 8,
+      data: points.map(r => ({ x:+r.spi, y:+r.cpi, code:r.code, name:r.name, id:r.id, bac:+r.bac || 0,
+        worst: worst.has(r.id ?? r.code) })),
+      backgroundColor: points.map(r => colorFor(r) + (dark ? "CC" : "D9")),
+      borderColor: points.map(r => colorFor(r)),
+      borderWidth: 1.5,
+      pointRadius: points.map(radius),
+      pointHoverRadius: points.map(r => radius(r) + 3),
     }],
   };
-  const maxAxis = Math.max(1.3, ...points.map(r=>Math.max(r.cpi,r.spi)), 0) + 0.15;
-  // Draws the 0.95 CPI/SPI threshold lines directly on the canvas, scoped to
-  // this one chart instance — mixing a "line" dataset into react-chartjs-2's
-  // dedicated <Scatter> wrapper isn't a safe combination (it can throw during
-  // chart construction and, with no error boundary in this app, that takes
-  // down the whole page). A draw-time plugin avoids the dataset-type mixing
-  // entirely and, as a bonus, correctly draws both axes' threshold lines
-  // instead of just one.
-  const thresholdLines = {
-    id: "cpiSpiThresholds",
-    afterDraw: (chart) => {
-      const { ctx, chartArea, scales } = chart;
-      if (!chartArea) return;
-      const xPix = scales.x.getPixelForValue(0.95);
-      const yPix = scales.y.getPixelForValue(0.95);
+  // Quadrant wash + threshold lines under the points, labels for the worst points over them.
+  const quadrants = {
+    id: "cpiSpiQuadrants",
+    beforeDatasetsDraw: (chart) => {
+      const { ctx, chartArea:a, scales } = chart;
+      if (!a) return;
+      const xT = scales.x.getPixelForValue(TH), yT = scales.y.getPixelForValue(TH);
+      const wash = (c, x0, y0, x1, y1) => { ctx.fillStyle = c; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); };
+      const al = dark ? "14" : "12";
       ctx.save();
-      ctx.strokeStyle = T.border; ctx.lineWidth = 1; ctx.setLineDash([5,4]);
-      ctx.beginPath(); ctx.moveTo(xPix, chartArea.top); ctx.lineTo(xPix, chartArea.bottom); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(chartArea.left, yPix); ctx.lineTo(chartArea.right, yPix); ctx.stroke();
+      wash(EMERALD + al, xT, a.top, a.right, yT);            // on track
+      wash(ROSE + al, a.left, yT, xT, a.bottom);              // behind and over
+      wash(AMBER + (dark ? "0C" : "0A"), a.left, a.top, xT, yT);
+      wash(AMBER + (dark ? "0C" : "0A"), xT, yT, a.right, a.bottom);
+      ctx.strokeStyle = T.borderStrong; ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(xT, a.top); ctx.lineTo(xT, a.bottom); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(a.left, yT); ctx.lineTo(a.right, yT); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = "700 10px Inter, sans-serif";
+      const lab = (t, c, x, y, al2) => { ctx.fillStyle = c; ctx.textAlign = al2; ctx.fillText(t.toUpperCase(), x, y); };
+      const narrow = a.right - a.left < 420;
+      if (narrow) ctx.font = "700 9px Inter, sans-serif";
+      lab("On track", T.textOf(EMERALD), a.right - 6, a.top + 12, "right");
+      lab(narrow ? "Over · ahead" : "Over budget · ahead", T.textOf(AMBER), a.right - 6, a.bottom - 7, "right");
+      lab(narrow ? "Behind" : "On budget · behind", T.textOf(AMBER), a.left + 6, a.top + 12, "left");
+      lab(narrow ? "Over · behind" : "Over budget · behind", T.textOf(ROSE), a.left + 6, a.bottom - 7, "left");
+      ctx.restore();
+    },
+    afterDatasetsDraw: (chart) => {
+      const { ctx, chartArea:a } = chart;
+      const meta = chart.getDatasetMeta(0);
+      if (a.right - a.left < 420) return;   // phones: the tooltip names the point instead
+      ctx.save();
+      ctx.font = "600 11px Inter, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+      // Each label tries right, left, above, below its bubble and is skipped when every
+      // place would overlap a bubble's label already drawn (or leave the plot).
+      const boxes = [];
+      const hit = (b) => b.x < a.left + 2 || b.x + b.w > a.right - 2 || b.y < a.top + 2 || b.y + b.h > a.bottom - 2
+        || boxes.some(o => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+      meta.data.forEach((el, i) => {
+        const raw = chart.data.datasets[0].data[i];
+        if (!raw?.worst) return;
+        const full = raw.name || raw.code || "";
+        const label = full.length > 26 ? full.slice(0, 25) + "…" : full;
+        const rr = (chart.data.datasets[0].pointRadius[i] || 6) + 5;
+        const w = ctx.measureText(label).width, h = 14;
+        const tries = [
+          { x: el.x + rr, y: el.y - h / 2 }, { x: el.x - rr - w, y: el.y - h / 2 },
+          { x: el.x - w / 2, y: el.y - rr - h }, { x: el.x - w / 2, y: el.y + rr },
+        ].map(b => ({ ...b, w, h }));
+        const b = tries.find(t => !hit(t));
+        if (!b) return;
+        boxes.push(b);
+        ctx.fillStyle = dark ? "rgba(11,22,38,0.72)" : "rgba(255,255,255,0.82)";
+        ctx.fillRect(b.x - 3, b.y - 1, b.w + 6, b.h + 2);
+        ctx.fillStyle = T.text;
+        ctx.fillText(label, b.x, b.y + h / 2);
+      });
       ctx.restore();
     },
   };
   const options = {
     ...chartBaseOptions(T),
+    onClick: (_e, els) => {
+      const el = els?.[0]; if (!el || !onSelectProject) return;
+      const raw = data.datasets[0].data[el.index]; if (raw?.id) onSelectProject(raw.id);
+    },
+    onHover: (e, els) => { const t = e?.native?.target; if (t) t.style.cursor = els?.length && onSelectProject ? "pointer" : "default"; },
+    interaction: { mode: "nearest", intersect: true },
+    hover: { mode: "nearest", intersect: true },
     plugins: {
       ...chartBaseOptions(T).plugins,
       tooltip: { ...chartBaseOptions(T).plugins.tooltip, callbacks: {
-        title: (items) => items[0]?.raw?.code ? `${items[0].raw.code}` : "",
-        label: (ctx) => ctx.raw?.name ? [ctx.raw.name, `SPI ${ctx.raw.x?.toFixed(2)} · CPI ${ctx.raw.y?.toFixed(2)}`] : "",
+        title: (items) => items[0]?.raw?.name || items[0]?.raw?.code || "",
+        label: (ctx) => [`SPI ${ctx.raw.x?.toFixed(2)} · CPI ${ctx.raw.y?.toFixed(2)}`, `Approved ${fmtM(ctx.raw.bac)}${ctx.raw.code && ctx.raw.code !== "-" ? " · " + ctx.raw.code : ""}`],
       } },
     },
     scales: {
-      x: { ...chartBaseOptions(T).scales.x, min:0, max:maxAxis, title:{ display:true, text:"SPI (Schedule)", color:T.muted, font:{family:"Inter",size:11,weight:"600"} } },
-      y: { ...chartBaseOptions(T).scales.y, min:0, max:maxAxis, title:{ display:true, text:"CPI (Cost)", color:T.muted, font:{family:"Inter",size:11,weight:"600"} } },
+      x: { ...chartBaseOptions(T).scales.x, min, max, ticks:{ ...chartBaseOptions(T).scales.x.ticks, stepSize:0.1, callback:(v) => (+v).toFixed(1) },
+        title:{ display:true, text:"SPI · schedule (1.0 = on plan)", color:T.muted, font:{family:"Inter",size:11,weight:"600"} } },
+      y: { ...chartBaseOptions(T).scales.y, min, max, ticks:{ ...chartBaseOptions(T).scales.y.ticks, stepSize:0.1, callback:(v) => (+v).toFixed(1) },
+        title:{ display:true, text:"CPI · cost (1.0 = on budget)", color:T.muted, font:{family:"Inter",size:11,weight:"600"} } },
     },
   };
   if (points.length === 0) return <div style={{padding:40, textAlign:"center", color:T.dim, fontSize:12}}>No projects have both CPI and SPI yet — fill in % Complete, Amount Released and dates to populate this.</div>;
   return (
-    <div>
-      <div style={{height}}><Scatter data={data} options={options} plugins={[thresholdLines]} /></div>
-      <div style={{ display:"flex", gap:16, justifyContent:"center", marginTop:10, fontSize:11, color:T.muted }}>
-        <span style={{display:"flex",alignItems:"center",gap:5}}><span style={{width:8,height:8,borderRadius:"50%",background:EMERALD,display:"inline-block"}}/>On track</span>
-        <span style={{display:"flex",alignItems:"center",gap:5}}><span style={{width:8,height:8,borderRadius:"50%",background:AMBER,display:"inline-block"}}/>Behind on one measure</span>
-        <span style={{display:"flex",alignItems:"center",gap:5}}><span style={{width:8,height:8,borderRadius:"50%",background:ROSE,display:"inline-block"}}/>Over budget & behind schedule</span>
-      </div>
-    </div>
+    <div style={{height: isCompact ? 300 : height}}><Scatter data={data} options={options} plugins={[quadrants]} /></div>
   );
 }
 
@@ -3565,20 +3647,53 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
   const schedFlag  = (p) => p.schedule_flag || p.manual_schedule_flag || null;
   const budgetFlag = (p) => p.budget_flag  || p.manual_budget_flag  || null;
 
+  // Wave 2 (Dec 2026): a summary strip (count, money, stage mix) above the list, and the
+  // desktop table in the shared row style (NameCell, StageDots, MoneyBar, flag chips).
+  const sumOf = (f) => ordered.reduce((a, p) => a + (+p[f] || 0), 0);
+  const bacSum = sumOf("bac"), relSum = sumOf("amount_released"), dfSum = sumOf("df_recommended_amount");
+  const stageMix = (() => {
+    const m = {};
+    ordered.forEach(p => { const k = STAGE_META[p.workflow_stage] ? p.workflow_stage : "other"; m[k] = (m[k] || 0) + 1; });
+    return [...STAGE_ORDER, "closed", "other"].filter(k => m[k]).map(k => ({ k, n:m[k], c: STAGE_META[k]?.color || T.neutral, label: STAGE_META[k]?.label || "Other" }));
+  })();
+  const flagChip = (v, map) => {
+    const f = map[v];
+    if (!f) return <span style={{ ...TYPE.caption, color:T.dim }}>{v === "not_started" ? "Not started" : "—"}</span>;
+    return <span style={{ ...TYPE.caption, fontSize:10.5, fontWeight:700, color:T.textOf(f.c), background:`${f.c}1A`,
+      border:`1px solid ${f.c}40`, padding:"1px 8px", borderRadius:R.pill, whiteSpace:"nowrap" }}>{f.l}</span>;
+  };
+  const SCHED = { on_time:{ l:"On time", c:EMERALD }, delayed:{ l:"Delayed", c:ROSE } };
+  const BUDG  = { within:{ l:"Within", c:EMERALD }, over:{ l:"Over", c:ROSE } };
+  const groupLabel = tab === "pipeline" ? "PDD Status" : tab === "financials" ? "Payments Status" : tab === "budgeting" ? "CAPEX Overview" : "Project Health";
+
   return (
-    <div style={{ background:T.card, border:"1px solid "+T.border, borderRadius:R.lg, overflow:"hidden" }}>
-      {/* List header */}
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"14px 18px", borderBottom:"1px solid "+T.border }}>
-        <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-          <div style={{ width:3, height:14, background:GOLD, borderRadius:2 }} />
-          <span style={{ fontSize:12, fontWeight:700, color:T.text, textTransform:"uppercase", letterSpacing:1 }}>
-            {tab === "pipeline" ? "PDD Status" : tab === "financials" ? "Payments Status" : "Project Health"} — {filterLabel}
-          </span>
-          <span style={{ fontSize:11, color:T.dim, background:T.border, padding:"2px 8px", borderRadius:R.pill }}>
-            {projects.length} {projects.length === 1 ? "project" : "projects"}
-          </span>
+    <div style={{ background:T.card, border:"1px solid "+T.border, borderRadius:R.lg, overflow:"hidden", boxShadow:T.shadowSm }}>
+      {/* List header + summary strip */}
+      <div style={{ padding:"14px 18px 12px", borderBottom:"1px solid "+T.border, display:"flex", flexDirection:"column", gap:10 }}>
+        <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between", gap:SP.md, flexWrap:"wrap" }}>
+          <div style={{ display:"flex", alignItems:"baseline", gap:10, minWidth:0, flexWrap:"wrap" }}>
+            <span style={{ ...TYPE.label, color:T.muted }}>{groupLabel}</span>
+            <span style={{ fontFamily:brandSerif(), fontSize:18, fontWeight:600, color:T.text }}>{filterLabel}</span>
+            <span style={{ ...TYPE.caption, color:T.muted }}>
+              {projects.length} {projects.length === 1 ? "project" : "projects"}
+            </span>
+          </div>
+          <span style={{ ...TYPE.caption, color:T.dim }}>{vpDPL.isCompact ? "Tap a project to open it" : "Click a row to view details"}</span>
         </div>
-        <span style={{ fontSize:11, color:T.dim }}>Click a row to view details</span>
+        <div style={{ display:"flex", alignItems:"center", gap:SP.lg, flexWrap:"wrap" }}>
+          {[["Approved (BAC)", bacSum, T.goldText || GOLD], ["Released", relSum, T.textOf(EMERALD)], ["DF recommended", dfSum, T.textSoft]].map(([l, v, c]) => (
+            <span key={l} style={{ display:"inline-flex", alignItems:"baseline", gap:6 }}>
+              <span style={{ ...TYPE.caption, color:T.muted }}>{l}</span>
+              <span style={{ ...TYPE.metricSm, fontSize:15, color:c, fontVariantNumeric:"tabular-nums" }}>{fmtM(v)}</span>
+            </span>
+          ))}
+          {stageMix.length > 0 && (
+            <span title={stageMix.map(x => `${x.label} ${x.n}`).join(" · ")} aria-label={`Stage mix: ${stageMix.map(x => `${x.label} ${x.n}`).join(", ")}`}
+              style={{ flex:"1 1 160px", minWidth:120, maxWidth:360, marginLeft:"auto", display:"flex", height:8, borderRadius:R.pill, overflow:"hidden", gap:2 }}>
+              {stageMix.map(x => <span key={x.k} className="ds-grow" style={{ flex:`${x.n} 1 0`, background:x.c, opacity:0.9 }} />)}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Table */}
@@ -3610,74 +3725,37 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
           })}
         </div>
       ) : (
-      <div style={{ overflowX:"auto" }}>
-        <table style={tableStyles(T).table}>
-          <thead>
-            <tr style={{ background:T.mainBg+"80" }}>
-              <th style={{ ...th, width:58 }}>#</th>
-              <th style={th}>Project ID</th>
-              <th style={{ ...th, minWidth:220 }}>Project Name</th>
-              <th style={th}>Organization</th>
-              <th style={th}>Segment</th>
-              <th style={{ ...th, textAlign:"right" }}>BAC</th>
-              {tab === "budgeting" && activeCard === "df_recommended" && <th style={{ ...th, textAlign:"right" }}>DF Recommended</th>}
-              {activeCard === "budget_released" && <th style={{ ...th, textAlign:"right" }}>Released</th>}
-              <th style={th}>Stage</th>
-              {tab === "execution" && <th style={th}>Schedule</th>}
-              {tab === "execution" && <th style={th}>Budget</th>}
-              <th style={th}>Priority</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ordered.map((p, i) => (
-              <tr key={p.id} data-project-id={p.id}
-                onClick={() => onSelectProject && onSelectProject(p.id)}
-                style={{ cursor:"pointer", transition:"background .12s" }}
-                onMouseEnter={e => e.currentTarget.style.background = T.border+"50"}
-                onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-                <td style={{ ...td, color:T.dim }}>{i+1}</td>
-                <td style={{ ...td, fontFamily:"'JetBrains Mono',monospace", fontSize:11.5, color:T.muted, whiteSpace:"nowrap" }}>
-                  {p.is_carry_forward && <span style={{ fontSize:10, fontWeight:700, background:"rgba(216,152,64,0.15)", color:(T.goldText || GOLD), padding:"1px 4px", borderRadius:3, marginRight:5 }}>CF</span>}
-                  {p.code || "-"}
-                </td>
-                <td data-peek={p.name} style={{ ...td, maxWidth:260, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap", fontWeight:500 }}>{p.name}</td>
-                <td style={{ ...td, fontSize:12, color:T.muted }}>{p.segments?.name||"—"}</td>
-                <td style={{ ...td, fontSize:12, color:T.muted }}>{p.sectors?.name||"—"}</td>
-                <td style={{ ...td, textAlign:"right", fontVariantNumeric:"tabular-nums", color:(T.goldText || GOLD), fontWeight:600 }}>{fmtM(p.bac)}</td>
-                {tab === "budgeting" && activeCard === "df_recommended" && (
-                  <td style={{ ...td, textAlign:"right", fontVariantNumeric:"tabular-nums", color:(T.goldText || GOLD), fontWeight:600 }}>{fmtM(p.df_recommended_amount)}</td>
-                )}
-                {activeCard === "budget_released" && (
-                  <td style={{ ...td, textAlign:"right", fontVariantNumeric:"tabular-nums", color:T.textOf(EMERALD), fontWeight:600 }}>{fmtM(p.amount_released)}</td>
-                )}
-                <td style={td}><StageBadge T={T} stage={p.workflow_stage}/></td>
-                {tab === "execution" && (
-                  <td style={td}>
-                    {schedFlag(p) === "on_time"  && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(EMERALD), background:"rgba(45,212,191,0.1)", padding:"2px 7px", borderRadius:R.pill }}>On Time</span>}
-                    {schedFlag(p) === "delayed"  && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE), background:"rgba(248,113,113,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Delayed</span>}
-                    {schedFlag(p) === "not_started" && <span style={{ fontSize:10, color:T.dim }}>—</span>}
-                    {!schedFlag(p) && <span style={{ fontSize:10, color:T.dim }}>—</span>}
-                  </td>
-                )}
-                {tab === "execution" && (
-                  <td style={td}>
-                    {budgetFlag(p) === "within" && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(EMERALD), background:"rgba(45,212,191,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Within</span>}
-                    {budgetFlag(p) === "over"   && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE), background:"rgba(248,113,113,0.1)", padding:"2px 7px", borderRadius:R.pill }}>Over</span>}
-                    {budgetFlag(p) === "not_started" && <span style={{ fontSize:10, color:T.dim }}>—</span>}
-                    {!budgetFlag(p) && <span style={{ fontSize:10, color:T.dim }}>—</span>}
-                  </td>
-                )}
-                <td style={td}>
-                  <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}>
-                    <span style={{ width:7, height:7, borderRadius:"50%", background:PRIORITY[p.priority]||"#aaa" }}/>
-                    <span style={{ fontSize:11, color:T.muted }}>{PRIORITY_LABEL[p.priority]||"—"}</span>
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <CDataTable T={T} phone={false} rows={ordered} minWidth={tab === "execution" ? 980 : 860} maxHeight={560}
+        style={{ borderRadius:0 }} data-list="dash-drill"
+        onRowClick={onSelectProject ? (p) => onSelectProject(p.id) : undefined}
+        rowProps={(p) => ({ "data-project-id": p.id })}
+        columns={[
+          { key:"n", label:"#", width:46, render:(p, i) => <span style={{ ...TYPE.caption, color:T.dim, fontVariantNumeric:"tabular-nums" }}>{i + 1}</span> },
+          { key:"name", label:"Project", width:"34%", render:(p) => (
+            <div data-peek={p.name} style={{ minWidth:0 }}>
+              <CNameCell T={T} name={p.name}
+                code={<>{p.is_carry_forward && <span style={{ fontSize:10, fontWeight:700, background:"rgba(216,152,64,0.15)", color:(T.goldText || GOLD), padding:"1px 4px", borderRadius:3, marginRight:5 }}>CF</span>}{p.code && p.code !== "-" ? p.code : null}</>}
+                sub={[p.segments?.name, p.sectors?.name].filter(Boolean).join(" · ") || null} />
+            </div>) },
+          { key:"stage", label:"Stage", width:170, render:(p) => <CStageDots T={T} stage={p.workflow_stage} short /> },
+          ...(tab === "execution" ? [
+            { key:"sched", label:"Schedule", width:96, render:(p) => flagChip(schedFlag(p), SCHED) },
+            { key:"budget", label:"Budget", width:86, render:(p) => flagChip(budgetFlag(p), BUDG) },
+          ] : []),
+          { key:"bac", label:"BAC", align:"right", width:130, render:(p) => (
+            <CMoneyBar T={T} value={p.bac} track={p.df_recommended_amount} approved={p.bac} released={p.amount_released} fmt={fmtM} />) },
+          ...(tab === "budgeting" && activeCard === "df_recommended" ? [
+            { key:"df", label:"DF Recommended", align:"right", width:130, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:(T.goldText || GOLD) }}>{fmtM(p.df_recommended_amount)}</span> },
+          ] : []),
+          ...(activeCard === "budget_released" ? [
+            { key:"rel", label:"Released", align:"right", width:110, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:T.textOf(EMERALD) }}>{fmtM(p.amount_released)}</span> },
+          ] : []),
+          { key:"prio", label:"Priority", width:120, render:(p) => (
+            <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}>
+              <span style={{ width:7, height:7, borderRadius:"50%", background:PRIORITY[p.priority]||"#aaa" }}/>
+              <span style={{ fontSize:11, color:T.muted, whiteSpace:"nowrap" }}>{PRIORITY_LABEL[p.priority]||"—"}</span>
+            </span>) },
+        ]} />
       )}
     </div>
   );
@@ -4172,18 +4250,21 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
         const plottable = (dashProjects || []).filter(
           p => +p.cpi > 0 && +p.spi > 0
         );
+        // Wave 2: ChartCard; insight counts each quadrant from the same 0.95 threshold.
+        const q = { ok:0, one:0, both:0 };
+        plottable.forEach(p => { const c = +p.cpi >= 0.95, sc = +p.spi >= 0.95; c && sc ? q.ok++ : (!c && !sc ? q.both++ : q.one++); });
         return (
-          <Surface T={T} pad={SP.lg} style={{ flexShrink:0 }}>
-            <SectionTitle
-              T={T} icon={Activity}
-              title="Cost vs schedule performance"
-              sub="Every project plotted by CPI and SPI — the top-right quadrant is on track"
-              right={plottable.length > 0
-                ? <span style={{ ...TYPE.caption, color:T.muted }}>{plottable.length} plotted</span>
-                : null}
-            />
+          <CChartCard T={T} icon={Activity} color={T.info} data-chart="cpi-spi" style={{ flexShrink:0 }}
+            title="Cost vs schedule performance"
+            insight={plottable.length > 0
+              ? `${q.ok} of ${plottable.length} on track · ${q.one} behind on one measure · ${q.both} over budget and behind · bubble size = approved budget, click one to open it`
+              : "Every project plotted by CPI and SPI once it reports progress"}
+            legend={plottable.length > 0 ? [
+              { label:"On track", color:EMERALD }, { label:"Behind on one measure", color:AMBER },
+              { label:"Over budget & behind schedule", color:ROSE }, { label:"Threshold 0.95", color:T.borderStrong, dash:true },
+            ] : null}>
             {plottable.length > 0 ? (
-              <ChartErrorBoundary T={T}><CpiSpiScatterChart T={T} rows={dashProjects} /></ChartErrorBoundary>
+              <ChartErrorBoundary T={T}><CpiSpiScatterChart T={T} rows={dashProjects} onSelectProject={onSelectProject} isCompact={vp.isCompact} /></ChartErrorBoundary>
             ) : (
               <EmptyState
                 T={T} icon={Activity} tone={T.info}
@@ -4191,7 +4272,7 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
                 message={`CPI and SPI are calculated from a project's baseline budget and schedule against its actuals. ${d.approved_count || 0} of ${d.total_projects} projects are approved, and none yet record both a baseline and progress, so there is nothing to plot. The chart fills in as approved projects begin reporting.`}
               />
             )}
-          </Surface>
+          </CChartCard>
         );
       })()}
       {activeTab === "financials" && (
@@ -4210,12 +4291,18 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
           isCompact={vp.isCompact} onClose={closePay}
           onSelectProject={onSelectProject ? (id) => { setPayOpen(false); onSelectProject(id); } : null} />
       )}
-      {activeTab === "financials" && (
-        <div className="pmo-card-in" style={{ background:T.card, border:"1px solid "+T.border, borderRadius:R.lg, padding:"20px 24px", boxShadow:T.shadow }}>
-          <div style={{ fontSize:11, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:2, marginBottom:16 }}>Top 10 Projects · Payments Pending</div>
-          <ChartErrorBoundary T={T}><TopProjectsBarChart T={T} rows={dashProjects.filter(p=>p.payments_pending)} field="bac" valueFmt={fmtM} ramp={ALERT_RAMP} onSelectProject={onSelectProject} /></ChartErrorBoundary>
-        </div>
-      )}
+      {activeTab === "financials" && (() => {
+        // Wave 2: sized to its rows (a 2-row list no longer sits in a tall empty card).
+        const pend = dashProjects.filter(p => p.payments_pending);
+        return (
+          <CChartCard T={T} icon={Clock} color={T.warning} data-chart="top-pending"
+            title={pend.length > 10 ? "Top 10 projects · payments pending" : "Projects with payments pending"}
+            insight={pend.length ? `${pend.length} project${pend.length === 1 ? "" : "s"} awaiting transfer · ranked by approved budget (BAC)` : "No payments are currently flagged as pending"}
+            legend={pend.length ? cMoneyLegend(T) : null}>
+            <ChartErrorBoundary T={T}><TopProjectsBarChart T={T} rows={pend} field="bac" valueFmt={fmtM} ramp={ALERT_RAMP} onSelectProject={onSelectProject} /></ChartErrorBoundary>
+          </CChartCard>
+        );
+      })()}
 
       {activeTab === "financials" && (
         <ChartErrorBoundary T={T}>
@@ -4239,12 +4326,22 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
       {/* ── BREAKDOWN: Planned vs Actual — Overview tab only ── */}
       {activeTab === "budgeting" && <BreakdownSection T={T} session={session} onSelectProject={onSelectProject} />}
 
-      {activeTab === "budgeting" && (
-        <div className="pmo-card-in" style={{ background:T.card, border:"1px solid "+T.border, borderRadius:R.lg, padding:"20px 24px", boxShadow:T.shadow }}>
-          <div style={{ fontSize:11, fontWeight:700, color:T.muted, textTransform:"uppercase", letterSpacing:2, marginBottom:16 }}>Top 10 Projects · DF Recommended Budget</div>
-          <ChartErrorBoundary T={T}><TopProjectsBarChart T={T} rows={dashProjects} field="df_recommended_amount" valueFmt={fmtM} onSelectProject={onSelectProject} /></ChartErrorBoundary>
-        </div>
-      )}
+      {activeTab === "budgeting" && (() => {
+        // Wave 2: ChartCard frame, insight from the data, legend for the layered bars.
+        const withDf = (dashProjects || []).filter(p => (+p.df_recommended_amount || 0) > 0);
+        const top = [...withDf].sort((a, b) => (+b.df_recommended_amount || 0) - (+a.df_recommended_amount || 0)).slice(0, 10);
+        const dfAll = withDf.reduce((a, p) => a + (+p.df_recommended_amount || 0), 0);
+        const dfTop = top.reduce((a, p) => a + (+p.df_recommended_amount || 0), 0);
+        const apprTop = top.filter(p => p.workflow_stage === "approved" || p.workflow_stage === "closed").length;
+        return (
+          <CChartCard T={T} icon={BarChart3} color={T.gold} data-chart="top-df"
+            title="Top 10 projects by DF recommended budget"
+            insight={top.length ? `${top.length === 10 ? "The ten largest" : `These ${top.length}`} hold ${fmtM(dfTop)} of ${fmtM(dfAll)} (${dfAll ? Math.round(dfTop / dfAll * 100) : 0}%) · ${apprTop} approved · click a row to open it` : "No project carries a DF recommendation yet"}
+            legend={top.length ? cMoneyLegend(T) : null}>
+            <ChartErrorBoundary T={T}><TopProjectsBarChart T={T} rows={dashProjects} field="df_recommended_amount" valueFmt={fmtM} onSelectProject={onSelectProject} /></ChartErrorBoundary>
+          </CChartCard>
+        );
+      })()}
 
     </div>
   );

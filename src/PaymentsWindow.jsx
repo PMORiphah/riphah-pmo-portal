@@ -129,6 +129,21 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
     return list;
   }, [projects, pay, cfg]);
   const recordedOnly = groups.filter((g) => !g.items.length).length;
+  // Wave 2 overview: net paid per project (largest first) and net paid per month.
+  const overview = useMemo(() => {
+    const byProj = groups.map((g) => ({ id: g.p.id, name: (g.p.name || "").trim() || "Untitled project",
+      v: g.items.length ? g.net : paisa(g.p.payments_made) / 100, recorded: !g.items.length }))
+      .filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const m = {};
+    for (const x of pay.list) { const k = String(x.paid_on || "").slice(0, 7); if (k && !missing(x.net)) m[k] = (m[k] || 0) + paisa(x.net) / 100; }
+    const months = Object.keys(m).sort().map((k) => ({ k, v: m[k], label: `${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}` }));
+    return { byProj, months };
+  }, [groups, pay]);
+  const jump = (id) => {
+    const el = topRef.current?.querySelector(`[data-pay-sec="${id}"]`);
+    if (el) el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  };
+  const mShort = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}K` : String(Math.round(v)));
 
   // PMO only: where the payments come from. When every payment listed comes
   // from one record, it is named once above the list and each payment shows
@@ -253,6 +268,52 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
         )}
       </div>
 
+      {overview.byProj.length > 1 && (
+        <div data-pay="overview" style={{ display:"grid", gap:SP.lg, marginBottom:SP.xl,
+          gridTemplateColumns: isCompact || overview.months.length < 2 ? "1fr" : "minmax(0,1.4fr) minmax(0,1fr)" }}>
+          <div style={{ minWidth:0 }}>
+            <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.sm }}>Net paid by project · click to jump</div>
+            <div style={{ display:"flex", flexDirection:"column", gap:3 }}>
+              {overview.byProj.slice(0, 10).map((x, i) => (
+                <button key={x.id} type="button" className="pmo-focusable pmo-btn" onClick={() => jump(x.id)}
+                  title={`${x.name} · PKR ${fmtPKR(x.v)}${x.recorded ? " (recorded figure)" : " net"}`}
+                  style={{ display:"grid", gridTemplateColumns:"minmax(0,1fr) 64px", alignItems:"center", gap:SP.sm,
+                    background:"none", border:"none", padding:"3px 4px", borderRadius:R.sm, cursor:"pointer", textAlign:"left", color:T.text }}>
+                  <span style={{ minWidth:0, display:"flex", flexDirection:"column", gap:3 }}>
+                    <span style={{ ...TYPE.caption, color:T.textSoft, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{x.name}</span>
+                    <span aria-hidden="true" style={{ height:6, borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.07)" : "rgba(16,42,71,0.07)", overflow:"hidden" }}>
+                      <span className="ds-grow" style={{ display:"block", height:"100%", width:`${Math.max(2, x.v / overview.byProj[0].v * 100)}%`,
+                        borderRadius:R.pill, background: i === 0 ? T.gold : T.cyan, opacity: x.recorded ? 0.5 : 0.9, animationDelay:`${i * 50}ms` }} />
+                    </span>
+                  </span>
+                  <span style={{ ...TYPE.caption, ...num, fontWeight:700, color:T.text, textAlign:"right" }}>{mShort(x.v)}</span>
+                </button>
+              ))}
+              {overview.byProj.length > 10 && <span style={{ ...TYPE.caption, color:T.dim, paddingLeft:4 }}>and {overview.byProj.length - 10} more below</span>}
+            </div>
+          </div>
+          {overview.months.length >= 2 && (() => {
+            const top = Math.max(...overview.months.map((m) => m.v)) || 1;
+            return (
+              <div style={{ minWidth:0 }}>
+                <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.sm }}>Net paid by month</div>
+                <div role="img" aria-label={overview.months.map((m) => `${m.label} PKR ${fmtPKR(m.v)}`).join(", ")}
+                  style={{ display:"flex", alignItems:"flex-end", gap:6, height:128, paddingTop:16 }}>
+                  {overview.months.map((m, i) => (
+                    <div key={m.k} title={`${m.label} · PKR ${fmtPKR(m.v)} net`} style={{ flex:"1 1 0", minWidth:0, display:"flex", flexDirection:"column", alignItems:"center", gap:4, height:"100%", justifyContent:"flex-end" }}>
+                      <span style={{ ...TYPE.caption, fontSize:10, ...num, color:T.muted, whiteSpace:"nowrap" }}>{mShort(m.v)}</span>
+                      <span style={{ width:"100%", maxWidth:34, height:`${Math.max(3, m.v / top * 78)}%`, borderRadius:"5px 5px 2px 2px",
+                        background:`linear-gradient(180deg, ${T.cyan}, ${T.cyan}88)`, transformOrigin:"bottom", animation:`pmoRise 520ms ${i * 50}ms both` }} />
+                      <span style={{ ...TYPE.caption, fontSize:10, color:T.dim, whiteSpace:"nowrap" }}>{m.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
       {groups.map((g, gi) => {
         const name = (g.p.name || "").trim() || "Untitled project";
         const code = g.p.code && g.p.code !== "-" ? g.p.code : null;
@@ -262,7 +323,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
         // no itemised payments says so to everyone instead (below).
         const differs = canManage && g.items.length > 0 && paisa(g.p.payments_made) !== Math.round(g.net * 100);
         return (
-          <section key={g.p.id} data-pay-project={code || g.p.id} style={{ marginTop: gi ? SP.xl : 0 }}>
+          <section key={g.p.id} data-pay-project={code || g.p.id} data-pay-sec={g.p.id} style={{ marginTop: gi ? SP.xl : 0, scrollMarginTop:8 }}>
             <div style={{ display:"flex", alignItems:"baseline", flexWrap:"wrap", gap:`2px ${SP.sm}px`, marginBottom:SP.sm }}>
               {onSelectProject ? (
                 <button className="pmo-focusable pmo-btn" title="Open this project"
@@ -300,7 +361,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
                           <span data-pay-src title={x.source} style={{ fontWeight:400, color:T.dim }}> · Row {splitSource(x.source)?.row}</span>
                         )}
                       </span>
-                      {x.dept && <span style={{ ...TYPE.mono, fontSize:11, color:T.muted, overflowWrap:"break-word" }}>{x.dept}</span>}
+                      {x.dept && <span style={{ ...TYPE.caption, fontSize:11, color:T.textSoft, padding:"1px 8px", borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", border:`1px solid ${T.border}`, overflowWrap:"break-word", display:"inline-block" }}>{x.dept}</span>}
                     </div>
                     <div style={{ ...TYPE.bodySm, color:T.text, fontWeight:600, marginTop:6, overflowWrap:"anywhere" }}>
                       {x.payee || "—"}
@@ -352,7 +413,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
                           )}
                         </td>
                         {/* Codes break at their hyphens and spaces, never inside a part. */}
-                        <td style={{ ...payCell(T), ...TYPE.mono, fontSize:11.5, color:T.muted, whiteSpace:"normal", overflowWrap:"break-word" }}>{x.dept || "—"}</td>
+                        <td style={{ ...payCell(T), whiteSpace:"normal" }}>{x.dept ? <span style={{ ...TYPE.caption, fontSize:11, color:T.textSoft, padding:"1px 8px", borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", border:`1px solid ${T.border}`, overflowWrap:"break-word", display:"inline-block" }}>{x.dept}</span> : "—"}</td>
                         <td style={{ ...payCell(T), whiteSpace:"normal", overflowWrap:"anywhere" }}>
                           {x.payee || "—"}
                         </td>
