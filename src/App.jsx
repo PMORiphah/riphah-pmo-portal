@@ -11297,6 +11297,7 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
   const [askOpen,        setAskOpen]        = useState(false);
   const [flash,          setFlash]          = useState(null);
   const [composeShown,   setComposeShown]   = useState(false); // phones: the composer while the update form is open
+  const [listQ,          setListQ]          = useState("");    // wave 2: search the thread list (name or code)
   const threadSeq = useRef(0);
   const formRef   = useRef(null);
   const scrolledFor = useRef(null);
@@ -11609,9 +11610,16 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
           ))}
         </div>
 
+        {/* Wave 2: search the list (100+ threads) */}
+        <div style={{ padding:"10px 12px", borderBottom:`1px solid ${T.border}`, flexShrink:0 }}>
+          <Input T={T} size="sm" icon={Search} value={listQ} onChange={e => setListQ(e.target.value)} onClear={() => setListQ("")}
+            placeholder="Search projects…" aria-label="Search the project list" style={{ width:"100%" }} />
+        </div>
         {/* Project list */}
         <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }) }}>
-          {displayProjects.length === 0 ? (
+          {listQ.trim() && displayProjects.length > 0 && !displayProjects.some(p => `${p.code || ""} ${p.name || ""}`.toLowerCase().includes(listQ.trim().toLowerCase())) ? (
+            <div style={{ padding:"24px 16px", textAlign:"center", color:T.dim, fontSize:12, lineHeight:1.7 }}>No project matches “{listQ.trim()}”.</div>
+          ) : displayProjects.length === 0 ? (
             <div style={{ padding:"24px 16px", textAlign:"center", color:T.dim, fontSize:12, lineHeight:1.7 }}>
               {view==="inbox"
                 ? "No unread updates from project managers."
@@ -11621,16 +11629,24 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                   ? "No projects assigned to you yet.\nContact the PMO to get access."
                   : "No projects with comments yet."}
             </div>
-          ) : displayProjects.map(p => {
+          ) : displayProjects.filter(p => !listQ.trim() || `${p.code || ""} ${p.name || ""}`.toLowerCase().includes(listQ.trim().toLowerCase())).map(p => {
             const cm = commentsByProject[p.id] || { total:0, unread:0 };
             const selected = selId === p.id;
+            // Wave 2: a small tile with the project's initials, tinted by its latest status (amber while an update is asked).
+            const st0 = statusOf[p.id];
+            const tint = st0?.pending_since ? AMBER : (st0?.updated_at && OVERALL[st0.overall] ? OVERALL[st0.overall].color : (cm.unread > 0 ? ROSE : T.blueBright));
+            const ini = String(p.name || "?").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
             return (
               <div key={p.id} data-project-id={p.id} onClick={() => selectProject(p)} style={{
-                padding:"11px 14px", cursor:"pointer", borderBottom:`1px solid ${T.border}`,
+                padding:"11px 14px 11px 12px", cursor:"pointer", borderBottom:`1px solid ${T.border}`,
                 background: selected ? `${NAVY}22` : "transparent",
                 borderLeft:`3px solid ${selected ? GOLD : "transparent"}`,
-                transition:"background .1s",
+                transition:"background .1s", display:"flex", gap:10, alignItems:"flex-start",
               }}>
+                <span aria-hidden="true" style={{ width:30, height:30, borderRadius:R.sm, flexShrink:0, marginTop:1, display:"flex", alignItems:"center",
+                  justifyContent:"center", background:`${tint}${T.mode === "dark" ? "26" : "1A"}`, color:T.textOf(tint), fontSize:11, fontWeight:700,
+                  letterSpacing:"0.02em" }}>{ini}</span>
+                <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ display:"flex", alignItems:"center", gap:6 }}>
                   {cm.unread > 0 && <span style={{ width:7, height:7, borderRadius:"50%", background:ROSE, flexShrink:0 }} />}
                   <span style={{ fontSize:10, color:T.dim, fontFamily:"monospace", flexShrink:0 }}>{p.code || "-"}</span>
@@ -11669,6 +11685,7 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                     </div>
                   ) : null;
                 })()}
+                </div>
               </div>
             );
           })}
@@ -11691,14 +11708,72 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
           </button>
         )}
         {!selId ? (
-          <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:8, color:T.dim }}>
-            <div style={{ width:44, height:44, borderRadius:R.lg, background:T.info+T.badge,
-              border:`1px solid ${T.info}26`, display:"flex", alignItems:"center",
-              justifyContent:"center", marginBottom:2 }}>
-              <MessageSquare size={19} color={T.info} strokeWidth={1.75} />
-            </div>
-            <div style={{ ...TYPE.h3, color:T.text }}>Select a project to view updates</div>
-            <div style={{ fontSize:12, color:T.dim }}>Comments and progress updates appear here.</div>
+          <div data-updates-overview className="pmo-scroll" style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:8, color:T.dim, overflow:"auto", padding:"24px 20px" }}>
+            {/* Wave 2: the empty pane is an Updates overview, from what the list already holds. */}
+            {(() => {
+              const vis = new Set(projects.map(p => p.id));
+              const sts = Object.entries(statusOf).filter(([id]) => vis.has(id)).map(([, r]) => r);
+              const waiting = sts.filter(r => r.pending_since).length;
+              const answered = sts.filter(r => !r.pending_since && r.updated_at && OVERALL[r.overall]);
+              const by = Object.keys(OVERALL).map(k => ({ k, n: answered.filter(r => r.overall === k).length, ...OVERALL[k] }));
+              const active = projects.filter(p => commentsByProject[p.id]?.total).length;
+              const recent = [...projects].filter(p => commentsByProject[p.id]?.lastAt)
+                .sort((a, b) => commentsByProject[b.id].lastAt.localeCompare(commentsByProject[a.id].lastAt)).slice(0, 4);
+              const tile = (label, value, c, sub) => (
+                <div style={{ flex:"1 1 130px", minWidth:0, padding:"12px 14px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`,
+                  boxShadow:T.shadowSm, position:"relative", overflow:"hidden", textAlign:"left" }}>
+                  <span aria-hidden="true" style={{ position:"absolute", left:0, top:10, bottom:10, width:3, borderRadius:R.pill, background:c }} />
+                  <div style={{ ...TYPE.label, color:T.muted }}>{label}</div>
+                  <div style={{ fontSize:24, fontWeight:700, color:T.text, marginTop:4, fontVariantNumeric:"tabular-nums" }}>{value}</div>
+                  <div style={{ ...TYPE.caption, color:T.dim, marginTop:1 }}>{sub}</div>
+                </div>
+              );
+              return (
+                <div style={{ width:"100%", maxWidth:620, display:"flex", flexDirection:"column", gap:SP.md }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                    <div style={{ width:40, height:40, borderRadius:R.lg, background:T.info+T.badge, border:`1px solid ${T.info}26`, display:"flex",
+                      alignItems:"center", justifyContent:"center", flexShrink:0 }}>
+                      <MessageSquare size={18} color={T.info} strokeWidth={1.75} />
+                    </div>
+                    <div style={{ minWidth:0 }}>
+                      <div style={{ ...TYPE.h3, color:T.text }}>Select a project to view updates</div>
+                      <div style={{ fontSize:12, color:T.dim }}>Comments and progress updates appear here.</div>
+                    </div>
+                  </div>
+                  <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap" }}>
+                    {tile("Unread", inboxCount, ROSE, "new comments for you")}
+                    {tile("Waiting on managers", waiting, AMBER, "updates asked, not given")}
+                    {tile("Active threads", active, T.blueBright, `of ${projects.length} projects`)}
+                  </div>
+                  {answered.length > 0 && (
+                    <div style={{ padding:"12px 14px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}` }}>
+                      <div style={{ ...TYPE.label, color:T.muted, marginBottom:8 }}>Latest status from managers · {answered.length} project{answered.length === 1 ? "" : "s"}</div>
+                      <div style={{ display:"flex", height:8, borderRadius:R.pill, overflow:"hidden", background:T.border }}>
+                        {by.filter(x => x.n).map(x => <div key={x.k} title={`${x.label}: ${x.n}`} style={{ width:`${(x.n / answered.length) * 100}%`, background:x.color }} />)}
+                      </div>
+                      <div style={{ display:"flex", gap:14, flexWrap:"wrap", marginTop:8 }}>
+                        {by.map(x => <span key={x.k} style={{ display:"inline-flex", alignItems:"center", gap:6, ...TYPE.caption, color:T.textSoft }}>
+                          <span style={{ width:8, height:8, borderRadius:2, background:x.color }} />{x.label} · {x.n}</span>)}
+                      </div>
+                    </div>
+                  )}
+                  {recent.length > 0 && (
+                    <div style={{ borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, overflow:"hidden" }}>
+                      <div style={{ ...TYPE.label, color:T.muted, padding:"10px 14px 6px" }}>Recent conversations</div>
+                      {recent.map(p => (
+                        <button key={p.id} type="button" className="pmo-focusable pmo-btn" onClick={() => selectProject(p)}
+                          style={{ display:"flex", width:"100%", alignItems:"center", gap:10, padding:"8px 14px", background:"none", border:"none",
+                            borderTop:`1px solid ${T.border}`, cursor:"pointer", textAlign:"left", fontFamily:TYPE.body.fontFamily }}>
+                          <span style={{ flex:1, minWidth:0, fontSize:12.5, color:T.text, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</span>
+                          {commentsByProject[p.id].unread > 0 && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE) }}>{commentsByProject[p.id].unread} new</span>}
+                          <span style={{ ...TYPE.caption, color:T.dim, whiteSpace:"nowrap" }}>{timeAgo(commentsByProject[p.id].lastAt)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {linkMissing && (
               <div role="status" data-link-missing style={{ ...TYPE.bodySm, color:T.textOf(AMBER), marginTop:6, textAlign:"center", maxWidth:360, padding:"0 16px" }}>
                 The project in that link is not in your list, so it could not be opened.
@@ -11710,6 +11785,17 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
             {/* Thread header */}
             <div style={{ padding:"12px 20px", borderBottom:`1px solid ${T.border}`, background:T.headerBg, flexShrink:0,
               display:"flex", alignItems:"center", gap:10, flexWrap:"wrap" }}>
+              {!loadingThread && lastPct != null && !tstate.pending && (() => {
+                // Wave 2: the manager's reported % as a small ring beside the title.
+                const v = Math.max(0, Math.min(100, Number(lastPct))), C = 2 * Math.PI * 16, c = OVERALL[lastData?.overall]?.color || T.positive;
+                return (
+                  <svg width="40" height="40" viewBox="0 0 40 40" role="img" aria-label={`Manager reports ${v}%`} style={{ flexShrink:0 }}>
+                    <circle cx="20" cy="20" r="16" fill="none" stroke={T.border} strokeWidth="4" />
+                    <circle cx="20" cy="20" r="16" fill="none" stroke={c} strokeWidth="4" strokeLinecap="round" transform="rotate(-90 20 20)" strokeDasharray={`${(C * v) / 100} ${C}`} />
+                    <text x="20" y="23.5" textAnchor="middle" fontSize="10" fontWeight="700" fill={T.text} fontFamily={TYPE.body.fontFamily}>{Math.round(v)}</text>
+                  </svg>
+                );
+              })()}
               <div style={{ flex:"1 1 220px", minWidth:0 }}>
                 <div style={{ fontSize:10, color:T.dim, fontFamily:"monospace" }}>{selProject?.code || "-"}</div>
                 <div style={{ fontSize:15, fontWeight:700, color:T.text }}>{selProject?.name}</div>

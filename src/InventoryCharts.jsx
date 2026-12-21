@@ -5,7 +5,7 @@ import {
 } from "recharts";
 import { MapPin, PieChart as PieIcon, CalendarRange, Truck } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { Section, SectionTitle } from "./ui.jsx";
+import { ChartCard, todayRule } from "./ds.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    INVENTORY INSIGHTS (PMO, 29 Oct 2026; /preview/ first)
@@ -157,12 +157,16 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
   const [hoverSlice, setHoverSlice] = useState(null);
   if (!pkrRows.length) return null;
 
-  const card = (tone, icon, title, sub, body, attr) => (
-    <Section T={T} tone={tone} pad={compact ? SP.md : SP.lg} {...attr} style={{ minWidth: 0 }}>
-      <SectionTitle T={T} icon={icon} title={title} sub={sub} />
+  // Wave 2: every chart in the shared ChartCard frame (title, insight, legend in series order). The frame
+  // only frames: the draw-once animation above is untouched.
+  const card = (tone, icon, title, sub, body, attr, legend) => (
+    <ChartCard T={T} color={tone} icon={icon} title={title} insight={sub} legend={legend} pad={compact ? SP.md : SP.lg} {...attr}>
       {body}
-    </Section>
+    </ChartCard>
   );
+  const legDel = [{ label: "Delivered", color: C_DEL }, { label: "Partly: still to come", color: C_PART }, { label: "Not delivered", color: C_OPEN }];
+  const todayLabel = (() => { const d = new Date(Date.now() + 5 * 3600e3); return `${MON[d.getUTCMonth()]} ${String(d.getUTCFullYear()).slice(2)}`; })();
+  const hasToday = months.some(m => m.label === todayLabel);
   const siteH = Math.max(170, sites.length * 30 + 30);
   const supH = Math.max(180, suppliers.length * 29 + 30);
   const hs = hoverSlice != null ? health.slices[hoverSlice] : null;
@@ -185,7 +189,7 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
               ))}
             </BarChart>
           </ResponsiveContainer>
-        </div>, { "data-chart": "sites" })}
+        </div>, { "data-chart": "sites" }, legDel)}
 
       {card(DATA.positive, PieIcon, "Delivery health", "Share of the value ordered · click a slice to show those lines",
         <div style={{ position: "relative", height: compact ? 240 : Math.max(240, siteH - 10) }}>
@@ -230,7 +234,7 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
       {card(C_GOLD, CalendarRange, "Buying timeline", `Value ordered each month by PO date, with the running total${fyMark ? " · the gold line marks the start of FY 2026-27" : ""} · click a month to show it`,
         <div style={{ height: compact ? 230 : 260 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={months} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+            <ComposedChart data={months} margin={{ top: hasToday ? 22 : 8, right: hasToday && compact ? 22 : 4, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="invMon" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={BRAND.blueBright} stopOpacity={1} /><stop offset="100%" stopColor={BRAND.blueBright} stopOpacity={0.45} />
@@ -242,33 +246,35 @@ export function InventoryCharts({ T, rows, compact, onPick }) {
               <YAxis yAxisId="c" orientation="right" tick={axis(T)} tickLine={false} axisLine={false} tickFormatter={fmtAxis} width={46} hide={compact} />
               <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <InvTip {...p} T={T} fmt={fmtPKR}
                 foot={p.payload?.[0] ? `${p.payload[0].payload.lines} lines ordered` : null} />} />
+              {hasToday && todayLabel !== fyMark && todayRule(T, todayLabel)}
               {fyMark && <ReferenceLine x={fyMark} stroke={C_GOLD} strokeDasharray="4 3" label={{ value: "FY 26-27", position: "insideTopLeft", fill: T.textOf ? T.textOf(C_GOLD) : C_GOLD, fontSize: 10, fontWeight: 700, fontFamily: TYPE.body.fontFamily }} />}
               <Bar dataKey="value" name="Ordered" fill="url(#invMon)" radius={[5, 5, 0, 0]} {...A(100, 900)}
                 onClick={(d) => onPick?.("month", d?.ym)} style={{ cursor: "pointer" }} />
               <Line yAxisId="c" type="monotone" dataKey="cum" name="Running total" stroke={C_GOLD} strokeWidth={2.4} dot={false} {...A(500, 1000)} />
             </ComposedChart>
           </ResponsiveContainer>
-        </div>, { "data-chart": "months" })}
+        </div>, { "data-chart": "months" }, [{ label: "Ordered in the month", color: BRAND.blueBright }, { label: "Running total", color: C_GOLD, line: true },
+          ...(fyMark ? [{ label: "Start of FY 2026-27", color: C_GOLD, dash: true }] : [])])}
 
-      {card("#8B7CF6", Truck, "Top suppliers", "The 10 largest by value · the bar's darker part is what has been delivered · click to show a supplier",
+      {card(C_DEL, Truck, "Top suppliers", "The 10 largest by value · click to show a supplier",
         <div style={{ height: supH }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={suppliers} layout="vertical" margin={{ top: 4, right: 40, left: 0, bottom: 0 }} barCategoryGap={6}>
-              <defs><Grads id="invSup" color="#8B7CF6" /></defs>
+              <defs><Grads id="invSup" color={C_DEL} /></defs>
               <CartesianGrid stroke={T.border} horizontal={false} />
               <XAxis type="number" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} tickFormatter={fmtAxis} />
               <YAxis type="category" dataKey="name" tick={<OneLineTick T={T} w={compact ? 120 : 160} />} tickLine={false} axisLine={false} width={compact ? 120 : 160} />
               <Tooltip cursor={{ fill: T.rowHover }} content={(p) => {
                 const d = p.payload?.[0]?.payload;
-                return <InvTip {...p} label={d?.name || p.label} T={T} fmt={fmtPKR} colors={{ del: "#8B7CF6" }} foot={d ? `${d.lines} lines · ${d.pct}% delivered` : null} />;
+                return <InvTip {...p} label={d?.name || p.label} T={T} fmt={fmtPKR} foot={d ? `${d.lines} lines · ${d.pct}% delivered` : null} />;
               }} />
               <Bar dataKey="del" name="Delivered" stackId="v" fill="url(#invSup)" {...A(100, 800)}
                 onClick={(d) => onPick?.("supplier", d?.name)} style={{ cursor: "pointer" }} />
-              <Bar dataKey={(d) => d.value - d.del} name="Not yet delivered" stackId="v" fill="#8B7CF6" fillOpacity={0.28} radius={[0, 5, 5, 0]} {...A(600, 700)}
+              <Bar dataKey={(d) => d.value - d.del} name="Not yet delivered" stackId="v" fill={C_OPEN} fillOpacity={0.4} radius={[0, 5, 5, 0]} {...A(600, 700)}
                 onClick={(d) => onPick?.("supplier", d?.name)} style={{ cursor: "pointer" }} />
             </BarChart>
           </ResponsiveContainer>
-        </div>, { "data-chart": "suppliers" })}
+        </div>, { "data-chart": "suppliers" }, [{ label: "Delivered", color: C_DEL }, { label: "Not yet delivered", color: C_OPEN }])}
     </div>
   );
 }

@@ -5,6 +5,9 @@ import { TYPE, SP, R, BRAND } from "./theme.js";
 import { Button, Modal, EmptyState } from "./ui.jsx";
 import { loadReportRows, computeFigures, periodOf, prevYm, deltas, fmtM, fmtPKR, fmtPct, fmtDay, STAGE_NAME, CALC_VERSION } from "./reportCalc.js";
 import { canEditPmo } from "./headView.js";
+import { PageHero, GoldButton } from "./ds.jsx";
+import { nameInitials } from "./nameInitials.js";
+import { brandSerif } from "./brandSerif.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BOARD REPORTS (PMO, 8 Oct 2026)
@@ -327,7 +330,7 @@ export function ReportDocument({ rep }) {
 }
 
 /* ── Recipients ────────────────────────────────────────────────────────────── */
-function RecipientsModal({ T, session, supa, rep, current, publishing, onClose, onDone, isMobile }) {
+function RecipientsModal({ T, session, supa, rep, current, seen = {}, publishing, onClose, onDone, isMobile }) {
   const [people, setPeople] = useState([]);
   const [sel, setSel] = useState(() => new Set(current));
   const [q, setQ] = useState("");
@@ -368,7 +371,7 @@ function RecipientsModal({ T, session, supa, rep, current, publishing, onClose, 
     setBusy(false);
   };
   return (
-    <Modal T={T} icon={Users} isMobile={isMobile} width={560} onClose={onClose}
+    <Modal T={T} icon={Users} isMobile={isMobile} width={560} onClose={onClose} zIndex={1350}
       title={publishing ? "Publish and share" : "Who receives this report"}
       sub={publishing ? "The figures are frozen when you publish. Each person gets a push and sees the report at their next sign-in." : "People you add get a push and a pop-up at their next sign-in."}
       footer={<><Button T={T} variant="ghost" onClick={onClose}>Cancel</Button>
@@ -385,11 +388,20 @@ function RecipientsModal({ T, session, supa, rep, current, publishing, onClose, 
               {g.list.every(p => sel.has(p.id)) ? "Clear all" : "Select all"}</button>
           </div>
           {g.list.map(p => (
-            <label key={p.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"7px 8px", borderRadius:R.sm, cursor:"pointer",
-              background: sel.has(p.id) ? `${BRAND.blue}14` : "transparent" }}>
-              <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} />
-              <span style={{ fontSize:13, color:T.text }}>{p.full_name || p.username}</span>
-              <span style={{ fontSize:11.5, color:T.muted }}>{p.email || p.username}</span>
+            <label key={p.id} style={{ display:"flex", alignItems:"center", gap:10, padding:"7px 8px", borderRadius:R.md, cursor:"pointer",
+              background: sel.has(p.id) ? `${BRAND.blue}14` : "transparent", border:`1px solid ${sel.has(p.id) ? `${BRAND.blue}33` : "transparent"}` }}>
+              <input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} style={{ accentColor:BRAND.gold }} />
+              {/* Wave 2: initials avatar; a green ring when they have opened this report. */}
+              <span aria-hidden="true" style={{ width:30, height:30, borderRadius:"50%", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+                background:`${BRAND.blue}26`, color:T.textOf(BRAND.blue), fontSize:11, fontWeight:700,
+                boxShadow: seen[p.id] ? `0 0 0 2px ${T.positive}` : "none" }}>{nameInitials(p.full_name || p.username || "?", "?")}</span>
+              <span style={{ minWidth:0, flex:1, display:"flex", flexDirection:"column" }}>
+                <span style={{ fontSize:13, color:T.text, fontWeight:600 }}>{p.full_name || p.username}</span>
+                <span style={{ fontSize:11.5, color:T.muted, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.email || p.username}</span>
+              </span>
+              {current.includes(p.id) && <span style={{ fontSize:10.5, fontWeight:700, padding:"2px 8px", borderRadius:R.pill, whiteSpace:"nowrap",
+                background: seen[p.id] ? `${T.positive}1F` : `${T.muted}1A`, color: seen[p.id] ? T.textOf(T.positive) : T.muted }}>
+                {seen[p.id] ? `Opened ${fmtDay(seen[p.id])}` : "Not opened"}</span>}
             </label>
           ))}
         </div>
@@ -498,18 +510,31 @@ function ReportViewer({ T, session, supa, rep, recipients, onClose, onChanged, i
       </div>
       {(modal === "publish" || modal === "share") && (
         <RecipientsModal T={T} session={session} supa={supa} rep={rep} isMobile={isMobile}
-          current={live.map(r => r.user_id)} publishing={modal === "publish"} onClose={() => setModal(null)}
+          current={live.map(r => r.user_id)} seen={Object.fromEntries(live.filter(r => r.seen_at).map(r => [r.user_id, r.seen_at]))} publishing={modal === "publish"} onClose={() => setModal(null)}
           onDone={(r) => { setModal(null); setMsg({ ok:true, t: modal === "publish" ? `Published to ${r.count}. Push sent to ${r.pushed}.` : `Saved. ${r.added ? `${r.added} added and notified.` : ""}` }); onChanged?.(); }} />
       )}
       {modal === "email" && (
-        <Modal T={T} icon={Mail} width={460} isMobile={isMobile} onClose={() => setModal(null)} title="Email the report"
+        <Modal T={T} icon={Mail} width={460} isMobile={isMobile} zIndex={1350} onClose={() => setModal(null)} title="Email the report"
           sub={`Sends the headline figures and a link to the full report to the ${live.length} ${live.length === 1 ? "person" : "people"} it is shared with.`}
           footer={<><Button T={T} variant="ghost" onClick={() => setModal(null)}>Cancel</Button><Button T={T} variant="primary" icon={Mail} loading={busy === "email"} onClick={email}>Send email</Button></>}>
           <div style={{ fontSize:13, color:T.text, lineHeight:1.6 }}>{live.length ? "Each person gets one email, addressed to them, with no CC." : "Nobody to send to yet."}</div>
+          {live.length > 0 && (
+            <div style={{ marginTop:SP.md, borderRadius:R.lg, overflow:"hidden", border:`1px solid ${T.border}` }}>
+              <div style={{ padding:"12px 14px", background:`linear-gradient(125deg, ${BRAND.navyDeep}, ${BRAND.navy})`, color:"#fff" }}>
+                <div style={{ ...TYPE.label, color:BRAND.gold }}>What they receive</div>
+                <div style={{ fontFamily:brandSerif(), fontSize:17, fontWeight:600, marginTop:4 }}>{rep.title}</div>
+              </div>
+              <div style={{ padding:"10px 14px", fontSize:12.5, color:T.textSoft, lineHeight:1.7, background:T.surface }}>
+                <div>· The headline figures of the report</div>
+                <div>· A link that opens the full report in the portal</div>
+                <div style={{ color:T.muted, marginTop:4 }}>To {live.length} {live.length === 1 ? "person" : "people"} · {live.filter(r => r.seen_at).length} have already opened it</div>
+              </div>
+            </div>
+          )}
         </Modal>
       )}
       {modal === "discard" && (
-        <Modal T={T} icon={Trash2} width={420} isMobile={isMobile} onClose={() => setModal(null)} title="Discard this draft?"
+        <Modal T={T} icon={Trash2} width={420} isMobile={isMobile} zIndex={1350} onClose={() => setModal(null)} title="Discard this draft?"
           sub="It disappears from the list. Nothing was shared." footer={<><Button T={T} variant="ghost" onClick={() => setModal(null)}>Keep</Button><Button T={T} variant="danger" onClick={discard}>Discard</Button></>}>
           <div />
         </Modal>
@@ -517,10 +542,12 @@ function ReportViewer({ T, session, supa, rep, recipients, onClose, onChanged, i
     </div>, document.body);
 }
 
+/* Wave 2 note: Modal now renders through Dialog, portalled to <body> at z 1000; the viewer is z 1300, so its
+   windows pass zIndex 1350 (they were hidden behind the viewer). */
 /* ── New report ────────────────────────────────────────────────────────────── */
-function NewReportModal({ T, session, supa, reports, onClose, onBuilt, isMobile }) {
+function NewReportModal({ T, session, supa, reports, onClose, onBuilt, isMobile, initialYm }) {
   const months = monthsUpToNow();
-  const [ym, setYm] = useState(() => { const cur = ymNow(); const last = prevYm(cur); return months.includes(last) ? last : cur; });
+  const [ym, setYm] = useState(() => { if (initialYm && months.includes(initialYm)) return initialYm; const cur = ymNow(); const last = prevYm(cur); return months.includes(last) ? last : cur; });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const live = reports.filter(r => r.status !== "discarded");
@@ -558,12 +585,19 @@ function NewReportModal({ T, session, supa, reports, onClose, onBuilt, isMobile 
       sub="Builds the month's figures from the portal's data. It stays a draft, seen only by the PMO, until you publish it."
       footer={<><Button T={T} variant="ghost" onClick={onClose}>Cancel</Button><Button T={T} variant="primary" icon={FileBarChart} loading={busy} disabled={busy} onClick={build}>Build report</Button></>}>
       <div style={{ ...TYPE.label, color:T.muted, marginBottom:6 }}>Month</div>
-      <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+      {/* Wave 2: an even month strip; each tile says what the month already has. */}
+      <div style={{ display:"grid", gap:6, gridTemplateColumns:"repeat(auto-fill, minmax(112px, 1fr))" }}>
         {months.map(m => {
           const on = m === ym, cur = m === ymNow();
-          return <button key={m} type="button" className="pmo-focusable" onClick={() => setYm(m)} style={{ padding:"8px 12px", borderRadius:R.md, cursor:"pointer", fontSize:13,
-            border:`1px solid ${on ? T.blue : T.border}`, background: on ? `${T.blue}1F` : "transparent", color: on ? T.text : T.muted, fontWeight: on ? 700 : 500 }}>
-            {periodOf(m).label}{cur ? " (so far)" : ""}{has(m, "monthly") ? " ✓" : ""}</button>;
+          const st = hasPublished(m) && has(m, "monthly") ? ["Published", T.positive] : has(m, "monthly") ? ["Draft", T.warning || "#D89840"]
+            : has(m, "reconstructed") ? ["Baseline", T.muted] : cur ? ["So far", T.blueBright] : ["No report", T.dim];
+          return <button key={m} type="button" className="pmo-focusable" aria-pressed={on} onClick={() => setYm(m)} style={{ padding:"8px 10px", borderRadius:R.md, cursor:"pointer",
+            textAlign:"left", border:`1px solid ${on ? T.gold : T.border}`, background: on ? `${T.gold}1F` : T.surfaceRaised,
+            boxShadow: on ? `0 0 0 1px ${T.gold}` : "none", fontFamily:TYPE.body.fontFamily }}>
+            <div style={{ fontSize:13, color:T.text, fontWeight: on ? 700 : 600 }}>{periodOf(m).short}</div>
+            <div style={{ display:"flex", alignItems:"center", gap:5, marginTop:3, fontSize:10.5, fontWeight:700, color:T.textOf ? T.textOf(st[1]) : st[1] }}>
+              <span style={{ width:6, height:6, borderRadius:"50%", background:st[1] }} />{st[0]}</div>
+          </button>;
         })}
       </div>
       <div style={{ ...TYPE.bodySm, color:T.muted, marginTop:SP.md, lineHeight:1.6 }}>
@@ -615,20 +649,46 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
 
   const recOf = (id) => recips.filter(x => x.report_id === id);
   const shown = (reports || []).filter(r => isPMO || r.status === "published");
+  // Wave 2 shelf: the latest monthly report as a large card, then the FY's twelve months as tiles.
+  const latest = shown.find(r => r.kind !== "reconstructed") || null;
+  const latestRc = latest ? recOf(latest.id).filter(x => !x.removed) : [];
+  const fyStart = (() => { const [y, m] = ymNow().split("-").map(Number); return m >= 7 ? y : y - 1; })();
+  const fyMonths = Array.from({ length: 12 }, (_, i) => { const m = ((6 + i) % 12) + 1, y = fyStart + (i >= 6 ? 1 : 0); return `${y}-${String(m).padStart(2, "0")}`; });
+  const fyLabel = `FY ${String(fyStart).slice(2)}-${String(fyStart + 1).slice(2)}`;
+  const [buildYm, setBuildYm] = useState(null);
+  const tagOf = (r) => r.kind === "reconstructed" ? ["Baseline · reconstructed", T.muted] : r.status === "draft" ? ["Draft", "#D89840"] : ["Published", T.positive];
+  const drafts = shown.filter(r => r.status === "draft").length;
+  const published = shown.filter(r => r.status === "published" && r.kind !== "reconstructed").length;
+  const heroTitle = !reports ? "Loading the reports…" : !latest ? (isPMO ? "No monthly report built yet" : "No reports shared with you yet")
+    : `${tagOf(latest)[0] === "Draft" ? "Draft" : "Latest"}: ${latest.title.replace(/^Monthly Board Report:\s*/, "")}`;
+  const heroSub = isPMO
+    ? `${published} published · ${drafts} draft${drafts === 1 ? "" : "s"}${latest && latest.status === "published" ? ` · latest shared with ${latestRc.length}, opened by ${latestRc.filter(x => x.seen_at).length}` : ""}`
+    : `${shown.length} report${shown.length === 1 ? "" : "s"} the PMO has shared with you`;
+
+  // Mini navy cover with gold arcs (the report's own cover in small).
+  const Cover = ({ r, size = 1 }) => {
+    const per = periodOf(ymOf(r));
+    return (
+      <div aria-hidden="true" style={{ position:"relative", overflow:"hidden", isolation:"isolate", flexShrink:0, width:120 * size, height:156 * size, borderRadius:R.md,
+        background:`linear-gradient(150deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 60%, #23306B 100%)`, boxShadow:"0 10px 28px rgba(3,8,16,.35)",
+        border:"1px solid rgba(255,255,255,.1)", color:"#fff", padding:10 * size, display:"flex", flexDirection:"column", justifyContent:"flex-end" }}>
+        <svg width={140 * size} height={140 * size} viewBox="0 0 140 140" style={{ position:"absolute", right:-50 * size, top:-46 * size, zIndex:-1, opacity:.7 }}>
+          {[62, 48, 34].map((rr, i) => <circle key={rr} cx="70" cy="70" r={rr} fill="none" stroke={BRAND.gold} strokeOpacity={0.55 - i * 0.12} strokeWidth="1.4" />)}
+        </svg>
+        <div style={{ fontSize:8.5 * size, letterSpacing:".14em", textTransform:"uppercase", color:BRAND.gold, fontWeight:700 }}>{r.kind === "reconstructed" ? "Baseline" : "Board report"}</div>
+        <div style={{ fontFamily:brandSerif(), fontSize:17 * size, fontWeight:600, lineHeight:1.1, marginTop:3 }}>{per.label.split(" ")[0]}</div>
+        <div style={{ fontSize:10 * size, opacity:.75 }}>{per.label.split(" ")[1]}</div>
+      </div>
+    );
+  };
 
   return (
     <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, overflow:"auto", background:T.pageFill }} className="pmo-scroll">
-      <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, maxWidth:1100, width:"100%", boxSizing:"border-box", margin:"0 auto" }}>
-        <div style={{ display:"flex", alignItems:"center", gap:SP.md, marginBottom:SP.lg, flexWrap:"wrap" }}>
-          <div style={{ flex:1, minWidth:220 }}>
-            {/* The page title lives in the top bar (PAGE_TITLES.reports). */}
-            <div style={{ ...TYPE.bodySm, color:T.muted }}>
-              {isPMO ? "Monthly reports for the Board and senior management. Build, check, then publish to the people you choose." : "Reports the PMO has shared with you."}
-            </div>
-          </div>
-          {canEditPmo(session) && <Button T={T} variant="primary" icon={Plus} onClick={() => setBuilding(true)}>New report</Button>}
-        </div>
-        {err && <div style={{ color:T.textOf(T.danger), fontSize:13, marginBottom:SP.md }}>{err}</div>}
+      <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, maxWidth:1100, width:"100%", boxSizing:"border-box", margin:"0 auto", display:"flex", flexDirection:"column", gap:SP.lg }}>
+        {/* The page title lives in the top bar (PAGE_TITLES.reports). */}
+        <PageHero T={T} data-reports-hero kicker={`Monthly Report · ${fyLabel}`} icon={FileBarChart} title={heroTitle} sub={heroSub}
+          actions={canEditPmo(session) && <GoldButton T={T} icon={Plus} onClick={() => { setBuildYm(null); setBuilding(true); }}>New report</GoldButton>} />
+        {err && <div style={{ color:T.textOf(T.danger), fontSize:13 }}>{err}</div>}
         {reports === null ? <div style={{ color:T.muted, fontSize:13 }}>Loading…</div> : shown.length === 0 ? (
           <div style={{ border:`1px dashed ${T.border}`, borderRadius:R.lg, background:T.surface }}>
             {isPMO
@@ -638,12 +698,77 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
               : <EmptyState T={T} icon={FileBarChart} tone={BRAND.blue} title="No reports shared with you yet"
                   message="When the PMO publishes a monthly report to you, it appears here and you get a notification." />}
           </div>
-        ) : (
+        ) : (<>
+          {latest && (() => {
+            const tag = tagOf(latest), mine = !isPMO && latestRc.find(x => x.user_id === session.user_id);
+            return (
+              <button type="button" data-report-card={latest.id} className="pmo-focusable pmo-btn pmo-lift" onClick={() => setOpenId(latest.id)}
+                style={{ display:"flex", alignItems:"center", gap: isCompact ? SP.md : SP.xl, textAlign:"left", padding: isCompact ? SP.md : SP.lg, borderRadius:R.xl,
+                  cursor:"pointer", background:T.surface, border:`1px solid ${mine && !mine.seen_at ? `${BRAND.gold}AA` : T.border}`, boxShadow:T.shadow, color:T.text,
+                  fontFamily:TYPE.body.fontFamily }}>
+                <Cover r={latest} size={isCompact ? 0.72 : 1} />
+                <div style={{ flex:1, minWidth:0 }}>
+                  <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
+                    <span style={{ ...TYPE.label, color:T.muted }}>Latest report</span>
+                    <span style={{ fontSize:11, fontWeight:700, padding:"2px 9px", borderRadius:R.pill, background:`${tag[1]}1F`, color:T.textOf ? T.textOf(tag[1]) : tag[1] }}>{tag[0]}</span>
+                    {mine && !mine.seen_at && <span style={{ fontSize:11, fontWeight:700, color:"#0D1929", background:BRAND.gold, borderRadius:R.pill, padding:"2px 9px" }}>New</span>}
+                  </div>
+                  <div style={{ fontFamily:brandSerif(), fontSize: isCompact ? 19 : 24, fontWeight:600, lineHeight:1.2, marginTop:6 }}>{latest.title}</div>
+                  <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>
+                    Figures as at {fmtDay(latest.as_at)}{latest.published_at ? ` · published ${fmtDay(latest.published_at)}` : " · not shared yet"}
+                  </div>
+                  {isPMO && latest.status === "published" && latestRc.length > 0 && (
+                    <div style={{ display:"flex", alignItems:"center", gap:8, marginTop:10, flexWrap:"wrap" }}>
+                      <span style={{ display:"inline-flex" }}>
+                        {latestRc.slice(0, 8).map((x, i) => <span key={x.user_id} title={x.seen_at ? `Opened ${fmtDay(x.seen_at)}` : "Not opened yet"}
+                          style={{ width:20, height:20, borderRadius:"50%", marginLeft: i ? -6 : 0, border:`2px solid ${T.surface}`,
+                            background: x.seen_at ? T.positive : T.surfaceRaised, boxShadow:`inset 0 0 0 1.5px ${x.seen_at ? T.positive : T.borderStrong || T.border}` }} />)}
+                      </span>
+                      <span style={{ ...TYPE.caption, color:T.muted }}>shared with {latestRc.length} · opened by {latestRc.filter(x => x.seen_at).length}</span>
+                    </div>
+                  )}
+                  {latest.note && <div style={{ ...TYPE.bodySm, color:T.textSoft, marginTop:8, display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>{latest.note}</div>}
+                </div>
+                {!isCompact && <span style={{ display:"inline-flex", alignItems:"center", gap:6, ...TYPE.caption, fontWeight:700, color:T.textOf ? T.textOf(BRAND.blue) : BRAND.blue }}><Eye size={15} /> Open</span>}
+              </button>
+            );
+          })()}
+
+          {/* The fiscal year's twelve months: what each already has */}
+          <div>
+            <div style={{ ...TYPE.label, color:T.muted, marginBottom:8 }}>{fyLabel} · month by month</div>
+            <div data-reports-months style={{ display:"grid", gap:SP.sm, gridTemplateColumns: isCompact ? "repeat(3, minmax(0,1fr))" : "repeat(6, minmax(0,1fr))" }}>
+              {fyMonths.map(m => {
+                const here = shown.filter(r => ymOf(r) === m);
+                const r = here.find(x => x.kind !== "reconstructed" && x.status === "published") || here.find(x => x.kind !== "reconstructed") || here[0];
+                const future = m > ymNow(), canBuild = canEditPmo(session) && !r && !future && m >= FIRST_YM;
+                const st = r ? tagOf(r) : future ? ["Upcoming", T.dim] : canBuild ? ["+ Build", T.gold] : ["No report", T.dim];
+                const per = periodOf(m);
+                const click = r ? () => setOpenId(r.id) : canBuild ? () => { setBuildYm(m); setBuilding(true); } : null;
+                return (
+                  <button key={m} type="button" disabled={!click} onClick={click || undefined} className="pmo-focusable pmo-btn"
+                    title={r ? r.title : canBuild ? `Build the report for ${per.label}` : per.label}
+                    style={{ textAlign:"left", padding:"10px 12px", borderRadius:R.md, cursor: click ? "pointer" : "default", fontFamily:TYPE.body.fontFamily,
+                      background: r ? T.surface : "transparent", border:`1px ${r ? "solid" : "dashed"} ${r && r.status === "published" && r.kind !== "reconstructed" ? `${T.positive}55` : T.border}`,
+                      opacity: future ? 0.55 : 1, minWidth:0 }}>
+                    <div style={{ fontFamily:brandSerif(), fontSize:15, fontWeight:600, color:T.text }}>{per.short.split(" ")[0]}</div>
+                    <div style={{ ...TYPE.caption, color:T.dim }}>{per.short.split(" ")[1]}</div>
+                    <div style={{ display:"flex", alignItems:"center", gap:5, marginTop:6, fontSize:10.5, fontWeight:700, color: st[1] === T.gold ? (T.mode === "light" ? T.goldDeep : T.gold) : (T.textOf ? T.textOf(st[1]) : st[1]),
+                      whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>
+                      {r && <span style={{ width:6, height:6, borderRadius:"50%", background:st[1], flexShrink:0 }} />}{r && r.kind === "reconstructed" ? "Baseline" : st[0]}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div style={{ ...TYPE.label, color:T.muted, marginBottom:8 }}>All reports</div>
           <div style={{ display:"grid", gap:SP.sm }}>
             {shown.map(r => {
               const rc = recOf(r.id).filter(x => !x.removed);
               const mine = !isPMO && rc.find(x => x.user_id === session.user_id);
-              const tag = r.kind === "reconstructed" ? ["Baseline · reconstructed", T.muted] : r.status === "draft" ? ["Draft", "#D89840"] : ["Published", T.positive];
+              const tag = tagOf(r);
               return (
                 <button key={r.id} data-report={r.id} type="button" className="pmo-focusable pmo-btn" onClick={() => setOpenId(r.id)}
                   style={{ display:"flex", alignItems:"center", gap:SP.md, textAlign:"left", padding:`${SP.md}px ${SP.lg}px`, borderRadius:R.lg, cursor:"pointer",
@@ -666,9 +791,10 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
               );
             })}
           </div>
-        )}
+          </div>
+        </>)}
       </div>
-      {building && <NewReportModal T={T} session={session} supa={supa} reports={reports || []} isMobile={isCompact}
+      {building && <NewReportModal T={T} session={session} supa={supa} reports={reports || []} isMobile={isCompact} initialYm={buildYm}
         onClose={() => setBuilding(false)} onBuilt={(rep) => { setBuilding(false); load().then(() => setOpenId(rep.id)); }} />}
       {openId && full && (
         <ReportViewer T={T} session={session} supa={supa} rep={full} recipients={recOf(full.id)} isMobile={isCompact}
