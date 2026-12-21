@@ -6675,7 +6675,6 @@ function CampusPage({ T, session, onSelectProject,
     borderBottom:`1px solid ${T.border}`, verticalAlign:"middle",
     whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis"};
   const ctl = {background:T.inputBg,border:"1px solid "+T.inputBorder,borderRadius:R.sm,padding:"8px 11px",fontSize:13,color:T.text,fontFamily:TYPE.body.fontFamily,outline:"none"};
-
   // Sites (one campus at a time) or Compare (every campus side by side, head to
   // head). Compare is for the PMO and guests; a PM only sees their own projects.
   const canCompare = session?.role !== "project_manager";
@@ -6710,7 +6709,7 @@ function CampusPage({ T, session, onSelectProject,
   return (
     <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
       <div className="pmo-scroll" style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",
-        padding:`${SP.lg}px ${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient}}>
+        padding:`${SP.lg}px ${vpC.isCompact ? SP.md : SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient}}>
 
       {/* Campus selector + slice summary. Same pattern as Projects: the figures
           restate the portfolio for whichever campus is selected. */}
@@ -6821,16 +6820,19 @@ function CampusPage({ T, session, onSelectProject,
             minWidth: vpC.isCompact ? 900 : undefined}}>
             <thead style={{position:"sticky",top:0,background:T.card2,zIndex:2}}>
               <tr>
-                <th style={{...th,width:58}}>#</th>
-                <SortHeader T={T} label="Project ID"      sortKey="code"     sort={sort} onToggle={toggle} minWidth={118} />
+                {/* Fixed widths for every column but the name, so the name takes
+                    what is left instead of an equal share (it was cut to one or
+                    two words) and the actions never spill past the card. */}
+                <th style={{...th,width:44}}>#</th>
+                <SortHeader T={T} label="Project ID"      sortKey="code"     sort={sort} onToggle={toggle} style={{width:128}} />
                 <SortHeader T={T} label="Project Name"    sortKey="name"     sort={sort} onToggle={toggle} />
-                <SortHeader T={T} label="Campus / Site"   sortKey="campus"   sort={sort} onToggle={toggle} />
-                <SortHeader T={T} label="Cost Centre"     sortKey="costCentre" sort={sort} onToggle={toggle} />
-                <SortHeader T={T} label="DF Rec Budget"   sortKey="df"       sort={sort} onToggle={toggle} align="right" />
-                <SortHeader T={T} label="Approved Budget" sortKey="bac"      sort={sort} onToggle={toggle} align="right" />
-                <SortHeader T={T} label="Priority"        sortKey="priority" sort={sort} onToggle={toggle} minWidth={104} />
-                <SortHeader T={T} label="Stage" sortKey="stage" sort={sort} onToggle={toggle} />
-                {isPMO && <th style={{...th,width:84,textAlign:"center"}}>Actions</th>}
+                <SortHeader T={T} label="Campus / Site"   sortKey="campus"   sort={sort} onToggle={toggle} style={{width:116}} />
+                <SortHeader T={T} label="Cost Centre"     sortKey="costCentre" sort={sort} onToggle={toggle} style={{width:116}} />
+                <SortHeader T={T} label="DF Rec"          sortKey="df"       sort={sort} onToggle={toggle} align="right" style={{width:88}} />
+                <SortHeader T={T} label="Approved"        sortKey="bac"      sort={sort} onToggle={toggle} align="right" style={{width:96}} />
+                <SortHeader T={T} label="Priority"        sortKey="priority" sort={sort} onToggle={toggle} style={{width:106}} />
+                <SortHeader T={T} label="Stage" sortKey="stage" sort={sort} onToggle={toggle} style={{width:132}} />
+                {isPMO && <th style={{...th,width:88,textAlign:"center",padding:"10px 6px 8px"}}>Actions</th>}
               </tr>
               {/* Filter band, pinned directly beneath the headers so the
                   controls visibly belong to the columns they filter. */}
@@ -6911,8 +6913,8 @@ function CampusPage({ T, session, onSelectProject,
                     <button className="pmo-focusable pmo-btn"
                       onClick={(e)=>{ e.stopPropagation(); onSelectProject?.(p.id); }} style={{background:"none",border:"none",padding:0,cursor:"pointer",color:(T.goldText || GOLD),fontSize:12.5,fontFamily:"monospace"}}>{p.code || "-"}</button>
                   </td>
-                  <td data-peek={p.name} style={{...td, minWidth:220, position:"relative", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap"}}>
-                    {p.name}
+                  <td data-peek={p.name} title={p.name} style={{...td, position:"relative", whiteSpace:"normal", lineHeight:1.35}}>
+                    <span style={{display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere"}}>{p.name}</span>
                     {hovered && onSelectProject && (
                       <>
                         <span aria-hidden="true" style={{
@@ -6941,8 +6943,8 @@ function CampusPage({ T, session, onSelectProject,
                   </td>
                   <td style={td}><StageBadge T={T} stage={p.workflow_stage}/></td>
                   {isPMO && (
-                    <td style={{...td,textAlign:"center"}} onClick={e => e.stopPropagation()}>
-                      <span style={{display:"inline-flex",gap:6}}>
+                    <td style={{...td,textAlign:"center",padding:"6px 6px",overflow:"visible"}} onClick={e => e.stopPropagation()}>
+                      <span style={{display:"inline-flex",gap:4}}>
                         <IconButton T={T} icon={Edit2} size={13} title="Edit project" onClick={() => openEdit(p)} />
                         <IconButton T={T} icon={Trash2} size={13} title="Delete project" tone={T.danger} onClick={() => startDelete(p)} />
                       </span>
@@ -11231,13 +11233,18 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
               if (!proj || pmsWithPhone.length === 0) return null;
               const msg = `PMO Update — ${proj.code || "-"}: ${proj.name}\n\nThere is a new update for you on the PMO Portal. Please review and respond:\n${PORTAL_LINK}`;
               return (
-                <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", padding:"0 0 10px" }}>
-                  <span style={{ fontSize:11, color:T.dim }}>Nudge on WhatsApp:</span>
+                // Its own strip above the composer (it had no side padding and
+                // was squeezed into the bottom of the thread).
+                <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", flexShrink:0,
+                  padding:"8px 20px", borderTop:`1px solid ${T.border}`, background:T.headerBg }}>
+                  <span style={{ fontSize:11, color:T.dim, display:"inline-flex", alignItems:"center", gap:5 }}>
+                    <MessageCircle size={12} /> Nudge on WhatsApp:
+                  </span>
                   {pmsWithPhone.map(pm => (
-                    <a key={pm.id}
+                    <a key={pm.id} className="pmo-focusable pmo-btn"
                        href={`https://wa.me/${pm.phone.replace(/[^0-9]/g,"")}?text=${encodeURIComponent(msg)}`}
                        target="_blank" rel="noopener noreferrer"
-                       style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"5px 11px", background:"rgba(37,211,102,0.10)", border:"1px solid rgba(37,211,102,0.45)", borderRadius:R.pill, color:"#25D366", fontSize:11.5, fontWeight:600, textDecoration:"none" }}>
+                       style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px", background:"rgba(37,211,102,0.10)", border:"1px solid rgba(37,211,102,0.45)", borderRadius:R.pill, color: T.mode === "light" ? "#0E7A3B" : "#25D366", fontSize:11.5, fontWeight:600, textDecoration:"none" }}>
                       {pm.full_name || pm.username}
                     </a>
                   ))}

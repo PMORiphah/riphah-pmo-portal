@@ -324,6 +324,7 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
 
 function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onViewProject }) {
   const vp = useViewport();
+  const swipe = useRef(null);
   const item = items[idx];
   useEffect(() => { getUrl(item); }, [item, getUrl]);
   useEffect(() => {
@@ -342,7 +343,10 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
       backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)",
       display: "flex", alignItems: "center", justifyContent: "center", padding: "4vh 4vw",
     }}>
-      <div style={vp.isCompact
+      <div onTouchStart={(e) => { swipe.current = e.touches[0]?.clientX ?? null; }}
+        onTouchEnd={(e) => { const x0 = swipe.current; swipe.current = null; const x1 = e.changedTouches[0]?.clientX;
+          if (x0 != null && x1 != null && Math.abs(x1 - x0) > 50 && items.length > 1) onNav(x1 < x0 ? 1 : -1); }}
+        style={vp.isCompact
         ? { position: "relative", width: "100%", height: "68vh" }
         : { position: "relative", width: "min(1100px, 100%)", maxHeight: "82vh", aspectRatio: "16/10" }}>
         {urls[item.id] ? (
@@ -359,9 +363,9 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
         {items.length > 1 && (
           <>
             <button className="pmo-focusable" onClick={() => onNav(-1)} title="Previous"
-              style={navBtnStyle("left")}><ChevronLeft size={20} color="#fff" /></button>
+              style={navBtnStyle("left", vp.isCompact)}><ChevronLeft size={20} color="#fff" /></button>
             <button className="pmo-focusable" onClick={() => onNav(1)} title="Next"
-              style={navBtnStyle("right")}><ChevronRight size={20} color="#fff" /></button>
+              style={navBtnStyle("right", vp.isCompact)}><ChevronRight size={20} color="#fff" /></button>
           </>
         )}
       </div>
@@ -396,8 +400,10 @@ const chipStyle = {
   display: "flex", alignItems: "center", justifyContent: "center",
   backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)",
 };
-const navBtnStyle = (side) => ({
-  position: "absolute", top: "50%", [side]: -52, transform: "translateY(-50%)",
+// Desktop: just outside the picture. Phones: inside it (outside was half off
+// the screen), and a swipe moves too.
+const navBtnStyle = (side, compact) => ({
+  position: "absolute", top: "50%", [side]: compact ? 8 : -52, transform: "translateY(-50%)", zIndex: 2,
   width: 40, height: 40, borderRadius: "50%", cursor: "pointer",
   background: "rgba(8,16,32,.72)", border: "1px solid rgba(255,255,255,.16)",
   display: "flex", alignItems: "center", justifyContent: "center",
