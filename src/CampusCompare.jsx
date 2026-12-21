@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
-import { Download, ArrowUpDown, ArrowDown, ArrowUp, X, Plus, ExternalLink } from "lucide-react";
+import { Download, ArrowUpDown, ArrowDown, ArrowUp, X, Plus, ExternalLink, Scale, Sparkles } from "lucide-react";
 import { TYPE, SP, R, BRAND } from "./theme.js";
-import { Button, Surface } from "./ui.jsx";
+import { Button, Surface, EmptyState } from "./ui.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    CAMPUS VS CAMPUS (PMO, 8 Oct 2026)
@@ -134,7 +134,7 @@ const heat = (T, v, kind) => {
 
 function StageBar({ stages, total, height = 8 }) {
   return (
-    <div style={{ display: "flex", height, borderRadius: height / 2, overflow: "hidden", background: "rgba(127,127,127,.15)", minWidth: 80 }}>
+    <div style={{ display: "flex", height, borderRadius: height / 2, overflow: "hidden", background: "rgba(127,127,127,.15)", minWidth: 64 }}>
       {stages.map(s => s.n ? <div key={s.key} title={`${s.label}: ${s.n}`} style={{ width: `${(s.n / total) * 100}%`, background: s.color }} /> : null)}
     </div>
   );
@@ -145,9 +145,9 @@ function AllCampuses({ T, rows, sortKey, setSortKey, dir, setDir, picked, toggle
     const col = COLS.find(c => c.key === sortKey) || COLS[1];
     return [...rows].sort((a, b) => (dir === "desc" ? -1 : 1) * (col.sort(a) - col.sort(b)) || b.df - a.df);
   }, [rows, sortKey, dir]);
-  const th = { ...TYPE.label, color: T.muted, padding: "10px 8px 8px", textAlign: "right", whiteSpace: "normal", lineHeight: 1.25, maxWidth: 96, verticalAlign: "bottom", background: T.surfaceRaised,
+  const th = { ...TYPE.label, color: T.muted, padding: "10px 6px 8px", textAlign: "right", whiteSpace: "normal", lineHeight: 1.25, maxWidth: 92, verticalAlign: "bottom", background: T.surfaceRaised,
     boxShadow: `inset 0 -1px 0 ${T.border}`, position: "sticky", top: 0, zIndex: 1, cursor: "pointer", userSelect: "none" };
-  const td = { ...TYPE.bodySm, color: T.text, padding: "9px 8px", borderBottom: `1px solid ${T.border}`, textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap" };
+  const td = { ...TYPE.bodySm, color: T.text, padding: "9px 6px", borderBottom: `1px solid ${T.border}`, textAlign: "right", verticalAlign: "middle", whiteSpace: "nowrap" };
   const cols = showPast ? [...COLS, { key: "pastOpen", label: "Past projects open", sort: r => r.pastOpen || 0, show: r => r.pastOpen ?? "—", tip: "Projects from earlier fiscal years still open at the campus" }] : COLS;
   const head = (c) => (
     <th key={c.key} data-col={c.key} style={th} title={c.tip} onClick={() => { if (sortKey === c.key) setDir(d => d === "desc" ? "asc" : "desc"); else { setSortKey(c.key); setDir("desc"); } }}>
@@ -199,7 +199,7 @@ function AllCampuses({ T, rows, sortKey, setSortKey, dir, setDir, picked, toggle
     <div data-tour="compare-table" className="pmo-scroll" style={{ overflowX: "auto", border: `1px solid ${T.border}`, borderRadius: R.lg, background: T.surface }}>
       <table style={{ width: "100%", borderCollapse: "collapse", minWidth: isCompact ? 980 : 0 }}>
         <thead><tr>
-          <th data-col="pick" style={{ ...th, textAlign: "left", cursor: "default", width: 34 }} title="Tick up to three to compare head to head" />
+          <th data-col="pick" style={{ ...th, textAlign: "left", cursor: "default", width: 30, paddingLeft: 10 }} title="Tick up to three to compare head to head" />
           <th data-col="campus" style={{ ...th, textAlign: "left", cursor: "default" }}>Campus / site</th>
           <th data-col="stages" style={{ ...th, textAlign: "left", cursor: "default" }}>Stages</th>
           {cols.map(head)}
@@ -207,7 +207,7 @@ function AllCampuses({ T, rows, sortKey, setSortKey, dir, setDir, picked, toggle
         <tbody>
           {sorted.map((r, i) => (
             <tr key={r.campus} data-campus={r.campus} style={{ background: picked.includes(r.campus) ? `${BRAND.blue}14` : i % 2 ? T.tableRow : "transparent" }}>
-              <td style={{ ...td, textAlign: "left" }}>
+              <td style={{ ...td, textAlign: "left", paddingLeft: 10 }}>
                 <input type="checkbox" aria-label={`Compare ${r.campus}`} checked={picked.includes(r.campus)}
                   disabled={!picked.includes(r.campus) && picked.length >= 3} onChange={() => togglePick(r.campus)} />
               </td>
@@ -216,7 +216,7 @@ function AllCampuses({ T, rows, sortKey, setSortKey, dir, setDir, picked, toggle
                   style={{ border: 0, background: "none", padding: 0, color: T.text, fontWeight: 700, fontSize: 13, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 5 }}>
                   {r.campus}<ExternalLink size={11} color={T.muted} /></button>
               </td>
-              <td style={{ ...td, textAlign: "left", width: 100 }}><StageBar stages={r.stages} total={r.projects} /></td>
+              <td style={{ ...td, textAlign: "left", width: 84 }}><StageBar stages={r.stages} total={r.projects} /></td>
               {cols.map(c => {
                 const g = c.good?.(r), b = c.bad?.(r);
                 return (
@@ -234,7 +234,7 @@ function AllCampuses({ T, rows, sortKey, setSortKey, dir, setDir, picked, toggle
   );
 }
 
-function HeadToHead({ T, rows, picked, togglePick, onOpenCampus, onSelectProject, isCompact }) {
+function HeadToHead({ T, rows, picked, togglePick, setPicked, onOpenCampus, onSelectProject, isCompact }) {
   const sel = picked.map(c => rows.find(r => r.campus === c)).filter(Boolean);
   const metrics = [
     { label: "Projects", v: r => r.projects, show: r => r.projects, neutral: true },
@@ -250,21 +250,23 @@ function HeadToHead({ T, rows, picked, togglePick, onOpenCampus, onSelectProject
   const others = rows.filter(r => !picked.includes(r.campus)).sort((a, b) => b.df - a.df);
   return (
     <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: SP.md }}>
+      {sel.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: SP.md }}>
         <span style={{ ...TYPE.label, color: T.muted, marginRight: 4 }}>Comparing</span>
         {sel.map(r => (
           <span key={r.campus} style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 6px 4px 11px", borderRadius: R.pill, background: `${BRAND.blue}22`, border: `1px solid ${BRAND.blue}66`, fontSize: 12.5, color: T.text, fontWeight: 600 }}>
             {r.campus}<button type="button" className="pmo-focusable" title={`Remove ${r.campus}`} onClick={() => togglePick(r.campus)} style={{ border: 0, background: "none", color: T.muted, cursor: "pointer", display: "flex", padding: 2 }}><X size={12} /></button>
           </span>
         ))}
-        {picked.length < 3 && others.map(r => (
+        {picked.length < 3 && sel.length >= 2 && others.map(r => (
           <button key={r.campus} type="button" className="pmo-focusable" onClick={() => togglePick(r.campus)}
             style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 10px", borderRadius: R.pill, background: "transparent", border: `1px dashed ${T.border}`, fontSize: 12, color: T.muted, cursor: "pointer" }}>
             <Plus size={11} />{r.campus}</button>
         ))}
-      </div>
+      </div>}
       {sel.length < 2 ? (
-        <div style={{ border: `1px dashed ${T.border}`, borderRadius: R.lg, padding: SP.xxl, textAlign: "center", color: T.muted, fontSize: 13.5 }}>Pick two or three campuses above.</div>
+        <H2HEmpty T={T} rows={rows} picked={picked} togglePick={togglePick} setPicked={setPicked} isCompact={isCompact} />
+      ) : isCompact ? (
+        <H2HStacked T={T} sel={sel} metrics={metrics} onOpenCampus={onOpenCampus} onSelectProject={onSelectProject} />
       ) : (
         <div data-tour="compare-h2h-grid" style={{ display: "grid", gridTemplateColumns: isCompact ? `repeat(${sel.length}, minmax(240px, 1fr))` : `repeat(${sel.length}, minmax(0, 1fr))`, gap: SP.md, overflowX: isCompact ? "auto" : "visible" }}>
           {sel.map(r => (
@@ -285,7 +287,7 @@ function HeadToHead({ T, rows, picked, togglePick, onOpenCampus, onSelectProject
                   return (
                     <div key={m.label} data-metric={m.label} style={{ padding: "7px 0", borderTop: `1px solid ${T.border}` }}>
                       <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-                        <span style={{ fontSize: 11.5, color: T.muted, flex: 1 }}>{m.label}</span>
+                        <span style={{ fontSize: 11.5, color: T.muted, flex: 1 }}>{m.label}{m.bad && <span style={{ opacity: .65 }}> · lower is better</span>}</span>
                         <span style={{ fontSize: 14, fontWeight: 700, color: lead ? T.textOf(m.bad ? T.positive : T.positive) : T.text }}>{m.show(r)}</span>
                       </div>
                       <div style={{ height: 5, borderRadius: 3, background: "rgba(127,127,127,.15)", marginTop: 4, overflow: "hidden" }}>
@@ -316,6 +318,116 @@ function HeadToHead({ T, rows, picked, togglePick, onOpenCampus, onSelectProject
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/* Head to head with fewer than two campuses: instead of one line on an empty
+   screen, every campus as a mini card to tick, plus a few pairs worth a look. */
+function H2HEmpty({ T, rows, picked, togglePick, setPicked, isCompact }) {
+  const byDf = [...rows].sort((a, b) => b.df - a.df);
+  const withMoney = rows.filter(r => r.df > 0);
+  const byRel = [...withMoney].sort((a, b) => b.releasedRate - a.releasedRate);
+  const byPdd = [...rows].filter(r => r.projects).sort((a, b) => b.pddNot / b.projects - a.pddNot / a.projects);
+  const pairs = [];
+  const add = (label, a, b) => { if (a && b && a.campus !== b.campus && !pairs.some(p => p.key === [a.campus, b.campus].sort().join("|"))) pairs.push({ key: [a.campus, b.campus].sort().join("|"), label, a, b }); };
+  add("The two largest by DF", byDf[0], byDf[1]);
+  add("Fastest vs slowest release", byRel[0], byRel[byRel.length - 1]);
+  add("Most PDDs outstanding vs fewest", byPdd[0], byPdd[byPdd.length - 1]);
+  const need = 2 - picked.length;
+  return (
+    <div data-tour="compare-h2h-empty" style={{ border: `1px dashed ${T.borderStrong || T.border}`, borderRadius: R.lg, background: T.surface, padding: isCompact ? SP.md : SP.lg }}>
+      <EmptyState T={T} icon={Scale} tone={BRAND.blue} compact
+        title={picked.length ? `Pick ${need === 1 ? "one more campus" : "two campuses"} to compare` : "Pick two or three campuses"}
+        message={picked.length ? `${picked[0]} is ready. Add another campus below, or start from a suggested pair.` : "Tick campuses below, or start from one of the suggested pairs."} />
+      {pairs.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: SP.sm, justifyContent: "center", marginBottom: SP.lg }}>
+          {pairs.map(p => (
+            <button key={p.key} type="button" data-pair={p.key} className="pmo-focusable pmo-btn pmo-lift" onClick={() => setPicked([p.a.campus, p.b.campus])}
+              style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: R.pill, cursor: "pointer",
+                border: `1px solid ${BRAND.gold}66`, background: `${BRAND.gold}14`, color: T.text, fontSize: 12.5, fontFamily: TYPE.body.fontFamily, textAlign: "left" }}>
+              <Sparkles size={13} color={T.goldText || BRAND.gold} />
+              <span><span style={{ color: T.muted }}>{p.label}:</span> <b>{p.a.campus}</b> <span style={{ color: T.muted }}>vs</span> <b>{p.b.campus}</b></span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: "grid", gap: SP.sm, gridTemplateColumns: isCompact ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fill, minmax(190px, 1fr))" }}>
+        {byDf.map(r => {
+          const on = picked.includes(r.campus);
+          return (
+            <button key={r.campus} type="button" data-campus={r.campus} aria-pressed={on} className="pmo-focusable pmo-btn pmo-lift" onClick={() => togglePick(r.campus)}
+              style={{ display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", borderRadius: R.md, cursor: "pointer", textAlign: "left",
+                border: `1px solid ${on ? `${BRAND.blue}AA` : T.border}`, background: on ? `${BRAND.blue}1F` : T.surfaceRaised || T.surface,
+                color: T.text, fontFamily: TYPE.body.fontFamily, minWidth: 0 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 6, width: "100%" }}>
+                <span style={{ fontWeight: 700, fontSize: 13, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.campus}</span>
+                {on ? <X size={12} color={T.muted} /> : <Plus size={12} color={T.muted} />}
+              </span>
+              <StageBar stages={r.stages} total={r.projects} height={6} />
+              <span style={{ fontSize: 11, color: T.muted }}>{r.projects} project{r.projects === 1 ? "" : "s"} · {fmtM(r.df)} · {pct(r.releasedRate)} released</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* Head to head on a phone: side-by-side cards were cut at the screen edge, so
+   each metric is one row with every campus's figure and bar beneath it. */
+function H2HStacked({ T, sel, metrics, onOpenCampus, onSelectProject }) {
+  const cols = `repeat(${sel.length}, minmax(0, 1fr))`;
+  return (
+    <div data-tour="compare-h2h-grid" style={{ border: `1px solid ${T.border}`, borderRadius: R.lg, background: T.surface, overflow: "hidden" }}>
+      <div style={{ display: "grid", gridTemplateColumns: cols, gap: 8, padding: "10px 12px", background: T.surfaceRaised || T.surface, borderBottom: `1px solid ${T.border}` }}>
+        {sel.map(r => (
+          <button key={r.campus} type="button" data-campus={r.campus} className="pmo-focusable" onClick={() => onOpenCampus(r.campus)}
+            style={{ border: 0, background: "none", padding: 0, textAlign: "left", cursor: "pointer", minWidth: 0, color: T.text }}>
+            <div style={{ fontWeight: 700, fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.campus}</div>
+            <div style={{ marginTop: 5 }}><StageBar stages={r.stages} total={r.projects} height={6} /></div>
+          </button>
+        ))}
+      </div>
+      {metrics.map(m => {
+        const vals = sel.map(x => num(m.v(x)));
+        const max = Math.max(...vals, m.pctScale ? 1 : 0);
+        const best = m.bad ? Math.min(...vals) : Math.max(...vals);
+        return (
+          <div key={m.label} data-metric={m.label} style={{ padding: "8px 12px", borderBottom: `1px solid ${T.border}` }}>
+            <div style={{ fontSize: 11, color: T.muted, marginBottom: 4 }}>{m.label}{m.bad ? <span style={{ opacity: .7 }}> · lower is better</span> : null}</div>
+            <div style={{ display: "grid", gridTemplateColumns: cols, gap: 8 }}>
+              {sel.map((r, i) => {
+                const lead = !m.neutral && vals[i] === best && vals.some(v => v !== vals[i]);
+                return (
+                  <div key={r.campus} style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: lead ? T.textOf(T.positive) : T.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.show(r)}</div>
+                    <div style={{ height: 4, borderRadius: 2, background: "rgba(127,127,127,.15)", marginTop: 3, overflow: "hidden" }}>
+                      <div style={{ height: "100%", width: `${max ? (vals[i] / max) * 100 : 0}%`, background: m.bad ? "#E8A63C" : BRAND.blue }} />
+                    </div>
+                    {m.sub && m.sub(r) && <div style={{ fontSize: 10, color: T.muted, marginTop: 2, lineHeight: 1.3 }}>{m.sub(r)}</div>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+      <div style={{ padding: "8px 12px" }}>
+        <div style={{ ...TYPE.label, color: T.muted, marginBottom: 4 }}>Largest projects</div>
+        <div style={{ display: "grid", gridTemplateColumns: cols, gap: 8 }}>
+          {sel.map(r => (
+            <div key={r.campus} style={{ minWidth: 0 }}>
+              {r.top.map(p => (
+                <button key={p.id} type="button" className="pmo-focusable" onClick={() => onSelectProject?.(p.id)}
+                  style={{ display: "block", width: "100%", border: 0, background: "none", padding: "3px 0", cursor: "pointer", textAlign: "left", color: T.text, fontSize: 11.5, lineHeight: 1.3 }}>
+                  {p.name} <span style={{ color: T.muted, whiteSpace: "nowrap" }}>{fmtM(p.df_recommended_amount)}</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
@@ -377,7 +489,7 @@ export function CampusCompare({ T, session, supa, isCompact, onOpenCampus, onSel
           </div>
         </>
       ) : (
-        <HeadToHead T={T} rows={rows} picked={picked} togglePick={togglePick} onOpenCampus={onOpenCampus} onSelectProject={onSelectProject} isCompact={isCompact} />
+        <HeadToHead T={T} rows={rows} picked={picked} togglePick={togglePick} setPicked={setPicked} onOpenCampus={onOpenCampus} onSelectProject={onSelectProject} isCompact={isCompact} />
       )}
     </div>
   );
