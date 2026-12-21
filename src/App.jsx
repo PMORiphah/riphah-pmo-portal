@@ -9,6 +9,10 @@ const lazyPage = (load, name) => lazy(() => load().catch(() => {
   return { [name]: () => null };
 }).then(m => ({ default: m[name] })));
 const PhotoWallPage = lazyPage(() => import("./PhotoWall.jsx"), "PhotoWallPage");
+// Super AI (preview only, AI_ON): every AI surface is its own lazy chunk, so the production build drops them.
+import { AI_ON } from "./aiFlags.js";
+const TodaysBriefing = AI_ON ? lazyPage(() => import("./ai/TodaysBriefing.jsx"), "TodaysBriefing") : null;
+const AiStudioPage = AI_ON ? lazyPage(() => import("./ai/AiStudio.jsx"), "AiStudioPage") : null;
 import { RiskRegisterPage, ProjectRisksPanel } from "./RiskRegister.jsx";
 import { ProjectLessonsPanel } from "./LessonsLearned.jsx";
 import { ProjectBenefitsPanel } from "./BenefitsRealized.jsx";
@@ -397,6 +401,8 @@ const PMO_NAV = [
   { id:"achievements", Icon:Trophy, label:"PMO Achievements" },
   // Renamed "PMO Workspace" on /preview/ (16 Dec 2026, WORKSPACE_ON); the id stays "goals" for links and emails.
   { id:"goals", Icon:Target, label: WORKSPACE_ON ? "PMO Workspace" : "PMO Goals" },
+  // Super AI (preview only): suggestions inbox, readings and cost (PMO and Head PMO).
+  ...(AI_ON ? [{ id:"aistudio", Icon:Sparkles, label:"AI Studio" }] : []),
   // New PDDs from the E-PDD portal (PMO). Under Administration since 5 Nov 2026 (PMO), above User Management.
   { id:"review", Icon:ClipboardCheck, label:"PMO Review" },
   { id:"users", Icon:Users,    label:"User Management" },
@@ -738,7 +744,7 @@ function FootIcon({ T, icon: Icon, label, title, onClick, tone, dot, active, ...
   );
 }
 
-function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
+function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
                   T, collapsed, setCollapsed, mobileOpen, setMobileOpen, isCompact,
                   fyLabel = "FY 2026-27", navStats = null, dark, setDark, onLogout }) {
   const roleFiltered = NAV.filter(n => {
@@ -897,6 +903,8 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
         {!mini && <span style={{ flex:1, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{label}</span>}
         {/* New PDDs from the E-PDD portal that the PMO has not opened yet. */}
         {id === "review" && <Count n={reviewCount} tone={BRAND.gold} ink="#1A1206" />}
+        {/* Super AI: open suggestions waiting for the PMO. */}
+        {AI_ON && id === "aistudio" && <Count n={aiCount} tone={BRAND.gold} ink="#1A1206" />}
         {/* Board reports shared with this person and not yet opened. */}
         {id === "reports" && <Count n={reportsNew} tone={BRAND.gold} ink="#1A1206" />}
         {/* Unread follow-up messages on past projects. */}
@@ -948,7 +956,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
   const NavTile = ({ id, Icon, label, admin }) => {
     const active = page === id;
     const go = () => { setPage(id); setMobileOpen(false); };
-    const badge = id === "review" ? [reviewCount, BRAND.gold, "#1A1206"] : id === "reports" ? [reportsNew, BRAND.gold, "#1A1206"]
+    const badge = id === "review" ? [reviewCount, BRAND.gold, "#1A1206"] : AI_ON && id === "aistudio" ? [aiCount, BRAND.gold, "#1A1206"] : id === "reports" ? [reportsNew, BRAND.gold, "#1A1206"]
       : id === "past" ? [pastCount, BRAND.gold, "#1A1206"] : id === "upd" ? [unreadCount, DATA.danger, "#fff"] : null;
     return (
       <div data-nav={id} aria-current={active ? "page" : undefined} role="button" tabIndex={0} title={label}
@@ -1269,7 +1277,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
 // to change with it.
 const MOBILE_TAB_PRIORITY = ["cmd", "proj", "upd", "photowall", "camp", "perf", "risks", "cashflow", "team"];
 
-function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unreadCount = 0, reviewCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false }) {
+function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false }) {
   const filtered = NAV.filter(n => {
     if (n.pmoOnly && session?.role !== "pmo") return false;
     if (n.pastOnly && !(session?.role === "pmo" || pastAllowed)) return false;
@@ -1287,7 +1295,7 @@ function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unr
   // (Under Administration since 5 Nov 2026, so always in the drawer for the PMO.)
   const reviewInMore = reviewCount > 0 && session?.role === "pmo";
   const pastInMore = pastCount > 0 && !primary.some(n => n.id === "past") && filtered.some(n => n.id === "past");
-  const moreCount = (reviewInMore ? reviewCount : 0) + (pastInMore ? pastCount : 0);
+  const moreCount = (reviewInMore ? reviewCount : 0) + (pastInMore ? pastCount : 0) + (AI_ON && session?.role === "pmo" ? aiCount : 0);
 
   const Tab = ({ id, Icon, label, onClick, active }) => (
     <button onClick={onClick} className={`pmo-focusable${active ? " pmo-hot" : ""}`} style={{
@@ -4073,7 +4081,7 @@ function BudgetFunnel({ T, isCompact, steps, split, insight }) {
 }
 
 // ─── COMMAND CENTER ───────────────────────────────────────────────────────────
-function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", initialTab, initialCard }) {
+function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "FY 2026-27", initialTab, initialCard }) {
   const vp = useViewport();
   // §10 — the hero's lighting follows the pointer, so the executive block
   // responds to attention rather than sitting inert.
@@ -4527,6 +4535,12 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
         );
       })()}
 
+      {/* Super AI (preview only): today's briefing, below the hero and above the tabs. Not in the Simulation. */}
+      {AI_ON && supaFn && typeof window !== "undefined" && !window.__PMO_SIM__ && (
+        <Suspense fallback={null}>
+          <TodaysBriefing T={T} session={session} supa={supaFn} onSelectProject={onSelectProject} isCompact={vp.isCompact} />
+        </Suspense>
+      )}
       {/* ── TAB BAR ── */}
       {/* Entrance order (§21): header → tabs → KPI strip → chart, each offset
           by ~60ms. Total under 900ms, so nobody waits on the animation. */}
@@ -14881,6 +14895,7 @@ const PAGE_TITLES = {
   reports: { title:"Monthly Report", subtitle:"Monthly Board reports on the CAPEX portfolio" },
   schedule: { title:"Timeline & Schedule", subtitle:"Planned and actual dates of the FY 2026-27 projects" },
   review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, checked every 5 minutes" },
+  ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle:"Suggestions, readings and what the assistant costs (preview)" } } : {}),
   benefits: { title:"Benefits Realization", subtitle:"Revenue, student experience and patient experience from completed FY 25-26 and FY 26-27 projects" },
   achievements: { title:"PMO Achievements", subtitle:"What the PMO has achieved" },
   goals: WORKSPACE_ON
@@ -15589,6 +15604,8 @@ export default function App() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadTick, setUnreadTick] = useState(0); // bump to force an immediate refresh
   const [reviewCount, setReviewCount] = useState(0); // PDDs from the E-PDD portal not yet opened (PMO)
+  const [aiCount, setAiCount] = useState(0);         // Super AI: open suggestions (PMO, preview only)
+  const [aiTick, setAiTick] = useState(0);
   const [pastAllowed, setPastAllowed] = useState(false); // PMO, or manages at least one past project
   const reviewAllowed = reviewWork;   // a PMO Review worker who is not (also) a Head PMO still gets the page
   const [pastCount, setPastCount] = useState(0);         // unread past-project follow-up messages
@@ -15844,6 +15861,21 @@ export default function App() {
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", onVisible); };
   }, [session?.access_token, session?.role, reviewTick]);
+
+  // Super AI (preview only): open suggestions for the AI Studio badge. PMO only (not the Head PMO's view).
+  useEffect(() => {
+    if (!AI_ON || !session?.access_token || !canEditPmo(session) || window.__PMO_SIM__) { setAiCount(0); return; }
+    let alive = true;
+    const fetchCount = async () => {
+      try {
+        const r = await supa("/rest/v1/ai_suggestions?select=id&status=eq.open&limit=1000", {}, session.access_token);
+        if (alive) setAiCount(Array.isArray(r) ? r.length : 0);
+      } catch (_) {}
+    };
+    fetchCount();
+    const iv = setInterval(fetchCount, 120000);
+    return () => { alive = false; clearInterval(iv); };
+  }, [session?.access_token, session?.role, session?.headView, aiTick]);
 
   // Global unread-comment count (for sidebar badge) — polls every 45s.
   // "Unread for me" = a comment I can see, that I didn't write, and haven't opened yet.
@@ -16264,6 +16296,7 @@ export default function App() {
     // empty list rather than saying anything.
     (page === "review" && session?.role !== "pmo" && !reviewAllowed) ? "proj" :
     ((page === "cashflow" || page === "inventory" || page === "goals" || page === "achievements") && session?.role !== "pmo") ? "proj" :
+    (page === "aistudio" && (!AI_ON || session?.role !== "pmo")) ? "proj" :
     (page === "past" && session?.role !== "pmo" && !pastAllowed) ? "proj" :
     (page === "reports" && session?.role !== "pmo" && !reportsAllowed && !reportsPinned) ? "proj" :
     page;
@@ -16411,7 +16444,7 @@ export default function App() {
       }} />
       <Sidebar
         T={T} page={effectivePage} setPage={navigateToPage} session={session} getSession={getSession}
-        unreadCount={unreadCount} reviewCount={reviewCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed} reviewAllowed={reviewAllowed} reportsNew={reportsUnseen.length} onChangePassword={() => setShowChangePassword(true)}
+        unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed} reviewAllowed={reviewAllowed} reportsNew={reportsUnseen.length} onChangePassword={() => setShowChangePassword(true)}
         simShared={simShareButton}
         collapsed={navCollapsed} setCollapsed={setNavCollapsed}
         mobileOpen={navMobileOpen} setMobileOpen={setNavMobileOpen}
@@ -16420,7 +16453,7 @@ export default function App() {
       />
       {vp.isCompact && (
         <BottomTabBar T={T} page={effectivePage} setPage={(id) => { setNavMobileOpen(false); navigateToPage(id); }} session={session}
-          unreadCount={unreadCount} reviewCount={reviewCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed}
+          unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed}
           moreOpen={navMobileOpen} onMore={() => setNavMobileOpen(o => !o)} />
       )}
       <ToastHost T={T} />
@@ -16453,7 +16486,7 @@ export default function App() {
           />
         ) : (
           <>
-            {effectivePage === "cmd"  && <CommandCenter T={T} session={session} onSelectProject={openProject} fyLabel={portal.fy} initialTab={dashTab} />}
+            {effectivePage === "cmd"  && <CommandCenter T={T} session={session} supa={supa} onSelectProject={openProject} fyLabel={portal.fy} initialTab={dashTab} />}
             {effectivePage === "proj" && <ProjectsPage T={T} session={session} onSelectProject={openProject}
               search={projSearch} setSearch={setProjSearch}
               fFY={projFFY} setFFY={setProjFFY} fOrg={projFOrg} setFOrg={setProjFOrg}
@@ -16513,6 +16546,12 @@ export default function App() {
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <InventoryPage T={T} session={session} supa={supa} onOpenProject={openProject}
               onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
+          </Suspense>
+        )}
+        {AI_ON && effectivePage === "aistudio" && (
+          <Suspense fallback={<div style={{ flex:1 }} />}>
+            <AiStudioPage T={T} session={session} supa={supa} isCompact={vp.isCompact} onOpenProject={openProject}
+              onCountChange={() => setAiTick(t => t + 1)} />
           </Suspense>
         )}
         {effectivePage === "review" && <PmoReviewPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
