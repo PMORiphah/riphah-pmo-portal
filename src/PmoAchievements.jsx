@@ -551,7 +551,7 @@ function MilestoneRibbon({ T, compact, dots, today, isCurrent, onOpen, anim }) {
   const hotA = hot && dots.find(d => d.a.id === hot)?.a;
   const goldInk = T.mode === "light" ? (T.goldDeep || BRAND.goldDeep) : BRAND.gold;
   return (
-    <div data-chart="timeline" data-ribbon="" style={{ marginTop: 4 }}>
+    <div data-chart="timeline" data-pa-ribbon="" style={{ marginTop: 4 }}>
       {halves.map(([m0, m1]) => (
         <div key={m0} style={{ display: "grid", gridTemplateColumns: `repeat(${m1 - m0}, minmax(0, 1fr))`, gap: compact ? 3 : 4, marginTop: m0 ? SP.md : 0 }}>
           {byM.slice(m0, m1).map((list, j) => {

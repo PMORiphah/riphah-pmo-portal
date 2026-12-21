@@ -10090,8 +10090,11 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             return (
               <>
                 <div style={{ ...TYPE.bodySm, color:T.textSoft, margin:"-4px 0 14px" }}>{line}</div>
+                {/* data-budget-ladder kept from Wave 2 (the ladder became this waterfall). */}
+                <div data-budget-ladder="">
                 <BudgetWaterfall T={T} su={details.su_requested_amount} df={details.df_recommended_amount} bac={details.bac}
                   released={details.amount_released} paid={details.payments_made} fmt={m1} fmtFull={fmtFull} horizontal={vpD.isCompact} />
+                </div>
               </>
             );
           })()}
