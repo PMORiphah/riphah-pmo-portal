@@ -4,7 +4,7 @@ import {
   ChevronDown, ChevronRight, Landmark, PiggyBank, BarChart3, PieChart as PieIcon,
 } from "lucide-react";
 import {
-  ResponsiveContainer, ComposedChart, BarChart, Bar, Line,
+  ResponsiveContainer, ComposedChart, BarChart, Bar, Line, Area, Cell, ReferenceDot,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
 import { TYPE, SP, R, MOTION, BRAND, DATA, seriesColours } from "./theme.js";
@@ -14,6 +14,7 @@ import {
   Select, Input, useCountUp, useCursorLight,
 } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
+import { ChartCard, LegendRow, todayRule, axisTitle, brandPalette, tickInterval, useChartWidth, yAxisWidth, barValueLabel } from "./ds.jsx";
 
 // charts.jsx pulls in recharts and is deliberately kept off the critical path
 // (see App.jsx) — it is loaded only after sign-in, when a chart is actually
@@ -258,7 +259,8 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
     // Sort first, then colour: assigning by map order gave the largest bar
     // whatever hue its insertion position happened to land on.
     const sorted = Object.values(m).sort((a,b) => b.value - a.value);
-    const cols = seriesColours(sorted.length, T.mode !== "light");
+    // Wave 2: brand palette (gold for the leader, then blues and teals; no olive or lime).
+    const cols = brandPalette(T, sorted.length);
     return sorted.map((x,i) => ({ ...x, count:x.projects.size, key:x.name,
       label:x.name, color:cols[i],
       meta:`${x.projects.size} project${x.projects.size===1?"":"s"}` }));
@@ -279,14 +281,14 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
       m[k].value += Number(r.amount) || 0;
     });
     const sorted = Object.values(m).sort((a,b) => b.value - a.value);
-    const cols = seriesColours(sorted.length, T.mode !== "light");
+    const cols = brandPalette(T, sorted.length, { leader:false });
     return sorted.map((x,i) => ({ key:x.name, name:x.name, value:x.value, color:cols[i] }));
   }, [cap, T.mode]);
 
   const pmdcMonthly = useMemo(
     () => monthly.filter(x => x.pmdc > 0).map(x => ({ label:x.label, pmdc:x.pmdc })), [monthly]);
   const invMonthly = useMemo(
-    () => monthly.filter(x => x.investment > 0).map(x => ({ label:x.label, investment:x.investment })), [monthly]);
+    () => monthly.filter(x => x.investment > 0).map(x => ({ label:x.label, month:x.month, investment:x.investment })), [monthly]);
 
   const totals = useMemo(() => {
     const capex = sum(cap, r => r.bucket === "capex");
@@ -320,6 +322,15 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
 
   const axis = axisStyle(T);
   const pad = isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px ${SP.xxl}px`;
+  // Wave 2 chart frame: tick density by width, the current month for the Today rule
+  // (future months fade to 55%), the peak month marked.
+  const [mRef, mW] = useChartWidth();
+  const [iRef, iW] = useChartWidth();
+  const nowKey = new Date().toISOString().slice(0, 7);
+  const nowLabel = (monthly.find(x => String(x.month).slice(0, 7) === nowKey) || {}).label || null;
+  const isFuture = (iso) => String(iso).slice(0, 7) > nowKey;
+  const mY = yAxisWidth(monthly.map(x => x.total), fmtM);
+  const mYc = yAxisWidth(monthly.map(x => x.cumulative), fmtM);
 
   if (rows === null) {
     return (
@@ -408,20 +419,19 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
 
         {/* ── Monthly profile ──────────────────────────────────────────── */}
         <Reveal>
-        <Section T={T} tone={BRAND.blue} pad={SP.lg} data-tour="cf-monthly">
-          <SectionTitle T={T} icon={BarChart3} title="Monthly cashflow profile"
-            sub="Planned spend by month, with the running cumulative across the fiscal year" />
-          {/* Axis titles in the chart's own corners: the left axis is the month's spend, the
-              right one the running cumulative line. The legend used to sit at the right, so its
-              last item ("PMDC") read as the right axis's title (Wave 1, bug 37). */}
-          <div style={{ display:"flex", justifyContent:"space-between", gap:SP.md,
-            ...TYPE.caption, fontSize:10.5, color:T.dim, margin:`${SP.xs}px 2px -2px` }}>
-            <span>Monthly spend (PKR)</span>
-            <span style={{ color:T.textOf(DATA.positive), fontWeight:600 }}>Cumulative (PKR) →</span>
-          </div>
-          <div style={{ height: isCompact ? 250 : 300 }}>
+        <ChartCard T={T} icon={BarChart3} color={BRAND.blue} data-tour="cf-monthly"
+          title="Monthly cashflow profile"
+          insight={totals.peak
+            ? `${totals.peak.label} carries the heaviest load at ${fmtM(totals.peak.total)} · PMDC is ${pctPmdc.toFixed(1)}% of the CAPEX total, concentrated in ${pmdcMonthly.length} month${pmdcMonthly.length === 1 ? "" : "s"}`
+            : "Planned spend by month, with the running cumulative across the fiscal year"}
+          legend={[
+            { label:"CAPEX", color:BRAND.blue }, { label:"PMDC", color:DATA.warning },
+            { label:"Cumulative (right axis)", color:DATA.positive, line:true },
+            ...(nowLabel ? [{ label:"Today · later months planned", color:T.gold, dash:true }] : []),
+          ]}>
+          <div ref={mRef} style={{ height: isCompact ? 250 : 300 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={monthly} margin={{ top:8, right:8, left:isCompact?-6:0, bottom:0 }}>
+              <ComposedChart data={monthly} margin={{ top:24, right:4, left:isCompact?-4:2, bottom:0 }}>
                 <defs>
                   <linearGradient id="cfCap" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%"   stopColor={BRAND.blue} stopOpacity={0.95} />
@@ -431,131 +441,157 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
                     <stop offset="0%"   stopColor={DATA.warning} stopOpacity={0.95} />
                     <stop offset="100%" stopColor={DATA.warning} stopOpacity={0.55} />
                   </linearGradient>
+                  <linearGradient id="cfCum" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%"   stopColor={DATA.positive} stopOpacity={T.mode === "dark" ? 0.16 : 0.12} />
+                    <stop offset="100%" stopColor={DATA.positive} stopOpacity={0} />
+                  </linearGradient>
                 </defs>
                 <CartesianGrid stroke={T.border} vertical={false} />
-                <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke:T.border }} />
-                <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={fmtM} width={54} />
+                <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke:T.border }}
+                  interval={tickInterval(mW, monthly.length, isCompact ? 44 : 52)} />
+                <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={fmtM}
+                  width={mY + (isCompact ? 0 : 14)} label={isCompact ? undefined : axisTitle(T, "Monthly spend (PKR)")} />
                 <YAxis yAxisId="c" orientation="right" tick={axis} tickLine={false} axisLine={false}
-                  tickFormatter={fmtM} width={54} />
+                  tickFormatter={fmtM} width={mYc + (isCompact ? 0 : 14)}
+                  label={isCompact ? undefined : axisTitle(T, "Cumulative (PKR)", { side:"right" })} />
                 <Tooltip cursor={{ fill:`${BRAND.blue}12` }}
                   content={(p) => <ChartTooltip {...p} T={T} fmt={fmtM} />} />
-                <Legend verticalAlign="top" align="center" height={26} iconType="plainline" iconSize={14}
-                  wrapperStyle={{ ...TYPE.caption, paddingBottom:6 }}
-                  formatter={(v, entry) => <span style={{ ...TYPE.caption, color:T.textOf(entry?.color) }}>{v}</span>} />
-                <Bar dataKey="capex" name="CAPEX" stackId="a" fill="url(#cfCap)" animationDuration={850} />
-                <Bar dataKey="pmdc"  name="PMDC"  stackId="a" fill="url(#cfPmdc)" radius={[4,4,0,0]} animationDuration={850} />
+                <Area yAxisId="c" type="monotone" dataKey="cumulative" name="Cumulative" legendType="none"
+                  stroke="none" fill="url(#cfCum)" tooltipType="none" activeDot={false} animationDuration={1100} />
+                <Bar dataKey="capex" name="CAPEX" stackId="a" fill="url(#cfCap)" animationDuration={850}>
+                  {monthly.map((x) => <Cell key={x.month} fillOpacity={isFuture(x.month) ? 0.55 : 1}
+                    stroke={totals.peak && x.month === totals.peak.month && !x.pmdc ? T.gold : "none"} strokeWidth={1.5} />)}
+                </Bar>
+                <Bar dataKey="pmdc"  name="PMDC"  stackId="a" fill="url(#cfPmdc)" radius={[4,4,0,0]} animationDuration={850}>
+                  {monthly.map((x) => <Cell key={x.month} fillOpacity={isFuture(x.month) ? 0.55 : 1}
+                    stroke={totals.peak && x.month === totals.peak.month && x.pmdc ? T.gold : "none"} strokeWidth={1.5} />)}
+                </Bar>
                 <Line yAxisId="c" type="monotone" dataKey="cumulative" name="Cumulative"
                   stroke={DATA.positive} strokeWidth={2.25} dot={false} animationDuration={1100} />
+                {totals.peak && !(isCompact && nowLabel && Math.abs(monthly.findIndex(x => x.label === nowLabel) - monthly.findIndex(x => x.month === totals.peak.month)) <= 1) && (
+                  <ReferenceDot x={totals.peak.label} y={totals.peak.total} r={0} ifOverflow="extendDomain"
+                    label={{ value:`Peak · ${fmtM(totals.peak.total)}`, position:"top", offset:8,
+                      style:{ fill: T.goldText || T.textOf(T.gold), fontSize:10.5, fontWeight:700, fontFamily:TYPE.body.fontFamily } }} />
+                )}
+                {nowLabel && todayRule(T, nowLabel, { label:"Today" })}
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-          <InsightNote T={T} insight={totals.peak ? {
-            tone: pctPmdc > 25 ? "watch" : "good",
-            title: "Where the spend concentrates",
-            body: `${totals.peak.label} carries the heaviest load at ${fmtM(totals.peak.total)}. `
-                + `PMDC makes up ${pctPmdc.toFixed(1)}% of the CAPEX total and sits almost entirely `
-                + `in a handful of months rather than spread across the year.`,
-          } : null} />
-        </Section>
+        </ChartCard>
         </Reveal>
 
         {/* ── Plan vs actual ───────────────────────────────────────────── */}
+        {/* Wave 2: ChartCard; the three figures sit left under the title (they were at the
+            right edge, under the assistant) and "Of plan" is a ring. */}
         <Reveal delay={60}>
-        <Section T={T} tone={T.positive} pad={SP.lg}>
-          <div style={{ display:"flex", alignItems:"flex-start", justifyContent:"space-between",
-            gap:SP.lg, flexWrap:"wrap", marginBottom:SP.md }}>
-            <div>
-              <div style={{ ...TYPE.h3, color:T.text }}>Cumulative release against plan</div>
-              <div style={{ ...TYPE.caption, color:T.muted, marginTop:3 }}>
-                Planned from the monthly cashflow profile · actual from recorded budget release dates
-              </div>
-            </div>
-            <div style={{ display:"flex", gap:SP.xl, flexWrap:"wrap" }}>
-              <div>
-                <div style={{ ...TYPE.label, color:T.muted, marginBottom:3 }}>Planned</div>
-                <div style={{ ...TYPE.metricSm, color:T.textOf(T.info) }}>{fmtM(totals.capexTotal)}</div>
-              </div>
-              <div>
-                <div style={{ ...TYPE.label, color:T.muted, marginBottom:3 }}>Released</div>
-                <div style={{ ...TYPE.metricSm, color:T.textOf(T.positive) }}>{fmtM(totals.drawn)}</div>
-              </div>
-              <WithInsight T={T} side="bottom" align="right" width={264}
-                tone={pctPlan < 25 ? T.danger : T.positive}
-                title="Portfolio release progress"
-                line={`${fmtM(totals.drawn)} released against ${fmtM(totals.capexTotal)} planned.`}
-                stat={`${pctPlan.toFixed(1)}% of the monthly plan`}>
-                <div style={{ cursor:"help" }}>
+        <ChartCard T={T} icon={TrendingUp} color={T.positive}
+          title="Cumulative release against plan"
+          insight="Planned from the monthly cashflow profile · actual from recorded budget release dates"
+          footer={`Release dates are recorded against ${rel.length} project${rel.length===1?"":"s"}, so the actual line reflects only those.`}>
+          <div style={{ display:"flex", gap:isCompact ? SP.lg : SP.xl, flexWrap:"wrap", alignItems:"center", margin:`2px 0 ${SP.sm}px` }}>
+            <WithInsight T={T} side="bottom" align="left" width={264}
+              tone={pctPlan < 25 ? T.danger : T.positive}
+              title="Portfolio release progress"
+              line={`${fmtM(totals.drawn)} released against ${fmtM(totals.capexTotal)} planned.`}
+              stat={`${pctPlan.toFixed(1)}% of the monthly plan`}>
+              <div style={{ display:"flex", alignItems:"center", gap:SP.sm, cursor:"help" }}>
+                {(() => {
+                  const c = pctPlan < 25 ? T.danger : pctPlan < 60 ? T.warning : T.positive;
+                  const r = 19, C = 2 * Math.PI * r, f = Math.max(0, Math.min(1, pctPlan / 100));
+                  return (
+                    <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
+                      <circle cx="24" cy="24" r={r} fill="none" stroke={T.border} strokeWidth="5" />
+                      <circle cx="24" cy="24" r={r} fill="none" stroke={c} strokeWidth="5" strokeLinecap="round"
+                        strokeDasharray={`${C * f} ${C}`} transform="rotate(-90 24 24)" />
+                    </svg>
+                  );
+                })()}
+                <div>
                   <div style={{ ...TYPE.label, color:T.muted, marginBottom:3 }}>Of plan</div>
                   <div style={{ ...TYPE.metricSm,
                     color:T.textOf(pctPlan < 25 ? T.danger : pctPlan < 60 ? T.warning : T.positive) }}>
                     {pctPlan.toFixed(1)}%
                   </div>
                 </div>
-              </WithInsight>
+              </div>
+            </WithInsight>
+            <div>
+              <div style={{ ...TYPE.label, color:T.muted, marginBottom:3 }}>Planned</div>
+              <div style={{ ...TYPE.metricSm, color:T.textOf(T.info) }}>{fmtM(totals.capexTotal)}</div>
+            </div>
+            <div>
+              <div style={{ ...TYPE.label, color:T.muted, marginBottom:3 }}>Released</div>
+              <div style={{ ...TYPE.metricSm, color:T.textOf(T.positive) }}>{fmtM(totals.drawn)}</div>
             </div>
           </div>
           <PlannedActualChart T={T} data={released} height={isCompact ? 220 : 280}
             isMobile={isCompact} fmt={fmtM} />
-          <InsightNote T={T} style={{ marginTop:SP.md }} insight={{
-            tone: pctPlan < 10 ? "attention" : pctPlan < 50 ? "watch" : "good",
-            title: pctPlan < 10 ? "Release is well behind plan" : "Portfolio release progress",
-            body: `${fmtM(totals.drawn)} released against ${fmtM(totals.capexTotal)} planned — `
-                + `${pctPlan.toFixed(1)}% of the monthly plan. Release dates are recorded `
-                + `against ${rel.length} project${rel.length===1?"":"s"}, so the actual line reflects only those.`,
-          }} />
-        </Section>
+        </ChartCard>
         </Reveal>
 
         {/* ── Breakdown ────────────────────────────────────────────────── */}
-        <div style={{ display:"grid", gap:SP.lg, alignItems:"stretch",
-          gridTemplateColumns: isCompact ? "1fr" : "1.3fr 1fr" }}>
-          <Reveal delay={100} style={{ display:"flex" }}>
-          <Section T={T} tone={BRAND.gold} pad={SP.lg} style={{ flex:1 }}>
-            <SectionTitle T={T} icon={Layers} title="CAPEX by breakdown"
-              sub="PMDC included — hover or click a bar to filter"
-              right={
-                <Select T={T} value={cut} onChange={e => setCut(e.target.value)}>
-                  <option value="campus">By campus</option>
-                  <option value="type">By project type</option>
-                  <option value="priority">By priority</option>
-                  <option value="org">By organization</option>
-                  <option value="centre">By cost centre</option>
-                </Select>
-              } />
-            <RankedBars T={T} items={byCut} fmt={fmtM} showTarget={false} barH={9}
-              onPick={onCutPick} activeKey={cutActive} />
-          </Section>
-          </Reveal>
-
-          <Reveal delay={140} style={{ display:"flex" }}>
-          <Section T={T} tone={T.info} pad={SP.lg} style={{ flex:1 }}>
-            <SectionTitle T={T} icon={PieIcon} title="Share of CAPEX" sub="Hover a slice for its detail" />
-            <ShareDonut T={T} data={byCut} total={`PKR ${fmtM(totals.capexTotal)}`}
-              totalLabel={Math.abs(unphased) >= 50000 ? "Phased in plan" : "CAPEX total"} fmt={fmtM} height={isCompact ? 230 : 270}
-              onPick={onCutPick} activeKey={cutActive} />
-          </Section>
-          </Reveal>
-        </div>
+        {/* Wave 2: one "Where the CAPEX goes" card (the bars and the share donut showed the
+            same split twice in two cards of different heights). Brand palette, gold leader;
+            clicking a bar or a slice filters the page as before. */}
+        <Reveal delay={100}>
+        <ChartCard T={T} icon={Layers} color={BRAND.gold}
+          title="Where the CAPEX goes"
+          insight={byCut.length
+            ? `${byCut[0].label} leads with ${fmtM(byCut[0].value)} (${totals.capexTotal ? (byCut[0].value / totals.capexTotal * 100).toFixed(1) : 0}%) · PMDC included · click a bar or slice to filter`
+            : "PMDC included"}
+          actions={
+            <Select T={T} value={cut} onChange={e => setCut(e.target.value)}>
+              <option value="campus">By campus</option>
+              <option value="type">By project type</option>
+              <option value="priority">By priority</option>
+              <option value="org">By organization</option>
+              <option value="centre">By cost centre</option>
+            </Select>
+          }>
+          <div style={{ display:"grid", gap: isCompact ? SP.md : SP.xl, alignItems:"center",
+            gridTemplateColumns: isCompact ? "1fr" : "minmax(220px, 280px) minmax(0, 1fr)" }}>
+            <div style={{ maxWidth: isCompact ? 260 : "none", width:"100%", margin: isCompact ? "0 auto" : 0 }}>
+              <Donut T={T} data={byCut.map(x => ({ key:x.key, name:x.label, value:x.value, color:x.color }))}
+                height={isCompact ? 210 : 250} total={fmtM(totals.capexTotal)}
+                totalLabel={Math.abs(unphased) >= 50000 ? "PKR · phased in plan" : "PKR · CAPEX total"} fmt={fmtM}
+                onSlice={onCutPick} activeKey={cutActive} />
+            </div>
+            <div style={{ minWidth:0 }}>
+              <RankedBars T={T} items={byCut.map(x => ({ ...x,
+                meta:`${x.meta} · ${totals.capexTotal ? (x.value / totals.capexTotal * 100).toFixed(1) : "0.0"}%` }))}
+                fmt={fmtM} showTarget={false} barH={9}
+                onPick={onCutPick} activeKey={cutActive} />
+            </div>
+          </div>
+        </ChartCard>
+        </Reveal>
 
         {/* ── PMDC and Investment ──────────────────────────────────────── */}
-        <div style={{ display:"grid", gap:SP.lg, gridTemplateColumns: isCompact ? "1fr" : "1fr 1fr" }}>
-          <Reveal delay={180}>
-          <Section T={T} tone={DATA.warning} pad={SP.lg}>
-            <SectionTitle T={T} icon={Layers} title="PMDC programme"
-              sub="Counted inside the CAPEX total, shown here on its own"
-              right={<span style={{ ...TYPE.metricSm, fontSize:17, color:T.textOf(DATA.warning) }}>
-                PKR {fmtM(totals.pmdc)}
-              </span>} />
-            <div style={{ height:180, marginBottom:SP.md }}>
+        {/* Wave 2: two ChartCards of equal height; thin gold PMDC bars with their values;
+            investment months fade after today; investment projects ranked with their share. */}
+        <div style={{ display:"grid", gap:SP.lg, alignItems:"stretch", gridTemplateColumns: isCompact ? "1fr" : "1fr 1fr" }}>
+          <Reveal delay={180} style={{ display:"flex" }}>
+          <ChartCard T={T} icon={Layers} color={DATA.warning} style={{ flex:1 }}
+            title="PMDC programme"
+            insight={`Counted inside the CAPEX total, shown here on its own · ${pmdcMonthly.length} month${pmdcMonthly.length===1?"":"s"} and then complete`}
+            actions={<span style={{ ...TYPE.metricSm, fontSize:17, color:T.textOf(DATA.warning), whiteSpace:"nowrap" }}>PKR {fmtM(totals.pmdc)}</span>}>
+            <div style={{ height:190, marginBottom:SP.sm }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={pmdcMonthly} margin={{ top:4, right:8, left:isCompact?-10:0, bottom:0 }}>
+                <BarChart data={pmdcMonthly} margin={{ top:20, right:8, left:isCompact?-10:0, bottom:0 }}>
+                  <defs>
+                    <linearGradient id="cfPmdcBar" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={T.gold} stopOpacity={1} />
+                      <stop offset="100%" stopColor={T.gold} stopOpacity={0.6} />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid stroke={T.border} vertical={false} />
                   <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke:T.border }} />
-                  <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={fmtM} width={50} />
+                  <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={fmtM}
+                    width={yAxisWidth(pmdcMonthly.map(x => x.pmdc), fmtM)} />
                   <Tooltip cursor={{ fill:`${DATA.warning}12` }}
                     content={(p) => <ChartTooltip {...p} T={T} fmt={fmtM} />} />
-                  <Bar dataKey="pmdc" name="PMDC" fill={DATA.warning} fillOpacity={0.85}
-                    radius={[5,5,0,0]} animationDuration={850} />
+                  <Bar dataKey="pmdc" name="PMDC" fill="url(#cfPmdcBar)" maxBarSize={30}
+                    radius={[6,6,2,2]} animationDuration={850} label={barValueLabel(T, fmtM)} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -563,58 +599,63 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
               <ShareStrip T={T} items={pmdcByCampus.map(x => ({ key:x.key, label:x.name, value:x.value, color:x.color }))}
                 fmt={fmtM} />
             )}
-            <div style={{ marginTop:SP.sm, ...TYPE.caption, color:T.muted, lineHeight:1.6 }}>
-              Concentrated in {pmdcMonthly.length} month{pmdcMonthly.length===1?"":"s"} and then complete —
-              the inspection work does not run across the year.
-            </div>
-          </Section>
+          </ChartCard>
           </Reveal>
 
-          <Reveal delay={220}>
-          <Section T={T} tone={T.info} pad={SP.lg}>
-            <SectionTitle T={T} icon={Landmark} title="Investment projects"
-              sub="Reported separately — outside the CAPEX total"
-              right={<span style={{ ...TYPE.metricSm, fontSize:17, color:T.textOf(T.info) }}>
-                PKR {fmtM(totals.investment)}
-              </span>} />
-            <div style={{ height:180, marginBottom:SP.md }}>
+          <Reveal delay={220} style={{ display:"flex" }}>
+          <ChartCard T={T} icon={Landmark} color={T.info} style={{ flex:1 }}
+            title="Investment projects"
+            insight="Reported separately, outside the CAPEX total"
+            actions={<span style={{ ...TYPE.metricSm, fontSize:17, color:T.textOf(T.info), whiteSpace:"nowrap" }}>PKR {fmtM(totals.investment)}</span>}>
+            <div ref={iRef} style={{ height:190, marginBottom:SP.sm }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={invMonthly} margin={{ top:4, right:8, left:isCompact?-10:0, bottom:0 }}>
+                <BarChart data={invMonthly} margin={{ top:22, right:8, left:isCompact?-10:0, bottom:0 }}>
                   <CartesianGrid stroke={T.border} vertical={false} />
-                  <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke:T.border }} />
-                  <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={fmtM} width={50} />
+                  <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke:T.border }}
+                    interval={tickInterval(iW, invMonthly.length, 48)} />
+                  <YAxis tick={axis} tickLine={false} axisLine={false} tickFormatter={fmtM}
+                    width={yAxisWidth(invMonthly.map(x => x.investment), fmtM)} />
                   <Tooltip cursor={{ fill:`${T.info}12` }}
                     content={(p) => <ChartTooltip {...p} T={T} fmt={fmtM} />} />
-                  <Bar dataKey="investment" name="Investment" fill={T.info} fillOpacity={0.85}
-                    radius={[5,5,0,0]} animationDuration={850} />
+                  <Bar dataKey="investment" name="Investment" fill={T.info} maxBarSize={26}
+                    radius={[5,5,2,2]} animationDuration={850}>
+                    {invMonthly.map((x) => <Cell key={x.label} fillOpacity={isFuture(x.month) ? 0.5 : 0.9} />)}
+                  </Bar>
+                  {invMonthly.some(x => x.label === nowLabel) && todayRule(T, nowLabel)}
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
-              {[...new Set(inv.map(r => r.project_name))].map(n => {
-                const v = sum(inv, r => r.project_name === n);
+            <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+              {[...new Set(inv.map(r => r.project_name))]
+                .map(n => ({ n, v: sum(inv, r => r.project_name === n) }))
+                .sort((x, y) => y.v - x.v)
+                .map(({ n, v }, i) => {
                 const pct = totals.investment ? (v/totals.investment*100) : 0;
                 return (
                   <div key={n}>
-                    <div style={{ display:"flex", justifyContent:"space-between", gap:10, fontSize:12.5,
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:10, fontSize:12.5,
                       color:T.textSoft, marginBottom:4 }}>
                       <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{n}</span>
-                      <span style={{ color:T.text, fontWeight:700, whiteSpace:"nowrap" }}>{fmtM(v)}</span>
+                      <span style={{ whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
+                        <span style={{ ...TYPE.caption, color:T.muted, marginRight:8 }}>{pct.toFixed(1)}%</span>
+                        <span style={{ color:T.text, fontWeight:700 }}>{fmtM(v)}</span>
+                      </span>
                     </div>
-                    <Progress T={T} value={v} max={totals.investment || 1} color={T.info} height={6} />
+                    <Progress T={T} value={v} max={totals.investment || 1} color={i === 0 ? T.gold : T.info} height={5} />
                   </div>
                 );
               })}
             </div>
-          </Section>
+          </ChartCard>
           </Reveal>
         </div>
 
         {/* ── Month by month ───────────────────────────────────────────── */}
         <Reveal delay={260}>
-        <Section T={T} tone={BRAND.blue} pad={SP.lg}>
-          <SectionTitle T={T} icon={CalendarRange} title="Month by month"
-            sub="Open a month to see the projects behind it" />
+        <ChartCard T={T} icon={CalendarRange} color={BRAND.blue}
+          title="Month by month"
+          insight={`Open a month to see the projects behind it${nowLabel ? ` · ${nowLabel} is the current month; earlier months are dimmed` : ""}`}
+          legend={[{ label:"CAPEX", color:BRAND.blue }, { label:"PMDC", color:DATA.warning }]}>
           <div style={{ border:`1px solid ${T.border}`, borderRadius:R.md, overflow:"hidden" }}>
             {monthly.map((mth, i) => {
               const open = openMonth === mth.month;
@@ -628,13 +669,21 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
                       background: open ? T.surfaceRaised : (i % 2 ? T.card2 : "transparent"),
                       transition:`background ${MOTION.fast}` }}>
                     {open ? <ChevronDown size={14} color={T.muted} /> : <ChevronRight size={14} color={T.muted} />}
-                    <span style={{ fontSize:13, fontWeight:600, color:T.text, width:72 }}>{mth.label}</span>
-                    <div style={{ flex:1 }}>
-                      <Progress T={T} value={mth.total} max={totals.peak?.total || 1}
-                        color={mth.pmdc > 0 ? DATA.warning : BRAND.blue} height={6} />
+                    <span style={{ fontSize:13, fontWeight:600, color:T.text, width: isCompact ? 54 : 72, flexShrink:0,
+                      opacity: String(mth.month).slice(0, 7) < nowKey && !open ? 0.62 : 1 }}>{mth.label}</span>
+                    {String(mth.month).slice(0, 7) === nowKey && (
+                      <span style={{ ...TYPE.caption, fontSize:10, fontWeight:800, color:"#14243C", background:T.gold,
+                        padding:"1px 8px", borderRadius:R.pill, marginLeft:-6, flexShrink:0 }}>Now</span>
+                    )}
+                    {/* Two-tone bar: CAPEX in blue, PMDC in gold, on the peak month's scale. */}
+                    <div aria-hidden="true" style={{ flex:1, minWidth:40, height:6, borderRadius:R.pill, display:"flex", overflow:"hidden",
+                      background: T.mode === "dark" ? "rgba(255,255,255,0.07)" : "rgba(16,42,71,0.07)",
+                      opacity: String(mth.month).slice(0, 7) < nowKey && !open ? 0.55 : 1 }}>
+                      <span className="ds-grow" style={{ width:`${(mth.capex / (totals.peak?.total || 1)) * 100}%`, background:BRAND.blue, animationDelay:`${i * 30}ms` }} />
+                      {mth.pmdc > 0 && <span className="ds-grow" style={{ width:`${(mth.pmdc / (totals.peak?.total || 1)) * 100}%`, background:DATA.warning, animationDelay:`${i * 30 + 80}ms` }} />}
                     </div>
-                    <span style={{ ...TYPE.caption, color:T.dim, width:80, textAlign:"right" }}>
-                      {mth.count} project{mth.count===1?"":"s"}
+                    <span style={{ ...TYPE.caption, color:T.dim, width: isCompact ? 48 : 80, textAlign:"right", whiteSpace:"nowrap", flexShrink:0 }}>
+                      {mth.count} {isCompact ? "proj." : `project${mth.count===1?"":"s"}`}
                     </span>
                     <span style={{ fontSize:13, fontWeight:700, color:T.text, width:86, textAlign:"right" }}>
                       {fmtM(mth.total)}
@@ -681,7 +730,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
               );
             })}
           </div>
-        </Section>
+        </ChartCard>
         </Reveal>
 
       </div>

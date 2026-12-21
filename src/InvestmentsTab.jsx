@@ -3,6 +3,7 @@ import { TrendingUp, Plus, ArrowRightLeft, Search, X, Check, Pencil, ArrowUpRigh
 import { TYPE, SP, R, MOTION } from "./theme.js";
 import { EmptyState, Skeleton, Button, Input, Select, Badge, Modal, useViewport, CAN_HOVER } from "./ui.jsx";
 import { PaymentsWindow, PAY_PATH, focusVisible, paymentsOn } from "./PaymentsWindow.jsx";
+import { ChartCard, DataTable, NameCell, StageDots, MoneyBar, RowActions, RowAction, moneyLegend, LegendRow } from "./ds.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    INVESTMENTS
@@ -154,26 +155,39 @@ export function InvestmentsTab({
     } catch (e) { setErr(e.message); return false; }
   };
 
+  // Wave 2 (Dec 2026): figures in millions like every other tab (the full rupees show on
+  // hover), a coloured edge and a meter (share of the amount requested) on each card.
+  const mM = (v) => (+v ? fmtM(+v) : "—");
+  const reqBase = +totals?.su_requested_total || 0;
+  const share = (v) => (reqBase > 0 ? Math.max(0, Math.min(1, (+v || 0) / reqBase)) : null);
   const kpis = totals ? [
     { label: "Investment Projects", value: String(totals.total_projects || 0),
       sub: "Outside the CAPEX portfolio", c: T.violet },
-    { label: "Total Requested", value: fmtFull(totals.su_requested_total),
-      sub: "SU requested across investments", c: T.info },
-    { label: "Recommended", value: fmtFull(totals.df_recommended_total),
-      sub: "Through finance review", c: T.info },
-    { label: "Approved", value: fmtFull(totals.approved_total),
-      sub: `${totals.approved_count || 0} sanctioned`, c: T.positive },
-    { label: "Released", value: fmtFull(totals.released_total),
-      sub: "Budget released to date", c: T.positive },
-    { label: "Payments Made", value: payFailed ? "—" : fmtFull(pay.net),
+    { label: "Total Requested", value: mM(totals.su_requested_total), full: totals.su_requested_total,
+      sub: "SU requested across investments", c: T.info, meter: share(totals.su_requested_total) },
+    { label: "Recommended", value: mM(totals.df_recommended_total), full: totals.df_recommended_total,
+      sub: "Through finance review", c: T.info, meter: share(totals.df_recommended_total) },
+    { label: "Approved", value: mM(totals.approved_total), full: totals.approved_total,
+      sub: `${totals.approved_count || 0} sanctioned`, c: T.positive, meter: share(totals.approved_total) },
+    { label: "Released", value: mM(totals.released_total), full: totals.released_total,
+      sub: "Budget released to date", c: T.positive, meter: share(totals.released_total) },
+    { label: "Payments Made", value: payFailed ? "—" : mM(pay.net), full: payFailed ? null : pay.net,
       sub: payFailed ? "Payments could not be loaded just now"
          : pay.n ? `${pay.n} payment${pay.n === 1 ? "" : "s"} · net` : "No payments listed yet",
-      c: T.cyan, opens: true },
+      c: T.cyan, opens: true, meter: payFailed ? null : share(pay.net) },
   ] : [];
   const gap = SP.md;
-  // Six cards: 6, 3, 2 or 1 per row.
+  // Six cards: 6, 3 or 2 per row (phones: two columns; one per row read as ~600 px of numbers).
   const cols = stripW && kpis.length === 6
-    ? ([6, 3, 2].find((c) => (stripW - (c - 1) * gap) / c >= MIN_CARD) || 1) : 0;
+    ? ([6, 3, 2].find((c) => (stripW - (c - 1) * gap) / c >= (vpI.isCompact ? 140 : MIN_CARD)) || 2) : 0;
+  // Funnel: requested → recommended → approved → released → paid, each as a share of requested.
+  const funnel = totals ? [
+    { k:"Requested", v:+totals.su_requested_total || 0 },
+    { k:"Recommended", v:+totals.df_recommended_total || 0 },
+    { k:"Approved", v:+totals.approved_total || 0 },
+    { k:"Released", v:+totals.released_total || 0 },
+    ...(payFailed ? [] : [{ k:"Paid", v:+pay.net || 0 }]),
+  ] : [];
 
   return (
     <div style={{ display:"flex", flexDirection:"column", gap:SP.lg }}>
@@ -223,9 +237,9 @@ export function InvestmentsTab({
                 : T.surface,
               border:`1px solid ${hot ? k.c + "66" : T.border}`, borderRadius:R.lg,
               padding:`${SP.md}px ${SP.lg}px`, boxShadow: hot ? T.glowSoft(k.c) : T.shadow,
-              animationDelay:`${i * 55}ms`,
+              animationDelay:`${i * 55}ms`, position:"relative", overflow:"hidden",
               ...(k.opens ? {
-                position:"relative", cursor:"pointer", outlineOffset:2,
+                cursor:"pointer", outlineOffset:2,
                 transition:`transform ${MOTION.base}, box-shadow ${MOTION.base}, border-color ${MOTION.base}, background ${MOTION.base}`,
               } : null),
             }}>
@@ -236,13 +250,53 @@ export function InvestmentsTab({
                   transition:`opacity ${MOTION.base}, transform ${MOTION.base}`,
                 }} />
               )}
-              <div style={{ ...TYPE.label, color:T.muted, marginBottom:6 }}>{k.label}</div>
-              <div style={{ ...TYPE.metric, color:T.textOf(k.c) }}>{k.value}</div>
+              <span aria-hidden="true" style={{ position:"absolute", left:0, top:10, bottom:10, width:3, borderRadius:3, background:k.c, opacity:0.85 }} />
+              <div style={{ ...TYPE.label, color:T.muted, marginBottom:6, paddingRight: k.opens ? 18 : 0 }}>{k.label}</div>
+              <div title={k.full != null && +k.full ? `PKR ${fmtFull(k.full)}` : undefined}
+                style={{ ...TYPE.metric, color:T.textOf(k.c), whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
+                {k.value !== "—" && k.full != null && <span style={{ ...TYPE.caption, fontWeight:600, color:T.muted, marginRight:5 }}>PKR</span>}
+                {k.value}
+              </div>
               <div style={{ ...TYPE.caption, color:T.dim, marginTop:4 }}>{k.sub}</div>
+              {k.meter != null && (
+                <div aria-hidden="true" style={{ marginTop:10, height:4, borderRadius:R.pill, overflow:"hidden",
+                  background: T.mode === "dark" ? "rgba(255,255,255,0.08)" : "rgba(16,42,71,0.08)" }}>
+                  <div className="ds-grow" style={{ width:`${k.meter * 100}%`, height:"100%", background:k.c, borderRadius:R.pill, animationDelay:`${i * 70}ms` }} />
+                </div>
+              )}
             </div>
             );
           })}
         </div>
+      )}
+
+      {/* Funnel (Wave 2): how far the investment money has travelled, requested to paid. */}
+      {!loading && funnel.length > 0 && funnel[0].v > 0 && (
+        <ChartCard T={T} icon={TrendingUp} color={T.violet} data-chart="inv-funnel"
+          title="Investment funnel"
+          insight={`${fmtM(funnel[funnel.length - 1].v)} ${funnel[funnel.length - 1].k.toLowerCase()} of ${fmtM(funnel[0].v)} requested (${Math.round(funnel[funnel.length - 1].v / funnel[0].v * 100)}%) · each step as a share of the amount requested`}>
+          <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+            {funnel.map((f, i) => {
+              const pc = Math.max(0, Math.min(100, f.v / funnel[0].v * 100));
+              const op = 1 - i * 0.14;
+              return (
+                <div key={f.k} style={{ display:"grid", gridTemplateColumns: vpI.isCompact ? "86px minmax(0,1fr) 64px" : "110px minmax(0,1fr) 120px",
+                  alignItems:"center", gap:SP.md }}>
+                  <span style={{ ...TYPE.bodySm, color:T.textSoft, fontWeight:600 }}>{f.k}</span>
+                  <span aria-hidden="true" style={{ position:"relative", height:18, display:"flex", justifyContent:"center" }}>
+                    <span className="ds-grow" style={{ width:`${Math.max(pc, f.v > 0 ? 2 : 0)}%`, height:"100%", borderRadius:6,
+                      transformOrigin:"center", background:`linear-gradient(90deg, ${T.violet}${T.mode === "dark" ? "99" : "B3"}, ${T.violet})`,
+                      opacity:op, animationDelay:`${i * 90}ms` }} />
+                  </span>
+                  <span title={f.v ? `PKR ${fmtFull(f.v)}` : undefined} style={{ textAlign:"right", whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
+                    <span style={{ ...TYPE.bodySm, fontWeight:700, color:T.text }}>{mM(f.v)}</span>
+                    {!vpI.isCompact && <span style={{ ...TYPE.caption, color:T.muted, marginLeft:6 }}>{Math.round(pc)}%</span>}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </ChartCard>
       )}
 
       {/* Actions */}
@@ -260,10 +314,12 @@ export function InvestmentsTab({
       {/* Register */}
       <div style={{ background:T.surface, border:`1px solid ${T.border}`,
         borderRadius:R.lg, boxShadow:T.shadow, overflow:"hidden" }}>
-        <div style={{ padding:`${SP.md}px ${SP.lg}px`, borderBottom:`1px solid ${T.border}` }}>
+        <div style={{ padding:`${SP.md}px ${SP.lg}px`, borderBottom:`1px solid ${T.border}`, display:"flex",
+          alignItems:"center", justifyContent:"space-between", gap:SP.md, flexWrap:"wrap" }}>
           <div data-tour="inv-register" style={{ ...TYPE.label, color:T.muted }}>
             Investment Register{rows.length ? ` (${rows.length})` : ""}
           </div>
+          {rows.length > 0 && !vpI.isCompact && <LegendRow T={T} items={moneyLegend(T)} />}
         </div>
 
         {loading ? (
@@ -289,9 +345,9 @@ export function InvestmentsTab({
                   </Badge>}
                 </>}
                 metrics={[
-                  { label:"Requested", value:fmtFull(p.su_requested_amount) },
-                  { label:"Recommended", value:fmtFull(p.df_recommended_amount) },
-                  { label:"Approved", value:fmtFull(p.bac), color:T.textOf(T.positive) },
+                  { label:"Requested", value:mM(p.su_requested_amount) },
+                  { label:"Recommended", value:mM(p.df_recommended_amount) },
+                  { label:"Approved", value:mM(p.bac), color:T.textOf(T.positive) },
                 ]}
                 rightSlot={canManage ? (
                   // Both actions share one slot. A second rightSlot on the same
@@ -325,82 +381,31 @@ export function InvestmentsTab({
             ))}
           </div>
         ) : (
-          <div style={{ overflowX:"auto" }}>
-            <table style={{ width:"100%", borderCollapse:"collapse", minWidth: vpI.isCompact ? 820 : undefined }}>
-              <thead>
-                <tr>
-                  {["#","Project ID","Project Name","Stage","Priority",
-                    "Requested","Recommended","Approved","Released",""].map((h, i) => (
-                    <th key={h + i} style={{
-                      ...TYPE.label, color:T.muted, textAlign: i >= 5 && i <= 8 ? "right" : "left",
-                      padding:"10px 12px", whiteSpace:"nowrap",
-                      background:T.surfaceRaised, boxShadow:`inset 0 -1px 0 ${T.border}`,
-                    }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sortByActivity(rows).map((p, i) => (
-                  <tr key={p.id}
-                    onClick={() => onSelectProject?.(p.id)}
-                    style={{ cursor:"pointer", background: i % 2 ? T.rowAlt : "transparent" }}
-                    onMouseEnter={e => e.currentTarget.style.background = T.rowHover}
-                    onMouseLeave={e => e.currentTarget.style.background = i % 2 ? T.rowAlt : "transparent"}>
-                    <td style={cell(T)}>{i + 1}</td>
-                    <td style={{ ...cell(T), ...TYPE.mono, fontSize:11.5, color:T.muted }}>
-                      {p.code && p.code !== "-" ? p.code : "—"}
-                    </td>
-                    <td data-peek={p.name} style={{ ...cell(T), maxWidth:280, overflow:"hidden",
-                      textOverflow:"ellipsis", whiteSpace:"nowrap", fontWeight:500 }}>{p.name}</td>
-                    <td style={cell(T)}>
-                      <Badge T={T} color={STAGE_META[p.workflow_stage]?.color} size="sm">
-                        {STAGE_META[p.workflow_stage]?.label || p.workflow_stage}
-                      </Badge>
-                    </td>
-                    <td style={cell(T)}>
-                      <span style={{ ...TYPE.caption, color:T.muted }}>
-                        {PRIORITY_META[p.priority]?.label || "—"}
-                      </span>
-                    </td>
-                    <td style={{ ...cell(T), textAlign:"right" }}>{fmtFull(p.su_requested_amount)}</td>
-                    <td style={{ ...cell(T), textAlign:"right" }}>{fmtFull(p.df_recommended_amount)}</td>
-                    <td style={{ ...cell(T), textAlign:"right", color:T.textOf(T.positive) }}>{fmtFull(p.bac)}</td>
-                    <td style={{ ...cell(T), textAlign:"right" }}>{fmtFull(p.amount_released)}</td>
-                    <td style={{ ...cell(T), textAlign:"right", whiteSpace:"nowrap" }}>
-                      {canManage && (
-                        <button className="pmo-focusable pmo-btn"
-                          title="Edit this project"
-                          disabled={opening === p.id}
-                          onClick={(e) => { e.stopPropagation(); openEdit(p); }}
-                          style={{ background:"transparent", border:`1px solid ${T.border}`,
-                            borderRadius:R.sm, padding:"4px 7px", marginRight:6,
-                            color:T.muted, cursor: opening === p.id ? "default" : "pointer",
-                            verticalAlign:"middle" }}>
-                          <Pencil size={12} />
-                        </button>
-                      )}
-                      {canManage && (
-                        <button className="pmo-focusable pmo-btn"
-                          title="Move back to the CAPEX portfolio"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (window.confirm(
-                              `Move "${p.name}" back to the CAPEX portfolio?\n\n` +
-                              `Its value will be included in the CAPEX totals again.`))
-                              move(p.id, "capex");
-                          }}
-                          style={{ background:"transparent", border:`1px solid ${T.border}`,
-                            borderRadius:R.sm, color:T.muted, cursor:"pointer",
-                            padding:"3px 8px", ...TYPE.caption, whiteSpace:"nowrap" }}>
-                          Move to CAPEX
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable T={T} phone={false} rows={sortByActivity(rows)} minWidth={860} style={{ borderRadius:0 }}
+            data-list="investments" onRowClick={(p) => onSelectProject?.(p.id)}
+            columns={[
+              { key:"n", label:"#", width:44, render:(p, i) => <span style={{ ...TYPE.caption, color:T.dim }}>{i + 1}</span> },
+              { key:"name", label:"Project", width:"30%", render:(p) => (
+                <div data-peek={p.name}><NameCell T={T} name={p.name} code={p.code && p.code !== "-" ? p.code : null}
+                  sub={PRIORITY_META[p.priority]?.label || null} /></div>) },
+              { key:"stage", label:"Stage", width:160, render:(p) => <StageDots T={T} stage={p.workflow_stage} short /> },
+              { key:"req", label:"Requested", align:"right", width:110, render:(p) => <span title={`PKR ${fmtFull(p.su_requested_amount)}`} style={{ fontVariantNumeric:"tabular-nums" }}>{mM(p.su_requested_amount)}</span> },
+              { key:"rec", label:"Recommended", align:"right", width:120, render:(p) => <span title={`PKR ${fmtFull(p.df_recommended_amount)}`} style={{ fontVariantNumeric:"tabular-nums" }}>{mM(p.df_recommended_amount)}</span> },
+              { key:"appr", label:"Approved", align:"right", width:130, render:(p) => (
+                <MoneyBar T={T} value={p.bac} track={p.df_recommended_amount} approved={p.bac} released={p.amount_released}
+                  fmt={(v) => (+v ? fmtM(+v) : "—")} />) },
+              { key:"rel", label:"Released", align:"right", width:100, render:(p) => <span title={`PKR ${fmtFull(p.amount_released)}`} style={{ fontVariantNumeric:"tabular-nums", color: +p.amount_released ? T.textOf(T.positive) : T.dim, fontWeight:600 }}>{mM(p.amount_released)}</span> },
+              ...(canManage ? [{ key:"act", label:"", width:84, align:"right", sticky:"right", render:(p) => (
+                <RowActions T={T}>
+                  <RowAction T={T} icon={Pencil} title="Edit this project" disabled={opening === p.id} onClick={() => openEdit(p)} />
+                  <RowAction T={T} icon={ArrowRightLeft} title="Move back to the CAPEX portfolio" onClick={() => {
+                    if (window.confirm(
+                      `Move "${p.name}" back to the CAPEX portfolio?\n\n` +
+                      `Its value will be included in the CAPEX totals again.`))
+                      move(p.id, "capex");
+                  }} />
+                </RowActions>) }] : []),
+            ]} />
         )}
       </div>
 

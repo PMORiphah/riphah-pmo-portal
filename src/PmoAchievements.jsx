@@ -10,6 +10,7 @@ import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Modal, Section, SectionTitle, EmptyState, useViewport } from "./ui.jsx";
 import { EnhanceAI } from "./EnhanceAI.jsx";
 import { nameInitials } from "./nameInitials.js";
+import { ChartCard, LegendRow, todayRule, barValueLabel } from "./ds.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PMO ACHIEVEMENTS (PMO, 12 Nov 2026): the first view of the Achievements/Goals
@@ -152,8 +153,16 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
     const ro = new ResizeObserver(([e]) => setTlW(e.contentRect.width)); ro.observe(el); tlRO.current = ro;
   }, []);
   const [anim, setAnim] = useState(() => !reduced());
-  useEffect(() => { const t = setTimeout(() => setAnim(false), 1600); return () => clearTimeout(t); }, []);
+  // Draw once: the charts animate on first render, then stop. Timed from when the data has
+  // arrived (it was timed from mount, so a slow load cut the animation short and Recharts
+  // never showed the bar value labels, which wait for the animation to end; Wave 2).
+  const loaded = rows !== null;
+  useEffect(() => { if (!loaded) return; const t = setTimeout(() => setAnim(false), 2400); return () => clearTimeout(t); }, [loaded]);
   const A = (begin, dur) => ({ isAnimationActive: anim, animationBegin: begin, animationDuration: dur, animationEasing: "ease-out" });
+  // Bars that carry value labels keep one animation setting: Recharts 3 never shows a bar's
+  // labels once isAnimationActive is switched off mid-way, so these do not take part in the
+  // draw-once switch (they still draw in once; they only glide again if their data changes).
+  const AL = (begin, dur) => ({ isAnimationActive: !reduced(), animationBegin: begin, animationDuration: dur, animationEasing: "ease-out" });
 
   const load = useCallback(async () => {
     setErr(null);
@@ -247,10 +256,11 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
     laneEnd[k] = px; lanes.push(k);
   });
   const lineY = 46 + Math.max(0, laneEnd.length - 1) * LANE;
+  // Wave 2: the shared ChartCard frame (Fraunces title + insight line).
   const card = (tone, icon, title, sub, body, attr, extra) => (
-    <Section T={T} tone={tone} pad={compact ? SP.md : SP.lg} {...attr} style={{ minWidth: 0, ...extra }}>
-      <SectionTitle T={T} icon={icon} title={title} sub={sub} />{body}
-    </Section>
+    <ChartCard T={T} color={tone} icon={icon} title={title} insight={sub} pad={compact ? SP.md : SP.lg} {...attr} style={{ minWidth: 0, ...extra }}>
+      {body}
+    </ChartCard>
   );
   const CH = 240;
 
@@ -316,7 +326,37 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
           action={<Button T={T} variant="primary" icon={Plus} onClick={() => setEdit({})}>Add achievement</Button>} /></Section>
       ) : (<>
         {/* Timeline ribbon */}
-        {card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? "Each dot is an achievement on its date · hover to read, click to open" : "No achievements in this fiscal year yet",
+        {compact ? card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? "Newest first · tap one to open it" : "No achievements in this fiscal year yet",
+          // Phones (Wave 2, bug 50): a vertical timeline, one row per achievement, so dots never
+          // collide; the dot ribbon left every phone dot on top of its neighbours.
+          <div data-chart="timeline" style={{ position: "relative", paddingLeft: 26, marginTop: 4 }}>
+            <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 6, bottom: 6, width: 2, borderRadius: 2,
+              background: `linear-gradient(${BRAND.gold}88, ${DATA.violet}66, ${DATA.cyan}44)` }} />
+            {tl.isCurrent && (
+              <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, margin: "0 0 10px" }}>
+                <span aria-hidden="true" style={{ position: "absolute", left: -21, width: 12, height: 12, borderRadius: 99, background: T.card, border: `2px solid ${T.textOf(DATA.danger)}` }} />
+                <span style={{ ...TYPE.caption, fontSize: 10.5, fontWeight: 800, color: T.textOf(DATA.danger), letterSpacing: "0.06em", textTransform: "uppercase" }}>Today · {fmtDay(today)}</span>
+              </div>
+            )}
+            {[...tl.dots].reverse().map(({ a }, i) => {
+              const c = CATS[a.category] || CATS.other, Icon = c.icon;
+              return (
+                <button key={a.id} type="button" className="pmo-focusable" onClick={() => setOpen(a)}
+                  aria-label={`${a.title}, achieved ${fmtDay(a.achieved_on)}`}
+                  style={{ position: "relative", display: "flex", alignItems: "flex-start", gap: 10, width: "100%", textAlign: "left",
+                    background: "none", border: "none", padding: "6px 0 10px", cursor: "pointer", color: T.text,
+                    animation: anim ? `paRise 500ms ${120 + i * 50}ms both` : "none" }}>
+                  <span aria-hidden="true" style={{ position: "absolute", left: -26, top: 5, width: 22, height: 22, borderRadius: 99, display: "grid", placeItems: "center",
+                    background: c.color, border: `2px solid ${T.card}`, boxShadow: `0 0 0 3px ${c.color}33` }}><Icon size={11} color="#fff" /></span>
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <span style={{ display: "block", ...TYPE.caption, fontSize: 10.5, fontWeight: 700, color: T.textOf(c.color) }}>{fmtDay(a.achieved_on)} · {c.label}</span>
+                    <span style={{ display: "block", ...TYPE.bodySm, fontWeight: 600, color: T.text, marginTop: 1, overflowWrap: "anywhere" }}>{a.title}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>, { "data-pa-timeline": "" })
+        : card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? "Each dot is an achievement on its date · hover to read, click to open" : "No achievements in this fiscal year yet",
           <div ref={tlRef} data-chart="timeline" style={{ position: "relative", height: 92 + lineY - 46, margin: "4px 8px 0" }}>
             <div style={{ position: "absolute", left: 0, right: 0, top: lineY - 2, height: 4, borderRadius: 4, background: `linear-gradient(90deg, ${BRAND.gold}55, ${DATA.violet}55, ${DATA.cyan}55)` }} />
             {tl.isCurrent && (
@@ -350,63 +390,106 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
             })}
           </div>, { "data-pa-timeline": "" })}
 
-        {/* Charts */}
+        {/* Charts (Wave 2): ChartCard frames with an insight from the data, a Today rule on
+            the month chart (later months faded), donut with its legend beside it (no orphan
+            legend row), credit bars with avatars and counts. */}
+        {(() => {
+          const monthIdx = tl.isCurrent ? MONTHS.indexOf(new Date(today + "T00:00:00").toLocaleDateString("en-GB", { month: "short" })) : -1;
+          const busiestM = [...byMonth].map(m => ({ m, n: Object.keys(CATS).reduce((x, c) => x + (m[c] || 0), 0) })).sort((x, y) => y.n - x.n)[0];
+          const topCat = [...byCat].sort((x, y) => y.value - x.value)[0];
+          const credSorted = byCredit;
+          const topCred = [...byCredit].sort((x, y) => y.value - x.value)[0];
+          const CredTick = ({ x, y, payload }) => {
+            const row = byCredit.find(r => r.name === payload.value) || {};
+            const v = String(payload.value), n = compact ? 14 : 18;
+            const ini = v === "Whole PMO team" ? "PMO" : nameInitials(v);
+            return (
+              <g transform={`translate(${x},${y})`}>
+                <circle cx={-11} cy={0} r={9} fill={row.color || T.border} />
+                <text x={-11} y={3} textAnchor="middle" style={{ fontSize: ini.length > 2 ? 6.5 : 8, fontWeight: 800, fill: "#fff", fontFamily: TYPE.body.fontFamily }}>{ini}</text>
+                <text x={-26} y={4} textAnchor="end" style={{ ...axis(T), fontSize: 11, fill: T.textSoft }}>{v.length > n ? v.slice(0, n - 1) + "…" : v}</text>
+              </g>
+            );
+          };
+          return (
         <div style={{ display: "grid", gap: SP.md, gridTemplateColumns: compact ? "1fr" : "repeat(auto-fit, minmax(340px, 1fr))" }}>
-          {card(BRAND.gold, BarChart3, `Achievements per month · ${chartFy}`, "Stacked by category",
+          <ChartCard T={T} icon={BarChart3} color={BRAND.gold} data-chart="per-month"
+            title={`Achievements per month · ${chartFy}`}
+            insight={busiestM && busiestM.n ? `${busiestM.m.name} was the busiest month with ${busiestM.n} · stacked by category` : "Stacked by category"}
+            legend={Object.entries(CATS).filter(([key]) => byCat.some(c => c.key === key)).map(([, c]) => ({ label: c.label, color: c.color }))}>
             <div style={{ height: CH }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byMonth} margin={{ top: 8, right: 8, left: -18, bottom: 0 }} barCategoryGap="22%">
+                <BarChart data={byMonth} margin={{ top: 24, right: 8, left: -18, bottom: 0 }} barCategoryGap="22%">
                   <CartesianGrid stroke={T.border} vertical={false} />
                   <XAxis dataKey="name" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} interval={compact ? 1 : 0} />
                   <YAxis allowDecimals={false} tick={axis(T)} tickLine={false} axisLine={false} />
                   <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <Tip {...p} T={T} />} />
                   {Object.entries(CATS).map(([key, c], i, arr) => (
-                    <Bar key={key} dataKey={key} name={c.label} stackId="m" fill={c.color} radius={i === arr.length - 1 ? [5, 5, 0, 0] : 0} {...A(120 + i * 90, 900)} />
+                    <Bar key={key} dataKey={key} name={c.label} stackId="m" fill={c.color} maxBarSize={22} radius={i === arr.length - 1 ? [5, 5, 0, 0] : 0} {...A(120 + i * 90, 900)}>
+                      {byMonth.map((m, j) => <Cell key={j} fillOpacity={monthIdx >= 0 && j > monthIdx ? 0.55 : 1} />)}
+                    </Bar>
                   ))}
+                  {monthIdx >= 0 && todayRule(T, MONTHS[monthIdx])}
                 </BarChart>
               </ResponsiveContainer>
-            </div>, { "data-chart": "per-month" })}
-          {card(DATA.violet, PieIcon, "By category", "Share of the achievements in view",
-            <div style={{ position: "relative", height: CH }}>
-              {byCat.length ? (<>
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie data={byCat} dataKey="value" nameKey="name" innerRadius="58%" outerRadius="84%" paddingAngle={byCat.length > 1 ? 3 : 0} cornerRadius={6} stroke="none"
-                      startAngle={90} endAngle={-270} {...A(150, 1200)} onClick={(d) => setCat(c => c === d?.payload?.key ? "" : d?.payload?.key)}>
-                      {byCat.map((s, i) => <Cell key={i} fill={s.color} style={{ cursor: "pointer", outline: "none" }} />)}
-                    </Pie>
-                    <Tooltip content={(p) => <Tip {...p} T={T} />} />
-                    <Legend verticalAlign="bottom" content={() => (
-                      <div style={{ display: "grid", gridTemplateColumns: `repeat(${byCat.length === 4 ? 2 : Math.min(3, byCat.length)}, auto)`, justifyContent: "center", gap: "3px 14px", fontSize: 11 }}>
-                        {byCat.map(s => <span key={s.key} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textSoft, whiteSpace: "nowrap" }}>
-                          <span style={{ width: 9, height: 9, borderRadius: 2, background: s.color }} />{s.name}</span>)}
-                      </div>)} />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div style={{ position: "absolute", inset: "0 0 28px 0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-                  <div style={{ ...TYPE.metric, fontSize: 26, color: T.text }}>{k.total}</div>
-                  <div style={{ ...TYPE.label, color: T.muted }}>achieved</div>
+            </div>
+          </ChartCard>
+          <ChartCard T={T} icon={PieIcon} color={DATA.violet} data-chart="by-category"
+            title="By category"
+            insight={topCat ? `${topCat.name} leads with ${topCat.value} of ${k.total} · click a slice to filter` : "Share of the achievements in view"}>
+            {byCat.length ? (
+              <div style={{ display: "grid", gridTemplateColumns: "minmax(150px, 190px) minmax(0, 1fr)", alignItems: "center", gap: SP.md }}>
+                <div style={{ position: "relative", height: 190 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={byCat} dataKey="value" nameKey="name" innerRadius="60%" outerRadius="92%" paddingAngle={byCat.length > 1 ? 3 : 0} cornerRadius={6} stroke="none"
+                        startAngle={90} endAngle={-270} {...A(150, 1200)} onClick={(d) => setCat(c => c === d?.payload?.key ? "" : d?.payload?.key)}>
+                        {byCat.map((s2, i) => <Cell key={i} fill={s2.color} fillOpacity={cat && cat !== s2.key ? 0.3 : 1} style={{ cursor: "pointer", outline: "none" }} />)}
+                      </Pie>
+                      <Tooltip content={(p) => <Tip {...p} T={T} />} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+                    <div style={{ ...TYPE.metric, fontSize: 24, color: T.text }}>{k.total}</div>
+                    <div style={{ ...TYPE.label, color: T.muted }}>achieved</div>
+                  </div>
                 </div>
-              </>) : <div style={{ height: "100%", display: "grid", placeItems: "center", ...TYPE.bodySm, color: T.muted }}>Nothing in this view.</div>}
-            </div>, { "data-chart": "by-category" })}
-          {card(DATA.positive, Users, "Credited to", "Whole team or one PMO member",
-            <div style={{ height: CH }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                  {byCat.map(c => (
+                    <button key={c.key} type="button" className="pmo-focusable" onClick={() => setCat(v => v === c.key ? "" : c.key)}
+                      style={{ display: "grid", gridTemplateColumns: "10px minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "5px 6px", borderRadius: R.sm,
+                        border: "none", cursor: "pointer", textAlign: "left", background: cat === c.key ? T.rowActive || T.rowHover : "transparent", opacity: cat && cat !== c.key ? 0.6 : 1 }}>
+                      <span style={{ width: 10, height: 10, borderRadius: 3, background: c.color }} />
+                      <span style={{ ...TYPE.bodySm, color: T.textSoft, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
+                      <span style={{ ...TYPE.bodySm, fontWeight: 700, color: T.text, fontVariantNumeric: "tabular-nums" }}>{c.value}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : <div style={{ height: 160, display: "grid", placeItems: "center", ...TYPE.bodySm, color: T.muted }}>Nothing in this view.</div>}
+          </ChartCard>
+          <ChartCard T={T} icon={Users} color={DATA.positive} data-chart="credit"
+            title="Credited to"
+            insight={topCred && topCred.value ? `${topCred.name} appears on ${topCred.value} · an achievement counts for each person credited` : "Whole team or one or more PMO members"}>
+            <div style={{ height: Math.max(CH, credSorted.length * 34 + 30) }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={byCredit} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }} barCategoryGap={9} maxBarSize={20}>
-                  <defs>{byCredit.map((d, i) => (
-                    <linearGradient key={i} id={`paCr${i}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={d.color} stopOpacity={0.55} /><stop offset="100%" stopColor={d.color} /></linearGradient>))}</defs>
+                <BarChart data={credSorted} layout="vertical" margin={{ top: 4, right: 28, left: 8, bottom: 0 }} barCategoryGap={9} barSize={16}>
+                  <defs>{credSorted.map((d, i) => (
+                    <linearGradient key={i} id={`paCr${i}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stopColor={d.color} stopOpacity={0.6} /><stop offset="100%" stopColor={d.color} /></linearGradient>))}</defs>
                   <CartesianGrid stroke={T.border} horizontal={false} />
                   <XAxis type="number" allowDecimals={false} tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} />
-                  <YAxis type="category" dataKey="name" width={compact ? 112 : 132} tickLine={false} axisLine={false}
-                    tick={({ x, y, payload }) => <text x={x} y={y} dy={4} textAnchor="end" style={{ ...axis(T), fontSize: 11, fill: T.textSoft }}>{String(payload.value).length > 18 ? String(payload.value).slice(0, 17) + "…" : payload.value}</text>} />
+                  <YAxis type="category" dataKey="name" width={compact ? 132 : 152} tickLine={false} axisLine={false} tick={<CredTick />} />
                   <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <Tip {...p} T={T} />} />
-                  <Bar dataKey="value" name="Achievements" radius={[0, 5, 5, 0]} {...A(200, 900)}>
-                    {byCredit.map((d, i) => <Cell key={i} fill={`url(#paCr${i})`} />)}
+                  <Bar dataKey="value" name="Achievements" radius={[0, 5, 5, 0]} {...AL(200, 900)} label={barValueLabel(T, (v) => v, { position: "right" })}>
+                    {credSorted.map((d, i) => <Cell key={i} fill={`url(#paCr${i})`} />)}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
-            </div>, { "data-chart": "credit" })}
+            </div>
+          </ChartCard>
         </div>
+          );
+        })()}
 
         {/* Cards */}
         <div style={{ display: "flex", alignItems: "baseline", gap: SP.sm, marginTop: SP.xs }}>
