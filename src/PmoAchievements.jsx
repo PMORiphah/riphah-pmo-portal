@@ -73,19 +73,6 @@ function useCount(target, ms = 1000) {
 }
 function CountUp({ value, format = (v) => Math.round(v) }) { return format(useCount(value)); }
 
-function Kpi({ compact, icon: Icon, label, value, sub, color, i }) {
-  return (
-    <div className="pmo-lift pa-rise" style={{ animationDelay: `${i * 90}ms`, minWidth: 0, padding: compact ? "12px 14px" : "18px 20px", borderRadius: R.lg,
-      background: `linear-gradient(160deg, ${color}2b, rgba(255,255,255,0.05) 55%)`, border: "1px solid rgba(255,255,255,0.14)", boxShadow: `inset 3px 0 0 ${color}` }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.label, fontSize: 10, color: "rgba(255,255,255,0.78)" }}>
-        <span style={{ width: 26, height: 26, borderRadius: 8, display: "grid", placeItems: "center", background: `${color}38` }}><Icon size={14} color={color} /></span>{label}
-      </div>
-      <div style={{ ...TYPE.display, fontSize: compact ? 24 : 34, color: "#fff", marginTop: compact ? 6 : 10, fontVariantNumeric: "tabular-nums", lineHeight: 1.05 }}>{value}</div>
-      {sub && <div style={{ ...TYPE.caption, color: "rgba(255,255,255,0.7)", marginTop: 4 }}>{sub}</div>}
-    </div>
-  );
-}
-
 function Seg({ value, set, items }) {
   return (
     <div role="tablist" style={{ display: "inline-flex", flexWrap: "wrap", padding: 3, gap: 2, borderRadius: R.pill, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)" }}>
@@ -146,15 +133,6 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
   const [open, setOpen] = useState(null);       // achievement being read
   const [edit, setEdit] = useState(null);       // achievement being edited, or {} for new
   const [confirmDel, setConfirmDel] = useState(null);
-  const [hoverDot, setHoverDot] = useState(null);
-  // Timeline width, so dots that would touch move to a lane above the line (wave 1: Oct / Dec dots overlapped).
-  const [tlW, setTlW] = useState(0);
-  const tlRO = useRef(null);
-  const tlRef = useCallback((el) => {
-    tlRO.current?.disconnect(); tlRO.current = null;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([e]) => setTlW(e.contentRect.width)); ro.observe(el); tlRO.current = ro;
-  }, []);
   const [anim, setAnim] = useState(() => !reduced());
   // Draw once: the charts animate on first render, then stop. Timed from when the data has
   // arrived (it was timed from mount, so a slow load cut the animation short and Recharts
@@ -207,6 +185,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
     return [a.title, a.details, p?.name, p?.code, creditLabel(a, true), CATS[a.category]?.label].some(x => String(x || "").toLowerCase().includes(s));
   })());
 
+  const latest = view[0] || null;
   const k = useMemo(() => ({
     total: view.length,
     fy: all.filter(a => fyOf(a.achieved_on) === thisFy).length,
@@ -249,16 +228,6 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
   };
 
   if (rows === null) return <div style={{ flex: 1, padding: SP.xl, color: T.muted, fontSize: 13 }}>Loading achievements…</div>;
-  // Lanes: a dot that would touch the previous one on its lane moves up a lane (stem down to its date), up to 4 lanes.
-  const DOT = compact ? 22 : 26, LANE = DOT + 6, GAP = DOT + 4;
-  const lanes = [], laneEnd = [];
-  tl.dots.forEach(({ x }) => {
-    const px = x * (tlW || 1000);
-    let k = laneEnd.findIndex(e => px - e >= GAP);
-    if (k < 0) k = laneEnd.length < 4 ? laneEnd.length : laneEnd.indexOf(Math.min(...laneEnd));
-    laneEnd[k] = px; lanes.push(k);
-  });
-  const lineY = 46 + Math.max(0, laneEnd.length - 1) * LANE;
   // Wave 2: the shared ChartCard frame (Fraunces title + insight line).
   const card = (tone, icon, title, sub, body, attr, extra) => (
     <ChartCard T={T} color={tone} icon={icon} title={title} insight={sub} pad={compact ? SP.md : SP.lg} {...attr} style={{ minWidth: 0, ...extra }}>
@@ -279,13 +248,16 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
         .pa-card { transition: transform ${MOTION.fast}, box-shadow ${MOTION.fast}, border-color ${MOTION.fast} }
         .pa-card:hover { transform: translateY(-3px); box-shadow: ${T.shadowLg}; }
         .pa-card:hover .pa-shine { animation: paShine 1.1s ease-out 1 }
-        .pa-dot { transition: transform ${MOTION.fast} } .pa-dot:hover { transform: translate(-50%, -50%) scale(1.35) !important }
-        @media (prefers-reduced-motion: reduce) { .pa-rise, .pa-glow, .pa-pulse { animation: none !important } .pa-card:hover { transform: none } .pa-card:hover .pa-shine { animation: none } }
+        .pa-medal { transition: transform ${MOTION.fast}, box-shadow ${MOTION.fast} }
+        @keyframes paLaurel { 0%,100% { opacity: .65; transform: scale(1) } 50% { opacity: 1; transform: scale(1.03) } }
+        .pa-laurel { animation: paLaurel 6s ease-in-out infinite; transform-origin: 50% 55% }
+        .pa-card:hover .pa-medallion { transform: rotate(-8deg) scale(1.04) } .pa-medallion { transition: transform ${MOTION.base} }
+        @media (prefers-reduced-motion: reduce) { .pa-rise, .pa-glow, .pa-pulse, .pa-laurel { animation: none !important } .pa-card:hover .pa-medallion { transform: none } .pa-card:hover { transform: none } .pa-card:hover .pa-shine { animation: none } }
       `}</style>
 
       {/* Hero */}
       <div data-pa="hero" style={{ position: "relative", overflow: "hidden", borderRadius: R.xl, padding: compact ? SP.lg : SP.xl, color: "#fff", boxShadow: T.shadowLg,
-        background: `radial-gradient(900px 340px at 100% 0%, ${BRAND.gold}4d, transparent 60%), radial-gradient(700px 300px at 0% 100%, ${DATA.violet}38, transparent 60%), linear-gradient(135deg, ${BRAND.navyDeep}, ${BRAND.navy})` }}>
+        background: `radial-gradient(900px 340px at 100% 0%, ${BRAND.gold}55, transparent 60%), radial-gradient(760px 320px at 10% 110%, ${BRAND.gold}33, transparent 62%), radial-gradient(600px 260px at 55% 120%, ${DATA.violet}26, transparent 60%), linear-gradient(135deg, ${BRAND.navyDeep}, ${BRAND.navy} 62%, ${BRAND.goldDeep || BRAND.gold}55)` }}>
         <svg aria-hidden="true" width="440" height="440" viewBox="0 0 440 440" style={{ position: "absolute", right: -110, top: -150, opacity: 0.4 }}>
           {[210, 170, 130].map((r, i) => <circle key={r} className="pa-glow" cx="220" cy="220" r={r} fill="none" stroke={BRAND.gold} strokeOpacity={0.5 - i * 0.12}
             strokeDasharray={i === 1 ? "4 8" : "none"} style={{ animation: `paGlow ${3 + i}s ease-in-out infinite` }} />)}
@@ -304,13 +276,58 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
             <Button T={T} variant="gold" icon={Plus} onClick={() => setEdit({})} data-add-achievement>Add achievement</Button>
           </div>
         </div>
-        <div style={{ position: "relative", display: "grid", gridTemplateColumns: compact ? "1fr 1fr" : "repeat(4, minmax(0,1fr))", gap: compact ? SP.sm : SP.md, marginTop: SP.lg }}>
-          <Kpi compact={compact} i={0} icon={Trophy} color={BRAND.gold} label="Achievements" value={<CountUp value={k.total} />} sub={fy || cat || q ? "in this view" : "all years"} />
-          <Kpi compact={compact} i={1} icon={Star} color={DATA.violet} label={`This fiscal year`} value={<CountUp value={k.fy} />} sub={thisFy} />
-          <Kpi compact={compact} i={2} icon={CalendarCheck} color={DATA.positive} label="This month" value={<CountUp value={k.month} />}
-            sub={new Date(today + "T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" })} />
-          <Kpi compact={compact} i={3} icon={Coins} color={DATA.cyan} label="Value delivered" value={k.value ? <CountUp value={k.value} format={(v) => `PKR ${fmtM(v)}`} /> : "—"}
-            sub={k.valued ? `from ${k.valued} achievement${k.valued === 1 ? "" : "s"} with a value` : "add a value to an achievement"} />
+        {/* Wave 3: the trophy wall's centrepiece: value delivered as the hero figure inside a laurel,
+            the other counts as one compact strip, and the latest achievement as a ticker. */}
+        <div data-pa-kpis="" style={{ position: "relative", display: "grid", gridTemplateColumns: compact ? "1fr" : "minmax(0, 1.15fr) minmax(0, 1fr)", gap: compact ? SP.md : SP.lg,
+          alignItems: "stretch", marginTop: SP.lg }}>
+          <div data-pa-value="" className="pa-rise" style={{ position: "relative", overflow: "hidden", borderRadius: R.lg, padding: compact ? "14px 16px" : "18px 22px",
+            display: "flex", alignItems: "center", gap: compact ? SP.md : SP.lg,
+            background: `linear-gradient(135deg, ${BRAND.gold}33, rgba(255,255,255,0.04) 60%)`, border: `1px solid ${BRAND.gold}55`, boxShadow: `inset 0 1px 0 rgba(255,255,255,0.12)` }}>
+            <span style={{ position: "relative", width: compact ? 74 : 96, height: compact ? 74 : 96, flexShrink: 0, display: "grid", placeItems: "center" }}>
+              <span style={{ position: "absolute", inset: 0 }}><Laurel size={compact ? 74 : 96} /></span>
+              <span style={{ position: "relative", width: compact ? 36 : 44, height: compact ? 36 : 44, borderRadius: 99, display: "grid", placeItems: "center",
+                background: `radial-gradient(circle at 35% 30%, ${BRAND.gold}, ${BRAND.goldDeep || BRAND.gold})`, boxShadow: `0 6px 18px -6px ${BRAND.gold}` }}>
+                <Coins size={compact ? 17 : 20} color="#0B2740" /></span>
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ ...TYPE.label, fontSize: 10, color: BRAND.gold, letterSpacing: 1.3 }}>Value delivered</div>
+              <div style={{ fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 38 : 56, lineHeight: 1.02, color: "#fff", fontVariantNumeric: "tabular-nums",
+                marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textShadow: `0 2px 24px ${BRAND.gold}55` }}>
+                {k.value ? <CountUp value={k.value} format={(v) => `PKR ${fmtM(v)}`} /> : "—"}
+              </div>
+              <div style={{ ...TYPE.caption, color: "rgba(255,255,255,0.74)", marginTop: 4 }}>
+                {k.valued ? `from ${k.valued} achievement${k.valued === 1 ? "" : "s"} with a value` : "add a value to an achievement"}
+              </div>
+            </div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: compact ? SP.sm : SP.md, minWidth: 0 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: compact ? 6 : SP.sm }}>
+              {[[Trophy, BRAND.gold, compact ? "Total" : "Achievements", k.total, fy || cat || q ? "in this view" : "all years"],
+                [Star, DATA.violet, compact ? "This FY" : "This fiscal year", k.fy, thisFy],
+                [CalendarCheck, DATA.positive, compact ? "Month" : "This month", k.month, new Date(today + "T00:00:00").toLocaleDateString("en-GB", { month: compact ? "short" : "long", year: "numeric" })]]
+                .map(([Icon, c, label, v, sub], i) => (
+                <div key={label} className="pa-rise" style={{ animationDelay: `${(i + 1) * 90}ms`, minWidth: 0, padding: compact ? "9px 10px" : "12px 14px", borderRadius: R.md,
+                  background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.13)", boxShadow: `inset 0 -2px 0 ${c}` }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.label, fontSize: 9.5, color: "rgba(255,255,255,0.74)", minWidth: 0 }}>
+                    <Icon size={12} color={c} style={{ flexShrink: 0 }} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span></div>
+                  <div style={{ fontSize: compact ? 20 : 26, fontWeight: 700, color: "#fff", marginTop: 4, fontVariantNumeric: "tabular-nums", lineHeight: 1.05 }}><CountUp value={v} /></div>
+                  <div style={{ ...TYPE.caption, fontSize: 10.5, color: "rgba(255,255,255,0.66)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</div>
+                </div>
+              ))}
+            </div>
+            {latest && (() => { const c = CATS[latest.category] || CATS.other, Icon = c.icon; return (
+              <button type="button" data-pa-latest="" className="pmo-focusable pa-rise" onClick={() => setOpen(latest)}
+                style={{ animationDelay: "380ms", flex: 1, display: "flex", alignItems: "center", gap: 10, minWidth: 0, textAlign: "left", cursor: "pointer",
+                  padding: compact ? "9px 12px" : "10px 14px", borderRadius: R.md, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.12)", color: "#fff" }}>
+                <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 99, flexShrink: 0, display: "grid", placeItems: "center", background: c.color,
+                  boxShadow: `0 0 0 3px ${c.color}33` }}><Icon size={14} color="#fff" /></span>
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span style={{ display: "block", ...TYPE.label, fontSize: 9.5, color: BRAND.gold }}>Latest · {fmtDay(latest.achieved_on)}</span>
+                  <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{latest.title}</span>
+                </span>
+              </button>
+            ); })()}
+          </div>
         </div>
         <div style={{ position: "relative", display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center", marginTop: SP.md }}>
           <Seg value={fy} set={setFy} items={[["", "All years"], ...fys.map(y => [y, y])]} />
@@ -328,70 +345,9 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
           message="Add the first thing the PMO has achieved. Each one keeps its date and details, and the charts build up as you add more."
           action={<Button T={T} variant="gold" icon={Plus} onClick={() => setEdit({})}>Add achievement</Button>} /></Section>
       ) : (<>
-        {/* Timeline ribbon */}
-        {compact ? card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? "Newest first · tap one to open it" : "No achievements in this fiscal year yet",
-          // Phones (Wave 2, bug 50): a vertical timeline, one row per achievement, so dots never
-          // collide; the dot ribbon left every phone dot on top of its neighbours.
-          <div data-chart="timeline" style={{ position: "relative", paddingLeft: 26, marginTop: 4 }}>
-            <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 6, bottom: 6, width: 2, borderRadius: 2,
-              background: `linear-gradient(${BRAND.gold}88, ${DATA.violet}66, ${DATA.cyan}44)` }} />
-            {tl.isCurrent && (
-              <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, margin: "0 0 10px" }}>
-                <span aria-hidden="true" style={{ position: "absolute", left: -21, width: 12, height: 12, borderRadius: 99, background: T.card, border: `2px solid ${T.textOf(DATA.danger)}` }} />
-                <span style={{ ...TYPE.caption, fontSize: 10.5, fontWeight: 800, color: T.textOf(DATA.danger), letterSpacing: "0.06em", textTransform: "uppercase" }}>Today · {fmtDay(today)}</span>
-              </div>
-            )}
-            {[...tl.dots].reverse().map(({ a }, i) => {
-              const c = CATS[a.category] || CATS.other, Icon = c.icon;
-              return (
-                <button key={a.id} type="button" className="pmo-focusable" onClick={() => setOpen(a)}
-                  aria-label={`${a.title}, achieved ${fmtDay(a.achieved_on)}`}
-                  style={{ position: "relative", display: "flex", alignItems: "flex-start", gap: 10, width: "100%", textAlign: "left",
-                    background: "none", border: "none", padding: "6px 0 10px", cursor: "pointer", color: T.text,
-                    animation: anim ? `paRise 500ms ${120 + i * 50}ms both` : "none" }}>
-                  <span aria-hidden="true" style={{ position: "absolute", left: -26, top: 5, width: 22, height: 22, borderRadius: 99, display: "grid", placeItems: "center",
-                    background: c.color, border: `2px solid ${T.card}`, boxShadow: `0 0 0 3px ${c.color}33` }}><Icon size={11} color="#fff" /></span>
-                  <span style={{ minWidth: 0, flex: 1 }}>
-                    <span style={{ display: "block", ...TYPE.caption, fontSize: 10.5, fontWeight: 700, color: T.textOf(c.color) }}>{fmtDay(a.achieved_on)} · {c.label}</span>
-                    <span style={{ display: "block", ...TYPE.bodySm, fontWeight: 600, color: T.text, marginTop: 1, overflowWrap: "anywhere" }}>{a.title}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>, { "data-pa-timeline": "" })
-        : card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? "Each dot is an achievement on its date · hover to read, click to open" : "No achievements in this fiscal year yet",
-          <div ref={tlRef} data-chart="timeline" style={{ position: "relative", height: 92 + lineY - 46, margin: "4px 8px 0" }}>
-            <div style={{ position: "absolute", left: 0, right: 0, top: lineY - 2, height: 4, borderRadius: 4, background: `linear-gradient(90deg, ${BRAND.gold}55, ${DATA.violet}55, ${DATA.cyan}55)` }} />
-            {tl.isCurrent && (
-              <div style={{ position: "absolute", left: `${tl.nowX * 100}%`, top: 18, bottom: 18, width: 2, background: T.textOf(DATA.danger), opacity: 0.6, transform: "translateX(-1px)" }}>
-                <span style={{ position: "absolute", top: -16, left: "50%", transform: "translateX(-50%)", ...TYPE.caption, fontSize: 9.5, fontWeight: 700, color: T.textOf(DATA.danger), whiteSpace: "nowrap" }}>Today</span>
-              </div>
-            )}
-            {MONTHS.map((m, i) => (
-              <span key={m} style={{ position: "absolute", left: `${(i + 0.5) / 12 * 100}%`, top: lineY + 20, transform: "translateX(-50%)", ...TYPE.caption, fontSize: 10, color: T.dim }}>{compact && i % 2 ? "" : m}</span>
-            ))}
-            {tl.dots.map(({ a, x }, i) => {
-              const c = CATS[a.category] || CATS.other, Icon = c.icon, hot = hoverDot === a.id, lane = lanes[i] || 0, y = lineY - lane * LANE;
-              return (<span key={a.id}>
-                {lane > 0 && <span aria-hidden="true" style={{ position: "absolute", left: `${x * 100}%`, top: y, height: lineY - y, width: 2, transform: "translateX(-1px)",
-                  background: `linear-gradient(${c.color}, ${c.color}33)`, borderRadius: 2, opacity: anim ? undefined : 0.8, animation: anim ? `paRise 500ms ${200 + i * 60}ms both` : "none" }} />}
-                <button key={a.id} className="pa-dot pmo-focusable" onClick={() => setOpen(a)} onMouseEnter={() => setHoverDot(a.id)} onMouseLeave={() => setHoverDot(null)}
-                  onFocus={() => setHoverDot(a.id)} onBlur={() => setHoverDot(null)} aria-label={`${a.title}, achieved ${fmtDay(a.achieved_on)}`}
-                  style={{ position: "absolute", left: `${x * 100}%`, top: y, transform: "translate(-50%, -50%)", width: DOT, height: DOT, borderRadius: 99, cursor: "pointer",
-                    display: "grid", placeItems: "center", border: `2px solid ${T.card}`, background: c.color, boxShadow: `0 0 0 3px ${c.color}44, 0 4px 12px -2px ${c.color}`,
-                    zIndex: hot ? 3 : 1, animation: anim ? `paRise 500ms ${200 + i * 60}ms both` : "none" }}>
-                  <Icon size={12} color="#fff" />
-                  {hot && (
-                    <span style={{ position: "absolute", bottom: 32, left: "50%", transform: "translateX(-50%)", width: 220, padding: "8px 10px", borderRadius: R.md, textAlign: "left",
-                      background: T.mode === "dark" ? "rgba(20,36,60,0.97)" : "#fff", border: `1px solid ${T.borderStrong}`, boxShadow: T.shadowLg, pointerEvents: "none" }}>
-                      <span style={{ display: "block", ...TYPE.caption, fontWeight: 700, color: T.text, overflowWrap: "anywhere" }}>{a.title}</span>
-                      <span style={{ display: "block", ...TYPE.caption, fontSize: 10.5, color: T.muted, marginTop: 2 }}>Achieved on {fmtDay(a.achieved_on)}</span>
-                    </span>
-                  )}
-                </button>
-              </span>);
-            })}
-          </div>, { "data-pa-timeline": "" })}
+        {/* Wave 3: the milestone ribbon (months as panels, medals stacked; phones two rows of six). */}
+        {card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? `${tl.dots.length} achievement${tl.dots.length === 1 ? "" : "s"} across the year, by month` : "No achievements in this fiscal year yet",
+          <MilestoneRibbon T={T} compact={compact} dots={tl.dots} today={today} isCurrent={tl.isCurrent} onOpen={setOpen} anim={anim} />, { "data-pa-timeline": "" })}
 
         {/* Charts (Wave 2): ChartCard frames with an insight from the data, a Today rule on
             the month chart (later months faded), donut with its legend beside it (no orphan
@@ -494,46 +450,39 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
           );
         })()}
 
-        {/* Cards */}
-        <div style={{ display: "flex", alignItems: "baseline", gap: SP.sm, marginTop: SP.xs }}>
-          <div style={{ ...TYPE.h3, color: T.text }}>Achievements</div>
-          <div style={{ ...TYPE.caption, color: T.muted }}>{view.length} shown · newest first · click one to read it</div>
+        {/* Wave 3: the trophy wall: one shelf per category (most achievements first), newest first on it. */}
+        <div style={{ display: "flex", alignItems: "baseline", gap: SP.sm, marginTop: SP.xs, flexWrap: "wrap" }}>
+          <div style={{ fontFamily: brandSerif(), fontWeight: 600, fontSize: 20, color: T.text }}>Trophy wall</div>
+          <div style={{ ...TYPE.caption, color: T.muted }}>{view.length} shown · by category, newest first · click one to read it</div>
         </div>
         {view.length === 0 ? (
           <div style={{ ...TYPE.bodySm, color: T.muted, padding: SP.lg, border: `1px dashed ${T.border}`, borderRadius: R.md, textAlign: "center" }}>No achievement matches these choices.</div>
-        ) : (
-          <div style={{ display: "grid", gap: SP.md, gridTemplateColumns: compact ? "1fr" : "repeat(auto-fill, minmax(300px, 1fr))" }}>
-            {view.map((a, i) => {
-              const c = CATS[a.category] || CATS.other, Icon = c.icon, p = projOf(a);
-              return (
-                <div key={a.id} data-achievement={a.id} role="button" tabIndex={0} onClick={() => setOpen(a)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(a); } }}
-                  className="pa-card pa-rise pmo-focusable" aria-label={`${a.title}: open`}
-                  style={{ animationDelay: `${Math.min(i, 10) * 50}ms`, position: "relative", overflow: "hidden", cursor: "pointer", minWidth: 0, borderRadius: R.lg,
-                    background: `linear-gradient(165deg, ${c.color}17, ${T.card} 45%)`, border: `1px solid ${T.border}`, boxShadow: T.shadow, padding: compact ? SP.md : SP.lg,
-                    display: "flex", flexDirection: "column", gap: 8 }}>
-                  <span className="pa-shine" aria-hidden="true" style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "40%", transform: "translateX(-120%)",
-                    background: `linear-gradient(100deg, transparent, ${c.color}22, transparent)`, pointerEvents: "none" }} />
-                  <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: c.color }} />
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span style={{ width: 36, height: 36, borderRadius: 11, flexShrink: 0, display: "grid", placeItems: "center", background: `linear-gradient(140deg, ${c.color}, ${c.color}99)`,
-                      boxShadow: `0 6px 14px -6px ${c.color}` }}><Icon size={17} color="#fff" /></span>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ ...TYPE.caption, fontWeight: 700, color: T.textOf(c.color), textTransform: "uppercase", letterSpacing: 0.8, fontSize: 10 }}>{c.label}</div>
-                      <div style={{ ...TYPE.caption, color: T.muted, display: "flex", alignItems: "center", gap: 4 }}><CalendarCheck size={11} /> Achieved on {fmtDay(a.achieved_on)}</div>
-                    </div>
-                  </div>
-                  <div style={{ ...TYPE.h3, fontSize: 15, color: T.text, lineHeight: 1.35, overflowWrap: "anywhere" }}>{a.title}</div>
-                  {a.details && <div style={{ ...TYPE.bodySm, color: T.textSoft, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{a.details}</div>}
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
-                    <CreditStack T={T} keys={creditsOf(a)} creditName={creditName} label={creditLabel(a)} />
-                    {num(a.value_pkr) ? <Chip T={T} c={DATA.positive} icon={Coins}>PKR {fmtM(a.value_pkr)}</Chip> : null}
-                    {p && <Chip T={T} c={DATA.violet} icon={FolderOpen}>{p.code || p.name.slice(0, 24)}</Chip>}
-                  </div>
+        ) : (() => {
+          const shelves = Object.keys(CATS).map(key => ({ key, list: view.filter(a => (CATS[a.category] ? a.category : "other") === key) }))
+            .filter(x => x.list.length).sort((x, y) => y.list.length - x.list.length);
+          let n = 0;
+          return shelves.map(({ key, list }) => {
+            const c = CATS[key], Icon = c.icon, val = list.reduce((s2, a) => s2 + (num(a.value_pkr) || 0), 0);
+            return (
+              <section key={key} data-trophy-shelf={key} style={{ display: "flex", flexDirection: "column", gap: SP.sm }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: 99, display: "grid", placeItems: "center", background: `${c.color}2A`, border: `1px solid ${c.color}66` }}>
+                    <Icon size={14} color={T.textOf(c.color)} /></span>
+                  <span style={{ fontFamily: brandSerif(), fontWeight: 600, fontSize: 16.5, color: T.text }}>{c.label}</span>
+                  <span style={{ ...TYPE.caption, color: T.muted, whiteSpace: "nowrap" }}>{list.length} achievement{list.length === 1 ? "" : "s"}{val ? ` · PKR ${fmtM(val)}` : ""}</span>
+                  <span aria-hidden="true" style={{ flex: 1, height: 1, background: `linear-gradient(90deg, ${c.color}66, transparent)` }} />
                 </div>
-              );
-            })}
-          </div>
-        )}
+                <div style={{ display: "grid", gap: SP.md, gridTemplateColumns: compact ? "1fr" : "repeat(auto-fill, minmax(320px, 1fr))" }}>
+                  {list.map(a => <Trophy3 key={a.id} T={T} compact={compact} a={a} i={n++} onOpen={setOpen} creditName={creditName} creditLabel={creditLabel} proj={projOf(a)} />)}
+                </div>
+                {/* The shelf ledge */}
+                <div aria-hidden="true" style={{ height: 6, borderRadius: 3, marginTop: 2, marginBottom: SP.sm,
+                  background: `linear-gradient(90deg, transparent, ${c.color}55 12%, ${BRAND.gold}66 50%, ${c.color}55 88%, transparent)`,
+                  boxShadow: `0 6px 14px -8px ${c.color}` }} />
+              </section>
+            );
+          });
+        })()}
       </>)}
 
       {open && (
@@ -555,6 +504,157 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
         </Modal>
       )}
     </div>
+    </div>
+  );
+}
+
+/* Wave 3: a laurel of gold leaves around the hero's value figure (two arcs, breathing slowly). */
+function Laurel({ size = 200, color = BRAND.gold }) {
+  const leaves = [];
+  for (let side = 0; side < 2; side++) {
+    for (let i = 0; i < 8; i++) {
+      const t = 0.12 + i * 0.1, ang = Math.PI * (0.5 + (side ? -1 : 1) * (0.18 + t * 0.62));
+      const r = size * 0.42, cx = size / 2 + Math.cos(ang) * r, cy = size * 0.52 + Math.sin(ang) * r * 0.9;
+      const rot = (ang * 180 / Math.PI) + (side ? -60 : 60);
+      leaves.push(<ellipse key={`${side}-${i}`} cx={cx} cy={cy} rx={size * 0.055} ry={size * 0.022} fill={color}
+        fillOpacity={0.35 + (i % 3) * 0.15} transform={`rotate(${rot} ${cx} ${cy})`} />);
+    }
+  }
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="pa-laurel" style={{ display: "block" }}>
+      <path d={`M ${size * 0.14} ${size * 0.62} A ${size * 0.42} ${size * 0.38} 0 0 0 ${size * 0.86} ${size * 0.62}`} fill="none" stroke={color} strokeOpacity="0.35" strokeWidth="1.2" />
+      {leaves}
+    </svg>
+  );
+}
+
+/* Wave 3: the milestone ribbon. Twelve month panels of the fiscal year in one flat band; each
+   achievement is a medal stacked in its month, so medals never overlap (bug 50). Past months are
+   lit, the current month carries the Today pill, later months fade. Phones: two rows of six.
+   Hover (or focus) reads a medal in the line under the ribbon; click opens it. */
+function MilestoneRibbon({ T, compact, dots, today, isCurrent, onOpen, anim }) {
+  const [hot, setHot] = useState(null);
+  const fyMonth = (iso) => (Number(String(iso).slice(5, 7)) + 5) % 12;   // Jul = 0 … Jun = 11
+  const byM = Array.from({ length: 12 }, () => []);
+  dots.forEach(({ a }) => { byM[fyMonth(a.achieved_on)].push(a); });
+  byM.forEach(list => list.sort((p, q) => p.achieved_on.localeCompare(q.achieved_on)));
+  const nowM = isCurrent ? fyMonth(today) : 12;
+  const td = new Date(today + "T00:00:00"), dayFrac = (td.getDate() - 0.5) / new Date(td.getFullYear(), td.getMonth() + 1, 0).getDate();
+  const MED = compact ? 22 : 26, CAP = compact ? 6 : 9;
+  const perRow = compact ? 2 : 3;
+  // Medal room per row of months (a phone half-year with nothing in it stays short).
+  const medalsHOf = (m0, m1) => { const rows = Math.max(0, ...byM.slice(m0, m1).map(l => Math.ceil((Math.min(l.length, CAP) + (l.length > CAP ? 1 : 0)) / perRow)));
+    return rows ? rows * (MED + 5) + 4 : 4; };
+  const busiest = byM.reduce((b, l, i) => l.length > byM[b].length ? i : b, 0);
+  const busiestUnique = byM[busiest].length > 1 && byM.filter(l => l.length === byM[busiest].length).length === 1;
+  const halves = compact ? [[0, 6], [6, 12]] : [[0, 12]];
+  const hotA = hot && dots.find(d => d.a.id === hot)?.a;
+  const goldInk = T.mode === "light" ? (T.goldDeep || BRAND.goldDeep) : BRAND.gold;
+  return (
+    <div data-chart="timeline" data-ribbon="" style={{ marginTop: 4 }}>
+      {halves.map(([m0, m1]) => (
+        <div key={m0} style={{ display: "grid", gridTemplateColumns: `repeat(${m1 - m0}, minmax(0, 1fr))`, gap: compact ? 3 : 4, marginTop: m0 ? SP.md : 0 }}>
+          {byM.slice(m0, m1).map((list, j) => {
+            const i = m0 + j, future = isCurrent && i > nowM, now = isCurrent && i === nowM;
+            const shown = list.slice(0, CAP), more = list.length - shown.length;
+            const lead = list.length ? (CATS[list[list.length - 1].category] || CATS.other).color : null;
+            return (
+              <div key={i} style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+                <div style={{ height: medalsHOf(m0, m1), display: "flex", flexWrap: "wrap-reverse", alignContent: "flex-start", justifyContent: "center", gap: 5, padding: "0 2px 4px" }}>
+                  {shown.map((a, k) => {
+                    const c = CATS[a.category] || CATS.other, Icon = c.icon, on = hot === a.id;
+                    return (
+                      <button key={a.id} type="button" data-ribbon-medal="" className="pa-medal pmo-focusable" onClick={() => onOpen(a)}
+                        onMouseEnter={() => setHot(a.id)} onMouseLeave={() => setHot(h => h === a.id ? null : h)}
+                        onFocus={() => setHot(a.id)} onBlur={() => setHot(h => h === a.id ? null : h)}
+                        aria-label={`${a.title}, achieved ${fmtDay(a.achieved_on)}`}
+                        style={{ width: MED, height: MED, flexShrink: 0, borderRadius: 99, padding: 0, cursor: "pointer", display: "grid", placeItems: "center",
+                          border: `2px solid ${T.card}`, background: `radial-gradient(circle at 35% 30%, ${c.color}, ${c.color}CC 60%, ${c.color}99)`,
+                          boxShadow: on ? `0 0 0 3px ${c.color}66, 0 6px 14px -4px ${c.color}` : `0 0 0 1px ${c.color}55, 0 3px 8px -4px ${c.color}`,
+                          transform: on ? "translateY(-2px) scale(1.12)" : "none",
+                          animation: anim ? `paRise 480ms ${160 + i * 45 + k * 40}ms both` : "none" }}>
+                        <Icon size={MED * 0.46} color="#fff" />
+                      </button>
+                    );
+                  })}
+                  {more > 0 && <span title={`${more} more in this month`} style={{ height: MED, minWidth: MED, padding: "0 5px", borderRadius: 99, display: "grid", placeItems: "center",
+                    background: T.card2, border: `1px solid ${T.border}`, ...TYPE.caption, fontSize: 10, fontWeight: 700, color: T.textSoft }}>+{more}</span>}
+                </div>
+                <div style={{ position: "relative", height: compact ? 30 : 34, borderRadius: 8, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                  background: future ? "transparent"
+                    : list.length ? `linear-gradient(180deg, ${lead}${T.mode === "light" ? "2E" : "3D"}, ${lead}${T.mode === "light" ? "14" : "1A"})`
+                    : (T.mode === "light" ? "rgba(16,42,71,0.05)" : "rgba(255,255,255,0.045)"),
+                  border: future ? `1px dashed ${T.border}` : `1px solid ${now ? goldInk : list.length ? `${lead}66` : T.border}`,
+                  boxShadow: now ? `0 0 0 1px ${goldInk}55, 0 0 16px -4px ${BRAND.gold}88` : "none", opacity: future ? 0.6 : 1 }}>
+                  <span style={{ ...TYPE.caption, fontSize: compact ? 10 : 10.5, fontWeight: 700, color: now ? goldInk : list.length ? T.text : T.dim, lineHeight: 1.1 }}>{MONTHS[i]}</span>
+                  <span style={{ ...TYPE.caption, fontSize: 9.5, color: list.length ? T.textOf(lead) : T.dim, lineHeight: 1.1, fontWeight: list.length ? 700 : 500, fontVariantNumeric: "tabular-nums" }}>
+                    {list.length ? list.length : future ? "" : "·"}
+                  </span>
+                  {now && <span style={{ position: "absolute", bottom: -8, left: `${Math.max(14, Math.min(86, dayFrac * 100))}%`, transform: "translateX(-50%)", padding: "0 6px",
+                    borderRadius: 99, fontSize: 8.5, fontWeight: 800, letterSpacing: ".04em", lineHeight: "14px", whiteSpace: "nowrap",
+                    background: T.mode === "light" ? BRAND.navy : BRAND.gold, color: T.mode === "light" ? "#fff" : "#0B2740" }}>TODAY</span>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <div aria-live="polite" style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 22, marginTop: SP.sm, ...TYPE.caption, color: T.muted, minWidth: 0 }}>
+        {hotA ? (() => { const c = CATS[hotA.category] || CATS.other; return (<>
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: c.color, flexShrink: 0 }} />
+          <span style={{ color: T.textOf(c.color), fontWeight: 700, whiteSpace: "nowrap" }}>{fmtDay(hotA.achieved_on)} · {c.label}</span>
+          <span style={{ color: T.text, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{hotA.title}</span>
+        </>); })() : dots.length
+          ? <span>{busiestUnique ? `${MONTHS[busiest]} is the busiest month with ${byM[busiest].length} · ` : ""}{compact ? "tap a medal to open it" : "hover a medal to read it, click to open"}</span>
+          : <span>No achievements in this fiscal year yet.</span>}
+      </div>
+    </div>
+  );
+}
+
+/* Wave 3: a trophy (one achievement) on the wall: a medallion with ribbon tails in the category's
+   colour, the date as an engraved plate, the title in the display face. Same data and click as before. */
+function Trophy3({ T, compact, a, i, onOpen, creditName, creditLabel, proj }) {
+  const c = CATS[a.category] || CATS.other, Icon = c.icon, p = proj;
+  const light = T.mode === "light";
+  return (
+    <div data-achievement={a.id} role="button" tabIndex={0} onClick={() => onOpen(a)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(a); } }}
+      className="pa-card pa-rise pmo-focusable" aria-label={`${a.title}: open`}
+      style={{ animationDelay: `${Math.min(i, 10) * 50}ms`, position: "relative", overflow: "hidden", cursor: "pointer", minWidth: 0, borderRadius: R.lg,
+        background: `radial-gradient(120% 70% at 0% 0%, ${c.color}${light ? "1A" : "26"}, transparent 60%), ${T.card}`,
+        border: `1px solid ${T.border}`, boxShadow: T.shadow, padding: compact ? SP.md : `${SP.lg}px ${SP.lg}px ${SP.md}px`,
+        display: "flex", gap: compact ? 12 : 14 }}>
+      <span className="pa-shine" aria-hidden="true" style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: "40%", transform: "translateX(-120%)",
+        background: `linear-gradient(100deg, transparent, ${c.color}22, transparent)`, pointerEvents: "none" }} />
+      {/* Medallion with ribbon tails */}
+      <span aria-hidden="true" style={{ position: "relative", width: compact ? 42 : 48, flexShrink: 0, height: compact ? 58 : 66 }}>
+        <svg width={compact ? 42 : 48} height={compact ? 58 : 66} viewBox="0 0 48 66" style={{ position: "absolute", inset: 0 }}>
+          <path d="M14 34 L8 62 L17 56 L22 64 L24 36 Z" fill={c.color} fillOpacity="0.75" />
+          <path d="M34 34 L40 62 L31 56 L26 64 L24 36 Z" fill={c.color} fillOpacity="0.55" />
+        </svg>
+        <span className="pa-medallion" style={{ position: "absolute", left: 0, top: 0, width: compact ? 42 : 48, height: compact ? 42 : 48, borderRadius: 99, display: "grid", placeItems: "center",
+          background: `conic-gradient(from 210deg, ${BRAND.gold}, ${c.color}, ${BRAND.gold}AA, ${c.color}, ${BRAND.gold})`, boxShadow: `0 8px 18px -8px ${c.color}` }}>
+          <span style={{ width: compact ? 32 : 37, height: compact ? 32 : 37, borderRadius: 99, display: "grid", placeItems: "center",
+            background: `radial-gradient(circle at 35% 30%, ${c.color}, ${c.color}CC 70%)`, border: "1px solid rgba(255,255,255,0.35)" }}>
+            <Icon size={compact ? 16 : 18} color="#fff" />
+          </span>
+        </span>
+      </span>
+      <div style={{ minWidth: 0, flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <span style={{ ...TYPE.caption, fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: T.textOf(c.color) }}>{c.label}</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "0 7px", borderRadius: 4, ...TYPE.caption, fontSize: 10.5, color: T.textSoft,
+            background: light ? "rgba(16,42,71,0.05)" : "rgba(255,255,255,0.06)", border: `1px solid ${T.border}` }}>
+            <CalendarCheck size={10} /> {fmtDay(a.achieved_on)}</span>
+        </div>
+        <div style={{ fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 15.5 : 16.5, color: T.text, lineHeight: 1.3, overflowWrap: "anywhere" }}>{a.title}</div>
+        {a.details && <div style={{ ...TYPE.bodySm, color: T.textSoft, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{a.details}</div>}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto", paddingTop: 4 }}>
+          <CreditStack T={T} keys={creditsOf(a)} creditName={creditName} label={creditLabel(a)} />
+          {num(a.value_pkr) ? <Chip T={T} c={DATA.positive} icon={Coins}>PKR {fmtM(a.value_pkr)}</Chip> : null}
+          {p && <Chip T={T} c={DATA.violet} icon={FolderOpen}>{p.code || p.name.slice(0, 24)}</Chip>}
+        </div>
+      </div>
     </div>
   );
 }
