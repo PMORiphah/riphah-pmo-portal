@@ -255,7 +255,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
   const CH = 240;
 
   return (
-    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.page }}>
+    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}>
     <div data-page="pmo-achievements" style={{ padding: compact ? SP.md : SP.xl, paddingTop: compact ? SP.sm : SP.md, display: "flex", flexDirection: "column", gap: SP.md }}>
       <style>{`
         @keyframes paRise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }

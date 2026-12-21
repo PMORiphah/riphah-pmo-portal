@@ -798,7 +798,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
   };
 
   return (
-    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.page }}>
+    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}>
     <div data-page="pmo-tasks" style={{ padding: compact ? SP.md : SP.xl, paddingTop: compact ? SP.sm : SP.md, display: "flex", flexDirection: "column", gap: compact ? SP.md : SP.lg }}>
       <style>{`
         @keyframes ptRise { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }

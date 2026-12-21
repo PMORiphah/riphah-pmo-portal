@@ -323,7 +323,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
 
   if (rows === null) {
     return (
-      <div style={{ flex:1, overflow:"auto", background:T.page, padding:pad, display:"flex",
+      <div style={{ flex:1, overflow:"auto", background:T.pageFill, padding:pad, display:"flex",
         flexDirection:"column", gap:SP.lg }}>
         <div style={{ display:"grid", gap:SP.md, gridTemplateColumns:"repeat(auto-fit, minmax(min(180px,100%),1fr))" }}>
           {[0,1,2,3,4].map(i => <SkeletonCard key={i} T={T} h={104} />)}
@@ -334,7 +334,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
   }
   if (!rows.length) {
     return (
-      <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", background:T.page }}>
+      <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", background:T.pageFill }}>
         <EmptyState T={T} icon={Wallet} tone={T.info}
           title="No cashflow data loaded yet"
           message="Import the FY 26-27 cashflow plan to populate this page." />
@@ -343,7 +343,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
   }
 
   return (
-    <div className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.page,
+    <div className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.pageFill,
       backgroundImage:T.ambient, backgroundAttachment:"local" }}>
       <div style={{ padding:pad, display:"flex", flexDirection:"column", gap:SP.lg }}>
 

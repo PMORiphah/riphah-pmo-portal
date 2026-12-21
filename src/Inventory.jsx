@@ -370,7 +370,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   return (
     // The page scrolls inside its own area, like PMO Review: the portal's content column does not scroll by itself.
-    <div className="pmo-scroll" data-inv-scroll style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.page }}>
+    <div className="pmo-scroll" data-inv-scroll style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}>
     <div data-page="inventory" style={{ padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: SP.md }}>
       <style>{`.inv-row:hover{background:${T.surfaceRaised}}`}</style>
       {/* Search, grouping, filters: at the top, above the figures and charts (PMO, 29 Oct 2026) */}

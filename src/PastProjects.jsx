@@ -1838,7 +1838,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
   if (rows === null) return <div style={{ padding:SP.xxl, color:T.muted, fontSize:13 }}>Loading past projects…</div>;
 
   return (
-    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.page }}>
+    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.pageFill }}>
       <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, position:"relative" }}>
 
         {/* Ambient wash. Sits in its own absolutely-positioned layer with

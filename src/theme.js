@@ -413,6 +413,28 @@ if (__TH && __TH.tokens) {
   const t = { ...(__TH.mode === "light" ? LIGHT : DARK), mode: __TH.mode, ...__TH.tokens };
   Object.assign(DK, t, legacy(t)); Object.assign(LT, t, legacy(t));
 }
+// Page containers paint `pageFill`. In the Original light mode it is transparent: the ambient field
+// (Aurora, grid, cursor light) then sits UNDER the content (see App: isolation + z-index -1) and shows
+// through the gaps between cards, instead of being painted over them, which tinted white cards and
+// table rows with blue/gold bands (Wave 1, light-mode tokens). Dark mode and every optional theme keep
+// an opaque page, exactly as before.
+DK.pageFill = DK.page;
+LT.pageFill = __TH ? LT.page : "transparent";
+/** True in the Original light mode only (no optional theme): the ambient field goes under the content. */
+export const atmosphereBelow = (T) => !!T && T.pageFill === "transparent";
+
+// The dashboard's executive hero stays a navy band in the Original light mode, like the Workspace and
+// Benefits heroes, instead of turning into a flat white card: navy to indigo with a 2 px gold top rule.
+// Everything inside reads the dark-mode hero tokens; dark mode and optional themes get T unchanged.
+const HERO_NAVY_LIGHT = {
+  hero: `linear-gradient(90deg, rgba(224,169,74,0) 0%, ${BRAND.gold} 22%, ${BRAND.gold} 78%, rgba(224,169,74,0) 100%) top / 100% 2px no-repeat, `
+      + `radial-gradient(700px 260px at 100% 0%, rgba(224,169,74,0.16), transparent 62%), `
+      + `linear-gradient(125deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 52%, #23306B 100%)`,
+  heroBorder: "rgba(11,39,64,0.35)",
+  shadow: "0 2px 6px rgba(16,42,71,0.10), 0 18px 40px -18px rgba(11,39,64,0.55)",
+};
+export const heroTokens = (T) => (T && T.mode === "light" && !__TH) ? { ...DK, ...HERO_NAVY_LIGHT } : T;
+
 if (__TH && __TH.type) for (const k in __TH.type) if (TYPE[k]) Object.assign(TYPE[k], __TH.type[k]);
 if (__TH && __TH.r) Object.assign(R, __TH.r);
 

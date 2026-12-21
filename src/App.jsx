@@ -60,7 +60,7 @@ import {
   DK, LT, BRAND, DATA, TYPE, SP, R, MOTION, CATEGORICAL,
   STAGE_META, STAGE_ORDER, STAGE_FILTER_ORDER, PRIORITY_META, healthOf, perfStatus,
   KPI_INSIGHT, KPI_INSIGHT_PLAIN, TAB_INSIGHT, NAV_INSIGHT, STAGE_HINT, PRIORITY_HINT,
-  rampColor, RANK_RAMP, ALERT_RAMP, portfolioInsights,
+  rampColor, RANK_RAMP, ALERT_RAMP, portfolioInsights, atmosphereBelow, heroTokens,
 } from "./theme.js";
 import {
   injectGlobals, useViewport, BP, Surface, Button, IconButton, Input, Select,
@@ -3995,6 +3995,8 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
           can't be computed it says WHY rather than printing a bare
           "Insufficient Data" that reads as a broken dashboard (§8). */}
       {(() => {
+        // Navy band in both modes (Original light included); popovers keep the page tokens.
+        const HT = heroTokens(T);
         const health = healthOf(d.portfolio_cpi, d.portfolio_spi);
         const cpi = perfStatus(d.portfolio_cpi);
         const spi = perfStatus(d.portfolio_spi);
@@ -4006,20 +4008,20 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
         };
         const Index = ({ label, value, status, hint }) => (
           <WithInsight T={T} side="bottom" align="left" width={268}
-            tone={value == null ? T.neutral : status.color}
+            tone={value == null ? HT.neutral : status.color}
             title={label} line={IDX_INSIGHT[label]}
             stat={value == null ? "No project reports both a baseline and actuals yet" : `${status.label} · threshold 0.95`}>
           <div style={{ position:"relative", minWidth:96, cursor:"help" }}>
-            <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:6 }}>{label}</div>
+            <div style={{ ...TYPE.label, color:HT.heroFgSoft, marginBottom:6 }}>{label}</div>
             <div style={{ display:"flex", alignItems:"baseline", gap:8 }}>
-              <span style={{ ...TYPE.metricXL, color: value == null ? T.heroFgDim : T.heroFg }}>
+              <span style={{ ...TYPE.metricXL, color: value == null ? HT.heroFgDim : HT.heroFg }}>
                 {value == null ? "—" : <AnimatedNumber key={heroReplay} value={fmtR(value)} />}
               </span>
               {value != null && (
-                <span style={{ ...TYPE.caption, fontWeight:700, color:T.textOf(status.color) }}>{status.label}</span>
+                <span style={{ ...TYPE.caption, fontWeight:700, color:HT.textOf(status.color) }}>{status.label}</span>
               )}
             </div>
-            <div data-tour={`hero-${label.toLowerCase()}-hint`} style={{ ...TYPE.caption, color:T.heroFgMuted, marginTop:3 }}>{hint}</div>
+            <div data-tour={`hero-${label.toLowerCase()}-hint`} style={{ ...TYPE.caption, color:HT.heroFgMuted, marginTop:3 }}>{hint}</div>
           </div>
           </WithInsight>
         );
@@ -4032,37 +4034,37 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
             onMouseLeave={() => { setHeroHot(false); heroLight.onMouseLeave(); }}
             style={{
             animationDelay:"0ms",
-            background:T.hero, borderRadius:R.xl,
-            border:`1px solid ${T.heroBorder}`,
+            background:HT.hero, borderRadius:R.xl,
+            border:`1px solid ${HT.heroBorder}`,
             // The dashboard body is a column flex with overflow:auto — without
             // flexShrink:0 the browser crushes this block instead of scrolling.
             flexShrink:0,
             padding: vp.isCompact ? `${SP.lg}px ${SP.lg}px` : `${SP.xl}px ${SP.xxl}px`,
             display:"flex", alignItems:"center", flexWrap:"wrap",
             gap: vp.isCompact ? SP.lg : SP.xxl,
-            boxShadow:T.shadow, position:"relative", overflow:"hidden",
+            boxShadow:HT.shadow, position:"relative", overflow:"hidden",
           }}>
             {/* Ambient depth — barely visible, never competes with the figures */}
             <div className="pmo-scan" style={{ position:"absolute", inset:0, pointerEvents:"none", overflow:"hidden", borderRadius:R.xl }} />
             <span className="pmo-cursor-light" style={{
-              background:`radial-gradient(620px circle at var(--mx,50%) var(--my,50%), ${T.cursorLightHero}, transparent 66%)`,
+              background:`radial-gradient(620px circle at var(--mx,50%) var(--my,50%), ${HT.cursorLightHero}, transparent 66%)`,
             }} />
             <div className="pmo-drift" style={{ position:"absolute", inset:0, pointerEvents:"none" }}>
               <div style={{ position:"absolute", top:"-45%", right:"-4%", width:360, height:360, borderRadius:"50%",
-                background:`radial-gradient(circle, ${T.heroGlowA} 0%, transparent 68%)` }} />
+                background:`radial-gradient(circle, ${HT.heroGlowA} 0%, transparent 68%)` }} />
               <div style={{ position:"absolute", bottom:"-55%", left:"22%", width:300, height:300, borderRadius:"50%",
-                background:`radial-gradient(circle, ${T.heroGlowB} 0%, transparent 70%)` }} />
+                background:`radial-gradient(circle, ${HT.heroGlowB} 0%, transparent 70%)` }} />
             </div>
             {/* Institutional signature — the one decorative element in the header */}
             <svg width="240" height="150" viewBox="0 0 230 140" aria-hidden="true"
               style={{ position:"absolute", right:0, bottom:0, pointerEvents:"none" }}>
-              <path d="M230 140 L230 70 Q230 30 195 22 Q199 40 184 54 Q202 60 202 82 L202 140 Z" fill={T.heroMotifA} />
-              <path d="M230 140 L230 85 Q230 55 205 50 Q207 64 196 74 Q209 78 209 94 L209 140 Z" fill={T.heroMotifB} />
+              <path d="M230 140 L230 70 Q230 30 195 22 Q199 40 184 54 Q202 60 202 82 L202 140 Z" fill={HT.heroMotifA} />
+              <path d="M230 140 L230 85 Q230 55 205 50 Q207 64 196 74 Q209 78 209 94 L209 140 Z" fill={HT.heroMotifB} />
             </svg>
 
             {/* Health verdict */}
             <div style={{ position:"relative", minWidth:230, flex:"1 1 240px" }}>
-              <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:7 }}>Portfolio health</div>
+              <div style={{ ...TYPE.label, color:HT.heroFgSoft, marginBottom:7 }}>Portfolio health</div>
               <div style={{ display:"flex", alignItems:"center", gap:10 }}>
                 <StatusDot color={health.color} size={10} ring />
                 <span className="pmo-verdict" style={{
@@ -4070,16 +4072,16 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
                   // On the hero the surface is dark in both themes, so the
                   // saturated hue is the readable one — textOf would darken it
                   // against a field it is not sitting on.
-                  color: T.mode === "dark" ? health.color : T.textOf(health.color),
+                  color: HT.mode === "dark" ? health.color : HT.textOf(health.color),
                   "--vg": `${health.color}66`,
                 }}>{health.label}</span>
               </div>
-              <div style={{ ...TYPE.bodySm, color:T.heroFgSoft, marginTop:6, maxWidth:330, lineHeight:1.45 }}>
+              <div style={{ ...TYPE.bodySm, color:HT.heroFgSoft, marginTop:6, maxWidth:330, lineHeight:1.45 }}>
                 {health.note}
               </div>
             </div>
 
-            {!vp.isCompact && <div style={{ width:1, alignSelf:"stretch", background:T.heroDivider }} />}
+            {!vp.isCompact && <div style={{ width:1, alignSelf:"stretch", background:HT.heroDivider }} />}
 
             {/* Called, not mounted as <Index/>: Index is re-declared on every render, so as a
                 component React remounted it each time and CPI/SPI counted up from 0 again
@@ -4100,12 +4102,12 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
               // Clear of the arch motif in the corner: its inner edge sits ~48 px in, so the
               // label and the FY line looked cut by it (light mode especially).
               paddingRight: vp.isCompact ? 0 : 24 }}>
-              <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:6 }}>Total CAPEX portfolio</div>
-              <div style={{ ...TYPE.metricXL, fontSize: vp.isCompact ? 26 : 32, color:T.heroAccent }}>
-                <span style={{ ...TYPE.caption, fontWeight:600, color:T.heroFgMuted, marginRight:6 }}>PKR</span>
+              <div style={{ ...TYPE.label, color:HT.heroFgSoft, marginBottom:6 }}>Total CAPEX portfolio</div>
+              <div style={{ ...TYPE.metricXL, fontSize: vp.isCompact ? 26 : 32, color:HT.heroAccent }}>
+                <span style={{ ...TYPE.caption, fontWeight:600, color:HT.heroFgMuted, marginRight:6 }}>PKR</span>
                 <AnimatedNumber key={heroReplay} value={fmtM(d.total_capex)} />
               </div>
-              <div style={{ ...TYPE.caption, color:T.heroFgMuted, marginTop:4 }}>
+              <div style={{ ...TYPE.caption, color:HT.heroFgMuted, marginTop:4 }}>
                 {d.total_projects} projects · {fyLabel}
               </div>
             </div>
@@ -5667,7 +5669,7 @@ function ProjectsPage({ T, session, onSelectProject,
   };
 
   if (loading) return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.page }}>
+    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
       <Skeleton T={T} h={72} radius={0} />
       <div style={{ padding:SP.lg, display:"flex", gap:SP.sm }}>
         <Skeleton T={T} w={240} h={34} /><Skeleton T={T} w={110} h={34} style={{ marginLeft:"auto" }} />
@@ -5676,7 +5678,7 @@ function ProjectsPage({ T, session, onSelectProject,
     </div>
   );
   if (err) return (
-    <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", background:T.page }}>
+    <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", background:T.pageFill }}>
       <EmptyState T={T} icon={AlertCircle} tone={T.danger}
         title="Couldn't load projects" message={err}
         action={<Button T={T} variant="primary" icon={RefreshCw} onClick={load}>Try again</Button>} />
@@ -5684,7 +5686,7 @@ function ProjectsPage({ T, session, onSelectProject,
   );
 
   return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.page }}>
+    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
 
       {/* ── SLICE SUMMARY ── */}
       {/* Restates the portfolio for whatever is filtered, so the register always
@@ -7258,7 +7260,7 @@ function SettingsPage({ T, session }) {
 function SchedulePage({ T, session, onSelectProject }) {
   const vpS = useViewport();
   return (
-    <div className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T?.page }}>
+    <div className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T?.pageFill }}>
       <PortfolioTimeline T={T} session={session} supa={supa}
         onSelectProject={onSelectProject} isCompact={vpS.isCompact} />
     </div>
@@ -7369,7 +7371,7 @@ function PerformancePage({ T, session, onSelectProject }) {
   const PERF_TH = { whiteSpace:"normal", lineHeight:1.25, verticalAlign:"bottom", padding:"10px 10px 8px" };
 
   return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.page }}>
+    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
 
       {/* ── Portfolio EVM strip ── */}
       {/* Fixed-width cells with dividers broke below ~1200px; a wrapping grid
@@ -8494,9 +8496,10 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   const underBudget  = closedVar == null || closedVar >= 0;
 
   const scheduleStatus = isClosed ? "Completed" : evm.schedule_flag === "on_time" ? "On Schedule" : evm.schedule_flag === "delayed" ? "Delayed" : "Not Started";
-  const scheduleColor  = isClosed ? EMERALD     : evm.schedule_flag === "on_time" ? EMERALD      : evm.schedule_flag === "delayed" ? AMBER : T.dim;
+  // Text colours on the white strip: textOf gives the AA-safe shade in light (identity in dark).
+  const scheduleColor  = T.textOf(isClosed ? EMERALD     : evm.schedule_flag === "on_time" ? EMERALD      : evm.schedule_flag === "delayed" ? AMBER : T.dim);
   const budgetStatus   = isClosed ? "Settled"   : evm.budget_flag   === "within"  ? "On Budget"  : evm.budget_flag   === "over"    ? "Over Budget" : "Not Started";
-  const budgetColor    = isClosed ? EMERALD     : evm.budget_flag   === "within"  ? EMERALD      : evm.budget_flag   === "over"    ? ROSE : T.dim;
+  const budgetColor    = T.textOf(isClosed ? EMERALD     : evm.budget_flag   === "within"  ? EMERALD      : evm.budget_flag   === "over"    ? ROSE : T.dim);
 
   // The project's section tabs. Risks and Lessons/Benefits are not shown to project managers.
   const detailTabs = [
@@ -8518,7 +8521,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
 
   const barH = vpD.isCompact ? 44 : 50;
   return (
-    <div ref={setScrollEl} className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden", background:T.page }}>
+    <div ref={setScrollEl} className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden", background:T.pageFill }}>
 
       <ProjectStickyBar T={T} show={titleHidden} h={barH} isCompact={vpD.isCompact} onBack={onBack}
         returnLabel={returnLabel} code={evm.code} name={evm.name} stage={evm.workflow_stage} isClosed={isClosed} />
@@ -8591,7 +8594,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             </div>
             <div data-tour="detail-approved">
               <div style={{ ...TYPE.label, color:T.heroFgSoft, marginBottom:4 }}>Approved budget</div>
-              <div style={{ ...TYPE.metricSm, color: +evm.bac > 0 ? BRAND.gold : T.heroFgDim }}>
+              <div style={{ ...TYPE.metricSm, color: +evm.bac > 0 ? T.heroAccent : T.heroFgDim }}>
                 {fmtFull(evm.bac)}
               </div>
             </div>
@@ -9638,7 +9641,7 @@ function UserManagementPage({ T, session }) {
   const iconBtn = { padding:"6px 7px" };   // the Actions column's icon buttons (wave 1)
 
   return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.page }}>
+    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
 
       {/* Header */}
       <div className="pmo-in" style={{ ...pageBar(T), gap:SP.md }}>
@@ -10433,7 +10436,7 @@ function ActivityLogPage({ T, session, supa }) {
   };
 
   return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.page }}>
+    <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
 
       {/* ── Filter bar ── */}
       <div className="pmo-in" style={pageBar(T)}>
@@ -14296,14 +14299,18 @@ export default function App() {
         onSelect={(id) => openProject(id)}
       />
     <div style={{ display:"flex", height:"100vh", fontFamily:TYPE.body.fontFamily,
-      background:T.page, color:T.text, position:"relative" }}>
+      background:T.page, color:T.text, position:"relative",
+      // Original light mode: the ambient field sits under the content (z-index -1 inside this
+      // isolated root) so it shows between cards instead of tinting them (Wave 1, light-mode tokens).
+      ...(atmosphereBelow(T) ? { isolation:"isolate" } : null) }}>
       {/* Continuous ambient light behind everything, fixed so it persists as
           you move between pages rather than restarting each time. */}
-      <Aurora T={T} mood={ambientMood} />
+      <Aurora T={T} mood={ambientMood} style={atmosphereBelow(T) ? { zIndex:-1 } : undefined} />
       {/* §14 — technical grid at 2–3%. Registers subconsciously; invisible
           if you look at it directly. */}
       <div className="pmo-grid" aria-hidden="true" style={{
         "--grid-c": T.mode === "dark" ? "rgba(140,180,230,0.030)" : "rgba(30,70,120,0.028)",
+        ...(atmosphereBelow(T) ? { zIndex:-1 } : null),
       }} />
       {/* §3 — a global light source that is the cursor itself. */}
       {/* Peek panel colours, set on the root so the delegated tooltip — which
@@ -14317,6 +14324,7 @@ export default function App() {
       <div className="pmo-worldlight" aria-hidden="true" style={{
         "--world-light": T.mode === "dark"
           ? "rgba(120,175,240,0.075)" : "rgba(44,123,196,0.055)",
+        ...(atmosphereBelow(T) ? { zIndex:-1 } : null),
       }} />
       <Sidebar
         T={T} page={effectivePage} setPage={navigateToPage} session={session} getSession={getSession}
@@ -14405,7 +14413,7 @@ export default function App() {
         )}
         {(effectivePage === "achievements" || effectivePage === "goals") && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
-            <div style={{ flex:1, minHeight:0, display:"flex", flexDirection:"column", background:T.page }}>
+            <div style={{ flex:1, minHeight:0, display:"flex", flexDirection:"column", background:T.pageFill }}>
               {effectivePage === "achievements"
                 ? <PmoAchievementsPage T={T} session={session} supa={supa} onOpenProject={openProject}
                     onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />

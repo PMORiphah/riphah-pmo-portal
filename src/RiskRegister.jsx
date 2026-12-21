@@ -99,7 +99,7 @@ function MatrixCell({ T, prob, impact, sev, count, isActive, onClick }) {
         }} />
       )}
       {count > 0 && (
-        <span style={{ fontSize: 22, fontWeight: 800, color: meta.color, lineHeight: 1,
+        <span style={{ fontSize: 22, fontWeight: 800, color: T.textOf ? T.textOf(meta.color) : meta.color, lineHeight: 1,
           textShadow: `0 0 18px ${meta.color}88`, position: "relative" }}>
           <CountUp value={count} />
         </span>
@@ -159,7 +159,7 @@ function RiskRow({ T, risk, onEdit, onDelete, showProject, index = 0 }) {
         transition: `background ${MOTION.base}`, animationDelay: `${Math.min(index, 12) * 45}ms` }}>
       <td style={{ padding: "10px 12px" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: R.pill,
-          background: `${meta.color}1E`, color: meta.color, ...TYPE.caption, fontWeight: 700,
+          background: `${meta.color}1E`, color: T.textOf ? T.textOf(meta.color) : meta.color, ...TYPE.caption, fontWeight: 700,
           boxShadow: risk.severity === "critical" ? `0 0 10px ${meta.color}55` : "none" }}>
           <span className={risk.severity === "critical" ? "pmo-live-dot" : ""}
             style={{ width: 6, height: 6, borderRadius: "50%", background: meta.color }} />{meta.label}
@@ -208,7 +208,7 @@ function RiskCard({ T, risk, onEdit, onDelete, showProject, index = 0 }) {
       borderRadius: R.md, padding: "12px 12px 12px 14px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: R.pill,
-          background: `${meta.color}1E`, color: meta.color, ...TYPE.caption, fontWeight: 700 }}>
+          background: `${meta.color}1E`, color: T.textOf ? T.textOf(meta.color) : meta.color, ...TYPE.caption, fontWeight: 700 }}>
           <span className={risk.severity === "critical" ? "pmo-live-dot" : ""}
             style={{ width: 6, height: 6, borderRadius: "50%", background: meta.color }} />{meta.label}
         </span>
@@ -269,7 +269,7 @@ function SeverityPreview({ T, probability, impact }) {
       <span style={{ width: 9, height: 9, borderRadius: "50%", background: meta.color, flexShrink: 0,
         boxShadow: `0 0 12px ${meta.color}` }} />
       <span style={{ ...TYPE.bodySm, color: T.text }}>
-        This risk will show as <strong style={{ color: meta.color }}>{meta.label}</strong> severity
+        This risk will show as <strong style={{ color: T.textOf ? T.textOf(meta.color) : meta.color }}>{meta.label}</strong> severity
       </span>
     </div>
   );

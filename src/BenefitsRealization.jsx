@@ -59,29 +59,37 @@ const BADGE_ANIM = { revenue: "br-float", student_experience: "br-float", patien
 
 function BenefitBanner({ T, cat, title, sub, stats, onAdd, compact }) {
   const c = CAT[cat].color, Icon = CAT[cat].icon;
+  // Light mode: a light band tinted with the benefit's colour instead of a dark navy block inside a
+  // white section (Wave 1, light-mode tokens). Dark mode keeps the deep band.
+  const lt = T.mode === "light";
+  const ink = lt ? T.textOf(c) : c;
   return (
     <div data-br-banner={cat} style={{ position: "relative", overflow: "hidden", borderRadius: R.lg, margin: compact ? `-${SP.xs}px 0 ${SP.md}px` : `0 0 ${SP.md}px`,
-      padding: compact ? `${SP.md}px ${SP.md}px ${SP.md + 18}px` : `${SP.md}px ${SP.lg}px ${SP.md + 18}px`, color: "#fff",
-      background: `radial-gradient(520px 200px at 100% 0%, ${c}55, transparent 65%), linear-gradient(120deg, ${DEEP[cat]}, ${BRAND.navyDeep} 70%)` }}>
+      padding: compact ? `${SP.md}px ${SP.md}px ${SP.md + 18}px` : `${SP.md}px ${SP.lg}px ${SP.md + 18}px`, color: lt ? T.text : "#fff",
+      ...(lt ? { border: `1px solid ${c}40`, boxShadow: `inset 0 2px 0 ${c}` } : null),
+      background: lt
+        ? `radial-gradient(520px 200px at 100% 0%, ${c}2E, transparent 65%), linear-gradient(120deg, ${c}1F, ${T.surface} 78%)`
+        : `radial-gradient(520px 200px at 100% 0%, ${c}55, transparent 65%), linear-gradient(120deg, ${DEEP[cat]}, ${BRAND.navyDeep} 70%)` }}>
       <svg aria-hidden="true" viewBox="0 0 600 80" preserveAspectRatio="none" style={{ position: "absolute", left: 0, right: 0, bottom: 2, width: "100%", height: 24, opacity: 0.8, overflow: "visible" }}>
         {MOTIF[cat](c)}
       </svg>
       <div style={{ position: "relative", display: "flex", alignItems: "center", gap: SP.md, flexWrap: "wrap" }}>
-        <span className={BADGE_ANIM[cat]} style={{ width: 46, height: 46, borderRadius: 14, display: "grid", placeItems: "center", background: `${c}33`, boxShadow: `0 0 0 1px ${c}66, 0 0 24px ${c}55` }}>
-          <Icon size={24} color={c} />
+        <span className={BADGE_ANIM[cat]} style={{ width: 46, height: 46, borderRadius: 14, display: "grid", placeItems: "center", background: lt ? `${c}26` : `${c}33`, boxShadow: `0 0 0 1px ${c}66, 0 0 24px ${c}${lt ? "33" : "55"}` }}>
+          <Icon size={24} color={ink} />
         </span>
         <div style={{ flex: 1, minWidth: 180 }}>
-          <div style={{ ...TYPE.h2, fontSize: compact ? 17 : 20, color: "#fff" }}>{title}</div>
-          <div style={{ ...TYPE.caption, color: "rgba(255,255,255,0.75)", marginTop: 2 }}>{sub}</div>
+          <div style={{ ...TYPE.h2, fontSize: compact ? 17 : 20, color: lt ? T.text : "#fff" }}>{title}</div>
+          <div style={{ ...TYPE.caption, color: lt ? T.textSoft : "rgba(255,255,255,0.75)", marginTop: 2 }}>{sub}</div>
         </div>
         <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap" }}>
           {stats.map(([v, l]) => (
-            <div key={l} style={{ padding: "6px 12px", borderRadius: R.md, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.16)", minWidth: 0 }}>
-              <div style={{ ...TYPE.h3, fontSize: 16, color: "#fff", fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>{v}</div>
-              <div style={{ ...TYPE.label, fontSize: 8.5, color: "rgba(255,255,255,0.65)" }}>{l}</div>
+            <div key={l} style={{ padding: "6px 12px", borderRadius: R.md, minWidth: 0,
+              background: lt ? T.surface : "rgba(255,255,255,0.08)", border: lt ? `1px solid ${c}40` : "1px solid rgba(255,255,255,0.16)" }}>
+              <div style={{ ...TYPE.h3, fontSize: 16, color: lt ? T.text : "#fff", fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>{v}</div>
+              <div style={{ ...TYPE.label, fontSize: 8.5, color: lt ? T.muted : "rgba(255,255,255,0.65)" }}>{l}</div>
             </div>
           ))}
-          {onAdd && <Button T={DK} size="sm" icon={Plus} onClick={onAdd}>Add</Button>}
+          {onAdd && <Button T={lt ? T : DK} size="sm" icon={Plus} onClick={onAdd}>Add</Button>}
         </div>
       </div>
     </div>
@@ -309,7 +317,7 @@ export function BenefitsRealizationPage({ T, session, supa }) {
   const yearWord = fy || "FY 25-26 and FY 26-27";
 
   return (
-    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.page }}>
+    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}>
     <div data-page="benefits" style={{ padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: SP.md }}>
       <style>{`
         @keyframes brRise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }

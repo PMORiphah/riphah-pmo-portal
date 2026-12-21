@@ -617,7 +617,7 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
   const shown = (reports || []).filter(r => isPMO || r.status === "published");
 
   return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, overflow:"auto", background:T.page }} className="pmo-scroll">
+    <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, overflow:"auto", background:T.pageFill }} className="pmo-scroll">
       <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, maxWidth:1100, width:"100%", boxSizing:"border-box", margin:"0 auto" }}>
         <div style={{ display:"flex", alignItems:"center", gap:SP.md, marginBottom:SP.lg, flexWrap:"wrap" }}>
           <div style={{ flex:1, minWidth:220 }}>

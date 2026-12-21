@@ -1017,7 +1017,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
     : { c:T.muted, t:"Not checked yet", tip:"" };
 
   return (
-    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.page }}>
+    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.pageFill }}>
       <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, position:"relative" }}>
         <div aria-hidden="true" style={{ position:"absolute", inset:0, overflow:"hidden", pointerEvents:"none", zIndex:0 }}>
           <div className="rev-glow" style={{ position:"absolute", top:"-22%", right:"6%", width:520, height:520,

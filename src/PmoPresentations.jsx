@@ -291,7 +291,7 @@ export function PmoPresentations({ T }) {
   };
 
   return (
-    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", background: T.page }}>
+    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", background: T.pageFill }}>
       <div data-page="pmo-presentations" style={{ padding: compact ? SP.md : SP.xl, paddingTop: compact ? SP.sm : SP.md, display: "flex", flexDirection: "column", gap: compact ? SP.md : SP.lg }}>
         <style>{`
           @keyframes ppRise { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }

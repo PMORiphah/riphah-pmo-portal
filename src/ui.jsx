@@ -1835,7 +1835,7 @@ export const pageBody = (T, { pad = true, compact = false } = {}) => ({
   flex: 1,
   minHeight: 0,
   overflow: "auto",
-  background: T.page,
+  background: T.pageFill,
   backgroundImage: T.ambient,
   backgroundAttachment: "local",
   padding: pad ? (compact ? `${SP.lg}px ${SP.lg}px ${SP.xxl}px` : `${SP.xl}px ${SP.xxl}px ${SP.xxl}px`) : 0,
@@ -2245,7 +2245,7 @@ export function TargetCard({
 // Deliberately calibrated: dark mode reads at roughly 8-14% opacity, light mode
 // at 5-8%. Enough that the screen is never dead; far too faint to compete with
 // a number someone is reading off it.
-export function Aurora({ T, mood = "neutral" }) {
+export function Aurora({ T, mood = "neutral", style }) {
   const blobs = AURORA[T.mode === "dark" ? "dark" : "light"];
   // §9 — portfolio state tints the whole atmosphere. Applied as a hue rotation
   // and saturation shift over the existing fields rather than swapping colours,
@@ -2257,7 +2257,7 @@ export function Aurora({ T, mood = "neutral" }) {
   }[mood] || { filter:"none", extra:null };
   return (
     <div className="pmo-aurora" aria-hidden="true"
-      style={{ filter: MOOD.filter, transition:"filter 3.5s ease" }}>
+      style={{ filter: MOOD.filter, transition:"filter 3.5s ease", ...style }}>
       {MOOD.extra && (
         <i className="pmo-parallax" style={{
           background:`radial-gradient(circle, ${MOOD.extra} 0%, transparent 66%)`,
