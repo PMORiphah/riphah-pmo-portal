@@ -1091,7 +1091,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
               borderBottom:`1px solid ${T.sidebarBorder}` }}>
               {avatar(38)}
               {nameBlock(true)}
-              {THEMES_ON && <ThemeChooser T={T} isCompact />}
+              {THEMES_ON && <ThemeChooser T={T} isCompact dark={dark} setDark={setDark} />}
               {!activeTheme() && <IconButton T={T} data-tour="theme-toggle" icon={dark ? Sun : Moon} onClick={() => setDark?.(d => !d)}
                 title={dark ? "Switch to light mode" : "Switch to dark mode"} />}
               <IconButton T={T} icon={LogOut} onClick={() => { setMobileOpen(false); onLogout?.(); }} title="Sign out" />
@@ -1406,7 +1406,7 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
       ))}
       <IconButton T={T} icon={Bell} onClick={onBellClick} badge={unreadCount}
         title={unreadCount > 0 ? `${unreadCount} unread update${unreadCount === 1 ? "" : "s"}` : "Updates"} />
-      {!isCompact && THEMES_ON && <ThemeChooser T={T} isCompact={isCompact} />}
+      {!isCompact && THEMES_ON && <ThemeChooser T={T} isCompact={isCompact} dark={dark} setDark={setDark} />}
       {!isCompact && !activeTheme() && <IconButton T={T} data-tour="theme-toggle" icon={dark ? Sun : Moon} onClick={() => setDark(d => !d)}
         title={dark ? "Switch to light mode" : "Switch to dark mode"} />}
       {!isCompact && <Button T={T} variant="ghost" icon={LogOut} onClick={onLogout}>Sign out</Button>}
@@ -7607,6 +7607,10 @@ function CampusPage({ T, session, onSelectProject,
 }
 
 // ─── SETTINGS ─────────────────────────────────────────────────────────────────
+// Wave 3 (settings): the theme gallery for Settings → Appearance and the theme names for the section rail.
+import { ThemeGallery as SetThemeGallery } from "./ThemeChooser.jsx";
+import { themeList as setThemeList } from "./themeBoot.js";
+import { Palette as SetPalette } from "lucide-react";
 function SettingsPage({ T, session }) {
   const ro = isHeadView(session);   // Head PMO: sees the configuration, cannot save it
   const vpS = useViewport();
@@ -7739,16 +7743,54 @@ function SettingsPage({ T, session }) {
     [Mail,      DATA.cyan,        "Questions", "pmu@riphah.edu.pk"],
   ];
 
+  // Wave 3: a rail of sections (chips on narrow screens) and live previews beside the fields. Display only:
+  // the previews read the same `cfg` the form edits; nothing new is fetched or saved.
+  const scrollRef = useRef(null);
+  const [activeSec, setActiveSec] = useState("rules");
+  const railSide = vpS.width >= 1180;
+  const previewSide = vpS.width >= 1240;
+  const themeName = THEMES_ON ? ((setThemeList().find(t => t.key === activeTheme()) || {}).name || "Original") : null;
+  const SECTIONS = [
+    cfg && { id:"rules", label:"Portfolio rules", icon:SlidersHorizontal, color:GOLD, note:`CPI ${cpiV} · SPI ${spiV}` },
+    cfg && { id:"dashboard", label:"Dashboard", icon:LayoutDashboard, color:BRAND.blueBright, note: cfg.fiscal_year ?? "FY 2026-27" },
+    THEMES_ON && { id:"appearance", label:"Appearance", icon:SetPalette, color:DATA.violet, note: themeName },
+    { id:"account", label:"Your account", icon:Lock, color:DATA.positive, note: session.username },
+    { id:"about", label:"About the portal", icon:Info, color:DATA.cyan, note:"Who runs it" },
+  ].filter(Boolean);
+  const secKey = SECTIONS.map(s => s.id).join();
+  useEffect(() => {
+    const sc = scrollRef.current; if (!sc) return undefined;
+    let raf = 0;
+    const ids = secKey.split(",");
+    const on = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+      const top = sc.getBoundingClientRect().top;
+      let cur = ids[0];
+      ids.forEach(id => { const el = sc.querySelector(`[data-settings-section="${id}"]`); if (el && el.getBoundingClientRect().top - top <= 160) cur = id; });
+      if (sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) cur = ids[ids.length - 1];
+      setActiveSec(cur);
+    }); };
+    sc.addEventListener("scroll", on, { passive:true }); on();
+    return () => { sc.removeEventListener("scroll", on); cancelAnimationFrame(raf); };
+  }, [secKey]);
+  const jump = (id) => {
+    const sc = scrollRef.current; const el = sc?.querySelector(`[data-settings-section="${id}"]`); if (!el) return;
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    sc.scrollTo({ top: sc.scrollTop + el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 16, behavior: reduce ? "auto" : "smooth" });
+    setActiveSec(id);
+  };
+  const split = (form, preview) => (
+    <div style={{ display:"grid", gap: previewSide ? 28 : 18, alignItems:"start",
+      gridTemplateColumns: previewSide ? "minmax(0,1fr) minmax(260px, 320px)" : "minmax(0,1fr)" }}>
+      <div style={{ minWidth:0 }}>{form}</div>
+      <SettingsPreviewFrame T={T}>{preview}</SettingsPreviewFrame>
+    </div>
+  );
+
   return (
-    <div className="pmo-scroll" style={{ flex:1, overflow:"auto",
+    <div ref={scrollRef} className="pmo-scroll" style={{ flex:1, overflow:"auto",
       padding: vpS.isMobile ? `${SP.md}px ${SP.md}px ${SP.xl}px` : `${SP.lg}px ${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient }}>
-      <div style={{
-        maxWidth:1180,
-        display:"grid", alignItems:"start", gap:SP.lg,
-        gridTemplateColumns: vpS.width >= 1100 ? "minmax(0,1fr) minmax(0,1fr)" : "minmax(0,1fr)",
-      }}>
+      <div style={{ maxWidth:1240, display:"flex", flexDirection:"column", gap:SP.lg }}>
       {/* Wave 2: a hero that says what the rules are, instead of a bare "Signed in as" strip */}
-      <div style={{ gridColumn:"1 / -1" }}>
         <AdmPageHero T={T} data-settings-hero kicker="Administration · Settings" icon={Settings}
           title={cfgLoading ? "Reading the portal configuration…"
             : `Projects below CPI ${cpiV} are flagged over budget, below SPI ${spiV} delayed`}
@@ -7760,13 +7802,19 @@ function SettingsPage({ T, session }) {
               color: cfg.health_override === "Critical" ? ROSE : cfg.health_override === "At Risk" ? AMBER : DATA.positive },
             { label:"Fiscal year", value: cfg.fiscal_year ?? "FY 2026-27", sub: cfg.dashboard_title ?? "PMO CAPEX Dashboard", icon:CalendarRange, color:DATA.violet, countUp:false },
           ] : []} />
-      </div>
+
+      <div style={{ display:"grid", alignItems:"start", gap:SP.lg,
+        gridTemplateColumns: railSide ? "220px minmax(0,1fr)" : "minmax(0,1fr)" }}>
+        <SettingsRail T={T} sections={SECTIONS} active={activeSec} onPick={jump} side={railSide} ro={ro} />
+        <div style={{ display:"flex", flexDirection:"column", gap:SP.lg, minWidth:0 }}>
 
       {/* ── Portfolio configuration: rules and dashboard, saved together ── */}
       {cfgLoading ? (
-        <div style={{ gridColumn:"1 / -1", color:T.muted, fontSize:13 }}>Loading configuration…</div>
+        <div style={{ color:T.muted, fontSize:13 }}>Loading configuration…</div>
       ) : cfg && (<>
+        <div data-settings-section="rules">
         <SectionCard title="Portfolio rules" icon={SlidersHorizontal} color={GOLD} insight="What counts as over budget, delayed, and the headline verdict">
+          {split(
           <fieldset disabled={ro} style={{ border:0, padding:0, margin:0, minWidth:0 }}>
             <div style={{ display:"grid", gridTemplateColumns: vpS.isMobile ? "1fr" : "1fr 1fr", gap:"0 24px" }}>
               <Field label="CPI Threshold" hint="Projects below this are flagged Over Budget. Drives the Portfolio Health verdict, the Over Budget card on Project Health, and the budget status column on Performance.">
@@ -7788,9 +7836,18 @@ function SettingsPage({ T, session }) {
                 {HEALTH_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
               </Select>
             </Field>
-          </fieldset>
+          </fieldset>,
+          <>
+            <ThresholdScale T={T} name="CPI" value={cfg.cpi_threshold ?? 0.95} below="Over budget" above="On budget" />
+            <ThresholdScale T={T} name="SPI" value={cfg.spi_threshold ?? 0.95} below="Delayed" above="On schedule" />
+            <SampleProjectCard T={T} cpi={cfg.cpi_threshold ?? 0.95} spi={cfg.spi_threshold ?? 0.95} />
+            <VerdictPreview T={T} override={cfg.health_override || ""} />
+          </>)}
         </SectionCard>
+        </div>
+        <div data-settings-section="dashboard">
         <SectionCard title="Dashboard" icon={LayoutDashboard} color={BRAND.blueBright} insight="The title and fiscal year people see across the portal" index={1}>
+          {split(
           <fieldset disabled={ro} style={{ border:0, padding:0, margin:0, minWidth:0 }}>
             <Field label="Dashboard Title" hint="Shown as the page title on the Capex Dashboard.">
               <input value={cfg.dashboard_title ?? "PMO CAPEX Dashboard"} onChange={e=>set("dashboard_title", e.target.value)} style={{ ...inp, width:"100%" }} />
@@ -7798,9 +7855,11 @@ function SettingsPage({ T, session }) {
             <Field label="Fiscal Year" hint="Appears in the dashboard subtitle, the hero footer and the sidebar strapline.">
               <input value={cfg.fiscal_year ?? "FY 2026-27"} onChange={e=>set("fiscal_year", e.target.value)} style={{ ...inp, width:"100%" }} />
             </Field>
-          </fieldset>
+          </fieldset>,
+          <DashboardPreview T={T} title={cfg.dashboard_title || "PMO CAPEX Dashboard"} fy={cfg.fiscal_year || "FY 2026-27"} />)}
         </SectionCard>
-        <div data-settings-save style={{ gridColumn:"1 / -1", display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap",
+        </div>
+        <div data-settings-save style={{ display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap",
           padding:"12px 16px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadowSm || T.shadow }}>
           <div style={{ flex:"1 1 260px", minWidth:0 }}>
             {ro ? <div style={{ ...TYPE.caption, color:T.muted }}>View only. The PMO changes the configuration.</div>
@@ -7811,8 +7870,20 @@ function SettingsPage({ T, session }) {
         </div>
       </>)}
 
+      {/* ── Appearance: the theme gallery (saved on this device, like the top bar's palette button) ── */}
+      {THEMES_ON && (
+        <div data-settings-section="appearance">
+        <SectionCard title="Appearance" icon={SetPalette} color={DATA.violet} index={2}
+          insight={`${themeName} is in use on this device · choosing another reloads the page; figures and access stay the same`}>
+          <SetThemeGallery T={T} isCompact={vpS.isMobile} columns={vpS.isMobile ? "1fr" : "repeat(auto-fill, minmax(300px, 1fr))"} />
+        </SectionCard>
+        </div>
+      )}
+
       {/* ── Your account ── */}
-      <SectionCard title="Your account" icon={Lock} color={DATA.positive} insight="Change the password you sign in with" index={2}>
+      <div data-settings-section="account">
+      <SectionCard title="Your account" icon={Lock} color={DATA.positive} insight="Change the password you sign in with" index={3}>
+        {split(<>
         <Field label="New Password" hint="Minimum 8 characters.">
           <div style={{ position:"relative" }}>
             <input type={showNp?"text":"password"} value={np} onChange={e=>setNp(e.target.value)}
@@ -7835,10 +7906,15 @@ function SettingsPage({ T, session }) {
         </Field>
         <Button T={T} variant="primary" icon={KeyRound} loading={passLoading} onClick={changePassword}>Change Password</Button>
         <Msg status={passStatus} />
+        </>,
+        <AccountPreview T={T} name={session.full_name || session.username} username={session.username}
+          role={ro ? "Head PMO (view only)" : session.role === "pmo" ? "PMO" : (session.role || "").replace("_", " ")} np={np} cp={cp} />)}
       </SectionCard>
+      </div>
 
       {/* Wave 1: plain words for the people who use it (was project ID, repository, stack and "Phase 2 of 3") */}
-      <SectionCard title="About the portal" icon={Info} color={BRAND.blueBright} insight="Who runs it and where your data lives" index={3}>
+      <div data-settings-section="about">
+      <SectionCard title="About the portal" icon={Info} color={BRAND.blueBright} insight="Who runs it and where your data lives" index={4}>
         <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))", gap:16 }}>
           {ABOUT.map(([Ic, c, k, v]) => (
             <div key={k} style={{ display:"flex", gap:10, alignItems:"flex-start" }}>
@@ -7852,6 +7928,9 @@ function SettingsPage({ T, session }) {
           ))}
         </div>
       </SectionCard>
+      </div>
+        </div>
+      </div>
       </div>
     </div>
   );
@@ -7898,6 +7977,206 @@ function settingsFor(T) {
 }
 const SettingsCardBound = (T) => settingsFor(T).Card;
 const SettingsFieldBound = (T) => settingsFor(T).Field;
+
+// ── Settings, Wave 3: section rail and live previews (display only; they read the form's values) ─────────────
+const SET_CSS = `
+.pmo-set-rail-btn{transition:transform .18s ease}
+.pmo-set-rail-btn:hover{transform:translateX(2px)}
+.pmo-set-mark{transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.pmo-set-fill{transform-origin:left center;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.pmo-set-dot{animation:pmoSetDot 3.4s ease-in-out infinite}
+@keyframes pmoSetDot{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.3)}}
+@media (prefers-reduced-motion: reduce){.pmo-set-rail-btn,.pmo-set-mark,.pmo-set-fill{transition:none}.pmo-set-rail-btn:hover{transform:none}.pmo-set-dot{animation:none}}
+`;
+function SettingsRail({ T, sections, active, onPick, side, ro }) {
+  const gold = T.goldText || GOLD;
+  if (!side) {
+    return (
+      <nav aria-label="Settings sections" data-settings-rail="chips" style={{ display:"flex", flexWrap:"wrap", gap:8 }}>
+        <style>{SET_CSS}</style>
+        {sections.map(s => {
+          const on = s.id === active; const Ic = s.icon;
+          return (
+            <button key={s.id} type="button" aria-current={on ? "true" : undefined} onClick={() => onPick(s.id)} className="pmo-focusable"
+              style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"7px 12px", borderRadius:R.pill, cursor:"pointer",
+                font:`600 12.5px ${TYPE.body.fontFamily}`, color: on ? T.text : T.muted,
+                background: on ? T.rowActive : T.surface, border:`1px solid ${on ? s.color + "88" : T.border}` }}>
+              <Ic size={13} color={T.textOf(s.color)} />{s.label}
+            </button>
+          );
+        })}
+      </nav>
+    );
+  }
+  return (
+    <nav aria-label="Settings sections" data-settings-rail="side" style={{ position:"sticky", top:0, alignSelf:"start",
+      background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg, boxShadow:T.shadow, padding:"14px 10px 12px" }}>
+      <style>{SET_CSS}</style>
+      <div style={{ ...TYPE.label, color:gold, letterSpacing:"0.12em", padding:"0 10px 10px" }}>Sections</div>
+      <div style={{ display:"flex", flexDirection:"column", gap:2 }}>
+        {sections.map(s => {
+          const on = s.id === active; const Ic = s.icon;
+          return (
+            <button key={s.id} type="button" aria-current={on ? "true" : undefined} onClick={() => onPick(s.id)}
+              className="pmo-focusable pmo-set-rail-btn"
+              style={{ position:"relative", display:"flex", alignItems:"center", gap:10, width:"100%", textAlign:"left", cursor:"pointer",
+                padding:"8px 10px", borderRadius:R.md, border:0, background: on ? T.rowActive : "transparent", color:T.text }}>
+              {on && <span aria-hidden="true" style={{ position:"absolute", left:0, top:8, bottom:8, width:3, borderRadius:3, background:GOLD }} />}
+              <span aria-hidden="true" style={{ width:28, height:28, borderRadius:R.sm, flexShrink:0, display:"grid", placeItems:"center",
+                background:`${s.color}${on ? "2E" : "1A"}` }}><Ic size={14} color={T.textOf(s.color)} /></span>
+              <span style={{ minWidth:0, flex:1 }}>
+                <span style={{ display:"block", fontSize:13, fontWeight: on ? 650 : 550, color: on ? T.text : (T.textSoft || T.text), lineHeight:1.25 }}>{s.label}</span>
+                {s.note && <span style={{ display:"block", fontSize:11, color:T.muted, marginTop:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{s.note}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {ro && <div style={{ margin:"12px 8px 0", padding:"7px 10px", borderRadius:R.md, fontSize:11.5, color:T.muted,
+        background:T.surfaceRaised || T.rowActive, border:`1px solid ${T.border}` }}>View only: the PMO changes the configuration.</div>}
+    </nav>
+  );
+}
+function SettingsPreviewFrame({ T, children }) {
+  return (
+    <div data-settings-preview="" style={{ display:"flex", flexDirection:"column", gap:12, padding:"12px 14px 14px", borderRadius:R.md,
+      background:T.pageAlt || T.surfaceRaised, border:`1px dashed ${T.borderStrong || T.border}` }}>
+      <div style={{ display:"flex", alignItems:"center", gap:6, ...TYPE.label, color:T.dim, letterSpacing:"0.12em" }}>
+        <span aria-hidden="true" className="pmo-set-dot" style={{ width:6, height:6, borderRadius:"50%", background:DATA.positive, display:"inline-block" }} />
+        Live preview
+      </div>
+      {children}
+    </div>
+  );
+}
+const SET_MIN = 0.5, SET_MAX = 1.2;
+const setNum = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+function ThresholdScale({ T, name, value, below, above }) {
+  const v = setNum(value);
+  const bad = v == null || v < 0 || v > 1;
+  const p = v == null ? 0 : Math.max(0, Math.min(1, (v - SET_MIN) / (SET_MAX - SET_MIN)));
+  const shown = v == null ? "—" : v.toFixed(2);
+  return (
+    <div data-threshold={name}>
+      <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between", gap:8, marginBottom:6 }}>
+        <span style={{ fontSize:12, fontWeight:650, color:T.text }}>{name} threshold</span>
+        <span style={{ fontVariantNumeric:"tabular-nums", fontSize:12, fontWeight:700, color:T.textOf(GOLD) }}>{shown}</span>
+      </div>
+      <div style={{ position:"relative", overflow:"hidden", padding:"0 1px", contain:"paint" }}>
+        <div style={{ position:"relative", height:8, borderRadius:R.pill, overflow:"hidden", background:`${DATA.positive}40` }}>
+          <div className="pmo-set-fill" style={{ position:"absolute", inset:0, background:`${ROSE}B3`, transform:`scaleX(${p})` }} />
+        </div>
+        <div className="pmo-set-mark" aria-hidden="true" style={{ position:"absolute", left:0, right:0, top:-3, height:14, transform:`translateX(${p * 100}%)` }}>
+          <span style={{ position:"absolute", left: p >= 1 ? -2 : -1, top:0, width:2, height:14, borderRadius:1, background:T.text }} />
+        </div>
+      </div>
+      <div style={{ display:"flex", justifyContent:"space-between", fontSize:10, color:T.dim, marginTop:3, fontVariantNumeric:"tabular-nums" }}>
+        <span>{SET_MIN.toFixed(2)}</span><span>1.00</span><span>{SET_MAX.toFixed(2)}</span>
+      </div>
+      {bad ? (
+        <div style={{ fontSize:11.5, color:T.textOf(ROSE), marginTop:4 }}>Enter a number between 0 and 1.</div>
+      ) : (
+        <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop:6 }}>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:5, fontSize:11, color:T.textSoft || T.text }}>
+            <span aria-hidden="true" style={{ width:7, height:7, borderRadius:2, background:ROSE }} />Below {shown}: {below}</span>
+          <span style={{ display:"inline-flex", alignItems:"center", gap:5, fontSize:11, color:T.textSoft || T.text }}>
+            <span aria-hidden="true" style={{ width:7, height:7, borderRadius:2, background:DATA.positive }} />{shown} and above: {above}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+// An example project just under both thresholds, so the PMO sees the flags a card would carry. Labelled "Example".
+function SampleProjectCard({ T, cpi, spi }) {
+  const c = setNum(cpi), s = setNum(spi);
+  if (c == null || s == null || c < 0 || s < 0 || c > 1 || s > 1) return null;
+  const ec = Math.max(0, c - 0.05), es = Math.max(0, s - 0.05);
+  const pill = (txt, col) => (
+    <span style={{ display:"inline-flex", alignItems:"center", gap:4, padding:"2px 8px", borderRadius:R.pill, fontSize:10.5, fontWeight:700,
+      color:T.textOf(col), background:`${col}1F`, border:`1px solid ${col}55` }}>{txt}</span>);
+  return (
+    <div style={{ borderRadius:R.md, background:T.surface, border:`1px solid ${T.border}`, borderLeft:`3px solid ${ROSE}`, padding:"10px 12px" }}>
+      <div style={{ fontSize:10, fontWeight:700, letterSpacing:1, textTransform:"uppercase", color:T.dim }}>Example project</div>
+      <div style={{ display:"flex", gap:14, margin:"5px 0 7px", fontSize:12, color:T.textSoft || T.text, fontVariantNumeric:"tabular-nums" }}>
+        <span>CPI <b style={{ color:T.text }}>{ec.toFixed(2)}</b></span><span>SPI <b style={{ color:T.text }}>{es.toFixed(2)}</b></span>
+      </div>
+      <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>{pill("Over budget", ROSE)}{pill("Delayed", AMBER)}</div>
+    </div>
+  );
+}
+function VerdictPreview({ T, override }) {
+  const MAP = { Good:[DATA.positive, "Good"], "At Risk":[AMBER, "At Risk"], Critical:[ROSE, "Critical"] };
+  const [c, word] = MAP[override] || [BRAND.blueBright, "Worked out"];
+  return (
+    <div style={{ borderRadius:R.md, padding:"11px 13px", color:"#fff", border:"1px solid rgba(255,255,255,0.08)",
+      background:`linear-gradient(125deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 60%, #23306B 100%)` }}>
+      <div style={{ ...TYPE.label, color:BRAND.gold, letterSpacing:"0.12em" }}>Dashboard headline</div>
+      <div style={{ display:"flex", alignItems:"center", gap:9, marginTop:7, flexWrap:"wrap" }}>
+        <span style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"4px 11px", borderRadius:R.pill, fontSize:12, fontWeight:700,
+          background:`${c}2E`, border:`1px solid ${c}88`, color:"#fff" }}>
+          <span aria-hidden="true" className="pmo-set-dot" style={{ width:7, height:7, borderRadius:"50%", background:c, display:"inline-block" }} />
+          {word}
+        </span>
+        <span style={{ fontSize:11, color:"rgba(255,255,255,0.72)" }}>{override ? "set by hand" : "from CPI and SPI"}</span>
+      </div>
+    </div>
+  );
+}
+function DashboardPreview({ T, title, fy }) {
+  return (
+    <div aria-label="How the dashboard header reads" style={{ display:"grid", gridTemplateColumns:"78px minmax(0,1fr)", borderRadius:R.md, overflow:"hidden",
+      border:`1px solid ${T.border}`, background:T.page || T.surface, minHeight:150 }}>
+      <div style={{ background:T.sidebar, padding:"10px 8px", display:"flex", flexDirection:"column", gap:6 }}>
+        <img src={LOGO} alt="" style={{ width:52, filter: T.mode === "light" ? "none" : "brightness(0) invert(1)", opacity:0.85 }} />
+        <div style={{ fontSize:7.5, fontWeight:700, letterSpacing:".1em", textTransform:"uppercase", color:T.sidebarFgSoft || "rgba(255,255,255,.7)",
+          overflowWrap:"anywhere", lineHeight:1.3 }}>PMO · {fy}</div>
+        {[34, 44, 30, 40].map((w, i) => <span key={i} aria-hidden="true" style={{ height:4, width:w, borderRadius:2,
+          background: i === 0 ? GOLD : (T.sidebarFg || "rgba(255,255,255,0.6)"), opacity: i === 0 ? 0.9 : 0.35 }} />)}
+      </div>
+      <div style={{ minWidth:0, padding:"10px 12px", display:"flex", flexDirection:"column", gap:8 }}>
+        <div style={{ minWidth:0 }}>
+          <div style={{ fontFamily:brandSerif(), fontSize:15, fontWeight:600, color:T.text, lineHeight:1.2, overflowWrap:"anywhere" }}>{title}</div>
+          <div style={{ display:"flex", alignItems:"center", gap:5, marginTop:3 }}>
+            <span aria-hidden="true" style={{ width:12, height:1.5, background:GOLD }} />
+            <span style={{ fontSize:10, color:T.muted }}>{fy}</span>
+          </div>
+        </div>
+        <div style={{ borderRadius:R.sm, padding:"9px 10px", background:`linear-gradient(125deg, ${BRAND.navyDeep}, ${BRAND.navy})`, color:"#fff" }}>
+          <div style={{ height:5, width:"55%", borderRadius:3, background:"rgba(255,255,255,0.75)" }} />
+          <div style={{ height:4, width:"35%", borderRadius:2, background:GOLD, marginTop:6, opacity:0.9 }} />
+          <div style={{ fontSize:9.5, color:"rgba(255,255,255,0.72)", marginTop:7 }}>Projects · {fy}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+function AccountPreview({ T, name, username, role, np, cp }) {
+  const rules = [
+    [np.length >= 8, "At least 8 characters"],
+    [!!np && np === cp, "Both entries match"],
+  ];
+  const ini = nameInitials(String(name || "").replace(/\([^)]*\)/g, "").trim() || username, "P");
+  return (
+    <>
+      <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+        <span aria-hidden="true" style={{ width:38, height:38, borderRadius:"50%", flexShrink:0, display:"grid", placeItems:"center",
+          background:`linear-gradient(140deg, ${GOLD}, ${GOLD}99)`, color:"#20160A", fontFamily:brandSerif(), fontWeight:700, fontSize: ini.length > 2 ? 11 : 14 }}>{ini}</span>
+        <div style={{ minWidth:0 }}>
+          <div style={{ fontSize:13, fontWeight:650, color:T.text, overflowWrap:"anywhere" }}>{name}</div>
+          <div style={{ fontSize:11, color:T.muted }}>{username} · <span style={{ textTransform: role === "PMO" || /PMO/.test(role) ? "none" : "capitalize" }}>{role}</span></div>
+        </div>
+      </div>
+      <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+        {rules.map(([ok, txt]) => (
+          <div key={txt} style={{ display:"flex", alignItems:"center", gap:7, fontSize:12, color: ok ? T.text : T.muted }}>
+            {ok ? <CheckCircle2 size={14} color={T.textOf(DATA.positive)} /> : <span aria-hidden="true" style={{ width:12, height:12, margin:1, borderRadius:"50%", border:`1.5px solid ${T.dim}` }} />}
+            {txt}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 // ─── PERFORMANCE / EVM ────────────────────────────────────────────────────────
 // ─── PROJECT CASHFLOWS & TIMELINES ─────────────────────────────────────────────
@@ -12742,9 +13021,14 @@ const ORG_ACCENT = {
   mto2:        DATA.violet,
 };
 
-function OrgCardInner({ T, roleId, data, title, initials, isPMO, onEdit, big }) {
+// Wave 3: each person's avatar ring wears their PMO Goals colour (the colours of PmoTasks.jsx LISTS, copied here
+// so this page does not load the Goals chunk); people without a Goals list keep their seniority accent.
+const ORG_GOALS_RING = { head_pmo:"#EF7F4F", manager_pmo:BRAND.gold, exec_pmo:DATA.positive, po1:DATA.violet, po2:"#A8D13A", mto1:"#D46BE3" };
+
+function OrgCardInner({ T, roleId, data, title, initials, isPMO, onEdit, big, preview }) {
   const [imgErr, setImgErr] = useState(false);
-  const [hot, setHot] = useState(false);
+  const [hot0, setHot] = useState(false);
+  const hot = hot0 || !!preview;
   const name  = data?.name  || "";
   const desc  = data?.desc  || "";
   const photo = data?.photo || "";
@@ -12753,9 +13037,10 @@ function OrgCardInner({ T, roleId, data, title, initials, isPMO, onEdit, big }) 
     : (initials || title.slice(0, 2).toUpperCase());
   const avatarSz = big ? 58 : 46;
   const c = ORG_ACCENT[roleId] || BRAND.blue;
+  const ring = ORG_GOALS_RING[roleId] || c;
 
   return (
-    <div data-member={roleId}
+    <div data-member={preview ? undefined : roleId}
       onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)}
       style={{
         position:"relative", overflow:"hidden",
@@ -12785,7 +13070,7 @@ function OrgCardInner({ T, roleId, data, title, initials, isPMO, onEdit, big }) 
           style={{
             width:avatarSz, height:avatarSz, borderRadius:"50%", objectFit:"cover",
             margin:`0 auto ${big ? 11 : 8}px`, display:"block",
-            boxShadow:`0 0 0 2px ${T.surface}, 0 0 0 3.5px ${c}${hot ? "AA" : "55"}`,
+            boxShadow:`0 0 0 2px ${T.surface}, 0 0 0 4.5px ${ring}${hot ? "" : "AA"}${hot ? `, 0 0 16px ${ring}66` : ""}`,
             transition:`box-shadow ${MOTION.base}`,
           }} />
       ) : (
@@ -12796,7 +13081,7 @@ function OrgCardInner({ T, roleId, data, title, initials, isPMO, onEdit, big }) 
           fontFamily:TYPE.display.fontFamily,
           fontSize: big ? 18 : 14, fontWeight:700,
           color: c === BRAND.gold ? "#20160A" : "#08131F",
-          boxShadow:`0 0 0 2px ${T.surface}, 0 0 0 3.5px ${c}${hot ? "AA" : "44"}`,
+          boxShadow:`0 0 0 2px ${T.surface}, 0 0 0 4.5px ${ring}${hot ? "" : "AA"}${hot ? `, 0 0 16px ${ring}66` : ""}`,
           transition:`box-shadow ${MOTION.base}`,
         }}>{init}</div>
       )}
@@ -12839,16 +13124,32 @@ function OrgCardInner({ T, roleId, data, title, initials, isPMO, onEdit, big }) 
 
 function MemberEditModal({ T, roleId, data, onSave, onClose }) {
   const [form, setForm] = useState({ name:data?.name||"", desc:data?.desc||"", photo:data?.photo||"" });
+  const vpM = useViewport();
   const inp = { background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.sm, padding:"9px 12px", fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", width:"100%", boxSizing:"border-box" };
   const lbl = { ...TYPE.label, display:"block", color:T.muted, marginBottom:5 };
+  const side = !vpM.isMobile;
+  const big = roleId === "head_pmo" || roleId === "manager_pmo";
+  // Wave 3: the card as the team page will show it, redrawn as the PMO types (nothing is saved until Save).
+  const preview = (
+    <div data-member-preview="" style={{ display:"flex", flexDirection:"column", gap:8, minWidth:0 }}>
+      <div style={{ display:"flex", alignItems:"center", gap:6, ...TYPE.label, color:T.dim, letterSpacing:"0.12em" }}>
+        <span aria-hidden="true" style={{ width:6, height:6, borderRadius:"50%", background:DATA.positive, display:"inline-block" }} />Live preview
+      </div>
+      <div style={{ display:"flex", padding:14, borderRadius:R.md, background:T.pageAlt || T.surfaceRaised, border:`1px dashed ${T.borderStrong || T.border}` }}>
+        <OrgCardInner key={form.photo} T={T} roleId={roleId} data={form} title={MEMBER_TITLES[roleId]} isPMO={false} big={big} preview />
+      </div>
+    </div>
+  );
   return (
-    <Modal T={T} onClose={onClose} width={440} icon={Users}
+    <Modal T={T} onClose={onClose} width={side ? 700 : 440} icon={Users}
       title={`Edit — ${MEMBER_TITLES[roleId]}`}
       footer={<>
         <Button T={T} variant="ghost" onClick={onClose}>Cancel</Button>
         <Button T={T} variant="primary" onClick={() => onSave(form)}>Save changes</Button>
       </>}>
-      <div>
+      <div style={{ display:"grid", gap:20, alignItems:"start", gridTemplateColumns: side ? "minmax(0,1fr) 240px" : "minmax(0,1fr)" }}>
+        {!side && preview}
+        <div style={{ minWidth:0 }}>
         <div style={{ marginBottom:14 }}>
           <label style={lbl}>Full Name</label>
           <input value={form.name} onChange={e=>setForm(f=>({...f,name:e.target.value}))} placeholder="e.g. Dr. Muhammad Ali" style={inp} />
@@ -12862,6 +13163,8 @@ function MemberEditModal({ T, roleId, data, onSave, onClose }) {
           <input value={form.photo} onChange={e=>setForm(f=>({...f,photo:e.target.value}))} placeholder="https://..." style={inp} />
           <div style={{ fontSize:10, color:T.dim, marginTop:4 }}>Paste a direct image link. Leave blank to use initials avatar.</div>
         </div>
+        </div>
+        {side && preview}
       </div>
     </Modal>
   );
@@ -12917,6 +13220,17 @@ function ContactEditModal({ T, data, onSave, onClose }) {
   );
 }
 
+// Wave 3: the org chart's connectors draw in once when the page opens (transform only); calm under reduced motion.
+const TEAM_CSS = `
+.pmo-org-v{transform-origin:top center;animation:pmoOrgV .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+.pmo-org-h{transform-origin:center;animation:pmoOrgH .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+@keyframes pmoOrgV{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes pmoOrgH{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.pmo-team-crest{animation:pmoCrest 9s ease-in-out infinite}
+@keyframes pmoCrest{0%,100%{opacity:.05}50%{opacity:.085}}
+@media (prefers-reduced-motion: reduce){.pmo-org-v,.pmo-org-h,.pmo-team-crest{animation:none}}
+`;
+
 function TeamPage({ T, session }) {
   const vpT = useViewport();
   const [about,   setAbout]   = useState(null);
@@ -12963,6 +13277,13 @@ function TeamPage({ T, session }) {
   const CONTACT_LABELS = { email:"Email", phone:"Phone", address:"Address", office:"Office Location", hours:"Office Hours", website:"Website" };
   const borderColor = T.border;
   const teamN = Object.values(team || {}).filter(v => v && v.name).length;
+  // Wave 3 hero: the first sentence of the About text is the mission line; the rest follows under the figures.
+  const aboutBody = about?.body || "";
+  const missionM = /^\s*([\s\S]*?[.!?])(?:\s+|$)([\s\S]*)$/.exec(aboutBody);
+  const mission = missionM ? missionM[1] : aboutBody.trim();
+  const aboutRest = missionM ? missionM[2].trim() : "";
+  const leadN = ["head_pmo", "manager_pmo"].filter(k => team?.[k]?.name).length;
+  const contactN = Object.keys(CONTACT_LABELS).filter(k => contact?.[k]).length;
 
   if (loading) return <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13 }}>Loading…</div>;
 
@@ -12970,22 +13291,27 @@ function TeamPage({ T, session }) {
     <div className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden",
       // Phones: the standard 16 px page gutter (it was 32 px, which cost text width).
       padding: vpT.isMobile ? `${SP.md}px ${SP.lg}px` : `${SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient }}>
-      <div style={{ maxWidth: vpT.isMobile ? "none" : 1080, margin: vpT.isMobile ? 0 : "0 auto", display:"flex", flexDirection:"column", gap:16 }}>
+      <div style={{ maxWidth: vpT.isMobile ? "none" : 1240, margin: vpT.isMobile ? 0 : "0 auto", display:"flex", flexDirection:"column", gap:16 }}>
 
-        {/* ── About Us (Wave 2: the page's hero band) ── */}
+        {/* ── About Us (Wave 2: the page's hero band; Wave 3: crest watermark, mission line, three figures) ── */}
+        <style>{TEAM_CSS}</style>
         <AdmPageHero T={T} data-tour="team-about" kicker="About us" icon={Landmark}
           title={about?.heading || "About the Project Management Office"}
-          sub={`${teamN} ${teamN === 1 ? "person" : "people"} in the PMO · Riphah International University`}
+          sub={mission
+            ? <span style={{ display:"block", fontSize: vpT.isCompact ? 14 : 15.5, lineHeight:1.55, maxWidth:820, opacity:0.95 }}>{mission}</span>
+            : (isPMO ? <em style={{ opacity:0.8 }}>Click Edit to add your About Us text.</em> : "Riphah International University")}
           actions={isPMO && <button type="button" className="pmo-focusable pmo-btn" onClick={()=>setEditAbout(true)}
             style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 12px", borderRadius:R.md, cursor:"pointer",
               font:`600 12px ${TYPE.body.fontFamily}`, color:"#fff", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.18)" }}>
-            <Edit2 size={13} />Edit</button>}>
-          <div style={{ display:"flex", gap: vpT.isCompact ? 14 : 22, alignItems:"flex-start", flexDirection: vpT.isCompact ? "column" : "row" }}>
-            <img src={LOGO} alt="Riphah" style={{ width: vpT.isCompact ? 64 : 96, flexShrink:0, marginTop:2, filter:"brightness(0) invert(1)", opacity:0.92 }} />
-            <div style={{ fontSize:14, lineHeight:1.8, whiteSpace:"pre-wrap", opacity:0.86, maxWidth:760 }}>
-              {about?.body || <em style={{ opacity:0.8 }}>{isPMO ? "Click Edit to add your About Us text." : "No content added yet."}</em>}
-            </div>
-          </div>
+            <Edit2 size={13} />Edit</button>}
+          kpis={[
+            { label:"People in the PMO", value:teamN, sub:"Riphah International University", icon:Users, color:GOLD, "data-team-stat":"people" },
+            { label:"Leadership", value:leadN, sub:"Head PMO and Manager PMO", icon:Award, color:BRAND.blueBright, "data-team-stat":"lead" },
+            { label:"Ways to reach us", value:contactN, sub:"listed under Contact us", icon:Mail, color:DATA.positive, "data-team-stat":"contact" },
+          ]}>
+          <img src={LOGO} alt="" aria-hidden="true" className="pmo-team-crest" style={{ position:"absolute", right: vpT.isCompact ? -40 : -30, bottom: vpT.isCompact ? -18 : -36,
+            width: vpT.isCompact ? 260 : 460, filter:"brightness(0) invert(1)", opacity:0.06, zIndex:-1, pointerEvents:"none" }} />
+          {aboutRest && <div style={{ fontSize:14, lineHeight:1.8, whiteSpace:"pre-wrap", opacity:0.86, maxWidth:860, marginTop:4 }}>{aboutRest}</div>}
         </AdmPageHero>
 
         {/* ── Our Team ── */}
@@ -13043,7 +13369,7 @@ function TeamPage({ T, session }) {
           <div style={{ paddingBottom:SP.lg, overflowX:"auto" }}>
             <div style={{
               minWidth: vpT.width < 900 ? 680 : 760,
-              maxWidth: 880, margin:"0 auto",
+              maxWidth: 1060, margin:"0 auto",
               display:"flex", flexDirection:"column", alignItems:"center",
             }}>
 
@@ -13055,8 +13381,8 @@ function TeamPage({ T, session }) {
               </div>
 
               {/* Connector: tier 1 → tier 2 */}
-              <div aria-hidden="true" style={{
-                width:2, height:34, background:borderColor, flexShrink:0 }} />
+              <div aria-hidden="true" className="pmo-org-v" style={{
+                width:2, height:34, background:borderColor, flexShrink:0, "--d":"0.15s" }} />
 
               {/* Tier 2 */}
               <div style={{ width:210 }}>
@@ -13066,8 +13392,8 @@ function TeamPage({ T, session }) {
               </div>
 
               {/* Connector: tier 2 → the branch bar */}
-              <div aria-hidden="true" style={{
-                width:2, height:30, background:borderColor, flexShrink:0 }} />
+              <div aria-hidden="true" className="pmo-org-v" style={{
+                width:2, height:30, background:borderColor, flexShrink:0, "--d":"0.35s" }} />
 
               {/* Tier 3. Each column carries its own stub above the card, so the
                   bar and drops stay aligned at any width — no coordinates to
@@ -13085,14 +13411,14 @@ function TeamPage({ T, session }) {
                   <div key={roleId} style={{ display:"flex", flexDirection:"column", alignItems:"center" }}>
                     {/* horizontal bar segment + vertical drop */}
                     <div aria-hidden="true" style={{ position:"relative", width:"100%", height:30 }}>
-                      <span style={{
+                      <span className="pmo-org-h" style={{
                         position:"absolute", top:0, height:2, background:borderColor,
                         left:  i === 0 ? "50%" : -SP.lg / 2,
-                        right: i === arr.length - 1 ? "50%" : -SP.lg / 2,
+                        right: i === arr.length - 1 ? "50%" : -SP.lg / 2, "--d":"0.5s",
                       }} />
-                      <span style={{
+                      <span className="pmo-org-v" style={{
                         position:"absolute", top:0, bottom:0, left:"50%",
-                        width:2, marginLeft:-1, background:borderColor }} />
+                        width:2, marginLeft:-1, background:borderColor, "--d":"0.7s" }} />
                     </div>
                     <div style={{ width:"100%", display:"flex", flex:1 }}>
                       <OrgCardInner T={T} roleId={roleId} data={team?.[roleId]}
@@ -13100,7 +13426,7 @@ function TeamPage({ T, session }) {
                         isPMO={isPMO} onEdit={()=>setEditMember(roleId)} />
                     </div>
                     {/* Usman, Abdullah and Atisham: a drop towards the MTOs below. */}
-                    {i > 0 && mtoShown.length > 0 && <div aria-hidden="true" style={{ width:2, height:22, background:borderColor, flexShrink:0 }} />}
+                    {i > 0 && mtoShown.length > 0 && <div aria-hidden="true" className="pmo-org-v" style={{ width:2, height:22, background:borderColor, flexShrink:0, "--d":"0.85s" }} />}
                     {(i === 0 || !mtoShown.length) && <div aria-hidden="true" style={{ height:22, flexShrink:0 }} />}
                   </div>
                 ))}
@@ -13111,16 +13437,16 @@ function TeamPage({ T, session }) {
               {mtoShown.length > 0 && <div data-tier="mto" style={{ display:"grid", gridTemplateColumns:"repeat(4, minmax(0, 1fr))", gap:SP.lg, width:"100%" }}>
                 <div style={{ gridColumn:"2 / 5", display:"flex", flexDirection:"column", alignItems:"center", position:"relative" }}>
                   {/* bar from the centre of column 2 to the centre of column 4 */}
-                  <span aria-hidden="true" style={{ position:"absolute", top:0, height:2, background:borderColor,
-                    left:`calc((100% - ${2 * SP.lg}px) / 6)`, right:`calc((100% - ${2 * SP.lg}px) / 6)` }} />
-                  <div aria-hidden="true" style={{ width:2, height:26, background:borderColor, flexShrink:0 }} />
+                  <span aria-hidden="true" className="pmo-org-h" style={{ position:"absolute", top:0, height:2, background:borderColor,
+                    left:`calc((100% - ${2 * SP.lg}px) / 6)`, right:`calc((100% - ${2 * SP.lg}px) / 6)`, "--d":"1s" }} />
+                  <div aria-hidden="true" className="pmo-org-v" style={{ width:2, height:26, background:borderColor, flexShrink:0, "--d":"1.1s" }} />
                   <div style={{ display:"grid", gridTemplateColumns:`repeat(${mtoShown.length}, minmax(0, 1fr))`, gap:SP.lg, width: mtoShown.length > 1 ? "68%" : "34%" }}>
                     {mtoShown.map((roleId, i) => (
                       <div key={roleId} style={{ display:"flex", flexDirection:"column", alignItems:"center" }}>
                         <div aria-hidden="true" style={{ position:"relative", width:"100%", height:26 }}>
-                          {mtoShown.length > 1 && <span style={{ position:"absolute", top:0, height:2, background:borderColor,
-                            left: i === 0 ? "50%" : `-${SP.lg / 2}px`, right: i === 1 ? "50%" : `-${SP.lg / 2}px` }} />}
-                          <span style={{ position:"absolute", top:0, bottom:0, left:"50%", width:2, marginLeft:-1, background:borderColor }} />
+                          {mtoShown.length > 1 && <span className="pmo-org-h" style={{ position:"absolute", top:0, height:2, background:borderColor,
+                            left: i === 0 ? "50%" : `-${SP.lg / 2}px`, right: i === 1 ? "50%" : `-${SP.lg / 2}px`, "--d":"1.25s" }} />}
+                          <span className="pmo-org-v" style={{ position:"absolute", top:0, bottom:0, left:"50%", width:2, marginLeft:-1, background:borderColor, "--d":"1.35s" }} />
                         </div>
                         <div style={{ width:"100%", display:"flex", flex:1 }}>
                           <OrgCardInner T={T} roleId={roleId} data={team?.[roleId]}
