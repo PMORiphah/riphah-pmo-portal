@@ -254,8 +254,8 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   if (rows === null) return <div style={{ flex: 1, padding: SP.xl, color: T.muted, fontSize: 13 }}>Loading the inventory…</div>;
 
-  const Kpi = ({ icon: Icon, label, value, sub, color }) => (
-    <div className="pmo-lift" style={{ flex: "1 1 150px", minWidth: compact ? 0 : 150, padding: "12px 14px", borderRadius: R.lg,
+  const Kpi = ({ icon: Icon, label, value, sub, color, wide }) => (
+    <div className="pmo-lift" style={{ flex: "1 1 150px", minWidth: compact ? 0 : 150, gridColumn: wide ? "1 / -1" : undefined, padding: "12px 14px", borderRadius: R.lg,
       background: T.surface, border: `1px solid ${T.border}`, boxShadow: T.shadow }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.label, fontSize: 9.5, color: T.dim }}>
         <Icon size={12} color={T.textOf(color)} /> {label}
@@ -323,8 +323,10 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
     );
   };
 
+  // Desktop: an even grid (wave 1: at 1366 the flex row wrapped into ragged lines); phones: one per line.
   const filterBar = (
-    <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center" }}>
+    <div data-inv-filters style={compact ? { display: "flex", gap: SP.sm, flexWrap: "wrap", alignItems: "center" }
+      : { display: "grid", gap: SP.sm, alignItems: "center", gridTemplateColumns: "repeat(auto-fill, minmax(172px, 1fr))" }}>
       {[
         ["fy", "All years", opts.fy.map(v => [v, v])],
         ["site", "All campuses / sites", opts.site.map(v => [v, v])],
@@ -336,26 +338,26 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
         ["status", "Any delivery", Object.entries(STATUS).map(([k, v]) => [k, v.label])],
       ].map(([k, all, list]) => (
         <Select key={k} T={T} size="sm" value={f[k]} active={!!f[k]} onChange={e => set(k, e.target.value)}
-          aria-label={all} style={{ flex: compact ? "1 1 100%" : "0 1 auto", maxWidth: compact ? "100%" : 260, minWidth: 0 }}>
+          aria-label={all} style={compact ? { flex: "1 1 100%", maxWidth: "100%", minWidth: 0 } : { width: "100%", minWidth: 0 }}>
           <option value="">{all}</option>
           {list.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
       ))}
       <Select T={T} size="sm" value={f.type} active={f.type !== "equipment"} onChange={e => set("type", e.target.value)} aria-label="Class"
-        style={{ flex: compact ? "1 1 100%" : "0 1 auto" }}>
+        style={compact ? { flex: "1 1 100%" } : { width: "100%", minWidth: 0 }}>
         {CLASS_ORDER.map(c => <option key={c} value={c}>{CLASS_LABEL[c]}{c === "equipment" ? "" : " only"}</option>)}
         <option value="goods">All goods (no services)</option>
         <option value="all">Everything</option>
       </Select>
       {(sapCount.missing > 0 || sapCount.deleted > 0) && (
         <Select T={T} size="sm" value={f.sap} active={!!f.sap} onChange={e => set("sap", e.target.value)} aria-label="SAP status"
-          style={{ flex: compact ? "1 1 100%" : "0 1 auto" }}>
+          style={compact ? { flex: "1 1 100%" } : { width: "100%", minWidth: 0 }}>
           <option value="">Lines in the latest SAP sheet</option>
           {sapCount.missing > 0 && <option value="missing">Not in latest SAP sheet ({fmt(sapCount.missing)})</option>}
           {sapCount.deleted > 0 && <option value="deleted">Deleted in SAP ({fmt(sapCount.deleted)})</option>}
         </Select>
       )}
-      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.caption, color: T.muted, flex: compact ? "1 1 100%" : "0 0 auto" }}>
+      <label style={{ display: "inline-flex", alignItems: "center", gap: 6, ...TYPE.caption, color: T.muted, flex: compact ? "1 1 100%" : "0 0 auto", gridColumn: compact ? undefined : "span 2", whiteSpace: "nowrap" }}>
         PO date
         <input type="date" value={f.from} onChange={e => set("from", e.target.value)} aria-label="PO date from"
           style={{ background: T.inputBg, border: `1px solid ${T.inputBorder}`, borderRadius: R.sm, color: T.text, padding: "4px 6px", fontSize: 12, colorScheme: T.mode === "dark" ? "dark" : "light" }} />
@@ -368,7 +370,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   return (
     // The page scrolls inside its own area, like PMO Review: the portal's content column does not scroll by itself.
-    <div className="pmo-scroll" data-inv-scroll style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.page }}>
+    <div className="pmo-scroll" data-inv-scroll style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}>
     <div data-page="inventory" style={{ padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: SP.md }}>
       <style>{`.inv-row:hover{background:${T.surfaceRaised}}`}</style>
       {/* Search, grouping, filters: at the top, above the figures and charts (PMO, 29 Oct 2026) */}
@@ -417,7 +419,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
       {/* Figures for what is shown */}
       <div style={compact ? { display: "grid", gridTemplateColumns: "1fr 1fr", gap: SP.sm } : { display: "flex", gap: SP.sm, flexWrap: "wrap" }}>
-        <Kpi icon={Boxes} label="Items" value={fmt(kpi.lines)} sub={f.type === "equipment" ? "equipment & asset lines" : f.type === "goods" ? "goods lines" : f.type === "all" ? "PO lines" : `${(CLASS_LABEL[f.type] || "").toLowerCase()} lines`} color={BRAND.blueBright} />
+        <Kpi icon={Boxes} label="Items" value={fmt(kpi.lines)} sub={f.type === "equipment" ? "equipment & asset lines" : f.type === "goods" ? "goods lines" : f.type === "all" ? "PO lines" : `${(CLASS_LABEL[f.type] || "").toLowerCase()} lines`} color={BRAND.blueBright} wide={compact} />
         <Kpi icon={PackageCheck} label="Total value" value={`PKR ${fmtM(kpi.value)}`}
           sub={kpi.other.length ? `+ ${kpi.other.map(r => `${r.currency} ${fmtQ(r.total)}`).join(", ")}` : "ordered"} color={DATA.positive} />
         <Kpi icon={Truck} label="Still to be delivered" value={`PKR ${fmtM(kpi.openValue)}`} sub={`${fmt(kpi.openLines)} lines not fully delivered`} color={DATA.warning} />

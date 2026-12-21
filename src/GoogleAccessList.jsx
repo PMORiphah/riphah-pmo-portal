@@ -129,7 +129,8 @@ export default function GoogleAccessList({ T, session, supa, superAdmin, users =
                 <div key={r.email} data-google-row={r.email} style={{
                   border: `1px solid ${T.border}`, borderRadius: R.md, padding: "10px 12px", opacity: r.active ? 1 : 0.55,
                   display: "grid", gap: 8, alignItems: "center",
-                  gridTemplateColumns: isMobile ? "1fr" : "minmax(0,1.6fr) minmax(0,1.2fr) auto auto",
+                  // Fixed columns (wave 1): with "auto" each row sized its own columns, so designations did not line up
+                  gridTemplateColumns: isMobile ? "1fr" : "minmax(0,1.5fr) minmax(0,1.1fr) 168px 214px",
                 }}>
                   <div style={{ minWidth: 0 }}>
                     {isEd ? (
@@ -146,7 +147,7 @@ export default function GoogleAccessList({ T, session, supa, superAdmin, users =
                       <input value={draft.designation} onChange={e => setDraft(d => ({ ...d, designation: e.target.value }))} placeholder="Designation" style={inp} />
                     ) : <div style={{ ...TYPE.caption, color: T.textSoft }}>{r.designation || "—"}</div>}
                   </div>
-                  <div>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 4, minWidth: 0 }}>
                     {superAdmin && r.email !== myEmail ? (
                       <Select T={T} size="sm" value={r.role} disabled={busy === r.email}
                         onChange={e => { const v = e.target.value; if (window.confirm(`Change ${r.full_name} from ${roleLabel(r.role)} to ${roleLabel(v)}?`)) patch(r.email, { role: v }); }}
@@ -154,7 +155,7 @@ export default function GoogleAccessList({ T, session, supa, superAdmin, users =
                         {ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                       </Select>
                     ) : chip(roleLabel(r.role), roleColor(r.role))}
-                    {!r.active && <span style={{ marginLeft: 6 }}>{chip("Switched off", T.muted)}</span>}
+                    {!r.active && <span>{chip("Switched off", T.muted)}</span>}
                   </div>
                   <div style={{ display: "flex", gap: 6, justifyContent: isMobile ? "flex-start" : "flex-end", flexWrap: "wrap" }}>
                     {isEd ? (

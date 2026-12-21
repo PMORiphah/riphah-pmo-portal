@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { FileBarChart, Plus, ArrowLeft, Printer, Send, Mail, Users, RefreshCw, Trash2, CheckCircle2, AlertCircle, History, Eye } from "lucide-react";
 import { TYPE, SP, R, BRAND } from "./theme.js";
-import { Button, Modal } from "./ui.jsx";
+import { Button, Modal, EmptyState } from "./ui.jsx";
 import { loadReportRows, computeFigures, periodOf, prevYm, deltas, fmtM, fmtPKR, fmtPct, fmtDay, STAGE_NAME, CALC_VERSION } from "./reportCalc.js";
 import { canEditPmo } from "./headView.js";
 
@@ -42,6 +42,24 @@ function usePrintStyles() {
   html.br-printing .br-avoid { break-inside: avoid; }
   html.br-printing .br-fit { zoom: 1 !important; width: auto !important; }
   html.br-printing * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* Phones (wave 1): the A4 pages reflow to the screen at a readable size instead of being zoomed to ~0.45.
+   Screen only and never while printing, so Save as PDF is still the A4 layout. */
+@media screen {
+  html:not(.br-printing) .br-reflow { zoom: 1.08; }
+  html:not(.br-printing) .br-reflow .br-page { width: auto !important; min-height: 0 !important; margin: 0 10px 14px !important; padding: 20px 14px 16px !important; border-radius: 12px; overflow: hidden; }
+  html:not(.br-printing) .br-reflow .br-cover { margin: -20px -14px 0 !important; padding: 20px 14px 16px !important; }
+  html:not(.br-printing) .br-reflow .br-cover-rule { margin: 0 -14px 16px !important; }
+  html:not(.br-printing) .br-reflow .br-g3 { grid-template-columns: 1fr 1fr !important; gap: 8px !important; }
+  html:not(.br-printing) .br-reflow .br-g3 [data-tile] > div:nth-child(2), html:not(.br-printing) .br-reflow .br-g3 > div > div:nth-child(2) { font-size: 18px !important; }
+  html:not(.br-printing) .br-reflow .br-g2 { grid-template-columns: 1fr !important; }
+  html:not(.br-printing) .br-reflow .br-stage { grid-template-columns: 96px 1fr 92px !important; }
+  html:not(.br-printing) .br-reflow .br-foot { flex-wrap: wrap; gap: 2px 10px; }
+  html:not(.br-printing) .br-reflow .br-sev { flex-wrap: wrap; }
+  html:not(.br-printing) .br-reflow .br-sev > div { flex: 1 1 40% !important; }
+  html:not(.br-printing) .br-reflow .br-tbl { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -14px; padding: 0 14px; }
+  html:not(.br-printing) .br-reflow .br-tbl-wide > table { min-width: 560px; }
+  html:not(.br-printing) .br-reflow .br-legend { margin-left: 0 !important; flex-wrap: wrap; }
 }`;
     document.head.appendChild(s);
   }, []);
@@ -64,7 +82,7 @@ const Page = ({ children, n, total, title, period }) => (
   <section className="br-page" style={{ width:794, minHeight:1123, boxSizing:"border-box", background:"#fff", margin:"0 auto 24px",
     padding:"36px 44px 30px", boxShadow:"0 8px 30px rgba(0,0,0,.28)", display:"flex", flexDirection:"column", fontFamily:F, color:C.body }}>
     <div style={{ flex:1 }}>{children}</div>
-    <div style={{ marginTop:18, paddingTop:8, borderTop:`1px solid ${C.line}`, display:"flex", fontSize:9.5, color:C.muted }}>
+    <div className="br-foot" style={{ marginTop:18, paddingTop:8, borderTop:`1px solid ${C.line}`, display:"flex", fontSize:9.5, color:C.muted }}>
       <span><span data-org>Riphah International University</span> · Project Management Office · {title}</span>
       <span style={{ marginLeft:"auto" }}>{period} · page {n} of {total}</span>
     </div>
@@ -80,12 +98,15 @@ const Note = ({ children }) => <div style={{ fontSize:9.5, color:C.muted, lineHe
 const th = { textAlign:"left", fontSize:9.5, fontWeight:700, color:C.muted, textTransform:"uppercase", letterSpacing:.6, padding:"6px 8px", borderBottom:`2px solid ${C.line}` };
 const td = { fontSize:11, padding:"6px 8px", borderBottom:`1px solid ${C.line}`, verticalAlign:"top", color:C.ink };
 const num = { textAlign:"right", whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" };
-const Table = ({ head, rows, widths }) => (
+// The wrapper only matters on phones (br-reflow): wide tables scroll inside the page there, never the page itself.
+const Table = ({ head, rows, widths, wide }) => (
+  <div className={wide || head.length >= 5 ? "br-tbl br-tbl-wide" : "br-tbl"}>
   <table style={{ width:"100%", borderCollapse:"collapse", tableLayout: widths ? "fixed" : "auto" }}>
     {widths && <colgroup>{widths.map((w, i) => <col key={i} style={{ width:w }} />)}</colgroup>}
     <thead><tr>{head.map((h, i) => <th key={i} style={{ ...th, ...(h.num ? { textAlign:"right" } : {}) }}>{h.label ?? h}</th>)}</tr></thead>
     <tbody>{rows}</tbody>
   </table>
+  </div>
 );
 const Delta = ({ v, money, since }) => {
   if (v == null) return <span style={{ color:C.muted }}>no earlier report</span>;
@@ -137,7 +158,7 @@ export function ReportDocument({ rep }) {
   return (
     <div>
       {pg(1, <>
-        <div data-tour="report-head" style={{ background:C.navy, color:"#fff", margin:"-36px -44px 0", padding:"26px 44px 22px", position:"relative", overflow:"hidden", isolation:"isolate" }}>
+        <div data-tour="report-head" className="br-cover" style={{ background:C.navy, color:"#fff", margin:"-36px -44px 0", padding:"26px 44px 22px", position:"relative", overflow:"hidden", isolation:"isolate" }}>
           {/* Cover mark (PMO, 27 Oct 2026): the portal's double-arch signature, drawn as vectors so it stays sharp in
               the PDF, with a faint gold arc behind it. Decorative only. */}
           <svg aria-hidden="true" viewBox="0 0 230 140" preserveAspectRatio="xMaxYMax meet"
@@ -153,9 +174,9 @@ export function ReportDocument({ rep }) {
           <div style={{ fontSize:15, marginTop:2, color:"#F3C877", fontWeight:600 }}>{f.period}</div>
           <div style={{ fontSize:10.5, opacity:.75, marginTop:8 }}>FY 2026-27 capital projects (CAPEX) · DF Recommended basis · figures {asAtText}</div>
         </div>
-        <div style={{ height:4, background:C.gold, margin:"0 -44px 22px" }} />
+        <div className="br-cover-rule" style={{ height:4, background:C.gold, margin:"0 -44px 22px" }} />
         <H sub="The five figures the Board follows each month">Executive summary</H>
-        <div data-tour="report-summary" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
+        <div data-tour="report-summary" className="br-g3" style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10 }}>
           <Tile hook="capex" label="Total CAPEX portfolio" value={`PKR ${fmtM(h.df_total)}`} sub={`${h.capex_count} projects · DF Recommended`} delta={<Delta v={d?.df_total} money since={since} />} />
           <Tile hook="approved" label="Approved" value={`PKR ${fmtM(h.approved_bac)}`} sub={`${h.approved_count} projects · ${h.approved_in_execution} in execution, ${h.approved_closed} closed`} delta={<Delta v={d?.approved_bac} money since={since} />} />
           <Tile hook="released" label="Released" value={`PKR ${fmtM(h.released_total)}`} sub={`${fmtPct(h.released_pct_of_df)} of DF Recommended · ${h.released_projects} projects`} delta={<Delta v={d?.released_total} money since={since} />} />
@@ -190,7 +211,7 @@ export function ReportDocument({ rep }) {
         <H sub="CAPEX projects at each stage at the end of the period; DF Recommended in PKR">Approval pipeline</H>
         <div className="br-avoid">
           {f.stages.map(s => (
-            <div key={s.stage} style={{ display:"grid", gridTemplateColumns:"170px 1fr 120px", alignItems:"center", gap:10, padding:"5px 0", fontSize:11.5 }}>
+            <div key={s.stage} className="br-stage" style={{ display:"grid", gridTemplateColumns:"170px 1fr 120px", alignItems:"center", gap:10, padding:"5px 0", fontSize:11.5 }}>
               <div style={{ color:C.ink, fontWeight:600 }}>{s.label}</div>
               <div style={{ height:14, background:C.soft, borderRadius:7, overflow:"hidden" }}>
                 <div style={{ width:`${(s.df / maxStageDf) * 100}%`, height:"100%", background: s.stage === "approved" || s.stage === "closed" ? C.teal : s.stage === "pdd_not_submitted" ? "#9AAABB" : C.blue }} />
@@ -204,7 +225,7 @@ export function ReportDocument({ rep }) {
         )}
         <div style={{ marginTop:20 }}><H sub="Approved or Closed at the end of the month but not at its start; the portal stage date, which is not the MT sanction date">Moved to Approved this month ({f.moved_to_approved.length})</H></div>
         {f.moved_to_approved.length ? (
-          <Table head={["Project", "Campus", { label:"Approved (PKR)", num:true }, { label:"Released (PKR)", num:true }]} widths={["52%", "16%", "16%", "16%"]}
+          <Table head={["Project", "Campus", { label:"Approved (PKR)", num:true }, { label:"Released (PKR)", num:true }]} widths={["52%", "16%", "16%", "16%"]} wide
             rows={f.moved_to_approved.map(p => <tr key={p.id}><td style={td}>{name(p)}</td><td style={td}>{p.campus}</td><td style={{ ...td, ...num }}>{fmtPKR(p.bac)}</td><td style={{ ...td, ...num }}>{fmtPKR(p.released)}</td></tr>)} />
         ) : <div style={{ fontSize:11.5 }}>None.</div>}
       </>)}
@@ -212,7 +233,7 @@ export function ReportDocument({ rep }) {
       {pg(3, <>
         <H sub="Cumulative; released by each project's budget release date">Funding: planned against released</H>
         <CumulativeChart months={f.funding.months} upTo={f.ym} />
-        <div style={{ display:"flex", gap:16, fontSize:10, color:C.muted, margin:"2px 0 10px 54px" }}>
+        <div className="br-legend" style={{ display:"flex", gap:16, fontSize:10, color:C.muted, margin:"2px 0 10px 54px" }}>
           <span><span style={{ display:"inline-block", width:18, borderTop:`2px dashed ${C.navy}`, verticalAlign:"middle" }} /> Planned (cash-flow plan)</span>
           <span><span style={{ display:"inline-block", width:18, borderTop:`3px solid ${C.gold}`, verticalAlign:"middle" }} /> Released</span>
         </div>
@@ -222,7 +243,8 @@ export function ReportDocument({ rep }) {
             <td style={{ ...td, ...num }}>{m.released == null ? "—" : fmtM(m.released)}</td><td style={{ ...td, ...num }}>{m.released == null ? "" : m.released_count}</td>
             <td style={{ ...td, ...num }}>{fmtM(m.plan_cum)}</td><td style={{ ...td, ...num }}>{m.released_cum == null ? "—" : fmtM(m.released_cum)}</td></tr>)} />
         <Note>
-          The cash-flow plan (PKR {fmtM(f.funding.plan_total)} on current projects, CAPEX including PMDC) has not been revised since it was loaded; DF Recommended is PKR {fmtM(h.df_total - f.funding.plan_total)} above it.
+          The cash-flow plan (PKR {fmtM(f.funding.plan_total)} on current projects, CAPEX including PMDC) has not been revised since it was loaded; {Math.abs(h.df_total - f.funding.plan_total) < 50000 ? "it matches DF Recommended."
+            : <>DF Recommended is PKR {fmtM(Math.abs(h.df_total - f.funding.plan_total))} {h.df_total > f.funding.plan_total ? "above" : "below"} it.</>}
           {f.funding.plan_on_deleted ? ` A further PKR ${fmtM(f.funding.plan_on_deleted)} is planned on a project that no longer exists.` : ""}
           {" "}This chart places each project's released amount in the month of its budget release date (one date per project, so a later top-up counts in the month of the first release); "released this month" on page 1 is what was recorded in the portal during the month.
           {f.funding.released_undated ? ` ${f.funding.released_undated} released project(s) have no release date and are not in the monthly figures.` : ""}
@@ -235,9 +257,9 @@ export function ReportDocument({ rep }) {
         <Table head={["Campus / site", { label:"Projects", num:true }, { label:"DF Rec.", num:true }, { label:"Approved", num:true }, { label:"Released", num:true }, { label:"Released %", num:true }]}
           rows={f.breakdown.campus.map(g => <tr key={g.key}><td style={td}>{g.label}</td><td style={{ ...td, ...num }}>{g.count}</td><td style={{ ...td, ...num }}>{fmtM(g.df)}</td>
             <td style={{ ...td, ...num }}>{fmtM(g.bac)}</td><td style={{ ...td, ...num }}>{fmtM(g.released)}</td><td style={{ ...td, ...num }}>{g.df ? fmtPct(g.released / g.df, 0) : "—"}</td></tr>)} />
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginTop:14 }}>
+        <div className="br-g2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginTop:14, alignItems:"start" }}>
           {[["Organisation", f.breakdown.organisation], ["Segment", f.breakdown.segment]].map(([l, list]) => (
-            <Table key={l} head={[l, { label:"Projects", num:true }, { label:"DF Rec.", num:true }, { label:"Released", num:true }]}
+            <Table key={l} head={[l, { label:"Projects", num:true }, { label:"DF Rec.", num:true }, { label:"Released", num:true }]} widths={["37%", "21%", "21%", "21%"]}
               rows={list.map(g => <tr key={g.key}><td style={td}>{g.label}</td><td style={{ ...td, ...num }}>{g.count}</td><td style={{ ...td, ...num }}>{fmtM(g.df)}</td><td style={{ ...td, ...num }}>{fmtM(g.released)}</td></tr>)} />
           ))}
         </div>
@@ -249,7 +271,7 @@ export function ReportDocument({ rep }) {
 
       {pg(5, <>
         <H sub={`Open risks from the Risk Register, as at ${fmtDay(f.built_at)}; register last reviewed ${f.risks.last_reviewed ? fmtDay(f.risks.last_reviewed) : "—"}`}>Risks</H>
-        <div style={{ display:"flex", gap:10, marginBottom:10 }}>
+        <div className="br-sev" style={{ display:"flex", gap:10, marginBottom:10 }}>
           {[["Critical", "critical", C.rose], ["High", "high", C.amber], ["Medium", "medium", C.blue], ["Low", "low", C.teal]].map(([l, k, c]) => (
             <div key={k} style={{ flex:1, border:`1px solid ${C.line}`, borderTop:`3px solid ${c}`, borderRadius:8, padding:"8px 12px" }}>
               <div style={{ fontSize:9.5, color:C.muted, textTransform:"uppercase", letterSpacing:.6, fontWeight:700 }}>{l}</div>
@@ -261,7 +283,7 @@ export function ReportDocument({ rep }) {
           rows={f.risks.top.map((r, i) => <tr key={i}><td style={td}>{r.code ? <span style={{ fontFamily:F, fontVariantNumeric:"tabular-nums", letterSpacing:.2, fontSize:9.5, color:C.muted }}>{r.code} </span> : null}{r.project}</td>
             <td style={td}>{r.title}{r.mitigation ? <div style={{ fontSize:9.5, color:C.muted, marginTop:2 }}>Mitigation: {r.mitigation}</div> : null}</td>
             <td style={{ ...td, textTransform:"capitalize" }}>{r.severity}</td><td style={td}>{r.owner || "—"}</td></tr>)} />
-        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginTop:18 }}>
+        <div className="br-g2" style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:16, marginTop:18 }}>
           <div className="br-avoid">
             <H sub="Finance's pending payments from FY 2025-26; not part of FY 2026-27 CAPEX">Carry forward</H>
             <div style={{ fontSize:20, fontWeight:700, color:C.ink }}>PKR {fmtM(f.carry.amount)} <span style={{ fontSize:11, fontWeight:400, color:C.muted }}>on {f.carry.count} lines</span></div>
@@ -399,13 +421,7 @@ function ReportViewer({ T, session, supa, rep, recipients, onClose, onChanged, i
   const [note, setNote] = useState(rep.note || "");
   const draft = rep.status === "draft";
   const live = recipients.filter(r => !r.removed);
-  // Phones: the A4 page is zoomed to the screen width (zoom, unlike a transform, also shrinks the scroll area).
-  const [fit, setFit] = useState(() => Math.min(1, (window.innerWidth - 8) / 794));
-  useEffect(() => {
-    const on = () => setFit(Math.min(1, (window.innerWidth - 8) / 794));
-    window.addEventListener("resize", on); window.addEventListener("orientationchange", on);
-    return () => { window.removeEventListener("resize", on); window.removeEventListener("orientationchange", on); };
-  }, []);
+  // Phones: the pages reflow to the screen (br-reflow in usePrintStyles); printing still gives the A4 pages.
 
   useEffect(() => {
     if (!isPMO && rep.status === "published")
@@ -461,11 +477,11 @@ function ReportViewer({ T, session, supa, rep, recipients, onClose, onChanged, i
         </div>
         {isMobile && <div style={{ flexBasis:"100%", height:0 }} />}
         {msg && <span style={{ fontSize:12.5, color: msg.ok ? T.textOf(T.positive) : T.textOf(T.danger), display:"flex", alignItems:"center", gap:5 }}>{msg.ok ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}{msg.t}</span>}
-        {canEditPmo(session) && draft && <Button T={T} variant="ghost" icon={RefreshCw} loading={busy === "refresh"} onClick={refresh} title="Rebuild the figures from today's data">Refresh figures</Button>}
-        {canEditPmo(session) && draft && <Button T={T} variant="ghost" icon={Trash2} onClick={() => setModal("discard")}>Discard</Button>}
-        {canEditPmo(session) && rep.status === "published" && rep.kind !== "reconstructed" && <Button T={T} variant="ghost" icon={Users} onClick={() => setModal("share")}>Recipients</Button>}
-        {canEditPmo(session) && rep.status === "published" && rep.kind !== "reconstructed" && <Button T={T} variant="ghost" icon={Mail} loading={busy === "email"} disabled={!live.length} onClick={() => setModal("email")}>Email report</Button>}
-        <Button T={T} variant="ghost" icon={Printer} onClick={printReport} title="Print, or choose Save as PDF">Save as PDF</Button>
+        {canEditPmo(session) && draft && <Button T={T} variant="ghost" icon={RefreshCw} loading={busy === "refresh"} onClick={refresh} title="Rebuild the figures from today's data" aria-label="Refresh figures">{isMobile ? null : "Refresh figures"}</Button>}
+        {canEditPmo(session) && draft && <Button T={T} variant="ghost" icon={Trash2} onClick={() => setModal("discard")} title="Discard" aria-label="Discard">{isMobile ? null : "Discard"}</Button>}
+        {canEditPmo(session) && rep.status === "published" && rep.kind !== "reconstructed" && <Button T={T} variant="ghost" icon={Users} onClick={() => setModal("share")} title="Recipients" aria-label="Recipients">{isMobile ? null : "Recipients"}</Button>}
+        {canEditPmo(session) && rep.status === "published" && rep.kind !== "reconstructed" && <Button T={T} variant="ghost" icon={Mail} loading={busy === "email"} disabled={!live.length} onClick={() => setModal("email")} title="Email report" aria-label="Email report">{isMobile ? null : "Email report"}</Button>}
+        <Button T={T} variant="ghost" icon={Printer} onClick={printReport} title="Print, or choose Save as PDF" aria-label="Save as PDF">{isMobile ? null : "Save as PDF"}</Button>
         {canEditPmo(session) && draft && <Button T={T} variant="primary" icon={Send} onClick={async () => { await saveNote(); setModal("publish"); }}>Publish…</Button>}
       </div>
       {canEditPmo(session) && draft && (
@@ -476,7 +492,7 @@ function ReportViewer({ T, session, supa, rep, recipients, onClose, onChanged, i
         </div>
       )}
       <div className="br-scroll pmo-scroll" style={{ flex:1, overflow:"auto", padding: isMobile ? "12px 0" : "24px 12px", background: T.mode === "dark" ? "#0A1424" : "#DCE4EE" }}>
-        <div className="br-fit" style={isMobile ? { zoom: fit, width:794 } : null}>
+        <div className={isMobile ? "br-fit br-reflow" : "br-fit"}>
           <ReportDocument rep={{ ...rep, note }} />
         </div>
       </div>
@@ -601,12 +617,12 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
   const shown = (reports || []).filter(r => isPMO || r.status === "published");
 
   return (
-    <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, overflow:"auto", background:T.page }} className="pmo-scroll">
+    <div style={{ flex:1, display:"flex", flexDirection:"column", minHeight:0, overflow:"auto", background:T.pageFill }} className="pmo-scroll">
       <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, maxWidth:1100, width:"100%", boxSizing:"border-box", margin:"0 auto" }}>
         <div style={{ display:"flex", alignItems:"center", gap:SP.md, marginBottom:SP.lg, flexWrap:"wrap" }}>
           <div style={{ flex:1, minWidth:220 }}>
-            <div style={{ ...TYPE.h1, color:T.text }}>Monthly Report</div>
-            <div style={{ ...TYPE.bodySm, color:T.muted, marginTop:2 }}>
+            {/* The page title lives in the top bar (PAGE_TITLES.reports). */}
+            <div style={{ ...TYPE.bodySm, color:T.muted }}>
               {isPMO ? "Monthly reports for the Board and senior management. Build, check, then publish to the people you choose." : "Reports the PMO has shared with you."}
             </div>
           </div>
@@ -614,8 +630,13 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
         </div>
         {err && <div style={{ color:T.textOf(T.danger), fontSize:13, marginBottom:SP.md }}>{err}</div>}
         {reports === null ? <div style={{ color:T.muted, fontSize:13 }}>Loading…</div> : shown.length === 0 ? (
-          <div style={{ border:`1px dashed ${T.border}`, borderRadius:R.lg, padding:SP.xxl, textAlign:"center", color:T.muted, fontSize:13.5 }}>
-            {isPMO ? "No reports yet. Press New report to build the first one." : "No reports have been shared with you yet."}
+          <div style={{ border:`1px dashed ${T.border}`, borderRadius:R.lg, background:T.surface }}>
+            {isPMO
+              ? <EmptyState T={T} icon={FileBarChart} tone={BRAND.blue} title="No reports yet"
+                  message="Build the first monthly report: the figures are worked out from the portal, you check them, then publish to the people you choose."
+                  action={canEditPmo(session) ? <Button T={T} variant="primary" icon={Plus} onClick={() => setBuilding(true)}>New report</Button> : null} />
+              : <EmptyState T={T} icon={FileBarChart} tone={BRAND.blue} title="No reports shared with you yet"
+                  message="When the PMO publishes a monthly report to you, it appears here and you get a notification." />}
           </div>
         ) : (
           <div style={{ display:"grid", gap:SP.sm }}>

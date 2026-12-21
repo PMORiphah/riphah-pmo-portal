@@ -143,6 +143,14 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
   const [edit, setEdit] = useState(null);       // achievement being edited, or {} for new
   const [confirmDel, setConfirmDel] = useState(null);
   const [hoverDot, setHoverDot] = useState(null);
+  // Timeline width, so dots that would touch move to a lane above the line (wave 1: Oct / Dec dots overlapped).
+  const [tlW, setTlW] = useState(0);
+  const tlRO = useRef(null);
+  const tlRef = useCallback((el) => {
+    tlRO.current?.disconnect(); tlRO.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setTlW(e.contentRect.width)); ro.observe(el); tlRO.current = ro;
+  }, []);
   const [anim, setAnim] = useState(() => !reduced());
   useEffect(() => { const t = setTimeout(() => setAnim(false), 1600); return () => clearTimeout(t); }, []);
   const A = (begin, dur) => ({ isAnimationActive: anim, animationBegin: begin, animationDuration: dur, animationEasing: "ease-out" });
@@ -229,6 +237,16 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
   };
 
   if (rows === null) return <div style={{ flex: 1, padding: SP.xl, color: T.muted, fontSize: 13 }}>Loading achievements…</div>;
+  // Lanes: a dot that would touch the previous one on its lane moves up a lane (stem down to its date), up to 4 lanes.
+  const DOT = compact ? 22 : 26, LANE = DOT + 6, GAP = DOT + 4;
+  const lanes = [], laneEnd = [];
+  tl.dots.forEach(({ x }) => {
+    const px = x * (tlW || 1000);
+    let k = laneEnd.findIndex(e => px - e >= GAP);
+    if (k < 0) k = laneEnd.length < 4 ? laneEnd.length : laneEnd.indexOf(Math.min(...laneEnd));
+    laneEnd[k] = px; lanes.push(k);
+  });
+  const lineY = 46 + Math.max(0, laneEnd.length - 1) * LANE;
   const card = (tone, icon, title, sub, body, attr, extra) => (
     <Section T={T} tone={tone} pad={compact ? SP.md : SP.lg} {...attr} style={{ minWidth: 0, ...extra }}>
       <SectionTitle T={T} icon={icon} title={title} sub={sub} />{body}
@@ -237,7 +255,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
   const CH = 240;
 
   return (
-    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.page }}>
+    <div className="pmo-scroll" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}>
     <div data-page="pmo-achievements" style={{ padding: compact ? SP.md : SP.xl, paddingTop: compact ? SP.sm : SP.md, display: "flex", flexDirection: "column", gap: SP.md }}>
       <style>{`
         @keyframes paRise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
@@ -299,22 +317,24 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
       ) : (<>
         {/* Timeline ribbon */}
         {card(BRAND.gold, Milestone, `Milestones · ${chartFy}`, tl.dots.length ? "Each dot is an achievement on its date · hover to read, click to open" : "No achievements in this fiscal year yet",
-          <div data-chart="timeline" style={{ position: "relative", height: 92, margin: "4px 8px 0" }}>
-            <div style={{ position: "absolute", left: 0, right: 0, top: 44, height: 4, borderRadius: 4, background: `linear-gradient(90deg, ${BRAND.gold}55, ${DATA.violet}55, ${DATA.cyan}55)` }} />
+          <div ref={tlRef} data-chart="timeline" style={{ position: "relative", height: 92 + lineY - 46, margin: "4px 8px 0" }}>
+            <div style={{ position: "absolute", left: 0, right: 0, top: lineY - 2, height: 4, borderRadius: 4, background: `linear-gradient(90deg, ${BRAND.gold}55, ${DATA.violet}55, ${DATA.cyan}55)` }} />
             {tl.isCurrent && (
-              <div style={{ position: "absolute", left: `${tl.nowX * 100}%`, top: 30, bottom: 18, width: 2, background: T.textOf(DATA.danger), opacity: 0.6, transform: "translateX(-1px)" }}>
+              <div style={{ position: "absolute", left: `${tl.nowX * 100}%`, top: 18, bottom: 18, width: 2, background: T.textOf(DATA.danger), opacity: 0.6, transform: "translateX(-1px)" }}>
                 <span style={{ position: "absolute", top: -16, left: "50%", transform: "translateX(-50%)", ...TYPE.caption, fontSize: 9.5, fontWeight: 700, color: T.textOf(DATA.danger), whiteSpace: "nowrap" }}>Today</span>
               </div>
             )}
             {MONTHS.map((m, i) => (
-              <span key={m} style={{ position: "absolute", left: `${(i + 0.5) / 12 * 100}%`, top: 66, transform: "translateX(-50%)", ...TYPE.caption, fontSize: 10, color: T.dim }}>{compact && i % 2 ? "" : m}</span>
+              <span key={m} style={{ position: "absolute", left: `${(i + 0.5) / 12 * 100}%`, top: lineY + 20, transform: "translateX(-50%)", ...TYPE.caption, fontSize: 10, color: T.dim }}>{compact && i % 2 ? "" : m}</span>
             ))}
             {tl.dots.map(({ a, x }, i) => {
-              const c = CATS[a.category] || CATS.other, Icon = c.icon, hot = hoverDot === a.id;
-              return (
+              const c = CATS[a.category] || CATS.other, Icon = c.icon, hot = hoverDot === a.id, lane = lanes[i] || 0, y = lineY - lane * LANE;
+              return (<span key={a.id}>
+                {lane > 0 && <span aria-hidden="true" style={{ position: "absolute", left: `${x * 100}%`, top: y, height: lineY - y, width: 2, transform: "translateX(-1px)",
+                  background: `linear-gradient(${c.color}, ${c.color}33)`, borderRadius: 2, opacity: anim ? undefined : 0.8, animation: anim ? `paRise 500ms ${200 + i * 60}ms both` : "none" }} />}
                 <button key={a.id} className="pa-dot pmo-focusable" onClick={() => setOpen(a)} onMouseEnter={() => setHoverDot(a.id)} onMouseLeave={() => setHoverDot(null)}
                   onFocus={() => setHoverDot(a.id)} onBlur={() => setHoverDot(null)} aria-label={`${a.title}, achieved ${fmtDay(a.achieved_on)}`}
-                  style={{ position: "absolute", left: `${x * 100}%`, top: 46, transform: "translate(-50%, -50%)", width: 26, height: 26, borderRadius: 99, cursor: "pointer",
+                  style={{ position: "absolute", left: `${x * 100}%`, top: y, transform: "translate(-50%, -50%)", width: DOT, height: DOT, borderRadius: 99, cursor: "pointer",
                     display: "grid", placeItems: "center", border: `2px solid ${T.card}`, background: c.color, boxShadow: `0 0 0 3px ${c.color}44, 0 4px 12px -2px ${c.color}`,
                     zIndex: hot ? 3 : 1, animation: anim ? `paRise 500ms ${200 + i * 60}ms both` : "none" }}>
                   <Icon size={12} color="#fff" />
@@ -326,7 +346,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
                     </span>
                   )}
                 </button>
-              );
+              </span>);
             })}
           </div>, { "data-pa-timeline": "" })}
 
@@ -356,7 +376,11 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
                       {byCat.map((s, i) => <Cell key={i} fill={s.color} style={{ cursor: "pointer", outline: "none" }} />)}
                     </Pie>
                     <Tooltip content={(p) => <Tip {...p} T={T} />} />
-                    <Legend verticalAlign="bottom" wrapperStyle={{ fontSize: 11 }} formatter={(v) => <span style={{ color: T.textSoft }}>{v}</span>} />
+                    <Legend verticalAlign="bottom" content={() => (
+                      <div style={{ display: "grid", gridTemplateColumns: `repeat(${byCat.length === 4 ? 2 : Math.min(3, byCat.length)}, auto)`, justifyContent: "center", gap: "3px 14px", fontSize: 11 }}>
+                        {byCat.map(s => <span key={s.key} style={{ display: "inline-flex", alignItems: "center", gap: 5, color: T.textSoft, whiteSpace: "nowrap" }}>
+                          <span style={{ width: 9, height: 9, borderRadius: 2, background: s.color }} />{s.name}</span>)}
+                      </div>)} />
                   </PieChart>
                 </ResponsiveContainer>
                 <div style={{ position: "absolute", inset: "0 0 28px 0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>

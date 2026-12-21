@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { AlertTriangle, ShieldAlert, Shield, Plus, Pencil, Trash2, X, ChevronDown } from "lucide-react";
 import { TYPE, SP, R, MOTION } from "./theme.js";
-import { Select, CountUp, useViewport } from "./ui.jsx";
+import { useEscape } from "./useEscape.js";
+import { Select, CountUp, useViewport, EmptyState } from "./ui.jsx";
 import { canEditPmo } from "./headView.js";
 import { useNear } from "./presence.jsx";
 
@@ -79,14 +80,16 @@ function MatrixCell({ T, prob, impact, sev, count, isActive, onClick }) {
       style={{
         "--near-light": `${meta.color}2A`,
         position: "relative", aspectRatio: "1.3/1", borderRadius: R.md, overflow: "hidden",
-        border: `1.5px solid ${isActive ? "#fff" : count ? `${meta.color}55` : "transparent"}`,
+        // Selected: a ring in the text colour (white vanished on light cards).
+        border: `${isActive ? 2 : 1.5}px solid ${isActive ? T.text : count ? `${meta.color}55` : "transparent"}`,
+        outline: isActive ? `2px solid ${meta.color}66` : "none", outlineOffset: 2,
         background: count
           ? `linear-gradient(135deg, ${meta.color}42, ${meta.color}14)`
           : `${meta.color}0D`,
         cursor: count ? "pointer" : "default", padding: 0,
         display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
         transform: hover && count ? "translateY(-2px) scale(1.03)" : "translateY(0) scale(1)",
-        boxShadow: hover && count ? `0 8px 22px -6px ${meta.color}66` : "none",
+        boxShadow: hover && count ? `0 8px 22px -6px ${meta.color}66` : isActive ? `0 6px 18px -8px ${meta.color}88` : "none",
         transition: `transform ${MOTION.base}, box-shadow ${MOTION.base}, border-color ${MOTION.base}`,
       }}>
       {pulse && (
@@ -96,7 +99,7 @@ function MatrixCell({ T, prob, impact, sev, count, isActive, onClick }) {
         }} />
       )}
       {count > 0 && (
-        <span style={{ fontSize: 22, fontWeight: 800, color: meta.color, lineHeight: 1,
+        <span style={{ fontSize: 22, fontWeight: 800, color: T.textOf ? T.textOf(meta.color) : meta.color, lineHeight: 1,
           textShadow: `0 0 18px ${meta.color}88`, position: "relative" }}>
           <CountUp value={count} />
         </span>
@@ -156,7 +159,7 @@ function RiskRow({ T, risk, onEdit, onDelete, showProject, index = 0 }) {
         transition: `background ${MOTION.base}`, animationDelay: `${Math.min(index, 12) * 45}ms` }}>
       <td style={{ padding: "10px 12px" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: R.pill,
-          background: `${meta.color}1E`, color: meta.color, ...TYPE.caption, fontWeight: 700,
+          background: `${meta.color}1E`, color: T.textOf ? T.textOf(meta.color) : meta.color, ...TYPE.caption, fontWeight: 700,
           boxShadow: risk.severity === "critical" ? `0 0 10px ${meta.color}55` : "none" }}>
           <span className={risk.severity === "critical" ? "pmo-live-dot" : ""}
             style={{ width: 6, height: 6, borderRadius: "50%", background: meta.color }} />{meta.label}
@@ -205,7 +208,7 @@ function RiskCard({ T, risk, onEdit, onDelete, showProject, index = 0 }) {
       borderRadius: R.md, padding: "12px 12px 12px 14px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "2px 9px", borderRadius: R.pill,
-          background: `${meta.color}1E`, color: meta.color, ...TYPE.caption, fontWeight: 700 }}>
+          background: `${meta.color}1E`, color: T.textOf ? T.textOf(meta.color) : meta.color, ...TYPE.caption, fontWeight: 700 }}>
           <span className={risk.severity === "critical" ? "pmo-live-dot" : ""}
             style={{ width: 6, height: 6, borderRadius: "50%", background: meta.color }} />{meta.label}
         </span>
@@ -266,7 +269,7 @@ function SeverityPreview({ T, probability, impact }) {
       <span style={{ width: 9, height: 9, borderRadius: "50%", background: meta.color, flexShrink: 0,
         boxShadow: `0 0 12px ${meta.color}` }} />
       <span style={{ ...TYPE.bodySm, color: T.text }}>
-        This risk will show as <strong style={{ color: meta.color }}>{meta.label}</strong> severity
+        This risk will show as <strong style={{ color: T.textOf ? T.textOf(meta.color) : meta.color }}>{meta.label}</strong> severity
       </span>
     </div>
   );
@@ -307,6 +310,8 @@ function RiskFormModal({ T, session, supa, risk, projectId, projects, onClose, o
     } catch (e) { setErr(e.message || "Could not save this risk."); }
     setSaving(false);
   };
+
+  useEscape(onClose, !saving); // Escape closes this window (Wave 1)
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
@@ -460,8 +465,8 @@ export function RiskRegisterPage({ T, session, supa }) {
       <div style={{ padding: `${SP.lg}px ${SP.xl}px ${SP.md}px`, display: "flex", alignItems: "flex-end",
         justifyContent: "space-between", flexWrap: "wrap", gap: SP.md }}>
         <div>
-          <div style={{ ...TYPE.h2, color: T.text }}>Risk Register</div>
-          <div data-tour="risk-header" style={{ ...TYPE.caption, color: T.muted, marginTop: 2, display: "flex", alignItems: "center", gap: 6 }}>
+          {/* The page title lives in the top bar (PAGE_TITLES.risks); this line carries the live counts. */}
+          <div data-tour="risk-header" style={{ ...TYPE.bodySm, color: T.muted, display: "flex", alignItems: "center", gap: 6 }}>
             {risks === null ? "Loading…" : (
               <>
                 {openCount} open ·
@@ -491,7 +496,8 @@ export function RiskRegisterPage({ T, session, supa }) {
 
       <div style={{ padding: `0 ${vp.isCompact ? SP.lg : SP.xl}px ${SP.lg}px`, display: "grid",
         gridTemplateColumns: vp.isCompact ? "1fr" : "340px 1fr", gap: vp.isCompact ? SP.lg : SP.xl }}>
-        <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, padding: SP.lg, boxShadow: T.shadow }}>
+        <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, padding: SP.lg, boxShadow: T.shadow,
+          ...(vp.isCompact ? {} : { alignSelf: "start", position: "sticky", top: SP.md }) }}>
           <div style={{ ...TYPE.label, color: T.muted, marginBottom: 12 }}>Risk Matrix</div>
           {risks === null ? <div style={{ ...TYPE.caption, color: T.dim }}>Loading…</div> : (
             <RiskMatrix T={T} risks={risks} activeCell={activeCell}
@@ -505,7 +511,9 @@ export function RiskRegisterPage({ T, session, supa }) {
           )}
         </div>
 
-        <div data-tour="risk-table" style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadow, overflow: "hidden" }}>
+        {/* overflow: clip (not hidden) keeps the rounded corners without making
+            the card a scroll container, so the header row can stick to the page. */}
+        <div data-tour="risk-table" style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadow, overflow: "clip", minWidth: 0 }}>
           <div style={{ padding: `${SP.sm}px ${SP.lg}px`, borderBottom: `1px solid ${T.border}`, display: "flex",
             alignItems: "center", gap: SP.sm, flexWrap: "wrap" }}>
             <Select T={T} size="sm" value={fCategory} onChange={e => setFCategory(e.target.value)} active={!!fCategory}>
@@ -535,10 +543,12 @@ export function RiskRegisterPage({ T, session, supa }) {
               ))}
             </div>
           ) : (
-          <div style={{ overflow: "auto", maxHeight: 520 }}>
+          <div>
+            {/* No inner scroll box: the table grows and the page scrolls (a fixed
+                520 px box left the bottom of the page empty). */}
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
-                <tr style={{ borderBottom: `1px solid ${T.border}`, position: "sticky", top: 0, background: T.surface }}>
+                <tr style={{ borderBottom: `1px solid ${T.border}`, position: "sticky", top: 0, zIndex: 2, background: T.surface, boxShadow: `inset 0 -1px 0 ${T.border}` }}>
                   {["Severity", "Risk", "Category", "Prob / Impact", "Status", "Owner", "Identified", ""].map(h => (
                     <th key={h} style={{ padding: "8px 12px", textAlign: h === "" ? "right" : "left", ...TYPE.caption,
                       color: T.dim, textTransform: "uppercase", letterSpacing: 0.5 }}>{h}</th>
@@ -592,7 +602,7 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
     <div style={{ padding: vp.isCompact ? `${SP.md}px 0` : SP.lg }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: SP.md }}>
         <div style={{ ...TYPE.label, color: T.muted }}>{risks?.length ?? 0} risk{risks?.length === 1 ? "" : "s"} logged</div>
-        {canWrite && (
+        {canWrite && risks?.length > 0 && (
           <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", background: "#185078",
               border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
@@ -606,10 +616,16 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
       {risks === null ? (
         <div style={{ ...TYPE.caption, color: T.dim }}>Loading…</div>
       ) : risks.length === 0 ? (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: SP.xl,
-          color: T.muted, background: T.surfaceRaised, borderRadius: R.md, border: `1px solid ${T.border}` }}>
-          <Shield size={22} color={T.dim} />
-          <div style={{ ...TYPE.bodySm }}>No risks logged for this project yet.</div>
+        <div data-empty="risks" style={{ background: T.surfaceRaised, borderRadius: R.lg, border: `1px dashed ${T.borderStrong}` }}>
+          <EmptyState T={T} icon={Shield} tone="#E8A63C" compact
+            title="No risks logged yet"
+            message="What could delay this project or push it over budget, how likely it is, and what is being done about it. One clear risk is better than many vague ones."
+            action={canWrite ? (
+              <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#185078",
+                  border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
+                <Plus size={13} /> Add Risk
+              </button>) : null} />
         </div>
       ) : vp.isCompact ? (
         <div style={{ display: "flex", flexDirection: "column", gap: SP.sm }}>
@@ -653,6 +669,8 @@ export function ProjectRisksPanel({ T, session, supa, projectId, canWrite }) {
 }
 
 function ConfirmDeleteRisk({ T, risk, onCancel, onConfirm }) {
+  useEscape(onCancel); // Escape closes this window (Wave 1)
+
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
       WebkitBackdropFilter: "blur(6px)", zIndex: 310, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>

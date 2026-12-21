@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { TrendingUp, Plus, Pencil, Trash2, X } from "lucide-react";
 import { TYPE, SP, R, MOTION } from "./theme.js";
-import { Select } from "./ui.jsx";
+import { useEscape } from "./useEscape.js";
+import { Select, EmptyState } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -113,6 +114,8 @@ function BenefitDetailModal({ T, benefit, canWrite, onClose, onEdit, onDelete })
     ["Realized on",         fmtDate(benefit.realized_on)],
   ].filter(([, v]) => v);
 
+  useEscape(onClose); // Escape closes this window (Wave 1)
+
   return (
     <div onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
       style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
@@ -216,6 +219,8 @@ function BenefitFormModal({ T, session, supa, benefit, projectId, onClose, onSav
     setSaving(false);
   };
 
+  useEscape(onClose, !saving); // Escape closes this window (Wave 1)
+
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
       WebkitBackdropFilter: "blur(6px)", zIndex: 310, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -287,6 +292,8 @@ function BenefitFormModal({ T, session, supa, benefit, projectId, onClose, onSav
 }
 
 function ConfirmDeleteBenefit({ T, benefit, onCancel, onConfirm }) {
+  useEscape(onCancel); // Escape closes this window (Wave 1)
+
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3,8,16,0.72)", backdropFilter: "blur(6px)",
       WebkitBackdropFilter: "blur(6px)", zIndex: 320, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
@@ -341,7 +348,7 @@ export function ProjectBenefitsPanel({ T, session, supa, projectId, canWrite }) 
         <div style={{ ...TYPE.label, color: T.muted }}>
           {benefits?.length ?? 0} benefit{benefits?.length === 1 ? "" : "s"} recorded
         </div>
-        {canWrite && (
+        {canWrite && benefits?.length > 0 && (
           <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", background: "#185078",
               border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
@@ -355,11 +362,16 @@ export function ProjectBenefitsPanel({ T, session, supa, projectId, canWrite }) 
       {benefits === null ? (
         <div style={{ ...TYPE.caption, color: T.dim }}>Loading…</div>
       ) : benefits.length === 0 ? (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: SP.xl,
-          color: T.muted, background: T.surfaceRaised, borderRadius: R.md, border: `1px solid ${T.border}`,
-          textAlign: "center" }}>
-          <TrendingUp size={22} color={T.dim} />
-          <div style={{ ...TYPE.bodySm }}>No benefits recorded for this project yet.</div>
+        <div data-empty="benefits" style={{ background: T.surfaceRaised, borderRadius: R.lg, border: `1px dashed ${T.borderStrong}` }}>
+          <EmptyState T={T} icon={TrendingUp} tone="#22C4A8" compact
+            title="No benefits recorded yet"
+            message="The results this project delivers once it is in use: savings, income, time saved or a better service, with the value where it can be measured."
+            action={canWrite ? (
+              <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", background: "#185078",
+                  border: "none", borderRadius: R.sm, color: "#fff", fontWeight: 700, ...TYPE.caption, cursor: "pointer" }}>
+                <Plus size={13} /> Add Benefit
+              </button>) : null} />
         </div>
       ) : benefits.map((b, i) => (
         <BenefitCard key={b.id} T={T} benefit={b} index={i} showProject={false} onOpen={setDetail} />

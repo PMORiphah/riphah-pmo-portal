@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { PackageCheck, Sparkles, Plus, Pencil, Undo2, Check, X, TrendingUp, TrendingDown, FileText, ArrowRightLeft, FileDiff } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { Button, CAN_HOVER } from "./ui.jsx";
+import { useEscape } from "./useEscape.js";
+import { Button, CAN_HOVER, EmptyState } from "./ui.jsx";
 import { canEditPmo } from "./headView.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -159,8 +160,8 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
 
   return (
     <div>
-      {/* Summary: one line */}
-      <div style={{ display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap", marginBottom:SP.md }}>
+      {/* Summary: one line (left out while the list is empty: the empty state below says it all) */}
+      {active.length > 0 && <div style={{ display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap", marginBottom:SP.md }}>
         <PackageCheck size={16} color={T.textOf(BRAND.gold)} />
         <span style={{ fontSize:14, fontWeight:700, color:T.text }}>
           {done} of {active.length} delivered
@@ -204,7 +205,7 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
             <Button T={T} size="sm" variant="ghost" icon={Plus} onClick={() => setEdit({})}>Add item</Button>
           </div>
         )}
-      </div>
+      </div>}
 
       {drafts.length > 0 && (
         <div style={{ display:"flex", gap:SP.sm, alignItems:"center", flexWrap:"wrap", marginBottom:SP.md, padding:"10px 13px",
@@ -221,10 +222,17 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
       {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginBottom:SP.sm }}>{err}</div>}
 
       {active.length === 0 ? (
-        <div style={{ padding:SP.xl, textAlign:"center", borderRadius:R.md, border:`1px dashed ${T.borderStrong}`,
-          color:T.muted, fontSize:13, lineHeight:1.6 }}>
-          No deliverables listed yet.
-          {isPMO ? " Read the charter to draft the list, or add the items yourself." : " The PMO will add them from the project's charter."}
+        <div data-empty="deliverables" style={{ borderRadius:R.lg, border:`1px dashed ${T.borderStrong}`, background:T.surfaceRaised }}>
+          <EmptyState T={T} icon={PackageCheck} tone={BRAND.gold} compact
+            title="No deliverables listed yet"
+            message={isPMO
+              ? "Everything this project has to buy or hand over, item by item, ticked off as it arrives. Read the charter to draft the list, or add the items yourself."
+              : "Everything this project has to buy or hand over, item by item. The PMO will list them from the project's charter."}
+            action={isPMO ? (
+              <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", justifyContent:"center" }}>
+                {!fromPdd && <Button T={T} size="sm" variant="primary" icon={Sparkles} onClick={readCharter} loading={busy === "read"}>Read the charter</Button>}
+                <Button T={T} size="sm" variant="ghost" icon={Plus} onClick={() => setEdit({})}>Add item</Button>
+              </div>) : null} />
         </div>
       ) : (
         <div style={{ border:`1px solid ${T.border}`, borderRadius:R.lg, overflow:"hidden", background:T.surface }}>
@@ -421,6 +429,8 @@ function EditDeliverable({ T, session, supa, projectId, row, nextOrder, currency
   const inp = { background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.sm, padding:"8px 10px",
     fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", width:"100%", boxSizing:"border-box" };
   const lab = (t) => <div style={{ fontSize:11.5, color:T.muted, marginBottom:4 }}>{t}</div>;
+  useEscape(onClose, !busy); // Escape closes this window (Wave 1)
+
   return createPortal(
     <div onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}
       style={{ position:"fixed", inset:0, zIndex:1350, background:"rgba(3,8,16,0.74)", backdropFilter:"blur(6px)",
@@ -490,6 +500,8 @@ function ReviseDeliverable({ T, session, supa, row, fromPdd, onClose, onSaved })
   const lab = (t) => <div style={{ fontSize:11.5, color:T.muted, marginBottom:4 }}>{t}</div>;
   const origFig = [qtyText(row), row.unit_cost != null ? `unit ${money(row.unit_cost, row.currency)}` : null,
                    row.total != null ? `total ${money(row.total, row.currency)}` : null].filter(Boolean).join(" · ");
+  useEscape(onClose, !busy); // Escape closes this window (Wave 1)
+
   return createPortal(
     <div onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}
       style={{ position:"fixed", inset:0, zIndex:1350, background:"rgba(3,8,16,0.74)", backdropFilter:"blur(6px)",

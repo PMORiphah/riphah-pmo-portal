@@ -77,6 +77,19 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
     return { scheduled:s, unscheduled:u };
   }, [rows, q, campus, stage]);
 
+  // Legend chips: how many drawable projects sit at each stage, before the
+  // stage filter (so a chip can switch the filter on and off).
+  const stageCounts = useMemo(() => {
+    const needle = q.trim().toLowerCase(), m = {};
+    (rows||[]).forEach(r => {
+      if (campus && r.campus !== campus) return;
+      if (needle && !`${r.code||""} ${r.name||""}`.toLowerCase().includes(needle)) return;
+      m[r.workflow_stage] = (m[r.workflow_stage] || 0) + 1;
+    });
+    return m;
+  }, [rows, q, campus]);
+  const lateN = scheduled.filter(r => r._e < new Date() && r.workflow_stage !== "closed").length;
+
   // The axis spans whatever the data actually covers, snapped to whole months,
   // with a month of air either side so bars never touch the frame.
   const axis = useMemo(() => {
@@ -95,7 +108,17 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
     return { from, to, months, span: (to - from) / DAY };
   }, [scheduled]);
 
-  const COLW = isCompact ? 44 : 58;              // px per month
+  // Months share the width there is (the chart used to stop at a fixed 58 px a
+  // month and leave a dead strip on wide screens); narrow screens scroll.
+  const [boxW, setBoxW] = useState(0);
+  useEffect(() => {
+    const el = scroller.current; if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [!!axis]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const NAMEW0 = isCompact ? 132 : 250;
+  const COLW = Math.max(isCompact ? 44 : 58,
+    axis && boxW ? (boxW - NAMEW0 - 2) / axis.months.length : 0);   // px per month
   const chartW = axis ? axis.months.length * COLW : 0;
   const xOf = useCallback((date) => axis ? ((date - axis.from)/DAY) / axis.span * chartW : 0,
     [axis, chartW]);
@@ -113,7 +136,7 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
     return Object.entries(m).sort((a,b) => a[0].localeCompare(b[0]));
   }, [scheduled]);
 
-  const NAMEW = isCompact ? 132 : 250;
+  const NAMEW = NAMEW0;
   const ROWH  = isCompact ? 30 : 34;
   const todayX = axis ? xOf(new Date()) : 0;
   const totalRows = scheduled.length;
@@ -153,6 +176,36 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
             {unscheduled.length > 0 && <> · <span style={{ color:T.textOf(DATA.warning) }}>{unscheduled.length} without dates</span></>}
           </div>
         </div>
+      </div>
+
+      {/* Stage legend: what each bar colour means, and a quick stage filter. */}
+      <div data-legend="timeline-stages" style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:6, marginBottom:SP.md }}>
+        {Object.entries(STAGE_META).filter(([k]) => stageCounts[k]).map(([k, v]) => {
+          const on = stage === k;
+          return (
+            <button key={k} type="button" className="pmo-focusable pmo-btn" aria-pressed={on}
+              title={on ? "Show every stage" : `Show only ${v.label}`}
+              onClick={() => setStage(on ? "" : k)}
+              style={{ display:"inline-flex", alignItems:"center", gap:isCompact ? 4 : 6, padding:isCompact ? "2px 8px 2px 6px" : "3px 10px 3px 8px", borderRadius:R.pill,
+                border:`1px solid ${on ? v.color : T.border}`, background: on ? `${v.color}22` : "transparent",
+                color: on ? T.text : T.muted, cursor:"pointer", ...TYPE.caption, fontFamily:TYPE.body.fontFamily,
+                opacity: stage && !on ? 0.6 : 1, transition:`opacity ${MOTION.fast}, background ${MOTION.fast}` }}>
+              <span style={{ width:14, height:8, borderRadius:2, background:`${v.color}D9` }} />
+              {isCompact ? v.short || v.label : v.label}<span style={{ color:T.dim }}>{stageCounts[k]}</span>
+            </button>
+          );
+        })}
+        {lateN > 0 && (
+          <span title="Planned end has passed and the project is not closed"
+            style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"3px 10px 3px 8px", ...TYPE.caption, color:T.muted }}>
+            <span style={{ width:14, height:8, borderRadius:2, border:`1px solid ${DATA.danger}`,
+              background:`repeating-linear-gradient(135deg, ${DATA.danger}CC 0 2px, ${DATA.danger}33 2px 4px)` }} />
+            {isCompact ? "Late" : "Past planned end"}<span style={{ color:T.dim }}>{lateN}</span>
+          </span>
+        )}
+        <span style={{ display:"inline-flex", alignItems:"center", gap:6, ...TYPE.caption, color:T.muted, marginLeft:4 }}>
+          <span style={{ width:2, height:12, background:`${DATA.danger}CC` }} /> today
+        </span>
       </div>
 
       {err && <div style={{ fontSize:12.5, color:T.textOf(T.danger), marginBottom:SP.md }}>{err}</div>}
@@ -283,8 +336,12 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                                     background:"transparent", pointerEvents:"none" }} />
                               )}
                               <div style={{ position:"absolute", left:x, top:(ROWH-15)/2, width:w, height:15,
-                                borderRadius:4, background:`${clr}2E`, border:`1px solid ${clr}99`,
-                                overflow:"hidden" }}>
+                                borderRadius:4, border:`1px solid ${clr}99`, overflow:"hidden",
+                                // Late bars are hatched, so they never read as the
+                                // (also red) "PDD Not Submitted" stage.
+                                background: late
+                                  ? `repeating-linear-gradient(135deg, ${clr}55 0 3px, ${clr}1A 3px 6px)`
+                                  : `${clr}2E` }}>
                                 {pct > 0 && (
                                   <div style={{ position:"absolute", left:0, top:0, bottom:0,
                                     width:`${pct}%`, background:`${clr}D9` }} />

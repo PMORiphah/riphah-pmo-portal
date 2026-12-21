@@ -4,7 +4,7 @@ import { ClipboardCheck, Search, ArrowLeft, ExternalLink, RefreshCw, FileText, P
          ListTree, Banknote, CalendarRange, AlertTriangle, Info, Copy, Link2, Ban, Undo2,
          ShieldCheck, Sparkles, Printer, FolderPlus, FolderKanban } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { Select, Input, Button, Surface, Tabs, CAN_HOVER } from "./ui.jsx";
+import { Select, Input, Button, Surface, Tabs, EmptyState, CAN_HOVER } from "./ui.jsx";
 import { storageUrl } from "./storageUrl.js";
 import { canEditPmo } from "./headView.js";
 // The PMO, or a PMO Review worker (settings.review_viewers, 24 Nov 2026): link / unlink, "Not in the plan", Check now.
@@ -100,10 +100,15 @@ function useReviewStyles() {
   }, []);
 }
 
-const Pill = ({ T, color, children, pulse }) => (
-  <span className={pulse ? "rev-dot" : ""} style={{ ...TYPE.caption, fontWeight:700, padding:"2px 9px",
-    borderRadius:R.pill, background:`${color}${T.badge}`, color:T.textOf(color), whiteSpace:"nowrap",
-    display:"inline-flex", alignItems:"center", gap:4 }}>{children}</span>
+// strong (wave 1): the "Waiting on PMO" pill read brown on brown; a solid gold pill with navy text reads in both modes.
+const Pill = ({ T, color, children, pulse, strong, title, style }) => (
+  <span className={pulse && !strong ? "rev-dot" : ""} title={title} style={{ ...TYPE.caption, fontWeight:700, padding:"2px 9px",
+    borderRadius:R.pill, background: strong ? `linear-gradient(135deg, ${color}, ${BRAND.goldDeep})` : `${color}${T.badge}`,
+    color: strong ? BRAND.navyDeep : T.textOf(color), whiteSpace:"nowrap", boxShadow: strong ? `0 2px 8px ${color}44` : "none",
+    display:"inline-flex", alignItems:"center", gap:4, ...style }}>
+    {/* a strong pill keeps its text at full strength; only a small dot breathes */}
+    {pulse && strong && <span className="rev-dot" aria-hidden="true" style={{ width:6, height:6, borderRadius:"50%", background:BRAND.navyDeep, flexShrink:0 }} />}
+    {children}</span>
 );
 
 // One labelled block of PDD text. Empty fields say so, in the PMO's favour:
@@ -557,7 +562,7 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
           <div style={{ flex:"1 1 320px", minWidth:0 }}>
             <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap" }}>
               <span style={{ ...TYPE.mono, fontSize:10.5, color:T.dim }}>{row.pdd_number}</span>
-              {waiting && <Pill T={T} color={BRAND.gold} pulse>Waiting on PMO</Pill>}
+              {waiting && <Pill T={T} color={BRAND.gold} pulse strong>Waiting on PMO</Pill>}
               <Pill T={T} color={sc}>{row.epdd_status || "—"}</Pill>
               {row.changed_at && <Pill T={T} color={DATA.warning}><PenLine size={10} /> Resubmitted {ago(row.changed_at)}</Pill>}
             </div>
@@ -569,6 +574,13 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
               <br />Initiated by {row.initiated_by || "—"}{row.initiated_by_designation ? ` (${row.initiated_by_designation})` : ""}
               {row.su_head ? ` · SU head ${row.su_head}` : ""} · received {fmtDateTime(row.received_at)}
             </div>
+            {/* Wave 1: the linked-project pill sat with the buttons and pushed the header chips onto two lines at 1366 */}
+            {row.linked_project_id && (
+              <div style={{ marginTop:6 }}>
+                <Pill T={T} color={BRAND.blue} title={linkedName || undefined} style={{ maxWidth:"100%", overflow:"hidden", textOverflow:"ellipsis" }}>
+                  <FolderKanban size={10} style={{ flexShrink:0 }} /> In CAPEX projects{linkedName ? `: ${linkedName}` : ""}</Pill>
+              </div>
+            )}
           </div>
           <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center",
             flex: isCompact ? "1 1 100%" : "0 1 auto", minWidth:0 }}>
@@ -576,9 +588,6 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
               <Button T={T} size="sm" variant="ghost" icon={FolderPlus} onClick={() => { setCreateMsg(null); setCreating(true); }}>
                 Create CAPEX project
               </Button>
-            )}
-            {row.linked_project_id && (
-              <Pill T={T} color={BRAND.blue}><FolderKanban size={10} /> In CAPEX projects{linkedName ? `: ${linkedName}` : ""}</Pill>
             )}
             {charterMain && (
               <Button T={T} size="sm" variant="ghost" icon={charterMain.category === "charter_html" ? Printer : FileText}
@@ -1008,7 +1017,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
     : { c:T.muted, t:"Not checked yet", tip:"" };
 
   return (
-    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.page }}>
+    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.pageFill }}>
       <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, position:"relative" }}>
         <div aria-hidden="true" style={{ position:"absolute", inset:0, overflow:"hidden", pointerEvents:"none", zIndex:0 }}>
           <div className="rev-glow" style={{ position:"absolute", top:"-22%", right:"6%", width:520, height:520,
@@ -1078,15 +1087,20 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
             {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginBottom:SP.md }}>{err}</div>}
 
             {list.length === 0 ? (
-              <div style={{ padding:SP.xxl, textAlign:"center", background:T.surface, border:`1px solid ${T.border}`,
-                borderRadius:R.lg, color:T.muted, fontSize:13, lineHeight:1.7 }}>
-                {view === "waiting" ? (<>
-                  <Inbox size={22} color={T.dim} style={{ marginBottom:6 }} /><br />
-                  No PDDs are waiting in Manage PMO Form.<br />
-                  <span style={{ ...TYPE.caption, color:T.dim }}>
-                    The E-PDD portal is checked every 5 minutes. A new PDD appears here with its details and files.
-                  </span>
-                </>) : "Nothing matches these filters."}
+              <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg }}>
+                {view === "waiting" && !q && !campus ? (
+                  <EmptyState T={T} icon={CheckCircle2} tone={T.positive} title="Inbox zero"
+                    message="No PDDs are waiting in Manage PMO Form. The E-PDD portal is checked every 5 minutes; a new PDD appears here with its details and files."
+                    action={<Button T={T} variant="ghost" icon={ListTree} onClick={() => setView("all")}>See all PDDs</Button>} />
+                ) : view === "waiting" ? (
+                  <EmptyState T={T} icon={Inbox} tone={T.info} title="No waiting PDDs match"
+                    message="No PDD waiting on the PMO matches this search or campus."
+                    action={<Button T={T} variant="ghost" onClick={() => { setQ(""); setCampus(""); }}>Clear filters</Button>} />
+                ) : (
+                  <EmptyState T={T} icon={Search} tone={T.info} title="Nothing matches these filters"
+                    message="Try another view, campus or search word."
+                    action={(q || campus) ? <Button T={T} variant="ghost" onClick={() => { setQ(""); setCampus(""); }}>Clear filters</Button> : null} />
+                )}
               </div>
             ) : (
               <div style={{ display:"flex", flexDirection:"column", gap:SP.sm }}>
@@ -1131,7 +1145,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
                           const vm = verdictMeta(reviews[r.id]?.verdict);
                           return <Pill T={T} color={vm.c}><vm.Icon size={10} /> {vm.label}</Pill>;
                         })()}
-                        {waiting ? <Pill T={T} color={BRAND.gold}>Waiting on PMO</Pill>
+                        {waiting ? <Pill T={T} color={BRAND.gold} strong>Waiting on PMO</Pill>
                                  : <Pill T={T} color={sc}>{r.epdd_status || "—"}</Pill>}
                         <div style={{ fontSize:12.5, fontWeight:700, color:T.text, whiteSpace:"nowrap" }}>{r.currency || "PKR"} {fmtM(r.grand_total)}</div>
                       </div>

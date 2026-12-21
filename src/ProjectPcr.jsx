@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { FileDiff, ExternalLink, CheckCircle2, RefreshCw, AlertTriangle,
   ChevronDown, ArrowRight, Loader2, PackagePlus, PackageCheck } from "lucide-react";
 import { TYPE, SP, R, DATA } from "./theme.js";
-import { Button, Skeleton } from "./ui.jsx";
+import { Button, Skeleton, EmptyState } from "./ui.jsx";
 import { storageUrl } from "./storageUrl.js";
 import { fileLink } from "./fileLinks.js";
 import { canEditPmo } from "./headView.js";
@@ -366,7 +366,7 @@ function PcrReading({ T, isCompact, isPMO, item, latest, approved, busy, onConfi
   );
 }
 
-export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approved }) {
+export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approved, onGoDocuments }) {
   const isPMO = canEditPmo(session);   // read / confirm controls and the automatic reading (not the Head PMO)
   const { docs, readings, err, load } = usePcrData(supa, session, projectId);
   const [busy, setBusy] = useState(null);        // attachment id being read, or "save"
@@ -436,7 +436,7 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
 
   return (
     <div data-pcr-tab="" style={{ display:"flex", flexDirection:"column", gap:SP.lg }}>
-      <div style={{ display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap" }}>
+      {items.length > 0 && <div style={{ display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap" }}>
         <FileDiff size={17} color={T.textOf(PCR_CLR)} />
         <span style={{ fontSize:14, fontWeight:700, color:T.text }}>
           {items.length === 0 ? "No PCR document yet" : items.length === 1 ? "1 change request" : `${items.length} change requests`}
@@ -446,7 +446,7 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
           <span data-pcr-reading-now="" style={{ fontSize:12, color:T.muted, display:"inline-flex", alignItems:"center", gap:6 }}>
             <style>{"@keyframes pmoSpin{to{transform:rotate(360deg)}}"}</style>
             <Loader2 size={13} style={{ animation:"pmoSpin .8s linear infinite" }} /> Reading the PCR document… about 10 to 30 seconds</span>)}
-      </div>
+      </div>}
 
       {!ticked && items.length > 0 && isPMO && (
         <div data-pcr-untick="" style={{ fontSize:12.5, color:T.text, padding:`${SP.sm}px ${SP.md}px`, borderRadius:R.md,
@@ -455,9 +455,14 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
         </div>
       )}
       {items.length === 0 && (
-        <div style={{ fontSize:13, color:T.muted, lineHeight:1.6 }}>
-          {isPMO ? "Upload the PCR in Documents with “PCR” in its file name; it is read here when you open this tab."
-                 : "The PCR document has not been added to Documents yet."}
+        <div data-empty="pcr" style={{ borderRadius:R.lg, border:`1px dashed ${PCR_CLR}66`, background:T.surfaceRaised }}>
+          <EmptyState T={T} icon={FileDiff} tone={PCR_CLR} compact
+            title="No PCR document yet"
+            message={isPMO
+              ? "A project change request records a change to scope, budget or schedule. Upload the PCR in Documents with “PCR” in its file name; it is read here when you open this tab."
+              : "A project change request records a change to scope, budget or schedule. The PCR document has not been added to Documents yet."}
+            action={isPMO && onGoDocuments ? (
+              <Button T={T} size="sm" variant="ghost" icon={ExternalLink} onClick={onGoDocuments}>Go to Documents</Button>) : null} />
         </div>
       )}
       {msg && (

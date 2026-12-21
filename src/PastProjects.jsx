@@ -527,7 +527,7 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
         {isPMO && !ro && onAskStatus && open.length > 0 && (
           <div style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", marginTop:SP.md }}>
             <Button T={T} size="sm" variant="accent" icon={ClipboardList} onClick={() => onAskStatus(open)}>
-              Ask status on all {open.length} open project{open.length === 1 ? "" : "s"}
+              {open.length === 1 ? "Ask status on the open project" : `Ask status on all ${open.length} open projects`}
             </Button>
             {waiting > 0 && (
               <span style={{ ...TYPE.caption, color:T.textOf(DATA.warning), display:"inline-flex", alignItems:"center", gap:4 }}>
@@ -678,7 +678,7 @@ function PmsView({ T, rows, unread, lastByPm, isCompact, onOpen, onAskStatus }) 
                 )}
                 <Button T={T} size="sm" variant="ghost" icon={ClipboardList} onClick={() => onAskStatus(g)}
                   style={{ marginLeft:"auto" }}>
-                  Ask status on all {g.open.length} open project{g.open.length === 1 ? "" : "s"}
+                  {g.open.length === 1 ? "Ask status on the open project" : `Ask status on all ${g.open.length} open projects`}
                 </Button>
               </div>
             )}
@@ -771,7 +771,7 @@ function DatesTab({ T, row, roll, isPMO, isCompact }) {
 
       {roll?.task_count > 0 && (
         <div style={{ ...TYPE.caption, color:T.muted }}>
-          Work breakdown: {roll.task_count} task{roll.task_count === 1 ? "" : "s"}, {Math.round(roll.weighted_pct || 0)}% complete.
+          Work breakdown: {roll.task_count} task{roll.task_count === 1 ? "" : "s"}, {Math.round(roll.weighted_pct ?? roll.pct_complete ?? 0)}% complete.
         </div>
       )}
       {isPMO && (
@@ -1106,7 +1106,8 @@ function PastAging({ T, groups, isCompact, onOpen }) {
     const all = drawn.flatMap(([, rs]) => rs.map(r => r._age.from));
     if (all.length) {
       const lo = new Date(Math.min(...all));
-      const from = new Date(lo.getFullYear(), lo.getMonth(), 1);
+      // A month of air before the earliest release, so its date label has room.
+      const from = new Date(lo.getFullYear(), lo.getMonth() - 1, 1);
       const to   = new Date(t.getFullYear(), t.getMonth() + 2, 1);
       const months = [];
       for (let d = new Date(from); d < to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
@@ -1123,7 +1124,19 @@ function PastAging({ T, groups, isCompact, onOpen }) {
     const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth);
     return () => ro.disconnect();
   }, [axis]);
-  const COLW = axis ? Math.max(isCompact ? 22 : 24, boxW ? (boxW - 2) / axis.months.length : 0) : 0;
+  const COLW = axis ? Math.max(isCompact ? 22 : 12, boxW ? (boxW - 2) / axis.months.length : 0) : 0;
+  // Year bands over the month letters: every month then has its year (the axis
+  // used to show a year only on January, so the first months had none).
+  const years = useMemo(() => {
+    if (!axis) return [];
+    const out = [];
+    axis.months.forEach((m, i) => {
+      const y = m.getFullYear(), last = out[out.length - 1];
+      if (last && last.y === y) last.n++; else out.push({ y, i, n: 1 });
+    });
+    return out;
+  }, [axis]);
+  const HEADH = 40;
   const W = axis ? axis.months.length * COLW : 0;
   const x = (d) => axis ? ((d - axis.from) / DAY) / axis.span * W : 0;
   const NAMEW = isCompact ? 128 : 270, ROWH = isCompact ? 32 : 36;
@@ -1155,7 +1168,7 @@ function PastAging({ T, groups, isCompact, onOpen }) {
       <div style={{ display:"flex", background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg,
         overflow:"hidden", boxShadow:T.shadow }}>
         <div style={{ width:NAMEW, flexShrink:0, borderRight:`1px solid ${T.border}` }}>
-          <div style={{ height:30, borderBottom:`1px solid ${T.borderStrong}` }} />
+          <div style={{ height:HEADH, borderBottom:`1px solid ${T.borderStrong}` }} />
           {drawn.map(([g, rows]) => (
             <Fragment key={g}>
               <div style={{ height:26, display:"flex", alignItems:"center", padding:"0 10px",
@@ -1178,15 +1191,28 @@ function PastAging({ T, groups, isCompact, onOpen }) {
 
         <div ref={scroller} className="pmo-scroll" style={{ overflowX:"auto", flex:1, position:"relative" }}>
           <div style={{ width:W, position:"relative" }}>
-            <div style={{ height:30, display:"flex", borderBottom:`1px solid ${T.borderStrong}` }}>
-              {axis.months.map(m => (
-                <div key={+m} style={{ width:COLW, flexShrink:0, ...TYPE.caption, fontSize:10,
-                  color: m.getMonth() === 0 ? T.text : T.dim, fontWeight: m.getMonth() === 0 ? 700 : 400,
-                  display:"flex", alignItems:"center", justifyContent:"center",
-                  borderLeft:`1px solid ${m.getMonth() === 0 ? T.borderStrong : T.border}` }}>
-                  {m.getMonth() === 0 ? m.getFullYear() : MONTHS[m.getMonth()].slice(0, COLW < 34 ? 1 : 3)}
-                </div>
-              ))}
+            <div style={{ height:HEADH, borderBottom:`1px solid ${T.borderStrong}` }}>
+              <div style={{ height:18, display:"flex" }}>
+                {years.map(({ y, n }) => {
+                  const w = n * COLW;
+                  return (
+                    <div key={y} style={{ width:w, flexShrink:0, overflow:"hidden", whiteSpace:"nowrap",
+                      borderLeft:`1px solid ${T.borderStrong}`, padding:"3px 0 0 5px", boxSizing:"border-box",
+                      ...TYPE.caption, fontSize:10.5, fontWeight:700, color:T.text }}>
+                      {w >= 34 ? y : `’${String(y).slice(2)}`}
+                    </div>
+                  );
+                })}
+              </div>
+              <div style={{ height:HEADH - 18, display:"flex" }}>
+                {axis.months.map(m => (
+                  <div key={+m} style={{ width:COLW, flexShrink:0, ...TYPE.caption, fontSize:10, color:T.dim,
+                    display:"flex", alignItems:"center", justifyContent:"center", overflow:"hidden",
+                    borderLeft:`1px solid ${m.getMonth() === 0 ? T.borderStrong : T.border}` }}>
+                    {COLW < 11 ? "" : MONTHS[m.getMonth()].slice(0, COLW < 34 ? 1 : 3)}
+                  </div>
+                ))}
+              </div>
             </div>
             {drawn.map(([g, rows]) => (
               <Fragment key={g}>
@@ -1205,8 +1231,8 @@ function PastAging({ T, groups, isCompact, onOpen }) {
                         transition:`background ${MOTION.fast}, box-shadow ${MOTION.base}` }} />
                       {/* The release date sits before the bar, or inside it when there is no room. */}
                       <span style={{ position:"absolute", top:ROWH/2 - 8, ...TYPE.caption, fontSize:10, whiteSpace:"nowrap",
-                        ...(x0 > 78 ? { right: W - x0 + 6, color:T.dim } : { left: x0 + 6, color:"#fff", fontWeight:700,
-                          textShadow:"0 1px 2px rgba(0,0,0,.6)" }) }}>{fmtDate(r.budget_release_date || r.start_date)}</span>
+                        ...(x0 > 78 ? { right: W - x0 + 6, color:T.dim } : { left: x0 + 6, fontWeight:700,
+                          ...(T.mode === "light" ? { color:T.text } : { color:"#fff", textShadow:"0 1px 2px rgba(0,0,0,.6)" }) }) }}>{fmtDate(r.budget_release_date || r.start_date)}</span>
                       {on && (
                         <div style={{ position:"absolute", bottom:"calc(100% - 4px)", left:Math.max(x0, 4), zIndex:5,
                           padding:"6px 10px", borderRadius:R.sm, background:T.surfaceRaised, border:`1px solid ${T.borderStrong}`,
@@ -1221,7 +1247,7 @@ function PastAging({ T, groups, isCompact, onOpen }) {
             ))}
             <div aria-hidden="true" style={{ position:"absolute", top:0, bottom:0, left:x(t), width:0,
               borderLeft:`1.5px dashed ${DATA.danger}AA`, pointerEvents:"none" }}>
-              <span style={{ position:"absolute", top:36, left:4, ...TYPE.caption, fontSize:9.5,
+              <span style={{ position:"absolute", top:HEADH + 6, left:4, ...TYPE.caption, fontSize:9.5,
                 fontWeight:700, color:T.textOf(DATA.danger) }}>today</span>
             </div>
           </div>
@@ -1812,7 +1838,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
   if (rows === null) return <div style={{ padding:SP.xxl, color:T.muted, fontSize:13 }}>Loading past projects…</div>;
 
   return (
-    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.page }}>
+    <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.pageFill }}>
       <div style={{ padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, position:"relative" }}>
 
         {/* Ambient wash. Sits in its own absolutely-positioned layer with
