@@ -1783,7 +1783,7 @@ function KpiGrid({ children, min = 150, gap = SP.sm, style, ...rest }) {
       gridTemplateColumns: cols ? `repeat(${cols}, minmax(0,1fr))` : `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))`,
       ...style }}>
       {items.map((c, i) => spanLast && i === n - 1
-        ? <div key={c.key ?? "last"} style={{ gridColumn:"1 / -1", display:"flex", minWidth:0 }}>{c}</div>
+        ? <div key={c.key ?? "last"} style={{ gridColumn:"1 / -1", display:"grid", minWidth:0 }}>{c}</div>
         : c)}
     </div>
   );
@@ -9663,7 +9663,7 @@ function UserManagementPage({ T, session }) {
       ) : err ? (
         <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.textOf(ROSE), fontSize:13 }}>{err}</div>
       ) : (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), overflowX: vpD.isCompact && !vpD.isMobile ? "auto" : "visible" }}>
+        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page, overflowX: vpD.isCompact && !vpD.isMobile ? "auto" : "visible" }}>
           {/* Phones (wave 1): one card per person instead of a desktop table scrolled sideways */}
           <table data-tour="users-table" style={{ ...tableStyles(T).table, minWidth: vpD.isCompact && !vpD.isMobile ? 800 : undefined }}>
             <thead style={{ position:"sticky", top:0, zIndex:2, display: vpD.isMobile ? "none" : undefined }}>
@@ -10497,7 +10497,7 @@ function ActivityLogPage({ T, session, supa }) {
           )}
         </div>
       ) : (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }) }}>
+        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page }}>
           <table style={tableStyles(T).table}>
             <thead style={{ position:"sticky", top:0, zIndex:2, display: vpL.isMobile ? "none" : undefined }}>
               <tr>
