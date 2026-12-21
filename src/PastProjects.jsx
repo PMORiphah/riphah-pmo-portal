@@ -4,7 +4,7 @@ import { History, Search, X, Send, Mail, Pencil, ChevronDown, ChevronRight,
          Clock, AlertTriangle, CheckCircle2, MessageSquare, Plus,
          Upload, Download, ArrowLeft, CalendarRange, ListTree, List,
          ClipboardList, BellRing, Hourglass, FileCheck2, CheckCheck } from "lucide-react";
-import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
+import { TYPE, SP, R, MOTION, BRAND, DATA, DK } from "./theme.js";
 import { Select, Input, Button, Surface, Tabs, CAN_HOVER } from "./ui.jsx";
 import { ProjectTasks } from "./Tasks.jsx";
 import { StatusReportButton } from "./StatusReportButton.jsx";
@@ -12,6 +12,7 @@ import { loadPendingPrs, PendingPrBadge, EMPTY_PRS } from "./pendingPr.jsx";
 import { notifyPast, kindOf, statusThread, waitedFor, AskedChip, PctChip, StatusTile, StatusBeside,
          StatusRequestCard, StatusAnswerCard, StatusSentNote } from "./PastStatus.jsx";
 import { canEditPmo, isHeadView } from "./headView.js";
+import { PageHero, KpiGrid, KCard, goldText } from "./ds.jsx";
 
 // Ask status (20 Oct 2026): the window that asks and the manager's answer form load only when
 // one of them opens; reload once on a missing chunk (a deploy replaced it).
@@ -238,6 +239,32 @@ const progressOf = (r) => {
   if (/^in progress$/i.test(t)) return { label:"In Progress", color:BRAND.blueBright };
   return t ? { label:"Note", color:"#8FA3BF", text:t } : { label:"Not stated", color:"#8FA3BF" };
 };
+
+/* Wave 2: a small ring. `v` 0..1 fills it; the centre shows `label` (months open, a %). */
+function Ring({ T, v, color, size = 44, stroke = 4, label, sub, title, breathe = false }) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, Number(v) || 0));
+  return (
+    <span title={title} style={{ position:"relative", width:size, height:size, flexShrink:0, display:"inline-flex", alignItems:"center", justifyContent:"center" }}>
+      <svg aria-hidden="true" width={size} height={size} style={{ position:"absolute", inset:0, transform:"rotate(-90deg)" }}>
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={T.mode === "dark" ? "rgba(255,255,255,0.09)" : "rgba(16,42,71,0.09)"} strokeWidth={stroke} />
+        <circle cx={size/2} cy={size/2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={`${c * f} ${c}`} className={breathe ? "past-dot" : undefined} style={{ transition:"stroke-dasharray .9s cubic-bezier(.16,1,.3,1)" }} />
+      </svg>
+      <span style={{ position:"relative", display:"flex", flexDirection:"column", alignItems:"center", lineHeight:1 }}>
+        <span style={{ fontSize: size >= 60 ? 18 : size >= 40 ? 12 : 9, fontWeight:700, letterSpacing: size < 40 ? "-0.02em" : undefined, color:T.text, fontVariantNumeric:"tabular-nums" }}>{label}</span>
+        {sub && <span style={{ fontSize: size >= 60 ? 9.5 : 8, color:T.muted, marginTop:2, letterSpacing:".04em" }}>{sub}</span>}
+      </span>
+    </span>
+  );
+}
+/* Months open as a ring on a two-year scale, in the age colours (< 6 mo blue, 6-12 amber, > 1 yr red). */
+function AgeRing({ T, row, size = 44 }) {
+  const ag = ageOf(row), am = AGE[ag.key];
+  if (ag.days == null) return <Ring T={T} v={0} color={am.color} size={size} label="—" sub="no date" title={am.label} />;
+  const mo = Math.max(0, Math.round(ag.days / 30.44));
+  return <Ring T={T} v={Math.min(ag.days, 730) / 730} color={am.color} size={size} label={mo} sub="mo"
+    title={`${am.label}: open ${span(ag.days)} since the budget release`} breathe={ag.key === "old"} />;
+}
 
 const DATE_FIELDS = [
   ["budget_release_date", "Budget release date"],
@@ -556,8 +583,14 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
               const asker = !pmo && m.author_id !== pm.id;   // one of the two viewers
               const p = m.past_project_id ? byId[m.past_project_id] : null;
               return (
-                <div key={m.id} style={{ display:"flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
-                  <div style={{ maxWidth: isCompact ? "92%" : "80%", padding:"10px 13px", borderRadius:R.md,
+                <div key={m.id} style={{ display:"flex", justifyContent: mine ? "flex-end" : "flex-start", alignItems:"flex-end", gap:8 }}>
+                  {/* Wave 2: an initials avatar beside messages from others. */}
+                  {!mine && <span aria-hidden="true" style={{ width:28, height:28, borderRadius:"50%", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+                    fontSize:10.5, fontWeight:700, background: pmo ? `${BRAND.blue}26` : asker ? `${BRAND.gold}26` : T.card2,
+                    color: pmo ? T.textOf(BRAND.blue) : asker ? T.textOf(BRAND.gold) : T.textSoft, border:`1px solid ${T.border}` }}>
+                    {String(m.author_name || "?").replace(/\b(Mr|Mrs|Ms|Dr|Engr|Prof|Brig|Col|Maj|Capt|Syed)\.?\s+/gi, "").trim().split(/\s+/).filter(Boolean)
+                      .map((w, j, a2) => (j === 0 || j === a2.length - 1) ? w[0] : "").join("").slice(0, 2).toUpperCase() || "?"}</span>}
+                  <div style={{ maxWidth: isCompact ? "86%" : "78%", padding:"10px 13px", borderRadius: mine ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
                     background: pmo ? `${BRAND.blue}1A` : asker ? `${BRAND.gold}14` : T.card2,
                     border:`1px solid ${pmo ? `${BRAND.blue}3D` : asker ? `${BRAND.gold}4D` : T.border}` }}>
                     <div style={{ display:"flex", alignItems:"baseline", gap:8, marginBottom:4, flexWrap:"wrap" }}>
@@ -587,8 +620,9 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
 
         {err && <div style={{ marginTop:SP.sm, fontSize:12.5, color:T.textOf(DATA.danger) }}>{err}</div>}
 
-        {!ro && <div style={{ marginTop:SP.lg, padding:SP.md, borderRadius:R.md, background:T.surface,
-          border:`1px solid ${T.border}` }}>
+        {/* Wave 2: the composer stays in reach at the bottom while the conversation scrolls. */}
+        {!ro && <div style={{ marginTop:SP.lg, padding:SP.md, borderRadius:R.lg, background:T.surface,
+          border:`1px solid ${T.border}`, position:"sticky", bottom: isCompact ? 8 : SP.md, zIndex:3, boxShadow:T.shadowLg }}>
           <div style={{ display:"flex", gap:SP.sm, alignItems:"center", marginBottom:SP.sm, flexWrap:"wrap" }}>
             <span style={{ ...TYPE.caption, color:T.muted }}>About</span>
             <Select T={T} size="sm" value={tag} onChange={e => setTag(e.target.value)} style={{ flex:"1 1 220px", minWidth:0 }}>
@@ -617,6 +651,8 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
 
 
 /* ── Project managers at a glance (PMO) ──────────────────────────────────── */
+// Days since the oldest open project's release (sorts the By PM cards: unread first, then oldest).
+const oldestOf = (g) => Math.max(-1, ...g.open.map(r => ageOf(r).days ?? -1));
 function PmsView({ T, rows, unread, lastByPm, isCompact, onOpen, onAskStatus }) {
   const groups = useMemo(() => {
     const m = {};
@@ -627,7 +663,7 @@ function PmsView({ T, rows, unread, lastByPm, isCompact, onOpen, onAskStatus }) 
       open: g.list.filter(r => r.status !== "closed"),
       unread: g.list.reduce((s, r) => s + (unread[`project:${r.id}`] || 0), 0) + (unread[`pm:${g.id}`] || 0),
       last: lastByPm[g.id] || null,
-    })).sort((a, b) => b.unread - a.unread || b.open.length - a.open.length || a.name.localeCompare(b.name));
+    })).sort((a, b) => b.unread - a.unread || oldestOf(b) - oldestOf(a) || b.open.length - a.open.length || a.name.localeCompare(b.name));
   }, [rows, unread, lastByPm]);
   const noPm = (rows || []).filter(r => !r.pm_user_id).length;
   if (!groups.length) return (
@@ -641,6 +677,14 @@ function PmsView({ T, rows, unread, lastByPm, isCompact, onOpen, onAskStatus }) 
           const value = g.open.reduce((s, r) => s + (parseFloat(r.approved_amount)||0), 0);
           const stale = g.open.filter(r => (r.days_since_followup ?? 9999) > 30).length;
           const waiting = g.open.filter(r => r.status_pending_since).length;
+          const ages = g.open.map(r => ageOf(r));
+          const ageCount = { new:0, mid:0, old:0, undated:0 };
+          ages.forEach(a => { if (ageCount[a.key] != null) ageCount[a.key]++; });
+          const worst = ages.filter(a => a.days != null).sort((x, y) => y.days - x.days)[0] || null;
+          const worstDays = worst ? worst.days : null;
+          const worstC = worst ? AGE[worst.key].color : "#8FA3BF";
+          const initials = String(g.name || "?").replace(/\b(Mr|Mrs|Ms|Dr|Engr|Prof|Brig|Col|Maj|Capt|Syed)\.?\s+/gi, "").trim().split(/\s+/).filter(Boolean)
+            .map((w, j, a) => (j === 0 || j === a.length - 1) ? w[0] : "").join("").slice(0, 2).toUpperCase() || "?";
           // The card is a box holding the chat button and, for askers, the bulk
           // "Ask status" button (a button cannot sit inside another).
           return (
@@ -652,21 +696,36 @@ function PmsView({ T, rows, unread, lastByPm, isCompact, onOpen, onAskStatus }) 
               style={{ flex:1, width:"100%", display:"flex", flexDirection:"column", justifyContent:"flex-start",
                 textAlign:"left", cursor:"pointer", padding:`${SP.md}px ${SP.lg}px`,
                 background:"transparent", border:"none", color:T.text, fontFamily:TYPE.body.fontFamily }}>
-              <div style={{ display:"flex", alignItems:"center", gap:8 }}>
-                <MessageSquare size={14} color={T.textOf(BRAND.blue)} />
-                <span style={{ fontSize:14, fontWeight:700, flex:1, minWidth:0, overflow:"hidden",
-                  textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{g.name}</span>
+              {/* Wave 2: initials avatar ringed in the colour of the manager's oldest open project,
+                  three figures, an age bar and a speech-bubble preview of the chat. */}
+              <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                <span aria-hidden="true" style={{ width:44, height:44, borderRadius:"50%", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+                  background:`${worstC}22`, boxShadow:`0 0 0 2px ${worstC}, 0 0 0 4px ${worstC}26`, color:T.textOf(worstC), fontSize:14, fontWeight:700 }}>{initials}</span>
+                <span style={{ flex:1, minWidth:0 }}>
+                  <span style={{ display:"block", fontSize:14.5, fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{g.name}</span>
+                  <span style={{ display:"block", ...TYPE.caption, color:T.muted, marginTop:1 }}>{g.list.length} project{g.list.length===1?"":"s"} · PKR {fmtM(value)} open</span>
+                </span>
                 <UnreadDot T={T} n={g.unread} />
               </div>
-              <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>
-                {g.list.length} project{g.list.length===1?"":"s"} · {g.open.length} open · PKR {fmtM(value)}
-                {stale ? ` · ${stale} not chased in 30 days` : ""}
+              <div style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:6, marginTop:12 }}>
+                {[["Open", g.open.length, T.text], ["Not chased", stale, stale ? T.textOf(DATA.warning) : T.muted], ["Oldest", worstDays == null ? "—" : span(worstDays), T.textOf(worstC)]].map(([k, v, c]) => (
+                  <span key={k} style={{ minWidth:0 }}>
+                    <span style={{ display:"block", fontSize:17, fontWeight:700, color:c, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{v}</span>
+                    <span style={{ display:"block", ...TYPE.label, fontSize:9, color:T.muted, marginTop:2 }}>{k}</span>
+                  </span>
+                ))}
               </div>
-              <div style={{ fontSize:12, color: g.last ? T.textSoft : T.dim, marginTop:8, lineHeight:1.5,
-                display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>
-                {g.last ? `${g.last.author_role === "pmo" ? "You" : g.name.split(" ")[0]}: ${g.last.body}` : "No chat yet."}
+              {g.open.length > 0 && <span aria-hidden="true" style={{ display:"flex", height:4, borderRadius:R.pill, overflow:"hidden", marginTop:10, background:T.card2 }}>
+                {["new", "mid", "old", "undated"].map(k => ageCount[k] ? <span key={k} style={{ width:`${ageCount[k] / g.open.length * 100}%`, background:AGE[k].color }} /> : null)}
+              </span>}
+              <div style={{ position:"relative", marginTop:12, padding:"8px 10px", borderRadius:"10px 10px 10px 3px",
+                background: g.last ? T.card2 : "transparent", border: g.last ? `1px solid ${T.border}` : `1px dashed ${T.border}` }}>
+                <div style={{ fontSize:12, color: g.last ? T.textSoft : T.dim, lineHeight:1.5,
+                  display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }}>
+                  {g.last ? `${g.last.author_role === "pmo" ? "You" : g.name.split(" ")[0]}: ${g.last.body}` : "No chat yet."}
+                </div>
+                {g.last && <div style={{ ...TYPE.caption, color:T.dim, marginTop:3 }}>{when(g.last.created_at)}</div>}
               </div>
-              {g.last && <div style={{ ...TYPE.caption, color:T.dim, marginTop:4 }}>{when(g.last.created_at)}</div>}
             </button>
             {onAskStatus && g.open.length > 0 && (
               <div style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap",
@@ -709,10 +768,6 @@ function DatesTab({ T, row, roll, isPMO, isCompact }) {
     ["Open for",        a.days == null ? "—" : span(a.days)],
     ["Last follow-up",  row.last_followed_up ? fmtDate(row.last_followed_up) : "never"],
   ];
-  const money = [
-    ["Approved", `PKR ${fmtM(row.approved_amount)}`, null],
-    ["Released", `PKR ${fmtM(row.released_amount)}${pct != null ? ` · ${Math.round(pct)}%` : ""}`, null],
-  ];
   return (
     <div>
       <Surface T={T} tone={am.color} pad={isCompact ? SP.md : SP.lg} style={{ marginBottom:SP.lg }}>
@@ -731,16 +786,40 @@ function DatesTab({ T, row, roll, isPMO, isCompact }) {
             </div>
           ))}
         </div>
-        {a.days != null && (
+        {a.days != null && (() => {
+          // Wave 2: a life line from the release to today on a two-year scale, with the age
+          // zones behind it (< 6 months, 6-12 months, over a year) and dots for the dates on record.
+          const from = a.from, pos = (d) => { const x = d0(d); return x ? Math.max(0, Math.min(100, dayDiff(from, x) / SCALE * 100)) : null; };
+          const dots = [
+            ["Budget released", row.budget_release_date || row.start_date, BRAND.blueBright],
+            ["Project start", row.start_date, BRAND.gold],
+            ["Last follow-up", row.last_followed_up, DATA.positive],
+          ].map(([k, d, c]) => ({ k, d, c, p: d ? pos(d) : null })).filter(x => x.p != null);
+          const zone = (l, r, c, label) => (
+            <div style={{ position:"absolute", top:0, bottom:0, left:`${l}%`, width:`${r - l}%`, background:`${c}${T.mode === "light" ? "14" : "12"}`,
+              borderLeft: l > 0 ? `1px dashed ${c}66` : "none" }}>
+              <span style={{ position:"absolute", top:6, left:8, ...TYPE.label, fontSize:9, color:T.textOf(c), opacity:.85 }}>{label}</span>
+            </div>
+          );
+          return (
           <div onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)}>
-            <div style={{ position:"relative", height:14, background:T.card2, borderRadius:R.pill, overflow:"visible" }}>
-              {[182, 365].map(m => (
-                <span key={m} aria-hidden="true" style={{ position:"absolute", top:-4, bottom:-4, left:`${m/SCALE*100}%`,
-                  borderLeft:`1px dashed ${T.borderStrong}` }} />
-              ))}
-              <div style={{ position:"absolute", left:0, top:0, bottom:0, width:`${Math.max(w, 1.5)}%`, borderRadius:R.pill,
+            <div style={{ position:"relative", height:isCompact ? 86 : 96, borderRadius:R.md, overflow:"hidden", border:`1px solid ${T.border}`, background:T.card2 }}>
+              {zone(0, 182 / SCALE * 100, BRAND.blueBright, "Under 6 mo")}
+              {zone(182 / SCALE * 100, 365 / SCALE * 100, DATA.warning, "6–12 mo")}
+              {zone(365 / SCALE * 100, 100, DATA.danger, "Over a year")}
+              <div className="ds-grow" style={{ position:"absolute", left:0, top:"58%", height:6, marginTop:-3, width:`${Math.max(w, 1.5)}%`, borderRadius:R.pill,
                 background:`linear-gradient(90deg, ${BRAND.blueBright}, ${a.days > 182 ? DATA.warning : BRAND.blueBright}${a.days > 365 ? `, ${DATA.danger}` : ""})`,
-                boxShadow: hot ? T.glowSoft(am.color) : "none", transition:`box-shadow ${MOTION.base}` }} />
+                boxShadow: hot ? T.glowSoft(am.color) : `0 0 10px ${am.color}44`, transition:`box-shadow ${MOTION.base}` }} />
+              {dots.map((x, i) => (
+                <span key={x.k} title={`${x.k}: ${fmtDate(x.d)}`} style={{ position:"absolute", top:"58%", left:`${x.p}%`, width:12, height:12, marginTop:-6, marginLeft: x.p > 0 ? -6 : 0,
+                  borderRadius:"50%", background:x.c, border:`2px solid ${T.surface}`, boxShadow:`0 0 0 1px ${x.c}`, zIndex:1 + i }} />
+              ))}
+              {/* Today at the end of the line (a.days beyond two years is pinned to the edge). */}
+              <span title={`Today: open ${span(a.days)}`} style={{ position:"absolute", top:"58%", left:`${Math.max(w, 1.5)}%`, width:14, height:14, marginTop:-7, marginLeft:-7,
+                borderRadius:"50%", background:am.color, boxShadow:`0 0 0 3px ${am.color}33, 0 0 14px ${am.color}`, zIndex:5 }}
+                className={a.key === "old" ? "past-dot" : undefined} />
+              <span style={{ position:"absolute", bottom:6, left:`${Math.min(Math.max(w, 1.5), 88)}%`, transform:"translateX(-50%)", ...TYPE.caption, fontSize:10.5,
+                fontWeight:700, color:T.textOf(am.color), whiteSpace:"nowrap" }}>today · {span(a.days)}</span>
             </div>
             <div style={{ position:"relative", height:16, marginTop:4, ...TYPE.caption, fontSize:10, color:T.dim }}>
               <span style={{ position:"absolute", left:0 }}>released</span>
@@ -748,25 +827,32 @@ function DatesTab({ T, row, roll, isPMO, isCompact }) {
               <span style={{ position:"absolute", left:`${365/SCALE*100}%`, transform:"translateX(-50%)" }}>1 yr</span>
               <span style={{ position:"absolute", right:0 }}>2 yrs+</span>
             </div>
+            {dots.length > 0 && <div style={{ display:"flex", flexWrap:"wrap", gap:"4px 14px", marginTop:6 }}>
+              {dots.map(x => <span key={x.k} style={{ display:"inline-flex", alignItems:"center", gap:5, ...TYPE.caption, color:T.muted }}>
+                <span style={{ width:8, height:8, borderRadius:"50%", background:x.c }} />{x.k} · {fmtDate(x.d)}</span>)}
+            </div>}
           </div>
-        )}
+          );
+        })()}
       </Surface>
 
+      {/* Wave 2: Approved and Released as two rings (never a "still to release" figure). */}
       <Surface T={T} pad={isCompact ? SP.md : SP.lg} style={{ marginBottom:SP.lg }}>
         <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.md }}>Money</div>
-        <div style={{ display:"grid", gap:SP.sm, gridTemplateColumns: isCompact ? "1fr" : "repeat(2, minmax(0,1fr))" }}>
-          {money.map(([k, v, c]) => (
-            <div key={k}>
-              <div style={{ ...TYPE.caption, color:T.dim }}>{k}</div>
-              <div style={{ fontSize:14, fontWeight:700, marginTop:2, color: c ? T.textOf(c) : T.text }}>{v}</div>
+        <div style={{ display:"flex", flexWrap:"wrap", gap: isCompact ? SP.lg : SP.xxl, alignItems:"center" }}>
+          {[["Approved", row.approved_amount, BRAND.gold, (parseFloat(row.approved_amount) || 0) > 0 ? 1 : 0, "approved"],
+            ["Released", row.released_amount, pct != null && pct >= 100 ? DATA.positive : DATA.warning, pct != null ? pct / 100 : 0, pct != null ? `${Math.round(pct)}% of approved` : "no amount"]]
+            .map(([k, v, c, f, sub]) => (
+            <div key={k} style={{ display:"flex", alignItems:"center", gap:SP.md }}>
+              <Ring T={T} v={f} color={c} size={isCompact ? 64 : 76} stroke={7} label={k === "Released" ? (pct != null ? `${Math.round(pct)}%` : "—") : ((parseFloat(v) || 0) >= 1e6 ? fmtM(v) : `${((parseFloat(v) || 0) / 1e6).toFixed(2)}M`)} />
+              <div>
+                <div style={{ ...TYPE.caption, color:T.muted }}>{k}</div>
+                <div style={{ fontSize:18, fontWeight:700, color:T.text, fontVariantNumeric:"tabular-nums", marginTop:2 }}>PKR {fmtM(v)}</div>
+                <div style={{ ...TYPE.caption, color:T.dim, marginTop:1 }}>{sub}</div>
+              </div>
             </div>
           ))}
         </div>
-        {pct != null && (
-          <div style={{ height:6, borderRadius:R.pill, background:T.card2, marginTop:SP.md, overflow:"hidden" }}>
-            <div style={{ width:`${pct}%`, height:"100%", background: pct >= 100 ? DATA.positive : DATA.warning }} />
-          </div>
-        )}
       </Surface>
 
       {roll?.task_count > 0 && (
@@ -1158,7 +1244,7 @@ function PastAging({ T, groups, isCompact, onOpen }) {
   return (
     <div>
       <div style={{ display:"flex", gap:SP.md, flexWrap:"wrap", marginBottom:SP.sm, alignItems:"center" }}>
-        <span style={{ ...TYPE.caption, color:T.muted }}>Each bar runs from the budget release to today.</span>
+        <span style={{ ...TYPE.caption, color:T.muted }}>Each bar runs from the budget release to today and turns amber at 6 months, red at a year; the light line is the share released.</span>
         {legend.map(([k, c]) => (
           <span key={k} style={{ display:"inline-flex", alignItems:"center", gap:6, ...TYPE.caption, color:T.muted }}>
             <span style={{ width:14, height:8, borderRadius:2, background:`${c}BB`, border:`1px solid ${c}` }} />{k}
@@ -1225,19 +1311,40 @@ function PastAging({ T, groups, isCompact, onOpen }) {
                       onMouseEnter={() => setHover(r.id)} onMouseLeave={() => setHover(null)}
                       style={{ height:ROWH, position:"relative", cursor:"pointer", borderBottom:`1px solid ${T.border}`,
                         background: on ? T.surfaceRaised : "transparent" }}>
-                      <div style={{ position:"absolute", top:ROWH/2 - 6, height:12, left:x0, width:Math.max(x1 - x0, 4),
-                        borderRadius:3, background:`linear-gradient(90deg, ${c}55, ${c}${on ? "EE" : "BB"})`,
-                        border:`1px solid ${c}`, boxShadow: on ? T.glowSoft(c) : "none",
-                        transition:`background ${MOTION.fast}, box-shadow ${MOTION.base}` }} />
+                      {/* Wave 2: an "age river": each bar turns amber at 6 months and red at a year
+                          after its release; the thin light line along the bottom is the released share. */}
+                      {(() => {
+                        const days = Math.max(1, a.days || 1), p6 = Math.min(100, 182 / days * 100), p12 = Math.min(100, 365 / days * 100);
+                        const al = on ? "F0" : "C8";
+                        const grad = a.key === "closed" ? `linear-gradient(90deg, ${c}66, ${c}${al})`
+                          : `linear-gradient(90deg, ${BRAND.blueBright}${al} 0%, ${BRAND.blueBright}${al} ${Math.max(0, p6 - 3)}%, ${DATA.warning}${al} ${Math.min(100, p6 + 3)}%, ${DATA.warning}${al} ${Math.max(0, p12 - 3)}%, ${DATA.danger}${al} ${Math.min(100, p12 + 3)}%, ${DATA.danger}${al} 100%)`;
+                        const rp = relPct(r);
+                        return (
+                          <div className="ds-grow" style={{ position:"absolute", top:ROWH/2 - 7, height:14, left:x0, width:Math.max(x1 - x0, 4),
+                            borderRadius:4, background:grad, border:`1px solid ${c}`, overflow:"hidden",
+                            boxShadow: on ? T.glowSoft(c) : "none", transition:`box-shadow ${MOTION.base}` }}>
+                            {rp != null && rp > 0 && <span aria-hidden="true" style={{ position:"absolute", left:0, bottom:0, height:3, width:`${rp}%`,
+                              background: T.mode === "light" ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.85)", borderRadius:2 }} />}
+                          </div>
+                        );
+                      })()}
                       {/* The release date sits before the bar, or inside it when there is no room. */}
                       <span style={{ position:"absolute", top:ROWH/2 - 8, ...TYPE.caption, fontSize:10, whiteSpace:"nowrap",
                         ...(x0 > 78 ? { right: W - x0 + 6, color:T.dim } : { left: x0 + 6, fontWeight:700,
                           ...(T.mode === "light" ? { color:T.text } : { color:"#fff", textShadow:"0 1px 2px rgba(0,0,0,.6)" }) }) }}>{fmtDate(r.budget_release_date || r.start_date)}</span>
                       {on && (
-                        <div style={{ position:"absolute", bottom:"calc(100% - 4px)", left:Math.max(x0, 4), zIndex:5,
-                          padding:"6px 10px", borderRadius:R.sm, background:T.surfaceRaised, border:`1px solid ${T.borderStrong}`,
-                          boxShadow:T.shadowLg, fontSize:11.5, color:T.text, whiteSpace:"nowrap", pointerEvents:"none" }}>
-                          Open {span(a.days)} · released PKR {fmtM(r.released_amount)} of {fmtM(r.approved_amount)}
+                        <div style={{ position:"absolute", bottom:"calc(100% - 4px)", left:Math.max(4, Math.min(x0, W - 280)), zIndex:5, width:268,
+                          padding:"8px 11px", borderRadius:R.md, background:T.surfaceFloat || T.surfaceRaised, border:`1px solid ${T.borderStrong}`,
+                          boxShadow:T.shadowLg, fontSize:11.5, color:T.text, pointerEvents:"none" }}>
+                          <div style={{ fontWeight:700, fontSize:12, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{r.name}</div>
+                          {[["Open for", `${span(a.days)} · ${AGE[a.key].label.toLowerCase()}`],
+                            ["Released", `PKR ${fmtM(r.released_amount)} of ${fmtM(r.approved_amount)}`],
+                            ["Progress", progressOf(r).label],
+                            ["Manager", r.pm_name || "No manager"]].map(([k, v]) => (
+                            <div key={k} style={{ display:"flex", justifyContent:"space-between", gap:10, marginTop:3 }}>
+                              <span style={{ color:T.muted }}>{k}</span><span style={{ textAlign:"right", whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{v}</span>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>
@@ -1245,10 +1352,12 @@ function PastAging({ T, groups, isCompact, onOpen }) {
                 })}
               </Fragment>
             ))}
-            <div aria-hidden="true" style={{ position:"absolute", top:0, bottom:0, left:x(t), width:0,
-              borderLeft:`1.5px dashed ${DATA.danger}AA`, pointerEvents:"none" }}>
-              <span style={{ position:"absolute", top:HEADH + 6, left:4, ...TYPE.caption, fontSize:9.5,
-                fontWeight:700, color:T.textOf(DATA.danger) }}>today</span>
+            {/* Today: a gold dashed rule with a pill (red stays for "over a year"). */}
+            <div aria-hidden="true" style={{ position:"absolute", top:HEADH, bottom:0, left:x(t), width:0,
+              borderLeft:`2px dashed ${BRAND.gold}CC`, pointerEvents:"none", zIndex:2 }}>
+              <span style={{ position:"absolute", top:4, right:4, padding:"1px 7px", borderRadius:R.pill, whiteSpace:"nowrap",
+                fontSize:9.5, fontWeight:700, background: T.mode === "light" ? BRAND.navy : BRAND.gold, color: T.mode === "light" ? "#FFFFFF" : "#0B2740",
+                boxShadow:`0 0 10px ${BRAND.gold}55` }}>Today</span>
             </div>
           </div>
         </div>
@@ -1835,6 +1944,28 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
+  // The view switch: on the navy hero for the PMO and viewers, in the toolbar for a manager.
+  const viewSwitch = (onDark) => (
+    <div role="tablist" aria-label="View" data-tour="past-views" style={{ display:"flex", padding:3, borderRadius:R.pill,
+      border:`1px solid ${onDark ? "rgba(255,255,255,0.14)" : T.border}`, background: onDark ? "rgba(255,255,255,0.08)" : T.surface }}>
+      {[["list","List",List],["timeline","Timeline",CalendarRange],
+        ["pms", seeAll ? "By PM" : "Chat with PMO", MessageSquare]].map(([v,l,Ic]) => (
+        <button key={v} role="tab" aria-selected={view === v}
+          className="pmo-focusable pmo-btn"
+          onClick={() => { if (v === "pms" && !seeAll) { setChatPm(session.user_id); return; } setView(v); }}
+          style={{ display:"flex", alignItems:"center", gap:5, padding:"5px 11px",
+            borderRadius:R.pill, border:"none", cursor:"pointer", fontSize:12,
+            background: view === v ? (onDark ? BRAND.gold : `${BRAND.blue}22`) : "transparent",
+            color: view === v ? (onDark ? "#0B2740" : T.textOf(BRAND.blue)) : (onDark ? "rgba(255,255,255,0.82)" : T.muted),
+            fontWeight: view === v ? 700 : 500 }}>
+          <Ic size={12} /> {l}
+          {v === "pms" && (() => { const n = Object.entries(unread).filter(([k]) => k.startsWith("pm:"))
+            .reduce((a, [, x]) => a + x, 0); return n ? <UnreadDot T={T} n={n} /> : null; })()}
+        </button>
+      ))}
+    </div>
+  );
+
   if (rows === null) return <div style={{ padding:SP.xxl, color:T.muted, fontSize:13 }}>Loading past projects…</div>;
 
   return (
@@ -1871,60 +2002,48 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
               onBack={() => { setChatPm(null); if (seeAll) setView("pms"); }}
               onRead={refreshUnread} onAskStatus={askStatus} />
           ) : (<>
-          {/* Summary strip — PMO only; a project manager sees just their own projects. */}
-          {seeAll && <div data-tour="past-cards" style={{ display:"grid", gap:SP.md, marginBottom:SP.lg,
-            gridTemplateColumns: isCompact ? "1fr 1fr" : "repeat(6, minmax(0,1fr))" }}>
-            {[
-              { k:"Still open",       v:totals.openCount, sub:`${totals.old} open over a year`, c:DATA.danger, Icon:History },
-              { k:"Approved",         v:`PKR ${fmtM(totals.approved)}`, sub:"on open projects", c:BRAND.gold, Icon:CheckCircle2 },
-              { k:"Released",         v:`PKR ${fmtM(totals.released)}`,
-                sub: totals.approved ? `${Math.round(totals.released / totals.approved * 100)}% of approved` : "—", c:DATA.positive, Icon:Download,
-                bar: totals.approved ? totals.released / totals.approved : null },
-              { k:"No progress",      v:totals.noProgress, sub:"marked in the sheet", c:DATA.danger, Icon:AlertTriangle,
-                onClick: totals.noProgress ? () => setProg(p => p === "No progress" ? "" : "No progress") : null, on: prog === "No progress" },
-              { k:"Not chased",       v:totals.stale, sub:"over 30 days", c:T.muted, Icon:Clock },
-              { k:"Awaiting status",  v:totals.waiting, c:DATA.warning, Icon:Hourglass,
+          {/* Wave 2: a PageHero with the six summary cards (PMO and past viewers only; a project
+              manager sees just their own projects). The cards keep data-tour="past-cards" and data-card. */}
+          {seeAll && (() => {
+            const openRows = (rows || []).filter(r => r.status !== "closed");
+            const byAge = { new:0, mid:0, old:0, undated:0 };
+            openRows.forEach(r => { const k = ageOf(r).key; if (byAge[k] != null) byAge[k]++; });
+            const n = openRows.length || 1;
+            const mgrs = new Set(openRows.map(r => r.pm_user_id).filter(Boolean)).size;
+            const relShare = totals.approved ? totals.released / totals.approved : 0;
+            const cards = [
+              { label:"Still open", value:totals.openCount, sub:`${totals.old} open over a year`, icon:History, color:DATA.danger,
+                meter:[{ v:byAge.new / n, c:AGE.new.color }, { v:byAge.mid / n, c:AGE.mid.color }, { v:byAge.old / n, c:AGE.old.color }] },
+              { label:"Approved", value:`PKR ${fmtM(totals.approved)}`, sub:"on open projects", icon:CheckCircle2, color:BRAND.gold },
+              { label:"Released", value:`PKR ${fmtM(totals.released)}`, sub: totals.approved ? `${Math.round(relShare * 100)}% of approved` : "—",
+                icon:Download, color:DATA.positive, meter: totals.approved ? relShare : undefined },
+              { label:"No progress", value:totals.noProgress, sub:"marked in the sheet", icon:AlertTriangle, color:DATA.danger,
+                onClick: totals.noProgress ? () => setProg(p => p === "No progress" ? "" : "No progress") : undefined, selected: prog === "No progress" },
+              { label:"Not chased", value:totals.stale, sub:"over 30 days", icon:Clock, color:"#8FA3BF" },
+              { label:"Awaiting status", value:totals.waiting, icon:Hourglass, color:DATA.warning,
                 sub: totals.waiting ? waitedFor(totals.waitedSince) : "none waiting",
-                onClick: totals.waiting ? () => setAwaiting(a => !a) : null, on: awaiting },
-            ].map(({k,v,sub,c,Icon,bar,onClick,on}, i, all) => (
-              // A card that filters is a toggle button for the keyboard too (Enter or Space), with its state said.
-              <div key={k} className="past-row" data-card={k.toLowerCase().replace(/\s+/g, "-")}
-                onClick={onClick || undefined} role={onClick ? "button" : undefined}
-                tabIndex={onClick ? 0 : undefined} aria-pressed={onClick ? !!on : undefined}
-                onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
-                title={onClick ? (on ? "Show all" : `Show only these`) : undefined}
-                style={{ animationDelay:`${i*50}ms`, cursor: onClick ? "pointer" : "default",
-                // Only when on: an inline "none" would also hide the keyboard focus ring.
-                ...(on ? { outline:`2px solid ${c}` } : {}),
-                // Five cards in a two-column phone grid: the last one takes the row.
-                gridColumn: isCompact && all.length % 2 && i === all.length - 1 ? "1 / -1" : undefined,
-                position:"relative", overflow:"hidden", padding:`${SP.md}px ${SP.lg}px`,
-                background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg,
-                boxShadow:T.shadow }}>
-                <div aria-hidden="true" style={{ position:"absolute", inset:0,
-                  background:`linear-gradient(135deg, ${c}${T.wash} 0%, transparent 58%)`,
-                  pointerEvents:"none" }} />
-                <div style={{ position:"relative", display:"flex", alignItems:"center", gap:8 }}>
-                  <Icon size={13} color={c} />
-                  <span style={{ ...TYPE.label, color:T.muted }}>{k}</span>
-                </div>
-                {/* Six cards share the row since Awaiting status (20 Oct 2026): "PKR" is set small
-                    so an amount stays on one line on a 1280-1366 px laptop. */}
-                <div style={{ position:"relative", ...TYPE.metricSm, fontSize:24, color:T.text,
-                  marginTop:6, lineHeight:1.1, whiteSpace:"nowrap" }}>
-                  {typeof v === "string" && v.startsWith("PKR ")
-                    ? <><span style={{ fontSize:13, fontWeight:600, color:T.muted }}>PKR</span> {v.slice(4)}</>
-                    : v}
-                </div>
-                <div style={{ position:"relative", ...TYPE.caption, color:T.dim, marginTop:2 }}>{sub}</div>
-                {bar != null && (
-                  <div style={{ position:"relative", height:4, borderRadius:R.pill, background:T.card2, marginTop:6, overflow:"hidden" }}>
-                    <div style={{ width:`${Math.min(bar,1)*100}%`, height:"100%", background:c }} />
-                  </div>
-                )}
+                onClick: totals.waiting ? () => setAwaiting(a => !a) : undefined, selected: awaiting },
+            ];
+            return (
+              <div style={{ marginBottom:SP.lg }}>
+                <PageHero T={T} data-past-hero="" kicker="Past projects · earlier fiscal years" icon={History}
+                  title={`${totals.openCount} past project${totals.openCount === 1 ? "" : "s"} still open, ${totals.noProgress} with no progress`}
+                  sub={`Approved PKR ${fmtM(totals.approved)} · released ${fmtM(totals.released)}${totals.approved ? ` (${Math.round(relShare * 100)}%)` : ""} · ${mgrs} manager${mgrs === 1 ? "" : "s"} · ${byAge.old} open over a year`}
+                  switches={viewSwitch(true)}
+                  actions={isPMO && (<>
+                    <StatusReportButton T={T.mode === "light" ? DK : T} session={session} supa={supa} compact={isCompact} />
+                    <Button T={T} variant="ghost" icon={Download} onClick={downloadTemplate}
+                      style={{ background:"rgba(255,255,255,0.08)", color:"#FFFFFF", borderColor:"rgba(255,255,255,0.18)" }}>Download sheet</Button>
+                    {canEditPmo(session) && <Button T={T} variant="gold" icon={Upload} onClick={() => setImporting(true)}>Import</Button>}
+                  </>)}>
+                  <KpiGrid data-tour="past-cards" min={isCompact ? 130 : 178} gap={isCompact ? SP.sm : SP.md}>
+                    {cards.map((c, i) => <KCard key={c.label} T={T} onDark compact={isCompact} index={i}
+                      data-card={c.label.toLowerCase().replace(/\s+/g, "-")} {...c} />)}
+                  </KpiGrid>
+                </PageHero>
               </div>
-            ))}
-          </div>}
+            );
+          })()}
           {!seeAll && (
             <div style={{ marginBottom:SP.lg, padding:`${SP.md}px ${SP.lg}px`, borderRadius:R.lg, background:T.surface,
               border:`1px solid ${T.border}`, fontSize:13, color:T.textSoft, lineHeight:1.6 }}>
@@ -1948,9 +2067,10 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
             </div>
           )}
 
-          {/* Controls */}
+          {/* Controls (Wave 2: one toolbar card under the hero) */}
           <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center",
-            marginBottom:SP.md }}>
+            marginBottom:SP.md, padding: isCompact ? SP.sm : `${SP.sm}px ${SP.md}px`, borderRadius:R.lg,
+            background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadowSm }}>
             <Input T={T} icon={Search} value={q} onChange={e => setQ(e.target.value)}
               onClear={() => setQ("")} placeholder="Search name, ID, campus or manager…"
               style={{ flex:"0 1 280px", minWidth:160 }} data-tour="past-search" />
@@ -2022,36 +2142,8 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
             )}
             <div style={{ marginLeft:"auto", display:"flex", alignItems:"center", gap:SP.sm,
               flexWrap:"wrap" }}>
-              <div role="tablist" aria-label="View" data-tour="past-views" style={{ display:"flex", padding:2, borderRadius:R.pill,
-                border:`1px solid ${T.border}`, background:T.surface }}>
-                {[["list","List",List],["timeline","Timeline",CalendarRange],
-                  ["pms", seeAll ? "By PM" : "Chat with PMO", MessageSquare]].map(([v,l,Ic]) => (
-                  <button key={v} role="tab" aria-selected={view === v}
-                    className="pmo-focusable pmo-btn"
-                    onClick={() => { if (v === "pms" && !seeAll) { setChatPm(session.user_id); return; } setView(v); }}
-                    style={{ display:"flex", alignItems:"center", gap:5, padding:"5px 11px",
-                      borderRadius:R.pill, border:"none", cursor:"pointer", fontSize:12,
-                      background: view === v ? `${BRAND.blue}22` : "transparent",
-                      color: view === v ? T.textOf(BRAND.blue) : T.muted,
-                      fontWeight: view === v ? 700 : 500 }}>
-                    <Ic size={12} /> {l}
-                    {v === "pms" && (() => { const n = Object.entries(unread).filter(([k]) => k.startsWith("pm:"))
-                      .reduce((a, [, x]) => a + x, 0); return n ? <UnreadDot T={T} n={n} /> : null; })()}
-                  </button>
-                ))}
-              </div>
+              {!seeAll && viewSwitch(false)}
               <span style={{ ...TYPE.caption, color:T.muted }}>{list.length} shown</span>
-              {isPMO && (
-                <>
-                  <StatusReportButton T={T} session={session} supa={supa} compact={isCompact} />
-                  <Button T={T} variant="ghost" icon={Download} onClick={downloadTemplate}>
-                    Download sheet
-                  </Button>
-                  {canEditPmo(session) && <Button T={T} variant="primary" icon={Upload} onClick={() => setImporting(true)}>
-                    Import
-                  </Button>}
-                </>
-              )}
             </div>
           </div>
 
@@ -2079,7 +2171,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                     background:"none", border:"none", cursor:"pointer", padding:"0 0 8px",
                     textAlign:"left" }}>
                   {shut ? <ChevronRight size={14} color={T.muted} /> : <ChevronDown size={14} color={T.muted} />}
-                  <span style={{ ...TYPE.label, color:T.text, fontSize:11 }}>{year}</span>
+                  <span style={{ fontFamily:TYPE.display.fontFamily, fontSize:17, fontWeight:600, color:T.text, letterSpacing:"-0.005em" }}>{year}</span>
                   <span style={{ ...TYPE.caption, color:T.dim }}>
                     {items.length} project{items.length===1?"":"s"} · PKR {fmtM(gApp)} approved · {fmtM(gRel)} released
                   </span>
@@ -2110,15 +2202,15 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                             display:"flex", alignItems:"stretch", gap:SP.md,
                             padding:`${SP.md}px ${SP.lg}px`,
                             background: hot ? T.surfaceRaised : T.surface,
-                            border:`1px solid ${hot ? T.borderStrong : T.border}`,
+                            border:`1px solid ${hot ? T.borderStrong : pg.label === "No progress" && r.status !== "closed" ? `${DATA.danger}55` : T.border}`,
                             borderRadius:R.lg,
-                            boxShadow: hot ? T.glowSoft(am.color) : T.shadow,
+                            boxShadow: [hot ? T.glowSoft(am.color) : T.shadow,
+                              pg.label === "No progress" && r.status !== "closed" ? `inset 3px 0 0 ${DATA.danger}, inset 24px 0 32px -24px ${DATA.danger}55` : null].filter(Boolean).join(", "),
                             transform: hot ? "translateY(-1px)" : "none",
                             transition:`background ${MOTION.fast}, border-color ${MOTION.fast},
                                         box-shadow ${MOTION.base}, transform ${MOTION.base}` }}>
-                          <span aria-hidden="true" title={am.label} style={{ width:3, borderRadius:2,
-                            background:am.color, flexShrink:0, opacity: hot ? 1 : .75,
-                            transition:`opacity ${MOTION.fast}` }} />
+                          {/* Wave 2: months open as a ring in the age colours (was a faint 3 px edge). */}
+                          <span style={{ alignSelf:"center", display:"inline-flex" }}><AgeRing T={T} row={r} size={isCompact ? 40 : 46} /></span>
 
                           <div style={{ flex:1, minWidth:0 }}>
                             <div style={{ display:"flex", alignItems:"baseline", gap:8, flexWrap:"wrap" }}>
@@ -2154,16 +2246,16 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                               <UnreadDot T={T} n={unreadOf(r)} />
                               <span style={{ fontSize:13, fontWeight:700, color:T.text }}>{fmtM(r.approved_amount)}</span>
                             </span>
-                            <div style={{ width:"100%", textAlign:"right" }}>
-                              {pct != null && (
-                                <div title={`Released PKR ${fmtM(r.released_amount)} of ${fmtM(r.approved_amount)}`}
-                                  style={{ height:4, borderRadius:R.pill, background:T.card2, overflow:"hidden", marginBottom:3 }}>
-                                  <div style={{ width:`${pct}%`, height:"100%", background: pct >= 100 ? DATA.positive : DATA.warning }} />
-                                </div>
+                            <div style={{ width:"100%", textAlign:"right", display:"flex", flexDirection:"column", alignItems:"flex-end", gap:3 }}>
+                              {pct != null ? (
+                                <span style={{ display:"inline-flex", alignItems:"center", gap:6 }}>
+                                  <span style={{ ...TYPE.caption, color:T.muted }}>released</span>
+                                  <Ring T={T} v={pct / 100} color={pct >= 100 ? DATA.positive : DATA.warning} size={38} stroke={3.5}
+                                    label={`${Math.round(pct)}%`} title={`Released PKR ${fmtM(r.released_amount)} of ${fmtM(r.approved_amount)}`} />
+                                </span>
+                              ) : (
+                                <div style={{ ...TYPE.caption, color:T.dim }}>no amount</div>
                               )}
-                              <div style={{ ...TYPE.caption, color:T.dim }}>
-                                {pct == null ? "no amount" : `${Math.round(pct)}% released`}
-                              </div>
                               <div style={{ ...TYPE.caption, color:T.dim }}>
                                 {r.update_count ? `${r.update_count} message${r.update_count===1?"":"s"}` : "not asked"}
                               </div>

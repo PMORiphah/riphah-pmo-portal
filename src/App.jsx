@@ -38,6 +38,10 @@ import { biometricAvailable, signInWithBiometric, BIOMETRIC_HINT_KEY } from "./b
 import { GOOGLE_SIGNIN, startGoogleSignIn, isGoogleReturn, finishGoogleSignIn, takeGoogleError } from "./googleAuth.js";
 import { CaptchaBox, CAPTCHA_ON, captchaBody } from "./Captcha.jsx";
 import { KpiGrid, ToastHost } from "./ds.jsx";
+// Wave 2 (portfolio): Campus / Sites and Performance heroes and tables.
+import { PageHero as WPageHero, KCard as WKCard, NameCell as WNameCell, MoneyBar as WMoneyBar, StageDots as WStageDots,
+  RowActions as WRowActions, RowAction as WRowAction, LegendRow as WLegendRow, moneyLegend as wMoneyLegend, dsTableVars as wTableVars,
+  dsTh as wTh, dsTd as wTd, fmtM as wFmtM, SectionHead as WSectionHead } from "./ds.jsx";
 import {
   LayoutDashboard, FolderKanban, TrendingUp, MessageSquare,
   Users, Activity, Settings, LogOut, Search, Eye, EyeOff,
@@ -6645,15 +6649,20 @@ function CampusPage({ T, session, onSelectProject,
   const canCompare = session?.role !== "project_manager";
   const [campusView, setCampusViewRaw] = useState(() => { try { return canCompare && sessionStorage.getItem("pmo-campus-view") === "compare" ? "compare" : "sites"; } catch (_) { return "sites"; } });
   const setCampusView = (v) => { setCampusViewRaw(v); try { sessionStorage.setItem("pmo-campus-view", v); } catch (_) { /* ignore */ } };
-  const viewSwitch = canCompare && (
-    <div role="tablist" aria-label="Campus view" data-tour="campus-view" style={{ display:"flex", padding:2, borderRadius:R.pill, border:`1px solid ${T.border}`, background:T.surface, flexShrink:0 }}>
+  // Wave 2: the switch also sits on the navy Sites hero (onDark); Compare keeps the toolbar look.
+  const renderViewSwitch = (onDark) => canCompare && (
+    <div role="tablist" aria-label="Campus view" data-tour="campus-view" style={{ display:"flex", padding:3, borderRadius:R.pill, flexShrink:0,
+      border:`1px solid ${onDark ? "rgba(255,255,255,0.14)" : T.border}`, background: onDark ? "rgba(255,255,255,0.08)" : T.surface }}>
       {[["sites","Sites"],["compare","Compare"]].map(([v,l]) => (
         <button key={v} role="tab" data-view={v} aria-selected={campusView === v} className="pmo-focusable pmo-btn" onClick={() => setCampusView(v)}
           style={{ padding:"6px 14px", borderRadius:R.pill, border:"none", cursor:"pointer", fontSize:12.5, fontFamily:TYPE.body.fontFamily,
-            background: campusView === v ? `${BRAND.blue}22` : "transparent", color: campusView === v ? T.textOf(BRAND.blue) : T.muted, fontWeight: campusView === v ? 700 : 500 }}>{l}</button>
+            background: campusView === v ? (onDark ? BRAND.gold : `${BRAND.blue}22`) : "transparent",
+            color: campusView === v ? (onDark ? "#0B2740" : T.textOf(BRAND.blue)) : (onDark ? "rgba(255,255,255,0.8)" : T.muted),
+            fontWeight: campusView === v ? 700 : 500 }}>{l}</button>
       ))}
     </div>
   );
+  const viewSwitch = renderViewSwitch(false);
 
   if (loading) return <div style={{color:T.muted,fontSize:13,padding:20}}>Loading campuses…</div>;
   if (err)     return <div style={{color:T.textOf(ROSE),fontSize:13,padding:20}}>{err}</div>;
@@ -6662,7 +6671,7 @@ function CampusPage({ T, session, onSelectProject,
     <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
       <div className="pmo-scroll" style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",
         padding:`${SP.lg}px ${vpC.isCompact ? SP.md : SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient}}>
-        <div style={{ marginBottom:SP.md }}>{viewSwitch}</div>
+        <div style={{ marginBottom:SP.md, display:"flex" }}>{viewSwitch}</div>
         <Suspense fallback={<div style={{ color:T.muted, fontSize:13 }}>Loading the comparison…</div>}>
           <CampusCompare T={T} session={session} supa={supa} isCompact={vpC.isCompact} onSelectProject={onSelectProject}
             onOpenCampus={(c) => { setSel(c); setCampusView("sites"); }} />
@@ -6676,50 +6685,63 @@ function CampusPage({ T, session, onSelectProject,
       <div className="pmo-scroll" style={{flex:1,minHeight:0,overflowY:"auto",overflowX:"hidden",
         padding:`${SP.lg}px ${vpC.isCompact ? SP.md : SP.xl}px ${SP.xxl}px`, backgroundImage:T.ambient}}>
 
-      {/* Campus selector + slice summary. Same pattern as Projects: the figures
-          restate the portfolio for whichever campus is selected. */}
-      <Surface T={T} pad={SP.md} style={{marginBottom:SP.lg, flexShrink:0}}>
-        <div style={{display:"flex", gap:SP.sm, alignItems:"center", flexWrap:"wrap"}}>
-          {viewSwitch}
-          <Select T={T} value={sel} active={!!sel} onChange={e=>setSel(e.target.value)}
-            style={{minWidth:230}} data-tour="sites-campus">
-            <option value="">All campuses ({rows.length})</option>
-            {campusOptions.map(name => (
-              <option key={name} value={name}>{name} ({countByCampus[name]||0})</option>
-            ))}
-          </Select>
-          <Input T={T} icon={Search} value={q} onChange={e=>setQ(e.target.value)}
-            onClear={()=>setQ("")} placeholder="Search projects…"
-            style={{flex:"0 1 340px", minWidth:180}} />
-          {isPMOUser && (
-            <Button T={T} variant="ghost" icon={Users} disabled={!sel} data-tour="assign-pm"
-              onClick={() => setBulkOpen(true)}
-              title={sel ? `Assign a project manager across ${sel}`
-                         : "Select a campus first, then assign a PM across it"}>
-              Assign PM
-            </Button>
-          )}
-          <div style={{flex:1, display:"flex", gap:SP.xl, alignItems:"baseline",
-            justifyContent:"flex-end", flexWrap:"wrap", minWidth:0}}>
-            {[
-              {label:"Projects",  value:String(filtered.length),     color:T.text},
-              {label:"DF Rec",    value:fmtM(k.dfBudget),            color:T.textSoft},
-              {label:"Approved",  value:fmtM(k.budget),              color:T.goldText || BRAND.gold},
-              {label:"Released",  value:fmtM(k.released),            color:T.textOf(T.positive)},
-              {label:"Remaining", value:fmtM(k.dfBudget - k.budget), color:T.textOf(T.info)},
-            ].map(x => (
-              <div key={x.label} style={{textAlign:"right", whiteSpace:"nowrap"}}>
-                <div style={{...TYPE.label, color:T.muted, marginBottom:3}}>{x.label}</div>
-                <div style={{...TYPE.metricSm, fontSize:15, color:x.color}}>{x.value}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Surface>
+      {/* Campus selector + slice summary (Wave 2: a navy PageHero). The figures
+          restate the portfolio for whichever campus is selected, as before. */}
+      {(() => {
+        const nCamp = new Set(filtered.map(r => r.campus || UNASSIGNED)).size;
+        const share = (a, b) => b > 0 ? Math.max(0, Math.min(1, a / b)) : 0;
+        const pct = (a, b) => b > 0 ? Math.round((a / b) * 100) : 0;
+        const title = sel
+          ? `${sel}: ${filtered.length} project${filtered.length === 1 ? "" : "s"}, ${k.approved} approved`
+          : `${filtered.length} project${filtered.length === 1 ? "" : "s"} across ${nCamp} campus${nCamp === 1 ? "" : "es"}, ${k.approved} approved`;
+        const tiles = [
+          { label:"Projects",  value:String(filtered.length), sub:`${k.approved + k.closed} approved or closed`, icon:FolderKanban, color:BRAND.blueBright, meter:share(k.approved + k.closed, filtered.length) },
+          { label:"DF Rec",    value:fmtM(k.dfBudget), sub:"DF recommended", icon:Landmark, color:"#AFC3DA", meter:k.dfBudget > 0 ? 1 : 0 },
+          { label:"Approved",  value:fmtM(k.budget), sub:`${pct(k.budget, k.dfBudget)}% of DF`, icon:CheckCircle2, color:BRAND.gold, meter:share(k.budget, k.dfBudget) },
+          { label:"Released",  value:fmtM(k.released), sub:`${pct(k.released, k.dfBudget)}% of DF`, icon:Wallet, color:T.positive || EMERALD, meter:share(k.released, k.dfBudget) },
+          { label:"Remaining", value:fmtM(k.dfBudget - k.budget), sub:"DF not yet approved", icon:PiggyBank, color:T.info || BRAND.blueBright, meter:share(k.dfBudget - k.budget, k.dfBudget) },
+        ];
+        return (<div style={{ marginBottom:SP.lg, flexShrink:0 }}>
+          <WPageHero T={T} data-campus-hero="" kicker={sel ? "Campus / Sites · one campus" : "Campus / Sites · all campuses"} icon={Building2}
+            title={title}
+            sub={`DF recommended ${fmtM(k.dfBudget)} · ${pct(k.budget, k.dfBudget)}% approved · ${pct(k.released, k.dfBudget)}% released`}
+            switches={renderViewSwitch(true)}>
+            <div style={{ display:"flex", gap:SP.sm, alignItems:"center", flexWrap:"wrap" }}>
+              <Select T={T} value={sel} active={!!sel} onChange={e=>setSel(e.target.value)}
+                style={{minWidth: vpC.isCompact ? 0 : 230, flex: vpC.isCompact ? "1 1 100%" : "0 0 auto"}} data-tour="sites-campus">
+                <option value="">All campuses ({rows.length})</option>
+                {campusOptions.map(name => (
+                  <option key={name} value={name}>{name} ({countByCampus[name]||0})</option>
+                ))}
+              </Select>
+              <Input T={T} icon={Search} value={q} onChange={e=>setQ(e.target.value)}
+                onClear={()=>setQ("")} placeholder="Search projects…"
+                style={{flex: vpC.isCompact ? "1 1 160px" : "0 1 340px", minWidth: vpC.isCompact ? 0 : 180}} />
+              {isPMOUser && (
+                <Button T={T} variant="ghost" icon={Users} disabled={!sel} data-tour="assign-pm"
+                  onClick={() => setBulkOpen(true)}
+                  title={sel ? `Assign a project manager across ${sel}`
+                             : "Select a campus first, then assign a PM across it"}
+                  style={{ background:"rgba(255,255,255,0.08)", color:"#FFFFFF", borderColor:"rgba(255,255,255,0.18)", opacity: sel ? 1 : 0.6 }}>
+                  Assign PM
+                </Button>
+              )}
+            </div>
+            <KpiGrid min={vpC.isCompact ? 130 : 150} gap={vpC.isCompact ? SP.sm : SP.md} style={{ marginTop:SP.md }}>
+              {tiles.map((t, i) => <WKCard key={t.label} T={T} onDark compact index={i} {...t} />)}
+            </KpiGrid>
+          </WPageHero></div>
+        );
+      })()}
 
       {/* Approvals */}
       <div style={{marginBottom:16}}>
-        <div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:2,textTransform:"uppercase",marginBottom:8}}>Approvals</div>
+        {(() => {
+          const pre = [["PDD not submitted", k.pddNot], ["PDD submitted", k.pddSub], ["DF Review", k.df], ["ED Review", k.ed], ["MT Review", k.mt]];
+          const top = pre.reduce((a, b) => b[1] > a[1] ? b : a, ["", 0]);
+          return <WSectionHead T={T} icon={ClipboardCheck} color={BRAND.gold} title="Approvals"
+            insight={top[1] > 0 ? `Most projects wait at ${top[0]}: ${top[1]} · ${k.approved} approved` : `${k.approved} approved · nothing waiting`} />;
+        })()}
         <KpiGrid gap={10}>
           <KCard index={0} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="PDDs Not Submitted" value={String(k.pddNot)}   sub="Awaiting PDD submission" onClick={()=>toggleCard("pddNot")}   isSelected={activeCard==="pddNot"} />
           <KCard index={1} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="PDDs Submitted"     value={String(k.pddSub)}   sub="Awaiting DF Review"      onClick={()=>toggleCard("pddSub")}   isSelected={activeCard==="pddSub"} />
@@ -6732,7 +6754,8 @@ function CampusPage({ T, session, onSelectProject,
 
       {/* Execution */}
       <div style={{marginBottom:16}}>
-        <div style={{fontSize:10,fontWeight:700,color:T.muted,letterSpacing:2,textTransform:"uppercase",marginBottom:8}}>Execution</div>
+        <WSectionHead T={T} icon={Activity} color={T.positive || EMERALD} title="Execution"
+          insight={k.approved > 0 ? `${k.onTime} of ${k.approved} active projects on schedule · ${k.delayed} delayed · ${k.closed} closed` : `No project executing yet · ${k.closed} closed`} />
         <KpiGrid gap={10}>
           <KCard index={6} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="Active Projects" value={String(k.approved)} sub="Currently executing" featured onClick={()=>toggleCard("active")}  isSelected={activeCard==="active"} />
           <KCard index={0} T={T} canEdit={isPMOUser} onSaveInsight={saveCardInsight} insightOverride={kpiOv} label="On Schedule"     value={String(k.onTime)}   sub="SPI ≥ 0.95" accent={good}    onClick={()=>toggleCard("onTime")}  isSelected={activeCard==="onTime"} />
@@ -6743,7 +6766,7 @@ function CampusPage({ T, session, onSelectProject,
       </div>
 
       {/* Project list */}
-      <div style={{background:T.card,border:"1px solid "+T.border,borderRadius:R.md,overflow:"hidden"}}>
+      <div style={{background: vpC.isCompact ? "transparent" : T.surface, border: vpC.isCompact ? "none" : "1px solid "+T.border, borderRadius:R.lg, overflow:"clip", boxShadow: vpC.isCompact ? "none" : T.shadowSm}}>
         {activeCard && CARD_FILTERS[activeCard] && (
           <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",borderBottom:"1px solid "+T.border,background:T.card2}}>
             <span style={{fontSize:12,color:T.muted}}>
@@ -6780,42 +6803,46 @@ function CampusPage({ T, session, onSelectProject,
             })}
           </div>
         ) : (
-        <Reveal><div style={{overflowX:"auto"}}>
-          <table style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed",
-            minWidth: vpC.isCompact ? 900 : undefined}}>
-            <thead style={{position:"sticky",top:0,background:T.card2,zIndex:2}}>
+        <Reveal><div style={{ ...wTableVars(T) }}>
+          <div style={{ display:"flex", justifyContent:"flex-end", padding:"8px 14px 0" }}>
+            <WLegendRow T={T} items={wMoneyLegend(T)} />
+          </div>
+          <table className="ds-table" style={{width:"100%",borderCollapse:"separate",borderSpacing:0,tableLayout:"fixed"}}>
+            <thead style={{position:"sticky",top:0,background:T.surfaceRaised,zIndex:2}}>
               <tr>
-                {/* Fixed widths for every column but the name, so the name takes
-                    what is left instead of an equal share (it was cut to one or
-                    two words) and the actions never spill past the card. */}
-                <th style={{...th,width:44}}>#</th>
-                <SortHeader T={T} label="Project ID"      sortKey="code"     sort={sort} onToggle={toggle} style={{width:128}} />
-                <SortHeader T={T} label="Project Name"    sortKey="name"     sort={sort} onToggle={toggle} />
-                <SortHeader T={T} label="Campus / Site"   sortKey="campus"   sort={sort} onToggle={toggle} style={{width:116}} />
-                <SortHeader T={T} label="Cost Centre"     sortKey="costCentre" sort={sort} onToggle={toggle} style={{width:116}} />
-                <SortHeader T={T} label="DF Rec"          sortKey="df"       sort={sort} onToggle={toggle} align="right" style={{width:88}} />
-                <SortHeader T={T} label="Approved"        sortKey="bac"      sort={sort} onToggle={toggle} align="right" style={{width:96}} />
-                <SortHeader T={T} label="Priority"        sortKey="priority" sort={sort} onToggle={toggle} style={{width:106}} />
-                <SortHeader T={T} label="Stage" sortKey="stage" sort={sort} onToggle={toggle} style={{width:132}} />
-                {isPMO && <th style={{...th,width:88,textAlign:"center",padding:"10px 6px 8px"}}>Actions</th>}
+                {/* Wave 2: the code sits above the name (mono), so the name column
+                    takes what the fixed columns leave; money as value + bar. */}
+                <th style={{...wTh(T),width:44,top:-SP.lg}}>#</th>
+                <SortHeader T={T} label="Project"         sortKey="name"     sort={sort} onToggle={toggle} style={{top:-SP.lg}} />
+                <SortHeader T={T} label="Campus / Site"   sortKey="campus"   sort={sort} onToggle={toggle} style={{top:-SP.lg,width:124}} />
+                <SortHeader T={T} label="Cost Centre"     sortKey="costCentre" sort={sort} onToggle={toggle} style={{top:-SP.lg,width:132}} />
+                <SortHeader T={T} label="DF Rec"          sortKey="df"       sort={sort} onToggle={toggle} align="right" style={{top:-SP.lg,width:92}} />
+                <SortHeader T={T} label="Approved"        sortKey="bac"      sort={sort} onToggle={toggle} align="right" style={{top:-SP.lg,width:116}} />
+                <SortHeader T={T} label="Priority"        sortKey="priority" sort={sort} onToggle={toggle} style={{top:-SP.lg,width:108}} />
+                <SortHeader T={T} label="Stage" sortKey="stage" sort={sort} onToggle={toggle} style={{top:-SP.lg,width:150}} />
+                {isPMO && <th style={{...wTh(T,{align:"right"}),width:84,top:-SP.lg}}>Actions</th>}
               </tr>
               {/* Filter band, pinned directly beneath the headers so the
                   controls visibly belong to the columns they filter. */}
               <tr>
                 {(() => {
                   const fc = { padding:"5px 8px", background:T.surfaceRaised,
-                    position:"sticky", top:36, zIndex:2,
+                    position:"sticky", top:36 - SP.lg, zIndex:2,
                     boxShadow:`inset 0 -2px 0 ${colFilterCount > 0 ? BRAND.gold + "99" : T.border}` };
                   return (
                     <>
                       <td style={fc} />
                       <td style={fc}>
-                        <Input T={T} size="sm" full value={fCode}
-                          onChange={e=>setFCode(e.target.value)} placeholder="Filter ID…" />
-                      </td>
-                      <td style={fc}>
-                        <Input T={T} size="sm" full value={fName}
-                          onChange={e=>setFName(e.target.value)} placeholder="Filter name…" />
+                        <div style={{ display:"flex", gap:6 }}>
+                          <div style={{ flex:"0 0 112px", minWidth:0 }}>
+                            <Input T={T} size="sm" full value={fCode}
+                              onChange={e=>setFCode(e.target.value)} placeholder="Filter ID…" />
+                          </div>
+                          <div style={{ flex:1, minWidth:0 }}>
+                            <Input T={T} size="sm" full value={fName}
+                              onChange={e=>setFName(e.target.value)} placeholder="Filter name…" />
+                          </div>
+                        </div>
                       </td>
                       <td data-tour="campus-filter" style={fc}>
                         <Select T={T} size="sm" full active={!!fSite} value={fSite}
@@ -6855,64 +6882,42 @@ function CampusPage({ T, session, onSelectProject,
             </thead>
             <tbody>
               {visible.length===0 ? (
-                <tr><td colSpan={isPMO ? 10 : 9} style={{...td,textAlign:"center",color:T.dim,padding:"28px 12px"}}>No projects match this filter.</td></tr>
+                <tr><td colSpan={isPMO ? 9 : 8} style={{...wTd(T),textAlign:"center",color:T.dim,padding:"28px 12px"}}>No projects match this filter.</td></tr>
               ) : visible.map((p,i) => {
-                const hovered = hoverRow === p.id;
                 const pClr = PRIORITY_META[p.priority]?.color || T.dim;
+                const tdc = wTd(T);
                 return (
-                <tr key={p.id}
+                <tr key={p.id} className="ds-tr" data-project-id={p.id}
+                  data-click={onSelectProject ? "" : undefined}
+                  tabIndex={onSelectProject ? 0 : undefined}
                   onClick={() => onSelectProject?.(p.id)}
-                  onMouseEnter={() => setHoverRow(p.id)}
-                  onMouseLeave={() => setHoverRow(null)}
-                  style={{
-                    cursor: onSelectProject ? "pointer" : "default",
-                    background: hovered
-                      ? `linear-gradient(90deg, ${pClr}14, ${T.rowHover} 22%)`
-                      : i % 2 === 0 ? "transparent" : T.rowAlt,
-                    transition:`background ${MOTION.fast}`,
-                  }}>
-                  <td style={{...td, color:T.dim,
-                    boxShadow: hovered ? `inset 3px 0 0 ${pClr}` : "none",
-                    transition:`box-shadow ${MOTION.fast}` }}>{i+1}</td>
-                  <td style={td}>
-                    <button className="pmo-focusable pmo-btn"
-                      onClick={(e)=>{ e.stopPropagation(); onSelectProject?.(p.id); }} style={{background:"none",border:"none",padding:0,cursor:"pointer",color:(T.goldText || GOLD),fontSize:12.5,fontFamily:"monospace"}}>{p.code || "-"}</button>
+                  onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onSelectProject?.(p.id); }}
+                  style={{ cursor: onSelectProject ? "pointer" : "default" }}>
+                  <td style={{...tdc, color:T.dim, fontVariantNumeric:"tabular-nums"}}>{i+1}</td>
+                  <td data-peek={p.name} style={tdc}>
+                    <WNameCell T={T} name={p.name} code={p.code && p.code !== "-" ? p.code : null} />
                   </td>
-                  <td data-peek={p.name} title={p.name} style={{...td, position:"relative", whiteSpace:"normal", lineHeight:1.35}}>
-                    <span style={{display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere"}}>{p.name}</span>
-                    {hovered && onSelectProject && (
-                      <>
-                        <span aria-hidden="true" style={{
-                          position:"absolute", right:0, top:0, bottom:0, width:92,
-                          background:`linear-gradient(90deg, transparent, ${T.surface} 55%)`,
-                          pointerEvents:"none" }} />
-                        <span className="pmo-rise" style={{
-                          position:"absolute", right:8, top:"50%", transform:"translateY(-50%)",
-                          display:"inline-flex", alignItems:"center", gap:3,
-                          ...TYPE.caption, fontWeight:700, color:T.blueBright,
-                          background:T.surfaceRaised, borderRadius:R.pill,
-                          padding:"2px 8px", border:`1px solid ${T.blueBright}44`,
-                          pointerEvents:"none" }}>Open <ChevronRight size={11} /></span>
-                      </>
-                    )}
+                  <td style={{...tdc,color:T.muted}}>{p.campus || "—"}</td>
+                  <td style={{...tdc,color:T.muted,...TYPE.caption,lineHeight:1.35}} title={p.costCentre || ""}>
+                    <span style={{display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", overflowWrap:"anywhere"}}>{p.costCentre || "—"}</span>
                   </td>
-                  <td style={{...td,color:T.muted}}>{p.campus || "—"}</td>
-                  <td style={{...td,color:T.muted}} title={p.costCentre || ""}>{p.costCentre || "—"}</td>
-                  <td style={{...td,textAlign:"right"}}>{fmtM(p.df_recommended_amount)}</td>
-                  <td style={{...td,textAlign:"right"}}>{fmtM(p.bac)}</td>
-                  <td style={td}>
+                  <td style={{...tdc,textAlign:"right",fontVariantNumeric:"tabular-nums",color: +p.df_recommended_amount > 0 ? T.textSoft : T.dim}}>{wFmtM(p.df_recommended_amount)}</td>
+                  <td style={{...tdc,textAlign:"right"}}>
+                    <WMoneyBar T={T} value={+p.bac || null} track={+p.df_recommended_amount || 0} approved={+p.bac || 0} released={+p.amount_released || 0} delay={Math.min(i, 12) * 30} />
+                  </td>
+                  <td style={tdc}>
                     <span style={{display:"inline-flex",alignItems:"center",gap:5}}>
-                      <span style={{width:7,height:7,borderRadius:"50%",background:PRIORITY_META[p.priority]?.color||T.dim}}/>
+                      <span style={{width:7,height:7,borderRadius:"50%",background:pClr,flexShrink:0}}/>
                       <span style={{fontSize:12,color:T.muted}}>{PRIORITY_LABEL[p.priority]||"—"}</span>
                     </span>
                   </td>
-                  <td style={td}><StageBadge T={T} stage={p.workflow_stage}/></td>
+                  <td style={tdc}><WStageDots T={T} stage={p.workflow_stage} short /></td>
                   {isPMO && (
-                    <td style={{...td,textAlign:"center",padding:"6px 6px",overflow:"visible"}} onClick={e => e.stopPropagation()}>
-                      <span style={{display:"inline-flex",gap:4}}>
-                        <IconButton T={T} icon={Edit2} size={13} title="Edit project" onClick={() => openEdit(p)} />
-                        <IconButton T={T} icon={Trash2} size={13} title="Delete project" tone={T.danger} onClick={() => startDelete(p)} />
-                      </span>
+                    <td style={{...tdc,textAlign:"right",padding:"6px 10px"}} onClick={e => e.stopPropagation()}>
+                      <WRowActions T={T}>
+                        <WRowAction T={T} icon={Edit2} title="Edit project" onClick={() => openEdit(p)} />
+                        <WRowAction T={T} icon={Trash2} title="Delete project" danger onClick={() => startDelete(p)} />
+                      </WRowActions>
                     </td>
                   )}
                 </tr>
@@ -7332,63 +7337,78 @@ function PerformancePage({ T, session, onSelectProject }) {
   // made "SCHED. VAR." run into "SCHEDULE" at 1440 and clipped it at 1366 (Wave 1, bug 20).
   const PERF_TH = { whiteSpace:"normal", lineHeight:1.25, verticalAlign:"bottom", padding:"10px 10px 8px" };
 
+  // Wave 2: in-cell glyphs. CPI/SPI diverge around 1.00 (±0.30 fills the half track);
+  // variances are signed bars on one scale across the visible rows.
+  const maxCV = Math.max(1, ...filtered.map(r => Math.abs(parseFloat(r.cost_variance) || 0)));
+  const maxSV = Math.max(1, ...filtered.map(r => Math.abs(parseFloat(r.schedule_variance) || 0)));
+  const Diverge = ({ v, center = 0, span, color }) => {
+    if (v == null || !isFinite(parseFloat(v))) return null;
+    const d = Math.max(-1, Math.min(1, (parseFloat(v) - center) / span));
+    return (
+      <span aria-hidden="true" style={{ position:"relative", display:"block", width:"100%", maxWidth:64, height:4, marginTop:4, marginLeft:"auto",
+        borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.08)" : "rgba(16,42,71,0.08)" }}>
+        <span style={{ position:"absolute", left:"50%", top:-2, bottom:-2, width:1, background:T.borderStrong || T.border }} />
+        <span className="ds-grow" style={{ position:"absolute", top:0, bottom:0, borderRadius:R.pill, background:color,
+          left: d >= 0 ? "50%" : `${50 + d * 50}%`, width:`${Math.abs(d) * 50}%`, transformOrigin: d >= 0 ? "left center" : "right center" }} />
+      </span>
+    );
+  };
+  const Chip = ({ flag }) => {
+    const f = FLAG[flag] || { label: flag || "—", c: T.dim };
+    return <span style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"2px 8px", borderRadius:R.pill, whiteSpace:"nowrap",
+      fontSize:11, fontWeight:600, color:f.c, background: flag ? `${f.c}18` : "transparent", border:`1px solid ${flag ? `${f.c}40` : T.border}` }}>
+      <span style={{ width:6, height:6, borderRadius:"50%", background:f.c }} />{f.label}</span>;
+  };
+  const okCost = portCPI != null && portCPI >= 0.95, okSched = portSPI != null && portSPI >= 0.95;
+  const heroTitle = executing.length === 0
+    ? "No project is executing with progress and money released yet"
+    : `${executing.length} project${executing.length === 1 ? "" : "s"} executing: ${okCost ? "cost on track" : "cost overrunning"}, ${okSched ? "schedule on track" : "schedule behind"}`;
+  const delayedN = rows.filter(r => r.schedule_flag === "delayed").length;
+  const overN = rows.filter(r => r.budget_flag === "over").length;
+
   return (
     <div style={{ flex:1, display:"flex", flexDirection:"column", overflow:"hidden", background:T.pageFill }}>
+      <div className="pmo-scroll" style={{ ...pageBody(T, { pad:true, compact:vpD.isCompact }), display:"flex", flexDirection:"column", gap:SP.md }}>
 
-      {/* ── Portfolio EVM strip ── */}
-      {/* Fixed-width cells with dividers broke below ~1200px; a wrapping grid
-          keeps every figure legible at every width. */}
-      <div ref={evmNear} className="pmo-in pmo-near" style={{
-        position:"relative",
-        "--near-light": `${BRAND.blue}16`,
-        padding:`${SP.md}px ${SP.xl}px`, borderBottom:`1px solid ${T.border}`,
-        background:T.surface, flexShrink:0,
-        display:"grid", gap:SP.md,
-        gridTemplateColumns:"repeat(auto-fit, minmax(118px, 1fr))",
-      }}>
-        {[
-          { label:"CPI",           value: portCPI ? fmtR(portCPI) : "—",  color: portCPI ? cpiClr(portCPI) : T.dim },
-          { label:"SPI",           value: portSPI ? fmtR(portSPI) : "—",  color: portSPI ? cpiClr(portSPI) : T.dim },
-          { label:"Earned Value",  value: fmtM(totalEV),   color: T.text },
-          { label:"Planned Value", value: fmtM(totalPV),   color: T.text },
-          { label:"Released (AC)", value: fmtM(totalAC),   color: T.text },
-          { label:"Cost Variance", value: fmtMv(portCV),   color: varClr(portCV) },
-          { label:"Sched Variance",value: fmtMv(portSV),   color: varClr(portSV) },
-        ].map(({ label, value, color }, i) => (
-          <div key={label}>
-            <div style={{ ...TYPE.label, color:T.muted, marginBottom:4 }}>{label}</div>
-            <div style={{ ...TYPE.metricSm, fontSize:19, color, whiteSpace:"nowrap" }}>{value}</div>
-          </div>
-        ))}
-        <div style={{ alignSelf:"center", ...TYPE.caption, color:T.muted }}>
-          {executing.length} project{executing.length === 1 ? "" : "s"} actively executing
-        </div>
+      {/* ── Portfolio EVM hero (Wave 2: PageHero; same figures as the old strip) ── */}
+      <div ref={evmNear} style={{ flexShrink:0 }}>
+        <WPageHero T={T} data-perf-hero="" kicker="Performance · earned value" icon={TrendingUp} title={heroTitle}
+          sub={`Earned ${fmtM(totalEV)} of ${fmtM(totalPV)} planned · ${fmtM(totalAC)} released (AC) · ${delayedN} delayed · ${overN} over budget`}
+          kpis={[
+            { label:"CPI", value: portCPI ? fmtR(portCPI) : "—", sub:`Cost variance ${fmtMv(portCV)}`, icon:Wallet,
+              color: portCPI ? cpiClr(portCPI) : "#8B9AAE", meter: portCPI ? Math.min(1, portCPI) : 0, "data-kpi":"perf-cpi" },
+            { label:"SPI", value: portSPI ? fmtR(portSPI) : "—", sub:`Schedule variance ${fmtMv(portSV)}`, icon:Clock,
+              color: portSPI ? cpiClr(portSPI) : "#8B9AAE", meter: portSPI ? Math.min(1, portSPI) : 0, "data-kpi":"perf-spi" },
+            { label:"Earned value", value: fmtM(totalEV), sub:`of ${fmtM(totalPV)} planned value`, icon:Target,
+              color: BRAND.gold, meter: totalPV > 0 ? Math.min(1, totalEV / totalPV) : 0 },
+            { label:"Released (AC)", value: fmtM(totalAC), sub:`${executing.length} project${executing.length === 1 ? "" : "s"} actively executing`, icon:Landmark,
+              color: BRAND.blueBright, meter: totalEV > 0 ? Math.min(1, totalAC / Math.max(totalEV, totalAC)) : 0 },
+          ]} />
       </div>
 
       {/* ── Filter bar ── */}
-      {/* Wave 1 (bug 20): an opaque bar (the translucent header colour picked up a blue band
-          from the page glow in light mode); on a phone one sideways-scrolling row of chips
-          that never wrap, faded at the right edge, with the page's 16 px gutter. */}
+      {/* Wave 1 (bug 20): opaque; on a phone one sideways-scrolling row of chips that never
+          wrap, faded at the right edge. Wave 2: a toolbar card under the hero. */}
       <div data-tour="perf-filters" className={vpD.isCompact ? "pmo-scroll" : undefined} style={{
-        padding: vpD.isCompact ? `10px ${SP.lg}px` : "10px 24px", borderBottom:`1px solid ${T.border}`,
-        background:T.surface, display:"flex", gap:6, flexShrink:0, alignItems:"center",
+        padding: vpD.isCompact ? "8px 10px" : "8px 12px", border:`1px solid ${T.border}`, borderRadius:R.lg,
+        background:T.surface, display:"flex", gap:6, flexShrink:0, alignItems:"center", boxShadow:T.shadowSm,
         ...(vpD.isCompact ? { overflowX:"auto", scrollbarWidth:"none",
           WebkitMaskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)",
           maskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)" } : {}) }}>
         {FILTERS.map(f => (
-          <button className="pmo-focusable pmo-btn" key={f.id} data-filter={{ ontime:"on_schedule", over:"over_budget" }[f.id] || f.id} onClick={() => setFilter(f.id)} style={{
-            padding:"4px 12px", borderRadius:R.pill, border:`1px solid ${filter===f.id ? GOLD : T.border}`,
-            background: filter===f.id ? "rgba(216,152,64,0.12)" : T.card2,
+          <button className="pmo-focusable pmo-btn ds-chip" key={f.id} data-filter={{ ontime:"on_schedule", over:"over_budget" }[f.id] || f.id} aria-pressed={filter===f.id} onClick={() => setFilter(f.id)} style={{
+            padding:"5px 12px", borderRadius:R.pill, border:`1px solid ${filter===f.id ? GOLD : T.border}`,
+            background: filter===f.id ? "rgba(216,152,64,0.14)" : T.card2,
             color: filter===f.id ? (T.goldText || GOLD) : T.muted,
-            fontSize:11.5, fontWeight:filter===f.id ? 700 : 400,
+            fontSize:11.5, fontWeight:filter===f.id ? 700 : 500,
             cursor:"pointer", fontFamily:TYPE.body.fontFamily,
             whiteSpace:"nowrap", flexShrink:0,
           }}>
-            {f.label} <span style={{ opacity:0.55 }}>({f.count})</span>
+            {f.label} <span style={{ opacity:0.6, fontVariantNumeric:"tabular-nums" }}>{f.count}</span>
           </button>
         ))}
         {vpD.isCompact ? <span aria-hidden="true" style={{ flex:"0 0 24px" }} /> : (
-        <div style={{ marginLeft:"auto", fontSize:11, color:T.dim }}>
+        <div style={{ marginLeft:"auto", fontSize:11, color:T.muted }}>
           Showing {filtered.length} projects · Approved & closed stages only
         </div>
         )}
@@ -7396,19 +7416,17 @@ function PerformancePage({ T, session, onSelectProject }) {
 
       {/* ── Table ── */}
       {loading ? (
-        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13 }}>Loading EVM data…</div>
+        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.muted, fontSize:13, padding:SP.xl }}>Loading EVM data…</div>
       ) : err ? (
-        <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:12 }}>
+        <div style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:12, padding:SP.xl }}>
           <AlertCircle color={ROSE} />
           <span style={{ color:T.textOf(ROSE), fontSize:13 }}>{err}</span>
           <button className="pmo-focusable pmo-btn" onClick={load} style={{ padding:"6px 16px", background:NAVY, color:"#fff", border:"none", borderRadius:R.sm, cursor:"pointer", fontSize:12 }}>Retry</button>
         </div>
       ) : filtered.length === 0 ? (
-        <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", color:T.dim, fontSize:13 }}>
-          No projects match this filter.
-        </div>
+        <EmptyState T={T} icon={TrendingUp} title="No projects match this filter" message="Pick another chip above to see the earned-value figures." />
       ) : vpD.isCompact ? (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:true, compact:true }), display:"flex", flexDirection:"column", gap:SP.sm }}>
+        <div style={{ display:"flex", flexDirection:"column", gap:SP.sm }}>
           {filtered.map((r, i) => (
             <MobileProjectCard key={r.id} T={T} project={r} onSelect={onSelectProject} index={i}
               badges={<>
@@ -7425,92 +7443,83 @@ function PerformancePage({ T, session, onSelectProject }) {
           ))}
         </div>
       ) : (
-        <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), overflowX: vpD.isCompact ? "auto" : "visible" }}>
-          <table data-tour="perf-table" style={{ ...tableStyles(T).tableFixed, minWidth: vpD.isCompact ? 900 : undefined }}>
+        <div style={{ ...wTableVars(T), border:`1px solid ${T.border}`, borderRadius:R.lg, background:T.surface, overflow:"clip", boxShadow:T.shadowSm, flexShrink:0 }}>
+          <table data-tour="perf-table" className="ds-table" style={{ ...tableStyles(T).tableFixed }}>
             <colgroup>
-              {[220,86,76,76,76,76,66,66,76,86,86,104,104].map((w,i)=>{
-                const tot=1198;
+              {[250,82,70,70,70,70,78,78,70,84,84,150].map((w,i)=>{
+                const tot=1156;
                 return <col key={i} style={{ width:`${(w/tot)*100}%` }} />;
               })}
             </colgroup>
-            <thead style={{ position:"sticky", top:0, zIndex:2 }}>
+            <thead>
               <tr>
-                <th style={{ ...th, ...PERF_TH, position:"sticky", left:0, zIndex:3, minWidth:220, borderRight:`1px solid ${T.border}` }}>Project</th>
-                <SortHeader T={T} label="% Done" sortKey="done" sort={psort} onToggle={ptoggle} style={PERF_TH} align="center" data-col="pct" />
-                <SortHeader T={T} label="BAC" sortKey="bac" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="EV" sortKey="ev" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="PV" sortKey="pv" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="AC" sortKey="ac" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="CPI" sortKey="cpi" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="SPI" sortKey="spi" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="EAC" sortKey="eac" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="Cost Var." sortKey="cv" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <SortHeader T={T} label="Sched. Var." sortKey="sv" sort={psort} onToggle={ptoggle} style={PERF_TH} align="right" />
-                <th style={{ ...th, ...PERF_TH }}>Schedule</th>
-                <th style={{ ...th, ...PERF_TH }}>Budget</th>
+                <th style={{ ...wTh(T), ...PERF_TH, top:-SP.xl }}>Project</th>
+                <SortHeader T={T} label="% Done" sortKey="done" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="center" data-col="pct" />
+                <SortHeader T={T} label="BAC" sortKey="bac" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="EV" sortKey="ev" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="PV" sortKey="pv" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="AC" sortKey="ac" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="CPI" sortKey="cpi" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="SPI" sortKey="spi" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="EAC" sortKey="eac" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="Cost Var." sortKey="cv" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <SortHeader T={T} label="Sched. Var." sortKey="sv" sort={psort} onToggle={ptoggle} style={{ ...PERF_TH, top:-SP.xl }} align="right" />
+                <th style={{ ...wTh(T), ...PERF_TH, top:-SP.xl }}>Schedule · Budget</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((r, i) => {
-                const stickyBg = i % 2 === 0 ? T.mainBg : T.card;
-                // Opaque like the sticky name cell: a transparent row let the page glow show
-                // through as a blue band in light mode (Wave 1, bug 20).
-                const rowBg = stickyBg;
+                const tdc = wTd(T);
+                const tdn = { ...tdc, textAlign:"right", fontVariantNumeric:"tabular-nums", padding:"11px 10px" };
+                const cv = parseFloat(r.cost_variance), sv = parseFloat(r.schedule_variance);
                 return (
-                  <tr key={r.id} data-project-id={r.id}
+                  <tr key={r.id} data-project-id={r.id} className="ds-tr"
+                    data-click={onSelectProject ? "" : undefined} tabIndex={onSelectProject ? 0 : undefined}
                     onClick={() => onSelectProject && onSelectProject(r.id)}
-                    onMouseEnter={() => setHoverId(r.id)}
-                    onMouseLeave={() => setHoverId(null)}
-                    style={{
-                      background: hoverId===r.id ? T.card2 : rowBg,
-                      cursor: onSelectProject ? "pointer" : "default",
-                      transition:"background .1s",
-                    }}>
-                    {/* sticky project column */}
-                    <td style={{ ...td, position:"sticky", left:0, background:stickyBg, zIndex:1, borderRight:`1px solid ${T.border}`, minWidth:220, overflow:"hidden" }}>
-                      <div style={{ display:"flex", alignItems:"center", gap:6, minWidth:0 }}>
-                        {r.is_carry_forward && (
-                          <span style={{ fontSize:10, fontWeight:700, background:"rgba(216,152,64,0.15)", color:(T.goldText || GOLD), padding:"1px 5px", borderRadius:4, flexShrink:0 }}>CF</span>
-                        )}
+                    onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onSelectProject && onSelectProject(r.id); }}>
+                    <td data-peek={r.name} style={tdc}>
+                      <div style={{ display:"flex", alignItems:"flex-start", gap:6, minWidth:0 }}>
                         <div style={{ minWidth:0, flex:1 }}>
-                          <div style={{ fontSize:10.5, color:T.dim, fontFamily:"monospace" }}>{r.code || "-"}</div>
-                          <div data-peek={r.name} style={{ fontSize:12.5, color:T.text, lineHeight:1.3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.name}</div>
+                          <WNameCell T={T} name={r.name} code={r.code && r.code !== "-" ? r.code : null} />
                         </div>
+                        {r.is_carry_forward && (
+                          <span title="Carry forward" style={{ fontSize:10, fontWeight:700, background:"rgba(216,152,64,0.15)", color:(T.goldText || GOLD), padding:"1px 5px", borderRadius:4, flexShrink:0, marginTop:2 }}>CF</span>
+                        )}
                       </div>
                     </td>
 
                     {/* % complete */}
-                    <td data-col="pct" style={{ ...td, textAlign:"center" }}>
+                    <td data-col="pct" style={{ ...tdc, textAlign:"center", padding:"11px 8px" }}>
                       {r.pct_complete > 0 ? (
-                        <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:3 }}>
-                          <div style={{ width:56, height:4, background:T.border, borderRadius:2 }}>
-                            <div style={{ width:`${Math.min(r.pct_complete, 100)}%`, height:"100%", borderRadius:2,
-                              background: r.pct_complete >= 75 ? EMERALD : r.pct_complete >= 40 ? GOLD : AMBER }} />
+                        <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
+                          <span style={{ fontSize:12, fontWeight:600, color:T.text, fontVariantNumeric:"tabular-nums" }}>{fmtP(r.pct_complete)}</span>
+                          <div style={{ width:"100%", maxWidth:56, height:4, background:T.mode === "dark" ? "rgba(255,255,255,0.08)" : "rgba(16,42,71,0.08)", borderRadius:2, overflow:"hidden" }}>
+                            <div className="ds-grow" style={{ width:`${Math.min(r.pct_complete, 100)}%`, height:"100%", borderRadius:2,
+                              background: r.pct_complete >= 75 ? EMERALD : r.pct_complete >= 40 ? GOLD : AMBER, animationDelay:`${Math.min(i, 12) * 30}ms` }} />
                           </div>
-                          <span style={{ fontSize:11, color:T.muted }}>{fmtP(r.pct_complete)}</span>
                         </div>
                       ) : <span style={{ color:T.dim, fontSize:12 }}>—</span>}
                     </td>
 
-                    <td style={tdr}>{fmtM(r.bac)}</td>
-                    <td style={{ ...tdr, color: parseFloat(r.earned_value) > 0 ? T.text : T.dim }}>{fmtM(r.earned_value)}</td>
-                    <td style={{ ...tdr, color: parseFloat(r.planned_value) > 0 ? T.text : T.dim }}>{fmtM(r.planned_value)}</td>
-                    <td style={tdr}>{fmtM(r.amount_released)}</td>
+                    <td style={tdn}>{fmtM(r.bac)}</td>
+                    <td style={{ ...tdn, color: parseFloat(r.earned_value) > 0 ? T.text : T.dim }}>{fmtM(r.earned_value)}</td>
+                    <td style={{ ...tdn, color: parseFloat(r.planned_value) > 0 ? T.text : T.dim }}>{fmtM(r.planned_value)}</td>
+                    <td style={tdn}>{fmtM(r.amount_released)}</td>
 
-                    {/* CPI */}
-                    <td style={{ ...tdr, color:cpiClr(r.cpi), fontWeight: r.cpi ? 700 : 400 }}>
-                      {fmtR(r.cpi)}
+                    {/* CPI / SPI: value + a glyph diverging around 1.00 */}
+                    <td style={{ ...tdn, color:cpiClr(r.cpi), fontWeight: r.cpi ? 700 : 400 }}>
+                      {fmtR(r.cpi)}<Diverge v={r.cpi} center={1} span={0.3} color={cpiClr(r.cpi)} />
                     </td>
-                    {/* SPI */}
-                    <td style={{ ...tdr, color:cpiClr(r.spi), fontWeight: r.spi ? 700 : 400 }}>
-                      {fmtR(r.spi)}
+                    <td style={{ ...tdn, color:cpiClr(r.spi), fontWeight: r.spi ? 700 : 400 }}>
+                      {fmtR(r.spi)}<Diverge v={r.spi} center={1} span={0.3} color={cpiClr(r.spi)} />
                     </td>
 
-                    <td style={tdr}>{fmtM(r.eac)}</td>
-                    <td style={{ ...tdr, color:varClr(r.cost_variance) }}>{fmtMv(r.cost_variance)}</td>
-                    <td style={{ ...tdr, color:varClr(r.schedule_variance) }}>{fmtMv(r.schedule_variance)}</td>
-                    <td style={td} data-col="schedule"><FlagBadge flag={r.schedule_flag} /></td>
-                    <td style={td}><FlagBadge flag={r.budget_flag} /></td>
+                    <td style={tdn}>{fmtM(r.eac)}</td>
+                    <td style={{ ...tdn, color:varClr(r.cost_variance) }}>{fmtMv(r.cost_variance)}{isFinite(cv) && <Diverge v={cv} span={maxCV} color={varClr(r.cost_variance)} />}</td>
+                    <td style={{ ...tdn, color:varClr(r.schedule_variance) }}>{fmtMv(r.schedule_variance)}{isFinite(sv) && <Diverge v={sv} span={maxSV} color={varClr(r.schedule_variance)} />}</td>
+                    <td style={{ ...tdc, padding:"9px 10px" }} data-col="schedule">
+                      <div style={{ display:"flex", flexWrap:"wrap", gap:4 }}><Chip flag={r.schedule_flag} /><Chip flag={r.budget_flag} /></div>
+                    </td>
                   </tr>
                 );
               })}
@@ -7518,6 +7527,7 @@ function PerformancePage({ T, session, onSelectProject }) {
           </table>
         </div>
       )}
+      </div>
     </div>
   );
 }
