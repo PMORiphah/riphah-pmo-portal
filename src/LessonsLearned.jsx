@@ -1,9 +1,18 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { Lightbulb, Plus, Pencil, Trash2, X } from "lucide-react";
 import { TYPE, SP, R, MOTION, DATA, BRAND } from "./theme.js";
 import { Select, EmptyState, Button } from "./ui.jsx";
 import { useNear } from "./presence.jsx";
 import { Dialog, GoldButton, SectionHead, goldText } from "./ds.jsx";
+import { canEditPmo } from "./headView.js";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): "Draft from project" in the lesson form, PMO only. Lazy, so production never loads it.
+const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
+const LESSON_FIELDS = { title: ["Title", "Lesson"], category: ["Category"], phase: ["Phase"], what_happened: ["What happened"],
+  what_went_well: ["What went well", "Went well"], what_went_wrong: ["What went wrong", "Went wrong"],
+  recommendation: ["Recommendation", "Recommendation for future projects", "Recommendations"] };
+const LESSON_NAMES = { title: "title", category: "category", phase: "phase", what_happened: "what happened", what_went_well: "what went well",
+  what_went_wrong: "what went wrong", recommendation: "recommendation" };
 
 /* ═══════════════════════════════════════════════════════════════════════════
    LESSONS LEARNED
@@ -185,6 +194,24 @@ function LessonFormModal({ T, session, supa, lesson, projectId, projects, onClos
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </div>
+        )}
+        {AI_ON && canEditPmo(session) && (
+          <Suspense fallback={null}>
+            <DraftAI T={T} supa={supa} token={session.access_token} kind="lesson" label="Draft from project" projectId={form.project_id || undefined}
+              disabled={!form.project_id} disabledReason="Choose a project first" fields={LESSON_FIELDS} style={{ marginBottom: 14 }}
+              saveHint={`Nothing is saved until you press ${lesson?.id ? "Save Changes" : "Add Lesson"}.`}
+              context={() => `Lessons-learned form. Answer with labelled lines: Title, Category (one of ${Object.values(CATEGORY_META).map(v => v.label).join(", ")}), Phase (one of ${Object.values(PHASE_META).map(v => v.label).join(", ")}), What happened, What went well, What went wrong, Recommendation.`}
+              onApply={(text, parsed, { pickOption }) => {
+                const prev = form, next = { ...form }, filled = [];
+                for (const [k, v] of Object.entries(parsed || {})) {
+                  const val = k === "category" ? pickOption(v, CATEGORY_META) : k === "phase" ? pickOption(v, PHASE_META) : v;
+                  if (val) { next[k] = val; filled.push(LESSON_NAMES[k]); }
+                }
+                if (!filled.length) { next.what_happened = text; filled.push("what happened"); }
+                setForm(next);
+                return { undo: () => setForm(prev), note: `Filled ${filled.length > 1 ? filled.slice(0, -1).join(", ") + " and " + filled[filled.length - 1] : filled[0]}. Check before you save.` };
+              }} />
+          </Suspense>
         )}
         <div style={{ marginBottom: 14 }}>
           <label style={lbl}>Title *</label>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, Fragment } from "react";
+import { useState, useEffect, useCallback, useMemo, Fragment, lazy, Suspense } from "react";
 import { AlertTriangle, ShieldAlert, Shield, Plus, Pencil, Trash2, X, ChevronDown } from "lucide-react";
 import { TYPE, SP, R, MOTION, DATA, DK } from "./theme.js";
 import { Select, CountUp, useViewport, EmptyState, Button } from "./ui.jsx";
@@ -6,6 +6,12 @@ import { PageHero, KpiGrid, KCard, WithHeroInk, Dialog, GoldButton, DateField, d
 import { canEditPmo } from "./headView.js";
 import { useNear } from "./presence.jsx";
 import { nameInitials } from "./nameInitials.js";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): "Suggest a risk" in the Add Risk form, PMO only. Lazy, so production never loads it.
+const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
+const RISK_FIELDS = { title: ["Title", "Risk"], description: ["Description"], category: ["Category"], probability: ["Probability", "Likelihood"],
+  impact: ["Impact"], mitigation_plan: ["Mitigation", "Mitigation plan"] };
+const RISK_NAMES = { title: "title", description: "description", category: "category", probability: "probability", impact: "impact", mitigation_plan: "mitigation" };
 
 /* ═══════════════════════════════════════════════════════════════════════════
    RISK REGISTER
@@ -405,6 +411,24 @@ function RiskFormModal({ T, session, supa, risk, projectId, projects, onClose, o
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
           </div>
+        )}
+        {AI_ON && canEditPmo(session) && !risk?.id && (
+          <Suspense fallback={null}>
+            <DraftAI T={T} supa={supa} token={session.access_token} kind="risk" label="Suggest a risk" projectId={form.project_id || undefined}
+              disabled={!form.project_id} disabledReason="Choose a project first" fields={RISK_FIELDS} style={{ marginBottom: 14 }}
+              saveHint="Nothing is saved until you press Add Risk."
+              context={() => `Add Risk form. One simple risk for this project, in the tone of the charters. Answer with labelled lines: Title, Description, Category (one of ${Object.values(CATEGORY_META).map(v => v.label).join(", ")}), Probability (Low, Medium or High), Impact (Low, Medium or High), Mitigation.`}
+              onApply={(text, parsed, { pickOption }) => {
+                const prev = form, next = { ...form }, filled = [];
+                for (const [k, v] of Object.entries(parsed || {})) {
+                  const val = k === "category" ? pickOption(v, CATEGORY_META) : (k === "probability" || k === "impact") ? pickOption(v, LEVEL_LABEL) : v;
+                  if (val) { next[k] = val; filled.push(RISK_NAMES[k]); }
+                }
+                if (!filled.length) { next.description = text; filled.push("description"); }
+                setForm(next);
+                return { undo: () => setForm(prev), note: `Filled ${filled.length > 1 ? filled.slice(0, -1).join(", ") + " and " + filled[filled.length - 1] : filled[0]}. Check before you save.` };
+              }} />
+          </Suspense>
         )}
         <div style={{ marginBottom: 14 }}>
           <label style={lbl}>Title *</label>
