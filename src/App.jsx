@@ -9461,7 +9461,7 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
             message="Planned start and finish dates haven't been entered for this project yet." />
         )}
         {p.start_date && p.end_date && (
-          <div style={{ marginTop:SP.lg }}>
+          <div data-schedule-bullet="" style={{ marginTop:SP.lg }}>
             <ScheduleBullet T={T} start={p.start_date} end={p.end_date} actualStart={p.actual_start_date} actualEnd={p.actual_end_date}
               pct={evm && +evm.pct_complete > 0 ? evm.pct_complete : null} closed={isClosed} compact={isCompact} now={today.getTime()} />
           </div>
