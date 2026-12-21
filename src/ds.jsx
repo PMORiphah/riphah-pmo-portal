@@ -242,6 +242,14 @@ export function PageHero({ T, kicker, icon:Icon, title, sub, switches, actions, 
   const fg = H.heroFg || "#FFFFFF", fgSoft = H.heroFgSoft || "rgba(255,255,255,0.74)";
   const accent = H.heroAccent || BRAND.gold;
   const list = (kpis || []).filter(Boolean).slice(0, 4);
+  // A theme may paint the hero pale with dark text (Margalla): the cards then drop the glass-on-navy
+  // look, or their white figures vanish. Read it from the hero's own text colour (a card prop still wins).
+  const kOnDark = (() => {
+    const m = /^#([0-9a-f]{6})$/i.exec(String(fg));
+    if (!m) return true;
+    const n = parseInt(m[1], 16);
+    return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 140;
+  })();
   return (
     <section {...dataProps(rest)} data-page-hero="" className="ds-rise" style={{ position:"relative", overflow:"hidden", isolation:"isolate",
       borderRadius:R.xl, padding: compact ? `${SP.lg}px ${SP.lg}px` : `${SP.xl}px ${SP.xxl}px`,
@@ -263,7 +271,7 @@ export function PageHero({ T, kicker, icon:Icon, title, sub, switches, actions, 
           {switches}{actions}</div>}
       </div>
       {list.length > 0 && <KpiGrid min={compact ? 140 : 170} gap={compact ? SP.sm : SP.md} style={{ marginTop: compact ? SP.md : SP.lg }}>
-        {list.map((k, i) => <KCard key={k.key || k.label || i} T={T} onDark compact={compact} index={i} {...k} />)}
+        {list.map((k, i) => <KCard key={k.key || k.label || i} T={T} onDark={kOnDark} compact={compact} index={i} {...k} />)}
       </KpiGrid>}
       {children && <div style={{ marginTop: SP.md }}>{children}</div>}
     </section>
