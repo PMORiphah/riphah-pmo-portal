@@ -47,15 +47,28 @@ export function SiteVisitGallery({
 
   // Phones get a taller frame (portrait clips and photos are the norm there) and a full-width Upload button.
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < 640);
+  // Wide windows put the thumbnails in a rail beside a stage capped to the window's height, so the
+  // strip is on screen at 1440x900 and 1366x768 instead of below the fold (Wave 1 bug 31).
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1100);
   useEffect(() => {
-    const on = () => setNarrow(window.innerWidth < 640);
+    const on = () => { setNarrow(window.innerWidth < 640); setWide(window.innerWidth >= 1100); };
     window.addEventListener("resize", on); return () => window.removeEventListener("resize", on);
   }, []);
 
   const reduced = typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+  const rail = wide && !narrow && items.length > 1;
   const safeIdx = items.length ? Math.min(idx, items.length - 1) : 0;
+  // Keep the current slide's thumbnail visible in the rail as the slideshow moves on (the rail only, never the page).
+  const thumbsRef = useRef(null);
+  useEffect(() => {
+    const box = thumbsRef.current, el = box?.children[safeIdx];
+    if (!rail || !box || !el) return;
+    const top = el.offsetTop, bottom = top + el.offsetHeight;
+    if (top < box.scrollTop) box.scrollTop = top - 4;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 4;
+  }, [safeIdx, rail]);
   const current = items[safeIdx];
 
   // Signed URLs expire, so they are fetched per item and cached for this
@@ -400,10 +413,11 @@ export function SiteVisitGallery({
           </div>
         </div>
       ) : (
-        <>
+        <div data-sv-layout={rail ? "rail" : "strip"} style={rail ? { display:"grid", gridTemplateColumns:"minmax(0, 1fr) 124px",
+          gap:SP.md, height:"clamp(320px, calc(100vh - 450px), 600px)" } : undefined}>
           {/* Stage */}
           <div data-sv-stage style={{
-            position:"relative", width:"100%", aspectRatio: narrow ? "4 / 5" : "16 / 9",
+            position:"relative", width:"100%", ...(rail ? { height:"100%" } : { aspectRatio: narrow ? "4 / 5" : "16 / 9" }),
             maxHeight: narrow ? "62vh" : undefined, minHeight:0,
             background:"#05080F", border:`1px solid ${T.border}`,
             borderRadius:R.lg, overflow:"hidden", boxShadow:T.shadow,
@@ -493,14 +507,16 @@ export function SiteVisitGallery({
 
           {/* Thumbnails */}
           {items.length > 1 && (
-            <div className="pmo-scroll" data-sv-thumbs style={{
+            <div ref={thumbsRef} className="pmo-scroll" data-sv-thumbs style={rail ? {
+              display:"flex", flexDirection:"column", gap:SP.sm, overflowY:"auto", overflowX:"hidden",
+              minHeight:0, paddingRight:2, position:"relative" } : {
               display:"flex", gap:SP.sm, marginTop:SP.md, overflowX:"auto", paddingBottom:4,
               maxWidth:"100%", minWidth:0, WebkitOverflowScrolling:"touch" }}>
               {items.map((m, i) => (
                 <button key={m.id} className="pmo-focusable"
                   onClick={() => setIdx(i)} title={m.file_name}
                   style={{
-                    flexShrink:0, width:98, height:60, padding:0, cursor:"pointer",
+                    flexShrink:0, width: rail ? "100%" : 98, height: rail ? 72 : 60, padding:0, cursor:"pointer",
                     borderRadius:R.sm, overflow:"hidden", position:"relative",
                     background:"#05080F",
                     border:`2px solid ${i === safeIdx ? T.blueBright : "transparent"}`,
@@ -526,7 +542,7 @@ export function SiteVisitGallery({
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* Full screen */}

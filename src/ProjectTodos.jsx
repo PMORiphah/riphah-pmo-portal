@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { ListTodo, Lock, Plus, Check, X, ChevronDown, CalendarClock } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { isHeadView } from "./headView.js";
-import { Button, Skeleton, CAN_HOVER } from "./ui.jsx";
+import { Button, Skeleton, CAN_HOVER, EmptyState } from "./ui.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TO-DO LIST (PMO, 20 Oct 2026)
@@ -421,9 +421,13 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
           <Button T={T} size="sm" variant="ghost" onClick={() => { setItems(null); load(); }}>Try again</Button>
         </div>
       ) : open.length === 0 && done.length === 0 ? (
-        <div data-todo-empty style={{ padding:SP.xl, textAlign:"center", borderRadius:R.md, border:`1px dashed ${T.borderStrong}`,
-          color:T.muted, fontSize:13, lineHeight:1.6 }}>
-          {ro ? "No to-dos on this project." : "No to-dos yet. Add the first one above."}
+        <div data-todo-empty style={{ borderRadius:R.lg, border:`1px dashed ${T.borderStrong}`, background:T.surfaceRaised }}>
+          <EmptyState T={T} icon={ListTodo} tone={BRAND.gold} compact
+            title={ro ? "No to-dos on this project" : "No to-dos yet"}
+            message="The PMO's own follow-ups on this project: chase a quotation, check a delivery, book a site visit. Give one a due date and the list shows when it is due or overdue."
+            action={ro ? null : (
+              <Button T={T} size="sm" variant="ghost" icon={Plus} disabled={addOff}
+                onClick={() => addRef.current?.focus()}>Write the first to-do</Button>)} />
         </div>
       ) : (
         <>
