@@ -468,6 +468,8 @@ function EditPastModal({ T, session, supa, row, pms, isCompact, onClose, onSaved
 
 
 /* ── Chat with one project manager about all their past projects ─────────── */
+import { brandSerif as pmSerif } from "./brandSerif.js";   // wave 3 (updates): Fraunces for the chat header and rail
+import { orbClearance as pmOrbClearance } from "./AssistantAvatar.jsx";   // wave 3: the composer clears the assistant orb on phones
 function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = false, isCompact, onOpenProject, onBack, onRead, onAskStatus }) {
   // A viewer chats with any manager the way the PMO does; the PMO and the
   // manager are both emailed when they send.
@@ -516,8 +518,78 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
     padding:"9px 11px", fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily,
     outline:"none", width:"100%", boxSizing:"border-box" };
 
+  // Wave 3: the chat reads as a conversation (day dividers, avatars) beside a "their projects" rail.
+  const pmName = pm.full_name || pm.username || "Project manager";
+  const iniOf = (s) => String(s || "?").replace(/\b(Mr|Mrs|Ms|Dr|Engr|Prof|Brig|Col|Maj|Capt|Syed)\.?\s+/gi, "").trim().split(/\s+/).filter(Boolean)
+    .map((w, j, a2) => (j === 0 || j === a2.length - 1) ? w[0] : "").join("").slice(0, 2).toUpperCase() || "?";
+  const dayKey = (iso) => { try { return new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Karachi", year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date(iso)); } catch { return String(iso).slice(0, 10); } };
+  const dayLabel = (iso) => {
+    const k = dayKey(iso);
+    if (k === dayKey(Date.now())) return "Today";
+    if (k === dayKey(Date.now() - 86400000)) return "Yesterday";
+    try { return new Date(iso).toLocaleDateString("en-GB", { timeZone:"Asia/Karachi", weekday:"short", day:"numeric", month:"short", year:"numeric" }); } catch { return k; }
+  };
+  const clock = (iso) => { try { return new Date(iso).toLocaleTimeString("en-GB", { timeZone:"Asia/Karachi", hour:"2-digit", minute:"2-digit" }); } catch { return ""; } };
+  const wide = !isCompact;
+  const approvedOpen = open.reduce((s,p) => s + (parseFloat(p.approved_amount)||0), 0);
+  const askBtn = isPMO && !ro && onAskStatus && open.length > 0 && (
+    <Button T={T} size="sm" variant="accent" icon={ClipboardList} onClick={() => onAskStatus(open)}>
+      {open.length === 1 ? "Ask status on the open project" : `Ask status on all ${open.length} open projects`}
+    </Button>
+  );
+  const waitingNote = waiting > 0 && (
+    <span style={{ ...TYPE.caption, color:T.textOf(DATA.warning), display:"inline-flex", alignItems:"center", gap:4 }}>
+      <Hourglass size={11} /> {waiting} awaiting status
+    </span>
+  );
+  // Their projects, one row each: months open (ring), name, status and approved, status asked.
+  const rail = (
+    <aside data-pm-rail aria-label={isPMO ? "Their projects" : "My projects"} style={{ position: wide ? "sticky" : "static", top:SP.md, minWidth:0 }}>
+      <Surface T={T} pad={0} style={{ overflow:"hidden" }}>
+        <div style={{ padding:"14px 16px 10px", borderBottom:`1px solid ${T.border}` }}>
+          <div style={{ fontFamily:pmSerif(), fontSize:16, fontWeight:600, color:T.text }}>{isPMO ? "Their projects" : "My projects"}</div>
+          <div style={{ ...TYPE.caption, color:T.dim, marginTop:2 }}>
+            {open.length} of {projects.length} still open{waiting ? ` · ${waiting} awaiting status` : ""}
+          </div>
+        </div>
+        <div className="pmo-scroll" style={{ maxHeight: wide ? "calc(100vh - 330px)" : "none", overflow:"auto" }}>
+          {projects.map(p => {
+            const st = STATUS[p.status] || STATUS.open;
+            return (
+              <button key={p.id} type="button" className="pmo-focusable pmo-btn past-railrow" onClick={() => onOpenProject(p.id)}
+                title={`${p.name} — ${st.label}`}
+                style={{ display:"flex", alignItems:"center", gap:10, width:"100%", padding:"10px 14px", background:"none", border:"none",
+                  borderTop:`1px solid ${T.border}`, cursor:"pointer", textAlign:"left", fontFamily:TYPE.body.fontFamily }}>
+                <AgeRing T={T} row={p} size={36} />
+                <span style={{ flex:1, minWidth:0 }}>
+                  <span style={{ display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden", fontSize:12.5, fontWeight:600,
+                    color:T.text, lineHeight:1.35 }}>{p.name}</span>
+                  <span style={{ display:"flex", alignItems:"center", gap:6, marginTop:3, flexWrap:"wrap", ...TYPE.caption, color:T.dim }}>
+                    <span style={{ display:"inline-flex", alignItems:"center", gap:4 }}>
+                      <span style={{ width:6, height:6, borderRadius:3, background:st.color }} />{st.label}
+                    </span>
+                    {parseFloat(p.approved_amount) > 0 && <span>· PKR {fmtM(p.approved_amount)}</span>}
+                    {p.status_pending_since && <span style={{ color:T.textOf(DATA.warning), display:"inline-flex", alignItems:"center", gap:3 }}>
+                      · <Hourglass size={10} aria-label="status requested" /> asked</span>}
+                  </span>
+                </span>
+                <ChevronRight size={14} color={T.dim} style={{ flexShrink:0 }} />
+              </button>
+            );
+          })}
+        </div>
+        {askBtn && (
+          <div style={{ padding:"12px 14px", borderTop:`1px solid ${T.border}`, display:"flex", flexDirection:"column", alignItems:"flex-start", gap:6 }}>
+            {askBtn}
+          </div>
+        )}
+      </Surface>
+    </aside>
+  );
+
   return (
     <div className="past-row">
+      <style>{`.past-railrow{transition:background .14s ease}.past-railrow:hover{background:${T.mode === "dark" ? "rgba(255,255,255,0.035)" : "rgba(16,42,71,0.04)"}}`}</style>
       {onBack && (
         <button className="pmo-focusable pmo-btn" onClick={onBack}
           style={{ display:"inline-flex", alignItems:"center", gap:6, background:"none", border:"none",
@@ -526,46 +598,54 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
         </button>
       )}
       <Surface T={T} tone={BRAND.blue} pad={isCompact ? SP.md : SP.lg} style={{ marginBottom:SP.md }}>
-        <div style={{ ...TYPE.label, color:T.dim }}>{isPMO ? "Follow-up chat with" : "Follow-up chat with the PMO"}</div>
-        <div style={{ ...TYPE.display, fontSize: isCompact ? 17 : 20, color:T.text, lineHeight:1.3 }}>
-          {isPMO ? (pm.full_name || pm.username) : "Projects from earlier years"}
+        <div style={{ display:"flex", alignItems:"center", gap: isCompact ? 12 : 16 }}>
+          <span aria-hidden="true" style={{ width: isCompact ? 44 : 52, height: isCompact ? 44 : 52, borderRadius:"50%", flexShrink:0, display:"flex",
+            alignItems:"center", justifyContent:"center", fontSize: isCompact ? 15 : 17, fontWeight:700,
+            background: isPMO ? `${BRAND.blue}2E` : `linear-gradient(135deg, ${BRAND.navy}, ${BRAND.blue})`,
+            color: isPMO ? T.textOf(BRAND.blueBright) : BRAND.gold, border:`2px solid ${BRAND.gold}66`, boxShadow:`0 0 0 4px ${BRAND.gold}14` }}>
+            {isPMO ? iniOf(pmName) : "PMO"}
+          </span>
+          <div style={{ minWidth:0, flex:1 }}>
+            <div style={{ ...TYPE.label, color:T.dim }}>{isPMO ? "Follow-up chat with" : "Follow-up chat with the PMO"}</div>
+            <div style={{ ...TYPE.display, fontFamily:pmSerif(), fontWeight:600, letterSpacing:"-0.01em", fontSize: isCompact ? 18 : 23, color:T.text, lineHeight:1.25 }}>
+              {isPMO ? pmName : "Projects from earlier years"}
+            </div>
+            <div style={{ ...TYPE.caption, color:T.muted, marginTop:4 }}>
+              {projects.length} past project{projects.length===1?"":"s"} · {open.length} still open ·
+              PKR {fmtM(approvedOpen)} approved on open items
+            </div>
+          </div>
+          {wide && waitingNote}
         </div>
-        <div style={{ ...TYPE.caption, color:T.muted, marginTop:4 }}>
-          {projects.length} past project{projects.length===1?"":"s"} · {open.length} still open ·
-          PKR {fmtM(open.reduce((s,p) => s + (parseFloat(p.approved_amount)||0), 0))} approved on open items
-        </div>
-        <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginTop:SP.md }}>
-          {projects.map(p => {
-            const st = STATUS[p.status] || STATUS.open;
-            return (
-              <button key={p.id} className="pmo-focusable pmo-btn" onClick={() => onOpenProject(p.id)}
-                title={`${p.name} — ${st.label}`}
-                style={{ display:"inline-flex", alignItems:"center", gap:6, maxWidth:"100%", padding:"4px 10px",
-                  borderRadius:R.pill, border:`1px solid ${T.border}`, background:T.card2, cursor:"pointer",
-                  fontSize:11.5, color:T.text }}>
-                <span style={{ width:6, height:6, borderRadius:3, background:st.color, flexShrink:0 }} />
-                <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</span>
-                {p.status_pending_since && <Hourglass size={10} color={T.textOf(DATA.warning)} aria-label="status requested" />}
-              </button>
-            );
-          })}
-        </div>
+        {/* Phones: the projects stay as chips here (the rail is for wide screens). */}
+        {!wide && (
+          <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginTop:SP.md }}>
+            {projects.map(p => {
+              const st = STATUS[p.status] || STATUS.open;
+              return (
+                <button key={p.id} className="pmo-focusable pmo-btn" onClick={() => onOpenProject(p.id)}
+                  title={`${p.name} — ${st.label}`}
+                  style={{ display:"inline-flex", alignItems:"center", gap:6, maxWidth:"100%", padding:"4px 10px",
+                    borderRadius:R.pill, border:`1px solid ${T.border}`, background:T.card2, cursor:"pointer",
+                    fontSize:11.5, color:T.text }}>
+                  <span style={{ width:6, height:6, borderRadius:3, background:st.color, flexShrink:0 }} />
+                  <span style={{ overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</span>
+                  {p.status_pending_since && <Hourglass size={10} color={T.textOf(DATA.warning)} aria-label="status requested" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {/* The status requests go to each project's own Follow-up thread, not into this chat. */}
-        {isPMO && !ro && onAskStatus && open.length > 0 && (
+        {!wide && (askBtn || waitingNote) && (
           <div style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", marginTop:SP.md }}>
-            <Button T={T} size="sm" variant="accent" icon={ClipboardList} onClick={() => onAskStatus(open)}>
-              {open.length === 1 ? "Ask status on the open project" : `Ask status on all ${open.length} open projects`}
-            </Button>
-            {waiting > 0 && (
-              <span style={{ ...TYPE.caption, color:T.textOf(DATA.warning), display:"inline-flex", alignItems:"center", gap:4 }}>
-                <Hourglass size={11} /> {waiting} awaiting status
-              </span>
-            )}
+            {askBtn}{waitingNote}
           </div>
         )}
       </Surface>
 
-      <div style={{ maxWidth:860 }}>
+      <div style={wide ? { display:"grid", gridTemplateColumns:"minmax(0, 1fr) minmax(260px, 320px)", gap:SP.lg, alignItems:"start" } : undefined}>
+      <div style={{ maxWidth: wide ? "none" : 860, minWidth:0 }}>
         {msgs === null ? (
           <div style={{ fontSize:12.5, color:T.dim }}>Loading…</div>
         ) : msgs.length === 0 ? (
@@ -577,27 +657,36 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
           </div>
         ) : (
           <div style={{ display:"flex", flexDirection:"column", gap:SP.sm }}>
-            {msgs.map(m => {
+            {msgs.map((m, i) => {
               const mine = m.author_id === session.user_id;
               const pmo  = m.author_role === "pmo";
               const asker = !pmo && m.author_id !== pm.id;   // one of the two viewers
               const p = m.past_project_id ? byId[m.past_project_id] : null;
+              const newDay = i === 0 || dayKey(m.created_at) !== dayKey(msgs[i - 1].created_at);
               return (
-                <div key={m.id} style={{ display:"flex", justifyContent: mine ? "flex-end" : "flex-start", alignItems:"flex-end", gap:8 }}>
+                <Fragment key={m.id}>
+                {newDay && (
+                  <div role="separator" data-day={dayKey(m.created_at)} style={{ display:"flex", alignItems:"center", gap:10, margin: i ? "8px 0 2px" : "0 0 2px" }}>
+                    <span style={{ flex:1, height:1, background:T.border }} />
+                    <span style={{ fontSize:11, fontWeight:600, color:T.muted, padding:"3px 11px", borderRadius:R.pill, background:T.surface,
+                      border:`1px solid ${T.border}`, whiteSpace:"nowrap" }}>{dayLabel(m.created_at)}</span>
+                    <span style={{ flex:1, height:1, background:T.border }} />
+                  </div>
+                )}
+                <div style={{ display:"flex", justifyContent: mine ? "flex-end" : "flex-start", alignItems:"flex-end", gap:8 }}>
                   {/* Wave 2: an initials avatar beside messages from others. */}
-                  {!mine && <span aria-hidden="true" style={{ width:28, height:28, borderRadius:"50%", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+                  {!mine && <span aria-hidden="true" style={{ width:30, height:30, borderRadius:"50%", flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
                     fontSize:10.5, fontWeight:700, background: pmo ? `${BRAND.blue}26` : asker ? `${BRAND.gold}26` : T.card2,
                     color: pmo ? T.textOf(BRAND.blue) : asker ? T.textOf(BRAND.gold) : T.textSoft, border:`1px solid ${T.border}` }}>
-                    {String(m.author_name || "?").replace(/\b(Mr|Mrs|Ms|Dr|Engr|Prof|Brig|Col|Maj|Capt|Syed)\.?\s+/gi, "").trim().split(/\s+/).filter(Boolean)
-                      .map((w, j, a2) => (j === 0 || j === a2.length - 1) ? w[0] : "").join("").slice(0, 2).toUpperCase() || "?"}</span>}
-                  <div style={{ maxWidth: isCompact ? "86%" : "78%", padding:"10px 13px", borderRadius: mine ? "14px 14px 4px 14px" : "14px 14px 14px 4px",
-                    background: pmo ? `${BRAND.blue}1A` : asker ? `${BRAND.gold}14` : T.card2,
-                    border:`1px solid ${pmo ? `${BRAND.blue}3D` : asker ? `${BRAND.gold}4D` : T.border}` }}>
+                    {iniOf(m.author_name)}</span>}
+                  <div style={{ maxWidth: isCompact ? "86%" : "78%", padding:"10px 13px", borderRadius: mine ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
+                    background: pmo ? `linear-gradient(135deg, ${BRAND.blue}${T.mode === "dark" ? "2E" : "1A"}, ${BRAND.gold}${T.mode === "dark" ? "14" : "12"})` : asker ? `${BRAND.gold}14` : T.card2,
+                    border:`1px solid ${pmo ? `${BRAND.gold}${T.mode === "dark" ? "3D" : "55"}` : asker ? `${BRAND.gold}4D` : T.border}` }}>
                     <div style={{ display:"flex", alignItems:"baseline", gap:8, marginBottom:4, flexWrap:"wrap" }}>
                       <span style={{ fontSize:11.5, fontWeight:700, color: pmo ? T.textOf(BRAND.blue) : asker ? T.textOf(BRAND.gold) : T.text }}>
                         {m.author_name || "Unknown"}
                       </span>
-                      <span style={{ ...TYPE.caption, color:T.dim }}>{when(m.created_at)}</span>
+                      <span style={{ ...TYPE.caption, color:T.dim }} title={when(m.created_at)}>{clock(m.created_at)}</span>
                     </div>
                     {p && (
                       <button className="pmo-focusable pmo-btn" onClick={() => onOpenProject(p.id)}
@@ -612,6 +701,7 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
                       overflowWrap:"anywhere" }}>{m.body}</div>
                   </div>
                 </div>
+                </Fragment>
               );
             })}
             <div ref={endRef} />
@@ -621,7 +711,7 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
         {err && <div style={{ marginTop:SP.sm, fontSize:12.5, color:T.textOf(DATA.danger) }}>{err}</div>}
 
         {/* Wave 2: the composer stays in reach at the bottom while the conversation scrolls. */}
-        {!ro && <div style={{ marginTop:SP.lg, padding:SP.md, borderRadius:R.lg, background:T.surface,
+        {!ro && <div style={{ marginTop:SP.lg, padding:SP.md, paddingRight: isCompact ? pmOrbClearance(true) : SP.md, borderRadius:R.lg, background:T.surface,
           border:`1px solid ${T.border}`, position:"sticky", bottom: isCompact ? 8 : SP.md, zIndex:3, boxShadow:T.shadowLg }}>
           <div style={{ display:"flex", gap:SP.sm, alignItems:"center", marginBottom:SP.sm, flexWrap:"wrap" }}>
             <span style={{ ...TYPE.caption, color:T.muted }}>About</span>
@@ -644,6 +734,8 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
               : isPMO ? `${pm.full_name || pm.username} is emailed when you send.` : "The PMO is emailed when you send."}
           </div>
         </div>}
+      </div>
+      {wide && rail}
       </div>
     </div>
   );

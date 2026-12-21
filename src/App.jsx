@@ -11416,76 +11416,204 @@ const buildTree = comments => {
   return { roots, replies };
 };
 
-// renderKind(comment): the card for a request or an update (Ask update); ordinary comments show their text.
-function CommentBubble({ T, comment, replies, onReply, onDelete, depth, renderKind }) {
-  const ROLE = { pmo:{ c:T.textOf(GOLD), label:"Admin" }, project_manager:{ c:T.textOf(DATA.info), label:"PM" }, guest:{ c:T.textOf(DATA.neutral), label:"Guest" } };
-  const role = comment.author_role || comment.user_profiles?.role;
-  const rc   = ROLE[role] || { c:T.textOf(DATA.neutral), label:"?" };
-  const name = comment.author_name || comment.user_profiles?.full_name || comment.user_profiles?.username;
-  const deleted = !name;
-  const init = deleted ? "✕" : nameInitials(name)[0];
-  const kind = kindOf(comment);
-  const card = kind !== "comment" && !depth && renderKind ? renderKind(comment) : null;
-  const tone = !card ? null : kind === "update" ? (OVERALL[comment.data?.overall]?.color || EMERALD) : AMBER;
+// ── Wave 3 (updates): the conversation reads as a chat ─────────────────────────
+// Bubbles with avatars, day dividers (PKT), update and request cards inside the stream, a one-bar composer.
+import { Send as USend, Reply as UReply, Hourglass as UHourglass, Inbox as UInbox, MessagesSquare as UMsgs,
+  Activity as UActivity, Users as UUsers } from "lucide-react";
+import { KCard as UKCard, KpiGrid as UKpiGrid, SectionHead as USectionHead, goldText as uGoldText } from "./ds.jsx";
+
+const U_PKT = "Asia/Karachi";
+const uDayKey = (d) => { try { return new Intl.DateTimeFormat("en-CA", { timeZone:U_PKT, year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date(d)); } catch { return String(d).slice(0, 10); } };
+const uDayLabel = (d) => {
+  const k = uDayKey(d), today = uDayKey(Date.now()), yest = uDayKey(Date.now() - 864e5);
+  if (k === today) return "Today";
+  if (k === yest) return "Yesterday";
+  try { return new Date(d).toLocaleDateString("en-GB", { timeZone:U_PKT, weekday:"short", day:"numeric", month:"short", year:"numeric" }); } catch { return k; }
+};
+const uClock = (d) => { try { return new Date(d).toLocaleTimeString("en-GB", { timeZone:U_PKT, hour:"2-digit", minute:"2-digit" }); } catch { return ""; } };
+const uFull = (d) => { try { return new Date(d).toLocaleString("en-GB", { timeZone:U_PKT, day:"numeric", month:"short", year:"numeric", hour:"2-digit", minute:"2-digit" }) + " PKT"; } catch { return ""; } };
+
+// Motion and reveal for the chat; transform/opacity only, calm under reduced motion.
+const UPD_CSS = `
+.upd-msg .upd-act { opacity:0; transition:opacity .16s ease; }
+.upd-msg:hover .upd-act, .upd-msg:focus-within .upd-act { opacity:1; }
+@media (hover:none) { .upd-msg .upd-act { opacity:.85; } }
+.upd-in { animation: updIn .42s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes updIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.upd-bar:focus-within { box-shadow: 0 0 0 3px var(--upd-ring); border-color: var(--upd-ring-b) !important; }
+.upd-row { transition: background .14s ease, transform .14s ease; }
+.upd-row:hover { transform: translateX(2px); }
+.upd-row:not([data-sel]):hover { background: var(--upd-hover); }
+.upd-ov-row { transition: background .14s ease, transform .14s ease; }
+.upd-ov-row:hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .upd-in, .upd-row, .upd-ov-row { animation:none !important; transition:none !important; } .upd-row:hover, .upd-ov-row:hover { transform:none; } }
+`;
+
+// Role look shared by avatars and pills.
+const uRole = (T, role) => ({
+  pmo:             { c:T.textOf(GOLD), bg:`linear-gradient(135deg, ${NAVY}, ${BRAND.blue})`, ink:GOLD, label:"Admin" },
+  project_manager: { c:T.textOf(DATA.info), bg:`${DATA.info}${T.mode === "dark" ? "33" : "22"}`, ink:T.textOf(DATA.info), label:"PM" },
+  guest:           { c:T.textOf(DATA.neutral), bg:T.card2, ink:T.textSoft, label:"Guest" },
+}[role] || { c:T.textOf(DATA.neutral), bg:T.card2, ink:T.textSoft, label:"?" });
+
+function UAvatar({ T, name, role, size = 32 }) {
+  const r = uRole(T, role);
+  // "PMO (Simulation)" → "PMO": a bracketed note is not part of the name.
+  const ini = name ? (nameInitials(String(name).replace(/\([^)]*\)/g, " ").trim() || name) || "?").slice(0, 3) : "✕";
   return (
-    <div data-comment={comment.id} data-author-role={role || ""} style={{ marginLeft: depth ? 36 : 0, marginBottom:10 }}>
-      <div data-kind={kind} style={{ background:T.card2, borderRadius:R.md, padding:"11px 14px",
-        border:`1px solid ${tone ? `${tone}55` : T.border}`, ...(tone ? { borderLeft:`3px solid ${tone}` } : {}) }}>
-        <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:7 }}>
-          <div style={{ width:26, height:26, borderRadius:"50%", background:NAVY, display:"flex", alignItems:"center", justifyContent:"center", fontSize:11, fontWeight:700, color:"#fff", flexShrink:0 }}>{init}</div>
-          <span style={{ fontSize:13, fontWeight:600, color:deleted ? T.dim : T.text }}>{deleted ? "Deleted User" : name}</span>
-          <span style={{ fontSize:10, fontWeight:700, color:rc.c, background:`${rc.c}18`, padding:"2px 8px", borderRadius:R.pill }}>{rc.label}</span>
-          <span style={{ fontSize:11, color:T.dim, marginLeft:"auto" }}>{timeAgo(comment.created_at)}</span>
-          {onDelete && (
-            <button className="pmo-focusable pmo-btn" onClick={() => onDelete(comment)} title="Delete comment" style={{ background:"none", border:"none", cursor:"pointer", color:T.textOf(ROSE), display:"flex", padding:2, opacity:.6, marginLeft:2 }}>
-              <Trash2 size={13} />
-            </button>
-          )}
-        </div>
-        {card || <div style={{ fontSize:13.5, color:T.text, lineHeight:1.65, whiteSpace:"pre-wrap", wordBreak:"break-word" }}>{comment.body}</div>}
-        {/* A request is answered with the update form, never a reply: a reply would leave it waiting. */}
-        {!depth && onReply && kind !== "update_request" && (
-          <button className="pmo-focusable pmo-btn" onClick={() => onReply(comment)} style={{ marginTop:7, background:"none", border:"none", cursor:"pointer", fontSize:11, color:T.muted, padding:0, fontFamily:TYPE.body.fontFamily }}>
-            ↩ Reply
-          </button>
-        )}
-      </div>
-      {(replies || []).map(r => (
-        <CommentBubble key={r.id} T={T} comment={r} replies={[]} onReply={null} onDelete={onDelete} depth={1} />
-      ))}
+    <span aria-hidden="true" style={{ width:size, height:size, borderRadius:"50%", flexShrink:0, display:"flex", alignItems:"center",
+      justifyContent:"center", background:r.bg, color:r.ink, fontSize:size * (ini.length > 2 ? 0.28 : 0.36), fontWeight:700, letterSpacing:"0.02em",
+      border:`1px solid ${role === "pmo" ? `${GOLD}55` : T.border}`, boxShadow: role === "pmo" ? `0 2px 8px ${NAVY}44` : "none" }}>{ini}</span>
+  );
+}
+
+// A thin line across the thread with the day in a pill.
+function UDayDivider({ T, at }) {
+  return (
+    <div role="separator" data-day={uDayKey(at)} style={{ display:"flex", alignItems:"center", gap:10, margin:"6px 0 14px" }}>
+      <span style={{ flex:1, height:1, background:T.border }} />
+      <span style={{ fontSize:11, fontWeight:600, color:T.muted, padding:"3px 11px", borderRadius:R.pill, background:T.surface,
+        border:`1px solid ${T.border}`, letterSpacing:"0.02em", whiteSpace:"nowrap" }}>{uDayLabel(at)}</span>
+      <span style={{ flex:1, height:1, background:T.border }} />
     </div>
   );
 }
 
-function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelReply, canPost, headView }) {
-  if (!canPost) return (
-    <div style={{ padding:"14px 20px", borderTop:`1px solid ${T.border}`, color:T.dim, fontSize:12, textAlign:"center", flexShrink:0 }}>
-      {headView ? "View only: the PMO and the project managers post here." : "You have read-only access. Comments are view-only for Guests."}
+// renderKind(comment): the card for a request or an update (Ask update); ordinary comments show their text.
+function CommentBubble({ T, comment, replies, onReply, onDelete, depth, renderKind, currentUserId, isCompact }) {
+  const role = comment.author_role || comment.user_profiles?.role;
+  const rc   = uRole(T, role);
+  const name = comment.author_name || comment.user_profiles?.full_name || comment.user_profiles?.username;
+  const deleted = !name;
+  const kind = kindOf(comment);
+  const card = kind !== "comment" && !depth && renderKind ? renderKind(comment) : null;
+  const tone = !card ? null : kind === "update" ? (OVERALL[comment.data?.overall]?.color || EMERALD) : AMBER;
+  const mine = !!currentUserId && comment.author_id === currentUserId;
+  const pmo  = role === "pmo";
+  // PMO posts are tinted gold-blue; others sit on the card colour. Cards keep their own toned edge.
+  const bubbleBg = card ? T.card2
+    : pmo ? `linear-gradient(135deg, ${BRAND.blue}${T.mode === "dark" ? "2E" : "1A"}, ${GOLD}${T.mode === "dark" ? "14" : "12"})`
+    : T.card2;
+  const bubbleBorder = tone ? `${tone}55` : pmo ? `${GOLD}${T.mode === "dark" ? "3D" : "55"}` : T.border;
+  const radius = depth ? 12 : mine ? "16px 4px 16px 16px" : "4px 16px 16px 16px";
+  const meta = (
+    <div style={{ display:"flex", alignItems:"center", gap:7, marginBottom:5, flexDirection: mine ? "row-reverse" : "row", flexWrap:"wrap" }}>
+      <span style={{ fontSize: depth ? 12 : 12.5, fontWeight:700, color:deleted ? T.dim : T.text }}>{deleted ? "Deleted User" : name}</span>
+      <span style={{ fontSize:9.5, fontWeight:700, color:rc.c, background:`${rc.c}18`, padding:"1px 7px", borderRadius:R.pill, letterSpacing:"0.04em" }}>{rc.label}</span>
+      <span title={uFull(comment.created_at)} style={{ fontSize:11, color:T.dim, fontVariantNumeric:"tabular-nums" }}>{uClock(comment.created_at)}</span>
+      {onDelete && (
+        <button className="pmo-focusable pmo-btn upd-act" onClick={() => onDelete(comment)} title="Delete comment" aria-label="Delete comment"
+          style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, display:"flex", padding:2 }}
+          onMouseEnter={e => { e.currentTarget.style.color = T.textOf(ROSE); }} onMouseLeave={e => { e.currentTarget.style.color = T.dim; }}>
+          <Trash2 size={13} />
+        </button>
+      )}
     </div>
   );
   return (
-    <div style={{ padding:"14px 20px", borderTop:`1px solid ${T.border}`, flexShrink:0, background:T.headerBg }}>
+    <div data-comment={comment.id} data-author-role={role || ""} className={`upd-msg${depth ? "" : " upd-in"}`}
+      style={{ display:"flex", gap: depth ? 8 : 10, alignItems:"flex-start", flexDirection: mine ? "row-reverse" : "row",
+        marginBottom: depth ? 8 : 16, minWidth:0 }}>
+      <UAvatar T={T} name={name} role={role} size={depth ? 24 : (isCompact ? 28 : 34)} />
+      <div style={{ flex: card ? "1 1 auto" : "0 1 auto", minWidth:0, maxWidth: card ? "100%" : (isCompact ? "88%" : "78%"),
+        display:"flex", flexDirection:"column", alignItems: mine ? "flex-end" : "flex-start" }}>
+        {meta}
+        <div data-kind={kind} style={{ background:bubbleBg, borderRadius:radius, padding: card ? "12px 14px" : "9px 13px",
+          border:`1px solid ${bubbleBorder}`, ...(tone ? { borderLeft:`3px solid ${tone}` } : {}), boxSizing:"border-box",
+          width: card ? "100%" : "auto", maxWidth:"100%", boxShadow: T.mode === "dark" ? "0 1px 0 rgba(255,255,255,0.03) inset" : T.shadowSm }}>
+          {card || <div style={{ fontSize:13.5, color:T.text, lineHeight:1.6, whiteSpace:"pre-wrap", wordBreak:"break-word" }}>{comment.body}</div>}
+        </div>
+        {/* A request is answered with the update form, never a reply: a reply would leave it waiting. */}
+        {!depth && onReply && kind !== "update_request" && (
+          <button className="pmo-focusable pmo-btn upd-act" onClick={() => onReply(comment)} style={{ marginTop:4, background:"none", border:"none",
+            cursor:"pointer", fontSize:11.5, color:T.muted, padding:"2px 4px", fontFamily:TYPE.body.fontFamily, display:"inline-flex", alignItems:"center", gap:4 }}>
+            <UReply size={12} /> Reply
+          </button>
+        )}
+        {(replies || []).length > 0 && (
+          <div style={{ marginTop:8, alignSelf:"stretch", paddingLeft: mine ? 0 : 12, paddingRight: mine ? 12 : 0,
+            borderLeft: mine ? "none" : `2px solid ${T.border}`, borderRight: mine ? `2px solid ${T.border}` : "none" }}>
+            {replies.map(r => (
+              <CommentBubble key={r.id} T={T} comment={r} replies={[]} onReply={null} onDelete={onDelete} depth={1}
+                currentUserId={currentUserId} isCompact={isCompact} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// One docked bar: the text grows with what is typed, WhatsApp nudge and Post sit inside it.
+function ComposeBox({ T, value, onChange, onPost, posting, replyingTo, onCancelReply, canPost, headView, nudge, isCompact }) {
+  const taRef = useRef(null);
+  const [waOpen, setWaOpen] = useState(false);
+  useEffect(() => {
+    const el = taRef.current; if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(140, Math.max(22, el.scrollHeight))}px`;
+  }, [value]);
+  useEffect(() => { if (replyingTo) taRef.current?.focus(); }, [replyingTo]);
+  if (!canPost) return (
+    <div style={{ padding:"14px 20px", borderTop:`1px solid ${T.border}`, color:T.dim, fontSize:12, textAlign:"center", flexShrink:0, background:T.headerBg }}>
+      {headView ? "View only: the PMO and the project managers post here." : "You have read-only access. Comments are view-only for Guests."}
+    </div>
+  );
+  const can = !posting && !!value.trim();
+  const wa = T.mode === "light" ? "#0E7A3B" : "#25D366";
+  const waBtn = { width:34, height:34, borderRadius:"50%", flexShrink:0, display:"inline-flex", alignItems:"center", justifyContent:"center",
+    background:"rgba(37,211,102,0.10)", border:"1px solid rgba(37,211,102,0.45)", color:wa, cursor:"pointer", textDecoration:"none" };
+  return (
+    <div style={{ padding: isCompact ? "8px 12px 10px" : "10px 20px 12px", borderTop:`1px solid ${T.border}`, flexShrink:0, background:T.headerBg,
+      paddingRight: isCompact ? orbClearance(true) + 4 : orbClearance(false) + 8, position:"relative" }}>
       {replyingTo && (
-        <div style={{ display:"flex", alignItems:"center", gap:8, padding:"5px 10px", background:T.card2, borderRadius:R.sm, marginBottom:8, fontSize:12, color:T.muted }}>
-          <span>↩ Replying to <strong style={{ color:T.text }}>{replyingTo.author_name || replyingTo.user_profiles?.full_name || replyingTo.user_profiles?.username || "Deleted User"}</strong></span>
-          <button className="pmo-focusable pmo-btn" onClick={onCancelReply} style={{ marginLeft:"auto", background:"none", border:"none", cursor:"pointer", color:T.dim, fontSize:16, padding:0, lineHeight:1 }}>×</button>
+        <div className="pmo-in" style={{ display:"flex", alignItems:"center", gap:8, padding:"5px 10px", background:T.card2, borderRadius:R.sm, marginBottom:8,
+          fontSize:12, color:T.muted, borderLeft:`3px solid ${GOLD}` }}>
+          <span><UReply size={12} style={{ verticalAlign:"-2px" }} /> Replying to <strong style={{ color:T.text }}>{replyingTo.author_name || replyingTo.user_profiles?.full_name || replyingTo.user_profiles?.username || "Deleted User"}</strong></span>
+          <button className="pmo-focusable pmo-btn" onClick={onCancelReply} aria-label="Cancel reply" style={{ marginLeft:"auto", background:"none", border:"none", cursor:"pointer", color:T.dim, fontSize:16, padding:0, lineHeight:1 }}>×</button>
         </div>
       )}
-      <textarea value={value} onChange={e => onChange(e.target.value)}
-        placeholder="Write a comment… (Ctrl+Enter to post)"
-        rows={3}
-        onKeyDown={e => { if (e.key==="Enter" && (e.ctrlKey||e.metaKey)) onPost(); }}
-        style={{ width:"100%", background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.md, padding:"9px 12px", fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", resize:"vertical", boxSizing:"border-box" }}
-      />
-      {/* Keeps clear of the assistant's orb in the bottom-right corner (Wave 1). */}
-      <div style={{ display:"flex", justifyContent:"flex-end", marginTop:8, paddingRight: orbClearance(false) - 20 }}>
-        <button className="pmo-focusable pmo-btn" onClick={onPost} disabled={posting || !value.trim()} style={{
-          padding:"7px 20px", borderRadius:R.sm, border:"none",
-          background: posting||!value.trim() ? T.muted : NAVY,
-          color:"#fff", cursor:posting||!value.trim()?"default":"pointer",
-          fontSize:12, fontWeight:700, fontFamily:TYPE.body.fontFamily,
-          boxShadow: posting||!value.trim() ? "none" : "0 3px 10px rgba(24,80,120,0.3)",
-        }}>{posting ? "Posting…" : "Post Comment"}</button>
+      {waOpen && nudge?.length > 1 && (
+        <div className="pmo-in" role="menu" aria-label="Nudge on WhatsApp" style={{ position:"absolute", bottom:"100%", right: isCompact ? orbClearance(true) + 48 : orbClearance(false) + 56,
+          marginBottom:6, padding:8, borderRadius:R.md, background:T.surface, border:`1px solid ${T.border}`, boxShadow:T.shadowLg, zIndex:5,
+          display:"flex", flexDirection:"column", gap:4, minWidth:200 }}>
+          <span style={{ fontSize:11, color:T.dim, padding:"2px 6px", display:"inline-flex", alignItems:"center", gap:5 }}><MessageCircle size={12} /> Nudge on WhatsApp:</span>
+          {nudge.map(n => (
+            <a key={n.id} role="menuitem" className="pmo-focusable pmo-btn" href={n.href} target="_blank" rel="noopener noreferrer" onClick={() => setWaOpen(false)}
+              style={{ display:"flex", alignItems:"center", gap:8, padding:"6px 8px", borderRadius:R.sm, color:wa, fontSize:12.5, fontWeight:600, textDecoration:"none" }}>
+              <MessageCircle size={13} /> {n.name}
+            </a>
+          ))}
+        </div>
+      )}
+      <div className="upd-bar" style={{ "--upd-ring":`${GOLD}33`, "--upd-ring-b":`${GOLD}88`, display:"flex", alignItems:"flex-end", gap:8,
+        background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:22, padding:"5px 5px 5px 16px", transition:"box-shadow .16s ease" }}>
+        <textarea ref={taRef} value={value} onChange={e => onChange(e.target.value)} rows={1}
+          aria-label={replyingTo ? "Write a reply" : "Write a comment"}
+          placeholder={isCompact ? "Write a comment…" : "Write a comment… (Ctrl+Enter to post)"}
+          onKeyDown={e => { if (e.key==="Enter" && (e.ctrlKey||e.metaKey)) onPost(); }}
+          style={{ flex:1, minWidth:0, background:"transparent", border:"none", padding:"7px 0", fontSize: isCompact ? 16 : 13.5, lineHeight:1.5,
+            color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", resize:"none", boxSizing:"border-box", maxHeight:140, overflowY:"auto" }} />
+        {nudge?.length === 1 && (
+          <a className="pmo-focusable pmo-btn" href={nudge[0].href} target="_blank" rel="noopener noreferrer"
+            aria-label={`Nudge on WhatsApp: ${nudge[0].name}`} title={`Nudge ${nudge[0].name} on WhatsApp`} style={waBtn}>
+            <MessageCircle size={16} />
+          </a>
+        )}
+        {nudge?.length > 1 && (
+          <button type="button" className="pmo-focusable pmo-btn" onClick={() => setWaOpen(v => !v)} aria-expanded={waOpen}
+            aria-label="Nudge on WhatsApp" title={`Nudge on WhatsApp: ${nudge.map(n => n.name).join(", ")}`} style={waBtn}>
+            <MessageCircle size={16} />
+          </button>
+        )}
+        <button className="pmo-focusable pmo-btn" onClick={onPost} disabled={!can} aria-label="Post comment" title="Post comment (Ctrl+Enter)" style={{
+          height:34, minWidth:34, padding: isCompact ? 0 : "0 14px 0 12px", borderRadius:R.pill, border:"none", flexShrink:0,
+          display:"inline-flex", alignItems:"center", justifyContent:"center", gap:6,
+          background: can ? `linear-gradient(135deg, ${GOLD}, ${BRAND.goldDeep || GOLD})` : T.card2,
+          color: can ? NAVY : T.dim, cursor: can ? "pointer" : "default",
+          fontSize:12.5, fontWeight:700, fontFamily:TYPE.body.fontFamily,
+          boxShadow: can ? `0 4px 14px ${GOLD}40` : "none", transition:"background .16s ease, box-shadow .16s ease",
+        }}>{posting ? <Spinner size={14} color={T.muted} /> : <USend size={15} />}{!isCompact && (posting ? "Posting…" : "Post")}</button>
       </div>
     </div>
   );
@@ -11524,6 +11652,8 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
   const [flash,          setFlash]          = useState(null);
   const [composeShown,   setComposeShown]   = useState(false); // phones: the composer while the update form is open
   const [listQ,          setListQ]          = useState("");    // wave 2: search the thread list (name or code)
+  const [listF,          setListF]          = useState("all"); // wave 3: All / Unread / Requested / At risk
+  const threadRef = useRef(null);
   const threadSeq = useRef(0);
   const formRef   = useRef(null);
   const scrolledFor = useRef(null);
@@ -11730,7 +11860,7 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
       // New to *this* reader: someone else wrote it and they have not opened it.
       // Matches the sidebar badge, which has always counted it this way.
       if (c.author_id !== session.user_id && !readIds.has(c.id)) m[c.project_id].unread++;
-      if (!m[c.project_id].lastAt || c.created_at > m[c.project_id].lastAt) m[c.project_id].lastAt = c.created_at;
+      if (!m[c.project_id].lastAt || c.created_at > m[c.project_id].lastAt) { m[c.project_id].lastAt = c.created_at; m[c.project_id].lastRole = c.author_role || c.user_profiles?.role || null; }
     });
     return m;
   }, [summary, readIds, session.user_id]);
@@ -11758,6 +11888,22 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
   // PMs can post on any project they can see (RLS already restricts to assigned projects)
   // The Head PMO reads Updates only: his posts would carry the PMO's role and alert the managers as the PMO.
   const canPost = !session.headView && (session.role === "pmo" || session.role === "project_manager" || session.role === "guest");
+
+  // Wave 3: list filters, counted from the list as it stands (no new reads).
+  const riskOf = (id) => { const st = statusOf[id]; return !!(st && !st.pending_since && st.updated_at && (st.overall === "at_risk" || st.overall === "delayed")); };
+  const listCounts = useMemo(() => ({
+    unread: displayProjects.filter(p => (commentsByProject[p.id]?.unread || 0) > 0).length,
+    asked:  displayProjects.filter(p => !!statusOf[p.id]?.pending_since).length,
+    risk:   displayProjects.filter(p => riskOf(p.id)).length,
+  }), [displayProjects, commentsByProject, statusOf]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const shownProjects = useMemo(() => {
+    const q = listQ.trim().toLowerCase();
+    return displayProjects
+      .filter(p => !q || `${p.code || ""} ${p.name || ""}`.toLowerCase().includes(q))
+      .filter(p => listF === "unread" ? (commentsByProject[p.id]?.unread || 0) > 0
+        : listF === "asked" ? !!statusOf[p.id]?.pending_since
+        : listF === "risk" ? riskOf(p.id) : true);
+  }, [displayProjects, listQ, listF, commentsByProject, statusOf]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const { roots, replies } = useMemo(() => buildTree(thread), [thread]);
 
@@ -11805,9 +11951,37 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
     return Promise.all([loadThread(selId, { quiet:true }), loadSummary()]);
   };
 
+  // WhatsApp nudge (PMO only): one link per assigned manager with a phone, now inside the composer bar (wave 3).
+  const nudge = useMemo(() => {
+    if (!canEditPmo(session)) return null;
+    const proj = projects.find(p => p.id === selId);
+    const withPhone = threadPMs.filter(pm => pm.phone && pm.phone.trim());
+    if (!proj || withPhone.length === 0) return null;
+    const msg = `PMO Update — ${proj.code || "-"}: ${proj.name}\n\nThere is a new update for you on the PMO Portal. Please review and respond:\n${PORTAL_LINK}`;
+    return withPhone.map(pm => ({ id:pm.id, name:pm.full_name || pm.username,
+      href:`https://wa.me/${pm.phone.replace(/[^0-9]/g,"")}?text=${encodeURIComponent(msg)}` }));
+  }, [session, projects, selId, threadPMs]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Wave 3: a chat opens at its newest message (not while the manager's form is due: it scrolls to the form).
+  useEffect(() => {
+    if (loadingThread || !selId) return;
+    if (formOpen) return;
+    const el = threadRef.current; if (!el) return;
+    // Cards load lazily and grow after the first frame: pin to the bottom a few times while they settle.
+    // Any scroll that leaves the bottom (the reader, or a guided scroll to one message) stops the pinning.
+    let moved = false;
+    const onScroll = () => { if (el.scrollHeight - el.clientHeight - el.scrollTop > 8) moved = true; };
+    const pin = () => { if (!moved) el.scrollTop = el.scrollHeight; };
+    el.addEventListener("scroll", onScroll, { passive:true });
+    const t = requestAnimationFrame(pin);
+    const ts = [250, 700, 1400].map(ms => setTimeout(pin, ms));
+    return () => { cancelAnimationFrame(t); ts.forEach(clearTimeout); el.removeEventListener("scroll", onScroll); };
+  }, [loadingThread, selId]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <div style={{ flex:1, display:"flex", overflow:"hidden" }}>
+      <style>{UPD_CSS}</style>
 
       {/* ── Left sidebar ── */}
       <div ref={listNear} data-tour="updates-list" className="pmo-near pmo-in" style={{ position:"relative", "--near-light":`${BRAND.blue}14`,
@@ -11836,15 +12010,36 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
           ))}
         </div>
 
-        {/* Wave 2: search the list (100+ threads) */}
-        <div style={{ padding:"10px 12px", borderBottom:`1px solid ${T.border}`, flexShrink:0 }}>
+        {/* Wave 2: search the list (100+ threads); wave 3: filter chips from what the list already holds */}
+        <div style={{ padding:"10px 12px 8px", borderBottom:`1px solid ${T.border}`, flexShrink:0 }}>
           <Input T={T} size="sm" icon={Search} value={listQ} onChange={e => setListQ(e.target.value)} onClear={() => setListQ("")}
             placeholder="Search projects…" aria-label="Search the project list" style={{ width:"100%" }} />
+          {displayProjects.length > 0 && (
+            <div role="group" aria-label="Filter threads" style={{ display:"flex", gap:5, flexWrap:"wrap", marginTop:8 }}>
+              {[["all", "All", displayProjects.length, T.blueBright], ["unread", "Unread", listCounts.unread, ROSE],
+                ["asked", "Requested", listCounts.asked, AMBER], ["risk", "At risk", listCounts.risk, DATA.danger]].map(([k, label, n, c]) => {
+                const on = listF === k;
+                return (
+                  <button key={k} type="button" className="pmo-focusable pmo-btn" aria-pressed={on} data-list-filter={k}
+                    onClick={() => setListF(on && k !== "all" ? "all" : k)} disabled={k !== "all" && !n && !on}
+                    style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"3px 9px", borderRadius:R.pill, fontSize:11, fontWeight:on ? 700 : 600,
+                      fontFamily:TYPE.body.fontFamily, cursor: k !== "all" && !n && !on ? "default" : "pointer",
+                      border:`1px solid ${on ? `${c}88` : T.border}`, background: on ? `${c}${T.badge}` : "transparent",
+                      color: on ? T.textOf(c) : (k !== "all" && !n ? T.dim : T.muted), opacity: k !== "all" && !n && !on ? 0.6 : 1 }}>
+                    {k !== "all" && <span aria-hidden="true" style={{ width:6, height:6, borderRadius:"50%", background:c, opacity: n ? 1 : 0.4 }} />}
+                    {label}<span style={{ fontVariantNumeric:"tabular-nums", opacity:0.8 }}>{n}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
         {/* Project list */}
         <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }) }}>
-          {listQ.trim() && displayProjects.length > 0 && !displayProjects.some(p => `${p.code || ""} ${p.name || ""}`.toLowerCase().includes(listQ.trim().toLowerCase())) ? (
-            <div style={{ padding:"24px 16px", textAlign:"center", color:T.dim, fontSize:12, lineHeight:1.7 }}>No project matches “{listQ.trim()}”.</div>
+          {displayProjects.length > 0 && shownProjects.length === 0 ? (
+            <div style={{ padding:"24px 16px", textAlign:"center", color:T.dim, fontSize:12, lineHeight:1.7 }}>
+              {listQ.trim() ? <>No project matches “{listQ.trim()}”{listF !== "all" ? " in this filter" : ""}.</> : "No project in this filter."}
+            </div>
           ) : displayProjects.length === 0 ? (
             <div style={{ padding:"24px 16px", textAlign:"center", color:T.dim, fontSize:12, lineHeight:1.7 }}>
               {view==="inbox"
@@ -11855,7 +12050,7 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                   ? "No projects assigned to you yet.\nContact the PMO to get access."
                   : "No projects with comments yet."}
             </div>
-          ) : displayProjects.filter(p => !listQ.trim() || `${p.code || ""} ${p.name || ""}`.toLowerCase().includes(listQ.trim().toLowerCase())).map(p => {
+          ) : shownProjects.map(p => {
             const cm = commentsByProject[p.id] || { total:0, unread:0 };
             const selected = selId === p.id;
             // Wave 2: a small tile with the project's initials, tinted by its latest status (amber while an update is asked).
@@ -11863,15 +12058,23 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
             const tint = st0?.pending_since ? AMBER : (st0?.updated_at && OVERALL[st0.overall] ? OVERALL[st0.overall].color : (cm.unread > 0 ? ROSE : T.blueBright));
             const ini = String(p.name || "?").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
             return (
-              <div key={p.id} data-project-id={p.id} onClick={() => selectProject(p)} style={{
+              <div key={p.id} data-project-id={p.id} data-sel={selected ? "" : undefined} className="upd-row" onClick={() => selectProject(p)}
+                role="button" tabIndex={0} aria-current={selected ? "true" : undefined}
+                onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectProject(p); } }} style={{
+                "--upd-hover": T.mode === "dark" ? "rgba(255,255,255,0.035)" : `${NAVY}0A`,
                 padding:"11px 14px 11px 12px", cursor:"pointer", borderBottom:`1px solid ${T.border}`,
-                background: selected ? `${NAVY}22` : "transparent",
+                background: selected ? (T.mode === "dark" ? `linear-gradient(90deg, ${GOLD}1A, ${NAVY}22 60%)` : `linear-gradient(90deg, ${GOLD}1F, ${NAVY}0A 60%)`) : undefined,
                 borderLeft:`3px solid ${selected ? GOLD : "transparent"}`,
-                transition:"background .1s", display:"flex", gap:10, alignItems:"flex-start",
+                display:"flex", gap:10, alignItems:"flex-start", outlineOffset:-2,
               }}>
-                <span aria-hidden="true" style={{ width:30, height:30, borderRadius:R.sm, flexShrink:0, marginTop:1, display:"flex", alignItems:"center",
-                  justifyContent:"center", background:`${tint}${T.mode === "dark" ? "26" : "1A"}`, color:T.textOf(tint), fontSize:11, fontWeight:700,
-                  letterSpacing:"0.02em" }}>{ini}</span>
+                <span aria-hidden="true" style={{ position:"relative", width:34, height:34, borderRadius:R.md, flexShrink:0, marginTop:1, display:"flex", alignItems:"center",
+                  justifyContent:"center", background:`${tint}${T.mode === "dark" ? "26" : "1A"}`, color:T.textOf(tint), fontSize:11.5, fontWeight:700,
+                  letterSpacing:"0.02em", border:`1px solid ${tint}33` }}>{ini}
+                  {/* Wave 3: who wrote last, as a small role dot on the tile */}
+                  {cm.lastRole && <span title={`Last post by ${{ pmo:"the PMO", project_manager:"a project manager", guest:"a guest" }[cm.lastRole] || "someone"}`}
+                    style={{ position:"absolute", right:-3, bottom:-3, width:12, height:12, borderRadius:"50%", border:`2px solid ${T.surface}`,
+                      background: cm.lastRole === "pmo" ? GOLD : cm.lastRole === "project_manager" ? DATA.info : DATA.neutral }} />}
+                </span>
                 <div style={{ flex:1, minWidth:0 }}>
                 <div style={{ display:"flex", alignItems:"center", gap:6 }}>
                   {cm.unread > 0 && <span style={{ width:7, height:7, borderRadius:"50%", background:ROSE, flexShrink:0 }} />}
@@ -11882,10 +12085,10 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                     </span>
                   )}
                 </div>
-                <div data-peek={p.name} style={{ fontSize:12.5, color:T.text, marginTop:2, lineHeight:1.3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</div>
+                <div data-peek={p.name} style={{ fontSize:13, fontWeight: cm.unread > 0 ? 700 : 600, color:T.text, marginTop:2, lineHeight:1.3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</div>
                 {cm.total > 0 && (
-                  <div style={{ fontSize:11, color:T.dim, marginTop:4 }}>
-                    {cm.total} comment{cm.total!==1?"s":""} · {timeAgo(cm.lastAt)}
+                  <div style={{ fontSize:11, color:T.dim, marginTop:3, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                    {cm.lastRole ? `${{ pmo:"PMO", project_manager:"Manager", guest:"Guest" }[cm.lastRole] || "Someone"} wrote last · ` : ""}{timeAgo(cm.lastAt)} · {cm.total} comment{cm.total!==1?"s":""}
                   </div>
                 )}
                 {(() => {
@@ -11934,69 +12137,135 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
           </button>
         )}
         {!selId ? (
-          <div data-updates-overview className="pmo-scroll" style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:8, color:T.dim, overflow:"auto", padding:"24px 20px" }}>
-            {/* Wave 2: the empty pane is an Updates overview, from what the list already holds. */}
+          <div data-updates-overview className="pmo-scroll" style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-start", gap:8, color:T.dim, overflow:"auto", padding:"28px 24px 96px" }}>
+            {/* Wave 3: the empty pane is an Updates overview (who is waiting, what needs a reply, latest posts),
+                all from what the list already holds; nothing new is read. */}
             {(() => {
               const vis = new Set(projects.map(p => p.id));
-              const sts = Object.entries(statusOf).filter(([id]) => vis.has(id)).map(([, r]) => r);
-              const waiting = sts.filter(r => r.pending_since).length;
-              const answered = sts.filter(r => !r.pending_since && r.updated_at && OVERALL[r.overall]);
+              const byId = Object.fromEntries(projects.map(p => [p.id, p]));
+              const sts = Object.entries(statusOf).filter(([id]) => vis.has(id));
+              const waitingRows = sts.filter(([, r]) => r.pending_since).sort((a, b) => String(a[1].pending_since).localeCompare(String(b[1].pending_since)));
+              const waiting = waitingRows.length;
+              const answered = sts.map(([, r]) => r).filter(r => !r.pending_since && r.updated_at && OVERALL[r.overall]);
               const by = Object.keys(OVERALL).map(k => ({ k, n: answered.filter(r => r.overall === k).length, ...OVERALL[k] }));
               const active = projects.filter(p => commentsByProject[p.id]?.total).length;
+              const needReply = projects.filter(p => (commentsByProject[p.id]?.unread || 0) > 0)
+                .sort((a, b) => commentsByProject[b.id].lastAt.localeCompare(commentsByProject[a.id].lastAt));
               const recent = [...projects].filter(p => commentsByProject[p.id]?.lastAt)
-                .sort((a, b) => commentsByProject[b.id].lastAt.localeCompare(commentsByProject[a.id].lastAt)).slice(0, 4);
-              const tile = (label, value, c, sub) => (
-                <div style={{ flex:"1 1 130px", minWidth:0, padding:"12px 14px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`,
-                  boxShadow:T.shadowSm, position:"relative", overflow:"hidden", textAlign:"left" }}>
-                  <span aria-hidden="true" style={{ position:"absolute", left:0, top:10, bottom:10, width:3, borderRadius:R.pill, background:c }} />
-                  <div style={{ ...TYPE.label, color:T.muted }}>{label}</div>
-                  <div style={{ fontSize:24, fontWeight:700, color:T.text, marginTop:4, fontVariantNumeric:"tabular-nums" }}>{value}</div>
-                  <div style={{ ...TYPE.caption, color:T.dim, marginTop:1 }}>{sub}</div>
-                </div>
+                .sort((a, b) => commentsByProject[b.id].lastAt.localeCompare(commentsByProject[a.id].lastAt)).slice(0, 5);
+              const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+              const pm = session.role === "project_manager";   // a manager is asked; a guest only watches
+              const sentence = inboxCount || waiting
+                ? [inboxCount ? `${pl(inboxCount, "unread comment")} in ${pl(needReply.length, "thread")}` : null,
+                   waiting ? (pm ? `${pl(waiting, "update")} asked of you` : `${pl(waiting, "update")} waiting on managers`) : null].filter(Boolean).join(", ")
+                : "All caught up: nothing unread and no update waiting";
+              const projIni = (p) => String(p?.name || "?").replace(/[^A-Za-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+              const row = (p, right, key, extra) => (
+                <button key={key || p.id} type="button" className="pmo-focusable pmo-btn upd-ov-row" data-ov-project={p.id} onClick={() => selectProject(p)}
+                  style={{ display:"flex", width:"100%", alignItems:"center", gap:10, padding:"8px 14px", background:"none", border:"none",
+                    borderTop:`1px solid ${T.border}`, cursor:"pointer", textAlign:"left", fontFamily:TYPE.body.fontFamily }}>
+                  <span aria-hidden="true" style={{ width:26, height:26, borderRadius:R.sm, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+                    fontSize:10, fontWeight:700, background:`${extra || T.blueBright}${T.mode === "dark" ? "26" : "1A"}`, color:T.textOf(extra || T.blueBright) }}>{projIni(p)}</span>
+                  <span style={{ flex:1, minWidth:0 }}>
+                    <span style={{ display:"block", fontSize:12.5, fontWeight:600, color:T.text, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</span>
+                    <span style={{ display:"block", fontSize:10.5, color:T.dim, fontFamily:"monospace" }}>{p.code || "-"}</span>
+                  </span>
+                  {right}
+                </button>
+              );
+              const card = (title, Icon, c, insight, body, key) => (
+                <section key={key} className="ds-rise" style={{ borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, overflow:"hidden",
+                  boxShadow:T.shadowSm, minWidth:0, display:"flex", flexDirection:"column", breakInside:"avoid", marginBottom:SP.md }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:10, padding:"12px 14px 10px" }}>
+                    <span aria-hidden="true" style={{ width:28, height:28, borderRadius:R.sm, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center",
+                      background:`${c}${T.badge}`, color:T.textOf(c) }}><Icon size={15} strokeWidth={1.9} /></span>
+                    <div style={{ minWidth:0 }}>
+                      <div style={{ fontFamily:brandSerif(), fontSize:15.5, fontWeight:600, color:T.text, lineHeight:1.25 }}>{title}</div>
+                      {insight && <div style={{ ...TYPE.caption, color:T.dim, marginTop:1 }}>{insight}</div>}
+                    </div>
+                  </div>
+                  {body}
+                </section>
+              );
+              const calm = (text) => <div style={{ ...TYPE.bodySm, color:T.dim, padding:"12px 14px 14px", borderTop:`1px solid ${T.border}` }}>{text}</div>;
+              // Status donut: one arc per overall status, from the managers' latest updates.
+              const C = 2 * Math.PI * 30; let acc = 0;
+              const donut = (
+                <svg width="88" height="88" viewBox="0 0 80 80" role="img" aria-label={by.map(x => `${x.label} ${x.n}`).join(", ")} style={{ flexShrink:0 }}>
+                  <circle cx="40" cy="40" r="30" fill="none" stroke={T.border} strokeWidth="9" />
+                  {by.filter(x => x.n).map(x => {
+                    const len = (x.n / Math.max(1, answered.length)) * C; const off = acc; acc += len;
+                    return <circle key={x.k} cx="40" cy="40" r="30" fill="none" stroke={x.color} strokeWidth="9" transform="rotate(-90 40 40)"
+                      strokeDasharray={`${Math.max(0, len - (answered.length > 1 ? 1.5 : 0))} ${C}`} strokeDashoffset={-off} />;
+                  })}
+                  <text x="40" y="44" textAnchor="middle" fontSize="15" fontWeight="700" fill={T.text} fontFamily={TYPE.body.fontFamily}>{answered.length}</text>
+                </svg>
               );
               return (
-                <div style={{ width:"100%", maxWidth:620, display:"flex", flexDirection:"column", gap:SP.md }}>
-                  <div style={{ display:"flex", alignItems:"center", gap:10 }}>
-                    <div style={{ width:40, height:40, borderRadius:R.lg, background:T.info+T.badge, border:`1px solid ${T.info}26`, display:"flex",
-                      alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-                      <MessageSquare size={18} color={T.info} strokeWidth={1.75} />
+                <div style={{ width:"100%", maxWidth:880, display:"flex", flexDirection:"column", gap:SP.md, textAlign:"left" }}>
+                  <div className="ds-rise" style={{ display:"flex", alignItems:"flex-start", gap:12 }}>
+                    <div style={{ width:42, height:42, borderRadius:R.lg, background:`linear-gradient(135deg, ${NAVY}, ${BRAND.blue})`, border:`1px solid ${GOLD}55`,
+                      display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0, boxShadow:`0 6px 18px ${NAVY}44` }}>
+                      <MessageSquare size={19} color={GOLD} strokeWidth={1.8} />
                     </div>
                     <div style={{ minWidth:0 }}>
-                      <div style={{ ...TYPE.h3, color:T.text }}>Select a project to view updates</div>
-                      <div style={{ fontSize:12, color:T.dim }}>Comments and progress updates appear here.</div>
+                      <div style={{ fontSize:10.5, fontWeight:700, letterSpacing:"0.14em", textTransform:"uppercase", color:uGoldText(T) }}>Updates overview</div>
+                      <div data-ov-sentence style={{ fontFamily:brandSerif(), fontSize:21, fontWeight:600, color:T.text, lineHeight:1.3, marginTop:2 }}>{sentence}.</div>
+                      <div style={{ fontSize:12.5, color:T.dim, marginTop:3 }}>Select a project to view updates: comments and progress updates appear here.</div>
                     </div>
                   </div>
-                  <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap" }}>
-                    {tile("Unread", inboxCount, ROSE, "new comments for you")}
-                    {tile("Waiting on managers", waiting, AMBER, "updates asked, not given")}
-                    {tile("Active threads", active, T.blueBright, `of ${projects.length} projects`)}
+                  <UKpiGrid min={170}>
+                    <UKCard T={T} index={0} label="Unread" value={String(inboxCount)} sub={inboxCount ? `in ${pl(needReply.length, "thread")}` : "new comments for you"}
+                      icon={UInbox} color={ROSE} meter={active ? needReply.length / active : 0} />
+                    <UKCard T={T} index={1} label="Waiting on managers" value={String(waiting)} sub={waiting ? `oldest asked ${agoText(waitingRows[0][1].pending_since)}` : "updates asked, not given"}
+                      icon={UHourglass} color={AMBER} meter={sts.length ? waiting / sts.length : 0} />
+                    <UKCard T={T} index={2} label="Active threads" value={String(active)} sub={`of ${projects.length} projects`}
+                      icon={UMsgs} color={T.blueBright} meter={projects.length ? active / projects.length : 0} />
+                  </UKpiGrid>
+                  {/* Two balanced columns (cards keep their own height, no gaps beside a short card). */}
+                  <div data-ov-cards style={{ columnWidth:300, columnGap:SP.md }}>
+                    {card("Waiting on managers", UHourglass, AMBER,
+                      waiting ? `Asked and not yet answered · oldest first` : null,
+                      waiting ? waitingRows.slice(0, 6).map(([id, r], i) => byId[id] && row(byId[id],
+                        <span style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"2px 9px", borderRadius:R.pill, background:`${AMBER}${T.badge}`,
+                          color:T.textOf(AMBER), fontSize:10.5, fontWeight:700, whiteSpace:"nowrap" }} title={`Update requested ${agoText(r.pending_since)}`}>
+                          {i === 0 && <span className="pmo-pulse-dot" style={{ width:6, height:6, borderRadius:"50%", background:AMBER, color:AMBER }} />}
+                          {agoShort(r.pending_since)}
+                        </span>, `w-${id}`, AMBER))
+                        : calm("Nobody is waiting: every update asked for has been given."), "waiting")}
+                    {card("Needs a reply", UInbox, ROSE,
+                      needReply.length ? `Threads with comments you have not opened` : null,
+                      needReply.length ? needReply.slice(0, 6).map(p => row(p,
+                        <span style={{ display:"inline-flex", alignItems:"center", gap:6, whiteSpace:"nowrap" }}>
+                          <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE), background:`${ROSE}${T.badge}`, padding:"2px 7px", borderRadius:R.pill }}>{commentsByProject[p.id].unread} new</span>
+                          <span style={{ ...TYPE.caption, color:T.dim }}>{timeAgo(commentsByProject[p.id].lastAt)}</span>
+                        </span>, `n-${p.id}`, ROSE))
+                        : calm("Inbox zero: every comment has been read."), "reply")}
+                    {answered.length > 0 && card("Latest status from managers", UActivity, T.positive,
+                      `${pl(answered.length, "project")} reported`,
+                      <div style={{ display:"flex", alignItems:"center", gap:SP.lg, padding:"6px 16px 16px", borderTop:`1px solid ${T.border}`, paddingTop:14 }}>
+                        {donut}
+                        <div style={{ display:"flex", flexDirection:"column", gap:7, minWidth:0 }}>
+                          {by.map(x => (
+                            <span key={x.k} style={{ display:"inline-flex", alignItems:"center", gap:8, fontSize:12.5, color:x.n ? T.text : T.dim }}>
+                              <span style={{ width:9, height:9, borderRadius:3, background:x.color, opacity:x.n ? 1 : 0.4 }} />
+                              {x.label}<strong style={{ fontVariantNumeric:"tabular-nums", marginLeft:2 }}>{x.n}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      </div>, "status")}
+                    {recent.length > 0 && card("Latest posts", UUsers, T.blueBright, "Recent conversations, newest first",
+                      recent.map(p => {
+                        const cm = commentsByProject[p.id];
+                        return row(p,
+                          <span style={{ display:"inline-flex", alignItems:"center", gap:6, whiteSpace:"nowrap" }}>
+                            {cm.lastRole && <span title={{ pmo:"PMO", project_manager:"Manager", guest:"Guest" }[cm.lastRole]} style={{ width:8, height:8, borderRadius:"50%",
+                              background: cm.lastRole === "pmo" ? GOLD : cm.lastRole === "project_manager" ? DATA.info : DATA.neutral }} />}
+                            {cm.unread > 0 && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE) }}>{cm.unread} new</span>}
+                            <span style={{ ...TYPE.caption, color:T.dim }}>{timeAgo(cm.lastAt)}</span>
+                          </span>, `r-${p.id}`);
+                      }), "recent")}
                   </div>
-                  {answered.length > 0 && (
-                    <div style={{ padding:"12px 14px", borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}` }}>
-                      <div style={{ ...TYPE.label, color:T.muted, marginBottom:8 }}>Latest status from managers · {answered.length} project{answered.length === 1 ? "" : "s"}</div>
-                      <div style={{ display:"flex", height:8, borderRadius:R.pill, overflow:"hidden", background:T.border }}>
-                        {by.filter(x => x.n).map(x => <div key={x.k} title={`${x.label}: ${x.n}`} style={{ width:`${(x.n / answered.length) * 100}%`, background:x.color }} />)}
-                      </div>
-                      <div style={{ display:"flex", gap:14, flexWrap:"wrap", marginTop:8 }}>
-                        {by.map(x => <span key={x.k} style={{ display:"inline-flex", alignItems:"center", gap:6, ...TYPE.caption, color:T.textSoft }}>
-                          <span style={{ width:8, height:8, borderRadius:2, background:x.color }} />{x.label} · {x.n}</span>)}
-                      </div>
-                    </div>
-                  )}
-                  {recent.length > 0 && (
-                    <div style={{ borderRadius:R.lg, background:T.surface, border:`1px solid ${T.border}`, overflow:"hidden" }}>
-                      <div style={{ ...TYPE.label, color:T.muted, padding:"10px 14px 6px" }}>Recent conversations</div>
-                      {recent.map(p => (
-                        <button key={p.id} type="button" className="pmo-focusable pmo-btn" onClick={() => selectProject(p)}
-                          style={{ display:"flex", width:"100%", alignItems:"center", gap:10, padding:"8px 14px", background:"none", border:"none",
-                            borderTop:`1px solid ${T.border}`, cursor:"pointer", textAlign:"left", fontFamily:TYPE.body.fontFamily }}>
-                          <span style={{ flex:1, minWidth:0, fontSize:12.5, color:T.text, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{p.name}</span>
-                          {commentsByProject[p.id].unread > 0 && <span style={{ fontSize:10, fontWeight:700, color:T.textOf(ROSE) }}>{commentsByProject[p.id].unread} new</span>}
-                          <span style={{ ...TYPE.caption, color:T.dim, whiteSpace:"nowrap" }}>{timeAgo(commentsByProject[p.id].lastAt)}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               );
             })()}
@@ -12035,13 +12304,35 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                     </span>
                   </div>
                 ) : tstate.lastUpdate ? (
-                  <div style={{ ...TYPE.caption, color:T.muted, marginTop:3 }}>
-                    Last update {dayText(tstate.lastUpdate.created_at)}
-                    {OVERALL[lastData?.overall] ? ` · ${OVERALL[lastData.overall].label}` : ""}
-                    {lastPct != null ? ` · PM reports ${Number(lastPct)}%` : ""}
+                  <div style={{ ...TYPE.caption, color:T.muted, marginTop:4, display:"flex", alignItems:"center", gap:7, flexWrap:"wrap" }}>
+                    {OVERALL[lastData?.overall] && (() => { const o = OVERALL[lastData.overall]; return (
+                      <span data-status-pill style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"1px 9px", borderRadius:R.pill,
+                        background:`${o.color}${T.badge}`, border:`1px solid ${o.color}55`, color:T.textOf(o.color), fontSize:10.5, fontWeight:700 }}>
+                        <span style={{ width:6, height:6, borderRadius:"50%", background:o.color }} />{o.label}</span>
+                    ); })()}
+                    <span>
+                      Last update {dayText(tstate.lastUpdate.created_at)}
+                      {lastPct != null ? ` · PM reports ${Number(lastPct)}%` : ""}
+                    </span>
                   </div>
                 ) : null)}
               </div>
+              {/* Wave 3: who manages this project, as overlapping avatars (names on hover). */}
+              {!loadingThread && threadPMs.length > 0 && !vpD.isCompact && (
+                <div data-thread-managers title={`Managed by ${threadPMs.map(m => m.full_name || m.username).join(", ")}`}
+                  style={{ display:"flex", alignItems:"center", gap:8, flexShrink:0 }}>
+                  <span style={{ display:"flex" }}>
+                    {threadPMs.slice(0, 3).map((m, i) => (
+                      <span key={m.id} style={{ marginLeft: i ? -8 : 0, borderRadius:"50%", boxShadow:`0 0 0 2px ${T.surface}` }}>
+                        <UAvatar T={T} name={m.full_name || m.username} role="project_manager" size={28} />
+                      </span>
+                    ))}
+                  </span>
+                  <span style={{ ...TYPE.caption, color:T.dim, maxWidth:140, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                    {threadPMs.length === 1 ? (threadPMs[0].full_name || threadPMs[0].username) : `${threadPMs.length} managers`}
+                  </span>
+                </div>
+              )}
               {/* Phones land on the form already; the button would only squeeze the title. */}
               {formOpen && !vpD.isCompact && (
                 <Button T={T} size="sm" variant="primary" icon={ClipboardCheck}
@@ -12062,7 +12353,7 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
             </div>
 
             {/* Comments */}
-            <div style={{ flex:1, overflow:"auto", padding:"16px 20px" }}>
+            <div ref={threadRef} data-thread-stream style={{ flex:1, overflow:"auto", padding: vpD.isCompact ? "14px 14px 8px" : "18px 24px 10px", minHeight:0 }}>
               {loadingThread ? (
                 <div style={{ textAlign:"center", color:T.muted, fontSize:13, paddingTop:40 }}>Loading thread…</div>
               ) : roots.length === 0 ? (
@@ -12070,14 +12361,18 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                   No comments yet on this project.<br/>
                   <span style={{ fontSize:12 }}>Be the first to post an update below.</span>
                 </div>
-              ) : roots.map(c => (
-                <CommentBubble currentUserId={session.user_id}
-                  key={c.id} T={T} comment={c}
-                  replies={replies[c.id] || []}
-                  onReply={canPost ? setReplyingTo : null}
-                  onDelete={canEditPmo(session) ? deleteComment : null}
-                  depth={0} renderKind={renderKind}
-                />
+              ) : roots.map((c, i) => (
+                <Fragment key={c.id}>
+                  {/* Wave 3: a divider whenever the day changes (PKT). */}
+                  {(i === 0 || uDayKey(c.created_at) !== uDayKey(roots[i - 1].created_at)) && <UDayDivider T={T} at={c.created_at} />}
+                  <CommentBubble currentUserId={session.user_id}
+                    T={T} comment={c}
+                    replies={replies[c.id] || []}
+                    onReply={canPost ? setReplyingTo : null}
+                    onDelete={canEditPmo(session) ? deleteComment : null}
+                    depth={0} renderKind={renderKind} isCompact={vpD.isCompact}
+                  />
+                </Fragment>
               ))}
               {/* The manager's form, while a request waits: last in the thread, just above the composer. */}
               {formOpen && selProject && (
@@ -12105,37 +12400,11 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                   onSent={({ message }) => { setAskOpen(false); afterPost(message || "Request posted in this thread."); }} />
               </Suspense>, document.body)}
 
-            {/* Compose */}
-            {canEditPmo(session) && (() => {
-              const proj = projects.find(p => p.id === selId);
-              const pmsWithPhone = threadPMs.filter(pm => pm.phone && pm.phone.trim());
-              if (!proj || pmsWithPhone.length === 0) return null;
-              const msg = `PMO Update — ${proj.code || "-"}: ${proj.name}\n\nThere is a new update for you on the PMO Portal. Please review and respond:\n${PORTAL_LINK}`;
-              return (
-                // Its own strip above the composer (it had no side padding and
-                // was squeezed into the bottom of the thread).
-                <div style={{ display:"flex", gap:8, alignItems:"center", flexWrap:"wrap", flexShrink:0,
-                  padding:"8px 20px", borderTop:`1px solid ${T.border}`, background:T.headerBg }}>
-                  <span style={{ fontSize:11, color:T.dim, display:"inline-flex", alignItems:"center", gap:5 }}>
-                    <MessageCircle size={12} /> Nudge on WhatsApp:
-                  </span>
-                  {pmsWithPhone.map(pm => (
-                    <a key={pm.id} className="pmo-focusable pmo-btn"
-                       href={`https://wa.me/${pm.phone.replace(/[^0-9]/g,"")}?text=${encodeURIComponent(msg)}`}
-                       target="_blank" rel="noopener noreferrer"
-                       style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px", background:"rgba(37,211,102,0.10)", border:"1px solid rgba(37,211,102,0.45)", borderRadius:R.pill, color: T.mode === "light" ? "#0E7A3B" : "#25D366", fontSize:11.5, fontWeight:600, textDecoration:"none" }}>
-                      {pm.full_name || pm.username}
-                    </a>
-                  ))}
-                </div>
-              );
-            })()}
-
             {/* On a phone the update form needs the room: the composer folds to one line while it is open. */}
             {formOpen && vpD.isCompact && !composeShown && !replyingTo && !body ? (
               <div style={{ padding:"8px 20px", borderTop:`1px solid ${T.border}`, flexShrink:0, background:T.headerBg }}>
                 <button type="button" className="pmo-focusable pmo-btn" onClick={() => setComposeShown(true)} style={{
-                  width:"100%", minHeight:40, borderRadius:R.md, border:`1px solid ${T.inputBorder}`, background:T.inputBg,
+                  width:"100%", minHeight:40, borderRadius:22, border:`1px solid ${T.inputBorder}`, background:T.inputBg,
                   color:T.muted, fontSize:13, textAlign:"left", padding:"0 12px", cursor:"pointer", fontFamily:TYPE.body.fontFamily }}>
                   Write a comment…
                 </button>
@@ -12146,6 +12415,7 @@ function UpdatesPage({ T, session, defaultProjectId, onClearDefault, onReadChang
                 onPost={postComment} posting={posting}
                 replyingTo={replyingTo} onCancelReply={() => setReplyingTo(null)}
                 canPost={canPost} headView={!!session.headView}
+                nudge={nudge} isCompact={vpD.isCompact}
               />
             )}
           </>
