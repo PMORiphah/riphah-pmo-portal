@@ -140,6 +140,15 @@ import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeB
 import ThemeChooser from "./ThemeChooser.jsx";
 import { FRAUNCES, brandSerif } from "./brandSerif.js";
 import { WORKSPACE_ON } from "./workspace.js";
+import { AI_ON } from "./aiFlags.js";
+// Super AI on the project page and its media (preview only): one lazy chunk, absent from production.
+const aiProjectMod = () => import("./ai/ProjectAi.jsx");
+const AiProjectBrief   = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.ProjectBriefCard }))) : null;
+const AiRiskSuggest    = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.RiskSuggestions }))) : null;
+const AiDocStrip       = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.DocAiStrip }))) : null;
+const AiDocReading     = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.DocAiReading }))) : null;
+const AiMediaCaption   = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.MediaAiCaption }))) : null;
+const AiCatchUp        = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.CatchUpButton }))) : null;
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip, Legend);
 
 // Settings rows written before the save path was fixed contain a JSON string
@@ -8754,6 +8763,8 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
   const [dragOver, setDragOver] = useState(false);   // Documents shelf: file dragged over (Wave 2)
   const fileInputRef = useRef(null);
   const canManage = canEditPmo(session);
+  // Super AI (preview): the assistant's reading of each document. Not for PMs.
+  const aiDocs = AI_ON && kind === "document" && session?.role !== "project_manager";
   // Cloudflare R2 free tier: 10 GB stored, portal-wide (files are kept in R2 since 27 Oct 2026; beyond it R2 bills
   // about US$0.015 per GB a month, nothing stops working).
   const STORAGE_CAP_BYTES = 10 * 1024 * 1024 * 1024;
@@ -9027,6 +9038,10 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
       {storageBar}
       {progressLine}
       {err && <div style={{ fontSize:11.5, color:T.textOf(ROSE), marginBottom:10 }}>{err}</div>}
+      {/* Super AI (preview): how many of these files the assistant has read. Not for PMs. */}
+      {aiDocs && !loading && items.length > 0 && (
+        <Suspense fallback={null}><AiDocStrip T={T} session={session} supa={supa} projectId={projectId} total={items.length} /></Suspense>
+      )}
       {dragOver && <div style={{ ...TYPE.caption, color:T.textOf(BRAND.gold), fontWeight:700, marginBottom:8 }}>Drop to upload to this project</div>}
 
       {loading ? (
@@ -9055,7 +9070,8 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
                 const kind = docKind(ext);
                 const ai = rowIdx++;
                 return (
-                <div key={att.id} data-tour="doc-card" data-file={att.file_name} className="pmo-in ds-tr" role="button" tabIndex={0}
+                <Fragment key={att.id}>
+                <div data-tour="doc-card" data-file={att.file_name} className="pmo-in ds-tr" role="button" tabIndex={0}
                   onKeyDown={e => { if (e.key === "Enter") handleOpen(att); }}
                   style={{
                     display:"flex", alignItems:"center", gap:SP.md, minWidth:0,
@@ -9087,6 +9103,13 @@ function ProjectAttachments({ T, session, projectId, kind = "document", render }
                     {canManage && <RowAction T={T} icon={Trash2} title="Delete" danger onClick={()=>handleDelete(att)} />}
                   </RowActions>
                 </div>
+                {aiDocs && (
+                  <Suspense fallback={null}>
+                    <AiDocReading T={T} session={session} supa={supa} projectId={projectId} attachmentId={att.id}
+                      fileName={att.file_name} isCompact={vpA.isCompact} />
+                  </Suspense>
+                )}
+                </Fragment>
               ); })}
               </div>
             </div>
@@ -9501,6 +9524,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   const [selectedPM,   setSelectedPM]   = useState("");
   const [savingPM,     setSavingPM]     = useState(false);
   const [tab,          setTab]          = useState("overview");
+  const [riskKey,      setRiskKey]      = useState(0);       // Super AI: remount the risk panel after a suggestion is accepted
   const [moreFigures,  setMoreFigures]  = useState(false);   // phones: CPI, SPI and EAC behind "More figures" (Wave 2)
   // Sticky project bar (Wave 1 bug 22): once the hero title starts to scroll under the top bar, a
   // slim bar with the project's name and stage takes its place at the top of the page, so a half-cut
@@ -9889,6 +9913,11 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                 {+evm.bac ? fmtFull(evm.bac) : "—"}
               </div>
             </div>
+            {AI_ON && (
+              <Suspense fallback={null}>
+                <AiCatchUp T={T} session={session} supa={supa} projectId={projectId} name={evm.name} onDark onOpenTab={setTab} />
+              </Suspense>
+            )}
             {onGoToDiscussion && (commentCount > 0 || !isHeadView(session)) && (
               <Button T={T} variant={commentCount > 0 ? "accent" : "ghost"}
                 tone={commentCount > 0 ? T.warning : undefined}
@@ -10030,6 +10059,15 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         display: (tab === "timeline" || tab === "wbs") ? "none" : "grid",
         gridTemplateColumns: vpD.isCompact ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(0, 1fr)", gap:SP.lg, alignItems:"start",
       }}>
+
+        {/* Super AI (preview): the AI brief across the top of Overview. PMO, Head PMO and guests; never PMs. */}
+        {AI_ON && tab === "overview" && session?.role !== "project_manager" && (
+          <div data-ai-overview="" style={{ gridColumn:"1 / -1", minWidth:0 }}>
+            <Suspense fallback={null}>
+              <AiProjectBrief T={T} session={session} supa={supa} projectId={projectId} onOpenTab={setTab} compact={vpD.isCompact} />
+            </Suspense>
+          </div>
+        )}
 
         {/* Overview */}
         <div style={{ display: tab === "overview" ? "flex" : "none", flexDirection:"column", alignSelf:"stretch", minWidth:0 }}>
@@ -10577,13 +10615,25 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         <div data-tour="detail-sitevisit" style={{ display: tab === "sitevisit" ? "block" : "none", gridColumn:"1 / -1", minWidth:0 }}>
           {tab === "sitevisit" && (
             <ProjectAttachments T={T} session={session} projectId={projectId} kind="site_visit"
-              render={(api) => <SiteVisitGallery T={T} {...api} />} />
+              render={(api) => <SiteVisitGallery T={T} {...api}
+                aiCaption={AI_ON && session?.role !== "project_manager" ? (m, variant) => (
+                  <Suspense fallback={null}>
+                    <AiMediaCaption T={T} session={session} supa={supa} projectId={projectId} attachmentId={m.id} variant={variant} />
+                  </Suspense>) : undefined} />} />
           )}
         </div>
 
         {tab === "risks" && session?.role !== "project_manager" && (
-          <div style={{ gridColumn:"1 / -1" }}>
-            <ProjectRisksPanel T={T} session={session} supa={supa} projectId={projectId}
+          <div style={{ gridColumn:"1 / -1", minWidth:0 }}>
+            {AI_ON && (
+              <div style={{ padding: vpD.isCompact ? `${SP.md}px 0 0` : `${SP.lg}px ${SP.lg}px 0` }}>
+                <Suspense fallback={null}>
+                  <AiRiskSuggest T={T} session={session} supa={supa} projectId={projectId} onOpenTab={setTab}
+                    onAccepted={() => setRiskKey(k => k + 1)} />
+                </Suspense>
+              </div>
+            )}
+            <ProjectRisksPanel key={riskKey} T={T} session={session} supa={supa} projectId={projectId}
               canWrite={canManageRisks} />
           </div>
         )}

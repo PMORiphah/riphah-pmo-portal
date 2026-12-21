@@ -26,6 +26,11 @@ const statusForms = () => import("./PastStatusForms.jsx").catch(() => {
 });
 // PRs tab (PMO, 13 Nov 2026), loaded only when opened.
 const PrsTab = lazy(() => import("./ProjectPrs.jsx").then(m => ({ default: m.PrsTab })));
+// Super AI (preview only): the past project's AI brief and Catch me up; absent from production.
+import { AI_ON } from "./aiFlags.js";
+const aiPastMod = () => import("./ai/ProjectAi.jsx");
+const AiPastBrief = AI_ON ? lazy(() => aiPastMod().then(m => ({ default: m.ProjectBriefCard }))) : null;
+const AiPastCatchUp = AI_ON ? lazy(() => aiPastMod().then(m => ({ default: m.CatchUpButton }))) : null;
 const AskStatusModal   = lazy(() => statusForms().then(m => ({ default: m.AskStatusModal })));
 const StatusAnswerForm = lazy(() => statusForms().then(m => ({ default: m.StatusAnswerForm })));
 
@@ -1180,6 +1185,11 @@ function PastProjectDetail({ T, session, supa, row, roll, isPMO, viewer = false,
             {isPMO && !ro && (
               <Button T={T} size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing(true)}>Edit project</Button>
             )}
+            {AI_ON && (
+              <Suspense fallback={null}>
+                <AiPastCatchUp T={T} session={session} supa={supa} pastProjectId={row.id} name={row.name} size="sm" />
+              </Suspense>
+            )}
           </div>
         </div>
         <div style={{ ...TYPE.caption, color:T.muted, marginTop:4 }}>
@@ -1201,6 +1211,16 @@ function PastProjectDetail({ T, session, supa, row, roll, isPMO, viewer = false,
           <StatusTile T={T} row={row} onClick={() => setTab("followup")} />
         </div>
       </Surface>
+
+      {/* Super AI (preview): the AI brief of this past project. PMO, Head PMO and guests; never PMs. */}
+      {AI_ON && session?.role !== "project_manager" && (
+        <div data-ai-past-brief-wrap="" style={{ marginBottom:SP.md, minWidth:0 }}>
+          <Suspense fallback={null}>
+            <AiPastBrief T={T} session={session} supa={supa} pastProjectId={row.id} compact={isCompact}
+              title="Where this past project stands" />
+          </Suspense>
+        </div>
+      )}
 
       <div className="pmo-scroll" style={{ overflowX: isCompact ? "auto" : "visible", marginBottom:SP.lg }}>
         <Tabs T={T} active={tab} onChange={setTab} isMobile={isCompact}

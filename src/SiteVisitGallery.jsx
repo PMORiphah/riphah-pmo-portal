@@ -54,7 +54,7 @@ function injectSvCss() {
 export function SiteVisitGallery({
   T, items, loading, canManage, err,
   onUpload, onDelete, getUrl, uploading, onReorder, progressLine,
-  storageBar,
+  storageBar, aiCaption,
 }) {
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -602,6 +602,9 @@ export function SiteVisitGallery({
         </div>
       )}
 
+      {/* Super AI (preview): what the assistant sees in the current photo. The caller decides who gets it. */}
+      {aiCaption && !loading && !arranging && current && aiCaption(current, "panel")}
+
       {/* Full screen */}
       {lightbox && current && (
         <div
@@ -628,6 +631,7 @@ export function SiteVisitGallery({
           </div>
           <div style={{ position:"fixed", left:0, right:0, bottom:16, textAlign:"center",
             ...TYPE.bodySm, color:"rgba(255,255,255,.8)", pointerEvents:"none" }}>
+            {aiCaption && aiCaption(current, "lightbox")}
             {current.file_name} — {safeIdx + 1} of {items.length}
           </div>
         </div>
