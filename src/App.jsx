@@ -7927,6 +7927,10 @@ function SchedulePage({ T, session, onSelectProject }) {
   );
 }
 
+// Wave 3 (perf): CPI/SPI gauges and the portfolio S-curve. The S-curve is lazy (recharts).
+import { EvmGauge, indexTone as evmTone, BudgetWaterfall, WorkTimeBullet, SignedBar, PairBars, ScheduleBullet } from "./evmViz.jsx";
+const SCurveChart = lazy(() => import("./SCurve.jsx").then(m => ({ default: m.SCurveChart })));
+
 function PerformancePage({ T, session, onSelectProject }) {
   const vpD = useViewport();
   const [rows, setRows] = useState([]);
@@ -7978,6 +7982,34 @@ function PerformancePage({ T, session, onSelectProject }) {
   const portSPI = totalPV > 0 ? totalEV / totalPV : null;
   const portCV  = executing.length > 0 ? totalEV - totalAC : null;
   const portSV  = executing.length > 0 ? totalEV - totalPV : null;
+
+  // Wave 3: the portfolio S-curve. Each executing project's planned value grows in a straight line
+  // over its planned span (PV = BAC × time elapsed, as project_metrics computes it); the sum over the
+  // projects is the plan. The status date is where the metrics place the projects' elapsed time (in
+  // the live portal that is today). Earned schedule = the date the plan reached today's earned value.
+  const scurve = useMemo(() => {
+    const ps = executing.map(r => ({ b:+r.bac || 0, s:r.start_date ? Date.parse(r.start_date) : NaN, e:r.end_date ? Date.parse(r.end_date) : NaN,
+      f:r.time_elapsed_fraction == null ? null : +r.time_elapsed_fraction })).filter(x => x.b > 0 && isFinite(x.s) && isFinite(x.e) && x.e > x.s);
+    if (!ps.length) return null;
+    const ds = ps.filter(x => x.f > 0 && x.f < 1).map(x => x.s + x.f * (x.e - x.s)).sort((a, b) => a - b);
+    const statusT = ds.length ? ds[Math.floor(ds.length / 2)] : Date.now();
+    const lo = Math.min(...ps.map(x => x.s)), hi = Math.max(...ps.map(x => x.e));
+    const at = (t) => ps.reduce((sum, x) => sum + x.b * Math.max(0, Math.min(1, (t - x.s) / (x.e - x.s))), 0);
+    const N = 96, ts = new Set();
+    for (let i = 0; i <= N; i++) ts.add(Math.round(lo + (hi - lo) * i / N));
+    if (statusT > lo && statusT < hi) ts.add(Math.round(statusT));
+    const data = [...ts].sort((a, b) => a - b).map(t => { const v = at(t); return { t, plan: t <= statusT ? v : null, future: t >= statusT ? v : null }; });
+    let esT = null;
+    if (totalEV > 0) {
+      if (totalEV >= at(hi)) esT = hi;
+      else { let a = lo, b = hi; for (let k = 0; k < 40; k++) { const m = (a + b) / 2; if (at(m) < totalEV) a = m; else b = m; } esT = b; }
+    }
+    const near = Math.abs(statusT - Date.now()) < 2 * 864e5;
+    const md = (t) => { const d = new Date(t); return `${d.getDate()} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]}`; };
+    return { data, statusT, esT, bac: ps.reduce((x, p) => x + p.b, 0), left: executing.length - ps.length,
+      label: near ? "Today" : `As of ${md(statusT)}`, esLabel: esT != null ? md(esT) : null,
+      days: esT != null ? Math.round((statusT - esT) / 864e5) : null };
+  }, [executing, totalEV]);
 
   // Filter config
   const FILTERS = useMemo(() => [
@@ -8069,15 +8101,70 @@ function PerformancePage({ T, session, onSelectProject }) {
           sub={`Earned ${fmtM(totalEV)} of ${fmtM(totalPV)} planned · ${fmtM(totalAC)} released (AC) · ${delayedN} delayed · ${overN} over budget`}
           kpis={[
             { label:"CPI", value: portCPI ? fmtR(portCPI) : "—", sub:`Cost variance ${fmtMv(portCV)}`, icon:Wallet,
-              color: portCPI ? cpiClr(portCPI) : "#8B9AAE", meter: portCPI ? Math.min(1, portCPI) : 0, "data-kpi":"perf-cpi" },
+              color: portCPI ? cpiClr(portCPI) : "#8B9AAE", visual: <EvmGauge T={T} value={portCPI} label="CPI" width={138} />, "data-kpi":"perf-cpi" },
             { label:"SPI", value: portSPI ? fmtR(portSPI) : "—", sub:`Schedule variance ${fmtMv(portSV)}`, icon:Clock,
-              color: portSPI ? cpiClr(portSPI) : "#8B9AAE", meter: portSPI ? Math.min(1, portSPI) : 0, "data-kpi":"perf-spi" },
+              color: portSPI ? cpiClr(portSPI) : "#8B9AAE", visual: <EvmGauge T={T} value={portSPI} label="SPI" width={138} />, "data-kpi":"perf-spi" },
             { label:"Earned value", value: fmtM(totalEV), sub:`of ${fmtM(totalPV)} planned value`, icon:Target,
-              color: BRAND.gold, meter: totalPV > 0 ? Math.min(1, totalEV / totalPV) : 0 },
+              color: BRAND.gold, visual: executing.length ? <PairBars T={T} rows={[
+                { label:"Earned (EV)", v:totalEV, text:fmtM(totalEV), c:EMERALD }, { label:"Planned (PV)", v:totalPV, text:fmtM(totalPV), c:BRAND.gold }]} />
+                : undefined, meter: totalPV > 0 ? Math.min(1, totalEV / totalPV) : 0 },
             { label:"Released (AC)", value: fmtM(totalAC), sub:`${executing.length} project${executing.length === 1 ? "" : "s"} actively executing`, icon:Landmark,
-              color: BRAND.blueBright, meter: totalEV > 0 ? Math.min(1, totalAC / Math.max(totalEV, totalAC)) : 0 },
+              color: BRAND.blueBright, visual: executing.length ? <PairBars T={T} rows={[
+                { label:"Released (AC)", v:totalAC, text:fmtM(totalAC), c:BRAND.blueBright }, { label:"Earned (EV)", v:totalEV, text:fmtM(totalEV), c:EMERALD }]} />
+                : undefined, meter: totalEV > 0 ? Math.min(1, totalAC / Math.max(totalEV, totalAC)) : 0 },
           ]} />
       </div>
+
+      {/* ── Portfolio S-curve (Wave 3) ── */}
+      {scurve && (
+        <CChartCard T={T} data-perf-scurve="" icon={TrendingUp} color={GOLD}
+          title="Planned against earned value"
+          insight={scurve.days == null ? "Cumulative planned value of the executing projects; nothing earned yet."
+            : Math.abs(scurve.days) < 1 ? `Earned value is where the plan expected it on ${scurve.label === "Today" ? "today" : scurve.label.replace("As of ", "")}.`
+            : scurve.days > 0 ? `Earned value today is where the plan stood on ${scurve.esLabel}: about ${scurve.days} day${scurve.days === 1 ? "" : "s"} behind.`
+            : `Earned value is ahead of the plan by about ${-scurve.days} day${scurve.days === -1 ? "" : "s"} (the plan reaches it on ${scurve.esLabel}).`}
+          legend={[
+            { label:`Planned value (PV) ${fmtM(totalPV)}`, color:GOLD, line:true },
+            { label:`Earned value (EV) ${fmtM(totalEV)}`, color:EMERALD },
+            { label:`Released (AC) ${fmtM(totalAC)}`, color:T.info },
+            ...(scurve.days ? [{ label: scurve.days > 0 ? "Behind the plan" : "Ahead of the plan", color: scurve.days > 0 ? AMBER : EMERALD, dash:true }] : []),
+          ]}
+          footer={`Plan to come is dashed. BAC ${fmtM(scurve.bac)} across ${executing.length - scurve.left} project${executing.length - scurve.left === 1 ? "" : "s"}`
+            + (scurve.left ? ` · ${scurve.left} without planned dates left out of the curve` : "")
+            + " · CPI = EV ÷ AC, SPI = EV ÷ PV"}>
+          <div style={{ display:"grid", gridTemplateColumns: vpD.isCompact ? "minmax(0,1fr)" : "minmax(0,1fr) 248px", gap:SP.lg, alignItems:"stretch" }}>
+            <Suspense fallback={<div style={{ height: vpD.isCompact ? 210 : 270 }} />}>
+              <SCurveChart T={T} data={scurve.data} statusT={scurve.statusT} statusLabel={scurve.label} bac={scurve.bac}
+                ev={totalEV} ac={totalAC} pv={totalPV} esT={scurve.esT} fmt={(v) => fmtM(v)} isMobile={vpD.isCompact} height={vpD.isCompact ? 210 : 270} />
+            </Suspense>
+            {/* The status reading: the three figures that meet on the gold rule, on one scale, and what they mean. */}
+            <div data-perf-status="" style={{ display:"flex", flexDirection:"column", gap:SP.md, padding:"14px 16px", borderRadius:R.md,
+              background:T.card2, border:`1px solid ${T.border}`, justifyContent:"space-between" }}>
+              <div>
+                <div style={{ ...TYPE.label, color:goldText(T) }}>{scurve.label === "Today" ? "Today" : scurve.label}</div>
+                {/* The one reading that matters, large: how far the earned value sits from the plan. */}
+                <div style={{ fontFamily:TYPE.display.fontFamily, fontSize: vpD.isCompact ? 24 : 28, fontWeight:600, lineHeight:1.1, marginTop:6,
+                  color: scurve.days == null || scurve.days === 0 ? T.text : T.textOf(scurve.days > 0 ? AMBER : EMERALD) }}>
+                  {scurve.days == null ? "Nothing earned yet" : scurve.days === 0 ? "On the plan" : `${Math.abs(scurve.days)} day${Math.abs(scurve.days) === 1 ? "" : "s"} ${scurve.days > 0 ? "behind" : "ahead"}`}
+                </div>
+                {scurve.esLabel && scurve.days !== 0 && (
+                  <div style={{ ...TYPE.caption, color:T.muted, marginTop:4, lineHeight:1.45 }}>
+                    The plan reached {fmtM(totalEV)} on {scurve.esLabel}</div>
+                )}
+              </div>
+              <PairBars T={T} size="md" gap={10} rows={[
+                { label:"Planned (PV)", v:totalPV, text:fmtM(totalPV), c:GOLD },
+                { label:"Earned (EV)", v:totalEV, text:fmtM(totalEV), c:EMERALD },
+                { label:"Released (AC)", v:totalAC, text:fmtM(totalAC), c:T.info },
+              ]} />
+              <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+                <span title="Schedule variance = EV − PV" style={{ padding:"3px 9px", borderRadius:R.pill, ...TYPE.caption, fontWeight:600, color:varClr(portSV) === T.dim ? T.dim : T.textOf(varClr(portSV)), border:`1px solid ${T.border}` }}>SV {fmtMv(portSV)}</span>
+                <span title="Cost variance = EV − AC" style={{ padding:"3px 9px", borderRadius:R.pill, ...TYPE.caption, fontWeight:600, color:varClr(portCV) === T.dim ? T.dim : T.textOf(varClr(portCV)), border:`1px solid ${T.border}` }}>CV {fmtMv(portCV)}</span>
+              </div>
+            </div>
+          </div>
+        </CChartCard>
+      )}
 
       {/* ── Filter bar ── */}
       {/* Wave 1 (bug 20): opaque; on a phone one sideways-scrolling row of chips that never
@@ -8855,6 +8942,11 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
 
   const today = new Date();
   const overdue = p.end_date && new Date(p.end_date) < today && p.workflow_stage !== "closed";
+  // Wave 3 (perf): how long ago a dated step was reached ("142 days ago"), from the same date shown.
+  const agoText = (d) => {
+    if (!d) return null; const n = Math.floor((today.getTime() - new Date(d).getTime()) / 864e5);
+    return !isFinite(n) || n < 0 ? null : n === 0 ? "today" : n === 1 ? "1 day ago" : `${n} days ago`;
+  };
 
   const steps = STAGE_ORDER.map((key, i) => {
     const meta = STAGE_META[key];
@@ -8866,7 +8958,7 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
     // Only two of these stages have a date the schema can vouch for.
     const date = key === "approved" ? fmtDate(p.budget_release_date) : null;
     return {
-      key, label:meta.label, color:meta.color, done, current, date,
+      key, label:meta.label, color:meta.color, done, current, date, ago: key === "approved" ? agoText(p.budget_release_date) : null,
       state: reached ? "Reached" : done ? "Complete" : current ? "In progress" : "Pending",
     };
   });
@@ -8879,7 +8971,7 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
       label: STAGE_META.closed?.label || "Closed",
       color: STAGE_META.closed?.color || T.neutral,
       done: true, current: false,
-      date: fmtDate(p.actual_end_date),
+      date: fmtDate(p.actual_end_date), ago: agoText(p.actual_end_date),
       state: "Complete",
     });
   }
@@ -8930,6 +9022,7 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
                     <Badge T={T} size="sm" color={st.done ? T.positive : st.current ? st.color : T.neutral}>{st.state}</Badge>
                   </div>
                   {st.date && <div style={{ ...TYPE.caption, color:T.muted, marginTop:4 }}>{st.date}</div>}
+                  {st.ago != null && <div style={{ ...TYPE.caption, color:T.dim, marginTop:1 }}>{st.ago}</div>}
                 </div>
               );
             })}
@@ -8968,7 +9061,7 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
                     <span style={{ ...TYPE.h3, color: st.done || st.current ? T.text : T.muted }}>{st.label}</span>
                     <Badge T={T} size="sm"
                       color={st.done ? T.positive : st.current ? st.color : T.neutral}>{st.state}</Badge>
-                    {st.date && <span style={{ ...TYPE.caption, color:T.muted }}>{st.date}</span>}
+                    {st.date && <span style={{ ...TYPE.caption, color:T.muted }}>{st.date}{st.ago ? ` · ${st.ago}` : ""}</span>}
                   </div>
                 </div>
               </div>
@@ -8992,13 +9085,34 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
       <Surface T={T} pad={SP.lg}>
         <SectionTitle T={T} icon={Clock} title="Schedule"
           sub="Planned against actual dates for delivery" />
+        {/* Wave 3 (perf): one sentence that reads the schedule, four date tiles, then the bullet chart
+            (planned span with the work done over it, actual span, slip in amber, today). */}
+        {(() => {
+          const pct = evm && evm.pct_complete != null ? +evm.pct_complete : null;
+          const el = evm && evm.time_elapsed_fraction != null ? +evm.time_elapsed_fraction : null;
+          const pastDays = overdue ? Math.round((today.getTime() - new Date(p.end_date).getTime()) / 864e5) : 0;
+          const parts = [];
+          if (pct != null && pct > 0) parts.push(`${fmtP(pct)} of the work done`);
+          if (!isClosed && el > 0 && p.start_date && p.end_date) parts.push(`${Math.round(Math.min(1, el) * 100)}% of the planned time gone`);
+          if (overdue && pastDays > 0) parts.push(`${pastDays} day${pastDays === 1 ? "" : "s"} past the planned finish`);
+          if (!parts.length) return null;
+          const behind = !isClosed && pct != null && el != null && pct < el * 100 - 0.5;
+          return (
+            <div style={{ ...TYPE.bodySm, color:T.textSoft, margin:`-${SP.xs}px 0 ${SP.md}px`, lineHeight:1.55 }}>
+              {parts.map((x, k) => (
+                <span key={k}>{k ? " · " : ""}<span style={{ fontWeight:600, color: k === parts.length - 1 && overdue ? T.textOf(AMBER) : k === 0 && behind ? T.textOf(AMBER) : T.text }}>{x}</span></span>
+              ))}
+            </div>
+          );
+        })()}
         {hasSchedule ? (
           <div style={{ display:"grid",
-            gridTemplateColumns: isCompact ? "1fr 1fr" : "repeat(4, 1fr)", gap:SP.md }}>
-            {schedule.map(x => (
-              <div key={x.label}>
+            gridTemplateColumns: isCompact ? "1fr 1fr" : "repeat(4, 1fr)", gap:SP.sm }}>
+            {schedule.map((x, k) => (
+              <div key={x.label} style={{ background:T.card2, border:`1px solid ${T.border}`, borderTop:`2px solid ${k < 2 ? (T.borderStrong || T.border) : EMERALD}`,
+                borderRadius:R.md, padding:"10px 12px", minWidth:0 }}>
                 <div style={{ ...TYPE.label, color:T.muted, marginBottom:4 }}>{x.label}</div>
-                <div style={{ ...TYPE.h3, color: x.value ? (x.warn ? T.danger : T.text) : T.dim }}>
+                <div style={{ ...TYPE.h3, color: x.value ? (x.warn ? T.textOf(T.danger) : T.text) : T.dim }}>
                   {x.value || "Not set"}
                 </div>
                 {x.warn && <div style={{ ...TYPE.caption, color:T.textOf(T.danger), marginTop:2 }}>Past due</div>}
@@ -9010,39 +9124,13 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
             title="No schedule recorded"
             message="Planned start and finish dates haven't been entered for this project yet." />
         )}
-        {/* Wave 2: schedule bullet: planned bar, actual bar, gold today needle (same dates as above). */}
-        {p.start_date && p.end_date && (() => {
-          const t = (d) => d ? new Date(d).getTime() : null;
-          const ps = t(p.start_date), pe = t(p.end_date), as = t(p.actual_start_date), ae = t(p.actual_end_date), now = today.getTime();
-          const lo = Math.min(...[ps, as].filter(Boolean)), hi = Math.max(...[pe, ae, isClosed ? null : now].filter(Boolean));
-          if (!(hi > lo)) return null;
-          const x = (v) => `${Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100))}%`;
-          const w = (a, b) => `${Math.max(0.8, Math.min(100, (b - a) / (hi - lo) * 100))}%`;
-          const actEnd = ae || (as ? Math.min(now, hi) : null);
-          const slip = !isClosed && now > pe;
-          return (
-            <div data-schedule-bullet="" style={{ marginTop:SP.lg }} aria-label="Planned and actual schedule">
-              <div style={{ position:"relative", height:34 }}>
-                <div style={{ position:"absolute", left:x(ps), width:w(ps, pe), top:4, height:10, borderRadius:R.pill,
-                  background: T.mode === "dark" ? "rgba(255,255,255,0.14)" : "rgba(16,42,71,0.14)" }} title="Planned" />
-                {as && actEnd && <div className="ds-grow" style={{ position:"absolute", left:x(as), width:w(as, actEnd), top:18, height:10, borderRadius:R.pill,
-                  background: slip ? T.danger : T.info }} title="Actual" />}
-                {slip && <div style={{ position:"absolute", left:x(pe), width:w(pe, Math.min(now, hi)), top:4, height:10, borderRadius:`0 ${R.pill}px ${R.pill}px 0`,
-                  background:`repeating-linear-gradient(135deg, ${AMBER}66 0 4px, transparent 4px 8px)` }} title="Past the planned finish" />}
-                {!isClosed && now >= lo && now <= hi && (
-                  <div aria-hidden="true" style={{ position:"absolute", left:x(now), top:-2, bottom:-2, width:2, marginLeft:-1, background:T.gold, borderRadius:1 }} />
-                )}
-              </div>
-              <div style={{ display:"flex", gap:SP.md, flexWrap:"wrap", ...TYPE.caption, color:T.muted, marginTop:4 }}>
-                <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:14, height:6, borderRadius:3, background: T.mode === "dark" ? "rgba(255,255,255,0.22)" : "rgba(16,42,71,0.22)" }} />Planned</span>
-                {as && <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:14, height:6, borderRadius:3, background: slip ? T.danger : T.info }} />Actual</span>}
-                {!isClosed && <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}><span style={{ width:2, height:10, background:T.gold }} />Today</span>}
-                {slip && <span style={{ color:T.textOf(AMBER), fontWeight:600 }}>{Math.round((now - pe) / 864e5)} days past the planned finish</span>}
-              </div>
-            </div>
-          );
-        })()}
-        {evm && +evm.pct_complete > 0 && (
+        {p.start_date && p.end_date && (
+          <div style={{ marginTop:SP.lg }}>
+            <ScheduleBullet T={T} start={p.start_date} end={p.end_date} actualStart={p.actual_start_date} actualEnd={p.actual_end_date}
+              pct={evm && +evm.pct_complete > 0 ? evm.pct_complete : null} closed={isClosed} compact={isCompact} now={today.getTime()} />
+          </div>
+        )}
+        {evm && +evm.pct_complete > 0 && !(p.start_date && p.end_date) && (
           <div style={{ marginTop:SP.lg }}>
             <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
               <span style={{ ...TYPE.label, color:T.muted }}>Progress</span>
@@ -9304,6 +9392,50 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
   const closedVarPct = (closedVar != null && closedBac) ? (closedVar / closedBac) * 100 : null;
   const underBudget  = closedVar == null || closedVar >= 0;
 
+  // Wave 3 (perf): Money and progress, a tile of the Overview tab. Only the project's own figures
+  // (approved, released, paid; % complete against time elapsed). It sits under the people in the right
+  // column, or under Project Overview when the right column already carries the closed / PCR cards,
+  // so the two columns end close together instead of one leaving an empty band.
+  const moneyLeft = isClosed || !!details.pcr;
+  const renderMoneyTile = () => {
+          const bac = +details.bac || 0, df = +details.df_recommended_amount || 0, rel = +details.amount_released || 0, paid = +details.payments_made || 0;
+          const pct = evm && evm.pct_complete != null ? +evm.pct_complete : null;
+          const el = evm && evm.time_elapsed_fraction != null ? +evm.time_elapsed_fraction : null;
+          const m1 = (v) => v ? `${(v / 1e6).toFixed(1)}M` : "—";
+          const base = bac || df;
+          const figs = [
+            { k:"approved", label: bac ? "Approved" : "DF recommended", v: bac || df, c: bac ? T.gold : T.muted, sub: bac && df && df !== bac ? `DF ${m1(df)}` : bac ? "Approved budget (BAC)" : "Not approved yet", f: base ? 1 : 0 },
+            { k:"released", label:"Released", v:rel, c:EMERALD, sub: base && rel ? `${Math.round(rel / base * 100)}% of ${bac ? "approved" : "DF"}` : "Nothing released yet", f: base ? rel / base : 0 },
+            { k:"paid", label: vpD.isCompact ? "Paid" : "Payments made", v:paid, c:T.info, sub: rel && paid ? `${Math.round(paid / rel * 100)}% of released` : "No payments recorded", f: base ? paid / base : 0 },
+          ];
+          return (
+            <Card title="Money and progress" style={{ marginTop:SP.lg, flex:1, display:"flex", flexDirection:"column" }}>
+              <div data-ov="money" style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:SP.sm }}>
+                {figs.map((x, i) => (
+                  <div key={x.k} title={`${x.label}: ${fmtFull(x.v)}`} style={{ background:T.card2, border:`1px solid ${T.border}`, borderTop:`2px solid ${x.c}`,
+                    borderRadius:R.md, padding:"10px 12px", minWidth:0 }}>
+                    <div style={{ fontSize:10.5, color:T.muted, textTransform:"uppercase", letterSpacing:0.8, fontWeight:700, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{x.label}</div>
+                    <div style={{ fontSize: vpD.isCompact ? 17 : 19, fontWeight:700, color: x.v ? T.text : T.dim, fontVariantNumeric:"tabular-nums", marginTop:4 }}>{m1(x.v)}</div>
+                    <div aria-hidden="true" style={{ height:4, borderRadius:R.pill, marginTop:7, background: T.mode === "dark" ? "rgba(255,255,255,0.08)" : "rgba(16,42,71,0.08)", overflow:"hidden" }}>
+                      {x.f > 0 && <div className="ds-grow" style={{ height:"100%", width:`${Math.min(100, x.f * 100)}%`, background:x.c, borderRadius:R.pill, animationDelay:`${i * 110}ms` }} />}
+                    </div>
+                    <div style={{ fontSize:11, color:T.muted, marginTop:6, lineHeight:1.35 }}>{x.sub}</div>
+                  </div>
+                ))}
+              </div>
+              {pct != null && (pct > 0 || el > 0) && (
+                <div style={{ marginTop:SP.md, background:T.card2, border:`1px solid ${T.border}`, borderRadius:R.md, padding:"12px 14px" }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", gap:8, marginBottom:8 }}>
+                    <span style={{ fontSize:10.5, color:T.muted, textTransform:"uppercase", letterSpacing:0.8, fontWeight:700 }}>Work against time</span>
+                    {el != null && pct < el * 100 - 0.5 && !isClosed && <span style={{ fontSize:11.5, fontWeight:600, color:T.textOf(AMBER) }}>Work behind the clock</span>}
+                  </div>
+                  <WorkTimeBullet T={T} pct={pct} elapsed={isClosed ? null : el} compact />
+                </div>
+              )}
+            </Card>
+          );
+          };
+
   const scheduleStatus = isClosed ? "Completed" : evm.schedule_flag === "on_time" ? "On Schedule" : evm.schedule_flag === "delayed" ? "Delayed" : "Not Started";
   // Text colours on the white strip: textOf gives the AA-safe shade in light (identity in dark).
   const scheduleColor  = T.textOf(isClosed ? EMERALD     : evm.schedule_flag === "on_time" ? EMERALD      : evm.schedule_flag === "delayed" ? AMBER : T.dim);
@@ -9564,8 +9696,8 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
       }}>
 
         {/* Overview */}
-        <div style={{ display: tab === "overview" ? "block" : "none" }}>
-        <Card title="Project Overview">
+        <div style={{ display: tab === "overview" ? "flex" : "none", flexDirection:"column", alignSelf:"stretch", minWidth:0 }}>
+        <Card title="Project Overview" style={{ flex: moneyLeft ? "none" : 1, display:"flex", flexDirection:"column" }}>
           {/* Wave 2: two tiles instead of a twelve-row list. Where (campus large, the classification as
               chips) and When (planned and actual spans on one line with today's needle, then the dates). */}
           {(() => {
@@ -9599,7 +9731,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
               </div>
             );
             return (
-              <div style={{ display:"grid", gap:SP.md }}>
+              <div style={{ display:"grid", gap:SP.md, flex:1, gridTemplateRows:"auto 1fr" }}>
                 <div data-ov="where" style={tile}>
                   <div style={lab}><MapPin size={12} />Where</div>
                   <div style={{ fontFamily:TYPE.display.fontFamily, fontSize:20, fontWeight:600, color:T.text, lineHeight:1.2 }}>
@@ -9614,7 +9746,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                     ))}
                   </div>
                 </div>
-                <div data-ov="when" style={tile}>
+                <div data-ov="when" style={{ ...tile, display:"flex", flexDirection:"column", justifyContent:"space-between", gap:6 }}>
                   <div style={lab}><CalendarRange size={12} />When
                     <span style={{ marginLeft:"auto", textTransform:"none", letterSpacing:0, fontWeight:600, fontSize:12,
                       color: late ? T.textOf(AMBER) : T.textSoft }}>
@@ -9660,38 +9792,36 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           )}
         </Card>
 
+        {moneyLeft && renderMoneyTile()}
+
         {/* The closed state is told once, by the Project Status card beside this one (Wave 1: the
             banner that repeated it here was removed). */}
+        </div>
+
+        {/* Wave 3 (perf): the budget as a waterfall across the full width: SU → DF → approved → released →
+            paid, each step showing what fell away between two totals (the figures below, drawn). */}
+        <div data-fin-waterfall="" style={{ display: tab === "financials" ? "block" : "none", gridColumn:"1 / -1", minWidth:0 }}>
+        <Card title="Where the budget stands (PKR)">
+          {(() => {
+            const df = +details.df_recommended_amount || 0, bac = +details.bac || 0, rel = +details.amount_released || 0, paid = +details.payments_made || 0;
+            const m1 = (v) => `${(v / 1e6).toFixed(1)}M`;
+            const line = bac > 0
+              ? `Approved ${m1(bac)}${df && df !== bac ? ` against ${m1(df)} recommended by DF` : ""}; ${rel ? `${m1(rel)} released (${Math.round(rel / bac * 100)}%)` : "nothing released yet"}${paid ? `, ${m1(paid)} paid` : ""}.`
+              : df > 0 ? `DF recommended ${m1(df)}; not approved yet, so nothing can be released.` : "No budget figures recorded yet.";
+            return (
+              <>
+                <div style={{ ...TYPE.bodySm, color:T.textSoft, margin:"-4px 0 14px" }}>{line}</div>
+                <BudgetWaterfall T={T} su={details.su_requested_amount} df={details.df_recommended_amount} bac={details.bac}
+                  released={details.amount_released} paid={details.payments_made} fmt={m1} fmtFull={fmtFull} horizontal={vpD.isCompact} />
+              </>
+            );
+          })()}
+        </Card>
         </div>
 
         {/* Financial */}
         <div style={{ display: tab === "financials" ? "block" : "none" }}>
         <Card title="Financial Summary (PKR)">
-          {/* Wave 2: the budget as one ladder on a shared scale: SU → DF → approved → released → paid. */}
-          {(() => {
-            const L = [
-              { k:"SU requested",   v:+details.su_requested_amount || 0,   c: T.mode === "dark" ? "rgba(255,255,255,0.28)" : "rgba(16,42,71,0.28)" },
-              { k:"DF recommended", v:+details.df_recommended_amount || 0, c: T.mode === "dark" ? "rgba(255,255,255,0.45)" : "rgba(16,42,71,0.42)" },
-              { k:"Approved (BAC)", v:+details.bac || 0,                   c: GOLD },
-              { k:"Released",       v:+details.amount_released || 0,       c: EMERALD },
-              { k:"Paid",           v:+details.payments_made || 0,         c: T.info },
-            ];
-            const max = Math.max(...L.map(x => x.v));
-            if (!(max > 0)) return null;
-            return (
-              <div data-budget-ladder="" style={{ display:"grid", gridTemplateColumns:"112px minmax(0,1fr) auto", gap:"6px 10px", alignItems:"center",
-                padding:"4px 0 14px", marginBottom:10, borderBottom:`1px solid ${T.border}` }}>
-                {L.map((x, i) => [
-                  <span key={x.k + "l"} style={{ ...TYPE.caption, color:T.muted, whiteSpace:"nowrap" }}>{x.k}</span>,
-                  <span key={x.k + "b"} aria-hidden="true" style={{ height:8, borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", overflow:"hidden" }}>
-                    {x.v > 0 && <span className="ds-grow" style={{ display:"block", height:"100%", width:`${x.v / max * 100}%`, background:x.c, borderRadius:R.pill, animationDelay:`${i * 90}ms` }} />}
-                  </span>,
-                  <span key={x.k + "v"} title={fmtFull(x.v)} style={{ ...TYPE.caption, fontWeight:700, color: x.v ? T.text : T.dim, fontVariantNumeric:"tabular-nums", textAlign:"right", minWidth:54 }}>
-                    {x.v ? `${(x.v / 1e6).toFixed(1)}M` : "—"}</span>,
-                ])}
-              </div>
-            );
-          })()}
           <Row label="SU Requested"     value={fmtFull(details.su_requested_amount)} />
           <Row label="DF Recommended"   value={fmtFull(details.df_recommended_amount)} />
           {parseFloat(details.su_requested_amount) !== parseFloat(details.df_recommended_amount) && (
@@ -9732,33 +9862,72 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
 
         </div>
 
-        {/* EVM Analysis */}
-        <div style={{ display: tab === "financials" ? "block" : "none" }}>
-        <Card title="EVM Analysis">
-          {parseFloat(evm.pct_complete) > 0 ? (
-            <>
-              <div style={{display:"grid", gridTemplateColumns: vpD.isCompact ? "minmax(0,1fr)" : "repeat(3, minmax(0,1fr))", gap:10, marginBottom:16}}>
-                {[
-                  {label:"Earned Value",  value:fmtFull(evm.earned_value),   sub:"EV = BAC × % done"},
-                  {label:"Planned Value", value:fmtFull(evm.planned_value),  sub:"PV = BAC × elapsed"},
-                  {label:"Actual Cost",   value: parseFloat(evm.actual_cost||0) > 0 ? fmtFull(evm.actual_cost) : "— not entered", sub:"AC = money actually spent"},
-                ].map(({label,value,sub}) => (
-                  <div key={label} style={{background:T.card2, borderRadius:R.md, padding:"10px", textAlign:"center"}}>
-                    <div style={{fontSize:10, color:T.dim, textTransform:"uppercase", letterSpacing:1, marginBottom:4}}>{label}</div>
-                    <div style={{fontSize:17, fontWeight:700, color:T.text, fontFamily:TYPE.display.fontFamily}}>{value}</div>
-                    <div style={{fontSize:10, color:T.dim, marginTop:3}}>{sub}</div>
+        {/* EVM Analysis (Wave 3: gauges, tiles, signed variance bars and a work-against-time bullet;
+            the same figures and formulas as the list it replaces). */}
+        <div style={{ display: tab === "financials" ? "block" : "none", alignSelf:"stretch" }}>
+        <Card title="EVM Analysis" style={{ height:"100%", boxSizing:"border-box" }}>
+          {parseFloat(evm.pct_complete) > 0 ? (() => {
+            const tile = { background:T.card2, border:`1px solid ${T.border}`, borderRadius:R.md, padding:"10px 12px", minWidth:0 };
+            const lab = { fontSize:10, color:T.muted, textTransform:"uppercase", letterSpacing:1, fontWeight:700 };
+            const cv = evm.cost_variance == null ? null : +evm.cost_variance, sv = evm.schedule_variance == null ? null : +evm.schedule_variance;
+            const vSpan = Math.max(1, Math.abs(cv || 0), Math.abs(sv || 0));
+            const vac = evm.eac != null ? parseFloat(evm.bac) - parseFloat(evm.eac) : null;
+            return (
+              <div data-evm-tiles="" style={{ display:"grid", gap:10 }}>
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:10 }}>
+                  {[["CPI", "CPI  (EV ÷ AC)", evm.cpi, "Cost efficiency"], ["SPI", "SPI  (EV ÷ PV)", evm.spi, "Schedule efficiency"]].map(([k, l, v, what]) => (
+                    <div key={k} data-evm={k.toLowerCase()} style={{ ...tile, textAlign:"center" }} title={`${l}: ${fmtR(v)} · 1.00 = on plan`}>
+                      <div style={{ ...lab, marginBottom:12 }}>{l}</div>
+                      <EvmGauge T={T} value={v} label={k} width={150} />
+                      <div style={{ fontSize:20, fontWeight:700, color:cpiClr(v), fontVariantNumeric:"tabular-nums", marginTop:2 }}>{fmtR(v)}</div>
+                      <div style={{ fontSize:10.5, color:T.dim }}>{what}</div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{display:"grid", gridTemplateColumns: vpD.isCompact ? "minmax(0,1fr)" : "repeat(3, minmax(0,1fr))", gap:10}}>
+                  {[
+                    {label:"Earned Value",  value:fmtFull(evm.earned_value),   sub:"EV = BAC × % done", c:EMERALD},
+                    {label:"Planned Value", value:fmtFull(evm.planned_value),  sub:"PV = BAC × elapsed", c:GOLD},
+                    {label:"Actual Cost",   value: parseFloat(evm.actual_cost||0) > 0 ? fmtFull(evm.actual_cost) : "— not entered", sub:"AC = money actually spent", c:T.info},
+                  ].map(({label,value,sub,c}) => (
+                    <div key={label} style={{ ...tile, textAlign:"center", borderTop:`2px solid ${c}` }}>
+                      <div style={{...lab, marginBottom:4}}>{label}</div>
+                      <div style={{fontSize:16, fontWeight:700, color:T.text, fontFamily:TYPE.display.fontFamily, fontVariantNumeric:"tabular-nums", overflowWrap:"anywhere"}}>{value}</div>
+                      <div style={{fontSize:10, color:T.dim, marginTop:3}}>{sub}</div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ ...tile, display:"grid", gap:10 }}>
+                  {[["Cost Variance", cv, "EV − AC"], ["Schedule Variance", sv, "EV − PV"]].map(([l, v, f]) => (
+                    <div key={l} title={`${l} (${f})`}>
+                      <div style={{ display:"flex", justifyContent:"space-between", gap:8, marginBottom:5 }}>
+                        <span style={{ fontSize:12, color:T.muted }}>{l} <span style={{ color:T.dim, fontSize:10.5 }}>({f})</span></span>
+                        <span style={{ fontSize:13, fontWeight:700, color:varClr(v), fontVariantNumeric:"tabular-nums" }}>{fmtMv(v)}</span>
+                      </div>
+                      <SignedBar T={T} value={v} span={vSpan} />
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display:"grid", gridTemplateColumns:"repeat(2, minmax(0,1fr))", gap:10 }}>
+                  <div style={tile} title="Estimate at completion = BAC ÷ CPI">
+                    <div style={lab}>EAC  (BAC ÷ CPI)</div>
+                    <div style={{ fontSize:15, fontWeight:700, color:T.text, fontVariantNumeric:"tabular-nums", marginTop:4, overflowWrap:"anywhere" }}>{fmtFull(evm.eac)}</div>
                   </div>
-                ))}
+                  <div style={tile} title="Variance at completion = BAC − EAC">
+                    <div style={lab}>VAC  (BAC − EAC)</div>
+                    <div style={{ fontSize:15, fontWeight:700, color: vac != null ? varClr(vac) : T.dim, fontVariantNumeric:"tabular-nums", marginTop:4 }}>{vac != null ? fmtMv(vac) : "—"}</div>
+                  </div>
+                </div>
+                <div style={tile}>
+                  <div style={{ display:"flex", justifyContent:"space-between", gap:8, marginBottom:8 }}>
+                    <span style={lab}>Work against time</span>
+                    <span style={{ fontSize:11, color:T.muted }}>Time Elapsed {fmtP((parseFloat(evm.time_elapsed_fraction)||0)*100)}</span>
+                  </div>
+                  <WorkTimeBullet T={T} pct={evm.pct_complete} elapsed={evm.time_elapsed_fraction} />
+                </div>
               </div>
-              <Row label="CPI  (EV ÷ AC)"    value={fmtR(evm.cpi)}                                     vc={cpiClr(evm.cpi)} />
-              <Row label="SPI  (EV ÷ PV)"    value={fmtR(evm.spi)}                                     vc={cpiClr(evm.spi)} />
-              <Row label="Cost Variance"      value={fmtMv(evm.cost_variance)}                          vc={varClr(evm.cost_variance)} />
-              <Row label="Schedule Variance"  value={fmtMv(evm.schedule_variance)}                      vc={varClr(evm.schedule_variance)} />
-              <Row label="EAC  (BAC ÷ CPI)"  value={fmtFull(evm.eac)} />
-              <Row label="VAC  (BAC − EAC)"   value={evm.eac != null ? fmtMv(parseFloat(evm.bac) - parseFloat(evm.eac)) : "—"} vc={evm.eac != null ? varClr(parseFloat(evm.bac) - parseFloat(evm.eac)) : T.dim} />
-              <Row label="Time Elapsed"       value={fmtP((parseFloat(evm.time_elapsed_fraction)||0)*100)} />
-            </>
-          ) : (
+            );
+          })() : (
             <div style={{color:T.dim, fontSize:13, textAlign:"center", padding:"24px 0", lineHeight:1.6}}>
               EVM data not available yet.<br/>
               <span style={{fontSize:11}}>Project has not started execution.</span>
@@ -9862,7 +10031,9 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           </Suspense>
         )}
 
-        <Card title={pms.length > 1 ? "People Responsible" : "Person Responsible"} style={{ flex:1, display:"flex", flexDirection:"column" }}>
+        {/* Wave 3 (perf): a compact people tile (no stretched card with an empty band); the space it gave
+            back holds the Money and progress tile below. */}
+        <Card title={pms.length > 1 ? "People Responsible" : "Person Responsible"} style={{ display:"flex", flexDirection:"column" }}>
           {pms.length ? (
             <>
               {pms.map((m, idx) => {
@@ -9871,14 +10042,16 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                 return (
                   <div key={m.user_id} data-pm={u.username || u.id}
                     style={{ borderTop: idx ? `1px solid ${T.border}` : "none", paddingTop: idx ? 14 : 0, marginTop: idx ? 14 : 0 }}>
-                    <div style={{display:"flex", alignItems:"center", gap:14, padding:"8px 0 14px"}}>
-                      <div style={{width:52, height:52, borderRadius:"50%", flexShrink:0, background:"linear-gradient(135deg,"+GOLD+",#8A5810)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:20, fontWeight:700, color:"#fff"}}>
+                    <div style={{display:"flex", alignItems:"center", gap:12, padding:"2px 0 10px"}}>
+                      <div style={{width:44, height:44, borderRadius:"50%", flexShrink:0, background:"linear-gradient(135deg,"+GOLD+",#8A5810)", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, fontWeight:700, color:"#fff"}}>
                         {(u.username||"P")[0].toUpperCase()}
                       </div>
                       <div style={{ flex:1, minWidth:0 }}>
                         <div style={{fontSize:15, fontWeight:700, color:T.text}}>{u.full_name || u.username || "—"}</div>
-                        <div style={{fontSize:12, color:T.muted, marginTop:2}}>@{u.username}</div>
-                        <span style={{display:"inline-block", marginTop:5, fontSize:10, fontWeight:700, background:"rgba(59,130,246,0.12)", color:BRAND.blue, padding:"2px 10px", borderRadius:R.pill}}>Project Manager</span>
+                        <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:3 }}>
+                          <span style={{fontSize:12, color:T.muted}}>@{u.username}</span>
+                          <span style={{display:"inline-block", fontSize:10, fontWeight:700, background:"rgba(59,130,246,0.12)", color:T.textOf(BRAND.blue), padding:"2px 10px", borderRadius:R.pill}}>Project Manager</span>
+                        </div>
                       </div>
                       {canEditPmo(session) && pms.length > 1 && (
                         removingPM === m.user_id ? (
@@ -9902,8 +10075,8 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
 
                     {/* Contact block. Email is always known; the number often isn't,
                         and it is the thing that makes the WhatsApp nudge usable. */}
-                    <div style={{ borderTop:`1px solid ${T.border}`, paddingTop:14, marginBottom:4 }}>
-                      <div style={{ ...TYPE.label, color:T.muted, marginBottom:5 }}>Email</div>
+                    <div style={{ borderTop:`1px solid ${T.border}`, paddingTop:10, marginBottom:2, display:"grid", gridTemplateColumns:"auto minmax(0,1fr)", gap:"8px 12px", alignItems:"start" }}>
+                      <div style={{ ...TYPE.label, color:T.muted, paddingTop:3 }}>Email</div>
                       {u.email ? (
                         <a href={`mailto:${u.email}`}
                           style={{ display:"inline-flex", alignItems:"center", gap:7, fontSize:13,
@@ -9915,7 +10088,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                         <div style={{ fontSize:13, color:T.dim }}>Not on record</div>
                       )}
 
-                      <div style={{ ...TYPE.label, color:T.muted, margin:"16px 0 5px" }}>Contact number</div>
+                      <div style={{ ...TYPE.label, color:T.muted, paddingTop:5 }}>Phone</div>
                       {editingThis ? (
                         <div>
                           <div style={{ display:"flex", gap:8 }}>
@@ -9983,9 +10156,8 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                 );
               })}
 
-              <div style={{ flex:1 }} />
               {canEditPmo(session) && !assigningPM && (
-                <div style={{ display:"flex", gap:8, marginTop:14 }}>
+                <div style={{ display:"flex", gap:8, marginTop:12 }}>
                   {pms.length === 1 && (
                     <button className="pmo-focusable pmo-btn" onClick={()=>setAssigningPM("change")} style={{flex:1, padding:"7px", background:"none", border:"1px solid "+T.border, borderRadius:R.sm, color:T.muted, fontSize:12, cursor:"pointer", fontFamily:TYPE.body.fontFamily}}>
                       Change PM
@@ -10039,6 +10211,8 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             </div>
           )}
         </Card>
+
+        {!moneyLeft && renderMoneyTile()}
 
         </div>
 
