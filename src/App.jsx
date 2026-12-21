@@ -1795,7 +1795,9 @@ const KPI_HOOK = { approved_projects:"approved", budgeted_projects:"budgeted", n
 
 // ─── KPI GRID ── moved to src/ds.jsx (Wave 2 foundation) so every page can use it.
 
-function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey, onSave, onCardClick, isSelected, index = 0, Icon, lockSub = false, dashData, insightOverride, valueOverridden, insightOnly = false, trendPoints = null, liveValue, liveSub, opens, opensRef }) {
+function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey, onSave, onCardClick, isSelected, index = 0, Icon, lockSub = false, dashData, insightOverride, valueOverridden, insightOnly = false, trendPoints = null, liveValue, liveSub, opens, opensRef, step, visual }) {
+  // step (Wave 3): the card as one step of the Budget funnel (true) or its sub-step ("sub"): no tile
+  // or fill at rest, smaller figure; `visual` (node or null) replaces the trend/share micro-visual.
   // opens: the card opens a window (Payments Made, 21 Oct 2026) rather than a
   // project list. Its call to action is then a real button labelled with this
   // text, and its hover follows a real pointer only (a tap would leave it lit).
@@ -1898,7 +1900,7 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
     try { return fn(dashData); } catch (_) { return null; }
   })();
   const long = String(shownVal ?? "").length;
-  const valSize = long > 9 ? "metricSm" : long > 6 ? "metric" : "metricXL";
+  const valSize = step === "sub" ? "metricSm" : long > 9 ? "metricSm" : (long > 6 || step) ? "metric" : "metricXL";
 
   // Wave 2: the editor is a window with labelled fields and a live preview of the card (was three bare
   // inputs squeezed into the card). Same fields, same values saved.
@@ -1949,8 +1951,8 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
     <div data-kpi={KPI_HOOK[kpiKey] || kpiKey}
       className={onCardClick && !editing ? "pmo-in pmo-lift" : "pmo-in"}
       style={{ animationDelay:(160 + index*55)+"ms",
-        flex: vpK.isCompact ? "0 0 auto" : (featured ? 1.22 : 1),
-        minWidth: vpK.isCompact ? 132 : 0,
+        flex: step ? "1 1 0" : vpK.isCompact ? "0 0 auto" : (featured ? 1.22 : 1),
+        minWidth: step ? 0 : vpK.isCompact ? 132 : 0,
         display:"flex", position:"relative",
         // Sibling cards are also positioned, so without this the next card in
         // the DOM paints over this one's insight layer.
@@ -1969,16 +1971,18 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
         // The sheen needs clipping; the insight tip must escape it. Clip the
         // sheen at its own layer instead of the card.
         overflow:"visible",
-        background: hover && !editing
+        background: step
+          ? (hover && !editing ? `linear-gradient(158deg, ${clr}${T.wash} 0%, ${clr}${T.washStrong} 100%)` : isSelected ? `${clr}${T.wash}` : "transparent")
+          : hover && !editing
           ? `linear-gradient(158deg, ${T.surfaceHi} 0%, ${T.surfaceRaised} 52%, ${clr}${T.washStrong} 100%)`
           : `linear-gradient(158deg, ${T.surfaceRaised} 0%, ${T.surface} 55%, ${clr}${T.wash} 100%)`,
-        border:`1px solid ${isSelected ? clr : hover ? clr + "66" : T.border}`,
-        borderRadius:R.lg, padding:`${SP.lg}px ${SP.lg}px ${SP.md}px`,
+        border:`1px solid ${isSelected ? clr : hover ? clr + "66" : step ? "transparent" : T.border}`,
+        borderRadius: step ? R.md : R.lg, padding: step ? `${SP.sm}px ${SP.md}px ${SP.sm}px` : `${SP.lg}px ${SP.lg}px ${SP.md}px`,
         cursor: onCardClick && !editing ? "pointer" : "default",
         // Glow is a token, so it can't drift brighter card by card (§19).
         boxShadow: isSelected ? T.glowRingHover(clr)
                  : hover && !editing ? T.glowSoft(clr)
-                 : `0 0 0 1px ${clr}00, ${T.shadow}`,
+                 : step ? "none" : `0 0 0 1px ${clr}00, ${T.shadow}`,
         transition:`border-color ${MOTION.base}, box-shadow ${MOTION.base}, background ${MOTION.base}`,
       }}>
         {/* One slow sheen pass on hover — the "expensive" cue (§52) */}
@@ -1998,9 +2002,10 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
         )}
         {/* Accent hairline across the top — the card's status colour, stated once */}
         <div style={{
-          position:"absolute", top:0, left:0, right:0, height:2,
-          background:`linear-gradient(90deg, ${clr}, ${clr}44 70%, transparent)`,
-          opacity: isSelected || hover ? 1 : 0.6,
+          position:"absolute", top:0, left: step ? SP.md : 0, right: step ? "auto" : 0, width: step ? 22 : undefined, height: step ? 3 : 2,
+          borderRadius: step ? "0 0 3px 3px" : 0,
+          background: step ? clr : `linear-gradient(90deg, ${clr}, ${clr}44 70%, transparent)`,
+          opacity: isSelected || hover ? 1 : step ? 0.9 : 0.6,
           transition:`opacity ${MOTION.base}`,
         }} />
 
@@ -2023,7 +2028,7 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
               </div>
             )}
             <div data-kpi-label style={{ ...TYPE.label, color:T.muted, lineHeight:1.3,
-              letterSpacing:"0.07em", minHeight:"2.6em", marginBottom:SP.xs || 4,
+              letterSpacing:"0.07em", minHeight: step ? 0 : "2.6em", marginBottom:SP.xs || 4, marginTop: step ? 6 : 0,
               overflowWrap:"anywhere", paddingRight: Icon ? 0 : (canEdit ? 30 : 0) }} title={label}>{label}</div>
             {canEdit && (
               // 32px target, above the tilt layer (zIndex 5). Shown on hover, on keyboard
@@ -2083,7 +2088,8 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
             {/* A real cumulative series where one exists, otherwise the share
                 hairline. Seven cards of identical shape read as wallpaper; this
                 gives each its own shape, drawn from actual data. */}
-            {trendPoints?.length > 1
+            {visual !== undefined ? visual
+              : trendPoints?.length > 1
               ? <div style={{ marginTop:10, marginBottom:-2 }}>
                   <MicroTrend T={T} points={trendPoints} color={clr} delay={index * 60} />
                 </div>
@@ -2117,11 +2123,12 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
                 }} />
               </button>
             )}
-            {onCardClick && !opens && (
+            {/* A funnel step on a phone shows the call to action only once picked (the row is tappable). */}
+            {onCardClick && !opens && !(step && vpK.isCompact && !isSelected) && (
               <div style={{
-                display:"flex", alignItems:"center", gap:4, marginTop:SP.sm,
+                display:"flex", alignItems:"center", gap:4, marginTop: step ? SP.xs : SP.sm,
                 ...TYPE.caption, color: isSelected ? clr : T.dim, fontWeight:600,
-                opacity: hover || isSelected ? 1 : 0.55, transition:`opacity ${MOTION.fast}`,
+                opacity: hover || isSelected ? 1 : (step && CAN_HOVER) ? 0 : 0.55, transition:`opacity ${MOTION.fast}`,
               }}>
                 {isSelected ? "Showing projects" : "View projects"}
                 <ChevronRight size={11} style={{
@@ -3817,6 +3824,235 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
   );
 }
 
+// ─── DASHBOARD SIGNATURE PIECES (Wave 3, Dec 2026) ───────────────────────────
+// CPI/SPI semicircle gauges in the hero and the Budget funnel on CAPEX Overview.
+// Both only draw figures the dashboard already has (portfolio_dashboard + the
+// KPI cards' own values); nothing new is fetched or computed for the data.
+let dashSigCss = false;
+function injectDashSigCss() {
+  if (dashSigCss || typeof document === "undefined") return;
+  dashSigCss = true;
+  const s = document.createElement("style");
+  s.setAttribute("data-pmo-dash-sig", "");
+  s.textContent = `
+  @keyframes pmoNeedle { from { transform: rotate(-90deg); } to { transform: rotate(var(--a)); } }
+  @keyframes pmoGaugeIn { from { opacity:0; } to { opacity:1; } }
+  @keyframes pmoFunnelIn { from { transform: scaleY(0.04); opacity:.2; } to { transform: none; opacity:1; } }
+  @keyframes pmoFunnelSheen { 0% { transform: translateX(-30%); opacity:0; } 12% { opacity:1; } 40%,100% { transform: translateX(130%); opacity:0; } }
+  @keyframes pmoFunnelBarIn { from { transform: scaleX(0); } to { transform: none; } }
+  .pmo-needle { animation: pmoNeedle 1.15s cubic-bezier(.22,1,.36,1) both; }
+  .pmo-gauge-fill { animation: pmoGaugeIn .9s ease-out both; }
+  .pmo-funnel-band { transform-origin: 50% 50%; animation: pmoFunnelIn 1.1s cubic-bezier(.16,1,.3,1) both; }
+  .pmo-funnel-sheen { animation: pmoFunnelSheen 9s ease-in-out 1.6s infinite; }
+  .pmo-funnel-bar { transform-origin: left center; animation: pmoFunnelBarIn 1s cubic-bezier(.16,1,.3,1) both; }
+  .pmo-reason { transition: transform ${MOTION.fast}, background ${MOTION.fast}, border-color ${MOTION.fast}; }
+  .pmo-reason:hover, .pmo-reason:focus-visible { transform: translateY(-1px); }
+  @media (prefers-reduced-motion: reduce) {
+    .pmo-needle,.pmo-gauge-fill,.pmo-funnel-band,.pmo-funnel-bar { animation:none !important; }
+    .pmo-funnel-sheen { animation:none !important; opacity:0; }
+    .pmo-reason:hover, .pmo-reason:focus-visible { transform:none; }
+  }`;
+  document.head.appendChild(s);
+}
+
+// Semicircle gauge 0.80 → 1.20 with the 0.95 threshold as a gold tick. The needle
+// swings in on mount and again whenever `replay` changes (the hero wake).
+const GAUGE_MIN = 0.8, GAUGE_MAX = 1.2, GAUGE_LINE = 0.95;
+function HeroGauge({ HT, label, value, color, replay, size = 92 }) {
+  injectDashSigCss();
+  const w = size, h = Math.round(size * 0.6), cx = w / 2, cy = h - 5, r = w / 2 - 7;
+  const has = value != null && isFinite(value) && value > 0;
+  const t = (v) => (Math.min(GAUGE_MAX, Math.max(GAUGE_MIN, v)) - GAUGE_MIN) / (GAUGE_MAX - GAUGE_MIN);
+  const ang = (v) => -90 + 180 * t(v);                       // 0° = straight up
+  const pt = (v, rr = r) => { const a = ang(v) * Math.PI / 180; return [cx + rr * Math.sin(a), cy - rr * Math.cos(a)]; };
+  const arc = (a, b, rr = r) => { const [x1, y1] = pt(a, rr), [x2, y2] = pt(b, rr); return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${rr} ${rr} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`; };
+  const zones = [[GAUGE_MIN, 0.9, DATA.danger], [0.9, GAUGE_LINE, DATA.warning], [GAUGE_LINE, GAUGE_MAX, DATA.positive]];
+  const [tx1, ty1] = pt(GAUGE_LINE, r - 8), [tx2, ty2] = pt(GAUGE_LINE, r + 5);
+  const a = has ? ang(value) : -90;
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" style={{ flexShrink:0, overflow:"visible" }}
+      aria-label={has ? `${label} ${value.toFixed(3)} on a scale of 0.80 to 1.20, threshold 0.95` : `${label}: no data yet`}>
+      {zones.map(([z1, z2, c]) => (
+        <path key={z1} d={arc(z1, z2)} fill="none" stroke={c} strokeOpacity={has ? 0.26 : 0.12} strokeWidth={5} />
+      ))}
+      {has && <path key={`f${replay}`} className="pmo-gauge-fill" d={arc(GAUGE_MIN, Math.min(GAUGE_MAX, Math.max(GAUGE_MIN + 0.001, value)))}
+        fill="none" stroke={color} strokeWidth={5} strokeLinecap="round" />}
+      <line x1={tx1} y1={ty1} x2={tx2} y2={ty2} stroke={BRAND.gold} strokeWidth={2} strokeLinecap="round" />
+      {has && (
+        <g key={replay} className="pmo-needle" style={{ "--a": `${a}deg`, transform:`rotate(${a}deg)`, transformOrigin:`${cx}px ${cy}px` }}>
+          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 9} stroke={HT.heroFg} strokeWidth={2} strokeLinecap="round" />
+        </g>
+      )}
+      <circle cx={cx} cy={cy} r={3.6} fill={has ? HT.heroFg : HT.heroFgDim} />
+      <circle cx={cx} cy={cy} r={1.5} fill={has ? color : "transparent"} />
+    </svg>
+  );
+}
+
+// The amount a step shows, in millions: from its displayed text when that reads
+// "…M" (so a typed figure draws as typed), otherwise from the live rupees.
+const funnelM = (shown, live) => {
+  const s = String(shown ?? "");
+  const m = s.replace(/,/g, "").match(/-?\d+(\.\d+)?/);
+  if (m && /M\b|M$/i.test(s)) return Math.max(0, parseFloat(m[0]));
+  return Math.max(0, (+live || 0) / 1e6);
+};
+
+/**
+ * Budget funnel: SU requested → DF recommended → approved → released → paid as
+ * one connected ribbon, each step its own card (the editable dashboard cards,
+ * in their step form, so data-kpi, pencils and hover text are unchanged), the
+ * conversion between steps on the joins, and Approved split into its Budgeted and
+ * Non-Budgeted parts (the two always add up to it: same approved projects, by project type).
+ * steps: [{ id, m (millions), color, node, label }]; split: { parent, parts:[{ m, color, node }] }.
+ */
+function BudgetFunnel({ T, isCompact, steps, split, insight }) {
+  injectDashSigCss();
+  const n = steps.length;
+  const parts = split?.parts || [];
+  const max = Math.max(1e-9, ...steps.map(s => s.m), ...parts.map(p => p.m));
+  const pct = (a, b) => (b > 0 ? Math.round((a / b) * 100) : null);
+  const joins = steps.slice(1).map((s, i) => ({ p: pct(s.m, steps[i].m), of: s.label, from: steps[i] }));
+  const splitIdx = split ? steps.findIndex(s => s.id === split.parent) : -1;
+  const head = (
+    <div style={{ display:"flex", gap:SP.md, alignItems:"flex-start" }}>
+      <span aria-hidden="true" style={{ width:28, height:28, borderRadius:R.sm, flexShrink:0, display:"flex", alignItems:"center",
+        justifyContent:"center", background:`${GOLD}1F`, border:`1px solid ${GOLD}33` }}><Layers size={14} color={T.textOf(GOLD)} /></span>
+      <div style={{ flex:1, minWidth:0 }}>
+        <div style={{ fontFamily:brandSerif(), fontSize:isCompact ? 17 : 18.5, fontWeight:600, lineHeight:1.25, color:T.text }}>Budget funnel</div>
+        <div style={{ ...TYPE.caption, color:T.muted, marginTop:2, lineHeight:1.45 }}>{insight}</div>
+      </div>
+    </div>
+  );
+  const card = {
+    position:"relative", flexShrink:0, borderRadius:R.lg, overflow:"visible",
+    background:`linear-gradient(165deg, ${T.surfaceRaised} 0%, ${T.surface} 60%)`,
+    border:`1px solid ${T.border}`, boxShadow:T.shadow,
+    padding: isCompact ? `${SP.lg}px ${SP.md}px` : `${SP.lg}px ${SP.xl}px ${SP.lg}px`,
+    display:"flex", flexDirection:"column", gap: isCompact ? SP.sm : SP.md,
+  };
+  const chip = (j, long) => j.p == null ? null : (
+    <span title={`${j.of[0].toUpperCase()}${j.of.slice(1)} is ${j.p}% of ${j.from.label}`} style={{
+      display:"inline-flex", alignItems:"center", gap:3, whiteSpace:"nowrap",
+      padding:"2px 8px", borderRadius:R.pill, fontSize:10.5, fontWeight:700, fontVariantNumeric:"tabular-nums",
+      background:T.surfaceRaised, color:T.textSoft, border:`1px solid ${T.borderStrong || T.border}`, boxShadow:T.shadowSm }}>
+      <ChevronRight size={10} aria-hidden="true" style={{ color:T.dim }} />{j.p}%{long ? ` of ${j.from.label}` : ""}
+    </span>
+  );
+
+  if (isCompact) {
+    // Phone: one row per step, a bar on the shared scale under each, the
+    // conversion at the bar's end; Budgeted indented under Approved.
+    const bar = (m, c, i, j) => (
+      <div style={{ display:"flex", alignItems:"center", gap:SP.sm, margin:`0 ${SP.sm}px 0 ${SP.md}px` }}>
+        <div aria-hidden="true" style={{ flex:1, height:6, borderRadius:R.pill,
+          background: T.mode === "dark" ? "rgba(255,255,255,0.07)" : "rgba(16,42,71,0.07)", overflow:"hidden" }}>
+          <div className="pmo-funnel-bar" style={{ width:`${Math.max(1.5, (m / max) * 100)}%`, height:"100%", borderRadius:R.pill,
+            background:`linear-gradient(90deg, ${c}, ${c}AA)`, animationDelay:`${120 + i * 90}ms` }} />
+        </div>
+        {j ? chip(j, true) : null}
+      </div>
+    );
+    return (
+      <section data-funnel className="pmo-in" style={{ ...card, animationDelay:"160ms" }}>
+        {head}
+        <div style={{ display:"flex", flexDirection:"column", gap:SP.xs }}>
+          {steps.map((s, i) => (
+            <div key={s.id} style={{ position:"relative" }}>
+              {s.node}
+              {bar(s.m, s.color, i, i > 0 ? joins[i - 1] : null)}
+              {i === splitIdx && parts.length > 0 && (
+                <div style={{ marginTop:SP.sm, marginLeft:SP.md, paddingLeft:SP.xs, borderLeft:`2px solid ${s.color}55`, display:"flex", flexDirection:"column", gap:SP.xs }}>
+                  {parts.map((p, k) => <div key={k}>{p.node}{bar(p.m, p.color, i + 0.3 * (k + 1), null)}</div>)}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
+  // Desktop ribbon geometry, in a 1000 × H box stretched to the width.
+  const W = 1000, H = 60, colW = W / n, flat = colW * 0.6, mid = H / 2;
+  const hOf = (m) => Math.max(5, (m / max) * (H - 4));
+  const xs = steps.map((s, i) => {
+    const c = colW * (i + 0.5);
+    return { x0: i === 0 ? 0 : c - flat / 2, x1: i === n - 1 ? W : c + flat / 2, h: hOf(s.m) };
+  });
+  let top = `M${xs[0].x0} ${mid - xs[0].h / 2}`;
+  xs.forEach((p, i) => {
+    top += ` L${p.x1} ${mid - p.h / 2}`;
+    const q = xs[i + 1];
+    if (q) { const g = (q.x0 - p.x1) / 2; top += ` C${p.x1 + g} ${mid - p.h / 2} ${q.x0 - g} ${mid - q.h / 2} ${q.x0} ${mid - q.h / 2}`; }
+  });
+  let bot = "";
+  for (let i = n - 1; i >= 0; i--) {
+    const p = xs[i];
+    bot += ` L${p.x1} ${mid + p.h / 2} L${p.x0} ${mid + p.h / 2}`;
+    const q = xs[i - 1];
+    if (q) { const g = (p.x0 - q.x1) / 2; bot += ` C${p.x0 - g} ${mid + p.h / 2} ${q.x1 + g} ${mid + q.h / 2} ${q.x1} ${mid + q.h / 2}`; }
+  }
+  const band = `${top}${bot} Z`;
+  const gid = "pmo-funnel-grad";
+  // Parts stacked inside the parent's plateau, from the bottom, on the same scale.
+  const sp = splitIdx >= 0 && parts.length ? xs[splitIdx] : null;
+  const stack = []; if (sp) { let y = mid + sp.h / 2; parts.forEach(p => { const hh = Math.min((p.m / max) * (H - 4), y - (mid - sp.h / 2)); y -= hh; stack.push({ y, hh, color:p.color }); }); }
+  return (
+    <section data-funnel className="pmo-in" style={{ ...card, animationDelay:"160ms" }}>
+      {head}
+      <div style={{ display:"grid", gridTemplateColumns:`repeat(${n}, minmax(0,1fr))`, gap:SP.xs, marginTop:SP.xs }}>
+        {steps.map(s => <div key={s.id} style={{ display:"flex", minWidth:0 }}>{s.node}</div>)}
+      </div>
+      <div style={{ position:"relative", height:H, margin:`0 ${-SP.xs}px` }}>
+        <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" style={{ display:"block", overflow:"visible" }}>
+          <defs>
+            <linearGradient id={gid} x1="0" x2="1" y1="0" y2="0">
+              {steps.map((s, i) => <stop key={s.id} offset={`${((i + 0.5) / n) * 100}%`} stopColor={s.color} stopOpacity={T.mode === "dark" ? 0.62 : 0.5} />)}
+            </linearGradient>
+            <linearGradient id={`${gid}-s`} x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" stopColor="#fff" stopOpacity="0" /><stop offset="0.5" stopColor="#fff" stopOpacity={T.mode === "dark" ? 0.22 : 0.4} /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </linearGradient>
+            <clipPath id={`${gid}-c`}><path d={band} /></clipPath>
+          </defs>
+          <g className="pmo-funnel-band">
+            <path d={band} fill={`url(#${gid})`} />
+            {xs.map((p, i) => (
+              <rect key={i} x={p.x0} y={mid - p.h / 2} width={p.x1 - p.x0} height={p.h} fill={steps[i].color} fillOpacity={T.mode === "dark" ? 0.32 : 0.28} />
+            ))}
+            {sp && stack.map((b, k) => b.hh > 0.2 && <rect key={k} x={sp.x0} y={b.y} width={sp.x1 - sp.x0} height={b.hh}
+              fill={b.color} fillOpacity={T.mode === "dark" ? 0.5 : 0.45} />)}
+            <g clipPath={`url(#${gid}-c)`}>
+              <rect className="pmo-funnel-sheen" x={0} y={0} width={W * 0.28} height={H} fill={`url(#${gid}-s)`} />
+            </g>
+          </g>
+        </svg>
+        {joins.map((j, i) => j.p == null ? null : (
+          <div key={i} style={{ position:"absolute", top:"50%", left:`${((i + 1) / n) * 100}%`, transform:"translate(-50%, -50%)", zIndex:3 }}>{chip(j)}</div>
+        ))}
+      </div>
+      {sp && (
+        <div style={{ display:"grid", gridTemplateColumns:`repeat(${n}, minmax(0,1fr))`, gap:SP.xs, marginTop:-SP.xs, alignItems:"start" }}>
+          {splitIdx > 0 && (
+            <div style={{ gridColumn:`1 / span ${splitIdx}`, ...TYPE.caption, color:T.dim, lineHeight:1.5, padding:`${SP.sm}px ${SP.md}px`, alignSelf:"center" }}>
+              Band height = amount, one scale for every step. The % on each join is the share of the step before it.
+            </div>
+          )}
+          <div style={{ gridColumn:`${splitIdx + 1} / span ${Math.min(parts.length, n - splitIdx)}`, minWidth:0, position:"relative",
+            display:"grid", gridTemplateColumns:`repeat(${Math.min(parts.length, n - splitIdx)}, minmax(0,1fr))`, gap:SP.xs,
+            borderTop:`2px solid ${steps[splitIdx].color}55`, paddingTop:2 }}>
+            <span aria-hidden="true" style={{ position:"absolute", top:-9, left:SP.md, width:2, height:9, background:`${steps[splitIdx].color}55` }} />
+            <span style={{ position:"absolute", top:-19, left:SP.md + 8, ...TYPE.caption, fontSize:10.5, fontWeight:600, color:T.dim, whiteSpace:"nowrap" }}>
+              Approved, by budget type
+            </span>
+            {parts.map((p, k) => <div key={k} style={{ display:"flex", minWidth:0 }}>{p.node}</div>)}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ─── COMMAND CENTER ───────────────────────────────────────────────────────────
 function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", initialTab, initialCard }) {
   const vp = useViewport();
@@ -4106,25 +4342,41 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
           CPI: "Cost Performance Index — earned value against actual cost. Below 1.00 means spending is ahead of the work delivered. Counts only projects with a % Complete entered — everything else has no earned value to measure yet.",
           SPI: "Schedule Performance Index — earned value against planned value. Below 1.00 means behind plan, above 1.00 means ahead of it. Counts only projects with a % Complete entered — everything else has no earned value to measure yet.",
         };
+        // Wave 3: each index on a semicircle gauge (0.80-1.20, gold tick at the 0.95 threshold); the
+        // needle swings in again on the hero wake (heroReplay), like the count-up beside it.
+        const cpt = vp.isCompact;
         const Index = ({ label, value, status, hint }) => (
           <WithInsight T={T} side="bottom" align="left" width={268}
             tone={value == null ? HT.neutral : status.color}
             title={label} line={IDX_INSIGHT[label]}
-            stat={value == null ? "No project reports both a baseline and actuals yet" : `${status.label} · threshold 0.95`}>
-          <div style={{ position:"relative", minWidth:96, cursor:"help" }}>
-            <div style={{ ...TYPE.label, color:HT.heroFgSoft, marginBottom:6 }}>{label}</div>
-            <div style={{ display:"flex", alignItems:"baseline", gap:8 }}>
-              <span style={{ ...TYPE.metricXL, color: value == null ? HT.heroFgDim : HT.heroFg }}>
-                {value == null ? "—" : <AnimatedNumber key={heroReplay} value={fmtR(value)} />}
-              </span>
-              {value != null && (
-                <span style={{ ...TYPE.caption, fontWeight:700, color:HT.textOf(status.color) }}>{status.label}</span>
-              )}
+            stat={value == null ? "No project reports both a baseline and actuals yet" : `${status.label} · threshold 0.95`}
+            style={cpt ? { minWidth:0 } : undefined}>
+          <div style={{ position:"relative", minWidth: cpt ? 0 : 96, cursor:"help" }}>
+            <div style={{ ...TYPE.label, color:HT.heroFgSoft, marginBottom: cpt ? 4 : 6 }}>{label}</div>
+            <div style={{ display:"flex", alignItems:"center", gap: cpt ? 8 : 12 }}>
+              <HeroGauge HT={HT} label={label} value={value} color={status.color} replay={heroReplay} size={cpt ? 56 : 92} />
+              <div style={{ minWidth:0 }}>
+                <span style={{ ...TYPE.metricXL, fontSize: cpt ? 21 : TYPE.metricXL.fontSize, color: value == null ? HT.heroFgDim : HT.heroFg }}>
+                  {value == null ? "—" : <AnimatedNumber key={heroReplay} value={fmtR(value)} />}
+                </span>
+                {value != null && (
+                  <div style={{ ...TYPE.caption, fontWeight:700, marginTop:2, color: HT.mode === "dark" ? status.color : HT.textOf(status.color) }}>{status.label}</div>
+                )}
+              </div>
             </div>
             <div data-tour={`hero-${label.toLowerCase()}-hint`} style={{ ...TYPE.caption, color:HT.heroFgMuted, marginTop:3 }}>{hint}</div>
           </div>
           </WithInsight>
         );
+        // Why the verdict is what it is, from figures the hero already has. Each chip opens the projects behind it.
+        const hueOn = (c) => HT.mode === "dark" ? c : HT.textOf(c);
+        const reasons = [];
+        const lowIdx = (lbl, v, st) => { if (v > 0 && v < 0.95) reasons.push({ k:lbl, text:`${lbl} ${fmtR(v)} below 0.95`, color:st.color, go:["execution", lbl === "CPI" ? "over_budget" : "delayed"] }); };
+        lowIdx("CPI", d.portfolio_cpi, cpi); lowIdx("SPI", d.portfolio_spi, spi);
+        if ((d.delayed_count || 0) > 0) reasons.push({ k:"delayed", text:`${d.delayed_count} delayed`, color:warn, go:["execution", "delayed"] });
+        if ((d.over_budget_count || 0) > 0) reasons.push({ k:"over", text:`${d.over_budget_count} over budget`, color:bad, go:["execution", "over_budget"] });
+        if ((d.pdd_not_submitted_count || 0) > 0) reasons.push({ k:"pdd", text:`${d.pdd_not_submitted_count} PDDs not submitted`, color:BRAND.blueBright, go:["pipeline", "pdd_not_submitted"] });
+        const openReason = ([tab, card]) => { switchTab(tab); toggleCard(card); };
 
         return (
           <div data-tour="hero" className={`pmo-in pmo-hero${heroHot ? " pmo-hot" : ""}`}
@@ -4140,8 +4392,10 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
             // flexShrink:0 the browser crushes this block instead of scrolling.
             flexShrink:0,
             padding: vp.isCompact ? `${SP.lg}px ${SP.lg}px` : `${SP.xl}px ${SP.xxl}px`,
-            display:"flex", alignItems:"center", flexWrap:"wrap",
-            gap: vp.isCompact ? SP.lg : SP.xxl,
+            // Phone (Wave 3): verdict across, CPI | SPI side by side, the total across.
+            ...(vp.isCompact
+              ? { display:"grid", gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)", columnGap:SP.md, rowGap:SP.md, alignItems:"start" }
+              : { display:"flex", alignItems:"center", flexWrap:"wrap", gap:SP.xxl }),
             boxShadow:HT.shadow, position:"relative", overflow:"hidden",
           }}>
             {/* Ambient depth — barely visible, never competes with the figures */}
@@ -4163,7 +4417,7 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
             </svg>
 
             {/* Health verdict */}
-            <div style={{ position:"relative", minWidth:230, flex:"1 1 240px" }}>
+            <div style={{ position:"relative", minWidth: cpt ? 0 : 230, flex:"1 1 240px", ...(cpt ? { gridColumn:"1 / -1" } : {}) }}>
               <div style={{ ...TYPE.label, color:HT.heroFgSoft, marginBottom:7 }}>Portfolio health</div>
               <div style={{ display:"flex", alignItems:"center", gap:10 }}>
                 <StatusDot color={health.color} size={10} ring />
@@ -4179,6 +4433,20 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
               <div style={{ ...TYPE.bodySm, color:HT.heroFgSoft, marginTop:6, maxWidth:330, lineHeight:1.45 }}>
                 {health.note}
               </div>
+              {reasons.length > 0 && (
+                <div role="list" aria-label="Why" data-hero-reasons style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop: cpt ? 8 : 10, maxWidth:380 }}>
+                  {reasons.map(r => (
+                    <button key={r.k} role="listitem" type="button" className="pmo-reason pmo-focusable pmo-btn"
+                      onClick={() => openReason(r.go)} title="Show these projects"
+                      style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"3px 10px 3px 8px", borderRadius:R.pill, cursor:"pointer",
+                        fontFamily:"inherit", fontSize:11.5, fontWeight:600, lineHeight:1.5, fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap",
+                        color:HT.heroFg, background:`${r.color}1F`, border:`1px solid ${r.color}59` }}>
+                      <span aria-hidden="true" style={{ width:6, height:6, borderRadius:"50%", background:hueOn(r.color), flexShrink:0 }} />
+                      {r.text}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {!vp.isCompact && <div style={{ width:1, alignSelf:"stretch", background:HT.heroDivider }} />}
@@ -4197,7 +4465,8 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
               line={KPI_INSIGHT.total_capex(d)}
               stat={`${d.total_projects} projects · ${d.approved_count} approved · ${fmtM(d.budget_consumed)} released`}
               // flexShrink 0 keeps the block at its text's width (Wave 1, bug 13).
-              style={{ marginLeft: vp.isCompact ? 0 : "auto", flexShrink:0 }}>
+              style={{ marginLeft: vp.isCompact ? 0 : "auto", flexShrink:0, ...(cpt ? { gridColumn:"1 / -1", minWidth:0 } : {}) }}>
+            <div style={{ display:"flex", flexDirection:"column", minWidth:0, width: cpt ? "100%" : undefined }}>
             <div data-tour="hero-total" style={{ textAlign: vp.isCompact ? "left" : "right", position:"relative", cursor:"help",
               // Clear of the arch motif in the corner: its inner edge sits ~48 px in, so the
               // label and the FY line looked cut by it (light mode especially).
@@ -4210,6 +4479,27 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
               <div style={{ ...TYPE.caption, color:HT.heroFgMuted, marginTop:4 }}>
                 {d.total_projects} projects · {fyLabel}
               </div>
+            </div>
+            {/* Wave 3: approved and released on the DF scale, under the total. */}
+            {(() => {
+              const df = +d.df_recommended_total || 0, ap = +d.approved_total || 0, rl = +d.budget_consumed || 0;
+              const sc = Math.max(df, ap, rl);
+              if (!(sc > 0)) return null;
+              const w = (x) => `${Math.max(0, Math.min(100, (x / sc) * 100))}%`;
+              return (
+                <div data-hero-money style={{ marginTop:8, paddingRight: cpt ? 0 : 24, width: cpt ? "100%" : 210, alignSelf: cpt ? "stretch" : "flex-end" }}
+                  aria-label={`Approved ${fmtM(ap)} and released ${fmtM(rl)} of ${fmtM(df)} DF recommended`}>
+                  <div aria-hidden="true" style={{ position:"relative", height:5, borderRadius:R.pill, background:"rgba(255,255,255,0.12)", overflow:"hidden" }}>
+                    <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(ap), background:BRAND.gold, borderRadius:R.pill, opacity:0.9 }} />
+                    <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(rl), background:DATA.positive, borderRadius:R.pill, animationDelay:"140ms" }} />
+                  </div>
+                  <div style={{ display:"flex", justifyContent: cpt ? "flex-start" : "flex-end", gap:10, marginTop:5, ...TYPE.caption, fontSize:10.5, color:HT.heroFgMuted, whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
+                    <span><span aria-hidden="true" style={{ display:"inline-block", width:6, height:6, borderRadius:2, background:BRAND.gold, marginRight:4 }} />Approved {fmtM(ap)}</span>
+                    <span><span aria-hidden="true" style={{ display:"inline-block", width:6, height:6, borderRadius:2, background:DATA.positive, marginRight:4 }} />Released {fmtM(rl)}</span>
+                  </div>
+                </div>
+              );
+            })()}
             </div>
             </WithInsight>
           </div>
@@ -4258,20 +4548,59 @@ function CommandCenter({ T, session, onSelectProject, fyLabel = "FY 2026-27", in
         </div>
       )}
 
-      {activeTab === "budgeting" && (
-        <KpiGrid data-tour="kpi-strip">
-          <EditableKCard dashData={d} Icon={FileText} index={0} T={T} label="SU Requested"   featured accent={GOLD} canEdit={canEdit} kpiKey="su_requested" trendPoints={trends.su_requested}    onSave={saveKPI}
-            onCardClick={suList.length ? () => toggleCard("su_requested") : undefined} isSelected={activeCard==="su_requested"}
-            {...kv("su_requested", suList.length ? (suTotal / 1e6).toFixed(2) + "M" : fmtM(d.su_requested_total),
-              suList.length ? `From ${suList.length} proposals` : "From "+(d.total_projects-(d.carry_forward_count||0))+" new proposals")} />
-          <EditableKCard dashData={d} Icon={ClipboardList} index={1} T={T} label="DF Recommended"          canEdit={canEdit} kpiKey="df_recommended" trendPoints={trends.df_recommended}  onSave={saveKPI} onCardClick={() => toggleCard("df_recommended")} isSelected={activeCard==="df_recommended"} {...kv("df_recommended", fmtM(d.df_recommended_total), `${dashProjects.filter(p => (+p.df_recommended_amount || 0) > 0).length} DF Rec Projects`)} />
-          <EditableKCard dashData={d} Icon={CheckCircle} index={2} T={T} label="Approved Projects" accent={good} canEdit={canEdit} kpiKey="approved_projects" onSave={saveKPI} lockSub onCardClick={() => toggleCard("approved_projects")} isSelected={activeCard==="approved_projects"} {...kv("approved_projects", fmtM(overviewKpis.approvedAmt), overviewKpis.approvedCount+" of "+d.total_projects+" projects")} />
-          <EditableKCard dashData={d} Icon={Wallet} index={3} T={T} label="Budgeted Projects" canEdit={canEdit} kpiKey="budgeted_projects" onSave={saveKPI} lockSub onCardClick={() => toggleCard("budgeted_projects")} isSelected={activeCard==="budgeted_projects"} {...kv("budgeted_projects", fmtM(overviewKpis.budgetedAmt), overviewKpis.budgetedCount+" of "+d.total_projects+" projects")} />
-          <EditableKCard dashData={d} Icon={AlertTriangle} index={4} T={T} label="Non-Budgeted Projects" accent={warn} canEdit={canEdit} kpiKey="non_budgeted_projects" onSave={saveKPI} lockSub onCardClick={() => toggleCard("non_budgeted_projects")} isSelected={activeCard==="non_budgeted_projects"} {...kv("non_budgeted_projects", fmtM(overviewKpis.nonBudgetedAmt), overviewKpis.nonBudgetedCount+" of "+d.total_projects+" projects")} />
-          <EditableKCard dashData={d} Icon={Layers} index={5} T={T} label="Carry Forward"  featured accent={GOLD} canEdit={canEdit} kpiKey="carry_forward"   onSave={saveKPI} onCardClick={() => toggleCard("carry_forward")} isSelected={activeCard==="carry_forward"} {...kv("carry_forward",   fmtM(cfList.total), cfList.count+" projects from prior FY")} />
-          <EditableKCard dashData={d} Icon={ClipboardList} index={6} T={T} label="PCDs Received" featured          canEdit={canEdit} kpiKey="pcds_received" trendPoints={trends.pcds_received}  onSave={saveKPI} onCardClick={() => toggleCard("pcds_received")} isSelected={activeCard==="pcds_received"} {...kv("pcds_received",  String(d.closed_count ?? 0), `${d.closed_count ?? 0} of ${d.total_projects ?? 0} projects`)} />
-        </KpiGrid>
-      )}
+      {activeTab === "budgeting" && (() => {
+        // Wave 3: the money cards (SU Requested, DF Recommended, Approved, and Approved's two parts Budgeted /
+        // Non-Budgeted) become one Budget funnel that runs on to Released and Payments Made; Carry Forward and
+        // PCDs Received stay as cards. Every card keeps
+        // its data-kpi, pencil, hover text and drill-down; the figures are the ones the cards always showed.
+        const suKv = kv("su_requested", suList.length ? (suTotal / 1e6).toFixed(2) + "M" : fmtM(d.su_requested_total),
+          suList.length ? `From ${suList.length} proposals` : "From "+(d.total_projects-(d.carry_forward_count||0))+" new proposals");
+        const dfKv = kv("df_recommended", fmtM(d.df_recommended_total), `${dashProjects.filter(p => (+p.df_recommended_amount || 0) > 0).length} DF Rec Projects`);
+        const apKv = kv("approved_projects", fmtM(overviewKpis.approvedAmt), overviewKpis.approvedCount+" of "+d.total_projects+" projects");
+        const buKv = kv("budgeted_projects", fmtM(overviewKpis.budgetedAmt), overviewKpis.budgetedCount+" of "+d.total_projects+" projects");
+        const nbKv = kv("non_budgeted_projects", fmtM(overviewKpis.nonBudgetedAmt), overviewKpis.nonBudgetedCount+" of "+d.total_projects+" projects");
+        const rlKv = kv("budget_released", fmtM(d.budget_consumed), fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX");
+        const pdKv = kv("payments_made", fmtM(d.payments_made_total), "Finance-confirmed transfers");
+        const C = { su:GOLD, df:BRAND.blueBright, ap:good, rl:DATA.cyan, pd:VIOLET };
+        const steps = [
+          { id:"su", label:"SU requested", m:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), color:C.su,
+            node:<EditableKCard step dashData={d} index={0} T={T} label="SU Requested" accent={GOLD} canEdit={canEdit} kpiKey="su_requested" onSave={saveKPI} visual={null}
+              onCardClick={suList.length ? () => toggleCard("su_requested") : undefined} isSelected={activeCard==="su_requested"} {...suKv} /> },
+          { id:"df", label:"DF recommended", m:funnelM(dfKv.value, d.df_recommended_total), color:C.df,
+            node:<EditableKCard step dashData={d} index={1} T={T} label="DF Recommended" accent={C.df} canEdit={canEdit} kpiKey="df_recommended" onSave={saveKPI} visual={null}
+              onCardClick={() => toggleCard("df_recommended")} isSelected={activeCard==="df_recommended"} {...dfKv} /> },
+          { id:"ap", label:"approved", m:funnelM(apKv.value, overviewKpis.approvedAmt), color:C.ap,
+            node:<EditableKCard step dashData={d} index={2} T={T} label="Approved Projects" accent={good} canEdit={canEdit} kpiKey="approved_projects" onSave={saveKPI} lockSub visual={null}
+              onCardClick={() => toggleCard("approved_projects")} isSelected={activeCard==="approved_projects"} {...apKv} /> },
+          { id:"rl", label:"released", m:funnelM(rlKv.value, d.budget_consumed), color:C.rl,
+            node:<EditableKCard step dashData={d} index={3} T={T} label="Budget Released" accent={C.rl} visual={null}
+              value={rlKv.value} sub={rlKv.sub} insightOverride={rlKv.insightOverride || KPI_INSIGHT.released(d)} /> },
+          { id:"pd", label:"payments made", m:funnelM(pdKv.value, d.payments_made_total), color:C.pd,
+            node:<EditableKCard step dashData={d} index={4} T={T} label="Payments Made" accent={C.pd} visual={null}
+              value={pdKv.value} sub={pdKv.sub} insightOverride={pdKv.insightOverride || KPI_INSIGHT.payments_made(d)} /> },
+        ];
+        const pc = (a, b) => (b > 0 ? Math.round((a / b) * 100) + "%" : "—");
+        const [su, df, ap, rl, pd] = steps.map(s => s.m);
+        const insight = `${pc(df, su)} of the SU request recommended by DF · ${pc(ap, df)} of DF approved · ${pc(pd, rl)} of released funds paid`;
+        return (
+          <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
+            <BudgetFunnel T={T} isCompact={vp.isCompact} insight={insight}
+              steps={steps}
+              split={{ parent:"ap", parts:[
+                { m:funnelM(buKv.value, overviewKpis.budgetedAmt), color:BRAND.blueBright,
+                  node:<EditableKCard step="sub" dashData={d} index={5} T={T} label="Budgeted Projects" accent={BRAND.blueBright} canEdit={canEdit} kpiKey="budgeted_projects" onSave={saveKPI} lockSub visual={null}
+                    onCardClick={() => toggleCard("budgeted_projects")} isSelected={activeCard==="budgeted_projects"} {...buKv} /> },
+                { m:funnelM(nbKv.value, overviewKpis.nonBudgetedAmt), color:warn,
+                  node:<EditableKCard step="sub" dashData={d} index={6} T={T} label="Non-Budgeted Projects" accent={warn} canEdit={canEdit} kpiKey="non_budgeted_projects" onSave={saveKPI} lockSub visual={null}
+                    onCardClick={() => toggleCard("non_budgeted_projects")} isSelected={activeCard==="non_budgeted_projects"} {...nbKv} /> },
+              ] }} />
+            <KpiGrid min={200}>
+              <EditableKCard dashData={d} Icon={Layers} index={5} T={T} label="Carry Forward"  featured accent={GOLD} canEdit={canEdit} kpiKey="carry_forward"   onSave={saveKPI} onCardClick={() => toggleCard("carry_forward")} isSelected={activeCard==="carry_forward"} {...kv("carry_forward",   fmtM(cfList.total), cfList.count+" projects from prior FY")} />
+              <EditableKCard dashData={d} Icon={ClipboardList} index={6} T={T} label="PCDs Received" featured          canEdit={canEdit} kpiKey="pcds_received" trendPoints={trends.pcds_received}  onSave={saveKPI} onCardClick={() => toggleCard("pcds_received")} isSelected={activeCard==="pcds_received"} {...kv("pcds_received",  String(d.closed_count ?? 0), `${d.closed_count ?? 0} of ${d.total_projects ?? 0} projects`)} />
+            </KpiGrid>
+          </div>
+        );
+      })()}
       {activeTab === "pipeline" && (
         <KpiGrid>
           <EditableKCard dashData={d} Icon={FileText} index={0} T={T} label="PDDs Not Submitted" canEdit={canEdit} kpiKey="pdd_not_submitted" onSave={saveKPI} onCardClick={() => toggleCard("pdd_not_submitted")} isSelected={activeCard==="pdd_not_submitted"} {...kv("pdd_not_submitted", d.pdd_not_submitted_count||0, "Awaiting PDDs submission")} />
