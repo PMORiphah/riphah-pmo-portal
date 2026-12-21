@@ -34,7 +34,6 @@ const CashflowsPage = lazy(() => import("./Cashflows.jsx").catch(() => {
   return { CashflowsPage: () => null };
 }).then(m => ({ default: m.CashflowsPage })));
 import { AskPanel } from "./AskPanel.jsx";
-import { AI_ON } from "./aiFlags.js";
 import { openAttachment } from "./ai/aiNav.js";
 // Smart search (Super AI, preview only): replaces GlobalSearch when AI_ON; a lazy chunk, absent from production.
 const SmartSearch = AI_ON ? lazy(() => import("./ai/SmartSearch.jsx")) : null;
@@ -144,14 +143,12 @@ import { Bar, Scatter } from "react-chartjs-2";
 import { nameInitials } from "./nameInitials.js";
 import { useEscape } from "./useEscape.js";
 import { canEditPmo, isHeadView } from "./headView.js";
-import { AI_ON } from "./aiFlags.js";
 // Super AI (preview only): AI drafting ("Draft reply" in the Updates composer). Lazy, so production never loads it.
 const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
 import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeBoot.js";
 import ThemeChooser from "./ThemeChooser.jsx";
 import { FRAUNCES, brandSerif } from "./brandSerif.js";
 import { WORKSPACE_ON } from "./workspace.js";
-import { AI_ON } from "./aiFlags.js";
 // Super AI on the project page and its media (preview only): one lazy chunk, absent from production.
 const aiProjectMod = () => import("./ai/ProjectAi.jsx");
 const AiProjectBrief   = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.ProjectBriefCard }))) : null;
@@ -16318,7 +16315,7 @@ export default function App() {
     // empty list rather than saying anything.
     (page === "review" && session?.role !== "pmo" && !reviewAllowed) ? "proj" :
     ((page === "cashflow" || page === "inventory" || page === "goals" || page === "achievements") && session?.role !== "pmo") ? "proj" :
-    (page === "aistudio" && (!AI_ON || session?.role !== "pmo")) ? "proj" :
+    (AI_ON && page === "aistudio" && session?.role !== "pmo") ? "proj" :   // AI Studio exists only in the preview build
     (page === "past" && session?.role !== "pmo" && !pastAllowed) ? "proj" :
     (page === "reports" && session?.role !== "pmo" && !reportsAllowed && !reportsPinned) ? "proj" :
     page;
