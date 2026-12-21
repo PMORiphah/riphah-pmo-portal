@@ -593,7 +593,9 @@ export function CatchUpButton({ T, session, supa, projectId, pastProjectId, name
               <ol style={{ listStyle:"none", margin:0, padding:0, display:"flex", flexDirection:"column", gap:6, position:"relative" }}>
                 {items.map((it, i) => {
                   const text = typeof it === "string" ? it : it.text;
-                  const src = typeof it === "string" ? null : sourceChip(it.source, ctx);
+                  // The ai function sends source as a label string with kind / attachment_id beside it on the item.
+                  const src = typeof it === "string" ? null : sourceChip(typeof it.source === "string" && (it.kind || it.attachment_id)
+                    ? { label: it.source, kind: it.kind, attachment_id: it.attachment_id, project_id: it.project_id } : it.source, ctx);
                   return <li key={i} className="ai-rise" style={{ animationDelay:`${Math.min(i, 10) * 60}ms`, display:"flex", gap:10, alignItems:"flex-start",
                     padding:"8px 10px", borderRadius:R.md, background:T.surfaceRaised, border:`1px solid ${T.border}` }}>
                     <span aria-hidden="true" style={{ width:8, height:8, borderRadius:"50%", marginTop:6, flexShrink:0,
