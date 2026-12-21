@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, lazy, Suspense } from "react";
 import { Camera, Play, Download, X, ChevronLeft, ChevronRight, ArrowUpRight, ImageOff, ArrowUpDown, Filter, SlidersHorizontal, MapPin, CalendarDays, User, Film } from "lucide-react";
 import { TYPE, SP, R, BRAND } from "./theme.js";
 import { Select, useViewport } from "./ui.jsx";
@@ -8,6 +8,11 @@ import { PageHero, goldText } from "./ds.jsx";
 import { brandSerif } from "./brandSerif.js";
 import { useEscape } from "./useEscape.js";
 import { niceCaption } from "./SiteVisitGallery.jsx";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): AI captions and tag filters from media_readings; absent from production.
+const aiMod = () => import("./ai/ProjectAi.jsx");
+const AiGalleryTags = AI_ON ? lazy(() => aiMod().then(m => ({ default: m.GalleryAiTags }))) : null;
+const AiMediaCaption = AI_ON ? lazy(() => aiMod().then(m => ({ default: m.MediaAiCaption }))) : null;
 
 // Wave 2: hover zoom on tiles, shimmer skeletons, lightbox crossfade (transform/opacity only).
 // Wave 3: masonry columns, feature tile for the latest visit, month groups, chip filters, a full lightbox.
@@ -142,6 +147,16 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
   const [fMonth, setFMonth]           = useState("");
   const [moreOpen, setMoreOpen]       = useState(false);
   const urlsRef = useRef({});
+  // Super AI: what the assistant read in each photo (attachment id → reading) and the tag filter. Not for PMs.
+  const aiWall = AI_ON && session?.role !== "project_manager";
+  const [aiMap, setAiMap] = useState(null);
+  const [fTag, setFTag] = useState("");
+  useEffect(() => {
+    if (!aiWall || window.__PMO_SIM__) return;
+    let on = true;
+    aiMod().then(m => m.loadMediaReadings(supa, session)).then(map => { if (on) setAiMap(map); }).catch(() => {});
+    return () => { on = false; };
+  }, [aiWall]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(async () => {
     try {
@@ -227,18 +242,26 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
     return out;
   }, [items]);
 
-  const activeFilterCount = Object.values(filterState).filter(Boolean).length;
+  const activeFilterCount = Object.values(filterState).filter(Boolean).length + (fTag ? 1 : 0);
   const moreKeys = ["fFiscalYear", "fOrg", "fSegment", "fPriority", "fCostCentre"];
   const moreActive = moreKeys.filter(k => filterState[k]).length;
   const moreAvailable = moreKeys.some(k => (filterOptions[k] || []).length >= 2);
-  const clearAllFilters = () => Object.values(setFilter).forEach(fn => fn(""));
+  const clearAllFilters = () => { Object.values(setFilter).forEach(fn => fn("")); setFTag(""); };
 
   const filteredItems = useMemo(() => {
     if (!items) return items;
     return items.filter(item =>
       Object.entries(filterState).every(([key, val]) =>
-        !val || FILTER_FIELDS[key](item) === val));
-  }, [items, fFiscalYear, fOrg, fSegment, fPriority, fCampus, fCostCentre, fProject, fMonth]);
+        !val || FILTER_FIELDS[key](item) === val)
+      && (!fTag || !!aiMap?.get(item.id)?.tags?.includes(fTag)));
+  }, [items, fFiscalYear, fOrg, fSegment, fPriority, fCampus, fCostCentre, fProject, fMonth, fTag, aiMap]);
+  // AI tags across the wall, most common first.
+  const aiTags = useMemo(() => {
+    if (!aiMap || !items) return [];
+    const n = new Map();
+    for (const it of items) for (const t of (aiMap.get(it.id)?.tags || [])) n.set(t, (n.get(t) || 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [aiMap, items]);
 
   // Every option beyond "recent" sorts by a field on the joined project, not
   // the attachment itself — nulls (a project with no strategic_priority or
@@ -456,6 +479,9 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
               <ChipSelect T={T} value={fCostCentre} onChange={setFCostCentre} label="All cost centres" options={filterOptions.fCostCentre} maxW={phone ? 170 : 260} />
             </div>
           )}
+          {aiWall && aiTags.length > 0 && (
+            <Suspense fallback={null}><AiGalleryTags T={T} tags={aiTags} value={fTag} onChange={setFTag} max={phone ? 8 : 14} /></Suspense>
+          )}
         </div>
       )}
 
@@ -582,13 +608,14 @@ export function PhotoWallPage({ T, session, supa, onSelectProject }) {
           onClose={() => setLightboxIdx(null)}
           onNav={(d) => setLightboxIdx(i => (i + d + sortedItems.length) % sortedItems.length)}
           onDownload={download}
-          onViewProject={openProject} />
+          onViewProject={openProject}
+          aiReading={aiWall ? aiMap?.get(sortedItems[lightboxIdx].id) : null} session={session} supa={supa} />
       )}
     </div>
   );
 }
 
-function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onViewProject }) {
+function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onViewProject, aiReading, session, supa }) {
   const vp = useViewport();
   const side = !vp.isCompact;   // desktop: caption panel on the right; phones/tablets: below
   const phone = vp.isMobile;
@@ -767,6 +794,8 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
               {caption && <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,.72)", marginTop: 8 }}>{caption}</div>}
             </div>
             <div style={{ height: 1, background: `linear-gradient(90deg, ${BRAND.gold}88, transparent)` }} />
+            {AI_ON && aiReading && <Suspense fallback={null}>
+              <AiMediaCaption T={T} session={session} supa={supa} attachmentId={item.id} reading={aiReading} variant="aside" /></Suspense>}
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {facts.map(([Icon, text], i) => (
                 <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 10, ...TYPE.bodySm, color: "rgba(255,255,255,.82)" }}>
@@ -790,6 +819,8 @@ function Lightbox({ T, items, idx, urls, getUrl, onClose, onNav, onDownload, onV
             <div style={{ ...TYPE.caption, color: "rgba(255,255,255,.68)", marginTop: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {[codeOf(p), p.campus, fullDate(item.uploaded_at).split(",")[0], item.uploaded_by_name].filter(Boolean).join(" · ")}
             </div>
+            {AI_ON && aiReading && <Suspense fallback={null}><div style={{ marginTop: 6 }}>
+              <AiMediaCaption T={T} session={session} supa={supa} attachmentId={item.id} reading={aiReading} variant="lightbox" align="flex-start" /></div></Suspense>}
           </div>
           {actions}
         </div>
