@@ -64,8 +64,9 @@ ${H} .pmo-aurora, ${H} .pmo-drift, ${H} .pmo-worldlight, ${H} [data-arch], ${H} 
 ${H} .pmo-scan:not([data-tour="hero"] > .pmo-scan) { display: none !important; }
 ${H} [data-tour="hero"] > svg[aria-hidden="true"] { display: none !important; }
 /* today's endless loops stop: the theme carries the motion, on the compositor */
-${H} .pmo-breathe, ${H} .pmo-awaiting, ${H} .pmo-sheen, ${H} .pmo-mote, ${H} .av-aura, ${H} .av-aura2, ${H} svg .pmo-live-dot { animation: none !important; }
-${H} .av-root:not(:hover):not(:focus-within) * { animation-play-state: paused !important; }
+/* (the assistant's face keeps moving while it is thinking or speaking: a frozen robot read as a stalled answer) */
+${H} .pmo-breathe, ${H} .pmo-awaiting, ${H} .pmo-sheen, ${H} .pmo-mote, ${H} .av-root:not(.is-thinking) .av-aura, ${H} .av-root:not(.is-thinking) .av-aura2, ${H} svg .pmo-live-dot { animation: none !important; }
+${H} .av-root:not(.is-thinking):not(.is-speaking):not(:hover):not(:focus-within) * { animation-play-state: paused !important; }
 /* the verdict still breathes, but as a soft halo behind it that only fades and scales (compositor), instead of a
    filter on the text that forced a full repaint and layout every frame */
 ${H} .pmo-verdict, ${H} .pmo-hot .pmo-verdict { animation: none !important; will-change: auto !important; position: relative; isolation: isolate; }

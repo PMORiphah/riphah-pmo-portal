@@ -36,7 +36,7 @@ function injectAiCss() {
   @keyframes aiSweep { 0% { transform:translateX(-100%); } 100% { transform:translateX(100%); } }
   @keyframes aiEdge { 0%,100% { opacity:.35; } 50% { opacity:.9; } }
   @keyframes aiSpark { 0%,100% { opacity:.55; transform:scale(.88) rotate(0deg); } 50% { opacity:1; transform:scale(1) rotate(12deg); } }
-  @keyframes aiDot { 0%,80%,100% { opacity:.25; transform:translateY(0); } 40% { opacity:1; transform:translateY(-2px); } }
+  @keyframes aiDot { 0%,80%,100% { opacity:.3; transform:translateY(0) scale(.8); } 40% { opacity:1; transform:translateY(-3px) scale(1.1); } }
   .ai-rise { animation: aiRise .5s cubic-bezier(.2,.7,.2,1) both; }
   .ai-card { position:relative; transition: transform ${MOTION.fast}, box-shadow ${MOTION.fast}; }
   .ai-card[data-hover]:hover { transform: translateY(-1px); }
@@ -48,9 +48,14 @@ function injectAiCss() {
   .ai-spark { transform-origin: 50% 50%; animation: aiSpark 3.6s ease-in-out infinite; }
   .ai-shim { position:relative; overflow:hidden; }
   .ai-shim > i { position:absolute; inset:0; transform:translateX(-100%);
-    background: linear-gradient(90deg, transparent, var(--ai-shine), transparent);
+    background: linear-gradient(90deg, transparent 0%, var(--ai-shine, rgba(255,255,255,.22)) 30%,
+      var(--ai-sweep, rgba(224,169,74,.45)) 50%, var(--ai-shine, rgba(255,255,255,.22)) 70%, transparent 100%);
     animation: aiSweep 1.6s ease-in-out infinite; }
-  .ai-dots > span { display:inline-block; animation: aiDot 1.2s ease-in-out infinite; }
+  /* three round gold dots that bounce in turn (the old text periods moved 2 px and read as still) */
+  .ai-dots { display:inline-flex; align-items:center; gap:2px; margin-left:3px; vertical-align:middle; }
+  .ai-dots > span { display:inline-block; width:4px; height:4px; border-radius:50%; overflow:hidden;
+    font-size:0; line-height:0; color:transparent; background: var(--ai-gold, currentColor);
+    animation: aiDot 1.2s ease-in-out infinite; }
   .ai-dots > span:nth-child(2) { animation-delay: .15s; } .ai-dots > span:nth-child(3) { animation-delay: .3s; }
   .ai-src { transition: background ${MOTION.fast}, border-color ${MOTION.fast}, transform ${MOTION.fast}; }
   .ai-src:hover { transform: translateY(-1px); }
@@ -76,10 +81,11 @@ export function aiTokens(T) {
     indigoInk: hueText(T, indigo),              // indigo as text (AA on light)
     edge: `linear-gradient(135deg, ${gold}${isLight(T) ? "B3" : "99"} 0%, ${indigo}${isLight(T) ? "99" : "80"} 55%, ${T.border} 100%)`,
     wash: `radial-gradient(520px 180px at 0% 0%, ${gold}${isLight(T) ? "12" : "14"}, transparent 70%), radial-gradient(420px 180px at 100% 100%, ${indigo}${isLight(T) ? "10" : "16"}, transparent 70%)`,
-    shine: isLight(T) ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.10)",
+    shine: isLight(T) ? "rgba(255,255,255,0.9)" : "rgba(255,255,255,0.22)",
+    sweep: `${gold}${isLight(T) ? "59" : "6B"}`,         // the gold heart of the thinking shimmer
   };
 }
-const cssVars = (T) => { const a = aiTokens(T); return { "--ai-gold":a.gold, "--ai-indigo":a.indigo, "--ai-shine":a.shine }; };
+const cssVars = (T) => { const a = aiTokens(T); return { "--ai-gold":a.gold, "--ai-indigo":a.indigo, "--ai-shine":a.shine, "--ai-sweep":a.sweep }; };
 
 /** Model id → the name shown on every AI surface: "claude-opus-5-5" → "Claude Opus 5.5",
  *  "gemini-3.5-flash-lite (key 2)" → "Gemini 3.5 Flash Lite", "code" → "Portal figures", "cache" → "Saved reading". */
