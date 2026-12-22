@@ -138,6 +138,7 @@ function mapSources(m: Material, raw: unknown): Src[] {
 }
 
 // ---------- shared loaders ----------
+const PHOTO_WORDS = /\b(summari[sz]e|summary|recent(ly)?|latest|newest|new|last|site|sites|photos?|photographs?|pictures?|pics?|images?|videos?|visits?|gallery|snaps?|show|me|all|any|uploaded|from|of|the)\b/gi;
 const PHOTO_RX = /\b(photos?|pictures?|pics?|images?|site[- ]?visits?|gallery|snaps?|videos?)\b/i;
 const PROJ_COLS = "id,code,name,campus,portfolio,fiscal_year,workflow_stage,priority,strategic_priority,project_type,su_requested_amount,df_recommended_amount,bac,amount_released,payments_made,payments_pending,actual_cost,pct_complete,start_date,end_date,duration_months,actual_start_date,actual_end_date,budget_release_date,pcd_received_date,pcr,scope_change,notes";
 const PAST_COLS = "id,code,name,campus,fiscal_year,approved_amount,released_amount,status,reason_open,notes,last_followed_up,budget_release_date,actual_start_date";
@@ -225,8 +226,12 @@ async function actAsk(c: Ctx, b: Row) {
   for (const p of projects) projRef.set(p.id, m.ref("P", { label: pLabel(p), kind: "project", project_id: p.id }));
 
   // Matched projects: by this question first, then the previous question (pronouns, "and its documents?").
-  let matched = matchProjects(projects, question);
-  if (!matched.length && lastUser) matched = matchProjects(projects, lastUser, 3);
+  // Photo questions: the photo words themselves ("site", "recent", "pictures"…) must not pick a project
+  // ("Summarise the recent site photos" matched "…Data Center & Sites", 22 Dec 2026).
+  const photoQ = PHOTO_RX.test(question);
+  const matchQ = photoQ ? question.replace(PHOTO_WORDS, " ") : question;
+  let matched = matchProjects(projects, matchQ);
+  if (!matched.length && lastUser && !photoQ) matched = matchProjects(projects, lastUser, 3);
   const ids = matched.map((p) => p.id);
   const sel = selectionFor(projects, question);
   // A question about a group ("which projects are in MT review…") names no project: read the group's documents.
@@ -248,8 +253,10 @@ async function actAsk(c: Ctx, b: Row) {
 
   // Photo questions ("summarise the recent site photos", "any pictures from G-7?"): the latest site-visit photos the
   // reader may see (RLS), with upload dates and AI captions; scoped to the named projects when there are any (22 Dec 2026).
-  if (PHOTO_RX.test(question)) {
-    const scope = ids.length ? `&project_id=in.${inList(ids)}` : sel?.rows?.length ? `&project_id=in.${inList(sel.rows.map((p: Row) => p.id).slice(0, 40))}` : "";
+  if (photoQ) {
+    // A named group (campus, stage, manager) wins over a single project matched by a word of the group's name.
+    const scopeIds = sel?.rows?.length ? sel.rows.map((p: Row) => p.id).slice(0, 60) : ids;
+    const scope = scopeIds.length ? `&project_id=in.${inList(scopeIds)}` : "";
     const att = await c.db.get(`project_attachments?select=id,project_id,file_name,uploaded_at,uploaded_by_name&kind=eq.site_visit${scope}&order=uploaded_at.desc&limit=25`);
     const reads = att.length ? await c.db.get(`media_readings?select=attachment_id,caption,visible_work,stage_guess,tags,status&attachment_id=in.${inList(att.map((a: Row) => a.id))}`) : [];
     const rd = new Map((reads as Row[]).map((x) => [x.attachment_id, x]));
