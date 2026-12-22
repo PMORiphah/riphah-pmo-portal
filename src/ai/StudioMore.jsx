@@ -127,7 +127,10 @@ export function MoreSuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOp
   const past = !s.project_id;
   return <AiSuggestion {...common} kind={`${MORE_KINDS.lesson.one} · ${LESSON_CAT_LABEL[b.category] || cap1(b.category || "lesson")}${b.phase ? " · " + cap1(b.phase) : ""}`}
     icon={Lightbulb} tone={T.gold} detail={<LessonDetail T={T} b={b} s={s} past={past} />}
-    sources={[chip].filter(Boolean)} acceptLabel="Add to lessons" onAccept={past ? undefined : () => onAct(s, "accept")}
+    sources={[chip].filter(Boolean)} acceptLabel={past ? "Mark used" : "Add to lessons"}
+    // Lessons learned holds current projects only, so a past project's lesson is copied and then marked used
+    // (accepted, nothing inserted) instead of being left open or filed as dismissed (22 Dec 2026 review).
+    onAccept={past ? () => onAct(s, "fixed") : () => onAct(s, "accept")}
     data-ai-kind="lesson" data-past={past ? "1" : "0"} />;
 }
 

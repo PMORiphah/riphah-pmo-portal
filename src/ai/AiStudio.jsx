@@ -227,7 +227,7 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
         await decide(supa, session, s, status);
         setDecided(m => ({ ...m, [s.id]: { status } }));
         if (what === "dismiss") toast({ tone:"info", message:"Suggestion dismissed", undo: () => act(s, "undo") });
-        else if (MORE_KINDS[s.kind]) toast({ tone:"success", message: s.kind === "inventory_price" ? "Marked as asked" : s.kind === "money_check" ? "Marked as checked" : "Marked as done",
+        else if (MORE_KINDS[s.kind]) toast({ tone:"success", message: s.kind === "inventory_price" ? "Marked as asked" : s.kind === "money_check" ? "Marked as checked" : s.kind === "lesson" ? "Marked as used" : "Marked as done",
           undo: () => act(s, "undo") });
       }
     } catch (_) { /* the portal's refusal toast says why */ }

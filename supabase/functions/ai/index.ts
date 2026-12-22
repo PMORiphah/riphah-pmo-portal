@@ -41,6 +41,7 @@ const json = (b: unknown, status = 200) =>
 // ---------- PostgREST ----------
 type Db = {
   get: (path: string) => Promise<Row[]>;            // [] on any error (RLS hides rows anyway)
+  must: (path: string) => Promise<Row[]>;           // throws on any error (reads whose emptiness would be stated as fact)
   rpc: (fn: string, body?: unknown) => Promise<any>;
   post: (path: string, rows: unknown, prefer?: string) => Promise<any>;
 };
@@ -54,6 +55,12 @@ function makeDb(headers: Record<string, string>): Db {
         const j = await r.json();
         return Array.isArray(j) ? j : j ? [j] : [];
       } catch (e) { console.error("get", path.slice(0, 80), (e as Error).message); return []; }
+    },
+    async must(path) {
+      const r = await fetch(`${SUPA}/rest/v1/${path}`, { headers: H });
+      if (!r.ok) throw new Error(`get ${r.status} ${path.slice(0, 60)}: ${(await r.text()).slice(0, 160)}`);
+      const j = await r.json();
+      return Array.isArray(j) ? j : j ? [j] : [];
     },
     async rpc(fn, body = {}) {
       const r = await fetch(`${SUPA}/rest/v1/rpc/${fn}`, { method: "POST", headers: H, body: JSON.stringify(body) });
@@ -201,7 +208,9 @@ async function actAsk(c: Ctx, b: Row) {
   const computedP = callOldAssistant(c, question, turns);
   // Every project this reader may see (RLS through the caller's own token), with the columns the facts need.
   const [rows, projects] = await Promise.all([c.db.rpc("assistant_rows").catch(() => []),
-    c.db.get(`projects?select=${FACT_COLS}&order=name.asc`)]);
+    // must(): a failed read throws (the reader gets the normal Try again); [] here would be quoted as
+    // "0 projects" by the authoritative <facts> block (22 Dec 2026 review).
+    c.db.must(`projects?select=${FACT_COLS}&order=name.asc`)]);
   const keyOf = (code: unknown, nm: unknown) => `${/^-*$/.test(String(code ?? "").trim()) ? "" : String(code).trim()}|${String(nm ?? "").trim()}`;
   const rowByKey = new Map<string, Row>();
   for (const r of (Array.isArray(rows) ? rows : []) as Row[]) rowByKey.set(keyOf(r.code, r.name), r);

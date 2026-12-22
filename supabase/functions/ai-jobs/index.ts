@@ -21,11 +21,32 @@ const env = (n: string) => (Deno.env.get(n) ?? "").trim();
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 const H = { apikey: SVC, Authorization: `Bearer ${SVC}`, "content-type": "application/json" };
 
-async function rest(path: string, init: RequestInit = {}) {
+async function rest1(path: string, init: RequestInit = {}) {
   const r = await fetch(`${SUPA}/rest/v1/${path}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
   if (!r.ok) throw new Error(`rest ${r.status} ${path.slice(0, 60)}: ${(await r.text()).slice(0, 200)}`);
   const t = await r.text();
   return t ? JSON.parse(t) : null;
+}
+// PostgREST answers at most PAGE rows per request (Supabase max-rows). A GET without its own limit is read page by
+// page, in a fixed order (the path's own order plus id as tie-breaker, else id), until a short page comes back,
+// so totals and "done" sets are never built from the first 1,000 rows only (22 Dec 2026 review).
+const PAGE = 1000;
+async function rest(path: string, init: RequestInit = {}) {
+  const isGet = !init.method || init.method.toUpperCase() === "GET";
+  if (!isGet || path.startsWith("rpc/") || /[?&]limit=/.test(path)) return rest1(path, init);
+  const [base, q = ""] = path.split("?");
+  const params = q ? q.split("&") : [];
+  const oi = params.findIndex((x) => x.startsWith("order="));
+  if (oi < 0) params.push("order=id.asc");
+  else if (!/(^|[=,])id\.(asc|desc)/.test(params[oi])) params[oi] += ",id.asc";
+  const out: unknown[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await rest1(`${base}?${[...params, `limit=${PAGE}`, `offset=${offset}`].join("&")}`, init);
+    if (!Array.isArray(page)) return page;
+    out.push(...page);
+    if (page.length < PAGE) return out;
+    if (offset > 200_000) throw new Error(`rest: too many rows ${base}`);
+  }
 }
 const rpc = (fn: string, body: unknown = {}) => rest(`rpc/${fn}`, { method: "POST", body: JSON.stringify(body) });
 const insert = (table: string, rows: unknown, upsertOn?: string) =>
@@ -177,7 +198,7 @@ const BRIEF_SYS = `You write a short AI brief on one capital project for the PMO
   `sources: the documents and records you used. Be factual, calm and specific; no praise, no generic advice. Today is ${new Date().toISOString().slice(0, 10)}.`;
 async function briefOne(p: any) {
   const [tasks, risks, posts, docs, media, pays, pcrs] = await Promise.all([
-    rest(`project_task_rollup?project_id=eq.${p.id}&select=*`).catch(() => []),
+    rest(`project_task_rollup?project_id=eq.${p.id}&select=*&limit=5`).catch(() => []),
     rest(`project_risks?project_id=eq.${p.id}&select=title,category,probability,impact,status,mitigation_plan`),
     rest(`comments?project_id=eq.${p.id}&select=author_name,author_role,kind,body,created_at&order=created_at.desc&limit=10`),
     rest(`document_readings?project_id=eq.${p.id}&status=eq.read&select=file_name,doc_type,title,summary,facts`),
