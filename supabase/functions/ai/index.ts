@@ -118,7 +118,8 @@ class Material {
   ref(prefix: string, src: Src) { const k = `${prefix}${(this.n[prefix] = (this.n[prefix] ?? 0) + 1)}`; this.refs.set(k, src); return k; }
   /** Adds a block; a block that does not fit is cut to the room left under `cap` (never silently dropped, sweep 22 Dec 2026). */
   add(block: string, cap = MATERIAL_CHARS) {
-    let b = scrub(block);
+    // Text typed by users (risks, Updates posts, lessons, PDD forms) cannot close or reopen the <material> frame.
+    let b = scrub(block).replace(/<(\/?)\s*material\b/gi, "‹$1material");
     const room = cap - this.size;
     if (b.length > room) {
       if (room < 1500) return false;
