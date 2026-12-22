@@ -1,10 +1,10 @@
-// Model calls of the `ai` edge function: Claude Opus 5.5 first (structured JSON output, adaptive thinking),
+// Model calls of the `ai` edge function: Claude Opus 5.6 first (structured JSON output, adaptive thinking),
 // Gemini as the fallback (3.5 Flash Lite on key 1, key 2, then 3.1 Flash Lite on key 1, key 2, as everywhere).
 // Every call, Claude or Gemini, ok or not, writes one ai_usage row (job "ui:<action>", ref = the user id).
 import Anthropic from "npm:@anthropic-ai/sdk@0.71.0";
 import { GEMINI_MODELS, geminiFailure } from "../epdd-sync/ai.ts";
 
-export const CLAUDE = "claude-opus-5-5";
+export const CLAUDE = "claude-opus-5-6"; // Opus 5.6 since 22 Dec 2026 (PMO, after the 5.5 vs 5.6 comparison); rollback: claude-opus-5-5
 const PRICE = { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 }; // USD per million tokens
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const CLAUDE_MS = 25_000;    // one Claude call
