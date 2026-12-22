@@ -1,13 +1,14 @@
 const CONCEPTS = {};
 const X = "c-vessels", TAU = Math.PI * 2;
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
 const rgba = (c, a = 1) => { const [r, g, b] = typeof c === "string" ? hex(c) : c; return `rgba(${r | 0},${g | 0},${b | 0},${a})`; };
 const mix = (a, b, t) => { a = typeof a === "string" ? hex(a) : a; b = typeof b === "string" ? hex(b) : b; return a.map((v, i) => lerp(v, b[i], t)); };
-const M = v => v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";
-const mk = (w, h, dpr) => { const c = document.createElement("canvas"); c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr); const x = c.getContext("2d"); x.scale(dpr, dpr); return [c, x]; };
+const WHITE = [255, 255, 255];
+const M = v => (+v || 0).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";
+const mk = (w, h, dpr) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w * dpr)); c.height = Math.max(1, Math.ceil(h * dpr)); const x = c.getContext("2d"); x.scale(dpr, dpr); return [c, x]; };
 const grad = (x, x0, y0, x1, y1, st) => { const g = x.createLinearGradient(x0, y0, x1, y1); st.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
-const rad = (x, cx, cy, r, st, r0 = 0) => { const g = x.createRadialGradient(cx, cy, r0, cx, cy, r); st.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
+const rad = (x, cx, cy, r, st) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); st.forEach(([o, c]) => g.addColorStop(o, c)); return g; };
 
 // Every colour comes from the host's CSS variables, so the glasses follow whatever theme is on.
 const toHsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const x = Math.max(r, g, b), n = Math.min(r, g, b), l = (x + n) / 2, d = x - n; if (d < .004) return [0, 0, l]; const h = x === r ? ((g - b) / d + 6) % 6 : x === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, d / (1 - Math.abs(2 * l - 1)), l]; };
@@ -17,60 +18,69 @@ function palette(root, light) {
   const cs = getComputedStyle(root), [, x] = mk(1, 1, 1), get = (n, fb) => { x.clearRect(0, 0, 1, 1); x.fillStyle = fb; const v = cs.getPropertyValue(n).trim(); if (v) x.fillStyle = v; x.fillRect(0, 0, 1, 1); const d = x.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
   const over = (c, b) => mix(b, c.slice(0, 3), c[3]);
   const page = over(get("--page", light ? "#EEF4FA" : "#0A1626"), light ? "#FFFFFF" : "#05080C"), surf = over(get("--surface", light ? "#FFFFFF" : "#0F1E33"), page), ink = over(get("--ink", light ? "#102A47" : "#EAF1F8"), surf);
-  const b = toHsl(light ? page : surf), sat = Math.min(b[1], .58), tone = (l, k = 1) => hsl(b[0], sat * k, l);   // the room's own hue at any lightness
+  const b = toHsl(light ? page : surf), sat = Math.min(b[1], .5), tone = (l, k = 1) => hsl(b[0], sat * k, l);   // the room's own hue at any lightness
   const tk = (n, fb) => toHsl(get(n, fb)), G = tk("--gold", "#E0A94A"), A = tk("--amber", "#E8A63C"), T = tk("--teal", "#22C4A8"), C = tk("--cyan", "#2BD4D4"), near = (p, q) => Math.abs(((p[0] - q[0] + 540) % 360) - 180) < 14;
-  const viv = (c, dh = 0, lo = .44, hi = .58) => hsl(c[0] + dh, c[1] < .12 ? c[1] : c[1] * 1.22 + .04, clamp(c[2], lo, hi));   // liquid = the token, a little richer
+  const viv = (c, dh = 0, lo = .44, hi = .58) => hsl(c[0] + dh, c[1] * (c[1] < .12 ? 1 : .98), clamp(c[2], lo, hi));   // liquid = the token, held to a workable lightness
   // amber must never be mistaken for the gold beside it, nor for an orange "DF" in some themes
-  const B = tk("--blue", "#4A9BE0"), short = near(G, A) ? clamp(15 - (G[0] - A[0]), 0, 20) : 0, hot = B[1] > .3 && Math.abs(B[0] - A[0]) < 30, tc = near(T, C) ? 6 : 0, am = hot ? viv(A, 4, .62, .68) : viv(A, -short * .53, .5, .56), gd = viv(G, short * .47, .5, .57);
+  const B = tk("--blue", "#4A9BE0"), short = near(G, A) ? clamp(15 - (G[0] - A[0]), 0, 20) : 0, hot = B[1] > .3 && Math.abs(B[0] - A[0]) < 30, tc = near(T, C) ? 6 : 0, am = hot ? viv(A, 4, .62, .68) : viv(A, -short * .62, light ? .52 : .56, .6), gd = viv(G, short * .32, .54, .6);
+  const mt = tk("--muted", "#93A5B8"), sl = hsl(mt[1] < .05 ? mt[0] : 212, mt[1] < .05 ? 0 : Math.min(mt[1], light ? .22 : .28), light ? .5 : .56), apart = c => { const h = toHsl(c), a = toHsl(am), d = Math.abs(((h[0] - a[0] + 540) % 360) - 180); return h[1] > .25 && d < 28 && Math.abs(h[2] - a[2]) < .22 ? hsl(h[0] - 6, h[1] * .72, .37) : c; }, tl = apart(viv(T, -tc / 3, .38, .5));   // a theme whose green or cyan is close to amber gets a deep bronze instead
   return { page, surf, ink, tone, light, onGold: lum(get("--gold", "#E0A94A").slice(0, 3)) > .2 ? "#1B1405" : "#FFFFFF",
-    E: light ? tone(.41, .6) : tone(.86, 1.3), deep: light ? tone(.19, 1.1) : tone(.055, 1.3), sh: a => light ? rgba(tone(.2), a) : rgba([0, 0, 0], a),
-    liq: { gold: gd, pale: mix("#CFC9BB", gd, .1), blue: hot ? viv(B, 0, .5, .58) : viv(B, 3), teal: viv(T, -tc / 3, .4, .5), cyan: viv(C, tc, .46, .54), violet: viv(tk("--violet", "#8B7FD9"), 2, .5, .68), amber: am, amber2: mix(am, "#FFF3DC", .5), garnet: (c => hsl(c[0] - 2, c[1] * .82, clamp(c[2], .38, .46)))(tk("--coral", "#F0637D")) },
-    metal: (q => (l, k = 1) => hsl(q[0], q[1] * .78 * k, l))(G) };
+    E: light ? tone(.4, .7) : tone(.86, 1.3), deep: light ? tone(.17, 1.1) : tone(.05, 1.3), sh: a => light ? rgba(tone(.2), a) : rgba([0, 0, 0], a),
+    liq: { gold: hot ? apart(gd) : gd, pale: mix(tone(light ? .74 : .68, .2), gd, .2), blue: hot ? viv(B, 0, .5, .58) : viv(B, 2, .5, .58), teal: tl, teal2: light ? mix(tl, tone(.12), .62) : mix(tl, WHITE, .72), cyan: apart(viv(C, tc, .43, .54)), violet: viv(tk("--violet", "#8B7FD9"), 2, .5, .68), amber: am, slate: sl } };
 }
 
 const CSS = `
 .${X}{position:relative;overflow:hidden;color:var(--ink);font-family:var(--sans,Inter,system-ui,sans-serif);touch-action:pan-y;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
-.${X} canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.${X} canvas{position:absolute;left:0;top:0;pointer-events:none}
+.${X} canvas.fade,.${X} .in{opacity:0;animation:${X}-fade .7s ease forwards}
+@keyframes ${X}-fade{to{opacity:1}}
 .${X} svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.${X}-bar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:18px;padding:0 22px;height:52px;z-index:3;pointer-events:none}
-.${X}-bar h2{font:600 22px/1.15 var(--serif,Fraunces,Georgia,serif);margin:0;flex:none;letter-spacing:-.005em}
-.${X}-cap{flex:1;font-size:14px;line-height:1.35;color:var(--soft);display:flex;align-items:center;gap:10px;justify-content:flex-end;text-align:right;text-wrap:balance}
-.${X}-cap i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--amber)}
+.${X} svg path{fill:none;stroke-width:1.25}.${X} svg g{transition:opacity .28s}
+.${X}-bar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:20px;padding:0 24px;height:54px;z-index:3;pointer-events:none}
+.${X}-bar h2{font:600 22px/1.15 var(--serif,Fraunces,Georgia,serif);margin:0;flex:none;letter-spacing:-.005em;white-space:nowrap}
+.${X}-cap{flex:1;font-size:14px;line-height:1.35;color:var(--soft);text-align:right;text-wrap:balance}
+.${X} .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin:0 6px 0 1px;vertical-align:0}
 .${X}-cap.on{color:var(--ink);font-weight:500}
-.${X}-go{pointer-events:auto;flex:none;height:44px;border-radius:999px;border:0;background:var(--gold);color:#1B1405;font:600 14px var(--sans,Inter,sans-serif);padding:0 18px;cursor:pointer}
-.${X}-go[hidden]{display:none}
-.${X}-lamp{position:absolute;left:-330px;top:-330px;width:660px;height:660px;pointer-events:none;border-radius:50%;opacity:0;transition:opacity .6s ease;will-change:transform}
+.${X}-go{pointer-events:auto;flex:none;min-height:44px;border-radius:999px;border:0;background:var(--gold);font:600 14px var(--sans,Inter,sans-serif);padding:0 18px;cursor:pointer;white-space:nowrap}
+.${X} [hidden]{display:none!important}
 .${X} .b{position:absolute;touch-action:pan-y;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;z-index:2;transition:opacity .28s ease;border-radius:8px}
-.${X} .b:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
-.${X} .h .n{display:block;font-size:13px;font-weight:600;line-height:17px;color:var(--soft);white-space:nowrap}
-.${X} .h .f{display:block;font-weight:700;letter-spacing:-.025em;line-height:1.1;white-space:nowrap;transition:transform .35s cubic-bezier(.2,.9,.3,1.2);transform-origin:0 70%}
+.${X} .b:focus-visible,.${X}-go:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.${X} .l .n{color:color-mix(in srgb,var(--soft) 68%,var(--ink))}
+.${X} .n{display:block;color:var(--soft);font-size:12.5px;line-height:15.5px;white-space:nowrap}
+.${X} .f{display:block;font-weight:700;white-space:nowrap;transform-origin:0 60%;transition:transform .35s cubic-bezier(.2,.9,.3,1.2)}
+.${X} .h .n{font-size:13px;font-weight:600;line-height:17px}
+.${X} .h .f{letter-spacing:-.028em;line-height:1.12}
 .${X} .h .s{display:block;font-size:12.5px;line-height:17px;color:var(--muted);white-space:nowrap}
-.${X} .l .f{display:block;font-weight:700;font-size:15px;line-height:19px;letter-spacing:-.01em;white-space:nowrap}
-.${X} .l .n{display:block;font-size:12.5px;line-height:15.5px;color:var(--soft);white-space:nowrap}.${X}.nr .l .n{font-size:12px;line-height:14.5px}
+.${X} .l .f{font-size:16px;line-height:19px;letter-spacing:-.012em}
+.${X} .l.sm .f{font-size:14px;line-height:18px}
+.${X} .l.rt{text-align:right}.${X} .l.rt .f{transform-origin:100% 60%}
+.${X} .l::after{content:"";position:absolute;inset:-4px -8px}
 .${X} .b.on .f{transform:scale(1.045)}
-.${X} .l .f{transform-origin:0 50%;transition:transform .3s ease}
-.${X} .l::after{content:"";position:absolute;inset:-5px -6px}
-.${X}.focus .b:not(.on):not(.rel){opacity:.34}
-.${X} .p{position:absolute;z-index:2;text-align:center;transform:translateX(-50%);white-space:nowrap;transition:opacity .28s ease;cursor:default;line-height:1.2}
-.${X} .p b{display:block;font-size:17px;font-weight:700;letter-spacing:-.01em}
-.${X} .p span{font-size:12.5px;color:var(--soft)}
-.${X}.focus .p:not(.on){opacity:.4}
-.${X} .t{position:absolute;font-size:12px;color:var(--muted);z-index:1;transform:translateY(-50%);white-space:nowrap}
-.${X} .in{opacity:0;animation:${X}-in .7s cubic-bezier(.2,.7,.2,1) forwards}
-@keyframes ${X}-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.${X} .p.in{animation-name:${X}-fade}@keyframes ${X}-fade{to{opacity:1}}
-.${X} svg.lead{opacity:0;animation:${X}-fade .6s 1.2s ease forwards}.${X} svg g{transition:opacity .28s}.${X} svg path{fill:none;stroke-width:1;transition:opacity .28s}
-.${X}.focus svg g:not(.on):not(.rel){opacity:.25}
-.${X}-card{position:absolute;z-index:6;left:10px;right:10px;background:var(--raised);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(3,10,20,.38);padding:12px 12px 12px 16px;display:flex;gap:10px 12px;align-items:center;font-size:14px;line-height:1.4}
-.${X}-card p{margin:0;flex:1}
-.${X}-card[hidden]{display:none}
-.${X}.ph .${X}-bar{display:block;height:auto;padding:14px 16px 0}
+.${X}.focus .b:not(.on):not(.rel),.${X}.focus .p:not(.on),.${X}.focus svg g[data-k]:not(.on):not(.rel),.${X}.focus .g:not(.on){opacity:.62}
+.${X} .g{transition:opacity .28s ease}
+.${X} .p{position:absolute;z-index:2;text-align:center;transform:translateX(-50%);white-space:nowrap;transition:opacity .28s ease;line-height:1.15;cursor:pointer}
+.${X} .p b{display:block;font-size:21px;font-weight:700;letter-spacing:-.02em}
+.${X} .p span{display:block;font-size:12.5px;color:var(--soft);margin-top:5px}
+.${X} .t{position:absolute;font-size:12px;line-height:15px;color:var(--muted);z-index:1;white-space:nowrap}
+.${X} .c{display:flex;align-items:center;gap:22px;height:44px}
+.${X} .c .w{flex:none;font-size:13px;color:var(--soft);white-space:nowrap}.${X} .c .w b{font-size:18px;font-weight:700;color:var(--ink);margin:0 2px 0 8px;letter-spacing:-.02em}.${X} .c .w strong{font-weight:600}
+.${X} svg.k{position:static;display:block;flex:none;overflow:visible}
+.${X}.ph{padding:0 0 14px}
+.${X}.ph .${X}-bar{position:relative;display:block;height:auto;padding:16px 16px 0}
 .${X}.ph .${X}-bar h2{font-size:20px}
-.${X}.ph .${X}-cap{justify-content:flex-start;text-align:left;font-size:13px;margin-top:3px;font-weight:400;color:var(--soft)}
-.${X}.ph .h .f{position:absolute;right:0;top:3px;font-size:24px;transform-origin:100% 50%}
-.${X}.ph .h .n{font-size:14.5px;line-height:19px;color:var(--ink)}
-.${X}.ph .h .s{line-height:18px}
-.${X}.ph .l .f{font-size:14.5px;line-height:18px}.${X}.ph .l .n{font-size:12.5px;line-height:16px;white-space:nowrap}
+.${X}.ph .${X}-cap{text-align:left;font-size:13px;margin:4px 0 8px;font-weight:400;color:var(--soft)}
+.${X} .r{position:relative}
+.${X} .r.last{border-top:1px solid var(--line);margin-top:14px;padding-top:0}
+.${X} .r .sheet{position:absolute}
+.${X}.ph .h{left:12px;right:12px;height:44px;padding:0 4px}
+.${X}.ph .h .n{font-size:14.5px;line-height:20px;color:var(--ink)}
+.${X}.ph .h .f{position:absolute;right:4px;top:6px;font-size:25px;line-height:30px;transform-origin:100% 50%}
+.${X}.ph .h .s{color:var(--soft)}.${X}.ph .h .s b{font-weight:600;color:var(--ink)}
+.${X}.ph .l{height:44px;min-width:44px;padding-top:5px}.${X}.ph .l::after{inset:0 -4px}
+.${X}-card{margin:4px 12px 10px;background:var(--raised);border:1px solid var(--line);border-radius:14px;padding:12px 12px 12px 16px;font-size:14px;line-height:1.42}
+.${X}-card p{margin:0 0 10px}
+.${X}-card div{display:flex;gap:8px}.${X}-card .x{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--soft);font:600 14px var(--sans,Inter,sans-serif);cursor:pointer}
+@media (prefers-reduced-motion:reduce){.${X} *{transition:none!important}}
 `;
 
 function caustic(n) { // tileable water-light texture, white with alpha
@@ -86,344 +96,307 @@ let CAU = null;
 
 CONCEPTS.vessels = {
   name: "The tanks",
-  idea: "Five glasses of the same width, joined by pipes: the height of the liquid is the money, and amber is what is still waiting at that step.",
+  idea: "Five glasses of the same width: the height of the liquid is the money, a sheet of light carries on what moves to the next step, and amber is what is still waiting.",
   mount(root, { D, mode, reduced, openList }) {
     if (!document.getElementById(X + "-css")) { const s = document.createElement("style"); s.id = X + "-css"; s.textContent = CSS; document.head.appendChild(s); }
     CAU = CAU || caustic(224);
-    const dpr = Math.min(2, window.devicePixelRatio || 1), touchy = matchMedia("(hover: none)").matches;
-    // figures: everything below is worked out from D, whatever its proportions
-    const n0 = v => Math.max(0, +v || 0), num = v => (+v || 0).toLocaleString("en-US"), pl = (n, w = "project") => `${num(n)} ${w}${+n === 1 ? "" : "s"}`;
-    const pc = (a, b, d = 0) => (b > 0 ? a / b * 100 : 0).toFixed(d) + "%", isAp = p => p[1] === "A" || p[1] === "C";
-    const earlyPaid = Math.min(n0(D.releasedEarly), (D.P || []).reduce((t, p) => isAp(p) ? t : t + n0(p[6]), 0)), rel = n0(D.released), paidIn = Math.min(n0(D.paid), rel), earlyOpen = clamp(n0(D.releasedEarly) - earlyPaid, 0, rel - paidIn);
-    const dfIn = Math.min(n0(D.df), n0(D.su)), apIn = Math.min(n0(D.approved), n0(D.df)), relIn = Math.min(n0(D.releasedOnApproved), n0(D.approved)), hasEarly = n0(D.releasedEarly) >= .05;
-    const MAX = Math.max(D.su, D.df, D.approved, D.released, D.paid, D.carry, 1), MAJ = (() => { const e = Math.pow(10, Math.floor(Math.log10(MAX)) - 1); return [1, 2, 5, 10, 20, 50].map(k => k * e).find(k => MAX / k <= 3.9); })();
-    const V = [ // a = [millions, liquid, item key]; bottom layer first
-      { k: "su", a: [[dfIn, "gold", "df0"], [n0(D.su) - dfIn, "pale", "suCut"]] },
-      { k: "df", a: [[apIn, "blue", "ap0"], [n0(D.df) - apIn, "amber", "remaining"]] },
-      { k: "approved", a: [[relIn, "teal", "approved"], [n0(D.approved) - relIn, "amber", "approvedNotReleased"]], gauge: 1 },
-      { k: "released", a: [[paidIn, "cyan", "paid0"], [rel - paidIn - earlyOpen, "amber", "unpaid"], [earlyOpen, "amber2", "releasedEarly"]] },
-      { k: "paid", a: [[n0(D.paid), "violet", "paid"]] },
-      { k: "carry", a: [[n0(D.carry), "garnet", "carry"]], lid: 1 }];
-    V.forEach(v => { v.last = v.a.reduce((l, a, j) => a[0] > .001 ? j : l, 0); });
-    const mid = (i, j) => V[i].a.slice(0, j).reduce((t, a) => t + a[0], 0) + V[i].a[j][0] / 2;
-    // colour var, name, figure, sub, sentence, lit = [vessel, layer|-1]
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    /* ---------- figures: everything is worked out from D, whatever its proportions ---------- */
+    const n0 = v => Math.max(0, +v || 0), num = v => (+v || 0).toLocaleString("en-US"), pl = (n, w = "project") => `${num(n)} ${w}${+n === 1 ? "" : "s"}`, are = n => +n === 1 ? "is" : "are";
+    const pc = (a, b, d = 0) => { const v = b > 0 ? a / b * 100 : 0; return (d === 0 && v > 0 && v < 1 ? "<1" : d === 0 && v > 99 && v < 100 ? "99" : v.toFixed(d)) + "%"; }, isAp = p => p[1] === "A" || p[1] === "C";
+    const su = n0(D.su), df = n0(D.df), ap = n0(D.approved), rel = n0(D.released), paid = n0(D.paid), carry = n0(D.carry), early = n0(D.releasedEarly), bud = n0(D.budgeted), non = n0(D.nonBudgeted);
+    const earlyPaid = Math.min(early, (D.P || []).reduce((t, p) => isAp(p) ? t : t + n0(p[6]), 0)), paidIn = Math.min(paid, rel), earlyOpen = clamp(early - earlyPaid, 0, rel - paidIn);
+    const dfIn = Math.min(df, su), apIn = Math.min(ap, df), relIn = Math.min(n0(D.releasedOnApproved), ap), hasEarly = early >= .05;
+    const MAX = Math.max(su, df, ap, rel, paid, carry, 1), MAJ = (() => { const e = Math.pow(10, Math.floor(Math.log10(MAX)) - 1); return [1, 2, 5, 10, 20, 50].map(k => k * e).find(k => MAX / k <= 3.9); })();
+    const V = [ // a = [millions, liquid, item key], bottom layer first
+      { k: "su", a: [[dfIn, "gold", "su"], [su - dfIn, "pale", "suCut"]] },
+      { k: "df", a: [[apIn, "blue", "df"], [df - apIn, "amber", "remaining"]] },
+      { k: "approved", a: [[relIn, "teal", "approved"], [ap - relIn, "amber", "approvedNotReleased"]] },
+      { k: "released", a: [[paidIn, "cyan", "released"], [rel - paidIn - earlyOpen, "amber", "unpaid"], [earlyOpen, "amber", "releasedEarly", 1]] },
+      { k: "paid", a: [[paid, "violet", "paid"]] },
+      { k: "carry", a: [[carry, "slate", "carry"]] }];
+    V.forEach(v => { v.sum = v.a.reduce((t, a) => t + a[0], 0); v.last = v.a.reduce((l, a, j) => a[0] > .001 ? j : l, 0); });
+    const PASS = [dfIn, apIn, relIn, paidIn], NEXT = ["df", "approved", "released", "paid"], from = (i, j) => V[i].a.slice(0, j).reduce((t, a) => t + a[0], 0);
+    // colour var, name, figure, sub, sentence, lit = [vessel, layer | -1], lit sheet of light
     const I = {
-      su: ["gold", "SU requested", M(D.su), pl(D.suProposals, "proposal"), `${pl(D.suProposals, "proposal")} asked for ${M(D.su)} in total.`, [[0, -1]]],
-      df: ["blue", "DF recommended", M(D.df), pl(D.projects), `DF recommended ${M(D.df)} for ${pl(D.projects)}, ${pc(D.df, D.su)} of what was requested.`, [[1, -1], [0, 0]]],
-      approved: ["teal", "Approved", M(D.approved), `${num(D.approvedN)} of ${pl(D.projects)}`, `${num(D.approvedN)} of ${pl(D.projects)} are approved, worth ${M(D.approved)}: ${pc(D.approved, D.df)} of what DF recommended.`, [[2, -1], [1, 0]]],
-      released: ["cyan", "Budget released", M(D.released), pl(D.releasedN), `${M(D.released)} is released on ${pl(D.releasedN)}` + (hasEarly ? `: ${M(D.releasedOnApproved)} on approved ones and ${M(D.releasedEarly)} before approval.` : ", all of them approved."), [[3, -1], [2, 0]]],
-      paid: ["violet", "Payments made", M(D.paid), pc(D.paid, D.released) + " of released", `${M(D.paid)} has been paid, ${pc(D.paid, D.released)} of what was released.`, [[4, -1], [3, 0]]],
-      carry: ["coral", "Carry forward", M(D.carry), pl(D.carryN, "prior-FY project"), `${M(D.carry)} on ${pl(D.carryN)} comes from earlier years. It is never mixed with this year's money.`, [[5, -1]]],
+      su: ["goldT", "SU requested", M(D.su), pl(D.suProposals, "proposal"), `${pl(D.suProposals, "proposal")} asked for ${M(D.su)} in total.`, [[0, -1]]],
+      df: ["blueT", "DF recommended", M(D.df), pl(D.projects), `DF recommended ${M(D.df)} for ${pl(D.projects)}, ${pc(D.df, D.su)} of what was requested.`, [[1, -1], [0, 0]], 0],
+      approved: ["tealT", "Approved", M(D.approved), `${num(D.approvedN)} of ${pl(D.projects)}`, `${num(D.approvedN)} of ${pl(D.projects)} ${are(D.approvedN)} approved, worth ${M(D.approved)}: ${pc(D.approved, D.df)} of what DF recommended.`, [[2, -1], [1, 0]], 1],
+      released: ["cyanT", "Budget released", M(D.released), pl(D.releasedN), `${M(D.released)} is released on ${pl(D.releasedN)}` + (hasEarly ? `: ${M(D.releasedOnApproved)} on approved ones and ${M(D.releasedEarly)} before approval.` : ", all of it on approved ones."), [[3, -1], [2, 0]], 2],
+      paid: ["violetT", "Payments made", M(D.paid), pc(D.paid, D.released) + " of released", `${M(D.paid)} has been paid, ${pc(D.paid, D.released)} of what was released.`, [[4, -1], [3, 0]], 3],
+      carry: ["soft", "Carry forward", M(D.carry), pl(D.carryN, "prior-FY project"), `${M(D.carry)} on ${pl(D.carryN)} comes from earlier years. It is never mixed with this year's money.`, [[5, -1]]],
       pcd: ["ink", "PCDs received", num(D.pcd), `of ${pl(D.projects)}`, `PCDs are received for ${num(D.pcd)} of ${pl(D.projects)}. This counts projects, not money.`, [[6, -1]]],
-      suCut: ["ink", "Not recommended by DF", M(D.suCut), "", `${M(D.suCut)} of the request was not recommended by DF.`, [[0, 1]]],
-      remaining: ["amber", "Remaining CAPEX", M(D.remaining), pc(D.remaining, D.df, 1) + " of DF", `Remaining CAPEX: ${M(D.remaining)} on ${pl(D.remainingN)} is recommended by DF and awaiting approval, ${pc(D.remaining, D.df, 1)} of DF.`, [[1, 1]]],
-      budgeted: ["teal", "Budgeted", M(D.budgeted), pl(D.budgetedN), `${num(D.budgetedN)} of the ${pl(D.approvedN, "approved project")} ${D.budgetedN === 1 ? "is" : "are"} budgeted, worth ${M(D.budgeted)}.`, [[2, -1]], 1],
-      nonBudgeted: ["gold", "Non-budgeted", M(D.nonBudgeted), pl(D.nonBudgetedN), `${num(D.nonBudgetedN)} of the ${pl(D.approvedN, "approved project")} ${D.nonBudgetedN === 1 ? "is" : "are"} non-budgeted, worth ${M(D.nonBudgeted)}.`, [[2, -1]], 2],
-      approvedNotReleased: ["amber", "Not yet released", M(D.approvedNotReleased), "", `${M(D.approvedNotReleased)} is approved but not yet released; ${M(D.releasedOnApproved)} (${pc(D.releasedOnApproved, D.approved)}) has been released.`, [[2, 1]]],
-      unpaid: ["amber", "Released, not yet paid", M(D.unpaid), pc(D.unpaid, D.released) + " of released", `${M(D.unpaid)} on ${pl(D.unpaidN)} is released but not yet paid, ${pc(D.unpaid, D.released)} of all released money.`, [[3, 1], [3, 2]]],
-      releasedEarly: ["amber", "Released before approval", M(D.releasedEarly), pl(D.releasedEarlyN), `${M(D.releasedEarly)} was released on ${pl(D.releasedEarlyN)} not approved yet, so it is not part of Approved.` + (earlyPaid >= .05 ? ` ${M(earlyPaid)} of it is paid.` : ""), [[3, 2]]] };
-    const PL = [["df", pc(D.df, D.su), "of SU"], ["approved", pc(D.approved, D.df), "of DF"], ["released", pc(D.releasedOnApproved, D.approved), "of approved"], ["paid", pc(D.paid, D.released), "of released"]];
-    const alias = { df0: "df", ap0: "approved", paid0: "paid" };
+      suCut: ["ink", "Not recommended by DF", M(D.suCut), pc(D.suCut, D.su) + " of SU", `${M(D.suCut)} of the request was not recommended by DF.`, [[0, 1]]],
+      remaining: ["amberT", "Remaining CAPEX", M(D.remaining), pc(D.remaining, D.df, 1) + " of DF", `${M(D.remaining)} on ${pl(D.remainingN)} is recommended by DF and awaiting approval, ${pc(D.remaining, D.df, 1)} of DF.`, [[1, 1]]],
+      budgeted: ["tealT", "Budgeted", M(D.budgeted), pl(D.budgetedN), `${num(D.budgetedN)} of the ${pl(D.approvedN, "approved project")} ${are(D.budgetedN)} budgeted, worth ${M(D.budgeted)}.`, [[2, -1]]],
+      nonBudgeted: ["ink", "Non-budgeted", M(D.nonBudgeted), pl(D.nonBudgetedN), `${num(D.nonBudgetedN)} of the ${pl(D.approvedN, "approved project")} ${are(D.nonBudgetedN)} non-budgeted, worth ${M(D.nonBudgeted)}.`, [[2, -1]]],
+      approvedNotReleased: ["amberT", "Approved, not yet released", M(D.approvedNotReleased), pc(D.approvedNotReleased, D.approved) + " of approved", `${M(D.approvedNotReleased)} is approved but not yet released; ${M(D.releasedOnApproved)} (${pc(D.releasedOnApproved, D.approved)}) has been.`, [[2, 1]]],
+      unpaid: ["amberT", "Released, not yet paid", M(D.unpaid), pc(D.unpaid, D.released) + " of released", `${M(D.unpaid)} on ${pl(D.unpaidN)} is released but not yet paid, ${pc(D.unpaid, D.released)} of all released money.`, [[3, 1], [3, 2]]],
+      releasedEarly: ["amberT", "Released before approval", M(D.releasedEarly), pl(D.releasedEarlyN), `${M(D.releasedEarly)} was released on ${pl(D.releasedEarlyN)} not approved yet, so it is not part of Approved.` + (earlyPaid >= .05 ? ` ${M(earlyPaid)} of it is paid.` : ""), [[3, 2]]] };
+    const PL = [[pc(D.df, D.su), "of SU"], [pc(D.approved, D.df), "of DF"], [pc(D.releasedOnApproved, D.approved), "of approved"], [pc(D.paid, D.released), "of released"]];
+    const fam = { su: ["suCut"], df: ["remaining"], approved: ["approvedNotReleased", "budgeted", "nonBudgeted"], released: ["releasedEarly", "unpaid"] };
+    const ROW = { su: 0, suCut: 0, df: 1, remaining: 1, approved: 2, budgeted: 2, nonBudgeted: 2, approvedNotReleased: 2, released: 3, unpaid: 3, releasedEarly: 3, paid: 4, carry: 5, pcd: 6 };
 
     const el = document.createElement("div"); el.className = X; root.appendChild(el);
-    let L, bg, cv, bx, cx, sv, bk, kx, fg, fx, bar, cap, go, card, lamp, alive = true, raf = 0, rz = 0, focus = null, light = mode === "light", tipCard = null, P, LIQ;
-    let S = [], glass, spec, feet = [], pools = [], holes = [], rack, rk, dims = [], vis = true, t0 = 0, last = 0, clock = 0, px = 0, specX = 0, acc = 0, lampX = 0, lampY = 0, lampT = [0, 0];
-    const pal = () => { P = palette(el, light); LIQ = P.liq; };
-    const N = 20;
+    let L, P, LIQ, light = mode === "light", alive = true, vis = true, raf = 0, rz = 0, focus = null, picked = null, fresh = true, S = [], SP = {}, CV = {}, dims, cap, go, card, lamp, rows = [], wide = 0;
+    let t0 = reduced ? -1 : 0, last = 0, clock = 0, acc = 0, tick = 0, lampX = 0, lampY = 0, lampT = [0, 0];
+    const N = 20, Q = 18, cosT = [], sinT = []; for (let i = 0; i <= Q; i++) { cosT.push(Math.cos(Math.PI * (1 - i / Q))); sinT.push(Math.sin(Math.PI * i / Q)); }
 
     /* ---------- layout ---------- */
     function layout() {
-      const W = el.clientWidth, ph = W < 950, s = clamp((W - 1056) / 518, 0, 1), n = clamp((1056 - W) / 106, 0, 1);
-      if (ph) {
-        const gut = 34, R = 18, len = W - gut - 18, rows = [], sc = (len - 14) / MAX; let y = 78;
-        const hh = [39, 39, 39, 39, 39, 39], foot = [43, 43, 43, 43, 6, 9];
-        for (let i = 0; i < 6; i++) { if (i === 5) y += 24; rows.push({ hy: y, cy: y + hh[i] + R + 2 }); y += hh[i] + 2 * R + 4 + foot[i]; }
-        const pn = Math.max(1, D.projects | 0, D.pcd | 0), cols = W > 600 ? clamp(Math.ceil((W - 32) / 25), 20, Math.max(20, Math.ceil(pn / 2))) : pn > 125 ? 25 : pn > 60 ? 23 : 20, nr = Math.ceil(pn / cols), pit = (W - 32) / cols, ry = y + 46; return { ph, W, H: Math.round(ry + pit * nr + 16), R, t: 3.5, Hi: len, sc, rows, gut, hyP: y, rack: { x: 16, y: ry, cols, pit, pv: pit, w: W - 32, h: pit * nr }, sepY: rows[5].hy - 13 };
-      }
-      const H = 594, R = lerp(30, 52, Math.pow(s, 1.5)) - n * 4, gut = lerp(47, 62, s) + (MAX >= 1e4 ? 8 : 0), top = 152, base = 508, Hi = base - top, sc = (Hi - 26) / MAX;
-      const cw = lerp(134, 164, s) - n * 14, pw = lerp(95, 176, s) - n * 8, gapS = lerp(12, 24, s), mr = lerp(12, 18, s);
-      const main = W - gut - cw - pw - gapS * 2 - mr, rem = main - 10 * R - lerp(30, 20, s), g = [.237, .246, .287, .23].map(v => v * rem), vx = []; let x = gut;
-      for (let i = 0; i < 5; i++) { vx.push(x + R); x += 2 * R + (g[i] || 0); }
-      const mEnd = gut + main, cS = mEnd + gapS, pS = cS + cw + gapS; vx.push(cS + 14 + R);
-      const pn = Math.max(1, D.projects | 0, D.pcd | 0), rw = pw - 10, rh = Hi - 20; let cols = 5; while (cols < 14 && Math.ceil(pn / cols) * rw / cols > rh) cols++; const nr = Math.ceil(pn / cols), pit = Math.min(rw / cols, 30), pv = Math.min(pit * 1.2, rh / nr);
-      return { ph, W, H, gut, R, t: lerp(5, 6.5, s), Hi, sc, base, top, vx, g, s, slabs: [[-30, mEnd], [cS, cS + cw], [pS, W + 30]], rack: { x: pS + 8, y: base - 6 - pv * nr, cols, pit, pv, w: pit * cols, h: pv * nr }, hy: 60 };
+      const W = el.clientWidth;
+      if (W < 950) { const R = W > 600 ? 19 : 16, x0 = 16, len = W - 32; return { ph: 1, W, R, t: 3, Hi: len, sc: (len - 12) / MAX, x0, ty: 47, cy: 47 + R, by: 47 + 2 * R }; }
+      const s = clamp((W - 1060) / 520, 0, 1), n = clamp((1060 - W) / 110, 0, 1), R = Math.round(lerp(34, 53, Math.pow(s, .9)) - n * 4), gut = 46 + (MAX >= 1e4 ? 10 : 0), base = 498, top = 150, Hi = base - top;
+      const cw = Math.round(lerp(150, 196, s) - n * 8), gapS = lerp(12, 30, s), end = W - cw - gapS, tail = lerp(11, 34, s), g = (end - tail - gut - 10 * R) / 4, vx = [0, 1, 2, 3, 4].map(i => Math.round(gut + R + i * (2 * R + g)));
+      vx.push(Math.round(W - cw + lerp(10, 24, s) + R));
+      return { ph: 0, W, H: 588, s, n, R, t: lerp(5, 6.5, s), gut, base, top, Hi, sc: (Hi - 26) / MAX, vx, g, end, cs: W - cw, yB: base - 14, yF: base + 27, bandY: top - 14, bandH: Hi + 60 };
     }
-    const kEl = h => L.ph ? .2 : lerp(.19, .075, clamp(h / L.Hi, 0, 1)); // the eye is level with the rims, so ellipses open towards the base
-    const place = (c, i) => { if (L.ph) { c.translate(L.gut, L.rows[i].cy); c.rotate(Math.PI / 2); } else c.translate(L.vx[i], L.base); };
+    const kEl = h => L.ph ? .2 : lerp(.17, .06, clamp(h / L.Hi, 0, 1)); // the eye is level with the rims, so ellipses open towards the base
 
-    /* ---------- sprites ---------- */
-    const halfArc = (c, r, y, k, front, rev) => c.ellipse(0, y, r, r * k, 0, front ? (rev ? 0 : Math.PI) : (rev ? 0 : Math.PI), front ? (rev ? Math.PI : 0) : (rev ? Math.PI : TAU), front ? !rev : false);
-    let BR;
+    /* ---------- glass and liquid ---------- */
+    const FT = () => L.ph ? 5 : 15;   // solid foot
     function tubePath(c, r, y0, y1) { c.beginPath(); c.moveTo(-r, y1); c.lineTo(-r, y0); c.ellipse(0, y0, r, r * kEl(-y0), 0, Math.PI, 0, true); c.lineTo(r, y1); c.ellipse(0, y1, r, r * kEl(-y1), 0, 0, Math.PI, true); c.closePath(); }
-    const PAD = 26;
-    function glassSprites() {
-      const m = P.metal; BR = [[0, rgba(m(.21))], [.14, rgba(m(.54))], [.3, rgba(m(.88, 1.6))], [.46, rgba(m(.52))], [.72, rgba(m(.28))], [.9, rgba(m(.62, 1.1))], [1, rgba(m(.19))]];
-      const { R, t, Hi } = L, r = R - t, w = 2 * R + PAD * 2, h = Hi + PAD * 2 + 20, E = P.E, W1 = "#FFFFFF", { tone, deep } = P;
-      const o = () => { const [c, x] = mk(w, h, dpr); x.translate(R + PAD, Hi + PAD); return [c, x]; };
-      const [gc, g] = o(), [sc, s] = o(), [bc, b] = o(), foot = R * .17 + (L.ph ? 3 : 7);
-      // back of the glass
-      tubePath(b, R, 0, -Hi); b.fillStyle = grad(b, -R, 0, R, 0, light ? [[0, rgba(tone(.61), .3)], [.12, rgba(tone(.86), .2)], [.5, "rgba(255,255,255,.32)"], [.88, rgba(tone(.86), .2)], [1, rgba(tone(.61), .34)]] : [[0, rgba(E, .2)], [.13, rgba(E, .06)], [.5, rgba(E, .03)], [.87, rgba(E, .07)], [1, rgba(E, .22)]]); b.fill();
-      b.beginPath(); b.ellipse(0, -Hi, R - t / 2, (R - t / 2) * kEl(Hi), 0, 0, TAU); b.fillStyle = light ? "rgba(255,255,255,.55)" : rgba(E, .1); b.fill();
-      b.lineWidth = t * .8; b.strokeStyle = light ? rgba(tone(.57), .35) : rgba(E, .2); b.beginPath(); b.ellipse(0, -Hi, R - t / 2, (R - t / 2) * kEl(Hi), 0, Math.PI, TAU); b.stroke();
-      // walls
-      for (const d of [-1, 1]) {
-        g.fillStyle = grad(g, d * R, 0, d * (r - 1), 0, light ? [[0, rgba(E, .55)], [.18, rgba(W1, .75)], [.5, rgba(E, .18)], [.82, rgba(W1, .55)], [1, rgba(E, .30)]] : [[0, rgba(E, .62)], [.2, rgba(E, .22)], [.5, rgba(tone(.1), .32)], [.8, rgba(E, .16)], [1, rgba(E, .42)]]);
-        g.fillRect(d < 0 ? -R : r - 1, -Hi, t + 1, Hi + 1);
-        g.fillStyle = rgba(d < 0 ? W1 : E, light ? .9 : (d < 0 ? .75 : .5)); g.fillRect(d < 0 ? -R + t * .3 : R - t * .42, -Hi + 2, 1, Hi - 4);
-      }
-      // cylinder shading in front of the liquid
-      g.save(); tubePath(g, r, 0, -Hi); g.clip(); g.fillStyle = grad(g, -r, 0, r, 0, light ? [[0, rgba(deep, .22)], [.13, rgba(deep, 0)], [.86, rgba(deep, 0)], [1, rgba(deep, .24)]] : [[0, rgba(deep, .5)], [.15, rgba(deep, 0)], [.82, rgba(deep, 0)], [1, rgba(deep, .55)]]); g.fillRect(-r, -Hi - 20, 2 * r, Hi + 60); g.restore();
-      // etched ticks: five to each marked level
-      g.strokeStyle = light ? "rgba(255,255,255,.85)" : "rgba(255,255,255,.42)"; g.lineWidth = 1;
-      if (!L.ph) for (let q5 = 1; q5 * MAJ / 5 * L.sc < Hi - 22; q5++) { const y = -q5 * MAJ / 5 * L.sc, k = kEl(-y), u0 = .62, u1 = q5 % 5 ? .8 : .92; g.beginPath(); for (let q = 0; q <= 6; q++) { const u = lerp(u0 - (q5 % 5 ? 0 : .1), u1, q / 6), yy = y + r * k * Math.sqrt(1 - u * u); q ? g.lineTo(u * r, yy) : g.moveTo(u * r, yy); } g.stroke(); }
-      // rim
-      const kr = kEl(Hi), rm = R - t / 2;
-      g.lineWidth = t; g.strokeStyle = grad(g, -R, 0, R, 0, light ? [[0, rgba(E, .5)], [.22, rgba(W1, .95)], [.5, rgba(E, .28)], [.8, rgba(W1, .85)], [1, rgba(E, .55)]] : [[0, rgba(E, .7)], [.2, rgba(W1, .85)], [.45, rgba(E, .24)], [.8, rgba(E, .5)], [1, rgba(E, .75)]]); g.beginPath(); g.ellipse(0, -Hi, rm, Math.max(1, rm * kr), 0, 0, Math.PI); g.stroke();
-      g.lineWidth = 1; g.strokeStyle = rgba(light ? E : W1, light ? .55 : .8); g.beginPath(); g.ellipse(0, -Hi + t * .32, R, R * kr, 0, .06 * Math.PI, .94 * Math.PI); g.stroke();
-      g.strokeStyle = rgba(light ? E : W1, light ? .35 : .4); g.beginPath(); g.ellipse(0, -Hi - t * .1, R, R * kr, 0, 0, TAU); g.stroke(); g.beginPath(); g.ellipse(0, -Hi, r, r * kr, 0, 0, TAU); g.stroke();
-      // softbox reflections (they slide a little with the pointer)
-      const box = (x0, x1, y0, y1, a) => { s.save(); s.beginPath(); s.roundRect(x0, y0, x1 - x0, y1 - y0, (x1 - x0) / 2); s.clip(); s.fillStyle = grad(s, 0, y0, 0, y1, [[0, rgba(W1, 0)], [.14, rgba(W1, a)], [.42, rgba(W1, a * .62)], [.8, rgba(W1, a * .8)], [1, rgba(W1, 0)]]); s.fillRect(x0, y0, x1 - x0, y1 - y0); s.globalCompositeOperation = "destination-in"; s.fillStyle = grad(s, x0, 0, x1, 0, [[0, "rgba(0,0,0,.55)"], [.12, "#000"], [.6, "rgba(0,0,0,.6)"], [1, "rgba(0,0,0,.05)"]]); s.fillRect(x0, y0, x1 - x0, y1 - y0); s.restore(); };
-      box(-r * .84, -r * .52, -Hi + 14, -8, light ? .85 : .5); box(-r * .44, -r * .38, -Hi + 22, -Hi * .12, light ? .55 : .26);
-      s.fillStyle = grad(s, 0, -Hi, 0, 0, [[0, rgba(W1, .0)], [.1, rgba(W1, light ? .7 : .34)], [.9, rgba(W1, light ? .5 : .22)], [1, rgba(W1, 0)]]); s.fillRect(r * .87, -Hi + 12, 2, Hi - 24);
-      glass = gc; spec = sc; L.back = bc; L.sp = [w, h, R + PAD, Hi + PAD];
-      // thick base, tinted by the first liquid
-      feet = V.map(v => { const [c, x] = mk(w, 70, dpr), col = LIQ[v.a[0][1]], k = kEl(0), b2 = foot; x.translate(R + PAD, 30);
-        const p = () => { x.beginPath(); x.moveTo(-R, -4); x.lineTo(-R, b2 - R * k * .5); x.ellipse(0, b2 - R * k * .5, R, R * k, 0, Math.PI, 0, true); x.lineTo(R, -4); x.ellipse(0, -1, r + 1, (r + 1) * k, 0, 0, Math.PI); x.closePath(); };
-        p(); x.fillStyle = grad(x, -R, 0, R, 0, [[0, rgba(mix(col, E, .35), .75)], [.16, rgba(mix(col, W1, .75), .9)], [.34, rgba(mix(col, light ? W1 : deep, .35), .85)], [.7, rgba(mix(col, W1, .32), .95)], [.86, rgba(mix(col, W1, .8), .95)], [1, rgba(mix(col, E, .3), .8)]]); x.fill();
-        x.lineWidth = 1.2; x.strokeStyle = rgba(W1, light ? .95 : .7); x.beginPath(); x.ellipse(0, -1, r, r * k, 0, .1 * Math.PI, .9 * Math.PI); x.stroke();
-        x.strokeStyle = rgba(light ? mix(col, deep, .5) : W1, light ? .5 : .55); x.beginPath(); x.ellipse(0, b2 - R * k * .5, R - .5, R * k, 0, .04 * Math.PI, .96 * Math.PI); x.stroke();
-        return c; });
-      // light thrown on the slab through the liquid: two frames that cross-fade
-      pools = V.map(v => [0, 1].map(q => { const pw = R * 4.2, phh = 40, [c, x] = mk(pw, phh, dpr), col = LIQ[v.a[0][1]]; x.globalAlpha = 1; x.drawImage(CAU, q * 40, q * 70, 150, 70, 0, 0, pw, phh); x.globalAlpha = .5; x.drawImage(CAU, 60 - q * 40, 20, 110, 60, 0, 0, pw, phh); x.globalAlpha = 1; x.globalCompositeOperation = "source-over"; x.fillStyle = rgba(col, light ? .30 : .24); x.fillRect(0, 0, pw, phh); x.globalCompositeOperation = "source-atop"; x.fillStyle = rgba(mix(col, W1, light ? .12 : .3), light ? .75 : .6); x.fillRect(0, 0, pw, phh); x.globalCompositeOperation = "destination-in"; x.save(); x.translate(pw * .5, phh * .5); x.scale(pw / phh, 1); x.fillStyle = rad(x, 0, 0, phh * .5, [[0, "#000"], [.45, "rgba(0,0,0,.6)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(-phh, -phh, phh * 2, phh * 2); x.restore(); return c; }));
-      V.forEach((v, i) => { v.g = v.a.map(a => { const c = LIQ[a[1]], dk = deep; return light
-        ? grad(cx, -r, 0, r, 0, [[0, rgba(mix(c, dk, .38), .97)], [.09, rgba(mix(c, dk, .12), .95)], [.3, rgba(mix(c, dk, .02), .92)], [.56, rgba(mix(c, W1, .06), .9)], [.79, rgba(mix(c, W1, .42), .92)], [.91, rgba(mix(c, dk, .05), .95)], [1, rgba(mix(c, dk, .42), .98)]])
-        : grad(cx, -r, 0, r, 0, [[0, rgba(mix(c, dk, .62), .98)], [.1, rgba(mix(c, dk, .24), .97)], [.3, rgba(mix(c, dk, .02), .96)], [.56, rgba(mix(c, dk, .06), .96)], [.79, rgba(mix(c, W1, .36), .97)], [.9, rgba(mix(c, dk, .12), .97)], [1, rgba(mix(c, dk, .66), .98)]]); });
-        v.top = v.a.map(a => { const c = LIQ[a[1]]; return grad(cx, -r, 0, r, 0, [[0, rgba(mix(c, W1, .12), .95)], [.3, rgba(mix(c, W1, .5), .95)], [.62, rgba(mix(c, W1, .26), .92)], [1, rgba(mix(c, light ? W1 : deep, .2), .95)]]); }); });
-      L.lt = [L.ph ? 340 : Math.max(150, r * 4), r * 3]; { const [c, x] = mk(L.lt[1] / 5, L.lt[0] / 5, 1); x.imageSmoothingQuality = "high"; x.drawImage(CAU, 0, 0, L.lt[1] / 5, L.lt[0] / 5); x.globalCompositeOperation = "destination-in"; x.fillStyle = grad(x, 0, 0, 0, L.lt[0] / 5, [[0, "rgba(0,0,0,0)"], [.3, "#000"], [.7, "#000"], [1, "rgba(0,0,0,0)"]]); x.fillRect(0, 0, 999, 999); L.light = c; }
-      rackSprite();
+    // light through a round column: deep in the middle, dark at the turning edges, a soft window on the left, light gathered on the right
+    function column(r, c, a) {
+      const st = [], hi = mix(c, WHITE, light ? .55 : .5), n = 26; for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1, q = Math.abs(u); let k = mix(c, P.deep, (light ? .0 : .04) * Math.sqrt(1 - u * u));
+        k = mix(k, hi, .3 * Math.exp(-Math.pow((u + .5) / .28, 2)) + (light ? .5 : .5) * Math.exp(-Math.pow((u - .62) / .24, 2))); k = mix(k, P.deep, (light ? .26 : .5) * smooth(.8, 1, q)); st.push([i / n, rgba(k, a)]); }
+      const x = CV.live[0][1]; return grad(x, -r, 0, r, 0, st);
     }
-    function rackSprite() {
-      const k = L.rack, p = 10, { tone, metal: mt } = P, [c, x] = mk(k.w + p * 2, k.h + p * 2 + 16, dpr); x.translate(p, p);
-      x.save(); x.shadowColor = light ? P.sh(.28) : "rgba(0,0,0,.6)"; x.shadowBlur = 14 * dpr; x.shadowOffsetY = 5 * dpr; x.fillStyle = rgba(tone(light ? .93 : .16)); x.beginPath(); x.roundRect(-4, -4, k.w + 8, k.h + 8, 10); x.fill(); x.restore();
-      x.fillStyle = grad(x, 0, 0, k.w, k.h, light ? [[0, "#FFFFFF"], [.5, rgba(tone(.955))], [1, rgba(tone(.9))]] : [[0, rgba(tone(.26, .82))], [.5, rgba(tone(.185))], [1, rgba(tone(.135))]]); x.beginPath(); x.roundRect(-4, -4, k.w + 8, k.h + 8, 10); x.fill();
-      x.lineWidth = 1.5; x.strokeStyle = grad(x, 0, 0, k.w, k.h, [[0, rgba(mt(.72, 1.2))], [.4, rgba(mt(.34))], [.7, rgba(mt(.62, 1.1))], [1, rgba(mt(.25))]]); x.stroke();
-      const q = k.pit, rr = q * .34;
-      for (let i = 0, pn = Math.max(D.projects | 0, D.pcd | 0); i < pn; i++) { const cxx = (i % k.cols + .5) * q, cy = (Math.floor(i / k.cols) + .5) * k.pv;
-        x.beginPath(); x.arc(cxx, cy, rr, 0, TAU); x.fillStyle = grad(x, 0, cy - rr, 0, cy + rr, light ? [[0, rgba(tone(.74, .6))], [.5, rgba(tone(.84, .7))], [1, rgba(tone(.92, .8))]] : [[0, rgba(tone(.05))], [.6, rgba(tone(.095))], [1, rgba(tone(.21, .9))]]); x.fill(); x.lineWidth = .8; x.strokeStyle = light ? "rgba(255,255,255,.9)" : rgba(P.E, .2); x.beginPath(); x.arc(cxx, cy + .6, rr, .15 * Math.PI, .85 * Math.PI); x.stroke();
-        if (i < D.pcd) { const R2 = q * .43; x.save(); x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 3 * dpr; x.shadowOffsetY = 1.5 * dpr; x.fillStyle = rgba(mt(.42)); x.beginPath(); for (let a = 0; a <= 48; a++) { const an = a / 48 * TAU, w = R2 * (1 + .035 * Math.sin(an * 12)); x.lineTo(cxx + Math.cos(an) * w, cy + Math.sin(an) * w); } x.fill(); x.restore();
-          x.fillStyle = rad(x, cxx - R2 * .35, cy - R2 * .4, R2 * 1.6, [[0, rgba(mt(.91, 1.8))], [.3, rgba(mt(.69, 1.3))], [.7, rgba(mt(.47))], [1, rgba(mt(.28))]]); x.beginPath(); x.arc(cxx, cy, R2 * .93, 0, TAU); x.fill(); x.lineWidth = .9; x.strokeStyle = rgba(mt(.21), .7); x.beginPath(); x.arc(cxx, cy, R2 * .66, 0, TAU); x.stroke();
-          x.lineWidth = Math.max(1.2, q * .09); x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = rgba(mt(.2, 1.3)); x.beginPath(); x.moveTo(cxx - R2 * .3, cy + .02 * R2); x.lineTo(cxx - R2 * .06, cy + R2 * .26); x.lineTo(cxx + R2 * .34, cy - R2 * .24); x.stroke(); } }
-      rack = c; c.setAttribute("aria-hidden", "true"); c.style.cssText = `left:${k.x - p}px;top:${k.y - p}px;width:${k.w + p * 2}px;height:${k.h + p * 2 + 16}px;opacity:${reduced || t0 < 0 ? 1 : 0}`; if (rk) rk.remove(); rk = c; fg.after(c);
+    function sprites() {
+      const { R, t, Hi } = L, r = R - t, pad = 8, foot = FT(), w = 2 * R + pad * 2, h = Hi + foot + 40, { E, tone, deep } = P, ox = R + pad, oy = Hi + 16;
+      const mkS = () => { const [c, x] = mk(w, h, dpr); x.translate(ox, oy); return [c, x]; }, [bc, b] = mkS(), [fc, g] = mkS(), k = kEl(Hi), kb = kEl(0);
+      // behind the liquid
+      tubePath(b, R, 0, -Hi); b.fillStyle = grad(b, -R, 0, R, 0, light ? [[0, rgba(tone(.6), .24)], [.12, rgba(tone(.86), .14)], [.5, "rgba(255,255,255,.4)"], [.88, rgba(tone(.86), .16)], [1, rgba(tone(.6), .28)]] : [[0, rgba(E, .15)], [.14, rgba(E, .045)], [.5, rgba(E, .02)], [.86, rgba(E, .055)], [1, rgba(E, .17)]]); b.fill();
+      b.lineWidth = 1; b.strokeStyle = rgba(E, light ? .45 : .4); b.beginPath(); b.ellipse(0, -Hi, R - .5, (R - .5) * k, 0, Math.PI, TAU); b.stroke(); b.strokeStyle = rgba(E, .22); b.beginPath(); b.ellipse(0, -Hi, r, r * k, 0, Math.PI, TAU); b.stroke();
+      // the wall: clear, thick, polished
+      for (const d of [-1, 1]) { g.fillStyle = grad(g, d * R, 0, d * r, 0, light ? [[0, rgba(E, .55)], [.14, rgba(E, .16)], [.45, "rgba(255,255,255,.85)"], [.8, rgba(E, .1)], [1, rgba(E, .26)]] : [[0, rgba(E, d < 0 ? .72 : .5)], [.16, rgba(E, .2)], [.5, rgba(deep, .22)], [.84, rgba(E, .1)], [1, rgba(E, .3)]]); g.fillRect(d < 0 ? -R : r, -Hi, t, Hi + 1); }
+      // rim
+      g.lineWidth = t * .8; g.strokeStyle = grad(g, -R, 0, R, 0, light ? [[0, rgba(E, .32)], [.25, "rgba(255,255,255,.95)"], [.6, rgba(E, .14)], [1, rgba(E, .36)]] : [[0, rgba(E, .5)], [.26, "rgba(255,255,255,.62)"], [.6, rgba(E, .14)], [1, rgba(E, .5)]]); g.beginPath(); g.ellipse(0, -Hi, R - t / 2, Math.max(.6, (R - t / 2) * k), 0, 0, Math.PI); g.stroke();
+      g.lineWidth = 1; g.strokeStyle = light ? rgba(E, .5) : "rgba(255,255,255,.7)"; g.beginPath(); g.ellipse(0, -Hi, R - .5, (R - .5) * k, 0, .02 * Math.PI, .98 * Math.PI); g.stroke();
+      // one tall soft window in the polish, one fine edge light
+      const box = (x0, x1, y0, y1, a) => { const [c, s] = mk(x1 - x0, y1 - y0, dpr); s.fillStyle = grad(s, 0, 0, 0, y1 - y0, [[0, "rgba(255,255,255,0)"], [.08, rgba(WHITE, a)], [.5, rgba(WHITE, a * .5)], [.92, rgba(WHITE, a * .75)], [1, "rgba(255,255,255,0)"]]); s.fillRect(0, 0, 999, 9999); s.globalCompositeOperation = "destination-in"; s.fillStyle = grad(s, 0, 0, x1 - x0, 0, [[0, "rgba(0,0,0,.1)"], [.18, "#000"], [.55, "rgba(0,0,0,.55)"], [1, "rgba(0,0,0,0)"]]); s.fillRect(0, 0, 999, 9999); g.drawImage(c, x0, y0, x1 - x0, y1 - y0); };
+      box(-r * .86, -r * .3, -Hi + 12, -6, light ? .62 : .3); g.fillStyle = grad(g, 0, -Hi, 0, 0, [[0, "rgba(255,255,255,0)"], [.12, `rgba(255,255,255,${light ? .8 : .34})`], [.9, `rgba(255,255,255,${light ? .6 : .26})`], [1, "rgba(255,255,255,0)"]]); g.fillRect(r * .89, -Hi + 10, 1.5, Hi - 16);
+      SP = { back: bc, front: fc, w, h, ox, oy };
+      // the solid foot, holding the colour above it
+      SP.feet = V.map(v => { const [c, x] = mk(w, foot + 40, dpr), col = v.a[0][0] > .001 ? LIQ[v.a[0][1]] : tone(light ? .85 : .3), b2 = foot - R * kb * .4; x.translate(ox, 20);
+        const p = () => { x.beginPath(); x.moveTo(-R, -3); x.lineTo(-R, b2); x.ellipse(0, b2, R, R * kb, 0, Math.PI, 0, true); x.lineTo(R, -3); x.lineTo(r, -3); x.ellipse(0, -1, r, r * kb, 0, 0, Math.PI); x.closePath(); };
+        p(); x.fillStyle = grad(x, -R, 0, R, 0, [[0, rgba(mix(col, E, .3), .85)], [.12, rgba(mix(col, deep, light ? .12 : .4), .9)], [.4, rgba(mix(col, deep, light ? 0 : .22), .9)], [.68, rgba(mix(col, WHITE, light ? .5 : .28), .95)], [.88, rgba(mix(col, deep, light ? .1 : .3), .9)], [1, rgba(mix(col, E, .35), .85)]]); x.fill();
+        x.save(); x.clip(); x.fillStyle = grad(x, 0, -2, 0, foot + 4, [[0, rgba(deep, light ? .16 : .42)], [.5, rgba(deep, 0)], [1, rgba(WHITE, light ? .55 : .3)]]); x.fillRect(-R, -4, R * 2, foot + 30); x.restore();
+        x.lineWidth = 1; x.strokeStyle = rgba(WHITE, light ? .9 : .5); x.beginPath(); x.ellipse(0, -1, r, r * kb, 0, .06 * Math.PI, .94 * Math.PI); x.stroke();
+        x.strokeStyle = light ? rgba(mix(col, deep, .45), .5) : rgba(mix(col, WHITE, .55), .7); x.beginPath(); x.ellipse(0, b2, R - .5, R * kb, 0, .03 * Math.PI, .97 * Math.PI); x.stroke(); return c; });
+      V.forEach(v => { v.g = v.a.map(a => column(r, LIQ[a[1]], light ? .95 : .97)); v.top = v.a.map(a => { const c = LIQ[a[1]], x = CV.live[0][1]; return grad(x, -r, 0, r, 0, [[0, rgba(mix(c, WHITE, .22), .96)], [.32, rgba(mix(c, WHITE, light ? .62 : .5), .96)], [.7, rgba(mix(c, WHITE, .3), .95)], [1, rgba(mix(c, light ? WHITE : deep, .12), .96)]]); }); });
+      { const [c, x] = mk(8, 8, 1); x.strokeStyle = light ? "rgba(255,255,255,.9)" : rgba(P.deep, .62); x.lineWidth = 2; for (const o of [-8, 0, 8]) { x.beginPath(); x.moveTo(o - 1, 9); x.lineTo(o + 9, -1); x.stroke(); } SP.hatch = CV.live[0][1].createPattern(c, "repeat"); }
+      SP.lt = [L.ph ? 300 : Math.max(180, r * 4), L.ph ? r * 5 : r * 3]; { const [c, x] = mk(SP.lt[1] / 5, SP.lt[0] / 5, 1); x.imageSmoothingQuality = "high"; x.drawImage(CAU, 0, 0, SP.lt[1] / 5, SP.lt[0] / 5); x.globalCompositeOperation = "destination-in"; x.fillStyle = grad(x, 0, 0, 0, SP.lt[0] / 5, [[0, "rgba(0,0,0,0)"], [.3, "#000"], [.7, "#000"], [1, "rgba(0,0,0,0)"]]); x.fillRect(0, 0, 999, 999); SP.light = c; }
+      if (L.ph) return;
+      { // light for the sheets between the glasses: soft upright bands
+        const [c, x] = mk(260, 4, 1); x.fillStyle = grad(x, 0, 0, 260, 0, [[0, "rgba(255,255,255,0)"], [.22, "rgba(255,255,255,.5)"], [.36, "rgba(255,255,255,.12)"], [.6, "rgba(255,255,255,.8)"], [.8, "rgba(255,255,255,.1)"], [1, "rgba(255,255,255,0)"]]); x.fillRect(0, 0, 260, 4); SP.band = c; }
+      SP.sheet = [0, 1, 2, 3].map(i => { const a = L.vx[i] + R, b = L.vx[i + 1] - R, c0 = LIQ[V[i].a[0][1]], c1 = LIQ[V[i + 1].a[0][1]], q = light ? .235 : .26, kq = c => light ? 1 : clamp(1.05 - lum(c) * 1.6, .4, 1); return grad(CV.live[0][1], a, 0, b, 0, [[0, rgba(c0, q * 1.25 * kq(c0))], [.34, rgba(mix(c0, c1, .12), q * .7 * kq(c0))], [.5, rgba(mix(mix(c0, c1, .5), light ? WHITE : P.E, .2), q * .46)], [.66, rgba(mix(c0, c1, .88), q * .7 * kq(c1))], [1, rgba(c1, q * 1.25 * kq(c1))]]); });
+      // light thrown on the plinth through the liquid: two frames that cross-fade
+      const pw = SP.pw = Math.min(R * 4, 2 * R + L.g - 4), ph = 40; SP.pools = V.map(v => [0, 1].map(q => { const [c, x] = mk(pw, ph, dpr), col = LIQ[v.a[0][1]]; if (v.a[0][0] < .001) return c; x.drawImage(CAU, q * 40, q * 70, 150, 70, 0, 0, pw, ph); x.globalAlpha = .5; x.drawImage(CAU, 60 - q * 40, 20, 110, 60, 0, 0, pw, ph); x.globalAlpha = 1; x.fillStyle = rgba(col, light ? .3 : .22); x.fillRect(0, 0, pw, ph); x.globalCompositeOperation = "source-atop"; x.fillStyle = rgba(mix(col, WHITE, light ? .1 : .22), .72); x.fillRect(0, 0, pw, ph); x.globalCompositeOperation = "destination-in"; x.translate(pw * .46, ph * .5); x.scale(pw / ph, 1); x.fillStyle = rad(x, 0, 0, ph * .46, [[0, "#000"], [.4, "rgba(0,0,0,.6)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(-ph, -ph, ph * 2, ph * 2); return c; }));
+    }
+    const place = (c, i) => { if (L.ph) { c.translate(L.x0, L.R + 8); c.rotate(Math.PI / 2); } else c.translate(L.vx[i], L.base); };
+    // the level of the glass before, kept as a faint tint and rim in the glass after it
+    const ghostOf = i => i > 0 && i < 5 && (V[i - 1].sum - V[i].sum) * L.sc > (L.ph ? 6 : 7) ? V[i - 1].sum : 0;
+    function still(i) { // the parts of a glass that never move
+      const [b, f] = [CV.back[L.ph ? i : 0][1], CV.front[L.ph ? i : 0][1]], { w, h, ox, oy } = SP, r = L.R - L.t, g = ghostOf(i);
+      b.save(); place(b, i); b.drawImage(SP.back, -ox, -oy, w, h);
+      if (g) { const y = -g * L.sc, y1 = -V[i].sum * L.sc, k = kEl(-y), c = LIQ[V[i - 1].a[0][1]], q = light ? mix(c, P.deep, .3) : mix(c, WHITE, .35); tubePath(b, r, y1, y); b.fillStyle = grad(b, 0, y, 0, y1, [[0, rgba(c, light ? .2 : .17)], [1, rgba(c, light ? .07 : .05)]]); b.fill(); b.beginPath(); b.ellipse(0, y, r, r * k, 0, 0, TAU); b.fillStyle = rgba(c, .1); b.fill(); b.setLineDash(L.ph ? [3, 3] : [4, 3.5]); b.lineWidth = 1.2; b.strokeStyle = rgba(q, light ? .75 : .8); b.stroke(); b.setLineDash([]); }
+      b.restore(); f.save(); place(f, i); f.drawImage(SP.feet[i], -ox, -20, w, FT() + 40); f.drawImage(SP.front, -ox, -oy, w, h); f.restore();
     }
 
-    /* ---------- still background: wall, slabs, pipes, shadows ---------- */
-    function brass(x, X0, Y0, w, h, r, vert) { x.fillStyle = vert ? grad(x, X0, 0, X0 + w, 0, BR) : grad(x, 0, Y0, 0, Y0 + h, BR); x.beginPath(); x.roundRect(X0, Y0, w, h, r); x.fill(); }
-    function pipe(x, pts, c0, c1, box, rO) {
-      const d = () => { x.beginPath(); pts.forEach((p, i) => i ? (p.length > 2 ? x.arcTo(...p) : x.lineTo(...p)) : x.moveTo(...p)); }; x.lineCap = "butt";
-      const st = (w, s, dx = 0, dy = 0) => { x.save(); x.translate(dx, dy); d(); x.lineWidth = w; x.strokeStyle = s; x.stroke(); x.restore(); };
-      st(rO * 2 + 1, rgba(P.E, .55)); st(rO * 2 - 1, rgba(P.tone(light ? .94 : .17))); const g = grad(x, ...box, [[0, rgba(mix(c0, light ? "#ffffff" : P.deep, light ? .1 : .16))], [.42, rgba(mix(c0, light ? "#ffffff" : P.deep, light ? .1 : .16))], [.58, rgba(mix(c1, light ? "#ffffff" : P.deep, light ? .1 : .16))], [1, rgba(mix(c1, light ? "#ffffff" : P.deep, light ? .1 : .16))]]);
-      st(rO * 2 - 5, g); st(rO * .5, light ? "rgba(255,255,255,.75)" : "rgba(255,255,255,.42)", L.ph ? -rO * .35 : 0, -rO * .38); st(rO * .4, rgba(P.tone(.09), .22), L.ph ? rO * .4 : 0, rO * .42);
-    }
-    function valve(x, X0, Y0, vert, rO, k = 1) { x.save(); x.translate(X0, Y0); if (vert) x.rotate(Math.PI / 2); x.scale(k, k);
-      brass(x, -15, -rO - 3, 5, rO * 2 + 6, 1.5); brass(x, 10, -rO - 3, 5, rO * 2 + 6, 1.5); brass(x, -11, -rO - .5, 22, rO * 2 + 1, 2);
-      if (!vert) brass(x, -2.5, -rO - 13, 5, 12, 1, 1); x.fillStyle = rad(x, -3, -3, 13, [[0, rgba(P.metal(.91, 1.8))], [.35, rgba(P.metal(.63, 1.25))], [.75, rgba(P.metal(.37))], [1, rgba(P.metal(.21))]]); x.beginPath(); x.arc(0, 0, rO + 2.5, 0, TAU); x.fill(); x.strokeStyle = rgba(P.metal(.14), .6); x.lineWidth = 1; x.beginPath(); x.arc(0, 0, rO - 1.5, 0, TAU); x.stroke();
-      if (!vert) brass(x, -13, -rO - 17, 26, 5.5, 2.7); x.restore(); }
-    function paintBg() {
-      const { W, H } = L, x = bx, { tone, surf, page, sh, E } = P, white = "#FFFFFF"; x.clearRect(0, 0, W, H);
-      if (L.ph) {
-        x.fillStyle = grad(x, 0, 0, 0, H, light ? [[0, rgba(mix(surf, white, .7))], [1, rgba(mix(surf, tone(.93), .7))]] : [[0, rgba(mix(surf, tone(.2), .42))], [1, rgba(mix(surf, page, .45))]]); x.fillRect(0, 0, W, H);
-        x.fillStyle = rgba(light ? tone(.925) : mix(page, "#000000", .16)); x.fillRect(0, L.sepY, W, H - L.sepY); x.fillStyle = light ? "rgba(255,255,255,1)" : "rgba(255,255,255,.12)"; x.fillRect(0, L.sepY, W, 1);
-        for (let i = 0; i < 6; i++) { const cy = L.rows[i].cy, y = cy + L.R + 2; x.save(); x.translate(L.gut + L.Hi / 2, y); x.scale(L.Hi / 24, 1); x.fillStyle = rad(x, 0, 0, 12, [[0, light ? sh(.3) : "rgba(0,0,0,.6)"], [1, "rgba(0,0,0,0)"]]); x.fillRect(-14, -12, 28, 24); x.restore();
-          let a0 = L.gut; V[i].a.forEach(a => { const w = a[0] * L.sc; if (w < .5) return; x.fillStyle = grad(x, 0, y - 3, 0, y + 5, [[0, rgba(LIQ[a[1]], light ? .34 : .26)], [1, rgba(LIQ[a[1]], 0)]]); x.fillRect(a0 + Math.min(3, w), y - 3, Math.max(0, w - 2), 8); a0 += w; }); }
-        for (let i = 0; i < 4; i++) { const a = L.rows[i].cy, b = L.rows[i + 1].cy, xl = 13; pipe(x, [[L.gut - 2, a], [xl, a, xl, a + 14, 11], [xl, b - 12], [xl, b, xl + 12, b, 11], [L.gut - 2, b]], LIQ[V[i].a[0][1]], LIQ[V[i + 1].a[0][1]], [0, a, 0, b], 5.5); valve(x, xl, (a + b) / 2, 1, 5, .8); for (const yy of [a, b]) brass(x, L.gut - 7, yy - 8, 5, 16, 1.5); }
-        return;
-      }
-      const { base, R, vx } = L, yB = base - 18, yF = base + 26, [s0, s1, s2] = L.slabs;
-      const wall = light ? [[0, rgba(mix(surf, white, .7))], [.55, rgba(mix(surf, tone(.965), .7))], [1, rgba(mix(surf, tone(.915), .8))]] : [[0, rgba(surf)], [.5, rgba(mix(surf, tone(.21), .5))], [1, rgba(mix(surf, page, .45))]];
-      x.fillStyle = grad(x, 0, 0, 0, yB, wall); x.fillRect(0, 0, W, H);
-      const glow = (gx, gy, r, c, a) => { x.fillStyle = rad(x, gx, gy, r, [[0, rgba(c, a)], [.5, rgba(c, a * .38)], [1, rgba(c, 0)]]); x.fillRect(gx - r, gy - r, r * 2, r * 2); };
-      glow(W * .36, base - 150, W * .42, light ? white : tone(.46), light ? .9 : .26);
-      // tall window light falling across the wall, from the same side as the highlights on the glass
-      x.save(); x.beginPath(); x.rect(0, 52, s0[1], yB - 52); x.clip(); for (let q = 0; q < 18; q++) { const o = (q % 6) * W * .006, a = W * (.05 + (q / 6 | 0) * .235) + o, w = W * .135 - o * 2, sk = -W * .07; x.fillStyle = grad(x, 0, 52, 0, yB, light ? [[0, "rgba(255,255,255,0)"], [.35, "rgba(255,255,255,.26)"], [1, "rgba(255,255,255,.03)"]] : [[0, rgba(tone(.62), 0)], [.4, rgba(tone(.62), .015)], [1, rgba(tone(.62), .002)]]); x.beginPath(); x.moveTo(a - sk, 52); x.lineTo(a + w - sk, 52); x.lineTo(a + w + sk, yB); x.lineTo(a + sk, yB); x.fill(); } x.restore();
-      // each glass: a soft shadow on the wall and its own colour thrown back at it
-      V.forEach((v, i) => { const X0 = vx[i] + R * .5, top = L.top + 4; x.globalAlpha = 1 / 10; x.fillStyle = grad(x, X0 - R * 1.5, 0, X0 + R * 1.7, 0, [[0, sh(0)], [.35, sh(light ? .075 : .2)], [.62, sh(light ? .065 : .18)], [1, sh(0)]]); for (let q = 0; q < 10; q++) x.fillRect(X0 - R * 1.5, top + q * q * 1.6, R * 3.2, yB - top - q * q * 1.6); x.globalAlpha = 1;
-        let y = base; v.a.forEach(a => { const h = a[0] * L.sc; if (h > .5) glow(vx[i] + R * .5, y - h / 2, Math.max(R * 1.9, h * .8), LIQ[a[1]], light ? .13 : .14); y -= h; }); });
-      // the wall steps back behind the earlier-years glass
-      { const xx = s0[1] + (s1[0] - s0[1]) / 2; x.fillStyle = grad(x, xx, 0, xx + 60, 0, light ? [[0, sh(.17)], [.25, sh(.09)], [1, sh(.05)]] : [[0, "rgba(0,0,0,.42)"], [.3, "rgba(0,0,0,.26)"], [1, "rgba(0,0,0,.19)"]]); x.beginPath(); x.roundRect(xx, 50, W - xx + 30, yB - 49, [16, 0, 0, 0]); x.fill(); x.lineWidth = 1; x.strokeStyle = light ? white : rgba(E, .24); x.beginPath(); x.moveTo(xx - .5, yB); x.lineTo(xx - .5, 66); x.arcTo(xx - .5, 49.5, xx + 16, 49.5, 16); x.lineTo(W, 49.5); x.stroke(); }
-      // lines keep clear of the words
+    /* ---------- the room: wall, plinths ---------- */
+    let holes = [];
+    function room() {
+      const x = CV.bg[1], { tone, surf, page, sh, E } = P, { W, H } = L; x.clearRect(0, 0, W, H);
+      const { base, R, vx, yB, yF } = L, glow = (gx, gy, r, c, a, sy = 1) => { x.save(); x.translate(gx, gy); x.scale(1, sy); x.fillStyle = rad(x, 0, 0, r, [[0, rgba(c, a)], [.5, rgba(c, a * .36)], [1, rgba(c, 0)]]); x.fillRect(-r, -r, r * 2, r * 2); x.restore(); };
+      x.fillStyle = grad(x, 0, 0, 0, yB, light ? [[0, rgba(mix(surf, WHITE, .6))], [1, rgba(mix(surf, tone(.9), .55))]] : [[0, rgba(mix(surf, page, .3))], [.6, rgba(surf)], [1, rgba(mix(surf, tone(.23), .5))]]); x.fillRect(0, 0, W, H);
+      x.save(); x.beginPath(); x.rect(0, 0, W, yB); x.clip();
+      glow(L.end * .42, yB, L.end * .5, light ? WHITE : tone(.42), light ? .8 : .3, .62);
+      V.forEach((v, i) => { let y = base; v.a.forEach(a => { const h = a[0] * L.sc; if (h > 2) glow(vx[i], y - h / 2, R * 1.5 + h * .55, LIQ[a[1]], light ? .1 : .1); y -= h; }); // colour thrown on the wall, and a soft shadow
+        const X0 = vx[i] + R * .55; x.save(); x.translate(X0, yB); x.scale(R * 1.5 / 20, (yB - L.top) / 20); x.fillStyle = rad(x, 0, 0, 20, [[0, sh(light ? .1 : .24)], [.55, sh(light ? .055 : .15)], [1, sh(0)]]); x.fillRect(-20, -20, 40, 20); x.restore(); });
+      { const a = L.cs - (L.cs - L.end) / 2, k = light ? .05 : .2; x.fillStyle = grad(x, 0, 44, 0, 260, [[0, sh(0)], [1, sh(k)]]); x.fillRect(a, 44, W - a, yB - 44); x.save(); x.translate(a, yB); x.scale(46 / 20, (yB - 60) / 20); x.fillStyle = rad(x, 0, 0, 20, [[0, sh(k * 1.5)], [.5, sh(k * .7)], [1, sh(0)]]); x.fillRect(0, -20, 20, 20); x.restore(); x.fillStyle = grad(x, 0, 44, 0, 150, [[0, light ? "rgba(255,255,255,0)" : rgba(E, 0)], [1, light ? "#fff" : rgba(E, .2)]]); x.fillRect(a - 1, 44, 1, yB - 44); }
+      x.restore();
       const run = (x0, x1, y, draw) => { let a = x0; holes.filter(h => y > h[1] - 3 && y < h[3] + 3 && h[2] > x0 && h[0] < x1).sort((p, q) => p[0] - q[0]).forEach(h => { if (h[0] - 6 > a) draw(a, h[0] - 6); a = Math.max(a, h[2] + 6); }); if (x1 > a) draw(a, x1); };
-      for (let m = MAJ; m * L.sc < L.Hi - 8; m += MAJ) { const y = Math.round(base - m * L.sc); x.fillStyle = rgba(P.ink, light ? .11 : .09); run(L.gut - 8, s0[1], y, (a, b) => x.fillRect(a, y, b - a, 1)); }
-      // slabs
-      x.fillStyle = grad(x, 0, yB, 0, H, light ? [[0, rgba(tone(.9, .8))], [1, rgba(tone(.79, .5))]] : [[0, rgba(mix(surf, page, .45))], [.35, rgba(mix(page, "#000000", .35))], [1, rgba(mix(page, "#000000", .5))]]); x.fillRect(0, yB, W, H - yB);
-      for (const [a, b] of L.slabs) { const w = b - a, sk = 5;
-        x.save(); x.beginPath(); x.moveTo(a + sk, yB); x.lineTo(b - sk, yB); x.lineTo(b, yF); x.lineTo(a, yF); x.closePath(); x.clip();
-        x.fillStyle = grad(x, 0, yB, 0, yF, light ? [[0, rgba(tone(.925))], [.6, rgba(tone(.975))], [1, white]] : [[0, rgba(tone(.165, .9))], [.6, rgba(tone(.235, .85))], [1, rgba(tone(.29, .82))]]); x.fillRect(a, yB, w, yF - yB);
-        // reflections and contact shadows
-        V.forEach((v, i) => { const X0 = vx[i]; if (X0 < a || X0 > b) return; const c = LIQ[v.a[0][1]], fy = base + 9;
-          x.save(); x.translate(X0 + R * .08, fy + 6); x.scale(R * 1.12 / 20, .95); x.fillStyle = rad(x, 0, 0, 20, [[0, rgba(c, light ? .5 : .8)], [.6, rgba(c, light ? .28 : .42)], [1, rgba(c, 0)]]); x.fillRect(-20, -20, 40, 40); x.restore();
-          x.save(); x.translate(X0 + R * .12, base + 5); x.scale(R * 1.45 / 20, .62); x.fillStyle = rad(x, 0, 0, 20, [[0, light ? sh(.55) : "rgba(0,0,0,.85)"], [.6, light ? sh(.22) : "rgba(0,0,0,.45)"], [1, sh(0)]]); x.fillRect(-22, -22, 44, 44); x.restore(); });
-        x.restore();
-        x.fillStyle = grad(x, 0, yF, 0, H, light ? [[0, rgba(tone(.965))], [.12, rgba(tone(.945))], [1, rgba(tone(.9))]] : [[0, rgba(tone(.2, .85))], [.12, rgba(tone(.165, .9))], [1, rgba(tone(.115))]]); x.fillRect(a, yF, w, H - yF);
-        x.fillStyle = light ? white : rgba(E, .42); x.fillRect(a, yF - .5, w, 1.4); const mt = P.metal; x.fillStyle = grad(x, a, 0, b, 0, [[0, rgba(mt(.62), .3)], [.3, rgba(mt(.63, 1.2), .95)], [.7, rgba(mt(.42), .9)], [1, rgba(mt(.62), .3)]]); x.fillRect(a, H - 7, w, 1.5); }
-      // level guides between the glasses: what has moved on stands exactly as high in the next glass
-      [dfIn, apIn, relIn, paidIn].forEach((m, i) => { if (m * L.sc < 4) return; const y = base - m * L.sc, a = vx[i] + R + (i === 2 ? lerp(18, 25, L.s) : 3), b = vx[i + 1] - R - 3; x.save(); x.setLineDash([2, 4]); x.lineWidth = 1.4; x.strokeStyle = grad(x, a, 0, b, 0, [[0, rgba(light ? mix(LIQ[V[i].a[0][1]], P.deep, .25) : LIQ[V[i].a[0][1]], .85)], [1, rgba(light ? mix(LIQ[V[i + 1].a[0][1]], P.deep, .25) : LIQ[V[i + 1].a[0][1]], .85)]]); run(a, b, y, (p, q) => { x.beginPath(); x.moveTo(p, y); x.lineTo(q, y); x.stroke(); }); x.restore(); });
-      // pipes and valves
-      const py = base - 17;
-      for (let i = 0; i < 4; i++) { const x0 = vx[i] + R - 1, x1 = vx[i + 1] - R + 1, mx = L.mid[i]; x.save(); x.translate((x0 + x1) / 2, base + 12); x.scale((x1 - x0) / 40, .3); x.fillStyle = rad(x, 0, 0, 20, [[0, light ? sh(.4) : "rgba(0,0,0,.6)"], [1, sh(0)]]); x.fillRect(-20, -20, 40, 40); x.restore();
-        pipe(x, [[x0, py], [x1, py]], LIQ[V[i].a[0][1]], LIQ[V[i + 1].a[0][1]], [x0, 0, x1, 0], 7.5); brass(x, x0, py - 11, 6, 22, 2); brass(x, x1 - 6, py - 11, 6, 22, 2); valve(x, mx, py, 0, 7.5); }
-      // rack feet
-      const k = L.rack; x.save(); x.translate(k.x + k.w / 2, base + 5); x.scale(k.w * .62 / 20, .45); x.fillStyle = rad(x, 0, 0, 20, [[0, light ? sh(.5) : "rgba(0,0,0,.8)"], [1, sh(0)]]); x.fillRect(-20, -20, 40, 40); x.restore(); for (const f of [.16, .84]) brass(x, k.x + k.w * f - 5, base - 6, 10, 13, 2, 1);
-      const lc = light ? white : tone(.62); lamp.style.background = `radial-gradient(closest-side,${rgba(lc, light ? .75 : .2)},${rgba(lc, light ? .3 : .07)} 45%,transparent)`;
+      for (let m = MAJ; m * L.sc < L.Hi - 8; m += MAJ) { const y = Math.round(base - m * L.sc); x.fillStyle = rgba(P.ink, light ? .1 : .085); run(L.gut - 6, L.end - 4, y, (a, b) => x.fillRect(a, y, b - a, 1)); }
+      // plinths of polished stone, one for this year and one apart from it
+      x.fillStyle = light ? rgba(mix(tone(.8, .7), surf, .2)) : rgba(mix(page, [0, 0, 0], .45)); x.fillRect(0, yB, W, H - yB);
+      for (const [a, b, l0, l1] of [[-20, L.end, 0, 5], [L.cs, W + 20, 5, 6]]) {
+        x.save(); x.beginPath(); x.moveTo(a + 5, yB); x.lineTo(b - 5, yB); x.lineTo(b, yF); x.lineTo(a, yF); x.closePath(); x.clip();
+        x.fillStyle = grad(x, 0, yB, 0, yF, light ? [[0, rgba(tone(.9, .8))], [1, rgba(tone(.985))]] : [[0, rgba(tone(.13, .9))], [1, rgba(tone(.235, .8))]]); x.fillRect(a, yB, b - a, yF - yB);
+        for (let i = l0; i < l1; i++) { const c = V[i].a[0][0] > .001 ? LIQ[V[i].a[0][1]] : tone(.5), fy = base + FT() - 2; // mirrored colour and contact shadow
+          x.fillStyle = grad(x, 0, fy, 0, yF, [[0, rgba(c, light ? .34 : .4)], [1, rgba(c, .02)]]); x.beginPath(); x.moveTo(vx[i] - R, fy); x.lineTo(vx[i] + R, fy); x.lineTo(vx[i] + R * .92, yF); x.lineTo(vx[i] - R * .92, yF); x.fill();
+          x.save(); x.translate(vx[i] + R * .1, base + 7); x.scale(R * 1.36 / 20, .5); x.fillStyle = rad(x, 0, 0, 20, [[0, light ? sh(.5) : "rgba(0,0,0,.85)"], [.7, light ? sh(.24) : "rgba(0,0,0,.5)"], [1, sh(0)]]); x.fillRect(-22, -22, 44, 44); x.restore(); }
+        x.restore(); x.fillStyle = grad(x, 0, yF, 0, H, light ? [[0, rgba(tone(.955))], [1, rgba(tone(.91))]] : [[0, rgba(tone(.17, .85))], [1, rgba(tone(.115))]]); x.fillRect(a, yF, b - a, H - yF); x.fillStyle = light ? "#FFFFFF" : rgba(E, .34); x.fillRect(a, yF - .5, b - a, 1.2); }
+      const lc = light ? WHITE : tone(.62); lamp.style.background = `radial-gradient(closest-side,${rgba(lc, light ? .7 : .17)},${rgba(lc, light ? .28 : .06)} 45%,transparent)`;
     }
 
     /* ---------- live layer ---------- */
     const disp = (s, u) => { const p = (u + 1) / 2 * (N - 1), i = Math.min(N - 2, p | 0), f = p - i; return s.h[i] * (1 - f) + s.h[i + 1] * f + (reduced ? 0 : s.amp * (1.15 * Math.sin(1.7 * u + clock * 1.05 + s.ph) + .35 * Math.sin(4.2 * u - clock * 1.5 + s.ph * 2))); };
-    const Q = 18, cosT = [], sinT = []; for (let i = 0; i <= Q; i++) { cosT.push(Math.cos(Math.PI * (1 - i / Q))); sinT.push(Math.sin(Math.PI * i / Q)); }
-    function edge(c, s, y, r, k, q, front, rev, first) { for (let j = 0; j <= Q; j++) { const i = rev ? Q - j : j, u = cosT[i], yy = y + (front ? 1 : -1) * r * k * sinT[i] + q * disp(s, u) * (front ? 1 : .92) - u * r * Math.tan(s.th); (j || !first) ? c.lineTo(u * r, yy) : c.moveTo(u * r, yy); } }
-    // glass that stands still is baked into two still layers (behind and in front of the liquid); only the liquid is redrawn
-    function shell(i, front, c) { const { R, Hi } = L, [sw, sh, ox, oy] = L.sp, v = V[i]; c.globalAlpha = S[i].gl; if (!front) return c.drawImage(L.back, -ox, -oy, sw, sh);
-      c.drawImage(feet[i], -ox, -30, sw, 70); c.drawImage(glass, -ox, -oy, sw, sh); if (L.ph) c.drawImage(spec, -ox, -oy, sw, sh);
-      if (v.lid) { const y = -Hi; if (L.ph) brass(c, -R - 1.5, y - 7, 2 * R + 3, 12, 3, 1); else { brass(c, -9, y - 11, 18, 8, 3, 1); brass(c, -R - 3, y - 5, 2 * R + 6, 18, 4, 1); c.fillStyle = rgba(P.metal(.93, 1.8), .65); c.fillRect(-R, y - 4.5, 2 * R, 1); c.fillStyle = rgba(P.metal(.11), .4); c.fillRect(-R - 3, y + 8, 2 * R + 6, 1); } } }
-    function bake(i, liveNow) { const { R, Hi } = L; [[kx, 0], [fx, 1]].forEach(([c, f]) => { c.save(); place(c, i); c.clearRect(-R - 7, -Hi - 24, 2 * R + 14, Hi + 54); if (!liveNow) shell(i, f, c); c.restore(); }); S[i].live = liveNow; }
-    function drawVessel(i) {
-      const c = cx, v = V[i], s = S[i], { R, t, Hi, sc } = L, r = R - t, [sw, sh, ox, oy] = L.sp, total = s.total, f = s.fill, tt = clock;
-      c.save(); place(c, i); if (!L.ph && s.pool !== undefined) { c.save(); if (i > 3) { c.beginPath(); c.rect(-R * 2, -9, R * 2 + L.slabs[i - 4][1] - L.vx[i] - 2, 60); c.clip(); } if (!light) c.globalCompositeOperation = "lighter"; const p = pools[i], a = (light ? .72 : 1) * f * lerp(.4, 1, Math.max(...dims[i])), w = R * 4.2, m = .5 + .5 * Math.sin(tt * .55 + i); c.globalAlpha = a * (1 - m * .8); c.drawImage(p[0], -R * 1.15 + Math.sin(tt * .3 + i) * 3, -9, w, 38); c.globalAlpha = a * (.2 + m * .8); c.drawImage(p[1], -R * 1.15 - Math.sin(tt * .37 + i) * 3, -9, w, 38); c.restore(); }
-      const mv = s.gl < 1 || Math.abs(s.th) > .0006 || Math.abs(s.thv) > .003 ? 1 : 0; if (mv !== s.live) bake(i, mv);
-      if (s.th) { const p = v.lid ? R * Math.sign(s.th) : 0; c.translate(p, 0); c.rotate(s.th); c.translate(-p, 0); }
-      if (s.live) shell(i, 0, c);
-      // liquids, bottom up
-      let y0 = 0; const D0 = dims[i];
-      if (f > .002) {
-        v.a.forEach((a, j) => { if (a[0] * sc < .05) return; const h = a[0] * sc * f, y1 = y0 - h, k0 = kEl(-y0), k1 = kEl(-y1), topq = j === v.last ? 1 : .32, botq = j ? .32 : 0;
-          c.globalAlpha = lerp(.2, 1, D0[j]); c.beginPath();
-          if (j) edge(c, s, y0, r, k0, botq, 1, 0, 1); else { c.moveTo(-r, y0); c.ellipse(0, y0, r, r * k0, 0, Math.PI, 0, true); }
-          edge(c, s, y1, r, k1, topq, 1, 1, 0); c.closePath(); c.fillStyle = v.g[j]; c.fill();
-          // depth: light gathers under the surface and at the foot
-          c.save(); c.clip(); const g = c.createLinearGradient(0, y1, 0, y0 + r * k0); const a1 = light ? .30 : .20; g.addColorStop(0, `rgba(255,255,255,${a1})`); g.addColorStop(Math.min(.5, 20 / (h + 8)), "rgba(255,255,255,0)"); g.addColorStop(.62, light ? rgba(P.deep, 0) : rgba(P.deep, .1)); g.addColorStop(1, light ? rgba(P.deep, .13) : rgba(P.deep, .3)); c.fillStyle = g; c.fillRect(-r, y1 - r, 2 * r, h + r * 2);
-          if (!reduced || 1) { c.globalCompositeOperation = "lighter"; const T = L.lt[0], q = clock * 4 + i * 37 + j * 60; c.globalAlpha *= light ? .26 : .36; for (let z = T * .7, yy = Math.floor((y1 - r - T * .3) / z) * z - (q % z); yy < y0 + r; yy += z) c.drawImage(L.light, -r * 1.5 + r * .4 * Math.sin(clock * .23 + i * 2), yy, L.lt[1], T); }
-          c.globalCompositeOperation = "source-over"; for (let b = 0; b < s.bub[j].length; b++) { const B = s.bub[j][b], p = (B[1] + clock * B[2] / h) % 1, fade = Math.min(1, p * 5, (1 - p) * 6), bx0 = B[0] * r + Math.sin(clock * B[3] + b) * 1.6; c.globalAlpha = .55 * fade * f * lerp(.2, 1, D0[j]); c.fillStyle = "#fff"; c.beginPath(); c.arc(bx0, y0 + (y1 - y0) * p, B[4], 0, TAU); c.fill(); }
-          c.restore();
-          // surface
-          c.beginPath(); edge(c, s, y1, r, k1, topq, 0, 0, 1); edge(c, s, y1, r, k1, topq, 1, 1, 0); c.closePath(); c.fillStyle = v.top[j]; c.globalAlpha = lerp(.2, 1, D0[j]) * (j === v.last ? 1 : .85); c.fill();
-          if (j === v.last && !L.ph) { c.save(); c.clip(); c.globalAlpha *= light ? .8 : .6; const gx = -r * .3 + specX * 2 + Math.sin(clock * .6 + i) * r * .06; c.translate(gx, y1 - r * k1 * .1 - disp(s, 0) * -1); c.scale(1, k1 * 1.3); c.fillStyle = s.glint || (s.glint = rad(c, 0, 0, r * .62, [[0, "rgba(255,255,255,.95)"], [.4, "rgba(255,255,255,.35)"], [1, "rgba(255,255,255,0)"]])); c.fillRect(-r, -r, 2 * r, 2 * r); c.restore(); }
-          c.lineWidth = j === v.last ? 1.3 : 1.1; c.strokeStyle = `rgba(255,255,255,${j === v.last ? .85 : .6})`; c.beginPath(); edge(c, s, y1, r - .6, k1, topq, 1, 0, 1); c.stroke();
-          if (D0[j] > .5 && s.hot[j] > .01) { c.globalCompositeOperation = "lighter"; c.globalAlpha = s.hot[j] * (light ? .16 : .15); c.fillStyle = "#fff"; c.fillRect(-r, y1 + r * k1, 2 * r, Math.max(0, h - r * k1 + r * k0 * .5)); c.globalCompositeOperation = "source-over"; }
-          y0 = y1; });
-      }
-      if (!L.ph) { c.globalAlpha = s.gl; c.drawImage(spec, -ox + specX, -oy, sw, sh); } if (s.live) shell(i, 1, c);
-      c.restore();
-      if (v.gauge && !L.ph) gauge(i);
-      if (v.gauge && L.ph) gaugePh(i);
+    function edge(c, s, y, r, k, q, front, rev, first) { for (let j = 0; j <= Q; j++) { const i = rev ? Q - j : j, u = cosT[i], yy = y + (front ? 1 : -1) * r * k * sinT[i] + q * disp(s, u); (j || !first) ? c.lineTo(u * r, yy) : c.moveTo(u * r, yy); } }
+    function sheet(c, i) { // what moves on crosses to the next glass at exactly the height it has
+      const a = S[i], b = S[i + 1], h = PASS[i] * L.sc, e = a.ext; if (h < .4 || e <= 0) return; const x0 = L.vx[i] + L.R - 1, x1 = lerp(x0, L.vx[i + 1] - L.R, e), hh = h * a.fill, q0 = V[i].last ? .32 : 1, q1 = Math.abs(V[i + 1].sum - PASS[i]) < .5 ? 1 : .32, y0 = L.base - hh + q0 * disp(a, 1), y1 = L.base - hh + q1 * disp(b, -1) * e, m = (x0 + x1) / 2, wv = reduced ? 0 : Math.min(1.6, h * .1) * Math.sin(clock * .8 + i * 1.9), d = dims.sheet[i];
+      c.save(); c.globalAlpha = lerp(.35, 1, d); c.beginPath(); c.moveTo(x0, L.base); c.lineTo(x0, y0); c.bezierCurveTo(lerp(x0, m, .7), y0 + wv, lerp(x1, m, .7), y1 - wv, x1, y1); c.lineTo(x1, L.base); c.closePath(); c.fillStyle = SP.sheet[i]; c.fill(); c.clip();
+      const top = Math.min(y0, y1) - 2, w = x1 - x0; if (!reduced) { c.globalCompositeOperation = light ? "source-over" : "lighter"; const per = 300, o = (clock * 16 + i * 90) % per; c.globalAlpha *= light ? .34 : .09; for (let z = o - per; z < w; z += per) c.drawImage(SP.band, x0 + z, top, 260, hh + 4); c.globalCompositeOperation = "source-over"; }
+      c.restore(); c.globalAlpha = lerp(.3, .95, d); c.lineWidth = 1.4; const k0 = LIQ[V[i].a[0][1]], k1 = LIQ[V[i + 1].a[0][1]]; if (!SP.line) SP.line = []; c.strokeStyle = SP.line[i] || (SP.line[i] = grad(c, L.vx[i] + L.R, 0, L.vx[i + 1] - L.R, 0, [[0, rgba(light ? mix(k0, P.deep, .12) : mix(k0, WHITE, .35))], [1, rgba(light ? mix(k1, P.deep, .12) : mix(k1, WHITE, .35))]]));
+      c.beginPath(); c.moveTo(x0 + 1, y0); c.bezierCurveTo(lerp(x0, m, .7), y0 + wv, lerp(x1, m, .7), y1 - wv, x1, y1); c.stroke(); c.globalAlpha = 1;
     }
-    function gauge(i) { // sight glass: budgeted / non-budgeted, same scale as the tank
-      const c = cx, s = S[i], X0 = L.vx[i] + L.R + lerp(9, 13, L.s), w = lerp(9, 12, L.s), b = L.base, sc = L.sc * s.fill, hB = D.budgeted * sc, hN = D.nonBudgeted * sc, top = b - n0(D.approved) * L.sc - 26, hv = s.split; c.save(); c.globalAlpha = s.gl;
-      brass(c, L.vx[i] + L.R - 1, top + 8, X0 - L.vx[i] - L.R + w / 2, 4, 1); brass(c, L.vx[i] + L.R - 1, b - 40, X0 - L.vx[i] - L.R + w / 2, 4, 1);
-      c.fillStyle = rgba(P.tone(light ? .925 : .17), .95); c.beginPath(); c.roundRect(X0 - w / 2 - 1.5, top, w + 3, b - top + 2, w / 2); c.fill(); c.save(); c.beginPath(); c.roundRect(X0 - w / 2, top + 1, w, b - top, w / 2 - 1); c.clip();
-      const G = q => grad(c, X0 - w / 2, 0, X0 + w / 2, 0, [[0, rgba(mix(q, P.deep, .4))], [.35, rgba(mix(q, "#ffffff", .35))], [.7, rgba(q)], [1, rgba(mix(q, P.deep, .4))]]); c.globalAlpha = s.gl * lerp(.25, 1, hv[0]); c.fillStyle = G(LIQ.teal); c.fillRect(X0 - w, b - hB, w * 2, hB + 4); c.globalAlpha = s.gl * lerp(.25, 1, hv[1]); c.fillStyle = G(LIQ.gold); c.fillRect(X0 - w, b - hB - hN, w * 2, hN); c.globalAlpha = s.gl; c.fillStyle = rgba(P.deep, .75); c.fillRect(X0 - w, b - hB, w * 2, .8); c.restore();
-      c.lineWidth = 1; c.strokeStyle = rgba(P.E, .6); c.beginPath(); c.roundRect(X0 - w / 2 - 1.5, top, w + 3, b - top + 2, w / 2); c.stroke(); c.fillStyle = "rgba(255,255,255,.7)"; c.fillRect(X0 - w * .26, top + 6, 1.2, b - top - 12); c.restore(); }
-    function gaugePh(i) { const c = cx, s = S[i], x = L.gut, y = L.rows[i].cy + L.R + 2.5, sc = L.sc * s.fill, a = D.budgeted * sc, b = D.nonBudgeted * sc; c.save(); c.globalAlpha = s.gl * lerp(.25, 1, s.split[0]); c.fillStyle = grad(c, 0, y, 0, y + 6, [[0, rgba(mix(LIQ.teal, "#ffffff", .4))], [1, rgba(mix(LIQ.teal, P.deep, .25))]]); c.beginPath(); c.roundRect(x, y, a, 6, [3, 0, 0, 3]); c.fill(); c.globalAlpha = s.gl * lerp(.25, 1, s.split[1]); c.fillStyle = rgba(mix(LIQ.gold, light ? P.deep : "#ffffff", .18)); c.fillRect(x + a + .8, y, Math.max(1.5, b), 6); c.restore(); }
-
+    function vessel(i) {
+      const c = CV.live[L.ph ? i : 0][1], v = V[i], s = S[i], { R, t, sc } = L, r = R - t, f = s.fill, D0 = dims.v[i]; if (L.ph) c.clearRect(0, 0, L.W, 2 * R + 16); else { const a = i ? L.vx[i] - R : 0, b = i < 5 ? L.vx[i + 1] - R : L.W; c.clearRect(a, L.bandY, b - a, L.bandH); if (i < 4) sheet(c, i); }
+      if (f < .002) return; c.save(); place(c, i);
+      if (!L.ph) { c.save(); if (!light) c.globalCompositeOperation = "lighter"; const p = SP.pools[i], a = (light ? .7 : .9) * f * lerp(.5, 1, Math.max(...D0)), w = SP.pw, m = .5 + .5 * Math.sin(clock * .5 + i); c.beginPath(); c.rect(-R, -14, i === 5 ? 9999 : i === 4 ? L.end - L.vx[4] + R - 3 : w, 41); c.clip(); c.globalAlpha = a * (1 - m * .75); c.drawImage(p[0], -R + Math.sin(clock * .3 + i) * 3, -10, w, 38); c.globalAlpha = a * (.25 + m * .75); c.drawImage(p[1], -R - Math.sin(clock * .37 + i) * 3, -10, w, 38); c.restore(); }
+      let y0 = 0; v.a.forEach((a, j) => { const h = a[0] * sc * f; if (h < .05) return; const y1 = y0 - h, k0 = kEl(-y0), k1 = kEl(-y1), topq = j === v.last ? 1 : .32, on = lerp(.5, 1, D0[j]);
+        c.globalAlpha = on; c.beginPath(); if (j) edge(c, s, y0, r, k0, .32, 1, 0, 1); else { c.moveTo(-r, y0); c.ellipse(0, y0, r, r * k0, 0, Math.PI, 0, true); } edge(c, s, y1, r, k1, topq, 1, 1, 0); c.closePath(); c.fillStyle = v.g[j]; c.fill();
+        c.save(); c.clip(); const g = c.createLinearGradient(0, y1, 0, y0 + r * k0), dp = P.deep; g.addColorStop(0, `rgba(255,255,255,${light ? .26 : .15})`); g.addColorStop(Math.min(.45, 26 / (h + 10)), "rgba(255,255,255,0)"); if (j) g.addColorStop(1, rgba(dp, light ? .07 : .16)); else { g.addColorStop(.6, rgba(dp, light ? .03 : .12)); g.addColorStop(.85, rgba(dp, light ? 0 : .04)); g.addColorStop(1, `rgba(255,255,255,${light ? .3 : .16})`); } c.fillStyle = g; c.fillRect(-r, y1 - r, 2 * r, h + r * 2);
+        if (a[3]) { c.globalAlpha = on * .8; c.fillStyle = SP.hatch; c.fillRect(-r, y1 - r, 2 * r, h + r * 2); }
+        else { c.globalCompositeOperation = "lighter"; const T = SP.lt[0], q = clock * 4 + i * 37 + j * 60; c.globalAlpha = on * (light ? .12 : .1); for (let z = T * .7, yy = Math.floor((y1 - r - T * .3) / z) * z - (q % z); yy < y0 + r; yy += z) c.drawImage(SP.light, -SP.lt[1] / 2 + r * .4 * Math.sin(clock * .23 + i * 2), yy, SP.lt[1], T); }
+        c.restore();
+        c.beginPath(); edge(c, s, y1, r, k1, topq, 0, 0, 1); edge(c, s, y1, r, k1, topq, 1, 1, 0); c.closePath(); c.fillStyle = v.top[j]; c.globalAlpha = on * (j === v.last ? 1 : .8); c.fill();
+        c.lineWidth = 1; c.strokeStyle = `rgba(255,255,255,${j === v.last ? .8 : .5})`; c.beginPath(); edge(c, s, y1, r - .6, k1, topq, 1, 0, 1); c.stroke(); y0 = y1; });
+      c.restore(); c.globalAlpha = 1;
+    }
     function step(dt) {
-      S.forEach((s, i) => { const h = s.h, v = s.v, c2 = 1500, lim = s.lim; s.thv += (-46 * s.th - 2.6 * s.thv) * dt; s.th += s.thv * dt; let m = 0;
-        for (let k = 0; k < N; k++) { const l = h[k ? k - 1 : 0], r = h[k < N - 1 ? k + 1 : N - 1], u = k / (N - 1) * 2 - 1; v[k] += (c2 * (l + r - 2 * h[k]) - 1.3 * v[k] + 26 * (v[k ? k - 1 : 0] + v[k < N - 1 ? k + 1 : N - 1] - 2 * v[k]) + s.thv * u * 520 * s.k) * dt; }
-        for (let k = 0; k < N; k++) { h[k] = clamp(h[k] + v[k] * dt, -lim, lim); m += h[k]; } m /= N; let e = Math.abs(s.th) * 900 + Math.abs(s.thv) * 90; for (let k = 0; k < N; k++) { h[k] -= m; e += Math.abs(v[k]) * .05 + Math.abs(h[k]); } s.act = e > 5 || s.fill < 1 || s.gl < 1; });
+      S.forEach(s => { const h = s.h, v = s.v, lim = s.lim; let m = 0, e = 0;
+        for (let k = 0; k < N; k++) { const l = h[k ? k - 1 : 0], r = h[k < N - 1 ? k + 1 : N - 1]; v[k] += (1500 * (l + r - 2 * h[k]) - 1.3 * v[k] + 26 * (v[k ? k - 1 : 0] + v[k < N - 1 ? k + 1 : N - 1] - 2 * v[k])) * dt; }
+        for (let k = 0; k < N; k++) { h[k] = clamp(h[k] + v[k] * dt, -lim, lim); m += h[k]; } m /= N; for (let k = 0; k < N; k++) { h[k] -= m; e += Math.abs(v[k]) * .05 + Math.abs(h[k]); } s.act = e > 5 || s.fill < 1 || s.ext < 1; });
+      if (!L.ph) for (let i = 0; i < 4; i++) { const f = (S[i].h[N - 1] - S[i + 1].h[0]) * 90 * dt; S[i + 1].v[0] += f; S[i].v[N - 1] -= f; } // a wave carries on along the sheet
     }
-    function ease(dt) { const q = 1 - Math.exp(-dt * 9), F = focus && I[focus];
-      dims.forEach((d, i) => d.forEach((_, j) => { const on = !F || F[5].some(([a, b]) => a === i && (b < 0 || b === j)); d[j] += ((on ? 1 : .22) - d[j]) * q; if (S[i]) { const hot = F && on ? 1 : 0; S[i].hot[j] += (hot - S[i].hot[j]) * q; } }));
-      const g = S[2]; [1, 2].forEach((n, k) => { const on = !F || focus === "approved" || (F[6] || 0) === n; g.split[k] += ((on ? 1 : .1) - g.split[k]) * q; }); }
+    function ease(q) { const F = focus && I[focus], go1 = (o, j, on) => { o[j] += ((on ? 1 : 0) - o[j]) * q; };
+      dims.v.forEach((d, i) => d.forEach((_, j) => go1(d, j, !F || F[5].some(([a, b]) => a === i && (b < 0 || b === j))))); dims.sheet.forEach((_, i) => go1(dims.sheet, i, !F || F[6] === i)); }
     const eo = t => 1 - Math.pow(1 - t, 3);
-    // one cell per glass: a glass in motion is redrawn every frame, a calm one every second frame
-    const cellOf = i => L.ph ? [0, L.rows[i].cy - L.R - 12, L.W, L.R * 2 + 24] : [cellX(i - 1), 0, cellX(i) - cellX(i - 1), L.bandH];
-    const cellX = i => i < 0 ? 0 : i > 4 ? L.vx[5] + L.R * 3.05 : Math.min(L.vx[i] + L.R * 3.05, L.vx[i + 1] - L.R * 1.3);
-    function draw(all) { tickN ^= 1; for (let i = 0; i < 6; i++) { if (!all && (i & 1) !== tickN && !S[i].act) continue; const [x, y, w, h] = cellOf(i); cx.clearRect(x, y + (L.ph ? 0 : L.bandY), w, h); drawVessel(i); } const o = (lerp(.3, 1, dims[6][0]) * rackA).toFixed(2); if (rk.style.opacity !== o) rk.style.opacity = o; }
-    let tickN = 0;
-    let rackA = 1, busy = 0;
-    function frame(now) { raf = 0; if (!alive || !vis || document.hidden) return; const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; clock += dt; acc += dt; while (acc > 1 / 120) { step(1 / 120); acc -= 1 / 120; } ease(dt); specX += (px * 5 - specX) * Math.min(1, dt * 5); if (Math.abs(lampT[0] - lampX) + Math.abs(lampT[1] - lampY) > .5) { const q = Math.min(1, dt * 7); lampX += (lampT[0] - lampX) * q; lampY += (lampT[1] - lampY) * q; lamp.style.transform = `translate3d(${lampX.toFixed(1)}px,${lampY.toFixed(1)}px,0)`; }
-      if (t0 >= 0) { const e = clock - t0; let done = 1; S.forEach((s, i) => { const d = i === 5 ? .25 : i * .15, q = clamp((e - .12 - d) / 1.05, 0, 1), p = s.fill; s.gl = clamp((e - i * .05) / .35, 0, 1); s.fill = eo(q); if (q > 0 && q < .6) { const u0 = Math.sin(e * 6 + i); for (let n = 0; n < N; n++) s.v[n] += Math.exp(-Math.pow((n / (N - 1) * 2 - 1 - u0) * 2.2, 2)) * Math.sin(e * 9 + i * 2) * 9 * s.k; } if (q < 1) done = 0; }); rackA = clamp((e - .5) / .5, 0, 1); if (done) t0 = -1; }
-      draw(); raf = requestAnimationFrame(frame); }
+    function frame(now) { raf = 0; if (!alive || !vis || document.hidden) return; const dt = clamp((now - last) / 1000, 0, .05); last = Math.max(last, now); // a late frame can carry a time before "last"
+      clock += dt; acc = Math.min(acc + dt, .05); while (acc > 1 / 120) { step(1 / 120); acc -= 1 / 120; } ease(1 - Math.exp(-dt * 9));
+      if (!L.ph && Math.abs(lampT[0] - lampX) + Math.abs(lampT[1] - lampY) > .5) { const q = Math.min(1, dt * 7); lampX += (lampT[0] - lampX) * q; lampY += (lampT[1] - lampY) * q; lamp.style.transform = `translate3d(${lampX.toFixed(1)}px,${lampY.toFixed(1)}px,0)`; }
+      if (t0 >= 0) { const e = clock - t0; let done = 1; S.forEach((s, i) => { const d = i === 5 ? .3 : i * .19, q = clamp((e - .1 - d) / .95, 0, 1); s.fill = eo(q); s.ext = eo(clamp((e - .45 - d) / .6, 0, 1)); if (q > 0 && q < .6) { const u0 = Math.sin(e * 6 + i); for (let n = 0; n < N; n++) s.v[n] += Math.exp(-Math.pow((n / (N - 1) * 2 - 1 - u0) * 2.2, 2)) * Math.sin(e * 9 + i * 2) * 9 * s.k; } if (q < 1 || s.ext < 1) done = 0; }); if (done) t0 = -1; }
+      tick++; const every = L.ph ? 3 : 2; for (let i = 0; i < 6; i++) if (S[i].act || i % every === tick % every) vessel(i);
+      raf = requestAnimationFrame(frame); }
     const wake = () => { if (alive && !raf && !reduced && vis && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } };
-    function still() { for (let i = 0; i < 40; i++) ease(.1); draw(1); }
+    const drawAll = () => { ease(1); for (let i = 0; i < 6; i++) vessel(i); };
 
-    /* ---------- labels ---------- */
-    const T = c => c === "ink" ? "var(--ink)" : `var(--${c}T)`;
+    /* ---------- words ---------- */
+    const T = c => `var(--${c})`, NS = "http://www.w3.org/2000/svg", HS = ["su", "df", "approved", "released", "paid", "carry"];
+    const div = (cls, html, st, to = el) => { const d = document.createElement("div"); d.className = cls; if (html) d.innerHTML = html; if (st) d.style.cssText = st; to.appendChild(d); return d; };
     const textW = n => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().width; };
-    function button(k, cls, html, st, dl) { const b = document.createElement("button"); b.className = `b ${cls}${reduced || t0 < 0 ? "" : " in"}`; b.dataset.k = k; b.style.cssText = st + (reduced ? "" : `;animation-delay:${dl}s`); b.innerHTML = html; b.type = "button"; b.setAttribute("aria-label", `${I[k][1]}: ${I[k][4]} Opens the ${k === "paid" ? "payments" : "list"}.`); b.addEventListener("animationend", () => b.classList.remove("in")); el.appendChild(b); return b; }
+    const anim = (n, dl) => { if (reduced || !fresh) return; n.classList.add("in"); n.style.animationDelay = dl + "s"; n.addEventListener("animationend", e => e.target === n && n.classList.remove("in")); };
+    const verb = k => k === "paid" ? "View payments" : k === "su" ? "View proposals" : k === "suCut" ? "View details" : "View projects";
+    function button(k, cls, html, st, dl, to = el) { const b = document.createElement("button"); b.type = "button"; b.className = "b " + cls; b.dataset.k = k; b.style.cssText = st; b.innerHTML = html; const i = I[k]; b.setAttribute("aria-label", `${i[1]}, ${k === "pcd" ? `${i[2]} ${i[3]}, a count, not money` : i[2] + (i[3] ? ", " + i[3] : "")}. ${verb(k)}.`); to.appendChild(b); anim(b, dl); return b; }
+    const headHtml = (k, sub = I[k][3]) => `<span class="n">${I[k][1]}</span><span class="f" style="color:${T(I[k][0])}">${I[k][2]}</span><span class="s">${sub}</span>`;
+    const hatchCss = () => `repeating-linear-gradient(135deg,${rgba(LIQ.amber)} 0 2px,${light ? "#fff" : rgba(mix(LIQ.amber, P.deep, .62))} 2px 4px)`;
+    const swatch = bg => `<i class="dot" style="background:${bg}"></i>`;
+    const partHtml = (k, words, pre = "", sw = "") => `<span class="f" style="color:color-mix(in srgb,${T(I[k][0])} 88%,var(--ink))">${sw}${pre}${I[k][2]}</span><span class="n">${words}</span>`;
+    const svgIn = to => { const s = document.createElementNS(NS, "svg"); s.setAttribute("aria-hidden", "true"); to.appendChild(s); anim(s, 1.25); return s; };
+    const mark = (sv, k, d, c, w, dash) => { const g = document.createElementNS(NS, "g"); if (k) g.dataset.k = k; g.innerHTML = `<path d="${d}" style="stroke:${c}${w ? `;stroke-width:${w}` : ""}${dash ? ";stroke-dasharray:3 3" : ""}"/>`; sv.appendChild(g); };
+    const pegs = (per, pitch) => { const n = Math.max(1, D.projects | 0, D.pcd | 0), got = D.pcd | 0, x = [[], []], pw = pitch >= 4 ? 2 : pitch > 2.5 ? 1.5 : 1; let mw = 0; const rh = n / per > 2 && !L.ph ? 15 : 18; for (let i = 0; i < n; i++) { const c = i % per, px = (c + Math.floor(c / 10)) * pitch + pw / 2; mw = Math.max(mw, px + pw / 2); x[i < got ? 0 : 1].push(`M${px} ${Math.floor(i / per) * rh}v${rh - 5}`); } // one notch per project, in tens
+      return `<svg class="k" aria-hidden="true" style="width:${mw}px;height:${Math.ceil(n / per) * rh - 5}px"><path d="${x[1].join("")}" style="stroke:color-mix(in srgb,var(--muted) 46%,transparent);stroke-width:${pw}"/><path d="${x[0].join("")}" style="stroke:var(--ink);stroke-width:${pw}"/></svg>`; };
+    const perRow = (w, n) => { for (let rowsN = 1; rowsN < 12; rowsN++) { const per = Math.ceil(n / rowsN / 10) * 10, p = Math.floor(w / (per + per / 10) * 2) / 2; if (p >= 4 || rowsN === 11) return [per, Math.min(p, 8)]; } };
+
     function build() {
-      const af = document.activeElement, keep = af && el.contains(af) ? af.dataset.k : null; pal(); el.innerHTML = ""; el.className = X; const Ls = layout(); L = Ls; if (L.ph) el.classList.add("ph"); else if (L.g[0] < 108) el.classList.add("nr"); el.style.height = L.H + "px";
-      if (!L.ph) L.mid = [0, 1, 2, 3].map(i => i === 2 ? (L.vx[2] + L.R + 24 + L.vx[3] - L.R) / 2 + 2 : (L.vx[i] + L.vx[i + 1]) / 2);
-      L.bandY = L.ph ? 0 : L.top - 32; L.bandH = L.ph ? L.H : L.base + 34 - L.bandY; const bw = L.ph ? L.W : Math.min(L.W, Math.ceil(L.vx[5] + L.R * 3.05)), band = () => { const q = mk(bw, L.bandH, dpr); q[0].style.cssText = `top:${L.bandY}px;width:${bw}px;height:${L.bandH}px`; q[1].translate(0, -L.bandY); return q; };
-      [bg, bx] = mk(L.W, L.H, dpr);[cv, cx] = band(); [bk, kx] = band();[fg, fx] = band(); [bg, bk, cv, fg].forEach(c => { c.setAttribute("aria-hidden", "true"); el.append(c); });
-      lamp = document.createElement("div"); lamp.className = X + "-lamp"; if (!reduced) bg.after(lamp);
-      const old = S; S = V.map((v, i) => { const total = v.a.reduce((s, a) => s + a[0], 0), lim = clamp(total * L.sc * .32, total ? 2 : 0, L.ph ? 6 : 13); return old[i] ? { ...old[i], lim } : { h: new Float32Array(N), v: new Float32Array(N), th: 0, thv: 0, total, fill: reduced ? 1 : 0, gl: reduced ? 1 : 0, ph: i * 1.7, amp: 1, lim, k: 1, hot: v.a.map(() => 0), bub: v.a.map((a, j) => Array.from({ length: a[0] * L.sc < 12 ? 0 : L.ph ? 2 : clamp(Math.round(a[0] * L.sc / 30), 2, 9) }, (_, b) => [((b * .618 + i * .31 + j * .47) % 1 - .5) * 1.5, (b * .377 + i * .21) % 1, 7 + (b * 5 + i * 3) % 7, .5 + b * .13, .7 + ((b * 7 + i) % 5) * .22])), split: [1, 1], pool: 0 }; }); S.forEach(s => { s.amp = Math.min(L.ph ? .7 : 1.05, s.total * L.sc * .12); s.k = L.ph ? .5 : L.R / 55; s.live = 1; s.glint = 0; });
-      dims = dims.length ? dims : [...V.map(v => v.a.map(() => 1)), [1]]; holes = [];
-      sv = document.createElementNS("http://www.w3.org/2000/svg", "svg"); el.appendChild(sv); if (!reduced && t0 >= 0) sv.setAttribute("class", "lead");
-      bar = document.createElement("div"); bar.className = X + "-bar"; bar.innerHTML = `<h2>${L.ph ? "This year's budget" : "FY 2026-27 budget, in five glasses"}</h2><div class="${X}-cap" aria-live="polite"></div>`; el.appendChild(bar); cap = bar.querySelector("." + X + "-cap");
-      go = document.createElement("button"); go.type = "button"; go.className = X + "-go"; go.style.color = P.onGold; go.hidden = true; go.onclick = () => openList(focus); if (!L.ph) bar.appendChild(go);
-      card = document.createElement("div"); card.className = X + "-card"; card.hidden = true; el.appendChild(card);
-      const lead = (k, d, cx0, cy0, c) => { const g = document.createElementNS("http://www.w3.org/2000/svg", "g"); g.dataset.k = k; g.innerHTML = `<path d="${d}" style="stroke:${T(c)}" stroke-opacity=".85"/>` + (cx0 === null ? "" : `<circle cx="${cx0}" cy="${cy0}" r="2.6" style="fill:${T(c)};stroke:var(--surface);stroke-width:1"/>`); sv.appendChild(g); };
-      const html = k => `<span class="n">${I[k][1]}</span><span class="f" style="color:${T(I[k][0])}">${I[k][2]}</span><span class="s">${I[k][3]}</span>`, hs = ["su", "df", "approved", "released", "paid", "carry"];
-      const small = (k, words) => `<span class="f" style="color:${T(I[k][0])}">${I[k][2]}</span><span class="n">${words}</span>`;
-      if (!L.ph) {
-        const fs = lerp(25, 34, L.s), LG = lerp(5, 11, L.s), bot = L.base - 47, topY = L.top + 8;
-        hs.concat("pcd").forEach((k, i) => { const x = i < 6 ? L.vx[i] - L.R : L.rack.x - 4, room = (i < 4 ? L.vx[i + 1] - L.R : i === 4 ? L.slabs[1][0] - 6 : i === 5 ? L.slabs[2][0] : L.W) - x - 6, b = button(k, "h", html(k), `left:${x}px;top:${L.hy}px`, .1 + i * .09), f = b.querySelector(".f"); f.style.fontSize = fs + "px"; const w = b.offsetWidth ? textW(f) : 0; if (w > room) f.style.fontSize = Math.max(17, Math.floor(fs * room / w)) + "px"; const sb = b.querySelector(".s"); if (k === "carry" && textW(sb) > room) sb.textContent = `${num(D.carryN)} earlier projects`; if (k === "paid") { const over = x + textW(b.querySelector(".n")) - (L.slabs[0][1] + L.slabs[1][0]) / 2 + 8; if (over > 0) b.style.left = x - over + "px"; } });
-        // side labels: each one stands beside the middle of its layer; when space is short they move apart, never over a level guide or a valve
-        const gapL = i => L.vx[i] + L.R + LG + 4, gapR = i => L.vx[i] - L.R - LG - 4;
-        const gx = L.vx[2] + L.R + lerp(9, 13, L.s) + lerp(4, 6, L.s), lx = gx + lerp(8, 13, L.s) + 4;
-        const fit = (b, alts, w) => { const n = b.querySelector(".n"); for (const a of alts) { n.innerHTML = a; if (textW(n) <= w) return; } };
-        const col = (list, lines) => { list = list.filter(Boolean).map(q => { const b = button(q.k, "l", small(q.k, ""), "top:0;" + (q.right ? `right:${L.W - q.x}px;text-align:right` : `left:${q.x}px`), 1.1); fit(b, q.alts, q.w); return { ...q, b, h: b.offsetHeight }; });
-          let from = topY; list.forEach((q, n) => { const after = list.slice(n + 1).reduce((t, z) => t + z.h + 9, 0), max = bot - after - q.h, want = clamp(q.yc - q.h / 2, from, Math.max(from, max)), free = y => lines.every(l => y > l + 4 || y + q.h < l - 3); let y = want; for (let d = 0; d < 90; d += 2) { if (want + d <= max && free(want + d)) { y = want + d; break; } if (want - d >= from && free(want - d)) { y = want - d; break; } }
-            q.b.style.top = y + "px"; from = y + q.h + 9; const w = textW(q.b.querySelector(".n")); holes.push(q.right ? [q.x - Math.max(w, 44), y, q.x, y + q.h] : [q.x, y, q.x + Math.max(w, 44), y + q.h]); const e = q.right ? 1 : -1; if (q.span) { const [a, b] = q.span, bx0 = q.x - LG - 1, m = clamp(y + 9.5, a + 1, b - 1); lead(q.k, `M${bx0 - 3} ${a + .5}H${bx0}V${b - .5}H${bx0 - 3}M${bx0} ${m}L${q.x - 3} ${y + 9.5}`, null, 0, I[q.k][0]); } else lead(q.k, `M${q.px} ${q.yc}L${q.x + e * 9} ${y + 9.5}L${q.x + e * 3} ${y + 9.5}`, q.px, q.yc, I[q.k][0]); }); };
-        const lay = (i, j) => ({ px: L.vx[i] + L.R - L.t - 5, yc: L.base - mid(i, j) * L.sc, x: gapL(i), w: (i < 4 ? L.vx[i + 1] - L.R : L.W) - gapL(i) - 3 }), lvl = m => L.base - m * L.sc;
-        col([V[0].a[1][0] >= .05 && { k: "suCut", ...lay(0, 1), alts: ["Not recommended<br>by DF", "Not<br>recommended<br>by DF"] }], [lvl(dfIn)]);
-        const r1 = pc(D.remaining, D.df, 1) + " of DF"; col([{ k: "remaining", ...lay(1, 1), alts: [`Remaining CAPEX,<br>awaiting approval,<br>${r1}`, `Remaining CAPEX<br>not approved,<br>${r1}`, `Remaining<br>CAPEX, not<br>approved,<br>${r1}`] }, V[2].a[1][0] >= .05 && { k: "approvedNotReleased", px: L.vx[2] - L.R + L.t + 5, yc: L.base - mid(2, 1) * L.sc, x: gapR(2), w: gapR(2) - L.vx[1] - L.R - 7, right: 1, alts: ["not yet released", "not yet<br>released"] }], [lvl(apIn)]);
-        { const w = L.vx[3] - L.R - lx - 4; col([{ k: "nonBudgeted", px: gx - 3, yc: lvl(n0(D.budgeted) + n0(D.nonBudgeted) / 2), x: lx, w, alts: [`Non-budgeted,<br>${pl(D.nonBudgetedN)}`] }, { k: "budgeted", px: gx - 3, yc: lvl(n0(D.budgeted) * .6), x: lx, w, alts: [`Budgeted,<br>${pl(D.budgetedN)}`] }], [lvl(relIn)]); }
-        const p3 = pc(D.unpaid, D.released); col([hasEarly && { k: "releasedEarly", ...lay(3, earlyOpen > 0 ? 2 : 1), alts: [`before approval,<br>${pl(D.releasedEarlyN)}`, `pre-approval,<br>${pl(D.releasedEarlyN)}`] }, { k: "unpaid", ...lay(3, 1), span: rel - paidIn >= .05 && (rel - paidIn) * L.sc > 5 ? [lvl(rel), lvl(paidIn)] : null, alts: [`Released, not yet<br>paid, ${p3} of released`, `Released, not yet<br>paid (${p3})`, `Released,<br>not yet paid<br>(${p3})`] }], [lvl(paidIn)]);
-        PL.forEach(([k, a, b], i) => { const p = document.createElement("div"); p.className = "p" + (reduced || t0 < 0 ? "" : " in"); p.dataset.k = k; p.style.cssText = `left:${L.mid[i]}px;top:${L.base + 33}px;animation-delay:${.9 + i * .1}s`; p.innerHTML = `<b>${a}</b><span>${b}</span>`; p.addEventListener("animationend", () => p.classList.remove("in")); el.appendChild(p); });
-        const note = (x, h, k) => { const p = document.createElement("div"); p.className = "p"; p.dataset.k = k; p.style.cssText = `left:${x}px;top:${L.base + 34}px;transform:none;text-align:left`; p.innerHTML = h; el.appendChild(p); };
-        note(L.vx[5] - L.R, `<span>Earlier years,<br>kept apart</span>`, "carry"); note(L.rack.x - 4, `<span>A count,<br>not money</span>`, "pcd");
-        for (let m = MAJ; m * L.sc < L.Hi - 8; m += MAJ) { const t = document.createElement("div"); t.className = "t"; t.style.cssText = `left:0;width:${L.gut - 11}px;text-align:right;top:${L.base - m * L.sc}px`; t.textContent = num(m); el.appendChild(t); }
-      } else {
-        const sub = { su: I.su[3], df: `${I.df[3]} · ${PL[0][1]} of SU`, approved: `${I.approved[3]} · ${PL[1][1]} of DF`, released: `${PL[2][1]} of approved` + (hasEarly ? `, plus ${M(D.releasedEarly)} early` : ""), paid: PL[3][1] + " of released", carry: `${pl(D.carryN)} from prior FY` };
-        hs.forEach((k, i) => { const r = L.rows[i]; button(k, "h", html(k).replace(I[k][3], sub[k]), `left:${L.gut - 4}px;width:${L.W - L.gut - 12}px;top:${r.hy}px;height:44px`, .1 + i * .08); });
-        button("pcd", "h", html("pcd").replace(I.pcd[3], `of ${pl(D.projects)} · a count, not money`), `left:16px;width:${L.W - 32}px;top:${L.hyP}px;height:44px`, .7);
-        // labels under a tube: as near their layer as the width allows, side by side when there are two
-        const row = (i, list) => { const y = L.rows[i].cy + L.R, x1 = L.W - 12, x0 = L.gut; list = list.filter(Boolean); const bs = list.map(q => button(q.k, "l", small(q.k, q.alts[0]), `left:0;top:${y}px;height:44px;padding-top:7px;min-width:44px`, .9 + i * .06)), W1 = () => bs.map(b => Math.max(44, textW(b.querySelector(".n")), textW(b.querySelector(".f"))));
-          let w = W1(); for (let a = 1; a < 3 && w.reduce((t, v) => t + v, 0) + 14 * (w.length - 1) > x1 - x0; a++) { list.forEach((q, n) => { if (q.alts[a]) bs[n].querySelector(".n").textContent = q.alts[a]; }); w = W1(); }
-          let from = x0; list.forEach((q, n) => { const rest = w.slice(n + 1).reduce((t, v) => t + v + 14, 0), px = L.gut + q.m * L.sc, x = clamp(px - Math.min(w[n], 60) / 2, from, Math.max(from, x1 - rest - w[n])); bs[n].style.left = x + "px"; { const f = bs[n].querySelector(".f"); f.style.paddingLeft = clamp(px - 26 - x, 0, Math.max(0, w[n] - textW(f))) + "px"; } from = x + w[n] + 14; if (q.span) { const a = L.gut + q.span[0] * L.sc, b = L.gut + q.span[1] * L.sc, c0 = clamp(px, a, b); lead(q.k, `M${a + .5} ${y - 1}V${y + 2.5}H${b - .5}V${y - 1}M${c0} ${y + 2.5}V${y + 7}`, null, 0, I[q.k][0]); } else if (!q.flat) { const tx = clamp(px, x + 3, x + w[n] - 3); lead(q.k, `M${px} ${y - 4}L${px} ${y + 2}L${tx} ${y + 6}`, px, y - 4, I[q.k][0]); } }); };
-        const r1 = pc(D.remaining, D.df, 1) + " of DF"; row(0, [V[0].a[1][0] >= .05 && { k: "suCut", m: mid(0, 1), alts: ["Not recommended by DF"] }]); row(1, [{ k: "remaining", m: mid(1, 1), alts: [`Remaining CAPEX, not approved · ${r1}`, `Remaining CAPEX · ${r1}`] }]);
-        row(2, [{ k: "budgeted", m: n0(D.budgeted) / 2, flat: 1, alts: [`Budgeted · ${pl(D.budgetedN)}`, `Budgeted · ${num(D.budgetedN)}`] }, { k: "nonBudgeted", m: n0(D.budgeted) + n0(D.nonBudgeted) / 2, flat: 1, alts: [`Non-budgeted · ${pl(D.nonBudgetedN)}`, `Non-budgeted · ${num(D.nonBudgetedN)}`] }]);
-        row(3, [{ k: "unpaid", m: (paidIn + rel) / 2, span: rel - paidIn > 1 ? [paidIn, rel] : null, alts: [`Released, not yet paid · ${pc(D.unpaid, D.released)}`, `Not yet paid · ${pc(D.unpaid, D.released)}`] }, hasEarly && { k: "releasedEarly", m: mid(3, earlyOpen > 0 ? 2 : 1), alts: [`Before approval · ${pl(D.releasedEarlyN)}`, `Before approval · ${pl(D.releasedEarlyN)}`, `Before approval · ${num(D.releasedEarlyN)}`] }]);
-      }
-      glassSprites(); paintBg(); if (!reduced) draw(1); if (keep) { const b = el.querySelector(`.b[data-k="${keep}"]`); b && b.focus({ preventScroll: true }); }
-      setFocus(null, 1); if (reduced) still();
+      const af = document.activeElement, keep = af && el.contains(af) && af.dataset ? af.dataset.k : null; P = palette(el, light); LIQ = P.liq; el.innerHTML = ""; el.style.height = ""; L = layout(); wide = L.W; el.className = X + (L.ph ? " ph" : "") + (reduced ? " still" : ""); picked = null; holes = []; rows = []; CV = {}; SP = {};
+      S = V.map((v, i) => { const lim = clamp(v.sum * L.sc * .32, v.sum ? 2 : 0, L.ph ? 5 : 12), z = fresh && !reduced ? 0 : 1; return { h: new Float32Array(N), v: new Float32Array(N), fill: z, ext: z, ph: i * 1.7, amp: Math.min(L.ph ? .6 : 1.05, v.sum * L.sc * .12), lim, k: L.ph ? .5 : L.R / 55 }; });
+      dims = { v: V.map(v => v.a.map(() => 1)), sheet: [1, 1, 1, 1] };
+      L.ph ? phone() : desk();
+      if (reduced || !fresh) drawAll(); fresh = false; if (keep) { const b = el.querySelector(`.b[data-k="${keep}"]`); b && b.focus({ preventScroll: true }); } setFocus(null, 1);
     }
-    function setFocus(k, force) { if (k === focus && !force) return; focus = k; el.classList.toggle("focus", !!k); const F = k && I[k], fam = { su: ["suCut"], df: ["remaining"], approved: ["approvedNotReleased", "budgeted", "nonBudgeted"], released: ["releasedEarly", "unpaid"] };
-      el.querySelectorAll("[data-k]").forEach(n => { const q = n.dataset.k; n.classList.toggle("on", q === k); n.classList.toggle("rel", !!k && q !== k && !n.classList.contains("p") && ((fam[k] || []).includes(q) || (fam[q] || []).includes(k))); });
-      cap.classList.toggle("on", !!k); if (!L.ph || !k) cap.innerHTML = k ? `<span>${F[4]}</span><i style="background:${F[0] === "ink" ? "var(--ink)" : `var(--${F[0]})`}"></i>` : `<span>${L.ph ? "PKR million, one scale. Amber is still waiting." : "PKR million. Same width, so height is the amount. Amber is money still waiting at that step."}</span>${L.ph ? "" : "<i></i>"}`;
-      go.hidden = !(k && tipCard); if (L.ph) { card.hidden = !k || !tipCard; if (k && tipCard) { card.innerHTML = `<p>${F[4]}</p>`; go.hidden = false; go.textContent = k === "paid" ? "View payments" : k === "su" ? "View proposals" : k === "suCut" ? "View details" : "View projects"; card.appendChild(go); } }
-      if (reduced) still(); }
+    const bar = title => { const b = div(X + "-bar", `<h2>${title}</h2><div class="${X}-cap" aria-live="polite"></div>`); cap = b.lastChild; go = document.createElement("button"); go.type = "button"; go.className = X + "-go"; go.style.color = P.onGold; go.hidden = true; go.onclick = e => { e.stopPropagation(); openList(picked || focus); }; return b; };
+    const layer = (w, h, top, to, fade) => { const q = mk(w, h, L.ph ? Math.min(dpr, 2) : dpr); q[0].style.cssText = `top:${top}px;width:${w}px;height:${h}px`; q[0].setAttribute("aria-hidden", "true"); if (fade && fresh && !reduced) q[0].classList.add("fade"); to.appendChild(q[0]); return q; };
+
+    /* desktop: five glasses on one plinth */
+    function desk() {
+      const { W, H, R, vx, base, sc } = L; el.style.height = H + "px"; CV.bg = layer(W, H, 0, el); lamp = div(X + "-lamp", "", "position:absolute;left:-330px;top:-330px;width:660px;height:660px;pointer-events:none;border-radius:50%;opacity:0;transition:opacity .6s ease;will-change:transform");
+      const band = f => { const q = layer(W, L.bandH, L.bandY, el, f); q[1].translate(0, -L.bandY); return q; }; CV.back = [band(1)]; CV.live = [band()]; CV.front = [band(1)];
+      const sv = svgIn(el); bar("FY 2026-27 budget, in five glasses").appendChild(go);
+      const fs = lerp(26, 35, L.s), topY = L.top + 2, lvl = m => base - m * sc;
+      HS.forEach((k, i) => { const x = vx[i] - R, edgeX = (L.end + L.cs) / 2 - 5, room = (i < 4 ? vx[i + 1] - R - 8 : i === 4 ? edgeX + 24 : W - 6) - x, b = button(k, "h", headHtml(k), `left:${x}px;top:56px`, .1 + i * .13), f = b.querySelector(".f"), sb = b.querySelector(".s"); f.style.fontSize = fs + "px"; const w = textW(f); if (w > room) f.style.fontSize = Math.max(17, Math.floor(fs * room / w)) + "px"; if (textW(sb) > room) sb.textContent = k === "carry" ? pl(D.carryN) : k === "paid" ? PL[3].join(" ") : sb.textContent; if (k === "paid") { const over = x + Math.max(textW(b.firstChild), textW(sb), textW(f)) - edgeX; if (over > 0) b.style.left = x - over + "px"; } });
+      // each part is named beside its own layer; a bracket on the glass shows exactly how tall it is
+      const LG = lerp(8.5, 17, L.s), bot = base - 34, WX = i => vx[i] + R + 5;
+      const fit = (b, alts, w) => { const n = b.querySelector(".n") || b; for (const a of alts) { n.innerHTML = a; if (textW(n) <= w) return; } };
+      const col = (list, lines) => { list = list.filter(Boolean).map(q => { const x = q.right ? q.wall - LG : q.wall + LG, w = q.w - LG, st = q.right ? `right:${W - x}px` : `left:${x}px`, els = q.parts.map(p => { const b = p.k ? button(p.k, "l" + (q.right ? " rt" : "") + (p.sm ? " sm" : ""), partHtml(p.k, "", p.pre, p.sw), st, 1.2) : div("t", "", st); if (!p.k) { b.style.color = "var(--soft)"; anim(b, 1.2); } fit(b, p.alts, w); return [b, b.offsetHeight]; }); return { ...q, x, els, h: els.reduce((t, e) => t + e[1] + 6, -6) }; });
+        let fromY = topY; list.forEach((q, n) => { const after = list.slice(n + 1).reduce((t, z) => t + z.h + 9, 0), max = Math.max(fromY, bot - after - q.h), yc = (q.y0 + q.y1) / 2, want = clamp(q.at === "top" ? q.y0 - 7 : yc - q.h / 2, fromY, max), free = y => lines.every(l => y > l + 5 || y + q.h < l - 4); let y = want; for (let d = 0; d < 120; d += 2) { if (want + d <= max && free(want + d)) { y = want + d; break; } if (want - d >= fromY && free(want - d)) { y = want - d; break; } }
+          let yy = y; q.els.forEach(([b, h]) => { b.style.top = yy + "px"; const w = Math.max(textW(b), 44); holes.push(q.right ? [q.x - w, yy, q.x, yy + h] : [q.x, yy, q.x + w, yy + h]); yy += h + 6; }); fromY = yy + 3;
+          const s = q.right ? -1 : 1, bx = q.wall, tx = q.x - s * 4, ty = y + (q.at === "top" ? 7.5 : 9.5), a = Math.min(q.y0, q.y1), z = Math.max(q.y0, q.y1), m = z - a > 4 ? clamp(ty, a + 1, z - 1) : (a + z) / 2, k = q.parts[0].k;
+          if (q.at === "top") mark(sv, null, `M${bx - s * 3} ${a}H${bx + s * 3}L${tx} ${ty}`, "var(--muted)", 1.1, 1); else { mark(sv, k, `M${bx} ${Math.min(a + .75, z - 1.5)}V${Math.max(z - .75, a + 1.5)}`, q.c, q.bold || 1.5); mark(sv, k, `M${bx} ${m}L${tx} ${ty}`, q.c, 1); } }); };
+      const part = (i, m0, m1, o) => ({ wall: o.right ? vx[i] - R - 5 : WX(i), w: o.right ? vx[i] - R - 5 - vx[i - 1] - R - 3 : (i < 4 ? vx[i + 1] - R : W) - WX(i) - 1, y0: lvl(m1), y1: lvl(m0), c: `color-mix(in srgb,${T(I[o.parts[0].k || "pcd"][0])} 78%,transparent)`, ...o });
+      // the faint level is named once, where there is most room for it
+      const gs = [1, 2, 3].map(i => [i, ghostOf(i), (ghostOf(i) - V[i].sum) * sc]).filter(g => g[1]).sort((a, b) => b[2] - a[2])[0], gi = gs && gs[2] > 46 ? gs[0] : -1; L.ghostSaid = gi > 0;
+      const gnote = i => gi === i && part(i, ghostOf(i), ghostOf(i), { at: "top", parts: [{ alts: ["Level of the<br>glass before"] }] });
+      const r1 = pc(D.remaining, D.df, 1) + " of DF", p3 = pc(D.unpaid, D.released), p0 = pc(D.suCut, D.su) + " of SU";
+      col([su - dfIn >= .05 && part(0, dfIn, su, { parts: [{ k: "suCut", alts: [`Not recommended<br>by DF`, `Not<br>recommended<br>by DF`] }] })], [lvl(dfIn)]);
+      col([gnote(1), df - apIn >= .05 && part(1, apIn, df, { parts: [{ k: "remaining", alts: [`Remaining CAPEX,<br>awaiting approval,<br>${r1}`, `Remaining CAPEX<br>to be approved,<br>${r1}`, `Remaining<br>CAPEX,<br>${r1}`] }] }), ap - relIn >= .05 && part(2, relIn, ap, { right: 1, parts: [{ k: "approvedNotReleased", alts: ["not yet released", "not yet<br>released"] }] })], [lvl(apIn)]);
+      col([gnote(2), part(2, bud, bud + non, { bold: 3, c: rgba(LIQ.teal2), parts: [{ k: "nonBudgeted", alts: [`Non-budgeted,<br>${pl(D.nonBudgetedN)}`] }] }), part(2, 0, bud, { bold: 3, c: rgba(LIQ.teal), parts: [{ k: "budgeted", alts: [`Budgeted,<br>${pl(D.budgetedN)}`] }] })], [lvl(relIn)]);
+      col([gnote(3), rel - paidIn >= .05 && part(3, paidIn, rel, { parts: [{ k: "unpaid", alts: [`Released, not yet paid,<br>${p3} of released`, `Released,<br>not yet paid,<br>${p3} of released`, `Released,<br>not yet paid,<br>${p3}`] }, hasEarly && { k: "releasedEarly", sm: 1, sw: swatch(hatchCss()), pre: earlyPaid < .05 ? "incl. " : "", alts: [`before approval,<br>${pl(D.releasedEarlyN)}`] }].filter(Boolean) })], [lvl(paidIn)]);
+      if (rel - paidIn < .05 && hasEarly) col([part(3, rel - Math.min(early, rel), rel, { parts: [{ k: "releasedEarly", alts: [`released before<br>approval,<br>${pl(D.releasedEarlyN)}`] }] })], []);
+      PL.forEach(([a, b], i) => { const p = div("p", `<b>${a}</b><span>${b}</span>`, `left:${(vx[i] + vx[i + 1]) / 2}px;top:${base - 27}px`); p.dataset.k = NEXT[i]; anim(p, .7 + i * .19); holes.push([(vx[i] + vx[i + 1]) / 2 - 30, base - 27, (vx[i] + vx[i + 1]) / 2 + 30, base]); });
+      const pn = Math.max(1, D.projects | 0, D.pcd | 0), pb = button("pcd", "c", `<span class="w"><strong>PCDs received</strong><b>${num(D.pcd)}</b> of ${pl(D.projects)} (a count, not money)</span>`, `left:${L.gut - 6}px;top:${L.yF + 9}px`, .9), free = L.end - L.gut - pb.offsetWidth - 40, [per, pit] = perRow(free, pn); if (free > 120) pb.insertAdjacentHTML("beforeend", pegs(per, pit));
+      div("t", "Earlier years’ money,<br>kept apart", `left:${vx[5] - R}px;top:${L.yF + 16}px;font-size:12.5px;color:var(--soft)`).classList.add("g");
+      for (let m = MAJ; m * sc < L.Hi - 8; m += MAJ) div("t", num(m), `left:0;width:${L.gut - 9}px;text-align:right;top:${lvl(m) - 7.5}px`);
+      sprites(); room(); for (let i = 0; i < 6; i++) still(i);
+    }
+
+    /* phone: the same glasses lying down, each sheet of light falling to the next */
+    function phone() {
+      const { W, R, sc, x0, ty, by } = L; bar("This year's budget"); CV.back = []; CV.live = []; CV.front = [];
+      const parts = [
+        [su - dfIn >= .05 && { k: "suCut", m: [dfIn, su], alts: ["Not recommended by DF"] }],
+        [df - apIn >= .05 && { k: "remaining", m: [apIn, df], alts: [`Remaining CAPEX, not approved · ${pc(D.remaining, D.df, 1)} of DF`, `Remaining CAPEX · ${pc(D.remaining, D.df, 1)} of DF`] }],
+        [{ k: "budgeted", sw: rgba(LIQ.teal), m: [0, bud], alts: [`Budgeted · ${pl(D.budgetedN)}`, `Budgeted · ${num(D.budgetedN)}`, "Budgeted"] }, { k: "nonBudgeted", sw: rgba(LIQ.teal2), m: [bud, bud + non], alts: [`Non-budgeted · ${pl(D.nonBudgetedN)}`, `Non-budgeted · ${num(D.nonBudgetedN)}`, "Non-budgeted"] }, ap - relIn >= .05 && { k: "approvedNotReleased", sw: rgba(LIQ.amber), m: [relIn, ap], alts: ["Not yet released", "Not yet released", "Not released"] }],
+        [rel - paidIn >= .05 && { k: "unpaid", m: [paidIn, rel], alts: [`Released, not yet paid · ${pc(D.unpaid, D.released)}`, `Not yet paid · ${pc(D.unpaid, D.released)}`] }, hasEarly && { k: "releasedEarly", sw: hatchCss(), pre: earlyPaid < .05 ? "incl. " : "", m: [rel - earlyOpen, rel], alts: [`before approval · ${pl(D.releasedEarlyN)}`, `before approval · ${pl(D.releasedEarlyN)}`, `before approval · ${num(D.releasedEarlyN)}`] }], [], []].map(p => p.filter(Boolean));
+      const b = s => `<b>${s}</b>`, sub = { su: I.su[3], df: `${I.df[3]} · ${b(PL[0].join(" "))}`, approved: `${I.approved[3]} · ${b(PL[1].join(" "))}`, released: `${I.released[3]} · ${b(PL[2].join(" "))}`, paid: b(PL[3].join(" ")), carry: `${pl(D.carryN)} from earlier years` };
+      const sheetBit = (r, i, y, h, c0, c1) => { if (PASS[i] * sc < 1) return; const a = light ? .2 : .17, d = document.createElement("div"); d.className = "sheet"; d.style.cssText = `left:${x0}px;top:${y}px;width:${PASS[i] * sc}px;height:${h}px;background:linear-gradient(180deg,${rgba(c0, a)},${rgba(c1, a)})`; r.appendChild(d); };
+      V.forEach((v, i) => {
+        const has = parts[i].length, h = by + (has ? 50 : i === 4 ? 6 : i === 5 ? 8 : 10), r = div("r" + (i === 5 ? " last" : ""), "", `height:${h}px`); r.dataset.i = i; rows.push(r); const col0 = LIQ[v.a[0][1]];
+        if (i && i < 5) { const c = LIQ[V[i - 1].a[0][1]]; sheetBit(r, i - 1, 0, ty, mix(c, col0, .5), col0); } if (i < 4) { const c = LIQ[V[i + 1].a[0][1]]; sheetBit(r, i, by, h - by, col0, mix(col0, c, .5)); }
+        if (i === 5) r.style.background = light ? rgba(P.tone(.5), .07) : "rgba(0,0,0,.2)";
+        const ch = 2 * R + 16; CV.back.push(layer(W, ch, ty - 8, r, 1)); CV.live.push(layer(W, ch, ty - 8, r)); CV.front.push(layer(W, ch, ty - 8, r, 1)); const sv = has ? svgIn(r) : null;
+        button(HS[i], "h", headHtml(HS[i], sub[HS[i]]), "top:1px", .1 + i * .1, r); { const hb = r.querySelector(".h"), hs = hb.querySelector(".s"), f = hb.querySelector(".f"), rm = W - 42; if (i === 5 && textW(hs) + textW(f) > rm) hs.textContent = pl(D.carryN); const o = textW(hs) + textW(f) - rm; if (o > 0) f.style.fontSize = Math.max(17, Math.floor(25 * (1 - o / textW(f)))) + "px"; }
+        const y = by, bs = parts[i].map(q => button(q.k, "l", partHtml(q.k, q.alts[0], q.pre, q.sw ? swatch(q.sw) : ""), `left:0;top:${y + 5}px`, .9 + i * .08, r)), W1 = () => bs.map(n => Math.max(44, textW(n.lastChild), textW(n.firstChild)));
+        const X1 = W - 14, gap = 10; let w = W1(); const lv = w.map(() => 0); while (w.reduce((t, z) => t + z, 0) + gap * (w.length - 1) > X1 - x0) { const n = w.map((z, n) => parts[i][n].alts[lv[n] + 1] ? z + 40 * (2 - lv[n]) : -1).reduce((m, z, n, l) => z > l[m] ? n : m, 0); if (!parts[i][n].alts[lv[n] + 1]) break; bs[n].lastChild.textContent = parts[i][n].alts[++lv[n]]; w = W1(); }
+        const tot = w.reduce((t, z) => t + z, 0) + gap * (w.length - 1); if (tot > X1 - x0) bs.forEach(n => { n.lastChild.style.letterSpacing = "-.02em"; });
+        let fromX = x0; parts[i].forEach((q, n) => { const rest = w.slice(n + 1).reduce((t, z) => t + z + gap, 0), a = x0 + q.m[0] * sc, z = x0 + q.m[1] * sc, x = clamp(parts[i].length > 2 ? fromX : (a + z) / 2 - w[n] / 2, fromX, Math.max(fromX, X1 - rest - w[n])); bs[n].style.left = x + "px"; if (parts[i].length < 3 && !q.sw) bs[n].firstChild.style.paddingLeft = clamp((a + z) / 2 - textW(bs[n].firstChild) / 2 - x, 0, Math.max(0, w[n] - textW(bs[n].firstChild))) + "px"; fromX = x + w[n] + gap;
+          if (i === 2) { if (q.k !== "approvedNotReleased" && z - a > .2) mark(sv, q.k, `M${a + (n ? 1 : 0)} ${y + 2.5}H${Math.max(z, a + 2)}`, q.sw, 3); } else if (!q.sw) { const c = `color-mix(in srgb,${T(I[q.k][0])} 80%,transparent)`; mark(sv, q.k, `M${a + 1} ${y + 2.5}H${Math.max(z - 1, a + 2)}`, c, 1.5); } });
+      });
+      const pn = Math.max(1, D.projects | 0, D.pcd | 0), [per, pit] = perRow(W - 32, pn), pr = div("r", "", ""); pr.dataset.i = 6; pr.style.background = rows[5].style.background; rows.push(pr); const pb = button("pcd", "h", headHtml("pcd", `of ${pl(D.projects)} · a count, not money`), "top:1px", .7, pr); pb.classList.add("pc"); const kk = div("", pegs(per, pit), `padding:50px 16px 14px`, pr); kk.className = "g"; kk.dataset.k = "pcd"; kk.style.pointerEvents = "none"; anim(kk, .8);
+      el.style.paddingBottom = "0"; card = div(X + "-card", `<p></p><div></div>`); card.hidden = true; const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "Close"; x.onclick = e => { e.stopPropagation(); pick(null); }; card.lastChild.append(go, x); go.hidden = false;
+      sprites(); for (let i = 0; i < 6; i++) still(i);
+    }
+
+    /* ---------- focus ---------- */
+    function setFocus(k, force) { if (k === focus && !force) return; focus = k; el.classList.toggle("focus", !!k); const F = k && I[k];
+      el.querySelectorAll("[data-k]").forEach(n => { const q = n.dataset.k; n.classList.toggle("on", q === k); n.classList.toggle("rel", !!k && q !== k && !n.classList.contains("p") && (k + q === "unpaidreleasedEarly" || ((fam[k] || []).includes(q) || (fam[q] || []).includes(k)))); });
+      const am = swatch(rgba(LIQ.amber)), gh = V.some((_, i) => ghostOf(i));
+      if (L.ph) { if (force) cap.innerHTML = `PKR million, one scale. ${am}Amber is still waiting.` + (gh ? " A dashed rim marks the glass before." : ""); }
+      else { cap.classList.toggle("on", !!k); cap.innerHTML = k ? F[4] : `PKR million. Height is the amount. ${am}Amber is money still waiting at that step.` + (gh && !L.ghostSaid ? " Dashed rim: the glass before." : ""); go.hidden = !(k && picked); go.textContent = k ? verb(k) : ""; }
+      if (reduced) drawAll(); }
+    // touch: the explanation opens a space of its own under the glass, so it never covers a figure
+    const scroller = () => { let n = el.parentElement; while (n) { const o = getComputedStyle(n).overflowY; if ((o === "auto" || o === "scroll") && n.scrollHeight > n.clientHeight + 1) return n; n = n.parentElement; } return document.scrollingElement; };
+    function pick(k) { picked = k; if (!L.ph) return setFocus(k, 1); const r = k ? rows[ROW[k]] : card.previousElementSibling, y = r ? r.getBoundingClientRect().top : 0; card.hidden = !k; if (k) { card.firstChild.textContent = I[k][4]; go.textContent = verb(k); rows[ROW[k]].after(card); } if (r) { const d = r.getBoundingClientRect().top - y, s = Math.abs(d) > 1 && scroller(); if (s) s.scrollTop += d; } setFocus(k); }
+
     /* ---------- pointer ---------- */
-    let touch = false, lx = 0, ly = 0, lt = 0;
-    function at(e) { const b = el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; const t = e.target.closest && e.target.closest("[data-k]"); let i = -1, u = 0, d = 0;
-      for (let n = 0; n < 6; n++) { if (L.ph) { if (Math.abs(y - L.rows[n].cy) < L.R + 2 && x > L.gut - 10) { i = n; u = (y - L.rows[n].cy) / L.R; d = x - L.gut; } } else if (Math.abs(x - L.vx[n]) < L.R + 2 && y > L.top - 14 && y < L.base + 16) { i = n; u = (x - L.vx[n]) / L.R; d = L.base - y; } }
-      let k = t ? t.dataset.k : null; if (!k && i >= 0) { let m = d / L.sc, q = 0, hit = V[i].k; if (V[i].a.length > 1) for (const a of V[i].a) { if (m >= q && m < q + a[0]) { hit = alias[a[2]] || a[2]; if (a === V[i].a[0]) hit = V[i].k; break; } q += a[0]; } k = hit; }
-      if (!k) { const r = L.rack; if (x > r.x - 4 && x < r.x + r.w + 4 && y > r.y - 4 && y < r.y + r.h + 8) k = "pcd"; } return { x, y, i, u, d, k }; }
-    function poke(i, u, dx, dy, d) { const s = S[i]; if (!s || reduced) return; const f = clamp(dx, -40, 40) * (L.ph ? .4 : 1), near = Math.exp(-Math.pow((d - s.total * L.sc) / 60, 2)); for (let n = 0; n < N; n++) { const q = n / (N - 1) * 2 - 1; s.v[n] += (f * q * 2.6 + near * clamp(Math.abs(dx) + Math.abs(dy), 0, 30) * 9 * Math.exp(-Math.pow((q - u) * 3, 2)) * (dy < 0 ? -1 : 1)) * s.k; } if (!L.ph) s.thv += f * .0011; }
-    const tip = i => { busy = performance.now(); const s = S[i]; if (!s || reduced) return; s.thv += (Math.random() < .5 ? -1 : 1) * (V[i].lid ? .5 : .32); };
-    const mv = e => { if (e.pointerType === "touch") return; busy = performance.now(); const p = at(e); px = p.x / L.W * 2 - 1; lampT = [p.x, p.y]; if (!lamp.style.opacity || lamp.style.opacity === "0") { lampX = p.x; lampY = p.y - 1; lamp.style.opacity = L.ph ? 0 : 1; } const dx = p.x - lx, dy = p.y - ly; lx = p.x; ly = p.y; if (p.i >= 0) poke(p.i, p.u, L.ph ? dy : dx, L.ph ? dx : dy, p.d); tipCard = null; setFocus(p.k); el.style.cursor = p.k ? "pointer" : ""; };
-    const lv = e => { if (e.pointerType !== "touch") { setFocus(null); px = 0; lamp.style.opacity = 0; } };
+    let touch = false, lx = 0, ly = 0;
+    function at(e) { const t = e.target.closest && e.target.closest("[data-k]"); let i = -1, u = 0, d = 0, g = -1, k = t ? t.dataset.k : null, x, y;
+      if (L.ph) { const r = e.target.closest && e.target.closest(".r"); if (r && +r.dataset.i < 6) { const b = r.getBoundingClientRect(); x = e.clientX - b.left; y = e.clientY - b.top; if (y > L.ty - 6 && y < L.by + 6) { i = +r.dataset.i; u = (y - L.cy) / L.R; d = x - L.x0; } else if (!k) k = HS[+r.dataset.i]; } else if (r && !k) k = "pcd"; }
+      else { const b = el.getBoundingClientRect(); x = e.clientX - b.left; y = e.clientY - b.top; if (y > L.top - 12 && y < L.base + 18) for (let n = 0; n < 6; n++) { if (Math.abs(x - L.vx[n]) < L.R + 1) { i = n; u = (x - L.vx[n]) / L.R; } else if (n < 4 && x > L.vx[n] + L.R && x < L.vx[n + 1] - L.R && y > L.base - PASS[n] * L.sc - 8) g = n; } d = L.base - y; }
+      if (!k && i >= 0) { let m = d / L.sc, q = 0; k = V[i].k; for (const a of V[i].a) { if (m >= q && m < q + a[0]) { k = a[2]; break; } q += a[0]; } }
+      if (!k && g >= 0) k = NEXT[g]; return { x, y, i, u, d, k, g }; }
+    function poke(i, u, dx, dy, d, w = 1) { const s = S[i]; if (!s || reduced) return; const f = clamp(dx, -40, 40) * (L.ph ? .4 : 1) * w, near = Math.exp(-Math.pow((d - V[i].sum * L.sc) / 60, 2)) * w; for (let n = 0; n < N; n++) { const q = n / (N - 1) * 2 - 1; s.v[n] += (f * q * 2.6 + near * clamp(Math.abs(dx) + Math.abs(dy), 0, 30) * 9 * Math.exp(-Math.pow((q - u) * 3, 2)) * (dy < 0 ? -1 : 1)) * s.k; } }
+    const ripple = i => { if (S[i] && !reduced) for (let n = 0; n < N; n++) S[i].v[n] += 150 * Math.exp(-Math.pow((n / (N - 1) * 2 - 1) * 2.6, 2)) * S[i].k; };
+    const mv = e => { if (e.pointerType === "touch") return; const p = at(e), dx = p.x - lx || 0, dy = p.y - ly || 0; lx = p.x; ly = p.y;
+      if (!L.ph) { lampT = [p.x, p.y]; if (lamp.style.opacity !== "1") { lampX = p.x; lampY = p.y - 1; lamp.style.opacity = 1; } if (p.g >= 0) { poke(p.g, 1, dx, dy, PASS[p.g] * L.sc, .35); poke(p.g + 1, -1, dx, dy, PASS[p.g] * L.sc, .35); } }
+      if (p.i >= 0) poke(p.i, p.u, L.ph ? dy : dx, L.ph ? dx : dy, p.d); if (!L.ph) picked = null; setFocus(p.k || picked); el.style.cursor = p.k ? "pointer" : ""; };
+    const lv = e => { if (e.pointerType !== "touch") { setFocus(picked); if (!L.ph) lamp.style.opacity = 0; } };
     const dn = e => { touch = e.pointerType === "touch"; };
-    const main = { su: 0, df: 1, approved: 2, released: 3, paid: 4, carry: 5, suCut: 0, remaining: 1, budgeted: 2, nonBudgeted: 2, approvedNotReleased: 2, unpaid: 3, releasedEarly: 3 };
-    const ck = e => { if (e.target.closest("." + X + "-go,." + X + "-card")) return; const p = at(e); if (!p.k) { tipCard = null; return setFocus(null); } const vi = p.i >= 0 ? p.i : main[p.k]; if (vi !== undefined) tip(vi);
-      if (touch && e.detail) { tipCard = p.k; setFocus(p.k, 1); if (L.ph) { const y = p.k === "pcd" ? L.hyP - card.offsetHeight - 6 : L.rows[main[p.k]].cy + L.R + ("suCut remaining budgeted nonBudgeted unpaid releasedEarly".includes(p.k) ? 52 : 8); card.style.top = clamp(y, 0, L.H - 90) + "px"; } } else openList(p.k); };
-    const fi = e => { const b = e.target.closest(".b"); if (b && !touch) { tipCard = null; setFocus(b.dataset.k); } }, fo = e => { if (!touch && !el.contains(e.relatedTarget)) setFocus(null); }, kd = e => { touch = false; if (e.key === "Escape" && focus) { tipCard = null; setFocus(null); } };
-    el.addEventListener("pointermove", mv); el.addEventListener("pointerleave", lv); el.addEventListener("pointerdown", dn, true); el.addEventListener("click", ck); el.addEventListener("focusin", fi); el.addEventListener("focusout", fo); el.addEventListener("keydown", kd, true);
+    const ck = e => { if (e.target.closest(`.${X}-go,.${X}-card`)) return; const p = at(e); if (!p.k) return pick(null); ripple(ROW[p.k]); if (touch && e.detail) pick(picked === p.k && L.ph ? null : p.k); else openList(p.k); };
+    const fi = e => { const b = e.target.closest(".b"); if (b && !touch) { if (!L.ph) picked = null; setFocus(b.dataset.k); } }, fo = e => { if (!touch && !el.contains(e.relatedTarget)) setFocus(picked); }, kd = e => { touch = false; if (e.key === "Escape" && focus) pick(null); };
+    const on = [["pointermove", mv], ["pointerleave", lv], ["pointerdown", dn, true], ["click", ck], ["focusin", fi], ["focusout", fo], ["keydown", kd, true]]; on.forEach(a => el.addEventListener(...a));
     const vc = () => wake(); document.addEventListener("visibilitychange", vc);
-    build(); if (reduced) t0 = -1;
+    build();
     const io = new IntersectionObserver(r => { vis = r[r.length - 1].isIntersecting; wake(); }); io.observe(el);
-    let rw = el.clientWidth; const ro = new ResizeObserver(() => { if (!rz) rz = requestAnimationFrame(() => { rz = 0; if (alive && el.clientWidth && el.clientWidth !== rw) { rw = el.clientWidth; build(); wake(); } }); }); ro.observe(root);
+    const ro = new ResizeObserver(() => { if (!rz) rz = requestAnimationFrame(() => { rz = 0; if (alive && el.clientWidth && el.clientWidth !== wide) { if (t0 >= 0) { if (clock - t0 < .6) { fresh = true; t0 = clock; } else t0 = -1; } build(); wake(); } }); }); ro.observe(root);
+    if (document.fonts && document.fonts.status === "loading") document.fonts.ready.then(() => { if (alive && el.clientWidth) { t0 = -1; build(); wake(); } });
     wake();
-    return { setMode(m) { light = m === "light"; pal(); go.style.color = P.onGold; glassSprites(); paintBg(); S.forEach((s, i) => { if (!s.live) bake(i, 0); }); if (reduced) still(); }, destroy() { alive = false; cancelAnimationFrame(raf); cancelAnimationFrame(rz); io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", vc); el.remove(); } };
+    return {
+      setMode(m) { light = m === "light"; t0 = -1; build(); wake(); },
+      destroy() { alive = false; cancelAnimationFrame(raf); cancelAnimationFrame(rz); io.disconnect(); ro.disconnect(); document.removeEventListener("visibilitychange", vc); on.forEach(a => el.removeEventListener(...a)); el.remove(); CV = {}; SP = {}; }
+    };
   }
 };
 
