@@ -2548,26 +2548,27 @@ export function MicroTrend({ T, points, color, height = 26, delay = 0, filled = 
   const uid = `mt${String(c).replace(/[^a-zA-Z0-9]/g, "")}${Math.round(height)}`;
   const last = xy[xy.length - 1];
 
+  // The line is stretched to the card's width, so its thickness must not scale and the
+  // end dot is drawn outside the stretched box (it became a wide ellipse past the card's edge).
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={height} preserveAspectRatio="none"
-      style={{ display:"block", overflow:"visible", opacity: drawn ? 1 : 0,
-        transition:"opacity .5s ease" }} aria-hidden="true">
-      <defs>
-        <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stopColor={c} stopOpacity="0.30" />
-          <stop offset="100%" stopColor={c} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {filled && <path d={area} fill={`url(#${uid})`} />}
-      <path d={path} fill="none" stroke={c} strokeWidth="1.6"
-        strokeLinecap="round" strokeLinejoin="round"
-        pathLength="1"
-        strokeDasharray="1" strokeDashoffset={drawn ? 0 : 1}
-        style={{ transition:`stroke-dashoffset 1200ms ${MOTION.ease}` }} />
+    <div aria-hidden="true" style={{ position:"relative", height, paddingRight:4 }}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={height} preserveAspectRatio="none"
+        style={{ display:"block", clipPath: drawn ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
+          transition:`clip-path 1200ms ${MOTION.ease}` }}>
+        <defs>
+          <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stopColor={c} stopOpacity="0.30" />
+            <stop offset="100%" stopColor={c} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {filled && <path d={area} fill={`url(#${uid})`} />}
+        <path d={path} fill="none" stroke={c} strokeWidth="1.8" vectorEffect="non-scaling-stroke"
+          strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
       {/* The newest point, so the eye lands on where the portfolio is now. */}
-      <circle cx={last[0]} cy={last[1]} r="2.1" fill={c}
-        style={{ opacity: drawn ? 1 : 0, transition:"opacity .4s ease .9s" }} />
-    </svg>
+      <span style={{ position:"absolute", right:1, top:last[1] - 3, width:6, height:6, borderRadius:"50%", background:c,
+        opacity: drawn ? 1 : 0, transition:"opacity .4s ease .9s" }} />
+    </div>
   );
 }
 

@@ -1,7 +1,8 @@
-// Super AI (preview only): "Today's briefing" at the top of the Capex Dashboard, below the hero and above the
-// tabs. Every role that sees the dashboard gets it, for its own scope (ai_daily: 'pmo' | 'guest' | 'u:<id>').
+// Super AI: "Today's briefing" at the top of the Capex Dashboard, below the hero and above the
+// tabs, for the PMO and the Head PMO only (App.jsx decides; ai_daily scope 'pmo').
 // Reads today's cached row directly (PostgREST, RLS), else asks the `ai` function (action briefing).
-// The PMO can Refresh. Collapsible; the open/closed choice is remembered on this device.
+// The PMO can Refresh. Always starts closed (PMO, 22 Dec 2026): a click on the line opens it, and it closes
+// again on a tab switch (closeKey), on leaving the page and at the next sign-in. Nothing is remembered.
 // Never touches the hero figures or any data-kpi element; not shown in the Simulation tab.
 import { useState, useEffect, useCallback, useRef } from "react";
 import { ChevronDown, RefreshCw, ArrowUpRight, FolderOpen, FileText, Sun, BarChart3, Camera } from "lucide-react";
@@ -12,10 +13,6 @@ import { canEditPmo } from "../headView.js";
 import { aiCall } from "../aiApi.js";
 import { AiBadge, AiStatePill, AiThinking, SourceChip, aiTokens, aiStamp, fmtAiMs, aiModelLabel } from "../aikit.jsx";
 import { pktToday, briefingScope, toneColor, normSource, loadAttachments, openAttachment } from "./aiData.js";
-
-const OPEN_KEY = "pmo-ai-briefing-open";
-const readOpen = () => { try { return localStorage.getItem(OPEN_KEY) !== "0"; } catch { return true; } };
-const saveOpen = (v) => { try { localStorage.setItem(OPEN_KEY, v ? "1" : "0"); } catch { /* private window */ } };
 
 let cssDone = false;
 function injectCss() {
@@ -42,13 +39,14 @@ function injectCss() {
 
 const TONE_WORD = { good: "On track", warn: "Watch", bad: "Needs action" };
 
-export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact }) {
+export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, closeKey }) {
   injectCss();
   const a = aiTokens(T);
   const light = T.mode === "light";
   const scope = briefingScope(session);
   const canRefresh = canEditPmo(session);
-  const [open, setOpen] = useState(readOpen);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [closeKey]);
   const [state, setState] = useState({ phase: "loading" });   // loading | ready | error
   const [startedAt, setStartedAt] = useState(Date.now());
   const [refreshing, setRefreshing] = useState(false);
@@ -94,7 +92,12 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact })
   }, [state.row]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!scope) return null;
-  const toggle = () => setOpen(v => { saveOpen(!v); return !v; });
+  const toggle = () => setOpen(v => !v);
+  const onLine = (e) => {
+    if (e.target.closest("button, a")) return;                                  // Refresh, Try again, the chevron
+    if (String(window.getSelection?.() || "").trim()) return;                   // selecting the text is not a click
+    toggle();
+  };
   const counts = { bad: 0, warn: 0, good: 0 };
   items.forEach(it => { if (counts[it.tone] != null) counts[it.tone]++; });
   const asOf = content?.as_of || state.row?.created_at;
@@ -119,8 +122,9 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact })
         animationDelay:"60ms" }}>
       <span aria-hidden="true" className="aib-aurora" style={{
         background:`radial-gradient(40% 60% at 20% 40%, ${a.gold}${light ? "1A" : "22"}, transparent 70%), radial-gradient(35% 55% at 75% 30%, ${a.indigo}${light ? "18" : "26"}, transparent 70%)` }} />
-      {/* Header: always visible (it is the collapsed state) */}
-      <div style={{ position:"relative", display:"flex", alignItems:"center", gap: isCompact ? SP.sm : SP.md,
+      {/* Header: always visible (it is the collapsed state). The whole line toggles for a pointer; the
+          chevron button is the keyboard and screen-reader control. */}
+      <div onClick={onLine} data-ai-briefing-line="" style={{ position:"relative", cursor:"pointer", display:"flex", alignItems:"center", gap: isCompact ? SP.sm : SP.md,
         padding: isCompact ? `${SP.md}px ${SP.md}px` : `${SP.md}px ${SP.lg}px`, flexWrap:"wrap" }}>
         <span aria-hidden="true" style={{ width: isCompact ? 32 : 38, height: isCompact ? 32 : 38, borderRadius:"50%", flexShrink:0,
           display:"flex", alignItems:"center", justifyContent:"center",
@@ -176,7 +180,7 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact })
       </div>
 
       {isCompact && state.phase === "ready" && content?.headline && (
-        <h2 data-ai-briefing-headline="" style={{ position:"relative", margin:0, padding:`0 ${SP.md}px ${open ? SP.sm : SP.md}px`,
+        <h2 data-ai-briefing-headline="" onClick={onLine} style={{ cursor:"pointer", position:"relative", margin:0, padding:`0 ${SP.md}px ${open ? SP.sm : SP.md}px`,
           fontFamily:brandSerif(), fontWeight:600, fontSize:16.5, lineHeight:1.32, color:T.text,
           ...(open ? {} : { display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", overflow:"hidden" }) }}>{content.headline}</h2>
       )}
