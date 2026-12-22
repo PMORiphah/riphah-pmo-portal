@@ -138,6 +138,7 @@ function mapSources(m: Material, raw: unknown): Src[] {
 }
 
 // ---------- shared loaders ----------
+const PHOTO_RX = /\b(photos?|pictures?|pics?|images?|site[- ]?visits?|gallery|snaps?|videos?)\b/i;
 const PROJ_COLS = "id,code,name,campus,portfolio,fiscal_year,workflow_stage,priority,strategic_priority,project_type,su_requested_amount,df_recommended_amount,bac,amount_released,payments_made,payments_pending,actual_cost,pct_complete,start_date,end_date,duration_months,actual_start_date,actual_end_date,budget_release_date,pcd_received_date,pcr,scope_change,notes";
 const PAST_COLS = "id,code,name,campus,fiscal_year,approved_amount,released_amount,status,reason_open,notes,last_followed_up,budget_release_date,actual_start_date";
 const FACT_COLS = "id,code,name,campus,portfolio,workflow_stage,project_type,df_recommended_amount,bac,amount_released,payments_made,budget_release_date,end_date,actual_end_date,pct_complete";
@@ -245,6 +246,26 @@ async function actAsk(c: Ctx, b: Row) {
     ws.length ? c.db.get(`past_projects?select=${PAST_COLS}&or=(${ws.flatMap((w) => [`name.ilike.*${w}*`, `code.ilike.*${w}*`]).join(",")})&limit=5`) : [],
   ]);
 
+  // Photo questions ("summarise the recent site photos", "any pictures from G-7?"): the latest site-visit photos the
+  // reader may see (RLS), with upload dates and AI captions; scoped to the named projects when there are any (22 Dec 2026).
+  if (PHOTO_RX.test(question)) {
+    const scope = ids.length ? `&project_id=in.${inList(ids)}` : sel?.rows?.length ? `&project_id=in.${inList(sel.rows.map((p: Row) => p.id).slice(0, 40))}` : "";
+    const att = await c.db.get(`project_attachments?select=id,project_id,file_name,uploaded_at,uploaded_by_name&kind=eq.site_visit${scope}&order=uploaded_at.desc&limit=25`);
+    const reads = att.length ? await c.db.get(`media_readings?select=attachment_id,caption,visible_work,stage_guess,tags,status&attachment_id=in.${inList(att.map((a: Row) => a.id))}`) : [];
+    const rd = new Map((reads as Row[]).map((x) => [x.attachment_id, x]));
+    const rows = (att as Row[]).map((a) => {
+      const x = rd.get(a.id) as Row | undefined;
+      const r = m.ref("M", { label: clip(x?.caption || a.file_name, 80), kind: "photo", project_id: a.project_id, attachment_id: a.id });
+      const pr = projRef.get(a.project_id) ?? "";
+      return `<photo ref="${r}" project="${pr}" uploaded="${String(a.uploaded_at).slice(0, 10)}" by="${clip(a.uploaded_by_name ?? "", 40)}">${x && x.status === "read"
+        ? `${clip(x.caption, 160)} What is visible: ${clip(x.visible_work, 160)} Stage: ${x.stage_guess ?? ""}. Tags: ${(x.tags ?? []).join(", ")}`
+        : /\.(mp4|mov|webm)$/i.test(a.file_name) ? "Video (not described)" : "Photo not yet described by AI"}</photo>`;
+    });
+    m.add(rows.length
+      ? `<recent_site_photos note="newest first; the ${rows.length} most recent site-visit uploads the reader may see; captions written by AI from the photos">\n${rows.join("\n")}\n</recent_site_photos>`
+      : `<recent_site_photos>No site-visit photos are uploaded for these projects.</recent_site_photos>`);
+  }
+
   const computed = await computedP;
   if (computed) m.add(`<computed_answer note="computed by the portal's database for this question; authoritative">\n${computed.answer}\n</computed_answer>`);
   const figRef = m.ref("F", { label: "Portal figures", kind: "figure" });
@@ -291,6 +312,7 @@ async function actAsk(c: Ctx, b: Row) {
   const pmNote = c.level === "pm" ? " The reader is a project manager: the material covers only their assigned projects. If asked about other projects, say plainly that they can only see their assigned projects." : "";
   const system = `You are the AI assistant of the PMO portal of Riphah International University (FY 2026-27 CAPEX portfolio, fiscal year July 2026 to June 2027). ${DATA_RULE} ` +
     `Answer the question in markdown: a direct first sentence, then short paragraphs, bullet lists or a small table only when useful; at most about 250 words. ` +
+    `If <recent_site_photos> is given, summarise those photos: group them by project with the upload date, say what the captions show (work visible, stage) and cite each photo by its ref; never say there are no photos when that block lists some. ` +
     `If a <computed_answer> is given, it was computed by the database for this question: use its figures exactly and never contradict it. ` +
     `<facts> holds portfolio-wide counts, totals (DF recommended, approved budget, released, payments made), breakdowns by stage, campus, project manager and budget type, rankings and checks, computed in code for every project the reader may see: ` +
     `for any count, total, ranking or "how many" question, quote the matching line of <facts> or <selection> exactly; never count or add up rows yourself, and never say a total is missing when <facts> has it. ` +
@@ -739,7 +761,7 @@ Deno.serve(async (req: Request) => {
   let preferGemini = false;
   try {
     const [day, recent] = await Promise.all([
-      svc.get(`ai_usage?select=cost_usd&job=like.ui:*&ref=not.is.null&at=gte.${enc(pkMidnightUtc())}`),
+      svc.get(`ai_usage?select=cost_usd&job=like.ui:*&ref=not.is.null&ref=neq.test&at=gte.${enc(pkMidnightUtc())}`),
       uid ? svc.get(`ai_usage?select=id&job=like.ui:*&ref=eq.${uid}&ok=eq.true&at=gte.${enc(new Date(Date.now() - 3600_000).toISOString())}&limit=${HOUR_LIMIT + 1}`) : Promise.resolve([]),
     ]);
     if (recent.length > HOUR_LIMIT) return json({ ok: false, error: "You have asked the assistant a lot in the last hour. Please try again a little later.", model: "none", ms: Date.now() - t0, cost_usd: 0 });
