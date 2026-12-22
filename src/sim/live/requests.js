@@ -16,7 +16,7 @@
 export const SUPA_ORIGIN = "https://prmxkecomqqngvrmytcj.supabase.co";
 export const keyOf = (path) => { const u = new URL(SUPA_ORIGIN + path); return u.pathname + u.search; };
 
-const PROJ_DASH = "/rest/v1/projects?portfolio=eq.capex&select=id,start_date,code,name,bac,su_requested_amount,df_recommended_amount,amount_released,project_type,payments_pending,fiscal_year,workflow_stage,priority,manual_schedule_flag,manual_budget_flag,is_carry_forward,scope_change,segments(name),sectors(name)&order=code.asc";
+const PROJ_DASH = "/rest/v1/projects?portfolio=eq.capex&select=id,start_date,code,name,bac,su_requested_amount,df_recommended_amount,amount_released,payments_made,project_type,payments_pending,fiscal_year,workflow_stage,priority,manual_schedule_flag,manual_budget_flag,is_carry_forward,scope_change,segments(name),sectors(name)&order=code.asc";
 const PROJ_BREAK = "/rest/v1/projects?portfolio=eq.capex&select=id,code,name,bac,amount_released,payments_made,fiscal_year,start_date,budget_release_date,df_recommended_amount,workflow_stage,priority,segments(name),sectors(name),strategic_priority";
 const PROJ_LIST = "/rest/v1/projects?portfolio=eq.capex&select=id,code,name,fiscal_year,strategic_priority,workflow_stage,priority,bac,df_recommended_amount,amount_released,pct_complete,is_carry_forward,payments_pending,pcr,project_type,campus,sectors(name),regions(name),segments(name),cost_centers(name)&order=code.asc";
 const PERF = "/rest/v1/project_metrics?select=id,code,name,workflow_stage,priority,is_carry_forward,pct_complete,bac,amount_released,earned_value,planned_value,time_elapsed_fraction,cpi,spi,eac,cost_variance,schedule_variance,schedule_flag,budget_flag,start_date,end_date&workflow_stage=in.(approved,closed)&order=code.asc";

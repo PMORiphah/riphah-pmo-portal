@@ -1823,7 +1823,7 @@ const KPI_HOOK = { approved_projects:"approved", budgeted_projects:"budgeted", n
 
 // ─── KPI GRID ── moved to src/ds.jsx (Wave 2 foundation) so every page can use it.
 
-function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey, onSave, onCardClick, isSelected, index = 0, Icon, lockSub = false, dashData, insightOverride, valueOverridden, insightOnly = false, trendPoints = null, liveValue, liveSub, opens, opensRef, step, visual }) {
+function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey, onSave, onCardClick, isSelected, index = 0, Icon, lockSub = false, dashData, insightOverride, valueOverridden, insightOnly = false, trendPoints = null, liveValue, liveSub, opens, opensRef, step, visual, slot = false }) {
   // step (Wave 3): the card as one step of the Budget funnel (true) or its sub-step ("sub"): no tile
   // or fill at rest, smaller figure; `visual` (node or null) replaces the trend/share micro-visual.
   // opens: the card opens a window (Payments Made, 21 Oct 2026) rather than a
@@ -1999,6 +1999,7 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
         // The sheen needs clipping; the insight tip must escape it. Clip the
         // sheen at its own layer instead of the card.
         overflow:"visible",
+        ...(slot ? { display:"flex", flexDirection:"column" } : null),
         background: step
           ? (hover && !editing ? `linear-gradient(158deg, ${clr}${T.wash} 0%, ${clr}${T.washStrong} 100%)` : isSelected ? `${clr}${T.wash}` : "transparent")
           : hover && !editing
@@ -2030,9 +2031,10 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
         )}
         {/* Accent hairline across the top — the card's status colour, stated once */}
         <div style={{
-          position:"absolute", top:0, left: step ? SP.md : 0, right: step ? "auto" : 0, width: step ? 22 : undefined, height: step ? 3 : 2,
+          position:"absolute", top:0, left: step ? SP.md : R.lg, right: step ? "auto" : R.lg, width: step ? 22 : undefined, height: step ? 3 : 2,
           borderRadius: step ? "0 0 3px 3px" : 0,
-          background: step ? clr : `linear-gradient(90deg, ${clr}, ${clr}44 70%, transparent)`,
+          // Kept inside the rounded corners: edge to edge, its square ends showed past the card's curve.
+          background: step ? clr : `linear-gradient(90deg, transparent, ${clr} 12%, ${clr}44 75%, transparent)`,
           opacity: isSelected || hover ? 1 : step ? 0.9 : 0.6,
           transition:`opacity ${MOTION.base}`,
         }} />
@@ -2056,7 +2058,7 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
               </div>
             )}
             <div data-kpi-label style={{ ...TYPE.label, color:T.muted, lineHeight:1.3,
-              letterSpacing:"0.07em", minHeight: step ? 0 : "2.6em", marginBottom:SP.xs || 4, marginTop: step ? (vpK.isCompact ? 3 : 6) : 0,
+              letterSpacing:"0.07em", minHeight: step || (slot && !vpK.isCompact) ? 0 : "2.6em", marginBottom:SP.xs || 4, marginTop: step ? (vpK.isCompact ? 3 : 6) : 0,
               overflowWrap:"anywhere", paddingRight: Icon ? 0 : (canEdit ? 30 : 0) }} title={label}>{label}</div>
             {canEdit && (
               // 32px target, above the tilt layer (zIndex 5). Shown on hover, on keyboard
@@ -2116,13 +2118,15 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
             {/* A real cumulative series where one exists, otherwise the share
                 hairline. Seven cards of identical shape read as wallpaper; this
                 gives each its own shape, drawn from actual data. */}
+            {/* slot: a fixed-height place for it, so the cards of one row line up. */}
+            <div style={slot ? { minHeight:36, marginTop:"auto", display:"flex", flexDirection:"column", justifyContent:"flex-end" } : undefined}>
             {visual !== undefined ? visual
               : trendPoints?.length > 1
               ? <div style={{ marginTop:10, marginBottom:-2 }}>
                   <MicroTrend T={T} points={trendPoints} color={clr} delay={index * 60} />
                 </div>
               : shareOf > 0 && <SparkBar T={T} value={shareOf} total={shareTotal} color={clr} delay={index * 60} />}
-
+            </div>
 
 
             {onCardClick && opens && (
@@ -3709,10 +3713,18 @@ function SuRequestedList({ T, rows = [], meta = {} }) {
   );
 }
 
-function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
+// Money released to a project that Finance has not paid out yet.
+const unpaidOf = (p) => Math.max(0, (Number(p.amount_released) || 0) - (Number(p.payments_made) || 0));
+// Dashboard lists that rank by the figure their card sums, largest first.
+const LIST_RANK = {
+  budget_released: (p) => Number(p.amount_released) || 0,
+  remaining_capex: (p) => Number(p.df_recommended_amount) || 0,
+  released_unpaid: unpaidOf,
+};
+function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note = null }) {
   // Budget Released arrives sorted by amount released; every other list is
   // activity-ranked here.
-  const ordered = activeCard === "budget_released" ? projects : sortRealCodeFirst(projects || []);
+  const ordered = LIST_RANK[activeCard] ? projects : sortRealCodeFirst(projects || []);
   const vpDPL = useViewport();
   if (!projects || projects.length === 0) {
     return (
@@ -3726,7 +3738,8 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
     pipeline: { pdd_not_submitted:"PDD Not Submitted", pdds_submitted:"PDD Submitted", in_df:"DF Review", in_ed:"ED Review", in_mt:"MT Review", approved:"Approved", closed:"Closed" },
     execution: { active_projects:"Active Projects", on_schedule:"On Schedule", delayed:"Delayed", over_budget:"Over Budget", scope_change:"Change in Scope", closed:"Closed" },
     financials: { payments_pending:"Payments Pending", budget_released:"Budget Released" },
-    budgeting: { su_requested:"SU Requested", df_recommended:"DF Recommended", approved_projects:"Approved Projects", budgeted_projects:"Budgeted Projects", non_budgeted_projects:"Non-Budgeted Projects", carry_forward:"Carry Forward", pcds_received:"PCDs Received" },
+    budgeting: { su_requested:"SU Requested", df_recommended:"DF Recommended", approved_projects:"Approved Projects", budgeted_projects:"Budgeted Projects", non_budgeted_projects:"Non-Budgeted Projects", carry_forward:"Carry Forward", pcds_received:"PCDs Received",
+      budget_released:"Budget Released", remaining_capex:"Remaining CAPEX · not yet approved", released_unpaid:"Released, not yet paid" },
   };
   const filterLabel = activeCard ? (cardLabels[tab]?.[activeCard] || "All") : "All";
 
@@ -3785,6 +3798,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
             </span>
           )}
         </div>
+        {note && <div style={{ ...TYPE.caption, color:T.muted, lineHeight:1.5 }}>{note}</div>}
       </div>
 
       {/* Table */}
@@ -3794,11 +3808,15 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
             const st = STAGE_META[p.workflow_stage];
             const pClr = PRIORITY_META[p.priority]?.color || T.dim;
             const metrics = [{ label:"BAC", value:fmtM(p.bac), color:(T.goldText || GOLD) }];
-            if (tab === "budgeting" && activeCard === "df_recommended") {
+            if (tab === "budgeting" && (activeCard === "df_recommended" || activeCard === "remaining_capex")) {
               metrics.push({ label:"DF Recommended", value:fmtM(p.df_recommended_amount), color:(T.goldText || GOLD) });
             }
             if (activeCard === "budget_released") {
               metrics.push({ label:"Released", value:fmtM(p.amount_released), color:T.textOf(EMERALD) });
+            }
+            if (activeCard === "released_unpaid") {
+              metrics.push({ label:"Paid", value:fmtM(p.payments_made || 0), color:T.textOf(VIOLET) },
+                { label:"Not yet paid", value:fmtM(unpaidOf(p)), color:T.textOf(AMBER) });
             }
             return (
               <MobileProjectCard key={p.id} T={T} project={p} onSelect={onSelectProject} index={i}
@@ -3835,11 +3853,16 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject }) {
           ] : []),
           { key:"bac", label:"BAC", align:"right", width:130, render:(p) => (
             <CMoneyBar T={T} value={p.bac} track={p.df_recommended_amount} approved={p.bac} released={p.amount_released} fmt={fmtM} />) },
-          ...(tab === "budgeting" && activeCard === "df_recommended" ? [
+          ...(tab === "budgeting" && (activeCard === "df_recommended" || activeCard === "remaining_capex") ? [
             { key:"df", label:"DF Recommended", align:"right", width:130, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:(T.goldText || GOLD) }}>{fmtM(p.df_recommended_amount)}</span> },
           ] : []),
           ...(activeCard === "budget_released" ? [
             { key:"rel", label:"Released", align:"right", width:110, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:T.textOf(EMERALD) }}>{fmtM(p.amount_released)}</span> },
+          ] : []),
+          ...(activeCard === "released_unpaid" ? [
+            { key:"rel", label:"Released", align:"right", width:104, render:(p) => <span style={{ ...TYPE.bodySm, fontVariantNumeric:"tabular-nums", color:T.textSoft }}>{fmtM(p.amount_released)}</span> },
+            { key:"paid", label:"Paid", align:"right", width:96, render:(p) => <span style={{ ...TYPE.bodySm, fontVariantNumeric:"tabular-nums", color:T.textOf(VIOLET) }}>{fmtM(p.payments_made || 0)}</span> },
+            { key:"unpaid", label:"Not yet paid", align:"right", width:112, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:T.textOf(AMBER) }}>{fmtM(unpaidOf(p))}</span> },
           ] : []),
           { key:"prio", label:"Priority", width:120, render:(p) => (
             <span style={{ display:"inline-flex", alignItems:"center", gap:5 }}>
@@ -4196,7 +4219,7 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
       const [rows, settings, projs, metrics] = await Promise.all([
         supa("/rest/v1/portfolio_dashboard?select=*", {}, session.access_token),
         supa("/rest/v1/settings?key=eq.dashboard_kpis&select=value", {}, session.access_token),
-        supa("/rest/v1/projects?portfolio=eq.capex&select=id,start_date,code,name,bac,su_requested_amount,df_recommended_amount,amount_released,project_type,payments_pending,fiscal_year,workflow_stage,priority,manual_schedule_flag,manual_budget_flag,is_carry_forward,scope_change,segments(name),sectors(name)&order=code.asc", {}, session.access_token),
+        supa("/rest/v1/projects?portfolio=eq.capex&select=id,start_date,code,name,bac,su_requested_amount,df_recommended_amount,amount_released,payments_made,project_type,payments_pending,fiscal_year,workflow_stage,priority,manual_schedule_flag,manual_budget_flag,is_carry_forward,scope_change,segments(name),sectors(name)&order=code.asc", {}, session.access_token),
         supa("/rest/v1/project_metrics?portfolio=eq.capex&select=id,schedule_flag,budget_flag,cpi,spi", {}, session.access_token),
       ]);
       setData(rows[0]);
@@ -4260,6 +4283,12 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
     };
   };
 
+  // Remaining CAPEX = DF recommended − approved; the same card on CAPEX Overview and Payments Status.
+  const remainingKv = (d) => {
+    const df = +d.df_recommended_total || 0, left = df - (+d.approved_total || 0);
+    return kv("remaining_capex", fmtM(left), df > 0 ? fmtP((left / df) * 100) + " of DF not approved" : "No DF recommendation yet");
+  };
+
   const switchTab = (tab) => { setActiveTab(tab); setActiveCard(null); };
   // Which edges of the phone tab strip have tabs hidden past them (for the fade).
   const [tabEdges, setTabEdges] = useState({ l:false, r:true });
@@ -4298,8 +4327,8 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
     if (activeTab === "financials" && activeCard === "payments_pending") {
       return dashProjects.filter(p => p.payments_pending);
     }
-    // Same set the card sums: CAPEX projects with money released (29 Sep 2026: 25).
-    if (activeTab === "financials" && activeCard === "budget_released") {
+    // Same set the card sums: CAPEX projects with money released (also from the Budget funnel).
+    if ((activeTab === "financials" || activeTab === "budgeting") && activeCard === "budget_released") {
       return dashProjects.filter(p => (Number(p.amount_released)||0) > 0);
     }
     if (activeTab === "budgeting") {
@@ -4307,16 +4336,26 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
       if (activeCard === "approved_projects")  return dashProjects.filter(isApprovedStage);
       if (activeCard === "budgeted_projects")  return dashProjects.filter(p => p.project_type === "Budgeted" && isApprovedStage(p));
       if (activeCard === "non_budgeted_projects") return dashProjects.filter(p => p.project_type !== "Budgeted" && isApprovedStage(p));
+      if (activeCard === "remaining_capex")    return dashProjects.filter(p => !isApprovedStage(p) && (+p.df_recommended_amount || 0) > 0);
+      if (activeCard === "released_unpaid")    return dashProjects.filter(p => unpaidOf(p) > 0);
       if (activeCard === "carry_forward")      return dashProjects.filter(p => p.is_carry_forward);
       if (activeCard === "pcds_received")      return dashProjects.filter(p => p.workflow_stage === "closed");
     }
     return [];
   })());
 
-  // Largest release first for the Budget Released list; others keep the activity order.
-  const listProjects = activeCard === "budget_released"
-    ? [...filteredProjects].sort((a, b) => (Number(b.amount_released)||0) - (Number(a.amount_released)||0))
-    : filteredProjects;
+  // Money lists are largest first (LIST_RANK); others keep the activity order.
+  const rankBy = LIST_RANK[activeCard];
+  const listProjects = rankBy ? [...filteredProjects].sort((a, b) => rankBy(b) - rankBy(a)) : filteredProjects;
+
+  // Remaining CAPEX is DF − approved for the whole portfolio, so it differs from this list's DF total
+  // by what approved projects were given above (or below) their DF; say so when it shows.
+  const listNote = (() => {
+    if (activeCard !== "remaining_capex" || !data) return null;
+    const gap = (+data.df_recommended_total || 0) - (+data.approved_total || 0) - listProjects.reduce((s, p) => s + (+p.df_recommended_amount || 0), 0);
+    return Math.abs(gap) < 1 ? null
+      : `The card is PKR ${Math.round(Math.abs(gap)).toLocaleString("en-US")} ${gap < 0 ? "lower" : "higher"} than this list's DF total: approved projects were approved that much ${gap < 0 ? "above" : "below"} their DF recommendation.`;
+  })();
 
   const showList = activeCard !== null && (
     activeTab === "pipeline" ||
@@ -4540,10 +4579,11 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         );
       })()}
 
-      {/* Super AI (preview only): today's briefing, below the hero and above the tabs. Not in the Simulation. */}
-      {AI_ON && supaFn && typeof window !== "undefined" && !window.__PMO_SIM__ && (
+      {/* Today's briefing, below the hero and above the tabs: PMO and Head PMO only (PMO, 22 Dec 2026; a Head
+          PMO's session reads role "pmo"). Not in the Simulation. */}
+      {AI_ON && supaFn && session?.role === "pmo" && typeof window !== "undefined" && !window.__PMO_SIM__ && (
         <Suspense fallback={null}>
-          <TodaysBriefing T={T} session={session} supa={supaFn} onSelectProject={onSelectProject} isCompact={vp.isCompact} />
+          <TodaysBriefing T={T} session={session} supa={supaFn} onSelectProject={onSelectProject} isCompact={vp.isCompact} closeKey={activeTab} />
         </Suspense>
       )}
       {/* ── TAB BAR ── */}
@@ -4601,6 +4641,8 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         const nbKv = kv("non_budgeted_projects", fmtM(overviewKpis.nonBudgetedAmt), overviewKpis.nonBudgetedCount+" of "+d.total_projects+" projects");
         const rlKv = kv("budget_released", fmtM(d.budget_consumed), fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX");
         const pdKv = kv("payments_made", fmtM(d.payments_made_total), "Finance-confirmed transfers");
+        const remKv = remainingKv(d);
+        const released = +d.budget_consumed || 0, unpaid = Math.max(0, released - (+d.payments_made_total || 0));
         const C = { su:GOLD, df:BRAND.blueBright, ap:good, rl:DATA.cyan, pd:VIOLET };
         const steps = [
           { id:"su", label:"SU requested", m:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), color:C.su,
@@ -4620,10 +4662,12 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
               return { p, title:`Released on approved projects (${fmtM(ar)}) is ${p}% of approved`,
                 note: pre >= 1 ? `Budget released counts all stages: ${fmtM(pre)} was released on projects not yet approved, so the ${p}% join counts approved projects only.` : null };
             })(),
-            node:<EditableKCard step dashData={d} index={3} T={T} label="Budget Released" accent={C.rl} visual={null}
+            node:<EditableKCard step dashData={d} index={3} T={T} label="Budget Released" accent={C.rl} visual={null} kpiKey="funnel_released"
+              onCardClick={() => toggleCard("budget_released")} isSelected={activeCard==="budget_released"}
               value={rlKv.value} sub={rlKv.sub} insightOverride={rlKv.insightOverride || KPI_INSIGHT.released(d)} /> },
           { id:"pd", label:"payments made", m:funnelM(pdKv.value, d.payments_made_total), color:C.pd,
-            node:<EditableKCard step dashData={d} index={4} T={T} label="Payments Made" accent={C.pd} visual={null}
+            node:<EditableKCard step dashData={d} index={4} T={T} label="Payments Made" accent={C.pd} visual={null} kpiKey="funnel_paid"
+              onCardClick={() => setPayOpen(true)} opens="View payments" opensRef={payCtaRef}
               value={pdKv.value} sub={pdKv.sub} insightOverride={pdKv.insightOverride || KPI_INSIGHT.payments_made(d)} /> },
         ];
         const pc = (a, b) => (b > 0 ? Math.round((a / b) * 100) + "%" : "—");
@@ -4641,10 +4685,21 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
                   node:<EditableKCard step="sub" dashData={d} index={6} T={T} label="Non-Budgeted Projects" accent={warn} canEdit={canEdit} kpiKey="non_budgeted_projects" onSave={saveKPI} lockSub visual={null}
                     onCardClick={() => toggleCard("non_budgeted_projects")} isSelected={activeCard==="non_budgeted_projects"} {...nbKv} /> },
               ] }} />
-            <KpiGrid min={200}>
-              <EditableKCard dashData={d} Icon={Layers} index={5} T={T} label="Carry Forward"  featured accent={GOLD} canEdit={canEdit} kpiKey="carry_forward"   onSave={saveKPI} onCardClick={() => toggleCard("carry_forward")} isSelected={activeCard==="carry_forward"} {...kv("carry_forward",   fmtM(cfList.total), cfList.count+" projects from prior FY")} />
-              <EditableKCard dashData={d} Icon={ClipboardList} index={6} T={T} label="PCDs Received" featured          canEdit={canEdit} kpiKey="pcds_received" trendPoints={trends.pcds_received}  onSave={saveKPI} onCardClick={() => toggleCard("pcds_received")} isSelected={activeCard==="pcds_received"} {...kv("pcds_received",  String(d.closed_count ?? 0), `${d.closed_count ?? 0} of ${d.total_projects ?? 0} projects`)} />
+            {/* A <section>, not a <div>: the themes dress "kpi-strip > div > div" as a card, which here was each
+                card's wrapper, so a second, square-cornered frame showed behind the rounded card. */}
+            <section aria-label="More CAPEX figures">
+            <KpiGrid min={200} data-money-row="">
+              <EditableKCard slot dashData={d} Icon={Layers} index={5} T={T} label="Carry Forward" accent={GOLD} canEdit={canEdit} kpiKey="carry_forward" onSave={saveKPI} onCardClick={() => toggleCard("carry_forward")} isSelected={activeCard==="carry_forward"} {...kv("carry_forward", fmtM(cfList.total), cfList.count+" projects from prior FY")} />
+              <EditableKCard slot dashData={d} Icon={ClipboardList} index={6} T={T} label="PCDs Received" canEdit={canEdit} kpiKey="pcds_received" trendPoints={trends.pcds_received} onSave={saveKPI} onCardClick={() => toggleCard("pcds_received")} isSelected={activeCard==="pcds_received"} {...kv("pcds_received", String(d.closed_count ?? 0), `${d.closed_count ?? 0} of ${d.total_projects ?? 0} projects`)} />
+              <EditableKCard slot dashData={d} Icon={PiggyBank} index={7} T={T} label="Remaining CAPEX" accent={good} canEdit={canEdit} kpiKey="remaining_capex" onSave={saveKPI} onCardClick={() => toggleCard("remaining_capex")} isSelected={activeCard==="remaining_capex"} {...remKv} />
+              {/* Always worked out (released − paid), so it has no pencil. */}
+              <EditableKCard slot dashData={d} Icon={Clock} index={8} T={T} label="Released, not yet paid" accent={warn} kpiKey="released_unpaid"
+                onCardClick={() => toggleCard("released_unpaid")} isSelected={activeCard==="released_unpaid"}
+                value={fmtM(unpaid)} sub={released > 0 ? `${Math.round((unpaid / released) * 100)}% of released budget` : "Nothing released yet"}
+                insightOverride="Budget released to projects that Finance has not paid out yet: released minus payments made."
+                visual={<SparkBar T={T} value={unpaid} total={released} color={warn} delay={480} />} />
             </KpiGrid>
+            </section>
           </div>
         );
       })()}
@@ -4711,7 +4766,7 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         <KpiGrid data-tour="payments-flow">
           <EditableKCard dashData={d} Icon={Wallet} index={0} T={T} label="Total CAPEX"      featured accent={GOLD} canEdit={canEdit} kpiKey="total_capex"       onSave={saveKPI} {...kv("total_capex",        fmtM(d.total_capex),              "Full portfolio value")} />
           <EditableKCard dashData={d} Icon={ArrowDownRight} index={1} T={T} label="Budget Released"           canEdit={canEdit} kpiKey="budget_released"    onSave={saveKPI} onCardClick={() => toggleCard("budget_released")} isSelected={activeCard==="budget_released"} {...kv("budget_released",     fmtM(d.budget_consumed),          fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX")} />
-          <EditableKCard dashData={d} Icon={PiggyBank} index={2} T={T} label="Remaining CAPEX"  accent={good} canEdit={canEdit} kpiKey="remaining_capex"  onSave={saveKPI} {...kv("remaining_capex",    fmtM(d.df_recommended_total - d.approved_total),         fmtP(((d.df_recommended_total - d.approved_total)/d.df_recommended_total)*100)+" awaiting approval")} />
+          <EditableKCard dashData={d} Icon={PiggyBank} index={2} T={T} label="Remaining CAPEX"  accent={good} canEdit={canEdit} kpiKey="remaining_capex"  onSave={saveKPI} {...remainingKv(d)} />
           <EditableKCard dashData={d} Icon={CheckCircle} index={3} T={T} label="Payments Made"             canEdit={canEdit} kpiKey="payments_made"      onSave={saveKPI}
             onCardClick={() => setPayOpen(true)} opens="View payments" opensRef={payCtaRef}
             {...kv("payments_made",       fmtM(d.payments_made_total),      "Finance-confirmed transfers")} />
@@ -4751,7 +4806,7 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
           <SuRequestedList T={T} rows={suList} meta={kpiOverrides.su_requested || {}} />
         )}
         {showList && !(activeTab === "budgeting" && (activeCard === "carry_forward" || activeCard === "su_requested")) && (
-          <DashProjectList T={T} projects={listProjects} tab={activeTab} activeCard={activeCard} onSelectProject={onSelectProject} />
+          <DashProjectList T={T} projects={listProjects} tab={activeTab} activeCard={activeCard} onSelectProject={onSelectProject} note={listNote} />
         )}
       </div>
 

@@ -516,7 +516,7 @@ export const KPI_INSIGHT = {
   total_projects:(d) => "Every CAPEX project currently tracked in the portfolio.",
   total_capex:   (d) => "Combined value of the portfolio at its current approval stage.",
   released:      (d) => "Funds transferred to projects and available to spend.",
-  remaining:     (d) => "Portfolio value not yet released to projects.",
+  remaining:     (d) => "DF recommended value that is not approved yet.",
   payments_made: (d) => "Payments confirmed by Finance against released funds.",
   payments_pending:(d) => "Approved payments awaiting transfer.",
 
@@ -552,7 +552,7 @@ export const KPI_INSIGHT_PLAIN = {
   total_projects:() => "Every CAPEX project currently tracked in the portfolio.",
   total_capex:   () => "Combined value of the portfolio at its current approval stage.",
   released:      () => "Funds transferred to projects and available to spend.",
-  remaining:     () => "Portfolio value not yet released to projects.",
+  remaining:     () => "DF recommended value that is not approved yet.",
   payments_made: () => "Payments confirmed by Finance against released funds.",
   payments_pending:() => "Approved payments awaiting transfer.",
   pdd_not_submitted:() => "Projects still needing a PDD before they can enter the approval pipeline.",
