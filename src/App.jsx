@@ -15887,7 +15887,7 @@ export default function App() {
     let alive = true;
     const fetchCount = async () => {
       try {
-        const r = await supa("/rest/v1/ai_suggestions?select=id&status=eq.open&limit=1000", {}, session.access_token);
+        const r = await supa("/rest/v1/ai_suggestions?select=id&status=eq.open&limit=5000", {}, session.access_token);
         if (alive) setAiCount(Array.isArray(r) ? r.length : 0);
       } catch (_) {}
     };
@@ -16597,6 +16597,7 @@ export default function App() {
         {AI_ON && effectivePage === "aistudio" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <AiStudioPage T={T} session={session} supa={supa} isCompact={vp.isCompact} onOpenProject={openProject}
+              onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }}
               onCountChange={(n) => { if (typeof n === "number") setAiCount(n); else setAiTick(t => t + 1); }} />
           </Suspense>
         )}
