@@ -391,14 +391,14 @@ ${H} [data-sidebar] [data-nav][aria-current="page"] { transition: none !importan
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 2px !important; top: 9px !important; bottom: 9px !important; border-radius: 0 2px 2px 0 !important; animation: onyxRail .5s ${SINE} both; }
 @keyframes onyxRail { from { opacity: 0; filter: brightness(2.2); } }
 ${H} [data-sidebar] button[aria-label$="sidebar"] { background: ${RAISED} !important; border-color: ${Nk(.35)} !important; color: ${SOFT} !important; box-shadow: 0 0 0 3px ${SIDE} !important; }
-${H} [data-tour="account-tools"] > div > div:first-child { background: ${JADE} !important; color: ${INK} !important; box-shadow: 0 0 0 2px ${SIDE}, 0 0 14px ${J(.35)} !important; font-family: ${HANKEN} !important; font-weight: 700 !important; }
+${H} [data-tour="account-tools"] [data-acct-avatar] { background: ${JADE} !important; color: ${INK} !important; box-shadow: 0 0 0 2px ${SIDE}, 0 0 14px ${J(.35)} !important; font-family: ${HANKEN} !important; font-weight: 700 !important; }
 ${BADGES} { background: ${JADE} !important; color: ${INK} !important; box-shadow: none !important; }
 ${H} [data-nav="upd"] > div ~ span[style*="min-width"] { color: ${INK} !important; box-shadow: none !important; }
 ${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: linear-gradient(90deg, ${HONEY}, ${JADE}) !important; }
 ${H} [data-role-label] { color: ${INK} !important; background: ${JADE} !important; box-shadow: none !important; }
 ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: ${JADE} !important; color: ${INK} !important; box-shadow: none !important; }
 ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"][style*="rgba(255, 255, 255, 0.05)"] { opacity: 1 !important; background: ${SURF} !important; color: ${SOFT} !important; }
-${H} [data-tour="account-tools"] > div { background-color: rgba(4,23,15,.55); }
+${H} [data-tour="account-tools"] { background-color: rgba(4,23,15,.55); }
 
 /* ── phone tab bar (CSS only): banded jade under a nickel edge whose highlight drifts; warmed by the approved share ── */
 ${H} #pmo-bottom-tabs { border-top-color: ${Nk(.30)} !important; }
