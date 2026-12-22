@@ -11,7 +11,7 @@ import * as XLSX from "npm:xlsx@0.18.5";
 
 const MODEL = "claude-opus-5-5";
 const PRICE = { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 }; // USD per million tokens
-const CAP_USD = Number(Deno.env.get("AI_JOBS_CAP_USD") ?? "95");
+const CAP_USD = Number(Deno.env.get("AI_JOBS_CAP_USD") ?? "97"); // all Claude spend since SINCE, UI included (credit $100)
 const SINCE = "2026-12-21T00:00:00Z";
 const BUDGET_MS = 125_000;
 
@@ -21,11 +21,32 @@ const env = (n: string) => (Deno.env.get(n) ?? "").trim();
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { "content-type": "application/json" } });
 const H = { apikey: SVC, Authorization: `Bearer ${SVC}`, "content-type": "application/json" };
 
-async function rest(path: string, init: RequestInit = {}) {
+async function rest1(path: string, init: RequestInit = {}) {
   const r = await fetch(`${SUPA}/rest/v1/${path}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
   if (!r.ok) throw new Error(`rest ${r.status} ${path.slice(0, 60)}: ${(await r.text()).slice(0, 200)}`);
   const t = await r.text();
   return t ? JSON.parse(t) : null;
+}
+// PostgREST answers at most PAGE rows per request (Supabase max-rows). A GET without its own limit is read page by
+// page, in a fixed order (the path's own order plus id as tie-breaker, else id), until a short page comes back,
+// so totals and "done" sets are never built from the first 1,000 rows only (22 Dec 2026 review).
+const PAGE = 1000;
+async function rest(path: string, init: RequestInit = {}) {
+  const isGet = !init.method || init.method.toUpperCase() === "GET";
+  if (!isGet || path.startsWith("rpc/") || /[?&]limit=/.test(path)) return rest1(path, init);
+  const [base, q = ""] = path.split("?");
+  const params = q ? q.split("&") : [];
+  const oi = params.findIndex((x) => x.startsWith("order="));
+  if (oi < 0) params.push("order=id.asc");
+  else if (!/(^|[=,])id\.(asc|desc)/.test(params[oi])) params[oi] += ",id.asc";
+  const out: unknown[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await rest1(`${base}?${[...params, `limit=${PAGE}`, `offset=${offset}`].join("&")}`, init);
+    if (!Array.isArray(page)) return page;
+    out.push(...page);
+    if (page.length < PAGE) return out;
+    if (offset > 200_000) throw new Error(`rest: too many rows ${base}`);
+  }
 }
 const rpc = (fn: string, body: unknown = {}) => rest(`rpc/${fn}`, { method: "POST", body: JSON.stringify(body) });
 const insert = (table: string, rows: unknown, upsertOn?: string) =>
@@ -69,7 +90,7 @@ function sheetText(bytes: Uint8Array): string {
 // ---------- Claude ----------
 const client = () => new Anthropic({ apiKey: env("ANTHROPIC_API_KEY"), maxRetries: 2, timeout: 110_000 });
 async function spent(): Promise<number> {
-  const r = await rest(`ai_usage?select=cost_usd&at=gte.${SINCE}&job=not.like.ui:*`);
+  const r = await rest(`ai_usage?select=cost_usd&at=gte.${SINCE}`);
   return (r as { cost_usd: number }[]).reduce((s, x) => s + Number(x.cost_usd || 0), 0);
 }
 type Call = { job: string; ref: string; system: string; content: unknown[]; schema: Record<string, unknown>; effort?: string; maxTokens?: number };
@@ -177,7 +198,7 @@ const BRIEF_SYS = `You write a short AI brief on one capital project for the PMO
   `sources: the documents and records you used. Be factual, calm and specific; no praise, no generic advice. Today is ${new Date().toISOString().slice(0, 10)}.`;
 async function briefOne(p: any) {
   const [tasks, risks, posts, docs, media, pays, pcrs] = await Promise.all([
-    rest(`project_task_rollup?project_id=eq.${p.id}&select=*`).catch(() => []),
+    rest(`project_task_rollup?project_id=eq.${p.id}&select=*&limit=5`).catch(() => []),
     rest(`project_risks?project_id=eq.${p.id}&select=title,category,probability,impact,status,mitigation_plan`),
     rest(`comments?project_id=eq.${p.id}&select=author_name,author_role,kind,body,created_at&order=created_at.desc&limit=10`),
     rest(`document_readings?project_id=eq.${p.id}&status=eq.read&select=file_name,doc_type,title,summary,facts`),
@@ -386,6 +407,8 @@ async function failedRefs(job: string): Promise<Set<string>> {
   return new Set([...c].filter(([, k]) => k >= 2).map(([r]) => r));
 }
 async function queue(job: string, n: number): Promise<any[]> {
+  const q2 = await queue2(job, n);
+  if (q2) return q2;
   const bad = await failedRefs(job);
   if (job === "docs" || job === "media") {
     const table = job === "docs" ? "document_readings" : "media_readings";
@@ -428,6 +451,339 @@ async function queue(job: string, n: number): Promise<any[]> {
   }
   return [];
 }
+// ================= Round 2 (22 Dec 2026, PMO: "yes start all six now") =================
+const PKR = (v: unknown) => (v === null || v === undefined || v === "") ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const STAGE_LABEL: Record<string, string> = { pdd_not_submitted: "PDD not submitted", identified: "Identified", df_review: "DF Review", ed_review: "ED Review", mt_review: "MT Review", approved: "Approved", closed: "Closed" };
+
+// ---------- job R1: E-PDD attachments ----------
+const EPDD_IMG = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" } as Record<string, string>;
+async function epddFileOne(f: any) {
+  const e = ext(f.file_name || f.storage_path || "");
+  const base = { epdd_file_id: f.id, pdd_id: f.pdd_id, file_name: f.file_name, category: f.category, model: MODEL };
+  const bytes = await getFile("epdd-files", f.storage_path);
+  if (!bytes) return insert("epdd_file_readings", [{ ...base, status: "failed", error: "file not found in R2 or storage" }], "epdd_file_id");
+  let block: unknown;
+  if (e === "pdf") block = { type: "document", source: { type: "base64", media_type: "application/pdf", data: b64(bytes) } };
+  else if (EPDD_IMG[e]) {
+    if (bytes.length > 4.8 * 1024 * 1024) return insert("epdd_file_readings", [{ ...base, status: "skipped", error: "image larger than 5 MB" }], "epdd_file_id");
+    block = { type: "image", source: { type: "base64", media_type: EPDD_IMG[e], data: b64(bytes) } };
+  } else if (e === "xlsx" || e === "xls" || e === "docx") {
+    const text = e === "docx" ? officeText(bytes, e) : sheetText(bytes);
+    block = { type: "text", text: `<document name="${String(f.file_name).replace(/"/g, "'")}">\n${text.slice(0, 180_000)}\n</document>` };
+  } else return insert("epdd_file_readings", [{ ...base, status: "skipped", error: `.${e} files are not read` }], "epdd_file_id");
+  const { data, usage, cost } = await ask({ job: "epdd_files", ref: String(f.id), effort: "medium", schema: DOC_SCHEMA,
+    system: `You read attachments of Project Definition Documents (PDDs) submitted to the PMO of Riphah International University (Pakistan): quotations, BOQs, layouts, business plans, deliverables lists, financial metrics. ${DATA_RULE} ` +
+      `Return: doc_type; a short title; a summary of 3-6 plain sentences (what it is, who issued it, what it prices or proposes, key totals and dates, validity); ` +
+      `up to 30 facts (vendor, quotation number and date, item lines with quantity and price, totals before and after tax, validity, delivery time, payment terms) each with its page (1 for single pages); pages.`,
+    content: [block, { type: "text", text: `PDD: ${f.pdd_label}. Attachment slot: ${f.category}. File: ${f.file_name}. Read it and return the JSON.` }] });
+  return insert("epdd_file_readings", [{ ...base, status: "read", error: null, doc_type: data.doc_type, title: data.title, summary: data.summary,
+    facts: data.facts, pages: data.pages, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cost_usd: cost.toFixed(5) }], "epdd_file_id");
+}
+
+// ---------- job R2: Assistant 2.0 test (questions with answers computed from the database) ----------
+async function testQuestions(): Promise<any[]> {
+  const [projs, asg, users] = await Promise.all([
+    rest(`projects?select=id,code,name,campus,portfolio,workflow_stage,priority,project_type,df_recommended_amount,bac,amount_released,payments_made,budget_release_date,end_date,actual_end_date,pct_complete&order=code.asc,name.asc`),
+    rest(`project_assignments?select=project_id,user_id`), rest(`user_profiles?select=id,full_name`)]);
+  const uname = new Map(users.map((u: any) => [u.id, u.full_name]));
+  const pmsOf = new Map<string, string[]>();
+  for (const a of asg) { const l = pmsOf.get(a.project_id) ?? []; const n = uname.get(a.user_id); if (n) l.push(String(n)); pmsOf.set(a.project_id, l); }
+  const capex = projs.filter((p: any) => p.portfolio === "capex");
+  const sum = (rows: any[], k: string) => rows.reduce((s, p) => s + Number(p[k] || 0), 0);
+  const fact = (rows: any[]) => ({ count: rows.length, df: sum(rows, "df_recommended_amount"), approved: sum(rows, "bac"), released: sum(rows, "amount_released"),
+    projects: rows.slice(0, 40).map((p: any) => `${p.code && p.code !== "-" ? p.code + " " : ""}${p.name}`) });
+  const Q: any[] = [];
+  const add = (category: string, question: string, expected: unknown) => Q.push({ category, question, expected });
+  add("overview", "How many CAPEX projects are there and what is their total DF recommended amount?", fact(capex));
+  add("overview", "What is the total budget released across CAPEX projects?", { released: sum(capex, "amount_released") });
+  add("overview", "What is the total approved budget of CAPEX projects (stage approved or closed)?", fact(capex.filter((p: any) => ["approved", "closed"].includes(p.workflow_stage))));
+  add("overview", "How many projects are investment projects and what is their total?", fact(projs.filter((p: any) => p.portfolio === "investment")));
+  add("overview", "What is the total payments made on CAPEX projects?", { payments: sum(capex, "payments_made") });
+  for (const st of Object.keys(STAGE_LABEL)) {
+    const rows = capex.filter((p: any) => p.workflow_stage === st); if (!rows.length) continue;
+    add("stage", `How many CAPEX projects are at ${STAGE_LABEL[st]} and what is their total DF recommended amount?`, fact(rows));
+    add("stage", `Which CAPEX projects are at ${STAGE_LABEL[st]}?`, fact(rows));
+    add("stage", `How much budget has been released for CAPEX projects at ${STAGE_LABEL[st]}?`, { released: sum(rows, "amount_released"), count: rows.length });
+  }
+  const campuses = [...new Set(capex.map((p: any) => p.campus).filter(Boolean))].sort() as string[];
+  for (const c of campuses) {
+    const rows = capex.filter((p: any) => p.campus === c);
+    add("campus", `How many CAPEX projects does ${c} have and what is their DF total?`, fact(rows));
+    add("campus", `What is the total budget released for ${c}?`, { released: sum(rows, "amount_released"), count: rows.length });
+    const ap = rows.filter((p: any) => ["approved", "closed"].includes(p.workflow_stage));
+    add("campus", `Which projects at ${c} are approved?`, fact(ap));
+    const pend = rows.filter((p: any) => p.workflow_stage === "pdd_not_submitted");
+    add("campus", `Which projects at ${c} have not submitted their PDD?`, fact(pend));
+  }
+  const pmNames = [...new Set([...pmsOf.values()].flat())].sort();
+  for (const n of pmNames) {
+    const rows = capex.filter((p: any) => (pmsOf.get(p.id) ?? []).includes(n)); if (!rows.length) continue;
+    add("manager", `How many CAPEX projects does ${n} manage and what is their total DF?`, fact(rows));
+    add("manager", `How much budget has been released on ${n}'s projects?`, { released: sum(rows, "amount_released"), count: rows.length });
+  }
+  const byDf = [...capex].sort((a: any, b: any) => Number(b.df_recommended_amount || 0) - Number(a.df_recommended_amount || 0));
+  add("ranking", "What are the top 5 CAPEX projects by DF recommended amount?", { top: byDf.slice(0, 5).map((p: any) => ({ name: p.name, df: p.df_recommended_amount })) });
+  add("ranking", "Which 3 CAPEX projects have the most budget released?", { top: [...capex].sort((a: any, b: any) => Number(b.amount_released || 0) - Number(a.amount_released || 0)).slice(0, 3).map((p: any) => ({ name: p.name, released: p.amount_released })) });
+  add("ranking", "Which campus has the largest CAPEX DF total?", { by_campus: campuses.map((c) => ({ campus: c, df: sum(capex.filter((p: any) => p.campus === c), "df_recommended_amount") })).sort((a, b) => b.df - a.df).slice(0, 3) });
+  add("condition", "Which projects have budget released but no budget release date?", fact(capex.filter((p: any) => Number(p.amount_released) > 0 && !p.budget_release_date)));
+  add("condition", "Which projects are not approved but have budget released?", fact(capex.filter((p: any) => !["approved", "closed"].includes(p.workflow_stage) && Number(p.amount_released) > 0)));
+  add("condition", "Which CAPEX projects have no project manager?", fact(capex.filter((p: any) => !(pmsOf.get(p.id) ?? []).length)));
+  add("condition", "How many projects are Budgeted and how many Non-Budgeted?", { budgeted: capex.filter((p: any) => /^budgeted/i.test(p.project_type ?? "")).length, non_budgeted: capex.filter((p: any) => /non/i.test(p.project_type ?? "")).length });
+  // single-project lookups on the projects with the most money, plus a spread of others
+  const pick = [...byDf.slice(0, 40), ...capex.filter((_: any, i: number) => i % 3 === 0)];
+  const seen = new Set<string>();
+  for (const p of pick) {
+    if (seen.has(p.id) || Q.length >= 300) continue; seen.add(p.id);
+    const label = p.code && p.code !== "-" ? `${p.name} (${p.code})` : p.name;
+    const facts = { name: p.name, code: p.code, campus: p.campus, stage: STAGE_LABEL[p.workflow_stage] ?? p.workflow_stage, df: p.df_recommended_amount, approved: p.bac,
+      released: p.amount_released, payments: p.payments_made, release_date: p.budget_release_date, planned_end: p.end_date, pct_complete: p.pct_complete, managers: pmsOf.get(p.id) ?? [] };
+    const kinds = [`What is the status of ${label}?`, `How much budget has been released for ${label}, and who manages it?`, `What do the documents say about ${label}?`];
+    add("project", kinds[Q.length % 3], facts);
+  }
+  return Q.slice(0, 300).map((q, i) => ({ ...q, qno: i + 1 }));
+}
+const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: ["verdict", "note"],
+  properties: { verdict: { type: "string", enum: ["correct", "partly", "wrong", "refused"] }, note: { type: "string" } } };
+/** Ask the assistant (test mode: acts as the PMO) and grade its answer with the judge. */
+async function askAndJudge(q: any, job: string): Promise<{ answer: string | null; reply: any; verdict: string; note: string; ms: number }> {
+  const anon = env("SUPABASE_ANON_KEY");
+  const t0 = Date.now();
+  let reply: any = null, err = "";
+  try {
+    const r = await fetch(`${SUPA}/functions/v1/ai`, { method: "POST", headers: { "content-type": "application/json", apikey: anon, Authorization: `Bearer ${anon}`, "x-cron-secret": env("CRON_SECRET") },
+      body: JSON.stringify({ action: "ask", question: q.question, history: [] }), signal: AbortSignal.timeout(100_000) });
+    reply = await r.json().catch(() => null);
+    if (!r.ok || !reply || reply.ok === false) err = String(reply?.error ?? `HTTP ${r.status}`);
+  } catch (e) { err = String((e as Error).message); }
+  const ms = Date.now() - t0;
+  if (err) return { answer: null, reply, verdict: "error", note: err.slice(0, 300), ms };
+  const answer = String(reply.answer ?? "");
+  const { data } = await ask({ job, ref: String(q.qno), effort: "low", maxTokens: 1500, schema: JUDGE_SCHEMA,
+    system: `You grade an AI assistant's answer about a project portfolio against the correct figures computed from the database. ` +
+      `'correct' = every figure and list item the question asks for is right (rounding like 55.9M for 55,871,611 is fine; extra correct context is fine). ` +
+      `'partly' = right in substance but a list is incomplete or one secondary figure is missing/wrong. 'wrong' = a main figure, count or name is wrong. ` +
+      `'refused' = it did not answer. note: one or two sentences naming exactly what is wrong or missing (empty-ish for correct). ` +
+      `For 'What do the documents say' questions, judge only that the portal figures it gives match; document content cannot be checked here. ${DATA_RULE}`,
+    content: [{ type: "text", text: `<data>\nQuestion: ${q.question}\nCorrect figures (from the database, PKR): ${JSON.stringify(q.expected)}\n\nAssistant's answer:\n${answer.slice(0, 12000)}\n</data>` }] });
+  return { answer, reply, verdict: data.verdict, note: data.note, ms };
+}
+async function testOne(q: any) {
+  const x = await askAndJudge(q, "assistant_test");
+  return insert("ai_test_runs", [{ qno: q.qno, category: q.category, question: q.question, expected: q.expected, answer: x.answer,
+    sources: x.reply?.sources ?? null, answer_model: x.reply?.model ?? null, verdict: x.verdict, note: x.note, ms: x.ms,
+    cost_usd: x.answer === null ? undefined : (x.reply?.cost_usd ?? null) }], "qno");
+}
+/** Retest (22 Dec 2026): the same question and judge again after the ask fix; the first run's columns stay as they were. */
+async function retestOne(q: any) {
+  const x = await askAndJudge(q, "assistant_retest");
+  return rest(`ai_test_runs?id=eq.${q.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ retest_answer: x.answer, retest_verdict: x.verdict, retest_note: x.note, retest_at: new Date().toISOString() }) });
+}
+
+// ---------- job R3: inventory lines ----------
+const INV_SCHEMA = { type: "object", additionalProperties: false, required: ["lines"],
+  properties: { lines: { type: "array", items: { type: "object", additionalProperties: false, required: ["n", "plain_name", "item_kind", "suggested_class", "note"],
+    properties: { n: { type: "integer" }, plain_name: { type: "string" }, item_kind: { type: "string" },
+      suggested_class: { type: "string", enum: ["equipment", "building", "consumable", "service"] }, note: { type: "string" } } } } } };
+async function invOne(g: any) {
+  const lines = g.items.map((x: any, i: number) => `${i + 1}. [${x.material_group ?? ""}${x.is_service ? ", service" : ""}] ${String(x.description ?? "").slice(0, 160)} | ${x.qty ?? ""} ${x.unit ?? ""} @ ${x.net_price ?? ""} ${x.currency ?? ""} | supplier ${x.supplier_name ?? ""} | project ${x.sap_project_name ?? ""}`).join("\n");
+  const { data, cost } = await ask({ job: "inventory", ref: g.items.map((x: any) => x.id).join(","), effort: "low", maxTokens: 9000, schema: INV_SCHEMA,
+    system: `You tidy SAP purchase-order lines (ME2J) of Riphah International University's capital projects for senior management. ${DATA_RULE} ` +
+      `For each numbered line: plain_name = a short plain-English name a non-specialist understands (expand SAP abbreviations, keep model/size if useful, max 8 words); ` +
+      `item_kind = a 1-3 word category (e.g. "split AC", "laptop", "cement", "electrical cable", "civil works"); ` +
+      `suggested_class: equipment (durable equipment, furniture, IT, machines, fixtures that are assets), building (construction materials and building works), consumable (used up: stationery, chemicals, cleaning, small parts), service (labour, services, fees); ` +
+      `note = "" unless the line looks odd (price per unit implausible for the item, unit mismatch, description unclear): then one short sentence. Return every line with its number n.`,
+    content: [{ type: "text", text: `<data>\n${lines}\n</data>` }] });
+  const rows = (data.lines as any[]).filter((l) => g.items[l.n - 1]).map((l) => ({ inventory_item_id: g.items[l.n - 1].id, plain_name: l.plain_name, item_kind: l.item_kind,
+    suggested_class: l.suggested_class, note: l.note || null, model: MODEL, cost_usd: (cost / g.items.length).toFixed(5) }));
+  if (!rows.length) throw new Error("no lines returned");
+  return insert("inventory_readings", rows, "inventory_item_id");
+}
+// price differences: the same SAP material bought at unit prices that differ by more than 25%
+const PRICE_SCHEMA = { type: "object", additionalProperties: false, required: ["groups"],
+  properties: { groups: { type: "array", items: { type: "object", additionalProperties: false, required: ["n", "worth_asking", "title", "explanation", "question"],
+    properties: { n: { type: "integer" }, worth_asking: { type: "boolean" }, title: { type: "string" }, explanation: { type: "string" }, question: { type: "string" } } } } } };
+async function invPriceOne(g: any) {
+  const text = g.groups.map((gr: any, i: number) => `Group ${i + 1}: material ${gr.material} "${gr.name}" (unit ${gr.unit})\n` +
+    gr.lines.map((x: any) => `  PO ${x.po_number}/${x.po_item} ${x.po_date ?? ""} supplier ${x.supplier_name ?? ""}: ${x.qty} × ${PKR(x.net_price)} ${x.currency ?? "PKR"} (project ${x.sap_project_name ?? x.sap_project_code ?? ""})`).join("\n") +
+    `\n  Lowest unit price ${PKR(gr.min)}, highest ${PKR(gr.max)} (${gr.pct}% higher).`).join("\n\n");
+  const { data, cost } = await ask({ job: "inv_price", ref: g.id, effort: "low", maxTokens: 6000, schema: PRICE_SCHEMA,
+    system: `You review groups of SAP purchase-order lines for the same material code bought at different unit prices, for the PMO of Riphah International University. ${DATA_RULE} ` +
+      `For each group n: worth_asking = true only when the difference looks like a real price difference for the same item that procurement should explain (not explained by different specifications in the description, different units, tiny quantities, or years apart with inflation of under ~25%). ` +
+      `title: short, e.g. "Same LED panel bought at PKR 2,100 and PKR 3,450". explanation: 1-2 sentences quoting the lines. question: the one question the PMO should ask procurement. Use the figures exactly as given.`,
+    content: [{ type: "text", text: `<data>\n${text}\n</data>` }] });
+  const rows = (data.groups as any[]).filter((x) => x.worth_asking && g.groups[x.n - 1]).map((x) => {
+    const gr = g.groups[x.n - 1];
+    return { kind: "inventory_price", ref_id: gr.material, project_id: gr.lines.find((l: any) => l.project_id)?.project_id ?? null, title: x.title,
+      body: { explanation: x.explanation, question: x.question, material: gr.material, name: gr.name, unit: gr.unit, min: gr.min, max: gr.max, pct: gr.pct,
+        lines: gr.lines.map((l: any) => ({ id: l.id, po: `${l.po_number}/${l.po_item}`, date: l.po_date, supplier: l.supplier_name, qty: l.qty, price: l.net_price, project: l.sap_project_name ?? l.sap_project_code })) },
+      model: MODEL, cost_usd: (cost / g.groups.length).toFixed(5) };
+  });
+  await insert("ai_usage", [{ job: "inv_price_done", ref: g.groups.map((x: any) => x.material).join(","), model: MODEL, ok: true, cost_usd: 0, ms: 0 }]);
+  return rows.length ? insert("ai_suggestions", rows) : null;
+}
+
+// ---------- job R4: past projects follow-ups ----------
+const FOLLOW_SCHEMA = { type: "object", additionalProperties: false, required: ["summary", "blocking", "next_step", "draft_message", "stuck"],
+  properties: { summary: { type: "string" }, blocking: { type: "string" }, next_step: { type: "string" }, draft_message: { type: "string" }, stuck: { type: "boolean" } } };
+async function followOne(p: any) {
+  const [ups, chat] = await Promise.all([
+    rest(`past_project_updates?past_project_id=eq.${p.id}&select=author_name,author_role,body,kind,pct_complete,justification,created_at&order=created_at.asc`),
+    rest(`past_pm_messages?past_project_id=eq.${p.id}&select=author_name,author_role,body,created_at&order=created_at.asc`)]);
+  const thread = [...ups, ...chat].sort((a: any, b: any) => String(a.created_at).localeCompare(String(b.created_at)))
+    .map((m: any) => `${String(m.created_at).slice(0, 10)} ${m.author_name ?? ""} (${m.author_role ?? ""})${m.kind && m.kind !== "message" ? ` [${m.kind}${m.pct_complete != null ? ` ${m.pct_complete}%` : ""}]` : ""}: ${String(m.body ?? "").slice(0, 900)}${m.justification ? ` — ${String(m.justification).slice(0, 400)}` : ""}`).join("\n");
+  const { data, usage, cost } = await ask({ job: "past_followup", ref: p.id, effort: "medium", maxTokens: 4000, schema: FOLLOW_SCHEMA,
+    system: `You help the PMO of Riphah International University follow up on a previous-year capital project that is still open. ${DATA_RULE} ` +
+      `summary: 2-4 sentences on where it stands from the thread (latest reported %, what was done). blocking: what is holding it, or "Nothing reported" if the thread does not say. ` +
+      `next_step: the one thing the PMO should ask or do next. draft_message: a short, polite follow-up message (3-5 sentences, "Dear <manager>" when the manager is known) the PMO could post to the manager; it must reference what was last said. ` +
+      `stuck: true when there has been no progress or reply for a long time or the manager reported no progress. Never mention money still to be released.`,
+    content: [{ type: "text", text: `<data>\nProject: ${p.code ?? ""} ${p.name} · campus ${p.campus ?? ""} · FY ${p.fiscal_year ?? ""} · status ${p.status} · why still open: ${p.reason_open ?? "—"} · budget released on ${p.budget_release_date ?? "—"} · last follow-up ${p.last_followed_up ?? "—"} · manager ${p.manager ?? "—"} · notes: ${String(p.notes ?? "").slice(0, 600)}\nToday: ${new Date().toISOString().slice(0, 10)}\nThread:\n${thread || "(no messages yet)"}\n</data>` }] });
+  return insert("ai_suggestions", [{ kind: "past_followup", past_project_id: p.id, title: `Follow-up: ${p.name}`, body: data, model: MODEL,
+    input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cost_usd: cost.toFixed(5) }]);
+}
+
+// ---------- job R5: money cross-check (PDD vs DF vs SAP POs vs documents) ----------
+const MONEY_SCHEMA = { type: "object", additionalProperties: false, required: ["findings"],
+  properties: { findings: { type: "array", items: { type: "object", additionalProperties: false, required: ["p", "severity", "title", "evidence", "question"],
+    properties: { p: { type: "integer" }, severity: { type: "string", enum: ["high", "medium", "low"] }, title: { type: "string" }, evidence: { type: "string" }, question: { type: "string" } } } } } };
+async function moneyOne(g: any) {
+  const blocks = g.projects.map((p: any, i: number) => `[P${i + 1}] ${p.code ?? ""} ${p.name} · ${p.campus ?? ""} · stage ${STAGE_LABEL[p.workflow_stage] ?? p.workflow_stage}\n` +
+    `  portal: SU requested ${PKR(p.su_requested_amount)} · DF recommended ${PKR(p.df_recommended_amount)} · approved ${PKR(p.bac)} · released ${PKR(p.amount_released)} · payments made (net) ${PKR(p.payments_made)}\n` +
+    (p.pdds.length ? p.pdds.map((d: any) => `  linked PDD ${d.pdd_number} (${d.epdd_status ?? ""}): grand total ${PKR(d.grand_total)} ${d.currency ?? "PKR"}`).join("\n") + "\n" : "  no linked PDD\n") +
+    `  SAP purchase orders (ME2J, not deleted): ${p.po.n} lines, total ${PKR(p.po.total)}, still to deliver ${PKR(p.po.open)}\n` +
+    (p.pcr.length ? p.pcr.map((c: any) => `  PCR ${c.pcr_date ?? ""}: baseline ${PKR(c.baseline_cost)} → revised ${PKR(c.revised_cost)}`).join("\n") + "\n" : "") +
+    (p.docs.length ? `  document facts:\n${p.docs.map((d: any) => `    ${d.file_name}: ${(d.facts ?? []).filter((f: any) => /amount|total|cost|price|budget|value|pkr|rs/i.test(`${f.label} ${f.value}`)).slice(0, 6).map((f: any) => `${f.label}=${f.value} (p.${f.page})`).join("; ")}`).join("\n")}\n` : "")).join("\n");
+  const { data, cost } = await ask({ job: "money_check", ref: g.projects.map((p: any) => p.id).join(","), effort: "medium", maxTokens: 8000, schema: MONEY_SCHEMA,
+    system: `You cross-check the money figures of capital projects for the PMO of Riphah International University. ${DATA_RULE} ` +
+      `Compare, per project: the PDD grand total vs DF recommended vs approved (bac); purchase orders in SAP vs approved/released (POs above approved or released, or far below after a long time); payments made vs released; a PCR's revised amount vs the portal's approved; amounts in the documents vs the portal. ` +
+      `Report only real inconsistencies a PMO would act on (a difference under 1% or PKR 10,000 is not worth reporting; a project not yet approved having no POs is normal). p = the project number. ` +
+      `title: short with both figures. evidence: the figures and where each comes from. question: what the PMO should check or ask. severity high = money out of line with approval, medium = records disagree, low = tidy-up. Return [] when nothing is worth reporting.`,
+    content: [{ type: "text", text: `<data>\n${blocks}\n</data>` }] });
+  const rows = (data.findings as any[]).filter((f) => g.projects[f.p - 1]).map((f) => ({ kind: "money_check", project_id: g.projects[f.p - 1].id, title: f.title,
+    body: { severity: f.severity, evidence: f.evidence, question: f.question }, model: MODEL, cost_usd: (cost / Math.max(1, data.findings.length)).toFixed(5) }));
+  await insert("ai_usage", [{ job: "money_check_done", ref: g.projects.map((p: any) => p.id).join(","), model: MODEL, ok: true, cost_usd: 0, ms: 0 }]);
+  return rows.length ? insert("ai_suggestions", rows) : null;
+}
+
+// ---------- job R6: lessons learned drafts ----------
+const LESSON_SCHEMA = { type: "object", additionalProperties: false, required: ["lessons"],
+  properties: { lessons: { type: "array", items: { type: "object", additionalProperties: false,
+    required: ["title", "category", "phase", "what_happened", "what_went_well", "what_went_wrong", "recommendation", "source"],
+    properties: { title: { type: "string" }, category: { type: "string", enum: ["process", "technical", "vendor", "budget", "schedule", "communication", "stakeholder"] },
+      phase: { type: "string", enum: ["planning", "execution", "closeout"] }, what_happened: { type: "string" }, what_went_well: { type: "string" },
+      what_went_wrong: { type: "string" }, recommendation: { type: "string" }, source: { type: "string" } } } } } };
+async function lessonOne(x: any) {
+  const { data, cost } = await ask({ job: "lesson", ref: x.id, effort: "medium", maxTokens: 5000, schema: LESSON_SCHEMA,
+    system: `You draft lessons learned for the PMO of Riphah International University from one project's record. ${DATA_RULE} ` +
+      `Write 1-3 lessons that are specific to what the record shows (delays and their causes, vendor or approval issues, what worked); no generic advice. ` +
+      `Each: title (max 10 words), category, phase, what_happened (2-3 sentences quoting the record), what_went_well, what_went_wrong ("" if none), recommendation (one concrete practice for future projects), source (where in the record). ` +
+      `Return [] if the record is too thin for a real lesson.`,
+    content: [{ type: "text", text: `<data>\n${x.material}\n</data>` }] });
+  const rows = (data.lessons as any[]).map((l) => ({ kind: "lesson", project_id: x.project_id ?? null, past_project_id: x.past_project_id ?? null, title: l.title, body: l,
+    model: MODEL, cost_usd: (cost / Math.max(1, data.lessons.length)).toFixed(5) }));
+  await insert("ai_usage", [{ job: "lesson_done", ref: x.id, model: MODEL, ok: true, cost_usd: 0, ms: 0 }]);
+  return rows.length ? insert("ai_suggestions", rows) : null;
+}
+
+async function doneRefs(job: string): Promise<Set<string>> {
+  const s = new Set<string>();
+  for (const r of await rest(`ai_usage?job=eq.${job}&select=ref`)) for (const id of String(r.ref ?? "").split(",")) if (id) s.add(id);
+  return s;
+}
+async function queue2(job: string, n: number): Promise<any[] | null> {
+  const bad = await failedRefs(job);
+  if (job === "epdd_files") {
+    const done = new Set((await rest(`epdd_file_readings?select=epdd_file_id`)).map((r: any) => String(r.epdd_file_id)));
+    const pdds = new Map((await rest(`epdd_pdds?select=id,pdd_number,project_name`)).map((d: any) => [d.id, `${d.pdd_number ?? ""} ${d.project_name ?? ""}`]));
+    return (await rest(`epdd_files?select=id,pdd_id,category,file_name,storage_path,size_bytes&status=eq.stored&category=neq.charter_html&order=pdd_id.desc,id.asc`))
+      .filter((f: any) => !done.has(String(f.id)) && !bad.has(String(f.id))).slice(0, n).map((f: any) => ({ ...f, pdd_label: pdds.get(f.pdd_id) ?? "" }));
+  }
+  if (job === "assistant_test") {
+    const done = new Set((await rest(`ai_test_runs?select=qno`)).map((r: any) => r.qno));
+    const todo = (await testQuestions()).filter((q) => !done.has(q.qno) && !bad.has(String(q.qno)));
+    return todo.slice(0, n).map((q) => ({ ...q, id: q.qno }));
+  }
+  if (job === "assistant_retest") {
+    return (await rest(`ai_test_runs?select=id,qno,question,expected&verdict=in.(partly,wrong,refused,error)&retest_at=is.null&order=qno.asc`))
+      .filter((r: any) => !bad.has(String(r.qno)) && !bad.has(String(r.id))).slice(0, n);
+  }
+  if (job === "inventory") {
+    const done = new Set((await rest(`inventory_readings?select=inventory_item_id`)).map((r: any) => r.inventory_item_id));
+    const all = (await rest(`inventory_items?select=id,description,material_group,is_service,qty,unit,net_price,currency,supplier_name,sap_project_name&sap_deleted=eq.false&order=po_number.asc,po_item.asc`))
+      .filter((x: any) => !done.has(x.id) && !bad.has(x.id));
+    const groups: any[] = [];
+    for (let i = 0; i < all.length && groups.length < n; i += 40) groups.push({ id: all[i].id, items: all.slice(i, i + 40) });
+    return groups;
+  }
+  if (job === "inv_price") {
+    const done = await doneRefs("inv_price_done");
+    const lines = await rest(`inventory_items?select=id,material,description,unit,qty,net_price,currency,po_number,po_item,po_date,supplier_name,sap_project_name,sap_project_code,project_id&sap_deleted=eq.false&material=not.is.null&is_service=eq.false`);
+    const by = new Map<string, any[]>();
+    for (const l of lines) { if (!l.material || !(Number(l.net_price) > 0) || (l.currency && l.currency !== "PKR")) continue; const k = `${l.material}|${l.unit}`; by.set(k, [...(by.get(k) ?? []), l]); }
+    const groups: any[] = [];
+    for (const [k, ls] of by) {
+      const ps = ls.map((l) => Number(l.net_price)); const min = Math.min(...ps), max = Math.max(...ps);
+      if (ls.length < 2 || max < min * 1.25 || max - min < 500) continue;
+      const material = k.split("|")[0]; if (done.has(material)) continue;
+      groups.push({ material, unit: ls[0].unit, name: ls[0].description, min, max, pct: Math.round((max / min - 1) * 100),
+        lines: ls.sort((a, b) => Number(a.net_price) - Number(b.net_price)).slice(0, 12) });
+    }
+    groups.sort((a, b) => (b.max - b.min) * b.lines.length - (a.max - a.min) * a.lines.length);
+    const out: any[] = [];
+    for (let i = 0; i < groups.length && out.length < n; i += 10) out.push({ id: groups[i].material, groups: groups.slice(i, i + 10) });
+    return out;
+  }
+  if (job === "past_followup") {
+    const done = new Set((await rest(`ai_suggestions?kind=eq.past_followup&select=past_project_id`)).map((r: any) => r.past_project_id));
+    const users = new Map((await rest(`user_profiles?select=id,full_name`)).map((u: any) => [u.id, u.full_name]));
+    return (await rest(`past_projects?select=id,code,name,campus,fiscal_year,status,reason_open,notes,last_followed_up,budget_release_date,pm_user_id&status=neq.closed`))
+      .filter((p: any) => !done.has(p.id) && !bad.has(p.id)).slice(0, n).map((p: any) => ({ ...p, manager: users.get(p.pm_user_id) }));
+  }
+  if (job === "money_check") {
+    const done = await doneRefs("money_check_done");
+    const [projs, pdds, inv, pcrs, docs] = await Promise.all([
+      rest(`projects?select=id,code,name,campus,workflow_stage,su_requested_amount,df_recommended_amount,bac,amount_released,payments_made&portfolio=eq.capex&order=code.asc`),
+      rest(`epdd_pdds?select=pdd_number,epdd_status,grand_total,currency,linked_project_id&linked_project_id=not.is.null`),
+      rest(`inventory_items?select=project_id,total,open_value&sap_deleted=eq.false&project_id=not.is.null`),
+      rest(`project_pcrs?select=project_id,pcr_date,baseline_cost,revised_cost`).catch(() => []),
+      rest(`document_readings?select=project_id,file_name,facts&status=eq.read`)]);
+    const g = (rows: any[], k: string) => { const m = new Map<string, any[]>(); for (const r of rows) m.set(r[k], [...(m.get(r[k]) ?? []), r]); return m; };
+    const P = g(pdds, "linked_project_id"), I = g(inv, "project_id"), C = g(pcrs, "project_id"), D = g(docs, "project_id");
+    const todo = projs.filter((p: any) => !done.has(p.id) && !bad.has(p.id) && (P.has(p.id) || I.has(p.id) || C.has(p.id) || D.has(p.id)))
+      .map((p: any) => { const il = I.get(p.id) ?? []; return { ...p, pdds: P.get(p.id) ?? [], pcr: C.get(p.id) ?? [], docs: (D.get(p.id) ?? []).slice(0, 6),
+        po: { n: il.length, total: il.reduce((s, x) => s + Number(x.total || 0), 0), open: il.reduce((s, x) => s + Number(x.open_value || 0), 0) } }; });
+    const out: any[] = [];
+    for (let i = 0; i < todo.length && out.length < n; i += 6) out.push({ id: todo[i].id, projects: todo.slice(i, i + 6) });
+    return out;
+  }
+  if (job === "lesson") {
+    const done = await doneRefs("lesson_done");
+    const out: any[] = [];
+    const past = await rest(`past_projects?select=id,code,name,campus,fiscal_year,status,reason_open,notes,approved_amount,released_amount,budget_release_date,actual_start_date`);
+    for (const p of past) {
+      if (out.length >= n) break;
+      if (done.has(p.id) || bad.has(p.id)) continue;
+      const ups = await rest(`past_project_updates?past_project_id=eq.${p.id}&select=author_name,body,kind,pct_complete,justification,created_at&order=created_at.asc`);
+      if (ups.length < 3) { await insert("ai_usage", [{ job: "lesson_done", ref: p.id, model: MODEL, ok: true, cost_usd: 0, ms: 0 }]); continue; }
+      out.push({ id: p.id, past_project_id: p.id, material: `Previous-year project ${p.code ?? ""} ${p.name} · ${p.campus ?? ""} · FY ${p.fiscal_year ?? ""} · status ${p.status} · why still open: ${p.reason_open ?? "—"} · budget released ${p.budget_release_date ?? "—"} · started ${p.actual_start_date ?? "—"} · notes: ${String(p.notes ?? "").slice(0, 800)}\nFollow-up thread:\n` +
+        ups.map((m: any) => `${String(m.created_at).slice(0, 10)} ${m.author_name ?? ""}${m.pct_complete != null ? ` [${m.pct_complete}%]` : ""}: ${String(m.body ?? "").slice(0, 700)}${m.justification ? ` — ${String(m.justification).slice(0, 300)}` : ""}`).join("\n") });
+    }
+    if (out.length < n) {
+      const closed = await rest(`projects?select=id,code,name,campus,df_recommended_amount,bac,amount_released,payments_made,start_date,end_date,actual_start_date,actual_end_date,notes&workflow_stage=eq.closed`);
+      for (const p of closed) {
+        if (out.length >= n) break;
+        if (done.has(p.id) || bad.has(p.id)) continue;
+        const [cm, br] = await Promise.all([rest(`comments?project_id=eq.${p.id}&select=author_name,body,created_at&order=created_at.asc&limit=30`),
+          rest(`project_briefs?project_id=eq.${p.id}&select=situation`)]);
+        out.push({ id: p.id, project_id: p.id, material: `Closed FY 2026-27 project ${p.code ?? ""} ${p.name} · ${p.campus ?? ""} · DF ${PKR(p.df_recommended_amount)} · approved ${PKR(p.bac)} · released ${PKR(p.amount_released)} · paid ${PKR(p.payments_made)} · planned ${p.start_date ?? "—"} to ${p.end_date ?? "—"} · actual ${p.actual_start_date ?? "—"} to ${p.actual_end_date ?? "—"} · notes: ${String(p.notes ?? "").slice(0, 600)}\n` +
+          `Brief: ${br[0]?.situation ?? "—"}\nUpdates:\n${cm.map((m: any) => `${String(m.created_at).slice(0, 10)} ${m.author_name ?? ""}: ${String(m.body ?? "").slice(0, 500)}`).join("\n") || "(none)"}` });
+      }
+    }
+    return out;
+  }
+  return null;
+}
+
 const isRate = (e: any) => e?.status === 429 || e?.status === 529 || /rate|overloaded/i.test(String(e?.message));
 const recordFail = (table: string) => (fn: (a: any) => Promise<unknown>) => async (a: any) => {
   try { return await fn(a); } catch (e) {
@@ -442,7 +798,7 @@ const logPreFail = (job: string) => (fn: (a: any) => Promise<unknown>) => async 
   try { return await fn(a); } catch (e) {
     const err = e as any;
     if (!err?.logged && !isRate(e)) {
-      const ref = job === "quality" ? (a.projects ?? []).map((p: any) => p.id).join(",") : String(a.id);
+      const ref = (job === "quality" || job === "money_check") ? (a.projects ?? []).map((p: any) => p.id).join(",") : job === "inventory" ? (a.items ?? []).map((x: any) => x.id).join(",") : String(a.id);
       await insert("ai_usage", [{ job, ref, model: MODEL, ok: false, error: `before the call: ${String(err?.message ?? e).slice(0, 200)}`, ms: 0 }]).catch(() => {});
     }
     throw e;
@@ -450,9 +806,14 @@ const logPreFail = (job: string) => (fn: (a: any) => Promise<unknown>) => async 
 };
 const RUN: Record<string, (x: any) => Promise<unknown>> = { docs: recordFail("document_readings")(docOne), media: recordFail("media_readings")(mediaOne),
   briefs: logPreFail("briefs")(briefOne), past_briefs: logPreFail("past_briefs")(pastBriefOne), risks: logPreFail("risks")(riskOne),
-  pdd: logPreFail("pdd")(pddOne), quality: logPreFail("quality")(qualityOne) };
-const ORDER = ["docs", "media", "briefs", "past_briefs", "risks", "pdd", "quality"];
-const PAR: Record<string, number> = { docs: 3, media: 6, briefs: 4, past_briefs: 4, risks: 5, pdd: 2, quality: 2 };
+  pdd: logPreFail("pdd")(pddOne), quality: logPreFail("quality")(qualityOne),
+  epdd_files: logPreFail("epdd_files")(epddFileOne), assistant_test: logPreFail("assistant_test")(testOne), assistant_retest: logPreFail("assistant_retest")(retestOne), inventory: logPreFail("inventory")(invOne),
+  inv_price: logPreFail("inv_price")(invPriceOne), past_followup: logPreFail("past_followup")(followOne), money_check: logPreFail("money_check")(moneyOne),
+  lesson: logPreFail("lesson")(lessonOne) };
+// Round 2 (22 Dec 2026): the six jobs the PMO approved, in their order; round 1 jobs are finished.
+const ORDER = ["epdd_files", "assistant_test", "inventory", "inv_price", "past_followup", "money_check", "lesson"];
+const PAR: Record<string, number> = { docs: 3, media: 6, briefs: 4, past_briefs: 4, risks: 5, pdd: 2, quality: 2,
+  epdd_files: 4, assistant_test: 4, assistant_retest: 4, inventory: 4, inv_price: 2, past_followup: 5, money_check: 3, lesson: 4 };
 
 Deno.serve(async (req) => {
   const CRON = env("CRON_SECRET");

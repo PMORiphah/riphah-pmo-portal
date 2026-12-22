@@ -3,6 +3,8 @@
 // (Risks / PDD second readings / Data quality, campus filter, Accept / Dismiss for the PMO), the readings
 // explorer (document_readings + media_readings) and the cost chart (per day, per job).
 // Reads with the user's token (RLS: ai_suggestions and ai_usage are PMO / Head PMO only). Head PMO: view only.
+// Round 2 (22 Dec 2026): Money checks, Price checks, Past follow-ups and Lessons in the inbox, the Assistant test
+// view, and E-PDD file readings / inventory names in the readings explorer (StudioMore.jsx).
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Sparkles, ShieldAlert, ClipboardCheck, Database, FileText, Image as ImageIcon, Coins, BookOpen,
   Inbox, Search, FolderOpen, RefreshCw, ChevronDown, Camera, Video, Play } from "lucide-react";
@@ -16,16 +18,19 @@ import { AiSuggestion, AiThinking, AiEmpty, AiBadge, AiStatePill, SourceChip, ai
 import { bodyOf, loadAttachments, openAttachment, attachmentUrl } from "./aiData.js";
 import { PddChecks, groupChecks } from "./PddSecondReading.jsx";
 import { riskPayload, RiskDetail, LEVEL, SEV_TONE } from "./riskAi.jsx";
+import { MORE_KINDS, MoreSuggestionRow, AssistantTest, EpddReadings, InventoryNames, lessonPayload, getAll } from "./StudioMore.jsx";
 
 const fmtUsd = (v) => "$" + (Number(v) || 0).toFixed((Number(v) || 0) >= 100 ? 0 : 2);
 const pct = (a, b) => b ? Math.round((a / b) * 100) : 0;
 const isVideo = (r, att) => /^video\//i.test(att?.mime_type || "") || /\.(mp4|mov|webm|m4v|3gp|avi|mkv)$/i.test(r?.file_name || att?.file_name || "");
 const cap1 = (x) => String(x || "").replace(/[-_]+/g, " ").trim().replace(/^./, c => c.toUpperCase());
-const SHORT = { risk:"Risks", pdd_review:"PDDs", data_quality:"Data" };
+const SHORT = { risk:"Risks", pdd_review:"PDDs", data_quality:"Data",
+  ...Object.fromEntries(Object.entries(MORE_KINDS).map(([k, m]) => [k, m.short])) };
 const KIND_META = {
   risk:         { label:"Risks", one:"Suggested risk", Icon:ShieldAlert },
   pdd_review:   { label:"PDD second readings", one:"PDD second reading", Icon:ClipboardCheck },
   data_quality: { label:"Data quality", one:"Data check", Icon:Database },
+  ...MORE_KINDS,
 };
 
 /** Accept a risk suggestion: add a project_risks row from its body, then mark the suggestion accepted.
@@ -41,6 +46,20 @@ export async function acceptRiskSuggestion(supa, session, s) {
   }
   return riskId;
 }
+/** Accept a lesson draft of a current project: add a lessons_learned row (the Lessons form's own columns), then
+ *  mark the suggestion accepted. Returns the new lesson id (for Undo). Past projects have no lessons_learned link. */
+export async function acceptLessonSuggestion(supa, session, s) {
+  if (!s.project_id) throw new Error("Lessons learned holds current projects only");
+  const rows = await supa("/rest/v1/lessons_learned", { method:"POST", headers:{ Prefer:"return=representation" },
+    body: JSON.stringify(lessonPayload(bodyOf(s), s, session)) }, session.access_token);
+  const lessonId = Array.isArray(rows) && rows[0] ? rows[0].id : null;
+  try { await decide(supa, session, s, "accepted"); }
+  catch (e) {
+    if (lessonId) await supa(`/rest/v1/lessons_learned?id=eq.${lessonId}`, { method:"DELETE" }, session.access_token).catch(() => {});
+    throw e;
+  }
+  return lessonId;
+}
 export async function decide(supa, session, s, status) {
   const patch = status === "open" ? { status, decided_by:null, decided_at:null }
     : { status, decided_by:session.user_id, decided_at:new Date().toISOString() };
@@ -50,17 +69,18 @@ export async function decide(supa, session, s, status) {
 
 const get = (supa, t, path) => supa(path, {}, t).then(r => Array.isArray(r) ? r : []).catch(() => null);
 
-export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onCountChange }) {
+export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpenPast, onCountChange }) {
   const t = session?.access_token;
   const canAct = canEditPmo(session);
   const [d, setD] = useState(null);
   const [err, setErr] = useState(null);
   const [startedAt, setStartedAt] = useState(Date.now());
+  const [view, setView] = useState("studio");   // studio | test
   const load = useCallback(async () => {
     setErr(null); setStartedAt(Date.now());
-    const [usage, sugg, docs, media, briefs, projects, past, atts, pdds] = await Promise.all([
+    const [usage, sugg, docs, media, briefs, projects, past, atts, pdds, tests] = await Promise.all([
       get(supa, t, "/rest/v1/ai_usage?select=job,model,cost_usd,ok,at&order=at.asc&limit=20000"),
-      get(supa, t, "/rest/v1/ai_suggestions?select=id,kind,project_id,past_project_id,ref_id,title,body,status,decided_by,decided_at,model,created_at&order=created_at.desc&limit=2000"),
+      getAll(supa, t, "/rest/v1/ai_suggestions?select=id,kind,project_id,past_project_id,ref_id,title,body,status,decided_by,decided_at,model,created_at&order=created_at.desc", 6),
       get(supa, t, "/rest/v1/document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at&order=created_at.desc&limit=3000"),
       get(supa, t, "/rest/v1/media_readings?select=id,attachment_id,project_id,file_name,caption,visible_work,stage_guess,tags,status,model,confirmed,created_at&order=created_at.desc&limit=5000"),
       get(supa, t, "/rest/v1/project_briefs?select=id,project_id,past_project_id,created_at&order=created_at.desc&limit=5000"),
@@ -68,10 +88,12 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onCou
       get(supa, t, "/rest/v1/past_projects?select=id,name,code,campus"),
       get(supa, t, "/rest/v1/project_attachments?select=id,kind"),
       get(supa, t, "/rest/v1/epdd_pdds?select=id,pdd_number,project_name,campus"),
+      // the score on the switch (after a retest when one ran); the rest loads with the tab
+      get(supa, t, "/rest/v1/ai_test_runs?select=qno,verdict,retest_verdict&limit=1000").then(r => r || get(supa, t, "/rest/v1/ai_test_runs?select=qno,verdict&limit=1000")),
     ]);
     if (!usage && !sugg && !docs) { setErr("AI Studio could not load right now."); return; }
     setD({ usage:usage || [], sugg:sugg || [], docs:docs || [], media:media || [], briefs:briefs || [],
-      projects:projects || [], past:past || [], atts:atts || [], pdds:pdds || [] });
+      projects:projects || [], past:past || [], atts:atts || [], pdds:pdds || [], tests:tests || [] });
   }, [supa, t]);
   useEffect(() => { load(); }, [load]);
 
@@ -111,6 +133,11 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onCou
   const briefsPast = new Set(d.briefs.filter(b => b.past_project_id).map(b => b.past_project_id)).size;
   const openBy = (k) => d.sugg.filter(s => s.kind === k && statusOf(s) === "open").length;
 
+  // The three kinds with most waiting, for the Open suggestions card.
+  const topOpen = Object.keys(KIND_META).map(k => [k, openBy(k)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  const openSub = topOpen.length ? topOpen.slice(0, 3).map(([k, n]) => `${n} ${SHORT[k].toLowerCase()}`).join(" · ")
+    + (topOpen.length > 3 ? ` · +${topOpen.slice(3).reduce((a, [, n]) => a + n, 0)} more` : "") : "Nothing waiting";
+  const testN = d.tests.length, testOk = d.tests.filter(r => (r.retest_verdict || r.verdict) === "correct").length;
   const kpis = [
     { label:"Spend so far", value:fmtUsd(spend), sub: jobs.length ? `${jobs.length} jobs · ${d.usage.length} calls` : "No calls logged yet",
       icon:Coins, color:T.gold, countUp:false, "data-ai-kpi":"spend" },
@@ -118,7 +145,7 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onCou
       icon:FileText, color:T.blueBright, meter: docsTotal ? docsRead / docsTotal : 0, countUp:false, "data-ai-kpi":"docs" },
     { label:"Photos captioned", value:`${photosRead} / ${photosTotal}`, sub:`${pct(photosRead, photosTotal)}% of site-visit photos`,
       icon:Camera, color:T.positive, meter: photosTotal ? photosRead / photosTotal : 0, countUp:false, "data-ai-kpi":"photos" },
-    { label:"Open suggestions", value:String(openCount), sub:`${openBy("risk")} risks · ${openBy("pdd_review")} PDDs · ${openBy("data_quality")} data`,
+    { label:"Open suggestions", value:String(openCount), sub:openSub,
       icon:Inbox, color:T.violet || T.blue, countUp:false, "data-ai-kpi":"open" },
   ];
   const title = openCount
@@ -131,14 +158,18 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onCou
     <div className="pmo-scroll" data-ai-studio="" style={{ flex:1, minHeight:0, overflow:"auto", background:T.pageFill }}>
      <div style={{ padding: isCompact ? SP.md : `${SP.xl}px ${SP.xxl}px`, display:"flex", flexDirection:"column", gap: isCompact ? SP.lg : SP.xl }}>
       <PageHero T={T} kicker="AI Studio · Claude" icon={Sparkles} title={title} sub={sub} kpis={kpis}
+        switches={<HeroSwitch T={T} value={view} onChange={setView} data-ai-studio-view=""
+          items={[["studio", "Inbox & readings"], ["test", testN ? `Assistant test · ${pct(testOk, testN)}%` : "Assistant test"]]} />}
         actions={<span style={{ display:"inline-flex", alignItems:"center", gap:6 }}><AiBadge T={T} onDark label="Preview" />
           {!canAct && <span style={{ ...TYPE.caption, color:"rgba(255,255,255,0.75)" }}>View only</span>}</span>} />
+      {view === "test" ? <AssistantTest T={T} session={session} supa={supa} isCompact={isCompact} /> : <>
       <Inbox_ T={T} session={session} supa={supa} isCompact={isCompact} canAct={canAct} sugg={d.sugg}
         projById={projById} pastById={pastById} pddById={pddById} statusOf={statusOf} decided={decided} setDecided={setDecided}
-        onOpenProject={onOpenProject} />
+        onOpenProject={onOpenProject} onOpenPast={onOpenPast} />
       <Readings T={T} session={session} supa={supa} isCompact={isCompact} docs={d.docs} media={d.media}
-        projById={projById} onOpenProject={onOpenProject} />
+        projById={projById} pddById={pddById} onOpenProject={onOpenProject} />
       <CostChart T={T} usage={d.usage} isCompact={isCompact} total={spend} />
+      </>}
      </div>
     </div>
   );
@@ -148,7 +179,9 @@ const JOB_LABELS = { ask:"Assistant answers", briefing:"Assistant briefing", bri
   draft:"Drafts", catchup:"Catch me up", search:"Smart search", docs:"Document readings", documents:"Document readings",
   document:"Document readings", doc:"Document readings", media:"Photo captions", photos:"Photo captions", photo:"Photo captions",
   risks:"Risk suggestions", risk:"Risk suggestions", pdd:"PDD reviews", pdd_review:"PDD reviews", pdds:"PDD reviews",
-  readings:"Document readings", past_briefs:"Past project briefs", quality:"Data checks", quality_done:"Data checks", data_quality:"Data checks", other:"Other" };
+  readings:"Document readings", past_briefs:"Past project briefs", quality:"Data checks", quality_done:"Data checks", data_quality:"Data checks",
+  epdd_files:"E-PDD file readings", assistant_test:"Assistant test", inventory:"Inventory names", inv_price:"Price checks", inv_price_done:"Price checks",
+  past_followup:"Past follow-ups", money_check:"Money checks", money_check_done:"Money checks", lesson:"Lesson drafts", lesson_done:"Lesson drafts", other:"Other" };
 function jobName(job) {
   const j = String(job || "other").toLowerCase();
   const key = j.includes(":") ? j.slice(j.indexOf(":") + 1) : j;
@@ -156,7 +189,7 @@ function jobName(job) {
 }
 
 // ─── SUGGESTIONS INBOX ───────────────────────────────────────────────────────
-function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById, pddById, statusOf, decided, setDecided, onOpenProject }) {
+function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById, pddById, statusOf, decided, setDecided, onOpenProject, onOpenPast }) {
   const [kind, setKind] = useState("risk");
   const [show, setShow] = useState("open");
   const [campus, setCampus] = useState("");
@@ -178,9 +211,15 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
         const riskId = await acceptRiskSuggestion(supa, session, s);
         setDecided(m => ({ ...m, [s.id]: { status:"accepted", riskId } }));
         toast({ tone:"success", message:"Added to the project's risks", undo: () => act({ ...s, _riskId:riskId }, "undo") });
+      } else if (what === "accept" && s.kind === "lesson") {
+        const lessonId = await acceptLessonSuggestion(supa, session, s);
+        setDecided(m => ({ ...m, [s.id]: { status:"accepted", lessonId } }));
+        toast({ tone:"success", message:"Added to the project's lessons learned", undo: () => act({ ...s, _lessonId:lessonId }, "undo") });
       } else if (what === "undo") {
         const riskId = s._riskId || decided[s.id]?.riskId;
+        const lessonId = s._lessonId || decided[s.id]?.lessonId;
         if (riskId) await supa(`/rest/v1/project_risks?id=eq.${riskId}`, { method:"DELETE" }, session.access_token);
+        if (lessonId) await supa(`/rest/v1/lessons_learned?id=eq.${lessonId}`, { method:"DELETE" }, session.access_token);
         await decide(supa, session, s, "open");
         setDecided(m => ({ ...m, [s.id]: { status:"open" } }));
       } else {
@@ -188,6 +227,8 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
         await decide(supa, session, s, status);
         setDecided(m => ({ ...m, [s.id]: { status } }));
         if (what === "dismiss") toast({ tone:"info", message:"Suggestion dismissed", undo: () => act(s, "undo") });
+        else if (MORE_KINDS[s.kind]) toast({ tone:"success", message: s.kind === "inventory_price" ? "Marked as asked" : s.kind === "money_check" ? "Marked as checked" : s.kind === "lesson" ? "Marked as used" : "Marked as done",
+          undo: () => act(s, "undo") });
       }
     } catch (_) { /* the portal's refusal toast says why */ }
     finally { setBusy(null); }
@@ -197,7 +238,8 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
     const p = s.project_id ? projById[s.project_id] : null;
     const pp = s.past_project_id ? pastById[s.past_project_id] : null;
     if (p) return { name: p.name, page: p.code && p.code !== "-" ? p.code : undefined, icon: FolderOpen, onClick: () => onOpenProject?.(p.id) };
-    if (pp) return { name: pp.name + " (past)", icon: FolderOpen };
+    if (pp) return { name: pp.name + " (past)", page: pp.code && pp.code !== "-" ? pp.code : undefined, icon: FolderOpen,
+      onClick: onOpenPast ? () => onOpenPast(pp.id) : undefined };
     const pdd = s.kind === "pdd_review" ? pddById[String(s.ref_id)] : null;
     if (pdd) return { name: `${pdd.pdd_number || "PDD"} · ${pdd.project_name || ""}`, icon: ClipboardCheck };
     return null;
@@ -208,8 +250,14 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
       <SectionHead T={T} icon={Inbox} title="Suggestions inbox" color={T.violet || T.blue}
         insight={canAct ? "The assistant proposes; you decide. Nothing changes until you accept." : "View only: the PMO accepts or dismisses suggestions."} />
       <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center" }}>
-        <HeroSwitch T={T} onDark={false} value={kind} onChange={setKind} data-ai-inbox-tabs=""
-          items={Object.entries(KIND_META).map(([k, m]) => [k, isCompact ? `${SHORT[k]} ${countOpen(k)}` : `${m.label} · ${countOpen(k)}`])} />
+        {isCompact ? (   // seven kinds do not fit a phone row: a picker instead of the switch
+          <div style={{ flex:"1 1 100%", minWidth:0 }} data-ai-inbox-picker="">
+            <Select T={T} value={kind} onChange={(e) => setKind(e?.target ? e.target.value : e)} full>
+              {Object.entries(KIND_META).map(([k, m]) => <option key={k} value={k}>{`${m.label} · ${countOpen(k)} open`}</option>)}
+            </Select>
+          </div>
+        ) : <HeroSwitch T={T} onDark={false} value={kind} onChange={setKind} data-ai-inbox-tabs=""
+          items={Object.entries(KIND_META).map(([k, m]) => [k, `${m.label} · ${countOpen(k)}`])} />}
         <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", marginLeft: isCompact ? 0 : "auto" }}>
           <HeroSwitch T={T} onDark={false} size="sm" value={show} onChange={setShow} items={[["open","Open"],["done","Decided"]]} />
           {campuses.length > 0 && (
@@ -227,8 +275,9 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
       ) : (
         <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
           {list.slice(0, limit).map(s => <SuggestionRow key={s.id} T={T} s={s} state={statusOf(s)} busy={busy === s.id}
-            canAct={canAct} chip={projectChip(s)} onAct={act}
-            canUndo={!(s.kind === "risk" && statusOf(s) === "accepted" && !decided[s.id]?.riskId)} />)}
+            canAct={canAct} chip={projectChip(s)} onAct={act} onOpenPast={onOpenPast} isCompact={isCompact}
+            canUndo={!((s.kind === "risk" && statusOf(s) === "accepted" && !decided[s.id]?.riskId)
+              || (s.kind === "lesson" && s.project_id && statusOf(s) === "accepted" && !decided[s.id]?.lessonId))} />)}
           {list.length > limit && <Button T={T} size="sm" variant="ghost" icon={ChevronDown} onClick={() => setLimit(l => l + 24)}
             style={{ alignSelf:"center" }}>Show more ({list.length - limit})</Button>}
         </div>
@@ -237,7 +286,12 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
   );
 }
 
-function SuggestionRow({ T, s, state, busy, canAct, chip, onAct, canUndo = true }) {
+function SuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOpenPast, isCompact, canUndo = true }) {
+  if (MORE_KINDS[s.kind]) return <MoreSuggestionRow T={T} s={s} state={state} busy={busy} canAct={canAct} chip={chip} onAct={onAct}
+    onOpenPast={onOpenPast} isCompact={isCompact} canUndo={canUndo} />;
+  return <SuggestionRow1 T={T} s={s} state={state} busy={busy} canAct={canAct} chip={chip} onAct={onAct} canUndo={canUndo} />;
+}
+function SuggestionRow1({ T, s, state, busy, canAct, chip, onAct, canUndo = true }) {
   const b = bodyOf(s);
   const [open, setOpen] = useState(false);
   const src = b.source ? (typeof b.source === "string" ? { name:b.source, icon:FileText } : { name:b.source.label || b.source.name || "Source", page:b.source.page, icon:FileText }) : null;
@@ -282,7 +336,7 @@ function SuggestionRow({ T, s, state, busy, canAct, chip, onAct, canUndo = true 
 }
 
 // ─── READINGS EXPLORER ───────────────────────────────────────────────────────
-function Readings({ T, session, supa, isCompact, docs, media, projById, onOpenProject }) {
+function Readings({ T, session, supa, isCompact, docs, media, projById, pddById, onOpenProject }) {
   const [view, setView] = useState("docs");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(12);
@@ -294,7 +348,8 @@ function Readings({ T, session, supa, isCompact, docs, media, projById, onOpenPr
   const hay = (r) => norm([r.title, r.file_name, r.summary, r.doc_type, r.caption, r.visible_work, r.stage_guess,
     ...(Array.isArray(r.tags) ? r.tags : []), ...(Array.isArray(r.facts) ? r.facts.map(f => `${f.label} ${f.value}`) : []),
     projById[r.project_id]?.name, projById[r.project_id]?.code, projById[r.project_id]?.campus].join(" "));
-  const rows = (view === "docs" ? docs : media).filter(r => words.every(w => hay(r).includes(w)));
+  const extra = view === "epdd" || view === "inv";
+  const rows = extra ? [] : (view === "docs" ? docs : media).filter(r => words.every(w => hay(r).includes(w)));
   const shown = rows.slice(0, limit);
   const shownKey = shown.map(r => r.attachment_id).join(",");
 
@@ -326,16 +381,18 @@ function Readings({ T, session, supa, isCompact, docs, media, projById, onOpenPr
   return (
     <section data-ai-readings="" style={{ display:"flex", flexDirection:"column", gap:SP.md, minWidth:0 }}>
       <SectionHead T={T} icon={BookOpen} title="Readings explorer" color={T.blueBright || T.blue}
-        insight="What the assistant read in project documents and saw in site-visit photos. AI readings are not checked." />
+        insight="What the assistant read in project documents, E-PDD attachments and SAP purchase lines, and saw in site-visit photos. AI readings are not checked." />
       <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center" }}>
         <HeroSwitch T={T} onDark={false} value={view} onChange={setView}
-          items={[["docs", `Documents · ${docs.length}`], ["photos", `Photos · ${media.length}`]]} />
+          items={[["docs", `Documents · ${docs.length}`], ["photos", `Photos · ${media.length}`], ["epdd", "E-PDD files"], ["inv", "Inventory names"]]} />
         <div style={{ flex: isCompact ? "1 1 100%" : "0 1 340px", marginLeft: isCompact ? 0 : "auto", minWidth:0 }}>
           <Input T={T} icon={Search} value={q} onChange={(e) => setQ(e?.target ? e.target.value : e)} onClear={() => setQ("")} full
-            placeholder={view === "docs" ? "Search documents, facts, projects…" : "Search captions, tags, projects…"} data-ai-readings-search="" />
+            placeholder={view === "docs" || view === "epdd" ? "Search documents, facts, projects…" : view === "inv" ? "Search names, kinds, notes…" : "Search captions, tags, projects…"} data-ai-readings-search="" />
         </div>
       </div>
-      {rows.length === 0 ? (
+      {view === "epdd" ? <EpddReadings T={T} session={session} supa={supa} isCompact={isCompact} q={q} pddById={pddById || {}} DocCard={DocReading} />
+      : view === "inv" ? <InventoryNames T={T} session={session} supa={supa} isCompact={isCompact} q={q} projById={projById} onOpenProject={onOpenProject} />
+      : rows.length === 0 ? (
         <AiEmpty T={T} compact title={q ? "No reading matches" : "No readings yet"}
           message={q ? `Nothing read mentions “${q}”.` : "Readings appear here once the assistant has read the files."} />
       ) : view === "docs" ? (
@@ -354,7 +411,7 @@ function Readings({ T, session, supa, isCompact, docs, media, projById, onOpenPr
   );
 }
 
-function DocReading({ T, r, i, att, onOpen, projChip }) {
+function DocReading({ T, r, i, att, onOpen, projChip, kicker }) {
   const a = aiTokens(T);
   const facts = Array.isArray(r.facts) ? r.facts.slice(0, 4) : [];
   const failed = r.status !== "read";
@@ -364,7 +421,7 @@ function DocReading({ T, r, i, att, onOpen, projChip }) {
       border:"1px solid transparent", background:`${a.wash} padding-box, linear-gradient(${T.surface}, ${T.surface}) padding-box, ${a.edge} border-box` }}>
       <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>
         <AiBadge T={T} live={false} />
-        {r.doc_type && <span style={{ ...TYPE.label, color:T.muted }}>{r.doc_type}</span>}
+        {(kicker || r.doc_type) && <span style={{ ...TYPE.label, color:T.muted }}>{[kicker, r.doc_type].filter(Boolean).join(" · ")}</span>}
         <span style={{ marginLeft:"auto" }}><AiStatePill T={T} state={failed ? "error" : r.confirmed ? "checked" : "unchecked"}
           label={failed ? (r.status === "skipped" ? "Skipped" : "Not read") : r.confirmed ? "Checked by PMO" : "AI · not checked"} /></span>
       </div>
@@ -377,7 +434,7 @@ function DocReading({ T, r, i, att, onOpen, projChip }) {
           {f.label}: <b style={{ color:T.text, fontWeight:600 }}>{String(f.value)}</b></span>)}
       </div>}
       <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop:"auto", alignItems:"center" }}>
-        <SourceChip T={T} name={r.file_name} page={r.pages ? `${r.pages} p.` : undefined} icon={FileText} onClick={att ? onOpen : undefined}
+        <SourceChip T={T} name={r.file_name} page={r.pages ? `${r.pages} p.` : undefined} icon={FileText} onClick={att && onOpen ? onOpen : undefined}
           title={att ? "Open the document" : r.file_name} max={200} />
         {projChip && <SourceChip T={T} {...projChip} max={200} />}
         <span style={{ ...TYPE.caption, color:T.dim || T.muted, marginLeft:"auto" }}>{aiStamp(r.created_at)}</span>

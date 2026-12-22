@@ -1,1 +1,0 @@
-import{r as a}from"./index-BOdg32m_.js";import{P as o,Q as t}from"./BarChart-DZQwNSzj.js";var p=["axis"],l=a.forwardRef((r,e)=>a.createElement(o,{chartName:"ComposedChart",defaultTooltipEventType:"axis",validateTooltipEventTypes:p,tooltipPayloadSearcher:t,categoricalChartProps:r,ref:e}));export{l as C};
