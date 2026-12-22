@@ -17,6 +17,12 @@ import { lazy, Suspense } from "react";
 import { AI_ON } from "./aiFlags.js";
 // Super AI (preview only): the second reading of a PDD, its own lazy chunk.
 const PddSecondReading = AI_ON ? lazy(() => import("./ai/PddSecondReading.jsx").then(m => ({ default: m.PddSecondReading }))) : null;
+// Super AI round 2: Claude's reading of each E-PDD attachment (epdd_file_readings), one lazy chunk for all three parts.
+const epddFileAi = () => import("./ai/EpddFileAi.jsx");
+const EpddFileReading = AI_ON ? lazy(() => epddFileAi().then(m => ({ default: m.FileReading }))) : null;
+const EpddFilesStrip = AI_ON ? lazy(() => epddFileAi().then(m => ({ default: m.FileReadingsStrip }))) : null;
+const EpddAttachmentsSay = AI_ON ? lazy(() => epddFileAi().then(m => ({ default: m.AttachmentsSay }))) : null;
+const EPDD_READING_COLS = "id,epdd_file_id,pdd_id,file_name,category,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at";
 
 // Always run epdd-sync in Singapore, like the 5-minute pg_cron run. Called from the
 // browser it would run in the region nearest the PMO (Mumbai), where the E-PDD
@@ -241,7 +247,7 @@ function ChecksRing({ T, fail, warn, pass, color, Icon, size = 46 }) {
   );
 }
 
-function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }) {
+function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged, attachmentsAi = null }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -381,6 +387,7 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged }
         <Suspense fallback={null}><PddSecondReading T={T} session={session} supa={supa} row={row} isCompact={isCompact}
           fallback={!ai ? <AiReading T={T} ai={ai} isCompact={isCompact} /> : null} /></Suspense>
       )}
+      {attachmentsAi}
 
       <Surface T={T} pad={isCompact ? SP.md : SP.lg}>
         <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6, flexWrap:"wrap" }}>
@@ -521,6 +528,24 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
     await onChanged?.();
   };
   const [fileErr, setFileErr] = useState(null);
+  // Super AI round 2: readings of this PDD's attachments, keyed by epdd_file_id (null while loading; empty when none or not allowed).
+  const [fileAi, setFileAi] = useState(null);
+  const [fileAiOpen, setFileAiOpen] = useState(null);
+  useEffect(() => {
+    if (!AI_ON) return;
+    let alive = true;
+    setFileAi(null);
+    supa(`/rest/v1/epdd_file_readings?pdd_id=eq.${row.id}&select=${EPDD_READING_COLS}&order=epdd_file_id.asc`, {}, session.access_token)
+      .then(r => { if (alive) setFileAi(new Map((Array.isArray(r) ? r : []).map(x => [String(x.epdd_file_id), x]))); })
+      .catch(() => { if (alive) setFileAi(new Map()); });
+    return () => { alive = false; };
+  }, [row.id, session?.access_token, supa]);
+  const fileAiSaved = (next) => setFileAi(m => { const n = new Map(m || []); n.set(String(next.epdd_file_id), next); return n; });
+  // Review tab → a line of "What the attachments say" → that reading open on the Files tab.
+  const openFileAi = (r) => {
+    setFileAiOpen(String(r.epdd_file_id)); setTab("files");
+    setTimeout(() => document.querySelector(`[data-ai-epdd-reading="${r.id}"]`)?.scrollIntoView({ block:"center", behavior:"smooth" }), 350);
+  };
   const p = row.pdd || {};
   const items = p.items || [];
   const slots = p.file_slots || [];
@@ -570,6 +595,18 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
   const charterPdf = charters.find(f => f.category === "charter" && !/earlier/i.test(f.title || ""));
   const charterHtml = charters.find(f => f.category === "charter_html");
   const charterMain = charterPdf || charterHtml || charters[0] || null;
+  // The stored attachments the assistant reads (every stored copy but the charter print page).
+  const aiReadable = files.filter(f => f.status === "stored" && f.category !== "charter_html");
+  const fileAiFor = (f) => {
+    const r = AI_ON && f && fileAi ? fileAi.get(String(f.id)) : null;
+    if (!r) return null;
+    return (
+      <Suspense fallback={null}>
+        <EpddFileReading T={T} session={session} supa={supa} reading={r} canConfirm={canEditPmo(session)} isCompact={isCompact}
+          defaultOpen={fileAiOpen === String(f.id)} onSaved={fileAiSaved} onOpenFile={() => openFile(f, false)} />
+      </Suspense>
+    );
+  };
 
   const printCharter = async (f) => {
     setFileErr(null);
@@ -694,7 +731,9 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
 
       {tab === "review" && (
         <ReviewPanel T={T} session={session} supa={supa} row={row} review={review} ai={ai} isCompact={isCompact}
-          onChanged={onChanged} />
+          onChanged={onChanged}
+          attachmentsAi={AI_ON && fileAi && fileAi.size > 0 ? (
+            <Suspense fallback={null}><EpddAttachmentsSay T={T} readings={fileAi} readable={aiReadable} onOpen={openFileAi} isCompact={isCompact} /></Suspense>) : null} />
       )}
 
       {tab === "details" && (
@@ -798,6 +837,9 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
       {tab === "files" && (
         <div style={{ display:"flex", flexDirection:"column", gap:SP.md }}>
           {fileErr && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger) }}>{fileErr}</div>}
+          {AI_ON && fileAi && fileAi.size > 0 && (
+            <Suspense fallback={null}><EpddFilesStrip T={T} readings={fileAi} readable={aiReadable} /></Suspense>
+          )}
           {charters.length > 0 && (
             <Surface T={T} pad={0}>
               <div style={{ padding:`${SP.sm + 2}px ${SP.lg}px`, display:"flex", alignItems:"center", gap:8,
@@ -824,6 +866,7 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
                           <Button T={T} size="sm" variant="ghost" icon={Download} onClick={() => openFile(f, true)}>Save</Button>
                         </>}
                   </div>
+                  {fileAiFor(f)}
                 </div>
               ))}
             </Surface>
@@ -869,6 +912,7 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
                         <Button T={T} size="sm" variant="ghost" icon={Download} onClick={() => openFile(f, true)}>Save</Button>
                       </div>
                     )}
+                    {f?.status === "stored" && fileAiFor(f)}
                   </div>
                 );
               })}

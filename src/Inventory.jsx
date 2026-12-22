@@ -1,9 +1,11 @@
-import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { Boxes, Search, Download, Upload, ChevronDown, ChevronRight, X, ExternalLink, PackageCheck, Truck, Wrench, Building2, Users, FileText, SlidersHorizontal, BarChart3, Package, HardHat, MapPin, Tag, Receipt } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Select, Modal, CAN_HOVER, useViewport } from "./ui.jsx";
 import { InventoryCharts } from "./InventoryCharts.jsx";
-import { PageHero, KpiGrid, KCard, HeroSwitch, DataTable, NameCell, DateField, SectionHead, Meter, goldText } from "./ds.jsx";
+import { PageHero, KpiGrid, KCard, HeroSwitch, DataTable, NameCell, DateField, SectionHead, Meter, goldText, toast } from "./ds.jsx";
+import { AI_ON } from "./aiFlags.js";
+import { AiBadge } from "./aikit.jsx";
 import { canEditPmo } from "./headView.js";
 import { makeClassifier, CLASS_SETTING, CLASS_LABEL, CLASS_ORDER, lineKey } from "./inventoryClass.js";
 const InventoryImport = lazy(() => import("./InventoryImport.jsx").then(m => ({ default: m.InventoryImport })));
@@ -71,6 +73,14 @@ const plantName = (p) => PLANTS[p] || (p ? `Plant ${p}` : "—");
 const pcLabel = (r) => r.pc ? `${r.pc}${r.pc_name ? ` · ${r.pc_name}` : ""}` : "—";
 const norm = (s) => String(s || "").toLowerCase();
 const todayPKT = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+// Super AI round 2 (22 Dec 2026): Claude's plain-English name and class check per line (inventory_readings, PMO / Head PMO).
+// Display only: totals, filters and charts never use it. A class suggestion is applied only through the PMO's Reclassify.
+const AI_SHORT = { equipment: "Equipment", building: "Building works", consumable: "Consumable", service: "Service" };
+// The class the assistant suggests when it differs from the line's class (never against the PMO's own choice).
+const aiSuggestOf = (r) => {
+  const t = r.ai?.suggested_class;
+  return t && CLASS_LABEL[t] && !r.is_service && r.why !== "pmo" && t !== r.cls ? t : null;
+};
 
 export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const vp = useViewport();
@@ -79,7 +89,9 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
   // Equipment & assets first (PMO, 10 Nov 2026): every line gets a class from the PMO-only rules setting.
   const [classRules, setClassRules] = useState(null);
   const classify = useMemo(() => makeClassifier(classRules), [classRules]);
-  const rows = useMemo(() => baseRows && baseRows.map(r => ({ ...r, ...classify(r) })), [baseRows, classify]);
+  const [aiRead, setAiRead] = useState(null);           // inventory_item_id → reading (Super AI round 2)
+  const [aiBusy, setAiBusy] = useState(null);           // line being reclassified from its AI chip
+  const rows = useMemo(() => baseRows && baseRows.map(r => ({ ...r, ...classify(r), ai: aiRead?.get(r.id) || null })), [baseRows, classify, aiRead]);
   const [err, setErr] = useState(null);
   const [q, setQ] = useState("");
   const [f, setF] = useState({ fy: "", site: "", pc: "", project: "", supplier: "", plant: "", mg: "", type: "equipment", status: "", sap: "", from: "", to: "" });
@@ -131,17 +143,38 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
     } catch (e) { setErr(e.message || "Could not load the inventory."); setRows([]); }
   }, [supa, session]);
   useEffect(() => { load(); }, [load]);
+  // The AI readings load once, after the lines, in pages of 1000 (PostgREST's limit); none or refused = the SAP text alone.
+  useEffect(() => {
+    if (!AI_ON) return;
+    let live = true;
+    (async () => {
+      const m = new Map();
+      try {
+        for (let off = 0; ; off += PAGE) {
+          const r = await supa(`/rest/v1/inventory_readings?select=inventory_item_id,plain_name,item_kind,suggested_class,note&order=inventory_item_id.asc&limit=${PAGE}&offset=${off}`,
+                               {}, session.access_token);
+          const part = Array.isArray(r) ? r : [];
+          part.forEach(x => m.set(x.inventory_item_id, x));
+          if (part.length < PAGE) break;
+        }
+      } catch { /* keep what arrived */ }
+      if (live) setAiRead(m);
+    })();
+    return () => { live = false; };
+  }, [supa, session]);
 
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setLimit({}); };
   // PMO: put one line in another class (kept in the rules setting under lines["PO/item"]); null = back to the rules.
+  const rulesRef = useRef(null); rulesRef.current = classRules;   // the latest rules, also for an Undo from a toast
   const reclassify = async (r, cls) => {
-    const base = classRules || {};
+    const base = rulesRef.current || {};
     const lines = { ...(base.lines || {}) };
     if (cls) lines[lineKey(r)] = cls; else delete lines[lineKey(r)];
     const next = { ...base, lines };
     const res = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}`, { method: "PATCH", headers: { Prefer: "return=representation" },
       body: JSON.stringify({ value: next }) }, session.access_token);
     if (!Array.isArray(res) || !res.length) throw new Error("not saved");
+    rulesRef.current = next;
     setClassRules(next);
   };
   const opts = useMemo(() => {
@@ -175,7 +208,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       if (f.from && (!r.po_date || r.po_date < f.from)) return false;
       if (f.to && (!r.po_date || r.po_date > f.to)) return false;
       if (words.length) {
-        const hay = norm(`${r.description} ${r.material} ${r.po_number} ${r.supplier_name} ${r.supplier_code} ${r.sap_project_code} ${r.sap_project_name} ${r.material_group} ${r.pc || ""} ${r.pc_name || ""} ${r.site} ${plantName(r.plant)}`);
+        const hay = norm(`${r.ai?.plain_name || ""} ${r.ai?.item_kind || ""} ${r.description} ${r.material} ${r.po_number} ${r.supplier_name} ${r.supplier_code} ${r.sap_project_code} ${r.sap_project_name} ${r.material_group} ${r.pc || ""} ${r.pc_name || ""} ${r.site} ${plantName(r.plant)}`);
         if (!words.every(w => hay.includes(w))) return false;
       }
       return true;
@@ -254,16 +287,16 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const download = async () => {
     const XLSX = await import("xlsx");
     const head = ["Fiscal year", "SAP project code", "Project name", "PO number", "PO item", "PO date", "PO type", "Supplier code", "Supplier",
-      "Material", "Description", "Material group", "Class", "Goods / service", "Plant", "Plant name", "Profit centre", "Profit centre name", "Campus / site",
+      "Material", "Description", "Plain name", "Material group", "Class", "Goods / service", "Plant", "Plant name", "Profit centre", "Profit centre name", "Campus / site",
       "Storage location", "Quantity", "Unit", "Net price",
       "Total", "Currency", "Still to be delivered (qty)", "Still to be delivered (value)", "Still to be invoiced (value)", "Delivery status"];
     const body = [...view].sort((a, b) => a.sap_project_code.localeCompare(b.sap_project_code) || String(a.po_number).localeCompare(String(b.po_number)) || Number(a.po_item) - Number(b.po_item))
       .map(r => [r.fiscal_year, r.sap_project_code, r.sap_project_name, r.po_number, r.po_item, r.po_date, r.po_type, r.supplier_code, r.supplier_name,
-        r.material, r.description, r.material_group, CLASS_LABEL[r.cls] || r.cls, r.is_service ? "Service" : "Goods", r.plant, plantName(r.plant), r.pc, r.pc_name, r.site, r.profit_center,
+        r.material, r.description, r.ai?.plain_name || "", r.material_group, CLASS_LABEL[r.cls] || r.cls, r.is_service ? "Service" : "Goods", r.plant, plantName(r.plant), r.pc, r.pc_name, r.site, r.profit_center,
         Number(r.qty), r.unit, Number(r.net_price), Number(r.total), r.currency, Number(r.open_qty), Number(r.open_value), Number(r.to_invoice_value),
         STATUS[r.delivery_status]?.label || r.delivery_status]);
     const ws = XLSX.utils.aoa_to_sheet([head, ...body]);
-    ws["!cols"] = head.map((h) => ({ wch: /Description|Project name|Supplier$/.test(h) ? 40 : 14 }));
+    ws["!cols"] = head.map((h) => ({ wch: /Description|Plain name|Project name|Supplier$/.test(h) ? 40 : 14 }));
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Inventory");
     XLSX.writeFile(wb, `Inventory_${todayPKT()}.xlsx`);
   };
@@ -303,6 +336,40 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
     return <span aria-hidden="true" title={CLASS_LABEL[r.cls]} style={{ width: size, height: size, flexShrink: 0, borderRadius: R.sm, display: "flex",
       alignItems: "center", justifyContent: "center", background: `${c}${T.mode === "dark" ? "24" : "1A"}` }}><Icon size={Math.round(size / 2)} color={T.textOf(c)} /></span>;
   };
+  // Super AI: the plain name leads, the SAP text sits under it; a class suggestion is a one-click Reclassify for the PMO.
+  const canReclass = canEditPmo(session);
+  const applyAi = async (r, t) => {
+    setAiBusy(r.id);
+    try {
+      await reclassify(r, t);
+      toast({ tone: "success", title: "Line reclassified", message: `${r.ai?.plain_name || r.description} is now in ${CLASS_LABEL[t]}.`, undo: () => reclassify(r, null).catch(() => {}) });
+    } catch { toast({ tone: "warning", title: "Not saved", message: "Could not reclassify the line. Check the connection and try again." }); }
+    setAiBusy(null);
+  };
+  const aiChip = (r) => {
+    const t = aiSuggestOf(r);
+    if (!t) return null;
+    const click = canReclass && t !== "service";
+    const tip = `The assistant reads this as ${CLASS_LABEL[t]} (now ${CLASS_LABEL[r.cls]}).${r.ai.note ? ` ${r.ai.note}` : ""}${click ? " Click to reclassify this line." : t === "service" ? " Service lines come from SAP's item category, so it cannot be moved here." : ""}`;
+    const a = BRAND.gold;
+    const style = { display: "inline-flex", alignItems: "center", gap: 5, maxWidth: "100%", padding: "1px 8px 1px 3px", borderRadius: R.pill, font: "inherit",
+      fontSize: 11, fontWeight: 650, color: goldText(T), background: `${a}${T.mode === "dark" ? "14" : "12"}`, border: `1px dashed ${a}${T.mode === "dark" ? "66" : "80"}`,
+      cursor: click ? "pointer" : "default", whiteSpace: "nowrap", opacity: aiBusy === r.id ? 0.6 : 1 };
+    const inner = <><AiBadge T={T} live={false} style={{ padding: "0 5px 0 3px", border: "none", background: "transparent" }} />
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{aiBusy === r.id ? "Saving…" : click ? `Reclassify to ${AI_SHORT[t]}` : `Looks like ${AI_SHORT[t]}`}</span></>;
+    return click
+      ? <button type="button" className="pmo-focusable pmo-btn" data-inv-ai-reclass={t} title={tip} aria-label={tip} disabled={aiBusy === r.id}
+          onClick={(e) => { e.stopPropagation(); applyAi(r, t); }} onKeyDown={(e) => e.stopPropagation()} style={style}>{inner}</button>
+      : <span data-inv-ai-suggest={t} title={tip} style={style}>{inner}</span>;
+  };
+  const aiNote = (r) => r.ai?.note ? (
+    <div data-inv-ai-note title="Note from the assistant (AI)" style={{ display: "flex", alignItems: "baseline", gap: 5, marginTop: 3, ...TYPE.caption, color: T.textOf(DATA.warning), minWidth: 0 }}>
+      <span aria-hidden="true" style={{ flexShrink: 0, fontWeight: 800 }}>✦</span>
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{r.ai.note}</span>
+    </div>) : null;
+  const sapLine = (r) => r.ai?.plain_name ? (
+    <div title={`SAP description: ${r.description}`} style={{ ...TYPE.mono, fontSize: 10.5, color: T.dim || T.muted, marginTop: 1, minWidth: 0,
+      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.description}</div>) : null;
   const money = (r) => r.currency === "PKR" ? fmt(r.total) : <span title={`${r.currency} ${fmtQ(r.total)}`}>{r.currency} {fmtQ(r.total)}</span>;
   const delivery = (r) => (
     <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
@@ -317,13 +384,16 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       <div style={{ display: "flex", gap: 10, alignItems: "flex-start", minWidth: 0 }}>
         {classTile(r)}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <NameCell T={T} name={r.description} lines={1} />
+          <NameCell T={T} name={r.ai?.plain_name || r.description} lines={1} title={r.ai?.plain_name ? `${r.ai.plain_name} (SAP: ${r.description})` : undefined} />
+          {sapLine(r)}
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 8px", marginTop: 3, minWidth: 0 }}>
+            {aiChip(r)}
             {projectChip(r)}
             <span style={{ ...TYPE.caption, color: T.muted, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>
               {r.supplier_name || "—"} · <span style={{ ...TYPE.mono, fontSize: 10.5 }}>PO {r.po_number}/{r.po_item}</span>{metaOf(r) ? ` · ${metaOf(r)}` : ""}
             </span>
           </div>
+          {aiNote(r)}
         </div>
       </div>) },
     { key: "qty", label: sortBtn("qty", "Qty", true), width: 92, align: "right", nowrap: true, render: (r) => <span style={{ color: T.textSoft }}>{fmtQ(r.qty)} {r.unit}</span> },
@@ -337,7 +407,10 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
     <div style={{ display: "flex", gap: 10, alignItems: "flex-start", minWidth: 0 }}>
       {classTile(r, 28)}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.4, overflowWrap: "anywhere" }}>{r.description}</div>
+        <div style={{ fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.4, overflowWrap: "anywhere" }}>{r.ai?.plain_name || r.description}</div>
+        {r.ai?.plain_name && <div style={{ ...TYPE.mono, fontSize: 10.5, color: T.dim || T.muted, marginTop: 1, overflowWrap: "anywhere" }}>{r.description}</div>}
+        {aiSuggestOf(r) && <div style={{ marginTop: 5 }}>{aiChip(r)}</div>}
+        {aiNote(r)}
         <div style={{ ...TYPE.caption, color: T.muted, marginTop: 2, overflowWrap: "anywhere" }}>
           {[r.supplier_name, `PO ${r.po_number}/${r.po_item}`, groupBy !== "project" ? (r.sap_project_name ? `${r.sap_project_name} (${r.sap_project_code})` : r.sap_project_code) : null, metaOf(r)].filter(Boolean).join(" · ")}
         </div>
@@ -615,7 +688,7 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
     </div>
   );
   return (
-    <Modal T={T} title={r.description} sub={`PO ${r.po_number} / item ${r.po_item}`} icon={r.is_service ? Wrench : Boxes} onClose={onClose} isMobile={isMobile} width={660}
+    <Modal T={T} title={r.ai?.plain_name || r.description} sub={r.ai?.plain_name ? `${r.description} · PO ${r.po_number} / item ${r.po_item}` : `PO ${r.po_number} / item ${r.po_item}`} icon={r.is_service ? Wrench : Boxes} onClose={onClose} isMobile={isMobile} width={660}
       footer={<Button T={T} variant="ghost" onClick={onClose}>Close</Button>}>
       <div data-inv-detail-head style={{ display: "flex", alignItems: "center", gap: SP.lg, padding: SP.md, borderRadius: R.lg,
         background: `${stc}${T.mode === "dark" ? "14" : "10"}`, border: `1px solid ${stc}33` }}>
@@ -658,7 +731,21 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
         {line("PO date", fmtDay(r.po_date))}
         {line("PO type", r.po_type)}
       </>)}
+      {r.ai && group(Tag, "AI reading", <div data-inv-ai-detail>
+        {line("Plain name", <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}><AiBadge T={T} live={false} />{r.ai.plain_name || "—"}</span>)}
+        {line("Kind of item", r.ai.item_kind)}
+        {line("Class the assistant reads", r.ai.suggested_class ? (
+          <span style={{ display: "inline-flex", alignItems: "center", gap: SP.sm, flexWrap: "wrap" }}>
+            <span>{CLASS_LABEL[r.ai.suggested_class]}{r.ai.suggested_class === r.cls ? " (same as now)" : r.why === "pmo" ? " (the PMO chose otherwise)" : ""}</span>
+            {onReclassify && aiSuggestOf(r) && aiSuggestOf(r) !== "service" && (
+              <Button T={T} size="sm" variant="gold" disabled={saving} onClick={() => changeClass(aiSuggestOf(r))} data-inv-ai-detail-reclass="">
+                Reclassify to {CLASS_LABEL[aiSuggestOf(r)]}</Button>)}
+          </span>) : null)}
+        {r.ai.note && line("Note", <span style={{ color: T.textOf(DATA.warning) }}>{r.ai.note}</span>)}
+        <div style={{ ...TYPE.caption, color: T.dim || T.muted, marginTop: 4 }}>Read by the assistant (AI) from the SAP text; not checked. Totals and filters use SAP and the PMO's rules.</div>
+      </div>)}
       {group(Tag, "What", <>
+        {r.ai?.plain_name && line("SAP description", r.description)}
         {line("Material", r.material)}
         {line("Material group", r.material_group)}
         {line("Goods / service", r.is_service ? "Service" : "Goods")}
