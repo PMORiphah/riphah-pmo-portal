@@ -646,7 +646,7 @@ ${H} [data-sidebar] [data-nav]:not([aria-current])::after { content: ""; positio
 ${H} [data-sidebar] [data-nav]:not([aria-current]):hover::after { opacity: 1; transform: none; }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 3px !important; top: 9px !important; bottom: 9px !important; border-radius: 0 3px 3px 0 !important; }
 ${H} [data-sidebar] button[aria-label$="sidebar"], ${H} [data-sidebar] > button[title$="sidebar"] { background: #263020 !important; border-color: rgba(232,237,220,.28) !important; color: ${SIDE_FG} !important; box-shadow: 0 0 0 3px rgba(20,26,14,.6) !important; }
-${H} [data-tour="account-tools"] > div > div:first-child { background: linear-gradient(135deg, ${SUN}, ${SUN_DEEP}) !important; color: #20160A !important; box-shadow: 0 0 0 2px rgba(20,26,14,.8), 0 0 0 3px rgba(242,194,127,.35) !important; }
+${H} [data-tour="account-tools"] [data-acct-avatar] { background: linear-gradient(135deg, ${SUN}, ${SUN_DEEP}) !important; color: #20160A !important; box-shadow: 0 0 0 2px rgba(20,26,14,.8), 0 0 0 3px rgba(242,194,127,.35) !important; }
 ${H} [data-role-label] { color: #F2D4A8 !important; background: rgba(217,138,43,.14) !important; border-color: transparent !important; box-shadow: inset 0 0 0 1px rgba(217,138,43,.30); }
 ${H} [data-nav]:not([data-nav="upd"]) > div ~ span[style*="min-width"] { background: ${SUN} !important; color: #20160A !important; box-shadow: none !important; }
 ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: ${SUN} !important; color: #20160A !important; box-shadow: none !important; }

@@ -292,7 +292,7 @@ ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 
 @keyframes igRail { from { transform: scaleY(0); } }
 ${H} [data-sidebar] button[aria-label$="sidebar"] { background: ${SIDE2} !important; border-color: ${Fo(.55)} !important; color: #F3DDA4 !important; box-shadow: 0 0 0 3px ${SIDE} !important; }
 /* avatar: a blue-black medallion in a foil ring */
-${H} [data-tour="account-tools"] > div > div:first-child { background: radial-gradient(circle at 35% 30%, #2C3E63, ${BB} 70%) !important; color: #F3DDA4 !important;
+${H} [data-tour="account-tools"] [data-acct-avatar] { background: radial-gradient(circle at 35% 30%, #2C3E63, ${BB} 70%) !important; color: #F3DDA4 !important;
   box-shadow: 0 0 0 1.5px ${FOIL}, 0 0 0 3px ${SIDE}, 0 0 0 4px ${Fo(.45)} !important; font-family: ${SERIF} !important; font-weight: 700 !important; }
 ${H} [data-role-label] { background: ${FOIL} !important; color: #241605 !important; box-shadow: none !important; border-color: transparent !important; }
 ${H} [data-nav]:not([data-nav="upd"]) > div ~ span[style*="min-width"] { background: #E9D79B !important; color: #2A1A06 !important; box-shadow: none !important; }
@@ -301,7 +301,7 @@ ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: #E9D79B !important; 
 ${H} [data-tour="brand"] div[style*="width: 13px"] { background: ${FOIL} !important; opacity: 1 !important; }
 ${H} [data-topbar] span[style*="width: 11px"] { background: ${CLARET} !important; opacity: 1 !important; }
 ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] { opacity: 1 !important; color: #D6B3B5 !important; }
-${H} [data-tour="account-tools"] > div { background-color: rgba(58,14,24,.62); }
+${H} [data-tour="account-tools"] { background-color: rgba(58,14,24,.62); }
 
 /* ── phone tab bar (CSS only): the oxblood panel, a foil strip along its top edge lit to the share released ── */
 ${H} #pmo-bottom-tabs { border-top: 0 !important; box-shadow: 0 -1px 0 ${Fo(.4)} !important; }

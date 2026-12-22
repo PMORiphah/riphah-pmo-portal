@@ -1028,7 +1028,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
   );
 
   const avatar = (size) => (
-    <div style={{
+    <div data-acct-avatar="" style={{
       width:size, height:size, borderRadius:"50%", flexShrink:0,
       background:`linear-gradient(135deg, ${BRAND.gold}, ${BRAND.goldDeep})`,
       boxShadow:`0 0 0 2px ${T.mode === "dark" ? "rgba(255,255,255,0.1)" : "rgba(16,42,71,0.08)"}`,
@@ -1040,7 +1040,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     <span style={{
       display:"inline-flex", alignItems:"center", flexShrink:0,
       fontSize:9.5, fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase",
-      color:T.goldText || BRAND.gold, background:BRAND.gold+"1E",
+      color:T.sidebarName, background:BRAND.gold+"30", boxShadow:`inset 0 0 0 1px ${BRAND.gold}66`,
       padding:"1px 6px", borderRadius:R.pill, lineHeight:"15px",
     }} data-role-label="">{roleText}</span>
   );

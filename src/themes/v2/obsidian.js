@@ -596,14 +596,14 @@ ${H} [data-sidebar] [data-nav]:not([aria-current]):hover { background: linear-gr
 ${H} [data-sidebar] [data-nav]:not([aria-current]):hover > div { transform: translateX(2px); }
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 2px !important; top: 9px !important; bottom: 9px !important; border-radius: 0 2px 2px 0 !important; }
 ${H} [data-sidebar] button[aria-label$="sidebar"] { background: ${RAISED} !important; border-color: ${C(.22)} !important; color: ${SOFT} !important; box-shadow: 0 0 0 3px ${SIDE} !important; }
-${H} [data-tour="account-tools"] > div > div:first-child { background: ${EMBER} !important; color: #1A0E06 !important; box-shadow: 0 0 0 2px ${SIDE}, 0 0 14px ${E(.35)} !important; font-family: ${MONA} !important; }
+${H} [data-tour="account-tools"] [data-acct-avatar] { background: ${EMBER} !important; color: #1A0E06 !important; box-shadow: 0 0 0 2px ${SIDE}, 0 0 14px ${E(.35)} !important; font-family: ${MONA} !important; }
 ${BADGES} { background: ${EMBER} !important; color: #1A0E06 !important; box-shadow: none !important; }
 ${H} [data-nav="upd"] > div ~ span[style*="min-width"] { color: #FFFFFF !important; box-shadow: none !important; }
 ${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: linear-gradient(90deg, ${EMBER}, ${CHAMP}) !important; }
 ${H} [data-role-label] { color: ${CHAMP} !important; background: ${C(.08)} !important; box-shadow: inset 0 0 0 1px ${C(.18)}; }
 ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: ${EMBER} !important; color: #1A0E06 !important; box-shadow: none !important; }
 ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"][style*="rgba(255, 255, 255, 0.05)"] { opacity: 1 !important; background: ${SURF} !important; color: ${SOFT} !important; }
-${H} [data-tour="account-tools"] > div { background-color: rgba(7,7,8,.55); }
+${H} [data-tour="account-tools"] { background-color: rgba(7,7,8,.55); }
 
 /* ── phone tab bar: satin, with the ember thread along its top edge lit to the share released ── */
 ${H} #pmo-bottom-tabs::before { background:

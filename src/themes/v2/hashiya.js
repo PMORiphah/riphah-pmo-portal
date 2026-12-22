@@ -583,7 +583,7 @@ ${H} [data-sidebar] [data-nav]:not([aria-current]):hover { background: linear-gr
 ${H}[data-enter-kind="page"] [data-sidebar] [data-nav][aria-current="page"] { animation: hsNavGild 1.2s ${PEN} both; }
 @keyframes hsNavGild { 0%, 62% { filter: brightness(1) } 80% { filter: brightness(1.28) } 100% { filter: brightness(1) } }
 ${H} [data-sidebar] button[aria-label$="sidebar"] { background: ${RAISED} !important; border-color: ${GOLD} !important; color: ${LAPIS} !important; box-shadow: 0 0 0 2px ${LAPIS}, 0 4px 10px -4px rgba(0,0,0,.5) !important; }
-${H} [data-tour="account-tools"] > div > div:first-child { background: radial-gradient(circle at 35% 30%, ${GOLD_L}, ${GOLD} 55%, ${GOLD_D}) !important; color: ${TEXT} !important;
+${H} [data-tour="account-tools"] [data-acct-avatar] { background: radial-gradient(circle at 35% 30%, ${GOLD_L}, ${GOLD} 55%, ${GOLD_D}) !important; color: ${TEXT} !important;
   box-shadow: 0 0 0 1.5px ${LAPIS}, 0 0 0 2.5px ${G(.8)} !important; font-family: ${SANS} !important; }
 ${H} [data-role-label] { background: ${GOLD} !important; color: ${TEXT} !important; border-color: transparent !important; box-shadow: none !important; }
 ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"], ${H} [data-tour="account-tools"] div[style*="opacity: 0.72"] { opacity: 1 !important; color: ${SF2} !important; }

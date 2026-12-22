@@ -512,10 +512,10 @@ ${H} [data-sidebar] [data-nav]:not([aria-current]):hover > div { transform: tran
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 3px !important; top: 10px !important; bottom: 10px !important; border-radius: 0 3px 3px 0 !important; }
 ${H} [data-sidebar] [data-nav] svg { color: ${MUTED}; }
 ${H} [data-sidebar] button[aria-label$="sidebar"] { background: #FFFFFF !important; border-color: ${K0(.10)} !important; color: ${SOFT} !important; box-shadow: 0 2px 8px -2px ${TINT} !important; }
-${H} [data-tour="account-tools"] > div > div:first-child { background: linear-gradient(135deg, ${APR}, ${ROSE} 50%, ${PERI}) !important; color: ${TEXT} !important; box-shadow: 0 0 0 2px #FFFFFF, 0 6px 14px -6px ${TINT} !important; font-family: ${SORA} !important; }
+${H} [data-tour="account-tools"] [data-acct-avatar] { background: linear-gradient(135deg, ${APR}, ${ROSE} 50%, ${PERI}) !important; color: ${TEXT} !important; box-shadow: 0 0 0 2px #FFFFFF, 0 6px 14px -6px ${TINT} !important; font-family: ${SORA} !important; }
 ${H} [data-role-label] { color: ${SOFT} !important; background: ${W(.8)} !important; box-shadow: inset 0 0 0 1px ${K0(.08)}; }
 ${H} [data-tour="brand"] div[style*="width: 13px"], ${H} [data-topbar] span[style*="width: 11px"] { background: linear-gradient(90deg, ${APR}, ${PERI}) !important; }
-${H} [data-tour="account-tools"] > div { background-color: ${W(.55)}; }
+${H} [data-tour="account-tools"] { background-color: ${W(.55)}; }
 ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"] { opacity: 1 !important; color: ${MUTED} !important; }
 
 /* ── phone tab bar: a thick glass bar over its own flowing light (CSS only) ── */

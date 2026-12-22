@@ -639,7 +639,7 @@ ${H} [data-sidebar] [data-nav]:not([aria-current]):hover > div { box-shadow: ins
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 2px !important; top: 8px !important; bottom: 8px !important; border-radius: 2px !important; }
 ${H} [data-sidebar] button[aria-label$="sidebar"], ${H} [data-sidebar] > button[title$="sidebar"] { background: #1A1338 !important; border-color: ${V(0.35)} !important; color: ${SIDE_FG} !important; box-shadow: 0 0 0 3px ${SIDE} !important; }
 ${H} [data-tour="account-tools"] { border-top-color: ${V(0.12)} !important; background: linear-gradient(180deg, rgba(15,10,34,.0), rgba(10,7,24,.92) 30%) !important; }
-${H} [data-tour="account-tools"] > div > div:first-child { background: radial-gradient(circle at 35% 30%, ${VIO2}, #6F55D6) !important; color: ${ON} !important; box-shadow: 0 0 0 2px ${SIDE}, 0 0 0 3px ${V(0.5)} !important; font-weight: 700 !important; }
+${H} [data-tour="account-tools"] [data-acct-avatar] { background: radial-gradient(circle at 35% 30%, ${VIO2}, #6F55D6) !important; color: ${ON} !important; box-shadow: 0 0 0 2px ${SIDE}, 0 0 0 3px ${V(0.5)} !important; font-weight: 700 !important; }
 ${H} [data-role-label] { color: ${VIO2} !important; background: ${V(0.12)} !important; border-color: transparent !important; box-shadow: inset 0 0 0 1px ${V(0.32)}; }
 ${H} [data-nav]:not([data-nav="upd"]) > div ~ span[style*="min-width"] { background: ${VIO} !important; color: ${ON} !important; box-shadow: none !important; }
 ${H} #pmo-bottom-tabs span[aria-label$="new"] { background: ${VIO} !important; color: ${ON} !important; box-shadow: none !important; }
