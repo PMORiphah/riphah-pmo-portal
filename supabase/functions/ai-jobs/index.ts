@@ -466,7 +466,7 @@ async function testQuestions(): Promise<any[]> {
     rest(`project_assignments?select=project_id,user_id`), rest(`user_profiles?select=id,full_name`)]);
   const uname = new Map(users.map((u: any) => [u.id, u.full_name]));
   const pmsOf = new Map<string, string[]>();
-  for (const a of asg) { const l = pmsOf.get(a.project_id) ?? []; const n = uname.get(a.user_id); if (n) l.push(n); pmsOf.set(a.project_id, l); }
+  for (const a of asg) { const l = pmsOf.get(a.project_id) ?? []; const n = uname.get(a.user_id); if (n) l.push(String(n)); pmsOf.set(a.project_id, l); }
   const capex = projs.filter((p: any) => p.portfolio === "capex");
   const sum = (rows: any[], k: string) => rows.reduce((s, p) => s + Number(p[k] || 0), 0);
   const fact = (rows: any[]) => ({ count: rows.length, df: sum(rows, "df_recommended_amount"), approved: sum(rows, "bac"), released: sum(rows, "amount_released"),
@@ -523,7 +523,8 @@ async function testQuestions(): Promise<any[]> {
 }
 const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: ["verdict", "note"],
   properties: { verdict: { type: "string", enum: ["correct", "partly", "wrong", "refused"] }, note: { type: "string" } } };
-async function testOne(q: any) {
+/** Ask the assistant (test mode: acts as the PMO) and grade its answer with the judge. */
+async function askAndJudge(q: any, job: string): Promise<{ answer: string | null; reply: any; verdict: string; note: string; ms: number }> {
   const anon = env("SUPABASE_ANON_KEY");
   const t0 = Date.now();
   let reply: any = null, err = "";
@@ -534,17 +535,28 @@ async function testOne(q: any) {
     if (!r.ok || !reply || reply.ok === false) err = String(reply?.error ?? `HTTP ${r.status}`);
   } catch (e) { err = String((e as Error).message); }
   const ms = Date.now() - t0;
-  if (err) return insert("ai_test_runs", [{ qno: q.qno, category: q.category, question: q.question, expected: q.expected, answer: null, verdict: "error", note: err.slice(0, 300), ms }], "qno");
+  if (err) return { answer: null, reply, verdict: "error", note: err.slice(0, 300), ms };
   const answer = String(reply.answer ?? "");
-  const { data } = await ask({ job: "assistant_test", ref: String(q.qno), effort: "low", maxTokens: 1500, schema: JUDGE_SCHEMA,
+  const { data } = await ask({ job, ref: String(q.qno), effort: "low", maxTokens: 1500, schema: JUDGE_SCHEMA,
     system: `You grade an AI assistant's answer about a project portfolio against the correct figures computed from the database. ` +
       `'correct' = every figure and list item the question asks for is right (rounding like 55.9M for 55,871,611 is fine; extra correct context is fine). ` +
       `'partly' = right in substance but a list is incomplete or one secondary figure is missing/wrong. 'wrong' = a main figure, count or name is wrong. ` +
       `'refused' = it did not answer. note: one or two sentences naming exactly what is wrong or missing (empty-ish for correct). ` +
       `For 'What do the documents say' questions, judge only that the portal figures it gives match; document content cannot be checked here. ${DATA_RULE}`,
     content: [{ type: "text", text: `<data>\nQuestion: ${q.question}\nCorrect figures (from the database, PKR): ${JSON.stringify(q.expected)}\n\nAssistant's answer:\n${answer.slice(0, 12000)}\n</data>` }] });
-  return insert("ai_test_runs", [{ qno: q.qno, category: q.category, question: q.question, expected: q.expected, answer, sources: reply.sources ?? null,
-    answer_model: reply.model ?? null, verdict: data.verdict, note: data.note, ms, cost_usd: reply.cost_usd ?? null }], "qno");
+  return { answer, reply, verdict: data.verdict, note: data.note, ms };
+}
+async function testOne(q: any) {
+  const x = await askAndJudge(q, "assistant_test");
+  return insert("ai_test_runs", [{ qno: q.qno, category: q.category, question: q.question, expected: q.expected, answer: x.answer,
+    sources: x.reply?.sources ?? null, answer_model: x.reply?.model ?? null, verdict: x.verdict, note: x.note, ms: x.ms,
+    cost_usd: x.answer === null ? undefined : (x.reply?.cost_usd ?? null) }], "qno");
+}
+/** Retest (22 Dec 2026): the same question and judge again after the ask fix; the first run's columns stay as they were. */
+async function retestOne(q: any) {
+  const x = await askAndJudge(q, "assistant_retest");
+  return rest(`ai_test_runs?id=eq.${q.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ retest_answer: x.answer, retest_verdict: x.verdict, retest_note: x.note, retest_at: new Date().toISOString() }) });
 }
 
 // ---------- job R3: inventory lines ----------
@@ -670,6 +682,10 @@ async function queue2(job: string, n: number): Promise<any[] | null> {
     const todo = (await testQuestions()).filter((q) => !done.has(q.qno) && !bad.has(String(q.qno)));
     return todo.slice(0, n).map((q) => ({ ...q, id: q.qno }));
   }
+  if (job === "assistant_retest") {
+    return (await rest(`ai_test_runs?select=id,qno,question,expected&verdict=in.(partly,wrong,refused,error)&retest_at=is.null&order=qno.asc`))
+      .filter((r: any) => !bad.has(String(r.qno)) && !bad.has(String(r.id))).slice(0, n);
+  }
   if (job === "inventory") {
     const done = new Set((await rest(`inventory_readings?select=inventory_item_id`)).map((r: any) => r.inventory_item_id));
     const all = (await rest(`inventory_items?select=id,description,material_group,is_service,qty,unit,net_price,currency,supplier_name,sap_project_name&sap_deleted=eq.false&order=po_number.asc,po_item.asc`))
@@ -770,13 +786,13 @@ const logPreFail = (job: string) => (fn: (a: any) => Promise<unknown>) => async 
 const RUN: Record<string, (x: any) => Promise<unknown>> = { docs: recordFail("document_readings")(docOne), media: recordFail("media_readings")(mediaOne),
   briefs: logPreFail("briefs")(briefOne), past_briefs: logPreFail("past_briefs")(pastBriefOne), risks: logPreFail("risks")(riskOne),
   pdd: logPreFail("pdd")(pddOne), quality: logPreFail("quality")(qualityOne),
-  epdd_files: logPreFail("epdd_files")(epddFileOne), assistant_test: logPreFail("assistant_test")(testOne), inventory: logPreFail("inventory")(invOne),
+  epdd_files: logPreFail("epdd_files")(epddFileOne), assistant_test: logPreFail("assistant_test")(testOne), assistant_retest: logPreFail("assistant_retest")(retestOne), inventory: logPreFail("inventory")(invOne),
   inv_price: logPreFail("inv_price")(invPriceOne), past_followup: logPreFail("past_followup")(followOne), money_check: logPreFail("money_check")(moneyOne),
   lesson: logPreFail("lesson")(lessonOne) };
 // Round 2 (22 Dec 2026): the six jobs the PMO approved, in their order; round 1 jobs are finished.
 const ORDER = ["epdd_files", "assistant_test", "inventory", "inv_price", "past_followup", "money_check", "lesson"];
 const PAR: Record<string, number> = { docs: 3, media: 6, briefs: 4, past_briefs: 4, risks: 5, pdd: 2, quality: 2,
-  epdd_files: 4, assistant_test: 4, inventory: 4, inv_price: 2, past_followup: 5, money_check: 3, lesson: 4 };
+  epdd_files: 4, assistant_test: 4, assistant_retest: 4, inventory: 4, inv_price: 2, past_followup: 5, money_check: 3, lesson: 4 };
 
 Deno.serve(async (req) => {
   const CRON = env("CRON_SECRET");

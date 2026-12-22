@@ -17,6 +17,7 @@
 // Spend guards: ui:* spend today (PKT) above AI_UI_DAY_CAP_USD (default 20) → Gemini only; more than 60 model calls
 // by one user in the last hour → calm refusal. Claude: 25 s per call, 55 s per request, then Gemini.
 import { generate, type Run, type Usage } from "./llm.ts";
+import { factsBlock, selectionFor } from "./facts.ts";
 import { clip, cleanHistory, hits, isCode, pkDay, pkMidnightUtc, safeWord, sanitize, scrub, ungrounded, words } from "./pure.ts";
 
 type Row = Record<string, any>;
@@ -132,6 +133,7 @@ function mapSources(m: Material, raw: unknown): Src[] {
 // ---------- shared loaders ----------
 const PROJ_COLS = "id,code,name,campus,portfolio,fiscal_year,workflow_stage,priority,strategic_priority,project_type,su_requested_amount,df_recommended_amount,bac,amount_released,payments_made,payments_pending,actual_cost,pct_complete,start_date,end_date,duration_months,actual_start_date,actual_end_date,budget_release_date,pcd_received_date,pcr,scope_change,notes";
 const PAST_COLS = "id,code,name,campus,fiscal_year,approved_amount,released_amount,status,reason_open,notes,last_followed_up,budget_release_date,actual_start_date";
+const FACT_COLS = "id,code,name,campus,portfolio,workflow_stage,project_type,df_recommended_amount,bac,amount_released,payments_made,budget_release_date,end_date,actual_end_date,pct_complete";
 const pLabel = (p: Row) => `${p.code && p.code !== "-" ? p.code + " " : ""}${p.name}`;
 
 async function projectIndex(c: Ctx) {
@@ -146,39 +148,6 @@ function matchProjects(list: Row[], q: string, max = 5): Row[] {
     return { p, s };
   }).filter((x) => x.s >= 2).sort((a, b) => b.s - a.s);
   return scored.slice(0, max).map((x) => x.p);
-}
-
-/** Stage / campus filters named in a question ("in MT review", "for G-7"), applied in code to the assistant rows,
- *  so a question about a group gets the group's count and totals computed here, never by the model. */
-const STAGE_RX: [string, RegExp][] = [["mt_review", /\bmt\s*review\b/i], ["ed_review", /\bed\s*review\b/i], ["df_review", /\bdf\s*review\b/i],
-  ["pdd_not_submitted", /\bpdds?\s*(is\s*|are\s*)?not\s*(yet\s*)?submitted\b/i], ["closed", /\bclosed\b/i]];
-// PMO rule (29 Sep 2026): approved = stage approved or closed; not approved = the five pre-approval stages (never closed).
-// "approved" counts as a filter only when it describes projects ("approved projects", "projects that are approved"),
-// not in "approved amount". "Not approved" is tested first.
-const NOT_APPROVED_RX = /\b(not\s+(yet\s+)?approved|unapproved|pending\s+approval|awaiting\s+approval)\b/i;
-const APPROVED_RX = /\bapproved\s+(capex\s+|investment\s+|fy\s*26-27\s+)?projects?\b|\bprojects?\s+((that|which)\s+(are|were|have\s+been)\s+|already\s+)?approved\b|\b(are|were|got)\s+approved\b|\bhow\s+many\s+(are\s+)?approved\b/i;
-const PRE_APPROVAL = ["identified", "pdd_not_submitted", "mt_review", "ed_review", "df_review"];
-function stagesIn(q: string): string[] {
-  const out = new Set(STAGE_RX.filter(([, rx]) => rx.test(q)).map(([k]) => k));
-  if (NOT_APPROVED_RX.test(q)) PRE_APPROVAL.forEach((x) => out.add(x));
-  else if (APPROVED_RX.test(q)) { out.add("approved"); out.add("closed"); }
-  return [...out];
-}
-const campusKey = (x: unknown) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-function selectionFor(rows: Row[], projects: Row[], q: string) {
-  const stages = stagesIn(q);
-  const qk = ` ${q.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `, qc = campusKey(q);
-  const camps = [...new Set(projects.map((p) => String(p.campus ?? "")).filter(Boolean))]
-    .filter((cp) => { const k = campusKey(cp); return k.length >= 2 && (qk.includes(` ${cp.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `) || (/\d/.test(k) && qc.includes(k))); });
-  if (!stages.length && !camps.length) return null;
-  const pick = rows.filter((r) => (!stages.length || stages.includes(String(r.stage))) && (!camps.length || camps.includes(String(r.campus ?? ""))));
-  const sum = (xs: Row[], f: string) => xs.reduce((a, r) => a + (Number(r[f]) || 0), 0);
-  const part = (xs: Row[]) => `${xs.length} projects; DF recommended ${money(sum(xs, "df_recommended"))}; approved ${money(sum(xs, "approved"))}; released ${money(sum(xs, "released"))}`;
-  const capex = pick.filter((r) => r.portfolio !== "investment"), inv = pick.filter((r) => r.portfolio === "investment");
-  const label = [stages.map((s) => STAGE[s] ?? s).join(" or "), camps.join(" or ")].filter(Boolean).join(", ");
-  const text = `<selection note="computed in code from the rows below for the filter named in the question; authoritative" filter="${label}">\n` +
-    `All: ${part(pick)}\nCAPEX: ${part(capex)}\nInvestment: ${part(inv)}\nProjects: ${pick.map((r) => r.name).join(" | ")}\n</selection>`;
-  return { text, rows: pick };
 }
 
 /** A model reply whose numbers are all in the material; one retry naming the problem. */
@@ -230,7 +199,17 @@ async function actAsk(c: Ctx, b: Row) {
   const lastUser = turns.filter((t) => t.role === "user").slice(-1)[0]?.content ?? "";
 
   const computedP = callOldAssistant(c, question, turns);
-  const [rows, projects] = await Promise.all([c.db.rpc("assistant_rows").catch(() => []), projectIndex(c)]);
+  // Every project this reader may see (RLS through the caller's own token), with the columns the facts need.
+  const [rows, projects] = await Promise.all([c.db.rpc("assistant_rows").catch(() => []),
+    c.db.get(`projects?select=${FACT_COLS}&order=name.asc`)]);
+  const keyOf = (code: unknown, nm: unknown) => `${/^-*$/.test(String(code ?? "").trim()) ? "" : String(code).trim()}|${String(nm ?? "").trim()}`;
+  const rowByKey = new Map<string, Row>();
+  for (const r of (Array.isArray(rows) ? rows : []) as Row[]) rowByKey.set(keyOf(r.code, r.name), r);
+  for (const p of projects) {
+    const r = rowByKey.get(keyOf(p.code, p.name));
+    p.pms = r?.pm ? String(r.pm).split(", ").map((x) => x.trim()).filter(Boolean) : [];
+    p.risks = r?.risks ?? 0;
+  }
   const m = new Material();
   const projRef = new Map<string, string>();
   for (const p of projects) projRef.set(p.id, m.ref("P", { label: pLabel(p), kind: "project", project_id: p.id }));
@@ -239,10 +218,9 @@ async function actAsk(c: Ctx, b: Row) {
   let matched = matchProjects(projects, question);
   if (!matched.length && lastUser) matched = matchProjects(projects, lastUser, 3);
   const ids = matched.map((p) => p.id);
-  const sel = selectionFor(Array.isArray(rows) ? rows : [], projects, question);
+  const sel = selectionFor(projects, question);
   // A question about a group ("which projects are in MT review…") names no project: read the group's documents.
-  const selKeys = new Set((sel?.rows ?? []).map((r) => `${String(r.code ?? "").replace(/^-+$/, "").trim()}|${String(r.name ?? "").trim()}`));
-  const docIds = ids.length ? ids : projects.filter((p) => selKeys.has(`${String(p.code ?? "").replace(/^-+$/, "").trim()}|${String(p.name ?? "").trim()}`)).map((p) => p.id).slice(0, 10);
+  const docIds = ids.length ? ids : (sel?.rows ?? []).map((p) => p.id).slice(0, 10);
   const ws = words(question, 6).map(safeWord).filter((w) => w.length >= 3);
   const docOr = ws.length ? `&or=(${ws.flatMap((w) => [`title.ilike.*${w}*`, `summary.ilike.*${w}*`, `file_name.ilike.*${w}*`]).join(",")})` : "";
   const [full, briefs, docs, docsByWord, media, comments, sugg, pays, pcrs, past] = await Promise.all([
@@ -262,14 +240,12 @@ async function actAsk(c: Ctx, b: Row) {
   if (computed) m.add(`<computed_answer note="computed by the portal's database for this question; authoritative">\n${computed.answer}\n</computed_answer>`);
   const figRef = m.ref("F", { label: "Portal figures", kind: "figure" });
   if (sel) m.add(sel.text);
+  m.add(factsBlock(projects, today()));
 
   // Portfolio table (every project this user may see), compact, each row tagged with its project ref.
-  const keyRef = new Map<string, string>();
-  const keyOf = (code: unknown, nm: unknown) => `${/^-*$/.test(String(code ?? "").trim()) ? "" : String(code).trim()}|${String(nm ?? "").trim()}`;
-  for (const p of projects) keyRef.set(keyOf(p.code, p.name), projRef.get(p.id)!);
-  const lines = (Array.isArray(rows) ? rows : []).map((r: Row) =>
-    `[${keyRef.get(keyOf(r.code, r.name)) ?? "-"}] ${r.code || "-"} | ${r.name} | ${r.portfolio} | ${r.campus ?? ""} | ${STAGE[r.stage] ?? r.stage ?? ""} | DF ${money(r.df_recommended)} | approved ${money(r.approved)} | released ${money(r.released)} | ${r.pct_complete ?? 0}% | end ${r.end_date ?? ""} | PM ${r.pm ?? "none"} | risks ${r.risks ?? 0}`);
-  m.add(`<portfolio ref="${figRef}" columns="ref | code | name | portfolio | campus | stage | DF recommended | approved | released | % complete | planned end | PM | risks">\n${lines.join("\n")}\n</portfolio>`);
+  const lines = (projects as Row[]).map((r) =>
+    `[${projRef.get(r.id) ?? "-"}] ${r.code && r.code !== "-" ? r.code : "-"} | ${r.name} | ${r.portfolio ?? "capex"} | ${r.campus ?? ""} | ${STAGE[r.workflow_stage] ?? r.workflow_stage ?? ""} | ${r.project_type ?? ""} | DF ${money(r.df_recommended_amount)} | approved ${money(r.bac)} | released ${money(r.amount_released)} | paid ${money(r.payments_made)} | released on ${r.budget_release_date ?? "-"} | ${r.pct_complete ?? 0}% | end ${r.end_date ?? ""} | PM ${(r.pms ?? []).join(", ") || "none"} | risks ${r.risks ?? 0}`);
+  m.add(`<portfolio ref="${figRef}" columns="ref | code | name | portfolio | campus | stage | budget type | DF recommended | approved | released | payments made | budget release date | % complete | planned end | PM | risks">\n${lines.join("\n")}\n</portfolio>`);
 
   // Per-project detail
   for (const p of full as Row[]) {
@@ -307,7 +283,11 @@ async function actAsk(c: Ctx, b: Row) {
   const system = `You are the AI assistant of the PMO portal of Riphah International University (FY 2026-27 CAPEX portfolio, fiscal year July 2026 to June 2027). ${DATA_RULE} ` +
     `Answer the question in markdown: a direct first sentence, then short paragraphs, bullet lists or a small table only when useful; at most about 250 words. ` +
     `If a <computed_answer> is given, it was computed by the database for this question: use its figures exactly and never contradict it. ` +
-    `If a <selection> is given, it holds the count and totals of the group the question names, computed in code: use its count and totals exactly (never count or add rows yourself), and say whether a total is CAPEX, investment or all. ` +
+    `<facts> holds portfolio-wide counts, totals (DF recommended, approved budget, released, payments made), breakdowns by stage, campus, project manager and budget type, rankings and checks, computed in code for every project the reader may see: ` +
+    `for any count, total, ranking or "how many" question, quote the matching line of <facts> or <selection> exactly; never count or add up rows yourself, and never say a total is missing when <facts> has it. ` +
+    `If a <selection> is given, it holds the count, totals and project list of the group the question names (stage, campus or manager), computed in code: use its count, totals and list exactly. ` +
+    `"CAPEX" and "investment" are separate portfolios: unless the question names investment or all projects, answer with the CAPEX figures and list, and mention investment only as a separate note; always say whether a total is CAPEX, investment or both. ` +
+    `"At Approved" / "the Approved stage" means that stage alone; "approved projects" means stage Approved or Closed; give the figure that matches the wording (both if unclear). ` +
     `Approved projects means stage Approved or Closed only. If the material does not contain the answer, say so in one plain sentence; never tell the reader to "ask the PMO". ` +
     `Do not write ref codes in the answer. In sources, list the refs you used (label = short human label, e.g. a document title; page = the page of a document fact, else 0). ` +
     `project_refs: the P refs of projects the answer is about.${pmNote} Today is ${today()}.`;
