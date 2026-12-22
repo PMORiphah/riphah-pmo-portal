@@ -1,0 +1,1 @@
+export default { mount(root, c) { root.innerHTML = '<pre style="white-space:pre-wrap;padding:20px">'+JSON.stringify({...c.D,P:c.D.P.slice(0,3)},null,1)+'</pre><button id=x>list</button>'; root.querySelector('#x').onclick=()=>c.openList('unpaid'); return { destroy(){}, setMode(){} }; } };

@@ -149,6 +149,9 @@ import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeB
 import ThemeChooser from "./ThemeChooser.jsx";
 import { FRAUNCES, brandSerif } from "./brandSerif.js";
 import { WORKSPACE_ON } from "./workspace.js";
+import { LIVING_ON } from "./living/flag.js";
+import { livingData } from "./living/data.js";
+import { LivingBudget, LivingSwitch, readView, saveView } from "./living/LivingBudget.jsx";
 // Super AI on the project page and its media (preview only): one lazy chunk, absent from production.
 const aiProjectMod = () => import("./ai/ProjectAi.jsx");
 const AiProjectBrief   = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.ProjectBriefCard }))) : null;
@@ -3715,11 +3718,14 @@ function SuRequestedList({ T, rows = [], meta = {} }) {
 
 // Money released to a project that Finance has not paid out yet.
 const unpaidOf = (p) => Math.max(0, (Number(p.amount_released) || 0) - (Number(p.payments_made) || 0));
+const unreleasedOf = (p) => (Number(p.bac) || 0) - (Number(p.amount_released) || 0);
 // Dashboard lists that rank by the figure their card sums, largest first.
 const LIST_RANK = {
   budget_released: (p) => Number(p.amount_released) || 0,
   remaining_capex: (p) => Number(p.df_recommended_amount) || 0,
   released_unpaid: unpaidOf,
+  released_early: (p) => Number(p.amount_released) || 0,
+  approved_unreleased: unreleasedOf,
 };
 function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note = null }) {
   // Budget Released arrives sorted by amount released; every other list is
@@ -3739,7 +3745,8 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
     execution: { active_projects:"Active Projects", on_schedule:"On Schedule", delayed:"Delayed", over_budget:"Over Budget", scope_change:"Change in Scope", closed:"Closed" },
     financials: { payments_pending:"Payments Pending", budget_released:"Budget Released" },
     budgeting: { su_requested:"SU Requested", df_recommended:"DF Recommended", approved_projects:"Approved Projects", budgeted_projects:"Budgeted Projects", non_budgeted_projects:"Non-Budgeted Projects", carry_forward:"Carry Forward", pcds_received:"PCDs Received",
-      budget_released:"Budget Released", remaining_capex:"Remaining CAPEX · not yet approved", released_unpaid:"Released, not yet paid" },
+      budget_released:"Budget Released", remaining_capex:"Remaining CAPEX · not yet approved", released_unpaid:"Released, not yet paid",
+      released_early:"Released before approval", approved_unreleased:"Approved, not yet released" },
   };
   const filterLabel = activeCard ? (cardLabels[tab]?.[activeCard] || "All") : "All";
 
@@ -3811,7 +3818,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
             if (tab === "budgeting" && (activeCard === "df_recommended" || activeCard === "remaining_capex")) {
               metrics.push({ label:"DF Recommended", value:fmtM(p.df_recommended_amount), color:(T.goldText || GOLD) });
             }
-            if (activeCard === "budget_released") {
+            if (activeCard === "budget_released" || activeCard === "released_early" || activeCard === "approved_unreleased") {
               metrics.push({ label:"Released", value:fmtM(p.amount_released), color:T.textOf(EMERALD) });
             }
             if (activeCard === "released_unpaid") {
@@ -3856,7 +3863,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
           ...(tab === "budgeting" && (activeCard === "df_recommended" || activeCard === "remaining_capex") ? [
             { key:"df", label:"DF Recommended", align:"right", width:130, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:(T.goldText || GOLD) }}>{fmtM(p.df_recommended_amount)}</span> },
           ] : []),
-          ...(activeCard === "budget_released" ? [
+          ...((activeCard === "budget_released" || activeCard === "released_early" || activeCard === "approved_unreleased") ? [
             { key:"rel", label:"Released", align:"right", width:110, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:T.textOf(EMERALD) }}>{fmtM(p.amount_released)}</span> },
           ] : []),
           ...(activeCard === "released_unpaid" ? [
@@ -4283,6 +4290,12 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
     };
   };
 
+  // Living budget views (preview, PMO only; never in the Simulation): see src/living/.
+  const livingOffer = LIVING_ON && session?.role === "pmo" && typeof window !== "undefined" && !window.__PMO_SIM__;
+  const [livingView, setLivingView] = useState(readView);
+  const living = livingOffer && livingView !== "classic";
+  const pickView = (v) => { setLivingView(v); saveView(v); setActiveCard(null); };
+
   // Remaining CAPEX = DF recommended − approved; the same card on CAPEX Overview and Payments Status.
   const remainingKv = (d) => {
     const df = +d.df_recommended_total || 0, left = df - (+d.approved_total || 0);
@@ -4337,6 +4350,8 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
       if (activeCard === "budgeted_projects")  return dashProjects.filter(p => p.project_type === "Budgeted" && isApprovedStage(p));
       if (activeCard === "non_budgeted_projects") return dashProjects.filter(p => p.project_type !== "Budgeted" && isApprovedStage(p));
       if (activeCard === "remaining_capex")    return dashProjects.filter(p => !isApprovedStage(p) && (+p.df_recommended_amount || 0) > 0);
+      if (activeCard === "released_early")     return dashProjects.filter(p => !isApprovedStage(p) && (Number(p.amount_released)||0) > 0);
+      if (activeCard === "approved_unreleased") return dashProjects.filter(p => isApprovedStage(p) && unreleasedOf(p) > 0);
       if (activeCard === "released_unpaid")    return dashProjects.filter(p => unpaidOf(p) > 0);
       if (activeCard === "carry_forward")      return dashProjects.filter(p => p.is_carry_forward);
       if (activeCard === "pcds_received")      return dashProjects.filter(p => p.workflow_stage === "closed");
@@ -4673,8 +4688,22 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         const pc = (a, b) => (b > 0 ? Math.round((a / b) * 100) + "%" : "—");
         const [su, df, ap, rl, pd] = steps.map(s => s.m);
         const insight = `${pc(df, su)} of the SU request recommended by DF · ${pc(ap, df)} of DF approved · ${pc(pd, rl)} of released funds paid`;
+        if (living) {
+          const go = { su:"su_requested", suCut:"su_requested", df:"df_recommended", approved:"approved_projects", budgeted:"budgeted_projects", nonBudgeted:"non_budgeted_projects",
+            released:"budget_released", releasedEarly:"released_early", unpaid:"released_unpaid", remaining:"remaining_capex", approvedNotReleased:"approved_unreleased", carry:"carry_forward", pcd:"pcds_received" };
+          return (
+            <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
+              <LivingSwitch T={T} view={livingView} onChange={pickView} />
+              <LivingBudget T={T} view={livingView}
+                data={livingData({ d, projects:dashProjects, su:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), suProposals:suList.length || d.total_projects, carry:cfList })}
+                onList={(k) => (k === "paid" ? setPayOpen(true) : go[k] && toggleCard(go[k]))}
+                onProject={(id) => onSelectProject?.(id)} onFail={() => pickView("classic")} />
+            </div>
+          );
+        }
         return (
           <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
+            {livingOffer && <section><LivingSwitch T={T} view={livingView} onChange={pickView} /></section>}
             <BudgetFunnel T={T} isCompact={vp.isCompact} insight={insight}
               steps={steps}
               split={{ parent:"ap", parts:[
