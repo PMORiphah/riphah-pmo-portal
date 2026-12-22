@@ -73,7 +73,7 @@ import {
   CheckCircle, ClipboardList, Landmark, ArrowDownRight, PauseCircle,
   Sparkles, Sun, Moon, Camera, Copy, ShieldAlert, Lightbulb, Ellipsis, SlidersHorizontal,
   Award, Target, Trophy, CalendarCheck, Mail, Phone, MessageCircle, ListTree, Info, CalendarRange, History, ClipboardCheck,
-  PackageCheck, FileBarChart, MonitorPlay, ListTodo, FileDiff, FileCheck2, BellRing, Boxes, BellOff, UserCog,
+  PackageCheck, FileBarChart, MonitorPlay, ListTodo, FileDiff, FileCheck2, BellRing, Boxes, BellOff, UserCog, Zap,
   UserX, UserCheck, KeyRound, MapPin,
 } from "lucide-react";
 // SheetJS is ~150KB gzipped and is only needed when someone actually imports
@@ -149,6 +149,14 @@ import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeB
 import ThemeChooser from "./ThemeChooser.jsx";
 import { FRAUNCES, brandSerif } from "./brandSerif.js";
 import { WORKSPACE_ON } from "./workspace.js";
+import { PROJECT_TYPES, STRATEGIC_PRIORITIES, CURRENT_FY, USUAL_FIELDS, matchChoice, fiscalYears, costCentre, usualValues, codeStart, isCodeStart, usedNumbers,
+  changedOnly, stageHelp, toNumber } from "./projectDefaults.js";
+import { SearchSelect, MoneyField, PercentField, StageTips } from "./formFields.jsx";
+import { ProjectPayments } from "./ProjectPayments.jsx";
+import { QuickUpdate } from "./QuickUpdate.jsx";
+import { LIVING_ON } from "./living/flag.js";
+import { livingData } from "./living/data.js";
+import { LivingBudget, LivingSwitch, readView, saveView } from "./living/LivingBudget.jsx";
 // Super AI on the project page and its media (preview only): one lazy chunk, absent from production.
 const aiProjectMod = () => import("./ai/ProjectAi.jsx");
 const AiProjectBrief   = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.ProjectBriefCard }))) : null;
@@ -3715,11 +3723,14 @@ function SuRequestedList({ T, rows = [], meta = {} }) {
 
 // Money released to a project that Finance has not paid out yet.
 const unpaidOf = (p) => Math.max(0, (Number(p.amount_released) || 0) - (Number(p.payments_made) || 0));
+const unreleasedOf = (p) => (Number(p.bac) || 0) - (Number(p.amount_released) || 0);
 // Dashboard lists that rank by the figure their card sums, largest first.
 const LIST_RANK = {
   budget_released: (p) => Number(p.amount_released) || 0,
   remaining_capex: (p) => Number(p.df_recommended_amount) || 0,
   released_unpaid: unpaidOf,
+  released_early: (p) => Number(p.amount_released) || 0,
+  approved_unreleased: unreleasedOf,
 };
 function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note = null }) {
   // Budget Released arrives sorted by amount released; every other list is
@@ -3739,7 +3750,8 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
     execution: { active_projects:"Active Projects", on_schedule:"On Schedule", delayed:"Delayed", over_budget:"Over Budget", scope_change:"Change in Scope", closed:"Closed" },
     financials: { payments_pending:"Payments Pending", budget_released:"Budget Released" },
     budgeting: { su_requested:"SU Requested", df_recommended:"DF Recommended", approved_projects:"Approved Projects", budgeted_projects:"Budgeted Projects", non_budgeted_projects:"Non-Budgeted Projects", carry_forward:"Carry Forward", pcds_received:"PCDs Received",
-      budget_released:"Budget Released", remaining_capex:"Remaining CAPEX · not yet approved", released_unpaid:"Released, not yet paid" },
+      budget_released:"Budget Released", remaining_capex:"Remaining CAPEX · not yet approved", released_unpaid:"Released, not yet paid",
+      released_early:"Released before approval", approved_unreleased:"Approved, not yet released" },
   };
   const filterLabel = activeCard ? (cardLabels[tab]?.[activeCard] || "All") : "All";
 
@@ -3811,7 +3823,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
             if (tab === "budgeting" && (activeCard === "df_recommended" || activeCard === "remaining_capex")) {
               metrics.push({ label:"DF Recommended", value:fmtM(p.df_recommended_amount), color:(T.goldText || GOLD) });
             }
-            if (activeCard === "budget_released") {
+            if (activeCard === "budget_released" || activeCard === "released_early" || activeCard === "approved_unreleased") {
               metrics.push({ label:"Released", value:fmtM(p.amount_released), color:T.textOf(EMERALD) });
             }
             if (activeCard === "released_unpaid") {
@@ -3856,7 +3868,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
           ...(tab === "budgeting" && (activeCard === "df_recommended" || activeCard === "remaining_capex") ? [
             { key:"df", label:"DF Recommended", align:"right", width:130, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:(T.goldText || GOLD) }}>{fmtM(p.df_recommended_amount)}</span> },
           ] : []),
-          ...(activeCard === "budget_released" ? [
+          ...((activeCard === "budget_released" || activeCard === "released_early" || activeCard === "approved_unreleased") ? [
             { key:"rel", label:"Released", align:"right", width:110, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:T.textOf(EMERALD) }}>{fmtM(p.amount_released)}</span> },
           ] : []),
           ...(activeCard === "released_unpaid" ? [
@@ -4283,6 +4295,12 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
     };
   };
 
+  // Living budget views (preview, PMO only; never in the Simulation): see src/living/.
+  const livingOffer = LIVING_ON && session?.role === "pmo" && typeof window !== "undefined" && !window.__PMO_SIM__;
+  const [livingView, setLivingView] = useState(readView);
+  const living = livingOffer && livingView !== "classic";
+  const pickView = (v) => { setLivingView(v); saveView(v); setActiveCard(null); };
+
   // Remaining CAPEX = DF recommended − approved; the same card on CAPEX Overview and Payments Status.
   const remainingKv = (d) => {
     const df = +d.df_recommended_total || 0, left = df - (+d.approved_total || 0);
@@ -4337,6 +4355,8 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
       if (activeCard === "budgeted_projects")  return dashProjects.filter(p => p.project_type === "Budgeted" && isApprovedStage(p));
       if (activeCard === "non_budgeted_projects") return dashProjects.filter(p => p.project_type !== "Budgeted" && isApprovedStage(p));
       if (activeCard === "remaining_capex")    return dashProjects.filter(p => !isApprovedStage(p) && (+p.df_recommended_amount || 0) > 0);
+      if (activeCard === "released_early")     return dashProjects.filter(p => !isApprovedStage(p) && (Number(p.amount_released)||0) > 0);
+      if (activeCard === "approved_unreleased") return dashProjects.filter(p => isApprovedStage(p) && unreleasedOf(p) > 0);
       if (activeCard === "released_unpaid")    return dashProjects.filter(p => unpaidOf(p) > 0);
       if (activeCard === "carry_forward")      return dashProjects.filter(p => p.is_carry_forward);
       if (activeCard === "pcds_received")      return dashProjects.filter(p => p.workflow_stage === "closed");
@@ -4673,8 +4693,22 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         const pc = (a, b) => (b > 0 ? Math.round((a / b) * 100) + "%" : "—");
         const [su, df, ap, rl, pd] = steps.map(s => s.m);
         const insight = `${pc(df, su)} of the SU request recommended by DF · ${pc(ap, df)} of DF approved · ${pc(pd, rl)} of released funds paid`;
+        if (living) {
+          const go = { su:"su_requested", suCut:"su_requested", df:"df_recommended", approved:"approved_projects", budgeted:"budgeted_projects", nonBudgeted:"non_budgeted_projects",
+            released:"budget_released", releasedEarly:"released_early", unpaid:"released_unpaid", remaining:"remaining_capex", approvedNotReleased:"approved_unreleased", carry:"carry_forward", pcd:"pcds_received" };
+          return (
+            <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
+              <LivingSwitch T={T} view={livingView} onChange={pickView} />
+              <LivingBudget T={T} view={livingView}
+                data={livingData({ d, projects:dashProjects, su:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), suProposals:suList.length || d.total_projects, carry:cfList })}
+                onList={(k) => (k === "paid" ? setPayOpen(true) : go[k] && toggleCard(go[k]))}
+                onProject={(id) => onSelectProject?.(id)} onFail={() => pickView("classic")} />
+            </div>
+          );
+        }
         return (
           <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
+            {livingOffer && <section><LivingSwitch T={T} view={livingView} onChange={pickView} /></section>}
             <BudgetFunnel T={T} isCompact={vp.isCompact} insight={insight}
               steps={steps}
               split={{ parent:"ap", parts:[
@@ -4879,6 +4913,25 @@ const Col = ({children,flex=1})=>{
   return <div style={{flex,minWidth:vpF.isCompact?150:0}}>{children}</div>;
 };
 
+// A row of choices as pills (stage, priority), shared with Quick update.
+const stagePills = (T) => function Pills({ value, onPick, items, label }) { return (
+    <div role="radiogroup" aria-label={label} style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
+      {items.map(([v, text, c]) => {
+        const on = String(value || "") === String(v);
+        const col = c || T.dim;
+        return <button key={v || "none"} type="button" role="radio" aria-checked={on} onClick={() => onPick(v)}
+          className="pmo-focusable ds-chip"
+          style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:R.pill, cursor:"pointer",
+            font:`${on ? 700 : 500} 12px ${TYPE.body.fontFamily}`, whiteSpace:"nowrap",
+            border:`1px solid ${on ? col : T.inputBorder}`, background: on ? `${col}${T.mode === "dark" ? "2E" : "1F"}` : T.inputBg,
+            color: on ? T.textOf(col) : T.muted, boxShadow: on ? `0 0 0 1px ${col}55` : "none" }}>
+          {c && <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:col, opacity: on ? 1 : 0.6 }} />}
+          {text}
+        </button>;
+      })}
+    </div>
+  ); };
+
 function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, prefill = null, notice = null, logNote = "" }) {
   const isEdit = !!project;
   // A new project can start from a prefill (a PDD from the E-PDD portal); the
@@ -4886,12 +4939,12 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
   const src = project || prefill;
   const initForm = () => ({
     code:src?.code||"", name:src?.name||"",
-    fiscal_year:src?.fiscal_year||"",
-    strategic_priority:src?.strategic_priority||"",
+    fiscal_year:src?.fiscal_year||(isEdit ? "" : CURRENT_FY),
+    strategic_priority:src?.strategic_priority ? matchChoice(src.strategic_priority, STRATEGIC_PRIORITIES) : "",
     sector_id:src?.sector_id||"", region_id:src?.region_id||"",
     segment_id:src?.segment_id||"", cost_center_id:src?.cost_center_id||"",
     campus_id:src?.campus_id||"",
-    project_type:src?.project_type||"", priority:src?.priority||"",
+    project_type:src?.project_type ? matchChoice(src.project_type, PROJECT_TYPES.map(t => t[0])) : "", priority:src?.priority||"",
     workflow_stage:src?.workflow_stage||"identified",
     is_carry_forward:src?.is_carry_forward||false, payments_pending:src?.payments_pending||false,
     scope_change:src?.scope_change||false, pcr:src?.pcr||false,
@@ -4911,12 +4964,60 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
   const [err, setErr] = useState(null);
   const set = (k,v) => setForm(f=>({...f,[k]:v}));
 
+  // Dropdowns and one-press filling (PMO, 22 Dec 2026). `peers` = the portal's own projects: they give each cost
+  // centre's usual region, organisation, campus, segment and strategic priority, and the project IDs already used.
+  const [peers, setPeers] = useState([]);
+  useEffect(() => {
+    let on = true;
+    supa("/rest/v1/projects?select=id,code,fiscal_year,cost_center_id,campus_id,region_id,segment_id,sector_id,strategic_priority", {}, session.access_token)
+      .then(r => { if (on) setPeers(r || []); }).catch(() => { /* the lists still work, only the filling is missing */ });
+    return () => { on = false; };
+  }, [session.access_token]);
+  const usual = useMemo(() => usualValues(peers), [peers]);
+  const [filled, setFilled] = useState(null);       // { cc, before, fields:[labels] } of the last cost-centre pick
+  const [auto, setAuto] = useState({});             // fields that hold a filled-in value the PMO has not touched
+  const ccName = (id) => (lookups.cost_centers || []).find(c => c.id === id)?.name || "";
+  const startNow = codeStart(ccName(form.cost_center_id), form.fiscal_year);
+  const used = usedNumbers(startNow, peers.filter(x => x.id !== project?.id));
+  const sameCode = form.code.trim() && !isCodeStart(form.code) ? peers.find(x => x.id !== project?.id && String(x.code || "").trim() === form.code.trim()) : null;
+  const byHand = (k, v) => { setAuto(a => ({ ...a, [k]: false })); set(k, v); };
+  const pickCostCentre = (id) => {
+    const vals = usual[id]?.values || {}, next = { cost_center_id: id }, marks = { ...auto }, names = [];
+    for (const [k, label] of USUAL_FIELDS) {
+      if (!vals[k] || String(form[k] || "") === String(vals[k])) continue;
+      next[k] = vals[k]; marks[k] = true; names.push(label);
+    }
+    const start = codeStart(ccName(id), form.fiscal_year);
+    if (start && (!form.code.trim() || form.code.trim() === "-" || isCodeStart(form.code))) { next.code = start; if (start !== form.code) names.push("start of the Project ID"); }
+    setFilled(names.length ? { cc: id, before: Object.fromEntries(Object.keys(next).map(k => [k, form[k]])), fields: names } : null);
+    setAuto(marks); setForm(f => ({ ...f, ...next }));
+  };
+  const undoFill = () => { setForm(f => ({ ...f, ...filled.before, cost_center_id: filled.cc })); setAuto({}); setFilled(null); };
+  const pickYear = (v) => setForm(f => {
+    const start = codeStart(ccName(f.cost_center_id), v);
+    return { ...f, fiscal_year: v, ...(start && isCodeStart(f.code) ? { code: start } : {}) };
+  });
+  // The database sets the actual start to a new release date; show it here before saving.
+  const setRelease = (v) => setForm(f => ({ ...f, budget_release_date: v, ...(v ? { actual_start_date: v } : {}) }));
+  const help = stageHelp(form, new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10));
+  const ccItems = useMemo(() => {
+    const rows = (lookups.cost_centers || []).map(c => {
+      const i = costCentre(c.name), u = usual[c.id];
+      return { value: c.id, label: i.label, code: i.code, n: u?.n || 0,
+        hint: [u?.values.campus_id && (lookups.campuses || []).find(x => x.id === u.values.campus_id)?.name, u?.n && `${u.n} project${u.n === 1 ? "" : "s"}`].filter(Boolean).join(" · ") || null,
+        group: u?.n ? "Used this year" : "Not used yet" };
+    });
+    return [{ value:"", label:"None" }, ...rows.sort((a, b) => (b.n > 0) - (a.n > 0) || a.label.localeCompare(b.label))];
+  }, [lookups, usual]);
+
   const save = async () => {
     if (!form.name.trim()) return setErr("Project name is required.");
+    if (sameCode) return setErr(`${form.code.trim()} is already used by another project. Enter the right project ID or leave the number out.`);
     setErr(null); setSaving(true);
     let created = null;
     try {
       const payload = { ...form,
+        code: isCodeStart(form.code) ? "" : form.code.trim(),        // only the start was filled in: SAP has not given the number yet
         fiscal_year:form.fiscal_year||null,
         strategic_priority:form.strategic_priority||null,
         sector_id:form.sector_id||null, region_id:form.region_id||null,
@@ -4929,17 +5030,19 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
         notes:form.notes||null,
         duration_months:calcDurationMonths(form.start_date, form.end_date),
         manual_schedule_flag:form.manual_schedule_flag||null, manual_budget_flag:form.manual_budget_flag||null,
-        su_requested_amount:parseFloat(form.su_requested_amount)||0,
-        df_recommended_amount:parseFloat(form.df_recommended_amount)||0,
-        bac:parseFloat(form.bac)||0, amount_released:parseFloat(form.amount_released)||0,
+        su_requested_amount:toNumber(form.su_requested_amount),
+        df_recommended_amount:toNumber(form.df_recommended_amount),
+        bac:toNumber(form.bac), amount_released:toNumber(form.amount_released),
         budget_release_date:form.budget_release_date||null,
-        payments_made:parseFloat(form.payments_made)||0, pct_complete:parseFloat(form.pct_complete)||0,
-        actual_cost:parseFloat(form.actual_cost)||0,
+        pct_complete:toNumber(form.pct_complete), actual_cost:toNumber(form.actual_cost),
         scope_change:form.scope_change||false,
         pcr:!!form.pcr,
       };
+      delete payload.payments_made;                                    // the total of the itemised payments, never typed
       if (isEdit) {
-        await supa(`/rest/v1/projects?id=eq.${project.id}`,{method:"PATCH",body:JSON.stringify(payload),headers:{"Prefer":"return=minimal"}},session.access_token);
+        const changed = changedOnly(payload, project);
+        if (!Object.keys(changed).length) { await onSaved(null); setSaving(false); return; }
+        await supa(`/rest/v1/projects?id=eq.${project.id}`,{method:"PATCH",body:JSON.stringify(changed),headers:{"Prefer":"return=minimal"}},session.access_token);
       } else {
         created = await supa("/rest/v1/projects",{method:"POST",body:JSON.stringify(payload),headers:{"Prefer":"return=representation"}},session.access_token);
         created = Array.isArray(created) ? created[0] : created;
@@ -5000,48 +5103,34 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
   // Plain functions, not components: a component defined here would remount on every keystroke.
   const sec = (k, title) => <div data-step={k} style={{ scrollMarginTop:4 }}><Sec T={T} title={title}/></div>;
   // Coloured segmented pills (Priority, Stage): one tap, the colour says what it is.
-  const pills = ({ value, onPick, items, label }) => (
-    <div role="radiogroup" aria-label={label} style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
-      {items.map(([v, text, c]) => {
-        const on = String(value || "") === String(v);
-        const col = c || T.dim;
-        return <button key={v || "none"} type="button" role="radio" aria-checked={on} onClick={() => onPick(v)}
-          className="pmo-focusable ds-chip"
-          style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"6px 11px", borderRadius:R.pill, cursor:"pointer",
-            font:`${on ? 700 : 500} 12px ${TYPE.body.fontFamily}`, whiteSpace:"nowrap",
-            border:`1px solid ${on ? col : T.inputBorder}`, background: on ? `${col}${T.mode === "dark" ? "2E" : "1F"}` : T.inputBg,
-            color: on ? T.textOf(col) : T.muted, boxShadow: on ? `0 0 0 1px ${col}55` : "none" }}>
-          {c && <span aria-hidden="true" style={{ width:7, height:7, borderRadius:"50%", background:col, opacity: on ? 1 : 0.6 }} />}
-          {text}
-        </button>;
-      })}
-    </div>
-  );
+  const pills = stagePills(T);
   const priItems = [["", "None"], ["top_priority","1st Priority"], ["second_priority","2nd Priority"], ["third_priority","3rd Priority"], ["carry_forward","Carry Forward"]]
     .concat(form.priority === "first_priority" ? [["first_priority","First Priority"]] : [])
     .map(([v, t]) => [v, t, PRIORITY_META[v]?.color]);
   const stageItems = ["pdd_not_submitted","identified","df_review","ed_review","mt_review","approved","closed"]
     .map(k => [k, STAGE_META[k].label, STAGE_META[k].color]);
   // Money field with its reading in millions underneath (values are stored in full rupees).
-  const money = (k, label) => (
+  const money = (k, label, same) => (
     <Col><label style={lbl}>{label}</label>
-      {/* A zero shows as an empty box with a "0" placeholder (saved the same: empty counts as 0). */}
-      <input type="number" step="0.1" value={form[k] === 0 ? "" : form[k]} placeholder="0" onChange={e=>set(k,e.target.value)} style={inp}/>
-      <div style={{ ...TYPE.caption, marginTop:4, color: +form[k] ? T.textSoft : T.dim, fontVariantNumeric:"tabular-nums" }}>
-        {+form[k] ? `PKR ${dsM(+form[k], { digits: Math.abs(+form[k]) < 1e7 ? 2 : 1 })}` : "—"}</div>
+      <MoneyField T={T} value={form[k]} onChange={v => set(k, v)} same={same} inputStyle={inp} aria-label={label} data-money={k}
+        readable={n => `PKR ${dsM(n, { digits: n < 1e7 ? 2 : 1 })}`} />
     </Col>
   );
+  // A payment is saved on its own: closing the window then refreshes the page behind it.
+  const paidRef = useRef(false);
+  const leave = () => (paidRef.current ? onSaved(null) : onClose());
+  const chosen = (k) => auto[k] ? <span title="Filled in from the cost centre. Change it if it is different." style={{ color:T.textOf(T.positive), marginLeft:6, letterSpacing:0, textTransform:"none", fontWeight:600 }}>filled in</span> : null;
   const date = (k, label, extra) => (
     <Col><label style={lbl}>{label}{extra}</label>
-      <DateField T={T} value={form[k]} onChange={v => set(k, v)} aria-label={label} /></Col>
+      <DateField T={T} value={form[k]} onChange={k === "budget_release_date" ? setRelease : v => set(k, v)} aria-label={label} /></Col>
   );
 
   return (
-    <Modal T={T} onClose={onClose} width={rail ? 900 : 720} icon={FolderKanban}
+    <Modal T={T} onClose={leave} width={rail ? 900 : 720} icon={FolderKanban}
       title={isEdit ? `Edit project${project.code && project.code !== "-" ? ` — ${project.code}` : ""}` : "New project"}
       sub={isEdit ? project.name : prefill ? "Filled in from the PDD. Check every field, then create." : "Add a capital project to the FY 2026-27 portfolio"}
       footer={<>
-        <Button T={T} variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button T={T} variant="ghost" onClick={leave}>Cancel</Button>
         <Button T={T} variant="gold" onClick={save} loading={saving}>
           {isEdit ? "Save changes" : "Create project"}
         </Button>
@@ -5088,24 +5177,41 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
 
         {sec("basic", "Basic")}
         <Row>
-          <Col flex={1}><label style={lbl}>Code *</label><input value={form.code} onChange={e=>set("code",e.target.value)} placeholder="PRJ-2627-099" style={inp}/></Col>
+          <Col flex={1}><label style={lbl}>Project ID (SAP)</label><input value={form.code} onChange={e=>set("code",e.target.value)} placeholder={startNow ? `${startNow}01` : "e.g. RU.272107-01"} aria-label="Project ID" data-field="code" style={inp}/>
+            <div style={{ ...TYPE.caption, marginTop:4, color: sameCode ? T.textOf(T.danger) : T.muted }}>
+              {sameCode ? "Already used by another project" : isCodeStart(form.code) ? `Add the last two digits from SAP${used.length ? ` · used: ${used.join(", ")}` : ""}` : ""}</div></Col>
           <Col flex={3}><label style={lbl}>Name *</label><input value={form.name} onChange={e=>set("name",e.target.value)} placeholder="Project name" style={inp}/></Col>
         </Row>
 
         {sec("class", "Classification")}
+        <Row mb={filled ? 8 : 14}>
+          <Col flex={vpPF.isCompact ? "1 1 100%" : 2}><label style={lbl}>Cost Centre</label>
+            <SearchSelect T={T} value={form.cost_center_id} items={ccItems} onChange={pickCostCentre} placeholder="Choose a cost centre" searchPlaceholder="Search name, code or campus" aria-label="Cost Centre" data-field="cost-centre" /></Col>
+          <Col><label style={lbl}>Project Type</label>
+            <Select T={T} value={form.project_type} onChange={e=>set("project_type",e.target.value)} style={sel} aria-label="Project Type"><option value="">— Choose —</option>
+              {PROJECT_TYPES.concat(form.project_type && !PROJECT_TYPES.some(t => t[0] === form.project_type) ? [[form.project_type, form.project_type]] : []).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</Select></Col>
+          <Col><label style={lbl}>Fiscal Year</label>
+            <Select T={T} value={form.fiscal_year} onChange={e=>pickYear(e.target.value)} style={sel} aria-label="Fiscal Year"><option value="">— Choose —</option>
+              {fiscalYears([...peers, { fiscal_year:form.fiscal_year }]).map(y => <option key={y} value={y}>{y}</option>)}</Select></Col>
+        </Row>
+        {filled && (
+          <div role="status" data-filled="" style={{ display:"flex", alignItems:"center", gap:10, flexWrap:"wrap", marginBottom:14, padding:"8px 12px", borderRadius:R.sm,
+            background:`${T.positive}14`, border:`1px solid ${T.positive}40`, ...TYPE.bodySm, color:T.textSoft }}>
+            <CheckCircle2 size={14} color={T.textOf(T.positive)} style={{ flexShrink:0 }} />
+            <span style={{ flex:"1 1 200px", minWidth:0 }}>Filled in from this cost centre's other projects: <b style={{ color:T.text }}>{filled.fields.join(", ")}</b></span>
+            <Button T={T} size="sm" variant="ghost" onClick={undoFill}>Undo</Button>
+          </div>
+        )}
         <Row>
-          <Col><label style={lbl}>Segment</label><Select T={T} value={form.sector_id} onChange={e=>set("sector_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.sectors.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Col>
-          <Col><label style={lbl}>Region</label><Select T={T} value={form.region_id} onChange={e=>set("region_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.regions.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</Select></Col>
-          <Col><label style={lbl}>Organization</label><Select T={T} value={form.segment_id} onChange={e=>set("segment_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.segments.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</Select></Col>
+          <Col><label style={lbl}>Region{chosen("region_id")}</label><Select T={T} value={form.region_id} onChange={e=>byHand("region_id",e.target.value)} style={sel} aria-label="Region"><option value="">— None —</option>{(lookups.regions||[]).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select></Col>
+          <Col><label style={lbl}>Organization{chosen("segment_id")}</label><Select T={T} value={form.segment_id} onChange={e=>byHand("segment_id",e.target.value)} style={sel} aria-label="Organization"><option value="">— None —</option>{(lookups.segments||[]).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select></Col>
+          <Col><label style={lbl}>Campus / Site{chosen("campus_id")}</label><Select T={T} value={form.campus_id} onChange={e=>byHand("campus_id",e.target.value)} style={sel} aria-label="Campus / Site"><option value="">— None —</option>{(lookups.campuses||[]).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select></Col>
         </Row>
         <Row>
-          <Col flex={2}><label style={lbl}>Cost Centre</label><Select T={T} value={form.cost_center_id} onChange={e=>set("cost_center_id",e.target.value)} style={sel}><option value="">— None —</option>{lookups.cost_centers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Col>
-          <Col flex={2}><label style={lbl}>Campus / Site</label><Select T={T} value={form.campus_id} onChange={e=>set("campus_id",e.target.value)} style={sel}><option value="">— None —</option>{(lookups.campuses||[]).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Col>
-        </Row>
-        <Row>
-          <Col><label style={lbl}>Project Type</label><input value={form.project_type} onChange={e=>set("project_type",e.target.value)} placeholder="e.g. Construction" style={inp}/></Col>
-          <Col><label style={lbl}>Fiscal Year</label><input value={form.fiscal_year} onChange={e=>set("fiscal_year",e.target.value)} placeholder="e.g. FY 2026-27" style={inp}/></Col>
-          <Col flex={2}><label style={lbl}>Strategic Priority</label><input value={form.strategic_priority} onChange={e=>set("strategic_priority",e.target.value)} placeholder="e.g. Infrastructure Development" style={inp}/></Col>
+          <Col><label style={lbl}>Segment{chosen("sector_id")}</label><Select T={T} value={form.sector_id} onChange={e=>byHand("sector_id",e.target.value)} style={sel} aria-label="Segment"><option value="">— None —</option>{(lookups.sectors||[]).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</Select></Col>
+          <Col flex={2}><label style={lbl}>Strategic Priority{chosen("strategic_priority")}</label>
+            <Select T={T} value={form.strategic_priority} onChange={e=>byHand("strategic_priority",e.target.value)} style={sel} aria-label="Strategic Priority"><option value="">— Choose —</option>
+              {STRATEGIC_PRIORITIES.concat(form.strategic_priority && !STRATEGIC_PRIORITIES.includes(form.strategic_priority) ? [form.strategic_priority] : []).map(v => <option key={v} value={v}>{v}</option>)}</Select></Col>
         </Row>
         <div style={{ marginBottom:4 }}>
           <label style={lbl}>Priority</label>
@@ -5116,6 +5222,8 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
         <div style={{ marginBottom:14 }}>
           <label style={lbl}>Stage</label>
           {pills({ label:"Stage", value:form.workflow_stage, onPick:v => set("workflow_stage", v), items:stageItems })}
+          {(isEdit || form.workflow_stage === "closed" || form.workflow_stage === "approved") && (help.tips.length > 0 || help.ask.length > 0) &&
+            <div style={{ marginTop:10 }}><StageTips T={T} help={help} onApply={v => setForm(f => ({ ...f, ...v }))} /></div>}
         </div>
         <div>
           <label style={{...lbl,marginBottom:8}}>Flags</label>
@@ -5129,15 +5237,17 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
         {sec("money", "Money (PKR, full rupees)")}
         <Row>
           {money("su_requested_amount", "SU Requested")}
-          {money("df_recommended_amount", "DF Recommended")}
-          {money("bac", "BAC (Sanctioned)")}
+          {money("df_recommended_amount", "DF Recommended", [{ label:"SU", value:toNumber(form.su_requested_amount) }])}
+          {money("bac", "BAC (Sanctioned)", [{ label:"DF", value:toNumber(form.df_recommended_amount) }])}
         </Row>
-        <Row mb={0}>
-          {money("amount_released", "Amount Released")}
+        <Row>
+          {money("amount_released", "Amount Released", [{ label:"BAC", value:toNumber(form.bac) }])}
           {date("budget_release_date", "Budget Released Date")}
-          {money("payments_made", "Payments Made")}
           {money("actual_cost", "Actual Cost")}
         </Row>
+        {isEdit
+          ? <ProjectPayments T={T} session={session} supa={supa} project={project} inputStyle={inp} onTotal={() => { paidRef.current = true; }} />
+          : <div style={{ ...TYPE.caption, color:T.muted }}>Payments are added after the project is created: Payments Made is their total.</div>}
 
         {sec("sched", "Schedule")}
         <Row>
@@ -5156,8 +5266,7 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
           {date("pcd_received_date", "PCD Receiving Date")}
         </Row>
         <Row mb={0}>
-          <Col><label style={lbl}>% Complete</label><input type="number" min="0" max="100" value={form.pct_complete} onChange={e=>set("pct_complete",e.target.value)} style={inp}/>
-            <div style={{ marginTop:6 }}><Meter T={T} parts={Math.max(0, Math.min(100, +form.pct_complete || 0)) / 100} color={T.positive} /></div></Col>
+          <Col flex={vpPF.isCompact ? "1 1 100%" : 2}><label style={lbl}>% Complete</label><PercentField T={T} value={form.pct_complete} onChange={v => set("pct_complete", v)} /></Col>
           <Col><label style={lbl}>Schedule Status</label><Select T={T} value={form.manual_schedule_flag} onChange={e=>set("manual_schedule_flag",e.target.value)} style={sel}><option value="">— Auto —</option><option value="not_started">Not Started</option><option value="on_time">On Time</option><option value="delayed">Delayed</option></Select></Col>
           <Col><label style={lbl}>Budget Status</label><Select T={T} value={form.manual_budget_flag} onChange={e=>set("manual_budget_flag",e.target.value)} style={sel}><option value="">— Auto —</option><option value="not_started">Not Started</option><option value="within">Within Budget</option><option value="over">Over Budget</option></Select></Col>
         </Row>
@@ -5650,13 +5759,13 @@ function ImportExcelModal({ T, session, lookups, onImported, onClose }) {
       const toInsert = parsed.map(r => ({
         code:r.code, name:r.name,
         fiscal_year:         r.fiscal_year              || null,
-        strategic_priority:  r.strategic_priority       || null,
+        strategic_priority:  (r.strategic_priority && matchChoice(r.strategic_priority, STRATEGIC_PRIORITIES)) || null,
         sector_id:           lmap.sectors[r.sector_name?.toLowerCase()]      || null,
         region_id:           lmap.regions[r.region_name?.toLowerCase()]      || null,
         segment_id:          lmap.segments[r.segment_name?.toLowerCase()]    || null,
         cost_center_id:      lmap.cost_centers[r.cost_center_name?.toLowerCase()] || null,
         campus_id:           lmap.campuses[r.campus?.toLowerCase()] || null,
-        project_type:        r.project_type   || null,
+        project_type:        (r.project_type && matchChoice(r.project_type, PROJECT_TYPES.map(t => t[0]))) || null,
         priority:            validPrio(r.priority),
         workflow_stage:      validStage(r.workflow_stage),
         su_requested_amount:   (parseFloat(r.su_requested_amount)||0) * 1e6,
@@ -5938,6 +6047,11 @@ function ProjectsPage({ T, session, onSelectProject,
   const [showForm,     setShowForm]     = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [editProject,  setEditProject]  = useState(null);
+  const [quick,        setQuick]        = useState(null);          // Quick update window
+  const openQuick = async (p) => {
+    try { const full = await supa(`/rest/v1/projects?id=eq.${p.id}&select=*`, {}, session.access_token); if (full?.[0]) setQuick(full[0]); else toast({ tone:"danger", message:"This project could not be opened." }); }
+    catch (e) { toast({ tone:"danger", title:"Could not open it", message:String(e.message || e) }); }
+  };
   const [showImport,   setShowImport]   = useState(false);
   const [confirmDel,   setConfirmDel]   = useState(null);
   const [deleting,     setDeleting]     = useState(false);
@@ -6631,6 +6745,7 @@ function ProjectsPage({ T, session, onSelectProject,
                         </>
                       ) : (
                         <>
+                          <IconButton T={T} icon={Zap} size={13} title="Quick update" data-quick={p.id} onClick={() => openQuick(p)} />
                           <IconButton T={T} icon={Edit2} size={13} title="Edit project"
                             onClick={async () => {
                               const full = await supa(`/rest/v1/projects?id=eq.${p.id}&select=*`, {}, session.access_token);
@@ -6680,7 +6795,7 @@ function ProjectsPage({ T, session, onSelectProject,
                   <col key={c.key} style={{ width:`${(c.min / totalMin) * 100}%` }} />
                 ));
               })()}
-              {isPMO && <col style={{ width:84 }} />}
+              {isPMO && <col style={{ width:116 }} />}
             </colgroup>
             <thead data-tour="projects-thead">
               <tr ref={setHeadRowEl}>
@@ -6689,7 +6804,7 @@ function ProjectsPage({ T, session, onSelectProject,
                   position:"sticky", top:tbH, zIndex:3, textAlign:"left" }}>#</th>
                 {visible.map(c => <SortHead key={c.key} col={c} />)}
                 {isPMO && (
-                  <th style={{ ...TYPE.label, color:T.muted, padding:"10px 12px 8px", width:84,
+                  <th style={{ ...TYPE.label, color:T.muted, padding:"10px 12px 8px", width:116,
                     textAlign:"center", background:T.surfaceRaised, boxShadow:`inset 0 -1px 0 ${T.border}`,
                     position:"sticky", top:tbH, zIndex:3 }}>Actions</th>
                 )}
@@ -6790,6 +6905,7 @@ function ProjectsPage({ T, session, onSelectProject,
                           </div>
                         ) : (
                           <RowActions T={T}>
+                            <RowAction T={T} icon={Zap} title="Quick update" data-quick={p.id} onClick={() => openQuick(p)} />
                             <RowAction T={T} icon={Edit2} title="Edit project"
                               onClick={async () => {
                                 const full = await supa(`/rest/v1/projects?id=eq.${p.id}&select=*`, {}, session.access_token);
@@ -6863,6 +6979,9 @@ function ProjectsPage({ T, session, onSelectProject,
       )}
 
       {/* Modals */}
+      {quick && <QuickUpdate T={T} session={session} supa={supa} project={quick} pills={stagePills(T)}
+        onSaved={() => { setQuick(null); load(); }} onClose={() => setQuick(null)}
+        onFull={() => { setEditProject(quick); setQuick(null); setShowForm(true); }} />}
       {showForm&&<ProjectFormModal T={T} session={session} project={editProject} lookups={lookups} onSaved={()=>{setShowForm(false);setEditProject(null);load();}} onClose={()=>{setShowForm(false);setEditProject(null);}}/>}
       {showImport&&<ImportExcelModal T={T} session={session} lookups={lookups} onImported={()=>{setShowImport(false);load();}} onClose={()=>setShowImport(false)}/>}
 

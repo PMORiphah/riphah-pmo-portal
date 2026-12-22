@@ -1,0 +1,1 @@
+import{r as a}from"./index-DTOqg86w.js";import{P as t,Q as o}from"./BarChart-CMt1K6P2.js";var p=["axis"],s=a.forwardRef((r,e)=>a.createElement(t,{chartName:"AreaChart",defaultTooltipEventType:"axis",validateTooltipEventTypes:p,tooltipPayloadSearcher:o,categoricalChartProps:r,ref:e}));export{s as A};
