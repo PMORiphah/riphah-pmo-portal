@@ -131,11 +131,20 @@ async function viaGemini(run: Run, g: Gen): Promise<GenOut> {
 export async function generate(run: Run, g: Gen): Promise<GenOut> {
   let claudeErr = "";
   if (!run.preferGemini && (Deno.env.get("ANTHROPIC_API_KEY") ?? "").trim()) {
-    try {
-      const out = await viaClaude(run, g);
-      run.models.push(out.model);
-      return out;
-    } catch (e) { claudeErr = String((e as Error)?.message ?? e); }
+    // A busy moment (429 concurrent requests / 529 overloaded) is retried once after a short pause before Gemini:
+    // the 22 Dec 2026 sweep fell to Gemini on 12 of 60 questions this way, and Gemini mixed up figures.
+    for (let i = 0; i < 2; i++) {
+      try {
+        const out = await viaClaude(run, g);
+        run.models.push(out.model);
+        return out;
+      } catch (e) {
+        claudeErr = String((e as Error)?.message ?? e);
+        const busy = [429, 529, 503].includes(Number((e as any)?.status)) || /rate_limit|overloaded/i.test(claudeErr);
+        if (!busy || i || run.deadline - Date.now() < 20_000) break;
+        await new Promise((r) => setTimeout(r, 1500 + Math.floor(Math.random() * 2000)));
+      }
+    }
   }
   try {
     const out = await viaGemini(run, g);

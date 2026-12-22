@@ -83,6 +83,7 @@ export function selectionFor(projects: Row[], q: string): { text: string; rows: 
 }
 
 /** Portfolio-wide facts for every project the reader may see (rows already RLS-scoped). */
+const addDays = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
 export function factsBlock(projects: Row[], today: string): string {
   const capex = projects.filter((p) => !isInvestment(p)), inv = projects.filter(isInvestment);
   const L: string[] = [];
@@ -128,7 +129,17 @@ export function factsBlock(projects: Row[], today: string): string {
   L.push(`CAPEX with budget released but no budget release date: ${noDate.length}: ${names(noDate)}`);
   L.push(`CAPEX not approved but with budget released: ${relNotAp.length}, released ${fig(sum(relNotAp, "amount_released"))}: ${names(relNotAp)}`);
   L.push(`CAPEX with no project manager: ${noPm.length}: ${names(noPm)}`);
-  L.push(`CAPEX at stage Approved whose planned finish (before ${today}) has passed with no actual finish: ${late.length}: ${names(late)}`);
+  // Approved budget not yet released (approved projects only), computed here so the model never subtracts (sweep, 22 Dec 2026).
+  const apc = ap(capex);
+  const short = apc.filter((p) => num(p.bac) - num(p.amount_released) > 0.5).sort((a, b) => (num(b.bac) - num(b.amount_released)) - (num(a.bac) - num(a.amount_released)));
+  L.push(`Approved CAPEX projects: approved budget (BAC) ${fig(sum(apc, "bac"))} minus released ${fig(sum(apc, "amount_released"))} = still to be released ${fig(sum(apc, "bac") - sum(apc, "amount_released"))}; ` +
+    `projects with approved budget not fully released: ${short.length}: ${short.map((p) => `${label(p)} (approved ${fig(p.bac)}, released ${fig(p.amount_released)}, still to release ${fig(num(p.bac) - num(p.amount_released))})`).join(" | ") || "none"}`);
+  const pcr = projects.filter((p) => p.pcr === true);
+  L.push(`Projects marked PCR (Project Change Request ticked in the portal): ${pcr.length}: ${names(pcr)}`);
+  const soon = capex.filter((p) => p.end_date && !p.actual_end_date && String(p.end_date) >= today && String(p.end_date) <= addDays(today, 30))
+    .sort((a, b) => String(a.end_date).localeCompare(String(b.end_date)));
+  L.push(`CAPEX with planned finish in the next 30 days (${today} to ${addDays(today, 30)}), no actual finish: ${soon.length}: ${soon.map((p) => `${label(p)} (${p.campus ?? ""}, ${STAGE[p.workflow_stage] ?? p.workflow_stage}, end ${p.end_date}, ${num(p.pct_complete)}%)`).join(" | ") || "none"}`);
+  L.push(`CAPEX at stage Approved whose planned finish (before ${today}) has passed with no actual finish (overdue / late): ${late.length}: ${late.map((p) => `${label(p)} (${p.campus ?? ""}, end ${p.end_date}, ${num(p.pct_complete)}%)`).join(" | ") || "none"}`);
   L.push(`</facts>`);
   return L.join("\n");
 }
