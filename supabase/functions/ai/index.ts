@@ -858,6 +858,8 @@ Deno.serve(async (req: Request) => {
       return keys;
     },
   };
+  // Smoke-test mode only: {model} picks another Claude model for a comparison run (22 Dec 2026, Opus 5.6 test).
+  if (test && typeof b.model === "string" && /^claude-(opus|sonnet)-5-[56]$/.test(b.model)) run.claudeModel = b.model;
   const c: Ctx = { uid, name, level, test, auth, db, run, t0 };
   const meta = () => ({ model: run.models.at(-1) ?? "none", ms: Date.now() - t0, cost_usd: Number(run.cost.toFixed(5)), ...(test ? { test: true } : {}) });
   try {
