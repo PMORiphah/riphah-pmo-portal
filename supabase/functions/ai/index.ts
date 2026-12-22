@@ -750,7 +750,7 @@ Deno.serve(async (req: Request) => {
   let preferGemini = false;
   try {
     const [day, recent] = await Promise.all([
-      svc.get(`ai_usage?select=cost_usd&job=like.ui:*&at=gte.${enc(pkMidnightUtc())}`),
+      svc.get(`ai_usage?select=cost_usd&job=like.ui:*&ref=not.is.null&at=gte.${enc(pkMidnightUtc())}`),
       uid ? svc.get(`ai_usage?select=id&job=like.ui:*&ref=eq.${uid}&ok=eq.true&at=gte.${enc(new Date(Date.now() - 3600_000).toISOString())}&limit=${HOUR_LIMIT + 1}`) : Promise.resolve([]),
     ]);
     if (recent.length > HOUR_LIMIT) return json({ ok: false, error: "You have asked the assistant a lot in the last hour. Please try again a little later.", model: "none", ms: Date.now() - t0, cost_usd: 0 });
