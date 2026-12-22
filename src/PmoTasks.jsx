@@ -1057,19 +1057,20 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
             legend={[{ label: "Added", color: BRAND.gold }, { label: "Completed", color: DATA.positive }]}>
             <div style={{ height: CH }}>
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weeks} margin={{ top: 16, right: 6, left: -18, bottom: 0 }} barGap={2} barCategoryGap="24%">
+                <AreaChart data={weeks} margin={{ top: 16, right: 10, left: -18, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="ptDone" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={DATA.positive} stopOpacity={0.5} /><stop offset="100%" stopColor={DATA.positive} stopOpacity={0} /></linearGradient>
+                    <linearGradient id="ptAdd" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={BRAND.gold} stopOpacity={0.35} /><stop offset="100%" stopColor={BRAND.gold} stopOpacity={0} /></linearGradient>
+                  </defs>
                   <CartesianGrid stroke={T.border} vertical={false} />
                   <XAxis dataKey="name" tick={axis(T)} tickLine={false} axisLine={{ stroke: T.border }} interval={compact ? 1 : "preserveStartEnd"} minTickGap={8} />
                   <YAxis allowDecimals={false} tick={axis(T)} tickLine={false} axisLine={false} />
-                  <Tooltip cursor={{ fill: T.rowHover }} content={(p) => <Tip {...p} T={T} label={p.label ? `Week of ${p.label}` : ""} />} />
-                  <Bar dataKey="added" name="Added" fill={BRAND.gold} radius={[4, 4, 0, 0]} maxBarSize={14} {...AL(150, 900)}>
-                    {weeks.map((w, i) => <Cell key={i} fillOpacity={i === weeks.length - 1 ? 0.55 : 0.95} />)}
-                  </Bar>
-                  <Bar dataKey="completed" name="Completed" fill={DATA.positive} radius={[4, 4, 0, 0]} maxBarSize={14} {...AL(350, 900)}
-                    label={barValueLabel(T, (v) => v, { min: 0 })}>
-                    {weeks.map((w, i) => <Cell key={i} fillOpacity={i === weeks.length - 1 ? 0.55 : 0.95} />)}
-                  </Bar>
-                </BarChart>
+                  <Tooltip content={(p) => <Tip {...p} T={T} label={p.label ? `Week of ${p.label}` : ""} />} />
+                  <Area type="monotone" dataKey="added" name="Added" stroke={BRAND.gold} strokeWidth={2} fill="url(#ptAdd)"
+                    dot={{ r: 2.5, fill: BRAND.gold, strokeWidth: 0 }} activeDot={{ r: 5 }} {...AL(150, 1100)} />
+                  <Area type="monotone" dataKey="completed" name="Completed" stroke={DATA.positive} strokeWidth={2.5} fill="url(#ptDone)"
+                    dot={{ r: 2.5, fill: DATA.positive, strokeWidth: 0 }} activeDot={{ r: 5 }} {...AL(400, 1100)} />
+                </AreaChart>
               </ResponsiveContainer>
             </div>
           </ChartCard>
@@ -1077,14 +1078,24 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
             title="Open tasks by due date"
             insight={dueTotal ? `${overdueN} of ${dueTotal} open task${dueTotal === 1 ? " is" : "s are"} overdue` : "Everything is completed"}>
             {dueSplit.length ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: SP.md, paddingTop: 4 }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: SP.md, paddingTop: 2 }}>
                 <div role="img" aria-label={dueSplit.map(d => `${d.name} ${d.value}`).join(", ")}
-                  style={{ display: "flex", height: 22, borderRadius: 7, overflow: "hidden", gap: 2 }}>
-                  {dueSplit.map((d, i) => (
-                    <span key={d.name} title={`${d.name}: ${d.value}`} className="ds-grow"
-                      style={{ flex: `${d.value} 1 0`, background: d.color, animationDelay: `${i * 90}ms` }} />
-                  ))}
+                  style={{ position: "relative", width: "100%", height: 190, flexShrink: 0 }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={dueSplit} dataKey="value" nameKey="name" innerRadius="64%" outerRadius="94%" paddingAngle={dueSplit.length > 1 ? 3 : 0}
+                        cornerRadius={6} stroke="none" startAngle={90} endAngle={-270} {...AL(150, 1200)}>
+                        {dueSplit.map((d, i) => <Cell key={i} fill={d.color} />)}
+                      </Pie>
+                      <Tooltip content={(p) => <Tip {...p} T={T} />} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+                    <div style={{ ...TYPE.metric, fontSize: 28, color: T.text, fontVariantNumeric: "tabular-nums" }}>{dueTotal}</div>
+                    <div style={{ ...TYPE.label, color: T.muted }}>open</div>
+                  </div>
                 </div>
+                <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: SP.md }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {dueSplit.map(d => (
                     <div key={d.name} style={{ display: "grid", gridTemplateColumns: "12px minmax(0,1fr) auto auto", alignItems: "center", gap: 10 }}>
@@ -1097,6 +1108,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
                 </div>
                 <div style={{ ...TYPE.caption, color: T.dim, borderTop: `1px solid ${T.border}`, paddingTop: 8 }}>
                   {k.open} open task{k.open === 1 ? "" : "s"} across all lists, Pending PRs included
+                </div>
                 </div>
               </div>
             ) : <div style={{ height: 120, display: "grid", placeItems: "center", ...TYPE.bodySm, color: T.muted }}>Everything is completed.</div>}
