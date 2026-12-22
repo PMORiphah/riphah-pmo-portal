@@ -545,19 +545,20 @@ async function testQuestions(): Promise<any[]> {
 const JUDGE_SCHEMA = { type: "object", additionalProperties: false, required: ["verdict", "note"],
   properties: { verdict: { type: "string", enum: ["correct", "partly", "wrong", "refused"] }, note: { type: "string" } } };
 /** Ask the assistant (test mode: acts as the PMO) and grade its answer with the judge. */
-async function askAndJudge(q: any, job: string): Promise<{ answer: string | null; reply: any; verdict: string; note: string; ms: number }> {
+async function askAndJudge(q: any, job: string, model?: string): Promise<{ answer: string | null; reply: any; verdict: string; note: string; ms: number }> {
   const anon = env("SUPABASE_ANON_KEY");
   const t0 = Date.now();
   let reply: any = null, err = "";
   try {
     const r = await fetch(`${SUPA}/functions/v1/ai`, { method: "POST", headers: { "content-type": "application/json", apikey: anon, Authorization: `Bearer ${anon}`, "x-cron-secret": env("CRON_SECRET") },
-      body: JSON.stringify({ action: "ask", question: q.question, history: [] }), signal: AbortSignal.timeout(100_000) });
+      body: JSON.stringify({ action: "ask", question: q.question, history: [], ...(model ? { model } : {}) }), signal: AbortSignal.timeout(100_000) });
     reply = await r.json().catch(() => null);
     if (!r.ok || !reply || reply.ok === false) err = String(reply?.error ?? `HTTP ${r.status}`);
   } catch (e) { err = String((e as Error).message); }
   const ms = Date.now() - t0;
   if (err) return { answer: null, reply, verdict: "error", note: err.slice(0, 300), ms };
   const answer = String(reply.answer ?? "");
+  if (model && !String(reply.model ?? "").startsWith(model)) return { answer, reply, verdict: "error", note: `answered by ${reply.model} instead of ${model} (fallback)`, ms };
   const { data } = await ask({ job, ref: String(q.qno), effort: "low", maxTokens: 1500, schema: JUDGE_SCHEMA,
     system: `You grade an AI assistant's answer about a project portfolio against the correct figures computed from the database. ` +
       `'correct' = every figure and list item the question asks for is right (rounding like 55.9M for 55,871,611 is fine; extra correct context is fine). ` +
@@ -578,6 +579,15 @@ async function retestOne(q: any) {
   const x = await askAndJudge(q, "assistant_retest");
   return rest(`ai_test_runs?id=eq.${q.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" },
     body: JSON.stringify({ retest_answer: x.answer, retest_verdict: x.verdict, retest_note: x.note, retest_at: new Date().toISOString() }) });
+}
+
+/** Model comparison (22 Dec 2026): Opus 5.5 vs Opus 5.6 on the same questions, same code, fresh database figures. */
+const COMPARE_MODELS = ["claude-opus-5-5", "claude-opus-5-6"];
+const PHOTO_QS = ["Summarise the recent site photos", "Show me the latest pictures from G-7", "What do the photos of the Malakand project show?"];
+async function compareOne(q: any) {
+  const x = await askAndJudge(q, "model_compare", q.model);
+  return insert("ai_model_compare", [{ qno: q.qno, model: q.model, category: q.category, question: q.question, expected: q.expected, answer: x.answer,
+    answer_model: x.reply?.model ?? null, verdict: x.verdict, note: x.note, ms: x.ms, cost_usd: x.reply?.cost_usd ?? null }], "qno,model");
 }
 
 // ---------- job R3: inventory lines ----------
@@ -703,6 +713,17 @@ async function queue2(job: string, n: number): Promise<any[] | null> {
     const todo = (await testQuestions()).filter((q) => !done.has(q.qno) && !bad.has(String(q.qno)));
     return todo.slice(0, n).map((q) => ({ ...q, id: q.qno }));
   }
+  if (job === "model_compare") {
+    const done = new Set((await rest(`ai_model_compare?select=qno,model`)).map((r: any) => `${r.qno}|${r.model}`));
+    const qs = (await testQuestions()).filter((q) => q.qno % 2 === 1);
+    // Photo questions: graded on content, not figures (expected = what the database shows about the latest photos).
+    const latest = await rest(`project_attachments?select=uploaded_at,project_id&kind=eq.site_visit&order=uploaded_at.desc&limit=5`);
+    PHOTO_QS.forEach((question, i) => qs.push({ qno: 1001 + i, category: "photos", question,
+      expected: { note: "Must summarise real site photos from the material (latest uploads first) and never say there are no photos when they exist", latest_uploads: latest } }));
+    const items: any[] = [];
+    for (const q of qs) for (const model of COMPARE_MODELS) if (!done.has(`${q.qno}|${model}`) && !bad.has(`${q.qno}|${model}`)) items.push({ ...q, model, id: `${q.qno}|${model}` });
+    return items.slice(0, n);
+  }
   if (job === "assistant_retest") {
     return (await rest(`ai_test_runs?select=id,qno,question,expected&verdict=in.(partly,wrong,refused,error)&retest_at=is.null&order=qno.asc`))
       .filter((r: any) => !bad.has(String(r.qno)) && !bad.has(String(r.id))).slice(0, n);
@@ -807,13 +828,13 @@ const logPreFail = (job: string) => (fn: (a: any) => Promise<unknown>) => async 
 const RUN: Record<string, (x: any) => Promise<unknown>> = { docs: recordFail("document_readings")(docOne), media: recordFail("media_readings")(mediaOne),
   briefs: logPreFail("briefs")(briefOne), past_briefs: logPreFail("past_briefs")(pastBriefOne), risks: logPreFail("risks")(riskOne),
   pdd: logPreFail("pdd")(pddOne), quality: logPreFail("quality")(qualityOne),
-  epdd_files: logPreFail("epdd_files")(epddFileOne), assistant_test: logPreFail("assistant_test")(testOne), assistant_retest: logPreFail("assistant_retest")(retestOne), inventory: logPreFail("inventory")(invOne),
+  epdd_files: logPreFail("epdd_files")(epddFileOne), assistant_test: logPreFail("assistant_test")(testOne), assistant_retest: logPreFail("assistant_retest")(retestOne), model_compare: logPreFail("model_compare")(compareOne), inventory: logPreFail("inventory")(invOne),
   inv_price: logPreFail("inv_price")(invPriceOne), past_followup: logPreFail("past_followup")(followOne), money_check: logPreFail("money_check")(moneyOne),
   lesson: logPreFail("lesson")(lessonOne) };
 // Round 2 (22 Dec 2026): the six jobs the PMO approved, in their order; round 1 jobs are finished.
 const ORDER = ["epdd_files", "assistant_test", "inventory", "inv_price", "past_followup", "money_check", "lesson"];
 const PAR: Record<string, number> = { docs: 3, media: 6, briefs: 4, past_briefs: 4, risks: 5, pdd: 2, quality: 2,
-  epdd_files: 4, assistant_test: 4, assistant_retest: 4, inventory: 4, inv_price: 2, past_followup: 5, money_check: 3, lesson: 4 };
+  epdd_files: 4, assistant_test: 4, assistant_retest: 4, model_compare: 6, inventory: 4, inv_price: 2, past_followup: 5, money_check: 3, lesson: 4 };
 
 Deno.serve(async (req) => {
   const CRON = env("CRON_SECRET");

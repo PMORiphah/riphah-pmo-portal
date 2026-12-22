@@ -18,6 +18,7 @@
 // by one user in the last hour → calm refusal. Claude: 25 s per call, 55 s per request, then Gemini.
 import { generate, type Run, type Usage } from "./llm.ts";
 import { factsBlock, selectionFor } from "./facts.ts";
+import { capPerProject, changeBlock, intentsOf, inventoryBlock, lessonBlock, matchProjects, pastBlock, pddBlock, pddDetail, PDD_NO_RX, riskBlock, stripRefs } from "./intents.ts";
 import { clip, cleanHistory, hits, isCode, pkDay, pkMidnightUtc, safeWord, sanitize, scrub, ungrounded, words } from "./pure.ts";
 
 type Row = Record<string, any>;
@@ -33,7 +34,7 @@ const env = (n: string) => (Deno.env.get(n) ?? "").trim();
 const DAY_CAP = Number(env("AI_UI_DAY_CAP_USD") || "20");
 const HOUR_LIMIT = 60;
 const TOTAL_MS = 55_000;
-const MATERIAL_CHARS = 56_000;   // ~20-28k tokens: figures and codes tokenise at ~2-3 chars per token (90k measured 41k tokens, ~$0.19 a call)
+const MATERIAL_CHARS = 68_000;   // ~20-28k tokens: figures and codes tokenise at ~2-3 chars per token (90k measured 41k tokens, ~$0.19 a call)
 
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -115,10 +116,24 @@ type Src = { label: string; kind: "doc" | "project" | "figure" | "photo"; projec
 class Material {
   parts: string[] = []; refs = new Map<string, Src>(); n: Record<string, number> = {}; size = 0;
   ref(prefix: string, src: Src) { const k = `${prefix}${(this.n[prefix] = (this.n[prefix] ?? 0) + 1)}`; this.refs.set(k, src); return k; }
-  add(block: string) {
-    const b = scrub(block);
-    if (this.size + b.length > MATERIAL_CHARS) return false;
+  /** Adds a block; a block that does not fit is cut to the room left under `cap` (never silently dropped, sweep 22 Dec 2026). */
+  add(block: string, cap = MATERIAL_CHARS) {
+    // Text typed by users (risks, Updates posts, lessons, PDD forms) cannot close or reopen the <material> frame.
+    let b = scrub(block).replace(/<(\/?)\s*material\b/gi, "‹$1material");
+    const room = cap - this.size;
+    if (b.length > room) {
+      if (room < 1500) return false;
+      b = b.slice(0, room - 60) + "\n…(cut here: the material limit was reached)";
+    }
     this.parts.push(b); this.size += b.length; return true;
+  }
+  /** A header, as many lines as fit, and a closing line saying how many were left out. */
+  addLines(head: string, lines: string[], tail: string) {
+    const room = MATERIAL_CHARS - this.size - head.length - tail.length - 120;
+    const keep: string[] = []; let used = 0;
+    for (const l of lines) { if (used + l.length + 1 > room) break; keep.push(l); used += l.length + 1; }
+    const note = keep.length < lines.length ? `\n(${lines.length - keep.length} more rows not shown for lack of room; use <facts> for totals)` : "";
+    return this.add(`${head}\n${keep.join("\n")}${note}\n${tail}`);
   }
   text() { return this.parts.join("\n\n"); }
 }
@@ -138,25 +153,16 @@ function mapSources(m: Material, raw: unknown): Src[] {
 }
 
 // ---------- shared loaders ----------
+const PHOTO_WORDS = /\b(summari[sz]e|summary|recent(ly)?|latest|newest|new|last|site|sites|photos?|photographs?|pictures?|pics?|images?|videos?|visits?|gallery|snaps?|show|me|all|any|uploaded|from|of|the)\b/gi;
+const PHOTO_RX = /\b(photos?|pictures?|pics?|images?|site[- ]?visits?|gallery|snaps?|videos?)\b/i;
 const PROJ_COLS = "id,code,name,campus,portfolio,fiscal_year,workflow_stage,priority,strategic_priority,project_type,su_requested_amount,df_recommended_amount,bac,amount_released,payments_made,payments_pending,actual_cost,pct_complete,start_date,end_date,duration_months,actual_start_date,actual_end_date,budget_release_date,pcd_received_date,pcr,scope_change,notes";
 const PAST_COLS = "id,code,name,campus,fiscal_year,approved_amount,released_amount,status,reason_open,notes,last_followed_up,budget_release_date,actual_start_date";
-const FACT_COLS = "id,code,name,campus,portfolio,workflow_stage,project_type,df_recommended_amount,bac,amount_released,payments_made,budget_release_date,end_date,actual_end_date,pct_complete";
+const FACT_COLS = "id,code,name,campus,portfolio,workflow_stage,project_type,df_recommended_amount,bac,amount_released,payments_made,budget_release_date,end_date,actual_end_date,pct_complete,pcr";
 const pLabel = (p: Row) => `${p.code && p.code !== "-" ? p.code + " " : ""}${p.name}`;
 
 async function projectIndex(c: Ctx) {
   return await c.db.get("projects?select=id,code,name,campus,portfolio,workflow_stage&order=name.asc");
 }
-function matchProjects(list: Row[], q: string, max = 5): Row[] {
-  const ws = words(q, 10);
-  const codes = (q.match(/\b[A-Za-z]{2}\.\d{6}-\d{2}\b/g) ?? []).map((x) => x.toUpperCase());
-  const scored = list.map((p) => {
-    let s = codes.includes(String(p.code || "").toUpperCase()) ? 10 : 0;
-    s += hits(p.name, ws) * 2 + (hits(p.campus, ws) ? 0.5 : 0) + (ws.some((w) => String(p.code || "").toLowerCase().includes(w) && w.length >= 4) ? 3 : 0);
-    return { p, s };
-  }).filter((x) => x.s >= 2).sort((a, b) => b.s - a.s);
-  return scored.slice(0, max).map((x) => x.p);
-}
-
 /** A model reply whose numbers are all in the material; one retry naming the problem. */
 async function grounded(c: Ctx, g: Parameters<typeof generate>[1], textOf: (d: any) => string, allowed: string[]):
   Promise<{ data: any; model: string; bad: string[] }> {
@@ -224,26 +230,71 @@ async function actAsk(c: Ctx, b: Row) {
   for (const p of projects) projRef.set(p.id, m.ref("P", { label: pLabel(p), kind: "project", project_id: p.id }));
 
   // Matched projects: by this question first, then the previous question (pronouns, "and its documents?").
-  let matched = matchProjects(projects, question);
-  if (!matched.length && lastUser) matched = matchProjects(projects, lastUser, 3);
+  // Photo questions: the photo words themselves ("site", "recent", "pictures"…) must not pick a project
+  // ("Summarise the recent site photos" matched "…Data Center & Sites", 22 Dec 2026). matchProjects (intents.ts)
+  // also ignores question words and weighs generic name words ("campus", "procurement") low.
+  const photoQ = PHOTO_RX.test(question);
+  const want = intentsOf(question);
+  const matchQ = photoQ ? question.replace(PHOTO_WORDS, " ") : question;
+  let matched = matchProjects(projects, matchQ);
+  if (!matched.length && lastUser && !photoQ) matched = matchProjects(projects, lastUser, 3);
   const ids = matched.map((p) => p.id);
   const sel = selectionFor(projects, question);
   // A question about a group ("which projects are in MT review…") names no project: read the group's documents.
-  const docIds = ids.length ? ids : (sel?.rows ?? []).map((p) => p.id).slice(0, 10);
+  const groupIds = (sel?.rows ?? []).map((p: Row) => p.id);
+  const docIds = ids.length ? ids : groupIds.slice(0, 10);
+  const scopeIds = ids.length ? ids : groupIds;   // risks / lessons / inventory of the named projects or group
   const ws = words(question, 6).map(safeWord).filter((w) => w.length >= 3);
   const docOr = ws.length ? `&or=(${ws.flatMap((w) => [`title.ilike.*${w}*`, `summary.ilike.*${w}*`, `file_name.ilike.*${w}*`]).join(",")})` : "";
-  const [full, briefs, docs, docsByWord, media, comments, sugg, pays, pcrs, past] = await Promise.all([
+  const since = new Date(Date.now() - 7 * 86400_000).toISOString();
+  const pddNos = [...new Set((question.match(PDD_NO_RX) ?? []).map((x) => x.toUpperCase()))].slice(0, 3);
+  const [full, briefs, docs, docsByWord, media, comments, sugg, pays, pcrs, pastHits, risks, pdds, pastAll, pastUpd, acts, posts, lessons] = await Promise.all([
     ids.length ? c.db.get(`projects?select=${PROJ_COLS}&id=in.${inList(ids)}`) : [],
     ids.length && c.level !== "pm" ? c.db.get(`project_briefs?select=project_id,situation,attention,questions,created_at&project_id=in.${inList(ids)}&order=created_at.desc`) : [],
-    docIds.length ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read&project_id=in.${inList(docIds)}&limit=30`) : [],
+    docIds.length ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read&project_id=in.${inList(docIds)}&order=created_at.desc&limit=40`) : [],
     docOr ? c.db.get(`document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,confirmed&status=eq.read${docOr}&limit=8`) : [],
     ids.length ? c.db.get(`media_readings?select=attachment_id,project_id,caption,stage_guess,tags,created_at&status=eq.read&project_id=in.${inList(ids)}&order=created_at.desc&limit=12`) : [],
     ids.length ? c.db.get(`comments?select=project_id,author_name,author_role,kind,body,created_at&project_id=in.${inList(ids)}&order=created_at.desc&limit=${10 * ids.length}`) : [],
     isAdmin(c) && ids.length ? c.db.get(`ai_suggestions?select=kind,project_id,title,body,status&status=eq.open&project_id=in.${inList(ids)}&limit=10`) : [],
-    ids.length ? c.db.get(`project_payments?select=project_id,paid_on,payee,particulars,gross,tax,net&project_id=in.${inList(ids)}&order=paid_on.desc&limit=20`) : [],
+    ids.length ? c.db.get(`project_payments?select=project_id,paid_on,payee,particulars,gross,tax,net&project_id=in.${inList(ids)}&order=paid_on.desc&limit=30`) : [],
     ids.length ? c.db.get(`project_pcrs?select=project_id,pcr_date,change_name,baseline_cost,additional_cost,revised_cost,finish_date,confirmed&project_id=in.${inList(ids)}`) : [],
-    ws.length ? c.db.get(`past_projects?select=${PAST_COLS}&or=(${ws.flatMap((w) => [`name.ilike.*${w}*`, `code.ilike.*${w}*`]).join(",")})&limit=5`) : [],
+    ws.length && !want.past ? c.db.get(`past_projects?select=${PAST_COLS}&or=(${ws.flatMap((w) => [`name.ilike.*${w}*`, `code.ilike.*${w}*`]).join(",")})&limit=100`) : [],
+    want.risk && c.level !== "pm" ? c.db.get(`project_risks_scored?select=project_id,project_name,project_code,project_campus,title,category,probability,impact,status,owner,mitigation_plan,severity${want.risk && scopeIds.length && !want.vague ? `&project_id=in.${inList(scopeIds.slice(0, 60))}` : ""}&order=severity.asc&limit=120`) : [],
+    want.pdd || (want.vague && isAdmin(c)) ? c.db.get(`epdd_pdds?select=id,pdd_number,project_name,campus,epdd_status,queue,project_type,grand_total,currency,received_at,start_date,finish_date,linked_project_id&order=received_at.desc&limit=300`) : [],
+    want.past ? c.db.get(`past_projects?select=${PAST_COLS}&order=budget_release_date.asc&limit=500`) : [],
+    want.past ? c.db.get(`past_project_updates?select=past_project_id,author_name,body,created_at,kind,pct_complete,justification&kind=eq.status&order=created_at.desc&limit=300`) : [],
+    want.change ? c.db.get(`activity_log?select=created_at,actor_name,action,entity_type,summary&entity_type=not.in.(session,user_sessions,session_events)&created_at=gte.${enc(since)}&order=created_at.desc&limit=200`) : [],
+    want.change ? c.db.get(`comments?select=project_id,author_name,author_role,kind,body,created_at&created_at=gte.${enc(since)}&order=created_at.desc&limit=40`) : [],
+    want.lesson ? c.db.get(`lessons_learned?select=project_id,title,category,phase,what_happened,what_went_well,what_went_wrong,recommendation,logged_by_name,created_at${scopeIds.length ? `&project_id=in.${inList(scopeIds.slice(0, 60))}` : ""}&order=created_at.desc&limit=60`) : [],
   ]);
+  const nameOf = new Map<string, string>((projects as Row[]).map((p) => [p.id, pLabel(p)]));
+
+  // Photo questions ("summarise the recent site photos", "any pictures from G-7?"): the latest site-visit photos the
+  // reader may see (RLS), with upload dates and AI captions; scoped to the named projects when there are any (22 Dec 2026).
+  // At most 6 per project when several projects are in scope, so one busy project does not hide the others (sweep).
+  if (photoQ) {
+    // A named group (campus, stage, manager) wins over a single project matched by a word of the group's name.
+    const photoIds = groupIds.length ? groupIds.slice(0, 60) : ids;
+    const scope = photoIds.length ? `&project_id=in.${inList(photoIds)}` : "";
+    const att0 = await c.db.get(`project_attachments?select=id,project_id,file_name,uploaded_at,uploaded_by_name&kind=eq.site_visit${scope}&order=uploaded_at.desc&limit=150`);
+    const att = photoIds.length === 1 ? att0.slice(0, 25) : capPerProject(att0 as Row[], 6, 30);
+    const reads = att.length ? await c.db.get(`media_readings?select=attachment_id,caption,visible_work,stage_guess,tags,status&attachment_id=in.${inList(att.map((a: Row) => a.id))}`) : [];
+    const rd = new Map((reads as Row[]).map((x) => [x.attachment_id, x]));
+    const per = new Map<string, number>();
+    for (const a of att0 as Row[]) per.set(a.project_id, (per.get(a.project_id) ?? 0) + 1);
+    const rows = (att as Row[]).map((a) => {
+      const x = rd.get(a.id) as Row | undefined;
+      const r = m.ref("M", { label: clip(x?.caption || a.file_name, 80), kind: "photo", project_id: a.project_id, attachment_id: a.id });
+      const pr = projRef.get(a.project_id) ?? "";
+      return `<photo ref="${r}" project="${pr}" project_name="${clip(nameOf.get(a.project_id) ?? "", 70)}" uploaded="${String(a.uploaded_at).slice(0, 10)}" by="${clip(a.uploaded_by_name ?? "", 40)}">${x && x.status === "read"
+        ? `${clip(x.caption, 160)} What is visible: ${clip(x.visible_work, 160)} Stage: ${x.stage_guess ?? ""}. Tags: ${(x.tags ?? []).join(", ")}`
+        : /\.(mp4|mov|webm)$/i.test(a.file_name) ? "Video (not described)" : "Photo not yet described by AI"}</photo>`;
+    });
+    const counts = [...per].map(([pid, n]) => `${clip(nameOf.get(pid) ?? "", 60)}: ${n}`).join("; ");
+    m.add(rows.length
+      ? `<recent_site_photos note="newest first; ${rows.length} recent site-visit uploads the reader may see (at most ${photoIds.length === 1 ? 25 : 6} per project); captions written by AI from the photos" photos_on_record="${counts}">\n${rows.join("\n")}\n</recent_site_photos>`
+      : `<recent_site_photos>No site-visit photos are uploaded for these projects.</recent_site_photos>`);
+  }
 
   const computed = await computedP;
   if (computed) m.add(`<computed_answer note="computed by the portal's database for this question; authoritative">\n${computed.answer}\n</computed_answer>`);
@@ -251,18 +302,57 @@ async function actAsk(c: Ctx, b: Row) {
   if (sel) m.add(sel.text);
   m.add(factsBlock(projects, today()));
 
-  // Portfolio table (every project this user may see), compact, each row tagged with its project ref.
-  const lines = (projects as Row[]).map((r) =>
-    `[${projRef.get(r.id) ?? "-"}] ${r.code && r.code !== "-" ? r.code : "-"} | ${r.name} | ${r.portfolio ?? "capex"} | ${r.campus ?? ""} | ${STAGE[r.workflow_stage] ?? r.workflow_stage ?? ""} | ${r.project_type ?? ""} | DF ${money(r.df_recommended_amount)} | approved ${money(r.bac)} | released ${money(r.amount_released)} | paid ${money(r.payments_made)} | released on ${r.budget_release_date ?? "-"} | ${r.pct_complete ?? 0}% | end ${r.end_date ?? ""} | PM ${(r.pms ?? []).join(", ") || "none"} | risks ${r.risks ?? 0}`);
-  m.add(`<portfolio ref="${figRef}" columns="ref | code | name | portfolio | campus | stage | budget type | DF recommended | approved | released | payments made | budget release date | % complete | planned end | PM | risks">\n${lines.join("\n")}\n</portfolio>`);
+  // Question-specific registers (sweep of 22 Dec 2026): risks, PDDs, past projects, recent changes, SAP POs, lessons.
+  // Kept under a cap so <facts> and the portfolio still fit; a block an RLS-scoped reader cannot read is left out
+  // rather than stated as "0".
+  const FOCUS_CAP = MATERIAL_CHARS - 14_000, DETAIL_CAP = MATERIAL_CHARS - 6_000;
+  if (want.risk && c.level !== "pm" && (risks.length || isAdmin(c))) m.add(riskBlock(risks as Row[], !!scopeIds.length && !want.vague), FOCUS_CAP);
+  if ((want.pdd || want.vague) && pdds.length) {
+    m.add(pddBlock(pdds as Row[]), FOCUS_CAP);
+    for (const no of pddNos) {
+      const p = (pdds as Row[]).find((x) => String(x.pdd_number).toUpperCase() === no);
+      if (!p) { m.add(`<pdd ref_no="${no}">No PDD with this number is on record.</pdd>`); continue; }
+      const [[form], reads] = await Promise.all([
+        c.db.get(`epdd_pdds?select=pdd&id=eq.${enc(p.id)}`),
+        c.db.get(`epdd_file_readings?select=category,doc_type,title,summary,facts,confirmed&pdd_id=eq.${enc(p.id)}&status=eq.read&limit=12`),
+      ]);
+      m.add(pddDetail(p, clip(JSON.stringify(sanitize(form?.pdd ?? {})), 3500), reads as Row[]), FOCUS_CAP);
+    }
+  }
+  if (want.past && pastAll.length) {
+    const latest = new Map<string, Row>();
+    for (const u of pastUpd as Row[]) if (!latest.has(u.past_project_id)) latest.set(u.past_project_id, u);
+    m.add(pastBlock(pastAll as Row[], latest), FOCUS_CAP);
+  }
+  if (want.change && (acts.length || posts.length || isAdmin(c))) m.add(changeBlock(acts as Row[], posts as Row[], nameOf, since.slice(0, 10)), FOCUS_CAP);
+  if (want.inv && isAdmin(c)) {
+    const cols = "po_number,po_item,po_date,supplier_name,description,qty,unit,total,open_value,currency,delivery_status";
+    const live = "&sap_deleted=eq.false&not_in_sheet_since=is.null";
+    let inv: Row[] = [], scopeTxt = "all projects";
+    if (scopeIds.length) {
+      inv = await c.db.get(`inventory_items?select=${cols}&project_id=in.${inList(scopeIds.slice(0, 60))}${live}&order=total.desc&limit=1000`);
+      scopeTxt = ids.length ? `the projects named: ${ids.map((i) => nameOf.get(i)).join("; ")}` : "the group named";
+    } else {
+      // PostgREST returns at most 1000 rows a call: page through (about 4,000 lines; four small columns).
+      for (let off = 0; off < 10_000; off += 1000) {
+        const pg = await c.db.get(`inventory_items?select=supplier_name,total,open_value,currency,delivery_status${live}&order=id.asc&limit=1000&offset=${off}`);
+        inv = inv.concat(pg); if (pg.length < 1000) break;
+      }
+    }
+    m.add(inventoryBlock(inv, scopeTxt, scopeIds.length ? inv.slice(0, 25) : []), FOCUS_CAP);
+  }
+  if (want.lesson) m.add(lessons.length ? lessonBlock(lessons as Row[], nameOf)
+    : `<lessons_learned>No lessons are recorded${scopeIds.length ? " for these projects" : ""} on the Lessons tab.</lessons_learned>`, FOCUS_CAP);
 
   // Per-project detail
+  const photoDates = media.length ? await c.db.get(`project_attachments?select=id,uploaded_at&id=in.${inList((media as Row[]).map((x) => x.attachment_id))}`) : [];
+  const upAt = new Map((photoDates as Row[]).map((x) => [x.id, String(x.uploaded_at).slice(0, 10)]));
   for (const p of full as Row[]) {
     const pr = projRef.get(p.id)!;
     const block: string[] = [`<project ref="${pr}">`, JSON.stringify(sanitize(p))];
     const br = (briefs as Row[]).find((x) => x.project_id === p.id);
     if (br) block.push(`AI brief (${String(br.created_at).slice(0, 10)}): ${br.situation} Attention: ${JSON.stringify(br.attention)}`);
-    for (const x of (pays as Row[]).filter((y) => y.project_id === p.id)) block.push(`Payment ${x.paid_on}: ${clip(x.particulars, 120)}, gross ${x.gross}, tax ${x.tax}, net ${x.net}`);
+    for (const x of (pays as Row[]).filter((y) => y.project_id === p.id)) block.push(`Payment ${x.paid_on}: payee ${clip(x.payee || "not recorded", 70)}; ${clip(x.particulars, 120)}, gross ${x.gross}, tax ${x.tax}, net ${x.net}`);
     for (const x of (pcrs as Row[]).filter((y) => y.project_id === p.id)) block.push(`PCR ${x.pcr_date ?? ""}: ${x.change_name ?? ""}, baseline ${x.baseline_cost ?? ""}, additional ${x.additional_cost ?? ""}, revised ${x.revised_cost ?? ""}, finish ${x.finish_date ?? ""}${x.confirmed ? "" : " (AI reading, not checked)"}`);
     for (const x of (comments as Row[]).filter((y) => y.project_id === p.id).slice(0, 10))
       block.push(`Update ${String(x.created_at).slice(0, 10)} by ${x.author_name} (${x.author_role}${x.kind && x.kind !== "comment" ? ", " + x.kind : ""}): ${clip(x.body, 500)}`);
@@ -270,27 +360,40 @@ async function actAsk(c: Ctx, b: Row) {
       block.push(`Open AI suggestion (${x.kind}): ${x.title} ${clip(JSON.stringify(x.body), 400)}`);
     for (const x of (media as Row[]).filter((y) => y.project_id === p.id)) {
       const r = m.ref("M", { label: clip(x.caption || "Site photo", 80), kind: "photo", project_id: p.id, attachment_id: x.attachment_id });
-      block.push(`<photo ref="${r}" date="${String(x.created_at).slice(0, 10)}">${clip(x.caption, 200)} [${(x.tags ?? []).join(", ")}] stage: ${x.stage_guess ?? ""}</photo>`);
+      block.push(`<photo ref="${r}" uploaded="${upAt.get(x.attachment_id) ?? "unknown"}">${clip(x.caption, 200)} [${(x.tags ?? []).join(", ")}] stage: ${x.stage_guess ?? ""}</photo>`);
     }
     block.push("</project>");
-    m.add(block.join("\n"));
+    m.add(block.join("\n"), DETAIL_CAP);
   }
   const seenDoc = new Set<string>();
   for (const d of [...(docs as Row[]), ...(docsByWord as Row[])]) {
     if (seenDoc.has(d.id)) continue; seenDoc.add(d.id);
     const r = m.ref("D", { label: clip(d.title || d.file_name, 90), kind: "doc", project_id: d.project_id, attachment_id: d.attachment_id });
     const facts = (d.facts ?? []).slice(0, 18).map((f: Row) => `${f.label}: ${f.value} (p.${f.page})`).join("; ");
-    m.add(`<document ref="${r}" project="${projRef.get(d.project_id) ?? ""}" file="${clip(d.file_name, 80)}" type="${d.doc_type ?? ""}"${d.confirmed ? "" : ' note="AI reading, not checked"'}>\n${d.title ?? ""}. ${d.summary ?? ""}\nFacts: ${facts}\n</document>`);
+    m.add(`<document ref="${r}" project="${projRef.get(d.project_id) ?? ""}" project_name="${clip(nameOf.get(d.project_id) ?? "", 70)}" file="${clip(d.file_name, 80)}" type="${d.doc_type ?? ""}"${d.confirmed ? "" : ' note="AI reading, not checked"'}>\n${d.title ?? ""}. ${clip(d.summary, 900)}\nFacts: ${facts}\n</document>`, DETAIL_CAP);
   }
-  for (const p of past as Row[]) {
+  // Past projects named by a word of the question (best word matches first).
+  const pw = ws.filter((w) => !["project", "projects", "status", "past"].includes(w));
+  const pastNamed = (pastHits as Row[]).map((p) => ({ p, s: hits(`${p.name} ${p.code}`, pw) })).filter((x) => x.s >= Math.min(2, pw.length))
+    .sort((a, b) => b.s - a.s).slice(0, 4).map((x) => x.p);
+  for (const p of pastNamed) {
     const r = m.ref("Q", { label: pLabel(p) + " (past project)", kind: "project", past_project_id: p.id });
-    m.add(`<past_project ref="${r}">${JSON.stringify(sanitize(p))}</past_project>`);
+    m.add(`<past_project ref="${r}" note="a project of an earlier fiscal year (Past Projects page)">${JSON.stringify(sanitize(p))}</past_project>`, DETAIL_CAP);
   }
+
+  // Portfolio table (every project this user may see), compact, each row tagged with its project ref; as many rows as fit.
+  const lines = (projects as Row[]).map((r) =>
+    `[${projRef.get(r.id) ?? "-"}] ${r.code && r.code !== "-" ? r.code : "-"} | ${r.name} | ${r.portfolio ?? "capex"} | ${r.campus ?? ""} | ${STAGE[r.workflow_stage] ?? r.workflow_stage ?? ""} | ${r.project_type ?? ""} | DF ${money(r.df_recommended_amount)} | approved ${money(r.bac)} | released ${money(r.amount_released)} | paid ${money(r.payments_made)} | released on ${r.budget_release_date ?? "-"} | ${r.pct_complete ?? 0}% | end ${r.end_date ?? ""} | PM ${(r.pms ?? []).join(", ") || "none"} | risks ${r.risks ?? 0}${r.pcr ? " | PCR" : ""}`);
+  m.addLines(`<portfolio ref="${figRef}" columns="ref | code | name | portfolio | campus | stage | budget type | DF recommended | approved | released | payments made | budget release date | % complete | planned end | PM | risks">`, lines, `</portfolio>`);
   const refList = [...projRef.entries()].filter(([id]) => ids.includes(id)).map(([id, r]) => `${r} = ${pLabel(projects.find((p) => p.id === id)!)}`).join("\n");
 
   const pmNote = c.level === "pm" ? " The reader is a project manager: the material covers only their assigned projects. If asked about other projects, say plainly that they can only see their assigned projects." : "";
   const system = `You are the AI assistant of the PMO portal of Riphah International University (FY 2026-27 CAPEX portfolio, fiscal year July 2026 to June 2027). ${DATA_RULE} ` +
     `Answer the question in markdown: a direct first sentence, then short paragraphs, bullet lists or a small table only when useful; at most about 250 words. ` +
+    `If <recent_site_photos> is given, summarise those photos: group them by project with the upload date, say what the captions show (work visible, stage) and cite each photo by its ref; never say there are no photos when that block lists some. ` +
+    `Registers given for this question are authoritative and complete for what the reader may see: <risk_register> (risks with severity, status, owner, mitigation), <pdd_review> (PDDs on the E-PDD portal; "waiting on PMO review" = its Manage PMO Form queue), <pdd> (one PDD's form and file readings), <past_projects> (earlier-year projects still open and why), <recent_changes> (Activity Log and Updates of the last 7 days), <sap_purchase_orders> (SAP ME2J purchase orders, PMO only), <lessons_learned>: answer from them, quote their counts and totals exactly, and never say the material has no risks, PDDs, past projects, changes, purchase orders or lessons when such a block is given. ` +
+    `Dates of photos are their upload dates ("uploaded"). A payment's payee is named after "payee"; say "not recorded" when it says so. ` +
+    `For a vague question ("how are we doing?", "anything urgent?"), lead with the two or three most important facts from <facts> and the registers (overdue approved projects, high risks, money released before approval, PDDs waiting), each with its figure. ` +
     `If a <computed_answer> is given, it was computed by the database for this question: use its figures exactly and never contradict it. ` +
     `<facts> holds portfolio-wide counts, totals (DF recommended, approved budget, released, payments made), breakdowns by stage, campus, project manager and budget type, rankings and checks, computed in code for every project the reader may see: ` +
     `for any count, total, ranking or "how many" question, quote the matching line of <facts> or <selection> exactly; never count or add up rows yourself, and never say a total is missing when <facts> has it. ` +
@@ -322,7 +425,7 @@ async function actAsk(c: Ctx, b: Row) {
   for (const r of out.data?.project_refs ?? []) { const s = m.refs.get(String(r).replace(/[\[\]\s]/g, "")); if (s?.project_id) pids.add(s.project_id); }
   for (const s of sources) if (s.project_id) pids.add(s.project_id);
   if (computed && !sources.some((s) => s.kind === "figure")) sources.unshift({ label: "Portal figures", kind: "figure" });
-  return { answer: scrub(answer), sources, projects: projects.filter((p) => pids.has(p.id)).map((p) => ({ id: p.id, name: p.name, code: p.code })),
+  return { answer: scrub(stripRefs(answer)), sources, projects: projects.filter((p) => pids.has(p.id)).map((p) => ({ id: p.id, name: p.name, code: p.code })),
     computed: !!computed, history_dropped: dropped || undefined };
 }
 function computedOnly(c: Ctx, computed: { answer: string }, why: string) {
@@ -739,7 +842,7 @@ Deno.serve(async (req: Request) => {
   let preferGemini = false;
   try {
     const [day, recent] = await Promise.all([
-      svc.get(`ai_usage?select=cost_usd&job=like.ui:*&ref=not.is.null&at=gte.${enc(pkMidnightUtc())}`),
+      svc.get(`ai_usage?select=cost_usd&job=like.ui:*&ref=not.is.null&ref=neq.test&at=gte.${enc(pkMidnightUtc())}`),
       uid ? svc.get(`ai_usage?select=id&job=like.ui:*&ref=eq.${uid}&ok=eq.true&at=gte.${enc(new Date(Date.now() - 3600_000).toISOString())}&limit=${HOUR_LIMIT + 1}`) : Promise.resolve([]),
     ]);
     if (recent.length > HOUR_LIMIT) return json({ ok: false, error: "You have asked the assistant a lot in the last hour. Please try again a little later.", model: "none", ms: Date.now() - t0, cost_usd: 0 });
@@ -756,6 +859,8 @@ Deno.serve(async (req: Request) => {
       return keys;
     },
   };
+  // Smoke-test mode only: {model} picks another Claude model for a comparison run (22 Dec 2026, Opus 5.6 test).
+  if (test && typeof b.model === "string" && /^claude-(opus|sonnet)-5-[56]$/.test(b.model)) run.claudeModel = b.model;
   const c: Ctx = { uid, name, level, test, auth, db, run, t0 };
   const meta = () => ({ model: run.models.at(-1) ?? "none", ms: Date.now() - t0, cost_usd: Number(run.cost.toFixed(5)), ...(test ? { test: true } : {}) });
   try {

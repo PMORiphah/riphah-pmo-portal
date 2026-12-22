@@ -22,6 +22,7 @@ export type Run = {
   models: string[];          // models that answered, in order
   logUsage: (u: Usage) => Promise<void>;
   geminiKeys: () => Promise<string[]>;
+  claudeModel?: string;      // test mode only: compare another Claude model (e.g. claude-opus-5-6)
 };
 
 export type Gen = {
@@ -45,7 +46,7 @@ async function viaClaude(run: Run, g: Gen): Promise<GenOut> {
   const job = `ui:${run.action}`;
   try {
     const r: any = await claudeClient().messages.create({
-      model: CLAUDE, max_tokens: g.maxTokens ?? 6000,
+      model: run.claudeModel ?? CLAUDE, max_tokens: g.maxTokens ?? 6000,
       thinking: { type: "adaptive" },
       output_config: { effort: g.effort ?? "low", format: { type: "json_schema", schema: g.schema } },
       system: g.system,
@@ -55,16 +56,16 @@ async function viaClaude(run: Run, g: Gen): Promise<GenOut> {
     const cost = ((u.input_tokens || 0) * PRICE.in + (u.output_tokens || 0) * PRICE.out +
       (u.cache_read_input_tokens || 0) * PRICE.cacheRead + (u.cache_creation_input_tokens || 0) * PRICE.cacheWrite) / 1e6;
     run.cost += cost;
-    const ok = r.stop_reason !== "refusal" && r.stop_reason !== "max_tokens";
+    const ok = !["refusal", "max_tokens", "schema_enforcement_failed"].includes(r.stop_reason);
     await run.logUsage({ job, ref: run.ref, model: r.model || CLAUDE, input_tokens: u.input_tokens, output_tokens: u.output_tokens,
       cache_read_tokens: u.cache_read_input_tokens, cache_write_tokens: u.cache_creation_input_tokens, cost_usd: cost.toFixed(5),
       ok, error: ok ? undefined : String(r.stop_reason), ms: Date.now() - t0 });
     if (!ok) throw new Error(String(r.stop_reason));
     const text = (r.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
-    return { data: JSON.parse(text), model: CLAUDE };
+    return { data: JSON.parse(text), model: r.model || run.claudeModel || CLAUDE };
   } catch (e) {
     const err = e as any;
-    if (!/^(refusal|max_tokens)$/.test(String(err?.message))) {
+    if (!/^(refusal|max_tokens|schema_enforcement_failed)$/.test(String(err?.message))) {
       await run.logUsage({ job, ref: run.ref, model: CLAUDE, ok: false,
         error: `${err?.status ?? err?.name ?? "error"} ${String(err?.message ?? e).slice(0, 200)}`, ms: Date.now() - t0 });
     }
@@ -131,11 +132,20 @@ async function viaGemini(run: Run, g: Gen): Promise<GenOut> {
 export async function generate(run: Run, g: Gen): Promise<GenOut> {
   let claudeErr = "";
   if (!run.preferGemini && (Deno.env.get("ANTHROPIC_API_KEY") ?? "").trim()) {
-    try {
-      const out = await viaClaude(run, g);
-      run.models.push(out.model);
-      return out;
-    } catch (e) { claudeErr = String((e as Error)?.message ?? e); }
+    // A busy moment (429 concurrent requests / 529 overloaded) is retried once after a short pause before Gemini:
+    // the 22 Dec 2026 sweep fell to Gemini on 12 of 60 questions this way, and Gemini mixed up figures.
+    for (let i = 0; i < 2; i++) {
+      try {
+        const out = await viaClaude(run, g);
+        run.models.push(out.model);
+        return out;
+      } catch (e) {
+        claudeErr = String((e as Error)?.message ?? e);
+        const busy = [429, 529, 503].includes(Number((e as any)?.status)) || /rate_limit|overloaded/i.test(claudeErr);
+        if (!busy || i || run.deadline - Date.now() < 20_000) break;
+        await new Promise((r) => setTimeout(r, 1500 + Math.floor(Math.random() * 2000)));
+      }
+    }
   }
   try {
     const out = await viaGemini(run, g);
