@@ -18,6 +18,7 @@ import { RiskRegisterPage, ProjectRisksPanel } from "./RiskRegister.jsx";
 import { ProjectLessonsPanel } from "./LessonsLearned.jsx";
 import { ProjectBenefitsPanel } from "./BenefitsRealized.jsx";
 import { ProjectRaciCard } from "./RaciCard.jsx";
+import { TOURS_ON, SIMULATION_ON } from "./pauseFlags.js";
 import { PortfolioTimeline } from "./Timeline.jsx";
 import { ProjectTasks } from "./Tasks.jsx";
 import { ProjectDeliverables, hasDeliverables } from "./Deliverables.jsx";
@@ -518,7 +519,7 @@ function SidebarTourButton({ T, icon }) {
 // back to /\/preview\/$/.test(import.meta.env.BASE_URL || "") and build with SIM_PROD=0, and remove the
 // published copies at the repo root too (git rm simulation.html sim-boot.js; git rm -r sim): copying
 // dist/ over the root never deletes them. Or git revert the deploy commit, which does.
-const SIM_ENABLED = true;
+const SIM_ENABLED = SIMULATION_ON;
 
 // PMO Simulation (PMO, desktop only): the launcher window, loaded only when opened. After a
 // deploy an open tab may ask for a file that no longer exists: reload once, like CampusCompare.
@@ -1152,7 +1153,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
   }
 
   const primaryIcons = [];
-  if ((session?.role === "guest" || session?.role === "project_manager") && !mini) primaryIcons.push("tour");
+  if (TOURS_ON && (session?.role === "guest" || session?.role === "project_manager") && !mini) primaryIcons.push("tour");
   if (SIM_ENABLED && canEditPmo(session) && !mini) primaryIcons.push("sim");
   if (SIM_ENABLED && session?.role === "guest" && simShared) primaryIcons.push("shared");
 
@@ -15558,7 +15559,7 @@ export default function App() {
   // profile, and anyone who has finished, declined or closed the invite is
   // never asked again. "Take the tour" in the sidebar still works any time.
   useEffect(() => {
-    if (!session?.access_token || (session.role !== "guest" && session.role !== "project_manager")) return;
+    if (!TOURS_ON || !session?.access_token || (session.role !== "guest" && session.role !== "project_manager")) return;
     let cancelled = false;
     // Desktop-only: skip entirely on mobile, including the write below —
     // if we marked it offered here, a guest whose first login happens to

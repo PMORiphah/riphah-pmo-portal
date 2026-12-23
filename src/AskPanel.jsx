@@ -1,3 +1,4 @@
+import { TOURS_ON } from "./pauseFlags.js";
 import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { Sparkles, X, Send, Loader2, AlertTriangle, RotateCcw, Database,
@@ -440,13 +441,14 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
     const prior = AI_ON && base ? base : msgs;
     const next = [...prior, { role: "user", content: question }];
     setMsgs(next);
-    if (tourRole && TOUR_RE.test(question)) {
-      const answer = isCompact
+    if (tourRole && TOUR_RE.test(question) && (TOURS_ON || /\btour\b/i.test(question))) {
+      const answer = !TOURS_ON ? "The guided tour is being updated and will be back soon. Until then, ask me anything about the portal and I will help."
+        : isCompact
         ? "The guided tour runs on a computer, where there's room to show each part of the portal. Sign in on a desktop or laptop and ask me again, or press **Take the tour** in the sidebar there."
         : isPM
           ? "Happy to. I'll walk you through your projects, the work breakdown (WBS) where you record progress, how to reach the PMO and your account settings. It takes about two minutes."
           : "Happy to. I'll walk you through the dashboard, the registers and one project in full. It takes about two minutes.";
-      setMsgs([...next, { role: "assistant", content: answer, tourOffer: !isCompact }]);
+      setMsgs([...next, { role: "assistant", content: answer, tourOffer: TOURS_ON && !isCompact }]);
       track("chat", question, { answer, used: { tour_offer: true } });
       setBusy(false);
       return;
