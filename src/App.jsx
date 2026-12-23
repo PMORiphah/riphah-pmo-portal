@@ -4402,7 +4402,7 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         const apKv = kv("approved_projects", fmtM(overviewKpis.approvedAmt), overviewKpis.approvedCount+" of "+d.total_projects+" projects");
         const buKv = kv("budgeted_projects", fmtM(overviewKpis.budgetedAmt), overviewKpis.budgetedCount+" of "+d.total_projects+" projects");
         const nbKv = kv("non_budgeted_projects", fmtM(overviewKpis.nonBudgetedAmt), overviewKpis.nonBudgetedCount+" of "+d.total_projects+" projects");
-        const rlKv = kv("budget_released", fmtM(d.budget_consumed), fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX");
+        const rlKv = kv("budget_released", fmtM(d.budget_consumed), (+d.total_capex > 0 ? fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX" : ""));
         const pdKv = kv("payments_made", fmtM(d.payments_made_total), "Finance-confirmed transfers");
         const remKv = remainingKv(d);
         const released = +d.budget_consumed || 0, unpaid = Math.max(0, released - (+d.payments_made_total || 0));
