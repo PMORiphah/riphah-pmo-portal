@@ -2,7 +2,7 @@
   "v": 1,
   "note": "PMO Simulation (live data): every action the director may take (contract §H.4). Selector shapes and step labels only, no data. scripts/sim/live/actions-test.mjs fails on any scene step not covered here; the integration run compares window.__PMO_SIM_ACTIONS__ with the same list.",
   "nav": ["cmd", "proj", "camp", "perf", "risks", "cashflow", "schedule", "past", "reports", "upd", "photowall", "team", "users"],
-  "tab": ["budgeting", "investments", "pipeline", "financials", "documents", "wbs"],
+  "tab": ["budgeting", "investments", "pipeline", "documents", "wbs"],
   "click": [
     "^\\[data-stage=\"in_(df|ed|mt)\"\\]$",
     "^\\[data-cell=\"(low|medium|high)-(low|medium|high)\"\\]$",

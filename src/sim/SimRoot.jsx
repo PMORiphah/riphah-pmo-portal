@@ -59,7 +59,7 @@ const CONTROL_KEYS = new Set([" ", ".", "b", "B", "ArrowLeft", "ArrowRight", "Pa
 const BEGIN_KEYS = new Set(["Tab", "Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 // The screens, for the presenter's notes (no data).
-const SCREENS = { 0: "Opening", 1: "Capex Dashboard", 2: "Investments", 3: "PDD Status", 4: "Payments Status", 5: "Cashflows",
+const SCREENS = { 0: "Opening", 1: "Capex Dashboard", 2: "Investments", 3: "PDD Status", 4: "Released and paid", 5: "Cashflows",
   6: "Projects", 7: "Documents", 8: "Work breakdown", 9: "Timeline", 10: "Performance", 11: "Risk Register", 12: "Campus Compare",
   13: "Assign PM", 14: "User Management", 15: "Updates", 16: "Past Projects", 17: "Gallery", 18: "Monthly Report", 19: "Team & About",
   20: "Closing" };

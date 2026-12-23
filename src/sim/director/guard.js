@@ -26,7 +26,7 @@ export class ReadOnlyViolation extends Error {
 
 export const NAV_OK = Object.freeze(["cmd", "proj", "camp", "perf", "risks", "cashflow", "schedule", "past", "reports", "upd",
   "photowall", "team", "users"]);
-export const TAB_OK = Object.freeze(["budgeting", "investments", "pipeline", "financials", "documents", "wbs"]);
+export const TAB_OK = Object.freeze(["budgeting", "investments", "pipeline", "documents", "wbs"]);
 export const TYPE_OK = Object.freeze(['[data-tour="projects-search"]', '[data-tour="past-search"]']);
 export const PICK_OK = Object.freeze(['[data-tour="timeline-campus"]', '[data-tour="gallery-campus"]', '[data-tour="sites-campus"]']);
 export const KEY_OK = Object.freeze(["Escape"]);

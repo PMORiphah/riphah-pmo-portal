@@ -85,7 +85,7 @@ export const TABLES = Object.freeze({
   project_risks_scored: { cols: "id:u,project_id:u,title:t,description:t:null,category:e,probability:e,impact:e,status:e,owner:t,mitigation_plan:t:null,date_identified:d,date_last_reviewed:d,created_by:u,created_by_name:t,created_at:ts,updated_at:ts,project_name:t,project_code:t,project_campus:t,severity:t", order: "date_identified.desc", rows: 2000 },
   project_risks: { cols: "id:u,project_id:u,status:e", rows: 2000 },
   project_deliverables: { cols: "id:u,project_id:u,status:t,confirmed:b,superseded:b", rows: 5000 },
-  // The itemised payments behind both Payments Made cards (Investments tab, Payments Status): the
+  // The itemised payments behind both Payments Made cards (Investments tab, CAPEX Overview): the
   // columns PaymentsWindow.jsx PAY_PATH reads. payee/particulars are free text (contacts scrubbed).
   project_payments: { cols: "id:u,project_id:u,paid_on:d,dept:t,payee:t,particulars:t,gross:n,tax:n,net:n,source:t", rows: 5000 },
   epdd_pdds: { cols: "id:n,pdd_number:t,epdd_status:t,linked_project_id:u,is_history:b,seen_at:ts,queue:t", rows: 2000 },

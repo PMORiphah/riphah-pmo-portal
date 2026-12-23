@@ -39,7 +39,6 @@ function hook(n, file, attr, near, { count = 1, within = 3 } = {}) {
 const A = "src/App.jsx";
 hook(1, A, 'data-tour="brand"', 'padding: mini ? "18px 10px 14px"');
 hook(2, A, 'data-tour="page-title"', "<h1 ");
-hook(3, A, 'data-tour="money-flow"', "<Section T={T} tone={T.gold} pad={SP.lg}");
 hook(4, A, "data-tour={`hero-${label.toLowerCase()}-hint`}", "{hint}</div>", { within: 0 });
 hook(5, A, 'data-tour="hero-total"', "Total CAPEX portfolio</div>");
 hook(6, A, 'data-tour="projects-hero"', "ref={summaryNear}", { within: 0 });

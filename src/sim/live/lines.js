@@ -112,22 +112,22 @@ export const LINES = Object.freeze([
     short: "PDD Status: {pddNot} await submission.", fallbacks: ["short"],
     bare: "PDD Status: every project's approval stage." },                                  // [new]
 
-  // ── 4 Payments Status ────────────────────────────────────────────────────
+  // ── 4 Budget released and paid ────────────────────────────────────────────────────
   { id: "s04", scene: 4, minHold: 7.4,
     main: [
       { name: "nothing", when: (p) => p.payments.variant === "nothing",
-        caption: "Payments Status: nothing released yet; no payments are entered.",
-        short: "Payments Status: nothing released yet.",                                        // [adapted]
+        caption: "Budget released: nothing yet; no payments are entered.",
+        short: "Budget released: nothing yet.",                                        // [adapted]
         checks: ['releasedM@[data-kpi="budget_released"]'] },
       { name: "noPct", when: (p) => p.payments.relPctText == null,
-        caption: "Payments Status: released, {releasedM}; {paidClause}.",
-        figures: ['releasedM@[data-kpi="budget_released"]', 'paidClause@[data-kpi="payments_made"]', 'paidClause.flow@[data-tour="money-flow"]'] },
-      { name: "pct", caption: "Payments Status: released, {releasedM}, {relPct}; {paidClause}.",
+        caption: "Budget released: {releasedM}; {paidClause}.",
+        figures: ['releasedM@[data-kpi="budget_released"]', 'paidClause@[data-kpi="payments_made"]'] },
+      { name: "pct", caption: "Budget released: {releasedM}, {relPct}; {paidClause}.",
         figures: ['releasedM@[data-kpi="budget_released"]', 'relPct@[data-kpi="budget_released"]',
-          'paidClause@[data-kpi="payments_made"]', 'paidClause.flow@[data-tour="money-flow"]'] },
+          'paidClause@[data-kpi="payments_made"]'] },
     ],
-    short: "Payments Status: {paidClause}.", fallbacks: ["short"],
-    bare: "Payments Status: what is released, and what is paid." },                         // [new]
+    short: "Payments: {paidClause}.", fallbacks: ["short"],
+    bare: "The budget: what is released, and what is paid." },                         // [new]
 
   // ── 5 Cashflows ──────────────────────────────────────────────────────────
   { id: "s05", scene: 5, minHold: 6.0,

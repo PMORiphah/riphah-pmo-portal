@@ -269,7 +269,7 @@ export function OriginalBudget({ T, isCompact, title, insight, steps, split, car
       {w > 0 && <>
         <Glass T={T} box={{ x: 0, y: 0, w, h: thick }} gates={gates} end={w} halves={halves} neck={neck} colors={colors} drops={drops} layers={layers} mid={top} thick={thick} hot={hot} />
         {steps.map((s, i) => (
-          <div key={s.id} onMouseEnter={() => setHot(i)} onMouseLeave={() => setHot(null)} style={{ position: "absolute", left: pad + i * colW, width: colW - 8, bottom: `calc(100% - ${top - halves[i] - 12}px)`, display: "flex", zIndex: 4 }}>{s.node}</div>
+          <div key={s.id} onMouseEnter={() => setHot(i)} onMouseLeave={() => setHot(null)} style={{ position: "absolute", left: pad + i * colW, width: colW - 8, bottom: `calc(100% - ${top - halves[i] - 12}px)`, display: "flex", zIndex: hot === i ? 6 : 4 }}>{s.node}</div>
         ))}
         {joins.map((j, i) => j.p == null ? null : (
           <div key={i} className="pmo-ob-chip" style={{ position: "absolute", left: gates[i + 1] - neck * 0.5, top, transform: "translate(-50%,-50%)", zIndex: 5, animationDelay: `${500 + i * 190}ms` }}>{chip(j)}</div>

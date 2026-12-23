@@ -11,7 +11,7 @@ import { launcherClearance } from "./AssistantAvatar.jsx";
    One window for both Payments Made cards, so they look and behave the same:
      · Investments tab (21 Oct 2026): the investment projects' itemised
        payments; the card itself is the total of those payments.
-     · Dashboard → Payments Status → Payments Made (PMO, 21 Oct 2026: "should
+     · Dashboard → CAPEX Overview → Payments Made (PMO, 21 Oct 2026: "should
        also be clickable … project wise payment record similar to
        investments"): the CAPEX projects. That card keeps reading the projects'
        own payments_made (portfolio_dashboard), so the window also lists a CAPEX
@@ -467,7 +467,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
   );
 }
 
-/* The dashboard's CAPEX card (Payments Status tab). Reads when it opens, never
+/* The dashboard's CAPEX card (CAPEX Overview tab). Reads when it opens, never
    with the dashboard itself: every CAPEX project's Payments Made figure plus the
    itemised payments, under the reader's own token (RLS decides what they see). */
 export function CapexPaymentsWindow({ T, session, supa, canManage, isCompact, onClose, onSelectProject }) {

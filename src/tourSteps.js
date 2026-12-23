@@ -57,12 +57,10 @@ export function guestSteps() {
       } },
 
     { section: "Dashboard", page: "cmd", tab: "budgeting",
-      // [data-tab] matched a single button, so only CAPEX Overview lit up while
-      // the caption talked about four views. The strip wrapper spans them all.
+      // [data-tab] matched a single button; the strip wrapper spans all four views.
       selector: '[data-tour="tab-strip"]',
-      dim: '[data-tab="investments"]',
       title: "Four ways to look at it",
-      body: "The same portfolio, cut four ways — overview, approval status, delivery health, and payments. Let me show you.",
+      body: "The CAPEX budget, the investments, where every PDD stands, and how delivery is going. Let me show you.",
       // Deliberately no clean-back to Budgeting. The next step is about the
       // Pipeline tab this just switched to; undoing it only to switch straight
       // back stacked two transitions, and the spotlight landed on whatever the
@@ -84,11 +82,6 @@ export function guestSteps() {
       selector: '[data-tour="health-cards"]',
       title: "Whether it's on track",
       body: "Cost and schedule performance for approved projects. Where I don't have enough to calculate it yet, I'll say so rather than guess." },
-
-    { section: "Dashboard", page: "cmd", tab: "financials",
-      selector: '[data-tour="payments-flow"]',
-      title: "Following the money",
-      body: "The path from recommendation to payment, stage by stage. If money has moved, it shows up here." },
 
     { section: "Dashboard", page: "cmd", tab: "investments",
       selector: '[data-tour="investments-panel"]',
