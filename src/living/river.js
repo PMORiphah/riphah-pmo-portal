@@ -1,3 +1,4 @@
+import { street, rainOn } from "../themes/v2/signal.js";      // the night outside the window is painted with the theme's own brush
 const CONCEPTS = {};
 // "The river" (Monsoon's living budget): this year's budget as rainwater running down one pane of night glass. The water has
 // no colour of its own: it carries the light of the lamps beyond the window, one colour per stage, amber where budget waits.
@@ -17,7 +18,7 @@ const rng = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 const mk = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c; };
 
 const STYLE = `
-.c-river{position:relative;width:100%;--ring:#A9E2F0;--wait:#FFAA3C;--nb:#D3F08A;--glass:#070A14;--hair:rgba(190,212,240,.22)}
+.c-river{position:relative;width:100%;--ring:#A9E2F0;--wait:#FFAA3C;--nb:#D6F77E;--glass:#081430;--hair:rgba(150,196,255,.34)}
 .c-river-pic{position:relative;width:100%;user-select:none;-webkit-user-select:none;touch-action:pan-y;-webkit-tap-highlight-color:transparent}
 .c-river canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 .c-river-pic>canvas.up{top:-46px;height:calc(100% + 46px)}
@@ -28,49 +29,49 @@ const STYLE = `
 .c-river canvas.c-river-slide{inset:auto;left:0;top:0;opacity:0;will-change:transform;transition:opacity .12s ease}
 .c-river-pic canvas.c-river-veil{opacity:0;visibility:hidden;transition:opacity .32s ease,visibility 0s .32s}
 .c-river-pic canvas.c-river-veil.on{opacity:1;visibility:visible;transition-delay:0s}
-.c-river-l{position:absolute;margin:0;padding:0;border:0;background:none;color:var(--ink);text-align:left;font:500 13px/1.32 var(--sans,Inter,system-ui,sans-serif);cursor:pointer;border-radius:10px;z-index:3;opacity:0;transform:translateY(8px);transition:opacity .45s ease,transform .6s cubic-bezier(.2,.7,.2,1);text-shadow:0 0 12px rgba(4,6,14,.85),0 1px 2px rgba(4,6,14,.7)}
+.c-river-l{position:absolute;margin:0;padding:0;border:0;background:none;color:var(--ink);text-align:left;font:500 13px/1.32 var(--sans,Inter,system-ui,sans-serif);cursor:pointer;border-radius:10px;z-index:3;opacity:0;transform:translateY(8px);transition:opacity .45s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
 .c-river-l.in{opacity:1;transform:none}
 .c-river-l.in.dim{opacity:.62;transition-duration:.3s}
 .c-river-l.in.gone{opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s .25s}
 .c-river-l.mid{text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
 .c-river-l span{display:block;color:var(--soft)}
-.c-river-l b{display:block;font-weight:600;font-variant-numeric:tabular-nums lining-nums;letter-spacing:-.024em;line-height:1.12;color:var(--ink);white-space:nowrap}
+.c-river-l b{display:block;font-weight:680;font-variant-numeric:proportional-nums lining-nums;letter-spacing:0;font-kerning:none;line-height:1.12;color:var(--ink);white-space:nowrap}
 .c-river-l i{display:block;font-style:normal;color:var(--soft)}
 .c-river-l .n{color:var(--ink);font-weight:600;letter-spacing:.002em}
 .c-river-l .r{display:inline-block;margin-left:9px;font-size:12.5px;font-weight:500;letter-spacing:0;color:var(--soft);vertical-align:baseline}
-.c-river-l em{display:inline-block;font-style:normal;font-weight:600;font-size:12.5px;line-height:22px;margin-top:6px;padding:0 10px;border-radius:12px;color:#FFE9C9;background:rgba(20,12,4,.55);box-shadow:inset 0 0 0 1px rgba(255,190,110,.42),inset 0 -5px 8px -6px rgba(255,180,90,.55);text-shadow:none;transition:background .2s ease,box-shadow .2s ease}
-.c-river-l:hover em{background:rgba(70,40,10,.7);box-shadow:inset 0 0 0 1px rgba(255,205,140,.8),inset 0 -7px 10px -6px rgba(255,190,100,.9)}
+.c-river-l em{display:inline-block;font-style:normal;font-size:12px;line-height:21px;margin-top:5px;padding:0 9px;border-radius:11px;background:linear-gradient(180deg,#FFD489,#FFB03A);color:#241200!important;font-weight:650;box-shadow:inset 0 1px 0 rgba(255,255,255,.75),0 4px 12px -6px rgba(255,160,40,.8);transition:box-shadow .2s ease}
+.c-river-l:hover em{background:linear-gradient(180deg,#FFE0A6,#FFC05A);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 0 3px rgba(255,194,92,.28)}
 .c-river-l.flat{display:flex;align-items:baseline;gap:0 10px;flex-wrap:wrap;align-content:center}
 .c-river-l.flat b{font-size:17px}
 .c-river-l.flat i{flex-basis:100%}
 .c-river-l.flat .n:not(.dot)+i:only-of-type{flex-basis:auto}
 .c-river-l.flat .dot~i,.c-river-l.stack .dot~i,.c-river-l.stack .dot~b{padding-left:16px}
 .c-river-l:focus-visible{outline:2px solid var(--ring);outline-offset:5px}
-.c-river.ph .c-river-l.mid i{font-size:12px;white-space:nowrap;letter-spacing:-.005em}
+.c-river.ph .c-river-l.mid i{font-size:12px;white-space:nowrap}
 .c-river-l.sm i{font-size:12.5px;white-space:nowrap}
 .c-river-l.flat .n{white-space:nowrap}
 .c-river-l .n.dot::before{content:"";display:inline-block;width:10px;height:3px;border-radius:2px;margin:0 6px 4px 0;background:var(--dot);box-shadow:0 0 8px var(--dot)}
 .c-river-l.stack .n{white-space:nowrap}
 .c-river-l.stack b{margin:1px 0}
-.c-river-l.wet span,.c-river-l.wet i{color:#E6EAF2}
+.c-river-l.wet span,.c-river-l.wet i{color:#F1F6FF}
 .c-river-l.wet .n{color:#FFFFFF}
-.c-river-key{position:absolute;margin:0;font:400 12.5px/1.4 var(--sans,Inter,system-ui,sans-serif);color:var(--soft);opacity:0;transition:opacity .8s ease .3s}
+.c-river-key{position:absolute;margin:0;font:500 12.5px/1.4 var(--sans,Inter,system-ui,sans-serif);color:var(--soft);opacity:0;transition:opacity .8s ease .3s}
 .c-river-key.in{opacity:1}
 .c-river-key.in.dim{opacity:.62;transition:opacity .3s ease}
 .c-river-key.in.gone{opacity:0}
 .c-river-key b{font-weight:600;color:var(--soft)}
 .c-river-key.say{font-size:13px;white-space:nowrap}
-.c-river-head{position:relative;z-index:4;display:flex;align-items:center;gap:16px;height:46px;padding:0 24px 4px;color:var(--ink);font:400 14px/1.4 var(--sans,Inter,system-ui,sans-serif);text-shadow:0 0 12px rgba(4,6,14,.9),0 1px 2px rgba(4,6,14,.7)}
+.c-river-head{position:relative;z-index:4;display:flex;align-items:center;gap:16px;height:46px;padding:0 24px 4px;color:var(--ink);font:500 14px/1.4 var(--sans,Inter,system-ui,sans-serif)}
 .c-river-say{flex:1;min-width:0;display:flex;align-items:baseline;gap:16px}
-.c-river-say h3{margin:0;flex:0 1 auto;min-width:0;font:560 21px/1.25 var(--serif,Fraunces,Georgia,serif);font-variation-settings:"opsz" 40,"SOFT" 100,"WONK" 0;letter-spacing:-.008em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-river-say h3 b{font:650 19px/1 var(--sans,Inter,system-ui,sans-serif);letter-spacing:-.02em;font-variant-numeric:tabular-nums lining-nums;margin-left:8px}
-.c-river.nar .c-river-say h3{font-size:19.5px}.c-river.nar .c-river-say{gap:13px}.c-river.nar .c-river-say p{font-size:13.5px}
+.c-river-say h3{margin:0;flex:0 1 auto;min-width:0;font:670 20.5px/1.25 var(--sans,Inter,system-ui,sans-serif);letter-spacing:-.008em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-river-say h3 b{font:650 19px/1 var(--sans,Inter,system-ui,sans-serif);letter-spacing:0;font-kerning:none;font-variant-numeric:tabular-nums lining-nums;margin-left:8px}
+.c-river.nar .c-river-say h3{font-size:17.5px}.c-river.nar .c-river-say{gap:11px}.c-river.nar .c-river-say p{font-size:12.5px}
 .c-river-say p{flex:0 1 auto;min-width:0;margin:0;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .c-river-say p b{font-weight:650;color:var(--ink)}
 .c-river-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 8px 0 0;flex:none;background:radial-gradient(circle at 34% 30%,#fff 0 12%,transparent 34%),radial-gradient(circle at 50% 78%,var(--dot,var(--wait)) 0 40%,color-mix(in srgb,var(--dot,var(--wait)) 55%,#0A0D18) 100%);box-shadow:0 0 9px color-mix(in srgb,var(--dot,var(--wait)) 70%,transparent)}
 .c-river-rule{flex:none;font-size:13px;color:var(--soft);white-space:nowrap;text-align:right}
-.c-river-head button{flex:none;height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--hair);background:#0B1120;color:var(--ink);font:600 13.5px var(--sans,Inter,system-ui,sans-serif);cursor:pointer;white-space:nowrap}
-.c-river-head button.go{background:linear-gradient(180deg,#FBECCB,#E3CB97);color:#1C1406;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 20px -8px rgba(240,210,150,.7)}
+.c-river-head button{flex:none;height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--hair);background:#15274F;color:var(--ink);font:600 13.5px var(--sans,Inter,system-ui,sans-serif);cursor:pointer;white-space:nowrap}
+.c-river-head button.go{background:linear-gradient(180deg,#FFD88A,#FFB740);color:#1C1406;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 20px -8px rgba(240,210,150,.7)}
 .c-river-head button:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
 .c-river-head [hidden]{display:none}
 .c-river.ph .c-river-head{height:100px;padding:4px 13px;gap:10px}
@@ -82,18 +83,18 @@ const STYLE = `
 .c-river.ph .c-river-head.op h3{font-size:15px;line-height:1.17;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
 .c-river.ph .c-river-head.op p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:2px}
 .c-river.ph .c-river-head.op.sel p{-webkit-line-clamp:1}
-.c-river.ph .c-river-head.float{background:#0B1120;box-shadow:0 14px 30px -10px rgba(0,0,0,.8),0 0 0 1px var(--hair)}
+.c-river.ph .c-river-head.float{background:#15274F;box-shadow:0 14px 30px -10px rgba(0,0,0,.8),0 0 0 1px var(--hair)}
 .c-river-glade{position:absolute;inset:0;z-index:2;visibility:hidden}
 .c-river-glade.on{visibility:visible}
 .c-river-glade .sheet{opacity:0;transition:opacity .42s ease}.c-river-glade.in .sheet{opacity:1}
 .c-river-g{position:absolute;text-align:center;font:500 13px/17px var(--sans,Inter,system-ui,sans-serif);color:var(--soft);opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .5s cubic-bezier(.2,.7,.2,1);cursor:default}
 .c-river-glade.in .c-river-g{opacity:1;transform:none;transition-delay:var(--d,.2s)}
 .c-river-g span{display:block;font-weight:600;color:var(--ink);white-space:nowrap}
-.c-river-g b{display:block;font-size:23px;line-height:26px;font-weight:600;letter-spacing:-.022em;color:#FFD79A;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
+.c-river-g b{display:block;font-size:23px;line-height:26px;font-weight:600;letter-spacing:0;font-kerning:none;color:#FFD79A;font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
 .c-river-g i{display:block;font-style:normal;white-space:nowrap}
 .c-river.ph .c-river-g{display:flex;align-items:baseline;gap:8px;text-align:left;border-top:1px solid var(--hair);padding-top:7px}
 .c-river.ph .c-river-g span{margin-right:auto;font-size:14px}.c-river.ph .c-river-g b{font-size:17px;line-height:20px}
-.c-river-gn{position:absolute;margin:0;text-align:center;font:400 12.5px/17px var(--sans,Inter,system-ui,sans-serif);color:var(--soft);opacity:0;transition:opacity .4s ease .35s}
+.c-river-gn{position:absolute;margin:0;text-align:center;font:500 12.5px/17px var(--sans,Inter,system-ui,sans-serif);color:var(--soft);opacity:0;transition:opacity .4s ease .35s}
 .c-river-glade.in .c-river-gn{opacity:1}
 .c-river-d{position:absolute;padding:0;border:0;background:none;border-radius:50%;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .c-river-d:focus{outline:none}.c-river-d:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
@@ -121,7 +122,7 @@ function bezier(a, da, b, db, h1, h2) {
 }
 function pool(cx, cy, aspect, area, seed, n = 2.3, neck = null) {           // a drop's outline, a little fuller below, scaled to exactly `area`
   const p = [], r = rng(seed), f1 = r() * TAU, f2 = r() * TAU, f3 = r() * TAU;
-  for (let i = 0; i < 160; i++) { const t = i / 160 * TAU, c = Math.cos(t), s = Math.sin(t); const w = (1 + .018 * Math.sin(2 * t + f3) + .016 * Math.sin(3 * t + f1) + .006 * Math.sin(5 * t + f2) + .045 * s * Math.abs(c)) / Math.pow(Math.pow(Math.abs(c), n) + Math.pow(Math.abs(s), n), 1 / n); let x = c * w; const y = s * w; if (neck != null && y < .15) { const u = clamp((.15 - y) / 1.15); x = lerp(x, neck, .62 * Math.pow(u, 1.7)); } p.push([x * aspect, y]); }      // where a ribbon hangs into it, a drop narrows towards the ribbon
+  for (let i = 0; i < 160; i++) { const t = i / 160 * TAU, c = Math.cos(t), s = Math.sin(t); const w = (1 + .018 * Math.sin(2 * t + f3) + .016 * Math.sin(3 * t + f1) + .006 * Math.sin(5 * t + f2) + .045 * s * Math.abs(c)) / Math.pow(Math.pow(Math.abs(c), n) + Math.pow(Math.abs(s), n), 1 / n); let x = c * w; const y = s * w; if (neck != null && y < .15) { const u = clamp((.15 - y) / 1.15); x = lerp(x, neck, .66 * Math.pow(u, 2.5)); } p.push([x * aspect, y]); }      // where a ribbon hangs into it, a drop narrows towards the ribbon
   let A = 0; for (let i = 0; i < 160; i++) { const a = p[i], b = p[(i + 1) % 160]; A += a[0] * b[1] - b[0] * a[1]; }
   const k = Math.sqrt(area / Math.abs(A / 2)); return p.map(q => [cx + q[0] * k, cy + q[1] * k]);
 }
@@ -160,7 +161,7 @@ function base(W, phone, T, S, V, wave) {                          // the line of
   return G;
 }
 const largest = (f, goal, top) => { let k = top; while (k > top * .02 && f(k) > goal) k *= .985; return k; };   // the biggest scale that still fits (sizes jump when a figure moves out of its pool, so step down, never bisect)
-const FILL = .812, HUNG = .765;                                               // share of its box an outline covers, near enough for the first guess of a box
+const FILL = .812, HUNG = .805;                                               // share of its box an outline covers, near enough for the first guess of a box
 // the three pools that hold waiting money can be opened into the projects lying in them: [stages apart, amount of a row]
 const isOk = p => p[1] === "A" || p[1] === "C";
 const PARTS = {
@@ -189,9 +190,9 @@ const WORDS = (D, V, phone) => {
 };
 function wide(W, D, tw) {
   const V = amounts(D), tight = clamp((W - 1040) / (1600 - 1040)), S = lerp(122, 150, tight) / V.top, g = 24;
-  const G = base(W, false, 92, S, V), H = G.H = Math.round(Math.max(lerp(474, 508, tight), lerp(496, 474, clamp((W - 1080) / 60)))), sill = G.sill = H - 50, txt = WORDS(D, V, false), pf = Math.round(lerp(25, 34, tight)), { at } = G, yB = sill - 10;
-  const size = (k, fs) => { const [n, f, s] = txt[k], nm = n.split("<br>"); return { w: Math.max(...nm.map(t => tw(t, 13, 600)), tw(f, fs, 650) * .96, ...s.map(t => tw(t.replace(/<[^>]+>/g, ""), 13, 500) + (t[0] === "<" ? 22 : 0))) + 4, h: 17 * nm.length + fs * 1.12 + 17.2 * s.length + (s.some(t => t[0] === "<") ? 11 : 0) }; };
-  txt.approvedNotReleased[0] = "Approved,<br>not yet released"; txt.suCut[0] = "Not recommended<br>by DF"; const slim = W < 1240; if (slim) txt.remaining[2] = [`${pct(V.remaining, V.df, 1)} of DF`, "not approved"];
+  const G = base(W, false, 92, S, V), H = G.H = Math.round(Math.max(lerp(474, 508, tight), lerp(496, 474, clamp((W - 1080) / 60)))), sill = G.sill = H - 50, txt = WORDS(D, V, false), pf = Math.round(lerp(22, 32, tight)), { at } = G, yB = sill - 10;
+  const size = (k, fs) => { const [n, f, s] = txt[k], nm = n.split("<br>"); return { w: Math.max(...nm.map(t => tw(t, 13, 600)), tw(f, fs, 650) * .96, ...s.map(t => tw(t.replace(/<[^>]+>/g, ""), 13, 500) + (t[0] === "<" ? 14 : 0))) + 4, h: 17 * nm.length + fs * 1.12 + 17.2 * s.length + (s.some(t => t[0] === "<") ? 9 : 0) }; };
+  txt.approvedNotReleased[0] = "Approved,<br>not yet released"; txt.suCut[0] = "Not recommended<br>by DF"; const slim = W < 1240; txt.remaining[2] = [`${pct(V.remaining, V.df, 1)} of DF`];
   for (const k in PARTS) if (OPENS(D, k)) txt[k][2].push(`<em>See ${many(rowsOf(D, k).length)}</em>`);
   // ----- pools: everything that stays behind hangs below the current. One area scale K for all, as large as the width allows.
   const list = [["suCut", V.suCut, V.df, V.suCut, 0], ["remaining", V.remaining, V.approved, V.remaining, lerp(34, 90, tight)], ["approvedNotReleased", V.anr, V.relA, V.anr, lerp(44, 80, tight)], ["unpaid", V.unpaid, V.paid, V.unpaid, lerp(34, 80, tight)], ["carry", V.carry, V.paid, 0, lerp(46, 90, tight)]]
@@ -205,8 +206,8 @@ function wide(W, D, tw) {
     let x = g - 6, last = null;
     for (const c of cols) {
       x += c.gap; const A = c.amt * K, bot = c.k === "carry" ? yB - 6 : yB, top = c.k === "carry" ? at(x + 90, V.paid * S)[1] + 84 + noteH : c.k === "suCut" ? Math.max(at(x + 90, V.su * S)[1] + 22, at(x + 90, c.after * S)[1] + c.r * .5 + 42) : at(x + 90, c.after * S)[1] + Math.max(lerp(62, 74, tight), c.r * .5 + 46), hm = Math.min(bot - top, 226);
-      const fl = c.k === "carry" ? FILL : HUNG, fit = m => { const h = Math.max(2, Math.min(m, Math.sqrt(A / fl / 1.02))); return [A / fl / h, h]; }; let [w, h] = fit(hm); const nw = c.t.w / (slim ? .86 : .82);
-      if (w < nw && A / fl / nw >= c.t.h + 22) { w = nw; h = A / fl / w; } c.inside = h >= c.t.h + (c.k === "carry" ? 24 : slim ? 26 : 32) && w >= nw - .5;
+      const fl = c.k === "carry" ? FILL : HUNG, fit = m => { const h = Math.max(2, Math.min(m, Math.sqrt(A / fl / 1.02))); return [A / fl / h, h]; }; let [w, h] = fit(hm); const nw = c.t.w / (c.k === "approvedNotReleased" ? slim ? .90 : .86 : slim ? .86 : .84);
+      if (w < nw && A / fl / nw >= c.t.h + 22) { w = nw; h = A / fl / w; } c.inside = h >= c.t.h + (c.k === "carry" ? 24 : slim ? 20 : 30) && w >= nw - .5;
       if (!c.inside) [w, h] = fit(Math.max(24, Math.min(hm - c.t.h - 14, Math.sqrt(A / fl / .98)))); if (!A) w = h = 0;
       const col = c.inside && c.k !== "carry" ? w : Math.max(w, c.t.w + 6), exAt = (c, X) => X + (c.col - c.w) / 2 + c.w * EX[c.k]; Object.assign(c, { w, h, bot, col });
       if (last && ROOM[c.k] && w) x = Math.max(x, x + exAt(last, last.x) + last.r / 2 + c.r * .95 + ROOM[c.k] + (c.k === "approvedNotReleased" && !c.inside ? Math.max(0, w * .42 - c.r * .8) : 0) - exAt(c, x)); c.x = x; last = w && c.k !== "carry" ? c : last; x += col;
@@ -216,6 +217,7 @@ function wide(W, D, tw) {
   const K = G.K = largest(place, W, lerp(122, 150, tight)), slack = W - place(K);
   if (slack > 1) { const n = cols.length - 1; cols.forEach((c, i) => { if (i) c.gap += slack / n; }); place(K); }
   const col = k => cols.find(c => c.k === k);
+  { const c = col("remaining"); if (slim && c && !c.inside) { const was = [txt.remaining[0], txt.remaining[2]]; txt.remaining[0] = "Remaining CAPEX"; txt.remaining[2] = [`${pct(V.remaining, V.df, 1)} of DF not approved`, ...was[1].slice(1)]; const u = size("remaining", pf); if (u.w <= c.col) { c.t = u; } else [txt.remaining[0], txt.remaining[2]] = was; } }      // room for the whole sentence once the figure stands below its pool
   for (const c of cols) { c.px = c.x + (c.col - c.w) / 2; c.py = c.inside ? c.bot - c.h : c.bot - c.t.h - 10 - c.h; }
   // ----- where each part leaves the current
   const leave = (k, share, min) => { const c = col(k); if (!c || !c.w) return null; c.ex = c.px + c.w * share; return Math.max(min, c.ex - 50 - c.r); };
@@ -234,7 +236,7 @@ function wide(W, D, tw) {
   for (const r of row) { const [n, f, s] = txt[r.k]; G.label(r.k, Math.round(r.x), 4, Math.ceil(r.w) + 2, 78, { n, f, s: s.join(", ") + (!beside && has[r.k] ? `, ${rate[r.k]}` : ""), rate: beside && has[r.k] ? rate[r.k] : "", fs, tone: 1 }); }
   // ----- the pools and the ribbons that fill them
   const seeds = { suCut: 5, remaining: 11, approvedNotReleased: 3, unpaid: 21, carry: 8 };
-  for (const c of cols) G.pool(c.k, c.amt, c.px, c.py, c.w, c.h, seeds[c.k], 0, c.k === "carry" || !c.w ? null : clamp((c.ex - c.px) / c.w * 2 - 1, -.5, .5));
+  for (const c of cols) G.pool(c.k, c.amt, c.px, c.py, c.w, c.h, seeds[c.k], c.inside && c.k !== "carry" && c.k !== "suCut" ? (c.k === "remaining" ? 2.8 : 3.1) : 0, c.k === "carry" || !c.w ? null : clamp((c.ex - c.px) / c.w * 2 - 1, -.5, .5));
   const fall = (k, off, t) => { const c = col(k), p = G.pools[k]; if (!p) return null; const a = at(t, off), ey = p.b[1] + Math.min(70, c.h * .42), d = ey - a[1], rx = c.ex - t; return G.peel(t, off, [c.ex, ey], [0, 1], Math.min(.86 * rx, .7 * d), .62 * d); };
   const lane = (from, amt) => (from + amt / 2) * S;
   if (V.suCut > .05) G.add("suCut", V.suCut, fall("suCut", lane(V.df, V.suCut), b1), { split: b1 });
@@ -255,7 +257,7 @@ function wide(W, D, tw) {
   }
   G.finish();
   // ----- figures in or under the pools
-  for (const c of cols) { const [n, f, s] = txt[c.k], w = c.inside ? c.w * .86 : c.col, h = c.t.h; G.label(c.k, c.inside ? c.px + (c.w - w) / 2 : c.x, c.inside ? c.py + c.h / 2 - h / 2 + (c.k === "carry" ? Math.min(8, (c.h - h) / 2 - 12) : Math.min(.085 * c.h + 6, (c.h - h) / 2 - 12)) : c.bot - h, w, h, { n, f, s: s.join("<br>"), fs: pf, mid: 1, wet: c.inside ? 1 : 0 }); }
+  for (const c of cols) { const [n, f, s] = txt[c.k], w = c.inside ? c.w * .86 : c.col, h = c.t.h; G.label(c.k, c.inside ? c.px + (c.w - w) / 2 : c.x, c.inside ? c.py + c.h / 2 - h / 2 + (c.k === "carry" ? Math.min(8, (c.h - h) / 2 - 12) : Math.min(.085 * c.h + 8, (c.h - h) / 2 - (c.k === "suCut" ? 12 : 9))) : c.bot - h, w, h, { n, f, s: s.join("<br>"), fs: pf, mid: 1, wet: c.inside ? 1 : 0 }); }
   {const c = col("carry"), v = col("unpaid"), xl = (v.x + v.col + c.x) / 2; G.pane = [c.x - 22, Math.max(at(xl, 0)[1] + V.paid * S + 34, c.py - 46 - noteH), W - g, sill];
     G.note = [(G.pane[0] + 7 + G.pane[2]) / 2 - 80, G.pane[1] + 15, 160, NOTE]; }
   // ----- the two parts of the approved stretch, on the dry glass under it
@@ -345,7 +347,7 @@ function tall(W, D, tw) {
   G.finish();
   // figures on the left bank
   for (const [k, y] of [["su", 8], ["df", b.ldf], ["approved", b.lap], ["released", b.lre], ["paid", b.lpa]]) { const [n, f, s] = txt[k]; G.label(k, Lx, Math.round(y), Lw, lh(k), { n: k === "df" && tw(n, 13, 600) > Lw ? n : n, f, s: s.join("<br>"), fs, tone: 1, small: 1 }); }
-  for (const c of list) { const [, f] = txt[c.k], s = c.t.s; G.label(c.k, c.lx, c.inside ? c.y + (c.h - c.t.h) / 2 + (c.k === "suCut" ? Math.min(16, (c.h - c.t.h) / 2 - 6) : 3.5) : c.end - c.t.h, c.lw, c.t.h, { n: c.t.n, f, s: s.join("<br>"), fs: c.fs, mid: 1, wet: c.inside ? 1 : 0 }); }
+  for (const c of list) { const [, f] = txt[c.k], s = c.t.s; G.label(c.k, c.lx, c.inside ? c.y + (c.h - c.t.h) / 2 + (c.k === "suCut" ? Math.min(12, (c.h - c.t.h) / 2 - 4) : 3.5) : c.end - c.t.h, c.lw, c.t.h, { n: c.t.n, f, s: s.join("<br>"), fs: c.fs, mid: 1, wet: c.inside ? 1 : 0 }); }
   if (b.pl) G.label("approvedNotReleased", Lx, b.lanr, Lw, b.hanr, { n: "", f: "", s: `<b style='font-size:17px'>${F(V.anr)}</b>approved, ${tw("approved, not yet released", 13, 500) > Lw ? "not<br>yet released" : "not yet released"}` });
   G.label("budgeted", rx, b.lb, duo ? bx - 16 : rw, b.slim ? 56 : 44, { row: b.slim ? 0 : 1, stack: b.slim ? 1 : 0, fs: fz, n: "Budgeted", f: F(D.budgeted), s: many(D.budgetedN) }); G.label("nonBudgeted", duo ? rx + bx : rx, b.ln, duo ? rw - bx : rw, b.slim ? 56 : 44, { row: b.slim ? 0 : 1, stack: b.slim ? 1 : 0, fs: fz, n: "Non-budgeted", f: F(V.nonB), s: many(D.nonBudgetedN) });
   if (V.early > 0) G.label("releasedEarly", rx + 2, b.le, R - rx - 2, 44, { n: "", f: "", s: `<b style='font-size:16px;display:inline'>${F(V.early)}</b> released early${duo || earlyW <= R - rx - 2 ? ",<br>" : ", "}${many(D.releasedEarlyN)} not approved` });
@@ -382,7 +384,6 @@ function edt(g, w, h) {                                         // squared dista
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) g[y * w + x] = Math.sqrt(t[x * h + y]);
   return g;
 }
-function noise(seed) { const r = rng(seed), t = new Float32Array(4096); for (let i = 0; i < 4096; i++) t[i] = r(); return (x, y) => { const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); const g = (a, b) => t[(a & 63) + (b & 63) * 64]; return lerp(lerp(g(xi, yi), g(xi + 1, yi), fx), lerp(g(xi, yi + 1), g(xi + 1, yi + 1), fx), fy); }; }
 // discs packed around a centre, biggest first; asp > 1 makes the group wider than high
 function cluster(rs, asp) {
   const P = [], cost = (x, y) => x * x / asp + y * y * asp;
@@ -422,7 +423,7 @@ in vec2 a; uniform vec2 uSize; out vec2 p; uniform float uTop; void main() { p =
 const FS = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec2 p; out vec4 o;
-uniform vec2 uSize; uniform float uPx, uT, uFront, uPhone, uTop, uRim, uDry; uniform vec3 uPtr; uniform vec2 uPar;
+uniform vec2 uSize; uniform float uPx, uT, uFront, uPhone, uTop, uRim, uDry; uniform vec2 uGold; uniform vec3 uPtr; uniform vec2 uPar;
 uniform sampler2D tS, tF, tC, tN, tE, tR;   // distance and slope | current | lamps | noise | city beyond the glass | wake
 uniform vec4 uRing[RINGS]; uniform vec4 uPool[5];
 float sq(float x) { return x * x; }
@@ -433,12 +434,15 @@ void main() {
   vec4 fl = texture(tF, uv);
   if (uFront < 1e5) {                                             // the first flood: the front of the water is a meniscus of its own
     vec2 g = vec2(dFdx(fl.w), -dFdy(fl.w)); float f = (uFront - fl.w) * .42; if (f < sd) { no = mix(no, g / max(length(g), 1e-3), smoothstep(26., 0., f)); sd = f; } }
-  vec4 lc = texture(tC, uv); vec3 lamp = lc.rgb * lc.rgb * (lc.rgb * .3 + .7); float quiet = lc.a;
+  // where gold turns to blue the two run on as strands side by side, not as a wall of colour
+  vec2 lv = uv; if (fl.z > .01) { float ax = uPhone > .5 ? p.y : p.x, k = exp(-sq((ax - uGold.x) / uGold.y)) * fl.z; if (k > .01) { float g1 = uT * 30.,
+    m = texture(tN, vec2((fl.x - g1 * .62) / 620. + .37, fl.y / 40. + .21)).r * .62 + texture(tN, vec2((fl.x - g1 * 1.25) / 380. + .71, fl.y / 17. + .63)).r * .38 - .5; m *= k * uGold.y * 1.5; lv += (uPhone > .5 ? vec2(0., m) : vec2(m, 0.)) / uSize; } }
+  vec4 lc = texture(tC, lv); vec3 lamp = lc.rgb * lc.rgb * (lc.rgb * .3 + .7); float quiet = lc.a;
   float cov = smoothstep(-.75 * uPx, .75 * uPx, sd);
   // light the water throws on the glass around it, most of it below, the way a full drop focuses a lamp
   float dn = clamp(no.y * .5 + .5, 0., 1.), out1 = min(sd, 0.);
-  vec3 spill = lamp * ((exp(out1 / 4.) * .07 + exp(out1 / 16.) * mix(.014, .034, st)) * (.06 + .94 * dn * dn) + exp(out1 / 26.) * mix(.0022, .006, st));
-  if (cov < .002) { if (uDry > .5) { o = vec4(0.); return; } spill = pow(1. - exp(-spill * 1.7), vec3(1. / 2.2)) * smoothstep(-70., -30., sd); o = vec4(spill, max(spill.r, max(spill.g, spill.b)) * .25) * roof; return; }
+  vec3 spill = lamp * ((exp(out1 / 4.) * .07 + exp(out1 / 16.) * mix(.022, .042, st)) * (.10 + .90 * dn * dn) + exp(out1 / 26.) * mix(.0030, .0050, st));
+  if (cov < .002) { if (uDry > .5) { o = vec4(0.); return; } spill = pow(1. - exp(-spill * 1.7), vec3(1. / 2.2)) * smoothstep(-64., -8., sd); o = vec4(spill, max(spill.r, max(spill.g, spill.b)) * .25) * roof; return; }
   float d = max(sd, 0.);
   // the surface: a rounded edge, the current's long furrows, slow swell in the pools, rain rings, the pointer's wake
   float R = mix(11., 17., st) * mix(1., .72, uPhone), e = 1. - clamp(d / R, 0., 1.), slope = 1.9 * e * e;
@@ -457,24 +461,32 @@ void main() {
   if (fw > .01) E = mix(E, texture(tE, vec2((s - go * .22) / 6400. + .13, (y + fur * 3. + b1.r * 5.) / 118.), .8) * (.12 + 1.5 * smoothstep(-.10, .22, fur)) * vec4(1.15, 1.1, 1.05, 1.), fw);      // in the current every lamp beyond is drawn out into one long wet streak
   vec2 q1 = p * vec2(.55, .55) - no * (150. * e * e + 20.) - N * 30. + uPar * 60.; vec4 F = texture(tE, q1 / vec2(760., 380.) + .31, .6);
   float el = dot(E.rgb, vec3(.3, .55, .15)), fl1 = dot(F.rgb, vec3(.3, .55, .15));
-  vec3 deep = vec3(.0016, .0026, .0056) + lamp * mix(mix(.022, .0075, fw), .0095, st), c0 = deep;
-  c0 += lamp * (.006 + .026 * smoothstep(.42, .80, b1.r)) * mix(.32, 1.05, st) * hush;                                                     // faint body light, in slow patches
-  float well = 1. - clamp(d / mix(26., 44., st) / mix(1., 2., uPhone), 0., 1.); c0 += lamp * well * well * (.008 + mix(.22, .24, st) * dn * dn * dn);   // light gathers towards the lower edge
+  float warm = smoothstep(.10, .45, lamp.r - lamp.b);
+  vec3 deep = vec3(.0018, .0040, .0135) * (1. - .7 * st) + lamp * mix(mix(.050, .070, fw), mix(.036, .012, warm), st), c0 = deep;      // amber glass is almost black where nothing lights it, so it never turns brown
+  c0 += lamp * (.020 + .045 * smoothstep(.42, .80, b1.r)) * mix(.32, mix(1.15, .55, warm), st) * hush;      // faint body light, in slow patches
+  float well = 1. - clamp(d / mix(26., 44., st) / mix(1., 2., uPhone), 0., 1.); c0 += lamp * well * well * (.030 + mix(.30, .46 * (1. - .6 * quiet) * mix(1., .5, uPhone), st) * dn * dn);   // light gathers towards the lower edge
   // the current draws the lamps out into long threads
   float t1 = smoothstep(.06, .30, fur), t2 = smoothstep(.56, .84, a3.r * .6 + a2.r * .4), t3 = smoothstep(.66, .90, a3.a * .5 + a2.a * .5);
-  c0 += lamp * (.012 + .15 * t1 * t1 + .52 * t2 * t2) * fw * (.45 + .55 * smoothstep(0., 14., d)); c0 += (lamp * .35 + vec3(.16, .19, .22)) * t3 * t3 * fw * 1.1;
-  c0 += E.rgb * E.rgb * (lamp * 1.4 + .16) * mix(1.15 * (.08 + .92 * fw), .85, st) * hush;
+  c0 += lamp * (.030 + .24 * t1 * t1 + .74 * t2 * t2) * fw * (.55 + .45 * smoothstep(0., 14., d)); c0 += (lamp * .75 + vec3(.13, .15, .18)) * t3 * t3 * fw * 1.15;
+  c0 += E.rgb * E.rgb * (lamp * 1.9 + .07) * mix(1.15 * (.08 + .92 * fw), .85, st) * hush;
   // a street lamp stands over every pool: its reflection, pulled long and broken by the surface
   float jag = texture(tN, vec2(p.x / 1300. + .2, p.y / 58. - uT * .020)).r + .5 * texture(tN, vec2(p.x / 700. + .6, p.y / 23. + uT * .031)).r - .75, cut = smoothstep(.30, .62, texture(tN, vec2(p.x / 620., p.y / 40. - uT * .024)).a + N.y * .1), mine = 0., halo = 0., low = 0.;
   for (int i = 0; i < 5; i++) { vec4 q = uPool[i]; if (q.z <= 0.) continue; vec2 v = (p - q.xy) / q.zw; if (abs(v.y) > 1.3 || abs(v.x) > 1.3) continue; float x = v.x + jag * mix(.10, .85, smoothstep(26., 84., q.z)) + N.x * .25, h = smoothstep(-1.15, -.70, v.y) * (1. - smoothstep(.80, 1.10, v.y)), z = mix(.10, .24, smoothstep(-1., 1., v.y));
     mine += exp(-sq(x / z)) * h * (.35 + .65 * smoothstep(.5, .95, abs(v.y))); float w = 1. - smoothstep(1., 1.25, max(abs(v.x), abs(v.y))); low += w * pow(clamp(v.y * .5 + .5, 0., 1.), 4.6); halo += exp(-sq(v.x / .62) - sq((v.y + .55) / .55)) * h; }
-  c0 += lamp * (halo * .034 * mix(1., hush, .6) + low * .24 * mix(1., .55, uPhone) * mix(1., hush, .55)) * st; c0 += (lamp * 1.7 + vec3(.06)) * mine * (.12 + .88 * cut) * st * hush;
+  c0 += lamp * (halo * .060 * mix(1., hush, .6) + low * mix(.42, .95, warm) * mix(1., mix(.34, .5, warm), uPhone) * mix(1., hush, .92)) * st; c0 += (lamp * 1.9 + vec3(.05)) * mine * (.12 + .88 * cut) * st * hush * .8;
+  c0 += vec3(.004, .020, .066) * st * (1. - warm) * (1. - .45 * quiet) * mix(1., .5, uPhone); c0 *= 1. - .22 * quiet * st * (1. - warm);      // clear moonlit glass: silver-blue through and through
+  c0 *= 1. - .55 * quiet * st * warm;      // near-black behind a figure in amber glass
   // edges: the glass bends the light away above and gathers it below; the street shows as broken sparks all round
-  c0 *= 1. - .72 * (.35 + .65 * up) * exp(-sq((d - 3.4) / 3.2));
-  c0 += (F.rgb * F.rgb * (lamp * 2.0 + .42)) * e * e * (.35 + .65 * dn) * 1.7;
-  float th = exp(-sq((d - 2.0) / 1.5)); c0 += (lamp * mix(.62, 1.0, st) + .05) * th * dn * dn * (.18 + .82 * smoothstep(.10, .55, F.a + fl1 * .8)) + (lamp * .22 + vec3(.05, .06, .08)) * exp(-sq((d - 1.1) / .8)) * (.3 + .7 * up) * (.30 + 1.1 * smoothstep(.02, .5, fl1));
+  c0 *= 1. - .62 * (.35 + .65 * up) * exp(-sq((d - 4.2) / 3.0));
+  c0 += (F.rgb * F.rgb * (lamp * 2.6 + .22)) * e * e * (.40 + .60 * dn) * 1.7;
+  c0 += (lamp * .95 + vec3(.09, .11, .15)) * exp(-sq((d - 1.15) / .75)) * mix(.55, .95, st);      // the rim: one clean bright line all the way round
+  float th = exp(-sq((d - 2.4) / 1.4)); c0 += (lamp * mix(.62, 1.0, st) + .05) * th * dn * dn * (.18 + .82 * smoothstep(.10, .55, F.a + fl1 * .8)) + (lamp * .22 + vec3(.05, .06, .08)) * exp(-sq((d - 1.1) / .8)) * (.3 + .7 * up) * (.30 + 1.1 * smoothstep(.02, .5, fl1));
+  // window light: a soft crescent on the upper left shoulder of every pool, glints on the ripples
+  c0 += vec3(.55, .68, .90) * st * exp(-sq((d - 9.5) / 2.3)) * smoothstep(.62, .96, dot(no, normalize(vec2(-.62, -.78)))) * .50;
   vec3 nn = normalize(vec3(-N, 1.05)); float sp = pow(max(dot(nn, normalize(vec3(-.50, -.66, .60))), 0.), 60.); c0 += vec3(.85, .93, 1.) * sp * .70 * hush;
-  vec3 c = pow(1. - exp(-c0 * 1.75), vec3(1. / 2.2)); spill = pow(1. - exp(-spill * 1.7), vec3(1. / 2.2)) * (1. - uDry);
+  c0 += lamp * .055 * (1. - fw) * (1. - st) * smoothstep(3., 12., d);      // where a ribbon parts the light never drops out
+  c0 += lamp * .13 * warm * (1. - st) * smoothstep(1., 9., d);      // gold and amber currents glow through, not only in their threads
+  vec3 c = pow(1. - exp(-c0 * 1.75), vec3(1. / 2.2)); { float g = dot(c, vec3(.3, .55, .15)); c = clamp(mix(vec3(g), c, 1.42), 0., 1.); } spill = pow(1. - exp(-spill * 1.7), vec3(1. / 2.2)) * (1. - uDry);
   if (uRim > .5) { float k = 1. - smoothstep(4., 9., d) ; o = vec4(mix(spill, c, cov), mix(.25 * max(spill.r, max(spill.g, spill.b)), .985, cov)) * roof * k; return; }
   o = vec4(mix(spill, c, cov), mix(.25 * max(spill.r, max(spill.g, spill.b)), .985, cov)) * roof;
 }`;
@@ -548,11 +560,13 @@ CONCEPTS.river = {
     const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden"; el.appendChild(probe);
     function colours() {                                          // the lamps are Monsoon's own; ink and glass come from the host
       const px = mk(1, 1).getContext("2d", { willReadFrequently: true }), g = (n, d) => { probe.style.color = d; probe.style.color = `var(--${n}, ${d})`; px.clearRect(0, 0, 1, 1); px.fillStyle = d; px.fillStyle = getComputedStyle(probe).color; px.fillRect(0, 0, 1, 1); const v = px.getImageData(0, 0, 1, 1).data; return [v[0], v[1], v[2]]; };
-      C = { glass: g("page", "#05070F"), ink: g("ink", "#EEF1F6"), soft: g("soft", "#CDD3DE"), su: [204, 190, 158], blue: [96, 176, 236], teal: [78, 206, 142], cyan: [112, 214, 216], violet: [170, 146, 246], wait: [255, 160, 52], nb: [206, 238, 130] };
+      C = { glass: g("glassy", "#07122E"), ink: g("ink", "#F6F9FF"), soft: g("soft", "#D8E2F5"), su: [255, 203, 100], blue: [98, 170, 255], teal: [58, 226, 140], cyan: [58, 220, 242], violet: [178, 138, 255], wait: [255, 158, 40], nb: [214, 246, 104] };
       sans = getComputedStyle(root).getPropertyValue("--sans").trim() || "Inter, system-ui, sans-serif";
-      C.pool = { suCut: [134, 140, 158], remaining: C.wait, approvedNotReleased: C.wait, unpaid: C.wait, carry: [120, 142, 180] };
+      C.pool = { suCut: [134, 184, 255], remaining: C.wait, approvedNotReleased: C.wait, unpaid: C.wait, carry: [116, 158, 255] };
     }
-    const trunkColour = t => { const Q = G.Q, k = [[Q.su[1] - (G.phone ? 20 : 30), C.su], [Q.df[0] + 10, C.blue], [Q.df[1], C.blue], [Q.ap[0], C.teal], [Q.ap[1], C.teal], [Q.re[0], C.cyan], [Q.re[1], C.cyan], [Q.pa[0], C.violet]]; if (t <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (t <= k[i][0]) return mixc(k[i - 1][1], k[i][1], smooth(k[i - 1][0], k[i][0], t)); return C.violet; };
+    const goldEnd = () => [G.Q.su[1] - (G.phone ? 46 : 96), G.Q.df[0] + (G.phone ? 26 : 44)];      // where the gold of the request turns into DF blue
+    const trunkColour = t => { const Q = G.Q, [s0, s1] = goldEnd(), k = [[s0, C.su], [lerp(s0, s1, .30), [255, 222, 150]], [lerp(s0, s1, .52), [246, 238, 226]], [lerp(s0, s1, .74), [166, 208, 255]], [s1, C.blue], [Q.df[1], C.blue], [Q.ap[0], C.teal], [Q.ap[1], C.teal], [Q.re[0], C.cyan], [Q.re[1], C.cyan], [Q.pa[0], C.violet]]; if (t <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (t <= k[i][0]) return mixc(k[i - 1][1], k[i][1], smooth(k[i - 1][0], k[i][0], t));      // gold stays gold, then crosses into ice blue in a short step: gold brightens to warm white, then ice, then blue: a straight blend of the two would be grey
+      return C.violet; };
     const tracePoly = (c, p, close) => { c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); if (close) c.closePath(); };
 
     // ---------- shape of the water: distances, slope, currents (once per size) ----------
@@ -603,13 +617,13 @@ CONCEPTS.river = {
         for (const r of G.routes) {
           const cut = r.split != null ? Math.max(1, r.p.findIndex(p => p[axis] >= r.split - (G.phone ? 6 : 10))) : r.inPool ? 0 : r.p.length; x.lineWidth = r.w + bleed;
           if (cut > 1) { x.strokeStyle = tg; tracePoly(x, r.p.slice(0, cut + 1)); x.stroke(); }
-          if (r.split != null) { const s = r.p[cut], e = r.p[r.p.length - 1], g = x.createLinearGradient(s[0], s[1], lerp(s[0], e[0], .8), lerp(s[1], e[1], .8)), c0 = trunkColour(s[axis]), c1 = C.pool[r.k]; g.addColorStop(0, css(c0)); g.addColorStop(.3, css(mixc(c0, c1, .25))); g.addColorStop(.72, css(c1)); g.addColorStop(1, css(c1)); x.strokeStyle = g; tracePoly(x, r.p.slice(cut - 1)); x.stroke(); }
+          if (r.split != null) { const s = r.p[cut], e = r.p[r.p.length - 1], g = x.createLinearGradient(s[0], s[1], lerp(s[0], e[0], .8), lerp(s[1], e[1], .8)), c0 = trunkColour(s[axis]), c1 = C.pool[r.k]; g.addColorStop(0, css(c0)); if (r.k === "suCut") { g.addColorStop(.10, css(c0)); g.addColorStop(.26, css([246, 238, 226])); g.addColorStop(.42, css([158, 204, 255])); } else { g.addColorStop(.3, css(mixc(c0, c1, .25))); } g.addColorStop(.72, css(c1)); g.addColorStop(1, css(c1)); x.strokeStyle = g; tracePoly(x, r.p.slice(cut - 1)); x.stroke(); }
           if (r.inPool && bleed > 4) { const J = G.Q.join, g = G.phone ? x.createLinearGradient(0, r.p[0][1] + 30, 0, J + 10) : x.createLinearGradient(r.x0, 0, lerp(r.x0, J, .8), 0); g.addColorStop(0, css(C.pool.remaining)); g.addColorStop(1, css(C.cyan)); x.strokeStyle = g; const i = r.p.findIndex(p => p[axis] >= J); x.lineWidth = r.w + 8; tracePoly(x, r.p.slice(0, i)); x.stroke(); }
         }
         if (bleed === 3 && G.nonBw > 7) { x.strokeStyle = css(C.nb); x.lineWidth = G.nonBw; tracePoly(x, G.nonB); x.stroke(); }
       }
       const im = x.getImageData(0, 0, lw, lh).data, ch = [0, 1, 2].map(k => { const f = new Float32Array(lw * lh); for (let i = 0; i < f.length; i++) f[i] = im[i * 4 + k]; return blur(f, lw, lh, 5, 2); }), q = mk(lw, lh), qx = q.getContext("2d", { willReadFrequently: true }); qx.scale(.25, .25);
-      for (const l of G.labels) if (l.wet) { qx.save(); qx.translate(l.x + l.w / 2, l.y + l.h / 2); qx.scale(l.w * .70 + 6, l.h * .74 + 8); const g = qx.createRadialGradient(0, 0, .45, 0, 0, 1.12); g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); qx.fillStyle = g; qx.fillRect(-1.2, -1.2, 2.4, 2.4); qx.restore(); }      // still, dark water under a figure
+      for (const l of G.labels) if (l.wet) { qx.save(); qx.translate(l.x + l.w / 2, l.y + l.h / 2); qx.scale(l.w * .76 + 8, l.h * .90 + 10); const g = qx.createRadialGradient(0, 0, .45, 0, 0, 1.12); g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); qx.fillStyle = g; qx.fillRect(-1.2, -1.2, 2.4, 2.4); qx.restore(); }      // still, dark water under a figure
       { const c = mk(lw, lh), y = c.getContext("2d", { willReadFrequently: true }); y.scale(.25, .25); y.lineJoin = y.lineCap = "round"; for (const r of G.routes) if (r.inPool && !G.phone) { const J = G.Q.join, g = y.createLinearGradient(r.x0, 0, J, 0); g.addColorStop(0, css(C.pool.remaining)); g.addColorStop(.3, css(C.pool.remaining)); g.addColorStop(.7, css(C.cyan)); g.addColorStop(1, css(C.cyan)); y.strokeStyle = g; y.lineWidth = r.w + 13; const q = G.routes.find(r => r.k === "remaining"), P = r.p.filter(p => p[0] < J - 4 && !(q && q.p.some(u => Math.hypot(u[0] - p[0], u[1] - p[1]) < q.w / 2 + 7))); if (P.length > 1) { tracePoly(y, P); y.stroke(); } }
         const e = y.getImageData(0, 0, lw, lh).data; for (let i = 0; i < lw * lh; i++) { const a = e[i * 4 + 3] / 255; if (a > 0) for (let k = 0; k < 3; k++) ch[k][i] = lerp(ch[k][i], e[i * 4 + k], a); } }
       const qd = qx.getImageData(0, 0, lw, lh).data, out = new Uint8Array(lw * lh * 4); for (let i = 0; i < lw * lh; i++) { for (let k = 0; k < 3; k++) out[i * 4 + k] = ch[k][i]; out[i * 4 + 3] = qd[i * 4 + 3]; }
@@ -629,36 +643,37 @@ CONCEPTS.river = {
       g = x.createRadialGradient(-r * .34, -r * .42, 0, -r * .34, -r * .42, r * .36); g.addColorStop(0, "rgba(240,247,255,.95)"); g.addColorStop(.35, "rgba(240,247,255,.55)"); g.addColorStop(1, "rgba(240,247,255,0)"); x.fillStyle = g; x.beginPath(); x.arc(-r * .34, -r * .42, r * .36, 0, TAU); x.fill();
       x.restore();
     }
-    function cityBeyond(x) {                                      // the same street as in the header, further out of focus: lamps low in the window, a warm haze on the wet road, darkness kept behind every figure
-      const w = Math.ceil(G.W / 2), h = Math.ceil(G.H / 2), c = mk(w, h), q = c.getContext("2d"), r = rng(97), ph = G.phone, y0 = ph ? G.H - 40 : G.sill, rise = ph ? G.H * .5 : 250; q.scale(.5, .5); q.globalCompositeOperation = "lighter";
-      let g = q.createLinearGradient(0, y0 - rise, 0, y0); g.addColorStop(0, "rgba(255,150,70,0)"); g.addColorStop(.55, "rgba(230,130,70,.05)"); g.addColorStop(.88, "rgba(255,158,84,.15)"); g.addColorStop(1, ph ? "rgba(255,166,92,0)" : "rgba(255,166,92,.10)"); q.fillStyle = g; q.fillRect(0, y0 - rise, G.W, rise);
-      const pal = [[255, 184, 116], [255, 214, 168], [255, 214, 168], [255, 226, 194], [122, 198, 222], [255, 96, 92]], n = Math.round(G.W / (ph ? 9 : 11));
-      for (let i = 0; i < n; i++) { const z = Math.pow(r(), 1.9), big = r(), R = lerp(4, 11, r()) + (big > .8 ? 16 * r() : 0), X = r() * G.W, Y = y0 - 8 - z * rise * .9, a = lerp(.42, .12, z) * (R > 14 ? .42 : 1) * (.45 + .55 * r()), k = pal[r() * 6 | 0]; g = q.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, css(k, a * .72)); g.addColorStop(.62, css(k, a * .78)); g.addColorStop(.84, css(k, a * .5)); g.addColorStop(1, css(k, 0)); q.fillStyle = g; q.fillRect(X - R, Y - R, 2 * R, 2 * R); }
-      q.globalCompositeOperation = "destination-out";
-      for (const l of G.labels) { const X = l.x + l.w / 2, Y = l.y + l.h / 2; q.save(); q.translate(X, Y); q.scale(l.w * .5 + 34, l.h * .5 + 30); g = q.createRadialGradient(0, 0, .4, 0, 0, 1); g.addColorStop(0, "rgba(0,0,0,.94)"); g.addColorStop(.55, "rgba(0,0,0,.78)"); g.addColorStop(1, "rgba(0,0,0,0)"); q.fillStyle = g; q.fillRect(-1, -1, 2, 2); q.restore(); }
-      if (G.pane && !ph) { q.globalAlpha = .5; q.fillStyle = "#000"; q.fillRect(G.pane[0], G.pane[1], G.pane[2] - G.pane[0], G.H); q.globalAlpha = 1; }
-      x.save(); x.imageSmoothingQuality = "high"; x.globalCompositeOperation = "lighter"; x.drawImage(c, 0, 0, w, h, 0, 0, w * 2, h * 2); x.restore();
+    // the street beyond the window: hard-edged lamps low in it, sparse, never behind a figure, a pool or the current
+    function cityBeyond(x) {
+      const ph = G.phone, boxes = G.labels.map(l => [l.x - 4, l.y - 2, l.w + 8, l.h + 4]); if (G.note) boxes.push([G.note[0], G.note[1] - 2, G.note[2], 36]); if (G.rule) boxes.push([G.rule[0], G.rule[1] - 4, G.rule[2], 24]); if (G.key) boxes.push([G.key.x - 34, G.key.y - 6, G.key.w + G.key.cap + 44, G.key.h + 12]); if (G.pane) boxes.push([G.pane[0], G.pane[1], G.pane[2] - G.pane[0], G.sill - G.pane[1]]); boxes.push([0, G.pcdBox[1], G.W, G.H]);
+      const clear = (X, Y, m) => { if (Y > 0 && Y < G.H && wetAt(X, Y) > -m) return false; for (const [a, b, c, d] of boxes) if (X > a - m && X < a + c + m && Y > b - m && Y < b + d + m) return false; return true; };
+      const r = rng(97), y0 = ph ? G.pcdBox[1] : G.sill, rise = ph ? G.H * .36 : 236, pal = [[255, 160, 48], [255, 192, 98], [255, 222, 170], [58, 214, 246], [255, 48, 66], [84, 142, 255]], pick = t => t < .42 ? 0 : t < .62 ? 1 : t < .74 ? 2 : t < .88 ? 3 : t < .95 ? 4 : 5;
+      let g = x.createLinearGradient(0, y0 - rise, 0, y0); g.addColorStop(0, "rgba(40,84,190,0)"); g.addColorStop(ph ? .72 : 1, "rgba(40,84,190,.20)"); if (ph) g.addColorStop(1, "rgba(40,84,190,0)"); x.save(); x.fillStyle = g; x.fillRect(0, y0 - rise, G.W, rise);
+      for (let i = 0, n = Math.round(G.W / (ph ? 6 : 6.5)); i < n; i++) {
+        const z = Math.pow(r(), 2.2), big = r(), R = (1.2 + 5.2 * Math.pow(r(), 2.2)) * (big > .93 ? 2.1 : 1), X = r() * G.W, Y = y0 - 5 - R - z * rise * .9, a = lerp(1, .74, z) * (.78 + .22 * r()), k = pal[pick(r())]; if (X < R + 2 || X > G.W - R - 2 || !clear(X, Y, R + 7)) continue;
+        const hi = mixc(k, [255, 255, 255], R < 4 ? .5 : .36); x.globalCompositeOperation = "lighter"; g = x.createRadialGradient(X, Y, R * .6, X, Y, R * 2.4); g.addColorStop(0, css(k, a * .20)); g.addColorStop(1, css(k, 0)); x.fillStyle = g; x.fillRect(X - R * 2.4, Y - R * 2.4, R * 4.8, R * 4.8);
+        x.globalCompositeOperation = "source-over"; x.beginPath(); x.arc(X, Y, R, 0, TAU); if (R < 2.2) x.fillStyle = css(hi, a); else { g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, css(mixc(k, [255, 250, 236], big > .8 ? .45 : .06), a * .88)); g.addColorStop(.62, css(k, a * .86)); g.addColorStop(.88, css(mixc(k, hi, .5), a * .95)); g.addColorStop(1, css(hi, a)); x.fillStyle = g; } x.fill();
+      }
+      x.restore(); return clear;
     }
     function still() {
       const q = G.q, w = Math.round(G.W * q), h = Math.round(G.H * q); cTop.rim = 0; for (const c of [cLand, cTop]) { c.width = w; c.height = Math.round((G.H + TOP) * q); } const x = cLand.getContext("2d"), t = cTop.getContext("2d"); x.scale(q, q); t.scale(q, q); x.translate(0, TOP); t.translate(0, TOP); x.lineCap = t.lineCap = "round";
-      // the glass: a breath of dark behind the figures, open to the page at its edges
-      let g = x.createLinearGradient(0, -TOP, 0, G.H); for (const [u, a] of [[0, 0], [.12, .42], [.5, .5], [.88, .42], [1, 0]]) g.addColorStop(u, css(C.glass, a)); x.fillStyle = g; x.fillRect(0, -TOP, G.W, G.H + TOP);
-      cityBeyond(x);
+      // the window: a breath of deeper night behind the river, open to the page at every edge
+      let g = x.createLinearGradient(0, -TOP, 0, G.H); for (const [u, k] of [[0, 0], [.16, .30], [.5, .40], [.86, .30], [1, 0]]) g.addColorStop(u, css(C.glass, k)); x.fillStyle = g; x.fillRect(0, -TOP, G.W, G.H + TOP);
+      const clear = cityBeyond(x), H0 = G.H + TOP, foot = (G.phone ? G.pcdBox[1] : G.sill) + TOP;
       // the other pane: earlier years lie behind their own window bar
       const sill = G.phone ? 0 : G.sill;
-      if (G.pane) { const [a, b, c, d] = G.pane, e = sill || d; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(120,150,190,.085)"); g.addColorStop(1, "rgba(120,150,190,.015)"); x.fillStyle = g; x.fillRect(a, b, c - a, e - b); const B = 7, bar = (i, p) => { p.moveTo(a + i, e); p.lineTo(a + i, b + i); p.lineTo(c - i, b + i); p.lineTo(c - i, e); }, f = new Path2D(), o = new Path2D(), n = new Path2D(); f.moveTo(a, e); f.lineTo(a, b); f.lineTo(c, b); f.lineTo(c, e); f.lineTo(c - B, e); f.lineTo(c - B, b + B); f.lineTo(a + B, b + B); f.lineTo(a + B, e); f.closePath(); x.fillStyle = "#0A0E1B"; x.fill(f); bar(.5, o); bar(B - .5, n); x.lineWidth = 1; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(178,204,236,.46)"); g.addColorStop(1, "rgba(178,204,236,.22)"); x.strokeStyle = g; x.stroke(o); x.strokeStyle = "rgba(255,206,150,.20)"; x.stroke(n); }
+      if (G.pane) { const [a, b, c, d] = G.pane, e = sill || d; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(120,170,255,.13)"); g.addColorStop(1, "rgba(120,170,255,.05)"); x.fillStyle = g; x.fillRect(a, b, c - a, e - b); const B = 7, bar = (i, p) => { p.moveTo(a + i, e); p.lineTo(a + i, b + i); p.lineTo(c - i, b + i); p.lineTo(c - i, e); }, f = new Path2D(), o = new Path2D(), n = new Path2D(); f.moveTo(a, e); f.lineTo(a, b); f.lineTo(c, b); f.lineTo(c, e); f.lineTo(c - B, e); f.lineTo(c - B, b + B); f.lineTo(a + B, b + B); f.lineTo(a + B, e); f.closePath(); x.fillStyle = "#122A5A"; x.fill(f); bar(.5, o); bar(B - .5, n); x.lineWidth = 1; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(170,206,255,.75)"); g.addColorStop(1, "rgba(170,206,255,.40)"); x.strokeStyle = g; x.stroke(o); x.strokeStyle = "rgba(255,206,150,.20)"; x.stroke(n); }
       if (G.shoreY) { g = x.createLinearGradient(G.shoreX, 0, G.W, 0); g.addColorStop(0, "rgba(178,204,236,0)"); g.addColorStop(.18, "rgba(178,204,236,.42)"); g.addColorStop(1, "rgba(178,204,236,.26)"); x.fillStyle = g; x.fillRect(G.shoreX, G.shoreY, G.W - G.shoreX, 1); }
-      if (sill) { g = x.createLinearGradient(0, sill, 0, sill + 14); g.addColorStop(0, "rgba(16,21,36,.95)"); g.addColorStop(1, "rgba(16,21,36,0)"); x.fillStyle = g; x.fillRect(0, sill, G.W, 14); g = x.createLinearGradient(0, 0, G.W, 0); for (const [u, a] of [[0, .10], [.3, .34], [.8, .26], [1, .10]]) g.addColorStop(u, `rgba(196,214,240,${a})`); x.fillStyle = g; x.fillRect(0, sill, G.W, 1); }
-      // rain that ran down from the header's window: clear trails between the figures, each ending in its own drop well above the water (it feeds nothing)
-      if (!G.phone) { const R = rng(31), L = G.labels.filter(l => l.y < 40).sort((a, b) => a.x - b.x); for (let i = 0; i < L.length; i++) { const x0 = L[i].x + L[i].w + 12, x1 = i < L.length - 1 ? L[i + 1].x - 14 : G.W - 14; if (x1 - x0 < 10) continue; { const X = lerp(x0, x1, x1 - x0 > 60 ? .3 + .4 * R() : .5), top = 6, end = Math.min(28 + 62 * R(), G.at(X, 0)[1] - 26), rr = 2.2 + 1.9 * R(), ph = R() * 9, at = y => X + 2.4 * Math.sin(y * .045 + ph) + 1.1 * Math.sin(y * .12 + ph * 2); if (end - top < 20) continue; for (const [dx, col, a] of [[-.9, "190,214,240", .30], [.9, "255,206,150", .20], [0, "3,5,12", .55]]) { const u = x.createLinearGradient(0, top, 0, end); u.addColorStop(0, `rgba(${col},0)`); u.addColorStop(.35, `rgba(${col},${a * .5})`); u.addColorStop(1, `rgba(${col},${a})`); x.strokeStyle = u; x.lineWidth = dx ? .7 : 1.4; x.beginPath(); for (let y = top; y <= end; y += 3) x.lineTo(at(y) + dx, y); x.stroke(); } bead(x, at(end), end + 1, rr, [220, 214, 206]); for (let y = top + 24 + 20 * R(); y < end - 14; y += 16 + 26 * R()) bead(x, at(y) + R() - .5, y, 1.4 + 1.1 * R(), [214, 216, 224], .8); } } }
-      // beads of rain on the dry glass, never under a figure
-      const r = rng(61), nz = noise(5), keep = [], boxes = G.labels.map(l => [l.x - 6, l.y - 3, l.x + l.w + 6, l.y + l.h + 3]); if (G.note) boxes.push([G.note[0], G.note[1] - 4, G.note[0] + G.note[2], G.note[1] + 40]); if (G.rule) boxes.push([G.rule[0] - 8, G.rule[1] - 6, G.W, G.H]); if (G.key) boxes.push([G.key.x - 34, G.key.y - 8, G.key.x + G.key.w + G.key.cap + 14, G.key.y + G.key.h + 8]); boxes.push([0, G.pcdBox[1] - 2, G.pcdBox[0] + G.pcdBox[2] + 10, G.H]);
-      const n = Math.round(G.W * G.H / (G.phone ? 700 : 560)), cols = [[255, 186, 110], [255, 214, 164], [150, 206, 232], [210, 222, 240]];
-      for (let i = 0; i < n * 3 && keep.length < n; i++) { const a = r() * G.W, b = r() * G.H, z = r(), rad = .5 + 1.5 * z * z * z + (r() > .93 ? 1.6 + 5 * r() * r() : 0); if (nz(a / 120, b / 80) * .7 + nz(a / 38 + 9, b / 38) * .3 < .42 + .16 * r()) continue; const s = wetAt(a, b); if (s > -rad - 4 || boxes.some(q => a > q[0] - rad && a < q[2] + rad && b > q[1] - rad && b < q[3] + rad) || keep.some(k => Math.abs(k[0] - a) < k[2] + rad + 1.5 && Math.hypot(k[0] - a, k[1] - b) < k[2] + rad + 1.5)) continue; keep.push([a, b, rad]); const near = Math.exp(s / 26), wx = clamp(a / 4 | 0, 0, lamp.w - 1), wy = clamp((b - 12) / 4 | 0, 0, lamp.h - 1), o = (wy * lamp.w + wx) * 4, lc = [lamp.d[o], lamp.d[o + 1], lamp.d[o + 2]]; bead(x, a, b, rad, mixc(cols[r() * 4 | 0], lc[0] + lc[1] + lc[2] > 60 ? lc : [200, 210, 230], .75 * near), (rad < 1.3 ? .55 : .9) * clamp((G.H - b - rad * 1.4) / 26)); }
+      if (sill) { g = x.createLinearGradient(0, sill, 0, sill + 14); g.addColorStop(0, "rgba(20,42,88,.95)"); g.addColorStop(1, "rgba(20,42,88,0)"); x.fillStyle = g; x.fillRect(0, sill, G.W, 14); g = x.createLinearGradient(0, 0, G.W, 0); for (const [u, a] of [[0, .10], [.3, .34], [.8, .26], [1, .10]]) g.addColorStop(u, `rgba(150,196,255,${a * 1.7})`); x.fillStyle = g; x.fillRect(0, sill, G.W, 1); }
+      // rain on the dry glass: mostly mist, a handful of real drops, each showing the header's street upside down
+      const seen = street(G.W, H0, q, { seed: 97, hz: foot, vx: G.W * .6, rise: .3, big: .8, dense: 1.2, haze: 1, roofs: 0 }).c;
+      const rn = rainOn(seen, G.W, H0, q, { seed: 61, over: true, n: G.phone ? .24 : .22, real: G.phone ? 6 : 9, max: 7, runs: G.phone ? 1 : 4, hz: foot, free: (X, Y, m) => Y > TOP + 4 && Y < foot - 14 && clear(X, Y - TOP, m + 9) ? 1 : 0 });
+      x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(rn.c, 0, 0); x.restore(); const keep = rn.K.map(k => [k[0], k[1] - TOP, k[2]]);
       G.beads = keep.filter(k => k[2] > 2.4);
       // the sill: one bead per project
       const pr = clamp(G.pitch * .27, 1.5, 3.1);
-      G.lamps.forEach(([a, b], i) => { if (i < D.pcd) { const R = G.phone ? 7 : 11, c = C.teal; g = x.createRadialGradient(a, b, 0, a, b, R); g.addColorStop(0, css(c, .34)); g.addColorStop(.45, css(c, .09)); g.addColorStop(1, css(c, 0)); x.fillStyle = g; x.fillRect(a - R, b - R, 2 * R, 2 * R); x.fillStyle = css(mixc(c, [255, 255, 255], .55)); x.beginPath(); x.arc(a, b, pr, 0, TAU); x.fill(); } else { x.fillStyle = "rgba(170,190,216,.13)"; x.beginPath(); x.arc(a, b, pr * .92, 0, TAU); x.fill(); x.strokeStyle = "rgba(190,208,232,.42)"; x.lineWidth = .8; x.beginPath(); x.arc(a, b, pr * .92, .1 * Math.PI, .9 * Math.PI); x.stroke(); } });
+      G.lamps.forEach(([a, b], i) => { if (i < D.pcd) { const R = G.phone ? 7 : 11, c = C.teal; g = x.createRadialGradient(a, b, 0, a, b, R); g.addColorStop(0, css(c, .34)); g.addColorStop(.45, css(c, .09)); g.addColorStop(1, css(c, 0)); x.fillStyle = g; x.fillRect(a - R, b - R, 2 * R, 2 * R); x.fillStyle = css(mixc(c, [255, 255, 255], .55)); x.beginPath(); x.arc(a, b, pr, 0, TAU); x.fill(); } else { x.fillStyle = "rgba(150,196,255,.20)"; x.beginPath(); x.arc(a, b, pr * .92, 0, TAU); x.fill(); x.strokeStyle = "rgba(170,206,255,.75)"; x.lineWidth = .8; x.beginPath(); x.arc(a, b, pr * .92, .1 * Math.PI, .9 * Math.PI); x.stroke(); } });
       if (G.key) { const k = G.key, cx = k.x + k.r, cy = k.y + k.r, a = Math.asin(Math.min(1, k.th / 2 / k.r)), ex = cx - Math.cos(a) * k.r, x0 = k.x - k.len; x.beginPath(); x.moveTo(x0, cy - k.th / 2); x.lineTo(ex, cy - k.th / 2); x.arc(cx, cy, k.r, Math.PI + a, Math.PI - a + TAU); x.lineTo(x0, cy + k.th / 2); g = x.createLinearGradient(x0, 0, x0 + k.len + k.r, 0); g.addColorStop(0, "rgba(190,208,232,0)"); g.addColorStop(1, "rgba(190,208,232,.20)"); x.fillStyle = g; x.fill(); g = x.createLinearGradient(x0, 0, x0 + k.len, 0); g.addColorStop(0, "rgba(214,226,242,0)"); g.addColorStop(1, "rgba(214,226,242,.75)"); x.strokeStyle = g; x.lineWidth = 1; x.stroke(); }
       // over the water: a hairline where each figure measures it, and the strand added after the plan
       for (const m of G.gauges) { if (m.b - m.a < 2) continue; const a = G.at(m.t, m.a - 5), b = G.at(m.t, m.b + 5); g = t.createLinearGradient(a[0], a[1], b[0], b[1]); const c = [240, 247, 255]; g.addColorStop(0, css(c, .8)); g.addColorStop(.22, css(c, .30)); g.addColorStop(.78, css(c, .30)); g.addColorStop(1, css(c, .8)); tracePoly(t, [a, b]); t.lineWidth = 1; t.strokeStyle = g; t.stroke(); }
@@ -673,14 +688,14 @@ CONCEPTS.river = {
       TOP = G.phone ? 100 : 46; G.q = Math.min(window.devicePixelRatio || 1, 2); lamp = lampLight(); still(); veilCache = {}; const { w, h, S4, f4, fw, fh } = scene;
       if (gl === undefined) { try { gl = water(cWater); } catch (e) { console.warn(e); gl = null; } if (gl) { on(cWater, "webglcontextlost", e => e.preventDefault()); on(cWater, "webglcontextrestored", () => { if (dead) return; gl = undefined; paint(); if (reduced) draw(0); else play(); }); } }
       if (!gl) { dry2d(); return; } gl.half("tS", w, h, S4); gl.half("tF", fw, fh, f4); gl.bytes("tC", lamp.w, lamp.h, lamp.d); gl.bytes("tR", field.gw, field.gh, field.nrm); fit();
-      const P = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => { const p = G.pools[k]; return p ? [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2, (p.b[2] - p.b[0]) / 2, (p.b[3] - p.b[1]) / 2] : [0, 0, 0, 0]; }).flat(); base0 = { uSize: [w, h], uTop: TOP, uRim: 0, uDry: 0, uPhone: G.phone ? 1 : 0, uPool: new Float32Array(P) };
+      const P = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => { const p = G.pools[k]; return p ? [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2, (p.b[2] - p.b[0]) / 2, (p.b[3] - p.b[1]) / 2] : [0, 0, 0, 0]; }).flat(); base0 = { uSize: [w, h], uTop: TOP, uRim: 0, uDry: 0, uPhone: G.phone ? 1 : 0, uGold: (([a, b]) => [(a + b) / 2, (b - a) * .42])(goldEnd()), uPool: new Float32Array(P) };
     }
     let base0 = {};
     function edges() {                                            // where the water is drawn softer than the screen, its edges are painted once at full sharpness and laid over it
 const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || scale >= q * .85) return; if (cTop.rim) { base0.uDry = 1; return; } cTop.rim = 1; const w = Math.round(G.W * q), h = Math.round((G.H + TOP) * q), s = scale;
       gl.size(w, h); gl.draw({ ...base0, uPx: 1 / q, uT: 24, uFront: 1e6, uPar: [0, 0], uRing: new Float32Array(RINGS * 4), uRim: 1 }); const x = cTop.getContext("2d"); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "destination-over"; x.drawImage(cWater, 0, 0, w, h, 0, 0, cTop.width, cTop.height); x.restore(); scale = s; gl.size(Math.round(G.W * s), Math.round((G.H + TOP) * s)); base0.uDry = 1;
     }
-    function fit() { const cap = Math.min(window.devicePixelRatio || 1, 2), budget = HQ ? 9e6 : G.phone ? 1.0e6 : 2.6e6; scale = Math.min(cap, Math.sqrt(budget / G.W / (G.H + TOP))); if (gl.soft && !HQ) scale = Math.min(scale, G.phone ? .5 : .6); if (!HQ) scale *= [1, .78, .62][gear]; gl.size(Math.round(G.W * scale), Math.round((G.H + TOP) * scale)); }
+    function fit() { const cap = Math.min(window.devicePixelRatio || 1, 2), budget = HQ ? 9e6 : G.phone ? 1.0e6 : 2.6e6; scale = Math.min(cap, Math.sqrt(budget / G.W / (G.H + TOP))); if (gl.soft && !HQ) scale = Math.min(scale, G.phone ? .7 : .8); if (!HQ) scale *= [1, .78, .62][gear]; gl.size(Math.round(G.W * scale), Math.round((G.H + TOP) * scale)); }
     // ---------- text ----------
     let btns = {};
     function labels() {
@@ -882,13 +897,13 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
       for (const l of G.labels) { const b = btns[l.k]; if (b.classList.contains("in")) continue; const px = l.k === "pcd" ? [G.W * .3, G.H * .6][ax] : l.k === "carry" ? (G.phone ? G.H : G.W) * .5 : [l.x, l.y][ax] + 10; if (front > px + (l.wet ? 120 : 40)) b.classList.add("in"); } if (p > .7) { key.classList.add("in"); note.classList.add("in"); }
       cTop.style.opacity = smooth(.55, 1, p);
     }
-    function settled() { front = 1e6; if (gl) { edges(); if (reduced) draw(0); } cTop.style.opacity = ""; el.querySelectorAll(".c-river-l").forEach(b => b.classList.add("in")); key.classList.add("in"); note.classList.add("in"); first = false; }
+    function settled() { front = 1e6; if (gl) { edges(); draw(0); } cTop.style.opacity = ""; el.querySelectorAll(".c-river-l").forEach(b => b.classList.add("in")); key.classList.add("in"); note.classList.add("in"); first = false; }
 
     let lt = 0, clock = 20, acc = 0; nextRun += clock;
     function frame(now) {
       raf = 0; if (dead) return; const real = lt ? (now - lt) / 1000 : .016, dt = Math.min(.05, real); lt = now; clock += dt; acc = Math.min(3, acc + dt * 60); const n = acc | 0; acc -= n;
       if (open) { const ph = G.phone, calm = ph && !open.shut && !open.busy && open.t > 1.2; open.n = (open.n || 0) + 1; if (!calm || open.n % 3 === 0) open.busy = drawDiscs(calm ? dt * 3 : dt); if (open ? ph : false) { if (visible && !document.hidden) raf = requestAnimationFrame(frame); return; } }      // on a phone the river rests while a pool is open
-      if (!first && gear < 2 && !open && !HQ && gl) { slow += Math.min(.1, real); if (++seen === 40) { if (slow / 40 > (gear ? .024 : .0205)) { gear++; fit(); edges(); } slow = seen = 0; } }
+      if (!first && gear < 2 && !open && !HQ && gl) { slow += Math.min(.1, real); if (++seen === 40) { if (slow / 40 > (gear ? .024 : .0205)) { gear++; fit(); edges(); draw(0); } slow = seen = 0; } }
       const k = 1 - Math.pow(.02, dt); par = [lerp(par[0], ptr.on ? ptr.tx / G.W - .5 : 0, k), lerp(par[1], ptr.on ? ptr.ty / G.H - .5 : 0, k)];
       if (!first) { rainfall(); slip(dt); } owed += n; if (first || HQ || beat++ % (gl && gl.soft ? 4 : gear < 2 ? 1 : 2) === 0) { if (!first && beat % 4 === 0) view(); draw(owed); owed = 0; }
       if (first) { t0 += Math.min(real, DUR / 12); const p = Math.min(1, t0 / DUR); floodStep(p); if (p >= 1) settled(); } if (visible && !document.hidden) raf = requestAnimationFrame(frame);

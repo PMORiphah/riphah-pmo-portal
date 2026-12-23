@@ -8,11 +8,11 @@ export const V2_META = [
     "group": "2.0",
     "blurb": "Rain on night glass and warm lamplight. The budget runs through the year as a river.",
     "swatch": {
-      "side": "#080B16",
-      "page": "#05070F",
-      "hero": "#0C111F",
-      "accent": "#7CCFE4",
-      "line": "#F0DDB4"
+      "side": "#081433",
+      "page": "#060F28",
+      "hero": "#0F1D3D",
+      "accent": "#7ED8F2",
+      "line": "#FFCB6B"
     }
   },
   {
