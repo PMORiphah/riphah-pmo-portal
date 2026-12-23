@@ -314,7 +314,7 @@ export default function nero() {
 
   cache = {
     key: K, name: "Onyx", mode: "dark", group: "2.0",
-    blurb: "Backlit jade Chagai onyx, bookmatched at the hero. The stone's glow warms with the share of projects approved.",
+    blurb: "Green-black marble and brass. The budget is read off one great dial.",
     swatch: { side: SIDE, page: PAGE, hero: "#0A1410", accent: JADE, line: HONEY },
     fonts: [
       font("Bodoni Moda", "v2/nero-bodoni.woff2", "400 900"),

@@ -8,6 +8,5 @@
 
 The fonts are not modified; the subset is Fontsource's latin file. Fraunces is used for the verdict (opsz 72, wght 560,
 SOFT 100) and titles (opsz 36, wght 560); figures use Inter Tight with tabular numbers.
-The round-1 files `signal-overpass.woff2` and `signal-overpassmono.woff2` are no longer used by the theme.
 
 Full licence text: https://openfontlicense.org/open-font-license-official-text/

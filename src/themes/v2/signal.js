@@ -512,7 +512,7 @@ export default function signal() {
 
   cache = {
     key: K, name: "Monsoon", mode: "dark", group: "2.0",
-    blurb: "Monsoon night through fogged glass; wipe it clear with a finger. The city beyond brightens as approvals rise.",
+    blurb: "Rain on night glass and warm lamplight. The budget runs through the year as a river.",
     swatch: { side: SIDE, page: PAGE, hero: "#0C111F", accent: ORCH, line: CY },
     fonts: [font("Monsoon Fraunces", "v2/signal-fraunces.woff2", "100 900"), font("Inter Tight", "v2/inter-tight.woff2", "100 900"), font("JetBrains Mono", "v2/jetbrains-mono.woff2", "100 800")],
     font: { display: FR, body: TIGHT, mono: MONO },

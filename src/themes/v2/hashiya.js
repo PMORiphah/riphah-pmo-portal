@@ -465,7 +465,7 @@ export default function hashiya() {
     + `transparent 320deg, rgba(70,44,0,${c}) 358deg 360deg)`;
   cache = {
     key: K, name: "Hashiya", mode: "light", group: "2.0",
-    blurb: "A burnished shamsa on gold-flecked paper with a lapis margin. The gilded share of the frame is the DF released.",
+    blurb: "A cream manuscript in lapis and gold leaf. Every project is on the page.",
     swatch: { side: LAPIS, page: PAGE, hero: "#F6EEDD", accent: GOLD, line: LAPIS_UI },
     fonts: [
       font("Markazi Text", "v2/hashiya-markazi.woff2", "400 700"),

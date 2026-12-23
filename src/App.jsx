@@ -145,7 +145,7 @@ import { useEscape } from "./useEscape.js";
 import { canEditPmo, isHeadView } from "./headView.js";
 // Super AI (preview only): AI drafting ("Draft reply" in the Updates composer). Lazy, so production never loads it.
 const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
-import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession } from "./themeBoot.js";
+import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession, readMode, saveMode } from "./themeBoot.js";
 import ThemeChooser from "./ThemeChooser.jsx";
 import { FRAUNCES, brandSerif } from "./brandSerif.js";
 import { WORKSPACE_ON } from "./workspace.js";
@@ -154,9 +154,9 @@ import { PROJECT_TYPES, STRATEGIC_PRIORITIES, CURRENT_FY, USUAL_FIELDS, matchCho
 import { SearchSelect, MoneyField, PercentField, StageTips } from "./formFields.jsx";
 import { ProjectPayments } from "./ProjectPayments.jsx";
 import { QuickUpdate } from "./QuickUpdate.jsx";
-import { LIVING_ON } from "./living/flag.js";
+import { LIVING_FOR } from "./living/views.js";
 import { livingData } from "./living/data.js";
-import { LivingBudget, LivingSwitch, readView, saveView } from "./living/LivingBudget.jsx";
+import { LivingBudget } from "./living/LivingBudget.jsx";
 // Super AI on the project page and its media (preview only): one lazy chunk, absent from production.
 const aiProjectMod = () => import("./ai/ProjectAi.jsx");
 const AiProjectBrief   = AI_ON ? lazy(() => aiProjectMod().then(m => ({ default: m.ProjectBriefCard }))) : null;
@@ -4295,11 +4295,9 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
     };
   };
 
-  // Living budget views (preview, PMO only; never in the Simulation): see src/living/.
-  const livingOffer = LIVING_ON && session?.role === "pmo" && typeof window !== "undefined" && !window.__PMO_SIM__;
-  const [livingView, setLivingView] = useState(readView);
-  const living = livingOffer && livingView !== "classic";
-  const pickView = (v) => { setLivingView(v); saveView(v); setActiveCard(null); };
+  // Each living theme shows the budget its own way (src/living/); the Original keeps the funnel and its cards.
+  const [livingFailed, setLivingFailed] = useState(false);
+  const living = !livingFailed && LIVING_FOR[activeTheme()] || null;
 
   // Remaining CAPEX = DF recommended − approved; the same card on CAPEX Overview and Payments Status.
   const remainingKv = (d) => {
@@ -4698,17 +4696,15 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
             released:"budget_released", releasedEarly:"released_early", unpaid:"released_unpaid", remaining:"remaining_capex", approvedNotReleased:"approved_unreleased", carry:"carry_forward", pcd:"pcds_received" };
           return (
             <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
-              <LivingSwitch T={T} view={livingView} onChange={pickView} />
-              <LivingBudget T={T} view={livingView}
+              <LivingBudget T={T} view={living}
                 data={livingData({ d, projects:dashProjects, su:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), suProposals:suList.length || d.total_projects, carry:cfList })}
                 onList={(k) => (k === "paid" ? setPayOpen(true) : go[k] && toggleCard(go[k]))}
-                onProject={(id) => onSelectProject?.(id)} onFail={() => pickView("classic")} />
+                onProject={(id) => onSelectProject?.(id)} onFail={() => setLivingFailed(true)} />
             </div>
           );
         }
         return (
           <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
-            {livingOffer && <section><LivingSwitch T={T} view={livingView} onChange={pickView} /></section>}
             <BudgetFunnel T={T} isCompact={vp.isCompact} insight={insight}
               steps={steps}
               split={{ parent:"ap", parts:[
@@ -7832,7 +7828,7 @@ function CampusPage({ T, session, onSelectProject,
 import { ThemeGallery as SetThemeGallery } from "./ThemeChooser.jsx";
 import { themeList as setThemeList } from "./themeBoot.js";
 import { Palette as SetPalette } from "lucide-react";
-function SettingsPage({ T, session }) {
+function SettingsPage({ T, session, setDark }) {
   const ro = isHeadView(session);   // Head PMO: sees the configuration, cannot save it
   const vpS = useViewport();
   // ── helpers ──────────────────────────────────────────────────────────────
@@ -7978,7 +7974,7 @@ function SettingsPage({ T, session }) {
   const [activeSec, setActiveSec] = useState("rules");
   const railSide = vpS.width >= 1180;
   const previewSide = vpS.width >= 1240;
-  const themeName = THEMES_ON ? ((setThemeList().find(t => t.key === activeTheme()) || {}).name || "Original") : null;
+  const themeName = THEMES_ON ? ((setThemeList().find(t => t.key === activeTheme()) || {}).name || (T.mode === "light" ? "Original light" : "Original dark")) : null;
   const SECTIONS = [
     cfg && { id:"rules", label:"Portfolio rules", icon:SlidersHorizontal, color:GOLD, note:`CPI ${cpiV} · SPI ${spiV}` },
     cfg && { id:"dashboard", label:"Dashboard", icon:LayoutDashboard, color:BRAND.blueBright, note: sCfg.fiscal_year ?? "FY 2026-27" },
@@ -8109,8 +8105,8 @@ function SettingsPage({ T, session }) {
       {THEMES_ON && (
         <div data-settings-section="appearance">
         <SectionCard title="Appearance" icon={SetPalette} color={DATA.violet} index={2}
-          insight={`${themeName} is in use on this device · choosing another reloads the page; figures and access stay the same`}>
-          <SetThemeGallery T={T} isCompact={vpS.isMobile} columns={vpS.isMobile ? "1fr" : "repeat(auto-fill, minmax(300px, 1fr))"} />
+          insight={`${themeName} is in use on this device · figures, pages and access are the same in every look`}>
+          <SetThemeGallery T={T} isCompact={vpS.isMobile} setDark={setDark} />
         </SectionCard>
         </div>
       )}
@@ -15716,7 +15712,9 @@ async function loadMyAsks(session) {
 }
 
 export default function App() {
-  const [dark, setDark] = useState(true);
+  // The Original's light or dark is kept on this device; the sign-in screen is always the dark Original.
+  const [darkPick, setDarkPick] = useState(() => readMode() !== "light");
+  const setDark = useCallback((v) => setDarkPick((d) => { const n = typeof v === "function" ? v(d) : v; saveMode(n ? "dark" : "light"); return n; }), []);
   const [rawSession, setSession] = useState(null);
   // Head PMO: treated as the PMO for what is shown (role "pmo", headView true); writes are limited by the
   // guard above and by the database. The real role (guest) stays in realRole for session tracking.
@@ -16251,6 +16249,7 @@ export default function App() {
     setPage("cmd");
   };
 
+  const dark = darkPick || !session;
   const T = dark ? DK : LT;
   const vp = useViewport();
   // The awareness layer. One pointer listener for the whole application,
@@ -16414,9 +16413,10 @@ export default function App() {
   // so the calendar popup matches the rest of the product.
   useEffect(() => {
     const r = document.documentElement.style;
-    r.setProperty("--pmo-scheme", dark ? "dark" : "light");
-    r.setProperty("--pmo-date-filter", dark ? "invert(1)" : "none");
-  }, [dark]);
+    const light = T.mode === "light";
+    r.setProperty("--pmo-scheme", light ? "light" : "dark");
+    r.setProperty("--pmo-date-filter", light ? "none" : "invert(1)");
+  }, [T]);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [navMobileOpen, setNavMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -16791,7 +16791,7 @@ export default function App() {
             {effectivePage === "team" && <TeamPage T={T} session={session} />}
             {effectivePage === "log"   && <ActivityLogPage T={T} session={session} supa={supa} />}
             {effectivePage === "users" && <UserManagementPage T={T} session={session} />}
-            {effectivePage === "set"  && <SettingsPage T={T} session={session} />}
+            {effectivePage === "set"  && <SettingsPage T={T} session={session} setDark={setDark} />}
           </>
         )}
         </div>

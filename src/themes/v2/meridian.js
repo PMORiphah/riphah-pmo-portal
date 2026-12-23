@@ -426,7 +426,7 @@ export default function meridian() {
 
   cache = {
     key: K, name: "Noon", mode: "light", group: "2.0",
-    blurb: "Noon light through clear water; cards stand in the pool and focus it. The sun reaches deeper as more projects are approved.",
+    blurb: "Midday sun through clear water. The budget stands in five glass tanks.",
     swatch: { side: DEEP, page: PAGE, hero: "#E8F6F8", accent: BLUE, line: AQUA },
     fonts: [
       font("Schibsted Grotesk", "v2/meridian-schibsted.woff2", "400 900"),
