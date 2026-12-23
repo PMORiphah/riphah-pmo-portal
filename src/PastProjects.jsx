@@ -4,7 +4,7 @@ import { History, Search, X, Send, Mail, Pencil, ChevronDown, ChevronRight,
          Clock, AlertTriangle, CheckCircle2, MessageSquare, Plus,
          Upload, Download, ArrowLeft, CalendarRange, ListTree, List,
          ClipboardList, BellRing, Hourglass, FileCheck2, CheckCheck } from "lucide-react";
-import { TYPE, SP, R, MOTION, BRAND, DATA, DK } from "./theme.js";
+import { TYPE, SP, R, MOTION, BRAND, DATA, DK, STEP } from "./theme.js";
 import { Select, Input, Button, Surface, Tabs, CAN_HOVER, EmptyState } from "./ui.jsx";
 import { brandSerif } from "./brandSerif.js";
 import { ProjectTasks } from "./Tasks.jsx";
@@ -910,10 +910,10 @@ function DatesTab({ T, row, roll, isPMO, isCompact }) {
 
       {/* Wave 2: Approved and Released as two rings (never a "still to release" figure). */}
       <Surface T={T} pad={isCompact ? SP.md : SP.lg} style={{ marginBottom:SP.lg }}>
-        <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.md }}>Money</div>
+        <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.md }}>Budget</div>
         <div style={{ display:"flex", flexWrap:"wrap", gap: isCompact ? SP.lg : SP.xxl, alignItems:"center" }}>
-          {[["Approved", row.approved_amount, BRAND.gold, (parseFloat(row.approved_amount) || 0) > 0 ? 1 : 0, "approved"],
-            ["Released", row.released_amount, pct != null && pct >= 100 ? DATA.positive : DATA.warning, pct != null ? pct / 100 : 0, pct != null ? `${Math.round(pct)}% of approved` : "no amount"]]
+          {[["Approved", row.approved_amount, STEP.approved, (parseFloat(row.approved_amount) || 0) > 0 ? 1 : 0, "approved"],
+            ["Released", row.released_amount, STEP.released, pct != null ? pct / 100 : 0, pct != null ? `${Math.round(pct)}% of approved` : "no amount"]]
             .map(([k, v, c, f, sub]) => (
             <div key={k} style={{ display:"flex", alignItems:"center", gap:SP.md }}>
               <Ring T={T} v={f} color={c} size={isCompact ? 64 : 76} stroke={7} label={k === "Released" ? (pct != null ? `${Math.round(pct)}%` : "—") : ((parseFloat(v) || 0) >= 1e6 ? fmtM(v) : `${((parseFloat(v) || 0) / 1e6).toFixed(2)}M`)} />
@@ -1226,7 +1226,7 @@ function PastProjectDetail({ T, session, supa, row, roll, isPMO, viewer = false,
         <Tabs T={T} active={tab} onChange={setTab} isMobile={isCompact}
           tabs={[
             { id:"followup", label:"Follow-up", Icon:MessageSquare },
-            { id:"timeline", label:"Dates & money", Icon:CalendarRange },
+            { id:"timeline", label:"Dates & budget", Icon:CalendarRange },
             { id:"wbs",      label:"WBS",       Icon:ListTree },
             // PMO only, once a Pending PR of this project has been ticked (13 Nov 2026).
             ...(isPMO && prDone > 0 ? [{ id:"prs", label:"PRs", Icon:FileCheck2 }] : []),
@@ -1661,7 +1661,7 @@ function AgeBand({ T, ink, openRows, byAge, relShare, value, onPick, onOpen, isC
         )}
       </div>
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:4, flexShrink:0 }}>
-        <Ring T={ringT} v={relShare} color={BRAND.gold} size={isCompact ? 62 : 78} stroke={isCompact ? 6 : 7}
+        <Ring T={ringT} v={relShare} color={STEP.released} size={isCompact ? 62 : 78} stroke={isCompact ? 6 : 7}
           label={`${Math.round(relShare * 100)}%`} sub="released" title={`Released ${Math.round(relShare * 100)}% of the approved amount on open projects`} />
       </div>
     </div>
@@ -2303,9 +2303,9 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
             const cards = [
               { label:"Still open", value:totals.openCount, sub:`${totals.old} open over a year`, icon:History, color:DATA.danger,
                 meter:[{ v:byAge.new / n, c:AGE.new.color }, { v:byAge.mid / n, c:AGE.mid.color }, { v:byAge.old / n, c:AGE.old.color }] },
-              { label:"Approved", value:`PKR ${fmtM(totals.approved)}`, sub:"on open projects", icon:CheckCircle2, color:BRAND.gold },
+              { label:"Approved", value:`PKR ${fmtM(totals.approved)}`, sub:"on open projects", icon:CheckCircle2, color:STEP.approved },
               { label:"Released", value:`PKR ${fmtM(totals.released)}`, sub: totals.approved ? `${Math.round(relShare * 100)}% of approved` : "—",
-                icon:Download, color:DATA.positive, meter: totals.approved ? relShare : undefined },
+                icon:Download, color:STEP.released, meter: totals.approved ? relShare : undefined },
               { label:"No progress", value:totals.noProgress, sub:"marked in the sheet", icon:AlertTriangle, color:DATA.danger,
                 onClick: totals.noProgress ? () => setProg(p => p === "No progress" ? "" : "No progress") : undefined, selected: prog === "No progress" },
               { label:"Not chased", value:totals.stale, sub:"over 30 days", icon:Clock, color:"#8FA3BF" },
@@ -2478,7 +2478,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                   {gApp > 0 && (
                     <span aria-hidden="true" style={{ flex:"0 0 80px", height:4, borderRadius:R.pill, background:T.card2, overflow:"hidden" }}>
                       <span style={{ display:"block", width:`${Math.min(gRel/gApp,1)*100}%`, height:"100%",
-                        background: gRel >= gApp ? DATA.positive : DATA.warning }} />
+                        background: STEP.released }} />
                     </span>
                   )}
                 </button>
@@ -2550,7 +2550,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                               {pct != null ? (
                                 <span style={{ display:"inline-flex", alignItems:"center", gap:6 }}>
                                   <span style={{ ...TYPE.caption, color:T.muted }}>released</span>
-                                  <Ring T={T} v={pct / 100} color={pct >= 100 ? DATA.positive : DATA.warning} size={38} stroke={3.5}
+                                  <Ring T={T} v={pct / 100} color={STEP.released} size={38} stroke={3.5}
                                     label={`${Math.round(pct)}%`} title={`Released PKR ${fmtM(r.released_amount)} of ${fmtM(r.approved_amount)}`} />
                                 </span>
                               ) : (

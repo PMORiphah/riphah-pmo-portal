@@ -1,4 +1,5 @@
 import { fire, wait } from "./TourGuide.jsx";
+import { activeTheme } from "./themeBoot.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TOUR CONTENT
@@ -47,8 +48,8 @@ export function guestSteps() {
       // Without this the guest hovers a card and nothing happens, which makes
       // the assistant look like it is describing a feature that is not there.
       interactive: true,
-      title: "The seven figures I watch",
-      body: "Requested, recommended, approved, released. Hover any of them and I'll tell you what it means and where it came from.",
+      title: "The figures I watch",
+      body: "Requested, recommended, approved, released, paid. Hover any of them and I'll tell you what it means and where it came from.",
       demo: async () => {
         const card = bySel('[data-tour="kpi-strip"] [data-kpi]') || bySel('[data-tour="kpi-strip"]')?.firstElementChild;
         fire.hover(card); await wait(1600);
@@ -180,12 +181,13 @@ export function guestSteps() {
     // ── Make it yours ──────────────────────────────────────────────────
     // interactive: the spotlight lets clicks through so the guest can press
     // this as often as they like. Nothing is required — Done moves on regardless.
-    { section: "Make it yours", page: "cmd", tab: "budgeting",
+    // Only in the Original: a living theme has one light, so it has no sun and moon switch.
+    ...(activeTheme() ? [] : [{ section: "Make it yours", page: "cmd", tab: "budgeting",
       selector: '[data-tour="theme-toggle"]',
       interactive: true,
       doneLabel: true,
       title: "Light or dark, your choice",
-      body: "Go on, press it. Switch as many times as you like — I'll wait. When you've settled on one, press Done." },
+      body: "Go on, press it. Switch as many times as you like — I'll wait. When you've settled on one, press Done." }]),
 
     // ── Done ───────────────────────────────────────────────────────────
     { section: "Done", page: "cmd", tab: "budgeting",

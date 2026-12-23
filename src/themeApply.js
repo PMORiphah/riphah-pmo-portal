@@ -5,8 +5,7 @@
 // once the themed portal is on screen.
 //
 // The scene: a portal opens from the point that was clicked, deep space in the theme's colours with a warp-speed star
-// field (one 2D canvas), a tunnel of rings, "Version 2.0" assembling letter by letter (or the theme's name for the
-// earlier themes), a progress line with a comet. When the themed portal is ready the stars jump to hyperspace, a flash
+// field (one 2D canvas), a tunnel of rings, the theme's name assembling letter by letter, a progress line with a comet. When the themed portal is ready the stars jump to hyperspace, a flash
 // blooms and an iris opens in the middle of the screen, revealing the new look behind it.
 // Everything that moves continuously is transform/opacity or the canvas; reduced motion gets a still scene and fades.
 const STATE = "pmo-theme-applying";
@@ -156,15 +155,15 @@ export function openApply(meta, from = 0) {
   const sw = meta.swatch || {};
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const small = Math.min(innerWidth, innerHeight) < 560;
-  const v2 = meta.group === "2.0";
+  const v2 = !!meta.key;
   const original = !meta.key;
   const A = sw.accent || "#E0A94A", L = sw.line || "#4A9BE0", H = sw.hero || sw.side || "#14395C";
   const darkest = [sw.page, sw.side, H].filter(Boolean).sort((a, b) => lum(a) - lum(b))[0] || "#070E1B";
   const space = mix(darkest, "#02030A", lum(darkest) > 0.03 ? 0.78 : 0.35);
   const A2 = glow(A), L2 = glow(L);
-  const title = v2 ? "Version 2.0" : (meta.name || "Original");
-  const kick = v2 ? "Riphah PMO Portal · Living themes" : original ? "Riphah PMO Portal" : "Applying theme";
-  const sub = v2 ? `Now loading <b>${esc(meta.name)}</b>` : original ? "Returning to the <b>classic look</b>" : `A new look for the <b>PMO Portal</b>`;
+  const title = meta.name || "Original";
+  const kick = v2 ? "Riphah PMO Portal · Version 2.0" : "Riphah PMO Portal";
+  const sub = v2 ? "Now loading a <b>living theme</b>" : "Returning to the <b>classic look</b>";
   // title size: fill the width without overflowing (about 0.68em per character at this weight)
   const chars = Math.max(6, title.length);
   const size = `clamp(30px, min(${(84 / (chars * 0.72)).toFixed(2)}vw, 15vh), ${v2 ? 118 : 104}px)`;

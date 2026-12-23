@@ -7,7 +7,7 @@ import {
   ResponsiveContainer, ComposedChart, BarChart, Bar, Line, Area, Cell, ReferenceDot,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
-import { TYPE, SP, R, MOTION, BRAND, DATA, seriesColours } from "./theme.js";
+import { TYPE, SP, R, MOTION, BRAND, DATA, STEP, seriesColours } from "./theme.js";
 import {
   Surface, Section, SectionTitle, RankedBars, ShareStrip, WithInsight, InsightNote,
   Reveal, Badge, EmptyState, SkeletonCard, SkeletonChart, Progress,
@@ -379,7 +379,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
             iconAnim="pmo-ico-shift"
             insight="Counted inside the CAPEX total above, and broken out here because it concentrates in a handful of months rather than running across the year." />
           <StatTile T={T} index={2} label="Released to date" value={`PKR ${fmtM(totals.drawn)}`}
-            sub={`${pctDrawn.toFixed(1)}% drawn`} colour={DATA.positive} Icon={TrendingUp}
+            sub={`${pctDrawn.toFixed(1)}% drawn`} colour={STEP.released} Icon={TrendingUp}
             iconAnim="pmo-ico-tick"
             insight={`${fmtM(totals.drawn)} released against ${fmtM(headTotal)} ${filtered || !port ? "planned" : "total CAPEX"} — from recorded budget release dates.`} />
           <StatTile T={T} index={3} hook="cf-peak" label="Peak month" value={totals.peak ? totals.peak.label : "—"}
@@ -522,7 +522,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
             </div>
             <div>
               <div style={{ ...TYPE.label, color:T.muted, marginBottom:3 }}>Released</div>
-              <div style={{ ...TYPE.metricSm, color:T.textOf(T.positive) }}>{fmtM(totals.drawn)}</div>
+              <div style={{ ...TYPE.metricSm, color:T.textOf(STEP.released) }}>{fmtM(totals.drawn)}</div>
             </div>
           </div>
           <PlannedActualChart T={T} data={released} height={isCompact ? 220 : 280}

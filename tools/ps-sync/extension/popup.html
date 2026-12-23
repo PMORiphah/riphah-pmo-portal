@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Project Sync</title><link rel="stylesheet" href="style.css"></head>
+<body class="popup">
+<header><img src="icons/48.png" alt="" width="32" height="32"><strong>Project Sync</strong><button class="config" id="settings" aria-label="Open settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg></button></header>
+<main>
+<div class="route"><span>PS Dashboard</span><svg viewBox="0 0 48 14"><path d="M2 7h43m-6-5 6 5-6 5"/></svg><span>PMO Portal</span><span class="tag" id="link">Setup</span></div>
+<section id="panel" class="panel">
+<div class="flex"><label for="scope">Project report</label><select id="scope"><option value="26-27">FY 2026–27</option><option value="all">All fiscal years</option></select></div>
+<label class="accept extra"><input id="includeTables" type="checkbox">Include summary and pivot tables</label>
+<div class="stats"><div><b id="count">—</b><span>Projects</span></div><div><b id="pages">—</b><span>Pages</span></div><div><b id="issues">—</b><span>Rounded amounts</span></div></div>
+<div class="note" role="status"><b id="title">Ready to check</b><p id="message">Sign in to PS, then run a local check. This opens a temporary report tab.</p><small id="stamp"></small></div>
+</section>
+<div class="buttons"><button id="preview" class="secondary">Check only</button><button id="send" class="primary">Connect PMO</button></div>
+<section class="schedule"><div class="flex"><strong>Automatic sync</strong><label class="switch"><input type="checkbox" role="switch" aria-label="Automatic sync" id="auto"><span></span></label></div><p id="frequency">Off</p></section>
+<footer id="footer">No confirmed deliveries yet</footer>
+<p role="alert" class="error" id="error"></p>
+</main>
+<script src="settings.js"></script><script src="popup.js"></script></body></html>

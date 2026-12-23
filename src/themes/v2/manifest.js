@@ -2,17 +2,17 @@
 // What the theme chooser shows for each Version 2.0 theme, without loading the theme itself.
 export const V2_META = [
   {
-    "key": "obsidian",
-    "name": "Obsidian Silk",
+    "key": "signal",
+    "name": "Monsoon",
     "mode": "dark",
     "group": "2.0",
-    "blurb": "Black silk under a studio light; the cards rest on the cloth. The ember thread's length is the share of DF released.",
+    "blurb": "Rain on night glass and warm lamplight. The budget runs through the year as a river.",
     "swatch": {
-      "side": "#070708",
-      "page": "#08080A",
-      "hero": "#0B0B0D",
-      "accent": "#FF7A3D",
-      "line": "#E8D9BF"
+      "side": "#080B16",
+      "page": "#05070F",
+      "hero": "#0C111F",
+      "accent": "#7CCFE4",
+      "line": "#F0DDB4"
     }
   },
   {
@@ -20,7 +20,7 @@ export const V2_META = [
     "name": "Noon",
     "mode": "light",
     "group": "2.0",
-    "blurb": "Noon light through clear water; cards stand in the pool and focus it. The sun reaches deeper as more projects are approved.",
+    "blurb": "Midday sun through clear water. The budget stands in five glass tanks.",
     "swatch": {
       "side": "#08303E",
       "page": "#F4FAFB",
@@ -34,83 +34,13 @@ export const V2_META = [
     "name": "Onyx",
     "mode": "dark",
     "group": "2.0",
-    "blurb": "Backlit jade Chagai onyx, bookmatched at the hero. The stone's glow warms with the share of projects approved.",
+    "blurb": "Green-black marble and brass, like a fine watch shop. The budget is read off one great dial.",
     "swatch": {
-      "side": "#04170F",
-      "page": "#050D0A",
-      "hero": "#0A1410",
-      "accent": "#5FC79A",
-      "line": "#D9B36A"
-    }
-  },
-  {
-    "key": "margalla",
-    "name": "Margalla",
-    "mode": "light",
-    "group": "2.0",
-    "blurb": "The real Margalla skyline, lit by the actual hour in Islamabad: mist at dawn, gold at dusk, city glow at night.",
-    "swatch": {
-      "side": "#1A2112",
-      "page": "#F5F6F1",
-      "hero": "#E4EBF2",
-      "accent": "#D98A2B",
-      "line": "#3B6B2C"
-    }
-  },
-  {
-    "key": "kashi",
-    "name": "Kashi",
-    "mode": "dark",
-    "group": "2.0",
-    "blurb": "A living frieze of Lahore star tiles that catches the light as you move. The glazed tiles show the share of projects approved.",
-    "swatch": {
-      "side": "#19110E",
-      "page": "#06101F",
-      "hero": "#0A1428",
-      "accent": "#3CCBC4",
-      "line": "#D9A441"
-    }
-  },
-  {
-    "key": "folio",
-    "name": "Intaglio",
-    "mode": "light",
-    "group": "2.0",
-    "blurb": "Banknote engraving in relief: guilloché, loupe, watermark. The foil strip fills with the share of DF released.",
-    "swatch": {
-      "side": "#3A0E18",
-      "page": "#F2F0E8",
-      "hero": "#FAF8F1",
-      "accent": "#8A2236",
-      "line": "#1E2C4A"
-    }
-  },
-  {
-    "key": "observatory",
-    "name": "First Light",
-    "mode": "dark",
-    "group": "2.0",
-    "blurb": "A segmented gold mirror and a deep field your pointer lenses. The nebula exposes deeper as projects complete.",
-    "swatch": {
-      "side": "#0F0A22",
-      "page": "#04050C",
-      "hero": "#120E2E",
-      "accent": "#B49CFF",
-      "line": "#E2B860"
-    }
-  },
-  {
-    "key": "aurora",
-    "name": "Lumen",
-    "mode": "light",
-    "group": "2.0",
-    "blurb": "A beam of white light enters a glass prism in the header and fans into a slow, living spectrum. Every card is a glass slab bending the flowing light, which warms as more of the released budget is paid out.",
-    "swatch": {
-      "side": "#F3F4F7",
-      "page": "#EDEEF2",
-      "hero": "#FFFFFF",
-      "accent": "#9A5A24",
-      "line": "#9AA7D3"
+      "side": "#070F0B",
+      "page": "#060D0A",
+      "hero": "#0C1A14",
+      "accent": "#D9B26C",
+      "line": "#F0D9A6"
     }
   },
   {
@@ -118,27 +48,13 @@ export const V2_META = [
     "name": "Hashiya",
     "mode": "light",
     "group": "2.0",
-    "blurb": "A burnished shamsa on gold-flecked paper with a lapis margin. The gilded share of the frame is the DF released.",
+    "blurb": "A cream manuscript in lapis and gold leaf. Every project is on the page.",
     "swatch": {
       "side": "#17256A",
       "page": "#F4ECDC",
       "hero": "#F6EEDD",
       "accent": "#C99A2E",
       "line": "#24318F"
-    }
-  },
-  {
-    "key": "signal",
-    "name": "Monsoon",
-    "mode": "dark",
-    "group": "2.0",
-    "blurb": "Monsoon night through fogged glass; wipe it clear with a finger. The city beyond brightens as approvals rise.",
-    "swatch": {
-      "side": "#080B16",
-      "page": "#05070F",
-      "hero": "#0C111F",
-      "accent": "#7CCFE4",
-      "line": "#F0B46A"
     }
   }
 ];

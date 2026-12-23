@@ -18,7 +18,7 @@
 // Engine gaps filled in this file (living.js has no world mode, App.jsx sends no pmo:portfolio, no data-counted, no
 // hero-verdict/cpi/spi hooks): card rects with cached offsets shifted by the scroll position, text-extent protect rects,
 // the lamp, the moment (Tazhib), the page-change wave, the frame's data binding, a read-only tap on portfolio_dashboard.
-import { chrome2, font, pointer, alive, layer, livingCss, enterCss, GLSL, rgb } from "./kit2.js";
+import { chrome2, font, alive, layer, livingCss, enterCss, GLSL, rgb } from "./kit2.js";
 
 const N_CARDS = 12;
 const PHONE_BAND = 172;   // phones: the art band at the top of the hero (the verdict and Total CAPEX stay on the first screen)
@@ -131,14 +131,14 @@ void main(){
     float rr = length(w2), rs = length(w2 + l2 * .06);
     col *= 1. - .16 * (1. - smoothstep(.80, 1.02, rs)) * m * u_bur.w;   // (no shadow while it is still an ink drawing)
     float face = max(0., dot(w2 / max(rr, 1e-3), l2));
-    col += vec3(.13, .085, .0) * exp(-max(rr - .85, 0.) / .22) * (.35 + .65 * pow(face, 2.)) * u_bur.w * m * step(.84, rr);
+    col = mix(col, vec3(1., .905, .66), .62 * exp(-max(rr - .85, 0.) / .22) * (.35 + .65 * pow(face, 2.)) * u_bur.w * m * step(.84, rr));
     // a slow breath of warm light round the gold (one breath in 7 s)
     float br = .5 + .5 * sin(u_time * 6.2832 / 7. + 1.2);
     float bg = 1.;
 #ifdef PHONE
     bg = 1.7;
 #endif
-    col += vec3(.16, .11, .02) * bg * (.5 + .5 * br) * exp(-pow(max(rr - .82, 0.) / (.27 + .09 * br), 1.5)) * step(.8, rr) * u_bur.w * (.55 + .45 * m);
+    col = mix(col, vec3(1., .93, .74), min(.8, .6 * bg * (.5 + .5 * br) * exp(-pow(max(rr - .82, 0.) / (.27 + .09 * br), 1.5)) * step(.8, rr) * u_bur.w * (.55 + .45 * m)));
     // the burnish streak continues as light on the page, on both sides of the medallion
     float al = abs(dot(w2 / max(rr, 1e-3), vec2(-l2.y, l2.x)));
     col += vec3(.06, .045, .012) * exp(-al * al / .006) * exp(-max(rr - .9, 0.) / .9) * step(.86, rr) * u_bur.w * m;
@@ -394,12 +394,12 @@ export default function hashiya() {
   const LAPIS = "#17256A", LAPIS_UI = "#24318F", LAPIS_B = "#2E3FAE", NAVCAP = "#283E7E";
   const GOLD = "#C99A2E", GOLD_D = "#A27A1E", GOLD_T = "#7C5A15", GOLD_L = "#F2D58A", SHADOW_G = "#6E4E12", VERM = "#B23A26";
   const TEXT = "#161B33", SOFT = "#34385A", MUTED = "#55536A", DIM = "#5E5B70";
-  const SF = "#F1E9D6", SF2 = "#C9C0E0";
+  const SF = "#F1E9D6", SF2 = "#DACFB3";
   const INK = (a) => `rgba(22,27,51,${a})`, G = (a) => `rgba(201,154,46,${a})`, P = (a) => `rgba(244,236,220,${a})`;
   const MARKAZI = "'Markazi Text', Georgia, serif", SANS = "'Alegreya Sans', 'Inter Tight', system-ui, sans-serif";
   const MONO = "'JetBrains Mono', 'IBM Plex Mono', ui-monospace, monospace";
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
-  const CARDS = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi] > div`;
+  const CARDS = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi]:not(.ds-kcard) > div`;
   const each = (sel, suf) => sel.split(", ").map((x) => x + suf).join(", ");
   const FEAT = ["su_requested", "carry_forward", "total_capex"].map((k) => `${H} [data-kpi="${k}"] > div`).join(", ");
   // (no :has() anywhere in this theme: on a phone a descendant :has() made every DOM insertion re-style the whole page;
@@ -413,15 +413,15 @@ export default function hashiya() {
   const r1 = (n) => Math.round(n * 10) / 10;
   const vine = (stroke, fill, op) => {
     const w = 14, h = 210; let d = "M7 0", leaves = "", curls = "";
-    for (let y = 0; y <= h; y += 3) d += `L${r1(7 + 2.6 * Math.sin((y / h) * Math.PI * 4))} ${y}`;
+    for (let y = 0; y <= h; y += 3) d += `L${r1(7 + 1.9 * Math.sin((y / h) * Math.PI * 4))} ${y}`;
     for (let k = 0; k < 7; k++) {
-      const y = 12 + k * 30, x = 7 + 2.6 * Math.sin((y / h) * Math.PI * 4), side = k % 2 ? 1 : -1;
+      const y = 12 + k * 30, x = 7 + 1.9 * Math.sin((y / h) * Math.PI * 4), side = k % 2 ? 1 : -1;
       // an almond leaf
-      const tx = x + side * 5.6, ty = y - 6.5;
-      leaves += `<path d='M${r1(x)} ${y}Q${r1(x + side * 1.4)} ${r1(y - 6.8)} ${r1(tx)} ${r1(ty)}Q${r1(x + side * 5)} ${r1(y - 1)} ${r1(x)} ${y}Z'/>`;
+      const tx = x + side * 4.4, ty = y - 6.2;
+      leaves += `<path d='M${r1(x)} ${y}Q${r1(x + side * 1.1)} ${r1(y - 6.4)} ${r1(tx)} ${r1(ty)}Q${r1(x + side * 4)} ${r1(y - 1)} ${r1(x)} ${y}Z'/>`;
       // a log-spiral tendril on the other side
       let cd = ""; const ox = x - side * .6, oy = y + 8;
-      for (let i = 0; i <= 14; i++) { const th = i * .42, rr = 4.2 * Math.exp(-.16 * th); const px = ox - side * (rr * Math.cos(th) - 4.2) * -1, py = oy - rr * Math.sin(th); cd += `${i ? "L" : "M"}${r1(px)} ${r1(py)}`; }
+      for (let i = 0; i <= 14; i++) { const th = i * .42, rr = 3 * Math.exp(-.15 * th); const px = ox - side * (rr * Math.cos(th) - 3) * -1, py = oy - rr * Math.sin(th); cd += `${i ? "L" : "M"}${r1(px)} ${r1(py)}`; }
       curls += `<path d='${cd}'/>`;
     }
     return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><g opacity='${op}'><path d='${d}' fill='none' stroke='${stroke}' stroke-width='.9'/><g fill='none' stroke='${stroke}' stroke-width='.7' stroke-linecap='round'>${curls}</g><g fill='${fill}'>${leaves}</g></g></svg>`)}")`;
@@ -451,7 +451,7 @@ export default function hashiya() {
   if (!SHAMSA) {
     const sv = shamsaSvg(), ts = tarsiSvg();
     const u = (x) => `url("data:image/svg+xml,${encodeURIComponent(x)}")`;
-    SHAMSA = { art: sv.art("hsA"), ink: sv.ink, lit0: sv.lit0, lit1: sv.lit1, tarsi: ts, mask: u(sv.mask),
+    SHAMSA = { corner: u(lachakSvg("hsPg").replace('viewBox="0 0 110 110"', 'viewBox="0 0 110 110"').replace(/<svg ([^>]*)>/, '<svg $1><g transform="translate(110 0) scale(-1 1)">').replace("</svg>", "</g></svg>")), art: sv.art("hsA"), ink: sv.ink, lit0: sv.lit0, lit1: sv.lit1, tarsi: ts, mask: u(sv.mask),
       leafA: flakeTile(...LEAF_A, "parts"), leafB: flakeTile(19, 211, 26, .55, 1.15, "parts"),
       pyrite: u(flakeTile(11, 263, 30, .55, 1.45, false, .82)),
       crn: ["tl", "tr", "bl", "br"].map((c) => `<div class="${c}">${lachakSvg("hsK" + c)}<em>${lachakSvg("lit")}</em></div>`).join("") + `<p class="hs-spk"></p>` };
@@ -465,29 +465,30 @@ export default function hashiya() {
     + `transparent 320deg, rgba(70,44,0,${c}) 358deg 360deg)`;
   cache = {
     key: K, name: "Hashiya", mode: "light", group: "2.0",
-    blurb: "A burnished shamsa on gold-flecked paper with a lapis margin. The gilded share of the frame is the DF released.",
+    blurb: "A cream manuscript in lapis and gold leaf. Every project is on the page.",
     swatch: { side: LAPIS, page: PAGE, hero: "#F6EEDD", accent: GOLD, line: LAPIS_UI },
     fonts: [
       font("Markazi Text", "v2/hashiya-markazi.woff2", "400 700"),
-      font("Alegreya Sans", "v2/hashiya-alegreyasans-500.woff2", "500"),
-      font("Alegreya Sans", "v2/hashiya-alegreyasans-700.woff2", "700"),
+      font("Alegreya Sans", "v2/hashiya-alegreyasans-500.woff2", "500;size-adjust:104.5%")   /* (the face runs small: every line of it is set 4.5 % larger) */,
+      font("Alegreya Sans", "v2/hashiya-alegreyasans-700.woff2", "700;size-adjust:104.5%"),
       font("Inter Tight", "v2/inter-tight.woff2", "100 900"),
       font("JetBrains Mono", "v2/jetbrains-mono.woff2", "100 800"),
     ],
     font: { display: SANS, body: SANS, mono: MONO },
     type: {
-      display: { fontWeight: 700, letterSpacing: "0" },
-      h1: { fontWeight: 700, letterSpacing: "0" }, h2: { fontWeight: 700, letterSpacing: "0" },
-      metricXL: { fontFamily: SANS, fontWeight: 700, letterSpacing: "0", fontFeatureSettings: "'lnum' 1, 'tnum' 1" },
-      metric: { fontFamily: SANS, fontWeight: 700, letterSpacing: "0", fontFeatureSettings: "'lnum' 1, 'tnum' 1" },
+      display: { fontFamily: MARKAZI, fontWeight: 600, letterSpacing: "0" },
+      h1: { fontFamily: MARKAZI, fontSize: 24, fontWeight: 600, letterSpacing: "0" }, h2: { fontFamily: MARKAZI, fontSize: 19, fontWeight: 600, lineHeight: 1.15, letterSpacing: "0" },
+      metricXL: { fontFamily: MARKAZI, fontSize: 34, fontWeight: 600, letterSpacing: "0", fontFeatureSettings: "'lnum' 1, 'tnum' 1" },
+      metric: { fontFamily: MARKAZI, fontSize: 27, fontWeight: 600, letterSpacing: "0", fontFeatureSettings: "'lnum' 1, 'tnum' 1" },
       metricSm: { fontFamily: SANS, fontWeight: 700, letterSpacing: "0", fontFeatureSettings: "'lnum' 1, 'tnum' 1" },
       label: { fontFamily: SANS, fontWeight: 700, fontSize: 10.5, letterSpacing: "0.08em" },
       mono: { fontFamily: MONO, fontWeight: 500, fontVariantNumeric: "tabular-nums", letterSpacing: "0" },
     },
     r: { sm: 3, md: 4, lg: 5, xl: 6 },
     brand: { blue: LAPIS_UI, blueBright: LAPIS_B, gold: GOLD, goldDeep: GOLD_D, goldText: GOLD_T, blueText: LAPIS_UI },
-    data: { positive: "#22663F", info: "#1F4C9F", warning: "#9C6511", danger: VERM, neutral: "#625E70", violet: "#5E3F94", cyan: "#1F6E7A" },
-    dataText: { positive: "#1C5A36", info: "#1F4C9F", warning: "#83540C", danger: "#9E3220", neutral: MUTED, violet: "#523A80", cyan: "#175F68" },
+    // the budget's five steps are the living page's five pigments: gold SU, lapis DF, malachite approved, turquoise released, plum paid
+    data: { positive: "#2B7550", info: "#1F4C9F", warning: "#9C6511", danger: VERM, neutral: "#625E70", violet: "#8E3F80", cyan: "#2C97A0" },
+    dataText: { positive: "#1C5A36", info: "#1F4C9F", warning: "#83540C", danger: "#9E3220", neutral: MUTED, violet: "#7A2F6C", cyan: "#13616B" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: RAISED, surfaceOver: RAISED, glass: RAISED,
       sidebar: LAPIS, sidebarFg: SF, sidebarFgSoft: SF2, sidebarFgOn: "#FFFFFF", sidebarName: SF,
@@ -516,8 +517,14 @@ export default function hashiya() {
       tabArt: "",
     }) + livingCss(K, { see: { shell: "transparent", page: P(.32) }, tilt: false, magnet: true })
       + enterCss(K, { rise: 6, ms: 700, step: 45, ease: PEN }) + `
-${H} body { background: #EFE6D3 !important; font-variant-numeric: lining-nums; }
+/* the app writes the pointer's place on the root at every move; nothing in this look reads it further down, so the values
+   do not inherit: a move no longer re-styles the whole page */
+${["px", "py", "pvx", "pvy", "pspeed", "idle", "dwell", "scrolly"].map((k) => `@property --${k} { syntax: "*"; inherits: false; }`).join("\n")}
+${H} body { font-family: ${SANS}; background: #EFE6D3 !important; font-variant-numeric: lining-nums; }
 ${H} .pmo-grid { display: none !important; }
+/* every figure is lining, also where an inline tabular-nums would bring the oldstyle default back */
+${H} body, ${H} button, ${H} input, ${H} select, ${H} textarea { font-feature-settings: "lnum" 1; }
+${H} button { font-family: inherit; }
 ${H} ::selection { background: ${G(.35)}; color: ${TEXT}; }
 ${H} { --edge: ${G(.5)}; }
 /* a canvas shows only once it has drawn (an undrawn WebGL canvas is black); the first live frame fades in */
@@ -563,10 +570,10 @@ ${H} [data-sidebar]::after { left: auto; width: 14px; right: 5px; background: ${
 /* the vine is alive: a soft light rises along it from the foot of the margin every 14 s (transform and opacity only),
    under the lit vine that follows the lamp */
 ${H} .hs-sap { position: absolute; top: 0; bottom: 0; right: 4px; width: 16px; overflow: hidden; pointer-events: none; z-index: -1; }
-${H} .hs-sap > i { position: absolute; left: -8px; right: -8px; top: 0; height: 130px; opacity: 0; will-change: transform, opacity;
-  background: radial-gradient(50% 50% at 50% 50%, rgba(255,240,190,.9), rgba(242,213,138,.38) 42%, rgba(242,213,138,.1) 62%, transparent 74%);
+${H} .hs-sap > i { position: absolute; left: 0; right: 0; top: 0; height: 190px; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(50% 50% at 50% 50%, rgba(255,236,170,.62), rgba(242,213,138,.26) 38%, rgba(242,213,138,.08) 66%, transparent 98%);
   animation: hsSap 14s infinite; }
-@keyframes hsSap { 0% { transform: translate3d(0, 100vh, 0); opacity: 0; animation-timing-function: cubic-bezier(.4,0,.6,1) } 8% { opacity: 1 } 50% { opacity: .9 } 58%, 100% { transform: translate3d(0, -140px, 0); opacity: 0 } }
+@keyframes hsSap { 0% { transform: translate3d(0, 100vh, 0); opacity: 0; animation-timing-function: cubic-bezier(.4,0,.6,1) } 8% { opacity: 1 } 50% { opacity: .9 } 58%, 100% { transform: translate3d(0, -200px, 0); opacity: 0 } }
 @media (max-width: 719px) { ${H} .hs-sap { display: none; } }
 ${H}[data-calm] .hs-sap { display: none; }
 ${H} [data-sidebar] > [data-tour="brand"] { border-bottom-color: ${G(.45)} !important; }
@@ -579,6 +586,16 @@ ${H} [data-sidebar] [data-nav][aria-current="page"] svg { stroke: ${TEXT} !impor
 ${H} [data-sidebar] [data-nav][aria-current="page"] > span:first-child { width: 3px !important; top: 6px !important; bottom: 6px !important; }
 ${H} [data-sidebar] [data-nav] { border-radius: 3px !important; transition: background-color .3s ${PEN}, color .3s ${PEN} !important; }
 ${H} [data-sidebar] [data-nav]:not([aria-current]):hover { background: linear-gradient(90deg, rgba(242,213,138,.04), rgba(242,213,138,.13)) !important; color: #FFFFFF !important; }
+/* the margin's vine runs clear of the plates and the account's buttons (desktop) */
+@media (min-width: 720px) { ${H} [data-sidebar] [data-nav] { margin-right: 18px !important; } ${H} [data-sidebar] > [data-tour="account-tools"] { padding-right: 18px !important; }
+  /* (their screen-reader names stay inside the buttons, off the gold rule) */
+  ${H} [data-sidebar] .pmo-foot-ico > span[style*="nowrap"] { left: 4px; top: 4px; font-size: 2px; } }
+/* the group headings: gold lettering on the stone */
+${H} [data-sidebar] [role="presentation"] > span { color: ${GOLD_L} !important; opacity: 1 !important; font-size: 10.5px !important; }
+${H} [data-sidebar] [role="presentation"] > :not(span:first-child) { background: linear-gradient(90deg, ${G(.75)}, ${G(.12)}) !important; opacity: 1 !important; }
+/* the phone's More sheet: gold drawing on lapis tiles, the vine kept off the tiles */
+${H} [data-sheet]::before, ${H} [data-sheet]::after { display: none; }
+${H} [data-sheet] .pmo-more-tile svg { color: ${GOLD_L} !important; stroke: ${GOLD_L} !important; }
 /* a page change: the gilding wave ends on the active row */
 ${H}[data-enter-kind="page"] [data-sidebar] [data-nav][aria-current="page"] { animation: hsNavGild 1.2s ${PEN} both; }
 @keyframes hsNavGild { 0%, 62% { filter: brightness(1) } 80% { filter: brightness(1.28) } 100% { filter: brightness(1) } }
@@ -618,8 +635,9 @@ ${H} [data-pt="toolbar"] { background: ${P(.92)} !important; }
 
 /* ── the dashboard header: a page in its jadwal; the canvas paints the paper and the shamsa ── */
 ${H} [data-tour="hero"] { background: #F6EEDD !important; border: 0 !important; box-shadow: 0 1px 0 rgba(255,255,255,.7), 0 3px 4px rgba(80,60,20,.08), 0 22px 40px -26px rgba(80,60,20,.45) !important; }
-@media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 70px 44px 70px 44px !important; } }
-@media (min-width: 1600px) { ${H} [data-tour="hero"] { padding: 82px 52px !important; } }
+@media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 34px 48px 34px 66px !important; } }
+@media (min-width: 720px) and (max-width: 1439px) { ${H} [data-tour="hero"] { padding: 34px 36px 34px 50px !important; } ${H} .hs-crn { --lk: 34px !important; } ${H} [data-tour="hero"] [data-hero-reasons] { max-width: 250px !important; } }
+@media (min-width: 1600px) { ${H} [data-tour="hero"] { padding: 42px 66px 42px 76px !important; } }
 /* phones: the canvas paints only the 236 px stage at the top (sharper, cheaper); it feathers into the paper below */
 @media (max-width: 719px) { ${H} [data-tour="hero"] > .pmo-scan > canvas.pmo-living { height: ${PHONE_BAND + 18}px !important; bottom: auto !important;
   -webkit-mask: linear-gradient(#000 78%, transparent); mask: linear-gradient(#000 78%, transparent); } }
@@ -635,6 +653,33 @@ ${H} [data-tour="hero"] > div:not(.pmo-scan):not(.pmo-drift) { position: relativ
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${MARKAZI} !important; font-weight: 600 !important; font-size: 36px !important; line-height: 1 !important; letter-spacing: 0 !important; }
 ${H} .pmo-verdict::before { animation: none; opacity: .12; transform: none; }
 ${H} .pmo-hot .pmo-verdict::before { animation: thVerdict 2.6s ease-in-out infinite; }
+/* (the budget's five step colours come from this theme's tokens; only the tracks are dressed here) */
+${H} [data-hero-money] > div:first-child { background: ${INK(.12)} !important; height: 6px !important; box-shadow: 0 0 0 1px ${G(.6)}; }
+${H} [data-money-bar] > div:first-child { background: #D5DBF3 !important; box-shadow: inset 0 0 0 1px rgba(46,63,174,.6); }
+${H} [data-money-bar] > div:last-child > span:nth-child(1) > span { background: ${LAPIS_B} !important; }
+${H} button.pmo-btn[data-opens="true"] { opacity: 1 !important; color: ${SOFT} !important; }
+${H} [data-hs-rel] { color: #13616B !important; }
+/* the ladder's three budget totals take their step's pigment too (the app draws them grey, grey and gold) */
+${[["SU requested:", "#E9CF8C, #C99A2E"], ["DF recommended:", "#4A5FCB, #2E3FAE"], ["Approved:", "#3E8B63, #2B7550"]].map(([n, c]) => `${H} .evm-col[title^="${n}"] > .evm-growy { background: linear-gradient(180deg, ${c}) !important; box-shadow: none !important; }`).join("\n")}
+${H} [data-hero-money] > div:last-child { font-size: 12px !important; color: ${SOFT} !important; }
+/* the reasons sit two by two, so the medallion has its place at every width */
+@media (min-width: 720px) { ${H} [data-hero-reasons] { max-width: 270px !important; } }
+/* the medallion stands where the dividing line was */
+${H} [data-hs-gap] > div[style*="width: 1px"] { visibility: hidden; }
+/* today's briefing: a gilt-edged slip of the same paper */
+${H} [data-ai-briefing] { background: linear-gradient(90deg, ${RAISED}, ${SURF}) !important; border-color: ${G(.6)} !important; box-shadow: 0 1px 0 #fff, 0 10px 22px -18px rgba(80,60,20,.5) !important; }
+${H} [data-ai-briefing] > .aib-aurora { display: none !important; }
+${H} [data-ai-briefing-line] > span:first-child { background: radial-gradient(circle at 35% 30%, #3A56BE, ${LAPIS} 72%) !important; box-shadow: 0 0 0 1.5px ${GOLD}, 0 0 0 3px ${RAISED}, 0 0 0 4px ${G(.5)} !important; }
+${H} [data-ai-briefing-line] > span:first-child svg { stroke: ${GOLD_L} !important; }
+${H} .pmo-reason[style*="rgba(46, 63, 174, 0.12)"] { background: #E4E8F5 !important; }
+${H} .pmo-page div[style*="rgb(201, 154, 46)"][style*="color: rgb(255, 255, 255)"]:not([data-hs-dark]) { color: ${TEXT} !important; background: linear-gradient(135deg, ${GOLD_L}, ${GOLD}) !important; }
+/* counts and the AI's gold text at full ink; a breathing label stays still so it can be read */
+${H} [data-tour="updates-list"] [role="group"] button > span, ${H} aside [role="tablist"] button > span { opacity: 1 !important; }
+${H} span:is(.ds-breathe, .rev-dot) { animation: none !important; opacity: 1 !important; }
+${H} [style*="color: rgb(138, 98, 23)"] { color: ${GOLD_T} !important; }
+/* pale washes: a drop of lapis or of gold in cream, never grey */
+${H} [style*="background: rgba(31, 76, 159, 0.086)"] { background: #E9EDF6 !important; }
+${H} [data-page-hero] [style*="background: rgba(22, 27, 51, 0.05)"] { background: rgba(201,154,46,.08) !important; border-color: ${G(.4)} !important; }
 /* the climax of the Tazhib: one 400 ms burnished sweep across Total CAPEX, then CPI and SPI (never lighter than the ink) */
 ${H}[data-hs-sweep] [data-tour="hero-total"] > div:nth-child(2), ${H}[data-hs-sweep] [data-hs-fig] {
   --c: currentColor; background: linear-gradient(100deg, var(--hc, ${LAPIS_UI}) 0 36%, #5C420C 44%, #3E2C06 50%, #5C420C 56%, var(--hc, ${LAPIS_UI}) 64% 100%) 120% 0 / 300% 100% no-repeat; -webkit-background-clip: text; background-clip: text; background-color: var(--hc, ${LAPIS_UI}); }
@@ -665,12 +710,12 @@ ${H} .hs-shw[data-mode="corner"] .hs-tarsi { display: none; }
 @keyframes hsTb { 0%, 100% { opacity: .5 } 50% { opacity: 1 } }
 ${H}:is([data-hs-pre], [data-hs-ink], [data-calm]) .hs-tarsi { animation: none; }
 /* the lachak: quarter medallions in the four inner corners of the jadwal (vector; mirrored by exact flips) */
-${H} .hs-crn { position: absolute; inset: 0; pointer-events: none; --lk: 56px; }
+${H} .hs-crn { position: absolute; inset: 0; pointer-events: none; --lk: 44px; }
 ${H} .hs-crn > div { position: absolute; width: var(--lk); height: var(--lk); }
 ${H} .hs-crn svg { display: block; width: 100%; height: 100%; overflow: visible; }
 ${H} .hs-crn > .tl { left: 16px; top: 16px; } ${H} .hs-crn > .tr { right: 16px; top: 16px; transform: scaleX(-1); }
 ${H} .hs-crn > .bl { left: 16px; bottom: 16px; transform: scaleY(-1); } ${H} .hs-crn > .br { right: 16px; bottom: 16px; transform: scale(-1, -1); }
-@media (min-width: 1600px) { ${H} .hs-crn { --lk: 64px; } }
+@media (min-width: 1600px) { ${H} .hs-crn { --lk: 52px; } }
 @media (max-width: 719px) { ${H} .hs-crn { --lk: 42px; } ${H} .hs-crn > .bl, ${H} .hs-crn > .br { display: none; } }
 ${H}:is([data-hs-pre], [data-hs-ink]) .hs-crn { opacity: 0; }
 ${H}[data-hs-gild] .hs-crn { animation: hsCrn 1s ${PEN} .3s both; }
@@ -718,18 +763,45 @@ ${H} .hs-leaf { position: absolute; inset: 0; pointer-events: none; clip-path: i
 ${H} .hs-leaf > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 /* (the page itself carries no flakes: gold leaf lives on the header's page and, as pyrite, in the lapis) */
 
+/* ── every page opens on a ruled heading: one gold rule (the full jadwal and its lachak belong to the dashboard) ── */
+${H} [data-page-hero] { background: linear-gradient(90deg, rgba(251,246,235,.35), rgba(255,251,242,.92) 60%) !important; border-color: transparent !important; box-shadow: 0 0 0 1px ${G(.35)}, 0 2px 3px rgba(80,60,20,.07), 0 18px 32px -24px rgba(80,60,20,.45) !important; }
+${H} [data-page-hero] > svg[aria-hidden="true"] { display: none !important; }
+${H} [data-page-hero]::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: ${goldRuleFull(5, 1.5)}; }
+/* (a white-on-glass button the app keeps for dark heroes: Team & About's Edit) */
+${H} [data-page-hero] button[style*="color: rgb(255, 255, 255)"][style*="background: rgba(255, 255, 255, 0.08)"] { color: ${SOFT} !important; background: ${RAISED} !important; border-color: ${G(.7)} !important; }
+${H} .ds-table td > span[style*="color: rgb(11, 39, 64)"] { background: linear-gradient(135deg, ${GOLD_L}, ${GOLD}) !important; color: ${TEXT} !important; }
+/* the Projects heading stands as clear of its rules as the others; a chosen figure is ruled in lapis, not in black */
+@media (min-width: 720px) { ${H} [data-tour="projects-hero"] { padding: 22px 28px 20px !important; } }
+${H} [data-page-hero] .ds-kcard[aria-pressed="true"] { box-shadow: 0 0 0 2px ${LAPIS_UI}, 0 8px 16px -12px rgba(23,37,106,.6) !important; }
+${H} [data-page-hero] h2 { letter-spacing: 0 !important; line-height: 1.12 !important; }
+
+${H} [data-page-hero] b[style*="color: rgb(255, 255, 255)"] { color: ${TEXT} !important; }
+/* the panels the app paints dark (achievements, goals, benefits; tagged by world()) are leaves of lapis, ruled in gold */
+${H} [data-hs-dark] { background: ${SHAMSA.pyrite} 37px 11px / 263px 263px, radial-gradient(120% 150% at 50% 0%, #2A3E9E, #1C2C80 42%, #111B58) !important; border-color: transparent !important; color: #FFF6DC !important; }
+${H} [data-hs-dark="lg"] { box-shadow: inset 0 0 0 5px #14205F, inset 0 0 0 6.5px ${GOLD}, 0 18px 32px -20px rgba(20,16,50,.55) !important; }
+${H} [data-hs-dark] [style^="color: rgb(201, 154, 46)"], ${H} [data-hs-dark] [style*="; color: rgb(201, 154, 46)"] { color: ${GOLD_L} !important; }
+${H} [data-hs-dark] h2, ${H} [data-hs-dark] h3 { text-shadow: none !important; color: #FFF6DC !important; }
+${H} .pmo-page [data-hs-dark] button[style*="background: transparent"]:not([data-tab]) { background-color: transparent !important; color: ${SF} !important; }
+${H} [data-hs-dark] svg.lucide:is([stroke="#2E3FAE"], [stroke="#2B7550"], [stroke="#2C97A0"], [stroke="#8E3F80"], [stroke="#B23A26"], [stroke="#C99A2E"], [stroke="#9C6511"], [stroke="#1F4C9F"]) { stroke: ${GOLD_L} !important; }
+/* the mineral series, a shade lighter where they lie on lapis */
+${[["46, 63, 174", "#8EA3F2"], ["31, 76, 159", "#8EA3F2"], ["43, 117, 80", "#6FCB98"], ["142, 63, 128", "#E0A3D6"], ["44, 151, 160", "#6BD0D6"], ["178, 58, 38", "#EC7F68"], ["156, 101, 17", "#E3B24E"]].map(([c, v]) => `${H} [data-hs-dark] [style*="background: rgb(${c})"] { background: ${v} !important; }`).join("\n")}
+
+${[["#2E3FAE", "#8EA3F2"], ["#2B7550", "#6FCB98"], ["#8E3F80", "#E0A3D6"], ["#2C97A0", "#6BD0D6"], ["#B23A26", "#EC7F68"]].map(([c, v]) => `${H} [data-hs-dark] svg:not(.lucide) [stroke="${c}" i] { stroke: ${v} !important; } ${H} [data-hs-dark] svg [stop-color="${c}" i] { stop-color: ${v}; }`).join("\n")}
+
+${[["43, 117, 80", "#6FCB98"], ["46, 63, 174", "#8EA3F2"], ["142, 63, 128", "#E0A3D6"], ["44, 151, 160", "#6BD0D6"], ["178, 58, 38", "#EC7F68"]].map(([c, v]) => `${H} [data-hs-dark] div[style*="box-shadow: rgb(${c}) 3px"] { box-shadow: inset 3px 0 0 ${v} !important; }`).join("\n")}
+
 /* ── the projects strip and the project header: paper glass in a jadwal ── */
-${H} [data-tour="projects-hero"] { background: rgba(251,246,235,.66) !important; border-color: transparent !important; box-shadow: 0 0 0 1px ${G(.55)}, 0 2px 3px rgba(80,60,20,.07), 0 16px 30px -22px rgba(80,60,20,.4) !important; }
-${H} [data-tour="projects-hero"]::before { inset: 5px; border-radius: 3px; background: none; box-shadow: inset 0 0 0 1px ${G(.75)}, inset 0 0 0 3px rgba(251,246,235,.4), inset 0 0 0 4px rgba(23,37,106,.4); }
+${H} [data-tour="projects-hero"]::before { background: none; box-shadow: none; }
 ${PHDR} { background: rgba(251,246,235,.66) !important; }
 ${PHDR}::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit;
-  background: ${goldRuleFull(9, 2)}, ${rule("rgba(23,37,106,.6)", 5, 1, "x")}, ${rule("rgba(178,58,38,.6)", 13, 1, "x")}; }
+  background: ${goldRuleFull(5, 1.5)}; }
 ${PHDR} > * { position: relative; z-index: 1; }
 ${H} [data-tour="detail-hero"] h2 { font-family: ${MARKAZI} !important; font-weight: 600 !important; font-size: 32px !important; letter-spacing: 0 !important; line-height: 1.08 !important;
   background: ${LEAF_H} right bottom / 100% 1.5px no-repeat; padding-bottom: 6px; display: inline-block; }
 ${H}[data-enter] [data-tour="detail-hero"] h2 { animation: hsUnder 1s ${PEN} .2s backwards; }
 @keyframes hsUnder { from { background-size: 0% 1.5px } }
-${H} [data-tour="detail-approved"] div[style*="color: rgb(201, 154, 46)"], ${H} [data-tour="detail-approved"] div[style*="color: rgb(36, 49, 143)"] { color: ${LAPIS_UI} !important; }
+${H} [data-tour="detail-approved"] div[style*="color: rgb(201, 154, 46)"], ${H} [data-tour="detail-approved"] div[style*="color: rgb(36, 49, 143)"] { color: #1C5A36 !important; }
 
 /* ── KPI cards: manuscript panels. Gold hairline (lit by the lamp), the featured three in a triple jadwal; a tilting
    backplate (sheen and bevel) behind flat figures; a burnished spotlight ── */
@@ -743,11 +815,11 @@ ${each(CARDS, "::before")} { content: ""; position: absolute; inset: 0; border-r
   transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)); transition: none; }
 ${each(CARDS, "::after")} { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
   background: radial-gradient(170px circle at var(--spot-x, 50%) var(--spot-y, 0%), ${G(.09)}, transparent 70%); opacity: 0; transition: opacity .45s ${PEN}; }
-${H} [data-tour="kpi-strip"] > div > div[data-spot]::after, ${H} [data-tour="health-cards"] > div > div[data-spot]::after, ${H} [data-kpi] > div[data-spot]::after { opacity: 1; }
+${H} [data-tour="kpi-strip"] > div > div[data-spot]::after, ${H} [data-tour="health-cards"] > div > div[data-spot]::after, ${H} [data-kpi]:not(.ds-kcard) > div[data-spot]::after { opacity: 1; }
 ${H} .pmo-near > .pmo-cursor-light, ${H} .pmo-near > .pmo-sheen { display: none !important; }
 ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .07em !important; }
 /* "View projects" rests at 55 % opacity in the app: here it stays readable on the paper (AA), and lifts to full on hover */
-${H} [data-kpi] > div div[style*="opacity: 0.55"], ${H} [data-tour="kpi-strip"] div[style*="opacity: 0.55"] { opacity: 1 !important; color: ${MUTED} !important; }
+${H} [data-kpi]:not(.ds-kcard) > div div[style*="opacity: 0.55"], ${H} [data-tour="kpi-strip"] div[style*="opacity: 0.55"] { opacity: 1 !important; color: ${MUTED} !important; }
 /* labels stay whole at every desktop width: a narrower icon tile and tighter tracking below 1600 px */
 @media (min-width: 720px) and (max-width: 1599px) {
   ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .03em !important; font-size: 10px !important; }
@@ -824,6 +896,20 @@ ${H} .hs-bead.hs-go { will-change: transform, opacity; animation: hsBead 3.2s ${
 /* the brand colour where the app uses it as a data series: lapis */
 ${H} .pmo-page div[style*="background: linear-gradient(90deg, rgb(36, 49, 143)"]:not([data-tour="tab-strip"] > div) { background: linear-gradient(90deg, ${LAPIS_UI}, ${GOLD}) !important; }
 
+/* series and grades the app names by fixed screen colours: the manuscript's own pigments, the same meaning */
+${[["34, 196, 168", "#2B7550"], ["232, 181, 74", "#C99A2E"], ["240, 138, 60", "#C2622B"], ["229, 72, 77", VERM], ["244, 114, 182", "#CC6F62"]].map(([c, v]) => `${H} .pmo-page :is(span, div, i)[style*="background: rgb(${c})"] { background: ${v} !important; box-shadow: none; }
+${H} .pmo-page td[style*="rgb(${c})"][style*="inset"] { box-shadow: inset 3px 0 0 ${v} !important; }`).join("\n")}
+${H} [data-hs-dark] :is(span, div)[style*="background: rgb(244, 114, 182)"] { background: #E58AA8 !important; }
+${[["#F472B6", "#CC6F62"], ["#5B9FE8", "#3F6FC4"], ["#22C4A8", "#2B7550"], ["#F08A3C", "#C2622B"]].map(([c, v]) => `${H} .pmo-page svg [fill="${c}" i] { fill: ${v} !important; } ${H} .pmo-page svg [stroke="${c}" i] { stroke: ${v} !important; } ${H} .pmo-page stop[stop-color="${c}" i] { stop-color: ${v}; }`).join("\n")}
+${H} .pmo-page :is(span, div)[style*="background: rgb(91, 159, 232)"] { background: #3F6FC4 !important; }
+${H} .pmo-page [data-cell] span { text-shadow: none !important; }
+/* rings and dials are drawn in pigment: no halo round them */
+${H} .pmo-page svg :is(path, circle)[style*="drop-shadow"], ${H} .pmo-page svg circle[filter^="url(#pr"] { filter: none !important; }
+/* a figure card is one sheet of paper: no coloured haze in its corner */
+${H} .pmo-page div[style*="linear-gradient(158deg, rgb(255, 251, 242)"] { background: linear-gradient(180deg, ${RAISED}, ${SURF}) !important; }
+/* the bell stays visible beside its count */
+${H} [data-topbar] button > svg.lucide-bell + span { top: -3px !important; right: -3px !important; box-shadow: 0 0 0 2px ${PAGE} !important; }
+
 /* ── buttons: the lapis primary is magnetic; every button presses to .98 ── */
 ${H} button { transition: scale .3s ${PEN}, background-color .2s, color .2s, box-shadow .3s !important; }
 ${H} button:active { scale: .98; }
@@ -843,6 +929,7 @@ ${H}[data-calm] .hs-bead { display: none; }
   ${H} [data-tour="hero"] > span[style*="inline-flex"]:not([style*="margin"]) { flex: 1 1 calc(50% - 10px) !important; min-width: 0 !important; }
   ${H} [data-tour="hero"] div[style*="min-width: 96px"] { min-width: 0 !important; }
   ${H} [data-tour="page-title"] { font-size: 23px !important; }
+  ${H} [data-ai-briefing-headline] { line-height: 1.32 !important; }
   /* KPI labels stay whole beside the phone's pencil: tighter tracking, a smaller icon tile */
   ${H} [data-kpi] div[style*="line-clamp"] { letter-spacing: .02em !important; font-size: 10px !important; }
   ${H} [data-kpi] div[style*="width: 28px"][style*="height: 28px"] { width: 24px !important; height: 24px !important; }
@@ -858,8 +945,8 @@ ${H}[data-calm] .hs-bead { display: none; }
 }
 `,
     live(o) {
-      pointer(o);
-      const A = alive(o, { see: PAGE, tiltMax: 2, tilt: '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div', magnet: 'button[style*="background: rgb(36, 49, 143)"]' });
+      // (no pointer variables on the root: this theme never reads them, and writing them re-styled the whole page on every move)
+      const A = alive(o, { signals: false, see: PAGE, tiltMax: 2, tilt: '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi]:not(.ds-kcard) > div', magnet: 'button[style*="background: rgb(36, 49, 143)"]' });
       world(o);
       try { if (window.__pmoHashiya) window.__pmoHashiya.layers = () => A.layers; } catch {}
     },
@@ -871,6 +958,10 @@ ${H}[data-calm] .hs-bead { display: none; }
 function world(o) {
   if (typeof document === "undefined") return;
   const DOC = document, html = DOC.documentElement;
+  // The app writes the pointer's place on <html> at every move. This look hides the only layer that reads it, and each write
+  // re-styled half the page (any rule keyed on an inline style is re-tested below <html>): 5-8 ms a move, now none.
+  const PTR = new Set(["--px", "--py", "--pvx", "--pvy", "--pspeed", "--idle", "--dwell"]), HST = html.style, put0 = HST.setProperty.bind(HST);
+  HST.setProperty = (k, v, i) => { if (!PTR.has(k)) put0(k, v, i || ""); }; html.__hsStyle = HST;
   const coarse = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 600;
   const calm = () => html.hasAttribute("data-calm") || !!o.calm;
   const now = () => performance.now();
@@ -923,7 +1014,7 @@ function world(o) {
   } catch {}
 
   // ── measurement (layout reads only here; scheduled, never per frame) ──
-  const FIXED_CARDS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div, [data-tour="projects-hero"]';
+  const FIXED_CARDS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi]:not(.ds-kcard) > div, [data-tour="projects-hero"]';
   const SURFS = ["rgb(251, 246, 235)", "rgb(255, 251, 242)", "rgb(243, 235, 218)"];
   let scCache = new WeakMap();
   const scrollerOf = (el) => {
@@ -1064,7 +1155,7 @@ function world(o) {
         S.hero = rec(hero, hr);
         const sc = hero.querySelector(":scope > .pmo-scan"); if (sc) S.scan = rec(sc, sc.getBoundingClientRect());
         const v = hero.querySelector(".pmo-verdict"), vb = v && v.closest('[data-tour="hero"] > div');
-        const cpi = DOC.querySelector('[data-tour="hero-cpi-hint"]'), spi = DOC.querySelector('[data-tour="hero-spi-hint"]'), tot = DOC.querySelector('[data-tour="hero-total"]');
+        const cpi = DOC.querySelector('[data-tour="hero-cpi-hint"]'), spi = DOC.querySelector('[data-tour="hero-spi-hint"]'), tot0 = DOC.querySelector('[data-tour="hero-total"]'), tot = tot0 && tot0.parentElement;
         const boxes = [vb, cpi && cpi.parentElement, spi && spi.parentElement, tot].map((b) => { const tb2 = textBox(b); return tb2 ? rec(b, tb2) : null; });
         S.pads = boxes;
         // the shamsa: the free gap right of the verdict's text (desktop), a stage at the top (phone)
@@ -1072,14 +1163,16 @@ function world(o) {
           const R = Math.min(66, hr.width * .19);
           S.shp = { dx: hr.width / 2, dy: 88, R, mode: 1, tw: hr.width / 2 - 20, th: PHONE_BAND - 88 - 4 };
         } else if (vb && boxes[0]) {
-          const vr = vb.getBoundingClientRect(); const div = vb.nextElementSibling;
-          const right = div ? div.getBoundingClientRect().left : vr.right;
-          const x0 = boxes[0].x + boxes[0].w + 18, x1 = right - 16, gap = x1 - x0;
-          if (gap >= 120) {
-            const R = Math.min(gap * .44, hr.height / 2 - 24);
+          // between the verdict and the CPI, in the place of the dividing line; else a quarter in the lower right corner,
+          // never reaching the figures there
+          const x0 = boxes[0].x + boxes[0].w + 14, x1 = (boxes[1] ? boxes[1].x : hr.right) - 18, gap = x1 - x0, fits = gap >= 84;
+          if (hero.hasAttribute("data-hs-gap") !== fits) hero.toggleAttribute("data-hs-gap", fits);
+          if (fits) {
+            const R = Math.min(gap * .445, hr.height / 2 - 27, 118);
             S.shp = { dx: (x0 + x1) / 2 - hr.left, dy: hr.height / 2, R, mode: 1, tw: gap / 2 + 4, th: hr.height / 2 - 17 };
           } else {
-            const R = Math.min(hr.height * .62, 120);
+            const cx = hr.right - 16, cy = hr.bottom - 14, near = boxes.filter(Boolean).map((b) => Math.hypot(Math.max(b.x - cx, 0, cx - b.x - b.w), Math.max(b.y - cy, 0, cy - b.y - b.h)));
+            const R = Math.min(hr.height * .62, 120, ...near.map((d) => (d - 10) / 1.02));
             S.shp = { dx: hr.width - 16, dy: hr.height - 14, R, mode: 2 };
           }
         }
@@ -1090,11 +1183,16 @@ function world(o) {
     }
     // surfaces: the named cards plus every top-level paper surface inside the page (mount shadows, edge light)
     const set = new Set(DOC.querySelectorAll(FIXED_CARDS));
-    const page = DOC.querySelector(".pmo-page");
-    if (page) for (const el of page.querySelectorAll("div")) {
+    const page = DOC.querySelector(".pmo-page"), tagDark = [];
+    if (page) for (const el of page.querySelectorAll("div, section")) {
       const bg = el.style.background || el.style.backgroundColor; if (!bg) continue;
+      if (!el.hasAttribute("data-hs-dark") && /rgb\((11, 39, 64|18, 60, 92)\)/.test(bg) && !el.closest(".br-doc, .br-page, [data-report-doc]")) tagDark.push(el);
       if (SURFS.some((c) => bg.indexOf(c) === 0)) set.add(el);
     }
+    // the legends of the approved / released bars (they carry no hook of their own)
+    // "Released" wears the released pigment also where the app writes it in the on-track green
+    for (const el of DOC.querySelectorAll('.pmo-page div[style*="color: rgb(28, 90, 54)"]:not([data-hs-rel])')) if (el.previousElementSibling?.textContent === "Released") el.setAttribute("data-hs-rel", "");
+    for (const el of tagDark) el.setAttribute("data-hs-dark", el.offsetWidth > 500 ? "lg" : "sm");
     const PH = DOC.querySelector('[data-tour="detail-hero"]'); if (PH && PH.parentElement) set.add(PH.parentElement);
     const all = [];
     for (const el of set) {
@@ -1143,7 +1241,7 @@ function world(o) {
   }).observe(DOC.body, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
   DOC.addEventListener("click", (e) => { const t = e.target && e.target.closest && e.target.closest("[data-tab]"); if (t) { S.wave.t0 = now(); S.wave.small = true; setTimeout(() => scanSoon(0), 700); } }, { capture: true, passive: true });
   // the card under a fine pointer (from the engine's spotlight) or held 450 ms on a phone: its margin flakes catch light
-  const TILTS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div';
+  const TILTS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi]:not(.ds-kcard) > div';
   if (!coarse) {
     new MutationObserver(() => {
       const el = DOC.querySelector("[data-spot]"); const c = el && el.matches(TILTS) ? el : null;

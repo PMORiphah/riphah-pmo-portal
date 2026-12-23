@@ -5,7 +5,7 @@
 //  They draw figures the pages already have; they never compute new money.
 //  Motion is transform/opacity only and stops under prefers-reduced-motion.
 // ─────────────────────────────────────────────────────────────────────────────
-import { TYPE, R, FONT, DATA } from "./theme.js";
+import { TYPE, R, FONT, DATA, STEP } from "./theme.js";
 import { useHeroInk } from "./ds.jsx";
 
 let cssDone = false;
@@ -174,9 +174,8 @@ export function BudgetWaterfall({ T, su, df, bac, released, paid, fmt, fmtFull, 
   const items = buildWaterfall({ su, df, bac, released, paid });
   const max = Math.max(1, ...items.map(x => x.kind === "total" ? x.v : Math.max(x.from, x.to)));
   if (!items.some(x => x.kind === "total" && x.v > 0)) return null;
-  const neutral = T.mode === "dark" ? "rgba(255,255,255,0.40)" : "rgba(16,42,71,0.38)";
-  const colour = { su: T.mode === "dark" ? "rgba(255,255,255,0.22)" : "rgba(16,42,71,0.20)", df:neutral, bac:T.gold, rel:DATA.positive, paid:T.info };
-  const stepTone = (it) => it.key === "bac-rel" || it.key === "df-rel" ? DATA.warning : it.down ? (it.key === "rel-paid" ? T.info : DATA.danger) : DATA.positive;
+  const colour = { su:STEP.su, df:STEP.df, bac:STEP.approved, rel:STEP.released, paid:STEP.paid };
+  const stepTone = (it) => it.key === "bac-rel" || it.key === "df-rel" ? DATA.warning : it.down ? (it.key === "rel-paid" ? DATA.warning : DATA.danger) : DATA.positive;
   const hatch = (c) => `repeating-linear-gradient(135deg, ${c}66 0 5px, ${c}26 5px 10px)`;
   const valueText = (it) => it.kind === "total" ? (it.v ? fmt(it.v) : "—") : `${it.delta > 0 ? "+" : "−"}${fmt(Math.abs(it.delta))}`;
   const titleText = (it) => it.kind === "total" ? `${it.label}: ${fmtFull(it.v)}` : `${it.label}: ${fmtFull(Math.abs(it.delta))}`;
