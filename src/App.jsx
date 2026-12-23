@@ -757,6 +757,9 @@ function FootIcon({ T, icon: Icon, label, title, onClick, tone, dot, active, ...
   );
 }
 
+// Gold lettering on the sidebar and the phone tab bar: only the Original light mode has a pale one (every theme's is dark).
+const sideGold = (T) => (T.mode === "light" && !activeTheme() ? T.goldText : BRAND.gold);
+
 function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
                   T, collapsed, setCollapsed, mobileOpen, setMobileOpen, isCompact,
                   fyLabel = "FY 2026-27", navStats = null, dark, setDark, onLogout }) {
@@ -922,7 +925,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
         {id === "reports" && <Count n={reportsNew} tone={BRAND.gold} ink="#1A1206" />}
         {/* Unread follow-up messages on past projects. */}
         {id === "past" && <Count n={pastCount} tone={BRAND.gold} ink="#1A1206" />}
-        {id === "upd" && <Count n={unreadCount} tone={DATA.danger} ink="#fff" />}
+        {id === "upd" && <Count n={unreadCount} tone={`color-mix(in srgb, ${DATA.danger} 72%, #5A0018)`} ink="#fff" />}
       </div>
     );
     // Collapsed: the label itself is the tooltip. Expanded: the label is already
@@ -960,7 +963,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     <div role="presentation" style={{ display:"flex", alignItems:"center", gap:8,
       height: isCompact ? 30 : labelH, boxSizing:"border-box", padding: isCompact ? "8px 22px 0" : `${first ? 2 : 6}px 22px 0` }}>
       <span style={{ ...TYPE.label, fontSize: isCompact ? 10 : 9.5, letterSpacing:"0.14em",
-        color:T.goldText || BRAND.gold, opacity:0.78, whiteSpace:"nowrap" }}>{label}</span>
+        color:sideGold(T), whiteSpace:"nowrap" }}>{label}</span>
       <div style={{ flex:1, height:1, background:T.sidebarBorder }} />
     </div>
   );
@@ -970,7 +973,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     const active = page === id;
     const go = () => { setPage(id); setMobileOpen(false); };
     const badge = id === "review" ? [reviewCount, BRAND.gold, "#1A1206"] : AI_ON && id === "aistudio" ? [aiCount, BRAND.gold, "#1A1206"] : id === "reports" ? [reportsNew, BRAND.gold, "#1A1206"]
-      : id === "past" ? [pastCount, BRAND.gold, "#1A1206"] : id === "upd" ? [unreadCount, DATA.danger, "#fff"] : null;
+      : id === "past" ? [pastCount, BRAND.gold, "#1A1206"] : id === "upd" ? [unreadCount, `color-mix(in srgb, ${DATA.danger} 72%, #5A0018)`, "#fff"] : null;
     return (
       <div data-nav={id} aria-current={active ? "page" : undefined} role="button" tabIndex={0} title={label}
         onClick={go} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }}
@@ -1314,7 +1317,7 @@ function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unr
     <button onClick={onClick} className={`pmo-focusable${active ? " pmo-hot" : ""}`} style={{
       flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
       gap: 3, padding: "7px 2px 0", background: "none", border: "none", cursor: "pointer",
-      color: active ? BRAND.gold : T.sidebarFg, position: "relative", minWidth: 0,
+      color: active ? sideGold(T) : T.sidebarFg, position: "relative", minWidth: 0,
       transition: `color ${MOTION.fast}`,
     }}>
       {active && (
@@ -1328,7 +1331,7 @@ function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unr
           style={{ transition: `color ${MOTION.fast}` }} />
         {id === "upd" && unreadCount > 0 && (
           <span style={{ position: "absolute", top: -4, right: -7, minWidth: 15, height: 15, padding: "0 3px",
-            borderRadius: R.pill, background: DATA.danger, color: "#fff", fontSize: 9, fontWeight: 700,
+            borderRadius: R.pill, background: `color-mix(in srgb, ${DATA.danger} 72%, #5A0018)`, color: "#fff", fontSize: 9, fontWeight: 700,
             display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>

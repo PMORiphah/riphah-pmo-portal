@@ -137,7 +137,7 @@ const DARK = {
   surfaceOver:   "rgba(20,36,60,0.97)",  // L5 dialogs, palette
   sidebar:       "linear-gradient(180deg, #14395C 0%, #0D2440 52%, #081A2E 100%)",
   sidebarFg:     "rgba(255,255,255,0.66)",
-  sidebarFgSoft: "rgba(255,255,255,0.5)",
+  sidebarFgSoft: "rgba(255,255,255,0.6)",
   sidebarFgOn:   "#FFFFFF",
   sidebarBorder: "rgba(255,255,255,0.08)",
   sidebarHover:  "rgba(255,255,255,0.055)",
@@ -286,8 +286,8 @@ const LIGHT = {
 
   text:          "#0C1E33",
   textSoft:      "#41576F",
-  muted:         "#5B6E83",
-  dim:           "#5C6F85",
+  muted:         "#53667B",
+  dim:           "#54677D",
   onAccent:      "#FFFFFF",
 
   inputBg:       "#F7FAFD",

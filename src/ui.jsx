@@ -787,7 +787,7 @@ export function Button({
 
   const variants = {
     primary: { bg: hover ? T.blueBright : T.blue, fg:"#fff", border:"transparent", shadow:`0 2px 10px ${T.blue}44` },
-    accent:  { bg: hover ? `${c}2E` : `${c}1F`,   fg:c,      border:`${c}55`,      shadow:"none" },
+    accent:  { bg: hover ? `${c}2E` : `${c}1F`,   fg:T.textOf ? T.textOf(c) : c,     border:`${c}55`,      shadow:"none" },
     ghost:   { bg: hover ? T.rowHover : "transparent", fg: hover ? T.text : T.muted, border:T.border, shadow:"none" },
     subtle:  { bg: hover ? T.rowHover : "transparent", fg: hover ? T.text : T.muted, border:"transparent", shadow:"none" },
     danger:  { bg: hover ? `${T.danger}2E` : `${T.danger}1A`, fg:T.danger, border:`${T.danger}55`, shadow:"none" },
@@ -864,7 +864,7 @@ export function IconButton({ T, icon:Icon, onClick, title, tone, size = 15, acti
       {badge > 0 && (
         <span style={{
           position:"absolute", top:2, right:2, minWidth:15, height:15, padding:"0 4px",
-          borderRadius:R.pill, background:T.danger, color:"#fff",
+          borderRadius:R.pill, background:`color-mix(in srgb, ${T.danger} 72%, #5A0018)`, color:"#fff",
           fontSize:9.5, fontWeight:700, fontFamily:TYPE.body.fontFamily,
           display:"flex", alignItems:"center", justifyContent:"center",
           boxShadow:`0 0 0 2px ${T.surface}`,
