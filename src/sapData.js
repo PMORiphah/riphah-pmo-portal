@@ -25,6 +25,8 @@ export function sapDifferences({ projects, past, sap }) {
   const current = new Set(projects.map((p) => id(p.code)));
   for (const p of past) {
     const s = by.get(id(p.code)); if (!s) continue;
+    // Carried into FY 26-27: Past Projects may hold only the earlier years' release or the project's whole release; both are right.
+    if (current.has(id(p.code)) && same(p.released_amount, s.released)) continue;
     push(s, "past", p, "released", "released_amount", p.released_amount, current.has(id(p.code)) ? n(s.prior_released) : n(s.released), null);
   }
   return out.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));

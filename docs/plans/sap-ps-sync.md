@@ -15,5 +15,13 @@ headers x-cron-secret)`, then `(content::jsonb->>'text')::jsonb` in `net._http_r
 - `available_budget` = released − commitment − expenditure, shown as 0 when negative (so over-spent projects look like 0).
 - Carry forward (Finance's pending payments) equals none of the PS fields: stays with Finance.
 
-**Proposed next (needs PMO approval):** a table of daily SAP figures per project, a SAP block on the project page (released, spent, ordered, left),
-a PMO "SAP check" list of differences with a button to take the SAP figure, then released and actual cost filled by themselves.
+**In place since 23 Dec 2026 (PMO: "Create SAP tables"; migration `20261223_sap_projects.sql`, applied as `sap_projects`):**
+- Tables `sap_projects` (latest figures, one row per SAP ID; `prior_released` and `kept` are the PMO's), `sap_syncs`, `sap_changes`. Read: PMO and Head PMO;
+  figures written only by `sap_ingest()` (service role), which refuses rounded amounts, older snapshots and reports under 80% of the last one.
+- `ps-intake` (from commit `268a701`) lays every full report out after keeping it; an earlier snapshot can be laid out with `?action=ingest&id=`.
+- First load: 510 projects; released before FY 26-27 set for Ferozpur Ph-3 56M, QIE 40M, Malakand 17M. A past project carried into FY 26-27 may hold the earlier
+  release or the whole one; both count as equal.
+- Screens (preview only, `src/sapFlags.js`): **SAP Check** (Administration; `src/SapCheck.jsx`, comparison in `src/sapData.js`, test `scripts/sap/sapData.test.mjs`)
+  and the "In SAP" card on project pages. "Use SAP figure" is the PMO's own PATCH of that project, guarded by the figure it was compared with.
+
+**Next (PMO decides):** production; then released and actual cost filled by themselves after each sync.
