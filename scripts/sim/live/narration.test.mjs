@@ -68,8 +68,8 @@ const BASE = {
   s01: ["Total Capex: 162.0 million rupees, 14 projects, 1 PCD received; health scores cover only 3.",
     "Total Capex: one hundred sixty-two million rupees, fourteen projects, one P C D received; health scores cover only three.",
     "Capex: 162.0 million, 1 PCD received; health scores cover only 3."],
-  s04: ["Payments Status: released, 68.0 million, 42 percent; payments entered for one project only.",
-    "Payments Status: released, sixty-eight million, forty-two percent; payments entered for one project only.", "Payments Status: payments entered for one project only."],
+  s04: ["Budget released: 68.0 million, 42 percent; payments entered for one project only.",
+    "Budget released: sixty-eight million, forty-two percent; payments entered for one project only.", "Payments: payments entered for one project only."],
   s09: ["Timeline: red means overdue, or PDD not submitted; XQZ, due 30 June.",
     "Timeline: red means overdue, or P D D not submitted; X Q Z, due thirtieth June.", "Timeline: red means overdue, or PDD not submitted."],
   s12b: ["Head to head, South Campus leads in rupees, East Campus trails on releases; each site lists its managers.",
@@ -102,12 +102,12 @@ const V = [
   ["s03", (p) => { Object.assign(p.pdd, { reviewer: null, reviewerN: 0 }); }, "PDD Status: 4 await submission; none are with reviewers."],
   ["s03", (p) => { p.pdd.notSubmitted = 0; }, "PDD Status: every project has submitted; 2 are with the Executive Director."],
   ["s03", (p) => { Object.assign(p.pdd, { notSubmitted: 0, reviewer: null, reviewerN: 0 }); }, "PDD Status: every project has submitted; none are with reviewers."],
-  ["s04", (p) => { p.payments.relPctText = "41.7%"; }, "Payments Status: released, 68.0 million, 41.7 percent; payments entered for one project only."],
-  ["s04", (p) => { p.payments.relPctText = null; }, "Payments Status: released, 68.0 million; payments entered for one project only."],
-  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 0, variant: "none" }); }, "Payments Status: released, 68.0 million, 42 percent; no payments are entered yet."],
-  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 2, variant: "few" }); }, "Payments Status: released, 68.0 million, 42 percent; payments entered for 2 projects only."],
-  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 5, paidTotal: 3.2e6, variant: "paid" }); }, "Payments Status: released, 68.0 million, 42 percent; 3.2 million paid so far."],
-  ["s04", (p) => { Object.assign(p.payments, { released: 0, variant: "nothing" }); }, "Payments Status: nothing released yet; no payments are entered."],
+  ["s04", (p) => { p.payments.relPctText = "41.7%"; }, "Budget released: 68.0 million, 41.7 percent; payments entered for one project only."],
+  ["s04", (p) => { p.payments.relPctText = null; }, "Budget released: 68.0 million; payments entered for one project only."],
+  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 0, variant: "none" }); }, "Budget released: 68.0 million, 42 percent; no payments are entered yet."],
+  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 2, variant: "few" }); }, "Budget released: 68.0 million, 42 percent; payments entered for 2 projects only."],
+  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 5, paidTotal: 3.2e6, variant: "paid" }); }, "Budget released: 68.0 million, 42 percent; 3.2 million paid so far."],
+  ["s04", (p) => { Object.assign(p.payments, { released: 0, variant: "nothing" }); }, "Budget released: nothing yet; no payments are entered."],
   ["s05", () => {}, "Cashflows: the monthly plan peaks in April, 15.0 million."],
   ["s05", (p) => { p.cashflow.peaked = true; }, "Cashflows: the monthly plan peaked in April, 15.0 million."],
   ["s05", (p) => { p.cashflow.hasRows = false; }, "Cashflows: no monthly plan is loaded yet."],
@@ -198,7 +198,7 @@ for (const L of LINES) {
 
 // Spoken forms of the variants that change words.
 assert.equal(lineOf(build((p) => { p.payments.relPctText = "41.7%"; }), "s04").speech,
-  "Payments Status: released, sixty-eight million, forty-one point seven percent; payments entered for one project only.");
+  "Budget released: sixty-eight million, forty-one point seven percent; payments entered for one project only.");
 assert.equal(lineOf(build((p) => { p.story.endDate = "2032-01-15"; }), "s09").speech,
   "Timeline: red means overdue, or P D D not submitted; X Q Z, due fifteenth January twenty thirty-two.");
 assert.equal(lineOf(build((p) => { p.story.hasPddDoc = false; }), "s07").words, 11);
@@ -239,7 +239,7 @@ assert.deepEqual(Object.values(f(N0, "s01")).map((x) => [x.screen, x.where]), [[
   assert.equal(l3.figures.find((x) => x.slot === "closedN").screen, "3 of 14 projects");
 }
 assert.equal(f(N0, "s03")["revAre.list"].screen, "2 projects"); assert.equal(f(N0, "s03").revAre.where, '[data-kpi="in_ed"]');
-assert.equal(f(N0, "s04").relPct.screen, "42.0%"); assert.equal(f(N0, "s04")["paidClause.flow"].screen, "Paid");
+assert.equal(f(N0, "s04").relPct.screen, "42.0%");
 assert.equal(f(N0, "s05").peakMonth.screen, "Apr 31");
 assert.equal(f(N0, "s07").releasedState.screen, "20,000,000"); assert.equal(f(N0, "s07").pct.screen, "60.0%");
 assert.equal(f(N0, "s09").endDay.screen, "30 Jun 2031");
@@ -261,11 +261,11 @@ const Nf = build();
 const s04 = lineOf(Nf, "s04");
 assert.deepEqual(s04.candidates.map((c) => c.name), ["pct", "short", "bare"]);
 useCandidate(s04, 2);
-assert.equal(s04.caption, "Payments Status: what is released, and what is paid."); assert.equal(s04.variant, "bare"); assert.deepEqual(s04.figures, []);
+assert.equal(s04.caption, "The budget: what is released, and what is paid."); assert.equal(s04.variant, "bare"); assert.deepEqual(s04.figures, []);
 assert.equal(s04.words, 9);
 useCandidate(s04, 1);
-assert.equal(s04.caption, "Payments Status: payments entered for one project only.");
-assert.deepEqual(s04.figures.map((x) => x.slot), ["paidClause", "paidClause.flow"], "the short candidate keeps the figures it says");
+assert.equal(s04.caption, "Payments: payments entered for one project only.");
+assert.deepEqual(s04.figures.map((x) => x.slot), ["paidClause"], "the short candidate keeps the figures it says");
 near(TM.project(Nf.lines, Nf.scenes, 135).total, N0.totals.at135 - (TM.lineDuration(lineOf(N0, "s04"), 135) - TM.lineDuration(s04, 135)), "projection follows use");
 assert.equal(lineOf(build((p) => { Object.assign(p.report, { variant: "published", kind: "published" }); }), "s18").candidates.at(-1).caption,
   "Monthly Report: each month's board report.", "a bare line never carries a slot");

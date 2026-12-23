@@ -297,18 +297,18 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       ],
     },
 
-    // ── 4 · Payments Status ─────────────────────────────────────────────────────────────────────
+    // ── 4 · Budget released and paid (the budget on CAPEX Overview; the Payments Status tab went 23 Dec 2026) ──
     {
       n: 4, chapter: 1, page: "cmd", lines: ["s04"],
       setup: [{ nav: "cmd", ready: '[data-tour="hero-total"]' }],
       beats: [
         { say: "s04" },
-        { tab: "financials", ready: '[data-kpi="budget_released"]' },
+        { tab: "budgeting", ready: '[data-kpi="budget_released"]' },
+        { scroll: '[data-kpi="budget_released"]', block: "center" },
         { spot: ['[data-kpi="budget_released"]'] },
-        // At the percent (or, in the short line, at "payments" after the title): the money flow.
-        { phrase: pctWord, frac: 0.55, ifWord: true, scroll: '[data-tour="money-flow"]', block: "center" },
-        { word: "payments", nth: 2, frac: 0.35, when: (a) => !pctWord || a.plain("s04"), scroll: '[data-tour="money-flow"]', block: "center" },
-        { spot: ['[data-tour="money-flow"]'] },
+        // At the percent (or, without one, at "payments"): what has been paid.
+        { phrase: pctWord, frac: 0.55, ifWord: true, spot: ['[data-kpi="payments_made"]'] },
+        { word: "payments", frac: 0.35, when: (a) => !pctWord || a.plain("s04"), spot: ['[data-kpi="payments_made"]'] },
       ],
     },
 
@@ -715,7 +715,7 @@ export const HOOKS = Object.freeze([
   "[data-nav]", "[data-tab]", '[data-tour="brand"]', '[data-tour="page-title"]', '[data-tour="hero"]', '[data-tour="hero-total"]',
   '[data-tour="hero-cpi-hint"]', '[data-tour="hero-spi-hint"]', '[data-kpi="df_recommended"]', '[data-kpi="budget_released"]',
   '[data-tour="investments-panel"]', '[data-tour="inv-banner"]', "[data-inv]", '[data-tour="inv-register"]',
-  '[data-tour="pipeline-stages"]', "[data-stage]", "#dash-project-list", '[data-tour="money-flow"]',
+  '[data-tour="pipeline-stages"]', "[data-stage]", "#dash-project-list", '[data-kpi="payments_made"]',
   '[data-tour="cf-monthly"]', '[data-tour="cf-peak"]', '[data-tour="projects-search"]', '[data-tour="projects-hero"]',
   '[data-tour="projects-table"]', "tr[data-project-id]", '[data-tour="detail-hero"]', '[data-tour="detail-documents"]',
   '[data-tour="doc-card"][data-file]', '[data-tour="detail-badges"]', '[data-tour="detail-approved"]', "[data-strip]",

@@ -2475,98 +2475,6 @@ function TopProjectsBarChart({ T, rows, field, color, valueFmt, height = 320, on
 // stage holding 1 project is still visible, still labelled and still clickable,
 // while the 96% stage is still obviously the 96% stage. The bottleneck is then
 // named in plain words underneath rather than left for the reader to infer.
-// ─── FINANCIAL FLOW ──────────────────────────────────────────────────────────
-// §16 asked for Budget → Commitment → Payment. There is no "committed" field in
-// the schema, so the flow is built from the four stages that ARE recorded:
-//   DF recommended → approved → released → paid
-// Each step shows the absolute figure, its share of the original recommendation
-// and the value that fell away at that step, so the leakage is legible rather
-// than implied.
-function FinancialFlow({ T, d, isCompact }) {
-  const steps = [
-    { key:"df",       label:"DF Recommended", value:+d.df_recommended_total || 0, color:T.textOf(T.info),
-      note:"After Finance Director review" },
-    { key:"approved", label:"Approved",       value:+d.approved_total || 0,       color:T.textOf(STEP.approved),
-      note:"Sanctioned for execution" },
-    { key:"released", label:"Released",       value:+d.budget_consumed || 0,      color:T.textOf(STEP.released),
-      note:"Funds transferred to projects" },
-    { key:"paid",     label:"Paid",           value:+d.payments_made_total || 0,  color:T.textOf(STEP.paid),
-      note:"Finance-confirmed payments" },
-  ];
-  const base = steps[0].value || 1;
-  const pending = +d.payments_pending_amount || 0;
-
-  return (
-    <CChartCard T={T} icon={Wallet} color={T.gold} style={{ flexShrink:0 }} data-tour="money-flow"
-      title="Where the budget is"
-      insight={`Each stage of the CAPEX flow as a share of the DF-recommended budget · ${base > 1 ? Math.round(steps[3].value / base * 100) : 0}% of it paid so far`}>
-
-      <div style={{ display:"flex", flexDirection:"column", gap:SP.md, marginTop:SP.sm }}>
-        {steps.map((st, i) => {
-          const pct  = (st.value / base) * 100;
-          const prev = i === 0 ? null : steps[i - 1].value;
-          const drop = prev == null ? null : prev - st.value;
-          const last = i === steps.length - 1;
-          return (
-            <div key={st.key} style={{ position:"relative" }}>
-              {/* Connective cue (§22): a short rail from each stage down to the
-                  next, tinted from this stage's colour to the following one, so
-                  the four figures read as money moving through the system
-                  rather than four unrelated bars. */}
-              {!last && (
-                <span aria-hidden="true" style={{
-                  position:"absolute", left:4, top:"100%", height:SP.md, width:2,
-                  background:`linear-gradient(180deg, ${st.color}99, ${steps[i+1].color}55)`,
-                  borderRadius:2,
-                }} />
-              )}
-              <div style={{ display:"flex", alignItems:"baseline", justifyContent:"space-between",
-                gap:SP.md, marginBottom:6, flexWrap:"wrap" }}>
-                <div style={{ display:"flex", alignItems:"center", gap:9, minWidth:0 }}>
-                  <span style={{ width:9, height:9, borderRadius:3, background:st.color, flexShrink:0 }} />
-                  <span style={{ ...TYPE.h3, color:T.text }}>{st.label}</span>
-                  {!isCompact && <span style={{ ...TYPE.caption, color:T.dim }}>{st.note}</span>}
-                </div>
-                <div style={{ display:"flex", alignItems:"baseline", gap:SP.md }}>
-                  {/* The narrowing is expected (not an error), so the step-down is a neutral chip. */}
-                  {drop != null && drop > 0 && (
-                    <span title={`${fmtM(drop)} of ${steps[i - 1].label} is not yet ${st.label.toLowerCase()}`}
-                      style={{ ...TYPE.caption, color:T.muted, padding:"1px 8px", borderRadius:R.pill,
-                      background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", border:`1px solid ${T.border}`,
-                      whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
-                      not yet {st.label.toLowerCase()} {fmtM(drop)}
-                    </span>
-                  )}
-                  <span style={{ ...TYPE.caption, color:T.muted, fontVariantNumeric:"tabular-nums" }}>
-                    {pct.toFixed(1)}%
-                  </span>
-                  <span style={{ ...TYPE.metricSm, color:T.textOf(st.color), minWidth:74, textAlign:"right" }}>
-                    {fmtM(st.value)}
-                  </span>
-                </div>
-              </div>
-              <Progress T={T} value={st.value} max={base} color={st.color} height={9} delay={i * 110} />
-            </div>
-          );
-        })}
-      </div>
-
-      <div style={{ display:"flex", alignItems:"flex-start", gap:9, marginTop:SP.lg,
-        padding:`${SP.sm}px ${SP.md}px`, borderRadius:R.sm,
-        background:T.pageAlt, border:`1px solid ${T.border}` }}>
-        <AlertCircle size={13} color={T.muted} style={{ marginTop:1, flexShrink:0 }} />
-        <span style={{ ...TYPE.caption, color:T.textSoft, lineHeight:1.55 }}>
-          {fmtM(steps[3].value)} has been paid against {fmtM(steps[2].value)} released.
-          {pending > 0
-            ? ` ${fmtM(pending)} is awaiting transfer across ${d.payments_pending_count} project${d.payments_pending_count === 1 ? "" : "s"}.`
-            : " No payments are currently flagged as pending."}
-          {" "}A commitment stage (POs raised) is not recorded in the portal, so it is not shown.
-        </span>
-      </div>
-    </CChartCard>
-  );
-}
-
 function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
   // §2 — publish the stage under the pointer, and respond when a stage is
   // focused from anywhere else in the interface.
@@ -3756,7 +3664,6 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
   const cardLabels = {
     pipeline: { pdd_not_submitted:"PDD Not Submitted", pdds_submitted:"PDD Submitted", in_df:"DF Review", in_ed:"ED Review", in_mt:"MT Review", approved:"Approved", closed:"Closed" },
     execution: { active_projects:"Active Projects", on_schedule:"On Schedule", delayed:"Delayed", over_budget:"Over Budget", scope_change:"Change in Scope", closed:"Closed" },
-    financials: { payments_pending:"Payments Pending", budget_released:"Budget Released" },
     budgeting: { su_requested:"SU Requested", df_recommended:"DF Recommended", approved_projects:"Approved Projects", budgeted_projects:"Budgeted Projects", non_budgeted_projects:"Non-Budgeted Projects", carry_forward:"Carry Forward", pcds_received:"PCDs Received",
       budget_released:"Budget Released", remaining_capex:"Remaining CAPEX · not yet approved", released_unpaid:"Released, not yet paid",
       released_early:"Released before approval", approved_unreleased:"Approved, not yet released" },
@@ -3788,7 +3695,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
   };
   const SCHED = { on_time:{ l:"On time", c:EMERALD }, delayed:{ l:"Delayed", c:ROSE } };
   const BUDG  = { within:{ l:"Within", c:EMERALD }, over:{ l:"Over", c:ROSE } };
-  const groupLabel = tab === "pipeline" ? "PDD Status" : tab === "financials" ? "Payments Status" : tab === "budgeting" ? "CAPEX Overview" : "Project Health";
+  const groupLabel = tab === "pipeline" ? "PDD Status" : tab === "budgeting" ? "CAPEX Overview" : "Project Health";
 
   return (
     <div style={{ background:T.card, border:"1px solid "+T.border, borderRadius:R.lg, overflow:"hidden", boxShadow:T.shadowSm }}>
@@ -3987,7 +3894,7 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
   // (Finance's pending payments), not projects flagged is_carry_forward,
   // which are none — "Live" on the card once reset it to 0 (29 Sep 2026).
   const [cfList, setCfList] = useState({ total: 0, count: 0 });
-  // Payments Made (Payments Status tab) opens every itemised CAPEX payment
+  // Payments Made (the budget on CAPEX Overview) opens every itemised CAPEX payment
   // (PMO, 21 Oct 2026), in the window the Investments tab uses. Not in the
   // simulation, which has no project_payments: the card stays as it was there.
   const [payOpen, setPayOpen] = useState(false);
@@ -4141,7 +4048,7 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
   const [livingFailed, setLivingFailed] = useState(false);
   const living = !livingFailed && LIVING_FOR[activeTheme()] || null;
 
-  // Remaining CAPEX = DF recommended − approved; the same card on CAPEX Overview and Payments Status.
+  // Remaining CAPEX = DF recommended − approved; the card on CAPEX Overview.
   const remainingKv = (d) => {
     const df = +d.df_recommended_total || 0, left = df - (+d.approved_total || 0);
     return kv("remaining_capex", fmtM(left), df > 0 ? fmtP((left / df) * 100) + " of DF not approved" : "No DF recommendation yet");
@@ -4182,11 +4089,8 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
       if (activeCard === "scope_change")   return dashProjects.filter(p => p.scope_change === true);
       if (activeCard === "closed")         return dashProjects.filter(p => p.workflow_stage === "closed");
     }
-    if (activeTab === "financials" && activeCard === "payments_pending") {
-      return dashProjects.filter(p => p.payments_pending);
-    }
     // Same set the card sums: CAPEX projects with money released (also from the Budget funnel).
-    if ((activeTab === "financials" || activeTab === "budgeting") && activeCard === "budget_released") {
+    if (activeTab === "budgeting" && activeCard === "budget_released") {
       return dashProjects.filter(p => (Number(p.amount_released)||0) > 0);
     }
     if (activeTab === "budgeting") {
@@ -4220,7 +4124,6 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
   const showList = activeCard !== null && (
     activeTab === "pipeline" ||
     activeTab === "execution" ||
-    (activeTab === "financials" && (activeCard === "payments_pending" || activeCard === "budget_released")) ||
     activeTab === "budgeting"
   );
 
@@ -4251,7 +4154,6 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
     { id:"investments", label:"Investments",  Icon:TrendingUp,    insight:TAB_INSIGHT.investments },
     { id:"pipeline",   label:"PDD Status",      Icon:ClipboardList, count:d.total_projects,  insight:TAB_INSIGHT.pipeline(d) },
     { id:"execution",  label:"Project Health",  Icon:Activity,      count:d.approved_count,  insight:TAB_INSIGHT.execution(d) },
-    { id:"financials", label:"Payments Status", Icon:PiggyBank,     insight:TAB_INSIGHT.financials(d) },
   ];
 
   return (
@@ -4521,11 +4423,11 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
               const p = aa > 0 ? Math.round((ar / aa) * 100) : null;
               return { p, title:`Released on approved projects (${fmtM(ar)}) is ${p}% of approved.${pre >= 1 ? ` Another ${fmtM(pre)} was released on projects not yet approved.` : ""}` };
             })(),
-            node:<EditableKCard step dashData={d} index={3} T={T} label="Budget Released" accent={C.rl} visual={null} kpiKey="funnel_released"
+            node:<EditableKCard step dashData={d} index={3} T={T} label="Budget Released" accent={C.rl} visual={null} canEdit={canEdit} insightOnly onSave={saveKPI} kpiKey="budget_released"
               onCardClick={() => toggleCard("budget_released")} isSelected={activeCard==="budget_released"}
               value={rlKv.value} sub={rlKv.sub} insightOverride={rlKv.insightOverride || KPI_INSIGHT.released(d)} /> },
           { id:"pd", label:"payments made", m:funnelM(pdKv.value, d.payments_made_total), color:C.pd,
-            node:<EditableKCard step dashData={d} index={4} T={T} label="Payments Made" accent={C.pd} visual={null} kpiKey="funnel_paid"
+            node:<EditableKCard step dashData={d} index={4} T={T} label="Payments Made" accent={C.pd} visual={null} canEdit={canEdit} insightOnly onSave={saveKPI} kpiKey="payments_made"
               onCardClick={() => setPayOpen(true)} opens="View payments" opensRef={payCtaRef}
               value={pdKv.value} sub={pdKv.sub} insightOverride={pdKv.insightOverride || KPI_INSIGHT.payments_made(d)} /> },
         ];
@@ -4634,41 +4536,11 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
           </CChartCard>
         );
       })()}
-      {activeTab === "financials" && (
-        <KpiGrid data-tour="payments-flow">
-          <EditableKCard dashData={d} Icon={Wallet} index={0} T={T} label="Total CAPEX"      featured accent={GOLD} canEdit={canEdit} kpiKey="total_capex"       onSave={saveKPI} {...kv("total_capex",        fmtM(d.total_capex),              "Full portfolio value")} />
-          <EditableKCard dashData={d} Icon={ArrowDownRight} index={1} T={T} label="Budget Released"           canEdit={canEdit} kpiKey="budget_released"    onSave={saveKPI} onCardClick={() => toggleCard("budget_released")} isSelected={activeCard==="budget_released"} {...kv("budget_released",     fmtM(d.budget_consumed),          fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX")} />
-          <EditableKCard dashData={d} Icon={PiggyBank} index={2} T={T} label="Remaining CAPEX"  accent={good} canEdit={canEdit} kpiKey="remaining_capex"  onSave={saveKPI} {...remainingKv(d)} />
-          <EditableKCard dashData={d} Icon={CheckCircle} index={3} T={T} label="Payments Made"             canEdit={canEdit} kpiKey="payments_made"      onSave={saveKPI}
-            onCardClick={() => setPayOpen(true)} opens="View payments" opensRef={payCtaRef}
-            {...kv("payments_made",       fmtM(d.payments_made_total),      "Finance-confirmed transfers")} />
-          <EditableKCard dashData={d} Icon={Clock} index={4} T={T} label="Payments Pending" accent={warn} canEdit={canEdit} kpiKey="payments_pending" onSave={saveKPI} onCardClick={() => toggleCard("payments_pending")} isSelected={activeCard==="payments_pending"} {...kv("payments_pending",  fmtM(d.payments_pending_amount),  d.payments_pending_count+" projects awaiting transfer")} />
-        </KpiGrid>
-      )}
       {payOpen && (
         <CapexPaymentsWindow T={T} session={session} supa={supa} canManage={canEdit}
           isCompact={vp.isCompact} onClose={closePay}
           onSelectProject={onSelectProject ? (id) => { setPayOpen(false); onSelectProject(id); } : null} />
       )}
-      {activeTab === "financials" && (() => {
-        // Wave 2: sized to its rows (a 2-row list no longer sits in a tall empty card).
-        const pend = dashProjects.filter(p => p.payments_pending);
-        return (
-          <CChartCard T={T} icon={Clock} color={T.warning} data-chart="top-pending"
-            title={pend.length > 10 ? "Top 10 projects · payments pending" : "Projects with payments pending"}
-            insight={pend.length ? `${pend.length} project${pend.length === 1 ? "" : "s"} awaiting transfer · ranked by approved budget (BAC)` : "No payments are currently flagged as pending"}
-            legend={pend.length ? cMoneyLegend(T) : null}>
-            <ChartErrorBoundary T={T}><TopProjectsBarChart T={T} rows={pend} field="bac" valueFmt={fmtM} ramp={ALERT_RAMP} onSelectProject={onSelectProject} /></ChartErrorBoundary>
-          </CChartCard>
-        );
-      })()}
-
-      {activeTab === "financials" && (
-        <ChartErrorBoundary T={T}>
-          <FinancialFlow T={T} d={d} isCompact={vp.isCompact} />
-        </ChartErrorBoundary>
-      )}
-
       {/* ── PROJECT LIST ── (§13 target for the causality pulse) */}
       <div id="dash-project-list" data-tour="dash-list" data-filter-target>
         {showList && activeTab === "budgeting" && activeCard === "carry_forward" && (
@@ -15284,7 +15156,7 @@ function GlobalSearch({ T, session, open, onClose, onSelect, onQuick }) {
       icon:CheckCircle, go:() => onQuick?.("approved") },
     { id:"qa-pdd",      label:"View PDD status",          hint:"Dashboard · Approval pipeline",
       icon:ClipboardList, go:() => onQuick?.("pdd") },
-    { id:"qa-payments", label:"View payment status",      hint:"Dashboard · Financial movement",
+    { id:"qa-payments", label:"View payment status",      hint:"Dashboard · Budget, from request to payment",
       icon:Wallet, go:() => onQuick?.("payments") },
     { id:"qa-health",   label:"View project health",      hint:"Dashboard · Delivery performance",
       icon:Activity, go:() => onQuick?.("health") },
@@ -16479,7 +16351,7 @@ export default function App() {
           // Quick actions land the user where the action actually happens,
           // with the relevant view already selected.
           const TAB = { approved:"budgeting", pdd:"pipeline",
-                        payments:"financials", health:"execution" }[what];
+                        payments:"budgeting", health:"execution" }[what];
           if (!TAB) return;
           setSelectedProjectId(null);
           setPage("cmd");

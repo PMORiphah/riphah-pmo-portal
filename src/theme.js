@@ -593,9 +593,6 @@ export const TAB_INSIGHT = {
   execution:  (d) => ({ title:"Delivery health",
                         line:"Schedule and cost performance across active projects.",
                         stat: d ? `${d.approved_count ?? 0} approved · ${d.delayed_count ?? 0} delayed` : null }),
-  financials: (d) => ({ title:"Financial activity",
-                        line:"Releases, payments and outstanding financial movement.",
-                        stat: d ? `PKR ${((+d.budget_consumed||0)/1e6).toFixed(1)}M released` : null }),
 };
 
 export const NAV_INSIGHT = {
