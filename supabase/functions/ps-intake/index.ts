@@ -8,6 +8,11 @@
 //        GET with the key answers "ready" and when the last snapshot came (for a "test connection" button).
 // Read:  only with x-cron-secret (the backend's own secret, from Vault):  ?action=list | outline&id= | read&id=&offset=&limit=
 //        There is no way to read a snapshot with the sending key.
+// The extension (tools/ps-sync) sends two kinds of JSON, which are checked before they are kept, and confirmed with
+// {ok, state: staged | unchanged, accepted_count, snapshot_id}:
+//   ps-table.v2  the report: one row per project, amounts as exact decimal text; an amount PS shows only shortened is null,
+//                with what PS shows in  shown  (so a rounded figure can never be mistaken for an exact one)
+//   ps-page.v1   a copy of the report page without sign-in details, to find where PS keeps the full figures
 // verify_jwt is off because the extension has no portal session; the key is checked here, and with no key set
 // (or one under 16 characters) every send is refused.
 // Snapshots live in the private R2 bucket under ps-intake/, outside r2_objects, so the files clean-up never touches them.
@@ -18,7 +23,7 @@ const MAX = 40 * 1024 * 1024, KEEP_IN_INDEX = 500;
 const aws = new AwsClient({ accessKeyId: env("R2_ACCESS_KEY_ID"), secretAccessKey: env("R2_SECRET_ACCESS_KEY"), service: "s3", region: "auto" });
 const at = (path: string) => `https://${env("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com/${encodeURIComponent(env("R2_BUCKET"))}/ps-intake/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-type Entry = { id: string; at: string; bytes: number; type: string; sha256: string; parts?: { name: string; file: string | null; type: string; bytes: number; path: string }[]; path: string; from: string | null; test?: boolean };
+type Entry = { id: string; at: string; bytes: number; type: string; sha256: string; parts?: { name: string; file: string | null; type: string; bytes: number; path: string }[]; path: string; from: string | null; test?: boolean; schema?: string; scope?: string | null; count?: number; rounded?: number; snapshot_id?: string; captured_at?: string; mode?: string; seen_at?: string };
 
 async function get(path: string): Promise<Response | null> {
   const r = await aws.fetch(at(path));
@@ -46,6 +51,29 @@ async function same(a: string, b: string) {
 const EXT: [RegExp, string][] = [[/json/, "json"], [/html/, "html"], [/csv/, "csv"], [/xml/, "xml"], [/pdf/, "pdf"], [/png/, "png"], [/jpe?g/, "jpg"], [/spreadsheet|excel/, "xlsx"], [/zip/, "zip"], [/^text\//, "txt"]];
 const extOf = (type: string, name?: string | null) => (name && /\.([a-z0-9]{1,6})$/i.exec(name)?.[1]?.toLowerCase()) || EXT.find(([r]) => r.test(type))?.[1] || "bin";
 
+// ── the extension's snapshots ──
+const MONEY = ["total_budget", "released_budget", "commitment", "expenditure", "available_budget"];
+type Snap = Record<string, unknown> & { schema_version: string; snapshot_id: string; record_count: number; fiscal_year: string | null };
+function wrong(s: Snap): string | null {
+  if (s.source !== "riphah-ps" || !/^[0-9a-f]{64}$/.test(s.snapshot_id ?? "")) return "The snapshot has no valid source or ID.";
+  if (!(s.fiscal_year === null || /^20\d\d-\d\d$/.test(s.fiscal_year))) return "The fiscal year is not valid.";
+  if (s.schema_version === "ps-page.v1") return typeof (s.page as { html?: unknown } | null)?.html === "string" ? null : "The page copy is empty.";
+  const rows = s.projects as Record<string, unknown>[];
+  if (s.currency !== "PKR") return "Only PKR figures are accepted.";
+  if (!Array.isArray(rows) || !rows.length || rows.length !== s.record_count) return "The number of projects does not match.";
+  const seen = new Set<string>();
+  for (const p of rows) {
+    const id = String(p?.project_id ?? "").trim().toUpperCase();
+    if (!id || seen.has(id)) return `A project ID is missing or repeated (${id || "row " + (seen.size + 1)}).`;
+    seen.add(id);
+    for (const k of MONEY) {
+      const v = p[k], shown = (p.shown as Record<string, unknown> | undefined)?.[k];
+      if (!(typeof v === "string" && /^-?\d{1,28}(\.\d{1,8})?$/.test(v)) && !(v === null && typeof shown === "string")) return `${id}: ${k} is not a valid amount.`;
+    }
+  }
+  return null;
+}
+
 // Shape of a JSON value without its contents: keys, types, how many rows.
 function outline(v: unknown, depth = 0): unknown {
   if (Array.isArray(v)) {
@@ -72,6 +100,22 @@ async function store(req: Request, test: boolean): Promise<Record<string, unknow
   if (!bytes.length) return { status: 400, error: "The snapshot was empty." };
   if (bytes.length > MAX) return { status: 413, error: "The snapshot is over 40 MB." };
   const sha256 = await hex(bytes), list = await index();
+  let snap: Snap | null = null;
+  if (/json/.test(type)) { try { const v = JSON.parse(new TextDecoder().decode(bytes)); if (/^ps-(table|page)\.v\d$/.test(v?.schema_version ?? "")) snap = v; } catch { return { status: 400, error: "The snapshot is not valid JSON." }; } }
+  if (snap) {
+    if (!["ps-table.v2", "ps-page.v1"].includes(snap.schema_version)) return { status: 422, error: "This version of the extension is out of date. Please install the new one." };
+    const why = wrong(snap); if (why) return { status: 422, error: why };
+    const done = (state: string, id: string) => ({ ok: true, state, accepted_count: snap!.record_count, snapshot_id: snap!.snapshot_id, id });
+    // Compared with the latest of the same kind and scope, so a change there and back is kept as a change.
+    const prev = list.find((x) => !x.test && x.schema === snap!.schema_version && x.scope === snap!.fiscal_year);
+    if (!test && prev?.snapshot_id === snap.snapshot_id) { prev.seen_at = new Date().toISOString(); await put("index.json", JSON.stringify(list), "application/json"); return done("unchanged", prev.id); }
+    const now = new Date(), id = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}-${crypto.randomUUID().slice(0, 8)}`, rep = snap.report as { mode?: string } | undefined;
+    const entry: Entry = { id, at: now.toISOString(), bytes: bytes.length, type, sha256, path: `${id}/${snap.schema_version}.json`, from: null, schema: snap.schema_version, scope: snap.fiscal_year,
+      count: snap.record_count, rounded: Number(snap.rounded) || 0, snapshot_id: snap.snapshot_id, captured_at: String(snap.captured_at ?? ""), mode: rep?.mode, ...(test ? { test } : {}) };
+    await put(entry.path, bytes, type);
+    await put("index.json", JSON.stringify([entry, ...list].slice(0, KEEP_IN_INDEX)), "application/json");
+    return done("staged", id);
+  }
   if (!test && list[0]?.sha256 === sha256) return { ok: true, unchanged: true, id: list[0].id, received_at: list[0].at, bytes: bytes.length };
 
   const now = new Date(), stamp = now.toISOString().replace(/[-:]/g, "").slice(0, 15), id = `${stamp}-${crypto.randomUUID().slice(0, 8)}`;

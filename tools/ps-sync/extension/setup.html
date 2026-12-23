@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Sync · Connection</title><link rel="stylesheet" href="style.css"></head>
+<body class="setup">
+<article>
+<header><img alt="" width="32" height="32" src="icons/48.png"><strong>Project Sync</strong><small>PS &nbsp; → &nbsp; PMO</small></header>
+<main>
+<h1>Connect your PMO Portal</h1>
+<p>The destination is fixed to your Supabase function. Your key is checked with the PMO Portal when you save.</p>
+<form id="form">
+<label for="url">PMO destination</label><input id="url" type="url" required readonly autocomplete="off" spellcheck="false">
+<label for="token">Intake link or key</label><input id="token" type="password" required minlength="24" maxlength="2048" autocomplete="new-password" placeholder="Paste your intake link or key">
+<small>The key stays in this Chrome only. Never enter your PS password here.</small>
+<div class="fields"><div><label for="scope">Project report</label><select id="scope"><option value="26-27">FY 2026–27</option><option value="all">All fiscal years</option></select></div><div><label for="interval">Sync interval</label><select id="interval"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option></select></div></div>
+<label class="accept"><input id="includeTables" type="checkbox"><span>Include the year, plant, functional area and pivot tables.</span></label>
+<div class="note"><b>What goes to PMO</b><p>Project IDs, descriptions, years, five PKR financial fields, quantities, utilization and status. Each run reads the selected PS report in a separate tab. Amounts PS shows shortened (like 2.73B) are sent marked as rounded. Pressing Sync now also sends a copy of the report page, without any sign-in details.</p></div>
+<label class="accept"><input id="confirm" required type="checkbox"><span>I have permission to send these records to the PMO Portal.</span></label>
+<div class="buttons"><button id="save" class="primary" type="submit">Save connection</button><button id="forget" class="secondary" type="button">Disconnect</button></div>
+<p id="result" role="status"></p>
+</form>
+</main></article>
+<script src="settings.js"></script><script src="setup.js"></script></body></html>
