@@ -863,7 +863,7 @@ export function IconButton({ T, icon:Icon, onClick, title, tone, size = 15, acti
       <Icon size={size} strokeWidth={2} />
       {badge > 0 && (
         <span style={{
-          position:"absolute", top:2, right:2, minWidth:15, height:15, padding:"0 4px",
+          position:"absolute", top:-3, right:-3, minWidth:15, height:15, padding:"0 4px",
           borderRadius:R.pill, background:`color-mix(in srgb, ${T.danger} 72%, #5A0018)`, color:"#fff",
           fontSize:9.5, fontWeight:700, fontFamily:TYPE.body.fontFamily,
           display:"flex", alignItems:"center", justifyContent:"center",

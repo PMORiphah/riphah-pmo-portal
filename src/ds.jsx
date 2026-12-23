@@ -13,7 +13,7 @@
 import { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
-import { TYPE, SP, R, MOTION, FONT, BRAND, DATA, STAGE_META, STAGE_ORDER, heroTokens, DK } from "./theme.js";
+import { TYPE, SP, R, MOTION, FONT, BRAND, DATA, STAGE_META, STAGE_ORDER, heroTokens, DK, STEP } from "./theme.js";
 import { CountUp, useViewport, dataProps, Dialog, Modal, Button } from "./ui.jsx";
 import { brandSerif } from "./brandSerif.js";
 
@@ -370,7 +370,7 @@ export const Caption = ({ T, children, style }) => (
 
 /**
  * Money bar: the value + a hairline bar. `track` (DF / budget) is the full
- * width; `approved` (gold) and `released` (teal) and optional `paid` are drawn
+ * width; `approved`, `released` and optional `paid` (STEP colours) are drawn
  * on the same scale. `value` defaults to `released ?? approved ?? track`. An
  * absent or zero value prints an em dash, never "0.0M".
  */
@@ -393,9 +393,9 @@ export function MoneyBar({ T, value, track, approved, released, paid, su, fmt = 
         color: empty ? T.dim || T.muted : T.text }}>{label ? <span style={{ ...TYPE.caption, color:T.muted, marginRight:4 }}>{label}</span> : null}{fmt(v)}</div>
       {showBar && scale > 0 && (
         <div aria-hidden="true" style={{ position:"relative", width:"100%", maxWidth:140, height, borderRadius:R.pill, background:trackBg, overflow:"hidden" }}>
-          {approved ? <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${pct(approved)}%`, background:T.gold, opacity:0.85, borderRadius:R.pill, animationDelay:`${delay}ms` }} /> : null}
-          {released ? <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${pct(released)}%`, background:T.positive || DATA.positive, borderRadius:R.pill, animationDelay:`${delay + 120}ms` }} /> : null}
-          {paid ? <span className="ds-grow" style={{ position:"absolute", left:0, top:"50%", bottom:0, width:`${pct(paid)}%`, background:T.info || DATA.info, animationDelay:`${delay + 240}ms` }} /> : null}
+          {approved ? <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${pct(approved)}%`, background:STEP.approved, opacity:0.9, borderRadius:R.pill, animationDelay:`${delay}ms` }} /> : null}
+          {released ? <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${pct(released)}%`, background:STEP.released, borderRadius:R.pill, animationDelay:`${delay + 120}ms` }} /> : null}
+          {paid ? <span className="ds-grow" style={{ position:"absolute", left:0, top:"50%", bottom:0, width:`${pct(paid)}%`, background:STEP.paid, animationDelay:`${delay + 240}ms` }} /> : null}
         </div>
       )}
     </div>
@@ -405,7 +405,7 @@ export function MoneyBar({ T, value, track, approved, released, paid, su, fmt = 
 /** Legend for MoneyBar (put it once above a table or in a ChartCard legend). */
 export const moneyLegend = (T) => [
   { label:"DF recommended", color: T.mode === "dark" ? "rgba(255,255,255,0.22)" : "rgba(16,42,71,0.22)" },
-  { label:"Approved", color:T.gold }, { label:"Released", color:T.positive || DATA.positive },
+  { label:"Approved", color:STEP.approved }, { label:"Released", color:STEP.released },
 ];
 
 /**

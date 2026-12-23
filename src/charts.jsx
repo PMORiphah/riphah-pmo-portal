@@ -10,7 +10,7 @@ import {
   ResponsiveContainer, AreaChart, Area, LineChart, Line, BarChart, Bar,
   PieChart, Pie, Cell, Sector, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ReferenceLine,
 } from "recharts";
-import { TYPE, SP, R, MOTION, CATEGORICAL } from "./theme.js";
+import { TYPE, SP, R, MOTION, CATEGORICAL, STEP } from "./theme.js";
 
 // Recharts' tooltip is driven internally by onMouseLeave, which iOS Safari
 // (and touch generally) doesn't reliably fire — a tap opens the tooltip but
@@ -150,9 +150,9 @@ export function PlannedActualChart({ T, data: rawData, height = 300, fmt, isMobi
       <g style={{ pointerEvents: "none" }}>
         {/* Scale about its own centre: with SVG's default origin (0,0) the pulse flung the
             halo off along the axis, a stray dot beside the line's end (Wave 1). */}
-        <circle cx={cx} cy={cy} r={9} fill={T.positive} opacity={0.16}
+        <circle cx={cx} cy={cy} r={9} fill={STEP.released} opacity={0.16}
           className="pmo-live-dot" style={{ transformBox:"fill-box", transformOrigin:"center" }} />
-        <circle cx={cx} cy={cy} r={4.2} fill={T.positive}
+        <circle cx={cx} cy={cy} r={4.2} fill={STEP.released}
           stroke={T.surface} strokeWidth={1.5} />
       </g>
     );
@@ -176,8 +176,8 @@ export function PlannedActualChart({ T, data: rawData, height = 300, fmt, isMobi
             <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
           </filter>
           <linearGradient id="pmoActualFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%"   stopColor={T.positive} stopOpacity={0.32} />
-            <stop offset="100%" stopColor={T.positive} stopOpacity={0} />
+            <stop offset="0%"   stopColor={STEP.released} stopOpacity={0.32} />
+            <stop offset="100%" stopColor={STEP.released} stopOpacity={0} />
           </linearGradient>
           <linearGradient id="pmoGapFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%"   stopColor={T.danger} stopOpacity={T.mode === "dark" ? 0.26 : 0.18} />
@@ -239,14 +239,14 @@ export function PlannedActualChart({ T, data: rawData, height = 300, fmt, isMobi
           onMouseEnter={() => setFocus("planned")}
           animationDuration={900}
           style={{ transition:"stroke-opacity .2s, stroke-width .2s" }} />
-        <Area type="monotone" dataKey="actual" name="Actual" stroke={T.positive}
+        <Area type="monotone" dataKey="actual" name="Actual" stroke={STEP.released}
           strokeWidth={focus === "actual" ? 3 : 2.25}
           fill="url(#pmoActualFill)" fillOpacity={dim("actual")}
           strokeOpacity={emph("actual")}
           dot={<LiveDot />}
           activeDot={(pr) => pr?.payload?.actual == null || pr.cy == null ? <g key={pr?.index} /> : (
             <circle key={pr.index} cx={pr.cx} cy={pr.cy} r={7} strokeWidth={2} stroke={T.surface}
-              fill={T.positive} filter="url(#pmoDotGlow)" />
+              fill={STEP.released} filter="url(#pmoDotGlow)" />
           )}
           onMouseEnter={() => setFocus("actual")}
           animationDuration={1100}

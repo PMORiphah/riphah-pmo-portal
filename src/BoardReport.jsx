@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { FileBarChart, Plus, ArrowLeft, Printer, Send, Mail, Users, RefreshCw, Trash2, CheckCircle2, AlertCircle, History, Eye } from "lucide-react";
-import { TYPE, SP, R, BRAND, LT, STAGE_META } from "./theme.js";
+import { TYPE, SP, R, BRAND, LT, STAGE_META, STEP } from "./theme.js";
 import { Button, Modal, EmptyState } from "./ui.jsx";
 import { loadReportRows, computeFigures, periodOf, prevYm, deltas, fmtM, fmtPKR, fmtPct, fmtDay, STAGE_NAME, CALC_VERSION } from "./reportCalc.js";
 import { canEditPmo } from "./headView.js";
@@ -549,9 +549,9 @@ function ReportReader({ T, rep }) {
         <KpiGrid min={140}>
           <KCard T={T} compact index={0} label="Total CAPEX portfolio" value={`PKR ${fmtM(h.df_total)}`} color={T.blueBright}
             sub={<>{h.capex_count} projects · <ReaderDelta T={T} v={d?.df_total} money since={since} /></>} />
-          <KCard T={T} compact index={1} label="Approved" value={`PKR ${fmtM(h.approved_bac)}`} color={T.gold} meter={h.df_total ? h.approved_bac / h.df_total : 0}
+          <KCard T={T} compact index={1} label="Approved" value={`PKR ${fmtM(h.approved_bac)}`} color={STEP.approved} meter={h.df_total ? h.approved_bac / h.df_total : 0}
             sub={<>{h.approved_count} projects · <ReaderDelta T={T} v={d?.approved_bac} money since={since} /></>} />
-          <KCard T={T} compact index={2} label="Released" value={`PKR ${fmtM(h.released_total)}`} color={T.positive} meter={h.released_pct_of_df || 0}
+          <KCard T={T} compact index={2} label="Released" value={`PKR ${fmtM(h.released_total)}`} color={STEP.released} meter={h.released_pct_of_df || 0}
             sub={<>{fmtPct(h.released_pct_of_df)} of DF · <ReaderDelta T={T} v={d?.released_total} money since={since} /></>} />
           <KCard T={T} compact index={3} label="Approved, not yet released" value={`PKR ${fmtM(h.approved_not_released)}`} color={T.warning}
             sub={<ReaderDelta T={T} v={d?.approved_not_released} money since={since} />} />
@@ -648,7 +648,7 @@ function ReportReader({ T, rep }) {
               </div>
               <div style={{ position:"relative", height:5, borderRadius:R.pill, background:pal.track, margin:"6px 0 5px", overflow:"hidden" }}>
                 <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.bac / g.df * 100) : 0}%`, background:T.gold, opacity:.85, borderRadius:R.pill, animationDelay:`${i * 50}ms` }} />
-                <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.released / g.df * 100) : 0}%`, background:T.positive, borderRadius:R.pill, animationDelay:`${i * 50 + 120}ms` }} />
+                <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.released / g.df * 100) : 0}%`, background:STEP.released, borderRadius:R.pill, animationDelay:`${i * 50 + 120}ms` }} />
               </div>
               <div style={{ ...TYPE.caption, color:T.muted, fontVariantNumeric:"tabular-nums" }}>{g.count} projects · approved {fmtM(g.bac)} · released {fmtM(g.released)} ({g.df ? fmtPct(g.released / g.df, 0) : "—"})</div>
             </div>

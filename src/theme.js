@@ -45,6 +45,10 @@ export const DATA = {
 const __TH = (typeof window !== "undefined" && window.__PMO_THEME__) || null;
 if (__TH && __TH.data) Object.assign(DATA, __TH.data);
 
+// The budget's five steps, one colour each on every page, chart and theme (23 Dec 2026): the dashboard's funnel or living
+// budget sets the language, so Approved is never the colour that means "waiting" somewhere else.
+export const STEP = { su: BRAND.gold, df: BRAND.blueBright, approved: DATA.positive, released: __TH ? DATA.cyan : "#3CC8F5", paid: DATA.violet };
+
 // Text-safe variants. The palette above is tuned for dark surfaces; measured on
 // white, every one of those hues falls below the 4.5:1 WCAG AA floor for text
 // (teal 2.2:1, gold 2.1:1, cyan 1.8:1). So a colour used as a FILL or BORDER

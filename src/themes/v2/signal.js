@@ -57,7 +57,7 @@ const vec3 RED  = vec3(1., .28, .33);       // tail lights
 uniform vec4 u_org; uniform float u_skip; uniform float u_wok;
 uniform vec4 u_dA; uniform vec4 u_dB;       // drift (css px): grid 90 xy, grid 160 xy | grid 260 xy, fog xy (/1000)
 uniform vec4 u_side; uniform vec4 u_navr; uniform vec4 u_acct; uniform vec4 u_free;
-uniform vec4 u_hero; uniform vec4 u_win;
+uniform vec4 u_hero; uniform vec4 u_win; uniform vec4 u_rv;
 ${Array.from({ length: N_CARDS }, (_, i) => `uniform vec4 u_c${i};`).join("")}
 ${Array.from({ length: N_PADS }, (_, i) => `uniform vec4 u_p${i};`).join("")}
 ${Array.from({ length: N_RAIN }, (_, i) => `uniform vec4 u_rn${i};`).join("")}
@@ -99,6 +99,11 @@ float PX = 1.;       // one internal pixel, in css px
 #define VEIL1 1.75
 #define VEILW .11
 #endif
+#ifdef PHONE
+#define KERB .955
+#else
+#define KERB .958
+#endif
 float SMALLW = 0.;   // a short window (the Projects strip): no giant discs in it
 float GY0 = 0., GYK = 1. / 900., GYE = 9.;   // window-relative height: yy = GY0 + GYK * y; the city ends at GYE
 float PMG = 1.;      // the text pads' mask at this pixel
@@ -116,7 +121,7 @@ vec3 grid(vec2 q, float S, vec2 off, float dens, float blur, float g, float band
     vec4 h = h42(cid + g * 37.1);
     float dn = dens;
     float yc = yOf(vec2(0., (cid.y + .5) * S - off.y));
-    if (band > 0.) dn = smoothstep(.70, .98, yc) * (1. - smoothstep(GYE, GYE + .14, yc)) * band;   // a band follows the cell's height
+    if (band > 0.) dn = smoothstep(.70, .93, yc) * (1. - smoothstep(GYE, GYE + .14, yc)) * band * (u_hero.z > 1. ? 1. - smoothstep(KERB - .012, KERB + .004, yc) : 1.);   // a band follows the cell's height
     else if (yc > GYE + .12) continue;   // below a phone's art band: no disc at all
     if (h.x > dn) continue;
     vec4 k = fract(h.wzyx * 7.13 + .37);
@@ -177,7 +182,7 @@ vec3 glow(vec2 q){
   float yy = yOf(q);
   float sky = .62 + .5 * vn(vec2(q.x * .0031 + 3.7 + u_m2.z * .011, 1.3 + u_m2.z * .007));
   float cut = 1. - smoothstep(GYE + .05, GYE + .45, yy);
-  vec3 c = mix(AMB, RED, .26) * (.25 * exp(-sq((yy - 1.05) / .34)) + .045 * exp(-sq((yy - .7) / .3))) * sky
+  vec3 c = mix(AMB, RED, .08) * (.22 * exp(-sq((yy - 1.05) / .34)) + .045 * exp(-sq((yy - .7) / .3))) * sky
     + TEAL * .05 * exp(-sq((yy - .80) / .20)) * (1.25 - sky)
     + vec3(.006, .011, .028) * exp(-sq((yy - .42) / .6));
   return c * cut * u_m.y;
@@ -204,7 +209,7 @@ vec3 cityPts(vec2 q, float blur){
   // traffic: headlights drifting one way, tail lights the other, in two thin lanes
   for (int k = 0; k < 2; k++) {
     float dir = k == 0 ? 1. : -1., y0 = k == 0 ? 0. : 5.;
-    float dy = (yy - .96) / GYK - y0;
+    float dy = (yy - (u_hero.z > 1. ? KERB - .016 : .96)) / GYK - y0 + 5.;
     float lx = q.x + dir * u_m2.y; float cell = floor(lx / 58.), fx = lx - cell * 58.;
     vec4 hc = h42(vec2(cell, float(k) * 7.3) + 5.1);
     if (hc.x < .5 && abs(dy) < 8.) {
@@ -317,6 +322,10 @@ void main(){
   float side = inR(q, u_side);
   float inHero = u_hero.z > 1. && sdR(q, u_hero, 18.) < 0. ? 1. : 0.;
   float inWin = u_win.z > 1. && sdR(q, u_win, 14.) < 0. ? 1. : 0.;
+#ifndef APP
+  // a window's own canvas is clipped by its frame (CSS): no second, jagged edge in here
+  inHero = u_hero.z > 1. ? 1. : 0.; inWin = u_hero.z > 1. ? 0. : (u_win.z > 1. ? 1. : 0.);
+#endif
   float glass = max(inHero, inWin);
   float pm = 1.;
   ${PADS}
@@ -370,6 +379,9 @@ void main(){
   // the phone's art band: a hand has wiped a wide stripe across the city (the figures below sit on the fog)
   if (inHero > .5 && u_org.z < 720.) { float yb = yOf(q); fog *= 1. - .55 * smoothstep(.66, .80, yb + wn * .06) * (1. - smoothstep(.98, 1.07, yb + wn * .06)); }
   fog = max(fog, streak * .55 * max(fogF, .6));
+#ifndef APP
+  if (inHero > .5) fog *= 1. - .50 * smoothstep(.70, .90, yOf(q) + wn * .05);   // low in the window the glass runs with water and stays clear
+#endif
   float halo = dm > 0. ? 1. - smoothstep(6., 18., dm) : 0.;
   if (u_m2.x > .001) { float df = sdR(q, u_foc, 14.); if (df > 0.) halo = max(halo, (1. - smoothstep(6., 18. + 44. * u_m2.x, df)) * u_m2.x); }
   fog *= 1. - .86 * halo;
@@ -405,15 +417,24 @@ void main(){
   float fogE = fog * (1. - .55 * lensK);
   float blur = mix(mix(.10, 1., fog), .62, lensK);
   vec2 qs = mix(q, DQ, smoothstep(0., .25, lensK));
+  float street = 0.;
+#ifndef APP
+  // the street itself, wet: below the kerb the same lights lie on the water, drawn long and broken by the rain running over it
+  if (inHero > .5 && lensK < .2) { float yk = yOf(q) - KERB; if (yk > 0. && yOf(q) < GYE) { street = smoothstep(0., .012, yk);
+    float rx = (vn(vec2(q.x * .012 + 3., q.y * .22 - u_m2.z * .30)) - .5) * (4. + 60. * yk) + (vn(vec2(q.x * .03, q.y * .55 + u_m2.z * .5)) - .5) * (2. + 18. * yk);
+    qs = mix(q, vec2(q.x + rx, q.y - (yk + yk * .55) / GYK), step(0., yk)); } }
+#endif
   vec3 L = glow(qs), B = pm > .02 && yOf(qs) < GYE + .3 ? (bokeh(qs, blur, glass * .10) + cityPts(qs, blur)) * pm : vec3(0.);
   L *= mix(.45, 1., pm);
+  if (street > 0.) { float gl = vn(vec2(q.x * .012, q.y * .42 - u_m2.z * .5)); B *= mix(1., (.55 + 1.1 * smoothstep(.25, .75, gl)) * exp(-max(yOf(q) - KERB, 0.) * 4.), street); L *= mix(1., .62, street);
+    B += AMB * .06 * exp(-sq((yOf(q) - KERB) / .005)) * (.4 + .6 * vn(vec2(q.x * .02, 4.))); }
   if (u_m.w > .01) B *= 1. + u_m.w * .3 * sin(q.x * .021 + q.y * .013 + u_time * 7.);
-  vec3 sc = L * mix(1.15, .95, fogE) + B * mix(1.25, .74, fogE);
+  vec3 sc = L * mix(1.10, .80, fogE) + B * mix(1.25, .74, fogE);
   sc = mix(sc, vec3(lum(sc)), .10 * fogE);
   // the fog scatters the city's light: a milky veil lit from behind, with the frosted grain of fine condensation
   float hz = vn(q * .0021 + vec2(u_dB.z * .3, 4.)), hz2 = fract(hz * 3.7 + fb);
-  float mt = vn(q * .19 + vec2(3.1, u_dB.w * 2.));
-  vec3 milk = vec3(.024, .030, .056) + mix(mix(AMB, TEAL, hz2), WARM, smoothstep(.4, .8, hz)) * (.008 + .014 * hz2) + L * .45 + B * .26;
+  float mt = .5 * vn(vec2(q.x * .143 + q.y * .067, q.y * .143 - q.x * .067) + vec2(3.1, u_dB.w * 2.)) + .5 * vn(vec2(q.x * .21 - q.y * .27, q.y * .21 + q.x * .27) + 7.7);
+  vec3 milk = vec3(.024, .030, .056) + mix(mix(AMB, TEAL, hz2), WARM, smoothstep(.4, .8, hz)) * (.008 + .014 * hz2) + L * .30 + B * .26;
   milk *= .84 + .32 * mt * smoothstep(.35, .9, fogE);
 #ifndef APP
   // the mist rolls: slow lit veils drift across the fogged glass and the street's warmth swells in them (windows only)
@@ -463,9 +484,10 @@ void main(){
     // the sidebar: dark slate glass, a dimmer city; under labels never brighter than the cap
     col = SLATE + (col - BASE) * .5 + vec3(.012, .016, .03) * exp(-(q.y - u_side.y) / 280.);
     col += vec3(.05, .045, .03) * exp(-((u_side.x + u_side.z) - q.x) / 1.5);   // the wet edge catches the street light
-    float capT = max(inR(q, u_navr), inR(q, u_acct));
-    float edgeS = q.x > u_side.x + u_side.z - 22. ? 1. : 0.;
-    float cap = inR(q, u_free) > .5 ? .21 : edgeS > .5 ? .18 : capT > .5 ? .11 : .14;
+    float cap = .115 + .07 * smoothstep(26., 4., u_side.x + u_side.z - q.x) + .05 * (u_free.z > 1. ? smoothstep(0., 26., q.y - u_free.y) * smoothstep(0., 22., u_free.y + u_free.w - q.y) : 0.);
+    // the river enters the page from behind the sidebar's frame: its light spills over the edge
+    if (u_rv.y > 1.) { float ex = u_side.x + u_side.z - q.x, my = clamp(q.y, u_rv.x, u_rv.x + u_rv.y), dy = q.y - my; float lx = exp(-ex / 7.) * .20 * exp(-sq(dy / 7.)) + exp(-ex / 34.) * .055 * exp(-sq(dy / 26.));
+      col += vec3(.80, .84, .96) * lx * (.75 + .5 * vn(vec2(q.y * .11, u_m2.z * .8))) * u_rv.z; }
     vec3 ad = max(col - SLATE, 0.); float a = lum(ad), room = cap - lum(SLATE);
     col = SLATE + ad * (a > 1e-4 ? room * (1. - exp(-a / room)) / a : 1.);
   }
@@ -490,7 +512,7 @@ export default function signal() {
   const TEXT = "#EEF1F6", SOFT = "#CDD3DE", MUTED = "#B4BCCB", DIM = "#A0A9BA";
   const W = (a) => `rgba(255,255,255,${a})`, P = (a) => `rgba(5,7,15,${a})`;
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
-  const CARD = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi] > div`;
+  const CARD = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi]:not(.ds-kcard) > div`;
   const each = (sel, suf) => sel.split(", ").map((x) => x + suf).join(", ");
   const PHDR = `${H} div:has(> [data-tour="detail-hero"])`;
   const FR = "'Monsoon Fraunces','Fraunces',Georgia,serif", TIGHT = "'Inter Tight','Inter',system-ui,sans-serif";
@@ -509,6 +531,17 @@ export default function signal() {
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='360'><defs><radialGradient id='d' cx='50%' cy='70%' r='60%'><stop offset='0' stop-color='rgba(240,190,130,.20)'/><stop offset='.7' stop-color='rgba(160,180,210,.10)'/><stop offset='1' stop-color='rgba(0,0,0,.25)'/></radialGradient></defs>${g}</svg>`;
     return `url("data:image/svg+xml,${svg.replace(/"/g, "'").replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
   })();
+  // the same street, small, for the page headers: soft discs low on the far side of the pane (still vector art, one tile)
+  const CITY = (() => {
+    let z = 41; const rnd = () => ((z = (z * 16807) % 2147483647) / 2147483647);
+    const pal = ["255,184,116", "255,214,168", "255,226,194", "122,198,222", "255,104,98"]; let g = "", d = "";
+    pal.forEach((c, i) => { d += `<radialGradient id='c${i}'><stop offset='0' stop-color='rgba(${c},.62)'/><stop offset='.66' stop-color='rgba(${c},.70)'/><stop offset='.86' stop-color='rgba(${c},.42)'/><stop offset='1' stop-color='rgba(${c},0)'/></radialGradient>`; });
+    for (let i = 0; i < 46; i++) { const u = Math.pow(rnd(), 1.8), x = 520 * Math.pow(rnd(), .72), y = 172 - 118 * u, big = rnd() > .84, q = big ? 13 + 12 * rnd() : 2.6 + 6.5 * rnd(); g += `<circle cx='${x.toFixed(1)}' cy='${y.toFixed(1)}' r='${q.toFixed(1)}' fill='url(%23c${rnd() * 5 | 0})' opacity='${((big ? .16 : .15 + .34 * (1 - u)) * (.2 + .8 * x / 520)).toFixed(2)}'/>`; }
+    return `url("data:image/svg+xml,${`<svg xmlns='http://www.w3.org/2000/svg' width='520' height='180'><defs>${d}</defs>${g}</svg>`.replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
+  })();
+  const PAID = ["#4CDB8E", "#7BE4EE", "#B79CFF"];                // approved, released, paid
+  const BARS = `${H} [title*="DF recommended "][title*="Approved "] > [aria-hidden]`, KEYS = `${H} :is([data-legend-money], [data-chart="top-df"], [data-chart="top-pending"], [data-tour="investments-panel"], [data-reader-section="sites"]) [role="list"]`;
+  const HEROES = ['[data-br="hero"]', '[data-pa="hero"]', '[data-pp="hero"]', '[data-pt="hero"]'].map((q) => `${H} ${q}`);
 
   cache = {
     key: K, name: "Monsoon", mode: "dark", group: "2.0",
@@ -527,7 +560,7 @@ export default function signal() {
       mono: { fontFeatureSettings: "'zero' 1" },
     },
     r: { sm: 8, md: 12, lg: 16, xl: 20 },
-    brand: { blue: ORCH, blueBright: ORCH2, gold: CY, goldDeep: "#C98A3E", goldText: CY },
+    brand: { navy: "#151D33", navyDeep: "#0A0F1E", blue: ORCH, blueBright: ORCH2, gold: CY, goldDeep: "#C98A3E", goldText: CY },
     data: { positive: "#57D68D", info: "#6FB6FF", warning: "#FFB547", danger: "#FF7E6E", neutral: MUTED, violet: "#B79CFF", cyan: CY },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: FLOAT, surfaceOver: FLOAT, glass: FLOAT,
@@ -619,6 +652,7 @@ ${H} .pmo-page h2, ${H} .pmo-page h1 { font-variation-settings: ${FRV}; }
 ${H} [data-tour="hero"] { border-color: ${W(.09)} !important; box-shadow: inset 0 1px 0 ${W(.07)}, 0 0 0 1px rgba(124,207,228,.08), 0 30px 60px -36px rgba(0,0,0,.95) !important; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${FR} !important; font-weight: 560 !important; font-variation-settings: "opsz" 72, "SOFT" 100, "WONK" 0; letter-spacing: -0.01em; }
 @media (min-width: 900px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 36px !important; } ${H} [data-tour="hero"] { padding-bottom: 76px !important; } }
+@media (min-width: 900px) and (max-width: 1420px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 30px !important; } }
 ${H} .pmo-verdict::before { animation: none; opacity: .14; transform: none; }
 ${H} .pmo-hot .pmo-verdict::before { animation: thVerdict 3s ease-in-out infinite; }
 ${H} .pmo-verdict-dot::after { animation: none; opacity: 0; }
@@ -682,13 +716,16 @@ ${H} button:active { scale: .975; }
 ${H}[data-calm] button:active { scale: none; }
 /* primary buttons are neon orchid with dark ink (the app writes white on them) */
 ${H} button[style*="background: rgb(124, 207, 228)"], ${H} button[style*="background: rgb(169, 226, 240)"] { color: #041219 !important; box-shadow: inset 0 1px 0 ${W(.35)}, 0 0 0 1px rgba(124,207,228,.6), 0 8px 22px -8px rgba(124,207,228,.7) !important; }
+${H} button[style*="background: rgb(124, 207, 228)"] span, ${H} button[style*="background: rgb(169, 226, 240)"] span { color: #041219 !important; }
 /* loose text over the window sits on a feathered scrim plate */
-${H} [data-tour="tab-strip"] { background: ${P(.93)}; border-radius: 14px; border-bottom-color: ${W(.06)} !important; isolation: isolate; box-shadow: 0 0 0 1px ${W(.05)}, 0 0 0 7px ${P(.9)}, 0 12px 26px -10px rgba(0,0,0,.9); }
+${H} [data-tour="tab-strip"] { background: linear-gradient(180deg, ${P(.97)}, ${P(.90)}); border-radius: 0; border-bottom-color: ${W(.10)} !important; isolation: isolate; box-shadow: 24px 0 0 ${P(.95)}, -24px 0 0 ${P(.95)}, 0 16px 22px -14px rgba(0,0,0,.85); }
 ${H} .pmo-page h2, ${H} .pmo-page h3, ${H} [data-tour="projects-filters"] *, ${H} [data-legend] * { text-shadow: 0 0 14px ${P(.95)}, 0 0 4px ${P(.95)}; }
 ${H} .pmo-page button[style*="background: transparent"]:not([data-tab]) { background-color: ${P(.92)} !important; }
+/* inside a card there is nothing to hide from: rows and links lie straight on the card */
+${H} .pmo-page [data-ms-slab] button[style*="background: transparent"]:not([data-tab]) { background-color: transparent !important; }
 /* tinted (accent) buttons over the window: an opaque base, the tint drawn on top from the button's own ink */
-${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not([style*="background: rgba(5, 7, 15"]) { background: #0A0E1A !important; box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 13%, transparent) !important; }
-${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not([style*="background: rgba(5, 7, 15"]):hover { box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 20%, transparent) !important; }
+${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not(.ds-kcard):not([style*="background: rgba(5, 7, 15"]) { background: #0A0E1A !important; box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 13%, transparent) !important; }
+${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not(.ds-kcard):not([style*="background: rgba(5, 7, 15"]):hover { box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 20%, transparent) !important; }
 /* badges and initials that keep AA at rest */
 ${H} .past-dot { animation: msDot 2.6s ease-in-out infinite !important; }
 @keyframes msDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(240,180,106,0), 0 2px 8px -1px rgba(240,180,106,.5) } 50% { box-shadow: 0 0 0 4px rgba(240,180,106,.16), 0 2px 10px -1px rgba(240,180,106,.75) } }
@@ -699,6 +736,32 @@ ${H} [data-tour="risk-header"] { color: ${MUTED} !important; text-shadow: 0 0 10
 ${H} [data-tour="risk-header"] span[style*="rgb(229, 72, 77)"] { color: #FF8F8A !important; }
 /* notification counts: dark ink on the coral (the app writes white on it) */
 ${H} span[style*="background: rgb(255, 126, 110)"], ${H} div[style*="background: rgb(255, 126, 110)"], ${H} span[style*="background: rgb(255, 106, 92)"], ${H} div[style*="background: rgb(255, 106, 92)"] { color: #2A0905 !important; }
+
+/* ── page headers: the same pane, drops of rain gathering on its far side, street light along the sill ── */
+${H} [data-page-hero] { border-color: ${W(.08)} !important; background: linear-gradient(180deg, rgba(14,19,34,.86), rgba(9,12,23,.90)) !important; }
+${H} [data-page-hero]::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(0deg, rgba(240,180,106,.20) 0, transparent 1.5px), ${CITY} right bottom / auto min(180px, 100%) no-repeat, radial-gradient(46% 90% at 88% 118%, rgba(240,170,90,.17), transparent 70%), radial-gradient(34% 80% at 60% 122%, rgba(124,207,228,.10), transparent 70%); }
+/* every page header is this one pane of glass: the drawn rings behind the buttons go */
+${H} [data-page-hero] > svg[aria-hidden], ${HEROES.map((q) => `${q} > svg[aria-hidden]`).join(", ")} { display: none; }
+${HEROES.join(", ")} { box-shadow: inset 0 0 0 1px ${W(.08)}, 0 18px 40px -26px rgba(0,0,0,.9) !important;
+  background: linear-gradient(0deg, rgba(240,180,106,.20) 0, transparent 1.5px), ${CITY} right bottom / auto 180px no-repeat, radial-gradient(46% 90% at 88% 118%, rgba(240,170,90,.17), transparent 70%), radial-gradient(34% 80% at 60% 122%, rgba(124,207,228,.10), transparent 70%), linear-gradient(180deg, #0E1322, #090C17) !important; }
+/* approved green, released aqua, paid violet: every small bar and its key speaks the river's colours */
+${H} [data-hero-money] > div:first-child > span:nth-child(1), ${H} [data-hero-money] > div:nth-child(2) > span:nth-child(1) > span,
+${BARS} > .ds-grow[style*="rgb(240, 180, 106)"], ${H} .ds-top-row .ds-grow[style*="rgb(240, 180, 106)"], ${KEYS} > :nth-child(2):nth-last-child(2) > span[style*="rgb(240, 180, 106)"],
+${H} [data-money-bar] > div:first-child > .ds-grow[style*="rgb(255, 246, 234)"], ${H} [data-money-bar] > div:nth-child(2) > :nth-child(2) > span, ${H} [data-ov="money"] > :nth-child(1) .ds-grow[style*="rgb(240, 180, 106)"] { background: ${PAID[0]} !important; }
+${H} [data-hero-money] > div:first-child > span:nth-child(2), ${H} [data-hero-money] > div:nth-child(2) > span:nth-child(2) > span,
+${BARS} > .ds-grow[style*="rgb(87, 214, 141)"], ${H} .ds-top-row .ds-grow[style*="rgb(87, 214, 141)"], ${KEYS} > :nth-child(3):last-child > span[style*="rgb(87, 214, 141)"],
+${H} [data-money-bar] > div:nth-child(2) > :nth-child(3) > span, ${H} [data-ov="money"] > :nth-child(2) .ds-grow { background: ${PAID[1]} !important; }
+${BARS} > .ds-grow[style*="top: 50%"], ${H} [data-money-bar] > div:nth-child(2) > :nth-child(4) > span, ${H} [data-ov="money"] > :nth-child(3) .ds-grow { background: ${PAID[2]} !important; }
+${H} [data-ov="money"] > :nth-child(1)[style*="rgb(240, 180, 106)"] { border-top-color: ${PAID[0]} !important; } ${H} [data-ov="money"] > :nth-child(2) { border-top-color: ${PAID[1]} !important; } ${H} [data-ov="money"] > :nth-child(3) { border-top-color: ${PAID[2]} !important; }
+/* the same on the campus header's Approved and Released tiles */
+${[[3, 0], [4, 1]].map(([n, k]) => { const c = `${H} [data-campus-hero] .ds-kcard:nth-child(${n})`; return `${c} > span[aria-hidden]:first-child, ${c} .ds-grow { background: ${PAID[k]} !important; } ${c} > div:nth-child(2) > span:first-child { background: ${PAID[k]}2E !important; } ${c} > div:nth-child(2) > span:first-child svg { stroke: ${PAID[k]} !important; }`; }).join("\n")}
+${H} [data-page-hero]::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background-image: ${DROPS}; background-size: 200px 300px; opacity: .9;
+  -webkit-mask-image: linear-gradient(90deg, transparent 58%, rgba(0,0,0,.5) 80%, #000), linear-gradient(180deg, #000 60px, transparent 150px); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 58%, rgba(0,0,0,.5) 80%, #000), linear-gradient(180deg, #000 60px, transparent 150px); mask-composite: intersect; }
+${H} .ds-kcard { background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.028)), rgba(9,12,23,.72) !important; box-shadow: inset 0 1px 0 ${W(.06)} !important; }
+
+/* ── the living budget: no box. The river runs over the page's own glass, from the sidebar to the edge of the window ── */
+${H} [data-tour="kpi-strip"] > [data-living="river"] { margin-inline: calc(-1 * var(--ms-bleed, 24px)); background: transparent !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
 
 /* ── tab strip: an orchid neon tube with a cyan reflection, gliding 520 ms ── */
 ${H} [data-tour="tab-strip"] > div:last-child { height: 2px !important; border-radius: 2px !important; background: ${ORCH} !important;
@@ -723,10 +786,17 @@ ${H} .recharts-cartesian-grid line { stroke: ${W(.06)} !important; stroke-dashar
 ${H} .recharts-cartesian-grid-vertical line, ${H} .recharts-cartesian-axis-line, ${H} .recharts-cartesian-axis-tick-line { stroke-opacity: 0 !important; }
 ${H} .recharts-cartesian-axis-tick-value, ${H} .recharts-cartesian-axis-tick text { fill: ${MUTED} !important; font-variant-numeric: tabular-nums; }
 ${H} .recharts-line-curve, ${H} .recharts-area-curve { stroke-width: 2.2px; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(124,207,228,.35)) drop-shadow(0 0 1px rgba(255,255,255,.25)); }
-${H} #pmoActualFill stop:first-child { stop-color: ${RO}; stop-opacity: .30; }
-${H} #pmoActualFill stop:last-child { stop-color: ${RO}; stop-opacity: 0; }
+${H} #pmoActualFill stop:first-child { stop-color: #57D68D; stop-opacity: .26; }
+${H} #pmoActualFill stop:last-child { stop-color: #57D68D; stop-opacity: 0; }
 ${H} #pmoPlannedFill stop:first-child { stop-opacity: .10; }
 ${H} .recharts-bar-rectangle { filter: drop-shadow(0 -1px 0 rgba(255,255,255,.22)); }
+${H} [data-tour="perf-filters"] button > span { opacity: .85 !important; }
+/* initials on an account card: the disc is lit from above, so dark letters stay clear on it */
+${H} [data-user-card] > div:nth-of-type(1) > div:first-child > div:first-child { box-shadow: inset 0 0 0 40px rgba(255,255,255,.17), inset 0 1px 0 ${W(.5)}, 0 0 0 2px ${SURF}, 0 0 0 3.5px ${W(.16)} !important; }
+${H} .recharts-surface { overflow: visible; }
+/* a phone's top ten: the stage and the amount never touch */
+@media (max-width: 560px) { ${H} .ds-top-row { grid-template-columns: 24px minmax(0,1fr) auto !important; gap: 9px !important; }
+  ${H} .ds-top-row > span:nth-child(2) > span:first-child > span:nth-child(2) { flex-shrink: 1 !important; flex-wrap: wrap; gap: 2px 7px !important; min-width: 0; } }
 ${H} .recharts-sector { stroke: ${SURF} !important; stroke-width: 2px; }
 ${H} .recharts-tooltip-cursor { fill: rgba(124,207,228,.06) !important; stroke: rgba(124,207,228,.25); }
 ${H} .recharts-reference-line line { stroke: ${CY} !important; stroke-dasharray: 4 4; stroke-opacity: .6; }
@@ -749,6 +819,7 @@ ${H}[data-calm] .ms-bead { display: none; }
 /* ── phone ── */
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
+  ${H} [data-tour="tab-strip"] { background: linear-gradient(90deg, transparent, ${P(.94)} 18px); box-shadow: none; }
   ${H} [data-tour="hero"] { padding-top: 168px !important; padding-bottom: 22px !important; }
 }
 `,
@@ -874,7 +945,7 @@ function world(o) {
   };
 
   // ── measurement (layout reads only here; scheduled, never per frame) ──
-  const FIXED_CARDS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div';
+  const FIXED_CARDS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi]:not(.ds-kcard) > div';
   const SOLID = ["rgb(12, 17, 31)", "rgb(17, 24, 39)", "rgb(21, 28, 46)", "rgb(15, 21, 36)", "rgb(10, 14, 26)"];
   let scCache = new WeakMap();
   const scrollerOf = (el) => {
@@ -1028,7 +1099,7 @@ function world(o) {
   }).observe(DOC.body, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
   DOC.addEventListener("click", (e) => { const t = e.target && e.target.closest && e.target.closest("[data-tab]"); if (t) { gust(.6); setTimeout(() => scanSoon(0), 700); } }, { capture: true, passive: true });
   // the focus card: the one the engine spotlights (fine pointers) or a 450 ms long-press (phones) gets a wider halo
-  const TILTS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div';
+  const TILTS = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi]:not(.ds-kcard) > div';
   new MutationObserver(() => {
     if (coarse) return;
     const el = DOC.querySelector("[data-spot]"); const c = el && el.matches(TILTS) ? el : null;
@@ -1211,6 +1282,14 @@ function world(o) {
   for (let i = 0; i < N_PADS; i++) uniforms["u_p" + i] = () => (frame(), cur(S.pads[i]));
   for (let i = 0; i < N_RAIN; i++) uniforms["u_rn" + i] = () => frame().rain[i];
   uniforms.u_sw = v("sw");
+  // the living river (src/living/river.js): where its water touches the left edge of the page, so the sidebar's glass can catch its light
+  let rvEl = null, rvRec = null;
+  const river = () => {
+    const pic = DOC.querySelector('[data-living="river"] .c-river-pic'), G = pic && pic.__river && pic.__river.G; if (!G || G.phone) { rvEl = rvRec = null; return; }
+    if (rvEl !== pic || !rvRec) { rvEl = pic; rvRec = rec(pic, pic.getBoundingClientRect()); }
+  };
+  setInterval(() => { if (!DOC.hidden) { rvRec = null; river(); } }, 1500);
+  uniforms.u_rv = () => { if (!rvRec || !rvEl.isConnected || !(S.side[2] > 1) || Math.abs(rvRec.x - S.side[0] - S.side[2]) > 6) return Z; const G = rvEl.__river.G, r = cur(rvRec); return [r[1] + G.at(0, 0)[1], G.V.su * G.S, 1, 0]; };
 
   try { window.__pmoMonsoon = { vals: () => ({ ...frame(), side: S.side, navr: S.navr, free: S.free, cards: S.cards.map(cur), pads: S.pads.map(cur), moment: S.moment.state, glow: S.glow, nScan: S.nScan, scanMs: Math.round(S.scanMs), slabs: marked.size, map: [M.w, M.h, M.active] }), wipe: (x0, y0, x1, y1) => stroke(x0, y0, x1, y1, 40), momentAt: (v) => { S.forceTm = v; } }; } catch {}
   const heroLive = () => { const s = html.getAttribute("data-living-hero"); return s === "gl" || s === "still"; };
@@ -1222,7 +1301,7 @@ function world(o) {
     still: 30, scale: "device" });
   // the Projects strip and the project header draw their window in their own canvas (their own layer)
   let winL = null;
-  winL = layer({ where: '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])', name: "win", alpha: false, fragment: MONSOON(coarse),
+  winL = layer({ where: '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])', name: "win", fragment: MONSOON(coarse),
     uniforms: { ...uniforms, u_org: () => { const w = frame().win; return [w[0] + 1, w[1] + 1, innerWidth, innerHeight]; }, u_skip: 0, u_wok: binder(() => winL) },
     still: 30, scale: "device" });
   scanSoon(50);

@@ -11,6 +11,7 @@ const lazyPage = (load, name) => lazy(() => load().catch(() => {
 const PhotoWallPage = lazyPage(() => import("./PhotoWall.jsx"), "PhotoWallPage");
 // Super AI (preview only, AI_ON): every AI surface is its own lazy chunk, so the production build drops them.
 import { AI_ON } from "./aiFlags.js";
+import { SAP_ON } from "./sapFlags.js";
 const TodaysBriefing = AI_ON ? lazyPage(() => import("./ai/TodaysBriefing.jsx"), "TodaysBriefing") : null;
 const AiStudioPage = AI_ON ? lazyPage(() => import("./ai/AiStudio.jsx"), "AiStudioPage") : null;
 import { RiskRegisterPage, ProjectRisksPanel } from "./RiskRegister.jsx";
@@ -75,6 +76,7 @@ import {
   Award, Target, Trophy, CalendarCheck, Mail, Phone, MessageCircle, ListTree, Info, CalendarRange, History, ClipboardCheck,
   PackageCheck, FileBarChart, MonitorPlay, ListTodo, FileDiff, FileCheck2, BellRing, Boxes, BellOff, UserCog, Zap,
   UserX, UserCheck, KeyRound, MapPin,
+  Database,
 } from "lucide-react";
 // SheetJS is ~150KB gzipped and is only needed when someone actually imports
 // or exports a spreadsheet — a rare, PMO-only action. Loading it eagerly made
@@ -86,7 +88,7 @@ import {
   DK, LT, BRAND, DATA, TYPE, SP, R, MOTION, CATEGORICAL,
   STAGE_META, STAGE_ORDER, STAGE_FILTER_ORDER, PRIORITY_META, healthOf, perfStatus,
   KPI_INSIGHT, KPI_INSIGHT_PLAIN, TAB_INSIGHT, NAV_INSIGHT, STAGE_HINT, PRIORITY_HINT,
-  rampColor, RANK_RAMP, ALERT_RAMP, portfolioInsights, atmosphereBelow, heroTokens,
+  rampColor, RANK_RAMP, ALERT_RAMP, portfolioInsights, atmosphereBelow, heroTokens, STEP,
 } from "./theme.js";
 import {
   injectGlobals, useViewport, BP, Surface, Button, IconButton, Input, Select,
@@ -418,6 +420,8 @@ const PMO_NAV = [
   ...(AI_ON ? [{ id:"aistudio", Icon:Sparkles, label:"AI Studio" }] : []),
   // New PDDs from the E-PDD portal (PMO). Under Administration since 5 Nov 2026 (PMO), above User Management.
   { id:"review", Icon:ClipboardCheck, label:"PMO Review" },
+  // SAP figures beside the portal's (PMO and Head PMO; src/SapCheck.jsx). Preview first.
+  ...(SAP_ON ? [{ id:"sap", Icon:Database, label:"SAP Check" }] : []),
   { id:"users", Icon:Users,    label:"User Management" },
   { id:"log",   Icon:Activity, label:"Activity Log" },
   { id:"set",   Icon:Settings, label:"Settings" },
@@ -2435,18 +2439,18 @@ function TopProjectsBarChart({ T, rows, field, color, valueFmt, height = 320, on
               <span style={{ fontFamily:brandSerif(), fontSize:20, fontWeight:600, lineHeight:1, color: i < 3 ? lead : T.muted,
                 fontVariantNumeric:"tabular-nums", textAlign:"center" }}>{i + 1}</span>
               <span style={{ minWidth:0, display:"flex", flexDirection:"column", gap:5 }}>
-                <span style={{ display:"flex", alignItems:"baseline", gap:10, minWidth:0, flexWrap:"wrap" }}>
+                <span style={{ display:"flex", alignItems:"baseline", gap:"2px 10px", minWidth:0, flexWrap:"wrap" }}>
                   <span style={{ ...TYPE.bodySm, fontWeight:600, color:T.text, minWidth:0, overflow:"hidden", textOverflow:"ellipsis",
                     whiteSpace:"nowrap", flex:"1 1 160px" }}>{r.name}</span>
-                  <span style={{ display:"inline-flex", alignItems:"center", gap:10, flexShrink:0 }}>
+                  <span style={{ display:"inline-flex", alignItems:"center", gap:10, flexShrink:0, maxWidth:"100%", whiteSpace:"nowrap" }}>
                     {r.code && r.code !== "-" && <span style={{ ...TYPE.caption, fontFamily:"'JetBrains Mono',monospace", fontSize:10.5, color:T.dim }}>{r.code}</span>}
                     <CStageDots T={T} stage={r.workflow_stage} short size={6} />
                   </span>
                 </span>
                 <span aria-hidden="true" style={{ position:"relative", height:7, borderRadius:R.pill, background:trackBg, overflow:"hidden" }}>
                   {x.df > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.df), background:dfBg, borderRadius:R.pill, animationDelay:`${i * 45}ms` }} />}
-                  {x.bac > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.bac), background:T.gold, opacity:0.9, borderRadius:R.pill, animationDelay:`${80 + i * 45}ms` }} />}
-                  {x.rel > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.rel), background:T.positive, borderRadius:R.pill, animationDelay:`${160 + i * 45}ms` }} />}
+                  {x.bac > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.bac), background:STEP.approved, opacity:0.9, borderRadius:R.pill, animationDelay:`${80 + i * 45}ms` }} />}
+                  {x.rel > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:pct(x.rel), background:STEP.released, borderRadius:R.pill, animationDelay:`${160 + i * 45}ms` }} />}
                 </span>
               </span>
               <span style={{ ...TYPE.metricSm, fontSize:15, color: i === 0 ? lead : T.text, fontVariantNumeric:"tabular-nums",
@@ -2482,11 +2486,11 @@ function FinancialFlow({ T, d, isCompact }) {
   const steps = [
     { key:"df",       label:"DF Recommended", value:+d.df_recommended_total || 0, color:T.textOf(T.info),
       note:"After Finance Director review" },
-    { key:"approved", label:"Approved",       value:+d.approved_total || 0,       color:BRAND.blue,
+    { key:"approved", label:"Approved",       value:+d.approved_total || 0,       color:T.textOf(STEP.approved),
       note:"Sanctioned for execution" },
-    { key:"released", label:"Released",       value:+d.budget_consumed || 0,      color:T.textOf(T.positive),
+    { key:"released", label:"Released",       value:+d.budget_consumed || 0,      color:T.textOf(STEP.released),
       note:"Funds transferred to projects" },
-    { key:"paid",     label:"Paid",           value:+d.payments_made_total || 0,  color:T.textOf(T.cyan),
+    { key:"paid",     label:"Paid",           value:+d.payments_made_total || 0,  color:T.textOf(STEP.paid),
       note:"Finance-confirmed payments" },
   ];
   const base = steps[0].value || 1;
@@ -2494,7 +2498,7 @@ function FinancialFlow({ T, d, isCompact }) {
 
   return (
     <CChartCard T={T} icon={Wallet} color={T.gold} style={{ flexShrink:0 }} data-tour="money-flow"
-      title="Where the money is"
+      title="Where the budget is"
       insight={`Each stage of the CAPEX flow as a share of the DF-recommended budget · ${base > 1 ? Math.round(steps[3].value / base * 100) : 0}% of it paid so far`}>
 
       <div style={{ display:"flex", flexDirection:"column", gap:SP.md, marginTop:SP.sm }}>
@@ -3166,7 +3170,7 @@ function BreakdownSection({ T, session, onSelectProject }) {
                   )}
                 </>}
                 metrics={[
-                  { label:"Approved", value:fmtM(p.bac), color:(T.goldText || GOLD) },
+                  { label:"Approved", value:fmtM(p.bac), color:T.textOf(STEP.approved) },
                   { label:"Released", value:fmtM(p.amount_released) },
                 ]} />
             ))}
@@ -3801,7 +3805,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
           <span style={{ ...TYPE.caption, color:T.dim }}>{vpDPL.isCompact ? "Tap a project to open it" : "Click a row to view details"}</span>
         </div>
         <div style={{ display:"flex", alignItems:"center", gap:SP.lg, flexWrap:"wrap" }}>
-          {[["Approved (BAC)", bacSum, T.goldText || GOLD], ["Released", relSum, T.textOf(EMERALD)], ["DF recommended", dfSum, T.textSoft]].map(([l, v, c]) => (
+          {[["Approved (BAC)", bacSum, T.textOf(STEP.approved)], ["Released", relSum, T.textOf(STEP.released)], ["DF recommended", dfSum, T.textSoft]].map(([l, v, c]) => (
             <span key={l} style={{ display:"inline-flex", alignItems:"baseline", gap:6 }}>
               <span style={{ ...TYPE.caption, color:T.muted }}>{l}</span>
               <span style={{ ...TYPE.metricSm, fontSize:15, color:c, fontVariantNumeric:"tabular-nums" }}>{fmtM(v)}</span>
@@ -3828,7 +3832,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
               metrics.push({ label:"DF Recommended", value:fmtM(p.df_recommended_amount), color:(T.goldText || GOLD) });
             }
             if (activeCard === "budget_released" || activeCard === "released_early" || activeCard === "approved_unreleased") {
-              metrics.push({ label:"Released", value:fmtM(p.amount_released), color:T.textOf(EMERALD) });
+              metrics.push({ label:"Released", value:fmtM(p.amount_released), color:T.textOf(STEP.released) });
             }
             if (activeCard === "released_unpaid") {
               metrics.push({ label:"Paid", value:fmtM(p.payments_made || 0), color:T.textOf(VIOLET) },
@@ -3873,7 +3877,7 @@ function DashProjectList({ T, projects, tab, activeCard, onSelectProject, note =
             { key:"df", label:"DF Recommended", align:"right", width:130, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:(T.goldText || GOLD) }}>{fmtM(p.df_recommended_amount)}</span> },
           ] : []),
           ...((activeCard === "budget_released" || activeCard === "released_early" || activeCard === "approved_unreleased") ? [
-            { key:"rel", label:"Released", align:"right", width:110, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:T.textOf(EMERALD) }}>{fmtM(p.amount_released)}</span> },
+            { key:"rel", label:"Released", align:"right", width:110, render:(p) => <span style={{ ...TYPE.bodySm, fontWeight:600, fontVariantNumeric:"tabular-nums", color:T.textOf(STEP.released) }}>{fmtM(p.amount_released)}</span> },
           ] : []),
           ...(activeCard === "released_unpaid" ? [
             { key:"rel", label:"Released", align:"right", width:104, render:(p) => <span style={{ ...TYPE.bodySm, fontVariantNumeric:"tabular-nums", color:T.textSoft }}>{fmtM(p.amount_released)}</span> },
@@ -4419,12 +4423,12 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
                 <div data-hero-money style={{ marginTop:8, paddingRight: cpt ? 0 : 24, width: cpt ? "100%" : 210, alignSelf: cpt ? "stretch" : "flex-end" }}
                   aria-label={`Approved ${fmtM(ap)} and released ${fmtM(rl)} of ${fmtM(df)} DF recommended`}>
                   <div aria-hidden="true" style={{ position:"relative", height:5, borderRadius:R.pill, background:"rgba(255,255,255,0.12)", overflow:"hidden" }}>
-                    <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(ap), background:BRAND.gold, borderRadius:R.pill, opacity:0.9 }} />
-                    <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(rl), background:DATA.positive, borderRadius:R.pill, animationDelay:"140ms" }} />
+                    <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(ap), background:STEP.approved, borderRadius:R.pill, opacity:0.9 }} />
+                    <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(rl), background:STEP.released, borderRadius:R.pill, animationDelay:"140ms" }} />
                   </div>
                   <div style={{ display:"flex", justifyContent: cpt ? "flex-start" : "flex-end", gap:10, marginTop:5, ...TYPE.caption, fontSize:10.5, color:HT.heroFgMuted, whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums" }}>
-                    <span><span aria-hidden="true" style={{ display:"inline-block", width:6, height:6, borderRadius:2, background:BRAND.gold, marginRight:4 }} />Approved {fmtM(ap)}</span>
-                    <span><span aria-hidden="true" style={{ display:"inline-block", width:6, height:6, borderRadius:2, background:DATA.positive, marginRight:4 }} />Released {fmtM(rl)}</span>
+                    <span><span aria-hidden="true" style={{ display:"inline-block", width:6, height:6, borderRadius:2, background:STEP.approved, marginRight:4 }} />Approved {fmtM(ap)}</span>
+                    <span><span aria-hidden="true" style={{ display:"inline-block", width:6, height:6, borderRadius:2, background:STEP.released, marginRight:4 }} />Released {fmtM(rl)}</span>
                   </div>
                 </div>
               );
@@ -4499,7 +4503,7 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         const pdKv = kv("payments_made", fmtM(d.payments_made_total), "Finance-confirmed transfers");
         const remKv = remainingKv(d);
         const released = +d.budget_consumed || 0, unpaid = Math.max(0, released - (+d.payments_made_total || 0));
-        const C = { su:GOLD, df:BRAND.blueBright, ap:good, rl:DATA.cyan, pd:VIOLET };
+        const C = { su:STEP.su, df:STEP.df, ap:STEP.approved, rl:STEP.released, pd:STEP.paid };
         const steps = [
           { id:"su", label:"SU requested", m:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), color:C.su,
             node:<EditableKCard step dashData={d} index={0} T={T} label="SU Requested" accent={GOLD} canEdit={canEdit} kpiKey="su_requested" onSave={saveKPI} visual={null}
@@ -4912,7 +4916,7 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
   //    values, same payload.
   const vpPF = useViewport();
   const rail = !vpPF.isCompact;
-  const STEPS = [["basic","Basics"],["class","Classification"],["flow","Stage & flags"],["money","Money"],["sched","Schedule"],["notes","Notes"]];
+  const STEPS = [["basic","Basics"],["class","Classification"],["flow","Stage & flags"],["money","Budget"],["sched","Schedule"],["notes","Notes"]];
   const formRef = useRef(null);
   const [step, setStep] = useState("basic");
   useEffect(() => {
@@ -5068,7 +5072,7 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
           </div>
         </div>
 
-        {sec("money", "Money (PKR, full rupees)")}
+        {sec("money", "Budget (PKR, full rupees)")}
         <Row>
           {money("su_requested_amount", "SU Requested")}
           {money("df_recommended_amount", "DF Recommended", [{ label:"SU", value:toNumber(form.su_requested_amount) }])}
@@ -7392,8 +7396,8 @@ function CampusPage({ T, session, onSelectProject,
         const tiles = [
           { label:"Projects",  value:String(filtered.length), sub:`${k.approved + k.closed} approved or closed`, icon:FolderKanban, color:BRAND.blueBright, meter:share(k.approved + k.closed, filtered.length) },
           { label:"DF Rec",    value:fmtM(k.dfBudget), sub:"DF recommended", icon:Landmark, color:"#AFC3DA", meter:k.dfBudget > 0 ? 1 : 0 },
-          { label:"Approved",  value:fmtM(k.budget), sub:`${pct(k.budget, k.dfBudget)}% of DF`, icon:CheckCircle2, color:BRAND.gold, meter:share(k.budget, k.dfBudget) },
-          { label:"Released",  value:fmtM(k.released), sub:`${pct(k.released, k.dfBudget)}% of DF`, icon:Wallet, color:T.positive || EMERALD, meter:share(k.released, k.dfBudget) },
+          { label:"Approved",  value:fmtM(k.budget), sub:`${pct(k.budget, k.dfBudget)}% of DF`, icon:CheckCircle2, color:STEP.approved, meter:share(k.budget, k.dfBudget) },
+          { label:"Released",  value:fmtM(k.released), sub:`${pct(k.released, k.dfBudget)}% of DF`, icon:Wallet, color:STEP.released, meter:share(k.released, k.dfBudget) },
           { label:"Remaining", value:fmtM(k.dfBudget - k.budget), sub:"DF not yet approved", icon:PiggyBank, color:T.info || BRAND.blueBright, meter:share(k.dfBudget - k.budget, k.dfBudget) },
         ];
         return (<div style={{ marginBottom:SP.lg, flexShrink:0 }}>
@@ -7494,7 +7498,7 @@ function CampusPage({ T, session, onSelectProject,
                   metrics={[
                     { label:"Campus", value: p.campus || "—" },
                     { label:"DF Rec", value: fmtM(p.df_recommended_amount) },
-                    { label:"Approved", value: fmtM(p.bac), color:(T.goldText || GOLD) },
+                    { label:"Approved", value: fmtM(p.bac), color:T.textOf(STEP.approved) },
                   ]} />
               );
             })}
@@ -8457,7 +8461,7 @@ function PerformancePage({ T, session, onSelectProject }) {
   };
   const okCost = portCPI != null && portCPI >= 0.95, okSched = portSPI != null && portSPI >= 0.95;
   const heroTitle = executing.length === 0
-    ? "No project is executing with progress and money released yet"
+    ? "No project is executing with progress and budget released yet"
     : `${executing.length} project${executing.length === 1 ? "" : "s"} executing with money released: ${okCost ? "cost on track" : "cost overrunning"}, ${okSched ? "schedule on track" : "schedule behind"}`;
   const delayedN = rows.filter(r => r.schedule_flag === "delayed").length;
   const overN = rows.filter(r => r.budget_flag === "over").length;
@@ -9222,21 +9226,20 @@ function ProjectMoneyBar({ T, df, su, approved, released, paid, isCompact }) {
   const v = (x) => Math.max(0, Number(x) || 0);
   const scale = Math.max(v(df), v(approved), v(released), v(paid), 1);
   const w = (x) => `${Math.min(100, (v(x) / scale) * 100)}%`;
-  const gold = T.heroAccent || BRAND.gold;
   const items = [
     ["DF recommended", df, T.heroFgDim || "rgba(255,255,255,0.4)"],
-    ["Approved", approved, gold],
-    ["Released", released, EMERALD],
-    ["Paid", paid, DATA.info],
+    ["Approved", approved, STEP.approved],
+    ["Released", released, STEP.released],
+    ["Paid", paid, STEP.paid],
   ];
   const tip = [su ? `SU requested ${fmtFull(su)}` : null, ...items.map(([l, x]) => `${l} ${v(x) ? fmtFull(x) : "—"}`)].filter(Boolean).join(" · ");
   return (
     <div data-money-bar="" title={tip} style={{ marginTop:SP.md, maxWidth:620 }}>
       <div aria-hidden="true" style={{ position:"relative", height:8, borderRadius:R.pill, overflow:"hidden",
         background:T.heroDivider || "rgba(255,255,255,0.16)" }}>
-        {v(approved) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(approved), background:gold, opacity:0.9, borderRadius:R.pill }} />}
-        {v(released) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(released), background:EMERALD, borderRadius:R.pill, animationDelay:"120ms" }} />}
-        {v(paid) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:"50%", bottom:0, width:w(paid), background:DATA.info, animationDelay:"240ms" }} />}
+        {v(approved) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(approved), background:STEP.approved, opacity:0.9, borderRadius:R.pill }} />}
+        {v(released) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:w(released), background:STEP.released, borderRadius:R.pill, animationDelay:"120ms" }} />}
+        {v(paid) > 0 && <span className="ds-grow" style={{ position:"absolute", left:0, top:"50%", bottom:0, width:w(paid), background:STEP.paid, animationDelay:"240ms" }} />}
       </div>
       <div style={{ display:"flex", flexWrap:"wrap", gap: isCompact ? "4px 12px" : "4px 18px", marginTop:7 }}>
         {items.map(([l, x, c]) => (
@@ -9530,7 +9533,7 @@ function ProjectTimeline({ T, p, evm, isCompact }) {
   );
 }
 
-function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToDiscussion }) {
+function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToDiscussion, onOpenSap }) {
   const [evm,          setEvm]          = useState(null);
   // Open "Pending PR" tasks on this project (Tasks/Goals, PMO only, 12 Nov 2026).
   const [prCount,      setPrCount]      = useState(0);
@@ -9791,12 +9794,12 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           const m1 = (v) => v ? `${(v / 1e6).toFixed(1)}M` : "—";
           const base = bac || df;
           const figs = [
-            { k:"approved", label: bac ? "Approved" : "DF recommended", v: bac || df, c: bac ? T.gold : T.muted, sub: bac && df && df !== bac ? `DF ${m1(df)}` : bac ? "Approved budget (BAC)" : "Not approved yet", f: base ? 1 : 0 },
-            { k:"released", label:"Released", v:rel, c:EMERALD, sub: base && rel ? `${Math.round(rel / base * 100)}% of ${bac ? "approved" : "DF"}` : "Nothing released yet", f: base ? rel / base : 0 },
-            { k:"paid", label: vpD.isCompact ? "Paid" : "Payments made", v:paid, c:T.info, sub: rel && paid ? `${Math.round(paid / rel * 100)}% of released` : "No payments recorded", f: base ? paid / base : 0 },
+            { k:"approved", label: bac ? "Approved" : "DF recommended", v: bac || df, c: bac ? STEP.approved : T.muted, sub: bac && df && df !== bac ? `DF ${m1(df)}` : bac ? "Approved budget (BAC)" : "Not approved yet", f: base ? 1 : 0 },
+            { k:"released", label:"Released", v:rel, c:STEP.released, sub: base && rel ? `${Math.round(rel / base * 100)}% of ${bac ? "approved" : "DF"}` : "Nothing released yet", f: base ? rel / base : 0 },
+            { k:"paid", label: vpD.isCompact ? "Paid" : "Payments made", v:paid, c:STEP.paid, sub: rel && paid ? `${Math.round(paid / rel * 100)}% of released` : "No payments recorded", f: base ? paid / base : 0 },
           ];
           return (
-            <Card title="Money and progress" style={{ marginTop:SP.lg, flex:1, display:"flex", flexDirection:"column" }}>
+            <Card title="Budget and progress" style={{ marginTop:SP.lg, flex:1, display:"flex", flexDirection:"column" }}>
               <div data-ov="money" style={{ display:"grid", gridTemplateColumns:"repeat(3, minmax(0,1fr))", gap:SP.sm }}>
                 {figs.map((x, i) => (
                   <div key={x.k} title={`${x.label}: ${fmtFull(x.v)}`} style={{ background:T.card2, border:`1px solid ${T.border}`, borderTop:`2px solid ${x.c}`,
@@ -10333,7 +10336,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
             );
           })() : (
             <div data-evm-empty="" style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center", minHeight:220 }}>
-              <EmptyState T={T} icon={TrendingUp} tone={T.info} compact title="EVM starts when money is released"
+              <EmptyState T={T} icon={TrendingUp} tone={T.info} compact title="EVM starts when budget is released"
                 message="EVM data not available yet. Project has not started execution." />
             </div>
           )}
@@ -10433,6 +10436,10 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
               approved={evm.bac} df={details.df_recommended_amount} released={details.amount_released}
               plannedEnd={details.end_date} onOpenTab={() => setTab("pcr")} />
           </Suspense>
+        )}
+
+        {SAP_ON && session?.role === "pmo" && !(typeof window !== "undefined" && window.__PMO_SIM__) && (
+          <Suspense fallback={null}><SapCard T={T} session={session} supa={supa} code={details.code} released={details.amount_released} onOpenCheck={onOpenSap} /></Suspense>
         )}
 
         {/* Wave 3 (perf): a compact people tile (no stretched card with an empty band); the space it gave
@@ -10897,6 +10904,14 @@ const InventoryPage = lazy(() => import("./Inventory.jsx").catch(() => {
   try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
   return { InventoryPage: () => null };
 }).then(m => ({ default: m.InventoryPage })));
+
+// SAP check and the project page's SAP card: one chunk, loaded when first shown (never in a build without SAP_ON).
+const sapModule = () => import("./SapCheck.jsx").catch(() => {
+  try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
+  return { SapCheckPage: () => null, SapCard: () => null };
+});
+const SapCheckPage = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCheckPage }))) : null;
+const SapCard = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCard }))) : null;
 
 // The PMO's To-Do List on a project (PMO, 20 Oct 2026): loaded only when its tab is opened, so the
 // project page sends no project_todos request until then. Reload once on a missing chunk, as above.
@@ -14928,6 +14943,7 @@ const PAGE_TITLES = {
   goals: WORKSPACE_ON
     ? { title:"PMO Workspace", subtitle:"Goals, tasks, pending PRs and PMO presentations" }
     : { title:"PMO Goals", subtitle:"The team's goals, tasks and pending PRs" },
+  sap: { title:"SAP Check", subtitle:"SAP figures from the PS Dashboard beside the portal's" },
   inventory: { title:"Inventory", subtitle:"Items procured from FY 25-26 till present \u00b7 SAP ME2J" },
   cashflow: { title:"Project Cashflows", subtitle:"FY 26-27 monthly spend profile \u00b7 CAPEX including PMDC, with investment shown separately" },
   upd:  { title:"Updates",         subtitle:"Project comments and communications" },
@@ -16327,6 +16343,7 @@ export default function App() {
     // empty list rather than saying anything.
     (page === "review" && session?.role !== "pmo" && !reviewAllowed) ? "proj" :
     ((page === "cashflow" || page === "inventory" || page === "goals" || page === "achievements") && session?.role !== "pmo") ? "proj" :
+    (page === "sap" && (!SAP_ON || session?.role !== "pmo")) ? "proj" :
     (AI_ON && page === "aistudio" && session?.role !== "pmo") ? "proj" :   // AI Studio exists only in the preview build
     (page === "past" && session?.role !== "pmo" && !pastAllowed) ? "proj" :
     (page === "reports" && session?.role !== "pmo" && !reportsAllowed && !reportsPinned) ? "proj" :
@@ -16541,6 +16558,7 @@ export default function App() {
             onBack={closeProject}
             returnLabel={returnPage === "perf" ? "Performance" : "Projects"}
             onGoToDiscussion={(pid) => { setDiscussionProjectId(pid); closeProject(); setPage("upd"); }}
+            onOpenSap={() => { closeProject(); setPage("sap"); }}
           />
         ) : (
           <>
@@ -16603,6 +16621,12 @@ export default function App() {
         {effectivePage === "inventory" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <InventoryPage T={T} session={session} supa={supa} onOpenProject={openProject}
+              onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
+          </Suspense>
+        )}
+        {SAP_ON && effectivePage === "sap" && (
+          <Suspense fallback={<div style={{ flex:1 }} />}>
+            <SapCheckPage T={T} session={session} supa={supa} onOpenProject={openProject}
               onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
           </Suspense>
         )}

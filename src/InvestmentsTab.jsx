@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { TrendingUp, Plus, ArrowRightLeft, Search, X, Check, Pencil, ArrowUpRight } from "lucide-react";
-import { TYPE, SP, R, MOTION } from "./theme.js";
+import { TYPE, SP, R, MOTION, STEP } from "./theme.js";
 import { EmptyState, Skeleton, Button, Input, Select, Badge, Modal, useViewport, CAN_HOVER } from "./ui.jsx";
 import { PaymentsWindow, PAY_PATH, focusVisible, paymentsOn } from "./PaymentsWindow.jsx";
 import { ChartCard, DataTable, NameCell, StageDots, MoneyBar, RowActions, RowAction, moneyLegend, LegendRow } from "./ds.jsx";
@@ -170,7 +170,7 @@ export function InvestmentsTab({
     { label: "Approved", value: mM(totals.approved_total), full: totals.approved_total,
       sub: `${totals.approved_count || 0} sanctioned`, c: T.positive, meter: share(totals.approved_total) },
     { label: "Released", value: mM(totals.released_total), full: totals.released_total,
-      sub: "Budget released to date", c: T.positive, meter: share(totals.released_total) },
+      sub: "Budget released to date", c: STEP.released, meter: share(totals.released_total) },
     { label: "Payments Made", value: payFailed ? "—" : mM(pay.net), full: payFailed ? null : pay.net,
       sub: payFailed ? "Payments could not be loaded just now"
          : pay.n ? `${pay.n} payment${pay.n === 1 ? "" : "s"} · net` : "No payments listed yet",

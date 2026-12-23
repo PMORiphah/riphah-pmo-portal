@@ -34,13 +34,13 @@ export const V2_META = [
     "name": "Onyx",
     "mode": "dark",
     "group": "2.0",
-    "blurb": "Green-black marble and brass. The budget is read off one great dial.",
+    "blurb": "Green-black marble and brass, like a fine watch shop. The budget is read off one great dial.",
     "swatch": {
-      "side": "#04170F",
-      "page": "#050D0A",
-      "hero": "#0A1410",
-      "accent": "#5FC79A",
-      "line": "#D9B36A"
+      "side": "#070F0B",
+      "page": "#060D0A",
+      "hero": "#0C1A14",
+      "accent": "#D9B26C",
+      "line": "#F0D9A6"
     }
   },
   {
