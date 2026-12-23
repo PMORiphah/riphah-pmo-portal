@@ -52,7 +52,7 @@ const NS = 12, DIAL = HEAD + `
 // u_R: case radius, bezel width, outer and inner radius of the scale. u_G: glass radius, its ring, -, -
 uniform vec4 u_seg[${NS}]; uniform vec4 u_col[${NS}]; uniform float u_o[${NS}];   // from, to (turns), ring, kind | colour, lift | strength
 uniform vec2 u_r[5]; uniform float u_lim[5];                                    // middle and width of each ring; how far it is drawn
-uniform vec2 u_tk; uniform vec4 u_pip[5]; uniform float u_pa[5];                 // scale: small and large step (turns); jewels
+uniform vec2 u_tk;                                                               // scale: small and large step (turns)
 uniform vec4 u_ms; uniform vec2 u_mr;                                            // the measured stretch: colour, strength; from, to
 void main(){
   px = 1. / u_k; vec2 p = vec2(gl_FragCoord.x - .5 * u_res.x, .5 * u_res.y - gl_FragCoord.y) / u_k;
@@ -126,12 +126,10 @@ void main(){
             en *= 1. - .55 * smoothstep(.72, 1., abs(x));
             float gx = room(normalize(vec3(e * x * .62, .84))); en += (.40 + .60 * c) * .16 * max(0., gx - .22);           // the fired surface, glossy and slightly domed
             float cap = sm(abs(dd + 1.1 * s) - .9 * s); if (hi < .999) en = mix(en, BRL * (.35 + .5 * abs(dot(tg, K))), cap);
-          } else if (g.w < 1.5) {                                                  // waiting: only the cuts, no enamel
+          } else {                                                  // waiting: only the cuts, no enamel
             float pitch = 6.2 * max(s, .78), v = fract((th * TAU * rc + (r - rc) * .85) / pitch) - .5; float ln = sm((abs(v) - .17) * pitch * .76);
             en = c * (.055 + ln * (.62 + .30 * ray)) + floor_ * .45; float rim = max(sm(abs(abs(x) * hw - hw + .9) - .6), sm(abs(dd + .7) - .7)); en = mix(en, c * .72, .85 * rim);
-          } else {                                                                 // approved, not yet released: an amber edge set into the approved ring
-            float in_ = sm(r - (rc - hw * .22)); float pitch = 4.6 * max(s, .8), v = fract((th * TAU * rc + (r - rc) * .85) / pitch) - .5;
-            en = c * (.62 + .30 * sm((abs(v) - .22) * pitch)); en = mix(en, vec3(.004), sm(abs(r - (rc - hw * .22)) - .6)); cv *= in_; }
+          }
           tr = mix(tr, en * br, cv); }
         col = mix(col, wr, sm(abs(r - rc - tk * (hw + .75 * s)) - .8 * s)); col = mix(col, tr, sm(d)); }
       col *= mix(.45, 1., smoothstep(0., 7. * s, sI - r));                           // the flange's shade on the floor
@@ -153,12 +151,6 @@ void main(){
     float moon_ = smoothstep(1.150, 1.163, length(p / sO + K * .30)) * smoothstep(.1, .95, dot(e, K));   // the crescent a domed crystal always shows
     col += vec3(.50, .84, .70) * (.0125 * pane * smoothstep(.62, -.62, q.y) * smoothstep(-.75, .6, dot(p / sO, K)) + .050 * moon_ * smoothstep(.72, 1., d)); col += vec3(.60, .76, .90) * .010 * smoothstep(.55, 1., d) * (.4 + .6 * max(0., dot(e, K)));
     col += BRL * .10 * pow(max(0., dot(e, -K)), 10.) * exp(-(sO - r) / (2.4 * s)); }
-  if (r > sI) {
-    // jewels: where each ring ends, carried out to the bezel
-    for (int i = 0; i < 5; i++) { float A = u_pip[i].w * TAU; vec2 c = vec2(sin(A), -cos(A)) * (sO + 9. * s); vec2 d = p - c; float l = length(d), jr = 3.9 * max(s, .8);
-      if (l < jr + 5. && u_pa[i] > .01) { float k2 = l / jr; vec3 g = pow(u_pip[i].rgb, vec3(1.5)) * (.40 + 1.5 * k2 * k2 * (.4 + .6 * max(0., -dot(d, K) / jr))) + 1.1 * exp(-dot(d - K * jr * .42, d - K * jr * .42) / (.06 * jr * jr));
-        vec3 st = mix(wire(d / max(l, .01), l, jr + .8 * s, 1.1 * s, .9, BRL), g, sm(l - jr)); col *= 1. - .5 * u_pa[i] * clamp(.5 - (length(d + K * 1.6 * s) - jr - 1.6 * s) / (2. * s), 0., 1.); col = mix(col, st, u_pa[i] * sm(l - jr - 1.7 * s)); } }
-  }
   vec3 c = out4(col); float al = body + sh * (1. - body); gl_FragColor = vec4(c * body, al);
 }`;
 // a sub-dial: its own brass case, a snailed (azure) floor. u_kind 0 = an arc on a scale, 1 = one mark per project
@@ -231,18 +223,18 @@ const STYLE = `
 .${C}-mid>div{display:flex;flex-direction:column;align-items:center;transition:opacity .16s,transform .16s}
 .${C}-mid>div.sw{opacity:0;transform:translateY(3px)}
 .${C}-mid .n{font-weight:600;font-size:var(--mn);line-height:1.2}
-.${C}-mid .f{font:600 var(--mf)/1.02 ${SERIF};font-variation-settings:'opsz' 28;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.01em;margin:4px 0 3px;color:#FBF6E9}
+.${C}-mid .f{font:600 var(--mf)/1.02 ${SERIF};font-variation-settings:'opsz' 15;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.01em;margin:4px 0 3px;color:#FBF6E9}
 .${C}-mid .c{font-weight:600;font-size:var(--ms);line-height:1.3}
 .${C}-mid .s{font-size:var(--ms);line-height:1.36;color:var(--so);margin-top:3px;max-width:var(--mw);text-wrap:balance}
 .${C}-go{font:600 13px/1 var(--sans,Inter,sans-serif);color:#F0D9A6;background:none;border:0;border-bottom:1px solid var(--b1);padding:5px 1px 3px;margin-top:4px;cursor:pointer;pointer-events:auto;border-radius:0}
 .${C}-go:hover{color:#FFF3D6}
 .${C}-col{position:absolute;display:flex;flex-direction:column;justify-content:space-between}
-.${C} h3{margin:0;font:600 var(--h)/1.16 ${SERIF};font-variation-settings:'opsz' 28;color:#FBF6E9;letter-spacing:0}
+.${C} h3{margin:0;font:600 var(--h)/1.16 ${SERIF};font-variation-settings:'opsz' 15;color:#FBF6E9;letter-spacing:0}
 .${C}-sub{margin:3px 0 0;font-size:13px;line-height:1.4;color:var(--so)}
 .${C}-hd{padding-bottom:10px;border-bottom:1px solid var(--b2);position:relative}
 .${C}-hd::after{content:"";position:absolute;left:0;bottom:-2px;width:64px;height:3px;background:linear-gradient(180deg,#F3DDA9,#A77B38)}
 /* a reading: a line of the ledger. The figures stand in one column, digit under digit */
-.${C}-r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:10px;align-items:baseline;width:100%;background:none;border:0;margin:0;padding:7px 0 6px;font:inherit;color:inherit;text-align:left;cursor:pointer;position:relative;border-radius:3px}
+.${C}-r{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:10px;align-items:baseline;width:100%;background:none;border:0;margin:0;padding:5px 0 4px;font:inherit;color:inherit;text-align:left;cursor:pointer;position:relative;border-radius:3px}
 .${C}.nw .${C}-r{column-gap:8px}
 .${C}-r::before{content:"";position:absolute;inset:0 -10px;border-radius:5px;opacity:0;transition:opacity .25s;background:linear-gradient(90deg,rgba(217,178,108,.15),rgba(217,178,108,.04) 70%,transparent);pointer-events:none}
 .${C}-r.on::before{opacity:1}
@@ -259,8 +251,8 @@ const STYLE = `
 .${C}-b b{font-weight:600;font-size:14px;color:#F2F4EE;font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.01em}
 div.${C}-b{cursor:default}
 button.${C}-b:hover,button.${C}-b.on{color:#FFF3D6}
-.${C}-g{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;border-bottom:1px solid var(--b3);padding:2px 0 3px}
-.${C}-g:last-of-type{border-bottom-color:transparent}
+.${C}-g{flex:1 1 auto;border-bottom:1px solid var(--b3);padding:var(--gp) 0 2px}
+.${C}-g:last-of-type{border-bottom:0}
 .${C} :is(.${C}-r,.${C}-b) :is(.f,.n,.u,b,span){transition:color .25s}
 .${C}.sel .${C}-r:not(.on) :is(.f,.n),.${C}.sel .${C}-b:not(.on) b{color:#A9B7AE}
 .${C}.sel .${C}-r:not(.on) .u,.${C}.sel .${C}-b:not(.on){color:var(--mu)}
@@ -268,13 +260,13 @@ button.${C}-b:hover,button.${C}-b.on{color:#FFF3D6}
 .${C}-subs{display:flex;justify-content:space-between;gap:10px}
 .${C}:not(.ph) .${C}-ap{margin-bottom:11px;display:flex;align-items:baseline;gap:10px;padding-top:11px;border-top:1px solid var(--b2);white-space:nowrap;overflow:hidden}
 .${C}-ap{font-size:13px;line-height:1.3;color:var(--so);margin:0 0 7px}
-.${C}-ap b{display:block;font:600 calc(var(--h)*.8)/1.2 ${SERIF};font-variation-settings:'opsz' 28;color:#FBF6E9}
-.${C}-c{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:center;cursor:pointer;border-radius:10px;min-width:0}
+.${C}-ap b{display:block;font:600 calc(var(--h)*.8)/1.2 ${SERIF};font-variation-settings:'opsz' 15;color:#FBF6E9}
+.${C}-c{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:center;cursor:pointer;border-radius:10px;min-width:0}
 .${C}-c i{display:grid;place-items:center;position:relative;width:var(--cd);height:var(--cd);font-style:normal}
 .${C}-c>span{position:relative;z-index:1}
 .${C}-c i canvas{left:50%;top:50%;transform:translate(-50%,-50%)}
 .${C}-c .f{position:relative;font-weight:600;font-size:calc(var(--cd)*.142);letter-spacing:-.03em;font-variant-numeric:lining-nums tabular-nums;color:#FFFDF6}
-.${C}-c .f.big{font:600 calc(var(--cd)*.25)/1 ${SERIF};font-variation-settings:'opsz' 28;letter-spacing:0}
+.${C}-c .f.big{font:600 calc(var(--cd)*.25)/1 ${SERIF};font-variation-settings:'opsz' 15;letter-spacing:0}
 .${C}-c .n{display:block;font-weight:600;font-size:14px;line-height:1.25}
 .${C}-c .u{display:block;font-size:12.5px;line-height:1.34;color:var(--so);text-wrap:balance}
 .${C}:not(.ph) .${C}-c .u{white-space:nowrap}
@@ -296,8 +288,8 @@ button.${C}-b:hover,button.${C}-b.on{color:#FFF3D6}
 .${C}.ph .${C}-r .n{font-size:13px;line-height:1.24}.${C}.ph .${C}-r .u{font-size:12px;line-height:1.32}
 .${C}.ph .${C}-k{width:20px;height:20px;font-size:12px;margin-top:3px}
 .${C}.ph .${C}-r.sm{min-height:46px;padding:4px 0}.${C}.ph .${C}-r.sm .f{font-size:16px;margin:0}.${C}.ph .${C}-r.sm .t{display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:baseline}.${C}.ph .${C}-r.sm .f{grid-column:1/-1}
-.${C}.ph .${C}-subs{margin-top:10px;gap:16px}.${C}.ph .${C}:not(.ph) .${C}-ap{margin-bottom:11px;display:flex;align-items:baseline;gap:10px;padding-top:11px;border-top:1px solid var(--b2);white-space:nowrap;overflow:hidden}
-.${C}-ap{margin:12px 0 0}.${C}.ph .${C}-ap b{display:inline;margin-right:8px}.${C}.ph .${C}-c{gap:5px}
+.${C}.ph .${C}-subs{margin-top:9px;gap:16px}
+.${C}.ph .${C}-ap{margin:11px 0 0}.${C}.ph .${C}-ap b{display:inline;margin-right:8px}.${C}.ph .${C}-c{gap:5px}
 .${C}.tb{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:34px;align-items:start}.${C}.tb>.${C}-hd{grid-column:1/-1;margin-bottom:12px}
 @media (prefers-reduced-motion:reduce){.${C} *{transition:none!important;animation:none!important}}
 @media print{.${C}-stone,.${C}-shade,.${C}-lamp{display:none}}
@@ -308,7 +300,7 @@ name: "The capital dial",
 idea: "One precise instrument: a full turn of the dial is everything requested, and each ring turns only as far as the budget has come.",
 mount(root, { D, reduced, openList }) {
   if (!document.getElementById(C + "-css")) { const s = document.createElement("style"); s.id = C + "-css"; s.textContent = STYLE; document.head.append(s); }
-  const suTop = D.su >= Math.max(D.df, D.approved, D.released), FULL = Math.max(D.su, D.df, D.approved, D.released, 1), turn = (v) => v / FULL, deg = (v) => (v / FULL) * 360;
+  const suTop = D.su >= Math.max(D.df, D.approved, D.released), FULL = Math.max(D.su, D.df, D.approved, D.released + D.approvedNotReleased, 1), turn = (v) => v / FULL, deg = (v) => (v / FULL) * 360;
   const turnTxt = `One full turn is ${m1(FULL)}${suTop ? " requested" : ""}`, onApp = pc(D.releasedOnApproved, D.approved), sameScale = D.carry <= FULL, carryFull = sameScale ? FULL : nice(D.carry * 1.05);
   let hq = false; try { hq = localStorage.getItem("pmo-living-hq") === "1"; } catch { /* private window */ }
 
@@ -321,12 +313,12 @@ mount(root, { D, reduced, openList }) {
     approved: { n: "Approved", v: D.approved, a: 0, b: D.approved, k: "teal", u: `${D.approvedN} of ${many(D.projects, "project")}, ${pc(D.approved, D.df)} of DF`, c: pc(D.approved, D.df) + " of DF recommended", s: `Approved on ${D.approvedN} of ${many(D.projects, "project")}.` },
     budgeted: { n: "Budgeted", v: D.budgeted, a: 0, b: D.budgeted, k: "teal", c: pc(D.budgeted, D.approved) + " of approved", s: `${many(D.budgetedN, "approved project")} from the original CAPEX.`, p: "Approved, from the original CAPEX." },
     nonBudgeted: { n: "Non-budgeted", v: D.nonBudgeted, a: D.budgeted, b: D.approved, k: "teal", c: pc(D.nonBudgeted, D.approved) + " of approved", s: `${many(D.nonBudgetedN, "approved project")}, added later.` },
-    released: { n: "Budget released", v: D.released, a: 0, b: D.released, k: "cyan", u: many(D.releasedN, "project"), c: onApp + " of approved" + (early ? "*" : ""), s: early ? `*And ${m1(D.releasedEarly)} on ${D.releasedEarlyN} not yet approved.` : `Released on ${many(D.releasedN, "project")}, all of them approved.`, p: early ? `*Leaves out ${m1(D.releasedEarly)} on ${D.releasedEarlyN} not yet approved.` : "" },
+    released: { n: "Budget released", v: D.released, a: 0, b: D.released, k: "cyan", u: many(D.releasedN, "project"), c: onApp + " of approved", s: early ? `${m1(D.releasedOnApproved)} of ${m1(D.approved)}, and ${m1(D.releasedEarly)} on ${D.releasedEarlyN} not yet approved.` : `Released on ${many(D.releasedN, "project")}, all of them approved.`, p: `${m1(D.releasedOnApproved)} of ${m1(D.approved)} approved is ${onApp}.` + (early ? ` ${m1(D.releasedEarly)} more is on ${D.releasedEarlyN} not yet approved.` : "") },
     releasedEarly: { n: "Released before approval", v: D.releasedEarly, a: D.releasedOnApproved, b: D.released, k: "cyan", h: 1, c: pc(D.releasedEarly, D.released) + " of released", s: early ? `On ${many(D.releasedEarlyN, "project")} still awaiting approval.` : "Nothing was released before approval." },
     paid: { n: "Payments made", v: D.paid, a: 0, b: D.paid, k: "violet", u: pc(D.paid, D.released) + " of released", c: pc(D.paid, D.released) + " of released", s: "Paid out and confirmed by Finance.", go: "View payments" },
     suCut: { n: "Not recommended by DF", v: D.suCut, a: D.df, b: D.df + D.suCut, k: "muted", h: 1, u: "by DF, " + pc(D.suCut, D.su) + " of SU", c: pc(D.suCut, D.su) + " of SU requested", s: "Requested, but not recommended by DF.", go: "View list" },
     remaining: { n: "Remaining CAPEX", v: D.remaining, a: D.approved, b: D.approved + D.remaining, k: "amber", h: 1, u: `awaiting approval, ${pc1(D.remaining, D.df)} of DF`, c: pc1(D.remaining, D.df) + " of DF recommended", s: "Recommended by DF, still awaiting approval." },
-    approvedNotReleased: { n: "Approved, not yet released", v: D.approvedNotReleased, a: D.approved - D.approvedNotReleased, b: D.approved, k: "amber", h: 1, u: pc(D.approvedNotReleased, D.approved) + " of approved", c: pc(D.approvedNotReleased, D.approved) + " of approved", s: "On approved projects, still to be released." },
+    approvedNotReleased: { n: "Approved, not yet released", v: D.approvedNotReleased, a: D.released, b: D.released + D.approvedNotReleased, k: "amber", h: 1, u: pc(D.approvedNotReleased, D.approved) + " of approved", c: pc(D.approvedNotReleased, D.approved) + " of approved", s: "On approved projects, still to be released." },
     unpaid: { n: "Released, not yet paid", v: D.unpaid, a: D.paid, b: D.paid + D.unpaid, k: "amber", h: 1, u: pc(D.unpaid, D.released) + " of released", c: pc(D.unpaid, D.released) + " of released", s: `Released on ${many(D.unpaidN, "project")}, payment still to be made.` },
     carry: { n: "Carry forward", v: D.carry, k: "soft", c: `${many(D.carryN, "project")} from prior FY`, s: sameScale ? "Earlier years, a separate budget: its own small dial, same scale." : `Earlier years, a separate budget: its own small dial, one turn is ${m1(carryFull)}.`, p: "Earlier years, a separate budget.", off: 1 },
     pcd: { n: "PCDs received", v: D.pcd, k: "teal", count: 1, c: `of ${many(D.projects, "project")}`, s: "Projects closed with their PCD. A count of projects.", off: 1 },
@@ -341,8 +333,8 @@ mount(root, { D, reduced, openList }) {
     { k: "df", r: 1, a: 0, b: D.df, c: "blue" }, { k: "suCut", r: 1, a: D.df, b: D.df + D.suCut, c: "muted", h: 1, t: ["not recommended", "not rec."] },
     { k: "budgeted", p: "approved", r: 2, a: 0, b: D.budgeted, c: "teal" }, { k: "nonBudgeted", p: "approved", r: 2, a: D.budgeted, b: D.approved, c: "teal", up: 1 },
     { k: "remaining", r: 2, a: D.approved, b: D.approved + D.remaining, c: "amber", h: 1, t: ["awaiting approval", "awaiting"] },
-    { k: "approvedNotReleased", r: 2, a: D.approved - D.approvedNotReleased, b: D.approved, c: "amber", rail: 1 },
     { k: "released", r: 3, a: 0, b: D.releasedOnApproved, c: "cyan" }, { k: "releasedEarly", p: "released", r: 3, a: D.releasedOnApproved, b: D.released, c: "cyan", h: 1 },
+    { k: "approvedNotReleased", r: 3, a: D.released, b: D.released + D.approvedNotReleased, c: "amber", h: 1, t: ["not yet released", "not released"] },
     { k: "paid", r: 4, a: 0, b: D.paid, c: "violet" }, { k: "unpaid", r: 4, a: D.paid, b: D.paid + D.unpaid, c: "amber", h: 1, t: ["not yet paid", "unpaid"] },
   ];
   SEG.forEach((s) => { s.o = 1; s.l = 0; });
@@ -351,7 +343,7 @@ mount(root, { D, reduced, openList }) {
 
   let col = {}, G, dpr = 1, k = 1, W = 0, phone = false, tab = false, FF = "Inter", cx = 0, cy = 0, el, face, cvG, cvN, cN, gl, pD, pS, handEl, shEl, faceL, faceR, moon, mid, midIn, say, sayGo, grip, hit, lamp, btns = {}, subs = [], dead = false;
   let sel = null, show = "rest", free = null, theta = reduced ? deg(D.approved) : 0, vel = 0, target = deg(D.approved), t0 = 0, entered = !!reduced, dirty = true, words = true, rest = 0, ms = { a: 0, b: 0, o: 0 }, raf = 0, vis = true, last = 0, backT = 0, clearT = 0, drag = null, swT = 0;
-  let crisp = 0, tall = 560, KX = -.55, KY = -.8, PX = 0, PY = 0, near = 0, nearT = 0, tick = 0, slow = 0, seen = 0, subAt = 0, subK = 9, on = reduced ? 1 : 0;
+  let clk = 0, drawn = -1, crisp = 0, tall = 560, KX = -.55, KY = -.8, PX = 0, PY = 0, near = 0, nearT = 0, tick = 0, slow = 0, seen = 0, subAt = 0, subK = 9, on = reduced ? 1 : 0;
 
   // the theme's own colours, read once from the page
   const probe = document.createElement("canvas"); probe.width = probe.height = 1; const pg = probe.getContext("2d", { willReadFrequently: true });
@@ -379,41 +371,45 @@ mount(root, { D, reduced, openList }) {
     c.beginPath(); c.arc(0, 0, R + h, A(a + q), A(flush ? b : b - q)); if (!flush) c.arc(...x(b - q, R), h, A(b - q), A(b - q) + Math.PI); c.arc(0, 0, R - h, A(flush ? b : b - q), A(a + q), true); c.arc(...x(a + q, R), h, A(a + q) + Math.PI, A(a + q) + TAU); c.closePath();
     c.fillStyle = "#07100C"; c.fill(); c.lineWidth = 1; c.strokeStyle = "rgba(217,178,108,.62)"; c.stroke();
   }
-  function names(now) {
-    const c = cN, S = 2 * G.R, e = entered ? 9 : (now - t0) / 1000, o = entered ? 1 : ease((e - .9) / .6), f = `650 ${G.ef}px ${FF}`; c.clearRect(-S / 2, -S / 2, S, S);
-    const step = nice(FULL / 12); c.globalAlpha = entered ? 1 : ease((e - .35) / .6);
-    for (let v = step, i = 1; v < FULL; v += step, i++) { const d = deg(v); if ((phone && i % 2) || d > 360 - (phone ? 15 : 12)) continue; const nt = phone ? String(v) : v.toLocaleString("en-US"), nff = `600 ${G.nf}px 'Bodoni Moda',Didot,Georgia,serif`; c.font = nff; if (Math.abs((entered ? target : deg(D.approved)) - d) < c.measureText(nt).width / 2 / G.nr / RAD + (phone ? 7 : 11) / G.nr / RAD) continue;   // the numeral the hand rests on is left out, never half covered
-      curved(c, nt, G.nr, d, nff, css(IVORY, .96), "c", d > 95 && d < 265); }
-    const wid = (t, r) => c.measureText(t).width / r / RAD, light = (q) => css(q === "muted" ? [203, 213, 206] : mix(col[q], W3, .42));
-    RNAME.forEach((n, i) => { const so = SEG.find((s) => s.r === i).o, R = G.r[i]; c.font = f; const sp = wid(n, R), cap = G.ws[i] * .42 / R / RAD, full = deg(RMAX[i]) > 360 - sp - 6; c.globalAlpha = o * (.62 + .38 * so);
-      if (full) plate(c, R, G.ws[i], 359.2 - sp - 2 * cap, 359.7, true);
-      curved(c, n, R, 359.2 - cap, f, light(RCOL[i]), "e"); });
-    for (const q of SEG) { if (!q.t) continue; let a = deg(q.a), b = deg(q.b); const R = G.r[q.r]; c.font = f; b = Math.min(b, 358 - wid(RNAME[q.r], R) - .84 * G.ws[q.r] / R / RAD);
-      const t = q.t.find((x) => wid(x, R) + (phone ? 12 : 16) < b - a); if (!t) continue; const sp = wid(t, R), m = (a + b) / 2, pd = G.ws[q.r] * .42 / R / RAD; c.globalAlpha = o * (.62 + .38 * q.o);
+  // how clear of the hand something is (0 under it, 1 beside it): half = its half width and R its radius, both in px
+  const clearOf = (d, half, R) => { const a = Math.abs(((theta - d + 540) % 360) - 180) * RAD * R, w = R > G.mm - G.mr - 2 ? G.mr + 1 : 1.6 + (phone ? 2.6 : 4.8 * G.s) * clamp((G.sI - R) / (G.sI - G.gl), 0, 1); return clamp((a - half - w) / 2.5, 0, 1); };
+  function names() {
+    const c = cN, S = 2 * G.R, e = entered ? 9 : clk, o = entered ? 1 : ease((e - .9) / .6), f = `650 ${G.ef}px ${FF}`; c.clearRect(-S / 2, -S / 2, S, S);
+    const step = nice(FULL / 12), o0 = entered ? 1 : ease((e - .35) / .6), wid = (t, r) => c.measureText(t).width / r / RAD, nff = `600 ${G.nf}px 'Bodoni Moda',Didot,Georgia,serif`;
+    // guide lines: every second mark of the scale is carried across the rings, so lengths on different rings can be compared
+    const off = (phone ? 3.4 : 5.6 * G.s) + 2.5; c.font = f; const span = G.r.map((R, i) => 360 - off / R / RAD - wid(RNAME[i], R) - 2);   // names stop short of twelve, where the hand rests on a full turn; guides stop short of names
+    c.lineCap = "butt"; for (let v = 2 * step; v < FULL - .3 * step; v += 2 * step) { const d = deg(v), x = Math.cos(A(d)), y = Math.sin(A(d));
+      for (const [w, st] of [[2.2, "rgba(3,8,6,.50)"], [.9, "rgba(244,222,176,.62)"]]) { c.globalAlpha = o0; c.lineWidth = w; c.strokeStyle = st; c.beginPath(); G.r.forEach((r, i) => { if (d > span[i]) return; const h = G.ws[i] / 2 + 2.4 * G.s; c.moveTo(x * (r - h), y * (r - h)); c.lineTo(x * (r + h), y * (r + h)); }); c.stroke(); } }
+    for (let v = step, i = 1; v < FULL; v += step, i++) { const d = deg(v); if ((phone && i % 2) || d > 360 - (phone ? 15 : 12)) continue; const nt = phone ? String(v) : v.toLocaleString("en-US"); c.font = nff; c.globalAlpha = o0 * clearOf(d, c.measureText(nt).width / 2, G.nr); if (c.globalAlpha > .02) curved(c, nt, G.nr, d, nff, css(IVORY, .96), "c", d > 95 && d < 265); }
+    const light = (q) => css(q === "muted" ? [203, 213, 206] : mix(col[q], W3, .42));
+    RNAME.forEach((n, i) => { const so = SEG.find((s) => s.r === i).o, R = G.r[i], end = 360 - off / R / RAD; c.font = f; const sp = wid(n, R), cap = G.ws[i] * .42 / R / RAD, full = deg(RMAX[i]) > end - sp - 6; c.globalAlpha = o * (.62 + .38 * so);
+      if (full) plate(c, R, G.ws[i], end - sp - 2 * cap, 359.7, true);
+      curved(c, n, R, end - (full ? cap * .6 : 0), f, light(RCOL[i]), "e"); });
+    // what a hatched stretch is, on a plate in the middle of it: never away from its own hatch, which always shows on both sides
+    const home = deg(D.approved);
+    for (const q of SEG) { if (!q.t) continue; let a = deg(q.a); const R = G.r[q.r]; c.font = f; let b = Math.min(deg(q.b), 360 - (off + .84 * G.ws[q.r]) / R / RAD - wid(RNAME[q.r], R));
+      const by = (phone ? 6 : 9) / R / RAD; if (home > a - by && home < b + by) { if (home - a > b - home) b = Math.min(b, home - by); else a = Math.max(a, home + by); }   // beside the hand where it rests
+      const px = (b - a) * RAD * R, t = q.t.find((x) => c.measureText(x).width + (phone ? 20 : 34) < px) || (c.measureText(q.t[1]).width + 14 < px ? q.t[1] : ""); if (!t) continue; const sp = wid(t, R), m = (a + b) / 2, pd = G.ws[q.r] * .42 / R / RAD; c.globalAlpha = o * (.62 + .38 * q.o) * clearOf(m, (sp / 2 + pd) * RAD * R, R); if (c.globalAlpha < .02) continue;
       plate(c, R, G.ws[q.r], m - sp / 2 - pd, m + sp / 2 + pd); curved(c, t, R, m, f, light(q.c), "c", m > 95 && m < 265); }
-    const nq = SEG.find((q) => q.rail);
-    if (D.approvedNotReleased > 0 && deg(nq.b - nq.a) > .8) { const R = G.r[3], t = phone ? "not released" : "not yet released"; c.font = f; const sp = wid(t, R), w = deg(nq.b) - Math.max(deg(nq.a), deg(RMAX[3])), m = w > sp + 14 ? deg(nq.b) - w / 2 : Math.max(deg(nq.b), deg(RMAX[3])) + (phone ? 8 : 6) + sp / 2;
-      if (m + sp / 2 < 360 - wid(RNAME[3], R) - 9) { c.globalAlpha = o * (.62 + .38 * nq.o); curved(c, t, R, m, f, light("amber"), "c", m > 95 && m < 265); } }
     c.globalAlpha = 1;
   }
 
   // ── the watch ──
-  const S4 = new Float32Array(NS * 4), C4 = new Float32Array(NS * 4), O1 = new Float32Array(NS), R2 = new Float32Array(10), L1 = new Float32Array(5), P4 = new Float32Array(20), PA = new Float32Array(5);
+  const S4 = new Float32Array(NS * 4), C4 = new Float32Array(NS * 4), O1 = new Float32Array(NS), R2 = new Float32Array(10), L1 = new Float32Array(5);
   function setUp() { // everything that only changes with the size or the figures
     const step = nice(FULL / 12);
-    SEG.forEach((s, i) => { S4.set([turn(s.a), turn(s.b), s.r, s.rail ? 2 : s.h ? 1 : 0], i * 4); C4.set([...lin(s.up ? mix(col[s.c], W3, .42) : col[s.c]), 0], i * 4); });
+    SEG.forEach((s, i) => { S4.set([turn(s.a), turn(s.b), s.r, s.h ? 1 : 0], i * 4); C4.set([...lin(s.up ? mix(col[s.c], W3, .42) : col[s.c]), 0], i * 4); });
     for (let i = SEG.length; i < NS; i++) S4.set([0, 0, -1, 0], i * 4);
     G.r.forEach((r, i) => R2.set([r, G.ws[i]], i * 2));
-    ["su", "df", "approved", "released", "paid"].forEach((q, i) => P4.set([...lin(col[I[q].k]), turn(I[q].v)], i * 4));
-    pD.use(); pD.arr("u_seg[0]", 4, S4); pD.arr("u_r[0]", 2, R2); pD.arr("u_pip[0]", 4, P4); pD.u("u_tk", [turn(step / (phone ? 10 : 20)), turn(step)]);
+    pD.use(); pD.arr("u_seg[0]", 4, S4); pD.arr("u_r[0]", 2, R2); pD.u("u_tk", [turn(step / (phone ? 10 : 20)), turn(step)]);
     pD.u("u_R", [G.R, G.rim, G.sO, G.sI]); pD.u("u_G", [G.gl, G.co, 0, 0]); pD.u("u_s", G.s);
   }
   const lims = (e) => { for (let r = 0; r < 5; r++) L1[r] = entered ? 1.01 : ease((e - .10 * (4 - r) - .15) / 1.2) * turn(RMAX[r]) + 1e-4; };
   function watch(now) {
-    const e = entered ? 9 : (now - t0) / 1000; lims(e);
+    const e = entered ? 9 : clk; lims(e);
     if (!gl) return flat();
-    SEG.forEach((s, i) => { C4[i * 4 + 3] = s.l; O1[i] = s.o; }); ["su", "df", "approved", "released", "paid"].forEach((q, i) => { PA[i] = I[q].v > 0 && I[q].v < FULL - 1e-6 ? (entered ? 1 : ease((e - 1) / .5)) * (.35 + .65 * SEG.find((s) => (s.p || s.k) === q).o) : 0; });
-    pD.use(); pD.u("u_res", [cvG.width, cvG.height]); pD.u("u_k", k); pD.u("u_K", [KX, KY]); pD.u("u_on", on); pD.arr("u_col[0]", 4, C4); pD.arr("u_o[0]", 1, O1); pD.arr("u_lim[0]", 1, L1); pD.arr("u_pa[0]", 1, PA);
+    SEG.forEach((s, i) => { C4[i * 4 + 3] = s.l; O1[i] = s.o; });
+    pD.use(); pD.u("u_res", [cvG.width, cvG.height]); pD.u("u_k", k); pD.u("u_K", [KX, KY]); pD.u("u_on", on); pD.arr("u_col[0]", 4, C4); pD.arr("u_o[0]", 1, O1); pD.arr("u_lim[0]", 1, L1);
     const mc = lin(free != null ? IVORY : mix(col[I[show].k] || IVORY, W3, .25)); pD.u("u_ms", [...mc, ms.o]); pD.u("u_mr", [ms.a / 360, ms.b / 360]); gl.draw(cvG.width, cvG.height);
   }
   // the same light on the two small cases (drawn with the same context, then copied out)
@@ -421,7 +417,7 @@ mount(root, { D, reduced, openList }) {
     if (!gl || !pS) return subs.forEach(flatSub); subAt = now; subK = Math.atan2(KY, KX); pS.use();
     for (const q of subs) { const n = q.cv.width; if (n > cvG.width || n > cvG.height) { flatSub(q); continue; }
       pS.u("u_res", [n, n]); pS.u("u_k", dpr); pS.u("u_K", [KX, KY]); pS.u("u_on", on); pS.u("u_s", q.d / 132); pS.u("u_R", [q.d / 2, 0, 0, 0]); pS.u("u_kind", q.k === "carry" ? 0 : 1);
-      if (q.k === "carry") { const st = nice(carryFull / 12); pS.u("u_a", clamp(D.carry / carryFull, 0, 1) * (entered ? 1 : ease(((now - t0) / 1000 - .5) / 1.2))); pS.u("u_n", [Math.round(carryFull / st) * 5, 0]); pS.u("u_c", lin([214, 219, 212])); }
+      if (q.k === "carry") { const st = nice(carryFull / 12); pS.u("u_a", clamp(D.carry / carryFull, 0, 1) * (entered ? 1 : ease((clk - .5) / 1.2))); pS.u("u_n", [Math.round(carryFull / st) * 5, 0]); pS.u("u_c", lin([214, 219, 212])); }
       else { pS.u("u_a", 0); pS.u("u_n", [Math.max(1, D.projects), D.pcd]); pS.u("u_c", lin(mix(col.teal, W3, .12))); }
       gl.draw(n, n); const c = q.cv.getContext("2d"); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, n, n); c.drawImage(cvG, 0, cvG.height - n, n, n, 0, 0, n, n); }
   }
@@ -432,7 +428,7 @@ mount(root, { D, reduced, openList }) {
     c.fillStyle = g; c.beginPath(); c.arc(0, 0, G.R, 0, TAU); c.fill(); c.fillStyle = "#0B1511"; c.beginPath(); c.arc(0, 0, G.sO, 0, TAU); c.fill(); arc(c, G.sI, 1.6, css(BRASS, .8), 0, 360);
     const st = nice(FULL / 12); for (let v = st / 5; v < FULL; v += st / 5) { const d = deg(v), a = A(d), L = Math.abs(v / st - Math.round(v / st)) < 1e-6 ? 9 : 4; if (d > 356) break; c.strokeStyle = css(BRASS, .9); c.lineWidth = L > 5 ? 2 : 1; c.beginPath(); c.moveTo(Math.cos(a) * (G.sO - 1), Math.sin(a) * (G.sO - 1)); c.lineTo(Math.cos(a) * (G.sO - 1 - L * G.s), Math.sin(a) * (G.sO - 1 - L * G.s)); c.stroke(); }
     G.r.forEach((r, i) => { arc(c, r, G.ws[i] + 2, css(BRASS, .35), 0, 360); arc(c, r, G.ws[i], "#060C09", 0, 360); });
-    SEG.forEach((s) => { const lim = L1[s.r] * 360, b = Math.min(deg(s.b), lim), a = deg(s.a); if (b <= a) return; const R = s.rail ? G.r[s.r] - G.ws[s.r] * .31 : G.r[s.r], w = s.rail ? G.ws[s.r] * .38 : G.ws[s.r]; c.globalAlpha = .3 + .7 * s.o;
+    SEG.forEach((s) => { const lim = L1[s.r] * 360, b = Math.min(deg(s.b), lim), a = deg(s.a); if (b <= a) return; const R = G.r[s.r], w = G.ws[s.r]; c.globalAlpha = .3 + .7 * s.o;
       if (!s.h) return arc(c, R, w, css(s.up ? mix(col[s.c], W3, .4) : mix(col[s.c], K3, .12)), a, b);
       arc(c, R, w, css(col[s.c], .16), a, b); c.save(); c.setLineDash([2, 3.6]); arc(c, R, w - 1, css(col[s.c], .8), a, b); c.restore(); });
     c.globalAlpha = 1; if (ms.o > .01) arc(c, G.sI + 1.5, 3, css(IVORY, ms.o), ms.a, ms.b); c.fillStyle = "#0A130F"; c.beginPath(); c.arc(0, 0, G.gl, 0, TAU); c.fill(); arc(c, G.gl + G.co / 2, G.co, g, 0, 360);
@@ -465,11 +461,11 @@ mount(root, { D, reduced, openList }) {
     else { const R = clamp(238 + (W - 1074) * .145, 196, 278), s = R / 277, rim = 19 * s, sO = R - rim, sI = sO - 30 * s; G = { R, pad: 60, rim, sO, sI, s, nf: 15.5 * Math.max(.92, s), nr: sI + 9.4 * s, ef: Math.max(12.5, 13.4 * s), co: 5 * s, gl: 101 * s, mr: 9 * s, mm: (sO + sI) / 2 }; pack(sI - 4 * s, G.gl + G.co + 4 * s, 4.2 * s); }
     const R = G.R, box = 2 * (R + G.pad), st = el.style, gs = G.gl / 101;
     st.setProperty("--mf", (phone ? 30 * (R / 172) : 46 * gs) + "px"); st.setProperty("--mn", (phone ? 12.5 : Math.max(13, 14.5 * gs)) + "px"); st.setProperty("--ms", (phone ? 12 : Math.max(12, 12.8 * gs)) + "px"); st.setProperty("--mw", Math.round(G.gl * (phone ? 1.5 : 1.52)) + "px");
-    const wide = W >= 1300, mids = W >= 1120; st.setProperty("--h", (phone ? 21 : wide ? 25 : mids ? 22 : 20) + "px"); st.setProperty("--rn", (wide ? 15 : W < 1060 && !phone ? 13 : 14) + "px"); st.setProperty("--rf", (wide ? 33 : mids ? 28 : W < 1060 ? 21.5 : 24.5) + "px");
+    const wide = W >= 1300, mids = W >= 1120; st.setProperty("--h", (phone ? 21 : wide ? 25 : mids ? 22 : 20) + "px"); st.setProperty("--rn", (wide ? 15 : W < 1060 && !phone ? 13 : 14) + "px"); st.setProperty("--rf", (wide ? 33 : mids ? 28 : W < 1060 ? 21.5 : 24.5) * (D.df >= 1000 && !wide ? .88 : 1) + "px");
     const head = (p, t, u) => { const h = mk("div", C + "-hd", p); mk("h3", "", h).textContent = t; mk("p", C + "-sub", h).textContent = u; return h; };
     face = document.createElement("div"); face.className = C + "-face"; cx = cy = R;
     if (phone) { head(el, tab ? "Where this year's budget stands" : "This year's budget", `PKR million. ${turnTxt}.`); const lf = mk("div", "", el); lf.append(face); face.style.cssText = `width:${2 * R}px;height:${2 * R}px;margin:${tab ? 0 : 12}px ${tab ? "0" : "auto"} ${tab ? 14 : 10}px;${tab ? "" : `left:50%;margin-left:-${R}px`}`; mobile(lf); }
-    else { const H = Math.max(560, Math.round(2 * R + 44)); st.height = H + "px"; el.append(face); face.style.cssText = `left:${Math.round(W / 2 - R)}px;top:${Math.round(H / 2 - R - 2)}px;width:${2 * R}px;height:${2 * R}px`; desktop(H, wide, mids, head); }
+    else { const H = Math.max(W < 1060 ? 540 : 524, Math.round(2 * R + 30)); st.setProperty("--gp", (wide ? 7 : 4) + "px"); st.height = H + "px"; el.append(face); face.style.cssText = `left:${Math.round(W / 2 - R)}px;top:${Math.round(H / 2 - R - 1)}px;width:${2 * R}px;height:${2 * R}px`; desktop(H, wide, mids, head); }
     // the watch, bottom to top: metal and enamel, lettering, the hand, the readout
     cvG = mk("canvas", "", face); cvG.width = cvG.height = Math.round(box * k); cvG.style.cssText = `left:${-G.pad}px;top:${-G.pad}px;width:${box}px;height:${box}px`;
     const fail = () => { gl = null; const n = cvG.cloneNode(); cvG.replaceWith(n); cvG = n; dirty = true; };
@@ -487,17 +483,17 @@ mount(root, { D, reduced, openList }) {
   const subDial = (q, d, p, l) => { const i = I[q], b = btn(q, C + "-c", `<i><canvas></canvas><span class="f${i.count ? " big" : ""}">${fig(i)}</span></i><span><span class="n">${i.n}</span><span class="u">${l}</span></span>`, p), cv = b.querySelector("canvas"), s = d + 52; cv.width = cv.height = Math.round(s * dpr); cv.style.width = cv.style.height = s + "px"; subs.push({ k: q, cv, d, s }); };
 
   function desktop(H, wide, mids, head) {
-    const pad = wide ? 34 : mids ? 28 : 22, gut = wide ? 40 : mids ? 32 : 26, w = Math.round(W / 2 - G.R - gut - pad), top = wide ? 24 : 20;
+    const pad = wide ? 34 : mids ? 28 : 22, gut = wide ? 40 : mids ? 32 : 26, w = Math.round(W / 2 - G.R - gut - pad), top = wide ? 22 : 16;
     const colm = (side) => { const c = mk("div", C + "-col", el); c.style.cssText = `${side}:${pad}px;width:${w}px;top:${top}px;bottom:${top - 6}px`; return c; }, grp = (p) => mk("div", C + "-g", p);
-    const L = colm("left"), Q = colm("right"); el.style.setProperty("--cd", Math.min(wide ? 122 : mids ? 112 : 104, (w - 10) / 2) + "px");
+    const L = colm("left"), Q = colm("right"); el.style.setProperty("--cd", Math.min(wide ? 122 : mids ? 104 : 100, (w - 10) / 2) + "px");
     head(L, w < 330 ? "This year's budget" : "Where this year's budget stands", `PKR million. ${w < 300 ? "One full turn is " + m1(FULL) : turnTxt}.`); let g;
     g = grp(L); reading("su", g); g = grp(L); reading("df", g);
     g = grp(L); reading("approved", g); under("budgeted", `Budgeted, ${D.budgetedN}`, m1(D.budgeted), g); under("nonBudgeted", `Non-budgeted, ${D.nonBudgetedN}`, m1(D.nonBudgeted), g);
-    g = grp(L); reading("released", g); under("", `${onApp} of ${W < 1060 ? "" : "what is "}approved`, m1(D.releasedOnApproved), g); under("releasedEarly", early ? `Before approval, on ${D.releasedEarlyN}` : "Before approval", m1(D.releasedEarly), g);
+    g = grp(L); reading("released", g); under("", `${onApp} of ${W < 1060 ? "approved" : m1(D.approved) + " approved"}`, m1(D.releasedOnApproved), g); under("releasedEarly", early ? `Before approval, on ${D.releasedEarlyN}` : "Before approval", m1(D.releasedEarly), g);
     g = grp(L); reading("paid", g);
     head(Q, "What has not moved on", "Hatched on the dial.");
     for (const q of ["suCut", "remaining", "approvedNotReleased", "unpaid"]) reading(q, grp(Q));
-    const z = mk("section", "", Q), ap = mk("p", C + "-ap", z); ap.innerHTML = "<b>Kept apart</b><span>not on the big dial</span>"; const box = mk("div", C + "-subs", z), cd = Math.min(wide ? 122 : mids ? 112 : 104, (w - 10) / 2);
+    const z = mk("section", "", Q), ap = mk("p", C + "-ap", z); ap.innerHTML = "<b>Kept apart</b><span>not on the big dial</span>"; const box = mk("div", C + "-subs", z), cd = Math.min(wide ? 122 : mids ? 104 : 100, (w - 10) / 2);
     subDial("carry", cd, box, `${many(D.carryN, "project")}, prior FY`); subDial("pcd", cd, box, `of ${many(D.projects, "project")}`);
   }
   function mobile(lf) {
@@ -508,8 +504,8 @@ mount(root, { D, reduced, openList }) {
     cell("su", "SU requested", many(D.suProposals, "proposal")); cell("suCut", "Not recommended", "by DF, " + pc(D.suCut, D.su) + " of SU");
     cell("df", "DF recommended", `${pc(D.df, D.su)} of SU, ${D.projects} proj.`); cell("remaining", "Remaining CAPEX", pc1(D.remaining, D.df) + " of DF");
     cell("approved", "Approved", `${D.approvedN} of ${D.projects}, ${pc(D.approved, D.df)} of DF`); cell("approvedNotReleased", "Not yet released", pc(D.approvedNotReleased, D.approved) + " of approved");
-    cell("released", "Budget released", onApp + " of approved" + (early ? "*" : "")); cell("unpaid", "Not yet paid", pc(D.unpaid, D.released) + " of released");
-    cell("paid", "Payments made", pc(D.paid, D.released) + " of released"); cell("releasedEarly", "Released early", early ? `*on ${D.releasedEarlyN} not approved` : "none so far");
+    cell("released", "Budget released", early ? m1(D.releasedOnApproved) + " on approved" : onApp + " of approved"); cell("unpaid", "Not yet paid", pc(D.unpaid, D.released) + " of released");
+    cell("paid", "Payments made", pc(D.paid, D.released) + " of released"); cell("releasedEarly", "Released early", early ? `on ${D.releasedEarlyN} not approved` : "none so far");
     cell("budgeted", "Budgeted", D.budgetedN, 1); cell("nonBudgeted", "Non-budgeted", D.nonBudgetedN, 1);
     mk("p", C + "-ap", rt).innerHTML = "<b>Kept apart</b>Not on the big dial."; const box = mk("div", C + "-subs", rt), cd = tab ? 124 : Math.min(112, (W - 60) / 2); el.style.setProperty("--cd", cd + "px");
     subDial("carry", cd, box, `${many(D.carryN, "project")} from prior FY`); subDial("pcd", cd, box, `of ${many(D.projects, "project")}, a count`);
@@ -546,7 +542,7 @@ mount(root, { D, reduced, openList }) {
   // ── the loop: the metal is drawn again only when the light or the figures move ──
   function step(now) {
     const gap = now - last, dt = Math.min(.034, gap / 1000 || .016); last = now; const s = now / 1000;
-    if (!entered) { const e = (now - t0) / 1000; on = smooth((e + .1) / .9); target = theta = ease((e - .25) / 1.4) * deg(D.approved); vel = 0; dirty = words = true; if (e > 1.75) finish(); }
+    if (!entered) { clk += Math.min(gap, 110) / 1000; const e = clk; on = smooth((e + .1) / .9); target = theta = ease((e - .25) / 1.4) * deg(D.approved); vel = 0; dirty = words = true; if (e > 1.75) finish(); }
     if (reduced) { theta = target; vel = 0; SEG.forEach((q) => { q.o = opac(q); q.l = sel && (q.k === sel || q.p === sel) ? 1 : 0; }); }
     if (Math.abs(target - theta) > .02 || Math.abs(vel) > .05) { if (entered && !reduced) { const kk = drag ? 230 : 62, cc = drag ? 26 : 11.5; for (let i = 0; i < 2; i++) { vel += (((target - theta) * kk - vel * cc) * dt) / 2; theta += (vel * dt) / 2; } if (theta < 0) { theta = 0; vel *= -.25; } if (theta > 360) { theta = 360; vel *= -.25; } } } else theta = target;
     for (const q of SEG) { const lt = sel && !I[sel].off && (q.k === sel || q.p === sel) ? 1 : 0, o = opac(q); if (Math.abs(lt - q.l) > .01) { q.l += (lt - q.l) * Math.min(1, dt * 12); dirty = true; } else q.l = lt; if (Math.abs(o - q.o) > .01) { q.o += (o - q.o) * Math.min(1, dt * 12); dirty = words = true; } else q.o = o; }
@@ -555,7 +551,7 @@ mount(root, { D, reduced, openList }) {
     // the lamp: it follows the hand of the reader, and wanders a little by itself. On opening it is carried round the watch
     let turned = 0; if (slow) rest = 0;
     if (!reduced) {
-      near += (nearT - near) * Math.min(1, dt * 3.2); const w = -2.18 + .30 * Math.sin(s * .23) + .10 * Math.sin(s * .61), e = entered ? 0 : (1 - smooth((now - t0) / 1650)) * 2.3, q = 1 - near * .86;
+      near += (nearT - near) * Math.min(1, dt * 3.2); const w = -2.18 + .30 * Math.sin(s * .23) + .10 * Math.sin(s * .61), e = entered ? 0 : (1 - smooth(clk / 1.65)) * 2.3, q = 1 - near * .86;
       const tx = Math.cos(w + e) * q + PX * near * 1.15, ty = Math.sin(w + e) * q + PY * near * 1.15, sp = entered ? Math.min(1, dt * 5) : 1, ox = KX, oy = KY; KX += (tx - KX) * sp; KY += (ty - KY) * sp; const l = Math.hypot(KX, KY); if (l < .3) { KX = KX / (l || 1) * .3; KY = KY / (l || 1) * .3; } turned = Math.hypot(KX - ox, KY - oy);
       rest += ((!slow && entered && !sel && free == null && !drag ? 1 : 0) - rest) * Math.min(1, dt * 2.2);
     }
@@ -566,7 +562,7 @@ mount(root, { D, reduced, openList }) {
       const nk = slow && !reduced && now <= crisp ? Math.max(.55, dpr * .55) : dpr; if (nk !== k) { k = nk; cvG.width = cvG.height = Math.round(2 * (G.R + G.pad) * k); } if (now > crisp) crisp = 0;
       if (reduced) { if (!subAt || subK === 9) small(now); } else if (gl && entered && subs.length && Math.abs(Math.sin((Math.atan2(KY, KX) - subK) / 2)) > (near > .2 ? .05 : .14) && now - subAt > (slow ? 1500 : 220)) small(now); else if (!entered && now - subAt > 90) small(now);
       watch(now); dirty = false; }
-    if (words) { names(now); words = false; }
+    if (Math.abs(theta - drawn) > .04) words = true; if (words) { names(); words = false; drawn = theta; }
     place();
     if (!reduced && tick % 2 === 0) { lamp.style.transform = `translate3d(${(W * (.5 + .42 * KX)).toFixed(1)}px,${(tall * (.45 + .5 * KY)).toFixed(1)}px,0)`; moon.setAttribute("opacity", (rest * (.16 + .12 * Math.sin(s * 1.4)) + (sel || free != null ? .3 : 0)).toFixed(2)); }
     // too many late frames: treat it like a machine without a graphics card (never in the test capture mode)
@@ -581,12 +577,12 @@ mount(root, { D, reduced, openList }) {
   const asleep = () => slow && entered && !dirty && !words && !crisp && !drag && theta === target && Math.abs(near - nearT) < .01 && SEG.every((q) => q.o === opac(q)) && ms.o === (free != null || (sel && !I[sel].off) ? 1 : 0);
   function loop(now) { raf = 0; if (dead) return; step(now); if (asleep()) return; if (vis && !document.hidden && !reduced) raf = requestAnimationFrame(loop); }
   function frameOnce() { if (dead || !el) return; if (reduced) { cancelAnimationFrame(raf); raf = requestAnimationFrame((t) => { raf = 0; if (!dead) step(t); }); return; } if (!raf && vis && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } }
-  function intro() { t0 = performance.now(); theta = 0; el.querySelectorAll(`.${C}-hd,.${C}-g,.${C}-ap,.${C}-c,.${C}-grid>*,.${C}-say`).forEach((b, i) => { b.classList.add(C + "-fade"); b.style.animationDelay = Math.min(1, .15 + i * .06) + "s"; }); mid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 500, fill: "backwards" }); for (const c of [shEl, handEl]) c.animate([{ opacity: 0 }, {}], { duration: 350, delay: 120, fill: "backwards" }); }
+  function intro() { t0 = performance.now(); clk = 0; theta = 0; el.querySelectorAll(`.${C}-hd,.${C}-g,.${C}-ap,.${C}-c,.${C}-grid>*,.${C}-say`).forEach((b, i) => { b.classList.add(C + "-fade"); b.style.animationDelay = Math.min(1, .15 + i * .06) + "s"; }); mid.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 500, fill: "backwards" }); for (const c of [shEl, handEl]) c.animate([{ opacity: 0 }, {}], { duration: 350, delay: 120, fill: "backwards" }); }
   function finish() { if (entered) return; entered = true; on = 1; target = aim(show); theta = clamp(theta, 0, 360); subK = 9; dirty = words = true; setTimeout(() => el && el.querySelectorAll("." + C + "-fade").forEach((b) => { b.classList.remove(C + "-fade"); b.style.animationDelay = ""; }), 900); }
 
   // ── the reader's hand ──
   function pick(x, y) { const r = Math.hypot(x, y), d = (Math.atan2(x, -y) / RAD + 360) % 360, v = (d / 360) * FULL; if (r < G.gl + 2 || r > G.R) return null; if (r > G.sI) return MARKS.find((q) => I[q].v >= v) || "su";
-    let ri = 0, b = 1e9; G.r.forEach((q, i) => { const e = Math.abs(q - r); if (e < b) { b = e; ri = i; } }); const s = SEG.find((q) => q.r === ri && !q.rail && v >= q.a && v <= q.b); if (!s) return ri === 3 && v <= D.approved && D.approvedNotReleased > 0 ? "approvedNotReleased" : ["su", "df", "approved", "released", "paid"][ri]; return s.k === "budgeted" ? "approved" : s.k; }
+    let ri = 0, b = 1e9; G.r.forEach((q, i) => { const e = Math.abs(q - r); if (e < b) { b = e; ri = i; } }); const s = SEG.find((q) => q.r === ri && v >= q.a && v <= q.b); if (!s) return ["su", "df", "approved", "released", "paid"][ri]; return s.k === "budgeted" ? "approved" : s.k; }
   const loc = (e) => { const b = hit.getBoundingClientRect(); return [e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2]; };
   function turnTo(e) { const [x, y] = loc(e); let d = (Math.atan2(x, -y) / RAD + 360) % 360; const cur = drag.d; if (d - cur > 180) d = 0; else if (cur - d > 180) d = 360; else drag.d = d; let sn = null; for (const q of MARKS) if (Math.abs(deg(I[q].b) - d) < 2.4) sn = q;
     target = sn ? deg(I[sn].b) : d; if (sn) { if (sel !== sn) select(sn); } else { if (sel) { sel = null; el.classList.remove("sel"); for (const q in btns) btns[q].classList.remove("on"); } clearTimeout(backT); free = d; setText(); touch(); } }

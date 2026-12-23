@@ -167,7 +167,7 @@ export function PlannedActualChart({ T, data: rawData, height = 300, fmt, isMobi
 
   return (
     <ResponsiveContainer key={chartRemountKey} width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: todayLabel ? 14 : 8, right:isMobile?4:12, left:isMobile?-2:-6, bottom:0 }}
+      <AreaChart data={data} margin={{ top: todayLabel ? 14 : 8, right:isMobile?14:22, left:isMobile?-2:-6, bottom:0 }}
         onMouseLeave={() => setFocus(null)}>
         <defs>
           {/* Soft halo applied to the active data point (§12) */}

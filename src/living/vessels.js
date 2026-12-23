@@ -12,13 +12,15 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + 
 
 /* ── the liquids: what clear water of each tint lets through at its deepest (0..1 RGB) ── */
 const LIQ = {
-  gold: [.99, .815, .36], pale: [.765, .875, .895], blue: [.22, .585, .885], amber: [.985, .665, .355], early: [.99, .83, .575],
-  green: [.22, .705, .545], aqua: [.155, .69, .775], violet: [.62, .52, .91], slate: [.49, .60, .685],
+  gold: [1, .845, .515], pale: [.845, .925, .94], blue: [.30, .575, .875], amber: [1, .70, .455],
+  green: [.31, .735, .54], aqua: [.24, .775, .885], violet: [.655, .565, .905], slate: [.575, .67, .745],
 };
 const css = (c, k = 1) => `rgb(${c.map((v) => Math.round(255 * Math.pow(v, k))).join(",")})`;
 const v3 = (c) => `vec3(${c.map((v) => v.toFixed(4)).join(",")})`;
 
 /* ───────────────────────────────────────────── the picture ───────────────────────────────────────────── */
+// how far the eye looks down: a circle is an ellipse this flat, so a level reads the same at its front and at its sides
+const KV = .112;
 const six = (f) => [0, 1, 2, 3, 4, 5].map(f).join("");
 const SCENE = GLSL + `
 uniform vec4 u_g0; uniform vec4 u_g1; uniform vec4 u_g2; uniform vec4 u_g3; uniform vec4 u_grid;
@@ -42,14 +44,14 @@ vec4 SL(float i){ return i < .5 ? u_s0 : i < 1.5 ? u_s1 : i < 2.5 ? u_s2 : i < 3
 vec4 DM(float i){ return i < .5 ? u_d0 : i < 1.5 ? u_d1 : i < 2.5 ? u_d2 : i < 3.5 ? u_d3 : i < 4.5 ? u_d4 : u_d5; }
 vec3 C1(float i){ return i < .5 ? ${v3(LIQ.gold)} : i < 1.5 ? ${v3(LIQ.blue)} : i < 2.5 ? ${v3(LIQ.green)} : i < 3.5 ? ${v3(LIQ.aqua)} : i < 4.5 ? ${v3(LIQ.violet)} : ${v3(LIQ.slate)}; }
 vec3 C2(float i){ return i < .5 ? ${v3(LIQ.pale)} : ${v3(LIQ.amber)}; }
-const vec3 C3 = ${v3(LIQ.early)};
+const vec3 C3 = ${v3(LIQ.amber)};
 float sq(float x){ return x * x; }
 float aa(float d){ return clamp(d * u_dpr + .5, 0., 1.); }              // d in CSS px, > 0 inside
 float ln(float d, float w){ return exp(-d * d / (w * w)); }
 // a line in CSS px: never thinner than the picture can draw, only fainter (weak machines draw it smaller)
 float lx(float d, float w){ float k = max(w, .72 / u_dpr); return exp(-d * d / (k * k)) * min(1., .35 + .65 * w / k); }
 // the eye looks down a little: every circle is the same ellipse, so heights stay true to one scale
-const float KV = .205;
+const float KV = ${KV.toFixed(3)};
 float K(float h){ return KV; }
 
 vec2 h22(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xx + p3.yz) * p3.zy); }
@@ -77,11 +79,9 @@ vec3 wallAt(vec2 p){
   // courses: the joints ARE the scale marks
   if (u_grid.x > 1. && dry < .5) {
     float hh = BASE - p.y, m = hh / u_grid.x, r = floor(m), jy = hh - floor(m + .5) * u_grid.x, on = step(.5, floor(m + .5)) * step(hh, HI + 6.);
-    float ci = clamp(floor((p.x - u_v0.x + R + 12.) / (u_v1.x - u_v0.x)), 0., 4.), rm = V(ci).y, op = smoothstep(rm + 12., rm - 4., hh);
-    stone -= vec3(.13, .095, .09) * lx(jy, .75) * on * op;
+    float ci = clamp(floor((p.x - u_v0.x + R + 12.) / (u_v1.x - u_v0.x)), 0., 4.), op = smoothstep(LL(ci).w - 1., LL(ci).w + 6., p.y);
+    stone -= vec3(.17, .115, .105) * lx(jy, .7) * on * op;
     stone += .05 * lx(jy + 1.4, .7) * on * op;
-    float bx = p.x - W * (mod(r, 2.) < .5 ? .285 : .43), per = W * .34, jx = bx - floor(bx / per + .5) * per;
-    stone -= vec3(.045, .034, .032) * lx(jx, .7) * op * smoothstep(0., 14., hh);
   }
   if (dry < .5) {
     // the sun thrown up from the water: a broad slanting patch of moving net, and a soft rim just above the pool
@@ -252,7 +252,7 @@ vec3 tank(vec2 p, float i, vec3 bg){
       float lean = e - .34 - (y / HI) * .22, sh = ln(lean, .17) * (.5 + .5 * vn(vec2(e * 3. + 7. * i, y * .016 + T * .10))) + .55 * ln(lean + .42, .09) * vn(vec2(e * 6. + 3. * i, y * .02 - T * .08));
       vec2 iq = vec2(asin(clamp(e, -1., 1.)) * R * .75 + y * .16 + i * 90., y * .80 + T * 1.8) / (34. - 16. * SM), ie = vor(warp(iq, T * .5), T * .5);
       float inl = 1. / (1. + sq(sq(ie.x / .055))) * .9 + ln(ie.x, .22) * .32 + ln(ie.y, .14) * .5, hang = mix(1., .14, smoothstep(0., 130., dp)) * (1. - srf);
-      ab = mix(ab, hot, clamp(sh * .50 * (1. - .6 * srf) + inl * .42 * hang, 0., .85) * (.3 + .7 * si) * SUN);
+      ab = mix(ab, hot, clamp(sh * .50 * (1. - .6 * srf) + inl * .30 * hang, 0., .85) * (.3 + .7 * si) * SUN);
       ab = mix(ab, hot, ln(y - 3., 16.) * .30 * si * SUN * (1. - srf));
       ab *= 1. - .10 * smoothstep(20., 200., dp) * (1. - srf);
     }
@@ -268,7 +268,7 @@ vec3 tank(vec2 p, float i, vec3 bg){
     if (has > .5 && wet < .5) col = mix(col, deep, lx(yB, 1.) * .5);
   }
   if (foot > .5) {                                                        // the solid foot: crystal carrying the colour above it
-    float w = has * step(.4, tot); vec3 cf = mix(vec3(.80, .925, .93), pow(cw(i, .5, L.xyz), vec3(.80)), w * dm.x);
+    float w = has * step(.4, tot); vec3 cf = mix(vec3(.86, .950, .955), pow(cw(i, .5, L.xyz), vec3(.45)), w * dm.x * .16);
     vec3 E = A; float t = d.y < 0. ? (A.y + FOOT) / -d.y : 0.; E += d * min(t, R); float n; vec2 q = vec2(v.x + clamp(E.x, -R, R), BASE + FOOT - KV * E.z); if (i > 4.5) q.x = max(q.x, PIER + 2.);
     vec3 fb = mix(floorAt(vec2(q.x, clamp(q.y, YFAR + 1., YNEAR - 1.)), vec2(0.), n), vec3(.965, .98, .965), .70);
     float ft = clamp((yin + FOOT) / FOOT, 0., 1.);
@@ -277,6 +277,11 @@ vec3 tank(vec2 p, float i, vec3 bg){
     col = mix(col, vec3(1.), ln(ft - .10, .06) * .65); col = mix(col, pow(cf, vec3(1.8)) * .55, ln(ft, .055) * .65);
   } else if (yin < rim) {
     // the waterline on the near glass: dark, exact, a thread of light on its back
+    if (u_grid.y > 1. && yin > 2. && yin < rim - 7.) {
+      float k = floor(yin / u_grid.y + .5), gd = yin - k * u_grid.y, mj = step(mod(k, 5.), .5), len = mix(.12, .20, mj);
+      float on = step(.5, k) * smoothstep(-.945, -.925, u) * smoothstep(-.925 + len + .012, -.925 + len - .012, u);
+      col = mix(col, vec3(.07, .27, .33), lx(gd, .62) * on * mix(.50, .74, mj)); col = mix(col, vec3(1.), lx(gd + 1.25, .5) * on * .55);
+    }
     if (yF < 1e3) { col = mix(col, deep, lx(yF + .4, 1.25) * has * .92 * dt); col = mix(col, vec3(1.), lx(yF - 1.6, .9) * has * .85); }
   }
   if (yQ < 1e3) { col = mix(col, vec3(1.), lx(yQ, 1.7) * .80); col = mix(col, pow(C1(i), vec3(1.8)) * .6, lx(yQ + 2.8, 1.) * .40 * has); }
@@ -306,7 +311,7 @@ vec3 rill(vec2 p, float i, vec3 bg){
   float fl = exp(-ce / mix(3.6, 1.8, SM)), r = rw + gl + fl * mix(3.4, 1.5, SM), wv = sin(f * 5. - T * 1.6 + i) * .25 * (1. - step(.5, u_g3.z));
   float d = h - (ps - rw); if (abs(d) > r + 9.) return bg;                 // d: from the tube's axis; the water's top stands at ps
   float bt = d / r, bw = (d - wv * .5) / (rw + fl * 1.6), dmm = mix(.4, 1., D.w);
-  vec3 c = mix(C1(i), C1(i + 1.), smoothstep(.1, .9, f)); vec3 o = bg * (1. - .10 * exp(-sq((d + r + 4.) / 4.)));
+  vec3 c = mix(vec3(.90, .965, .975), C1(i + 1.), .52); vec3 o = bg * (1. - .10 * exp(-sq((d + r + 4.) / 4.)));
   vec3 gs = bg * vec3(.86, .95, .955); gs = mix(gs, vec3(.24, .48, .52), smoothstep(.80, 1., abs(bt)) * .60); gs = mix(gs, vec3(1.), ln(bt - .84, .07) * .9 + ln(bt + .80, .06) * .7);
   float sf = sqrt(max(0., 1. - bw * bw)), run = vn(vec2(p.x * .045 - T * 1.1, d * .22 + i * 7.)), rn2 = vn(vec2(p.x * .10 - T * 1.7, d * .5 + i * 3.));
   vec3 wt = bg * pow(c, vec3((.45 + .75 * sf) * dmm)); wt = mix(wt, mix(c, vec3(1.), .70), (smoothstep(.45, .90, run) * .55 + smoothstep(.62, .9, rn2) * .35) * sf * SUN);
@@ -366,7 +371,7 @@ function plain(x, f, G) {
   const k = f.dpr, { L, S } = G; x.setTransform(k, 0, 0, k, 0, 0);
   const g = x.createLinearGradient(0, 0, 0, L.yFar); g.addColorStop(0, "#F6FAFA"); g.addColorStop(1, "#DDEFF1"); x.fillStyle = g; x.fillRect(0, 0, L.W, L.yFar);
   x.fillStyle = "#8FD3DA"; x.fillRect(0, L.yFar, L.pier, L.yNear - L.yFar); x.fillStyle = "#EFEDE6"; x.fillRect(L.pier, L.yFar, L.W, L.yNear - L.yFar); x.fillStyle = "#F7FAFA"; x.fillRect(0, L.yNear, L.W, L.H); x.fillStyle = "#FFFFFF"; x.fillRect(L.pier - 9, 0, 9, L.yNear);
-  const KK = () => .205, r = L.R - L.wall;
+  const KK = () => KV, r = L.R - L.wall;
   const slab = (cx, a, b, c, w = r) => { x.fillStyle = c; x.beginPath(); x.ellipse(cx, L.base - a, w, w * KK(a), 0, 0, Math.PI); x.ellipse(cx, L.base - b, w, w * KK(b), 0, Math.PI, 0, true); x.closePath(); x.fill(); };
   S.forEach((s, i) => { const cx = L.vx[i]; slab(cx, -L.foot, s.rim, "rgba(255,255,255,.5)", L.R); slab(cx, -L.foot, 0, css(s.c[0], .8), L.R); let a = 0; s.h.forEach((h, j) => { if (h * s.fill < .2) return; slab(cx, a, a + h * s.fill, css(s.c[j], .9)); a += h * s.fill; });
     const tc = s.c[s.h.reduce((m, h, j) => (h > .4 ? j : m), 0)]; x.fillStyle = a > .4 ? css(tc, .34) : "rgba(255,255,255,.5)"; x.beginPath(); x.ellipse(cx, L.base - a, r, r * KK(a), 0, 0, 7); x.fill(); if (a > .4) { x.strokeStyle = css(tc, 2.6); x.lineWidth = 1.6; x.beginPath(); x.ellipse(cx, L.base - a, r, r * KK(a), 0, 0, Math.PI); x.stroke(); } x.strokeStyle = "rgba(50,110,118,.7)"; x.lineWidth = 1.2; x.beginPath(); x.ellipse(cx, L.base - s.rim, L.R, L.R * KK(s.rim), 0, 0, 7); x.stroke(); x.beginPath(); x.moveTo(cx - L.R, L.base - s.rim); x.lineTo(cx - L.R, L.base + L.foot); x.moveTo(cx + L.R, L.base - s.rim); x.lineTo(cx + L.R, L.base + L.foot); x.stroke();
@@ -380,29 +385,32 @@ const CSS = `
 .${X} [hidden]{display:none!important}
 .${X}-pool{position:absolute;left:0;top:0;right:0;pointer-events:none;isolation:isolate}
 .${X}-in{position:absolute;inset:0}
-.${X}-bar{position:absolute;left:0;right:0;top:0;padding:20px 26px 0;display:flex;align-items:flex-start;gap:28px;pointer-events:none}
-.${X}-bar h2{font:700 25px/1.2 ${FIG};margin:0;letter-spacing:-.024em;white-space:nowrap;flex:1}
-.${X}-cap{font-size:13.5px;line-height:1.45;color:var(--soft);max-width:400px;min-height:40px;text-wrap:pretty}
+.${X}-bar{position:absolute;left:0;right:0;top:0;padding:17px 26px 0 24px;display:flex;align-items:flex-start;gap:28px;pointer-events:none}
+.${X}-bar h2{font:700 23px/1.3 ${FIG};margin:0;letter-spacing:-.024em;white-space:nowrap;flex:1}
+.${X}-cap{font-size:13.5px;line-height:1.45;color:var(--soft);min-height:40px;padding:6px 16px 0 0;text-wrap:pretty}
 .${X}-cap.on{color:var(--ink);font-weight:500}
 .${X}-go{pointer-events:auto;flex:none;min-height:44px;border-radius:999px;border:0;background:#0A5E9E;color:#fff;font:600 14px var(--sans,Inter,sans-serif);padding:0 20px;cursor:pointer;white-space:nowrap;box-shadow:0 8px 18px -10px rgba(10,94,158,.7),inset 0 1px 0 rgba(255,255,255,.25)}
 .${X} .b{position:absolute;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:10px;isolation:isolate;touch-action:pan-y;transition:opacity .3s ease}
 .${X} .b::before{content:"";position:absolute;inset:-7px -10px;border-radius:12px;background:rgba(255,255,255,.0);transition:background .25s ease,box-shadow .25s ease;z-index:-1}
+.${X} .b.tall::before{bottom:-26px}
+.${X} .k::before{right:-5px}
 .${X} .b.on::before{background:rgba(255,255,255,.72);box-shadow:0 0 0 1px rgba(14,133,151,.20),0 10px 24px -16px rgba(10,60,90,.45)}
 .${X} .b:focus-visible,.${X}-go:focus-visible,.${X}-card .x:focus-visible{outline:2px solid #0A5E9E;outline-offset:5px}
 .${X}-go:focus-visible,.${X}-card .x:focus-visible{outline-offset:2px}
-.${X}.focus .b:not(.on):not(.rel){opacity:.72}
+.${X}.focus .b:not(.on):not(.rel){opacity:.8}
 .${X} .n{display:block;font-size:13px;line-height:17px;font-weight:600;color:var(--soft);white-space:nowrap}
 .${X} .f{display:block;font:680 36px/1.12 ${FIG};letter-spacing:-.032em;white-space:nowrap}
 .${X} .f i{font-style:normal;font-weight:480;font-size:.62em;letter-spacing:0;margin-left:.06em}
 .${X} .s{display:block;font-size:12.5px;line-height:17px;color:var(--muted);white-space:nowrap}
+.${X} .k.one{padding:0}.${X} .k.one::before{inset:-1px -8px}.${X} .k.one .w{color:var(--muted);line-height:17px}
 .${X} .s b,.${X} .k b{font-weight:650;color:var(--soft)}
-.${X} .k .v{display:block;font:680 21px/25px ${FIG};letter-spacing:-.024em;white-space:nowrap}
+.${X} .k .v{display:block;font:680 19px/24px ${FIG};letter-spacing:-.022em;white-space:nowrap}
 .${X} .k .v i{font-style:normal;font-weight:480;font-size:.72em;letter-spacing:0;margin-left:.05em}
 .${X} .k .w{display:block;font-size:12.5px;line-height:16.5px;color:var(--soft);text-wrap:pretty}
 .${X} .k.two{display:flex;align-items:baseline;gap:7px}
 .${X} .k.two .w{white-space:nowrap}
 .${X} .k.two::before{inset:0 -8px}
-.${X} .k.two .v{font-size:15.5px;line-height:21px;font-weight:660}
+.${X} .k.two .v{font-size:14.5px;line-height:19px;font-weight:660}
 .${X} .drop{display:inline-block;width:11px;height:11px;border-radius:2px 50% 50% 50%;transform:rotate(45deg);margin:0 9px 0 2px;vertical-align:.06em;box-shadow:inset 1px 1px 1.5px rgba(255,255,255,.75),inset -1px -1px 2px rgba(0,30,40,.22),0 0 0 .75px rgba(10,50,70,.42),0 1px 2px rgba(10,60,80,.30)}
 .${X}-cap .drop{margin:0 7px 0 3px;width:10px;height:10px}
 .${X} .k.two .drop{width:9px;height:9px;margin:0 2px 0 3px;align-self:center;flex:none}
@@ -415,17 +423,17 @@ const CSS = `
 .${X}.ph .${X}-in{position:static}
 .${X}.ph .${X}-bar{position:relative;display:block;padding:16px 16px 0}
 .${X}.ph .${X}-bar h2{font-size:20px}
-.${X}.ph .${X}-cap{font-size:13px;line-height:18px;margin-top:3px;min-height:0}
+.${X}.ph .${X}-cap{font-size:13px;line-height:18px;margin-top:3px;min-height:0;padding:0}
 .${X} .tag{position:absolute;text-align:center;transform:translateX(-50%);white-space:nowrap;font:660 12.5px/15px ${FIG};letter-spacing:-.02em;pointer-events:none}
 .${X} .tag.nm{font:600 12px/14px ${FIG};letter-spacing:-.03em;color:var(--soft)}
-.${X} .r{position:relative;margin:0 14px;padding:7px 0 7px;border-top:1px solid rgba(14,80,95,.13)}
-.${X} .r.dry{margin:0;padding:7px 14px 7px;background:linear-gradient(180deg,#F4F0E7,#FAF8F3)}
+.${X} .r{position:relative;margin:0 14px;padding:5px 0 5px;border-top:1px solid rgba(14,80,95,.13)}
+.${X} .r.dry{margin:0;padding:5px 14px 5px;background:linear-gradient(180deg,#F4F0E7,#FAF8F3)}
 .${X} .r .b{position:relative;display:block;width:100%;min-height:44px}
 .${X} .r .b::before{inset:-3px -7px}
 .${X} .r .h .n{font-size:14.5px;line-height:20px;color:var(--ink)}
 .${X} .r .h .s{line-height:18px}
 .${X} .r .h .f{position:absolute;right:0;top:3px;font-size:26px;line-height:34px}
-.${X} .r .q{display:flex;align-items:flex-start;gap:8px;margin-top:1px}
+.${X} .r .q{display:flex;align-items:flex-start;gap:8px}
 .${X} .r .q .b{flex:1 1 0;width:auto;padding-top:3px}
 .${X} .r .k .v{font-size:16.5px;line-height:21px}
 .${X} .r .k .v .drop{width:9px;height:9px;margin-right:7px}
@@ -460,7 +468,7 @@ export default {
       { k: "su", a: [[dfIn, "su", "gold"], [su - dfIn, "suCut", "pale"]], pass: dfIn },
       { k: "df", a: [[apIn, "df", "blue"], [df - apIn, "remaining", "amber"]], pass: apIn },
       { k: "approved", a: [[relIn, "approved", "green"], [ap - relIn, "approvedNotReleased", "amber"]], pass: relIn },
-      { k: "released", a: [[paidIn, "released", "aqua"], [rel - paidIn - earlyOpen, "unpaid", "amber"], [earlyOpen, "releasedEarly", "early"]], pass: paidIn },
+      { k: "released", a: [[paidIn, "released", "aqua"], [rel - paidIn - earlyOpen, "unpaid", "amber"], [earlyOpen, "releasedEarly", "amber"]], pass: paidIn },
       { k: "paid", a: [[paid, "paid", "violet"]], pass: 0 },
       { k: "carry", a: [[carry, "carry", "slate"]], pass: 0 }];
     V.forEach((v) => { v.sum = v.a.reduce((t, a) => t + a[0], 0); });
@@ -479,8 +487,8 @@ export default {
       nonBudgeted: ["ink", "Non-budgeted", M(D.nonBudgeted), pl(D.nonBudgetedN), `${num(D.nonBudgetedN)} of the ${pl(D.approvedN, "approved project")} ${are(D.nonBudgetedN)} non-budgeted, worth ${M(D.nonBudgeted)}.`, [[2, -1]]],
       approvedNotReleased: ["amberT", "Approved, not yet released", M(D.approvedNotReleased), pc(D.approvedNotReleased, D.approved) + " of approved", `${M(D.approvedNotReleased)} is approved but not yet released; ${M(D.releasedOnApproved)} (${pc(D.releasedOnApproved, D.approved)}) has been.`, [[2, 1]]],
       unpaid: ["amberT", "Released, not yet paid", M(D.unpaid), pc(D.unpaid, D.released) + " of released", `${M(D.unpaid)} on ${pl(D.unpaidN)} is released but not yet paid, ${pc(D.unpaid, D.released)} of all that was released.`, [[3, 1], [3, 2]]],
-      releasedEarly: ["amberT", "Released before approval", M(D.releasedEarly), pl(D.releasedEarlyN), `${M(D.releasedEarly)} was released on ${pl(D.releasedEarlyN)} not approved yet, so it is not part of Approved.` + (earlyPaid >= .05 ? ` ${M(earlyPaid)} of it is paid.` : ""), [[3, 2]]] };
-    const conv = { df: [pc(D.df, D.su), "of SU"], approved: [pc(D.approved, D.df), "of DF"], released: [pc(D.releasedOnApproved, D.approved), "of approved"], paid: [pc(D.paid, D.released), "of released"] };
+      releasedEarly: ["ink", "Released before approval", M(D.releasedEarly), pl(D.releasedEarlyN), `${M(D.releasedEarly)} was released on ${pl(D.releasedEarlyN)} not approved yet, so it is not part of Approved.` + (earlyPaid >= .05 ? ` ${M(earlyPaid)} of it is paid.` : ""), [[3, 2]]] };
+    const conv = { df: [pc(D.df, D.su), "of SU"], approved: [pc(D.approved, D.df), "of DF"], paid: [pc(D.paid, D.released), "of released"] };
     const fam = { su: ["suCut"], df: ["remaining"], approved: ["approvedNotReleased", "budgeted", "nonBudgeted"], released: ["releasedEarly", "unpaid"] };
     const ROW = { su: 0, suCut: 0, df: 1, remaining: 1, approved: 2, budgeted: 2, nonBudgeted: 2, approvedNotReleased: 2, released: 3, unpaid: 3, releasedEarly: 3, paid: 4, carry: 5, pcd: 6 };
     const HS = V.map((v) => v.k), verb = (k) => (k === "paid" ? "View payments" : k === "su" ? "View proposals" : k === "suCut" ? "View details" : "View projects");
@@ -494,15 +502,17 @@ export default {
     function layout() {
       const w = el.clientWidth;
       if (w < 880) { // phone: one picture of the row, then the figures as a list
-        const s = clamp((w - 320) / 300, 0, 1), pierW = 5, dryW = Math.round(w * .165), pier = w - dryW, pitch = (pier - pierW - 8) / 5, R = Math.round(pitch * .42), Hi = Math.round(lerp(172, 220, s)), base = 34 + Hi, foot = 7;
+        const s = clamp((w - 320) / 300, 0, 1), pierW = 5, dryW = Math.round(w * .165), pier = w - dryW, pitch = (pier - pierW - 8) / 5, R = Math.round(pitch * .42), Hi = Math.round(lerp(158, 210, s)), base = 24 + Hi, foot = 6;
         const vx = [0, 1, 2, 3, 4].map((i) => 5 + pitch * (i + .5)); vx.push(pier + dryW / 2 + 1);
-        return rims({ ph: 1, W: w, H: base + foot + 62, R, wall: lerp(3.2, 5, s), foot, Hi, base, vx, pier, sc: (Hi - 12) / MAX, yFar: base - 10, yNear: base + foot + 34, free: 12, minH: 40 });
+        return rims({ ph: 1, W: w, H: base + foot + 32, R, wall: lerp(3, 4.5, s), foot, Hi, base, vx, pier, sc: (Hi - 12) / MAX, yFar: base - 8, yNear: base + foot + 24, free: 11, minH: 36, tb: [] });
       }
-      const s = clamp((w - 1060) / 420, 0, 1.25), n = clamp((1060 - w) / 260, 0, 1), gut = 50 + (MAX >= 1e4 ? 10 : 0), dryW = Math.round(lerp(196, 246, s) - n * 28), pier = w - dryW, pitch = (pier - gut + lerp(14, 22, s)) / 5, R = Math.round(pitch * .405);
-      const vx = [0, 1, 2, 3, 4].map((i) => Math.round(gut + R + i * pitch)); vx.push(Math.round(pier + 26 + R));
-      const Hi = Math.round(264 + clamp((w - 1240) / 300, 0, 1) * 56), base = 180 + Hi, foot = 17;
-      return rims({ ph: 0, W: w, s, n, H: base + foot + 174, R, wall: lerp(8, 10, s), foot, gut, Hi, base, vx, pier, pitch, dryW, sc: (Hi - 22) / MAX, yFar: base - 12, yNear: base + foot + 58, free: 24, minH: 74 });
+      const s = clamp((w - 1060) / 420, 0, 1.25), n = clamp((1060 - w) / 260, 0, 1), gut = 50 + (MAX >= 1e4 ? 10 : 0), dryW = Math.round(lerp(190, 240, s) - n * 28), pier = w - dryW, pitch = (pier - gut + lerp(14, 22, s)) / 5, R = Math.round(pitch * .405);
+      const vx = [0, 1, 2, 3, 4].map((i) => Math.round(gut + R + i * pitch)); vx.push(Math.round(pier + 24 + R));
+      const Hi = Math.round(222 + clamp((w - 1000) / 400, 0, 1) * 36), base = 170 + Hi, foot = 11;
+      return seat(rims({ ph: 0, W: w, s, n, R, wall: lerp(7, 9, s), foot, gut, Hi, vx, pier, pitch, dryW, sc: (Hi - 14) / MAX, free: 18, minH: 58, tb: [] }), base);
     }
+    // where the row stands: the words come first, then the tanks right under them
+    function seat(l, base) { l.base = base; l.yFar = base - 13; l.yNear = base + l.foot + 40; l.H = l.yNear + 15; return l; }
     // a vessel is made to measure: a little taller than what stands in it, never shallower than a good bowl
     function rims(l) { l.rim = V.map((v, i) => Math.min(l.Hi, Math.max(l.minH, v.sum * l.sc + l.free))); return l; }
 
@@ -524,12 +534,12 @@ export default {
     const lim = (i) => clamp((V[i].sum * L.sc) / 26, 0, 1) * (L.ph ? .42 : 1);        // a shallow level can only ripple
     const uni = {
       u_g0: () => { step(); return [L.W, L.H, L.base, L.foot]; }, u_g1: () => [L.R, L.wall, L.Hi, L.pier], u_g2: () => [L.yFar, L.yNear, sun, L.ph ? 1 : 0],
-      u_g3: () => [px, py < 0 ? .75 : py, reduced ? 1 : 0, Math.min(1, pe)], u_grid: () => [L.ph ? 0 : MAJ * L.sc, 1, 0, 0],
+      u_g3: () => [px, py < 0 ? .75 : py, reduced ? 1 : 0, Math.min(1, pe)], u_grid: () => [L.ph ? 0 : MAJ * L.sc, L.ph ? 0 : (MAJ * L.sc) / 5, 0, 0],
     };
     V.forEach((v, i) => { const s = S[i], cum = (n) => v.a.slice(0, n).reduce((t, a) => t + a[0], 0);
       uni["u_v" + i] = () => [L.vx[i], L.rim[i], s.ext, i < 4 ? Math.min(v.pass, V[i + 1].sum) * L.sc * lerp(.0, 1, s.fill) : 0];
-      uni["u_l" + i] = () => { const k = L.sc * s.fill; return [cum(1) * k, cum(2) * k, v.sum * k, 0]; };
-      uni["u_s" + i] = () => { const m = lim(i); return [s.a * m, s.b * m, reduced ? 0 : (L.ph ? .4 : .85) * m, s.ph]; };
+      uni["u_l" + i] = () => { const k = L.sc * s.fill; return [cum(1) * k, cum(2) * k, v.sum * k, L.tb[i] || 0]; };
+      uni["u_s" + i] = () => { const m = lim(i); return [s.a * m, s.b * m, reduced ? 0 : (L.ph ? .3 : .45) * m, s.ph]; };
       uni["u_d" + i] = () => [s.dim[0], s.dim[1], s.dim[2], s.r]; });
     let gl = null;
     const still = () => { if (reduced && gl) gl.set("u_grid", uni.u_grid); };
@@ -544,12 +554,14 @@ export default {
     const pegs = (w) => { const n = Math.max(1, D.projects | 0, D.pcd | 0), got = D.pcd | 0, per = clamp(Math.ceil(n / Math.max(1, Math.round((n * 5.2) / w)) / 10) * 10, 10, 60), pit = Math.min(6.4, w / (per + per / 10 - 1)), rh = 11; let a = "", b = "", r = 0;
       for (let i = 0; i < n; i++) { const c = i % per, x = ((c + Math.floor(c / 10)) * pit + 1).toFixed(1); r = Math.floor(i / per); const d = `M${x} ${r * rh}v7`; if (i < got) a += d; else b += d; }
       return `<svg class="pegs" aria-hidden="true" width="${w}" height="${(r + 1) * rh}"><path d="${b}" fill="none" stroke="#9DB4BC" stroke-width="1.6" stroke-linecap="round"/><path d="${a}" fill="none" stroke="#0C2230" stroke-width="2.2" stroke-linecap="round"/></svg>`; };
-    // the parts of a step, in words: [key, tint, words]; the first is the one that matters, the rest are quieter
+    // what is still waiting at a step, and what else it holds: [key, tint, words]; the first is the one that matters
     const PARTS = [
       [su - dfIn >= .05 && ["suCut", "pale", `Not recommended by DF, <b>${pc(D.suCut, D.su)}</b>&nbsp;of&nbsp;SU`]],
       [df - apIn >= .05 && ["remaining", "amber", `Remaining CAPEX, awaiting approval, <b>${pc(D.remaining, D.df, 1)}</b>&nbsp;of&nbsp;DF`]],
       [ap - relIn >= .05 && ["approvedNotReleased", "amber", "Approved, not yet released"], ["budgeted", null, `Budgeted, ${num(D.budgetedN)}`], ["nonBudgeted", null, `Non-budgeted, ${num(D.nonBudgetedN)}`]],
-      [rel - paidIn >= .05 && ["unpaid", "amber", `Released, not yet paid, <b>${pc(D.unpaid, D.released)}</b>&nbsp;of&nbsp;released`], hasEarly && ["releasedEarly", "early", `before approval, ${pl(D.releasedEarlyN).replace(" ", "&nbsp;")}`, earlyPaid < .05 && rel - paidIn >= .05 ? "incl. " : ""]], [], []].map((p) => p.filter(Boolean));
+      [rel - paidIn >= .05 && ["unpaid", "amber", `Released, not yet paid, <b>${pc(D.unpaid, D.released)}</b>&nbsp;of&nbsp;released`]], [], []].map((p) => p.filter(Boolean));
+    // released is two amounts that add up: on approved projects (with its share of approved), and before approval
+    const onAp = `<b>${pc(D.releasedOnApproved, D.approved)}</b> of approved: <b>${M(D.releasedOnApproved)}</b>`, before = `plus <b>${M(D.releasedEarly)}</b> before approval`;
 
     function build() {
       const af = document.activeElement, keep = af && box.contains(af) && af.dataset ? af.dataset.k : null; L = layout(); wide = L.W; box.innerHTML = ""; rows = []; picked = null;
@@ -563,35 +575,40 @@ export default {
     }
 
     function desk(bar) {
-      const { W: w, H: h, R, vx, base, rim, sc } = L; pool.style.top = "0"; bar.append(go); bar.style.right = w - L.pier + 10 + "px"; bar.firstChild.style.cssText = `flex:none;width:${vx[2] - R - 26}px`; bar.style.gap = "0"; cap.style.flex = "1"; cap.style.maxWidth = Math.min(400, L.pier - vx[2] + R - 160) + "px"; go.style.marginLeft = "auto"; let low = 0;
-      const HB = 95, fs = lerp(33, 40, clamp(L.s, 0, 1)) - L.n * 5, colW = (i) => (i < 4 ? L.pitch - 16 : i === 4 ? L.pier - vx[4] + R - 16 : w - vx[5] + R - 14);
-      HS.forEach((k, i) => { const c = conv[k], sub = [I[k][3], c && `<b>${c[0]}</b> ${c[1]}`].filter(Boolean);
-        const b2 = button(k, "h", `<span class="n">${I[k][1]}</span><span class="f" style="color:${T(k)}">${big(D[k])}</span>${sub.map((q) => `<span class="s">${q}</span>`).join("")}`, `left:${vx[i] - R}px`, .1 + i * .13);
+      const { W: w, R, vx, rim, sc } = L; pool.style.top = "0"; bar.append(go); bar.style.right = w - L.pier + 14 + "px"; bar.firstChild.style.cssText = "flex:none;margin-right:26px"; bar.style.gap = "0"; go.style.marginLeft = "auto";
+      cap.style.flex = "1"; const HY = 66, fs = lerp(32, 38, L.s) - L.n * 5, colW = (i) => (i < 4 ? L.pitch - 14 : i === 4 ? L.pier - vx[4] + R - 14 : w - vx[5] + R - 12), tight = (q, i) => { const room = colW(i) + 6; if (textW(q) > room) q.style.cssText += ";font-size:12px;letter-spacing:-.02em"; if (textW(q) > room) { q.style.whiteSpace = "normal"; q.style.maxWidth = room + "px"; } }, foot = [], mark = (i, b) => { foot[i] = Math.max(foot[i] || 0, b.offsetTop + b.offsetHeight); };
+      // one line of figures, name over amount over share, all on the same height
+      HS.forEach((k, i) => { const c = conv[k], sub = [I[k][3], c && `<b>${c[0]}</b> ${c[1]}`].filter(Boolean); if (k === "released") { sub.push(onAp); }
+        const b2 = button(k, "h", `<span class="n">${I[k][1]}</span><span class="f" style="color:${T(k)}">${big(D[k])}</span>${sub.map((q) => `<span class="s">${q}</span>`).join("")}`, `left:${vx[i] - R}px;top:${HY}px`, .1 + i * .11);
         const f = b2.querySelector(".f"); f.style.fontSize = fs + "px"; const fw = textW(f); if (fw > colW(i)) f.style.fontSize = Math.max(18, Math.floor((fs * colW(i)) / fw)) + "px";
-        const s = b2.querySelector(".s"); if (k === "carry" && s && textW(s) > colW(i)) s.textContent = pl(D.carryN);
-        b2.style.top = base - rim[i] - .205 * R - 9 - HB + "px"; });
-      // what each step still holds, on the white ledge under its tank
-      const y0 = L.yNear + 17;
-      PARTS.forEach((p, i) => { let y = y0; p.forEach(([k, t, words, pre = ""], n) => { const two = i === 2 && t === null, b2 = button(k, "k" + (two ? " two" : ""), `<span class="v" style="color:${T(k)}">${two ? "" : ""}${t ? drop(t) : ""}${pre}${big(D[k])}</span><span class="w">${words}</span>`, `left:${vx[i] - R}px;top:${y}px;max-width:${colW(i)}px`, .55 + i * .1 + n * .05); if (n && !two) b2.querySelector(".v").style.cssText += ";font-size:15.5px;line-height:20px"; y += b2.offsetHeight + (two ? 1 : 6); low = Math.max(low, y); }); });
-      const pw = colW(4), pb = button("pcd", "k", `<span class="v">${num(D.pcd)} <span style="font-weight:560;font-size:15px;letter-spacing:-.01em">of ${pl(D.projects)}</span></span><span class="w">PCDs received, a count, not budget</span>${pegs(Math.min(pw, 190))}`, `left:${vx[4] - R}px;top:${y0}px;max-width:${pw}px`, 1); pb.querySelector(".v").style.color = T("pcd");
-      anim(div("k", `<span class="w">From earlier years.<br>Kept apart from this year's budget.</span>`, `position:absolute;left:${vx[5] - R}px;top:${y0 + 4}px;max-width:${colW(5)}px`), 1);
-      for (let m = MAJ; m * sc < L.Hi + 4; m += MAJ) div("t", num(m), `left:0;width:${L.gut - 10}px;text-align:right;top:${base - m * sc - 15}px`);
-      low = Math.max(low, y0 + pb.offsetHeight); L.H = Math.round(low + 16); el.style.height = pool.style.height = L.H + "px";
-      div("t", "0", `left:0;width:${L.gut - 10}px;text-align:right;color:#0E303D;top:${base - 13}px`);
+        b2.querySelectorAll(".s").forEach((q) => { tight(q, i); });
+        const s = b2.querySelector(".s"); if (k === "carry" && s && textW(s) > colW(i)) s.textContent = pl(D.carryN); mark(i, b2); });
+      if (hasEarly) { const e = button("releasedEarly", "k one", `<span class="w">${before}</span>`, `left:${vx[3] - R}px;top:${foot[3]}px`, .5), q = e.firstChild; q.style.whiteSpace = "nowrap"; tight(q, 3); box.querySelector('[data-k="released"]').classList.add("tall"); mark(3, e); }
+      // under each figure, on the wall over the tank it speaks of: what is still waiting there
+      const y0 = Math.max(foot[1], foot[2], foot[3] || 0, foot[4]) + 11, thin = V[0].a[1][0] * sc < 64 || R < 62;
+      PARTS.forEach((p, i) => { let y = i ? y0 : foot[0] + 11; p.forEach(([k, t, words], n) => { const two = i === 2 && t === null, inside = i === 0 && !thin, b2 = button(k, "k" + (two ? " two" : ""), `<span class="v" style="color:${T(k)}">${t && !inside ? drop(t) : ""}${big(D[k])}</span><span class="w">${words}</span>`, `left:${vx[i] - R}px;top:${y}px;max-width:${colW(i)}px`, .5 + i * .1 + n * .05);
+        if (inside) { b2.dataset.inside = "1"; b2.lastChild.style.whiteSpace = "nowrap"; b2.lastChild.innerHTML = `Not recommended<br>by DF, <b>${pc(D.suCut, D.su)}</b> of SU`; const sm = R < 73; if (sm) b2.lastChild.style.cssText += ";font-size:12px;letter-spacing:-.015em"; b2.style.left = vx[0] - R + L.wall + (R < 67 ? 6 : sm ? 12 : 17) + "px"; b2.style.maxWidth = "none"; return; } y += b2.offsetHeight + (two ? 0 : 5); mark(i, b2); }); });
+      const pw = colW(4), pb = button("pcd", "k", `<span class="v">${num(D.pcd)} <span style="font-weight:560;font-size:14px;letter-spacing:-.01em">of ${pl(D.projects)}</span></span><span class="w">PCDs received, a count, not budget</span>${pegs(Math.min(pw - 6, 176))}`, `left:${vx[4] - R}px;top:${y0}px;max-width:${pw}px`, 1); pb.querySelector(".v").style.color = T("pcd"); mark(4, pb);
+      const nt = div("k", `<span class="w">From earlier years, kept apart from this year's budget.</span>`, `position:absolute;left:${vx[5] - R}px;top:${y0 + 2}px;max-width:${colW(5)}px`); anim(nt, 1); mark(5, nt);
+      // the row stands as high as the tallest column of words allows
+      const kr = KV * R; seat(L, Math.ceil(Math.max(...foot.map((b, i) => b + rim[i] + kr + (i ? 13 : 11))))); L.tb = foot; const base = L.base;
+      const ins = box.querySelector("[data-inside]"); if (ins) { const lo = V[0].a[0][0] * sc, hi = V[0].sum * sc; ins.style.top = Math.round(base - (lo + hi) / 2 + kr + 1 - ins.offsetHeight / 2) + "px"; }
+      for (let m = 0; m * sc < rim[0] + 2; m += MAJ) div("t", num(m), `left:0;width:${L.gut - 9}px;text-align:right;top:${base - m * sc - 15}px${m ? "" : ";color:#0E303D"}`);
+      el.style.height = pool.style.height = L.H + "px";
     }
 
     const capPh = () => `PKR million, one scale. ${drop("amber")}Amber is still waiting.`;
     function phone(bar) {
       const { W: w, H: h, vx, base, rim } = L; el.style.height = ""; cap.innerHTML = capPh(); const top = bar.offsetHeight + 4; pool.style.top = top + "px"; pool.style.height = h + "px";
       const pic = div("", "", `position:relative;height:${h}px;margin-top:4px`); const nm = ["SU", "DF", "Approved", "Released", "Paid", "Earlier"];
-      HS.forEach((k, i) => { anim(div("tag", fx(D[k]), `left:${vx[i]}px;top:${base - rim[i] - .205 * L.R - 19}px;color:${T(k)}`, pic), .1 + i * .1); div("tag nm", nm[i], `left:${vx[i] + (w < 420 ? [0, 0, -2, 2, 2, 0][i] : 0)}px;top:${L.yNear + 7}px`, pic); });
+      HS.forEach((k, i) => { anim(div("tag nm", nm[i], `left:${vx[i] + [0, 0, -4, 4, 2, 0][i]}px;top:${base - rim[i] - KV * L.R - 18}px;color:${T(k)}`, pic), .1 + i * .1); });
       const row = (i, dry) => { const r = div("r" + (dry ? " dry" : ""), ""); r.dataset.i = i; rows.push(r); return r; };
       const TINT = { su: "gold", df: "blue", approved: "green", released: "aqua", paid: "violet", carry: "slate" };
-      HS.forEach((k, i) => { const r = row(i, i === 5), c = conv[k], b2 = button(k, "h", `<span class="n">${drop(TINT[k])}${I[k][1]}</span><span class="f" style="color:${T(k)}">${big(D[k])}</span><span class="s">${[k === "carry" ? `${pl(D.carryN)} from earlier years` : I[k][3], c && `<b>${c[0]}</b> ${c[1]}`].filter(Boolean).join(" · ")}</span>`, "", .15 + i * .08, r);
+      HS.forEach((k, i) => { const r = row(i, i === 5), c = conv[k], b2 = button(k, "h", `<span class="n">${drop(TINT[k])}${I[k][1]}</span><span class="f" style="color:${T(k)}">${big(D[k])}</span><span class="s">${[k === "carry" ? `${pl(D.carryN)} from earlier years` : I[k][3], c && `<b>${c[0]}</b> ${c[1]}`, k === "released" && onAp].filter(Boolean).join(" · ")}</span>`, "", .15 + i * .08, r);
         const f = b2.querySelector(".f"), room = w - 30 - Math.max(textW(b2.querySelector(".n")), 0) - 12, fw = textW(f); if (fw > room) f.style.fontSize = Math.floor((26 * room) / fw) + "px";
-        const ps = PARTS[i].slice(); if (!ps.length) return; if (i === 2 && ps.length > 2) ps.push(ps.shift());
+        const ps = PARTS[i].slice(); if (i === 3 && hasEarly) ps.push(["releasedEarly", null, ""]); if (!ps.length) return; if (i === 2 && ps.length > 2) ps.push(ps.shift());
         const short = { suCut: "Not recommended by DF", remaining: `Remaining CAPEX, awaiting approval, <b>${pc(D.remaining, D.df, 1)}</b>&nbsp;of&nbsp;DF`, approvedNotReleased: "Not yet released", unpaid: `Not yet paid, <b>${pc(D.unpaid, D.released)}</b>&nbsp;of&nbsp;released`, releasedEarly: `before approval, ${pl(D.releasedEarlyN)}` };
-        const q = div("q", "", "", r); ps.forEach(([k2, t, words, pre = ""]) => { const b3 = button(k2, "k", `<span class="v" style="color:${T(k2)}">${t ? drop(t) : ""}${pre}${big(D[k2])}</span><span class="w">${short[k2] || words}</span>`, "", .3 + i * .08, q); if (i === 2) b3.style.flex = "1 1 auto"; }); });
+        const q = div("q", "", "", r); ps.forEach(([k2, t, words]) => { const b3 = button(k2, "k", `<span class="v" style="color:${T(k2)}">${t ? drop(t) : ""}${big(D[k2])}</span><span class="w">${short[k2] || words}</span>`, "", .3 + i * .08, q); if (i === 2) b3.style.flex = "1 1 auto"; }); });
       const pr = row(6), pb = button("pcd", "h", `<span class="n">PCDs received</span><span class="f">${num(D.pcd)}</span><span class="s">of ${pl(D.projects)} · a count, not budget</span>`, "", .7, pr); pb.insertAdjacentHTML("beforeend", pegs(w - 30));
       card = div(X + "-card", `<p></p><div></div>`); card.hidden = true; const x = document.createElement("button"); x.type = "button"; x.className = "x"; x.textContent = "Close"; x.onclick = (e) => { e.stopPropagation(); pick(null); }; card.lastChild.append(go, x); go.hidden = false;
       pic.dataset.pic = "1";
@@ -603,7 +620,7 @@ export default {
       box.querySelectorAll("[data-k]").forEach((n) => { const q = n.dataset.k; n.classList.toggle("on", q === k); n.classList.toggle("rel", !!k && q !== k && (k + q === "unpaidreleasedEarly" || (fam[k] || []).includes(q) || (fam[q] || []).includes(k))); });
       S.forEach((s, i) => { s.to = [0, 1, 2].map((j) => (!F || !F[5].length || F[5].some(([a, b]) => a === i && (b < 0 || b === j)) ? 1 : 0)); s.rTo = !F || !F[5].length || F[6] === i ? 1 : 0; });
       if (L.ph) { if (force) cap.innerHTML = capPh(); }
-      else { cap.classList.toggle("on", !!k); cap.innerHTML = k ? F[4] : `PKR million. The height of the water is the amount. <span style="white-space:nowrap">${drop("amber")}Amber is still waiting</span> at that step.`; go.hidden = !(k && picked); go.textContent = k ? verb(k) : ""; }
+      else { cap.classList.toggle("on", !!k); cap.innerHTML = k ? F[4] : `PKR million, one scale: water height is the amount. <span style="white-space:nowrap">${drop("amber")}Amber is still waiting at that step.</span>`; go.hidden = !(k && picked); go.textContent = k ? verb(k) : ""; }
       if (gl) still();
     }
     const scroller = () => { let n = el.parentElement; while (n) { const o = getComputedStyle(n).overflowY; if ((o === "auto" || o === "scroll") && n.scrollHeight > n.clientHeight + 1) return n; n = n.parentElement; } return document.scrollingElement; };

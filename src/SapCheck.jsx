@@ -3,7 +3,7 @@
 // the difference aside until SAP's figure moves again. SapCard is the small block on a project's page.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowRight, Check, Database, RefreshCw, Search, TrendingDown, Activity, ListChecks, Table2 } from "lucide-react";
-import { TYPE, SP, R, BRAND, DATA } from "./theme.js";
+import { TYPE, SP, R, BRAND, DATA, STEP } from "./theme.js";
 import { Button, Dialog, EmptyState, Input, useViewport } from "./ui.jsx";
 import { PageHero, HeroSwitch, SectionHead, DataTable, NameCell, hueText, fmtM, fmtPKR, toast } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
@@ -54,18 +54,22 @@ export function SapCard({ T, session, supa, code, released, onOpenCheck }) {
   if (!s) return null;
   const gap = releasedThisYear(s) - num(released), agrees = Math.abs(gap) < 1;
   return (
-    <section data-sap-card="" aria-label="SAP figures" style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadow, padding: `${SP.lg}px ${SP.lg}px`, marginBottom: SP.lg }}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: SP.sm, flexWrap: "wrap", marginBottom: 12 }}>
+    <section data-sap-card="" aria-label="SAP figures" style={{ gridColumn: "1 / -1", minWidth: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadow, padding: SP.lg }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "6px 12px", flexWrap: "wrap", marginBottom: 14 }}>
         <span style={{ fontSize: 15, fontWeight: 650, color: T.text }}>In SAP</span>
         <span style={{ fontSize: 12, color: T.muted }}>read {when(s.seen_at)}</span>
+        <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13, color: agrees ? hueText(T, DATA.positive) : hueText(T, DATA.warning) }}>
+          {agrees ? <><Check size={14} aria-hidden="true" />Released here matches SAP</> : <><span>SAP's released is PKR {full(Math.abs(gap))} {gap > 0 ? "higher" : "lower"} than here</span>
+            {onOpenCheck && <Button T={T} size="sm" variant="ghost" onClick={onOpenCheck}>Open SAP check</Button>}</>}
+        </span>
       </div>
-      <div style={{ fontSize: 13, color: T.muted }}>Released{num(s.prior_released) > 0 ? ", all years" : ""}</div>
-      <div title={`PKR ${full(s.released)}`} style={{ ...TYPE.metric, color: T.text, margin: "2px 0 12px" }}>{P(s.released)}</div>
-      <Split T={T} s={s} big />
-      {num(s.prior_released) > 0 && <div style={{ fontSize: 12.5, color: T.muted, marginTop: 12, lineHeight: 1.5 }}>Includes PKR {full(s.prior_released)} released before FY 2026-27.</div>}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 14, paddingTop: 12, borderTop: `1px solid ${T.border}`, fontSize: 13, color: agrees ? hueText(T, DATA.positive) : hueText(T, DATA.warning) }}>
-        {agrees ? <><Check size={14} aria-hidden="true" />Released here matches SAP</> : <><span>SAP's released is PKR {full(Math.abs(gap))} {gap > 0 ? "higher" : "lower"} than here</span>
-          {onOpenCheck && <Button T={T} size="sm" variant="ghost" onClick={onOpenCheck}>Open SAP check</Button>}</>}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "14px 32px" }}>
+        <div style={{ flex: "0 1 auto", minWidth: 180 }}>
+          <div style={{ fontSize: 13, color: T.muted }}>Released{num(s.prior_released) > 0 ? ", all years" : ""}</div>
+          <div title={`PKR ${full(s.released)}`} style={{ ...TYPE.metric, color: T.text, margin: "2px 0 0" }}>{P(s.released)}</div>
+          {num(s.prior_released) > 0 && <div style={{ fontSize: 12.5, color: T.muted, marginTop: 6, lineHeight: 1.5 }}>Includes PKR {full(s.prior_released)} released before FY 2026-27.</div>}
+        </div>
+        <div style={{ flex: "1 1 280px", minWidth: 0, paddingTop: 6 }}><Split T={T} s={s} big /></div>
       </div>
     </section>
   );
@@ -115,6 +119,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const sync = d.syncs[0];
   if (!sync) return shell(<EmptyState T={T} icon={Database} title="No SAP figures yet" message="Open the PS Dashboard in Chrome, sign in, and press Sync now in the Project Sync extension. The figures appear here within a minute." />);
 
+  const moved = d.changes.filter((c) => c.field === "new" || c.field === "gone" || num(c.old) !== num(c.new));
   const t = totals(m.current), n = m.open.length, checked = m.current.length + m.all.filter((s) => s.past && !s.project).length;
   const why = (x) => x.note === "ordered" ? `The portal holds spent and ordered together: PKR ${full(x.sap.commitment)} of it is still on order in SAP.`
     : x.note === "cumulative" ? "SAP's spent covers all years, not only FY 2026-27." : x.note === "earlier" ? `SAP's PKR ${full(x.sap.released)} less PKR ${full(x.sap.prior_released)} released in earlier years.` : null;
@@ -143,7 +148,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
     <PageHero T={T} kicker="SAP · PS Dashboard" icon={Database}
       title={n ? `${n} figure${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""} between SAP and the portal` : "SAP and the portal agree"}
       sub={`${checked} projects compared · PS read ${when(sync.last_same_at || sync.captured_at)}${sync.report_date ? ` · SAP figures of ${sync.report_date}` : ""}`}
-      kpis={[["Released", t.released, "FY 2026-27 projects, all years", LEFT], ["Spent", t.spent, "delivered or invoiced", SPENT], ["Ordered", t.ordered, "not delivered yet", ORDERED], ["Left", t.left, "released, not spent or ordered", LEFT]].map(([label, v, sub, color]) => ({ label, value: M(v), sub, color }))} />
+      kpis={[["Released", t.released, "FY 2026-27 projects, all years", STEP.released], ["Spent", t.spent, "delivered or invoiced", SPENT], ["Ordered", t.ordered, "not delivered yet", ORDERED], ["Left", t.left, "released, not spent or ordered", LEFT]].map(([label, v, sub, color]) => ({ label, value: M(v), sub, color }))} />
 
     <section>
       <SectionHead T={T} icon={ListChecks} title="To decide" insight={n ? "Nothing changes until you choose. Each choice is written to the Activity Log." : "Every released and spent figure matches SAP."}
@@ -161,9 +166,9 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
     </section>}
 
     <section>
-      <SectionHead T={T} icon={Activity} title="What moved in SAP" insight={d.changes.length ? "Since the first reading, newest first." : `First reading ${when(d.syncs.at(-1).captured_at)}. Changes appear here after the next sync.`} />
-      {d.changes.length > 0 && <ul style={{ listStyle: "none", margin: 0, padding: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg }}>
-        {d.changes.slice(0, 25).map((c, i) => { const s = m.names.get(c.sap_id), diff = num(c.new) - num(c.old); return (
+      <SectionHead T={T} icon={Activity} title="What moved in SAP" insight={moved.length ? "Since the first reading, newest first." : `First reading ${when(d.syncs.at(-1).captured_at)}. Changes appear here after the next sync.`} />
+      {moved.length > 0 && <ul style={{ listStyle: "none", margin: 0, padding: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg }}>
+        {moved.slice(0, 25).map((c, i) => { const s = m.names.get(c.sap_id), diff = num(c.new) - num(c.old); return (
           <li key={c.id} style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", alignItems: "baseline", padding: "10px 18px", borderTop: i ? `1px solid ${T.border}` : 0, fontSize: 13.5, color: T.textSoft }}>
             <span style={{ width: 52, color: T.muted, fontSize: 12.5 }}>{day(c.at)}</span>
             <span style={{ flex: "1 1 240px", minWidth: 0, color: T.text, fontWeight: 600 }}>{s?.project?.name || s?.past?.name || s?.description || c.sap_id}</span>

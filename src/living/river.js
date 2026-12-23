@@ -17,13 +17,13 @@ const rng = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 const mk = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c; };
 
 const STYLE = `
-.c-river{position:relative;width:100%;--ring:#A9E2F0;--gold:#CFCEDA;--goldT:#E2E1EA;--blue:#6FB6FF;--blueT:#93C8FF;--teal:#4CDB8E;--tealT:#6FE3A5;--cyan:#6FE0E4;--cyanT:#8BE7EA;--violet:#B49AFF;--violetT:#C6B3FF;--wait:#FFAA3C;--nb:#D3F08A;--glass:#070A14;--hair:rgba(190,212,240,.22)}
+.c-river{position:relative;width:100%;--ring:#A9E2F0;--wait:#FFAA3C;--nb:#D3F08A;--glass:#070A14;--hair:rgba(190,212,240,.22)}
 .c-river-pic{position:relative;width:100%;user-select:none;-webkit-user-select:none;touch-action:pan-y;-webkit-tap-highlight-color:transparent}
 .c-river canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-.c-river-pic>canvas.up{top:-66px;height:calc(100% + 66px)}
-.c-river.ph .c-river-pic>canvas.up{top:-84px;height:calc(100% + 84px)}
-.c-river-pic::before{content:"";position:absolute;left:0;right:0;top:-66px;height:66px;z-index:1;pointer-events:none;background:var(--glass);opacity:0;transition:opacity .32s ease}
-.c-river.ph .c-river-pic::before{top:-84px;height:84px}
+.c-river-pic>canvas.up{top:-46px;height:calc(100% + 46px)}
+.c-river.ph .c-river-pic>canvas.up{top:-100px;height:calc(100% + 100px)}
+.c-river-pic::before{content:"";position:absolute;left:0;right:0;top:-46px;height:46px;z-index:1;pointer-events:none;background:var(--glass);opacity:0;transition:opacity .32s ease}
+.c-river.ph .c-river-pic::before{top:-100px;height:100px}
 .c-river.dusk .c-river-pic::before{opacity:.6}
 .c-river canvas.c-river-slide{inset:auto;left:0;top:0;opacity:0;will-change:transform;transition:opacity .12s ease}
 .c-river-pic canvas.c-river-veil{opacity:0;visibility:hidden;transition:opacity .32s ease,visibility 0s .32s}
@@ -38,7 +38,7 @@ const STYLE = `
 .c-river-l i{display:block;font-style:normal;color:var(--soft)}
 .c-river-l .n{color:var(--ink);font-weight:600;letter-spacing:.002em}
 .c-river-l .r{display:inline-block;margin-left:9px;font-size:12.5px;font-weight:500;letter-spacing:0;color:var(--soft);vertical-align:baseline}
-.c-river-l em{display:inline-block;font-style:normal;font-weight:600;font-size:12.5px;line-height:22px;margin-top:6px;padding:0 12px;border-radius:12px;color:#FFE9C9;background:rgba(20,12,4,.55);box-shadow:inset 0 0 0 1px rgba(255,190,110,.42),inset 0 -5px 8px -6px rgba(255,180,90,.55);text-shadow:none;transition:background .2s ease,box-shadow .2s ease}
+.c-river-l em{display:inline-block;font-style:normal;font-weight:600;font-size:12.5px;line-height:22px;margin-top:6px;padding:0 10px;border-radius:12px;color:#FFE9C9;background:rgba(20,12,4,.55);box-shadow:inset 0 0 0 1px rgba(255,190,110,.42),inset 0 -5px 8px -6px rgba(255,180,90,.55);text-shadow:none;transition:background .2s ease,box-shadow .2s ease}
 .c-river-l:hover em{background:rgba(70,40,10,.7);box-shadow:inset 0 0 0 1px rgba(255,205,140,.8),inset 0 -7px 10px -6px rgba(255,190,100,.9)}
 .c-river-l.flat{display:flex;align-items:baseline;gap:0 10px;flex-wrap:wrap;align-content:center}
 .c-river-l.flat b{font-size:17px}
@@ -59,22 +59,24 @@ const STYLE = `
 .c-river-key.in.dim{opacity:.62;transition:opacity .3s ease}
 .c-river-key.in.gone{opacity:0}
 .c-river-key b{font-weight:600;color:var(--soft)}
-.c-river-head{position:relative;z-index:4;display:flex;align-items:center;gap:14px;height:66px;padding:0 24px 8px;color:var(--ink);font:400 14px/1.4 var(--sans,Inter,system-ui,sans-serif);text-shadow:0 0 12px rgba(4,6,14,.9),0 1px 2px rgba(4,6,14,.7)}
-.c-river-say{flex:1;min-width:0}
-.c-river-say h3{margin:0;font:560 22px/1.2 var(--serif,Fraunces,Georgia,serif);font-variation-settings:"opsz" 40,"SOFT" 100,"WONK" 0;letter-spacing:-.008em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.c-river-say p{margin:4px 0 0;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-river-key.say{font-size:13px;white-space:nowrap}
+.c-river-head{position:relative;z-index:4;display:flex;align-items:center;gap:16px;height:46px;padding:0 24px 4px;color:var(--ink);font:400 14px/1.4 var(--sans,Inter,system-ui,sans-serif);text-shadow:0 0 12px rgba(4,6,14,.9),0 1px 2px rgba(4,6,14,.7)}
+.c-river-say{flex:1;min-width:0;display:flex;align-items:baseline;gap:16px}
+.c-river-say h3{margin:0;flex:0 1 auto;min-width:0;font:560 21px/1.25 var(--serif,Fraunces,Georgia,serif);font-variation-settings:"opsz" 40,"SOFT" 100,"WONK" 0;letter-spacing:-.008em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-river-say h3 b{font:650 19px/1 var(--sans,Inter,system-ui,sans-serif);letter-spacing:-.02em;font-variant-numeric:tabular-nums lining-nums;margin-left:8px}
+.c-river.nar .c-river-say h3{font-size:19.5px}.c-river.nar .c-river-say{gap:13px}.c-river.nar .c-river-say p{font-size:13.5px}
+.c-river-say p{flex:0 1 auto;min-width:0;margin:0;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .c-river-say p b{font-weight:650;color:var(--ink)}
 .c-river-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 8px 0 0;flex:none;background:radial-gradient(circle at 34% 30%,#fff 0 12%,transparent 34%),radial-gradient(circle at 50% 78%,var(--dot,var(--wait)) 0 40%,color-mix(in srgb,var(--dot,var(--wait)) 55%,#0A0D18) 100%);box-shadow:0 0 9px color-mix(in srgb,var(--dot,var(--wait)) 70%,transparent)}
-.c-river-rule{align-self:flex-start;margin-top:5px;font-size:13px;line-height:24px;color:var(--soft);white-space:nowrap;text-align:right}
-.c-river-rule span{display:block;margin-top:-1px}
-.c-river-head.busy .c-river-rule span{display:none}
-.c-river-head button{flex:none;height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--hair);background:#0B1120;color:var(--ink);font:600 13.5px var(--sans,Inter,system-ui,sans-serif);cursor:pointer;white-space:nowrap}
-.c-river-head button.go{background:linear-gradient(180deg,#FFD9A0,#F3B25E);color:#1C1002;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 20px -8px rgba(255,170,70,.8)}
+.c-river-rule{flex:none;font-size:13px;color:var(--soft);white-space:nowrap;text-align:right}
+.c-river-head button{flex:none;height:36px;padding:0 16px;border-radius:18px;border:1px solid var(--hair);background:#0B1120;color:var(--ink);font:600 13.5px var(--sans,Inter,system-ui,sans-serif);cursor:pointer;white-space:nowrap}
+.c-river-head button.go{background:linear-gradient(180deg,#FBECCB,#E3CB97);color:#1C1406;border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 20px -8px rgba(240,210,150,.7)}
 .c-river-head button:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
 .c-river-head [hidden]{display:none}
-.c-river.ph .c-river-head{height:84px;padding:8px 13px 4px;gap:10px}
+.c-river.ph .c-river-head{height:100px;padding:4px 13px;gap:10px}
+.c-river.ph .c-river-say{display:block}
 .c-river.ph .c-river-say h3{font-size:19px}
-.c-river.ph .c-river-say p{white-space:normal;font-size:13px;line-height:1.32;max-height:52px}
+.c-river.ph .c-river-say p{white-space:normal;margin-top:3px;font-size:13px;line-height:1.32;max-height:52px}
 .c-river.ph .c-river-head button{height:44px;padding:0 13px;font-size:13px}
 .c-river.ph .c-river-head .back{width:44px;padding:0;font-size:18px}.c-river.ph .c-river-head .back span{display:none}
 .c-river.ph .c-river-head.op h3{font-size:15px;line-height:1.17;white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
@@ -138,7 +140,7 @@ function amounts(D) {
 
 function base(W, phone, T, S, V, wave) {                          // the line of the first bank (a slow meander) and everything measured from it
   const G = { W, phone, side: phone ? -1 : 1, S, V, pools: {}, routes: [], labels: [], tags: [], spans: {}, lamps: [], note: null }, Lm = phone ? 1500 : W;
-  const bank = t => phone ? [T + wave * Math.sin(t / 900 * TAU * 1.3 + .6), t] : [t, T + 11 * Math.sin(t / Lm * TAU * 1.25 + 3.3) + 5 * Math.sin(t / Lm * TAU * 2.6 + 1.2) + t / Lm * 16 + 26 * smooth(.7, 1, t / Lm)];
+  const bank = t => phone ? [T + wave * Math.sin(t / 900 * TAU * 1.3 + .6), t] : [t, T + 9 * Math.sin(t / Lm * TAU * 1.25 + 3.3) + 4 * Math.sin(t / Lm * TAU * 2.6 + 1.2) + t / Lm * 12 + 20 * smooth(.7, 1, t / Lm)];
   const line = []; for (let t = -40; t <= Lm + 40; t += 4) line.push(bank(t));
   const Nl = tangentNormals(line, G.side), idx = t => clamp(Math.round((t + 40) / 4), 0, line.length - 1);
   G.at = (t, o) => { const u = clamp((t + 40) / 4, 0, line.length - 1.001), i = u | 0, f = u - i, a = line[i], b = line[i + 1], m = Nl[i], n = Nl[i + 1]; return [lerp(a[0], b[0], f) + lerp(m[0], n[0], f) * o, lerp(a[1], b[1], f) + lerp(m[1], n[1], f) * o]; };
@@ -169,14 +171,14 @@ const PARTS = {
 const rowsOf = (D, k) => PARTS[k] ? (D.P || []).map(p => ({ p, a: PARTS[k].amt(p) || 0 })).filter(r => r.a > 1e-6) : [];
 const OPENS = (D, k) => rowsOf(D, k).length > 0;
 const paidOn = D => (D.P || []).filter(p => p[6] > 1e-6).length;
-const RATES = V => [["df", `${pct(V.df, V.su)} of SU`], ["approved", `${pct(V.approved, V.df)} of DF`], ["released", `${pct(V.relA, V.approved)} of approved`], ["paid", `${pct(V.paid, V.released)} of released`]];
+const RATES = V => [["df", `${pct(V.df, V.su)} of SU`], ["approved", `${pct(V.approved, V.df)} of DF`], ["released", V.early > .05 ? "" : `${pct(V.relA, V.approved)} of approved`], ["paid", `${pct(V.paid, V.released)} of released`]];
 const WORDS = (D, V, phone) => {
   const ph = t => phone ? [t] : [];
   return {
     su: ["SU requested", F(V.su), [many(D.suProposals, "proposal")]],
     df: ["DF recommended", F(V.df), [many(D.projects), ...ph(`${pct(V.df, V.su)} of SU`)]],
     approved: ["Approved", F(V.approved), [`${num(D.approvedN)} of ${phone ? num(D.projects) : many(D.projects)}`, ...ph(`${pct(V.approved, V.df)} of DF`)]],
-    released: ["Released", F(V.released), [many(D.releasedN), ...ph(`${pct(V.relA, V.approved)} of approved`)]],
+    released: ["Released", F(V.released), V.early > .05 ? phone ? [many(D.releasedN), `${F(V.relA)} is ${pct(V.relA, V.approved)}`, "of approved"] : [`${F(V.relA)} is ${pct(V.relA, V.approved)} of approved`] : [many(D.releasedN), ...ph(`${pct(V.relA, V.approved)} of approved`)]],      // with budget released early, the share is of the part on approved projects: that part is named, so the sum checks out by eye
     paid: ["Payments made", F(V.paid), [...(paidOn(D) ? [`on ${many(paidOn(D))}`] : []), ...ph(`${pct(V.paid, V.released)} of released`)]],
     suCut: ["Not recommended by DF", F(V.suCut), [phone ? "of SU request" : "of the SU request"]],
     remaining: ["Remaining CAPEX", F(V.remaining), [`${pct(V.remaining, V.df, 1)} of DF not approved`]],
@@ -186,25 +188,30 @@ const WORDS = (D, V, phone) => {
   };
 };
 function wide(W, D, tw) {
-  const V = amounts(D), tight = clamp((W - 1040) / (1600 - 1040)), S = lerp(146, 170, tight) / V.top, g = 24;
-  const G = base(W, false, 107, S, V), H = G.H = Math.round(lerp(548, 566, tight)), txt = WORDS(D, V, false), pf = Math.round(lerp(25, 34, tight)), { at } = G, yB = H - 74;
-  const size = (k, fs) => { const [n, f, s] = txt[k], nm = n.split("<br>"); return { w: Math.max(...nm.map(t => tw(t, 13, 600)), tw(f, fs, 650) * .96, ...s.map(t => tw(t.replace(/<[^>]+>/g, ""), 13, 500) + (t[0] === "<" ? 26 : 0))) + 4, h: 17 * nm.length + fs * 1.12 + 17.2 * s.length + (s.some(t => t[0] === "<") ? 11 : 0) }; };
-  txt.approvedNotReleased[0] = "Approved,<br>not yet released"; txt.suCut[0] = "Not recommended<br>by DF";
+  const V = amounts(D), tight = clamp((W - 1040) / (1600 - 1040)), S = lerp(122, 150, tight) / V.top, g = 24;
+  const G = base(W, false, 92, S, V), H = G.H = Math.round(Math.max(lerp(474, 508, tight), lerp(496, 474, clamp((W - 1080) / 60)))), sill = G.sill = H - 50, txt = WORDS(D, V, false), pf = Math.round(lerp(25, 34, tight)), { at } = G, yB = sill - 10;
+  const size = (k, fs) => { const [n, f, s] = txt[k], nm = n.split("<br>"); return { w: Math.max(...nm.map(t => tw(t, 13, 600)), tw(f, fs, 650) * .96, ...s.map(t => tw(t.replace(/<[^>]+>/g, ""), 13, 500) + (t[0] === "<" ? 22 : 0))) + 4, h: 17 * nm.length + fs * 1.12 + 17.2 * s.length + (s.some(t => t[0] === "<") ? 11 : 0) }; };
+  txt.approvedNotReleased[0] = "Approved,<br>not yet released"; txt.suCut[0] = "Not recommended<br>by DF"; const slim = W < 1240; if (slim) txt.remaining[2] = [`${pct(V.remaining, V.df, 1)} of DF`, "not approved"];
   for (const k in PARTS) if (OPENS(D, k)) txt[k][2].push(`<em>See ${many(rowsOf(D, k).length)}</em>`);
   // ----- pools: everything that stays behind hangs below the current. One area scale K for all, as large as the width allows.
-  const list = [["suCut", V.suCut, V.df, V.suCut, 0], ["remaining", V.remaining, V.approved, V.remaining, lerp(44, 110, tight)], ["approvedNotReleased", V.anr, V.relA, V.anr, lerp(30, 64, tight)], ["unpaid", V.unpaid, V.paid, V.unpaid, lerp(34, 84, tight)], ["carry", V.carry, V.paid, 0, lerp(64, 104, tight)]]
+  const list = [["suCut", V.suCut, V.df, V.suCut, 0], ["remaining", V.remaining, V.approved, V.remaining, lerp(34, 90, tight)], ["approvedNotReleased", V.anr, V.relA, V.anr, lerp(44, 80, tight)], ["unpaid", V.unpaid, V.paid, V.unpaid, lerp(34, 80, tight)], ["carry", V.carry, V.paid, 0, lerp(46, 90, tight)]]
     .filter(c => c[1] > .05 || (c[0] !== "suCut" && c[0] !== "approvedNotReleased"));
-  const cols = list.map(([k, amt, after, r, gap], i) => ({ k, amt, after, r: r * S, gap: i ? gap : k === "suCut" ? 0 : .19 * W, t: size(k, pf) }));
+  const pair = [["budgeted", "Budgeted", D.budgeted, D.budgetedN, "teal"], ["nonBudgeted", "Non-budgeted", V.nonB, D.nonBudgetedN, "nb"]], NOTE = slim ? "Earlier years,<br>kept apart" : "Earlier years, kept apart", noteH = slim ? 17 : 0;
+  const pw = Math.ceil(Math.max(...pair.map(([, n, v]) => tw(n, 13, 600) + 16 + tw(F(v), 17, 650) + 12), ...pair.map(p => tw(many(p[3]), 13, 500) + 16)));
+  const eL = many(D.releasedEarlyN) + " not yet approved", eW = V.early > 0 ? Math.ceil(Math.max(tw(F(V.early), 17, 650) + 12 + tw("Released early", 13, 600), tw(eL, 13, 500))) + 18 : 0;
+  const ROOM = { approvedNotReleased: pw + (slim ? 34 : 46), unpaid: eW ? eW + (slim ? 32 : 38) : 0 }, EX = { suCut: .62, remaining: .56, approvedNotReleased: .52, unpaid: .54 };
+  const cols = list.map(([k, amt, after, r, gap], i) => ({ k, amt, after, r: r * S, gap: i ? gap : k === "suCut" ? 0 : .19 * W, t: size(k, pf) })); for (const c of cols) if (c.k === "carry") c.t.w = Math.max(c.t.w, ...NOTE.split("<br>").map(s => tw(s, 12.5, 500) + 14));
   const place = K => {
-    let x = g - 6;
+    let x = g - 6, last = null;
     for (const c of cols) {
-      x += c.gap; const A = c.amt * K, bot = yB, top = c.k === "carry" ? Math.max(244, at(x + 90, V.paid * S)[1] + 96) : c.k === "suCut" ? Math.max(at(x + 90, V.su * S)[1] + 26, at(x + 90, c.after * S)[1] + c.r * .5 + 50) : at(x + 90, c.after * S)[1] + Math.max(lerp(70, 84, tight), c.r * .5 + 50), hm = Math.min(bot - top, 226);
-      const fl = c.k === "carry" ? FILL : HUNG, fit = m => { const h = Math.max(2, Math.min(m, Math.sqrt(A / fl / 1.02))); return [A / fl / h, h]; }; let [w, h] = fit(hm); const nw = c.t.w / .8;
-      if (w < nw && A / fl / nw >= c.t.h + 24) { w = nw; h = A / fl / w; } c.inside = h >= c.t.h + (c.k === "carry" ? 24 : 40) && w >= nw - .5;
+      x += c.gap; const A = c.amt * K, bot = c.k === "carry" ? yB - 6 : yB, top = c.k === "carry" ? at(x + 90, V.paid * S)[1] + 84 + noteH : c.k === "suCut" ? Math.max(at(x + 90, V.su * S)[1] + 22, at(x + 90, c.after * S)[1] + c.r * .5 + 42) : at(x + 90, c.after * S)[1] + Math.max(lerp(62, 74, tight), c.r * .5 + 46), hm = Math.min(bot - top, 226);
+      const fl = c.k === "carry" ? FILL : HUNG, fit = m => { const h = Math.max(2, Math.min(m, Math.sqrt(A / fl / 1.02))); return [A / fl / h, h]; }; let [w, h] = fit(hm); const nw = c.t.w / (slim ? .86 : .82);
+      if (w < nw && A / fl / nw >= c.t.h + 22) { w = nw; h = A / fl / w; } c.inside = h >= c.t.h + (c.k === "carry" ? 24 : slim ? 26 : 32) && w >= nw - .5;
       if (!c.inside) [w, h] = fit(Math.max(24, Math.min(hm - c.t.h - 14, Math.sqrt(A / fl / .98)))); if (!A) w = h = 0;
-      Object.assign(c, { x, w, h, bot, col: c.inside ? w : Math.max(w, c.t.w + 6) }); x += c.col;
+      const col = c.inside && c.k !== "carry" ? w : Math.max(w, c.t.w + 6), exAt = (c, X) => X + (c.col - c.w) / 2 + c.w * EX[c.k]; Object.assign(c, { w, h, bot, col });
+      if (last && ROOM[c.k] && w) x = Math.max(x, x + exAt(last, last.x) + last.r / 2 + c.r * .95 + ROOM[c.k] + (c.k === "approvedNotReleased" && !c.inside ? Math.max(0, w * .42 - c.r * .8) : 0) - exAt(c, x)); c.x = x; last = w && c.k !== "carry" ? c : last; x += col;
     }
-    return x + g - 4;
+    return x + g + 22;
   };
   const K = G.K = largest(place, W, lerp(122, 150, tight)), slack = W - place(K);
   if (slack > 1) { const n = cols.length - 1; cols.forEach((c, i) => { if (i) c.gap += slack / n; }); place(K); }
@@ -214,19 +221,17 @@ function wide(W, D, tw) {
   const leave = (k, share, min) => { const c = col(k); if (!c || !c.w) return null; c.ex = c.px + c.w * share; return Math.max(min, c.ex - 50 - c.r); };
   const b1 = leave("suCut", .62, 110) ?? .17 * W, b2 = leave("remaining", .56, b1 + 160) ?? lerp(b1, W, .3), b4 = leave("unpaid", .54, b2 + 330) ?? .74 * W, b3 = leave("approvedNotReleased", .52, b2 + 170) ?? lerp(b2, b4, .56);
   // ----- figures on the upper bank, each over its own stretch; how much of the stage before goes on stands beside the figure
-  const rate = Object.fromEntries(RATES(V)), has = { df: V.su > 0, approved: V.df > 0, released: V.approved > 0, paid: V.released > 0 };
-  let fs = Math.round(lerp(28, 38, tight)), row, beside = true; const start = (a, b) => a + Math.min(.098 * W, .5 * (b - a)), xs = { su: g, df: start(b1, b2), approved: start(b2, b3), releasedEarly: b3 + 6, released: b3 + 60, paid: Math.max(lerp(b4, W, .34), b4 + 40) };
+  const rate = { ...Object.fromEntries(RATES(V)), ...(V.early > .05 ? { released: many(D.releasedN) } : {}) }, has = { df: V.su > 0, approved: V.df > 0, released: V.approved > 0, paid: V.released > 0 };
+  let fs = Math.round(lerp(28, 38, tight)), row, beside = true; const start = (a, b) => a + Math.min(.098 * W, .5 * (b - a)), xs = { su: g, df: start(b1, b2), approved: start(b2, b3), released: b3 + lerp(30, 50, tight), paid: Math.max(lerp(b4, W, .34), b4 + 40) };
   const w1 = k => { const [n, f, s] = txt[k], r = has[k] ? rate[k] : ""; return Math.ceil(Math.max(tw(n, 13, 600), tw(f, fs, 650) * .96 + (r && beside ? tw(r, 12.5, 500) + 9 : 0), tw(s.join(", ") + (r && !beside ? `, ${r}` : ""), 13, 500)) + 5); };
-  const eW = Math.max(tw("Released early", 13, 600), tw(F(V.early), 19, 650), tw("not yet approved", 12.5, 500)) + 18;
   for (;; fs--) {
-    row = Object.keys(xs).filter(k => k !== "releasedEarly" || V.early > 0).map(k => ({ k, x: xs[k], w: k === "releasedEarly" ? eW : w1(k) }));
+    row = Object.keys(xs).map(k => ({ k, x: xs[k], w: w1(k) }));
     const gap = lerp(15, 24, tight); row.forEach((r, i) => { if (i) r.x = Math.max(r.x, row[i - 1].x + row[i - 1].w + gap); }); let lim = W - g; for (let i = row.length - 1; i >= 0; i--) { row[i].x = Math.min(row[i].x, lim - row[i].w); lim = row[i].x - gap; }
     if (row[0].x >= g - 1 || fs <= 22) break; if (fs <= 25 && beside) beside = false;
   }
-  const X = k => row.find(r => r.k === k), er = X("releasedEarly"), xj = er ? er.x + 1 : 0, join = er ? clamp(xj + 24, b3 - 60, b4 - 46) : lerp(b3, b4, .5);
-  G.low = er && xj < g + 590;
+  const join = V.early > 0 ? clamp(lerp(b3, b4, .42), b3 + 40 + V.anr * S, b4 - 46) : lerp(b3, b4, .5);
   const Q = G.Q = { su: [-40, b1], df: [start(b1, b2), b2], ap: [start(b2, b3), b3], re: [start(b3, b4), b4], pa: [lerp(b4, W, .34), W + 40], cut: b1, rem: b2, anr: b3, unp: b4, join };
-  for (const r of row) { const [n, f, s] = txt[r.k] || []; if (r.k === "releasedEarly") G.label(r.k, Math.round(r.x) + 14, 9, Math.ceil(r.w) - 14, 84, { n: "Released early", f: F(V.early), s: `${many(D.releasedEarlyN)}<br>not yet approved`, fs: 19, tone: 1, low: 1 }); else G.label(r.k, Math.round(r.x), 9, Math.ceil(r.w) + 2, 80, { n, f, s: s.join(", ") + (!beside && has[r.k] ? `, ${rate[r.k]}` : ""), rate: beside && has[r.k] ? rate[r.k] : "", fs, tone: 1 }); }
+  for (const r of row) { const [n, f, s] = txt[r.k]; G.label(r.k, Math.round(r.x), 4, Math.ceil(r.w) + 2, 78, { n, f, s: s.join(", ") + (!beside && has[r.k] ? `, ${rate[r.k]}` : ""), rate: beside && has[r.k] ? rate[r.k] : "", fs, tone: 1 }); }
   // ----- the pools and the ribbons that fill them
   const seeds = { suCut: 5, remaining: 11, approvedNotReleased: 3, unpaid: 21, carry: 8 };
   for (const c of cols) G.pool(c.k, c.amt, c.px, c.py, c.w, c.h, seeds[c.k], 0, c.k === "carry" || !c.w ? null : clamp((c.ex - c.px) / c.w * 2 - 1, -.5, .5));
@@ -238,46 +243,52 @@ function wide(W, D, tw) {
   const un = V.unpaid > 0 ? fall("unpaid", lane(V.paid, V.unpaid), b4) : null;
   if (V.unpaidA > 0) G.add("unpaid", V.unpaidA, offsetPath(un, -V.earlyUnpaid / 2 * S, 1), { split: b4 });
   if (V.paidA > 0) G.add("paid", V.paidA, G.run(-40, W + 40, lane(0, V.paidA)));
-  if (V.early > 0) {                                             // released ahead of approval: it did not come with the approved current, it runs down the glass and joins the released stretch from above
-    const j = at(join, Math.min(V.relA, 14) * S * .5 + 2), a = [xj + 3, -8], b = [xj - 2, 42], c = [xj + 1, 80];
-    const lead = [a].concat(bezier(a, [-.1, 1], b, [-.12, 1], 20, 18), bezier(b, [-.12, 1], c, [.2, .98], 16, 14), bezier(c, [.2, .98], j, G.dir(join), Math.max(10, (j[1] - c[1]) * .7), 16));
-    G.add("releasedEarly", V.early, lead, { over: 1 }); const ease = P => { const N = tangentNormals(P, 1), w = V.early * S; return P.map((q, i) => { const o = w * (1 - smooth(join - 4, join + 90, q[0])); return [q[0] - N[i][0] * o, q[1] - N[i][1] * o]; }); }, from = q => q[0] > join - 4;
-    if (V.earlyUnpaid > 0) G.add("unpaid", V.earlyUnpaid, ease(offsetPath(un, V.unpaidA / 2 * S, 1)).filter((q, i, A) => from(q) || i > A.length - 38), { split: b4 });
-    if (V.earlyPaid > 0) G.add("paid", V.earlyPaid, ease(G.run(join - 4, W + 40, lane(V.paidA, V.earlyPaid))));
+  let early = null;
+  if (V.early > 0) {                                             // released ahead of approval: a thread that leaves the not approved fall, runs past the approved stretch along the glass below it, behind the next fall, and joins the release from below
+    const w = V.early * S, off = V.approved * S + 15 + w / 2, rem = G.routes.find(r => r.k === "remaining"), o = lane(V.relA, V.early), j = at(join, o), end = Math.max(b3 + 6, Q.ap[0] + 20);
+    const i = rem ? rem.p.findIndex(q => q[0] > b2 && q[1] > at(q[0], off)[1] + Math.min(26, rem.w * .5 + 8)) : -1, s = i > 0 ? rem.p[i] : [b2, at(b2, off)[1] + 30], u = i > 0 ? rem.p[Math.min(rem.p.length - 1, i + 2)] : [s[0] + 1, s[1]], l = Math.hypot(u[0] - s[0], u[1] - s[1]) || 1, tA = Math.min(s[0] + (rem ? rem.w / 2 : 0) + 64, end - 20), A = at(tA, off), m = at(end, off);
+    let lead = [s].concat(bezier(s, [(u[0] - s[0]) / l * .4 + .6, (u[1] - s[1]) / l * .3], A, G.dir(tA), 26, 40)).concat(G.run(tA + 4, end, off), bezier(m, G.dir(end), j, G.dir(join), (join - end) * .5, (join - end) * .5), G.run(join + 4, join + 26, o)); early = lead = resample(lead, 4);
+    const hid = q => V.anr > .05 && G.routes.some(r => r.k === "approvedNotReleased" && r.p.some(p => p[0] > b3 - 8 && Math.hypot(p[0] - q[0], p[1] - q[1]) < r.w / 2 + 7)), k0 = lead.findIndex(hid); let k1 = k0; if (k0 > 0) while (k1 < lead.length - 2 && hid(lead[k1])) k1++;
+    const x = { inPool: 1, x0: s[0] }; if (k0 > 8) { G.add("releasedEarly", V.early, lead.slice(0, k0), x); if (k1 < lead.length - 6) G.add("releasedEarly", V.early, lead.slice(k1), x); } else G.add("releasedEarly", V.early, lead, x);
+    if (V.earlyUnpaid > 0) G.add("unpaid", V.earlyUnpaid, offsetPath(un, V.unpaidA / 2 * S, 1).filter((q, i, L) => q[0] > join || i > L.length - 38), { split: b4 });
+    if (V.earlyPaid > 0) G.add("paid", V.earlyPaid, G.run(join, W + 40, lane(V.paidA, V.earlyPaid)));
   }
   G.finish();
   // ----- figures in or under the pools
   for (const c of cols) { const [n, f, s] = txt[c.k], w = c.inside ? c.w * .86 : c.col, h = c.t.h; G.label(c.k, c.inside ? c.px + (c.w - w) / 2 : c.x, c.inside ? c.py + c.h / 2 - h / 2 + (c.k === "carry" ? Math.min(8, (c.h - h) / 2 - 12) : Math.min(.085 * c.h + 6, (c.h - h) / 2 - 12)) : c.bot - h, w, h, { n, f, s: s.join("<br>"), fs: pf, mid: 1, wet: c.inside ? 1 : 0 }); }
-  {const c = col("carry"), v = col("unpaid"), xl = (v.x + v.col + c.x) / 2; G.pane = [xl - 3, Math.max(at(xl, 0)[1] + V.paid * S + 40, c.py - 54), W + 30, H - 60];
-    G.note = [c.x + c.col / 2 - 80, G.pane[1] + 18, 160, "Earlier years, kept apart"]; }
+  {const c = col("carry"), v = col("unpaid"), xl = (v.x + v.col + c.x) / 2; G.pane = [c.x - 22, Math.max(at(xl, 0)[1] + V.paid * S + 34, c.py - 46 - noteH), W - g, sill];
+    G.note = [(G.pane[0] + 7 + G.pane[2]) / 2 - 80, G.pane[1] + 15, 160, NOTE]; }
   // ----- the two parts of the approved stretch, on the dry glass under it
   const dry = (x, y, w, h, m0 = 7) => { if (x < g || x + w > W - g || y + h > yB) return false; if (x + w > G.pane[0] - 8 && y + h > G.pane[1] - 6) return false; const in2 = (p, m) => p[0] > x - m && p[0] < x + w + m && p[1] > y - m && p[1] < y + h + m; return !G.routes.some(r => r.p.some(p => in2(p, r.w / 2 + m0))) && !Object.values(G.pools).some(q => q.p.some(p => in2(p, m0 + 4)) || (x > q.b[0] && x < q.b[2] && y > q.b[1] && y < q.b[3])) && !G.labels.some(l => x < l.x + l.w + 12 && x + w + 12 > l.x && y < l.y + l.h + 2 && y + h + 2 > l.y); };
-  const pair = [["budgeted", "Budgeted", D.budgeted, D.budgetedN, "teal"], ["nonBudgeted", "Non-budgeted", V.nonB, D.nonBudgetedN, "nb"]], under = at((Q.ap[0] + Q.ap[1]) / 2, V.approved * S)[1] + 14;
-  const pw = Math.ceil(Math.max(...pair.map(([, n, v]) => tw(n, 13, 600) + 16 + tw(F(v), 17, 650) + 12), ...pair.map(p => tw(many(p[3]), 13, 500) + 16))), pws = Math.ceil(Math.max(...pair.map(([, n, v, c]) => Math.max(tw(n, 13, 600), tw(F(v), 17, 650), tw(many(c), 13, 500)) + 18)));
+  const under = at((Q.ap[0] + Q.ap[1]) / 2, V.approved * S)[1] + 14;
+  const pws = Math.ceil(Math.max(...pair.map(([, n, v, c]) => Math.max(tw(n, 13, 600), tw(F(v), 17, 650), tw(many(c), 13, 500)) + 18)));
   const put = (i, x, y, w, h, st) => { const [k, n, v, c, dot] = pair[i]; G.label(k, x, y, w, h, { row: st ? 0 : 1, stack: st ? 1 : 0, fs: 17, n, f: F(v), s: many(c), dot }); };
   const seek = (w, h, m, x0, x1, y0) => { let best = null; for (let y = y0; y < yB - h; y += 4) for (let x = Math.max(g, x0); x < x1; x += 5) { const c = Math.abs(x - Q.ap[0] - 26) * .6 + (y - y0) * 1.3; if ((!best || c < best[2]) && dry(x, y, w, h, m)) best = [x, y, c]; } return best; };
-  const lo = b2 - 20, hi = Math.max(b3 + 60, b4 - 40); let b = seek(pw, 98, 14, lo, hi, under);
-  if (b) { put(0, b[0], b[1], pw, 44, 0); put(1, b[0], b[1] + 54, pw, 44, 0); }
-  else if ((b = seek(pws, 58, 10, lo, hi, under) || seek(pws, 58, 6, lo, hi, under) || seek(pws, 58, 2, lo, hi, under))) { put(0, b[0], b[1], pws, 58, 1); const c = seek(pws, 58, 10, b[0] + pws + 10, hi + 60, b[1]) || seek(pws, 58, 8, lo, W * .9, under) || seek(pws, 58, 2, lo, W * .9, under); put(1, c ? c[0] : b[0], c ? c[1] : b[1] + 66, pws, 58, 1); }
-  else { b = seek(pws, 126, 5, lo, W * .9, under) || [Q.ap[0] + 26, under]; put(0, b[0], b[1], pws, 58, 1); put(1, b[0], b[1] + 66, pws, 58, 1); }
+  if (early) {                                                    // named right where it joins
+    const w = eW, y0 = at(join, V.released * S)[1] + 10; let best = null;
+    for (const [m, x1] of [[12, b4 - 10], [8, b4 - 10], [4, b4 - 10], [12, W * .93 - w], [4, W * .93 - w]]) { for (let y = y0; y < yB - 42; y += 3) for (let x = Math.max(g, b3 - 40); x < x1; x += 5) { const c = Math.abs(x + w * .5 - join - 24) * .5 + (y - y0) * 1.2; if ((!best || c < best[2]) && dry(x, y, w, 42, m)) best = [x, y, c]; } if (best) break; }
+    if (!best) best = [join, y0]; G.label("releasedEarly", best[0], best[1], w, 42, { row: 1, fs: 17, n: "Released early", f: F(V.early), s: eL, dot: "cyan" });
+  }
+  const lo = b2 - 20, hi = Math.max(b3 + 60, b4 - 40), under2 = under + (early ? 14 + V.early * S : 0); let b = seek(pw, 92, 12, lo, b3 + 30, under2) || seek(pw, 92, 7, lo, b3 + 30, under2), rowH = 48; if (!b && (b = seek(pw, 86, 4, lo, b3 + 30, under2))) rowH = 43; if (!b) b = seek(pw, 92, 12, lo, hi, under2);
+  if (b) { put(0, b[0], b[1], pw, 42, 0); put(1, b[0], b[1] + rowH, pw, 42, 0); }
+  else if ((b = seek(pws, 122, 5, lo, b3 + 30, under2))) { put(0, b[0], b[1], pws, 58, 1); put(1, b[0], b[1] + 63, pws, 58, 1); }
+  else if ((b = seek(pws, 58, 10, lo, hi, under2) || seek(pws, 58, 6, lo, hi, under2) || seek(pws, 58, 2, lo, hi, under2))) { put(0, b[0], b[1], pws, 58, 1); const c = seek(pws, 58, 10, b[0] + pws + 10, hi + 60, b[1]) || seek(pws, 58, 8, lo, W * .9, under2) || seek(pws, 58, 2, lo, W * .9, under2); put(1, c ? c[0] : b[0], c ? c[1] : b[1] + 66, pws, 58, 1); }
+  else { b = seek(pws, 126, 5, lo, W * .9, under2) || [Q.ap[0] + 26, under2]; put(0, b[0], b[1], pws, 58, 1); put(1, b[0], b[1] + 66, pws, 58, 1); }
   // ----- a count, not an amount: one bead on the sill per project
   const lw = Math.max(tw("PCDs received", 13, 600), tw(`${num(D.pcd)} of ${many(D.projects)}`, 13, 500) + 12) + 4;
-  const n = Math.max(1, Math.round(D.projects)), x0 = g + lw + 24, x1 = W - Math.max(250, g), pitch = Math.min(15, (x1 - x0) / Math.max(1, n - 1)), y0 = H - 30; G.pitch = pitch;
+  const n = Math.max(1, Math.round(D.projects)), x0 = g + lw + 24, keyW = tw(KEY, 13, 500) + 6, x1 = W - g - keyW - 36, pitch = Math.min(15, (x1 - x0) / Math.max(1, n - 1)), y0 = H - 24; G.pitch = pitch;
   G.lamps = Array.from({ length: n }, (_, i) => [x0 + i * pitch, y0]);
-  G.label("pcd", g, H - 53, lw, 44, { row: 1, n: "PCDs received", f: "", s: `<b style='display:inline;font-size:17px'>${num(D.pcd)}</b> of ${many(D.projects)}` });
-  G.pcdBox = [g, H - 53, x0 + (n - 1) * pitch - g + 12, 44];
-  scaleKey(G, tw, W - g - 62, y0);
+  G.label("pcd", g, H - 46, lw, 44, { row: 1, n: "PCDs received", f: "", s: `<b style='display:inline;font-size:17px'>${num(D.pcd)}</b> of ${many(D.projects)}` });
+  G.pcdBox = [g, H - 46, x0 + (n - 1) * pitch - g + 12, 44];
+  G.rule = [W - g - keyW, y0 - 9, keyW];
   return G;
 }
-// one amount drawn both ways: a current that wide running into a drop that large
-function scaleKey(G, tw, x, y) {
-  const { K, S } = G; for (const amt of [50, 25, 10, 5, 100, 1]) { const r = Math.sqrt(amt * K / Math.PI), th = amt * S; if (r > 17 || r < 6) continue; G.key = { flat: 1, x: x - r, y: y - r, h: 2 * r, w: 26 + 2 * r, len: 26, r, th, amt, inside: false, cap: tw("100M", 13, 650) + 6 }; return; }
-}
+const KEY = "Width of the current and area of a pool show the amount";
 // one amount drawn both ways: a current that wide running into a pool that large, on the dry land nearest the first pool
 function scaleKeyTall(G, tw, near, free, y0 = 100) {
   let best = null; const { K, S } = G;
   for (const amt of [100, 50, 25, 10, 5]) {
-    const r = Math.sqrt(amt * K / Math.PI), th = amt * S; if (r > 66 || r < 8) continue; const inside = r > 27, len = 26, cap = tw("100M", 13, 650) + 6;
+    const r = Math.sqrt(amt * K / Math.PI), th = amt * S; if (r > 21 || r < 6) continue; const inside = r > 27, len = 26, cap = tw("to scale", 12.5, 500) + 4;
     const w = len + 2 * r + (inside ? 0 : cap + 6), h = Math.max(2 * r, 20);
     for (let y = y0; y < G.H - 60 - h; y += 4) for (let x = y0 < 99 ? 8 : 14; x < G.W - w - 14; x += 6) { const c = Math.hypot(x + w / 2 - near[0], (y + h / 2 - near[1]) * 1.2); if ((!best || c < best.c) && c < (y0 < 99 ? 90 : G.W * .3) && free(x, y, w, h, 7)) best = { x, y, w, h, c, r, th, amt, len, inside, cap }; }
     if (best) break;
@@ -289,7 +300,7 @@ function tall(W, D, tw) {
   const V = amounts(D), e = clamp((W - 358) / 440), nar = clamp((358 - W) / 38), S = Math.min(lerp(118 - 10 * nar, 214, e) / V.top, W * .245 / Math.max(1, V.df, V.approved, V.released)), Lx = Math.round(lerp(12 - 4 * nar, 24, e)), txt = WORDS(D, V, true);
   const fs = lerp(20.5, 28, e), pf = Math.round(lerp(22, 30, e)), left = ["su", "df", "approved", "released", "paid"], Lw = Math.ceil(Math.max(...left.map(k => Math.max(tw(txt[k][1], fs, 650) * .97, ...txt[k][2].map(t => tw(t, 12.5, 500)))), tw("Payments made", 13, 600)) + 3 + lerp(0, 34, e)), T = Lx + Lw + lerp(11 - 4 * nar, 24, e);
   const G = base(W, true, T, S, V, lerp(6, 9, e)), { at } = G, R = W - lerp(10 - 4 * nar, 22, e), edge = (t, a) => at(t, a * S)[0], n = Math.max(1, Math.round(D.projects)), rows = Math.ceil(n / Math.floor((W - 24) / 7.2));
-  const size = (k, f, alt, av = 0) => { const [a, b, s0] = txt[k], s = alt || s0, two = k === "suCut" && av < 172; const nm = two ? slim3 ? ["Not", "recommended", "by DF"] : ["Not recommended", "by DF"] : null; return { w: Math.max(...(nm ? nm.map(t => tw(t, 12, 600) - 3) : [tw(a, 13, 600)]), tw(b, f, 650) * .97, ...s.map(t => tw(t, 12, 500))) + 4, h: (nm ? 17 * nm.length : 17) + f * 1.12 + 16 * s.length, s, n: nm ? `<span style='display:block;font-size:12px;color:inherit;white-space:nowrap'>${nm.join("<br>")}</span>` : a }; };
+  const size = (k, f, alt, av = 0) => { const [a, b, s0] = txt[k], s = alt || s0, two = k === "suCut" && av < 240; const nm = two ? slim3 ? ["Not", "recommended", "by DF"] : ["Not recommended", "by DF"] : null; return { w: Math.max(...(nm ? nm.map(t => tw(t, 12, 600) - 3) : [tw(a, 13, 600)]), tw(b, f, 650) * .97, ...s.map(t => tw(t, 12, 500))) + 4, h: (nm ? 17 * nm.length : 17) + f * 1.12 + 16 * s.length, s, n: nm ? `<span style='display:block;font-size:12px;color:inherit;white-space:nowrap'>${nm.join("<br>")}</span>` : a }; };
   const lh = k => (tw(txt[k][0], 13, 600) > Lw ? 34 : 17) + fs * 1.12 + 17.2 * txt[k][2].length;
   const cx0 = lerp(158 - 14 * nar, .40 * W, e), ew = V.early * S / 2, pp = V.paid * S;
   let B, slim3 = 0; const duo = W >= 560, earlyW = tw(`${many(D.releasedEarlyN)} not approved`, 13, 500) + 2;
@@ -305,14 +316,14 @@ function tall(W, D, tw) {
     // approved, not yet released: on the left bank while it is small, else on the right
     const A = V.anr * K, lwid = Lw - 8; b.up = A < lwid * 128 * FILL; const rib = V.anr * S; const tL = b.lap + lh("approved") + 10; let relMin;
     if (V.anr <= .05) { b.anr = Math.max(tL - 6, y - 30); relMin = b.anr + 60; }
-    else if (b.up) { const w = Math.min(lwid, Math.sqrt(A / FILL * 1.4), A / FILL / Math.max(1, rib * 1.25)), h = A / FILL / w; b.pl = { x: Lx + (lwid - w) * .4, y: tL, w, h }; b.anr = tL + h / 2 - 32; b.lanr = tL + h + 5; relMin = b.lanr + 50; }
+    else if (b.up) { const w = Math.min(lwid, Math.sqrt(A / FILL * 1.4), A / FILL / Math.max(1, rib * 1.25)), h = A / FILL / w; b.pl = { x: Lx + (lwid - w) * .4, y: tL, w, h }; b.anr = tL + h / 2 - 32; b.lanr = tL + h + 5; b.hanr = 23 + (tw("approved, not yet released", 13, 500) > Lw ? 34 : 17); relMin = b.lanr + b.hanr + 9; }
     else { b.anr = Math.max(tL - 20, y + 4 + V.anr * S * .34); b.approvedNotReleased = box("approvedNotReleased", V.anr, b.anr + 50 + V.anr * S * .24, V.relA, V.early > 0 ? R - 16 : R, pf); y = b.approvedNotReleased.end; relMin = b.anr + 86; }
     b.join = V.early > 0 ? Math.max(b.anr + 96, y + 30 + ew) : b.anr + 80; b.run = b.join - 27; b.re0 = b.anr + 90; b.lre = Math.max(relMin + 9, b.re0 + 8); b.le = b.run + 12 + ew; b.unp = Math.max(b.lre + lh("released") - 18, V.early > 0 ? b.le + (duo || earlyW <= R - (T + V.approved * S + 26) ? 42 : 58) : y + 6);
     b.unpaid = box("unpaid", V.unpaid, b.unp + 38, (b.up ? V.anr : 0) + V.paid, R, pf + 1); b.lpa = Math.max(b.unp + 50, b.lre + lh("released") + 14); b.exit = Math.max(b.lpa + lh("paid") + 14 + pp * .72, b.unp + 150);
     b.div = Math.max(b.unpaid.end + 10, pp > 30 ? b.exit + pp * .3 : 0); b.carry = box("carry", V.carry, b.div + 12, 0, R, pf); const cx = cx0; { const c = b.carry, A = V.carry * K, w = Math.min(R - cx, Math.sqrt(A / FILL * 2.6)); if (A > 0) { const h = A / FILL / w; c.inside = h >= c.t.h + 17 && w * .9 >= c.t.w; c.w = w; c.h = h; c.x = c.inside ? cx + (R - cx - w) * lerp(1, .3, e) : cx + Math.max(0, (Math.min(R - cx, c.t.w) - w) / 2); c.lx = c.inside ? c.x + w * .03 : cx; c.lw = c.inside ? w * .94 : R - cx; c.end = c.inside ? c.y + h : c.y + h + 6 + c.t.h; } else { c.lx = cx; c.lw = R - cx; c.end = c.y + c.t.h; } }
     b.pcd = Math.max(b.carry.end, b.exit + V.paid * S / 2 + 6) + 5; return b.pcd + 30 + rows * 8;
   };
-  const top = lerp(43, 118, e); let a = 0; for (const goal of [822, 846, 872, 900, 925]) { a = largest(lay, goal, top); if (a > top * .72) break; } if (a <= top * .72) for (const goal of [846, 880, 915, 950, 1000, 1060, 1120]) { a = largest(lay, goal, top); if (a > top * .24) break; }      // unusual proportions may take a little more height
+  const top = lerp(43, 118, e); let a = 0; for (const goal of [790, 806, 830, 860, 900]) { a = largest(lay, goal, top); if (a > top * .72) break; } if (a <= top * .72) for (const goal of [860, 880, 900]) { a = largest(lay, goal, top); if (a > top * .42) break; } if (a <= top * .42) for (const goal of [846, 880, 915, 950, 1000, 1060, 1120]) { a = largest(lay, goal, top); if (a > top * .24) break; }      // unusual proportions may take a little more height
   G.K = a; G.H = Math.round(lay(a)); const b = B; G.up = b.up; const up = b.up, a0 = up ? V.anr : 0;
   const Q = G.Q = { su: [-40, b.cut - 4], df: [b.df0, b.rem], ap: [b.ap0, b.anr], re: [Math.min(b.re0 + 14, b.unp - 20), b.unp], pa: [b.unp + 60, G.H], cut: b.cut, rem: b.rem, anr: b.anr, unp: b.unp, join: b.join };
   const seeds = { suCut: 5, remaining: 11, approvedNotReleased: 3, unpaid: 21, carry: 8 }, list = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => b[k]).filter(Boolean);
@@ -335,7 +346,7 @@ function tall(W, D, tw) {
   // figures on the left bank
   for (const [k, y] of [["su", 8], ["df", b.ldf], ["approved", b.lap], ["released", b.lre], ["paid", b.lpa]]) { const [n, f, s] = txt[k]; G.label(k, Lx, Math.round(y), Lw, lh(k), { n: k === "df" && tw(n, 13, 600) > Lw ? n : n, f, s: s.join("<br>"), fs, tone: 1, small: 1 }); }
   for (const c of list) { const [, f] = txt[c.k], s = c.t.s; G.label(c.k, c.lx, c.inside ? c.y + (c.h - c.t.h) / 2 + (c.k === "suCut" ? Math.min(16, (c.h - c.t.h) / 2 - 6) : 3.5) : c.end - c.t.h, c.lw, c.t.h, { n: c.t.n, f, s: s.join("<br>"), fs: c.fs, mid: 1, wet: c.inside ? 1 : 0 }); }
-  if (b.pl) G.label("approvedNotReleased", Lx, b.lanr, Lw, 48, { n: "", f: "", s: `<b style='font-size:16px;display:inline'>${F(V.anr)}</b> approved, not yet released` });
+  if (b.pl) G.label("approvedNotReleased", Lx, b.lanr, Lw, b.hanr, { n: "", f: "", s: `<b style='font-size:17px'>${F(V.anr)}</b>approved, ${tw("approved, not yet released", 13, 500) > Lw ? "not<br>yet released" : "not yet released"}` });
   G.label("budgeted", rx, b.lb, duo ? bx - 16 : rw, b.slim ? 56 : 44, { row: b.slim ? 0 : 1, stack: b.slim ? 1 : 0, fs: fz, n: "Budgeted", f: F(D.budgeted), s: many(D.budgetedN) }); G.label("nonBudgeted", duo ? rx + bx : rx, b.ln, duo ? rw - bx : rw, b.slim ? 56 : 44, { row: b.slim ? 0 : 1, stack: b.slim ? 1 : 0, fs: fz, n: "Non-budgeted", f: F(V.nonB), s: many(D.nonBudgetedN) });
   if (V.early > 0) G.label("releasedEarly", rx + 2, b.le, R - rx - 2, 44, { n: "", f: "", s: `<b style='font-size:16px;display:inline'>${F(V.early)}</b> released early${duo || earlyW <= R - rx - 2 ? ",<br>" : ", "}${many(D.releasedEarlyN)} not approved` });
   const per = Math.ceil(n / rows), pitch = Math.min(12, (W - 2 * Lx - 6) / Math.max(1, per - 1)); G.pitch = pitch; G.lamps = Array.from({ length: n }, (_, i) => [Lx + 3 + (i % per) * pitch, b.pcd + 28 + Math.floor(i / per) * 8]);
@@ -388,7 +399,7 @@ function cluster(rs, asp) {
 // read (a small pool, or a phone) all discs are drawn a whole number of times larger, and the sentence says so.
 function parting(G, D, k, tw) {
   const rows = rowsOf(D, k), P = PARTS[k], ph = G.phone, gs = P.names.map((name, i) => { const r = rows.filter(r => P.group(r.p) === i).sort((a, b) => b.a - a.a); return { name, rows: r, sum: r.reduce((s, x) => s + x.a, 0) }; }).filter(g => g.rows.length);
-  const pad = 1.5, rad = (a, z) => Math.max(1.4, Math.sqrt(a * G.K * z / Math.PI)), y0 = ph ? 6 : 92, y1 = G.H - (ph ? 8 : 64), pool = G.pools[k], c0 = pool ? [pool.c[0], Math.max(pool.c[1], ph ? 0 : G.H * .66)] : [G.W / 2, G.H * .7], hh = ph ? 32 : 70, note = ph ? 58 : 22;
+  const pad = 1.5, rad = (a, z) => Math.max(1.4, Math.sqrt(a * G.K * z / Math.PI)), y0 = ph ? 6 : 84, y1 = ph ? G.H - 8 : G.sill - 4, pool = G.pools[k], c0 = pool ? [pool.c[0], Math.max(pool.c[1], ph ? 0 : G.H * .66)] : [G.W / 2, G.H * .7], hh = ph ? 32 : 70, note = ph ? 58 : 22;
   const at = z => {
     const w = G.W - 28; for (const g of gs) { const rs = g.rows.map(r => rad(r.a, z) + pad), A = rs.reduce((s, r) => s + r * r * 4, 0); g.c = cluster(rs, ph ? clamp(w * w * .74 / A, 1, 3.2) : 1.12); g.tw = Math.max(tw(g.name, 13, 600), tw(F(g.sum), 22, 650), tw(many(g.rows.length), 13, 500)) + 4; }
     if (ph) return { w: Math.max(...gs.map(g => g.c.w)), h: gs.reduce((s, g) => s + hh + g.c.h + 14, 0) + note, ok() { return this.w <= w && this.h <= y1 - y0; } };
@@ -411,13 +422,13 @@ in vec2 a; uniform vec2 uSize; out vec2 p; uniform float uTop; void main() { p =
 const FS = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec2 p; out vec4 o;
-uniform vec2 uSize; uniform float uPx, uT, uFront, uPhone, uTop, uLow, uRim, uDry; uniform vec3 uPtr; uniform vec2 uPar;
+uniform vec2 uSize; uniform float uPx, uT, uFront, uPhone, uTop, uRim, uDry; uniform vec3 uPtr; uniform vec2 uPar;
 uniform sampler2D tS, tF, tC, tN, tE, tR;   // distance and slope | current | lamps | noise | city beyond the glass | wake
 uniform vec4 uRing[RINGS]; uniform vec4 uPool[5];
 float sq(float x) { return x * x; }
 void main() {
   vec2 uv = p / uSize; vec4 sh = texture(tS, uv); float sd = sh.x, st = sh.w; vec2 no = sh.yz;
-  float roof = uPhone > .5 ? smoothstep(-20., 14., p.y) : uLow > .5 ? smoothstep(-6., 26., p.y) : smoothstep(-uTop, -uTop * .35, p.y);
+  float roof = uPhone > .5 ? smoothstep(-20., 14., p.y) : smoothstep(-uTop, -uTop * .35, p.y);
   if (sd < -70. || roof <= 0.) { o = vec4(0.); return; }
   vec4 fl = texture(tF, uv);
   if (uFront < 1e5) {                                             // the first flood: the front of the water is a meniscus of its own
@@ -440,7 +451,7 @@ void main() {
   N += swell * mix(.08, .20, st) + vec2(ridge * .2, ridge) * 1.5 * fw;
   vec4 wk = texture(tR, uv); N += (wk.rg - .5) * 5.;
   for (int i = 0; i < RINGS; i++) { vec4 q = uRing[i]; if (q.w <= 0.) continue; vec2 v = p - q.xy; float l = length(v), r = q.z * 30., b = (l - r) / (3.4 + q.z * 3.); if (abs(b) > 2.6) continue; N += v / max(l, .5) * sin(b * 3.1) * exp(-b * b) * q.w * exp(-q.z * 1.25) * 2.3; }
-  float hush = 1. - .86 * quiet, up = clamp(-no.y, 0., 1.);
+  float hush = 1. - .97 * quiet, up = clamp(-no.y, 0., 1.);
   // the lit city beyond, seen through the water: far discs in the flat of it, the whole street folded into its edge
   vec2 q0 = p * mix(1.25, .92, st) + uPar * 26. - no * slope * 60. - (N - no * slope) * 15.; vec4 E = texture(tE, q0 / vec2(860., 430.), st * .5);
   if (fw > .01) E = mix(E, texture(tE, vec2((s - go * .22) / 6400. + .13, (y + fur * 3. + b1.r * 5.) / 118.), .8) * (.12 + 1.5 * smoothstep(-.10, .22, fur)) * vec4(1.15, 1.1, 1.05, 1.), fw);      // in the current every lamp beyond is drawn out into one long wet streak
@@ -452,7 +463,7 @@ void main() {
   // the current draws the lamps out into long threads
   float t1 = smoothstep(.06, .30, fur), t2 = smoothstep(.56, .84, a3.r * .6 + a2.r * .4), t3 = smoothstep(.66, .90, a3.a * .5 + a2.a * .5);
   c0 += lamp * (.012 + .15 * t1 * t1 + .52 * t2 * t2) * fw * (.45 + .55 * smoothstep(0., 14., d)); c0 += (lamp * .35 + vec3(.16, .19, .22)) * t3 * t3 * fw * 1.1;
-  c0 += E.rgb * E.rgb * (lamp * 1.4 + .16) * mix(1.15 * (.08 + .92 * fw), 1.6, st) * hush;
+  c0 += E.rgb * E.rgb * (lamp * 1.4 + .16) * mix(1.15 * (.08 + .92 * fw), .85, st) * hush;
   // a street lamp stands over every pool: its reflection, pulled long and broken by the surface
   float jag = texture(tN, vec2(p.x / 1300. + .2, p.y / 58. - uT * .020)).r + .5 * texture(tN, vec2(p.x / 700. + .6, p.y / 23. + uT * .031)).r - .75, cut = smoothstep(.30, .62, texture(tN, vec2(p.x / 620., p.y / 40. - uT * .024)).a + N.y * .1), mine = 0., halo = 0., low = 0.;
   for (int i = 0; i < 5; i++) { vec4 q = uPool[i]; if (q.z <= 0.) continue; vec2 v = (p - q.xy) / q.zw; if (abs(v.y) > 1.3 || abs(v.x) > 1.3) continue; float x = v.x + jag * mix(.10, .85, smoothstep(26., 84., q.z)) + N.x * .25, h = smoothstep(-1.15, -.70, v.y) * (1. - smoothstep(.80, 1.10, v.y)), z = mix(.10, .24, smoothstep(-1., 1., v.y));
@@ -518,8 +529,8 @@ CONCEPTS.river = {
       approved: ["Approved", `Approved on ${num(D.approvedN)} of ${n(D.projects)}: ${share(V0.approved, V0.df)} of what DF recommended.`, "teal"],
       budgeted: ["Budgeted", `${n(D.budgetedN, "approved project")} that ${Math.round(D.budgetedN) === 1 ? "was" : "were"} in the original CAPEX plan.`, "teal"],
       nonBudgeted: ["Non-budgeted", D.nonBudgetedN > 0 ? `${n(D.nonBudgetedN, "approved project")} added after the plan: the light green strand along the lower bank.` : "No approved project was added after the plan.", "nb"],
-      released: ["Released", V0.early > 0 ? `Released on ${n(D.releasedN)}: ${F(V0.relA)} on approved projects (${share(V0.relA, V0.approved)} of approved) and ${F(V0.early)} on ${num(D.releasedEarlyN)} not yet approved.` : `Released on ${n(D.releasedN)}: ${share(V0.relA, V0.approved)} of the approved budget.`, "cyan"],
-      releasedEarly: ["Released before approval", `Released on ${n(D.releasedEarlyN)} still awaiting approval, so it reaches the release from the side.`, "cyan"],
+      released: ["Released", V0.early > 0 ? `On ${n(D.releasedN)}: ${F(V0.relA)} on approved ones (${share(V0.relA, V0.approved)} of approved) and ${F(V0.early)} on ${num(D.releasedEarlyN)} not yet approved.` : `Released on ${n(D.releasedN)}: ${share(V0.relA, V0.approved)} of the approved budget.`, "cyan"],
+      releasedEarly: ["Released before approval", `On ${n(D.releasedEarlyN)} still awaiting approval, so it runs past the approved current.`, "cyan"],
       paid: ["Payments made", `What has been paid so far: ${share(V0.paid, V0.released)} of the released budget.`, "violet", "View payments"],
       suCut: ["Not recommended by DF", "The part of the SU request that DF did not recommend. It is not in this year's budget.", "gold", "View details"],
       remaining: ["Remaining CAPEX", split("remaining", (a, b) => a[0] && b[0] ? `Waiting for approval: ${n(a[0])} without a PDD yet (${F(a[1])}) and ${num(b[0])} further on (${F(b[1])}).` : `Recommended by DF and waiting for approval: ${n(D.remainingN)}.`), "wait"],
@@ -537,9 +548,9 @@ CONCEPTS.river = {
     const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden"; el.appendChild(probe);
     function colours() {                                          // the lamps are Monsoon's own; ink and glass come from the host
       const px = mk(1, 1).getContext("2d", { willReadFrequently: true }), g = (n, d) => { probe.style.color = d; probe.style.color = `var(--${n}, ${d})`; px.clearRect(0, 0, 1, 1); px.fillStyle = d; px.fillStyle = getComputedStyle(probe).color; px.fillRect(0, 0, 1, 1); const v = px.getImageData(0, 0, 1, 1).data; return [v[0], v[1], v[2]]; };
-      C = { glass: g("page", "#05070F"), ink: g("ink", "#EEF1F6"), soft: g("soft", "#CDD3DE"), su: [150, 172, 210], blue: [96, 176, 236], teal: [78, 206, 142], cyan: [112, 214, 216], violet: [170, 146, 246], wait: [255, 160, 52], nb: [206, 238, 130] };
+      C = { glass: g("page", "#05070F"), ink: g("ink", "#EEF1F6"), soft: g("soft", "#CDD3DE"), su: [204, 190, 158], blue: [96, 176, 236], teal: [78, 206, 142], cyan: [112, 214, 216], violet: [170, 146, 246], wait: [255, 160, 52], nb: [206, 238, 130] };
       sans = getComputedStyle(root).getPropertyValue("--sans").trim() || "Inter, system-ui, sans-serif";
-      C.pool = { suCut: [112, 132, 172], remaining: C.wait, approvedNotReleased: C.wait, unpaid: C.wait, carry: [112, 142, 190] };
+      C.pool = { suCut: [134, 140, 158], remaining: C.wait, approvedNotReleased: C.wait, unpaid: C.wait, carry: [120, 142, 180] };
     }
     const trunkColour = t => { const Q = G.Q, k = [[Q.su[1] - (G.phone ? 20 : 30), C.su], [Q.df[0] + 10, C.blue], [Q.df[1], C.blue], [Q.ap[0], C.teal], [Q.ap[1], C.teal], [Q.re[0], C.cyan], [Q.re[1], C.cyan], [Q.pa[0], C.violet]]; if (t <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (t <= k[i][0]) return mixc(k[i - 1][1], k[i][1], smooth(k[i - 1][0], k[i][0], t)); return C.violet; };
     const tracePoly = (c, p, close) => { c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); if (close) c.closePath(); };
@@ -547,7 +558,7 @@ CONCEPTS.river = {
     // ---------- shape of the water: distances, slope, currents (once per size) ----------
     function shape() {
       const w = G.W, h = G.H, n = w * h, m = mk(w, h), x = m.getContext("2d", { willReadFrequently: true }); x.fillStyle = x.strokeStyle = "#fff"; x.lineJoin = "round";
-      for (const r of G.routes) { tracePoly(x, r.p); x.lineWidth = Math.max(1.7, r.w + (r.w > 6 ? .7 : 0)); x.stroke(); }      // a hair of water stays visible however small the amount
+      for (const r of G.routes) { tracePoly(x, r.p); x.lineWidth = Math.max(r.inPool ? 2.2 : 1.7, r.w + (r.w > 6 ? .7 : 0)); x.stroke(); }      // a hair of water stays visible however small the amount
       for (const k in G.pools) if (k !== "carry") { tracePoly(x, G.pools[k].p, 1); x.fill(); }
       const d = x.getImageData(0, 0, w, h).data, cov = new Float32Array(n); for (let i = 0; i < n; i++) cov[i] = d[i * 4 + 3] / 255;
       const gr = G.phone ? 7 : 16, soft = blur(cov, w, h, gr), win = .2 / gr; for (let i = 0; i < n; i++) if (soft[i] > .5 - win) cov[i] = Math.max(cov[i], smooth(.5 - win, .5 + win, soft[i]));   // surface tension: fillets where a ribbon meets a pool
@@ -556,12 +567,12 @@ CONCEPTS.river = {
       const A = new Float32Array(n), B = new Float32Array(n); for (let i = 0; i < n; i++) { const a = cov[i]; A[i] = a > .996 ? 0 : a < .004 ? 1e12 : Math.pow(Math.max(0, .5 - a), 2); B[i] = a > .996 ? 1e12 : a < .004 ? 0 : Math.pow(Math.max(0, a - .5), 2); }
       edt(A, w, h); edt(B, w, h); const sd = A; for (let i = 0; i < n; i++) sd[i] = B[i] - A[i];                    // > 0 in the water, < 0 on the dry glass, in pixels from the edge
       const near = blur(sd, w, h, 1, 2), mid = blur(sd, w, h, 2, 2), far = blur(sd, w, h, G.phone ? 3 : 5, 2); for (let i = 0; i < n; i++) if (sd[i] < 3 && sd[i] > -3 && (sd[i] < 0 || near[i] > sd[i] - .3)) sd[i] = near[i]; for (let i = 0; i < n; i++) if ((sd[i] < 0 || mid[i] > .4) && Math.abs(mid[i] - sd[i]) < .7 && Math.abs(sd[i]) < 24) sd[i] = mid[i];
-      for (const r of G.routes) if (r.w < 9) { const p = r.p, half = Math.max(1.7, r.w) / 2, R = 9; for (let k = 0; k < p.length - 1; k++) { const [ax, ay] = p[k], bx = p[k + 1][0] - ax, by = p[k + 1][1] - ay, ll = bx * bx + by * by || 1; for (let y = Math.max(0, Math.min(ay, ay + by) - R | 0); y <= Math.min(h - 1, Math.max(ay, ay + by) + R); y++) for (let X = Math.max(0, Math.min(ax, ax + bx) - R | 0); X <= Math.min(w - 1, Math.max(ax, ax + bx) + R); X++) { const u = clamp(((X + .5 - ax) * bx + (y + .5 - ay) * by) / ll), v = half - Math.hypot(X + .5 - ax - bx * u, y + .5 - ay - by * u), i = y * w + X; if (v > sd[i]) sd[i] = v; } } }      // threads of water: exact, or they would show steps
+      for (const r of G.routes) if (r.w < 9) { const p = r.p, half = Math.max(r.inPool ? 2.2 : 1.7, r.w) / 2, R = 9; for (let k = 0; k < p.length - 1; k++) { const [ax, ay] = p[k], bx = p[k + 1][0] - ax, by = p[k + 1][1] - ay, ll = bx * bx + by * by || 1; for (let y = Math.max(0, Math.min(ay, ay + by) - R | 0); y <= Math.min(h - 1, Math.max(ay, ay + by) + R); y++) for (let X = Math.max(0, Math.min(ax, ax + bx) - R | 0); X <= Math.min(w - 1, Math.max(ax, ax + bx) + R); X++) { const u = clamp(((X + .5 - ax) * bx + (y + .5 - ay) * by) / ll), v = half - Math.hypot(X + .5 - ax - bx * u, y + .5 - ay - by * u), i = y * w + X; if (v > sd[i]) sd[i] = v; } } }      // threads of water: exact, or they would show steps
       const S4 = new Float32Array(n * 4), sc = mk(w, h), sx = sc.getContext("2d", { willReadFrequently: true }); sx.fillStyle = "#fff"; for (const k in G.pools) { tracePoly(sx, G.pools[k].p, 1); sx.fill(); } const sm = sx.getImageData(0, 0, w, h).data, still = new Float32Array(n); for (let i = 0; i < n; i++) still[i] = sm[i * 4 + 3] / 255; const sb = blur(still, w, h, G.phone ? 8 : 14);
       for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { const i = y * w + X, l = X ? i - 1 : i, r = X < w - 1 ? i + 1 : i, u = y ? i - w : i, v = y < h - 1 ? i + w : i, o = i * 4; S4[o] = sd[i]; S4[o + 1] = -(far[r] - far[l]) / Math.max(1, r - l); S4[o + 2] = -(far[v] - far[u]) / Math.max(1, (v - u) / w); S4[o + 3] = sb[i]; }
       // the current: how far along and across it each point lies, so its threads run true round every bend
       const fw = Math.ceil(w / 2), fh = Math.ceil(h / 2), f4 = new Float32Array(fw * fh * 4), got = new Float32Array(fw * fh).fill(9), way = new Float32Array(fw * fh * 3);
-      for (const r of G.routes) { const p = r.p, N = r.N, c = p[2], side = G.phone ? 1 : 0, base = r.over ? 900 : c[side ? 0 : 1] - G.at(c[side], 0)[side ? 0 : 1]; for (let k = 0; k < p.length - 1; k++) { const l = Math.hypot(p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1]) || 1, tx = (p[k + 1][0] - p[k][0]) / l, ty = (p[k + 1][1] - p[k][1]) / l; for (let t = 0; t < 4; t++) for (let q = -r.w / 2 - 5; q <= r.w / 2 + 5; q += .9) { const a = t / 4, X = lerp(p[k][0], p[k + 1][0], a) + lerp(N[k][0], N[k + 1][0], a) * q, Y = lerp(p[k][1], p[k + 1][1], a) + lerp(N[k][1], N[k + 1][1], a) * q, i = X >> 1, j = Y >> 1; if (i < 0 || j < 0 || i >= fw || j >= fh) continue; const o = j * fw + i, e = Math.max(0, Math.abs(q) - r.w / 2); if (e < got[o]) { const dx = i * 2 + 1 - p[k][0], dy = j * 2 + 1 - p[k][1]; got[o] = e; way[o * 3] = tx; way[o * 3 + 1] = ty; way[o * 3 + 2] = G.routes.indexOf(r); f4[o * 4] = k * 4 + dx * tx + dy * ty; f4[o * 4 + 1] = Math.abs(base) + dx * N[k][0] + dy * N[k][1]; f4[o * 4 + 2] = 1; } } } }
+      for (const r of G.routes) { const p = r.p, N = r.N, c = p[2], side = G.phone ? 1 : 0, base = c[side ? 0 : 1] - G.at(c[side], 0)[side ? 0 : 1]; for (let k = 0; k < p.length - 1; k++) { const l = Math.hypot(p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1]) || 1, tx = (p[k + 1][0] - p[k][0]) / l, ty = (p[k + 1][1] - p[k][1]) / l; for (let t = 0; t < 4; t++) for (let q = -r.w / 2 - 5; q <= r.w / 2 + 5; q += .9) { const a = t / 4, X = lerp(p[k][0], p[k + 1][0], a) + lerp(N[k][0], N[k + 1][0], a) * q, Y = lerp(p[k][1], p[k + 1][1], a) + lerp(N[k][1], N[k + 1][1], a) * q, i = X >> 1, j = Y >> 1; if (i < 0 || j < 0 || i >= fw || j >= fh) continue; const o = j * fw + i, e = Math.max(0, Math.abs(q) - r.w / 2); if (e < got[o]) { const dx = i * 2 + 1 - p[k][0], dy = j * 2 + 1 - p[k][1]; got[o] = e; way[o * 3] = tx; way[o * 3 + 1] = ty; way[o * 3 + 2] = G.routes.indexOf(r); f4[o * 4] = k * 4 + dx * tx + dy * ty; f4[o * 4 + 1] = Math.abs(base) + dx * N[k][0] + dy * N[k][1]; f4[o * 4 + 2] = 1; } } } }
       for (let j = 1; j < fh - 1; j++) for (let i = 1; i < fw - 1; i++) { const o = (j * fw + i) * 4; if (f4[o + 2]) continue; for (const st of [4, fw * 4]) { const a = o - st, b = o + st; if (f4[a + 2] && f4[b + 2] && Math.abs(f4[a] - f4[b]) < 12 && Math.abs(f4[a + 1] - f4[b + 1]) < 9) { f4[o] = (f4[a] + f4[b]) / 2; f4[o + 1] = (f4[a + 1] + f4[b + 1]) / 2; f4[o + 2] = 1; break; } } }      // a point the sweep stepped over lies between its neighbours
       const wt = new Float32Array(fw * fh); for (let i = 0; i < wt.length; i++) wt[i] = f4[i * 4 + 2]; for (let j = 1; j < fh - 1; j++) for (let i = 1; i < fw - 1; i++) { const o = j * fw + i; if (wt[o] > 0) continue; let c = 0; for (const a of [1, -1, fw, -fw, fw + 1, fw - 1, 1 - fw, -1 - fw]) if (f4[(o + a) * 4 + 2]) c++; if (c > 4) continue; const q = Math.min(h - 1, j * 2 + 1) * w + Math.min(w - 1, i * 2 + 1); if (sd[q] > 1.5 && still[q] < .5 && sb[q] < .04) wt[o] = -1.6; }      // slack water in the crook of a fork: no current runs there
       for (let j = 0; j < fh - 1; j++) for (let i = 0; i < fw - 1; i++) { const o = j * fw + i; if (f4[o * 4 + 2]) for (const p of [o + 1, o + fw]) if (f4[p * 4 + 2] && (Math.abs(f4[p * 4 + 1] - f4[o * 4 + 1]) > 3.4 || Math.abs(f4[p * 4] - f4[o * 4]) > 14 || (way[p * 3 + 2] !== way[o * 3 + 2] && Math.abs(way[p * 3] * way[o * 3 + 1] - way[p * 3 + 1] * way[o * 3]) > .05))) wt[o] = wt[p] = -1.4; }      // two currents part here: their threads fade out before the seam
@@ -571,7 +582,7 @@ CONCEPTS.river = {
       for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) { const a = Math.min(w - 1, Math.round((i + .5) * cell)), b = Math.min(h - 1, Math.round((j + .5) * cell)); wet[j * gw + i] = sd[b * w + a] > -.1 ? 1 : 0; }
       const heap = [], src = (px, py, t) => { const i = clamp(px / cell | 0, 1, gw - 2), j = clamp(py / cell | 0, 1, gh - 2), o = j * gw + i; T[o] = t; heap.push(o); };
       if (G.phone) for (let y = 0; y < G.V.su * G.S; y += cell) src(G.at(4, y)[0], 6, 0); else for (let y = 2; y < G.V.su * G.S; y += cell) src(7, G.at(7, y)[1], 0);
-      if (G.pools.carry) src(...G.pools.carry.c, (G.phone ? G.H : G.W) * .42); const ov = G.routes.find(r => r.over); if (ov) { const i = Math.round(ov.p[4][0] / cell); wet[gw + i] = wet[2 * gw + i] = 1; src(ov.p[4][0], 9, G.W * .55); }
+      if (G.pools.carry) src(...G.pools.carry.c, (G.phone ? G.H : G.W) * .42);
       const flood = () => { while (heap.length) { const next = []; for (const o of heap) for (const [a, l] of [[1, 1], [-1, 1], [gw, 1], [-gw, 1], [gw + 1, 1.41], [gw - 1, 1.41], [-gw + 1, 1.41], [-gw - 1, 1.41]]) { const p = o + a, x = p % gw; if (p < gw || p >= gw * (gh - 1) || x < 1 || x > gw - 2) continue; if (!wet[p]) continue; const t = T[o] + l * cell; if (t < T[p] - .01) { T[p] = t; next.push(p); } } heap.length = 0; for (const p of next) heap.push(p); } };
       flood(); let max = 0; for (let i = 0; i < T.length; i++) if (T[i] < 1e8) max = Math.max(max, T[i]);
       for (let n = 0; n < 5; n++) { const U = T.slice(); for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) { const o = j * gw + i; if (T[o] > 1e8) { let s = 0, c = 0; for (const a of [1, -1, gw, -gw, gw + 1, gw - 1, 1 - gw, -1 - gw]) if (T[o + a] < 1e8) { s += T[o + a]; c++; } if (c) U[o] = s / c; } } T.set(U); }
@@ -590,21 +601,22 @@ CONCEPTS.river = {
       for (const bleed of [110, 44, 16, 3]) {
         for (const k in G.pools) { x.fillStyle = x.strokeStyle = css(C.pool[k]); tracePoly(x, G.pools[k].p, 1); x.fill(); x.lineWidth = bleed; if (bleed > 4) x.stroke(); }
         for (const r of G.routes) {
-          if (r.over) { x.strokeStyle = css(C.cyan); x.lineWidth = r.w + Math.min(bleed, 20); tracePoly(x, r.p.slice(0, -8)); x.stroke(); continue; }
           const cut = r.split != null ? Math.max(1, r.p.findIndex(p => p[axis] >= r.split - (G.phone ? 6 : 10))) : r.inPool ? 0 : r.p.length; x.lineWidth = r.w + bleed;
           if (cut > 1) { x.strokeStyle = tg; tracePoly(x, r.p.slice(0, cut + 1)); x.stroke(); }
           if (r.split != null) { const s = r.p[cut], e = r.p[r.p.length - 1], g = x.createLinearGradient(s[0], s[1], lerp(s[0], e[0], .8), lerp(s[1], e[1], .8)), c0 = trunkColour(s[axis]), c1 = C.pool[r.k]; g.addColorStop(0, css(c0)); g.addColorStop(.3, css(mixc(c0, c1, .25))); g.addColorStop(.72, css(c1)); g.addColorStop(1, css(c1)); x.strokeStyle = g; tracePoly(x, r.p.slice(cut - 1)); x.stroke(); }
-          if (r.inPool && bleed > 4) { const J = G.Q.join, g = G.phone ? x.createLinearGradient(0, r.p[0][1] + 30, 0, J + 10) : x.createLinearGradient(r.p[0][0], 0, J, 0); g.addColorStop(0, css(C.pool.remaining)); g.addColorStop(1, css(C.cyan)); x.strokeStyle = g; const i = r.p.findIndex(p => p[axis] >= J); x.lineWidth = r.w + 8; tracePoly(x, r.p.slice(0, i)); x.stroke(); }
+          if (r.inPool && bleed > 4) { const J = G.Q.join, g = G.phone ? x.createLinearGradient(0, r.p[0][1] + 30, 0, J + 10) : x.createLinearGradient(r.x0, 0, lerp(r.x0, J, .8), 0); g.addColorStop(0, css(C.pool.remaining)); g.addColorStop(1, css(C.cyan)); x.strokeStyle = g; const i = r.p.findIndex(p => p[axis] >= J); x.lineWidth = r.w + 8; tracePoly(x, r.p.slice(0, i)); x.stroke(); }
         }
         if (bleed === 3 && G.nonBw > 7) { x.strokeStyle = css(C.nb); x.lineWidth = G.nonBw; tracePoly(x, G.nonB); x.stroke(); }
       }
       const im = x.getImageData(0, 0, lw, lh).data, ch = [0, 1, 2].map(k => { const f = new Float32Array(lw * lh); for (let i = 0; i < f.length; i++) f[i] = im[i * 4 + k]; return blur(f, lw, lh, 5, 2); }), q = mk(lw, lh), qx = q.getContext("2d", { willReadFrequently: true }); qx.scale(.25, .25);
-      for (const l of G.labels) if (l.wet) { qx.save(); qx.translate(l.x + l.w / 2, l.y + l.h / 2); qx.scale(l.w * .66, l.h * .72); const g = qx.createRadialGradient(0, 0, .45, 0, 0, 1.12); g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); qx.fillStyle = g; qx.fillRect(-1.2, -1.2, 2.4, 2.4); qx.restore(); }      // still, dark water under a figure
+      for (const l of G.labels) if (l.wet) { qx.save(); qx.translate(l.x + l.w / 2, l.y + l.h / 2); qx.scale(l.w * .70 + 6, l.h * .74 + 8); const g = qx.createRadialGradient(0, 0, .45, 0, 0, 1.12); g.addColorStop(0, "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); qx.fillStyle = g; qx.fillRect(-1.2, -1.2, 2.4, 2.4); qx.restore(); }      // still, dark water under a figure
+      { const c = mk(lw, lh), y = c.getContext("2d", { willReadFrequently: true }); y.scale(.25, .25); y.lineJoin = y.lineCap = "round"; for (const r of G.routes) if (r.inPool && !G.phone) { const J = G.Q.join, g = y.createLinearGradient(r.x0, 0, J, 0); g.addColorStop(0, css(C.pool.remaining)); g.addColorStop(.3, css(C.pool.remaining)); g.addColorStop(.7, css(C.cyan)); g.addColorStop(1, css(C.cyan)); y.strokeStyle = g; y.lineWidth = r.w + 13; const q = G.routes.find(r => r.k === "remaining"), P = r.p.filter(p => p[0] < J - 4 && !(q && q.p.some(u => Math.hypot(u[0] - p[0], u[1] - p[1]) < q.w / 2 + 7))); if (P.length > 1) { tracePoly(y, P); y.stroke(); } }
+        const e = y.getImageData(0, 0, lw, lh).data; for (let i = 0; i < lw * lh; i++) { const a = e[i * 4 + 3] / 255; if (a > 0) for (let k = 0; k < 3; k++) ch[k][i] = lerp(ch[k][i], e[i * 4 + k], a); } }
       const qd = qx.getImageData(0, 0, lw, lh).data, out = new Uint8Array(lw * lh * 4); for (let i = 0; i < lw * lh; i++) { for (let k = 0; k < 3; k++) out[i * 4 + k] = ch[k][i]; out[i * 4 + 3] = qd[i * 4 + 3]; }
       return { w: lw, h: lh, d: out, img: a };
     }
 
-    let TOP = 66;                                                 // the picture reaches up behind the heading
+    let TOP = 46;                                                 // the picture reaches up behind the heading
     // ---------- the still layers: beads and the sill below the water, measures above it ----------
     const wetAt = (x, y) => { const { w, h, sd } = scene; return sd[clamp(y | 0, 0, h - 1) * w + clamp(x | 0, 0, w - 1)]; };
     function bead(x, a, b, r, tint, al = 1) {                      // one drop on the glass: the city upside down in it, dark lip above, light gathered below
@@ -618,7 +630,7 @@ CONCEPTS.river = {
       x.restore();
     }
     function cityBeyond(x) {                                      // the same street as in the header, further out of focus: lamps low in the window, a warm haze on the wet road, darkness kept behind every figure
-      const w = Math.ceil(G.W / 2), h = Math.ceil(G.H / 2), c = mk(w, h), q = c.getContext("2d"), r = rng(97), ph = G.phone, y0 = G.H - (ph ? 40 : 60), rise = ph ? G.H * .5 : 250; q.scale(.5, .5); q.globalCompositeOperation = "lighter";
+      const w = Math.ceil(G.W / 2), h = Math.ceil(G.H / 2), c = mk(w, h), q = c.getContext("2d"), r = rng(97), ph = G.phone, y0 = ph ? G.H - 40 : G.sill, rise = ph ? G.H * .5 : 250; q.scale(.5, .5); q.globalCompositeOperation = "lighter";
       let g = q.createLinearGradient(0, y0 - rise, 0, y0); g.addColorStop(0, "rgba(255,150,70,0)"); g.addColorStop(.55, "rgba(230,130,70,.05)"); g.addColorStop(.88, "rgba(255,158,84,.15)"); g.addColorStop(1, ph ? "rgba(255,166,92,0)" : "rgba(255,166,92,.10)"); q.fillStyle = g; q.fillRect(0, y0 - rise, G.W, rise);
       const pal = [[255, 184, 116], [255, 214, 168], [255, 214, 168], [255, 226, 194], [122, 198, 222], [255, 96, 92]], n = Math.round(G.W / (ph ? 9 : 11));
       for (let i = 0; i < n; i++) { const z = Math.pow(r(), 1.9), big = r(), R = lerp(4, 11, r()) + (big > .8 ? 16 * r() : 0), X = r() * G.W, Y = y0 - 8 - z * rise * .9, a = lerp(.42, .12, z) * (R > 14 ? .42 : 1) * (.45 + .55 * r()), k = pal[r() * 6 | 0]; g = q.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, css(k, a * .72)); g.addColorStop(.62, css(k, a * .78)); g.addColorStop(.84, css(k, a * .5)); g.addColorStop(1, css(k, 0)); q.fillStyle = g; q.fillRect(X - R, Y - R, 2 * R, 2 * R); }
@@ -633,14 +645,14 @@ CONCEPTS.river = {
       let g = x.createLinearGradient(0, -TOP, 0, G.H); for (const [u, a] of [[0, 0], [.12, .42], [.5, .5], [.88, .42], [1, 0]]) g.addColorStop(u, css(C.glass, a)); x.fillStyle = g; x.fillRect(0, -TOP, G.W, G.H + TOP);
       cityBeyond(x);
       // the other pane: earlier years lie behind their own window bar
-      const sill = G.phone ? 0 : G.H - 60;
-      if (G.pane) { const [a, b, c, d] = G.pane, e = sill || d; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(120,150,190,.085)"); g.addColorStop(1, "rgba(120,150,190,.015)"); x.fillStyle = g; x.fillRect(a, b, c - a, e - b); const beam = (X, Y, w, h, up) => { x.fillStyle = "#0A0D18"; x.fillRect(X, Y, w, h); const lit = (x0, y0, w0, h0, col) => { x.fillStyle = col; x.fillRect(x0, y0, w0, h0); }; if (up) { lit(X, Y, 1, h, "rgba(178,204,236,.34)"); lit(X + w - 1, Y, 1, h, "rgba(255,196,128,.20)"); } else { lit(X, Y, w, 1, "rgba(178,204,236,.30)"); lit(X, Y + h - 1, w, 1, "rgba(255,196,128,.16)"); } }; beam(a, b, c - a, 7, 0); beam(a, b, 7, e - b, 1); }
+      const sill = G.phone ? 0 : G.sill;
+      if (G.pane) { const [a, b, c, d] = G.pane, e = sill || d; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(120,150,190,.085)"); g.addColorStop(1, "rgba(120,150,190,.015)"); x.fillStyle = g; x.fillRect(a, b, c - a, e - b); const B = 7, bar = (i, p) => { p.moveTo(a + i, e); p.lineTo(a + i, b + i); p.lineTo(c - i, b + i); p.lineTo(c - i, e); }, f = new Path2D(), o = new Path2D(), n = new Path2D(); f.moveTo(a, e); f.lineTo(a, b); f.lineTo(c, b); f.lineTo(c, e); f.lineTo(c - B, e); f.lineTo(c - B, b + B); f.lineTo(a + B, b + B); f.lineTo(a + B, e); f.closePath(); x.fillStyle = "#0A0E1B"; x.fill(f); bar(.5, o); bar(B - .5, n); x.lineWidth = 1; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(178,204,236,.46)"); g.addColorStop(1, "rgba(178,204,236,.22)"); x.strokeStyle = g; x.stroke(o); x.strokeStyle = "rgba(255,206,150,.20)"; x.stroke(n); }
       if (G.shoreY) { g = x.createLinearGradient(G.shoreX, 0, G.W, 0); g.addColorStop(0, "rgba(178,204,236,0)"); g.addColorStop(.18, "rgba(178,204,236,.42)"); g.addColorStop(1, "rgba(178,204,236,.26)"); x.fillStyle = g; x.fillRect(G.shoreX, G.shoreY, G.W - G.shoreX, 1); }
       if (sill) { g = x.createLinearGradient(0, sill, 0, sill + 14); g.addColorStop(0, "rgba(16,21,36,.95)"); g.addColorStop(1, "rgba(16,21,36,0)"); x.fillStyle = g; x.fillRect(0, sill, G.W, 14); g = x.createLinearGradient(0, 0, G.W, 0); for (const [u, a] of [[0, .10], [.3, .34], [.8, .26], [1, .10]]) g.addColorStop(u, `rgba(196,214,240,${a})`); x.fillStyle = g; x.fillRect(0, sill, G.W, 1); }
       // rain that ran down from the header's window: clear trails between the figures, each ending in its own drop well above the water (it feeds nothing)
-      if (!G.phone) { const R = rng(31), L = G.labels.filter(l => l.y < 40).sort((a, b) => a.x - b.x), hd = [[0, 560], [G.W - 330, G.W]]; for (let i = 0; i < L.length; i++) { const x0 = L[i].x + L[i].w + 12, x1 = i < L.length - 1 ? L[i + 1].x - 14 : G.W - 14; if (x1 - x0 < 10 || (L[i + 1] && L[i + 1].k === "releasedEarly")) continue; { const X = lerp(x0, x1, x1 - x0 > 60 ? .3 + .4 * R() : .5), under = hd.some(q => X > q[0] && X < q[1]), top = under ? 6 : -TOP + 2, end = Math.min(28 + 62 * R(), G.at(X, 0)[1] - 26), rr = 2.2 + 1.9 * R(), ph = R() * 9, at = y => X + 2.4 * Math.sin(y * .045 + ph) + 1.1 * Math.sin(y * .12 + ph * 2); if (end - top < 20) continue; for (const [dx, col, a] of [[-.9, "190,214,240", .30], [.9, "255,206,150", .20], [0, "3,5,12", .55]]) { const u = x.createLinearGradient(0, top, 0, end); u.addColorStop(0, `rgba(${col},0)`); u.addColorStop(.35, `rgba(${col},${a * .5})`); u.addColorStop(1, `rgba(${col},${a})`); x.strokeStyle = u; x.lineWidth = dx ? .7 : 1.4; x.beginPath(); for (let y = top; y <= end; y += 3) x.lineTo(at(y) + dx, y); x.stroke(); } bead(x, at(end), end + 1, rr, [220, 214, 206]); for (let y = top + 24 + 20 * R(); y < end - 14; y += 16 + 26 * R()) bead(x, at(y) + R() - .5, y, 1.4 + 1.1 * R(), [214, 216, 224], .8); } } }
+      if (!G.phone) { const R = rng(31), L = G.labels.filter(l => l.y < 40).sort((a, b) => a.x - b.x); for (let i = 0; i < L.length; i++) { const x0 = L[i].x + L[i].w + 12, x1 = i < L.length - 1 ? L[i + 1].x - 14 : G.W - 14; if (x1 - x0 < 10) continue; { const X = lerp(x0, x1, x1 - x0 > 60 ? .3 + .4 * R() : .5), top = 6, end = Math.min(28 + 62 * R(), G.at(X, 0)[1] - 26), rr = 2.2 + 1.9 * R(), ph = R() * 9, at = y => X + 2.4 * Math.sin(y * .045 + ph) + 1.1 * Math.sin(y * .12 + ph * 2); if (end - top < 20) continue; for (const [dx, col, a] of [[-.9, "190,214,240", .30], [.9, "255,206,150", .20], [0, "3,5,12", .55]]) { const u = x.createLinearGradient(0, top, 0, end); u.addColorStop(0, `rgba(${col},0)`); u.addColorStop(.35, `rgba(${col},${a * .5})`); u.addColorStop(1, `rgba(${col},${a})`); x.strokeStyle = u; x.lineWidth = dx ? .7 : 1.4; x.beginPath(); for (let y = top; y <= end; y += 3) x.lineTo(at(y) + dx, y); x.stroke(); } bead(x, at(end), end + 1, rr, [220, 214, 206]); for (let y = top + 24 + 20 * R(); y < end - 14; y += 16 + 26 * R()) bead(x, at(y) + R() - .5, y, 1.4 + 1.1 * R(), [214, 216, 224], .8); } } }
       // beads of rain on the dry glass, never under a figure
-      const r = rng(61), nz = noise(5), keep = [], boxes = G.labels.map(l => [l.x - 6, l.y - 3, l.x + l.w + 6, l.y + l.h + 3]); if (G.note) boxes.push([G.note[0], G.note[1] - 4, G.note[0] + G.note[2], G.note[1] + 22]); if (G.key) boxes.push([G.key.x - 34, G.key.y - 8, G.key.x + G.key.w + G.key.cap + 14, G.key.y + G.key.h + 8]); boxes.push([0, G.pcdBox[1] - 2, G.pcdBox[0] + G.pcdBox[2] + 10, G.H]);
+      const r = rng(61), nz = noise(5), keep = [], boxes = G.labels.map(l => [l.x - 6, l.y - 3, l.x + l.w + 6, l.y + l.h + 3]); if (G.note) boxes.push([G.note[0], G.note[1] - 4, G.note[0] + G.note[2], G.note[1] + 40]); if (G.rule) boxes.push([G.rule[0] - 8, G.rule[1] - 6, G.W, G.H]); if (G.key) boxes.push([G.key.x - 34, G.key.y - 8, G.key.x + G.key.w + G.key.cap + 14, G.key.y + G.key.h + 8]); boxes.push([0, G.pcdBox[1] - 2, G.pcdBox[0] + G.pcdBox[2] + 10, G.H]);
       const n = Math.round(G.W * G.H / (G.phone ? 700 : 560)), cols = [[255, 186, 110], [255, 214, 164], [150, 206, 232], [210, 222, 240]];
       for (let i = 0; i < n * 3 && keep.length < n; i++) { const a = r() * G.W, b = r() * G.H, z = r(), rad = .5 + 1.5 * z * z * z + (r() > .93 ? 1.6 + 5 * r() * r() : 0); if (nz(a / 120, b / 80) * .7 + nz(a / 38 + 9, b / 38) * .3 < .42 + .16 * r()) continue; const s = wetAt(a, b); if (s > -rad - 4 || boxes.some(q => a > q[0] - rad && a < q[2] + rad && b > q[1] - rad && b < q[3] + rad) || keep.some(k => Math.abs(k[0] - a) < k[2] + rad + 1.5 && Math.hypot(k[0] - a, k[1] - b) < k[2] + rad + 1.5)) continue; keep.push([a, b, rad]); const near = Math.exp(s / 26), wx = clamp(a / 4 | 0, 0, lamp.w - 1), wy = clamp((b - 12) / 4 | 0, 0, lamp.h - 1), o = (wy * lamp.w + wx) * 4, lc = [lamp.d[o], lamp.d[o + 1], lamp.d[o + 2]]; bead(x, a, b, rad, mixc(cols[r() * 4 | 0], lc[0] + lc[1] + lc[2] > 60 ? lc : [200, 210, 230], .75 * near), (rad < 1.3 ? .55 : .9) * clamp((G.H - b - rad * 1.4) / 26)); }
       G.beads = keep.filter(k => k[2] > 2.4);
@@ -658,10 +670,10 @@ CONCEPTS.river = {
       for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { const i = (Math.min(G.H - 1, y / q | 0) * W + Math.min(W - 1, X / q | 0)) * 4, sd = S4[i], o = (y * w + X) * 4; if (sd < -1) continue; const l = ((y / q / 4 | 0) * lamp.w + (X / q / 4 | 0)) * 4, dn = clamp(S4[i + 2] * .5 + .5), k = .16 + .55 * Math.exp(-Math.max(0, sd) / 16) * (.25 + .75 * dn) + .5 * Math.exp(-Math.pow(sd - 2.4, 2) / 4) * dn; for (let c = 0; c < 3; c++) d[o + c] = lamp.d[l + c] * k + [3, 5, 10][c]; d[o + 3] = clamp(sd + .5) * 255; } x.putImageData(im, 0, 0);
     }
     function paint() {
-      TOP = G.phone ? 84 : 66; G.q = Math.min(window.devicePixelRatio || 1, 2); lamp = lampLight(); still(); veilCache = {}; const { w, h, S4, f4, fw, fh } = scene;
+      TOP = G.phone ? 100 : 46; G.q = Math.min(window.devicePixelRatio || 1, 2); lamp = lampLight(); still(); veilCache = {}; const { w, h, S4, f4, fw, fh } = scene;
       if (gl === undefined) { try { gl = water(cWater); } catch (e) { console.warn(e); gl = null; } if (gl) { on(cWater, "webglcontextlost", e => e.preventDefault()); on(cWater, "webglcontextrestored", () => { if (dead) return; gl = undefined; paint(); if (reduced) draw(0); else play(); }); } }
       if (!gl) { dry2d(); return; } gl.half("tS", w, h, S4); gl.half("tF", fw, fh, f4); gl.bytes("tC", lamp.w, lamp.h, lamp.d); gl.bytes("tR", field.gw, field.gh, field.nrm); fit();
-      const P = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => { const p = G.pools[k]; return p ? [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2, (p.b[2] - p.b[0]) / 2, (p.b[3] - p.b[1]) / 2] : [0, 0, 0, 0]; }).flat(); base0 = { uSize: [w, h], uTop: TOP, uLow: G.low ? 1 : 0, uRim: 0, uDry: 0, uPhone: G.phone ? 1 : 0, uPool: new Float32Array(P) };
+      const P = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => { const p = G.pools[k]; return p ? [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2, (p.b[2] - p.b[0]) / 2, (p.b[3] - p.b[1]) / 2] : [0, 0, 0, 0]; }).flat(); base0 = { uSize: [w, h], uTop: TOP, uRim: 0, uDry: 0, uPhone: G.phone ? 1 : 0, uPool: new Float32Array(P) };
     }
     let base0 = {};
     function edges() {                                            // where the water is drawn softer than the screen, its edges are painted once at full sharpness and laid over it
@@ -681,13 +693,13 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
         b.setAttribute("aria-label", `${t}${l.k in AMT ? ", PKR " + F(AMT[l.k]).replace("M", " million") : `, ${num(D.pcd)} of ${n(D.projects)}`}. ${s} ${v || "View projects"}.`);
         el.appendChild(b); btns[l.k] = b;
       });
-      const k = G.key; key.hidden = !k; if (k) { key.style.cssText = `left:${k.inside ? k.x : k.x + 2 * k.r + 8}px;top:${k.y + k.h / 2 - (k.r > 34 ? 17 : 9)}px;width:${k.inside ? 2 * k.r : k.cap}px;text-align:${k.inside ? "center" : "left"};line-height:17px`; key.innerHTML = `<b>${k.amt}M</b>${k.r > 34 ? "<br>to scale" : ""}`; } note.hidden = !G.note; if (G.note) { const m = G.note; note.style.cssText = `left:${m[0]}px;top:${m[1]}px;width:${m[2]}px;white-space:nowrap;text-align:center`; note.textContent = m[3]; } if (!first || reduced) { key.classList.add("in"); note.classList.add("in"); }
+      const k = G.key; key.hidden = !k; if (k) { key.style.cssText = `left:${k.inside ? k.x : k.x + 2 * k.r + 8}px;top:${k.y + k.h / 2 - 17}px;width:${k.inside ? 2 * k.r : k.cap}px;text-align:${k.inside ? "center" : "left"};line-height:17px`; key.innerHTML = `<b>${k.amt}M</b><br>to scale`; } if (G.rule) { const m = G.rule; key.hidden = false; key.className = "c-river-key say"; key.style.cssText = `left:${m[0]}px;top:${m[1]}px;width:${m[2]}px;text-align:right`; key.textContent = KEY; } else key.className = "c-river-key"; note.hidden = !G.note; if (G.note) { const m = G.note; note.style.cssText = `left:${m[0]}px;top:${m[1]}px;width:${m[2]}px;white-space:nowrap;text-align:center`; note.innerHTML = m[3]; } if (!first || reduced) { key.classList.add("in"); note.classList.add("in"); }
       if (G.phone) btns.pcd.style.alignContent = "flex-start";
     }
 
     // ---------- focus: light one thing, let the rest recede ----------
     let veilCache = {}, vi = 0;
-    function regionPaths(k) { const r = n => G.routes.find(r => r.k === n), out = []; if (G.spans[k]) out.push(["fill", G.spans[k]]); if (k === "paid" && G.phone && r("paid")) { const p = r("paid").p; out.push(["line", p.slice(p.findIndex(q => q[1] > G.Q.pa[0])), r("paid").w]); } if (G.pools[k]) { out.push(["fill", G.pools[k].p]); const ax = G.phone ? 1 : 0; for (const q of G.routes) if (q.k === k && q.split != null) out.push(["line", q.p.slice(Math.max(0, q.p.findIndex(p => p[ax] >= q.split))), q.w]); } if (k === "releasedEarly" && r(k)) { const q = r(k), ax = G.phone ? 1 : 0; out.push(["line", q.p.slice(6, q.p.findIndex(p => p[ax] > G.Q.join + 2)), q.w]); } if (k === "nonBudgeted" && G.nonB) out.push(["line", G.nonB, Math.max(5, G.nonBw)]); return out; }
+    function regionPaths(k) { const r = n => G.routes.find(r => r.k === n), out = []; if (G.spans[k]) out.push(["fill", G.spans[k]]); if (k === "paid" && G.phone && r("paid")) { const p = r("paid").p; out.push(["line", p.slice(p.findIndex(q => q[1] > G.Q.pa[0])), r("paid").w]); } if (G.pools[k]) { out.push(["fill", G.pools[k].p]); const ax = G.phone ? 1 : 0; for (const q of G.routes) if (q.k === k && q.split != null) out.push(["line", q.p.slice(Math.max(0, q.p.findIndex(p => p[ax] >= q.split))), q.w]); } if (k === "releasedEarly") { const ax = G.phone ? 1 : 0; for (const q of G.routes) if (q.k === k) { const e = q.p.findIndex(p => p[ax] > G.Q.join + 2); out.push(["line", q.p.slice(2, e < 0 ? undefined : e), q.w]); } } if (k === "nonBudgeted" && G.nonB) out.push(["line", G.nonB, Math.max(5, G.nonBw)]); return out; }
     function veil(k) {
       if (veilCache[k]) return veilCache[k]; const s = .34, c = mk(G.W * s, G.H * s), x = c.getContext("2d"); { const g = x.createLinearGradient(0, 0, 0, c.height), a = .58; g.addColorStop(0, css(C.glass, 0)); g.addColorStop(.05, css(C.glass, a)); g.addColorStop(.90, css(C.glass, a)); g.addColorStop(1, css(C.glass, 0)); x.fillStyle = g; } x.fillRect(0, 0, c.width, c.height); x.scale(s, s); x.globalCompositeOperation = "destination-out"; x.lineJoin = "round"; x.fillStyle = x.strokeStyle = "#000";
       const ax = G.phone ? 1 : 0, span = k, feather = (a, b, f0, f1) => { const g = ax ? x.createLinearGradient(0, a, 0, b) : x.createLinearGradient(a, 0, b, 0); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(clamp(f0 / (b - a), .001, .49), "#000"); g.addColorStop(1 - clamp(f1 / (b - a), .001, .49), "#000"); g.addColorStop(1, "rgba(0,0,0,0)"); return g; };
@@ -701,12 +713,12 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
     function say(k) {
       const ph = G && G.phone, touch = k && touchSel, dot = c => `<i class="c-river-dot" style="--dot:var(--${c})"></i>`; bBack.hidden = !open; head.classList.toggle("busy", !!k || !!open); head.classList.toggle("op", !!open);
       if (open) {
-        const o = open, d = o.sel, t = TXT[o.k]; hR.hidden = true; head.classList.toggle("sel", !!(d && ph)); bGo.hidden = false; bGo.textContent = d && touchSel ? "Open project" : "View projects"; hT.textContent = ph && d ? nameOf(d) : ph ? t[0] : `${t[0]}: ${F(AMT[o.k])}`;
-        const size = scaleSay(o.z);
-        hP.innerHTML = d ? `${ph ? "" : `${dot("wait")}<b>${esc(nameOf(d))}</b>. `}${about(d)}` : ph ? `${F(AMT[o.k])}<br>${many(o.rows.length)}` : `${many(o.rows.length)}. Each drop is one project and its area is the amount, ${size}.`; dock(); return;
+        const o = open, d = o.sel, t = TXT[o.k]; hR.hidden = true; head.classList.toggle("sel", !!(d && ph)); bGo.hidden = false; bGo.textContent = d && touchSel ? "Open project" : "View projects"; hT.innerHTML = d ? esc(nameOf(d)) : ph ? t[0] : `${t[0]} <b>${F(AMT[o.k])}</b>`;
+        hP.innerHTML = d ? about(d) : ph ? `${F(AMT[o.k])}<br>${many(o.rows.length)}` : `${many(o.rows.length)}. Each drop is one project and its area is the amount${o.z === 1 ? "" : `, ${scaleSay(o.z)}`}.`; dock(); return;
       }
-      hT.textContent = ph ? k ? TXT[k][0] : "From request to payment" : "This year\u2019s budget, from request to payment"; hR.hidden = !!ph; hR.innerHTML = k ? (OPENS(D, k) ? `Click to see its ${many(rowsOf(D, k).length)}` : `Click to ${(TXT[k][3] || "View projects").toLowerCase()}`) : `${dot("wait")}Amber: budget still waiting<span>Width of the current and area of a pool = amount</span>`; bGo.hidden = !touch; if (touch) { bGo.textContent = TXT[k][3] || "View projects"; bGo.removeAttribute("aria-label"); }
-      hP.innerHTML = !k ? `${V0.df > 0 ? `${V0.paid > .05 ? F(V0.paid) : "Nothing"} of the ${F(V0.df)} recommended is paid${V0.paid > .05 ? "" : " yet"}.` : "Nothing has been recommended yet."} ${ph ? `<span style="white-space:nowrap">${dot("wait")}Amber is still waiting.</span>` : "The rest waits for approval, release or payment."}` : ph ? SHORT[k] || TXT[k][1] : `${dot(TXT[k][2])}<b>${TXT[k][0]}</b>${k in AMT ? ` ${F(AMT[k])}` : ""}. ${TXT[k][1]}`; dock();
+      hT.innerHTML = k ? `${TXT[k][0]}${!ph && k in AMT ? ` <b>${F(AMT[k])}</b>` : ""}` : ph ? "From request to payment" : "This year\u2019s budget, from request to payment"; hR.hidden = ph || !k || G.W < 1100; hR.textContent = k ? OPENS(D, k) ? `Click to see its ${many(rowsOf(D, k).length)}` : `Click to ${(TXT[k][3] || "View projects").toLowerCase()}` : ""; bGo.hidden = !touch; if (touch) { bGo.textContent = TXT[k][3] || "View projects"; bGo.removeAttribute("aria-label"); }
+      const paid = V0.df > 0 ? `${V0.paid > .05 ? F(V0.paid) : "Nothing"} of the ${F(V0.df)} recommended is paid${V0.paid > .05 ? "" : " yet"}.` : "Nothing has been recommended yet.", wait = [[V0.remaining, "approval"], [V0.anr, "release"], [V0.unpaid, "payment"]].filter(w => w[0] > .05);
+      hP.innerHTML = k ? ph ? SHORT[k] || TXT[k][1] : TXT[k][1] : `${paid} ${wait.length ? ph ? `<br>${dot("wait")}Waiting: ${wait.map(w => `<span style="white-space:nowrap"><b>${F(w[0])}</b> for ${w[1]}</span>`).join(", ")}.` : `<span style="margin-left:6px"></span>${dot("wait")}Amber waits for ${wait.map(w => w[1]).join(", ").replace(/, (?=[^,]*$)/, " or ")}.` : ""}`; dock();
     }
     const scaleSay = z => z === 1 ? "at the same scale as the pools" : z > 1 ? `drawn ${z} times larger than the pools` : "drawn smaller than the pools";
     const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])), nameOf = d => d.row.p[7] || `Project ${d.row.p[0]}`, stageOf = p => ({ N: "PDD not submitted", I: "identified", D: "DF review", E: "ED review", M: "MT review", A: "approved", C: "closed" }[p[1]] || "not approved");
@@ -728,7 +740,7 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
     let open = null;
     function drawSheet() {
       const s = .25, x = sheet.getContext("2d"), o = open; sheet.width = Math.ceil(G.W * s); sheet.height = Math.ceil(G.H * s); x.scale(s, s); if (G.phone) { x.fillStyle = css(C.glass); x.fillRect(0, 0, G.W + 8, G.H + 8); return; }
-      const g = x.createLinearGradient(0, 0, 0, G.H), y = v => clamp(v / G.H), a = .5, b = .93; g.addColorStop(0, css(C.glass, a * .6)); g.addColorStop(y(86), css(C.glass, a)); g.addColorStop(y(Math.max(90, o.top - 34)), css(C.glass, a + .1)); g.addColorStop(y(Math.max(92, o.top + 6)), css(C.glass, b)); g.addColorStop(y(G.H - 66), css(C.glass, b)); g.addColorStop(y(G.H - 48), css(C.glass, a)); g.addColorStop(1, css(C.glass, a)); x.fillStyle = g; x.fillRect(0, 0, G.W + 8, G.H + 8);
+      const g = x.createLinearGradient(0, 0, 0, G.H), y = v => clamp(v / G.H), a = .5, b = .93; g.addColorStop(0, css(C.glass, a * .6)); g.addColorStop(y(86), css(C.glass, a)); g.addColorStop(y(Math.max(90, o.top - 34)), css(C.glass, a + .1)); g.addColorStop(y(Math.max(92, o.top + 6)), css(C.glass, b)); g.addColorStop(y(G.sill - 6), css(C.glass, b)); g.addColorStop(y(G.sill + 10), css(C.glass, a)); g.addColorStop(1, css(C.glass, a)); x.fillStyle = g; x.fillRect(0, 0, G.W + 8, G.H + 8);
       if (G.pools[o.k].b[1] < 80) { x.fillStyle = x.strokeStyle = css(C.glass, .86); x.lineWidth = 10; x.lineJoin = "round"; tracePoly(x, G.pools[o.k].p, 1); x.fill(); x.stroke(); }      // the opened pool has run dry
     }
     const darkInk = () => "#FFF6E6";
@@ -795,7 +807,7 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
       const inLine = (p, w) => { hitCtx.lineWidth = w; tracePoly(hitCtx, p); return hitCtx.isPointInStroke(x, y); }, inPoly = p => { tracePoly(hitCtx, p, 1); return hitCtx.isPointInPath(x, y); };
       const pad = G.phone ? 22 : 12, ax = G.phone ? 1 : 0, b = G.pcdBox; if (x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) return "pcd";
       for (const k in G.pools) if (inPoly(G.pools[k].p)) return k;
-      const e = G.routes.find(r => r.k === "releasedEarly"); if (e && inLine(e.p.slice(0, e.p.findIndex(p => p[ax] > G.Q.join - 6)), pad)) return "releasedEarly";
+      for (const e of G.routes) if (e.k === "releasedEarly" && inLine(e.p.filter(p => p[ax] < G.Q.join - 6), pad)) return "releasedEarly";
       if (G.nonB && inLine(G.nonB, Math.max(G.nonBw, G.phone ? 8 : 9))) return "nonBudgeted";
       for (const r of G.routes) if (r.split != null && inLine(r.p.slice(Math.max(0, r.p.findIndex(p => p[ax] >= r.split))), Math.max(r.w, pad))) return r.k;
       const m = [x, y][ax], o = [x, y][1 - ax] - G.at(m, 0)[1 - ax], Q = G.Q, tot = (m < (Q.su[1] + Q.df[0]) / 2 ? G.V.su : m < (Q.df[1] + Q.ap[0]) / 2 ? G.V.df : Math.max(G.V.approved, G.relEnd)) * G.S;
@@ -879,7 +891,7 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
       if (!first && gear < 2 && !open && !HQ && gl) { slow += Math.min(.1, real); if (++seen === 40) { if (slow / 40 > (gear ? .024 : .0205)) { gear++; fit(); edges(); } slow = seen = 0; } }
       const k = 1 - Math.pow(.02, dt); par = [lerp(par[0], ptr.on ? ptr.tx / G.W - .5 : 0, k), lerp(par[1], ptr.on ? ptr.ty / G.H - .5 : 0, k)];
       if (!first) { rainfall(); slip(dt); } owed += n; if (first || HQ || beat++ % (gl && gl.soft ? 4 : gear < 2 ? 1 : 2) === 0) { if (!first && beat % 4 === 0) view(); draw(owed); owed = 0; }
-      if (first) { t0 = t0 || now; const p = Math.min(1, (now - t0) / 1000 / DUR); floodStep(p); if (p >= 1) settled(); } if (visible && !document.hidden) raf = requestAnimationFrame(frame);
+      if (first) { t0 += Math.min(real, DUR / 12); const p = Math.min(1, t0 / DUR); floodStep(p); if (p >= 1) settled(); } if (visible && !document.hidden) raf = requestAnimationFrame(frame);
     }
     const play = () => { if (ready && !raf && !dead && !reduced && visible && !document.hidden) { lt = 0; raf = requestAnimationFrame(frame); } };
 
@@ -887,7 +899,7 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
     function ready2() { ready = true; if (reduced || !gl) { settled(); for (const k in G.pools) { const b = G.pools[k].b; rain(lerp(b[0], b[2], .7), lerp(b[1], b[3], .72), .8); } clock += .9; draw(0); } else { if (!first) settled(); play(); } }
     function build() {
       const W = Math.round(root.clientWidth); if (W < 200 || W === wPrev) return; wPrev = W; const was = open && !open.shut ? open.k : null; if (open) closePool("now"); if (hot) focusOn(null); clearTimeout(later); const wait = !ready; if (run) { run = null; slide.style.opacity = 0; } rings.length = 0;
-      colours(); G = layout(W, D, tw); el.style.height = G.H + "px"; box.classList.toggle("ph", G.phone); labels(); say(); veilCache = {};
+      colours(); G = layout(W, D, tw); el.style.height = G.H + "px"; box.classList.toggle("ph", G.phone); box.classList.toggle("nar", !G.phone && W < 1090); labels(); say(); veilCache = {};
       const step = f => { if (wait) later = setTimeout(() => { if (!dead) f(); }, 16); else f(); };
       step(() => { shape(); step(() => { paint(); ready2(); if (was) openPool(was, "now"); }); });
     }

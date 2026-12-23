@@ -421,12 +421,12 @@ void main(){
 #ifndef APP
   // the street itself, wet: below the kerb the same lights lie on the water, drawn long and broken by the rain running over it
   if (inHero > .5 && lensK < .2) { float yk = yOf(q) - KERB; if (yk > 0. && yOf(q) < GYE) { street = smoothstep(0., .012, yk);
-    float rx = (vn(vec2(q.x * .012 + 3., q.y * .22 - u_m2.z * .30)) - .5) * (4. + 60. * yk) + (vn(vec2(q.x * .03, q.y * .55 + u_m2.z * .5)) - .5) * (2. + 18. * yk);
-    qs = mix(q, vec2(q.x + rx, q.y - (yk + yk * .55) / GYK), step(0., yk)); } }
+    float rx = (vn(vec2(q.x * .010 + 3., q.y * .055 - u_m2.z * .16)) - .5) * (2. + 70. * yk) + (vn(vec2(q.x * .02, q.y * .13 + u_m2.z * .24)) - .5) * (1. + 12. * yk);
+    qs = mix(q, vec2(q.x + rx, q.y - yk * 1.34 / GYK), step(0., yk)); } }
 #endif
   vec3 L = glow(qs), B = pm > .02 && yOf(qs) < GYE + .3 ? (bokeh(qs, blur, glass * .10) + cityPts(qs, blur)) * pm : vec3(0.);
   L *= mix(.45, 1., pm);
-  if (street > 0.) { float gl = vn(vec2(q.x * .012, q.y * .42 - u_m2.z * .5)); B *= mix(1., (.55 + 1.1 * smoothstep(.25, .75, gl)) * exp(-max(yOf(q) - KERB, 0.) * 4.), street); L *= mix(1., .62, street);
+  if (street > 0.) { float gl = vn(vec2(q.x * .009, q.y * .20 - u_m2.z * .26)); B *= mix(1., (.62 + .7 * smoothstep(.2, .8, gl)) * exp(-max(yOf(q) - KERB, 0.) * 7.), street); L *= mix(1., .62, street);
     B += AMB * .06 * exp(-sq((yOf(q) - KERB) / .005)) * (.4 + .6 * vn(vec2(q.x * .02, 4.))); }
   if (u_m.w > .01) B *= 1. + u_m.w * .3 * sin(q.x * .021 + q.y * .013 + u_time * 7.);
   vec3 sc = L * mix(1.10, .80, fogE) + B * mix(1.25, .74, fogE);
@@ -507,10 +507,12 @@ let cache = null;
 export default function signal() {
   if (cache) return cache;
   const K = "signal", H = `html[data-theme="${K}"]`;
-  const PAGE = "#05070F", SIDE = "#080B16", SURF = "#0C111F", RAISED = "#111827", HI = "#151C2E", FLOAT = "#0F1524";
-  const ORCH = "#7CCFE4", ORCH2 = "#A9E2F0", CY = "#F0B46A", RO = "#F0B46A";
+  const PAGE = "#05070F", PANE = "#0A0D1A", SIDE = "#080B16", SURF = "#0C111F", RAISED = "#111827", HI = "#151C2E", FLOAT = "#0F1524";
+  const ORCH = "#7CCFE4", ORCH2 = "#A9E2F0", CY = "#F0DDB4";
+  // the budget's five steps, the same five lights as the river: SU lamplight, DF blue, approved green, released aqua, paid violet. Amber only ever means waiting.
+  const DFB = "#6FB6FF", APPR = "#4CDB8E", RELD = "#6FE0E4", PAIDV = "#B79CFF";
   const TEXT = "#EEF1F6", SOFT = "#CDD3DE", MUTED = "#B4BCCB", DIM = "#A0A9BA";
-  const W = (a) => `rgba(255,255,255,${a})`, P = (a) => `rgba(5,7,15,${a})`;
+  const W = (a) => `rgba(255,255,255,${a})`, P = (a) => `rgba(5,7,15,${a})`, G = (a) => `rgba(10,13,26,${a})`;
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
   const CARD = `${H} [data-tour="kpi-strip"] > div > div, ${H} [data-tour="health-cards"] > div > div, ${H} [data-kpi]:not(.ds-kcard) > div`;
   const each = (sel, suf) => sel.split(", ").map((x) => x + suf).join(", ");
@@ -532,15 +534,13 @@ export default function signal() {
     return `url("data:image/svg+xml,${svg.replace(/"/g, "'").replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
   })();
   // the same street, small, for the page headers: soft discs low on the far side of the pane (still vector art, one tile)
-  const CITY = (() => {
-    let z = 41; const rnd = () => ((z = (z * 16807) % 2147483647) / 2147483647);
+  const CITY = (seed) => {
+    let z = seed; const rnd = () => ((z = (z * 16807) % 2147483647) / 2147483647), W0 = 900;
     const pal = ["255,184,116", "255,214,168", "255,226,194", "122,198,222", "255,104,98"]; let g = "", d = "";
     pal.forEach((c, i) => { d += `<radialGradient id='c${i}'><stop offset='0' stop-color='rgba(${c},.62)'/><stop offset='.66' stop-color='rgba(${c},.70)'/><stop offset='.86' stop-color='rgba(${c},.42)'/><stop offset='1' stop-color='rgba(${c},0)'/></radialGradient>`; });
-    for (let i = 0; i < 46; i++) { const u = Math.pow(rnd(), 1.8), x = 520 * Math.pow(rnd(), .72), y = 172 - 118 * u, big = rnd() > .84, q = big ? 13 + 12 * rnd() : 2.6 + 6.5 * rnd(); g += `<circle cx='${x.toFixed(1)}' cy='${y.toFixed(1)}' r='${q.toFixed(1)}' fill='url(%23c${rnd() * 5 | 0})' opacity='${((big ? .16 : .15 + .34 * (1 - u)) * (.2 + .8 * x / 520)).toFixed(2)}'/>`; }
-    return `url("data:image/svg+xml,${`<svg xmlns='http://www.w3.org/2000/svg' width='520' height='180'><defs>${d}</defs>${g}</svg>`.replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
-  })();
-  const PAID = ["#4CDB8E", "#7BE4EE", "#B79CFF"];                // approved, released, paid
-  const BARS = `${H} [title*="DF recommended "][title*="Approved "] > [aria-hidden]`, KEYS = `${H} :is([data-legend-money], [data-chart="top-df"], [data-chart="top-pending"], [data-tour="investments-panel"], [data-reader-section="sites"]) [role="list"]`;
+    for (let i = 0; i < 74; i++) { const u = Math.pow(rnd(), 1.9), x = W0 * Math.pow(rnd(), .66), y = 173 - 112 * u * (.35 + .65 * x / W0), big = rnd() > .86, q = big ? 12 + 13 * rnd() : 2.4 + 6 * rnd(); g += `<circle cx='${x.toFixed(1)}' cy='${y.toFixed(1)}' r='${q.toFixed(1)}' fill='url(%23c${rnd() * 5 | 0})' opacity='${((big ? .16 : .15 + .34 * (1 - u)) * (.06 + .94 * Math.pow(x / W0, 1.3))).toFixed(2)}'/>`; }
+    return `url("data:image/svg+xml,${`<svg xmlns='http://www.w3.org/2000/svg' width='${W0}' height='180'><defs>${d}</defs>${g}</svg>`.replace(/</g, "%3C").replace(/>/g, "%3E")}")`;
+  };
   const HEROES = ['[data-br="hero"]', '[data-pa="hero"]', '[data-pp="hero"]', '[data-pt="hero"]'].map((q) => `${H} ${q}`);
 
   cache = {
@@ -560,10 +560,10 @@ export default function signal() {
       mono: { fontFeatureSettings: "'zero' 1" },
     },
     r: { sm: 8, md: 12, lg: 16, xl: 20 },
-    brand: { navy: "#151D33", navyDeep: "#0A0F1E", blue: ORCH, blueBright: ORCH2, gold: CY, goldDeep: "#C98A3E", goldText: CY },
-    data: { positive: "#57D68D", info: "#6FB6FF", warning: "#FFB547", danger: "#FF7E6E", neutral: MUTED, violet: "#B79CFF", cyan: CY },
+    brand: { navy: "#151D33", navyDeep: "#0A0F1E", blue: ORCH, blueBright: DFB, gold: CY, goldDeep: "#D2B57C", goldText: CY },
+    data: { positive: APPR, info: DFB, warning: "#FFB547", danger: "#FF7E6E", neutral: MUTED, violet: PAIDV, cyan: RELD },
     tokens: {
-      page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: FLOAT, surfaceOver: FLOAT, glass: FLOAT,
+      page: PANE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: FLOAT, surfaceOver: FLOAT, glass: FLOAT,
       sidebar: SIDE, sidebarFg: "#E6ECF5", sidebarFgSoft: "#A5B0C4", sidebarFgOn: "#FFFFFF", sidebarName: "#E6ECF5",
       sidebarBorder: W(.07), sidebarHover: "rgba(124,207,228,.08)", sidebarLogoFilter: "brightness(0) invert(1)",
       header: "rgba(5,7,15,0.74)",
@@ -591,8 +591,12 @@ export default function signal() {
       enterCss(K, { rise: 10, ms: 640, step: 45, ease: QUINT }) + `
 ${H} body { background: ${PAGE} !important; }
 ${H} .pmo-grid { display: none !important; }
+:where(${H}) :where(button, input, select, textarea) { font-family: ${TIGHT}; }   /* controls without a face of their own speak in the theme's, not the browser's */
 ${H} ::selection { background: rgba(124,207,228,.4); color: #FFFFFF; }
-${H} { --edge: ${W(.07)}; --glow: .35; }
+${H} { --edge: ${W(.07)}; --glow: .35; --ms-city: ${CITY(41)}; }
+${H}[data-ms-street="1"] { --ms-city: ${CITY(977)}; }
+${H}[data-ms-street="2"] { --ms-city: ${CITY(5153)}; }
+${H}[data-ms-street="3"] { --ms-city: ${CITY(20011)}; }
 ${H} body > canvas, ${H} .pmo-scan > canvas { animation: msIn .6s ease-out both; }
 @keyframes msIn { from { opacity: 0 } }
 /* entrances rise like condensation: the last rows first, the header last */
@@ -645,13 +649,13 @@ ${H} [data-topbar] { border-bottom-color: transparent !important; box-shadow: no
 ${H} [data-topbar]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
   background: linear-gradient(90deg, rgba(124,207,228,.5), rgba(240,180,106,.28) 45%, ${W(.04)}); }
 ${H} [data-tour="page-title"] { font-family: ${FR} !important; font-weight: 560 !important; font-variation-settings: ${FRV}; letter-spacing: -0.01em !important; }
-${H} [data-pt="toolbar"] { background: ${P(.88)} !important; }
+${H} [data-pt="toolbar"] { background: ${G(.92)} !important; }
 ${H} .pmo-page h2, ${H} .pmo-page h1 { font-variation-settings: ${FRV}; }
 
 /* ── the dashboard header: a wiped window ── */
 ${H} [data-tour="hero"] { border-color: ${W(.09)} !important; box-shadow: inset 0 1px 0 ${W(.07)}, 0 0 0 1px rgba(124,207,228,.08), 0 30px 60px -36px rgba(0,0,0,.95) !important; }
 ${H} [data-tour="hero"] .pmo-verdict { font-family: ${FR} !important; font-weight: 560 !important; font-variation-settings: "opsz" 72, "SOFT" 100, "WONK" 0; letter-spacing: -0.01em; }
-@media (min-width: 900px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 36px !important; } ${H} [data-tour="hero"] { padding-bottom: 76px !important; } }
+@media (min-width: 900px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 36px !important; } ${H} [data-tour="hero"] { padding-bottom: 42px !important; padding-top: 18px !important; } }
 @media (min-width: 900px) and (max-width: 1420px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: 30px !important; } }
 ${H} .pmo-verdict::before { animation: none; opacity: .14; transform: none; }
 ${H} .pmo-hot .pmo-verdict::before { animation: thVerdict 3s ease-in-out infinite; }
@@ -687,6 +691,7 @@ ${H} [data-tour="kpi-strip"] > div > div > div[style*="height: 2px"][style*="top
 ${H} [data-kpi] > div[data-spot] > div[style*="height: 2px"][style*="top: 0px"], ${H} [data-tour="kpi-strip"] > div > div[data-spot] > div[style*="height: 2px"][style*="top: 0px"] { background: ${CY} !important; box-shadow: 0 0 8px rgba(240,180,106,.8) !important; }
 ${H} .pmo-near > .pmo-cursor-light, ${H} .pmo-near > .pmo-sheen { display: none !important; }
 ${H} [data-ms-slab] { box-shadow: inset 0 1px 0 ${W(.05)}, 0 0 0 1px var(--edge, ${W(.07)}), 0 18px 36px -22px rgba(0,0,0,.9) !important; transition: box-shadow .4s ease !important; }
+${H} [data-ms-slab]:not([style*="gradient"]) { background-image: linear-gradient(180deg, rgba(150,186,226,.052), rgba(150,186,226,0) 130px), linear-gradient(0deg, rgba(240,196,130,.040), rgba(240,196,130,0) 110px) !important; }
 /* KPI labels are never cut: the icon sits above the label (the label gets the card's whole width) and the pencil floats
    in the corner, shown on hover / focus (always on touch) */
 ${H} [data-kpi] .pmo-near { padding-left: 16px !important; padding-right: 14px !important; }
@@ -715,17 +720,17 @@ ${H} button { transition: scale .3s ${QUINT}, background-color .2s, color .2s, b
 ${H} button:active { scale: .975; }
 ${H}[data-calm] button:active { scale: none; }
 /* primary buttons are neon orchid with dark ink (the app writes white on them) */
-${H} button[style*="background: rgb(124, 207, 228)"], ${H} button[style*="background: rgb(169, 226, 240)"] { color: #041219 !important; box-shadow: inset 0 1px 0 ${W(.35)}, 0 0 0 1px rgba(124,207,228,.6), 0 8px 22px -8px rgba(124,207,228,.7) !important; }
-${H} button[style*="background: rgb(124, 207, 228)"] span, ${H} button[style*="background: rgb(169, 226, 240)"] span { color: #041219 !important; }
+${H} button[style*="background: rgb(124, 207, 228)"], ${H} button[style*="background: rgb(111, 182, 255)"] { color: #041219 !important; box-shadow: inset 0 1px 0 ${W(.35)}, 0 0 0 1px rgba(124,207,228,.6), 0 8px 22px -8px rgba(124,207,228,.7) !important; }
+${H} button[style*="background: rgb(124, 207, 228)"] span, ${H} button[style*="background: rgb(111, 182, 255)"] span { color: #041219 !important; }
 /* loose text over the window sits on a feathered scrim plate */
-${H} [data-tour="tab-strip"] { background: linear-gradient(180deg, ${P(.97)}, ${P(.90)}); border-radius: 0; border-bottom-color: ${W(.10)} !important; isolation: isolate; box-shadow: 24px 0 0 ${P(.95)}, -24px 0 0 ${P(.95)}, 0 16px 22px -14px rgba(0,0,0,.85); }
+${H} [data-tour="tab-strip"] { background: linear-gradient(180deg, ${G(.98)}, ${G(.94)}); border-radius: 0; border-bottom-color: ${W(.10)} !important; isolation: isolate; box-shadow: 24px 0 0 ${G(.96)}, -24px 0 0 ${G(.96)}, 0 14px 20px -16px rgba(0,0,0,.8); }
 ${H} .pmo-page h2, ${H} .pmo-page h3, ${H} [data-tour="projects-filters"] *, ${H} [data-legend] * { text-shadow: 0 0 14px ${P(.95)}, 0 0 4px ${P(.95)}; }
-${H} .pmo-page button[style*="background: transparent"]:not([data-tab]) { background-color: ${P(.92)} !important; }
+${H} .pmo-page button[style*="background: transparent"]:not([data-tab]) { background-color: ${G(.92)} !important; }
 /* inside a card there is nothing to hide from: rows and links lie straight on the card */
 ${H} .pmo-page [data-ms-slab] button[style*="background: transparent"]:not([data-tab]) { background-color: transparent !important; }
 /* tinted (accent) buttons over the window: an opaque base, the tint drawn on top from the button's own ink */
-${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not(.ds-kcard):not([style*="background: rgba(5, 7, 15"]) { background: #0A0E1A !important; box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 13%, transparent) !important; }
-${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not(.ds-kcard):not([style*="background: rgba(5, 7, 15"]):hover { box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 20%, transparent) !important; }
+${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not(.ds-kcard):not([style*="background: rgba(10, 13, 26"]) { background: #0A0E1A !important; box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 13%, transparent) !important; }
+${H} .pmo-page button[style*="background: rgba("]:not([data-tab]):not(.ds-kcard):not([style*="background: rgba(10, 13, 26"]):hover { box-shadow: inset 0 0 0 100px color-mix(in srgb, currentColor 20%, transparent) !important; }
 /* badges and initials that keep AA at rest */
 ${H} .past-dot { animation: msDot 2.6s ease-in-out infinite !important; }
 @keyframes msDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(240,180,106,0), 0 2px 8px -1px rgba(240,180,106,.5) } 50% { box-shadow: 0 0 0 4px rgba(240,180,106,.16), 0 2px 10px -1px rgba(240,180,106,.75) } }
@@ -734,34 +739,29 @@ ${H} div[style*="rgb(138, 88, 16)"][style*="border-radius: 50%"] { background: r
 ${H} [style*="color: rgb(74, 155, 224)"] { color: #8CC2F2 !important; }
 ${H} [data-tour="risk-header"] { color: ${MUTED} !important; text-shadow: 0 0 10px ${P(.95)}, 0 0 4px ${P(.95)}, 0 0 2px ${P(.95)}; }
 ${H} [data-tour="risk-header"] span[style*="rgb(229, 72, 77)"] { color: #FF8F8A !important; }
+/* notification counts: a red deep enough for their white figure */
+${H} [style*="color-mix(in srgb"][style*="90, 0, 24"], ${H} [style*="color-mix(in srgb"][style*="#5A0018"] { background: #B9423F !important; }
 /* notification counts: dark ink on the coral (the app writes white on it) */
 ${H} span[style*="background: rgb(255, 126, 110)"], ${H} div[style*="background: rgb(255, 126, 110)"], ${H} span[style*="background: rgb(255, 106, 92)"], ${H} div[style*="background: rgb(255, 106, 92)"] { color: #2A0905 !important; }
 
 /* ── page headers: the same pane, drops of rain gathering on its far side, street light along the sill ── */
 ${H} [data-page-hero] { border-color: ${W(.08)} !important; background: linear-gradient(180deg, rgba(14,19,34,.86), rgba(9,12,23,.90)) !important; }
 ${H} [data-page-hero]::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
-  background: linear-gradient(0deg, rgba(240,180,106,.20) 0, transparent 1.5px), ${CITY} right bottom / auto min(180px, 100%) no-repeat, radial-gradient(46% 90% at 88% 118%, rgba(240,170,90,.17), transparent 70%), radial-gradient(34% 80% at 60% 122%, rgba(124,207,228,.10), transparent 70%); }
+  background: linear-gradient(0deg, rgba(240,180,106,.20) 0, transparent 1.5px), var(--ms-city) right bottom / auto min(180px, 100%) no-repeat, radial-gradient(46% 90% at 88% 118%, rgba(240,170,90,.17), transparent 70%), radial-gradient(34% 80% at 60% 122%, rgba(124,207,228,.10), transparent 70%); }
 /* every page header is this one pane of glass: the drawn rings behind the buttons go */
 ${H} [data-page-hero] > svg[aria-hidden], ${HEROES.map((q) => `${q} > svg[aria-hidden]`).join(", ")} { display: none; }
 ${HEROES.join(", ")} { box-shadow: inset 0 0 0 1px ${W(.08)}, 0 18px 40px -26px rgba(0,0,0,.9) !important;
-  background: linear-gradient(0deg, rgba(240,180,106,.20) 0, transparent 1.5px), ${CITY} right bottom / auto 180px no-repeat, radial-gradient(46% 90% at 88% 118%, rgba(240,170,90,.17), transparent 70%), radial-gradient(34% 80% at 60% 122%, rgba(124,207,228,.10), transparent 70%), linear-gradient(180deg, #0E1322, #090C17) !important; }
-/* approved green, released aqua, paid violet: every small bar and its key speaks the river's colours */
-${H} [data-hero-money] > div:first-child > span:nth-child(1), ${H} [data-hero-money] > div:nth-child(2) > span:nth-child(1) > span,
-${BARS} > .ds-grow[style*="rgb(240, 180, 106)"], ${H} .ds-top-row .ds-grow[style*="rgb(240, 180, 106)"], ${KEYS} > :nth-child(2):nth-last-child(2) > span[style*="rgb(240, 180, 106)"],
-${H} [data-money-bar] > div:first-child > .ds-grow[style*="rgb(255, 246, 234)"], ${H} [data-money-bar] > div:nth-child(2) > :nth-child(2) > span, ${H} [data-ov="money"] > :nth-child(1) .ds-grow[style*="rgb(240, 180, 106)"] { background: ${PAID[0]} !important; }
-${H} [data-hero-money] > div:first-child > span:nth-child(2), ${H} [data-hero-money] > div:nth-child(2) > span:nth-child(2) > span,
-${BARS} > .ds-grow[style*="rgb(87, 214, 141)"], ${H} .ds-top-row .ds-grow[style*="rgb(87, 214, 141)"], ${KEYS} > :nth-child(3):last-child > span[style*="rgb(87, 214, 141)"],
-${H} [data-money-bar] > div:nth-child(2) > :nth-child(3) > span, ${H} [data-ov="money"] > :nth-child(2) .ds-grow { background: ${PAID[1]} !important; }
-${BARS} > .ds-grow[style*="top: 50%"], ${H} [data-money-bar] > div:nth-child(2) > :nth-child(4) > span, ${H} [data-ov="money"] > :nth-child(3) .ds-grow { background: ${PAID[2]} !important; }
-${H} [data-ov="money"] > :nth-child(1)[style*="rgb(240, 180, 106)"] { border-top-color: ${PAID[0]} !important; } ${H} [data-ov="money"] > :nth-child(2) { border-top-color: ${PAID[1]} !important; } ${H} [data-ov="money"] > :nth-child(3) { border-top-color: ${PAID[2]} !important; }
-/* the same on the campus header's Approved and Released tiles */
-${[[3, 0], [4, 1]].map(([n, k]) => { const c = `${H} [data-campus-hero] .ds-kcard:nth-child(${n})`; return `${c} > span[aria-hidden]:first-child, ${c} .ds-grow { background: ${PAID[k]} !important; } ${c} > div:nth-child(2) > span:first-child { background: ${PAID[k]}2E !important; } ${c} > div:nth-child(2) > span:first-child svg { stroke: ${PAID[k]} !important; }`; }).join("\n")}
+  background: linear-gradient(0deg, rgba(240,180,106,.20) 0, transparent 1.5px), var(--ms-city) right bottom / auto 180px no-repeat, radial-gradient(46% 90% at 88% 118%, rgba(240,170,90,.17), transparent 70%), radial-gradient(34% 80% at 60% 122%, rgba(124,207,228,.10), transparent 70%), linear-gradient(180deg, #0E1322, #090C17) !important; }
+/* the project's budget columns: SU, DF and approved in their own light too */
+${H} .evm-wf .evm-growy[style*="linear-gradient"] { background: linear-gradient(180deg, ${APPR}, #2E9F66) !important; box-shadow: none !important; }
+${H} .evm-wf :is(.evm-growy, .evm-growx)[style*="rgba(255, 255, 255, 0.22)"] { background: ${CY} !important; }
+${H} .evm-wf :is(.evm-growy, .evm-growx)[style*="rgba(255, 255, 255, 0.4)"] { background: ${DFB} !important; }
 ${H} [data-page-hero]::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background-image: ${DROPS}; background-size: 200px 300px; opacity: .9;
   -webkit-mask-image: linear-gradient(90deg, transparent 58%, rgba(0,0,0,.5) 80%, #000), linear-gradient(180deg, #000 60px, transparent 150px); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 58%, rgba(0,0,0,.5) 80%, #000), linear-gradient(180deg, #000 60px, transparent 150px); mask-composite: intersect; }
 ${H} .ds-kcard { background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.028)), rgba(9,12,23,.72) !important; box-shadow: inset 0 1px 0 ${W(.06)} !important; }
 
 /* ── the living budget: no box. The river runs over the page's own glass, from the sidebar to the edge of the window ── */
-${H} [data-tour="kpi-strip"] > [data-living="river"] { margin-inline: calc(-1 * var(--ms-bleed, 24px)); background: transparent !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
+${H} [data-tour="kpi-strip"] > [data-living="river"] { margin-top: -16px; margin-inline: calc(-1 * var(--ms-bleed, 24px)); background: transparent !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
 
 /* ── tab strip: an orchid neon tube with a cyan reflection, gliding 520 ms ── */
 ${H} [data-tour="tab-strip"] > div:last-child { height: 2px !important; border-radius: 2px !important; background: ${ORCH} !important;
@@ -786,45 +786,36 @@ ${H} .recharts-cartesian-grid line { stroke: ${W(.06)} !important; stroke-dashar
 ${H} .recharts-cartesian-grid-vertical line, ${H} .recharts-cartesian-axis-line, ${H} .recharts-cartesian-axis-tick-line { stroke-opacity: 0 !important; }
 ${H} .recharts-cartesian-axis-tick-value, ${H} .recharts-cartesian-axis-tick text { fill: ${MUTED} !important; font-variant-numeric: tabular-nums; }
 ${H} .recharts-line-curve, ${H} .recharts-area-curve { stroke-width: 2.2px; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(124,207,228,.35)) drop-shadow(0 0 1px rgba(255,255,255,.25)); }
-${H} #pmoActualFill stop:first-child { stop-color: #57D68D; stop-opacity: .26; }
-${H} #pmoActualFill stop:last-child { stop-color: #57D68D; stop-opacity: 0; }
+${H} #pmoActualFill stop:first-child { stop-opacity: .26; }
+${H} #pmoActualFill stop:last-child { stop-opacity: 0; }
 ${H} #pmoPlannedFill stop:first-child { stop-opacity: .10; }
 ${H} .recharts-bar-rectangle { filter: drop-shadow(0 -1px 0 rgba(255,255,255,.22)); }
 ${H} [data-tour="perf-filters"] button > span { opacity: .85 !important; }
 /* initials on an account card: the disc is lit from above, so dark letters stay clear on it */
 ${H} [data-user-card] > div:nth-of-type(1) > div:first-child > div:first-child { box-shadow: inset 0 0 0 40px rgba(255,255,255,.17), inset 0 1px 0 ${W(.5)}, 0 0 0 2px ${SURF}, 0 0 0 3.5px ${W(.16)} !important; }
 ${H} .recharts-surface { overflow: visible; }
-/* a phone's top ten: the stage and the amount never touch */
+/* a phone's top ten: a long stage name wraps under its dots, it never runs into the amount */
 @media (max-width: 560px) { ${H} .ds-top-row { grid-template-columns: 24px minmax(0,1fr) auto !important; gap: 9px !important; }
   ${H} .ds-top-row > span:nth-child(2) > span:first-child > span:nth-child(2) { flex-shrink: 1 !important; flex-wrap: wrap; gap: 2px 7px !important; min-width: 0; } }
 ${H} .recharts-sector { stroke: ${SURF} !important; stroke-width: 2px; }
 ${H} .recharts-tooltip-cursor { fill: rgba(124,207,228,.06) !important; stroke: rgba(124,207,228,.25); }
 ${H} .recharts-reference-line line { stroke: ${CY} !important; stroke-dasharray: 4 4; stroke-opacity: .6; }
-${H} .recharts-area-dot circle:last-of-type, ${H} .recharts-line-dots circle:last-of-type { fill: ${CY} !important; stroke: #E9FCFF !important; stroke-width: 1.5px; filter: drop-shadow(0 0 4px rgba(240,180,106,.9)); }
 ${H}[data-enter] .recharts-area-area, ${H}[data-enter] .recharts-bar-rectangles { animation: msRise .8s ${QUINT} .1s backwards; }
 ${H}[data-enter] .recharts-line-curve, ${H}[data-enter] .recharts-area-curve { animation: msDraw .8s ${QUINT} .1s backwards; }
 @keyframes msRise { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0 0 0 0) } }
 @keyframes msDraw { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0 0 0 0) } }
-/* a neon light passes along the cumulative line every 14 s (a small element on the line's own path) */
-${H} .ms-bead { position: absolute; left: 0; top: 0; width: 70px; height: 3px; border-radius: 2px; pointer-events: none; z-index: 2; opacity: 0;
-  background: linear-gradient(90deg, rgba(240,180,106,0), rgba(255,214,160,.9) 75%, #FFFFFF); box-shadow: 0 0 8px 1px rgba(240,180,106,.8), 0 0 16px 3px rgba(124,207,228,.4);
-  offset-rotate: auto; offset-anchor: 100% 50%; offset-distance: 0%; }
-${H} .ms-bead.ms-go { will-change: transform, opacity; animation: msBead 3.6s ${WIPE} 1 both; }
-@keyframes msBead { 0% { offset-distance: 0%; opacity: 0 } 8% { opacity: 0 } 18% { opacity: 1 } 88% { opacity: 1 } 100% { offset-distance: 100%; opacity: 0 } }   /* dark until its tail has left the axis labels */
-
 /* ── reduced motion: the still frame ── */
-${H}[data-calm] #pmo-bottom-tabs::before, ${H}[data-calm] .ms-bead { animation: none !important; }
-${H}[data-calm] .ms-bead { display: none; }
+${H}[data-calm] #pmo-bottom-tabs::before { animation: none !important; }
 
 /* ── phone ── */
 @media (max-width: 719px) {
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
-  ${H} [data-tour="tab-strip"] { background: linear-gradient(90deg, transparent, ${P(.94)} 18px); box-shadow: none; }
+  ${H} [data-tour="tab-strip"] { background: linear-gradient(90deg, transparent, ${G(.95)} 18px); box-shadow: none; }
   ${H} [data-tour="hero"] { padding-top: 168px !important; padding-bottom: 22px !important; }
 }
 `,
     live(o) {
-      alive(o, { see: PAGE, tiltMax: 3, magnet: 'button[style*="background: rgb(124, 207, 228)"], button[style*="background: rgb(169, 226, 240)"]' });
+      alive(o, { see: PANE, tiltMax: 3, magnet: 'button[style*="background: rgb(124, 207, 228)"], button[style*="background: rgb(111, 182, 255)"]' });
       world(o, { PAGE });
     },
   };
@@ -973,6 +964,7 @@ function world(o) {
     sizeMap();
     const vh = innerHeight, vw = innerWidth;
     const side = DOC.querySelector("[data-sidebar]");
+    { const on = DOC.querySelector("[data-nav][aria-current]"), id = (on && on.getAttribute("data-nav")) || "", k = String([...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7) % 4); if (html.getAttribute("data-ms-street") !== k) html.setAttribute("data-ms-street", k); }
     if (side) {
       const r = side.getBoundingClientRect();
       const visible = r.right > 4 && r.left < vw - 4 && r.width > 40;
@@ -1294,8 +1286,9 @@ function world(o) {
   try { window.__pmoMonsoon = { vals: () => ({ ...frame(), side: S.side, navr: S.navr, free: S.free, cards: S.cards.map(cur), pads: S.pads.map(cur), moment: S.moment.state, glow: S.glow, nScan: S.nScan, scanMs: Math.round(S.scanMs), slabs: marked.size, map: [M.w, M.h, M.active] }), wipe: (x0, y0, x1, y1) => stroke(x0, y0, x1, y1, 40), momentAt: (v) => { S.forceTm = v; } }; } catch {}
   const heroLive = () => { const s = html.getAttribute("data-living-hero"); return s === "gl" || s === "still"; };
   const winLive = () => { const s = html.getAttribute("data-living-win"); return s === "gl" || s === "still"; };
+  const skip = () => (winLive() ? 2 : heroLive() ? 1 : 0);
   let appL = null, heroL = null;
-  appL = layer({ where: "app", fragment: MONSOON(coarse, true), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: () => (winLive() ? 2 : heroLive() ? 1 : 0), u_wok: binder(() => appL) },
+  appL = layer({ where: "app", fragment: MONSOON(coarse, true), uniforms: { ...uniforms, u_org: () => [0, 0, innerWidth, innerHeight], u_skip: skip, u_wok: binder(() => appL) },
     still: 30, fallback: "#070A1C", scale: coarse ? 0.4 : 0.5, budget: coarse ? 220000 : 900000 });
   heroL = layer({ where: "hero", fragment: MONSOON(coarse), uniforms: { ...uniforms, u_org: () => { const h = frame().hero; return [h[0] + 1, h[1] + 1, innerWidth, innerHeight]; }, u_skip: 0, u_wok: binder(() => heroL) },
     still: 30, scale: "device" });
@@ -1314,7 +1307,8 @@ function world(o) {
     if (Math.abs(r.top - c[1]) > 2 || Math.abs(r.height - c[3]) > 2 || Math.abs(r.left - c[0]) > 2) scanSoon(0);
   }, 1000);
   // phones: the canvas rests while the drawer is open over it
-  S.onScan = () => { if (!coarse || !appL) return; const open = S.side[2] > 1; if (open !== S.drawer) { S.drawer = open; open ? appL.pause() : appL.resume(); } };
+  S.onScan = () => { if (!appL) return; appL.set("u_skip", skip);   // a layer that rests (reduced motion, or a slow machine) redraws its still frame for the page that is there now
+    if (!coarse) return; const open = S.side[2] > 1; if (open !== S.drawer) { S.drawer = open; open ? appL.pause() : appL.resume(); } };
   // every card's 1 px edge picks up the nearest neon (twice a second, only when it changes visibly)
   const ROSE = [240, 180, 106], CYAN = [124, 207, 228];
   setInterval(() => {
@@ -1327,22 +1321,4 @@ function world(o) {
       if (c.edge !== s) { c.edge = s; c.el.style.setProperty("--edge", s); }
     }
   }, 500);
-  // a neon light passes along the cumulative line every 14 s
-  if (!coarse) {
-    let gT = 0;
-    const glint = () => {
-      gT = 0;
-      for (const old of DOC.querySelectorAll(".ms-bead")) if (!old.__src || !old.__src.isConnected) old.remove();
-      const src = DOC.querySelector(".recharts-area-curve, .recharts-line-curve");
-      const wrap = src && src.closest(".recharts-wrapper");
-      if (!src || !wrap || !src.getAttribute("d")) return;
-      let g = wrap.querySelector(":scope > .ms-bead");
-      if (!g) { g = DOC.createElement("i"); g.className = "ms-bead"; g.setAttribute("aria-hidden", "true"); wrap.appendChild(g); g.__src = src;
-        g.addEventListener("animationend", () => g.classList.remove("ms-go")); }
-      const d = src.getAttribute("d");
-      if (g.__d !== d) { g.__d = d; g.style.offsetPath = `path("${d}")`; }
-    };
-    new MutationObserver(() => { if (!gT) gT = setTimeout(glint, 900); }).observe(DOC.body, { childList: true, subtree: true });
-    setInterval(() => { if (DOC.hidden || calm()) return; const g = DOC.querySelector(".ms-bead"); if (g && !g.classList.contains("ms-go")) g.classList.add("ms-go"); }, 14000);
-  }
 }

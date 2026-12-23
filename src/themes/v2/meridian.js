@@ -148,7 +148,7 @@ float sunPool(vec2 p){
 // low resolution without steps). Cards cast soft blue-green shadows and a soft focused patch; the sidebar is the deep end.
 const POOL = GLSL + COMMON + `
 uniform vec4 u_side; uniform vec4 u_nav; uniform vec4 u_acct; uniform vec4 u_brand;
-uniform float u_lift; uniform vec4 u_lp; uniform float u_lpA;
+uniform float u_lift; uniform vec4 u_lp; uniform float u_lpA; uniform float u_quiet;
 ${CARD_DECL}
 bool inR(vec2 p, vec4 r){ return r.z > 0. && p.x >= r.x && p.x <= r.x + r.z && p.y >= r.y && p.y <= r.y + r.w; }
 void card(vec2 p, vec4 r0, inout float sh, inout float pg, inout float inC, inout vec2 w){
@@ -235,6 +235,8 @@ void main(){
     col = mix(col, vec3(.24, .52, .58), sh * .14 + max(-(rb + db), 0.) * .10);
     col = mix(col, vec3(.93, .995, 1.), clamp(pg * .42, 0., .5) * (1. - .7 * sh));
     col = mix(col, vec3(.985, 1., 1.), clamp(caus * (.42 + .30 * sun) * (1. + .8 * pg + min(we, 1.)) * (1. - .75 * sh) + max(rb + db, 0.) * .5, 0., .8));
+    // away from the dashboard the pool lies almost still: a pale ground for text and tables, shadows kept
+    col = mix(col, mix(vec3(.925, .968, .972), vec3(.80, .90, .915), sh * .55), u_quiet * .84);
     if (side.z > 0.) col = mix(col, vec3(.30, .55, .60), exp(-wd / 34.) * .16);
     col = mix(col, vec3(.66, .78, .81), (1. - su) * .5);
   }
@@ -254,18 +256,19 @@ float column(vec2 lp){
 }
 // phones: the light stays in the band above the column; the slim rims beside the glass are calm water (no stray glints)
 float bandOnly(vec2 lp){ if (u_stage < .5 || u_pv.z < 1.) return 1.; float top = (u_pv.y + u_pv.w) / u_dpr + 14.; return smoothstep(top - 26., top + 8., lp.y); }
-// on a computer the four groups share ONE slab of thick glass standing in the pool, with water above, below and beside it
-vec4 slabR(){ float t = max(max(u_pv.y + u_pv.w, u_pc.y + u_pc.w), max(u_ps.y + u_ps.w, u_pt.y + u_pt.w)) / u_dpr + 31., b = u_pv.y;
-  if (u_pc.z > 0.) b = min(b, u_pc.y); if (u_ps.z > 0.) b = min(b, u_ps.y); if (u_pt.z > 0.) b = min(b, u_pt.y); b = b / u_dpr - 31.; return vec4(20., b, u_res.x / u_dpr - 40., t - b); }
+// on a computer the four groups stand over a white sandbank: shallow, sunlit, almost white water that deepens to
+// turquoise towards the edges and the foot of the header (no plate, no frame; the shore is a slow, uneven line)
+vec4 slabR(){ float t = max(max(u_pv.y + u_pv.w, u_pc.y + u_pc.w), max(u_ps.y + u_ps.w, u_pt.y + u_pt.w)) / u_dpr + 13., b = u_pv.y;
+  if (u_pc.z > 0.) b = min(b, u_pc.y); if (u_ps.z > 0.) b = min(b, u_ps.y); if (u_pt.z > 0.) b = min(b, u_pt.y); b = b / u_dpr - 13.; return vec4(13., b, u_res.x / u_dpr - 26., t - b); }
 float plates(vec2 lp){ if (u_stage > .5) return column(lp); if (u_pv.z < 1.) return 999.; vec4 r = slabR(); vec2 hb = r.zw * .5; return sdBox(lp - r.xy - hb, hb - 24.) - 24.; }
 float vhair(vec2 lp, vec4 a, vec4 b){ if (a.z < 1. || b.z < 1. || b.x < a.x) return 0.; vec4 r = slabR(); float x = (a.x + a.z + b.x) * .5 / u_dpr;
-  return exp(-pow((lp.x - x) * u_dpr / 1.1, 2.)) * smoothstep(r.y + 24., r.y + 52., lp.y) * smoothstep(r.y + r.w - 24., r.y + r.w - 52., lp.y); }
+  return exp(-pow((lp.x - x) * u_dpr / 1.1, 2.)) * smoothstep(r.y + 8., r.y + 30., lp.y) * smoothstep(r.y + r.w - 8., r.y + r.w - 30., lp.y); }
 float hair(vec2 lp, vec4 hi, vec4 lo){ if (hi.z < 1. || lo.z < 1. || lo.y + lo.w > hi.y) return 0.; float y = (hi.y + lo.y + lo.w) * .5 / u_dpr;
   return exp(-pow((lp.y - y) * u_dpr / 1.1, 2.)) * smoothstep(30., 44., lp.x) * smoothstep(30., 44., u_res.x / u_dpr - lp.x); }
 void main(){
   vec2 lp = gl_FragCoord.xy / u_dpr; vec2 p = lp + u_off; vec2 hs = u_res / u_dpr; float su = sunAt(p);
   float px = 1. / u_dpr;
-  float dm = plates(lp), BEV = u_stage > .5 ? 1.5 : 10.;      // the slab's bevel: water seen through its thick edge
+  float dm = plates(lp), BEV = 1e5;
   float yv = lp.y / hs.y, xv = lp.x / hs.x;
   float sun = sunPool(p);
   // water body: sunlit turquoise at the surface (top), deeper teal toward the lower right
@@ -275,8 +278,9 @@ void main(){
   water = mix(water, surfC, smoothstep(.45, 1.05, dep));
   vec3 col = water;
   if (dm > -BEV) {
-    vec2 w = vec2(0.); float we = 0.; vec2 nr = vec2(0.);
-    if (dm < 0. && u_stage < .5) { nr = normalize(vec2(plates(lp + vec2(1., 0.)) - dm, plates(lp + vec2(0., 1.)) - dm) + 1e-4); float ed = 1. + dm / BEV; w -= nr * (ed * ed * 34. + 6.); }
+    vec2 w = vec2(0.); float we = 0.;
+    // how deep it is here: 0 on the sandbank under the figures, 1 out in the lagoon
+    float shore = clamp((dm - 2. + (vn(vec2(p.x / 210. + u_d1.x * 6., p.y / 90. - u_d1.y * 6.) * (u_stage > .5 ? 1.9 : 1.)) - .5) * (u_stage > .5 ? 58. : 26.) + (vn(p / 74. - u_d2 * 5.) - .5) * 9.) / (u_stage > .5 ? 62. : 50.), 0., 1.);
     wake(p, u_t0, w, we); wake(p, u_t1, w, we); wake(p, u_t2, w, we); wake(p, u_t3, w, we); wake(p, u_t4, w, we); wake(p, u_t5, w, we);
     wake(p, u_t6, w, we); wake(p, u_t7, w, we); wake(p, u_t8, w, we); wake(p, u_t9, w, we); wake(p, u_t10, w, we); wake(p, u_t11, w, we);
     float rb = ringAt(p, u_ring, 22., w);
@@ -299,11 +303,11 @@ void main(){
     float fB = vn(rot(.9) * qb / 230. - u_d2.yx * 2.4 + 4.2);
     // depth of field: the deep end of the band (lower right) is softer and dimmer, the shallows by the surface crisp
     float dof = mix(1.4, .82, smoothstep(.05, .9, yv * .8 + (1. - xv) * .35));
-    float w0 = mix(.075, .015, su) * dof;
+    float w0 = mix(.075, .0125, su) * dof;
     float mag = clamp(at, 0., 1.);
     float scn = u_stage > .5 ? 1.55 : 1.;
-    vec3 b1 = beam(v1, wfl(w0 * mix(1.9, .62, fA), SC_FINE / scn), mix(.38, 1.3, fA * fA) * mix(1.1, .62, zs));
-    vec3 b2 = beam(v2, wfl(w0 * .62 * mix(1.9, .7, fB), SC_BIG / scn), mix(.30, 1.4, fB * fB) * mix(.5, 1.2, zs) * (1. + .45 * mag));
+    vec3 b1 = beam(v1, wfl(w0 * mix(1.9, .62, fA), SC_FINE / scn), mix(.16, 1.45, fA * fA * fA) * mix(1.1, .55, zs));
+    vec3 b2 = beam(v2, wfl(w0 * .62 * mix(1.9, .7, fB), SC_BIG / scn), mix(.14, 1.5, fB * fB * fB) * mix(.45, 1.2, zs) * (1. + .45 * mag));
     float core = b1.x + b2.x * .95;
     float bloom = b1.y + b2.y * .9;
     // knots: where three cells meet the light piles up; the wide swell's knots burn hottest and carry a broad halo
@@ -316,9 +320,8 @@ void main(){
     // the floor: the cells sink a little deeper and cooler, so the light between them reads as light
     col = mix(col, col * vec3(.78, .86, .91), cell * .2);
     // plates throw a blue-green shadow down-right, and focus the sun into a seam just beyond it
-    float dS = plates(lp - vec2(9., -11.));
-    float shp = (1. - smoothstep(-4., 20., dS)) * smoothstep(-1., 1.5, dm);
-    float seam = exp(-pow((dS - 15.) / 5., 2.)) * smoothstep(0., 8., dm) * smoothstep(-2., 8., dS) * (u_stage > .5 ? .35 : .08);
+    float shp = 0.;
+    float seam = 0.;
     col = mix(col, vec3(.035, .30, .38), shp * .42);
     float bo = bandOnly(lp);
     float lit0 = (1. - .65 * shp) * (1. + min(we, 1.)) * (.75 + .4 * sun) * region, lit = lit0 * bo;
@@ -343,37 +346,22 @@ void main(){
     vec2 gd = (lp - vec2(hs.x * .68, hs.y - 6.)) / vec2(300., 60.);
     float glare = exp(-dot(gd, gd)) * .9 * su;
     col = mix(col, vec3(1., .995, .97), glare * .42);
-    // a bright refraction line where the water meets each plate
-    col = mix(col, vec3(1.), exp(-pow((dm - 1.6) / 1.1, 2.)) * (u_stage > .5 ? .55 : .0));
-    if (dm < 0. && u_stage < .5) {
-      // the polished bevel: bright towards the sun (up and left), sea-green in the shade
-      float e = -dm / BEV, lit2 = .5 + .5 * dot(nr, normalize(vec2(-.55, .84)));
-      col = mix(col, vec3(.90, .985, .99), .22 + .46 * e * e);
-      col = mix(col, vec3(1.), exp(-pow((e - .24) / .15, 2.)) * mix(.16, .95, lit2 * lit2));
-      col = mix(col, vec3(.06, .36, .43), exp(-pow(dm / 1.2, 2.)) * mix(.46, .10, lit2));
+    {
+      // over the sand: the same light, on white; it only ever brightens, so every figure keeps its contrast
+      vec3 sand = mix(vec3(.885, .962, .968), vec3(.945, .984, .984), clamp(yv * .7 + sun * .35, 0., 1.));
+      sand = mix(sand, vec3(.82, .935, .945), cell * .20);
+      sand += vec3(.03, .05, .045) * clamp(bloom, 0., 1.) * region;
+      sand = mix(sand, vec3(1.), clamp(core * .9 * region * (1. + min(we, 1.)) + max(rip, 0.) * .6, 0., .95));
+      sand = mix(sand, vec3(1., .985, .93), smoothstep(.6, 1.6, knot * region) * .7 * su);
+      sand = mix(sand, sand * vec3(.86, .93, .945), max(-rip, 0.) * .4);
+      sand = mix(sand, vec3(.20, .55, .62), (u_stage > .5 ? hair(lp, u_pv, u_pc) + hair(lp, u_pc, u_ps) + hair(lp, u_ps, u_pt) : vhair(lp, u_pv, u_pc) + vhair(lp, u_pc, u_ps) + vhair(lp, u_ps, u_pt)) * .26);
+      // the floor falls away from the bank: white, aqua, turquoise, teal, each a little deeper than the last
+      vec3 shoal = mix(vec3(.70, .925, .935), vec3(.36, .775, .825), smoothstep(.30, .72, shore)); shoal = mix(shoal, vec3(.115, .555, .655), smoothstep(.62, 1.05, shore));
+      if (u_stage > .5) shoal = mix(vec3(.70, .925, .935), water, smoothstep(.2, 1., shore));   // a phone: the band of water runs up to the sun
+      vec3 lagoon = shoal * (.94 + .12 * rgn) + (min(col, vec3(1.)) - water) * mix(.55, .95, shore);
+      col = mix(sand, clamp(lagoon, 0., 1.), smoothstep(.0, .46, shore));
     }
     col = mix(col, vec3(.56, .70, .74), (1. - su) * .45);
-  }
-  if (dm < 1.) {
-    // a frosted plate: near white with the faintest tint of the water, brighter toward the top, a crisp inner highlight
-    // along its upper edge and a turquoise hairline along its foot
-    float up = plates(lp + vec2(0., 1.5)) - dm;
-    vec3 plate = mix(vec3(.958, .984, .988), water, .07);
-    plate = mix(plate, vec3(1.), .35 * smoothstep(-60., 0., -abs(dm)) * smoothstep(-.2, 1.2, up));
-    float inner = u_stage > .5 ? exp(-pow((dm + 1.3) / .8, 2.)) : 0.;
-    plate = mix(plate, vec3(1.), inner * smoothstep(-.4, 1., up) * .9);
-    plate = mix(plate, vec3(.20, .60, .66), inner * smoothstep(.3, -1., up) * .30);
-    {
-      // the noon light drifts through the glass as soft brighter pools (only ever toward white, so text gains contrast)
-      vec2 gq = p / 150. + vec2(u_d1.x * 10., -u_d1.y * 14.);
-      float pool = smoothstep(.42, .9, vn(gq + vec2(1.3, .4))) * smoothstep(.28, .8, vn(rot(.7) * gq * 1.7 + 5.3));
-      float cool = smoothstep(.55, .95, vn(gq * .8 + 11.7 + vec2(.6, 2.1)));
-      plate = mix(plate, vec3(.86, .94, .955), cool * (u_stage > .5 ? .85 : .55) * su);
-      plate = mix(plate, vec3(1.), pool * su);
-      plate = mix(plate, vec3(.20, .55, .62), (u_stage > .5 ? hair(lp, u_pv, u_pc) + hair(lp, u_pc, u_ps) + hair(lp, u_ps, u_pt) : vhair(lp, u_pv, u_pc) + vhair(lp, u_pc, u_ps) + vhair(lp, u_ps, u_pt)) * .26);
-    }
-    float tA = u_stage > .5 ? 1. - smoothstep(-px, px * .5, dm) : 1. - smoothstep(-BEV - 2.5, -BEV + 2.5, dm);
-    col = mix(col, plate, tA);
   }
   gl_FragColor = vec4(col + dither(), 1.);
 }`;
@@ -393,9 +381,9 @@ void main(){
   vec2 v1 = vor3(qb / SC_FINE + u_d1, u_ph1), v2 = vor3(rot(.55) * qb / SC_BIG + u_d2, u_ph2);
   float fA = vn(qb / 170. + u_d1 * 2.6);
   float fB = vn(rot(.9) * qb / 230. - u_d2.yx * 2.4 + 4.2);
-  float w0 = mix(.075, .016, su);
-  vec3 b1 = beam(v1, wfl(w0 * mix(1.9, .62, fA), SC_FINE), mix(.35, 1.25, fA * fA) * mix(1.05, .45, zs));
-  vec3 b2 = beam(v2, wfl(w0 * .62 * mix(1.9, .7, fB), SC_BIG), mix(.30, 1.3, fB * fB) * mix(.5, 1.15, zs) * (1. + .4 * mag));
+  float w0 = mix(.075, .0125, su);
+  vec3 b1 = beam(v1, wfl(w0 * mix(1.9, .62, fA), SC_FINE), mix(.14, 1.3, fA * fA * fA) * mix(1.05, .45, zs));
+  vec3 b2 = beam(v2, wfl(w0 * .62 * mix(1.9, .7, fB), SC_BIG), mix(.12, 1.35, fB * fB * fB) * mix(.45, 1.15, zs) * (1. + .4 * mag));
   float core = b1.x + b2.x * .95, bloom = b1.y + b2.y * .9, knot = b1.z * .75 + b2.z * 1.3 + b1.y * b2.y * 1.6;
   float region = .55 + .5 * rgn;
   float sun = sunPool(p);
@@ -419,7 +407,7 @@ export default function meridian() {
   const K = "meridian", H = `html[data-theme="${K}"]`;
   // palette
   const PAGE = "#F4FAFB", HI = "#F0F8F9", TEXT = "#0C2230", SOFT = "#263F4E", MUTED = "#3E5664", DIM = "#475F6B";
-  const BLUE = "#0A5E9E", BLUE2 = "#0C6FB8", SUN = "#F2A93B", AQUA = "#0E8597", DEEP = "#08303E";
+  const BLUE = "#0A5E9E", BLUE2 = "#1960BE", SUN = "#EDB23C", AQUA = "#0E8597", DEEP = "#08303E";
   const A = (a) => `rgba(14,133,151,${a})`, B = (a) => `rgba(10,94,158,${a})`, W = (a) => `rgba(255,255,255,${a})`;
   const GLASS = "rgba(232,246,248,0.70)", GLASS2 = "rgba(236,248,250,0.40)";
   const SH = "0 1px 2px rgba(12,34,48,.06), 0 14px 34px -14px rgba(10,94,158,.22)";
@@ -430,12 +418,10 @@ export default function meridian() {
   const KPI_SPOT = `${H} [data-tour="kpi-strip"] > div > div[data-spot], ${H} [data-tour="health-cards"] > div > div[data-spot]`;
   const KPI_B = (x) => `${H} [data-tour="kpi-strip"] > div > div${x}, ${H} [data-tour="health-cards"] > div > div${x}`;
   const PHDR = `${H} div:has(> [data-tour="detail-hero"])`;
-  const RECOLOR = [["37, 211, 102", "#0B7A3B"], ["242, 169, 59", "#8F5A06"], ["232, 166, 60", "#8A5405"], ["216, 176, 74", "#765605"],
-    ["34, 196, 168", "#08705F"], ["74, 155, 224", "#1F5FA0"], ["229, 72, 77", "#B42328"], ["14, 143, 110", "#0A7459"], ["185, 116, 10", "#8A5405"], ["207, 124, 20", "#7E4E05"], ["217, 138, 31", "#7E4E05"]];
+  const RECOLOR = [["37, 211, 102", "#0B7A3B"], ["237, 178, 60", "#8F5A06"], ["232, 166, 60", "#8A5405"], ["216, 176, 74", "#765605"],
+    ["34, 196, 168", "#08705F"], ["74, 155, 224", "#1F5FA0"], ["229, 72, 77", "#B42328"], ["14, 143, 110", "#0A7459"], ["185, 116, 10", "#8A5405"], ["217, 118, 26", "#7E4E05"], ["217, 138, 31", "#7E4E05"]];
   const DEEPS = ["[data-pa=hero]", "[data-pt=hero]", "[data-br=hero]", "[data-team-strip]"];
-  const DEEP_INK = [["rgb(207, 124, 20)", "#FFD58E"], ["rgb(242, 169, 59)", "#FFD58E"], ["rgb(143, 90, 6)", "#FFD58E"], ["rgb(126, 78, 5)", "#FFD58E"], ["rgb(154, 96, 6)", "#FFD58E"], ["rgb(10, 116, 89)", "#8BE7C6"], ["rgb(8, 96, 74)", "#8BE7C6"], ["rgb(110, 75, 216)", "#CDBEFF"],
-    ["rgb(196, 47, 47)", "#FFB4AC"], ["rgb(168, 42, 42)", "#FFB4AC"], ["rgb(12, 111, 184)", "#A6DAFF"], ["rgb(10, 94, 158)", "#A6DAFF"], ["rgb(34, 102, 212)", "#A6DAFF"], ["rgb(11, 127, 149)", "#9BE9F2"], ["rgb(10, 110, 129)", "#9BE9F2"]];
-  const DEEP_SVG = [["#CF7C14", "#FFD58E"], ["#8F5A06", "#FFD58E"], ["#9A6006", "#FFD58E"], ["#7E4E05", "#FFD58E"], ["#0A7459", "#8BE7C6"], ["#08604A", "#8BE7C6"], ["#6E4BD8", "#CDBEFF"], ["#C42F2F", "#FFB4AC"], ["#A82A2A", "#FFB4AC"], ["#0C6FB8", "#A6DAFF"], ["#0A5E9E", "#A6DAFF"], ["#2266D4", "#A6DAFF"], ["#0B7F95", "#9BE9F2"]];
+  const D = `${H} :is(${DEEPS.join(",")})`;
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
 
   cache = {
@@ -461,8 +447,9 @@ export default function meridian() {
     },
     r: { sm: 8, md: 10, lg: 14, xl: 18 },
     brand: { navy: "#0C4A57", navyDeep: "#062F3A", blue: BLUE, blueBright: BLUE2, gold: SUN, goldDeep: "#D98A1F", goldText: "#8F5A06", blueText: BLUE },
-    data: { positive: "#0A7459", info: "#2266D4", warning: "#CF7C14", danger: "#C42F2F", neutral: "#5E7380", violet: "#6E4BD8", cyan: "#0B7F95" },
-    dataText: { positive: "#08604A", warning: "#7E4E05", danger: "#A82A2A", cyan: "#0A6E81", info: "#1B57B8", violet: "#6E4BD8", neutral: "#4E6370" },
+    // one colour per budget step, the same five as the water in the tanks: gold, blue, green, aqua, violet; amber only ever means waiting
+    data: { positive: "#1C8551", info: "#2266D4", warning: "#D9761A", danger: "#C42F2F", neutral: "#5E7380", violet: "#7450DC", cyan: "#0C9ABB" },
+    dataText: { positive: "#0B6239", warning: "#7E4E05", danger: "#A82A2A", cyan: "#086882", info: "#1B57B8", violet: "#6E4BD8", neutral: "#4E6370" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: "#FFFFFF", surfaceRaised: "#FFFFFF", surfaceHi: HI,
       surfaceFloat: "#FFFFFF", surfaceOver: "#FFFFFF", glass: "#FFFFFF",
@@ -523,14 +510,23 @@ ${H} [data-tour="account-tools"] div[style*="opacity: 0.75"][style*="rgba(255, 2
 ${H} [data-sidebar] [role="presentation"] > span { color: #9ADCE4 !important; opacity: 1 !important; }
 ${H} [data-sidebar] [role="presentation"] > div { background: linear-gradient(90deg, rgba(127,216,224,.30), rgba(127,216,224,.04)) !important; }
 
-/* ── the deep panels (achievements, goals, benefits, team): the same deep water as the sidebar, sun coming in from above ── */
-${DEEPS.map((q) => `${H} ${q}`).join(", ")} { background:
-  radial-gradient(120% 130% at 86% -40%, rgba(150,236,240,.34), rgba(127,216,224,.10) 38%, transparent 62%),
-  linear-gradient(112deg, transparent 30%, rgba(160,238,242,.07) 36%, transparent 45%, rgba(160,238,242,.05) 56%, transparent 66%),
-  linear-gradient(160deg, #0F5D6B 0%, #0A4350 46%, #062C37 100%) !important; border-color: rgba(159,227,234,.26) !important;
-  box-shadow: inset 0 1px 0 rgba(200,246,248,.35), ${SH} !important; }
-${DEEP_INK.map(([c, to]) => `${DEEPS.map((q) => `${H} ${q} [style*="color: ${c}"]:not([style*="-color: ${c}"])`).join(", ")} { color: ${to} !important; }`).join("\n")}
-${DEEP_SVG.map(([c, to]) => `${DEEPS.map((q) => `${H} ${q} svg[stroke="${c}" i]`).join(", ")} { stroke: ${to}; }`).join("\n")}
+/* ── the banners the app paints for a dark page (achievements, goals, benefits, team): here they are the same sunlit
+   shallows as every other page's header, with white cards standing in them ── */
+${D} { position: relative; isolation: isolate; color: ${TEXT} !important; background: linear-gradient(180deg, #F3FBFC, #DDF1F4) !important; border: 1px solid ${W(.75)} !important;
+  box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; }
+${D} > svg[aria-hidden="true"], ${H} [data-page-hero] > svg[width="360"], ${H} [data-team-strip] > div[aria-hidden="true"]:first-child { display: none !important; }
+${D} [style*="color: rgb(255, 255, 255)"] { color: ${TEXT} !important; text-shadow: none !important; } :where(${D} text[style*="fill: rgb(255, 255, 255)"]) { fill: ${TEXT} !important; }
+${D} [style*="color: rgba(255, 255, 255"] { color: ${SOFT} !important; } :where(${D} text[style*="fill: rgba(255, 255, 255"]) { fill: ${SOFT} !important; }
+${D} [style*="color: rgb(127, 232, 212)"] { color: #0B6239 !important; }
+${D} [style*="color: rgb(255, 154, 174)"] { color: #A82A2A !important; }
+${D} [style*="filter: brightness"] { filter: none !important; color: ${SOFT} !important; }
+${D} [style*="1px solid rgba(255, 255, 255"] { background: rgba(255,255,255,.94) !important; border-color: ${A(.18)} !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+${D} [style*="background: rgba(255, 255, 255, 0.12)"]:not([style*="1px solid"]) { background: rgba(12,34,48,.10) !important; }
+${D} [role="tab"][aria-selected="true"], ${D} button[aria-pressed="true"] { background: #D6EDF1 !important; box-shadow: inset 0 0 0 1px ${A(.45)} !important; color: ${TEXT} !important; }
+${H} [data-sidebar] .pmo-foot-ico > span { color: #FFFFFF; background: #06222C; }
+${D} [style*="background: rgba(0, 0, 0"] { background: rgba(12,34,48,.05) !important; }
+${D} circle[stroke^="rgba(255"] { stroke: rgba(12,34,48,.12); }
+${D} [data-pa-value] { background: linear-gradient(120deg, rgba(255,247,228,.96), rgba(255,255,255,.95) 62%) !important; border-color: rgba(200,140,30,.32) !important; }
 
 /* ── the living budget: a courtyard at noon, set in the same pool ── */
 ${H} [data-living] { border-color: #FFFFFF !important; border-radius: 18px !important; box-shadow: 0 1px 2px rgba(12,34,48,.08), 0 26px 50px -26px rgba(8,70,92,.50) !important; background: #F5FAFA !important; }
@@ -554,10 +550,13 @@ ${H} [data-tour="page-title"] { font-family: 'Schibsted Grotesk', sans-serif !im
 
 /* ── the dashboard header: aqua glass over the pool; the glints are drawn inside it, never under a figure ── */
 ${H} [data-tour="hero"] { box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; }
-@media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 74px 48px 68px 48px !important; align-items: flex-start !important; border-color: transparent !important; } ${H} [data-tour="hero"] > div[style*="align-self: stretch"][style*="width: 1px"] { display: none; } }
+@media (min-width: 720px) { ${H} [data-tour="hero"] { padding: 34px 46px 58px 46px !important; align-items: flex-start !important; border-color: transparent !important; } ${H} [data-tour="hero"] > div[style*="align-self: stretch"][style*="width: 1px"] { display: none; } }
 @media (min-width: 1240px) { ${H} [data-tour="hero"] { flex-wrap: nowrap !important; gap: clamp(18px, 2.6vw, 44px) !important; } ${H} [data-tour="hero"] > div:has(.pmo-verdict) { min-width: 0 !important; } }
 @media (min-width: 720px) and (max-width: 1599px) { ${H} [data-tour="hero"] .pmo-verdict { font-size: clamp(22px, 8.2vw - 88px, 32px) !important; white-space: nowrap; }
   ${H} [data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"]), ${H} [data-tour="hero"] div:has(> [data-tour="hero-spi-hint"]) { max-width: none; flex: 0 0 178px; } }
+@media (min-width: 1340px) and (max-width: 1399px) { ${H} [data-tour="hero"] { padding-left: 32px !important; padding-right: 32px !important; } ${H} [data-hero-money] { width: 214px !important; } }
+@media (min-width: 1340px) and (max-width: 1599px) { ${H} [data-tour="hero"] { gap: clamp(20px, 13.5vw - 164px, 30px) !important; } ${H} [data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"]) { flex: 0 0 208px !important; } ${H} [data-tour="hero"] div:has(> [data-tour="hero-spi-hint"]) { flex: 0 0 232px !important; } ${H} [data-tour="hero-cpi-hint"], ${H} [data-tour="hero-spi-hint"] { white-space: nowrap; letter-spacing: -.012em; } }
+@media (min-width: 1340px) and (max-width: 1399px) { ${H} [data-tour="hero"] div:has(> [data-tour="hero-cpi-hint"]) { flex-basis: 199px !important; } ${H} [data-tour="hero"] div:has(> [data-tour="hero-spi-hint"]) { flex-basis: 223px !important; } }
 @media (min-width: 720px) and (max-width: 1339px) { ${H} [data-tour="hero"] { padding-left: 40px !important; padding-right: 40px !important; gap: 30px !important; } ${H} [data-tour="hero"] .pmo-verdict { font-size: 20px !important; } }
 @media (min-width: 720px) { ${H} [data-tour="hero-cpi-hint"], ${H} [data-tour="hero-spi-hint"] { font-size: 12px !important; } }
 ${H} [data-hero-money] > div:first-child { background: rgba(12,34,48,.13) !important; height: 6px !important; }
@@ -583,10 +582,10 @@ ${H}[data-noon-sweep] [data-tour="hero"] div:has(> [data-tour="hero-spi-hint"]) 
 ${H} [data-tour="projects-hero"], ${PHDR} { position: relative; isolation: isolate; }
 ${H} [data-tour="projects-hero"] { background: ${GLASS2} !important; box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; border-color: ${W(.75)} !important; }
 ${H} [data-tour="projects-hero"]::before { background: none; }
+${H} [data-page-hero] { background: ${GLASS2} !important; box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; }
 ${PHDR} { background: ${GLASS2} !important; box-shadow: inset 0 1px 0 ${W(.9)}, inset 0 -1px 0 ${A(.18)}, ${SH} !important; }
 ${H} [data-tour="detail-hero"] h2 { font-family: 'Schibsted Grotesk', sans-serif !important; font-weight: 700 !important; letter-spacing: -0.02em !important; }
 ${H} [data-tour="detail-hero"] > div:first-child > div:first-child { width: fit-content; max-width: 100%; padding: 2px 8px; background: ${A(.12)}; color: ${SOFT} !important; border-radius: 6px; box-shadow: inset 0 0 0 1px ${A(.18)}; }
-${H} [data-tour="detail-approved"] > div:nth-child(2) { color: ${BLUE} !important; }
 
 /* ── KPI cards: glass blocks standing in the pool (the card and its figures never move; only the backplate tilts) ── */
 ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 13px !important; }
@@ -664,14 +663,20 @@ ${H} .recharts-tooltip-wrapper > div { background: #FFFFFF !important; border: 1
 ${H} [role="tooltip"] { border-color: ${A(.28)} !important; }
 ${H} .raci-card { background: #FFFFFF !important; }
 
+/* the approved column of a project's budget, in the colour approved has everywhere */
+${H} .evm-wf :is(.evm-growy, .evm-growx)[style*="rgba(16, 42, 71, 0.2)"] { background: ${SUN} !important; } ${H} .evm-wf :is(.evm-growy, .evm-growx)[style*="rgba(16, 42, 71, 0.38)"] { background: ${BLUE2} !important; }
+${H} .evm-wf .evm-growy[style*="linear-gradient"] { background: #1C8551 !important; box-shadow: none !important; }
+${H} [data-tour="hero-total"] > div:nth-child(2) { color: ${BLUE2} !important; }
+${H} [data-tour="detail-approved"] > div:nth-child(2) { color: #0B6239 !important; }
+
 /* primary buttons: cerulean, they press */
-${H} button[style*="background: rgb(10, 94, 158)"], ${H} button[style*="background: rgb(12, 111, 184)"] { color: #FFFFFF !important; }
+${H} button[style*="background: rgb(10, 94, 158)"], ${H} button[style*="background: rgb(25, 96, 190)"] { color: #FFFFFF !important; }
 ${H} button:active { scale: .975; }
 
 /* ── phone tab bar: a deep-pool band, two caustic bands drifting, and a sunlit band as wide as the approved share ── */
 ${H} #pmo-bottom-tabs { background: linear-gradient(180deg, #0B3A45, #062029) !important; border-top: 0 !important; box-shadow: 0 -10px 24px -14px rgba(6,34,44,.55) !important; }
 ${H} #pmo-bottom-tabs::after { content: ""; position: absolute; left: 0; top: 0; height: 2px; width: calc(var(--noon-appr, .4) * 100%); pointer-events: none; z-index: 0;
-  background: linear-gradient(90deg, rgba(242,169,59,.0), ${SUN} 30%, #FFE3A8 92%, #FFFFFF); box-shadow: 0 0 12px 1px rgba(242,169,59,.55); transition: width 4s ease; }
+  background: linear-gradient(90deg, rgba(237,178,60,.0), ${SUN} 30%, #FFE3A8 92%, #FFFFFF); box-shadow: 0 0 12px 1px rgba(237,178,60,.55); transition: width 4s ease; }
 @keyframes noonTabA { from { transform: translate3d(-12%, 0, 0); } to { transform: translate3d(12%, 0, 0); } }
 ${H} #pmo-bottom-tabs .pmo-live-dot { width: 24px !important; height: 3px !important; border-radius: 0 0 3px 3px !important; top: 0 !important; background: #BFF0F4 !important; box-shadow: 0 0 10px rgba(127,216,224,.7) !important; }
 
@@ -681,7 +686,7 @@ ${H}[data-calm] #pmo-bottom-tabs::before { animation: none; transform: none; }
 /* ── legibility: every word readable against what is really behind it ── */
 /* fixed data colours written inline by the app (risk levels, RACI letters, WhatsApp, the gold accent) are tuned for a
    dark page; on this light pool they take the deep version of the same hue (text only; the sidebar and tab bar keep theirs) */
-${RECOLOR.map(([c, to]) => `${H} :where([style^="color: rgb(${c})"], [style*="; color: rgb(${c})"]):not(:where([data-sidebar] *, #pmo-bottom-tabs *)) { color: ${to} !important; }`).join("\n")}
+${RECOLOR.map(([c, to]) => `${H} :where([style^="color: rgb(${c})"], [style*="; color: rgb(${c})"]):not(:where([data-sidebar] *, #pmo-bottom-tabs *, [data-br-cover], [data-br-cover] *)) { color: ${to} !important; }`).join("\n")}
 /* the "View projects" hint sits at full strength in a quiet slate-teal (it was a 55 % ghost) */
 ${H} [data-kpi] > .pmo-near > div[style*="opacity: 0.55"] { opacity: 1 !important; color: #2F6276 !important; }
 /* row actions read at rest; Delete turns red only under the pointer */
@@ -690,26 +695,23 @@ ${H} tbody tr:not(:hover) button[aria-label="Delete project"] { color: ${MUTED} 
 /* counts in filters and tabs, and late days in the bell, at full strength */
 ${H} [data-tour="updates-list"] [role="group"] button > span, ${H} aside[aria-label="Notifications"] [role="tab"] > span { opacity: 1 !important; }
 ${H} [data-tour="perf-filters"] button > span, ${H} .ds-tr > div[role="button"] span[style*="opacity: 0.8"] { opacity: 1 !important; }
-${H} [data-br=hero] [role="tab"] { color: #FFFFFF !important; }
-${H} [data-team-strip] [style*="rgba(255, 255, 255, 0.65)"] { color: rgba(255,255,255,.82) !important; }
-${H} [data-team-strip] b[style*="opacity"], ${H} [data-team-strip] b[style*="rgba(255, 255, 255, 0.6)"] { opacity: 1 !important; color: rgba(255,255,255,.85) !important; }
 ${H} .pt-chip[aria-pressed="true"] > span { background: rgba(255,255,255,.96) !important; color: ${BLUE} !important; }
 ${H} aside[aria-label="Notifications"] span.ds-breathe { animation: none !important; opacity: 1 !important; }
 /* the unread dot keeps its pulse as a ring of light, never by fading its figure */
-@keyframes noonDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(242,169,59,.55); } 60% { box-shadow: 0 0 0 5px rgba(242,169,59,0); } }
+@keyframes noonDot { 0%, 100% { box-shadow: 0 0 0 0 rgba(237,178,60,.55); } 60% { box-shadow: 0 0 0 5px rgba(237,178,60,0); } }
 ${H} .past-dot { animation: noonDot 2.6s ease-out infinite !important; opacity: 1 !important; }
 ${H}[data-calm] .past-dot { animation: none !important; }
 /* PM avatar: the gold disc deepens so its white initial reads */
 ${H} div[style*="rgb(138, 88, 16)"] { background: linear-gradient(135deg, #B0701A, #6B4108) !important; }
 /* badges and buttons in the project header sit on frosted glass, not on the water */
-${H} [data-tour="detail-badges"] > span, ${H} [data-tour="detail-hero"] button:not([style*="color: rgb(255, 255, 255)"]) { box-shadow: inset 0 0 0 100px rgba(255,255,255,.62) !important; }
+${H} [data-tour="detail-badges"] > span[style*="border"], ${H} [data-tour="detail-hero"] button:not([style*="color: rgb(255, 255, 255)"]) { box-shadow: inset 0 0 0 100px rgba(255,255,255,.62) !important; }
 /* Updates: the list and the thread are frosted panes standing in the pool */
 ${H} [data-tour="updates-list"] { background: linear-gradient(180deg, rgba(250,253,253,.94), rgba(244,250,251,.90)) !important; box-shadow: inset -1px 0 0 rgba(14,133,151,.16), 6px 0 24px -18px rgba(10,94,158,.35); }
 ${H} [data-tour="updates-thread"] { background: rgba(247,252,252,.80) !important; }
-${H} [data-tour="updates-list"] button[data-tour^="updates-tab-"][style*="border-bottom: 2px solid rgb(242, 169, 59)"] { border-bottom-color: ${BLUE} !important; color: ${BLUE} !important; }
+${H} [data-tour="updates-list"] button[data-tour^="updates-tab-"][style*="border-bottom: 2px solid rgb(237, 178, 60)"] { border-bottom-color: ${BLUE} !important; color: ${BLUE} !important; }
 
 /* small print at full strength: counts on the chosen tab, the investment note, View payments, New on a PDD, initials */
-${H} [data-tour="tab-strip"] button > span[style*="color: rgb(12, 111, 184)"] { color: #074A80 !important; }
+${H} [data-tour="tab-strip"] button > span[style*="color: rgb(25, 96, 190)"] { color: #074A80 !important; }
 ${H} [data-tour="inv-banner"] { background: linear-gradient(90deg, rgba(247,246,254,.94), rgba(248,252,253,.90)) !important; box-shadow: 0 8px 22px -16px rgba(10,60,90,.45); }
 ${H} button[data-opens] { opacity: 1 !important; color: ${BLUE} !important; }
 ${H} .rev-dot { animation: none !important; opacity: 1 !important; }
@@ -717,10 +719,13 @@ ${H} div[style*="border-radius: 50%"][style*="color: rgb(8, 19, 31)"] { color: #
 
 /* ── phone ── */
 @media (max-width: 719px) {
-  ${H} [data-tour="hero"] { padding-top: 170px !important; }
+  ${H} [data-tour="hero"] { padding-top: 146px !important; }
   ${H} [data-tour="hero"] > div:has(.pmo-verdict) { background: rgba(244,250,251,.82); border-radius: 12px; padding: 10px 12px; margin: -6px -6px 0; }
   ${H}[data-living-hero="gl"] [data-tour="hero"] > div:has(.pmo-verdict), ${H}[data-living-hero="still"] [data-tour="hero"] > div:has(.pmo-verdict) { background: transparent; }
   ${H} [data-tour="kpi-strip"], ${H} [data-tour="health-cards"] { gap: 14px !important; }
+  /* Top 10: the stage is told by its word; the row of dots gives its room to the amount */
+  ${H} .ds-top-list .ds-top-row { grid-template-columns: 24px minmax(0, 1fr) auto !important; gap: 10px !important; padding-left: 0 !important; padding-right: 2px !important; }
+  ${H} .ds-top-list .ds-top-row span[role="img"] > span[aria-hidden="true"] { display: none !important; }
   ${H} [data-sidebar] { background: linear-gradient(180deg, #0A3640, #06222C) !important; }
   ${H} [data-sidebar] [data-tour="account-tools"] button { color: #CDE6EA !important; }
   ${H} .pmo-more-tile:not([aria-current]) svg, ${H} .pmo-more-sheet button svg { color: #9FE3EA !important; stroke: #9FE3EA !important; }
@@ -755,7 +760,7 @@ function start(calm) {
     lift: { v: 0, w: 0, t: 0 }, lp: { v: 0, w: 0, t: 0, rect: null }, shear: { v: 0, w: 0, t: 0 },
     appr: { v: .4, t: .4 }, sharp: 1, sun: 1,
     mo: { state: "done", t0: 0, k: 1, base: 0, at: 0, rimDone: false, sweepDone: false },
-    lastScroll: null, lastScrollT: 0,
+    lastScroll: null, lastScrollT: 0, quiet: -1, quietT: -1,
   };
   let app = null, hero = null, stage = null;
   const appH = () => { const c = app && app.canvas; return (c && c._hr && c._hr.height) || innerHeight; };
@@ -776,6 +781,7 @@ function start(calm) {
     springStep(S.lift, S.lift.t, dt); springStep(S.lp, S.lp.t, dt); springStep(S.shear, S.shear.t, dt, 120, 11);
     S.shear.t *= Math.exp(-dt * 6);
     // the bound parameter eases over 4 s
+    S.quiet += (Math.max(0, S.quietT) - S.quiet) * (1 - Math.exp(-dt / .35));
     S.appr.v += (S.appr.t - S.appr.v) * (calm ? 1 : 1 - Math.exp(-dt / 1.4));
     // trail: ages; weights fade with age and as samples get pushed out
     const tr = []; const L = S.trail.length;
@@ -865,6 +871,9 @@ function start(calm) {
   html.style.setProperty("--noon-appr", ".4");
   readAppr(); setInterval(() => { if (!document.hidden) readAppr(); }, 2000);
 
+  // the pool shows on the dashboard; on every other page it lies almost still under a veil, so text and tables rest on calm
+  const where = () => { const q = document.querySelector('[data-tour="hero"], #pmo-login') ? 0 : 1; if (q === S.quietT) return; S.quietT = q; if (calm || S.quiet < 0) S.quiet = q; if (calm && app) app.set("u_quiet", q); };
+  setInterval(where, 200);
   // ── layers ──
   const SEL = (n) => `${n === 1 ? '[data-tour="kpi-strip"] > [data-living], ' : ""}[data-tour="kpi-strip"] > div:nth-child(${n}) > div, [data-tour="health-cards"] > div:nth-child(${n}) > div`;
   const rects = {
@@ -882,7 +891,7 @@ function start(calm) {
   rects.u_c11 = ".pmo-page .pmo-card-in:not(tr), [data-tour=\"projects-filters\"]";
 
   const appU = common(() => app);
-  appU.u_lift = () => S.lift.v;
+  appU.u_lift = () => S.lift.v; appU.u_quiet = () => Math.max(0, S.quiet);
   appU.u_lp = () => { const r = S.lp.rect; if (!r || !app || !app.canvas) return [0, 0, 0, 0]; const c = app.canvas, k = c.width / (c._hr ? c._hr.width : innerWidth);
     return [r.left * k, (appH() - r.bottom) * k, r.width * k, r.height * k]; };
   appU.u_lpA = () => Math.max(0, S.lp.v);
@@ -895,7 +904,7 @@ function start(calm) {
   hero = layer({ where: "hero", name: "hero", fragment: HERO, uniforms: heroU, still: STILL, scale: "device", rects: plates });
 
   const stageU = common(() => stage);
-  stage = layer({ where: '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"])', name: "stage", fragment: STAGE, uniforms: stageU,
+  stage = layer({ where: '[data-tour="projects-hero"], div:has(> [data-tour="detail-hero"]), [data-page-hero], [data-pa=hero], [data-pt=hero], [data-br=hero]', name: "stage", fragment: STAGE, uniforms: stageU,
     still: STILL, scale: "device" });
 
   // an entrance has just ended: the cards stand where they will stay, so their shadows on the pool floor are measured again
@@ -909,8 +918,9 @@ function start(calm) {
     const y = Math.round(c.getBoundingClientRect().top + (n ? n.scrollTop : 0)); if (c !== restEl || Math.abs(y - restY) > 1) again(); restEl = c; restY = y; }, 800);
   if (calm) return;
   chartLife();
-  if (phone) { let open = false; setInterval(() => { const sb = document.querySelector("[data-sidebar]"); if (!sb || innerWidth >= 720) return;
-    const r = sb.getBoundingClientRect(), o = r.right > 40 && r.left > -20; if (o === open) return; open = o; o ? app.pause() : app.resume(); }, 400); }
+  if (phone) { let open = false; setInterval(() => { const sb = document.querySelector("[data-sidebar]"); if (innerWidth >= 720) return;
+    // the sheet is taken off the page when it closes: no sheet means closed, or the pool would stay paused for good
+    const r = sb && sb.getBoundingClientRect(), o = !!r && r.right > 40 && r.left > -20; if (o === open) return; open = o; o ? app.pause() : app.resume(); }, 400); }
 
   // ── input: the wake, the hover lift, long-press, taps, nav and tab rings, phone scroll shear ──
   const CARD_SEL = '[data-tour="kpi-strip"] > div > div, [data-tour="health-cards"] > div > div, [data-kpi] > div';

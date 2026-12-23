@@ -103,9 +103,9 @@ export default function nero() {
   if (cache) return cache;
   const K = "nero", H = `html[data-theme="${K}"]`;
   // ── palette ──
-  const PAGE = "#060D0A", SIDE = "#070F0B", SURF = "#0B1410", RAISED = "#101C16", HI = "#15241C", FLOAT = "#0E1914";
-  const BRASS = "#D9B26C", LIGHT = "#F0D9A6", DEEP = "#A97F41", STEEL = "#6FA1E2", STEEL2 = "#93BDF3";
-  const GARNET = "#B92B36", TEXT = "#F2F4EE", SOFT = "#CDD6CE", MUTED = "#9DADA3", DIM = "#8C9D92", INK = "#191105";
+  const PAGE = "#060D0A", SIDE = "#070F0B", SURF = "#101B16", RAISED = "#17251E", HI = "#1E3027", FLOAT = "#14211B";
+  const BRASS = "#D9B26C", LIGHT = "#F0D9A6", DEEP = "#A97F41", STEEL = "#6FA1E2", STEEL2 = "#83ABF2";
+  const GARNET = "#B92B36", TEXT = "#F2F4EE", SOFT = "#CDD6CE", MUTED = "#AAB9AF", DIM = "#9AAA9F", INK = "#191105";
   const B = (a) => `rgba(217,178,108,${a})`, W = (a) => `rgba(255,255,255,${a})`, L = (a) => `rgba(226,232,220,${a})`, P = (a) => `rgba(6,13,10,${a})`;
   // polished brass: a bright bevel, the room in the middle, the floor at the foot
   const POLISH = `linear-gradient(180deg, #F6E3B4 0, #E4C382 9%, #D2A862 48%, #B98A46 52%, #CFA45D 100%)`;
@@ -115,7 +115,8 @@ export default function nero() {
   const LINTEL = `${H} [data-pa="hero"], ${H} [data-pt="hero"], ${H} [data-br="hero"]`;
   const PHDR = `${H} [data-nero="project"]`;   // (parents are marked in shop(): :has() and style changes do not go together)
   const BADGES = `${H} [data-nav]:not([data-nav="upd"]) > div ~ span[style*="min-width"]`;
-  const BODONI = `font-family: 'Bodoni Moda', 'Didot', serif !important; font-variation-settings: 'opsz' 28 !important; letter-spacing: 0 !important;`;
+  const BODONI = `font-family: 'Bodoni Moda', 'Didot', serif !important; font-variation-settings: 'opsz' 16 !important; letter-spacing: 0 !important;`;
+  const STURDY = BODONI.replace("'opsz' 16", "'opsz' 11");   // lines that carry figures: the low-contrast text cut, so no stroke is lost on a plain screen
   const HANKEN = "'Hanken Grotesk','Inter',system-ui,sans-serif";
   const METRIC = { fontFamily: HANKEN, fontWeight: 600, letterSpacing: "-0.022em", fontVariantNumeric: "tabular-nums lining-nums" };
   const SHADOW = `inset 0 1px 0 ${W(.05)}, 0 0 0 1px ${B(.07)}, 0 18px 36px -24px rgba(0,0,0,.9)`;
@@ -139,7 +140,7 @@ export default function nero() {
     },
     r: { sm: 5, md: 8, lg: 11, xl: 14 },
     brand: { blue: STEEL, blueBright: STEEL2, gold: BRASS, goldDeep: DEEP, blueText: STEEL2, goldText: "#E9CB90", navy: "#15241C", navyDeep: "#0B1410" },
-    data: { positive: "#5FD6A0", info: "#A9C3D9", warning: "#F2A04E", danger: "#F26D6E", neutral: MUTED, violet: "#C09BE6", cyan: "#5CCBDD" },
+    data: { positive: "#52CB8C", info: "#A9C3D9", warning: "#F2964A", danger: "#F57C7C", neutral: "#9DADA3", violet: "#CF92DE", cyan: "#6CDDEE" },
     tokens: {
       page: PAGE, pageAlt: PAGE, surface: SURF, surfaceRaised: RAISED, surfaceHi: HI, surfaceFloat: FLOAT, surfaceOver: FLOAT, glass: FLOAT,
       sidebar: SIDE, sidebarFg: "#E3E8DF", sidebarFgSoft: "#B4C1B8", sidebarFgOn: "#FFFDF6", sidebarName: TEXT,
@@ -147,7 +148,7 @@ export default function nero() {
       header: P(.78),
       border: L(.075), borderStrong: L(.15), borderAccent: B(.45),
       text: TEXT, textSoft: SOFT, muted: MUTED, dim: DIM, onAccent: INK,
-      inputBg: "#08100C", inputBorder: L(.13), inputFocus: BRASS,
+      inputBg: "#0A120E", inputBorder: L(.13), inputFocus: BRASS,
       rowAlt: "transparent", rowHover: RAISED, rowActive: HI,
       shadowSm: `inset 0 1px 0 ${W(.05)}`, shadow: SHADOW, shadowLg: `inset 0 1px 0 ${W(.06)}, 0 0 0 1px ${B(.20)}, 0 30px 60px -24px rgba(0,0,0,.95)`,
       glowSoft: (c) => `0 0 0 1px ${c}73, inset 0 1px 0 ${W(.06)}`,
@@ -172,6 +173,8 @@ ${H} ::selection { background: ${B(.38)}; color: #fff; }
 .nero-wall { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .9s ease; background: var(--slab, none) 50% 30% / cover; }
 html[data-slab] .nero-wall { opacity: 1; }
 .nero-wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, ${P(.32)}, ${P(.52)}); }
+.nero-wall > b { position: absolute; inset: 0; background: ${P(.52)}; opacity: 0; transition: opacity .5s ease; }
+html[data-nero-work] .nero-wall > b { opacity: 1; }
 .nero-wall > i { position: absolute; left: 0; top: 0; width: 1100px; height: 1100px; margin: -550px 0 0 -550px; border-radius: 50%; will-change: transform; transform: translate3d(62vw, 14vh, 0); transition: transform 1.6s cubic-bezier(.2,.6,.2,1);
   background: radial-gradient(closest-side, rgba(206,232,214,.15), rgba(206,232,214,.05) 46%, transparent); }
 @media print { .nero-wall { display: none; } }
@@ -204,16 +207,16 @@ ${H} #pmo-bottom-tabs .pmo-live-dot { width: 18px !important; height: 3px !impor
 ${H} div[style*="position: fixed"][style*="rgba(3, 8, 16"], ${H} div[style*="position: fixed"][style*="rgba(3, 10, 20"] { background: rgba(3,8,6,.78) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 
 ${H} [data-sidebar] [data-nav] div[style*="rgba(111, 161, 226"], ${H} [data-sidebar] [data-nav] span[style*="rgba(111, 161, 226"] { background: ${B(.13)} !important; }
-${H} [data-sidebar] [data-nav] svg[stroke="#6FA1E2"], ${H} [data-sidebar] [data-nav] svg[stroke="#93BDF3"] { stroke: ${LIGHT} !important; }
+${H} [data-sidebar] [data-nav] svg[stroke="#6FA1E2"], ${H} [data-sidebar] [data-nav] svg[stroke="#83ABF2"] { stroke: ${LIGHT} !important; }
 
 /* ── top bar: the title in Bodoni over a drawn brass rule ── */
 ${H} [data-topbar] { border-bottom-color: transparent !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ${H} [data-topbar]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none; background: ${RULE}; }
-${H} [data-tour="page-title"] { ${BODONI} font-weight: 600 !important; font-size: 24px !important; line-height: 1.2 !important; color: #FBF6E9 !important; }
+${H} [data-tour="page-title"] { ${STURDY} font-weight: 600 !important; font-size: 24px !important; line-height: 1.2 !important; color: #FBF6E9 !important; }
 ${H} [data-pt="toolbar"] { background: ${P(.88)} !important; }
 
 /* ── the dashboard header: one polished slab with a brass fillet let into it. No plates: the figures stand on the stone ── */
-${H} [data-tour="hero"] { padding-bottom: 34px !important; border-color: ${B(.30)} !important; box-shadow: inset 0 1px 0 ${W(.10)}, 0 1px 0 rgba(0,0,0,.7), 0 34px 60px -40px #000 !important; background: #08110D !important; }
+${H} [data-tour="hero"] { border-color: ${B(.30)} !important; box-shadow: inset 0 1px 0 ${W(.10)}, 0 1px 0 rgba(0,0,0,.7), 0 34px 60px -40px #000 !important; background: #08110D !important; }
 ${H} [data-tour="hero"] > .pmo-scan { background: none; }
 ${H} [data-tour="hero"] > .pmo-scan::before { will-change: auto; opacity: 0; transition: opacity .9s ease; background: radial-gradient(40% 66% at 17% 46%, ${P(.58)}, ${P(.36)} 55%, transparent), radial-gradient(50% 60% at 76% 42%, ${P(.56)}, ${P(.32)} 60%, transparent), var(--stage, none) 50% 50% / cover; }
 ${H}[data-stage] [data-tour="hero"] > .pmo-scan::before { opacity: 1; }
@@ -236,6 +239,22 @@ ${H} [data-tour="hero"] .pmo-verdict { ${BODONI} font-weight: 600 !important; fo
 /* at 1280 px the header stays on one row: tighter gaps, so Total CAPEX does not drop to a line of its own */
 @media (min-width: 1230px) and (max-width: 1340px) { ${H} [data-tour="hero"] { column-gap: 18px !important; } ${H} [data-tour="hero"] .pmo-verdict { font-size: 26px !important; }
   ${H} [data-tour="hero"] div[style*="padding-right: 24px"] { padding-right: 0 !important; } ${H} [data-tour="hero"] [data-hero-money] { width: 186px !important; } }
+/* on a computer the header is one low lintel, so the whole dial stands in the first screen under it */
+@media (min-width: 1180px) {
+  ${H} [data-tour="hero"] { margin: -7px 0 -8px !important; padding: 21px 23px 20px !important; column-gap: 14px !important; row-gap: 12px !important; }
+  ${H} [data-tour="hero"] .pmo-verdict-dot { flex-shrink: 0; }
+  ${H} [data-tour="hero"] > div[style*="flex: 1 1 240px"] { display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 14px; align-items: baseline; }
+  ${H} [data-tour="hero"] > div[style*="flex: 1 1 240px"] > div { grid-column: 1 / -1; }
+  ${H} [data-tour="hero"] > div[style*="flex: 1 1 240px"] > div:nth-child(1) { grid-area: 1 / 1; margin-bottom: 5px !important; }
+  ${H} [data-tour="hero"] > div[style*="flex: 1 1 240px"] > div:nth-child(3) { grid-area: 1 / 2; margin: 0 0 5px !important; max-width: none !important; font-size: 12.5px !important; }
+  ${H} [data-hero-reasons] { max-width: none !important; gap: 4px !important; margin-top: 8px !important; }
+  ${H} [data-hero-reasons] > button { padding: 2px 7px 2px 6px !important; gap: 5px !important; }
+  ${H} [data-tour="hero"] [data-tour="hero-total"], ${H} [data-tour="hero"] [data-hero-money] { padding-right: 4px !important; }
+  ${H} [data-tour="hero"] [data-hero-money] { width: 192px !important; margin-top: 6px !important; }
+  ${H} [data-ai-briefing] { margin-bottom: -8px !important; }
+  ${H} [data-ai-briefing-line] { padding-top: 7px !important; padding-bottom: 7px !important; }
+  ${H} [data-tour="kpi-strip"] { margin-top: -10px; }
+}
 ${H} .pmo-verdict::before { animation: none; opacity: 0; }
 ${H} .pmo-verdict-dot::after { animation: none; opacity: 0; }
 ${H} [data-tour="hero"] > div:not(.pmo-scan):not(.pmo-drift) { position: relative; }
@@ -247,7 +266,8 @@ ${H} [data-tour="projects-hero"]::before { border-radius: inherit; background: l
 ${H} [data-tour="projects-hero"] > * { position: relative; }
 ${PHDR} { background: linear-gradient(90deg, ${P(.90)}, ${P(.80)} 60%, ${P(.55)}), var(--stage, none) 80% 40% / 1500px auto, ${SURF} !important; }
 ${PHDR} > *:not(.pmo-drift) { position: relative; }
-${H} [data-tour="detail-hero"] h2 { ${BODONI} font-weight: 600 !important; position: relative; }
+${H} [data-tour="detail-hero"] h2 { ${STURDY} font-weight: 600 !important; position: relative; }
+@media (min-width: 720px) { ${H} [data-tour="detail-hero"] h2 { font-size: 25px !important; } }
 ${H} [data-tour="detail-hero"] h2::after { content: ""; position: absolute; left: 0; bottom: -8px; width: 72px; height: 2px; background: linear-gradient(180deg, #F3DDA9, #A77B38); }
 
 /* ── surfaces: black-green lacquer, a hair of brass at the lip ── */
@@ -263,7 +283,7 @@ ${H} .pmo-near::after, ${CARDS.split(", ").map((s) => s + "::after").join(", ")}
   background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 30%), ${B(.07)}, transparent 70%); transition: opacity .4s ease; }
 ${H} .pmo-near[data-spot]::after, ${CARDS.split(", ").map((s) => s + "[data-spot]::after").join(", ")} { opacity: 1; }
 ${H} .pmo-near, ${H} [data-kpi], ${H} [data-kpi] > div { transform: none !important; translate: none !important; }
-${H} [data-tour="inv-banner"] { background: linear-gradient(90deg, rgba(192,155,230,.13), rgba(192,155,230,.04)), ${SURF} !important; box-shadow: 0 0 0 1px ${B(.10)}; }
+${H} [data-tour="inv-banner"] { background: linear-gradient(90deg, rgba(207,146,222,.13), rgba(207,146,222,.04)), ${SURF} !important; box-shadow: 0 0 0 1px ${B(.10)}; }
 /* the living budget: the great dial fills its panel edge to edge */
 ${H} [data-living="dial"], ${H} [data-tour="kpi-strip"] > div > [data-living="dial"], ${H} [data-tour="kpi-strip"] [data-living="dial"] > div { background: #060D0A !important; border-color: ${B(.30)} !important; box-shadow: inset 0 1px 0 ${W(.10)}, 0 34px 60px -40px #000 !important; }
 ${H} [data-tour="kpi-strip"] [data-living="dial"] > div { box-shadow: none !important; }
@@ -281,10 +301,10 @@ ${H} .raci-card .raci-amb { background: radial-gradient(circle, ${B(.05)}, trans
 ${H} [role="tooltip"], ${H} .recharts-tooltip-wrapper > div { background: ${FLOAT} !important; border: 1px solid ${B(.42)} !important; box-shadow: inset 0 1px 0 ${W(.06)}, 0 24px 48px -20px rgba(0,0,0,.95) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 ${H} .pmo-page h2, ${H} .pmo-page h3 { text-shadow: none; }
 /* the first line of every page, and the names of its parts, are cut in the same letter as the budget */
-${H} [data-page-hero] h2 { ${BODONI} font-weight: 600 !important; font-size: 29px !important; line-height: 1.16 !important; color: #FBF6E9 !important; font-variant-numeric: lining-nums; }
+${H} [data-page-hero] h2 { ${STURDY} font-weight: 600 !important; font-size: 29px !important; line-height: 1.16 !important; color: #FBF6E9 !important; font-variant-numeric: lining-nums; }
 ${H} .pmo-page div[style*="font-size: 12px"][style*="text-transform: uppercase"][style*="letter-spacing: 2px"] { ${BODONI} font-size: 22px !important; line-height: 1.2 !important; font-weight: 600 !important; text-transform: none !important; color: #FBF6E9 !important; }
 ${H} [data-page-hero] .ds-breathe { display: none; }
-${LINTEL.split(", ").map((x) => x + ' div[style*="font-size: 3"][style*="font-weight: 600"][style*="margin-top: 6px"]').join(", ")} { ${BODONI} font-weight: 600 !important; font-size: 31px !important; line-height: 1.16 !important; color: #FBF6E9 !important; font-variant-numeric: lining-nums; }
+${LINTEL.split(", ").map((x) => x + ' div[style*="font-size: 3"][style*="font-weight: 600"][style*="margin-top: 6px"]').join(", ")} { ${STURDY} font-weight: 600 !important; font-size: 31px !important; line-height: 1.16 !important; color: #FBF6E9 !important; font-variant-numeric: lining-nums; }
 /* and every page opens under a lintel of the same slab: dark where the words are, open to the stone on the right */
 ${H} [data-page-hero]:not([data-tour="projects-hero"]), ${LINTEL} { background: linear-gradient(90deg, ${P(.88)} 0, ${P(.76)} 52%, ${P(.42)}), var(--stage, none) 88% 34% / 1500px auto, ${SURF} !important; border-color: ${B(.24)} !important; box-shadow: inset 0 1px 0 ${W(.07)}, inset 0 0 0 1px ${B(.10)}, 0 22px 44px -34px #000 !important; }
 ${H} .pmo-page div[style*="rgb(35, 48, 107)"] { background: linear-gradient(100deg, ${HI}, ${SURF}) !important; border-color: ${B(.30)} !important; }
@@ -294,26 +314,26 @@ ${H} .pmo-page div[style*="rgb(35, 48, 107)"] { background: linear-gradient(100d
 /* ── buttons: solid ones are polished brass; quiet ones are lacquer with a brass lip on hover ── */
 ${H} [data-topbar] button, ${H} .pmo-page button:not([data-tab]):not([role="tab"]) { transition: box-shadow .2s ease, background-color .2s ease, color .2s ease, filter .2s ease !important; }
 ${H} [data-topbar] button:hover, ${H} .pmo-page button:not([data-tab]):not([role="tab"]):not(:disabled):not(.c-dial-r):not(.c-dial-b):not(.c-dial-c):not(.c-dial-go):not(.c-dial-grip):hover { box-shadow: inset 0 0 0 1px ${B(.62)} !important; }
-${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow), ${H} a[style*="background: rgb(217, 178, 108)"], ${H} button[style*="background: rgb(111, 161, 226)"]:not(.ds-grow), ${H} button[style*="background: rgb(147, 189, 243)"]:not(.ds-grow), ${H} a[style*="background: rgb(111, 161, 226)"],
+${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow), ${H} a[style*="background: rgb(217, 178, 108)"], ${H} button[style*="background: rgb(111, 161, 226)"]:not(.ds-grow), ${H} button[style*="background: rgb(131, 171, 242)"]:not(.ds-grow), ${H} a[style*="background: rgb(111, 161, 226)"],
 ${H} button[style*="background: linear-gradient"][style*="rgb(217, 178, 108)"], ${H} button[style*="background: rgb(21, 36, 28)"][style*="color: rgb(255, 255, 255)"], ${H} button[style*="background: rgb(24, 80, 120)"] {
   background: ${POLISH} !important; color: ${INK} !important; border-color: #8A6532 !important; text-shadow: 0 1px 0 rgba(255,240,205,.45); box-shadow: inset 0 1px 0 rgba(255,250,232,.75), inset 0 -1px 0 rgba(90,58,16,.45), 0 1px 2px rgba(0,0,0,.6) !important; }
-${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow):hover, ${H} button[style*="background: rgb(111, 161, 226)"]:not(.ds-grow):hover, ${H} button[style*="background: rgb(147, 189, 243)"]:not(.ds-grow):hover, ${H} button[style*="background: linear-gradient"][style*="rgb(217, 178, 108)"]:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,250,232,.9), inset 0 -1px 0 rgba(90,58,16,.45), 0 0 0 3px ${B(.18)} !important; }
-${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow) svg, ${H} button[style*="background: rgb(111, 161, 226)"]:not(.ds-grow) svg, ${H} button[style*="background: rgb(147, 189, 243)"]:not(.ds-grow) svg { stroke: ${INK} !important; }
+${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow):hover, ${H} button[style*="background: rgb(111, 161, 226)"]:not(.ds-grow):hover, ${H} button[style*="background: rgb(131, 171, 242)"]:not(.ds-grow):hover, ${H} button[style*="background: linear-gradient"][style*="rgb(217, 178, 108)"]:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255,250,232,.9), inset 0 -1px 0 rgba(90,58,16,.45), 0 0 0 3px ${B(.18)} !important; }
+${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow) svg, ${H} button[style*="background: rgb(111, 161, 226)"]:not(.ds-grow) svg, ${H} button[style*="background: rgb(131, 171, 242)"]:not(.ds-grow) svg { stroke: ${INK} !important; }
 
-${H} button[style*="background: rgb(147, 189, 243)"]:not(.ds-grow) span, ${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow) span { color: ${INK} !important; }
+${H} button[style*="background: rgb(131, 171, 242)"]:not(.ds-grow) span, ${H} button[style*="background: rgb(217, 178, 108)"]:not(.ds-grow) span { color: ${INK} !important; }
 /* words that act are brass, not blue */
-${H} .pmo-page button[style*="color: rgb(111, 161, 226)"]:not(.ds-grow), ${H} .pmo-page button[style*="color: rgb(147, 189, 243)"]:not(.ds-grow) { color: ${LIGHT} !important; }
-${H} .pmo-page button[style*="color: rgb(111, 161, 226)"]:not(.ds-grow) > svg, ${H} .pmo-page button[style*="color: rgb(147, 189, 243)"]:not(.ds-grow) > svg { stroke: ${BRASS} !important; }
-${H} [role="tab"][aria-selected="true"][style*="rgba(111, 161, 226"], ${H} button[aria-pressed="true"][style*="rgba(111, 161, 226"], ${H} button[aria-pressed="true"][style*="rgba(147, 189, 243"] { background: ${B(.18)} !important; color: ${LIGHT} !important; box-shadow: inset 0 0 0 1px ${B(.5)} !important; border-color: transparent !important; }
+${H} .pmo-page button[style*="color: rgb(111, 161, 226)"]:not(.ds-grow), ${H} .pmo-page button[style*="color: rgb(131, 171, 242)"]:not(.ds-grow) { color: ${LIGHT} !important; }
+${H} .pmo-page button[style*="color: rgb(111, 161, 226)"]:not(.ds-grow) > svg, ${H} .pmo-page button[style*="color: rgb(131, 171, 242)"]:not(.ds-grow) > svg { stroke: ${BRASS} !important; }
+${H} [role="tab"][aria-selected="true"][style*="rgba(111, 161, 226"], ${H} button[aria-pressed="true"][style*="rgba(111, 161, 226"], ${H} button[aria-pressed="true"][style*="rgba(131, 171, 242"] { background: ${B(.18)} !important; color: ${LIGHT} !important; box-shadow: inset 0 0 0 1px ${B(.5)} !important; border-color: transparent !important; }
 ${H} button[aria-pressed="true"].ds-chip, ${H} [role="tab"][aria-selected="true"][style*="rgba(255, 255, 255, 0.18)"] { background: ${POLISH} !important; color: ${INK} !important; text-shadow: 0 1px 0 rgba(255,240,205,.4); box-shadow: inset 0 1px 0 rgba(255,250,232,.7), 0 1px 2px rgba(0,0,0,.5) !important; }
 ${H} button[aria-pressed="true"].ds-chip span { color: ${INK} !important; }
 ${H} .pmo-page button[style*="background: rgba(111, 161, 226, 0.12)"] { background: ${B(.13)} !important; color: ${LIGHT} !important; border-color: ${B(.42)} !important; }
-${H} .pt-link span[style*="color: rgb(147, 189, 243)"], ${H} .pmo-page button.pmo-focusable > span[style*="color: rgb(147, 189, 243)"] { color: ${TEXT} !important; text-decoration: underline; text-decoration-color: ${B(.5)}; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+${H} .pt-link span[style*="color: rgb(131, 171, 242)"], ${H} .pmo-page button.pmo-focusable > span[style*="color: rgb(131, 171, 242)"] { color: ${TEXT} !important; text-decoration: underline; text-decoration-color: ${B(.5)}; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 ${H} [data-report-card] span[style*="color: rgb(111, 161, 226)"] { color: ${LIGHT} !important; }
 ${H} .pt-link:hover span { color: ${LIGHT} !important; }
 /* green belongs to "approved": a green button is a plain one here */
-${H} .pmo-page button[style*="color: rgb(95, 214, 160)"][style*="background: rgba(95, 214, 160"]:not([aria-pressed]):not(.ds-grow) { background: ${B(.10)} !important; color: ${LIGHT} !important; border-color: ${B(.40)} !important; }
-${H} .pmo-page button[style*="color: rgb(95, 214, 160)"][style*="background: rgba(95, 214, 160"]:not([aria-pressed]):not(.ds-grow) > svg { stroke: ${BRASS} !important; }
+${H} .pmo-page button[style*="color: rgb(82, 203, 140)"][style*="background: rgba(82, 203, 140"]:not([aria-pressed]):not(.ds-grow) { background: ${B(.10)} !important; color: ${LIGHT} !important; border-color: ${B(.40)} !important; }
+${H} .pmo-page button[style*="color: rgb(82, 203, 140)"][style*="background: rgba(82, 203, 140"]:not([aria-pressed]):not(.ds-grow) > svg { stroke: ${BRASS} !important; }
 /* the assistant's own panels: lacquer with a brass lip instead of a violet glow */
 ${H} [style*="border-box border-box"] { background: linear-gradient(100deg, ${B(.11)}, ${B(.025)} 46%, transparent) padding-box, linear-gradient(${SURF}, ${SURF}) padding-box, linear-gradient(100deg, ${B(.75)}, ${B(.26)} 45%, ${L(.10)}) border-box !important; box-shadow: inset 0 1px 0 ${W(.05)}, 0 20px 40px -30px #000 !important; }
 ${H} .aib-aurora { display: none !important; }
@@ -347,7 +367,7 @@ ${H} .recharts-cartesian-axis-tick-value, ${H} .recharts-cartesian-axis-tick tex
 ${H} .recharts-line-curve, ${H} .recharts-area-curve { stroke-width: 2.2px; stroke-linecap: round; stroke-linejoin: round; }
 ${H} .recharts-surface { overflow: visible; }
 /* the running total on Cashflows is drawn with the brass pen, and its key with it (green is kept for approved) */
-${H} [data-nero="cum"] .recharts-line-curve[stroke="#5FD6A0"], ${H} [data-nero="cum"] [role="listitem"] line[stroke="#5FD6A0"] { stroke: ${LIGHT} !important; }
+${H} [data-nero="cum"] .recharts-line-curve[stroke="#52CB8C"], ${H} [data-nero="cum"] [role="listitem"] line[stroke="#52CB8C"] { stroke: ${LIGHT} !important; }
 ${H} #cfCum stop { stop-color: ${BRASS} !important; }
 ${H} #pmoActualFill stop:first-child { stop-opacity: .26; }
 ${H} #pmoActualFill stop:last-child { stop-opacity: 0; }
@@ -357,35 +377,21 @@ ${H} .recharts-tooltip-cursor { fill: ${B(.06)} !important; stroke: ${B(.3)}; }
 ${H} .recharts-reference-line line { stroke: ${BRASS} !important; stroke-dasharray: 3 4; stroke-opacity: .7; }
 ${H} .recharts-area-dot circle:last-of-type, ${H} .recharts-line-dots circle:last-of-type { fill: ${BRASS} !important; stroke: #FFF4DC !important; }
 
-/* one key for the whole portal, the same as on the dial: approved is green, released is cyan */
-${H} span.ds-grow[style*="left: 0px; top: 0px; bottom: 0px"][style*="background: rgb(217, 178, 108)"], ${H} [data-hero-money] span[style*="background: rgb(217, 178, 108)"], ${H} [data-nero="ladder"] > span > span[style*="background: rgb(217, 178, 108)"], ${H} [data-money-bar] span[style*="background: rgb(251, 246, 233)"], ${H} [data-ov="money"] .ds-grow[style*="background: rgb(217, 178, 108)"] { background: #5FD6A0 !important; opacity: 1 !important; }
-${H} span.ds-grow[style*="left: 0px; top: 0px; bottom: 0px"][style*="background: rgb(95, 214, 160)"], ${H} [data-hero-money] span[style*="background: rgb(95, 214, 160)"], ${H} [data-nero="ladder"] > span > span[style*="background: rgb(95, 214, 160)"], ${H} [data-money-bar] span[style*="background: rgb(95, 214, 160)"], ${H} [data-ov="money"] .ds-grow[style*="background: rgb(95, 214, 160)"] { background: #5CCBDD !important; }
-${H} span.ds-grow[style*="left: 0px; top: 0px; bottom: 0px"][style*="background: rgb(95, 214, 160)"] { box-shadow: 1.5px 0 0 ${PAGE}; }
-${H} .evm-wf .evm-growy[style*="rgb(217, 178, 108)"], ${H} .evm-wf .evm-growx[style*="background: rgb(217, 178, 108)"] { background: linear-gradient(180deg, #5FD6A0, #3E9E74) !important; box-shadow: none !important; }
-${H} .evm-wf .evm-growy[style*="background: rgb(95, 214, 160)"], ${H} .evm-wf .evm-growx[style*="background: rgb(95, 214, 160)"] { background: linear-gradient(180deg, #5CCBDD, #3A93A5) !important; }
-${H} [data-ov="money"] > div[style*="solid rgb(217, 178, 108)"] { border-top-color: #5FD6A0 !important; }
-${H} [data-ov="money"] > div[style*="solid rgb(95, 214, 160)"] { border-top-color: #5CCBDD !important; }
-${[["approved", "#5FD6A0", "95,214,160"], ["released", "#5CCBDD", "92,203,221"]].map(([k, c, v]) => { const Q = `${H} .ds-kcard[data-nero-fig="${k}"]`; return `${Q} > span[aria-hidden]:first-child, ${Q} .ds-grow { background: ${c} !important; }
-${Q} > div:nth-child(2) > span[aria-hidden]:first-child { background: rgba(${v},.18) !important; }
-${Q} > div:nth-child(2) > span[aria-hidden]:first-child svg { stroke: ${c} !important; }`; }).join("\n")}
-/* the same on the Payments tab: what waits is amber, released cyan, paid violet */
-${[["remaining_capex", "#F2A04E", "242,160,78"], ["budget_released", "#5CCBDD", "92,203,221"], ["payments_made", "#C09BE6", "192,155,230"]].map(([k, c, v]) => { const Q = `${H} [data-kpi="${k}"] > .pmo-near`; return `${Q} { background: linear-gradient(158deg, ${RAISED}, ${SURF} 55%, rgba(${v},.07)) !important; }
-${Q} > div[style*="height: 2px"] { background: linear-gradient(90deg, transparent, ${c} 12%, rgba(${v},.27) 75%, transparent) !important; }
-${Q} > div[style*="width: 28px"] { background: rgba(${v},.13) !important; border-color: rgba(${v},.16) !important; }
-${Q} > div[style*="width: 28px"] > svg { stroke: ${c} !important; }
-${Q} > div[style*="color: rgb(95, 214, 160)"] { color: ${c} !important; }
-${Q} .pmo-breathe { background: linear-gradient(90deg, rgba(${v},.45), ${c}) !important; box-shadow: none !important; }`; }).join("\n")}
-${H} [data-nero="release"] [stroke="#5FD6A0"] { stroke: #5CCBDD !important; }
-${H} [data-nero="release"] [fill="#5FD6A0"] { fill: #5CCBDD !important; }
-${H} #pmoActualFill stop { stop-color: #5CCBDD !important; }
-${H} [data-nero="release"] [style*="color: rgb(95, 214, 160)"] { color: #5CCBDD !important; }
-
+/* working cards are solid: a tint never lets the stone through, and tiles inside a header are plates of the same lacquer */
+${H} [style*="linear-gradient(158deg"] { background-color: ${SURF} !important; }
+${H} .ds-kcard[style*="background: rgba(255, 255, 255, 0.0"] { background: linear-gradient(180deg, #1B2B23, #15231C) !important; border-color: ${L(.13)} !important; }
+${H} [data-reports-months] > button[style*="background: transparent"] { background: ${P(.82)} !important; border-color: ${L(.20)} !important; }
+${H} [data-reports-months] > button[style*="opacity: 0.55"] { opacity: .86 !important; }
+${H} .evm-wf .evm-growy[style*="linear-gradient(rgb(217, 178, 108)"], ${H} .evm-wf .evm-growy[style*="linear-gradient(180deg, rgb(217, 178, 108)"] { background: linear-gradient(180deg, #52CB8C, #37986A) !important; box-shadow: none !important; }
+/* the assistant is cast in brass here: its blue glass was the one thing that did not belong, and its glow the brightest */
+${H} .av-root { filter: sepia(.8) saturate(1.2); }
 /* person discs and the institutional navy leftovers: brass */
 ${H} div[style*="rgb(138, 88, 16))"], ${H} div[style*="rgb(10, 48, 96))"], ${H} div[style*="rgb(16, 96, 160))"] { background: ${POLISH} !important; color: ${INK} !important; text-shadow: none !important; }
 
 /* ── legibility: every badge, dimmed control and loose label passes 4.5:1 against the pixels behind it ── */
-${H} span[style*="background: rgb(242, 109, 110)"][style*="color: rgb(255, 255, 255)"], ${H} [data-nav="upd"] > div ~ span[style*="min-width"] { background: ${GARNET} !important; color: #FFFFFF !important; box-shadow: 0 0 0 1px rgba(255,190,190,.25) !important; }
-${H} button.ds-chip > span[style*="opacity: 0.6"], ${H} .pmo-page span[style*="opacity: 0.8"][style*="color: rgb(140, 157, 146)"] { opacity: 1 !important; }
+${H} span[style*="background: rgb(245, 124, 124)"][style*="color: rgb(255, 255, 255)"], ${H} [data-nav="upd"] > div ~ span[style*="min-width"] { background: ${GARNET} !important; color: #FFFFFF !important; box-shadow: 0 0 0 1px rgba(255,190,190,.25) !important; }
+${H} [data-topbar] button[aria-label*="unread"] > span, ${H} #pmo-bottom-tabs span[style*="color-mix(in srgb, rgb(245, 124, 124)"], ${H} [data-sidebar] span[style*="color-mix(in srgb, rgb(245, 124, 124)"] { background: ${GARNET} !important; color: #FFFFFF !important; }
+${H} button.ds-chip > span[style*="opacity: 0.6"], ${H} .pmo-page span[style*="opacity: 0.8"][style*="color: rgb(154, 170, 159)"] { opacity: 1 !important; }
 ${H} .rev-dot { animation: none !important; opacity: 1 !important; }
 ${H} .pmo-page div[style*="border-radius: 50%"][style*="linear-gradient(140deg, rgb(217, 178, 108)"] { background: ${POLISH} !important; color: ${INK} !important; }
 /* the activity log: each day on its own sheet of lacquer, so no vein runs behind a line of text */
@@ -406,8 +412,10 @@ ${H} [data-tour="updates-list"] { background: linear-gradient(180deg, ${W(.025)}
   ${H} [data-tour="hero"] .pmo-verdict { font-size: 30px !important; }
   ${H} [data-tour="page-title"] { font-size: 21px !important; }
   ${H} [data-page-hero] h2 { font-size: 23px !important; line-height: 1.2 !important; }
-  ${LINTEL.split(", ").map((x) => x + ' div[style*="font-size: 2"][style*="font-weight: 600"][style*="margin-top: 6px"]').join(", ")} { ${BODONI} font-size: 24px !important; font-weight: 600 !important; line-height: 1.2 !important; color: #FBF6E9 !important; }
+  ${LINTEL.split(", ").map((x) => x + ' div[style*="font-size: 2"][style*="font-weight: 600"][style*="margin-top: 6px"]').join(", ")} { ${STURDY} font-size: 24px !important; font-weight: 600 !important; line-height: 1.2 !important; color: #FBF6E9 !important; }
   ${H} .pmo-page div[style*="font-size: 12px"][style*="text-transform: uppercase"][style*="letter-spacing: 2px"] { font-size: 19px !important; }
+  /* Top 10: the stage takes a line of its own when it does not fit beside the project ID */
+  ${H} .ds-top-row > span:nth-child(2) > span:first-child > span:nth-child(2) { flex-shrink: 1 !important; flex-wrap: wrap; gap: 2px 10px !important; min-width: 0; }
   .nero-lights > span { -webkit-mask: var(--vein, linear-gradient(transparent,transparent)) 62% 50% / auto 100%; mask: var(--vein, linear-gradient(transparent,transparent)) 62% 50% / auto 100%; }
 }
 `,
@@ -421,10 +429,10 @@ function shop(o) {
   if (typeof document === "undefined") return;
   const DOC = document, html = DOC.documentElement, calm = !!o.calm || html.hasAttribute("data-calm");
   const small = Math.min(screen.width, screen.height) < 600 || innerWidth < 720, dpr = Math.min(2, window.devicePixelRatio || 1), fine = matchMedia("(pointer: fine)").matches && !small;
-  let wall = DOC.querySelector(".nero-wall"); if (!wall) { wall = DOC.createElement("div"); wall.className = "nero-wall"; wall.setAttribute("aria-hidden", "true"); wall.innerHTML = "<i></i>"; DOC.body.append(wall); }
+  let wall = DOC.querySelector(".nero-wall"); if (!wall) { wall = DOC.createElement("div"); wall.className = "nero-wall"; wall.setAttribute("aria-hidden", "true"); wall.innerHTML = "<i></i><b></b>"; DOC.body.append(wall); }
   const lamp = wall.firstChild, sw = small ? 760 : 1640, sh = small ? 1200 : 1100, tw = small ? 1000 : 1400, th = small ? 560 : 400;
   // under the figures of the header the veins go quiet (centre x, y and half width, height, in the stage's own px)
-  const quiet = small ? [500, 280, 260, 300] : [270, 185, 250, 170, 1010, 170, 380, 150];
+  const quiet = small ? [500, 280, 260, 300] : [290, 200, 300, 200, 1050, 200, 420, 200];
   const slab = { name: "--slab", w: sw, h: sh, k: small ? Math.min(dpr, 1.6) : Math.min(1.5, Math.max(1, dpr)), x: 0, y: 0, S: 330, light: 1.05 };
   const jobs = [
     { ...slab, k: .5, draft: true },                                               // a quick rough cut first, so the shop is never bare
@@ -436,7 +444,7 @@ function shop(o) {
   // the header's lights live in its art layer; React may replace the header, so they are hung again when it comes back
   let hero = null, sheen = null, spot = null, wait = 0;
   const mark = (sel, up, v) => { for (const e of DOC.querySelectorAll(sel)) { let q = e; for (let i = 0; i < up && q; i++) q = q.parentElement; if (q && q.getAttribute("data-nero") !== v) q.setAttribute("data-nero", v); } };
-  const hang = () => { wait = 0; mark('[data-tour="detail-hero"]', 1, "project"); mark('.pmo-near div[title][style*="line-clamp"]', 2, "label"); mark('button[aria-label="Edit project"]', 1, "acts"); for (const e of DOC.querySelectorAll(".ds-kcard")) { const t = (e.children[1] ? e.children[1].textContent : "").trim().toLowerCase(), f = t === "approved" || t === "released" ? t : ""; if ((e.getAttribute("data-nero-fig") || "") !== f) e.setAttribute("data-nero-fig", f); } for (const e of DOC.querySelectorAll('span[style*="width: 9px; height: 9px; border-radius: 3px; background: rgb(217, 178, 108)"]')) { const q = e.parentElement && e.parentElement.parentElement, v = q && e.parentElement.textContent.trim() === "Approved" ? "ladder" : ""; if (q && (q.getAttribute("data-nero") || "") !== v) q.setAttribute("data-nero", v); } const rel = DOC.querySelector("#pmoActualFill"); if (rel && !rel.closest('[data-nero="release"]')) { let q = rel.closest("svg"); while (q && q !== DOC.body && !/released/i.test(q.textContent)) q = q.parentElement; if (q && q !== DOC.body) q.setAttribute("data-nero", "release"); } const cum = DOC.querySelector("#cfCum"); if (cum && !cum.closest('[data-nero="cum"]')) { let q = cum.parentElement; while (q && q !== DOC.body && !q.querySelector('[role="listitem"] line')) q = q.parentElement; if (q && q !== DOC.body) q.setAttribute("data-nero", "cum"); } const h = DOC.querySelector('[data-tour="hero"] > .pmo-scan'); if (!h || h.querySelector(".nero-lights")) return; const d = DOC.createElement("div"); d.className = "nero-lights"; d.setAttribute("aria-hidden", "true"); d.innerHTML = "<b></b><span><i></i><u></u></span>"; h.append(d); hero = h.parentElement; sheen = d.firstChild; spot = d.querySelector("u"); };
+  const hang = () => { wait = 0; html.toggleAttribute("data-nero-work", !DOC.querySelector('[data-tour="hero"]')); mark('[data-tour="detail-hero"]', 1, "project"); mark('.pmo-near div[title][style*="line-clamp"]', 2, "label"); mark('button[aria-label="Edit project"]', 1, "acts"); const cum = DOC.querySelector("#cfCum"); if (cum && !cum.closest('[data-nero="cum"]')) { let q = cum.parentElement; while (q && q !== DOC.body && !q.querySelector('[role="listitem"] line')) q = q.parentElement; if (q && q !== DOC.body) q.setAttribute("data-nero", "cum"); } const h = DOC.querySelector('[data-tour="hero"] > .pmo-scan'); if (!h || h.querySelector(".nero-lights")) return; const d = DOC.createElement("div"); d.className = "nero-lights"; d.setAttribute("aria-hidden", "true"); d.innerHTML = "<b></b><span><i></i><u></u></span>"; h.append(d); hero = h.parentElement; sheen = d.firstChild; spot = d.querySelector("u"); };
   hang(); new MutationObserver(() => { if (!wait) wait = requestAnimationFrame(hang); }).observe(DOC.body, { childList: true, subtree: true });
   if (calm) return;
   if (!fine) { let n = 0; setInterval(() => { if (DOC.hidden) return; n++; lamp.style.transitionDuration = "9s"; lamp.style.transform = `translate3d(${50 + 42 * Math.sin(n * 1.3)}vw,${34 + 30 * Math.cos(n * .9)}vh,0)`; }, 9000); return; }

@@ -1661,7 +1661,7 @@ function AgeBand({ T, ink, openRows, byAge, relShare, value, onPick, onOpen, isC
         )}
       </div>
       <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:4, flexShrink:0 }}>
-        <Ring T={ringT} v={relShare} color={BRAND.gold} size={isCompact ? 62 : 78} stroke={isCompact ? 6 : 7}
+        <Ring T={ringT} v={relShare} color={STEP.released} size={isCompact ? 62 : 78} stroke={isCompact ? 6 : 7}
           label={`${Math.round(relShare * 100)}%`} sub="released" title={`Released ${Math.round(relShare * 100)}% of the approved amount on open projects`} />
       </div>
     </div>
@@ -2478,7 +2478,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                   {gApp > 0 && (
                     <span aria-hidden="true" style={{ flex:"0 0 80px", height:4, borderRadius:R.pill, background:T.card2, overflow:"hidden" }}>
                       <span style={{ display:"block", width:`${Math.min(gRel/gApp,1)*100}%`, height:"100%",
-                        background: gRel >= gApp ? DATA.positive : DATA.warning }} />
+                        background: STEP.released }} />
                     </span>
                   )}
                 </button>
@@ -2550,7 +2550,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
                               {pct != null ? (
                                 <span style={{ display:"inline-flex", alignItems:"center", gap:6 }}>
                                   <span style={{ ...TYPE.caption, color:T.muted }}>released</span>
-                                  <Ring T={T} v={pct / 100} color={pct >= 100 ? DATA.positive : DATA.warning} size={38} stroke={3.5}
+                                  <Ring T={T} v={pct / 100} color={STEP.released} size={38} stroke={3.5}
                                     label={`${Math.round(pct)}%`} title={`Released PKR ${fmtM(r.released_amount)} of ${fmtM(r.approved_amount)}`} />
                                 </span>
                               ) : (

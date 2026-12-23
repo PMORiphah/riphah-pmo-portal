@@ -3408,7 +3408,7 @@ function BreakdownSection({ T, session, onSelectProject }) {
                 </div>
                 <div>
                   <div style={{ ...TYPE.label, color:T.muted, marginBottom:3 }}>Released</div>
-                  <div style={{ ...TYPE.metricSm, color:T.textOf(T.positive) }}>{fmtM(actTotal)}</div>
+                  <div style={{ ...TYPE.metricSm, color:T.textOf(STEP.released) }}>{fmtM(actTotal)}</div>
                 </div>
                 <WithInsight T={T} side="bottom" align="right" width={264}
                   tone={pct < 25 ? T.danger : T.positive}
@@ -8462,7 +8462,7 @@ function PerformancePage({ T, session, onSelectProject }) {
   const okCost = portCPI != null && portCPI >= 0.95, okSched = portSPI != null && portSPI >= 0.95;
   const heroTitle = executing.length === 0
     ? "No project is executing with progress and budget released yet"
-    : `${executing.length} project${executing.length === 1 ? "" : "s"} executing with money released: ${okCost ? "cost on track" : "cost overrunning"}, ${okSched ? "schedule on track" : "schedule behind"}`;
+    : `${executing.length} project${executing.length === 1 ? "" : "s"} executing with budget released: ${okCost ? "cost on track" : "cost overrunning"}, ${okSched ? "schedule on track" : "schedule behind"}`;
   const delayedN = rows.filter(r => r.schedule_flag === "delayed").length;
   const overN = rows.filter(r => r.budget_flag === "over").length;
 
@@ -8484,8 +8484,8 @@ function PerformancePage({ T, session, onSelectProject }) {
                 { label:"Earned (EV)", v:totalEV, text:fmtM(totalEV), c:EMERALD }, { label:"Planned (PV)", v:totalPV, text:fmtM(totalPV), c:BRAND.gold }]} />
                 : undefined, meter: totalPV > 0 ? Math.min(1, totalEV / totalPV) : 0 },
             { label:"Released (AC)", value: fmtM(totalAC), sub:`${executing.length} project${executing.length === 1 ? "" : "s"} actively executing`, icon:Landmark,
-              color: BRAND.blueBright, visual: executing.length ? <PairBars T={T} rows={[
-                { label:"Released (AC)", v:totalAC, text:fmtM(totalAC), c:BRAND.blueBright }, { label:"Earned (EV)", v:totalEV, text:fmtM(totalEV), c:EMERALD }]} />
+              color: STEP.released, visual: executing.length ? <PairBars T={T} rows={[
+                { label:"Released (AC)", v:totalAC, text:fmtM(totalAC), c:STEP.released }, { label:"Earned (EV)", v:totalEV, text:fmtM(totalEV), c:EMERALD }]} />
                 : undefined, meter: totalEV > 0 ? Math.min(1, totalAC / Math.max(totalEV, totalAC)) : 0 },
           ]} />
       </div>
@@ -8502,7 +8502,7 @@ function PerformancePage({ T, session, onSelectProject }) {
           legend={[
             { label:`Planned value (PV) ${fmtM(totalPV)}`, color:GOLD, line:true },
             { label:`Earned value (EV) ${fmtM(totalEV)}`, color:EMERALD },
-            { label:`Released (AC) ${fmtM(totalAC)}`, color:T.info },
+            { label:`Released (AC) ${fmtM(totalAC)}`, color:STEP.released },
             ...(scurve.days ? [{ label: scurve.days > 0 ? "Behind the plan" : "Ahead of the plan", color: scurve.days > 0 ? AMBER : EMERALD, dash:true }] : []),
           ]}
           footer={`Plan to come is dashed. BAC ${fmtM(scurve.bac)} across ${executing.length - scurve.left} project${executing.length - scurve.left === 1 ? "" : "s"}`
@@ -8531,7 +8531,7 @@ function PerformancePage({ T, session, onSelectProject }) {
               <PairBars T={T} size="md" gap={10} rows={[
                 { label:"Planned (PV)", v:totalPV, text:fmtM(totalPV), c:GOLD },
                 { label:"Earned (EV)", v:totalEV, text:fmtM(totalEV), c:EMERALD },
-                { label:"Released (AC)", v:totalAC, text:fmtM(totalAC), c:T.info },
+                { label:"Released (AC)", v:totalAC, text:fmtM(totalAC), c:STEP.released },
               ]} />
               <div style={{ display:"flex", flexWrap:"wrap", gap:6 }}>
                 <span title="Schedule variance = EV − PV" style={{ padding:"3px 9px", borderRadius:R.pill, ...TYPE.caption, fontWeight:600, color:varClr(portSV) === T.dim ? T.dim : T.textOf(varClr(portSV)), border:`1px solid ${T.border}` }}>SV {fmtMv(portSV)}</span>
@@ -9159,12 +9159,14 @@ function ProjectStickyBar({ T, show, h, isCompact, onBack, returnLabel, code, na
   return (
     <div style={{ position:"sticky", top:0, height:0, zIndex:36 }}>
       <div data-project-bar="" aria-hidden={!show} style={{
-        position:"absolute", left:0, right:0, top:0, height:h, boxSizing:"border-box",
+        position:"absolute", left:0, right:0, top:0, height:h, boxSizing:"border-box", isolation:"isolate",
         display:"flex", alignItems:"center", gap:SP.md, padding:`0 ${isCompact ? SP.lg : SP.xxl}px`,
-        background:T.hero, borderBottom:`1px solid ${T.heroBorder}`, boxShadow: show ? "0 8px 22px -14px rgba(0,0,0,0.55)" : "none",
+        // the hero may be translucent (living themes): it sits on the page colour, so nothing shows through the title
+        background:T.page, borderBottom:`1px solid ${T.heroBorder}`, boxShadow: show ? "0 8px 22px -14px rgba(0,0,0,0.55)" : "none",
         opacity: show ? 1 : 0, transform: show ? "none" : "translateY(-8px)", pointerEvents: show ? "auto" : "none",
         transition:`opacity ${MOTION.base}, transform ${MOTION.base}`,
       }}>
+        <span aria-hidden="true" style={{ position:"absolute", inset:0, background:T.hero, zIndex:-1 }} />
         <button type="button" onClick={onBack} tabIndex={show ? 0 : -1} title={`Back to ${returnLabel || "Projects"}`}
           aria-label={`Back to ${returnLabel || "Projects"}`} className="pmo-focusable"
           style={{ display:"inline-flex", alignItems:"center", justifyContent:"center", width:28, height:28, flexShrink:0,
@@ -10438,10 +10440,6 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           </Suspense>
         )}
 
-        {SAP_ON && session?.role === "pmo" && !(typeof window !== "undefined" && window.__PMO_SIM__) && (
-          <Suspense fallback={null}><SapCard T={T} session={session} supa={supa} code={details.code} released={details.amount_released} onOpenCheck={onOpenSap} /></Suspense>
-        )}
-
         {/* Wave 3 (perf): a compact people tile (no stretched card with an empty band); the space it gave
             back holds the Money and progress tile below. */}
         <Card title={pms.length > 1 ? "People Responsible" : "Person Responsible"} style={{ display:"flex", flexDirection:"column" }}>
@@ -10461,7 +10459,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                         <div style={{fontSize:15, fontWeight:700, color:T.text}}>{u.full_name || u.username || "—"}</div>
                         <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:3 }}>
                           <span style={{fontSize:12, color:T.muted}}>@{u.username}</span>
-                          <span style={{display:"inline-block", fontSize:10, fontWeight:700, background:"rgba(59,130,246,0.12)", color:T.textOf(BRAND.blue), padding:"2px 10px", borderRadius:R.pill}}>Project Manager</span>
+                          <span style={{display:"inline-block", fontSize:10, fontWeight:700, background:"rgba(59,130,246,0.12)", color:T.mode === "light" ? T.textOf(BRAND.blue) : T.textOf(BRAND.blueBright), padding:"2px 10px", borderRadius:R.pill}}>Project Manager</span>
                         </div>
                       </div>
                       {canEditPmo(session) && pms.length > 1 && (
@@ -10538,7 +10536,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
                             title={`Message ${u.full_name || u.username} on WhatsApp`}
                             style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px",
                               background:"rgba(37,211,102,0.10)", border:"1px solid rgba(37,211,102,0.45)",
-                              borderRadius:R.pill, color:"#25D366", fontSize:11.5, fontWeight:600,
+                              borderRadius:R.pill, color:T.textOf("#25D366"), fontSize:11.5, fontWeight:600,
                               textDecoration:"none" }}>
                             <MessageCircle size={12} /> WhatsApp
                           </a>
@@ -10626,6 +10624,11 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
         {!moneyLeft && renderMoneyTile()}
 
         </div>
+
+        {/* What SAP says about this project: one strip across both columns, so neither column is stretched. */}
+        {SAP_ON && tab === "overview" && session?.role === "pmo" && !(typeof window !== "undefined" && window.__PMO_SIM__) && (
+          <Suspense fallback={null}><SapCard T={T} session={session} supa={supa} code={details.code} released={details.amount_released} onOpenCheck={onOpenSap} /></Suspense>
+        )}
 
         {/* RACI sits in the space below Person Responsible. It spans the grid
             rather than living inside that column: four readable columns need

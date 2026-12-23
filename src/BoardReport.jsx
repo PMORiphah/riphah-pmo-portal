@@ -1084,7 +1084,7 @@ export function BoardReportsPage({ T, session, supa, isCompact, initialReport = 
   const Cover = ({ r, size = 1 }) => {
     const per = periodOf(ymOf(r));
     return (
-      <div aria-hidden="true" style={{ position:"relative", overflow:"hidden", isolation:"isolate", flexShrink:0, width:120 * size, height:156 * size, borderRadius:R.md,
+      <div aria-hidden="true" data-br-cover="" style={{ position:"relative", overflow:"hidden", isolation:"isolate", flexShrink:0, width:120 * size, height:156 * size, borderRadius:R.md,
         background:`linear-gradient(150deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 60%, #23306B 100%)`, boxShadow:"0 10px 28px rgba(3,8,16,.35)",
         border:"1px solid rgba(255,255,255,.1)", color:"#fff", padding:10 * size, display:"flex", flexDirection:"column", justifyContent:"flex-end" }}>
         <svg width={140 * size} height={140 * size} viewBox="0 0 140 140" style={{ position:"absolute", right:-50 * size, top:-46 * size, zIndex:-1, opacity:.7 }}>

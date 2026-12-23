@@ -12,7 +12,7 @@ export const V2_META = [
       "page": "#05070F",
       "hero": "#0C111F",
       "accent": "#7CCFE4",
-      "line": "#F0B46A"
+      "line": "#F0DDB4"
     }
   },
   {
