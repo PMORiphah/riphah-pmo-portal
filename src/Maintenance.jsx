@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Wrench } from "lucide-react";
 import { TYPE } from "./theme.js";
-import { backendState, maintenanceOn, setMaintenance } from "./backendCheck.js";
+import { KNOWN_OUTAGE, backendState, maintenanceOn, setMaintenance } from "./backendCheck.js";
 import { activeTheme } from "./themeBoot.js";
 
 /* "Under maintenance" notice (PMO, 24 Dec 2026, option 1 of 4): takes the place of the sign-in box while the database
@@ -96,7 +96,7 @@ export function MaintenanceGate({ notice, children }) {
       const s = await backendState(); busy = false;
       if (!alive) return;
       maybe = s === "unsure" && navigator.onLine !== false ? maybe + 1 : 0;
-      if (s === "up" || maybe >= 3) { setMaintenance(false); window.location.reload(); return; }
+      if (s === "up" || (maybe >= 3 && !KNOWN_OUTAGE)) { setMaintenance(false); window.location.reload(); return; }
       timer = setTimeout(look, 30000);
     };
     look();

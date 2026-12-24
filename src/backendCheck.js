@@ -2,10 +2,15 @@
 // database was paused and people only saw a sign-in that failed). A paused project loses its address, so the request
 // itself fails; a project that is stopping or starting answers with a 5xx.
 const SUPA_URL = "https://prmxkecomqqngvrmytcj.supabase.co";
-const FLAG = "pmo-maintenance";   // sessionStorage: this tab is showing the notice
+const SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBybXhrZWNvbXFxbmd2cm15dGNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI0MDUxNzAsImV4cCI6MjA5Nzk4MTE3MH0.4MtGQqpuv9DdPOdoyKTh-RbHG9JAgTV94TJW74apAw8";   // the public key, as in auth.js
+const FLAG = "pmo-maintenance";   // sessionStorage: "1" this tab shows the notice, "0" the database answered this tab
 
-export const maintenanceOn = () => { try { return sessionStorage.getItem(FLAG) === "1"; } catch { return false; } };
-export const setMaintenance = (on) => { try { on ? sessionStorage.setItem(FLAG, "1") : sessionStorage.removeItem(FLAG); } catch {} };
+// true = a known outage: everyone gets the notice at once, whatever their network makes of the missing address, until
+// the database really answers. Set it back to false after the restore; the check below then works on its own.
+export const KNOWN_OUTAGE = true;
+
+export const maintenanceOn = () => { try { const f = sessionStorage.getItem(FLAG); return KNOWN_OUTAGE ? f !== "0" : f === "1"; } catch { return KNOWN_OUTAGE; } };
+export const setMaintenance = (on) => { try { sessionStorage.setItem(FLAG, on ? "1" : "0"); } catch {} };
 
 const ask = async (url, opts) => {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 15000);
@@ -19,9 +24,11 @@ const ask = async (url, opts) => {
 export async function backendState() {
   const url = SUPA_URL + "/auth/v1/health";
   try {
-    const r = await ask(url);
+    const r = await ask(url, { headers: { apikey: SUPA_KEY } });
     if (r.slow) return "unsure";
-    return r.status >= 500 ? "down" : "up";
+    if (r.status >= 500) return "down";
+    // a real answer is JSON; a network's own block or sign-in page is not
+    return /json/i.test(r.headers.get("content-type") || "") ? "up" : "unsure";
   } catch {}
   try { await ask(url, { mode: "no-cors" }); return "unsure"; } catch {}
   if (typeof navigator !== "undefined" && navigator.onLine === false) return "unsure";
