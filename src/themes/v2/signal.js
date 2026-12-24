@@ -1,15 +1,16 @@
 // Monsoon (Version 2.0; schema key "signal", the round-1 key, kept so a saved choice still finds it). A rainy night seen
 // through the office window: a wet avenue under amber lamps, a few cars, the Margalla hills behind, drops on the glass.
 //
-// The picture is one rendered plate (monsoonRoad.js, public/themes/art/monsoon-road.webp), composed once per size at the
-// screen's own resolution; each frame only adds light to it, so it is sharp on every machine and costs little.
-//  - the dashboard header and the Projects strip / project header are canvases of the living engine (layer, draw2d);
+// The picture is one rendered plate (monsoonRoad.js, public/themes/art/monsoon-road.webp), always at the screen's own resolution.
+//  - the dashboard header and the Projects strip / project header are alive (monsoonLive.js): traffic, rippling wet road, mist, rain,
+//    running drops, far lightning. Reduced motion, the Simulation and a browser without WebGL2 get the still picture;
 //  - every page header shows another corner of the same city as a still (blob URL in --ms-city), the sidebar a very small one;
 //  - the living budget (src/living/river.js) looks out of the same window.
 // Where the words stand is measured (textOn): the scene is shaded there and no light, rain or drop is drawn on them.
 // Until the plate is here, or if it never comes, the panes keep their plain midnight. Nothing runs until the builder is called.
 import { chrome2, font, alive, layer, livingCss, enterCss } from "./kit2.js";
-import { layout, crop, drawScene, still, road, slices, loadPlate, loadCars } from "./monsoonRoad.js";
+import { layout, crop, drawScene, still, picture, slices, loadPlate, loadLive } from "./monsoonRoad.js";
+import { live, liveFailed } from "./monsoonLive.js";
 
 const QUINT = "cubic-bezier(.22,1,.36,1)";      // condense: ease-out-quint
 
@@ -407,60 +408,85 @@ function world(o, solids) {
   if (!DOC.getElementById("msPlan")) { const s = DOC.createElement("div"); s.setAttribute("aria-hidden", "true"); s.style.cssText = "position:absolute;width:0;height:0;overflow:hidden"; const g = (id, c) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".46"/><stop offset="1" stop-color="${c}" stop-opacity=".12"/></linearGradient>`; s.innerHTML = `<svg width="0" height="0"><defs>${g("msPlan", "#7EE0FF")}${g("msPlanB", "#FFAE3D")}</defs></svg>`; DOC.body.appendChild(s); }
 
   // ── the two living windows: the dashboard header and the Projects strip / project header ──
-  const KEY = "pmo-v2-moment-signal", SIM = !!window.__PMO_SIM__, cars = []; let met = false; try { met = !!sessionStorage.getItem(KEY); } catch {}
+  const KEY = "pmo-v2-moment-signal", SIM = !!window.__PMO_SIM__; let met = false, moving = null; try { met = !!sessionStorage.getItem(KEY); } catch {}      // moving = the art of the living road, once it is here
+  let HQ = false; try { HQ = localStorage.getItem("pmo-living-hq") === "1"; } catch {}      // test captures only
+  // How many pictures a second: as many as the screen shows, up to 60 (30 on a phone or to save power). When the page falls behind, the road takes fewer; it is never
+  // blurred and never stops. A screen that itself shows only 30 is told from a slow machine: its beat is steady, and fewer pictures of the road do not make it quicker
+  const pace = { step: 0, n: 0, sum: 0, last: 0, min: 1e3, since: 0, good: 0, wait: 12, was: 0, slow: 0, up: 0, thrift: false, gaps: coarse ? [32, 40, 48] : [17, 32, 48, 64, 80],
+    tick(t) { const d = t - this.last; this.last = t; if (d <= 0 || d > 400) { this.fresh(t); return; } this.n++; this.sum += d; this.min = Math.min(this.min, d);
+      if (t - this.since < 1500 || HQ) return; const avg = this.sum / this.n, steady = this.min > .8 * avg, lim = Math.max(coarse ? 28 : 25, this.slow);
+      if (avg > lim) { this.good = 0; if (this.up && t - this.up < 6000) this.wait = Math.min(this.wait * 2, 240); this.up = 0; if (this.step === 1 && steady && this.was && avg > this.was * .9) { this.slow = avg * 1.2; this.step = 0; } else { if (!this.step) this.was = steady ? avg : 0; this.step = Math.min(this.gaps.length - 1, this.step + 1); } }
+      else if (++this.good > this.wait && this.step) { this.step--; this.good = 0; this.up = t; } this.fresh(t); },
+    fresh(t) { this.since = t; this.n = this.sum = 0; this.min = 1e3; },
+    get gap() { return Math.max(this.gaps[this.step], this.thrift ? 32 : 0); } };
+  try { const n = navigator; if (n.connection && n.connection.saveData) pace.thrift = true; else if (n.getBattery) n.getBattery().then((b) => { const f = () => { pace.thrift = !b.charging && b.level < .2; }; f(); b.addEventListener("levelchange", f); b.addEventListener("chargingchange", f); }).catch(() => {}); } catch { /* not told */ }
+  let touched = now(); for (const e of ["pointermove", "keydown", "scroll", "touchstart"]) addEventListener(e, () => { touched = now(); }, { passive: true, capture: true });
   function pane(kind) {
-    const v = V[kind], sel = kind === "hero" ? '[data-tour="hero"]' : WIN; let P = null, job = null, from = null, since = 0, at = 0, tries = 0, seen = "", host = null, wipes = [], last = null, drawn = 0;
-    // The engine's own canvas is only the clock here (when to draw, when to rest). The picture has a sheet of its own that always keeps the
-    // screen's full resolution: a slow machine gets fewer frames, never a blurred street.
-    const sheet = canvasOf(1, 1), x = sheet.getContext("2d"); sheet.className = "pmo-living pmo-living-sheet"; sheet.setAttribute("aria-hidden", "true"); const foot = sheet.cloneNode();      // on a phone: the calm lower part, painted once, under the sheet
+    const v = V[kind], sel = kind === "hero" ? '[data-tour="hero"]' : WIN; let P = null, job = null, at = 0, tries = 0, seen = "", host = null, last = null, drawn = 0, raf = 0, inView = true, held = false, rested = SIM, kept = false, shown = 0;
+    // The engine's own canvas only tells where the window is, how large it is and whether anything rests (its guard may put it to sleep on a slow page: `tend` has a
+    // clock of its own). The live picture has its own canvas and its own loop; `sheet` holds the still picture, or the old view while it melts into a new one; `foot` is the calm lower part of a phone's header.
+    const sheet = canvasOf(1, 1), x = sheet.getContext("2d"); sheet.className = "pmo-living pmo-living-sheet"; sheet.setAttribute("aria-hidden", "true"); const foot = sheet.cloneNode();
     // the crop: the header's own layout, or for the windows the road low on the right, just above the bar
-    const compose = (W, H, q, calm, opt) => {
-      const phone = W < 620, words = v.rects.words || [], o = { W, H, q, img: plate, rects: words, keep: v.rects, phone: phone && kind === "hero", cars }; let L;
+    const compose = function* (W, H, q, calm, opt) {
+      const phone = W < 620, words = v.rects.words || [], o = { W, H, q, img: plate, rects: words, keep: v.rects, phone: phone && kind === "hero" }; let L;
       if (kind === "hero") { L = layout(W, H, words.length ? words : [[0, 0, W * .3, H]], phone); if (phone) o.band = Math.min(H, L.hy + 190 * L.s);
         // a narrow window: the figures wrap and stand where the road would lie. The road moves to the largest open piece of glass
         else if (words.some((r) => r[1] > L.hy + 6 && r[2] > W * .45) || words.filter((r) => r[1] > L.hy + 6).length > 2) { const hz = []; for (let y = 90; y < H - 40; y += 14) hz.push(y); L = corner(VIEWS.road, W, H, hz, v.rects, words, { down: 74, dear: 2.6 }); if (H - L.hy > 150 * L.s) L.low = [L.hy + 70 * L.s, L.hy + 145 * L.s, 1]; } }
       else { const h = DOC.querySelector(WIN), mix = h && h.querySelector('[data-stage-mix] > [role="group"]'), hz = [];
-        if (mix && !phone) hz.push(Math.round(mix.getBoundingClientRect().top - h.getBoundingClientRect().top) - 7); else if (phone) hz.push(H - 26); else for (let y = H - 80; y < H - 44; y += 8) hz.push(y);
-        L = corner(phone ? VIEWS.bend : VIEWS.road, W, H, hz, v.rects, words, { dear: mix ? .7 : 2.6 }); }
-      return calm ? still(o, L) : road(o, L, opt);
+        if (mix && !phone) hz.push(Math.round(mix.getBoundingClientRect().top - h.getBoundingClientRect().top) - 7); else if (phone) hz.push(H - 26); else for (let y = H - 104; y <= H - 64; y += 8) hz.push(y);
+        L = corner(phone ? VIEWS.bend : VIEWS.road, W, H, hz, v.rects, words, { dear: mix ? .7 : 2.6 }); L.bar = !!mix; }
+      if (calm || !moving || liveFailed()) return { still: yield* still(o, L) };
+      const base = o.band < H ? picture(o, L) : null; yield; const r = yield* live({ ...o, img: moving.empty, water: moving.water, cars: moving.cars }, L, opt);
+      return r ? Object.assign(r, { base }) : { still: yield* still(o, L) };
     };
-    const drop = () => { if (job) job(); job = null; if (P && P.free) P.free(); if (from) from.width = 0; P = from = null; };
+    const drop = () => { if (job) job(); job = null; if (P && P.free) P.free(); P = null; kept = false; sheet.width = foot.width = 1; };
+    // another size: the last picture stays, cut off rather than stretched and well shaded because the words have moved, until the new one melts through
+    const keep = (W, H) => { if (P && !P.dead) { const y = P.frame ? P.band : P.H; if (P.frame) { P.frame(0); sheet.width = P.w; sheet.height = P.h; x.drawImage(P.canvas, 0, 0); } if (job) job(); job = null; if (P.free) P.free(); x.fillStyle = "rgba(6,14,38,.62)"; x.fillRect(0, 0, sheet.width, sheet.height); Object.assign(sheet.style, { animation: "none", transition: "none", opacity: "1", width: `${P.W}px`, height: `${y}px` }); P = null; kept = true; foot.width = 1; } else if (!kept) drop(); };
     const begin = (W, H, q, calm, opt = {}) => {
-      const key = v.key, rects = v.rects; if (job) job();
-      job = slices(compose(W, H, q, calm, opt), (r) => { job = null; if (!r) return; const old = P; if (from) from.width = 0; from = null;
-        if (old && old.free) { const melt = opt.melt && old.W === W && old.H === H && old.q === q; old.free(melt); if (melt) { from = old.base; since = now(); } }
-        P = calm ? { pic: r } : r; Object.assign(P, { W, H, q, key, rects, calm }); const w = calm ? r.width : r.w, h = calm ? r.height : r.h, part = !calm && r.band < H; if (sheet.width !== w || sheet.height !== h) { sheet.width = w; sheet.height = h; } sheet.style.height = part ? `${r.band}px` : "100%"; if (part) { foot.width = w; foot.height = r.base.height; foot.getContext("2d").drawImage(r.base, 0, 0); } else foot.width = 1; if (calm) { x.clearRect(0, 0, w, h); x.drawImage(r, 0, 0); r.width = 0; } else { if (!DOC.hidden) paint(now(), 0); job = slices(r.gather(), () => { job = null; }); } }, !P);
+      const key = v.key, rects = v.rects; let melt = false; if (job) job();
+      // just before the new view takes the canvas, the old one is kept on the sheet; it melts away over the new one
+      opt.swap = () => { if (kept || P && P.still && opt.melt) { Object.assign(sheet.style, { animation: "none", transition: "none", opacity: "1" }); melt = true; return; } if (!opt.melt || !P || P.dead || P.W !== W || P.H !== H || P.q !== q) return; P.frame(0); sheet.width = P.w; sheet.height = P.h; x.drawImage(P.canvas, 0, 0); Object.assign(sheet.style, { animation: "none", transition: "none", opacity: "1", width: "100%", height: `${P.band}px` }); melt = true; };
+      job = slices(compose(W, H, q, calm, opt), (r) => { job = null; if (!r) return; const c = L.canvas; if (!c || !c.parentNode) { if (r.free) r.free(); P = null; return; }
+        if (r.still) { if (P && P.free) P.free(); const p = r.still; sheet.width = p.width; sheet.height = p.height; Object.assign(sheet.style, { animation: kept ? "none" : "", transition: "", opacity: "", width: "100%", height: "100%" }); kept = false; x.drawImage(p, 0, 0); p.width = 0; foot.width = 1; P = { still: true, early: moving === null }; }
+        else { const n = r.canvas; if (n.parentNode !== c.parentNode) { n.style.cssText = c.style.cssText; sheet.before(n); } n.style.height = r.band < H ? `${r.band}px` : "100%"; if (r.base) { foot.width = r.base.width; foot.height = r.base.height; foot.getContext("2d").drawImage(r.base, 0, 0); r.base.width = 0; r.base = null; } P = r; kept = false; view.disconnect(); inView = true; view.observe(n); P.frame(0);
+          if (melt) { void sheet.offsetWidth; sheet.style.transition = "opacity .45s ease-out"; sheet.style.opacity = "0"; setTimeout(() => { if (P === r) { sheet.width = 1; sheet.style.width = "100%"; } }, 600); } else sheet.width = 1; go(); }
+        Object.assign(P, { W, H, q, key, rects, calm }); }, !P);
     };
-    const paint = (t, dt) => {
-      wipes = wipes.filter((p) => t - p.t < 6000); for (const p of wipes) p.a = clamp(1 - (t - p.t - 1400) / 4600);
-      const k = from ? 1 - (t - since) / 420 : 0; if (from && k <= 0) { from.width = 0; from = null; }
-      P.frame(x, t / 1000, dt, { wipes, every: !!from }); if (from) { x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = k; x.drawImage(from, 0, 0); x.globalAlpha = 1; } drawn = t;
-    };
-    if (!coarse) addEventListener("pointermove", (e) => { const h = L.canvas; if (e.pointerType === "touch" || !h || !P || !e.target.closest || !e.target.closest(sel)) { last = null; return; } const b = h.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; if (!last || Math.hypot(x - last[0], y - last[1]) > 5) { wipes.push({ x, y, x0: last ? last[0] : x, y0: last ? last[1] : y, w: 40, t: now() }); if (wipes.length > 160) wipes.shift(); last = [x, y]; } }, { passive: true });
-    const L = layer({ where: kind === "hero" ? "hero" : WIN, name: kind, scale: .05, budget: 400, fps: coarse ? 24 : 30, still: 30, calm: SIM ? true : null, draw2d(_, f) {
-      const t = now(), el = DOC.querySelector(sel), box = L.canvas.parentNode, [W, H] = L.canvas._css; v.calm = f.calm; v.wake = L._wake;
-      if (el !== host) { host = el; drop(); tries = 0; seen = ""; wipes = []; sheet.width = foot.width = 1; }
-      if (sheet.parentNode !== box) { sheet.style.cssText = foot.style.cssText = L.canvas.style.cssText; box.insertBefore(sheet, L.canvas.nextSibling); if (coarse) box.insertBefore(foot, sheet); }
-      if (!plate) return;      // the pane's own midnight shows
+    // the loop of the live picture
+    const loop = (t) => { raf = 0; if (!P || !P.frame || P.dead || held || DOC.hidden || !inView || !P.canvas.isConnected) return; raf = requestAnimationFrame(loop); pace.tick(t); if (t - drawn < Math.max(pace.gap, t - touched > 60000 ? 32 : 0) - 4) return; const dt = Math.min(.1, (t - drawn) / 1000); drawn = t; P.frame(dt); };
+    const go = () => { if (!raf) raf = requestAnimationFrame(loop); }, view = new IntersectionObserver((e) => { inView = e[e.length - 1].isIntersecting; if (inView) go(); });
+    DOC.addEventListener("visibilitychange", () => { if (!DOC.hidden) go(); });
+    if (HQ) (window.__msLive = window.__msLive || {})[kind] = { hold(on) { held = on; if (!on) go(); }, step(dt) { if (P && P.frame) P.frame(dt); }, get P() { return P; }, pace };
+    if (!coarse) addEventListener("pointermove", (e) => { const h = L.canvas; if (e.pointerType === "touch" || !h || !P || !P.rub || !e.target.closest || !e.target.closest(sel)) { last = null; return; } const b = h.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; if (last) P.rub(last[0], last[1], x, y); last = [x, y]; }, { passive: true });
+    const L = layer({ where: kind === "hero" ? "hero" : WIN, name: kind, scale: .05, budget: 400, fps: 12, still: 30, calm: SIM ? true : null, draw2d(_, f) { rested = f.calm; tend(); } });
+    const tend = () => {
+      const f = { calm: rested }, t = now(), el = DOC.querySelector(sel); if (!el || !L.canvas || !L.canvas.isConnected || !L.canvas._css) { if (host && !el) { host = null; drop(); } return; } const box = L.canvas.parentNode, [W, H] = L.canvas._css; v.calm = f.calm; v.wake = L._wake;
+      if (el !== host) { host = el; shown = t; drop(); tries = 0; seen = ""; last = null; }
+      if (sheet.parentNode !== box) { sheet.style.cssText = foot.style.cssText = L.canvas.style.cssText; box.insertBefore(sheet, L.canvas.nextSibling); if (coarse) box.insertBefore(foot, L.canvas.nextSibling); }
+      if (P && P.dead) { P = null; sheet.width = 1; }      // the graphics context went away, or the other window took it: begin again
+      if (!f.calm) fetchLive(); if (!plate) return; if (!f.calm && moving === null && !P && t - Math.max(plateAt, shown) < 1200) return;      // the pane's own midnight shows; when only the living art is late, the still picture comes first
       const q = Math.min(Q(), Math.sqrt(4e6 / (W * H)));
       if (!P && !job) {      // first find out where the words stand (figures count up, fonts arrive): twice the same answer, or 0.8 s
         if (!f.calm && t - at < 110) return; at = t; v.calm = false; scan(); v.calm = f.calm; if (!f.calm && v.key !== seen && tries++ < 7) { seen = v.key; return; }
         const first = kind === "hero" && !met && !f.calm; if (first) { met = true; try { sessionStorage.setItem(KEY, "1"); } catch { /* private window */ } }
-        begin(W, H, q, f.calm, { arrive: first });
+        begin(W, H, q, f.calm, { arrive: first && !!moving });
       } else if (P && !job) {
-        if (P.W !== W || P.H !== H || P.q !== q || P.calm !== f.calm) { drop(); sheet.width = foot.width = 1; v.calm = false; scan(); begin(W, H, q, f.calm, { fade: .35 }); }      // another size: the words have moved, so nothing of the old picture may stand behind them
+        if (P.W !== W || P.H !== H || P.q !== q || P.calm !== f.calm) { keep(W, H); v.calm = false; scan(); begin(W, H, q, f.calm); }      // another size: the words have moved, so nothing of the old picture may stand behind them
         else if (P.key !== v.key) {      // the words changed: once they stand still, only a real move composes the view again, and the old one melts into it
           if (near(v.rects, P.rects)) P.key = v.key;
-          else if (f.calm) begin(W, H, q, true); else if (seen !== v.key) { seen = v.key; at = t; } else if (t - at > 900) begin(W, H, q, false, { fade: 0, melt: true, prev: P.drops });
+          else if (f.calm || P.still) begin(W, H, q, f.calm); else if (seen !== v.key) { seen = v.key; at = t; } else if (t - at > 900) begin(W, H, q, false, { melt: true, prev: P.drops });
         }
       }
-      if (!P || P.calm || f.calm) return;
-      if (t - drawn < [0, 47, 63, 80][Math.min(3, L.debug().level)]) return;      // the engine asks for relief: 20, 15, then 12 frames a second, every one of them sharp
-      paint(t, Math.min(.05, (t - drawn) / 1000));
-    } });
+      if (P && P.still && !job && !f.calm && moving && !liveFailed() && (P.early || t - at > 4000)) { at = t; begin(W, H, q, false, { melt: true }); }      // the living art has come, or the context was lost while the view was being made: once more
+      if (P && P.frame && !raf) go();
+    };
+    setInterval(() => { if (!DOC.hidden && !rested) tend(); }, 120);
     return L;
   }
-  const panes = [pane("hero"), pane("win")]; let asked = 0;
-  const fetchCity = () => { if (plate || asked && now() - asked < 4000) return; asked = now(); loadPlate().then((im) => { if (!im || plate) return; plate = im; scanSoon(0); for (const p of panes) p._wake(); if (!SIM) loadCars().then((c) => { cars.push(...c); }); }); };
-  fetchCity(); addEventListener("online", fetchCity);
+  let asked = 0, plateAt = 0, liveAsked = 0, liveTries = 0; const panes = [];
+  const wakeAll = () => { for (const p of panes) p._wake(); };
+  const fetchCity = () => { if (plate || asked && now() - asked < 4000) return; asked = now(); loadPlate().then((im) => { if (!im || plate) return; plate = im; plateAt = now(); scanSoon(0); wakeAll(); }); };
+  const fetchLive = () => { if (SIM || moving || liveAsked && (moving === null || liveTries > 5 || now() - liveAsked < 30000)) return; liveAsked = now(); liveTries++; loadLive().then((a) => { moving = a || false; wakeAll(); }); };      // only where something may move
+  panes.push(pane("hero"), pane("win"));
+  fetchCity(); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) fetchLive(); addEventListener("online", fetchCity);
 }
