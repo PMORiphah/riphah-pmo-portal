@@ -2,7 +2,8 @@
 import './themeBoot.js'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
+import App, { MaintenancePage } from './App.jsx'
+import { MaintenanceGate } from './Maintenance.jsx'
 
 // simulation.html (written by scripts/sim/make-sim-html.mjs) loads this same bundle. There, the
 // portal itself never starts: the simulation does, and only when public/sim-boot.js has run and
@@ -38,5 +39,6 @@ if (SIM_PAGE) {
     });
   }
 
-  ReactDOM.createRoot(document.getElementById('root')).render(<App />)
+  ReactDOM.createRoot(document.getElementById('root')).render(
+    <MaintenanceGate notice={<MaintenancePage />}><App /></MaintenanceGate>)
 }
