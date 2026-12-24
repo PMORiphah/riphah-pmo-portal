@@ -425,7 +425,7 @@ export default function meridian() {
   const LIVE = `${H}[data-living-app]:not([data-living-app="off"]):not([data-living-app="lost"])`;
 
   cache = {
-    key: K, name: "Noon", mode: "light", group: "2.0",
+    key: K, name: "Aqua", mode: "light", group: "2.0",
     blurb: "Midday sun through clear water. The budget stands in five glass tanks.",
     swatch: { side: DEEP, page: PAGE, hero: "#E8F6F8", accent: BLUE, line: AQUA },
     fonts: [

@@ -464,7 +464,7 @@ export default function hashiya() {
     + `rgba(255,228,150,.10) 238deg, rgba(255,236,176,${b}) 258deg, rgba(255,248,222,${a}) 268deg 272deg, rgba(255,236,176,${b}) 282deg, rgba(255,228,150,.10) 302deg, `
     + `transparent 320deg, rgba(70,44,0,${c}) 358deg 360deg)`;
   cache = {
-    key: K, name: "Hashiya", mode: "light", group: "2.0",
+    key: K, name: "Imperial", mode: "light", group: "2.0",
     blurb: "A cream manuscript in lapis and gold leaf. Every project is on the page.",
     swatch: { side: LAPIS, page: PAGE, hero: "#F6EEDD", accent: GOLD, line: LAPIS_UI },
     fonts: [

@@ -27,7 +27,8 @@ import { TYPE, SP, R, MOTION, CATEGORICAL, STEP } from "./theme.js";
 function useDismissChartTooltipOnScroll() {
   const [remountKey, setRemountKey] = useState(0);
   useEffect(() => {
-    const dismiss = () => setRemountKey(k => k + 1);
+    // real scrolling only: the Aqua look sends itself a made-up scroll event on hover
+    const dismiss = (e) => { if (e.isTrusted) setRemountKey(k => k + 1); };
     window.addEventListener("scroll", dismiss, { passive: true, capture: true });
     return () => window.removeEventListener("scroll", dismiss, { capture: true });
   }, []);
@@ -259,7 +260,10 @@ export function PlannedActualChart({ T, data: rawData, height = 300, fmt, isMobi
 // ─── DONUT ───────────────────────────────────────────────────────────────────
 // Centre label carries the total so the chart answers a question on its own.
 export function Donut({ T, data, height = 230, total, totalLabel, onSlice, activeKey, fmt }) {
-  const shown = data.filter(d => d.value > 0);
+  // Same slices, same array: a new array on every page refresh restarted the draw-in,
+  // which blanked the pie and swallowed a click made at that moment.
+  const sig = data.map(d => `${d.key}|${d.name}|${d.value}|${d.color}`).join("~");
+  const shown = useMemo(() => data.filter(d => d.value > 0), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const [hoverKey, setHoverKey] = useState(null);
   const chartRemountKey = useDismissChartTooltipOnScroll();
   return (

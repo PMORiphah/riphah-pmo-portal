@@ -122,7 +122,7 @@ export default function nero() {
   const SHADOW = `inset 0 1px 0 ${W(.05)}, 0 0 0 1px ${B(.07)}, 0 18px 36px -24px rgba(0,0,0,.9)`;
 
   cache = {
-    key: K, name: "Onyx", mode: "dark", group: "2.0",
+    key: K, name: "Prestige", mode: "dark", group: "2.0",
     blurb: "Green-black marble and brass, like a fine watch shop. The budget is read off one great dial.",
     swatch: { side: SIDE, page: PAGE, hero: "#0C1A14", accent: BRASS, line: LIGHT },
     fonts: [

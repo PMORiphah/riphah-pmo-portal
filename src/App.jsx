@@ -2514,8 +2514,10 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
   const worst = blocked.reduce((a, b) => (b.value > a.value ? b : a), blocked[0]);
   const worstPct = ((worst.value / total) * 100).toFixed(1);
 
-  // Wave 2: ChartCard frame. The donut repeated the strip's counts, so it is gone; the
-  // stage key below keeps each stage's note and count (same data, one visual).
+  // The pie is wanted by the PMO (24 Dec 2026): Wave 2 had dropped it as a repeat of the strip.
+  const slices = stages.filter(st => st.value > 0)
+    .map(st => ({ key:st.key, name:st.label, value:st.value, color:st.color }));
+
   return (
     <CChartCard T={T} icon={ClipboardList} color={T.info} data-chart="pdd-pipeline" style={{ flexShrink:0 }}
       title="Approvals pipeline"
@@ -2616,10 +2618,18 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
         </div>
       </div>
 
-      {/* Stage key: each stage's note and count, clickable like the strip (the donut that
-          repeated these counts was removed in Wave 2). */}
-      <div style={{ display:"grid", gap:2, marginTop:SP.md,
-        gridTemplateColumns: isCompact ? "1fr" : "repeat(auto-fill, minmax(250px, 1fr))" }}>
+      {/* The pie with the total in its middle; a slice filters like a stage does. */}
+      <div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap: isCompact ? SP.md : SP.xl, marginTop:SP.lg }}>
+      {slices.length > 1 && (
+        <div data-pipeline-pie style={{ width: isCompact ? "100%" : 260, flexShrink:0 }}>
+          <Donut T={T} data={slices} height={220} total={total} totalLabel="Total projects"
+            activeKey={activeCard} onSlice={onPick} />
+        </div>
+      )}
+
+      {/* Stage key: each stage's note and count, clickable like the strip. */}
+      <div style={{ flex:"1 1 260px", minWidth:0, display:"grid", gap:2,
+        gridTemplateColumns: isCompact ? "1fr" : "repeat(auto-fill, minmax(max(300px, 40%), 1fr))" }}>
         {stages.map(st => {
           const on = activeCard === st.key;
           return (
@@ -2638,6 +2648,7 @@ function ApprovalPipeline({ T, d, activeCard, onPick, isCompact }) {
             </button>
           );
         })}
+      </div>
       </div>
     </CChartCard>
   );
