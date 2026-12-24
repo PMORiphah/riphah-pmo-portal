@@ -628,7 +628,7 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
                   </div>
                   <div style={{ ...TYPE.label, color: T.muted, marginBottom: SP.sm }}>Try</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {(isPM ? PM_STARTERS : AI_ON ? AI_STARTERS : STARTERS).map((s) => (
+                    {(isPM ? PM_STARTERS.filter((s) => TOURS_ON || !TOUR_RE.test(s)) : AI_ON ? AI_STARTERS : STARTERS).map((s) => (
                       <button key={s} onClick={() => send(s)} className="pmo-focusable pmo-btn"
                         style={{ textAlign: "left", padding: "8px 11px", borderRadius: R.md,
                           background: T.card2, border: `1px solid ${T.border}`,

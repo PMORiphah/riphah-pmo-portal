@@ -160,8 +160,7 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpe
       <PageHero T={T} kicker="AI Studio · Claude" icon={Sparkles} title={title} sub={sub} kpis={kpis}
         switches={<HeroSwitch T={T} value={view} onChange={setView} data-ai-studio-view=""
           items={[["studio", "Inbox & readings"], ["test", testN ? `Assistant test · ${pct(testOk, testN)}%` : "Assistant test"]]} />}
-        actions={<span style={{ display:"inline-flex", alignItems:"center", gap:6 }}><AiBadge T={T} onDark label="Preview" />
-          {!canAct && <span style={{ ...TYPE.caption, color:"rgba(255,255,255,0.75)" }}>View only</span>}</span>} />
+        actions={!canAct && <span style={{ ...TYPE.caption, color:"rgba(255,255,255,0.75)" }}>View only</span>} />
       {view === "test" ? <AssistantTest T={T} session={session} supa={supa} isCompact={isCompact} /> : <>
       <Inbox_ T={T} session={session} supa={supa} isCompact={isCompact} canAct={canAct} sugg={d.sugg}
         projById={projById} pastById={pastById} pddById={pddById} statusOf={statusOf} decided={decided} setDecided={setDecided}
@@ -181,7 +180,7 @@ const JOB_LABELS = { ask:"Assistant answers", briefing:"Assistant briefing", bri
   risks:"Risk suggestions", risk:"Risk suggestions", pdd:"PDD reviews", pdd_review:"PDD reviews", pdds:"PDD reviews",
   readings:"Document readings", past_briefs:"Past project briefs", quality:"Data checks", quality_done:"Data checks", data_quality:"Data checks",
   epdd_files:"E-PDD file readings", assistant_test:"Assistant test", inventory:"Inventory names", inv_price:"Price checks", inv_price_done:"Price checks",
-  past_followup:"Past follow-ups", money_check:"Money checks", money_check_done:"Money checks", lesson:"Lesson drafts", lesson_done:"Lesson drafts", other:"Other" };
+  past_followup:"Past follow-ups", money_check:"Budget checks", money_check_done:"Budget checks", lesson:"Lesson drafts", lesson_done:"Lesson drafts", other:"Other" };
 function jobName(job) {
   const j = String(job || "other").toLowerCase();
   const key = j.includes(":") ? j.slice(j.indexOf(":") + 1) : j;

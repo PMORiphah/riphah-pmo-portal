@@ -154,7 +154,7 @@ import ThemeChooser from "./ThemeChooser.jsx";
 import { FRAUNCES, brandSerif } from "./brandSerif.js";
 import { WORKSPACE_ON } from "./workspace.js";
 import { PROJECT_TYPES, STRATEGIC_PRIORITIES, CURRENT_FY, USUAL_FIELDS, matchChoice, fiscalYears, costCentre, usualValues, codeStart, isCodeStart, usedNumbers,
-  changedOnly, stageHelp, toNumber } from "./projectDefaults.js";
+  changedOnly, cleanCode, stageHelp, toNumber } from "./projectDefaults.js";
 import { SearchSelect, MoneyField, PercentField, StageTips } from "./formFields.jsx";
 import { ProjectPayments } from "./ProjectPayments.jsx";
 import { QuickUpdate } from "./QuickUpdate.jsx";
@@ -1136,7 +1136,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
               borderBottom:`1px solid ${T.sidebarBorder}` }}>
               {avatar(38)}
               {nameBlock(true)}
-              {THEMES_ON && <ThemeChooser T={T} isCompact dark={dark} setDark={setDark} />}
+              {THEMES_ON && <ThemeChooser T={T} isCompact dark={dark} setDark={setDark} budget={session?.role !== "project_manager"} />}
               {!activeTheme() && <IconButton T={T} data-tour="theme-toggle" icon={dark ? Sun : Moon} onClick={() => setDark?.(d => !d)}
                 title={dark ? "Switch to light mode" : "Switch to dark mode"} />}
               <IconButton T={T} icon={LogOut} onClick={() => { setMobileOpen(false); onLogout?.(); }} title="Sign out" />
@@ -1383,7 +1383,7 @@ function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unr
 // ─── TOP BAR ──────────────────────────────────────────────────────────────────
 // Glass header that reads as part of the page rather than a detached bar.
 function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu,
-                 unreadCount = 0, onBellClick, actions, onSearch, quickActions, sinceLabel, freshness }) {
+                 unreadCount = 0, onBellClick, actions, onSearch, quickActions, sinceLabel, freshness, role }) {
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
   const [searchHot, setSearchHot] = useState(false);
   return (
@@ -1452,7 +1452,7 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
       ))}
       <IconButton T={T} icon={Bell} onClick={onBellClick} badge={unreadCount}
         title={unreadCount > 0 ? `${unreadCount} unread update${unreadCount === 1 ? "" : "s"}` : "Updates"} />
-      {!isCompact && THEMES_ON && <ThemeChooser T={T} isCompact={isCompact} dark={dark} setDark={setDark} />}
+      {!isCompact && THEMES_ON && <ThemeChooser T={T} isCompact={isCompact} dark={dark} setDark={setDark} budget={role !== "project_manager"} />}
       {!isCompact && !activeTheme() && <IconButton T={T} data-tour="theme-toggle" icon={dark ? Sun : Moon} onClick={() => setDark(d => !d)}
         title={dark ? "Switch to light mode" : "Switch to dark mode"} />}
       {!isCompact && <Button T={T} variant="ghost" icon={LogOut} onClick={onLogout}>Sign out</Button>}
@@ -2444,7 +2444,7 @@ function TopProjectsBarChart({ T, rows, field, color, valueFmt, height = 320, on
                 <span style={{ display:"flex", alignItems:"baseline", gap:"2px 10px", minWidth:0, flexWrap:"wrap" }}>
                   <span style={{ ...TYPE.bodySm, fontWeight:600, color:T.text, minWidth:0, overflow:"hidden", textOverflow:"ellipsis",
                     whiteSpace:"nowrap", flex:"1 1 160px" }}>{r.name}</span>
-                  <span style={{ display:"inline-flex", alignItems:"center", gap:10, flexShrink:0, maxWidth:"100%", whiteSpace:"nowrap" }}>
+                  <span style={{ display:"inline-flex", flexWrap:"wrap", alignItems:"center", gap:"2px 10px", maxWidth:"100%", whiteSpace:"nowrap" }}>
                     {r.code && r.code !== "-" && <span style={{ ...TYPE.caption, fontFamily:"'JetBrains Mono',monospace", fontSize:10.5, color:T.dim }}>{r.code}</span>}
                     <CStageDots T={T} stage={r.workflow_stage} short size={6} />
                   </span>
@@ -4414,10 +4414,11 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         const apKv = kv("approved_projects", fmtM(overviewKpis.approvedAmt), overviewKpis.approvedCount+" of "+d.total_projects+" projects");
         const buKv = kv("budgeted_projects", fmtM(overviewKpis.budgetedAmt), overviewKpis.budgetedCount+" of "+d.total_projects+" projects");
         const nbKv = kv("non_budgeted_projects", fmtM(overviewKpis.nonBudgetedAmt), overviewKpis.nonBudgetedCount+" of "+d.total_projects+" projects");
-        const rlKv = kv("budget_released", fmtM(d.budget_consumed), (+d.total_capex > 0 ? fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX" : ""));
-        const pdKv = kv("payments_made", fmtM(d.payments_made_total), "Finance-confirmed transfers");
+        // These two are always live: their pencil edits only the hover text.
+        const rlKv = { ...kv("budget_released", "", (+d.total_capex > 0 ? fmtP((d.budget_consumed/d.total_capex)*100)+" of total CAPEX" : "")), value:fmtM(d.budget_consumed) };
+        const pdKv = { ...kv("payments_made", "", "Finance-confirmed transfers"), value:fmtM(d.payments_made_total) };
         const remKv = remainingKv(d);
-        const released = +d.budget_consumed || 0, unpaid = Math.max(0, released - (+d.payments_made_total || 0));
+        const released = +d.budget_consumed || 0, unpaid = dashProjects.reduce((s, p) => s + unpaidOf(p), 0);   // project by project, as its list
         const C = { su:STEP.su, df:STEP.df, ap:STEP.approved, rl:STEP.released, pd:STEP.paid };
         const steps = [
           { id:"su", label:"SU requested", m:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), color:C.su,
@@ -4451,10 +4452,15 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
         if (living) {
           const go = { su:"su_requested", suCut:"su_requested", df:"df_recommended", approved:"approved_projects", budgeted:"budgeted_projects", nonBudgeted:"non_budgeted_projects",
             released:"budget_released", releasedEarly:"released_early", unpaid:"released_unpaid", remaining:"remaining_capex", approvedNotReleased:"approved_unreleased", carry:"carry_forward", pcd:"pcds_received" };
+          // A figure the PMO typed with the pencil (in the Original) shows here too.
+          const typed = (k) => (k.valueOverridden && /\d\s*M\b/i.test(k.value) ? funnelM(k.value, 0) : null);
+          const pcdKv = kv("pcds_received");
+          const typedFigures = { df:typed(dfKv), approved:typed(apKv), budgeted:typed(buKv), nonBudgeted:typed(nbKv), remaining:typed(remKv), carry:typed(kv("carry_forward")),
+            pcd: pcdKv.valueOverridden && /^\s*\d+\s*$/.test(pcdKv.value) ? +pcdKv.value : null };
           return (
             <div data-tour="kpi-strip" style={{ display:"flex", flexDirection:"column", gap:SP.sm, flexShrink:0 }}>
               <LivingBudget T={T} view={living}
-                data={livingData({ d, projects:dashProjects, su:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), suProposals:suList.length || d.total_projects, carry:cfList })}
+                data={livingData({ d, projects:dashProjects, typed:typedFigures, su:funnelM(suKv.value, suList.length ? suTotal : d.su_requested_total), suProposals:suList.length || d.total_projects, carry:cfList })}
                 onList={(k) => (k === "paid" ? setPayOpen(true) : go[k] && toggleCard(go[k]))}
                 onProject={(id) => onSelectProject?.(id)} onFail={() => setLivingFailed(true)} />
             </div>
@@ -4479,12 +4485,12 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
                 { id:"remaining", from:"df", m:Math.max(0, df - ap), color:C.df,
                   node:<EditableKCard slot dashData={d} Icon={PiggyBank} index={6} T={T} label="Remaining CAPEX" accent={C.df} canEdit={canEdit} kpiKey="remaining_capex" onSave={saveKPI} onCardClick={() => toggleCard("remaining_capex")} isSelected={activeCard==="remaining_capex"} {...remKv} /> },
                 { id:"pcd", node:<EditableKCard slot dashData={d} Icon={ClipboardList} index={7} T={T} label="PCDs Received" accent={good} canEdit={canEdit} kpiKey="pcds_received" trendPoints={trends.pcds_received} onSave={saveKPI} onCardClick={() => toggleCard("pcds_received")} isSelected={activeCard==="pcds_received"} {...kv("pcds_received", String(d.closed_count ?? 0), `${d.closed_count ?? 0} of ${d.total_projects ?? 0} projects`)} /> },
-                // Always worked out (released − paid), so it has no pencil.
+                // Always worked out (released − paid, project by project), so it has no pencil.
                 { id:"unpaid", from:"rl", m:unpaid / 1e6, color:C.rl,
                   node:<EditableKCard slot dashData={d} Icon={Clock} index={8} T={T} label="Released, not yet paid" accent={C.rl} kpiKey="released_unpaid"
                     onCardClick={() => toggleCard("released_unpaid")} isSelected={activeCard==="released_unpaid"}
                     value={fmtM(unpaid)} sub={released > 0 ? `${Math.round((unpaid / released) * 100)}% of released budget` : "Nothing released yet"}
-                    insightOverride="Budget released to projects that Finance has not paid out yet: released minus payments made."
+                    insightOverride="Budget released to projects that Finance has not paid out yet: released minus payments made, project by project."
                     visual={<SparkBar T={T} value={unpaid} total={released} color={C.rl} delay={480} />} /> },
               ]} />
           </div>
@@ -4655,7 +4661,7 @@ const stagePills = (T) => function Pills({ value, onPick, items, label }) { retu
     </div>
   ); };
 
-function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, prefill = null, notice = null, logNote = "" }) {
+function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, prefill = null, notice = null, logNote = "", start = null }) {
   const isEdit = !!project;
   // A new project can start from a prefill (a PDD from the E-PDD portal); the
   // PMO checks it and presses Create as usual.
@@ -4682,9 +4688,12 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
     manual_schedule_flag:src?.manual_schedule_flag||"", manual_budget_flag:src?.manual_budget_flag||"",
     notes:src?.notes||"",
   });
-  const [form, setForm] = useState(initForm());
+  // start: { values, paid } typed in Quick update before All fields was pressed; saving still compares with the stored row.
+  const [form, setForm] = useState(() => ({ ...initForm(), ...start?.values }));
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
+  const [payDraft, setPayDraft] = useState(false);
+  const createdRef = useRef(null);
   const set = (k,v) => setForm(f=>({...f,[k]:v}));
 
   // Dropdowns and one-press filling (PMO, 22 Dec 2026). `peers` = the portal's own projects: they give each cost
@@ -4702,7 +4711,8 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
   const ccName = (id) => (lookups.cost_centers || []).find(c => c.id === id)?.name || "";
   const startNow = codeStart(ccName(form.cost_center_id), form.fiscal_year);
   const used = usedNumbers(startNow, peers.filter(x => x.id !== project?.id));
-  const sameCode = form.code.trim() && !isCodeStart(form.code) ? peers.find(x => x.id !== project?.id && String(x.code || "").trim() === form.code.trim()) : null;
+  const myCode = isCodeStart(form.code) ? "" : cleanCode(form.code);
+  const sameCode = myCode ? peers.find(x => x.id !== project?.id && cleanCode(x.code) === myCode) : null;
   const byHand = (k, v) => { setAuto(a => ({ ...a, [k]: false })); set(k, v); };
   const pickCostCentre = (id) => {
     const vals = usual[id]?.values || {}, next = { cost_center_id: id }, marks = { ...auto }, names = [];
@@ -4720,8 +4730,9 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
     const start = codeStart(ccName(f.cost_center_id), v);
     return { ...f, fiscal_year: v, ...(start && isCodeStart(f.code) ? { code: start } : {}) };
   });
-  // The database sets the actual start to a new release date; show it here before saving.
-  const setRelease = (v) => setForm(f => ({ ...f, budget_release_date: v, ...(v ? { actual_start_date: v } : {}) }));
+  // The database sets the actual start to a new release date; show it here before saving (and the stored one again
+  // when the stored release date is picked back).
+  const setRelease = (v) => setForm(f => ({ ...f, budget_release_date: v, ...(v ? { actual_start_date: v === src?.budget_release_date ? src.actual_start_date || "" : v } : {}) }));
   const help = stageHelp(form, new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10));
   const ccItems = useMemo(() => {
     const rows = (lookups.cost_centers || []).map(c => {
@@ -4735,9 +4746,10 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
 
   const save = async () => {
     if (!form.name.trim()) return setErr("Project name is required.");
+    if (payDraft) return setErr("A payment is typed but not added yet. Press Add payment or Cancel in the Payments Made box first.");
     if (sameCode) return setErr(`${form.code.trim()} is already used by another project. Enter the right project ID or leave the number out.`);
     setErr(null); setSaving(true);
-    let created = null;
+    let created = createdRef.current;
     try {
       const payload = { ...form,
         code: isCodeStart(form.code) ? "" : form.code.trim(),        // only the start was filled in: SAP has not given the number yet
@@ -4766,15 +4778,20 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
         const changed = changedOnly(payload, project);
         if (!Object.keys(changed).length) { await onSaved(null); setSaving(false); return; }
         await supa(`/rest/v1/projects?id=eq.${project.id}`,{method:"PATCH",body:JSON.stringify(changed),headers:{"Prefer":"return=minimal"}},session.access_token);
+      } else if (created) {                                          // made by an earlier try whose last step failed: never a second project
+        const changed = changedOnly(payload, created);
+        if (Object.keys(changed).length) await supa(`/rest/v1/projects?id=eq.${created.id}`,{method:"PATCH",body:JSON.stringify(changed),headers:{"Prefer":"return=minimal"}},session.access_token);
+        created = createdRef.current = { ...created, ...changed };
       } else {
         created = await supa("/rest/v1/projects",{method:"POST",body:JSON.stringify(payload),headers:{"Prefer":"return=representation"}},session.access_token);
-        created = Array.isArray(created) ? created[0] : created;
+        created = createdRef.current = Array.isArray(created) ? created[0] : created;
       }
+      // The project is saved: a failed log line must not look like a failed save.
       await supa("/rest/v1/activity_log",{method:"POST",body:JSON.stringify({
         actor_id:session.user_id,actor_name:session.full_name||session.username,actor_role:session.role,
         action:isEdit?"updated":"created",entity_type:"projects",entity_id:isEdit?project.id:(created?.id||null),
         summary:`${isEdit?"Updated":"Created"} project ${form.code}: ${form.name}${logNote}`,
-      }),headers:{"Prefer":"return=minimal"}},session.access_token);
+      }),headers:{"Prefer":"return=minimal"}},session.access_token).catch(() => {});
       await onSaved(created);
     } catch(e) { setErr(e.message); }
     setSaving(false);
@@ -4840,7 +4857,7 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
     </Col>
   );
   // A payment is saved on its own: closing the window then refreshes the page behind it.
-  const paidRef = useRef(false);
+  const paidRef = useRef(!!start?.paid);
   const leave = () => (paidRef.current ? onSaved(null) : onClose());
   const chosen = (k) => auto[k] ? <span title="Filled in from the cost centre. Change it if it is different." style={{ color:T.textOf(T.positive), marginLeft:6, letterSpacing:0, textTransform:"none", fontWeight:600 }}>filled in</span> : null;
   const date = (k, label, extra) => (
@@ -4969,7 +4986,7 @@ function ProjectFormModal({ T, session, project, lookups, onSaved, onClose, pref
           {money("actual_cost", "Actual Cost")}
         </Row>
         {isEdit
-          ? <ProjectPayments T={T} session={session} supa={supa} project={project} inputStyle={inp} onTotal={() => { paidRef.current = true; }} />
+          ? <ProjectPayments T={T} session={session} supa={supa} project={project} inputStyle={inp} onTotal={() => { paidRef.current = true; }} onDraft={v => { setPayDraft(v); if (!v) setErr(null); }} />
           : <div style={{ ...TYPE.caption, color:T.muted }}>Payments are added after the project is created: Payments Made is their total.</div>}
 
         {sec("sched", "Schedule")}
@@ -5770,6 +5787,7 @@ function ProjectsPage({ T, session, onSelectProject,
   const [showForm,     setShowForm]     = useState(false);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [editProject,  setEditProject]  = useState(null);
+  const [quickStart,   setQuickStart]   = useState(null);   // what Quick update held when All fields was pressed
   const [quick,        setQuick]        = useState(null);          // Quick update window
   const openQuick = async (p) => {
     try { const full = await supa(`/rest/v1/projects?id=eq.${p.id}&select=*`, {}, session.access_token); if (full?.[0]) setQuick(full[0]); else toast({ tone:"danger", message:"This project could not be opened." }); }
@@ -6704,8 +6722,8 @@ function ProjectsPage({ T, session, onSelectProject,
       {/* Modals */}
       {quick && <QuickUpdate T={T} session={session} supa={supa} project={quick} pills={stagePills(T)}
         onSaved={() => { setQuick(null); load(); }} onClose={() => setQuick(null)}
-        onFull={() => { setEditProject(quick); setQuick(null); setShowForm(true); }} />}
-      {showForm&&<ProjectFormModal T={T} session={session} project={editProject} lookups={lookups} onSaved={()=>{setShowForm(false);setEditProject(null);load();}} onClose={()=>{setShowForm(false);setEditProject(null);}}/>}
+        onFull={(values, paid) => { setQuickStart({ values, paid }); setEditProject(quick); setQuick(null); setShowForm(true); }} />}
+      {showForm&&<ProjectFormModal T={T} session={session} project={editProject} start={quickStart} lookups={lookups} onSaved={()=>{setShowForm(false);setEditProject(null);setQuickStart(null);load();}} onClose={()=>{setShowForm(false);setEditProject(null);setQuickStart(null);}}/>}
       {showImport&&<ImportExcelModal T={T} session={session} lookups={lookups} onImported={()=>{setShowImport(false);load();}} onClose={()=>setShowImport(false)}/>}
 
       {/* Mobile filter sheet — desktop shows all 8 filters inline in the
@@ -14827,13 +14845,13 @@ const PAGE_TITLES = {
   reports: { title:"Monthly Report", subtitle:"Monthly Board reports on the CAPEX portfolio" },
   schedule: { title:"Timeline & Schedule", subtitle:"Planned and actual dates of the FY 2026-27 projects" },
   review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, checked every 5 minutes" },
-  ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle:"Suggestions, readings and what the assistant costs (preview)" } } : {}),
+  ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle:"Suggestions, readings and what the assistant costs" } } : {}),
   benefits: { title:"Benefits Realization", subtitle:"Revenue, student experience and patient experience from completed FY 25-26 and FY 26-27 projects" },
   achievements: { title:"PMO Achievements", subtitle:"What the PMO has achieved" },
   goals: WORKSPACE_ON
     ? { title:"PMO Workspace", subtitle:"Goals, tasks, pending PRs and PMO presentations" }
     : { title:"PMO Goals", subtitle:"The team's goals, tasks and pending PRs" },
-  sap: { title:"SAP Check", subtitle:"SAP figures from the PS Dashboard beside the portal's" },
+  ...(SAP_ON ? { sap: { title:"SAP Check", subtitle:"SAP figures from the PS Dashboard beside the portal's" } } : {}),
   inventory: { title:"Inventory", subtitle:"Items procured from FY 25-26 till present \u00b7 SAP ME2J" },
   cashflow: { title:"Project Cashflows", subtitle:"FY 26-27 monthly spend profile \u00b7 CAPEX including PMDC, with investment shown separately" },
   upd:  { title:"Updates",         subtitle:"Project comments and communications" },
@@ -16433,7 +16451,7 @@ export default function App() {
           dark={dark} setDark={setDark} onLogout={handleLogout}
           isCompact={vp.isCompact} onMenu={() => setNavMobileOpen(true)}
           unreadCount={unreadCount} onBellClick={() => setNotifOpen(true)}
-          onSearch={() => setSearchOpen(true)}
+          onSearch={() => setSearchOpen(true)} role={session?.role}
           quickActions={quickActions}
           sinceLabel={sinceLabel}
           freshness={freshness}

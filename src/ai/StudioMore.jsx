@@ -56,7 +56,7 @@ function CopyButton({ T, text, label = "Copy", ...rest }) {
 
 // ─── NEW SUGGESTION KINDS ────────────────────────────────────────────────────
 export const MORE_KINDS = {
-  money_check:     { label:"Money checks", short:"Money", one:"Money check", Icon:Banknote },
+  money_check:     { label:"Budget checks", short:"Budget", one:"Budget check", Icon:Banknote },
   inventory_price: { label:"Price checks", short:"Prices", one:"Price check", Icon:Tags },
   past_followup:   { label:"Past follow-ups", short:"Follow-ups", one:"Past follow-up", Icon:History },
   lesson:          { label:"Lessons", short:"Lessons", one:"Lesson draft", Icon:Lightbulb },

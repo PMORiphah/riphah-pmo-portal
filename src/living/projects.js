@@ -217,7 +217,7 @@ const PROJECTS = {
     /* ---------- the projects ---------- */
     const P = D.P.map(([n, s, bud, df, ap, rel, paid, name], i) => { const ok = s === "A" || s === "C", amt = ok ? ap : df, m = Math.max(amt, rel, paid, E); return { i, n, s, bud, df, ap, rel, paid, name: name ? String(name) : "Project " + n, ok, amt, fp: cl(paid / m, 0, 1), fr: cl(Math.max(rel, paid) / m, 0, 1), fa: cl(Math.max(ap, 0) / m, 0, 1), w: 1 }; });
     P.forEach(p => { p.fa = p.ok ? 1 : 0; });
-    const AP = P.filter(p => p.ok), AW = P.filter(p => !p.ok), nPaid = P.filter(p => p.paid > 0).length, early = D.releasedEarly > E, dfAw = sum(AW, p => p.df), rest = D.remaining - dfAw, paAp = sum(AP, p => p.paid), relAp = Math.max(D.releasedOnApproved, paAp); // rest: approved budgets below (or above) the DF amount of their projects
+    const AP = P.filter(p => p.ok), AW = P.filter(p => !p.ok), nPaid = P.filter(p => p.paid > 0).length, early = D.releasedEarly > E, dfAw = sum(AW, p => p.df), rest = D.remainingLive - dfAw, paAp = sum(AP, p => p.paid), relAp = Math.max(D.releasedOnApproved, paAp); // rest: approved budgets below (or above) the DF amount of their projects
     const stages = ["N", "I", "D", "E", "M"].map(s => ({ s, l: AW.filter(p => p.s === s) })).filter(q => q.l.length);
 
     /* ---------- the scale ---------- */
@@ -230,7 +230,7 @@ const PROJECTS = {
       rest: D.df > E ? `Of every 100 rupees recommended by DF, ${c("a", per(D.approved) + " are approved")}, ${c("r", per(D.released) + " are released")} and ${c("p", per(D.paid) + " are paid")}.` : `DF has not recommended any budget yet.`,
       su: `${pl(D.suProposals, "proposal")} asked for ${F(D.su)}. DF recommended ${pc(D.df, D.su)} of it.`,
       suCut: `${F(D.suCut)} of the ${F(D.su)} requested was not recommended by DF.`,
-      df: `DF recommended ${F(D.df)} for ${pl(D.projects)}, ${pc(D.df, D.su)} of what was requested.`,
+      df: `DF recommended ${F(D.df)} for ${pl(D.dfN)}, ${pc(D.df, D.su)} of what was requested.`,
       approved: `${F(D.approved)} is approved on ${pl(D.approvedN)}; ${F(D.approvedNotReleased)} of it is still to be released.`,
       approvedNotReleased: `${F(D.approvedNotReleased)} of the approved budget is still to be released.`,
       released: `${F(D.released)} is released on ${pl(D.releasedN)}, ${early ? `${F(D.releasedEarly)} of it before approval.` : "all of it on approved projects."}`,
@@ -257,7 +257,7 @@ const PROJECTS = {
     const part = (k, v, w, col, pn, ps) => { const b = btn(k, K + "-f pt in0", "", box, `${v} ${w}. ${clean(k)}`); b.w = `${dia(col)}<u>${v}</u><em>${w}</em>`; b.p = `<span class="n">${dia(col)}${pn}</span><span class="v"><b>${v}</b>${ps ? `<span class="s">${ps}</span>` : ""}</span>`; return b; };
     const B = {
       su: fig("su", "SU requested", F(D.su), pl(D.suProposals, "proposal"), PIG.su[1], pl(D.suProposals, "proposal")),
-      df: fig("df", "DF recommended", F(D.df), `${pl(D.projects)}<br>${pc(D.df, D.su)} of SU`, PIG.df[1], pc(D.df, D.su) + " of SU"),
+      df: fig("df", "DF recommended", F(D.df), `${pl(D.dfN)}<br>${pc(D.df, D.su)} of SU`, PIG.df[1], pc(D.df, D.su) + " of SU"),
       approved: fig("approved", "Approved", F(D.approved), `${pl(D.approvedN)}<br>${pc(D.approved, D.df)} of DF`, PIG.appr[1], pc(D.approved, D.df) + " of DF"),
       released: fig("released", "Released", F(D.released), `${pl(D.releasedN)}<br>${pc(D.released, D.df)} of DF`, PIG.unp[1], pc(D.released, D.df) + " of DF"),
       paid: fig("paid", "Payments made", F(D.paid), `${pl(nPaid)}<br>${pc(D.paid, D.released)} of released`, PIG.paid[1], pc(D.paid, D.released) + " of released"),
@@ -266,7 +266,7 @@ const PROJECTS = {
       approvedNotReleased: part("approvedNotReleased", F(D.approvedNotReleased), "to be released", PIG.appr[1], "To be released", ""),
       unpaid: part("unpaid", F(D.unpaid), "to be paid", PIG.unp[1], "To be paid", pc(D.unpaid, D.released))
     };
-    const ROW = [["su", "suCut", [[0, Math.min(D.df, D.su), "df"], [D.df, D.su, "su"]]], ["df", "remaining", [[0, Math.min(D.approved, D.df), "appr"], [D.approved, D.df, "df"]]], ["approved", "approvedNotReleased", [[0, D.approved - D.approvedNotReleased, "unp"], [D.approved - D.approvedNotReleased, D.approved, "appr"]]], ["released", "unpaid", [[0, Math.min(D.paid, D.released), "paid"], [D.paid, D.released, "unp"]]], ["paid", "", [[0, D.paid, "paid"]]]];
+    const ROW = [["su", "suCut", [[0, Math.min(D.df, D.su), "df"], [D.df, D.su, "su"]]], ["df", "remaining", [[0, Math.min(D.approved, D.df), "appr"], [D.approved, D.df, "df"]]], ["approved", "approvedNotReleased", [[0, D.approved - D.approvedNotReleased, "unp"], [D.approved - D.approvedNotReleased, D.approved, "appr"]]], ["released", "unpaid", [[0, D.released - D.unpaid, "paid"], [D.released - D.unpaid, D.released, "unp"]]], ["paid", "", [[0, D.paid, "paid"]]]];
     const hit = el("div", K + "-hit", null, box), names = el("div", "", null, box); if (!reduced) names.style.opacity = 0;
     // the two leaves
     const LA = el("div", K + "-lf on-l in", null, box), LP = el("div", K + "-lf on-p in", null, box);
@@ -278,7 +278,7 @@ const PROJECTS = {
     // the leaf adds up to what awaits approval: its projects' DF amounts, and the part approved projects did not take up
     const spP = el("div", "sp", null, lhP); btn("remaining", "", `<b>${F(dfAw)}</b><span class="s">DF amount of these ${AW.length}</span>`, spP); if (off) btn("remaining", "", `<b>${rest < 0 ? "\u2212" : ""}${F(Math.abs(rest))}</b><span class="s">Approved ${rest > 0 ? "below" : "above"} DF</span>`, spP);
     const key = el("div", K + "-k", null, LA), mini = (o, s = 30) => { const d = Math.min(2, devicePixelRatio || 1), k = document.createElement("canvas"); k.width = k.height = s * d; k.style.width = k.style.height = s + "px"; const x = k.getContext("2d"); x.scale(d, d); x.translate(s / 2, s / 2); rosette(x, { r: s / 2 - 1.5, dpr: d, fa: 0, fr: 0, fp: 0, ...o }); return k; };
-    [[{ ok: 1, fa: 1, fr: 1, fp: 1 }, "Paid", paAp], [{ ok: 1, fa: 1, fr: 1 }, "<u>Released, to</u><s>To</s> be paid", relAp - paAp], [{ ok: 1, fa: 1 }, "<u>Approved, to</u><s>To</s> be released", Math.max(0, D.approved - relAp)]].forEach(([o, t, v]) => { const s = el("span", "", null, key); s.append(mini(o)); el("em", "", `<span class="a">${t}</span><span class="b">${F(v)}</span>`, s); });
+    [[{ ok: 1, fa: 1, fr: 1, fp: 1 }, "Paid", paAp], [{ ok: 1, fa: 1, fr: 1 }, "<u>Released, to</u><s>To</s> be paid", sum(AP, p => Math.max(0, p.rel - p.paid))], [{ ok: 1, fa: 1 }, "<u>Approved, to</u><s>To</s> be released", Math.max(0, D.approved - relAp)]].forEach(([o, t, v]) => { const s = el("span", "", null, key); s.append(mini(o)); el("em", "", `<span class="a">${t}</span><span class="b">${F(v)}</span>`, s); });
     const st = el("div", K + "-st", null, LP); stages.forEach(q => { const b = btn("s" + q.s, "", null, st); b.append(mini({ s: q.s }, stages.length > 4 ? 25 : 30)); el("span", "", `<span class="a">${q.s === "N" ? `<u>${STAGE.N}</u><s>No PDD yet</s>` : STAGE[q.s]}</span><span class="b">${q.l.length} · ${F(q.v)}</span>`, b); });
     // earlier years and the count of PCDs, apart from this year's page
     const carry = btn("carry", K + "-r in", `<span class="n">Carry forward from earlier years</span><span class="v"><b>${F(D.carry)}</b><span>${pl(D.carryN)}, not part of this year's budget</span></span>`, box), pcd = btn("pcd", K + "-r in", `<span class="n">PCDs received</span><span class="v"><b>${D.pcd}</b><span>of ${pl(D.projects)}, one seal each</span></span>`, box), cap = el("p", K + "-c in", null, box);

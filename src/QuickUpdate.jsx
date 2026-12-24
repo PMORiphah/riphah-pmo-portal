@@ -19,10 +19,11 @@ export function QuickUpdate({ T, session, supa, project, pills, onSaved, onClose
   const [f, setF] = useState({ workflow_stage: p.workflow_stage, pct_complete: p.pct_complete || 0, bac: p.bac || 0, amount_released: p.amount_released || 0,
     budget_release_date: p.budget_release_date || "", actual_cost: p.actual_cost || 0, actual_start_date: p.actual_start_date || "",
     actual_end_date: p.actual_end_date || "", pcd_received_date: p.pcd_received_date || "", df_recommended_amount: p.df_recommended_amount || 0 });
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(null), [paid, setPaid] = useState(false);
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(null), [paid, setPaid] = useState(false), [draft, setDraft] = useState(false);
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
-  // The database sets the actual start to a new release date; show it here before saving.
-  const setRelease = (v) => setF((x) => ({ ...x, budget_release_date: v, ...(v ? { actual_start_date: v } : {}) }));
+  // The database sets the actual start to a new release date; show it here before saving (and the stored one again
+  // when the stored release date is picked back).
+  const setRelease = (v) => setF((x) => ({ ...x, budget_release_date: v, ...(v ? { actual_start_date: v === p.budget_release_date ? p.actual_start_date || "" : v } : {}) }));
   const help = stageHelp(f, today());
   const closing = f.workflow_stage === "closed";
   const payload = changedOnly({ workflow_stage: f.workflow_stage, pct_complete: toNumber(f.pct_complete), bac: toNumber(f.bac), amount_released: toNumber(f.amount_released),
@@ -31,7 +32,10 @@ export function QuickUpdate({ T, session, supa, project, pills, onSaved, onClose
   const n = Object.keys(payload).length;
   const close = () => (paid ? onSaved() : onClose());                 // a payment was already saved: refresh the list
 
+  const draftFirst = () => setErr("A payment is typed but not added yet. Press Add payment or Cancel in the Payments Made box first.");
+
   const save = async () => {
+    if (draft) return draftFirst();
     if (!n) return close();
     setErr(null); setBusy(true);
     try {
@@ -54,10 +58,10 @@ export function QuickUpdate({ T, session, supa, project, pills, onSaved, onClose
   return (
     <Modal T={T} onClose={busy ? undefined : close} width={720} icon={Zap} title="Quick update" sub={`${p.code && p.code !== "-" ? p.code + " · " : ""}${p.name}`} data-quick-update=""
       footer={<>
-        <Button T={T} variant="ghost" onClick={onFull} disabled={busy}>All fields</Button>
+        <Button T={T} variant="ghost" onClick={() => (draft ? draftFirst() : onFull(f, paid))} disabled={busy}>All fields</Button>
         <span style={{ flex: 1 }} />
         <Button T={T} variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
-        <Button T={T} variant="gold" onClick={save} loading={busy} disabled={!n && !paid}>{n ? `Save ${n} change${n === 1 ? "" : "s"}` : paid ? "Done" : "No changes yet"}</Button>
+        <Button T={T} variant="gold" onClick={save} loading={busy} disabled={!n && !paid && !draft}>{n ? `Save ${n} change${n === 1 ? "" : "s"}` : paid ? "Done" : "No changes yet"}</Button>
       </>}>
       <div style={{ display: "grid", gap: SP.lg }}>
         {err && <div role="alert" style={{ ...TYPE.bodySm, color: T.textOf(T.danger) }}>{err}</div>}
@@ -69,15 +73,15 @@ export function QuickUpdate({ T, session, supa, project, pills, onSaved, onClose
           {money("amount_released", "Amount Released", [{ label: "BAC", value: toNumber(f.bac) }])}
           {date("budget_release_date", "Budget Released Date", setRelease)}
         </div>
-        <ProjectPayments T={T} session={session} supa={supa} project={p} inputStyle={inp} onTotal={() => setPaid(true)} />
+        <ProjectPayments T={T} session={session} supa={supa} project={p} inputStyle={inp} onTotal={() => setPaid(true)} onDraft={(v) => { setDraft(v); if (!v) setErr(null); }} />
         <div style={{ display: "grid", gap: SP.lg, gridTemplateColumns: vp.isCompact ? "minmax(0,1fr)" : "minmax(0,2fr) minmax(0,1fr)", alignItems: "start" }}>
           <div><label style={lbl}>% Complete</label><PercentField T={T} value={f.pct_complete} onChange={(v) => set("pct_complete", v)} /></div>
           {money("actual_cost", "Actual Cost")}
         </div>
         <div style={grid}>
           {date("actual_start_date", "Actual Start Date")}
-          {closing && date("actual_end_date", "Actual End Date")}
-          {closing && date("pcd_received_date", "PCD Receiving Date")}
+          {(closing || f.actual_end_date) && date("actual_end_date", "Actual End Date")}
+          {(closing || f.pcd_received_date) && date("pcd_received_date", "PCD Receiving Date")}
         </div>
       </div>
     </Modal>
