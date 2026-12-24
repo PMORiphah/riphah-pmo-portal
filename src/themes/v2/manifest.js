@@ -17,7 +17,7 @@ export const V2_META = [
   },
   {
     "key": "meridian",
-    "name": "Noon",
+    "name": "Aqua",
     "mode": "light",
     "group": "2.0",
     "blurb": "Midday sun through clear water. The budget stands in five glass tanks.",
@@ -31,7 +31,7 @@ export const V2_META = [
   },
   {
     "key": "nero",
-    "name": "Onyx",
+    "name": "Prestige",
     "mode": "dark",
     "group": "2.0",
     "blurb": "Green-black marble and brass, like a fine watch shop. The budget is read off one great dial.",
@@ -45,7 +45,7 @@ export const V2_META = [
   },
   {
     "key": "hashiya",
-    "name": "Hashiya",
+    "name": "Imperial",
     "mode": "light",
     "group": "2.0",
     "blurb": "A cream manuscript in lapis and gold leaf. Every project is on the page.",

@@ -1,4 +1,4 @@
-# Fonts used by the Onyx theme (Version 2.0, schema key `nero`)
+# Fonts used by the Prestige theme (Version 2.0, schema key `nero`)
 
 | File | Family | Package | Version | Licence | Copyright |
 |---|---|---|---|---|---|
