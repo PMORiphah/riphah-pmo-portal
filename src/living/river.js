@@ -1,4 +1,4 @@
-import { street, rainOn } from "../themes/v2/signal.js";      // the night outside the window is painted with the theme's own brush
+import { loadPlate, dropSprite, lenses, PLATE } from "../themes/v2/monsoonRoad.js";      // the same night road as in the dashboard header, and the same drops on the glass
 const CONCEPTS = {};
 // "The river" (Monsoon's living budget): this year's budget as rainwater running down one pane of night glass. The water has
 // no colour of its own: it carries the light of the lamps beyond the window, one colour per stage, amber where budget waits.
@@ -7,8 +7,8 @@ const CONCEPTS = {};
 // Amber has one meaning, budget still waiting: the three amber pools open in place into their projects (parting/openPool), as
 // drops on the pools' own area scale, or a stated whole multiple of it where they would be too small to read (phones).
 // Drawing: `shape` turns the layout into a distance field, `paint` into textures, one WebGL2 canvas (`WATER`) shades the
-// water (meniscus, refracted city, lamp reflections, currents, rain rings, the wake of the pointer); beads, the sill and the
-// figures lie on still layers. Without WebGL2 a still painting takes its place.
+// water (meniscus, refracted city, lamp reflections, currents, rain rings, the wake of the pointer); the road beyond the
+// glass, the drops, the sill and the figures lie on still layers. Without WebGL2 a still painting takes its place.
 (() => {
 const TAU = Math.PI * 2, clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
@@ -424,8 +424,8 @@ const FS = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec2 p; out vec4 o;
 uniform vec2 uSize; uniform float uPx, uT, uFront, uPhone, uTop, uRim, uDry; uniform vec2 uGold; uniform vec3 uPtr; uniform vec2 uPar;
-uniform sampler2D tS, tF, tC, tN, tE, tR;   // distance and slope | current | lamps | noise | city beyond the glass | wake
-uniform vec4 uRing[RINGS]; uniform vec4 uPool[5];
+uniform sampler2D tS, tF, tC, tN, tE, tR, tP;   // distance and slope | current | lamps | noise | lamplight on moving water | wake | the road beyond the glass
+uniform vec4 uRing[RINGS]; uniform vec4 uPool[5]; uniform vec4 uLamp[4];
 float sq(float x) { return x * x; }
 void main() {
   vec2 uv = p / uSize; vec4 sh = texture(tS, uv); float sd = sh.x, st = sh.w; vec2 no = sh.yz;
@@ -456,52 +456,64 @@ void main() {
   vec4 wk = texture(tR, uv); N += (wk.rg - .5) * 5.;
   for (int i = 0; i < RINGS; i++) { vec4 q = uRing[i]; if (q.w <= 0.) continue; vec2 v = p - q.xy; float l = length(v), r = q.z * 30., b = (l - r) / (3.4 + q.z * 3.); if (abs(b) > 2.6) continue; N += v / max(l, .5) * sin(b * 3.1) * exp(-b * b) * q.w * exp(-q.z * 1.25) * 2.3; }
   float hush = 1. - .97 * quiet, up = clamp(-no.y, 0., 1.);
-  // the lit city beyond, seen through the water: far discs in the flat of it, the whole street folded into its edge
-  vec2 q0 = p * mix(1.25, .92, st) + uPar * 26. - no * slope * 60. - (N - no * slope) * 15.; vec4 E = texture(tE, q0 / vec2(860., 430.), st * .5);
-  if (fw > .01) E = mix(E, texture(tE, vec2((s - go * .22) / 6400. + .13, (y + fur * 3. + b1.r * 5.) / 118.), .8) * (.12 + 1.5 * smoothstep(-.10, .22, fur)) * vec4(1.15, 1.1, 1.05, 1.), fw);      // in the current every lamp beyond is drawn out into one long wet streak
+  // lamplight carried by the water: drawn out into long threads in the current, gathered in the bent edge
+  vec4 E = texture(tE, vec2((s - go * .22) / 6400. + .13, (y + fur * 3. + b1.r * 5.) / 118.), .8);
   vec2 q1 = p * vec2(.55, .55) - no * (150. * e * e + 20.) - N * 30. + uPar * 60.; vec4 F = texture(tE, q1 / vec2(760., 380.) + .31, .6);
-  float el = dot(E.rgb, vec3(.3, .55, .15)), fl1 = dot(F.rgb, vec3(.3, .55, .15));
-  float warm = smoothstep(.10, .45, lamp.r - lamp.b);
-  vec3 deep = vec3(.0018, .0040, .0135) * (1. - .7 * st) + lamp * mix(mix(.050, .070, fw), mix(.036, .012, warm), st), c0 = deep;      // amber glass is almost black where nothing lights it, so it never turns brown
-  c0 += lamp * (.020 + .045 * smoothstep(.42, .80, b1.r)) * mix(.32, mix(1.15, .55, warm), st) * hush;      // faint body light, in slow patches
-  float well = 1. - clamp(d / mix(26., 44., st) / mix(1., 2., uPhone), 0., 1.); c0 += lamp * well * well * (.030 + mix(.30, .46 * (1. - .6 * quiet) * mix(1., .5, uPhone), st) * dn * dn);   // light gathers towards the lower edge
-  // the current draws the lamps out into long threads
-  float t1 = smoothstep(.06, .30, fur), t2 = smoothstep(.56, .84, a3.r * .6 + a2.r * .4), t3 = smoothstep(.66, .90, a3.a * .5 + a2.a * .5);
-  c0 += lamp * (.030 + .24 * t1 * t1 + .74 * t2 * t2) * fw * (.55 + .45 * smoothstep(0., 14., d)); c0 += (lamp * .75 + vec3(.13, .15, .18)) * t3 * t3 * fw * 1.15;
-  c0 += E.rgb * E.rgb * (lamp * 1.9 + .07) * mix(1.15 * (.08 + .92 * fw), .85, st) * hush;
-  // a street lamp stands over every pool: its reflection, pulled long and broken by the surface
-  float jag = texture(tN, vec2(p.x / 1300. + .2, p.y / 58. - uT * .020)).r + .5 * texture(tN, vec2(p.x / 700. + .6, p.y / 23. + uT * .031)).r - .75, cut = smoothstep(.30, .62, texture(tN, vec2(p.x / 620., p.y / 40. - uT * .024)).a + N.y * .1), mine = 0., halo = 0., low = 0.;
-  for (int i = 0; i < 5; i++) { vec4 q = uPool[i]; if (q.z <= 0.) continue; vec2 v = (p - q.xy) / q.zw; if (abs(v.y) > 1.3 || abs(v.x) > 1.3) continue; float x = v.x + jag * mix(.10, .85, smoothstep(26., 84., q.z)) + N.x * .25, h = smoothstep(-1.15, -.70, v.y) * (1. - smoothstep(.80, 1.10, v.y)), z = mix(.10, .24, smoothstep(-1., 1., v.y));
-    mine += exp(-sq(x / z)) * h * (.35 + .65 * smoothstep(.5, .95, abs(v.y))); float w = 1. - smoothstep(1., 1.25, max(abs(v.x), abs(v.y))); low += w * pow(clamp(v.y * .5 + .5, 0., 1.), 4.6); halo += exp(-sq(v.x / .62) - sq((v.y + .55) / .55)) * h; }
-  c0 += lamp * (halo * .060 * mix(1., hush, .6) + low * mix(.42, .95, warm) * mix(1., mix(.34, .5, warm), uPhone) * mix(1., hush, .92)) * st; c0 += (lamp * 1.9 + vec3(.05)) * mine * (.12 + .88 * cut) * st * hush * .8;
-  c0 += vec3(.004, .020, .066) * st * (1. - warm) * (1. - .45 * quiet) * mix(1., .5, uPhone); c0 *= 1. - .22 * quiet * st * (1. - warm);      // clear moonlit glass: silver-blue through and through
+  float fl1 = dot(F.rgb, vec3(.3, .55, .15)), warm = smoothstep(.10, .45, lamp.r - lamp.b), near = 0.;
+  for (int i = 0; i < 4; i++) near += uLamp[i].w * exp(-sq((p.x - uLamp[i].x) / uLamp[i].z) - sq((p.y - uLamp[i].y) / uLamp[i].z / 1.6));      // the lamps that stand over the current
+  vec3 rich = mix(lamp, lamp * lamp * 1.25, mix(.35, mix(.40, .66, st), warm)), white = mix(lamp, vec3(1., .93, .80), .42);      // deep water keeps the lamp's colour and loses its paleness
+  vec3 c0 = vec3(.0018, .0040, .0135) * (1. - .7 * st) + rich * mix(.034, mix(.030, .010, warm), st);
+  // the current: dark water between folds of light, so it has depth and is never one flat colour
+  float fold = smoothstep(.34, .74, a1.r * .75 + b1.r * .25), t1 = smoothstep(.05, .30, fur), t2 = smoothstep(.55, .84, a3.r * .6 + a2.r * .4), t3 = smoothstep(.66, .90, a3.a * .5 + a2.a * .5), lit = .50 + .95 * near;
+  c0 += rich * (.030 + .20 * fold * fold) * fw * (.6 + .6 * near);
+  c0 += lamp * (.20 * t1 * t1 + .66 * t2 * t2) * fw * lit * (.45 + .55 * smoothstep(0., 14., d));
+  c0 += white * t3 * t3 * t3 * fw * (.16 + .80 * near);
+  c0 += E.rgb * E.rgb * (lamp * 1.6 + .05) * (.10 + 1.2 * smoothstep(-.10, .22, fur)) * fw * lit;
+  c0 += rich * (.085 + .06 * smoothstep(.42, .80, b1.r)) * (1. - fw) * (1. - st) * smoothstep(1., 12., d);      // where a ribbon parts the light never drops out
+  float well = 1. - clamp(d / mix(26., 46., st) / mix(1., 2., uPhone), 0., 1.); c0 += lamp * well * well * mix(.030 + .26 * dn * dn, .46 * (1. - .6 * quiet) * mix(1., .5, uPhone) * dn * dn, st);   // light gathers towards the lower edge
+  // every pool is a heavy drop: it shows the road outside upside down, the way the drops on the header's glass do
+  float low = 0.; vec3 road = vec3(0.);
+  for (int i = 0; i < 5; i++) { vec4 q = uPool[i]; if (q.z <= 0.) continue; vec2 v = (p - q.xy) / q.zw; if (abs(v.y) > 1.3 || abs(v.x) > 1.3) continue; float w = 1. - smoothstep(1., 1.25, max(abs(v.x), abs(v.y))), asp = clamp(q.z / q.w, .8, 3.2), rho = 1. - clamp(d / (min(q.z, q.w) * .85), 0., 1.);
+    vec2 b = v * .66 + no * rho * rho * .46; float r2 = min(1., dot(b, b)), m = .60 + .75 * r2; vec2 at = vec2(uPool[i].x * .02 + 690. + uPar.x * 80. - b.x * m * 250. * sqrt(asp), 146. - b.y * m * (b.y < 0. ? 128. : 118.)) + (b1.gb - .5) * vec2(11., 7.) + (N - no * slope) * vec2(9., 6.);
+    vec3 t = textureLod(tP, clamp(at / vec2(1760., 330.), .004, .996), mix(1.3, 2.5, smoothstep(110., 220., q.z))).rgb; road += t * t * w; low += w * pow(clamp(v.y * .5 + .5, 0., 1.), 4.6); }
+  float rl = dot(road, vec3(.34, .54, .12)); vec3 seen = mix(lamp * rl * 1.75 + road * .10, lamp * (.030 + rl * 1.55) + road * .16, warm); seen += white * smoothstep(.22, .75, rl) * mix(.16, .34, warm);
+  c0 += seen * st * mix(1., .10, quiet) * (1. - .55 * smoothstep(.70, 1., 1. - clamp(d / 16., 0., 1.)));
+  c0 += lamp * low * mix(.30, .80, warm) * mix(1., mix(.34, .5, warm), uPhone) * mix(1., hush, .92) * st;
+  c0 += vec3(.003, .012, .040) * st * (1. - warm) * (1. - .45 * quiet) * mix(1., .5, uPhone); c0 *= 1. - .22 * quiet * st * (1. - warm);      // clear moonlit glass
   c0 *= 1. - .55 * quiet * st * warm;      // near-black behind a figure in amber glass
   // edges: the glass bends the light away above and gathers it below; the street shows as broken sparks all round
-  c0 *= 1. - .62 * (.35 + .65 * up) * exp(-sq((d - 4.2) / 3.0));
-  c0 += (F.rgb * F.rgb * (lamp * 2.6 + .22)) * e * e * (.40 + .60 * dn) * 1.7;
-  c0 += (lamp * .95 + vec3(.09, .11, .15)) * exp(-sq((d - 1.15) / .75)) * mix(.55, .95, st);      // the rim: one clean bright line all the way round
-  float th = exp(-sq((d - 2.4) / 1.4)); c0 += (lamp * mix(.62, 1.0, st) + .05) * th * dn * dn * (.18 + .82 * smoothstep(.10, .55, F.a + fl1 * .8)) + (lamp * .22 + vec3(.05, .06, .08)) * exp(-sq((d - 1.1) / .8)) * (.3 + .7 * up) * (.30 + 1.1 * smoothstep(.02, .5, fl1));
+  c0 *= 1. - .66 * (.35 + .65 * up) * exp(-sq((d - 4.6) / 3.4));
+  c0 += (F.rgb * F.rgb * (lamp * 2.6 + .22)) * e * e * (.25 + .75 * dn) * mix(.9, 1.5, st);
+  float crown = smoothstep(.35, 1., dot(no, normalize(vec2(-.62, -.78)))); c0 += (lamp * .95 + vec3(.09, .11, .15)) * exp(-sq((d - 1.15) / .80)) * mix(.30 + .22 * dn + .25 * near, .20 + .55 * dn * dn + .30 * crown, st);      // the rim: always there, brightest where the light gathers
+  float th = exp(-sq((d - 2.4) / 1.4)); c0 += (lamp * mix(.62, 1.0, st) + .05) * th * dn * dn * (.18 + .82 * smoothstep(.10, .55, F.a + fl1 * .8));
   // window light: a soft crescent on the upper left shoulder of every pool, glints on the ripples
   c0 += vec3(.55, .68, .90) * st * exp(-sq((d - 9.5) / 2.3)) * smoothstep(.62, .96, dot(no, normalize(vec2(-.62, -.78)))) * .50;
   vec3 nn = normalize(vec3(-N, 1.05)); float sp = pow(max(dot(nn, normalize(vec3(-.50, -.66, .60))), 0.), 60.); c0 += vec3(.85, .93, 1.) * sp * .70 * hush;
-  c0 += lamp * .055 * (1. - fw) * (1. - st) * smoothstep(3., 12., d);      // where a ribbon parts the light never drops out
-  c0 += lamp * .13 * warm * (1. - st) * smoothstep(1., 9., d);      // gold and amber currents glow through, not only in their threads
   vec3 c = pow(1. - exp(-c0 * 1.75), vec3(1. / 2.2)); { float g = dot(c, vec3(.3, .55, .15)); c = clamp(mix(vec3(g), c, 1.42), 0., 1.); } spill = pow(1. - exp(-spill * 1.7), vec3(1. / 2.2)) * (1. - uDry);
   if (uRim > .5) { float k = 1. - smoothstep(4., 9., d) ; o = vec4(mix(spill, c, cov), mix(.25 * max(spill.r, max(spill.g, spill.b)), .985, cov)) * roof * k; return; }
   o = vec4(mix(spill, c, cov), mix(.25 * max(spill.r, max(spill.g, spill.b)), .985, cov)) * roof;
 }`;
 const RINGS = 7;
+// light without an edge: a radial fall-off as smooth as a lamp far out of focus
+function glow(x, a, b, r, c, al) { const g = x.createRadialGradient(a, b, 0, a, b, r), z = Math.exp(-4.2); for (let i = 0; i <= 14; i++) { const t = i / 14; g.addColorStop(t, css(c, (al * (Math.exp(-4.2 * t * t) - z) / (1 - z)).toFixed(4))); } return g; }
+// the road outside: the header's picture, or a plain painting of the same street while (or if) that picture is not there
+let ROAD = null;
+function setRoad(img) {
+  if (!img) { img = mk(PLATE.w, PLATE.h); const x = img.getContext("2d"), hy = PLATE.hy, vx = PLATE.vx, A = [255, 172, 72]; let g = x.createLinearGradient(0, 0, 0, hy); g.addColorStop(0, "#0A1A40"); g.addColorStop(1, "#1A3568"); x.fillStyle = g; x.fillRect(0, 0, PLATE.w, hy); g = x.createLinearGradient(0, hy, 0, PLATE.h); g.addColorStop(0, "#16294F"); g.addColorStop(1, "#070F28"); x.fillStyle = g; x.fillRect(0, hy, PLATE.w, PLATE.h - hy);
+    x.globalCompositeOperation = "lighter"; for (const [a, b, r] of [[541, 33, 74], [599, 71, 44], [630, 91, 30], [654, 104, 22], [676, 113, 18], [841, 51, 62], [806, 80, 40], [787, 97, 28], [132, 168, 30], [1072, 168, 28], [1690, 168, 34]]) { x.fillStyle = glow(x, a, b, r, A, .9); x.fillRect(a - r, b - r, 2 * r, 2 * r); const X = lerp(a, vx, .25), w = r * .5; g = x.createLinearGradient(0, hy, 0, PLATE.h); g.addColorStop(0, css(A, 0)); g.addColorStop(.3, css(A, .75)); g.addColorStop(1, css(A, .25)); for (let i = 0; i < 6; i++) { x.globalAlpha = .28; x.fillStyle = g; x.fillRect(X - w * (6 - i) / 6, hy, w * (6 - i) / 3, PLATE.h - hy); } x.globalAlpha = 1; } }
+  const c = mk(1024, 192), x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, 1024, 192); return ROAD = { img, c, d: new Uint8Array(x.getImageData(0, 0, 1024, 192).data.buffer), S: null };
+}
 let TILE = null;
-function tiles() {                                              // drawn once: a repeating noise and the city beyond the glass
+function tiles() {                                              // drawn once: a repeating noise and lamplight broken up by water
   if (TILE) return TILE; const n = 256, hs = [3, 17, 29, 41].map(s => { const r = rng(s), t = new Float32Array(4096); for (let i = 0; i < 4096; i++) t[i] = r(); return t; });
   const val = (t, x, y, m) => { const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * fx * (fx * (fx * 6 - 15) + 10); fy = fy * fy * fy * (fy * (fy * 6 - 15) + 10); const g = (a, b) => t[(((a % m) + m) % m) + (((b % m) + m) % m) * 64]; return lerp(lerp(g(xi, yi), g(xi + 1, yi), fx), lerp(g(xi, yi + 1), g(xi + 1, yi + 1), fx), fy); };
   const h = new Float32Array(n * n), k = new Float32Array(n * n), N = new Float32Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / n, v = j / n, o = j * n + i; h[o] = val(hs[0], u * 6, v * 6, 6) * .52 + val(hs[1], u * 12, v * 12, 12) * .28 + val(hs[2], u * 24, v * 24, 24) * .20; k[o] = val(hs[3], u * 9, v * 9, 9) * .6 + val(hs[1], u * 22 + 5, v * 22, 22) * .4; }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = j * n + i, x = h[j * n + (i + 1) % n] - h[j * n + (i + n - 1) % n], y = h[((j + 1) % n) * n + i] - h[((j + n - 1) % n) * n + i]; N[o * 4] = (h[o] - .5) * 1.7 + .5; N[o * 4 + 1] = x * 7 + .5; N[o * 4 + 2] = y * 7 + .5; N[o * 4 + 3] = (k[o] - .5) * 1.7 + .5; }
-  const w = 1024, H = 512, c = mk(w, H), x = c.getContext("2d", { willReadFrequently: true }), r = rng(23), pal = [[255, 176, 92], [255, 176, 92], [255, 222, 176], [255, 236, 214], [150, 214, 236], [255, 112, 92]]; x.fillStyle = "#06080f"; x.fillRect(0, 0, w, H); x.globalCompositeOperation = "lighter";
-  const disc = (a, b, q, col, al) => { for (const dx of [-w, 0, w]) for (const dy of [-H, 0, H]) { if (a + dx < -q || a + dx > w + q || b + dy < -q || b + dy > H + q) continue; const g = x.createRadialGradient(a + dx, b + dy, 0, a + dx, b + dy, q); g.addColorStop(0, css(mixc(col, [255, 250, 240], .45), al)); g.addColorStop(.3, css(mixc(col, [255, 250, 240], .15), al * .8)); g.addColorStop(.7, css(col, al * .52)); g.addColorStop(.86, css(col, al * .48)); g.addColorStop(1, css(col, 0)); x.fillStyle = g; x.fillRect(a + dx - q, b + dy - q, 2 * q, 2 * q); } };
-  for (let i = 0; i < 22; i++) disc(r() * w, r() * H, 50 + 90 * r(), pal[r() * 6 | 0], .035); for (let i = 0; i < 74; i++) { const z = r(); disc(r() * w, r() * H, 6 + 17 * z * z, pal[r() * 6 | 0], lerp(.85, .34, z)); } for (let i = 0; i < 420; i++) disc(r() * w, r() * H, 1.2 + 2.6 * r() * r(), pal[r() * 6 | 0], .55 + .45 * r());
+  const w = 1024, H = 512, c = mk(w, H), x = c.getContext("2d", { willReadFrequently: true }), r = rng(23), pal = [[255, 190, 104], [255, 206, 140], [255, 226, 182], [255, 240, 220], [214, 228, 250]]; x.fillStyle = "#06080f"; x.fillRect(0, 0, w, H); x.globalCompositeOperation = "lighter";
+  const soft = (a, b, q, col, al) => { for (const dx of [-w, 0, w]) for (const dy of [-H, 0, H]) { if (a + dx < -q || a + dx > w + q || b + dy < -q || b + dy > H + q) continue; x.fillStyle = glow(x, a + dx, b + dy, q, col, al); x.fillRect(a + dx - q, b + dy - q, 2 * q, 2 * q); } };
+  for (let i = 0; i < 74; i++) { const z = r(); soft(r() * w, r() * H, 10 + 26 * z * z, pal[r() * 5 | 0], lerp(.9, .4, z)); } for (let i = 0; i < 380; i++) soft(r() * w, r() * H, 2 + 4.4 * r() * r(), pal[r() * 5 | 0], .55 + .45 * r());
   const E = x.getImageData(0, 0, w, H).data, col = new Float32Array(w); for (let i = 0; i < 34; i++) { const a = r() * w, q = 5 + 22 * r() * r(), al = .35 + .65 * r(); for (let X = -80; X <= 80; X++) col[((a + X | 0) + w) % w] += al * Math.exp(-X * X / (q * q)); } for (let j = 0; j < H; j++) for (let i = 0; i < w; i++) E[(j * w + i) * 4 + 3] = clamp(col[i]) * 255;
-  return TILE = { n, N, w, h: H, E, city: c };
+  return TILE = { n, N, w, h: H, E };
 }
 // one WebGL2 canvas; null when the browser has none
 function water(canvas) {
@@ -509,7 +521,7 @@ function water(canvas) {
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s.replace(/RINGS/g, RINGS)); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error("river water: " + gl.getShaderInfoLog(o)); return o; };
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr); gl.useProgram(pr);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(pr, "a"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-  const U = {}, u = n => U[n] || (U[n] = gl.getUniformLocation(pr, n)), T = {}, units = ["tS", "tF", "tC", "tN", "tE", "tR"]; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); units.forEach((n, i) => gl.uniform1i(u(n), i));
+  const U = {}, u = n => U[n] || (U[n] = gl.getUniformLocation(pr, n)), T = {}, units = ["tS", "tF", "tC", "tN", "tE", "tR", "tP"]; gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); units.forEach((n, i) => gl.uniform1i(u(n), i));
   const tex = (n, w, h, fmt, type, internal, data, rep, mip) => { gl.activeTexture(gl.TEXTURE0 + units.indexOf(n)); const t = T[n]; if (t && t.w === w && t.h === h && n === "tR") { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, fmt, type, data); return; } if (t) gl.deleteTexture(t.t); const o = gl.createTexture(); T[n] = { t: o, w, h }; gl.bindTexture(gl.TEXTURE_2D, o); gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, fmt, type, data); const W = rep ? gl.REPEAT : gl.CLAMP_TO_EDGE; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, W); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, W); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); if (mip) gl.generateMipmap(gl.TEXTURE_2D); };
   const half = (n, w, h, d, rep, mip) => tex(n, w, h, gl.RGBA, gl.FLOAT, gl.RGBA16F, d, rep, mip), bytes = (n, w, h, d, rep, mip) => tex(n, w, h, gl.RGBA, gl.UNSIGNED_BYTE, gl.RGBA8, d, rep, mip);
   const t = tiles(), hm = !!(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")); half("tN", t.n, t.n, t.N, 1, hm); bytes("tE", t.w, t.h, new Uint8Array(t.E.buffer), 1, 1);
@@ -524,7 +536,7 @@ CONCEPTS.river = {
   idea: "This year's budget as one river: the current gets narrower at every step, whatever stays behind lies in its own pool, and each pool of waiting money opens into its projects.",
   mount(root, { D, mode, reduced, openList, openProject }) {
     if (!document.getElementById("c-river-style")) { const s = document.createElement("style"); s.id = "c-river-style"; s.textContent = STYLE; document.head.appendChild(s); }
-    const box = document.createElement("div"); box.className = "c-river" + (reduced ? " still" : ""); root.appendChild(box);
+    reduced = reduced || !!window.__PMO_SIM__; const box = document.createElement("div"); box.className = "c-river" + (reduced ? " still" : ""); root.appendChild(box);
     const head = document.createElement("div"); head.className = "c-river-head"; box.appendChild(head);
     head.innerHTML = `<button type="button" class="back" hidden aria-label="Back to the river">\u2190<span> Back</span></button><div class="c-river-say"><h3></h3><p aria-live="polite"></p></div><span class="c-river-rule"></span><button type="button" class="go" hidden></button>`;
     const [bBack, bGo] = head.querySelectorAll("button"), hT = head.querySelector("h3"), hP = head.querySelector("p"), hR = head.querySelector(".c-river-rule");
@@ -560,12 +572,12 @@ CONCEPTS.river = {
     const probe = document.createElement("i"); probe.style.cssText = "position:absolute;visibility:hidden"; el.appendChild(probe);
     function colours() {                                          // the lamps are Monsoon's own; ink and glass come from the host
       const px = mk(1, 1).getContext("2d", { willReadFrequently: true }), g = (n, d) => { probe.style.color = d; probe.style.color = `var(--${n}, ${d})`; px.clearRect(0, 0, 1, 1); px.fillStyle = d; px.fillStyle = getComputedStyle(probe).color; px.fillRect(0, 0, 1, 1); const v = px.getImageData(0, 0, 1, 1).data; return [v[0], v[1], v[2]]; };
-      C = { glass: g("glassy", "#07122E"), ink: g("ink", "#F6F9FF"), soft: g("soft", "#D8E2F5"), su: [255, 203, 100], blue: [98, 170, 255], teal: [58, 226, 140], cyan: [58, 220, 242], violet: [178, 138, 255], wait: [255, 158, 40], nb: [214, 246, 104] };
+      C = { glass: g("glassy", "#07122E"), ink: g("ink", "#F6F9FF"), soft: g("soft", "#D8E2F5"), su: [255, 190, 78], blue: [98, 170, 255], teal: [58, 226, 140], cyan: [58, 220, 242], violet: [178, 138, 255], wait: [255, 158, 40], nb: [214, 246, 104] };
       sans = getComputedStyle(root).getPropertyValue("--sans").trim() || "Inter, system-ui, sans-serif";
       C.pool = { suCut: [134, 184, 255], remaining: C.wait, approvedNotReleased: C.wait, unpaid: C.wait, carry: [116, 158, 255] };
     }
     const goldEnd = () => [G.Q.su[1] - (G.phone ? 46 : 96), G.Q.df[0] + (G.phone ? 26 : 44)];      // where the gold of the request turns into DF blue
-    const trunkColour = t => { const Q = G.Q, [s0, s1] = goldEnd(), k = [[s0, C.su], [lerp(s0, s1, .30), [255, 222, 150]], [lerp(s0, s1, .52), [246, 238, 226]], [lerp(s0, s1, .74), [166, 208, 255]], [s1, C.blue], [Q.df[1], C.blue], [Q.ap[0], C.teal], [Q.ap[1], C.teal], [Q.re[0], C.cyan], [Q.re[1], C.cyan], [Q.pa[0], C.violet]]; if (t <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (t <= k[i][0]) return mixc(k[i - 1][1], k[i][1], smooth(k[i - 1][0], k[i][0], t));      // gold stays gold, then crosses into ice blue in a short step: gold brightens to warm white, then ice, then blue: a straight blend of the two would be grey
+    const trunkColour = t => { const Q = G.Q, [s0, s1] = goldEnd(), k = [[s0, C.su], [lerp(s0, s1, .44), [255, 208, 116]], [lerp(s0, s1, .50), [250, 238, 214]], [lerp(s0, s1, .56), [140, 196, 255]], [s1, C.blue], [Q.df[1], C.blue], [Q.ap[0], C.teal], [Q.ap[1], C.teal], [Q.re[0], C.cyan], [Q.re[1], C.cyan], [Q.pa[0], C.violet]]; if (t <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (t <= k[i][0]) return mixc(k[i - 1][1], k[i][1], smooth(k[i - 1][0], k[i][0], t));      // gold stays gold, then crosses into ice blue in a short step: gold brightens to warm white, then ice, then blue: a straight blend of the two would be grey
       return C.violet; };
     const tracePoly = (c, p, close) => { c.beginPath(); p.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); if (close) c.closePath(); };
 
@@ -617,7 +629,7 @@ CONCEPTS.river = {
         for (const r of G.routes) {
           const cut = r.split != null ? Math.max(1, r.p.findIndex(p => p[axis] >= r.split - (G.phone ? 6 : 10))) : r.inPool ? 0 : r.p.length; x.lineWidth = r.w + bleed;
           if (cut > 1) { x.strokeStyle = tg; tracePoly(x, r.p.slice(0, cut + 1)); x.stroke(); }
-          if (r.split != null) { const s = r.p[cut], e = r.p[r.p.length - 1], g = x.createLinearGradient(s[0], s[1], lerp(s[0], e[0], .8), lerp(s[1], e[1], .8)), c0 = trunkColour(s[axis]), c1 = C.pool[r.k]; g.addColorStop(0, css(c0)); if (r.k === "suCut") { g.addColorStop(.10, css(c0)); g.addColorStop(.26, css([246, 238, 226])); g.addColorStop(.42, css([158, 204, 255])); } else { g.addColorStop(.3, css(mixc(c0, c1, .25))); } g.addColorStop(.72, css(c1)); g.addColorStop(1, css(c1)); x.strokeStyle = g; tracePoly(x, r.p.slice(cut - 1)); x.stroke(); }
+          if (r.split != null) { const s = r.p[cut], e = r.p[r.p.length - 1], g = x.createLinearGradient(s[0], s[1], lerp(s[0], e[0], .8), lerp(s[1], e[1], .8)), c0 = trunkColour(s[axis]), c1 = C.pool[r.k]; g.addColorStop(0, css(c0)); if (r.k === "suCut") { g.addColorStop(.16, css(c0)); g.addColorStop(.21, css([250, 238, 214])); g.addColorStop(.27, css([140, 196, 255])); } else { g.addColorStop(.3, css(mixc(c0, c1, .25))); } g.addColorStop(.72, css(c1)); g.addColorStop(1, css(c1)); x.strokeStyle = g; tracePoly(x, r.p.slice(cut - 1)); x.stroke(); }
           if (r.inPool && bleed > 4) { const J = G.Q.join, g = G.phone ? x.createLinearGradient(0, r.p[0][1] + 30, 0, J + 10) : x.createLinearGradient(r.x0, 0, lerp(r.x0, J, .8), 0); g.addColorStop(0, css(C.pool.remaining)); g.addColorStop(1, css(C.cyan)); x.strokeStyle = g; const i = r.p.findIndex(p => p[axis] >= J); x.lineWidth = r.w + 8; tracePoly(x, r.p.slice(0, i)); x.stroke(); }
         }
         if (bleed === 3 && G.nonBw > 7) { x.strokeStyle = css(C.nb); x.lineWidth = G.nonBw; tracePoly(x, G.nonB); x.stroke(); }
@@ -633,50 +645,71 @@ CONCEPTS.river = {
     let TOP = 46;                                                 // the picture reaches up behind the heading
     // ---------- the still layers: beads and the sill below the water, measures above it ----------
     const wetAt = (x, y) => { const { w, h, sd } = scene; return sd[clamp(y | 0, 0, h - 1) * w + clamp(x | 0, 0, w - 1)]; };
-    function bead(x, a, b, r, tint, al = 1) {                      // one drop on the glass: the city upside down in it, dark lip above, light gathered below
-      if (r < 1.3) { x.fillStyle = css(mixc(tint, [235, 242, 255], .4), .5 * al); x.beginPath(); x.arc(a, b, r * .8, 0, TAU); x.fill(); return; }
-      x.save(); x.translate(a, b); x.scale(1, 1.08); x.globalAlpha = al;
-      let g = x.createRadialGradient(0, r * .5, r * .5, 0, r * .5, r * 1.9); g.addColorStop(0, css(tint, .16)); g.addColorStop(1, css(tint, 0)); x.fillStyle = g; x.fillRect(-2 * r, -r, 4 * r, 4 * r);
-      x.beginPath(); x.arc(0, 0, r, 0, TAU); x.closePath(); g = x.createLinearGradient(0, -r, 0, r); g.addColorStop(0, "rgba(3,5,12,.86)"); g.addColorStop(.5, css(mixc([12, 16, 30], tint, .16), .72)); g.addColorStop(1, css(mixc([20, 22, 34], tint, .55), .9)); x.fillStyle = g; x.fill();
-      if (r > 2.6) { x.save(); x.clip(); const s = r * 9, sx = (Math.abs(a * 7.3) % (1024 - s)), sy = Math.abs(b * 5.1) % (512 - s); x.scale(1, -1); x.globalCompositeOperation = "lighter"; x.globalAlpha = al * .8; x.drawImage(tiles().city, sx, sy, s, s, -r, -r, 2 * r, 2 * r); x.restore(); }
-      g = x.createRadialGradient(0, -r * .28, r * .62, 0, -r * .1, r * 1.05); g.addColorStop(0, css(tint, 0)); g.addColorStop(.8, css(mixc(tint, [255, 255, 255], .3), .5)); g.addColorStop(1, css(mixc(tint, [255, 255, 255], .45), .75)); x.fillStyle = g; x.beginPath(); x.arc(0, 0, r * .97, .12 * Math.PI, .88 * Math.PI); x.fill();
-      g = x.createRadialGradient(-r * .34, -r * .42, 0, -r * .34, -r * .42, r * .36); g.addColorStop(0, "rgba(240,247,255,.95)"); g.addColorStop(.35, "rgba(240,247,255,.55)"); g.addColorStop(1, "rgba(240,247,255,0)"); x.fillStyle = g; x.beginPath(); x.arc(-r * .34, -r * .42, r * .36, 0, TAU); x.fill();
+    // one drop on the dry glass, made like the header's: two or three blobs grown together, the road upside down in it
+    function spriteAt(x, y, r, kind = "drop", u = .5, q = G.q) {
+      const f = n => { const v = Math.sin(u * 91.7 + n * 37.1) * 43758.5; return v - Math.floor(v); }, a = f(1) * TAU;
+      const b = kind === "head" ? [[x, y, r * .92, 1.16], [x, y - r * .98, r * .56, 1.2], [x, y - r * 1.72, r * .30, 1.5]] : [[x, y, r * .90, 1 + .14 * f(2)], ...(r > 2 ? [[x + Math.cos(a) * r * .44, y + Math.abs(Math.sin(a)) * r * .5, r * (.50 + .20 * f(3)), 1.05]] : []), ...(r > 5 ? [[x + Math.cos(a + 2.6) * r * .50, y + Math.sin(a + 2.6) * r * .40, r * (.34 + .20 * f(4)), 1]] : [])];
+      return dropSprite({ x, y, r, blobs: b, kind, zoom: .80 + f(5) * .4, jit: f(6) - .5 }, { q }, { vx: G.W * .5, s: 1.6 }, lenses(ROAD.img));
+    }
+    // everything a drop on the glass must keep away from: figures, water, the measures, the pane of earlier years
+    function keepOut() {
+      const boxes = G.labels.map(l => [l.x - (l.dot ? 46 : 4), l.y - 2, l.w + (l.dot ? 50 : 8), l.h + 4]); if (G.note) boxes.push([G.note[0], G.note[1] - 2, G.note[2], 36]); if (G.rule) boxes.push([G.rule[0], G.rule[1] - 4, G.rule[2], 24]); if (G.key) boxes.push([G.key.x - 34, G.key.y - 6, G.key.w + G.key.cap + 44, G.key.h + 12]); if (G.pane) boxes.push([G.pane[0], G.pane[1], G.pane[2] - G.pane[0], G.sill - G.pane[1]]); boxes.push([0, G.pcdBox[1], G.W, G.H]);
+      return (X, Y, m) => { for (let i = 0; i < 8; i++) { const a = X + Math.cos(i * .785) * m * .7, b = Y + Math.sin(i * .785) * m * .7; if (b > 0 && b < G.H && wetAt(a, b) > -m * .5) return false; } if (Y > 0 && Y < G.H && wetAt(X, Y) > -m) return false; for (const [a, b, c, d] of boxes) if (X > a - m && X < a + c + m && Y > b - m && Y < b + d + m) return false; return true; };
+    }
+    // where the street stands behind the river: its far end in the widest open space between the pools
+    function street() {
+      if (G.st) return G.st; const foot = G.phone ? G.pcdBox[1] : G.sill; if (G.phone) return G.st = { vx: G.W * .30, hy: foot - 150, s: .95 };
+      const iv = Object.values(G.pools).map(p => [p.b[0], p.b[2]]).concat(G.labels.filter(l => l.mid && !l.wet).map(l => [l.x, l.x + l.w])).sort((a, b) => a[0] - b[0]); let best = [G.W * .5, 0], end = iv.length ? iv[0][1] : 0; for (const [a, b] of iv) { const mid = (a + end) / 2, w = (a - end) * (mid > G.W * .28 && mid < G.W * .80 ? 1 : .2); if (w > best[1]) best = [mid, w]; end = Math.max(end, b); }
+      const vx = best[0]; return G.st = { vx, hy: foot - 122, s: Math.max(1, vx / PLATE.vx, (G.W - vx) / (PLATE.w - PLATE.vx)) };
+    }
+    const lampsOver = () => { const { vx, s } = street(); return G.phone ? [G.W * .34, G.H * .10, 90, 1, G.W * .40, G.H * .45, 100, .9, G.W * .30, G.H * .80, 90, .8, 0, 0, 1, 0] : [G.W * .075, 90, G.W * .085, .95, G.W * .285, 100, G.W * .075, .85, vx - 60 * s, 100, G.W * .07, .9, G.W * .80, 90, G.W * .09, .8]; };
+    // the night beyond the glass, far out of focus: hills, trees and the wet road with every light out (amber means waiting here, so no lamp may stand between the pools)
+    function night(x, foot) {
+      const { vx, hy, s } = street(), W = G.W, k = 4, w = Math.ceil(W / k), top = hy - PLATE.hy * s, h = Math.ceil((PLATE.h * s) / k), half = mk(PLATE.w / 2, PLATE.h / 2), hx = half.getContext("2d"), m = mk(w, h), y = m.getContext("2d", { willReadFrequently: true }), H0 = G.H + TOP;
+      let g = x.createLinearGradient(0, -TOP, 0, G.H); for (const [u, a] of [[0, 0], [.16, .34], [.5, .50], [.86, .44], [1, .20]]) g.addColorStop(u, css(C.glass, a)); x.fillStyle = g; x.fillRect(0, -TOP, W, H0);
+      hx.imageSmoothingQuality = y.imageSmoothingQuality = "high"; hx.drawImage(ROAD.img, 0, 0, half.width, half.height); y.drawImage(half, (vx - PLATE.vx * s) / k, 0, PLATE.w * s / k, PLATE.h * s / k);
+      const im = y.getImageData(0, 0, w, h), n = w * h, mask = new Float32Array(n), shade = new Float32Array(n);
+      for (const l of G.labels.concat(G.rule ? [{ x: G.rule[0], y: G.rule[1], w: G.rule[2], h: 20 }] : [])) { if (l.wet) continue; for (let j = Math.max(0, (l.y - 12 - top) / k | 0); j < Math.min(h, (l.y + l.h + 10 - top) / k); j++) for (let i = Math.max(0, (l.x - 16) / k | 0); i < Math.min(w, (l.x + l.w + 16) / k); i++) shade[j * w + i] = 1; } const sh = blur(shade, w, h, 5, 2);
+      for (let j = 0; j < h; j++) { const Y = top + j * k, a = smooth(top + 10, hy - 30, Y) * (G.phone ? .8 * (1 - smooth(foot - 46, foot - 2, Y)) : 1 - .55 * smooth(foot, G.H, Y)); for (let i = 0; i < w; i++) mask[j * w + i] = a * (1 - .74 * sh[j * w + i]); }
+      for (let c = 0; c < 3; c++) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = im.data[i * 4 + c]; const near = blur(f, w, h, 3); for (let i = 0; i < n; i++) im.data[i * 4 + c] = near[i]; } for (let i = 0; i < n; i++) { const d = im.data, o = i * 4, b = Math.min(d[o + 2], 96); d[o + 2] = b; d[o] = Math.min(d[o], b * .36); d[o + 1] = Math.min(d[o + 1], b * .56); d[o + 3] = 255 * .34 * mask[i]; } y.putImageData(im, 0, 0);
+      x.save(); x.imageSmoothingQuality = "high"; x.drawImage(m, 0, top, w * k, h * k); x.restore();
+    }
+    // light the pools let through onto the wet road they stand over, drawn long towards us
+    function sheen(x, foot) {
+      x.save(); x.globalCompositeOperation = "lighter"; const r = rng(31);
+      for (const k in G.pools) { if (k === "carry" || k === "unpaid" && !G.phone && G.pools[k].b[3] < foot - 40) continue; const b = G.pools[k].b, w = b[2] - b[0], cx = (b[0] + b[2]) / 2, c = C.pool[k], ph = G.phone; if (ph && w < 40) continue;
+        x.save(); x.translate(cx, b[3] + 2); x.scale(1, (ph ? 16 : 30) / (w * .62)); x.fillStyle = glow(x, 0, 0, w * .62, c, k === "suCut" ? .14 : .19); x.fillRect(-w, 0, 2 * w, w); x.restore();
+        if (!ph) for (let i = 0; i < 9; i++) { const X = cx + (r() - .5) * w * .72, q = 3 + 9 * r(), L = (G.H - b[3]) * (.5 + .5 * r()), a = (k === "suCut" ? .05 : .10) * (.4 + .6 * r()); x.save(); x.translate(X, b[3] + 6 + L * .42); x.scale(1, L * .6 / q); x.fillStyle = glow(x, 0, 0, q, c, a); x.fillRect(-q, -q, 2 * q, 2 * q); x.restore(); } }
+      // the picture ends in the page, never on a line
+      x.globalCompositeOperation = "destination-out"; const g = x.createLinearGradient(0, G.H - 30, 0, G.H); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `rgba(0,0,0,${smooth(0, 1, i / 6).toFixed(3)})`); x.fillStyle = g; x.fillRect(0, G.H - 30, G.W, 30);
       x.restore();
     }
-    // the street beyond the window: hard-edged lamps low in it, sparse, never behind a figure, a pool or the current
-    function cityBeyond(x) {
-      const ph = G.phone, boxes = G.labels.map(l => [l.x - 4, l.y - 2, l.w + 8, l.h + 4]); if (G.note) boxes.push([G.note[0], G.note[1] - 2, G.note[2], 36]); if (G.rule) boxes.push([G.rule[0], G.rule[1] - 4, G.rule[2], 24]); if (G.key) boxes.push([G.key.x - 34, G.key.y - 6, G.key.w + G.key.cap + 44, G.key.h + 12]); if (G.pane) boxes.push([G.pane[0], G.pane[1], G.pane[2] - G.pane[0], G.sill - G.pane[1]]); boxes.push([0, G.pcdBox[1], G.W, G.H]);
-      const clear = (X, Y, m) => { if (Y > 0 && Y < G.H && wetAt(X, Y) > -m) return false; for (const [a, b, c, d] of boxes) if (X > a - m && X < a + c + m && Y > b - m && Y < b + d + m) return false; return true; };
-      const r = rng(97), y0 = ph ? G.pcdBox[1] : G.sill, rise = ph ? G.H * .36 : 236, pal = [[255, 160, 48], [255, 192, 98], [255, 222, 170], [58, 214, 246], [255, 48, 66], [84, 142, 255]], pick = t => t < .42 ? 0 : t < .62 ? 1 : t < .74 ? 2 : t < .88 ? 3 : t < .95 ? 4 : 5;
-      let g = x.createLinearGradient(0, y0 - rise, 0, y0); g.addColorStop(0, "rgba(40,84,190,0)"); g.addColorStop(ph ? .72 : 1, "rgba(40,84,190,.20)"); if (ph) g.addColorStop(1, "rgba(40,84,190,0)"); x.save(); x.fillStyle = g; x.fillRect(0, y0 - rise, G.W, rise);
-      for (let i = 0, n = Math.round(G.W / (ph ? 6 : 6.5)); i < n; i++) {
-        const z = Math.pow(r(), 2.2), big = r(), R = (1.2 + 5.2 * Math.pow(r(), 2.2)) * (big > .93 ? 2.1 : 1), X = r() * G.W, Y = y0 - 5 - R - z * rise * .9, a = lerp(1, .74, z) * (.78 + .22 * r()), k = pal[pick(r())]; if (X < R + 2 || X > G.W - R - 2 || !clear(X, Y, R + 7)) continue;
-        const hi = mixc(k, [255, 255, 255], R < 4 ? .5 : .36); x.globalCompositeOperation = "lighter"; g = x.createRadialGradient(X, Y, R * .6, X, Y, R * 2.4); g.addColorStop(0, css(k, a * .20)); g.addColorStop(1, css(k, 0)); x.fillStyle = g; x.fillRect(X - R * 2.4, Y - R * 2.4, R * 4.8, R * 4.8);
-        x.globalCompositeOperation = "source-over"; x.beginPath(); x.arc(X, Y, R, 0, TAU); if (R < 2.2) x.fillStyle = css(hi, a); else { g = x.createRadialGradient(X, Y, 0, X, Y, R); g.addColorStop(0, css(mixc(k, [255, 250, 236], big > .8 ? .45 : .06), a * .88)); g.addColorStop(.62, css(k, a * .86)); g.addColorStop(.88, css(mixc(k, hi, .5), a * .95)); g.addColorStop(1, css(hi, a)); x.fillStyle = g; } x.fill();
-      }
-      x.restore(); return clear;
+    // a handful of drops on the dry glass, in small companies; nothing scattered evenly
+    function drops(x, foot, clear) {
+      const r = rng(G.phone ? 12 : 58), out = [], big = G.phone ? [7, 5, 4.2] : [15, 10.5, 8.5, 7, 6, 5.2, 4.6], put = (a, b, R) => { const d = spriteAt(a, b, R, R > 14 ? "hero" : "drop", r()); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = d.a; x.drawImage(d.c, d.x, d.y + Math.round(TOP * G.q)); x.restore(); out.push([a, b, R]); };
+      const ok = (a, b, R, m) => a > R + 8 && a < G.W - R - 8 && b > 8 && b < foot - R - 14 && clear(a, b, R + m) && out.every(o => Math.hypot(o[0] - a, o[1] - b) > (o[2] + R) * 1.25 + 3);
+      for (const R of big) for (let i = 0; i < 90; i++) { const a = r() * G.W, b = lerp(.30, 1, r()) * foot; if (ok(a, b, R, R > 8 ? 13 : 10) && out.every(o => Math.hypot(o[0] - a, o[1] - b) > (G.phone ? 60 : 105))) { put(a, b, R); break; } }
+      if (!G.phone) for (let i = 0; i < 200; i++) { const a = r() * G.W, L = 70 + 50 * r(), b = lerp(.5, .95, r()) * foot; let free = ok(a, b, 7, 12); for (let y = b; free && y > b - L; y -= 8) free = clear(a, y, 9) && y > 100 && out.every(o => Math.hypot(o[0] - a, o[1] - y) > o[2] + 14); if (!free) continue;      // one has run down the glass and left its track
+        const at = y => a + 1.8 * Math.sin((b - y) / 19) * Math.min(1, (b - y) / 26), d = spriteAt(a, b, 6.4, "head", .3); x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(d.c, d.x, d.y + Math.round(TOP * G.q)); for (let y = b - 17; y > b - L; ) { const f = 1 - (b - y) / L, R = .7 + 1.1 * f * r() + .3; const e = spriteAt(at(y), y, R, "trail", r()); x.globalAlpha = clamp(f * 1.2, .15, .9); x.drawImage(e.c, e.x, e.y + Math.round(TOP * G.q)); y -= R * 3 + 2 + 7 * r(); } x.restore(); out.push([a, b, 6.4]); for (let y = b - 24; y > b - L; y -= 24) out.push([a, y, 1]); break; }
+      const lead = out.filter(o => o[2] > 3); for (const o of lead) for (let i = 0, n = 2 + r() * 2 | 0; i < n * 3 && n; i++) { const t = r() * TAU, l = o[2] * (1.8 + 3 * r()) + 6, a = o[0] + Math.cos(t) * l, b = o[1] + Math.sin(t) * l * .8, R = 1.1 + 1.5 * r() * r(); if (ok(a, b, R, 5)) { put(a, b, R); if (out.length - lead.length > lead.length * 2.4) break; } }
+      return lead.filter(o => o[2] < 9);
     }
     function still() {
       const q = G.q, w = Math.round(G.W * q), h = Math.round(G.H * q); cTop.rim = 0; for (const c of [cLand, cTop]) { c.width = w; c.height = Math.round((G.H + TOP) * q); } const x = cLand.getContext("2d"), t = cTop.getContext("2d"); x.scale(q, q); t.scale(q, q); x.translate(0, TOP); t.translate(0, TOP); x.lineCap = t.lineCap = "round";
-      // the window: a breath of deeper night behind the river, open to the page at every edge
-      let g = x.createLinearGradient(0, -TOP, 0, G.H); for (const [u, k] of [[0, 0], [.16, .30], [.5, .40], [.86, .30], [1, 0]]) g.addColorStop(u, css(C.glass, k)); x.fillStyle = g; x.fillRect(0, -TOP, G.W, G.H + TOP);
-      const clear = cityBeyond(x), H0 = G.H + TOP, foot = (G.phone ? G.pcdBox[1] : G.sill) + TOP;
+      const foot = G.phone ? G.pcdBox[1] : G.sill, clear = keepOut(); night(x, foot);
       // the other pane: earlier years lie behind their own window bar
-      const sill = G.phone ? 0 : G.sill;
+      const sill = G.phone ? 0 : G.sill; let g;
       if (G.pane) { const [a, b, c, d] = G.pane, e = sill || d; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(120,170,255,.13)"); g.addColorStop(1, "rgba(120,170,255,.05)"); x.fillStyle = g; x.fillRect(a, b, c - a, e - b); const B = 7, bar = (i, p) => { p.moveTo(a + i, e); p.lineTo(a + i, b + i); p.lineTo(c - i, b + i); p.lineTo(c - i, e); }, f = new Path2D(), o = new Path2D(), n = new Path2D(); f.moveTo(a, e); f.lineTo(a, b); f.lineTo(c, b); f.lineTo(c, e); f.lineTo(c - B, e); f.lineTo(c - B, b + B); f.lineTo(a + B, b + B); f.lineTo(a + B, e); f.closePath(); x.fillStyle = "#122A5A"; x.fill(f); bar(.5, o); bar(B - .5, n); x.lineWidth = 1; g = x.createLinearGradient(0, b, 0, e); g.addColorStop(0, "rgba(170,206,255,.75)"); g.addColorStop(1, "rgba(170,206,255,.40)"); x.strokeStyle = g; x.stroke(o); x.strokeStyle = "rgba(255,206,150,.20)"; x.stroke(n); }
       if (G.shoreY) { g = x.createLinearGradient(G.shoreX, 0, G.W, 0); g.addColorStop(0, "rgba(178,204,236,0)"); g.addColorStop(.18, "rgba(178,204,236,.42)"); g.addColorStop(1, "rgba(178,204,236,.26)"); x.fillStyle = g; x.fillRect(G.shoreX, G.shoreY, G.W - G.shoreX, 1); }
       if (sill) { g = x.createLinearGradient(0, sill, 0, sill + 14); g.addColorStop(0, "rgba(20,42,88,.95)"); g.addColorStop(1, "rgba(20,42,88,0)"); x.fillStyle = g; x.fillRect(0, sill, G.W, 14); g = x.createLinearGradient(0, 0, G.W, 0); for (const [u, a] of [[0, .10], [.3, .34], [.8, .26], [1, .10]]) g.addColorStop(u, `rgba(150,196,255,${a * 1.7})`); x.fillStyle = g; x.fillRect(0, sill, G.W, 1); }
-      // rain on the dry glass: mostly mist, a handful of real drops, each showing the header's street upside down
-      const seen = street(G.W, H0, q, { seed: 97, hz: foot, vx: G.W * .6, rise: .3, big: .8, dense: 1.2, haze: 1, roofs: 0 }).c;
-      const rn = rainOn(seen, G.W, H0, q, { seed: 61, over: true, n: G.phone ? .24 : .22, real: G.phone ? 6 : 9, max: 7, runs: G.phone ? 1 : 4, hz: foot, free: (X, Y, m) => Y > TOP + 4 && Y < foot - 14 && clear(X, Y - TOP, m + 9) ? 1 : 0 });
-      x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(rn.c, 0, 0); x.restore(); const keep = rn.K.map(k => [k[0], k[1] - TOP, k[2]]);
-      G.beads = keep.filter(k => k[2] > 2.4);
+      sheen(x, foot); G.beads = drops(x, foot, clear);
       // the sill: one bead per project
       const pr = clamp(G.pitch * .27, 1.5, 3.1);
       G.lamps.forEach(([a, b], i) => { if (i < D.pcd) { const R = G.phone ? 7 : 11, c = C.teal; g = x.createRadialGradient(a, b, 0, a, b, R); g.addColorStop(0, css(c, .34)); g.addColorStop(.45, css(c, .09)); g.addColorStop(1, css(c, 0)); x.fillStyle = g; x.fillRect(a - R, b - R, 2 * R, 2 * R); x.fillStyle = css(mixc(c, [255, 255, 255], .55)); x.beginPath(); x.arc(a, b, pr, 0, TAU); x.fill(); } else { x.fillStyle = "rgba(150,196,255,.20)"; x.beginPath(); x.arc(a, b, pr * .92, 0, TAU); x.fill(); x.strokeStyle = "rgba(170,206,255,.75)"; x.lineWidth = .8; x.beginPath(); x.arc(a, b, pr * .92, .1 * Math.PI, .9 * Math.PI); x.stroke(); } });
       if (G.key) { const k = G.key, cx = k.x + k.r, cy = k.y + k.r, a = Math.asin(Math.min(1, k.th / 2 / k.r)), ex = cx - Math.cos(a) * k.r, x0 = k.x - k.len; x.beginPath(); x.moveTo(x0, cy - k.th / 2); x.lineTo(ex, cy - k.th / 2); x.arc(cx, cy, k.r, Math.PI + a, Math.PI - a + TAU); x.lineTo(x0, cy + k.th / 2); g = x.createLinearGradient(x0, 0, x0 + k.len + k.r, 0); g.addColorStop(0, "rgba(190,208,232,0)"); g.addColorStop(1, "rgba(190,208,232,.20)"); x.fillStyle = g; x.fill(); g = x.createLinearGradient(x0, 0, x0 + k.len, 0); g.addColorStop(0, "rgba(214,226,242,0)"); g.addColorStop(1, "rgba(214,226,242,.75)"); x.strokeStyle = g; x.lineWidth = 1; x.stroke(); }
       // over the water: a hairline where each figure measures it, and the strand added after the plan
       for (const m of G.gauges) { if (m.b - m.a < 2) continue; const a = G.at(m.t, m.a - 5), b = G.at(m.t, m.b + 5); g = t.createLinearGradient(a[0], a[1], b[0], b[1]); const c = [240, 247, 255]; g.addColorStop(0, css(c, .8)); g.addColorStop(.22, css(c, .30)); g.addColorStop(.78, css(c, .30)); g.addColorStop(1, css(c, .8)); tracePoly(t, [a, b]); t.lineWidth = 1; t.strokeStyle = g; t.stroke(); }
+      for (const r of G.routes) if (r.split != null && r.w < 5) { const i = Math.max(1, r.p.findIndex(p => p[G.phone ? 1 : 0] >= r.split)), P = r.p.slice(i), e = P[P.length - 1], w = Math.max(1.7, r.w); if (P.length < 3) continue; g = t.createLinearGradient(P[0][0], P[0][1], e[0], e[1]); const c = mixc(C.pool[r.k], [255, 236, 200], .30); g.addColorStop(0, css(trunkColour(r.split), 0)); g.addColorStop(.12, css(trunkColour(r.split), .85)); g.addColorStop(.42, css(c, .9)); g.addColorStop(.9, css(c, .9)); g.addColorStop(1, css(c, 0)); tracePoly(t, P); t.lineWidth = w * .72; t.strokeStyle = g; t.stroke(); }      // a thread of water, too thin for the shader to draw without steps
       if (G.nonB && G.nonBw <= 7) { const b = G.nonB, s = b[0], e = b[b.length - 1]; g = t.createLinearGradient(s[0], s[1], e[0], e[1]); g.addColorStop(0, css(C.nb, 0)); g.addColorStop(.16, css(C.nb, .95)); g.addColorStop(.86, css(C.nb, .95)); g.addColorStop(1, css(C.nb, 0)); tracePoly(t, b); t.lineWidth = Math.max(1.4, G.nonBw); t.strokeStyle = g; t.stroke(); }
     }
     let lamp, gl, scale = 1;
@@ -685,10 +718,10 @@ CONCEPTS.river = {
       for (let y = 0; y < h; y++) for (let X = 0; X < w; X++) { const i = (Math.min(G.H - 1, y / q | 0) * W + Math.min(W - 1, X / q | 0)) * 4, sd = S4[i], o = (y * w + X) * 4; if (sd < -1) continue; const l = ((y / q / 4 | 0) * lamp.w + (X / q / 4 | 0)) * 4, dn = clamp(S4[i + 2] * .5 + .5), k = .16 + .55 * Math.exp(-Math.max(0, sd) / 16) * (.25 + .75 * dn) + .5 * Math.exp(-Math.pow(sd - 2.4, 2) / 4) * dn; for (let c = 0; c < 3; c++) d[o + c] = lamp.d[l + c] * k + [3, 5, 10][c]; d[o + 3] = clamp(sd + .5) * 255; } x.putImageData(im, 0, 0);
     }
     function paint() {
-      TOP = G.phone ? 100 : 46; G.q = Math.min(window.devicePixelRatio || 1, 2); lamp = lampLight(); still(); veilCache = {}; const { w, h, S4, f4, fw, fh } = scene;
+      if (!ROAD) setRoad(null); TOP = G.phone ? 100 : 46; G.q = Math.min(window.devicePixelRatio || 1, 2); lamp = lampLight(); still(); veilCache = {}; const { w, h, S4, f4, fw, fh } = scene;
       if (gl === undefined) { try { gl = water(cWater); } catch (e) { console.warn(e); gl = null; } if (gl) { on(cWater, "webglcontextlost", e => e.preventDefault()); on(cWater, "webglcontextrestored", () => { if (dead) return; gl = undefined; paint(); if (reduced) draw(0); else play(); }); } }
-      if (!gl) { dry2d(); return; } gl.half("tS", w, h, S4); gl.half("tF", fw, fh, f4); gl.bytes("tC", lamp.w, lamp.h, lamp.d); gl.bytes("tR", field.gw, field.gh, field.nrm); fit();
-      const P = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => { const p = G.pools[k]; return p ? [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2, (p.b[2] - p.b[0]) / 2, (p.b[3] - p.b[1]) / 2] : [0, 0, 0, 0]; }).flat(); base0 = { uSize: [w, h], uTop: TOP, uRim: 0, uDry: 0, uPhone: G.phone ? 1 : 0, uGold: (([a, b]) => [(a + b) / 2, (b - a) * .42])(goldEnd()), uPool: new Float32Array(P) };
+      if (!gl) { dry2d(); return; } gl.half("tS", w, h, S4); gl.half("tF", fw, fh, f4); gl.bytes("tC", lamp.w, lamp.h, lamp.d); gl.bytes("tR", field.gw, field.gh, field.nrm); gl.bytes("tP", 1024, 192, ROAD.d, 0, 1); fit();
+      const P = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => { const p = G.pools[k]; return p ? [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2, (p.b[2] - p.b[0]) / 2, (p.b[3] - p.b[1]) / 2] : [0, 0, 0, 0]; }).flat(); base0 = { uSize: [w, h], uTop: TOP, uRim: 0, uDry: 0, uPhone: G.phone ? 1 : 0, uGold: (([a, b]) => [(a + b) / 2, (b - a) * .42])(goldEnd()), uPool: new Float32Array(P), uLamp: new Float32Array(lampsOver()) };
     }
     let base0 = {};
     function edges() {                                            // where the water is drawn softer than the screen, its edges are painted once at full sharpness and laid over it
@@ -763,7 +796,7 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
       const q = Math.min(2, window.devicePixelRatio || 1), r = d.r, m = 8, n = Math.ceil((2 * r + 2 * m) * q), c = mk(n, n), x = c.getContext("2d"), k = r + m, w = C.wait; x.scale(q, q); let g; const disc = (R = r) => { x.beginPath(); x.arc(k, k, R, 0, TAU); };
       g = x.createRadialGradient(k, k + 1.5, r * .8, k, k + 1.5, r + 6); g.addColorStop(0, css(w, .34)); g.addColorStop(1, css(w, 0)); x.fillStyle = g; x.fillRect(0, 0, 2 * k, 2 * k);
       g = x.createLinearGradient(0, k - r, 0, k + r); g.addColorStop(0, "#1B0E05"); g.addColorStop(.42, "#3A1D07"); g.addColorStop(.74, "#6B370A"); g.addColorStop(1, "#C4731B"); x.fillStyle = g; disc(); x.fill();
-      if (r > 7) { x.save(); disc(); x.clip(); x.globalCompositeOperation = "lighter"; const s = Math.min(420, r * 7), sx = (d.row.p[0] * 137.3) % (1024 - s), sy = (d.row.p[0] * 71.7) % (512 - s); x.globalAlpha = .34; x.translate(k, k); x.scale(1, -1); x.drawImage(tiles().city, sx, sy, s, s, -r, -r, 2 * r, 2 * r); x.setTransform(q, 0, 0, q, 0, 0); x.globalAlpha = 1; g = x.createRadialGradient(k, k, 0, k, k, r * .86); g.addColorStop(0, "rgba(38,18,4,.62)"); g.addColorStop(1, "rgba(38,18,4,0)"); x.globalCompositeOperation = "source-over"; x.fillStyle = g; x.fillRect(0, 0, 2 * k, 2 * k); x.restore(); }
+      if (r > 7) { x.save(); disc(); x.clip(); x.globalCompositeOperation = "lighter"; const sx = 250 + (d.row.p[0] * 37.3) % 150; x.globalAlpha = .40; x.translate(k, k); x.scale(1, -1); x.drawImage(ROAD.c, sx, 18, 190, 174, -r, -r, 2 * r, 2 * r); x.setTransform(q, 0, 0, q, 0, 0); x.globalAlpha = 1; g = x.createRadialGradient(k, k, 0, k, k, r * .86); g.addColorStop(0, "rgba(34,16,4,.84)"); g.addColorStop(.6, "rgba(34,16,4,.66)"); g.addColorStop(1, "rgba(34,16,4,0)"); x.globalCompositeOperation = "source-over"; x.fillStyle = g; x.fillRect(0, 0, 2 * k, 2 * k); x.restore(); }
       x.save(); disc(); x.clip(); g = x.createRadialGradient(k, k - r * .30, r * .78, k, k - r * .15, r * 1.16); g.addColorStop(0, css(w, 0)); g.addColorStop(.7, css(w, .5)); g.addColorStop(1, "rgba(255,226,170,.95)"); x.fillStyle = g; x.fillRect(0, 0, 2 * k, 2 * k); x.restore();
       g = x.createLinearGradient(0, k - r, 0, k + r); g.addColorStop(0, "rgba(255,232,200,.42)"); g.addColorStop(.45, "rgba(255,190,110,.16)"); g.addColorStop(1, "rgba(255,226,170,.9)"); x.strokeStyle = g; x.lineWidth = Math.min(1.2, r * .2); disc(r - x.lineWidth / 2); x.stroke();
       if (r > 3) { const h = Math.min(r * .26, 7), hx = k - r * .44, hy = k - r * .56; g = x.createRadialGradient(hx, hy, 0, hx, hy, h); g.addColorStop(0, "rgba(255,250,240,.95)"); g.addColorStop(.3, "rgba(255,246,232,.5)"); g.addColorStop(1, "rgba(255,246,232,0)"); x.fillStyle = g; x.fillRect(hx - h, hy - h, 2 * h, 2 * h); }
@@ -885,8 +918,9 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
     // one bead at a time grows heavy, slides down the glass and joins the water
     const slide = document.createElement("canvas"); slide.className = "c-river-slide"; slide.setAttribute("aria-hidden", "true"); el.appendChild(slide); let run = null, nextRun = 6;
     function slip(dt) {
-      if (!run) { if (clock < nextRun || !G.beads.length) return; const L = G.beads.filter(b => b[1] < G.H * .8), b = L[Math.random() * L.length | 0]; nextRun = clock + 7 + Math.random() * 7; if (!b) return; let y = b[1]; const stop = G.labels.map(l => [l.x - 10, l.y - 6, l.x + l.w + 10, l.y + l.h + 6]); let end = 0; for (; y < G.H - 70; y += 3) { if (wetAt(b[0], y) > 3) { end = 1; break; } if (y > b[1] + 6 && stop.some(q => b[0] > q[0] && b[0] < q[2] && y > q[1] && y < q[3])) return; } if (y - b[1] < 40) return; const r = Math.min(4.6, b[2] + 1), q = Math.min(2, window.devicePixelRatio || 1), s = 24; slide.width = slide.height = s * q; slide.style.width = slide.style.height = s + "px"; const x = slide.getContext("2d"); x.scale(q, q); bead(x, s / 2, s / 2, r, [235, 214, 190]); run = { x: b[0], y: b[1], end: y, hit: end, v: 6, ph: Math.random() * 9 }; slide.style.opacity = 1; }
-      run.v = clamp(run.v + (Math.sin(run.y * .06 + run.ph) > -.2 ? 46 : -60) * dt, 5, 62); run.y += run.v * dt; const X = run.x + 2.2 * Math.sin(run.y * .045 + run.ph) - 2.2 * Math.sin(run.ph); slide.style.transform = `translate(${(X - 12).toFixed(1)}px,${(run.y - 12).toFixed(1)}px)`;
+      if (!run) { if (clock < nextRun || !G.beads.length) return; nextRun = clock + 7 + Math.random() * 7; const stop = G.labels.map(l => [l.x - 10, l.y - 6, l.x + l.w + 10, l.y + l.h + 6]).concat(G.pane ? [[G.pane[0] - 10, G.pane[1] - 8, G.pane[2] + 10, G.H]] : []); let end = 0, y = 0, b = null;
+        for (const c of G.beads.slice().sort(() => Math.random() - .5)) { let blocked = 0; end = 0; for (y = c[1]; y < G.H - 62; y += 3) { if (wetAt(c[0], y) > 3) { end = 1; break; } if (y > c[1] + 6 && stop.some(q => c[0] > q[0] && c[0] < q[2] && y > q[1] && y < q[3])) { blocked = 1; break; } } if (!blocked && y - c[1] >= 34) { b = c; break; } } if (!b) return; const r = clamp(b[2], 3.6, 6), q = Math.min(2, window.devicePixelRatio || 1), s = 40; slide.width = slide.height = s * q; slide.style.width = slide.style.height = s + "px"; const x = slide.getContext("2d"); { const d = spriteAt(s / 2, s / 2, r, "head", 0, q); x.drawImage(d.c, d.x, d.y); } run = { x: b[0], y: b[1], end: y, hit: end, v: 6, ph: Math.random() * 9 }; slide.style.opacity = 1; }
+      run.v = clamp(run.v + (Math.sin(run.y * .06 + run.ph) > -.2 ? 46 : -60) * dt, 5, 62); run.y += run.v * dt; const X = run.x + 2.2 * Math.sin(run.y * .045 + run.ph) - 2.2 * Math.sin(run.ph); slide.style.transform = `translate(${(X - 20).toFixed(1)}px,${(run.y - 20).toFixed(1)}px)`;
       if (run.y >= run.end) { slide.style.opacity = 0; if (run.hit) { rain(X, run.end + 5, 1.2); drop(X, run.end + 6, -1.1, 2.4); } run = null; }
     }
     let gear = 0, slow = 0, seen = 0, beat = 0, owed = 0;      // gear 0: full; 1: a little softer; 2: softer and every second frame
@@ -910,17 +944,18 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
     }
     const play = () => { if (ready && !raf && !dead && !reduced && visible && !document.hidden) { lt = 0; raf = requestAnimationFrame(frame); } };
 
-    let wPrev = 0, ready = false, later = 0;
+    let wPrev = 0, ready = false, later = 0, turn = 0;
+    const plateIn = ROAD && ROAD.real ? Promise.resolve() : Promise.race([loadPlate().then(im => { if (!im || dead) return; setRoad(im).real = true; if (ready) { const k = open && !open.shut ? open.k : null; if (k) closePool("now"); paint(); if (!first) settled(); if (k) openPool(k, "now"); } }), new Promise(f => setTimeout(f, 700))]);      // late: the plain night is shown first and the picture takes its place
     function ready2() { ready = true; if (reduced || !gl) { settled(); for (const k in G.pools) { const b = G.pools[k].b; rain(lerp(b[0], b[2], .7), lerp(b[1], b[3], .72), .8); } clock += .9; draw(0); } else { if (!first) settled(); play(); } }
     function build() {
       const W = Math.round(root.clientWidth); if (W < 200 || W === wPrev) return; wPrev = W; const was = open && !open.shut ? open.k : null; if (open) closePool("now"); if (hot) focusOn(null); clearTimeout(later); const wait = !ready; if (run) { run = null; slide.style.opacity = 0; } rings.length = 0;
       colours(); G = layout(W, D, tw); el.style.height = G.H + "px"; box.classList.toggle("ph", G.phone); box.classList.toggle("nar", !G.phone && W < 1090); labels(); say(); veilCache = {};
       const step = f => { if (wait) later = setTimeout(() => { if (!dead) f(); }, 16); else f(); };
-      step(() => { shape(); step(() => { paint(); ready2(); if (was) openPool(was, "now"); }); });
+      step(() => { shape(); const go = () => { paint(); ready2(); if (was) openPool(was, "now"); }; if (!wait) go(); else { const mine = ++turn; plateIn.then(() => { if (!dead && mine === turn) go(); }); } });
     }
     build();
     let deb; const ro = new ResizeObserver(() => { clearTimeout(deb); deb = setTimeout(() => !dead && build(), 140); }); ro.observe(root);
-    const io = new IntersectionObserver(e => { visible = e[0].isIntersecting; if (visible) play(); }); io.observe(el); on(document, "visibilitychange", play);
+    const io = new IntersectionObserver(e => { visible = e[0].isIntersecting; if (visible) play(); }, { rootMargin: root.clientWidth < 620 ? "0px 0px -14% 0px" : "0px" }); io.observe(el);      // on a phone the header has the machine to itself until the river has really come up on(document, "visibilitychange", play);
     el.__river = { get G() { return G; }, get open() { return open; }, focusOn, openPool, closePool };
     return {
       destroy() { dead = true; cancelAnimationFrame(raf); clearTimeout(deb); clearTimeout(later); ro.disconnect(); io.disconnect(); off.forEach(f => f()); if (gl) gl.free(); box.remove(); },
