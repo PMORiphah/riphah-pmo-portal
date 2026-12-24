@@ -57,6 +57,7 @@ import { NotificationButton } from "./NotificationButton.jsx";
 import { biometricAvailable, signInWithBiometric, BIOMETRIC_HINT_KEY } from "./biometric.js";
 import { GOOGLE_SIGNIN, startGoogleSignIn, isGoogleReturn, finishGoogleSignIn, takeGoogleError } from "./googleAuth.js";
 import { CaptchaBox, CAPTCHA_ON, captchaBody } from "./Captcha.jsx";
+import { MaintenanceNotice } from "./Maintenance.jsx";
 import { KpiGrid, ToastHost, SectionHead, RowActions, RowAction, dsTableVars, HeroSwitch, Dialog, toast, fmtDMY } from "./ds.jsx";
 // Wave 2 (portfolio): Campus / Sites and Performance heroes and tables.
 import { PageHero as WPageHero, KCard as WKCard, NameCell as WNameCell, MoneyBar as WMoneyBar, StageDots as WStageDots,
@@ -14103,7 +14104,7 @@ function LoginStrap({ compact }) {
   );
 }
 
-function Login({ T, dark, onLogin }) {
+function Login({ T, dark, onLogin, maintenance = false }) {
   // §5 — pointer parallax across the sign-in layers. Publishes a normalised
   // offset that each layer scales by its own depth.
   const reducedMotion = typeof window !== "undefined" &&
@@ -14535,6 +14536,7 @@ function Login({ T, dark, onLogin }) {
           {/* Top glow line */}
           <div style={{ position:"absolute", top:-1, left:"15%", right:"15%", height:1, background:"linear-gradient(90deg,transparent,rgba(216,152,64,0.8),transparent)" }} />
 
+          {maintenance ? <MaintenanceNotice crest={CREST_LOGO} big={bigCard} phone={phoneL} serif={FRAUNCES} /> : (<>
           {/* Logo badge */}
           <div style={{ textAlign:"center", marginBottom: bigV ? 34 : 26, position:"relative" }}>
             {/* §15 — the existing crest, in a premium ring that slowly brightens
@@ -14787,6 +14789,7 @@ function Login({ T, dark, onLogin }) {
               🔒 Secured · Riphah PMO · Capex Dashboard
             </div>
           </div>
+          </>)}
         </div>
       </div>
 
@@ -15451,6 +15454,9 @@ async function loadMyAsks(session) {
   }
   return out.sort((a, b) => String(a.since).localeCompare(String(b.since)));
 }
+
+// The sign-in page with the "Under maintenance" notice in place of the sign-in box (src/Maintenance.jsx).
+export const MaintenancePage = () => <Login T={DK} dark onLogin={() => {}} maintenance />;
 
 export default function App() {
   // The Original's light or dark is kept on this device; the sign-in screen is always the dark Original.

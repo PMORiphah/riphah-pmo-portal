@@ -7,6 +7,7 @@
 // synchronously, before the app's modules run, so the chosen theme's colours are kept on this device
 // ("pmo-theme-cache"); its CSS and living art arrive a moment later while the page is held invisible (at most HOLD_MS).
 // When a deploy changed the theme's colours, the cache is renewed and the page reloads once.
+import { maintenanceOn } from "./backendCheck.js";
 import { V2_META, isTheme, loadTheme } from "./themes/index.js";
 import { openApply, resumeApply, applyPending, portalDrawn } from "./themeApply.js";
 
@@ -23,6 +24,7 @@ let waiting = null;                  // a theme is chosen but not applied becaus
 
 export function hasStoredSession() {
   if (typeof window === "undefined") return false;
+  if (maintenanceOn()) return false;   // the maintenance notice is shown on the Original sign-in page
   for (const store of [sessionStorage, localStorage]) {
     try {
       const raw = store.getItem(SESSION_KEY);
