@@ -1,10 +1,9 @@
 /* Monsoon: the night road outside the window (rendered in Blender) and the rain on the glass in front of it.
-   One picture for the whole theme: the dashboard header, the page headers, the sidebar and the budget river.
+   One picture for the whole theme: the page headers, the sidebar and the budget river; monsoonLive.js brings the same street to life
+   in the dashboard header and the Projects strip.
    Plate = monsoon-road.webp (1760 x 330 css units, vanishing point at 720, horizon at 150).
-   The upper half paints a still (layout or crop, drawScene, drops); `road` below makes it live: lamps that breathe, light
-   running over the wet asphalt, a car now and then, fine rain, drops that land, slide and dry.
-   Everything that takes time to make (night, still, road) is a generator: `slices` runs it a few milliseconds at a time beside
-   the page. */
+   Here: where the street goes in a pane and which lamps go out behind words (layout, crop, hush), the still picture (drawScene, placeDrops,
+   dropSprite, still) and the art files. What takes time is a generator: `slices` runs it a few milliseconds at a time beside the page. */
 const PLATE = { w: 1760, h: 330, vx: 720, hy: 150, lamp: 841 };
 function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
@@ -13,7 +12,7 @@ const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Mat
 function slices(gen, done, now = false) {
   let off = false; const ms = now ? 14 : 6, soon = (f) => !now && typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 60 }) : setTimeout(f, now ? 0 : 12);      // now = somebody is looking at an empty pane
   const step = () => { if (off) return; const a = performance.now(); let r; try { do r = gen.next(); while (!r.done && performance.now() - a < ms); } catch (e) { console.warn('monsoon:', e); r = { done: true, value: null }; } if (off) return; if (r.done) done(r.value); else soon(step); };
-  soon(step); return () => { off = true; };
+  soon(step); return () => { off = true; try { gen.return(); } catch { /* it is running just now */ } };
 }
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ss = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
@@ -56,12 +55,17 @@ const NIGHT = '6,14,38', CALM = '9,21,52';
 /* a soft shape without a blur filter: painted tiny and blown up */
 function soft(W, H, k, R, px, py, col = '5,12,34') { const m = mk(W / k, H / k + 1), c = m.getContext('2d'); c.fillStyle = `rgb(${col})`; c.beginPath(); for (const r of R) c.rect((r[0] - px) / k, (r[1] - py) / k, (r[2] - r[0] + px * 2) / k, (r[3] - r[1] + py * 2) / k); c.fill(); return m; }
 function drawScene(x, o, L) { /* the street, softly out of focus */
-  const { W, H, q, img, rects, phone } = o; x.save(); x.scale(q, q); x.imageSmoothingQuality = 'high';
+  const { W, H, q, img } = o; x.save(); x.scale(q, q); x.imageSmoothingQuality = 'high';
   const ink = L.corner ? CALM : NIGHT; x.fillStyle = `rgb(${ink})`; x.fillRect(0, 0, W, H);
   const X0 = L.vx - PLATE.vx * L.s, Y0 = L.hy - PLATE.hy * L.s, X1 = X0 + PLATE.w * L.s, Y1 = Y0 + PLATE.h * L.s, f = img.width / PLATE.w;
   if (Y0 > 0) x.drawImage(img, 0, 0, img.width, 2 * f, X0, 0, X1 - X0, Y0 + 1);      // more sky than the plate has: its top row goes on
   const less = o.off && (o.hush || hush(o, L)), city = less ? dimmed(o, less) : img;
   x.drawImage(city, X0, Y0, X1 - X0, Y1 - Y0); if (less) city.width = 0;
+  shades(x, o, L); x.restore();
+}
+/* what lies over the street so that words can be read: where the picture ends it sinks into the night, and it is quiet under the words */
+function shades(x, o, L) {
+  const { W, H, rects, phone } = o, ink = L.corner ? CALM : NIGHT, X0 = L.vx - PLATE.vx * L.s, Y0 = L.hy - PLATE.hy * L.s, X1 = X0 + PLATE.w * L.s, Y1 = Y0 + PLATE.h * L.s;
   /* where the picture ends inside the pane it sinks into the night */
   const sink = (x0, y0, x1, y1, a = 1) => { const g = x.createLinearGradient(x0, y0, x1, y1); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, `rgba(${ink},${(a * (1 - ss(0, 1, i / 6))).toFixed(3)})`); x.fillStyle = g; x.fillRect(0, 0, W, H); };
   if (X0 > 0) sink(X0, 0, X0 + Math.min(420, W * .3), 0); if (X1 < W) sink(X1, 0, X1 - 200, 0); if (!phone && Y1 < H) sink(0, Y1, 0, Y1 - 60 * L.s); if (L.corner && Y0 > 4) sink(0, Y0 * .5, 0, Y0 + 70 * L.s, .92); if (L.corner && L.a) sink(L.a * .55, 0, L.a + W * .08, 0, .90); if (L.low) sink(0, L.low[1], 0, L.low[0], L.low[2]);
@@ -69,11 +73,15 @@ function drawScene(x, o, L) { /* the street, softly out of focus */
   const shade = (R, k, px, py, al) => { const m = soft(W, H, k, R, px, py, L.corner ? CALM : undefined); x.globalAlpha = al; x.drawImage(m, 0, 0, W, m.height * k); x.globalAlpha = 1; };
   if (phone) shade(rects, 20, 14, 8, .62);
   else if (L.corner) shade(rects, 20, 12, 6, .74);
-  else { const B = blocks(W, rects).map(b => [b[0] < 60 ? -80 : b[0], -40, b[2] > W - 90 ? W + 80 : b[2], b[3] - 4]), t = L.tight; shade(B, t ? 34 : 30, 6, 0, t ? .80 : .30); shade(rects, 18, 8, 4, t ? .40 : .30); }
+  else { const B = blocks(W, rects).map(b => [b[0] < 60 ? -80 : b[0], -40, b[2] > W - 90 ? W + 80 : b[2], b[3] - 4]), t = L.tight; shade(B, t ? 46 : 30, 6, 0, t ? .66 : .30); shade(rects, 18, 8, 4, t ? .40 : .30); }
   if (phone) { const y0 = L.hy + 2, y1 = L.hy + (PLATE.h - PLATE.hy) * L.s - 6, g = x.createLinearGradient(0, y0, 0, y1); for (let i = 0; i <= 8; i++) { const t = i / 8; g.addColorStop(t, `rgba(6,14,38,${ss(0, .82, t).toFixed(3)})`); } x.fillStyle = g; x.fillRect(0, y0, W, H - y0); }
   const v = x.createLinearGradient(0, 0, 0, H); v.addColorStop(0, 'rgba(4,9,26,.35)'); v.addColorStop(.3, 'rgba(4,9,26,0)'); v.addColorStop(.9, 'rgba(4,9,26,0)'); v.addColorStop(1, 'rgba(4,9,26,.28)'); x.fillStyle = v; x.fillRect(0, 0, W, H);
-  x.restore();
 }
+/* the same shades alone, k times smaller, for the living window; and the glass where nothing is written (moving light may show there) */
+const small = (o, k, w, h, paint) => { const c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.scale(1 / k, 1 / k); x.imageSmoothingQuality = 'high'; paint(x); const d = x.getImageData(0, 0, w, h).data; c.width = 0; return d; };
+const veil = (o, L, k, w, h) => small(o, k, w, h, (x) => shades(x, o, L));
+const open = (o, L, k, w, h, band) => small(o, k, w, h, (x) => { x.fillStyle = '#000'; x.fillRect(0, 0, o.W, o.H); x.globalCompositeOperation = 'destination-out'; const m = soft(o.W, o.H, 12, o.rects, 8, 5); for (let i = 0; i < 3; i++) x.drawImage(m, 0, 0, o.W, m.height * 12);
+  const fade = (a, b) => { const g = x.createLinearGradient(0, a, 0, b); for (let i = 0; i <= 5; i++) g.addColorStop(i / 5, `rgba(0,0,0,${ss(0, 1, i / 5)})`); x.fillStyle = g; x.fillRect(0, 0, o.W, o.H); }; if (L.low) fade(L.low[0] - 10, L.low[1]); else if (band < o.H) fade(band - 60, band - 2); });
 /* fine grain: hides 8-bit steps in the dark blue */
 function grain(x, w, h, a) { const n = 128, c = mk(n, n), y = c.getContext('2d'), d = y.createImageData(n, n), R = rng(9); for (let i = 0; i < n * n; i++) { const v = R() + R() - 1; d.data[i * 4] = d.data[i * 4 + 1] = d.data[i * 4 + 2] = v > 0 ? 255 : 0; d.data[i * 4 + 3] = Math.abs(v) * 255 * a; } y.putImageData(d, 0, 0); x.fillStyle = x.createPattern(c, 'repeat'); x.fillRect(0, 0, w, h); }
 
@@ -125,158 +133,24 @@ function dropSprite(d, o, L, S) {
 }
 const LENS = new WeakMap(), lenses = (img) => { if (!LENS.has(img)) LENS.set(img, [lensSource({ img }, 6), lensSource({ img }, 11), lensSource({ img }, 24)]); return LENS.get(img); };
 
-/* ── the living half ─────────────────────────────────────────────────────────────────────────────────────────────────── */
-let dark = null;
-/* the plate taken apart, once: `off` = the same street with every light out, `lit` = its light alone, `wet` = the light that lies on the road (no kerbs, no lines), `dim` = night in the same places */
+/* the same street with every light out, once per picture */
+const NIGHTS = new Map();
 function* night(img) {
-  if (dark) return dark; const w = 1320, h = 248, k = w / PLATE.w, c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h);
-  const A = x.getImageData(0, 0, w, h), p = A.data, B = x.createImageData(w, h), C = x.createImageData(w, h), D = x.createImageData(w, h), E = x.createImageData(w, h), sky = new Float32Array(h * 3), H = new Uint32Array(256);
+  if (NIGHTS.has(img)) return NIGHTS.get(img); const w = 1320, h = 248, k = w / PLATE.w, c = mk(w, h), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h);
+  const A = x.getImageData(0, 0, w, h), p = A.data, B = x.createImageData(w, h), sky = new Float32Array(h * 3), H = new Uint32Array(256);
   for (let j = 0; j < h; j++) for (let n = 0; n < 3; n++) { H.fill(0); for (let i = 0; i < w; i += 2) H[p[(j * w + i) * 4 + n]]++; let t = 0, v = 0; while ((t += H[v]) < w * .22) v++; sky[j * 3 + n] = v; if (n === 2 && j % 24 === 0) yield; }
-  for (let j = 0; j < h; j++) { if (j % 12 === 0) yield; const a = Math.max(0, j - 4), b = Math.min(h - 1, j + 4), top = [0, 0, 0], v = j / k - PLATE.hy; for (let m = a; m <= b; m++) for (let n = 0; n < 3; n++) top[n] += sky[m * 3 + n] / (b - a + 1);
-    for (let i = 0; i < w; i++) { const e = (j * w + i) * 4; let l = 0; const cold = Math.min(p[e + 2], top[2] * 1.05 + 1); for (let n = 0; n < 3; n++) { const o = Math.min(p[e + n], top[n] * 1.05 + 1, cold * [.36, .54, 1][n]); B.data[e + n] = o; l = Math.max(l, C.data[e + n] = p[e + n] - o); } B.data[e + 3] = C.data[e + 3] = D.data[e + 3] = 255;
-      if (v > 2) { const u = (i / k - PLATE.vx) / v, kerb = Math.max(1 - ss(.30, .42, Math.abs(u - 2.55)), 1 - ss(.34, .46, Math.abs(u + 3.05))), g = ss(16, 80, l) * (1 - .5 * ss(110, 225, l)) * (1 - kerb) * ss(2, 10, v); for (let n = 0; n < 3; n++) D.data[e + n] = C.data[e + n] * g * [1, .72, .44][n]; E.data[e] = 7; E.data[e + 1] = 14; E.data[e + 2] = 34; E.data[e + 3] = 255 * g; } } }
-  const put = (I) => { const o = mk(w, h); o.getContext('2d').putImageData(I, 0, 0); return o; };
-  return dark = { off: put(B), lit: put(C), wet: put(D), dim: put(E) };
+  for (let j = 0; j < h; j++) { if (j % 12 === 0) yield; const a = Math.max(0, j - 4), b = Math.min(h - 1, j + 4), top = [0, 0, 0]; for (let m = a; m <= b; m++) for (let n = 0; n < 3; n++) top[n] += sky[m * 3 + n] / (b - a + 1);
+    for (let i = 0; i < w; i++) { const e = (j * w + i) * 4, cold = Math.min(p[e + 2], top[2] * 1.05 + 1); for (let n = 0; n < 3; n++) B.data[e + n] = Math.min(p[e + n], top[n] * 1.05 + 1, cold * [.36, .54, 1][n]); B.data[e + 3] = 255; } }
+  const off = mk(w, h); off.getContext('2d').putImageData(B, 0, 0); c.width = 0; const N = { off }; NIGHTS.set(img, N); return N;
 }
-/* ripples in perspective: broken dashes, finer towards the horizon, twice as wide as the road so they can drift */
-const RIP = new Map();
-function* ripples(w, h, seed) { const key = `${w} ${h} ${seed}`; if (RIP.has(key)) return RIP.get(key); const c = mk(w * 2, h), x = c.getContext('2d'), I = x.createImageData(c.width, h), rows = [], R = rng(seed); for (let i = 0; i < 90; i++) { const n = Math.max(6, Math.round(w / (5 + i * .55))); rows.push([n, Array.from({ length: n }, R)]); }
-  const at = ([n, v], u) => { const a = (u % 1) * n, i = a | 0, f = a - i; return v[i] + (v[(i + 1) % n] - v[i]) * f * f * (3 - 2 * f); };
-  for (let j = 0; j < h; j++) { if (j % 16 === 0) yield; const r = Math.log(1 + j / 5) * 13, i = r | 0, f = r - i, g = f * f * (3 - 2 * f); for (let a = 0; a < c.width; a++) { const u = a / w; I.data[(j * c.width + a) * 4 + 3] = 255 * ss(.30, .74, at(rows[i], u) * (1 - g) + at(rows[i + 1], u) * g); } }
-  x.putImageData(I, 0, 0); for (const k of [...RIP.keys()].slice(0, -3)) RIP.delete(k); RIP.set(key, c); return c; }
-/* where a car is (the real camera): d metres away in a lane. Neither comes nearer than 45 m: beyond that its picture would be larger than it was made */
-const carAt = (d, z, lane) => { const c = .00043 * Math.max(0, d - 130) ** 2 - 1; return [PLATE.vx + 1100 * (c + lane) / d, PLATE.hy + 1100 * (4 - z) / d]; };
-const LEND = .28, BACK = .48;      // how much light the wet road lends its ripples, and how much they give back at most
-const NEAR = 42, FAR = 430, CARS = [{ z: .85, d: (t) => NEAR * Math.pow(FAR / NEAR, t), lane: (d) => -3.6 - 4.2 * (ss(65, 94, d) - ss(104, 160, d)) }, { z: .70, d: (t) => NEAR * Math.pow(FAR / NEAR, 1 - t), lane: (d) => 7.6 - 3.8 * ss(140, 225, d) }];
-
-const wipeAll = (...list) => { for (const c of list) if (c) c.width = c.height = 0; };      // Safari frees canvas memory late: hand it back at once
 /* the still picture of one pane: scene and grain */
 const picture = (o, L, img = o.img) => { const c = mk(o.W * o.q, o.H * o.q), y = c.getContext('2d'); drawScene(y, { ...o, img }, L); grain(y, c.width, c.height, .012); return c; };
-
-/* the road in one pane. o = { W, H, q, img, rects (words), keep (everything the drops stay off), phone, cars: [tail, head] sprites (may still be empty), band (css px that move) }
-   frame(x, t, dt, { wipes, all }) paints it on x (device px). arrive = the lamps come on one after the other. prev = the same pane before: its drops stay where they still may. */
-function* road(o, L, { arrive = false, fade = .6, prev = null } = {}) {
-  const { W, H, q, img, phone } = o, N = yield* night(img), keep = o.keep || o.rects, band = Math.min(H, o.band || H), w = Math.round(W * q), hb = Math.round(band * q);
-  o = { ...o, off: N.off }; o.hush = hush(o, L); yield;
-  const base = picture(o, L); yield; const off = arrive ? picture(o, L, N.off) : null, X = (px) => L.vx + (px - PLATE.vx) * L.s, Y = (py) => L.hy + (py - PLATE.hy) * L.s, PX = X(0), PY = Y(0), PW = PLATE.w * L.s, PH = PLATE.h * L.s; yield;
-
-  /* the wet strip: everything that moves on it is gathered here, dimmed where words are, then added to the picture as light */
-  const y0 = Math.max(0, L.hy - 22 * L.s), y1 = Math.min(band, Y(PLATE.h)), sh = Math.max(4, y1 - y0), fq = .35 + .2 * q, fx = mk(W * fq, sh * fq), f = fx.getContext('2d'), wet = mk(W * fq, sh * fq), open = mk(W * fq, sh * fq);
-  { const y = wet.getContext('2d'); y.scale(fq, fq); y.drawImage(N.wet, PX, PY - y0, PW, PH); if (o.hush) { y.globalCompositeOperation = 'destination-in'; y.drawImage(o.hush.lit, PX, PY - y0, PW, PH); }
-    const z = open.getContext('2d'); z.scale(fq, fq); let g = z.createLinearGradient(0, 0, 0, sh); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(Math.min(.5, 12 / sh), '#000'); if (phone || L.low) { const a = L.low ? L.low[0] - y0 : L.hy + 4 - y0, b = L.low ? L.low[1] - y0 : y1 - y0; for (let i = 0; i <= 5; i++) g.addColorStop(clamp((a + (b - a) * i / 5) / sh, 0, 1), `rgba(0,0,0,${1 - ss(0, .8, i / 5)})`); } z.fillStyle = g; z.fillRect(0, 0, W, sh);
-    z.globalCompositeOperation = 'destination-out'; const m = soft(W, H, 12, o.rects, 8, 5); z.globalAlpha = .92; z.drawImage(m, 0, -y0, W, m.height * 12); z.drawImage(m, 0, -y0, W, m.height * 12); }
-  yield; const rw = Math.ceil(W / 2), rh = Math.ceil(sh / 1.5), RA = yield* ripples(rw, rh, 5), RB = yield* ripples(rw, rh, 23);
-
-  /* the road lends the ripples part of its light and gets it back from them: it moves, but it never burns brighter than the picture */
-  { const y = base.getContext('2d'); f.save(); f.scale(fq, fq); f.drawImage(N.dim, PX, PY - y0, PW, PH); f.restore(); f.globalCompositeOperation = 'destination-in'; f.drawImage(open, 0, 0); f.globalCompositeOperation = 'source-over'; y.setTransform(q, 0, 0, q, 0, 0); y.globalAlpha = LEND; y.drawImage(fx, 0, y0, W, sh); }
-  yield;
-
-  /* one soft patch of its own light for every lamp, and one for its reflection (warmed, so that brighter means more amber, not yellow) */
-  const R = rng(77), patch = (cx, cy, rx, ry) => { const c = mk(rx * 2 * fq, ry * 2 * fq), y = c.getContext('2d'); y.scale(fq, fq); y.fillStyle = 'rgb(255,188,118)'; y.fillRect(0, 0, rx * 2, ry * 2); y.globalCompositeOperation = 'multiply'; y.drawImage(N.lit, PX - cx + rx, PY - cy + ry, PW, PH); y.globalCompositeOperation = 'destination-in'; y.scale(rx, ry); const g = y.createRadialGradient(1, 1, 0, 1, 1, 1); g.addColorStop(0, '#000'); g.addColorStop(.45, 'rgba(0,0,0,.8)'); g.addColorStop(1, 'rgba(0,0,0,0)'); y.fillStyle = g; y.fillRect(0, 0, 2, 2); return { c, x: cx - rx, y: cy - ry, w: rx * 2, h: ry * 2 }; };
-  const lamps = LAMPS.filter((l) => !(o.hush && o.hush.out.includes(l))).filter(([a, b]) => X(a) > -20 && X(a) < W + 20 && Y(b) > -20).map(([a, b, d]) => { const r = (7 + 3300 / d) * L.s, x = X(a), y = Y(b), hid = o.rects.some((t) => x > t[0] - 10 && x < t[2] + 10 && y > t[1] - 10 && y < t[3] + 10); return { x, y, d, w: .45 + .75 * R(), p: R() * 6.28, on: patch(x, y, r, r), under: patch(x, Y(215), 26 * L.s, 62 * L.s), k: hid ? 0 : 1 }; });
-  yield;
-
-  /* fine rain, near and far; it is only seen where a lamp stands behind it */
-  const ra = Math.max(0, L.a - 30), rb = Math.min(W, L.b + 30), rainH = Math.max(8, Math.min(band, L.hy + 14)), rq = .5 + .25 * q, rain = mk((rb - ra) * rq, rainH * rq), rx = rain.getContext('2d'), seen = mk(rb - ra, rainH);
-  { const y = seen.getContext('2d'); y.translate(-ra, 0); for (const l of lamps) { const r = (26 + 6500 / l.d) * L.s, g = y.createRadialGradient(l.x, l.y, 0, l.x, l.y, r); g.addColorStop(0, `rgba(0,0,0,${.75 - l.d / 900})`); g.addColorStop(.4, 'rgba(0,0,0,.24)'); g.addColorStop(1, 'rgba(0,0,0,0)'); y.fillStyle = g; y.fillRect(l.x - r, l.y - r, 2 * r, 2 * r); } y.fillStyle = 'rgba(0,0,0,.10)'; y.fillRect(ra, 0, rb - ra, rainH); y.globalCompositeOperation = 'destination-out'; const m = soft(W, H, 12, o.rects, 10, 6); for (let i = 0; i < 3; i++) y.drawImage(m, 0, 0, W, m.height * 12); }
-  const falls = [[170, 230, 26, 11, .8, .62, 560, -40], [120, 170, 44, 6, .6, .42, 330, -22]].map(([a, b, n, len, lw, al, v, slant]) => { const c = mk(a * rq, b * rq), y = c.getContext('2d'), k = slant / v; y.scale(c.width / a, c.height / b); y.lineCap = 'round'; y.lineWidth = lw; for (let i = 0; i < n; i++) { const sx = R() * a, sy = R() * b, l = len * (.7 + .6 * R()), b0 = al * (.5 + .5 * R()); for (const dx of [-a, 0, a]) for (const dy of [-b, 0, b]) { const p = y.createLinearGradient(0, sy + dy, 0, sy + dy + l); p.addColorStop(0, 'rgba(255,232,200,0)'); p.addColorStop(1, `rgba(255,232,200,${b0})`); y.strokeStyle = p; y.beginPath(); y.moveTo(sx + dx, sy + dy); y.lineTo(sx + dx + k * l, sy + dy + l); y.stroke(); } } return { p: rx.createPattern(c, 'repeat'), b, a, v, slant }; });
-  yield;
-
-  /* the glass keeps its own picture: a drop that lands is baked into it, a drop that slides takes the others with it. `all` = where they are */
-  const S = lenses(img), g = mk(w, hb), gx = g.getContext('2d'), sprite = (d) => dropSprite(d, o, L, S), all = [], coming = [], todo = [];
-  const bake = (s) => { gx.globalAlpha = s.a; gx.drawImage(s.c, s.x, s.y); gx.globalAlpha = 1; all.push(s.d); }, clear = (x, ya, yb, r) => keep.every((t) => x + r < t[0] || x - r > t[2] || yb + r < t[1] || ya - r > t[3]);
-  { let D = placeDrops({ ...o, rects: keep, H: phone ? H : band }, L); if (prev) { const old = prev.filter((d) => clear(d.x, d.y, d.y, d.r + 2) && d.y + d.r < band); if (old.length > Math.max(prev.length, D.length) * .6) D = old; } for (const d of D) coming.push(d); if (!fade && !arrive) for (const d of D) { yield; bake(sprite(d)); } }
-  const full = coming.length + 8, late = !all.length, glare = [X(728), X(826)];      // the brightest part of the road: a drop there is only a dark speck
-  const rub = (x, y, r) => { gx.globalCompositeOperation = 'destination-out'; gx.beginPath(); gx.arc(x * q, y * q, r * q, 0, 6.3); gx.fill(); gx.globalCompositeOperation = 'source-over'; };
-  const lowest = Math.min(band, L.low ? L.low[0] : band, phone ? y1 - 30 : band);
-  let gathered = false, beads = null, run = null, land = null, nextRun = 0, nextLand = 0, car = null, nextCar = 0, turn = 0, born = 0, tmp = null, was = 0, beat = 0;
-
-  /* the lights of the street come on, far to near */
-  const strike = (e, i, n) => { const a = e - .28 - (n - 1 - i) * .072; return a < 0 ? 0 : a < .05 ? .55 : a < .11 ? .2 : ss(.10, .42, a) * .8 + .2; };
-  const arriving = (x, e) => { x.drawImage(off, 0, 0, w, hb, 0, 0, w, hb); const k = 6, m = arriving.m || (arriving.m = mk(W / k, H / k)), y = m.getContext('2d'); y.setTransform(1 / k, 0, 0, 1 / k, 0, 0); y.clearRect(0, 0, W + k, H + k);
-    lamps.forEach((l, i) => { const a = strike(e, i, lamps.length); if (!a) return; for (const [cy, rx, ry, b] of [[l.y, (26 + 5200 / l.d) * L.s, (26 + 5200 / l.d) * L.s, 1], [Y(232), 46 * L.s, 105 * L.s, .8]]) { y.save(); y.translate(l.x, cy); y.scale(rx, ry); const p = y.createRadialGradient(0, 0, 0, 0, 0, 1); p.addColorStop(0, `rgba(0,0,0,${a * b})`); p.addColorStop(.4, `rgba(0,0,0,${a * b * .7})`); p.addColorStop(1, 'rgba(0,0,0,0)'); y.fillStyle = p; y.fillRect(-1, -1, 2, 2); y.restore(); } });
-    y.fillStyle = `rgba(0,0,0,${ss(.75, 1.6, e)})`; y.fillRect(0, 0, W + k, H + k);
-    tmp = tmp || mk(w, hb); const z = tmp.getContext('2d'); z.globalCompositeOperation = 'copy'; z.drawImage(base, 0, 0); z.globalCompositeOperation = 'destination-in'; z.imageSmoothingQuality = 'high'; z.drawImage(m, 0, 0, W / k, band / k, 0, 0, w, hb); x.drawImage(tmp, 0, 0); };
-
-  const lights = (x, t, k) => {      // k = strength (0 while the picture fades in)
-    x.globalCompositeOperation = 'lighter'; x.setTransform(q, 0, 0, q, 0, 0);
-    for (const l of lamps) if (l.k) { x.globalAlpha = k * .24 * (.5 + .5 * Math.sin(t * l.w + l.p)); x.drawImage(l.on.c, l.on.x, l.on.y, l.on.w, l.on.h); }
-    /* light on the water: two drifting sheets of ripples let it through where they meet (slow: every second frame is enough) */
-    if (beat++ % 2 === 0) {
-      f.setTransform(1, 0, 0, 1, 0, 0); f.globalAlpha = 1; f.globalCompositeOperation = 'copy'; f.drawImage(wet, 0, 0); f.globalCompositeOperation = 'destination-in';
-      const F = (m, v) => { const u = ((t * v) % rw + rw) % rw; f.drawImage(m, u, 0, rw, rh, 0, 0, fx.width, fx.height); }; F(RA, 7); F(RB, -9);
-      f.globalCompositeOperation = 'lighter'; f.setTransform(fq, 0, 0, fq, 0, -y0 * fq);
-      for (const l of lamps) { f.globalAlpha = .08 * (.5 + .5 * Math.sin(t * l.w + l.p - .5)); f.drawImage(l.under.c, l.under.x, l.under.y, l.under.w, l.under.h); }
-      f.setTransform(1, 0, 0, 1, 0, 0); f.globalAlpha = 1; f.globalCompositeOperation = 'destination-in'; f.drawImage(open, 0, 0);
-    }
-    x.globalAlpha = k * BACK; x.drawImage(fx, 0, y0, W, sh);
-    /* the car stands on the wet road: it hides the light behind it, then shows its own */
-    if (car) { x.globalCompositeOperation = 'source-over'; x.globalAlpha = k * car.a; x.drawImage(o.cars[car.i], ...car.box); x.globalCompositeOperation = 'lighter'; }
-    /* rain */
-    rx.setTransform(1, 0, 0, 1, 0, 0); rx.globalCompositeOperation = 'copy'; falls.forEach((r) => { const dy = Math.round((t * r.v) % r.b * rq), dx = Math.round((t * r.slant) % r.a * rq); rx.setTransform(1, 0, 0, 1, dx, dy); rx.fillStyle = r.p; rx.fillRect(-dx, -dy, rain.width, rain.height); rx.globalCompositeOperation = 'lighter'; });
-    rx.setTransform(1, 0, 0, 1, 0, 0); rx.globalCompositeOperation = 'destination-in'; rx.drawImage(seen, 0, 0, rain.width, rain.height);
-    x.globalAlpha = k * .8; x.drawImage(rain, ra, 0, rb - ra, rainH);
-    x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-  };
-
-  /* a car dims before it reaches a word */
-  const near = (cx, cy, r) => { let k = 1; for (const t of o.rects) k = Math.min(k, ss(r * .3, r + 14, Math.max(t[0] - cx, cx - t[2], t[1] - cy - r * .6, cy - r * .3 - t[3]))); return k; };
-  /* only the open glass and the wet strip move; the sky behind the words is painted once */
-  const moving = (x) => { x.beginPath(); x.rect(Math.floor(ra * q), 0, Math.ceil((rb - ra) * q), hb); x.rect(0, Math.floor(y0 * q), w, hb - Math.floor(y0 * q)); x.clip(); };
-  const slide = (x, t, dt) => {
-    if (!run && t > nextRun) { nextRun = t + 5 + 6 * R(); if (all.length > 20) for (let i = 0; i < 14 && !run; i++) { const d = all[R() * all.length | 0]; if (d.r < 2.3 || d.r > 11 || d.y > L.hy - 10 || d.y > lowest * .6 || d.x < ra + 12 || d.x > rb - 12 || d.x > glare[0] && d.x < glare[1]) continue; const end = R() < .45 && lowest === band ? band + 14 : d.y + (lowest - 16 - d.y) * (.45 + .45 * R()); if (end - d.y < 40 || !clear(d.x, d.y, end, 6) || all.some((b) => b.r > 8 && b !== d && Math.abs(b.x - d.x) < b.r * 2.5 && b.y > d.y - b.r * 2.5 && b.y < end + b.r * 2.5)) continue;
-      const r = clamp(d.r * 1.08 + .5, 3.2, 7), h = { x: d.x, y: d.y, r, kind: 'head', zoom: .9, jit: 0, blobs: [[d.x, d.y, r * .92, 1.16], [d.x, d.y - r * .98, r * .56, 1.2], [d.x, d.y - r * 1.72, r * .30, 1.5]] }; run = { s: sprite(d), h: sprite(h), d: h, x: d.x, y: d.y, y0: d.y, end, v: 0, p: R() * 9, wait: t + 1.1, drop: 0 }; all.splice(all.indexOf(d), 1); rub(run.x, run.y, d.r * 1.35); } }
-    if (!run) return; const r = run.d.r;
-    if (t < run.wait) { const e = 1 + .10 * (1 - (run.wait - t) / 1.1), s = run.s; x.save(); x.translate(run.x * q, run.y * q); x.scale(1 + (e - 1) * .5, e); x.drawImage(s.c, s.x - run.x * q, s.y - run.y * q); x.restore(); return; }      // it grows heavy
-    run.v = clamp(run.v + (Math.sin(run.y * .06 + run.p) > -.35 ? 95 : -150) * dt, 14, 118); const py = run.y; run.y += run.v * dt;
-    const cx = run.x + 1.6 * Math.sin(run.y / 23 + run.p) - 1.6 * Math.sin(run.y0 / 23 + run.p); for (let y = py; y <= run.y; y += 2) rub(cx, y, r * .9);
-    for (let i = all.length - 1; i >= 0; i--) { const d = all[i]; if (Math.abs(d.x - cx) < d.r + r * .8 && Math.abs(d.y - run.y) < d.r + r) { rub(d.x, d.y, d.r * 1.35); all.splice(i, 1); } }
-    if ((run.drop -= run.y - py) < 0) { run.drop = 7 + 15 * R(); beads = beads || [.8, 1.1, 1.5, 1.2].map((k) => sprite({ ...shape(R, 0, 0, k, 'trail'), a: .75 })); const b = beads[R() * 4 | 0]; gx.globalAlpha = .8; gx.drawImage(b.c, Math.round(cx * q) + b.x, Math.round((run.y - r * 2.6) * q) + b.y); gx.globalAlpha = 1; }
-    if (run.y > run.end) { if (run.end < band) { const a = Math.round((cx - run.x) * q), b = Math.round((run.y - run.y0) * q), h = run.d; bake({ ...run.h, x: run.h.x + a, y: run.h.y + b, d: { ...h, x: h.x + a / q, y: h.y + b / q, blobs: h.blobs.map(([m, n, ...z]) => [m + a / q, n + b / q, ...z]) } }); } run = null; }
-    else x.drawImage(run.h.c, run.h.x + (cx - run.x) * q, run.h.y + (run.y - run.y0) * q);
-  };
-  const landing = (x, t) => {
-    if (!land && t > nextLand) { nextLand = t + 1.4 + 2.4 * R(); if (all.length < full) for (let i = 0; i < 9 && !land; i++) { const rr = 1.6 + 3.2 * R() * R(), a = ra + R() * (rb - ra), b = 8 + R() * (lowest - 16); if (a < 8 || a > W - 8 || b > L.hy && a > glare[0] && a < glare[1] || !clear(a, b, b, rr + 7) || all.some((s) => Math.hypot(s.x - a, s.y - b) < (s.r + rr) * 1.25 + 2)) continue; land = { s: sprite(shape(R, a, b, rr, 'bead')), x: a, y: b, r: rr, t }; } }
-    if (!land) return; const e = (t - land.t) / .42, s = land.s; if (e >= 1) { bake(s); x.globalAlpha = s.a; x.drawImage(s.c, s.x, s.y); x.globalAlpha = 1; land = null; return; }
-    x.save(); x.translate(land.x * q, land.y * q); x.strokeStyle = `rgba(214,230,255,${.42 * (1 - e) ** 2})`; x.lineWidth = .8 * q; x.beginPath(); x.arc(0, 0, land.r * (1.1 + e * 2.4) * q, 0, 6.3); x.stroke(); const k = e < .35 ? .4 + e * 2.05 : 1 + .12 * Math.sin((e - .35) * 9) * (1 - e); x.scale(k, 2 - k > 1.3 ? 1.1 : 2 - k); x.globalAlpha = Math.min(1, e * 6) * s.a; x.drawImage(s.c, s.x - land.x * q, s.y - land.y * q); x.restore();
-  };
-
-  return {
-    L, base, drops: all, w, h: hb, band,      // the sheet it paints is only as tall as what moves; below `band` the base stands still
-   
-    free(keepBase) { wipeAll(g, fx, wet, open, rain, seen, off, tmp, arriving.m, keepBase ? null : base, ...lamps.flatMap((l) => [l.on.c, l.under.c])); },
-    /* a new pane shows its road first; its drops are made afterwards and gather on the glass */
-    *gather() { if (late) for (const d of coming) { yield; todo.push(sprite(d)); } },
-    /* paints one frame; `every` = the whole canvas must be repainted (another picture is melting away over it) */
-    frame(x, t, dt, { wipes = [], every = false } = {}) {
-      dt = Math.min(.05, dt || .033); if (!born) { born = t; nextRun = t + (arrive ? 5 : 3); nextLand = t + 3; nextCar = t + (arrive ? 2.6 : 1.6); }
-      const e = t - born, show = arrive ? ss(0, .3, e) : ss(0, fade || .001, e || (fade ? 0 : 1)), live = arrive ? ss(1.1, 1.8, e) : show, rise = e < (arrive ? 2 : fade + .1);
-      x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.imageSmoothingEnabled = true;
-      if (rise) x.clearRect(0, 0, w, x.canvas.height);
-      const full2 = rise || every || wipes.length || was; was = every || wipes.length; x.save(); if (!full2) moving(x);
-      if (arrive && e < 1.75) { x.globalAlpha = show; arriving(x, e); } else { x.globalAlpha = show; x.drawImage(base, 0, 0, w, hb, 0, 0, w, hb); }
-      x.globalAlpha = 1;
-      if (o.cars && o.cars.length && !car && t > nextCar) { car = { i: turn++ % 2, t: 0, v: 6.8 + 2 * R() }; if (!o.cars[car.i]) car = null; }
-      if (car && (car.t += dt / car.v) >= 1) { car = null; nextCar = t + 3.5 + 6 * R(); }
-      if (car) { const c = CARS[car.i], d = c.d(car.t), [a, b] = carAt(d, c.z, c.lane(d)), z = 59 / d * L.s; car.box = [X(a) - 60 * z, Y(b) - 30 * z, 120 * z, 136 * z]; car.a = ss(NEAR, 52, d) * (1 - ss(230, 425, d)) * near(X(a), Y(b), 34 * z) * (phone ? 1 - ss(L.hy + 26 * L.s, y1 - 50 * L.s, Y(b)) : 1) * (L.low ? 1 - ss(L.low[0] - 40 * z, L.low[0] - 14 * z, Y(b)) : 1); }
-      if (live) lights(x, t, live);
-      if (todo.length && (!arrive || e > 1)) { for (let i = 0; i < 3 && todo.length; i++) bake(todo.shift()); was = 1; }      // the rain gathers, a few drops a frame
-      let glassy = g; if (wipes.length) { tmp = tmp && tmp.width === w ? tmp : mk(w, hb); const y = tmp.getContext('2d'); y.setTransform(1, 0, 0, 1, 0, 0); y.globalCompositeOperation = 'copy'; y.globalAlpha = 1; y.drawImage(g, 0, 0); y.globalCompositeOperation = 'destination-out'; y.setTransform(q, 0, 0, q, 0, 0); y.lineCap = 'round'; y.strokeStyle = '#000'; for (const p of wipes) { if (p.a <= 0) continue; y.globalAlpha = p.a; y.lineWidth = p.w; y.beginPath(); y.moveTo(p.x0, p.y0 - .01); y.lineTo(p.x, p.y); y.stroke(); } glassy = tmp; }
-      x.globalAlpha = show; x.drawImage(glassy, 0, 0); x.globalAlpha = 1; if (gathered = gathered || all.length >= full - 8) { slide(x, t, dt); landing(x, t); } else nextLand = nextRun = t + 2;
-      x.restore();
-    },
-  };
-}
 /* a still of the road (page headers, reduced motion): scene, grain and rain in one canvas */
 function* still(o, L) { const N = o.phone ? null : yield* night(o.img); yield; const c = picture({ ...o, off: N && N.off }, L), x = c.getContext('2d'), S = lenses(o.img); yield; for (const d of placeDrops({ ...o, rects: o.keep || o.rects }, L)) { const s = dropSprite(d, o, L, S); x.globalAlpha = s.a; x.drawImage(s.c, s.x, s.y); yield; } return c; }
 
 const art = {}, fetchArt = (name) => art[name] || (art[name] = (async () => { try { const im = new Image(); im.decoding = 'async'; im.src = `${import.meta.env.BASE_URL}themes/art/${name}.webp`; await im.decode(); return im; } catch { art[name] = null; return null; } })());
 /* the road picture, once for everybody (a promise of a decoded image; null when it cannot be had: the page keeps its plain midnight) */
-const loadPlate = () => fetchArt('monsoon-road');
-/* the two cars, tail lamps and head lamps, after the road; without them the road simply stays as it is. The lights were rendered on black: here light becomes
-   colour and cover, so red stays red on an amber road, and the dark body goes behind them */
-const loadCars = async () => { const [tail, head, body] = await Promise.all(['monsoon-car-tail', 'monsoon-car-head', 'monsoon-car-body'].map(fetchArt));
-  return [[tail, [1, .62, .46], .96], [head, [1, .95, .84], 1.1]].map(([im, tint, k]) => { if (!im || !body) return null; const c = mk(im.width, im.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const I = x.getImageData(0, 0, c.width, c.height), p = I.data;
-    for (let i = 0; i < p.length; i += 4) { const m = Math.max(p[i], p[i + 1], p[i + 2]) / 255, a = Math.min(1, m * k); if (a < .004) { p[i + 3] = 0; continue; } for (let n = 0; n < 3; n++) p[i + n] = Math.min(255, p[i + n] * tint[n] / m); p[i + 3] = 255 * a * (i > p.length * .33 ? .74 : 1); }      // (its reflection a little fainter than the lamps)
-    x.putImageData(I, 0, 0); x.globalCompositeOperation = 'destination-over'; for (let i = 0; i < 2; i++) x.drawImage(body, 0, 0, c.width, c.height); return c; }); };
-export { PLATE, LAMPS, layout, crop, drawScene, lenses, dropSprite, loadPlate, loadCars, road, still, slices };
+const loadPlate = async () => await fetchArt('monsoon-road') || fetchArt('monsoon-empty');
+/* what moves in the living window: the same road without its cars, where it is wet, and the cars (null when one cannot be had: the window stays a still) */
+const loadLive = async () => { const [empty, water, cars] = await Promise.all(['monsoon-empty', 'monsoon-water', 'monsoon-cars'].map(fetchArt)); return empty && water && cars ? { empty, water, cars } : null; };
+export { PLATE, LAMPS, clamp, ss, rng, mk, blocks, layout, crop, hush, dimmed, veil, open, night, picture, drawScene, placeDrops, lenses, dropSprite, loadPlate, loadLive, still, slices };
