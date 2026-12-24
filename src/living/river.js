@@ -134,9 +134,9 @@ const num = v => Math.round(+v || 0).toLocaleString("en-US"), many = (n, w = "pr
 // the amounts the picture is drawn from; whatever a day's data looks like, the parts add up and nothing is negative
 function amounts(D) {
   const n = k => Math.max(0, +D[k] || 0), released = n("released"), paid = n("paid"), early = Math.min(n("releasedEarly"), released), approved = n("approved"), df = n("df"), su = n("su");
-  const relA = released - early, unpaid = Math.max(0, released - paid), over = Math.max(0, early - unpaid);
-  return { su, df, approved, released, paid, early, relA, unpaid, anr: Math.max(0, approved - relA), remaining: Math.max(0, df - approved), suCut: Math.max(0, su - df), nonB: Math.min(n("nonBudgeted"), approved), carry: n("carry"),
-    earlyPaid: over, earlyUnpaid: early - over, paidA: Math.max(0, Math.min(paid, released) - over), unpaidA: Math.max(0, unpaid - early), top: Math.max(su, df, approved, released, 1) };
+  const relA = released - early, unpaid = Math.min(released, n("unpaid")), paidIn = released - unpaid, over = Math.max(0, early - unpaid);
+  return { su, df, approved, released, paid, early, relA, unpaid, anr: Math.max(0, approved - relA), paidIn, remaining: n("remaining"), suCut: Math.max(0, su - df), nonB: Math.min(n("nonBudgeted"), approved), carry: n("carry"),
+    earlyPaid: over, earlyUnpaid: early - over, paidA: Math.max(0, paidIn - over), unpaidA: Math.max(0, unpaid - early), top: Math.max(su, df, approved, released, 1) };
 }
 
 function base(W, phone, T, S, V, wave) {                          // the line of the first bank (a slow meander) and everything measured from it
@@ -153,8 +153,8 @@ function base(W, phone, T, S, V, wave) {                          // the line of
   G.label = (k, x, y, w, h, o) => { const l = { k, x, y, w, h, ...o }; G.labels.push(l); return l; };
   const seg = (q, a, b) => { const e = phone ? 22 : 38; return G.run(q[0] - e, q[1] + e, a * S).concat(G.run(q[0] - e, q[1] + e, b * S).reverse()); };
   G.finish = () => {
-    const Q = G.Q, a0 = G.up ? V.anr : 0; G.relEnd = a0 + V.relA + V.early; G.paidLane = [a0 * S, (a0 + V.paid) * S];
-    G.spans = { su: seg(Q.su, 0, V.su), df: seg(Q.df, 0, V.df), approved: seg(Q.ap, 0, V.approved), budgeted: seg(Q.ap, 0, V.approved - V.nonB), released: seg(Q.re, a0, G.relEnd), paid: phone ? null : seg(Q.pa, a0, a0 + V.paid) };
+    const Q = G.Q, a0 = G.up ? V.anr : 0; G.relEnd = a0 + V.relA + V.early; G.paidLane = [a0 * S, (a0 + V.paidIn) * S];
+    G.spans = { su: seg(Q.su, 0, V.su), df: seg(Q.df, 0, V.df), approved: seg(Q.ap, 0, V.approved), budgeted: seg(Q.ap, 0, V.approved - V.nonB), released: seg(Q.re, a0, G.relEnd), paid: phone ? null : seg(Q.pa, a0, a0 + V.paidIn) };
     G.nonBw = V.nonB * S; G.nonB = V.nonB > 0 ? G.run(Q.ap[0] - (phone ? 26 : 40), Q.ap[1] + (phone ? 4 : 10), (V.approved - V.nonB / 2) * S) : null;
     return G;
   };
@@ -177,7 +177,7 @@ const WORDS = (D, V, phone) => {
   const ph = t => phone ? [t] : [];
   return {
     su: ["SU requested", F(V.su), [many(D.suProposals, "proposal")]],
-    df: ["DF recommended", F(V.df), [many(D.projects), ...ph(`${pct(V.df, V.su)} of SU`)]],
+    df: ["DF recommended", F(V.df), [many(D.dfN), ...ph(`${pct(V.df, V.su)} of SU`)]],
     approved: ["Approved", F(V.approved), [`${num(D.approvedN)} of ${phone ? num(D.projects) : many(D.projects)}`, ...ph(`${pct(V.approved, V.df)} of DF`)]],
     released: ["Released", F(V.released), V.early > .05 ? phone ? [many(D.releasedN), `${F(V.relA)} is ${pct(V.relA, V.approved)}`, "of approved"] : [`${F(V.relA)} is ${pct(V.relA, V.approved)} of approved`] : [many(D.releasedN), ...ph(`${pct(V.relA, V.approved)} of approved`)]],      // with budget released early, the share is of the part on approved projects: that part is named, so the sum checks out by eye
     paid: ["Payments made", F(V.paid), [...(paidOn(D) ? [`on ${many(paidOn(D))}`] : []), ...ph(`${pct(V.paid, V.released)} of released`)]],
@@ -195,7 +195,7 @@ function wide(W, D, tw) {
   txt.approvedNotReleased[0] = "Approved,<br>not yet released"; txt.suCut[0] = "Not recommended<br>by DF"; const slim = W < 1240; txt.remaining[2] = [`${pct(V.remaining, V.df, 1)} of DF`];
   for (const k in PARTS) if (OPENS(D, k)) txt[k][2].push(`<em>See ${many(rowsOf(D, k).length)}</em>`);
   // ----- pools: everything that stays behind hangs below the current. One area scale K for all, as large as the width allows.
-  const list = [["suCut", V.suCut, V.df, V.suCut, 0], ["remaining", V.remaining, V.approved, V.remaining, lerp(34, 90, tight)], ["approvedNotReleased", V.anr, V.relA, V.anr, lerp(44, 80, tight)], ["unpaid", V.unpaid, V.paid, V.unpaid, lerp(34, 80, tight)], ["carry", V.carry, V.paid, 0, lerp(46, 90, tight)]]
+  const list = [["suCut", V.suCut, V.df, V.suCut, 0], ["remaining", V.remaining, V.approved, V.remaining, lerp(34, 90, tight)], ["approvedNotReleased", V.anr, V.relA, V.anr, lerp(44, 80, tight)], ["unpaid", V.unpaid, V.paidIn, V.unpaid, lerp(34, 80, tight)], ["carry", V.carry, V.paidIn, 0, lerp(46, 90, tight)]]
     .filter(c => c[1] > .05 || (c[0] !== "suCut" && c[0] !== "approvedNotReleased"));
   const pair = [["budgeted", "Budgeted", D.budgeted, D.budgetedN, "teal"], ["nonBudgeted", "Non-budgeted", V.nonB, D.nonBudgetedN, "nb"]], NOTE = slim ? "Earlier years,<br>kept apart" : "Earlier years, kept apart", noteH = slim ? 17 : 0;
   const pw = Math.ceil(Math.max(...pair.map(([, n, v]) => tw(n, 13, 600) + 16 + tw(F(v), 17, 650) + 12), ...pair.map(p => tw(many(p[3]), 13, 500) + 16)));
@@ -205,7 +205,7 @@ function wide(W, D, tw) {
   const place = K => {
     let x = g - 6, last = null;
     for (const c of cols) {
-      x += c.gap; const A = c.amt * K, bot = c.k === "carry" ? yB - 6 : yB, top = c.k === "carry" ? at(x + 90, V.paid * S)[1] + 84 + noteH : c.k === "suCut" ? Math.max(at(x + 90, V.su * S)[1] + 22, at(x + 90, c.after * S)[1] + c.r * .5 + 42) : at(x + 90, c.after * S)[1] + Math.max(lerp(62, 74, tight), c.r * .5 + 46), hm = Math.min(bot - top, 226);
+      x += c.gap; const A = c.amt * K, bot = c.k === "carry" ? yB - 6 : yB, top = c.k === "carry" ? at(x + 90, V.paidIn * S)[1] + 84 + noteH : c.k === "suCut" ? Math.max(at(x + 90, V.su * S)[1] + 22, at(x + 90, c.after * S)[1] + c.r * .5 + 42) : at(x + 90, c.after * S)[1] + Math.max(lerp(62, 74, tight), c.r * .5 + 46), hm = Math.min(bot - top, 226);
       const fl = c.k === "carry" ? FILL : HUNG, fit = m => { const h = Math.max(2, Math.min(m, Math.sqrt(A / fl / 1.02))); return [A / fl / h, h]; }; let [w, h] = fit(hm); const nw = c.t.w / (c.k === "approvedNotReleased" ? slim ? .90 : .86 : slim ? .86 : .84);
       if (w < nw && A / fl / nw >= c.t.h + 22) { w = nw; h = A / fl / w; } c.inside = h >= c.t.h + (c.k === "carry" ? 24 : slim ? 20 : 30) && w >= nw - .5;
       if (!c.inside) [w, h] = fit(Math.max(24, Math.min(hm - c.t.h - 14, Math.sqrt(A / fl / .98)))); if (!A) w = h = 0;
@@ -242,7 +242,7 @@ function wide(W, D, tw) {
   if (V.suCut > .05) G.add("suCut", V.suCut, fall("suCut", lane(V.df, V.suCut), b1), { split: b1 });
   if (V.remaining > 0) G.add("remaining", V.remaining, fall("remaining", lane(V.approved, V.remaining), b2), { split: b2 });
   if (V.anr > .05) G.add("approvedNotReleased", V.anr, fall("approvedNotReleased", lane(V.relA, V.anr), b3), { split: b3 });
-  const un = V.unpaid > 0 ? fall("unpaid", lane(V.paid, V.unpaid), b4) : null;
+  const un = V.unpaid > 0 ? fall("unpaid", lane(V.paidIn, V.unpaid), b4) : null;
   if (V.unpaidA > 0) G.add("unpaid", V.unpaidA, offsetPath(un, -V.earlyUnpaid / 2 * S, 1), { split: b4 });
   if (V.paidA > 0) G.add("paid", V.paidA, G.run(-40, W + 40, lane(0, V.paidA)));
   let early = null;
@@ -258,7 +258,7 @@ function wide(W, D, tw) {
   G.finish();
   // ----- figures in or under the pools
   for (const c of cols) { const [n, f, s] = txt[c.k], w = c.inside ? c.w * .86 : c.col, h = c.t.h; G.label(c.k, c.inside ? c.px + (c.w - w) / 2 : c.x, c.inside ? c.py + c.h / 2 - h / 2 + (c.k === "carry" ? Math.min(8, (c.h - h) / 2 - 12) : Math.min(.085 * c.h + 8, (c.h - h) / 2 - (c.k === "suCut" ? 12 : 9))) : c.bot - h, w, h, { n, f, s: s.join("<br>"), fs: pf, mid: 1, wet: c.inside ? 1 : 0 }); }
-  {const c = col("carry"), v = col("unpaid"), xl = (v.x + v.col + c.x) / 2; G.pane = [c.x - 22, Math.max(at(xl, 0)[1] + V.paid * S + 34, c.py - 46 - noteH), W - g, sill];
+  {const c = col("carry"), v = col("unpaid"), xl = (v.x + v.col + c.x) / 2; G.pane = [c.x - 22, Math.max(at(xl, 0)[1] + V.paidIn * S + 34, c.py - 46 - noteH), W - g, sill];
     G.note = [(G.pane[0] + 7 + G.pane[2]) / 2 - 80, G.pane[1] + 15, 160, NOTE]; }
   // ----- the two parts of the approved stretch, on the dry glass under it
   const dry = (x, y, w, h, m0 = 7) => { if (x < g || x + w > W - g || y + h > yB) return false; if (x + w > G.pane[0] - 8 && y + h > G.pane[1] - 6) return false; const in2 = (p, m) => p[0] > x - m && p[0] < x + w + m && p[1] > y - m && p[1] < y + h + m; return !G.routes.some(r => r.p.some(p => in2(p, r.w / 2 + m0))) && !Object.values(G.pools).some(q => q.p.some(p => in2(p, m0 + 4)) || (x > q.b[0] && x < q.b[2] && y > q.b[1] && y < q.b[3])) && !G.labels.some(l => x < l.x + l.w + 12 && x + w + 12 > l.x && y < l.y + l.h + 2 && y + h + 2 > l.y); };
@@ -304,7 +304,7 @@ function tall(W, D, tw) {
   const G = base(W, true, T, S, V, lerp(6, 9, e)), { at } = G, R = W - lerp(10 - 4 * nar, 22, e), edge = (t, a) => at(t, a * S)[0], n = Math.max(1, Math.round(D.projects)), rows = Math.ceil(n / Math.floor((W - 24) / 7.2));
   const size = (k, f, alt, av = 0) => { const [a, b, s0] = txt[k], s = alt || s0, two = k === "suCut" && av < 240; const nm = two ? slim3 ? ["Not", "recommended", "by DF"] : ["Not recommended", "by DF"] : null; return { w: Math.max(...(nm ? nm.map(t => tw(t, 12, 600) - 3) : [tw(a, 13, 600)]), tw(b, f, 650) * .97, ...s.map(t => tw(t, 12, 500))) + 4, h: (nm ? 17 * nm.length : 17) + f * 1.12 + 16 * s.length, s, n: nm ? `<span style='display:block;font-size:12px;color:inherit;white-space:nowrap'>${nm.join("<br>")}</span>` : a }; };
   const lh = k => (tw(txt[k][0], 13, 600) > Lw ? 34 : 17) + fs * 1.12 + 17.2 * txt[k][2].length;
-  const cx0 = lerp(158 - 14 * nar, .40 * W, e), ew = V.early * S / 2, pp = V.paid * S;
+  const cx0 = lerp(158 - 14 * nar, .40 * W, e), ew = V.early * S / 2, pp = V.paidIn * S;
   let B, slim3 = 0; const duo = W >= 560, earlyW = tw(`${many(D.releasedEarlyN)} not approved`, 13, 500) + 2;
   const lay = K => {
     const b = B = {}, box = (k, amt, top, after, right, pf0) => {                      // a pool as wide as the bank allows, its figure inside or just below
@@ -321,9 +321,9 @@ function tall(W, D, tw) {
     else if (b.up) { const w = Math.min(lwid, Math.sqrt(A / FILL * 1.4), A / FILL / Math.max(1, rib * 1.25)), h = A / FILL / w; b.pl = { x: Lx + (lwid - w) * .4, y: tL, w, h }; b.anr = tL + h / 2 - 32; b.lanr = tL + h + 5; b.hanr = 23 + (tw("approved, not yet released", 13, 500) > Lw ? 34 : 17); relMin = b.lanr + b.hanr + 9; }
     else { b.anr = Math.max(tL - 20, y + 4 + V.anr * S * .34); b.approvedNotReleased = box("approvedNotReleased", V.anr, b.anr + 50 + V.anr * S * .24, V.relA, V.early > 0 ? R - 16 : R, pf); y = b.approvedNotReleased.end; relMin = b.anr + 86; }
     b.join = V.early > 0 ? Math.max(b.anr + 96, y + 30 + ew) : b.anr + 80; b.run = b.join - 27; b.re0 = b.anr + 90; b.lre = Math.max(relMin + 9, b.re0 + 8); b.le = b.run + 12 + ew; b.unp = Math.max(b.lre + lh("released") - 18, V.early > 0 ? b.le + (duo || earlyW <= R - (T + V.approved * S + 26) ? 42 : 58) : y + 6);
-    b.unpaid = box("unpaid", V.unpaid, b.unp + 38, (b.up ? V.anr : 0) + V.paid, R, pf + 1); b.lpa = Math.max(b.unp + 50, b.lre + lh("released") + 14); b.exit = Math.max(b.lpa + lh("paid") + 14 + pp * .72, b.unp + 150);
+    b.unpaid = box("unpaid", V.unpaid, b.unp + 38, (b.up ? V.anr : 0) + V.paidIn, R, pf + 1); b.lpa = Math.max(b.unp + 50, b.lre + lh("released") + 14); b.exit = Math.max(b.lpa + lh("paid") + 14 + pp * .72, b.unp + 150);
     b.div = Math.max(b.unpaid.end + 10, pp > 30 ? b.exit + pp * .3 : 0); b.carry = box("carry", V.carry, b.div + 12, 0, R, pf); const cx = cx0; { const c = b.carry, A = V.carry * K, w = Math.min(R - cx, Math.sqrt(A / FILL * 2.6)); if (A > 0) { const h = A / FILL / w; c.inside = h >= c.t.h + 17 && w * .9 >= c.t.w; c.w = w; c.h = h; c.x = c.inside ? cx + (R - cx - w) * lerp(1, .3, e) : cx + Math.max(0, (Math.min(R - cx, c.t.w) - w) / 2); c.lx = c.inside ? c.x + w * .03 : cx; c.lw = c.inside ? w * .94 : R - cx; c.end = c.inside ? c.y + h : c.y + h + 6 + c.t.h; } else { c.lx = cx; c.lw = R - cx; c.end = c.y + c.t.h; } }
-    b.pcd = Math.max(b.carry.end, b.exit + V.paid * S / 2 + 6) + 5; return b.pcd + 30 + rows * 8;
+    b.pcd = Math.max(b.carry.end, b.exit + V.paidIn * S / 2 + 6) + 5; return b.pcd + 30 + rows * 8;
   };
   const top = lerp(43, 118, e); let a = 0; for (const goal of [790, 806, 830, 860, 900]) { a = largest(lay, goal, top); if (a > top * .72) break; } if (a <= top * .72) for (const goal of [860, 880, 900]) { a = largest(lay, goal, top); if (a > top * .42) break; } if (a <= top * .42) for (const goal of [846, 880, 915, 950, 1000, 1060, 1120]) { a = largest(lay, goal, top); if (a > top * .24) break; }      // unusual proportions may take a little more height
   G.K = a; G.H = Math.round(lay(a)); const b = B; G.up = b.up; const up = b.up, a0 = up ? V.anr : 0;
@@ -335,7 +335,7 @@ function tall(W, D, tw) {
   if (V.suCut > .05) G.add("suCut", V.suCut, fall("suCut", lane(V.df, V.suCut), b.cut, lerp(.5, .34, e)), { split: b.cut });
   if (V.remaining > 0) G.add("remaining", V.remaining, fall("remaining", lane(V.approved, V.remaining), b.rem, .36), { split: b.rem });
   if (V.anr > .05) { if (up) { const p = b.pl; G.add("approvedNotReleased", V.anr, G.peel(b.anr, lane(0, V.anr), [p.x + p.w * .7, p.y + p.h / 2], [-1, .1], 26, 26), { split: b.anr }); } else G.add("approvedNotReleased", V.anr, fall("approvedNotReleased", lane(V.relA, V.anr), b.anr, .4), { split: b.anr }); }
-  const un = V.unpaid > 0 ? fall("unpaid", lane(a0 + V.paid, V.unpaid), b.unp, .36) : null, out = off => { const t = b.exit - 58, s = at(t, off); return G.run(-40, t, off).concat(bezier(s, G.dir(t), [-24, b.exit + off * .1], [-1, .1], 42, 70)); };
+  const un = V.unpaid > 0 ? fall("unpaid", lane(a0 + V.paidIn, V.unpaid), b.unp, .36) : null, out = off => { const t = b.exit - 58, s = at(t, off); return G.run(-40, t, off).concat(bezier(s, G.dir(t), [-24, b.exit + off * .1], [-1, .1], 42, 70)); };
   if (V.unpaidA > 0) G.add("unpaid", V.unpaidA, offsetPath(un, -V.earlyUnpaid / 2 * S, G.side), { split: b.unp });
   if (V.early > 0) {
     const r = G.pools.remaining, o = lane(a0 + V.relA, V.early), j = at(Q.join, o), tail = V.earlyUnpaid > 0 ? offsetPath(un, V.unpaidA / 2 * S, G.side).filter(q => q[1] > Q.join) : null, nr = duo ? rx + bx + tw("Non-budgeted", 13, 600) + tw(F(V.nonB), 17, 650) + tw(many(D.nonBudgetedN), 13, 500) + 50 : 1e9, x = Math.min(W - Math.max(lerp(8 - 2 * nar, 16, e), ew + 3), nr), yL = b.run, bar = r && x > r.b[2] - 20;
@@ -354,14 +354,14 @@ function tall(W, D, tw) {
   const per = Math.ceil(n / rows), pitch = Math.min(12, (W - 2 * Lx - 6) / Math.max(1, per - 1)); G.pitch = pitch; G.lamps = Array.from({ length: n }, (_, i) => [Lx + 3 + (i % per) * pitch, b.pcd + 28 + Math.floor(i / per) * 8]);
   G.label("pcd", Lx, b.pcd, W - 2 * Lx, 44, { row: 1, n: "PCDs received", f: "", s: `<b style='display:inline;font-size:16px'>${num(D.pcd)}</b> of ${many(D.projects)}`, pcd: 1 }); G.pcdBox = [4, b.pcd - 2, W - 8, G.H - b.pcd];
   const rate = RATES(V), tag = (i, t, off, w, dx = 0) => { const s = rate[i][1].split(' of ')[0], wt = tw(s, 12.5, 600) + 18, p = at(t, (off + w / 2) * S); G.tags.push({ x: clamp(p[0] + dx, T - 5 + wt / 2, W - wt / 2 - 4), y: p[1], w: wt, s, k: rate[i][0] }); };
-  if (V.su > 0 && V.df > 0) tag(0, b.cut + 4, 0, V.df); if (V.approved > 0 && V.df > 0) tag(1, b.rem + 2, 0, V.approved); if (V.relA > 0) tag(2, V.relA * S < 24 ? Math.max(b.anr + 26, b.ln + (b.slim ? 56 : 44) + 14) : b.anr + 26, a0, V.relA); if (V.paid > 0) tag(3, b.unp - 8, a0, V.paid);
+  if (V.su > 0 && V.df > 0) tag(0, b.cut + 4, 0, V.df); if (V.approved > 0 && V.df > 0) tag(1, b.rem + 2, 0, V.approved); if (V.relA > 0) tag(2, V.relA * S < 24 ? Math.max(b.anr + 26, b.ln + (b.slim ? 56 : 44) + 14) : b.anr + 26, a0, V.relA); if (V.paidIn > 0) tag(3, b.unp - 8, a0, V.paidIn);
   scaleKeyTall(G, tw, [Lx + Lw / 2, (8 + lh("su") + b.ldf) / 2], (x, y, w, h, m) => { const hit = p => p[0] > x - m && p[0] < x + w + m && p[1] > y - m && p[1] < y + h + m; return !G.routes.some(r => r.p.some(p => p[0] + r.w / 2 > x - m && p[0] - r.w / 2 < x + w + m && p[1] > y - m && p[1] < y + h + m)) && !Object.values(G.pools).some(q => q.p.some(hit)) && !G.labels.some(l => x < l.x + l.w + 4 && x + w + 4 > l.x && y < l.y + l.h + 4 && y + h + 4 > l.y) && !G.tags.some(l => x < l.x + l.w / 2 + 4 && x + w + 4 > l.x - l.w / 2 && y < l.y + 14 && y + h + 14 > l.y); }, 60);
 G.shoreY = b.div + 3; G.shoreX = cx0 - 8;
   return G;
 }
 const layout = (W, D, tw) => {
   const G = (W < 980 ? tall : wide)(W, D, tw), V = G.V, a0 = G.up ? V.anr : 0;
-  G.gauges = [["su", 0, V.su], ["df", 0, V.df], ["approved", 0, V.approved], ["released", a0, G.relEnd], ["paid", a0, a0 + V.paid]].map(([k, a, b]) => { const l = G.labels.find(l => l.k === k); return { k, t: clamp(G.phone ? l.y + 30 : l.x + 1, ...({ su: [0, G.Q.su[1] - 20], df: [G.Q.df[0] - 10, G.Q.df[1] - 6], approved: [G.Q.ap[0] - 10, G.Q.ap[1] - 6], released: [V.early > 0 ? G.Q.join + 14 : G.Q.re[0], G.Q.re[1] - 6], paid: [G.Q.pa[0], 1e9] }[k])), a: a * G.S, b: b * G.S }; });   // each measure hangs from its own figure
+  G.gauges = [["su", 0, V.su], ["df", 0, V.df], ["approved", 0, V.approved], ["released", a0, G.relEnd], ["paid", a0, a0 + V.paidIn]].map(([k, a, b]) => { const l = G.labels.find(l => l.k === k); return { k, t: clamp(G.phone ? l.y + 30 : l.x + 1, ...({ su: [0, G.Q.su[1] - 20], df: [G.Q.df[0] - 10, G.Q.df[1] - 6], approved: [G.Q.ap[0] - 10, G.Q.ap[1] - 6], released: [V.early > 0 ? G.Q.join + 14 : G.Q.re[0], G.Q.re[1] - 6], paid: [G.Q.pa[0], 1e9] }[k])), a: a * G.S, b: b * G.S }; });   // each measure hangs from its own figure
   return G;
 };
 
@@ -549,7 +549,7 @@ CONCEPTS.river = {
     const split = (k, f) => { const r = rowsOf(D, k), a = [0, 0], b = [0, 0]; for (const x of r) { const t = PARTS[k].group(x.p) ? b : a; t[0]++; t[1] += x.a; } return f(a, b); };
     const TXT = {
       su: ["SU requested", `What was asked for in ${n(D.suProposals, "proposal")}, before the DF review.`, "gold", "View proposals"],
-      df: ["DF recommended", `What DF recommended for this year: ${n(D.projects)}, ${share(V0.df, V0.su)} of the SU request.`, "blue"],
+      df: ["DF recommended", `What DF recommended for this year: ${n(D.dfN)}, ${share(V0.df, V0.su)} of the SU request.`, "blue"],
       approved: ["Approved", `Approved on ${num(D.approvedN)} of ${n(D.projects)}: ${share(V0.approved, V0.df)} of what DF recommended.`, "teal"],
       budgeted: ["Budgeted", `${n(D.budgetedN, "approved project")} that ${Math.round(D.budgetedN) === 1 ? "was" : "were"} in the original CAPEX plan.`, "teal"],
       nonBudgeted: ["Non-budgeted", D.nonBudgetedN > 0 ? `${n(D.nonBudgetedN, "approved project")} added after the plan: the light green strand along the lower bank.` : "No approved project was added after the plan.", "nb"],
@@ -719,7 +719,7 @@ CONCEPTS.river = {
     }
     function paint() {
       if (!ROAD) setRoad(null); TOP = G.phone ? 100 : 46; G.q = Math.min(window.devicePixelRatio || 1, 2); lamp = lampLight(); still(); veilCache = {}; const { w, h, S4, f4, fw, fh } = scene;
-      if (gl === undefined) { try { gl = water(cWater); } catch (e) { console.warn(e); gl = null; } if (gl) { on(cWater, "webglcontextlost", e => e.preventDefault()); on(cWater, "webglcontextrestored", () => { if (dead) return; gl = undefined; paint(); if (reduced) draw(0); else play(); }); } }
+      if (gl === undefined) { try { gl = water(cWater); } catch (e) { console.warn(e); gl = null; } if (gl) { on(cWater, "webglcontextlost", e => { e.preventDefault(); cWater.style.visibility = "hidden"; }); on(cWater, "webglcontextrestored", () => { if (dead) return; cWater.style.visibility = ""; gl = undefined; paint(); if (reduced) draw(0); else play(); }); } }
       if (!gl) { dry2d(); return; } gl.half("tS", w, h, S4); gl.half("tF", fw, fh, f4); gl.bytes("tC", lamp.w, lamp.h, lamp.d); gl.bytes("tR", field.gw, field.gh, field.nrm); gl.bytes("tP", 1024, 192, ROAD.d, 0, 1); fit();
       const P = ["suCut", "remaining", "approvedNotReleased", "unpaid", "carry"].map(k => { const p = G.pools[k]; return p ? [(p.b[0] + p.b[2]) / 2, (p.b[1] + p.b[3]) / 2, (p.b[2] - p.b[0]) / 2, (p.b[3] - p.b[1]) / 2] : [0, 0, 0, 0]; }).flat(); base0 = { uSize: [w, h], uTop: TOP, uRim: 0, uDry: 0, uPhone: G.phone ? 1 : 0, uGold: (([a, b]) => [(a + b) / 2, (b - a) * .42])(goldEnd()), uPool: new Float32Array(P), uLamp: new Float32Array(lampsOver()) };
     }
@@ -955,7 +955,8 @@ const q = Math.min(window.devicePixelRatio || 1, 2); base0.uDry = 0; if (!gl || 
     }
     build();
     let deb; const ro = new ResizeObserver(() => { clearTimeout(deb); deb = setTimeout(() => !dead && build(), 140); }); ro.observe(root);
-    const io = new IntersectionObserver(e => { visible = e[0].isIntersecting; if (visible) play(); }, { rootMargin: root.clientWidth < 620 ? "0px 0px -14% 0px" : "0px" }); io.observe(el);      // on a phone the header has the machine to itself until the river has really come up on(document, "visibilitychange", play);
+    const io = new IntersectionObserver(e => { visible = e[0].isIntersecting; if (visible) play(); }, { rootMargin: root.clientWidth < 620 ? "0px 0px -14% 0px" : "0px" }); io.observe(el);      // on a phone the header has the machine to itself until the river has really come up
+    on(document, "visibilitychange", play);
     el.__river = { get G() { return G; }, get open() { return open; }, focusOn, openPool, closePool };
     return {
       destroy() { dead = true; cancelAnimationFrame(raf); clearTimeout(deb); clearTimeout(later); ro.disconnect(); io.disconnect(); off.forEach(f => f()); if (gl) gl.free(); box.remove(); },

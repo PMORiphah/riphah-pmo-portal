@@ -44,8 +44,10 @@ export function codeStart(ccName, fiscalYear) {
   return `${c[0] === "1" ? "IT" : "RU"}.${yy}${c.slice(0, 4)}-`;
 }
 export const isCodeStart = (code) => /^(IT|RU)\.\d{6}-$/.test(String(code || "").trim());
+/** A project ID for comparing: "it. 271197-05 " reads as IT.271197-05; "-" means no ID yet. */
+export const cleanCode = (code) => { const c = String(code || "").replace(/\s+/g, "").toUpperCase(); return c === "-" ? "" : c; };
 /** Numbers already used with this start, e.g. ["01","02"]. */
-export const usedNumbers = (start, projects = []) => !start ? [] : [...new Set(projects.map((p) => String(p.code || "").trim()).filter((c) => c.startsWith(start)).map((c) => c.slice(start.length)))].sort();
+export const usedNumbers = (start, projects = []) => !start ? [] : [...new Set(projects.map((p) => cleanCode(p.code)).filter((c) => c.startsWith(start)).map((c) => c.slice(start.length)))].sort();
 
 /** Only what the PMO changed, so saving never writes an old value over someone else's newer one. */
 export function changedOnly(payload, row) {
@@ -60,6 +62,18 @@ export function changedOnly(payload, row) {
 
 const num = (v) => { const n = parseFloat(String(v ?? "").replace(/,/g, "")); return isFinite(n) ? n : 0; };
 export const toNumber = num;
+
+const UNITS = { k: 1e3, thousand: 1e3, lac: 1e5, lacs: 1e5, lakh: 1e5, lakhs: 1e5, m: 1e6, mn: 1e6, million: 1e6, crore: 1e7, crores: 1e7, cr: 1e7, b: 1e9, bn: 1e9, billion: 1e9 };
+/** What was typed or pasted into a money box as plain number text ("Rs. 1,500,000/-", "52.4M", "1.5 million");
+ *  null when it can't be read as one amount (a minus sign, other words, two dots), so the box keeps its value. */
+export function readMoney(text) {
+  const s = String(text ?? "").replace(/(pkr|rs|₨)\.?/gi, "").replace(/\/-?\s*$/, "").replace(/[,\s]/g, "");
+  const m = s.match(/^(\d*\.?\d*)([a-z]*)\.?$/i);
+  if (!m) return null;
+  if (!m[2]) return s;
+  const unit = UNITS[m[2].toLowerCase()], v = unit * parseFloat(m[1]);
+  return v > 0 && v <= 1e11 ? String(Math.round(v * 100) / 100) : null;
+}
 
 /** What the stage calls for, as one-press suggestions: [{ text, set:{field:value} }] and gentle reminders. */
 export function stageHelp(f, today) {

@@ -647,7 +647,7 @@ function ReportReader({ T, rep }) {
                 <span style={{ fontSize:13, fontWeight:700, color:T.text, fontVariantNumeric:"tabular-nums" }}>{fmtM(g.df)}</span>
               </div>
               <div style={{ position:"relative", height:5, borderRadius:R.pill, background:pal.track, margin:"6px 0 5px", overflow:"hidden" }}>
-                <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.bac / g.df * 100) : 0}%`, background:T.gold, opacity:.85, borderRadius:R.pill, animationDelay:`${i * 50}ms` }} />
+                <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.bac / g.df * 100) : 0}%`, background:STEP.approved, opacity:.85, borderRadius:R.pill, animationDelay:`${i * 50}ms` }} />
                 <span className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0, width:`${g.df ? Math.min(100, g.released / g.df * 100) : 0}%`, background:STEP.released, borderRadius:R.pill, animationDelay:`${i * 50 + 120}ms` }} />
               </div>
               <div style={{ ...TYPE.caption, color:T.muted, fontVariantNumeric:"tabular-nums" }}>{g.count} projects · approved {fmtM(g.bac)} · released {fmtM(g.released)} ({g.df ? fmtPct(g.released / g.df, 0) : "—"})</div>

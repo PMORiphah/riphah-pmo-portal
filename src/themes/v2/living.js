@@ -732,12 +732,13 @@ export function layer(opts = {}) {
     unfreeze() { if (!frozen) return; frozen = false; guardK = Math.min(guardK, 0.42); fpsCap = Math.min(fpsCap, 20); size(); measure(); handle._wake(); },
   };
 
-  function recover() {   // iOS sometimes never sends "restored": a fresh canvas and context (at most 3 a minute)
+  function recover() {   // iOS sometimes never sends "restored": a fresh canvas and context (at most 3 losses a minute)
     if (destroyed) return;
     clearTimeout(lostTimer);
     const t = now(); while (recoverLog.length && t - recoverLog[0] > 60000) recoverLog.shift();
-    if (recoverLog.length >= 3) { lost = false; mode = "off"; gl = null; if (opts.fallback) canvas.style.background = opts.fallback; setState("off"); return; }
-    recoverLog.push(t);
+    const same = recoverLog.length > 0 && t - recoverLog[recoverLog.length - 1] < 1500;   // the browser drops every layer's context at once: one loss
+    if (!same && recoverLog.length >= 3) { lost = false; mode = "off"; gl = null; if (opts.fallback) canvas.style.background = opts.fallback; setState("off"); return; }
+    if (!same) recoverLog.push(t);
     const c = makeCanvas(); if (canvas.parentNode) canvas.replaceWith(c); canvas = c; hook(); lost = false; gl = null; ctx = null; glTried = false;
     if (build()) { host = null; attach(); }
   }

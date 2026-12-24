@@ -461,7 +461,7 @@ export default {
     const fx = (v) => (+v || 0).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }), M = (v) => fx(v) + "M", big = (v) => fx(v) + "<i>M</i>";
     const pc = (a, b, d = 0) => { const v = b > 0 ? (a / b) * 100 : 0; return (d === 0 && v > 0 && v < 1 ? "<1" : d === 0 && v > 99 && v < 100 ? "99" : v.toFixed(d)) + "%"; }, isAp = (p) => p[1] === "A" || p[1] === "C";
     const su = n0(D.su), df = n0(D.df), ap = n0(D.approved), rel = n0(D.released), paid = n0(D.paid), carry = n0(D.carry), early = n0(D.releasedEarly);
-    const earlyPaid = Math.min(early, (D.P || []).reduce((t, p) => (isAp(p) ? t : t + n0(p[6])), 0)), paidIn = Math.min(paid, rel), earlyOpen = clamp(early - earlyPaid, 0, rel - paidIn);
+    const earlyPaid = Math.min(early, (D.P || []).reduce((t, p) => (isAp(p) ? t : t + n0(p[6])), 0)), paidIn = Math.min(paid, Math.max(0, rel - n0(D.unpaid))), earlyOpen = clamp(early - earlyPaid, 0, rel - paidIn);
     const dfIn = Math.min(df, su), apIn = Math.min(ap, df), relIn = Math.min(n0(D.releasedOnApproved), ap), hasEarly = early >= .05;
     const MAX = Math.max(su, df, ap, rel, paid, carry, 1), MAJ = (() => { const e = Math.pow(10, Math.floor(Math.log10(MAX)) - 1); return [1, 2, 5, 10, 20, 50].map((k) => k * e).find((k) => MAX / k <= 3.9); })();
     const V = [ // [million, item key, tint], bottom layer first; pass = what moves on
@@ -475,7 +475,7 @@ export default {
     // colour, name, figure, sub, sentence, lit = [[tank, layer | -1]], rill
     const I = {
       su: ["goldT", "SU requested", M(D.su), pl(D.suProposals, "proposal"), `${pl(D.suProposals, "proposal")} asked for ${M(D.su)} in total.`, [[0, -1]]],
-      df: ["blueT", "DF recommended", M(D.df), pl(D.projects), `DF recommended ${M(D.df)} for ${pl(D.projects)}, ${pc(D.df, D.su)} of what was requested.`, [[1, -1], [0, 0]], 0],
+      df: ["blueT", "DF recommended", M(D.df), pl(D.dfN), `DF recommended ${M(D.df)} for ${pl(D.dfN)}, ${pc(D.df, D.su)} of what was requested.`, [[1, -1], [0, 0]], 0],
       approved: ["tealT", "Approved", M(D.approved), `${num(D.approvedN)} of ${pl(D.projects)}`, `${num(D.approvedN)} of ${pl(D.projects)} ${are(D.approvedN)} approved, worth ${M(D.approved)}: ${pc(D.approved, D.df)} of what DF recommended.`, [[2, -1], [1, 0]], 1],
       released: ["cyanT", "Budget released", M(D.released), pl(D.releasedN), `${M(D.released)} is released on ${pl(D.releasedN)}` + (hasEarly ? `: ${M(D.releasedOnApproved)} on approved ones and ${M(D.releasedEarly)} before approval.` : ", all of it on approved ones."), [[3, -1], [2, 0]], 2],
       paid: ["violetT", "Payments made", M(D.paid), "", `${M(D.paid)} has been paid, ${pc(D.paid, D.released)} of what was released.`, [[4, -1], [3, 0]], 3],

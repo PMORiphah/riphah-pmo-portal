@@ -300,7 +300,7 @@ name: "The capital dial",
 idea: "One precise instrument: a full turn of the dial is everything requested, and each ring turns only as far as the budget has come.",
 mount(root, { D, reduced, openList }) {
   if (!document.getElementById(C + "-css")) { const s = document.createElement("style"); s.id = C + "-css"; s.textContent = STYLE; document.head.append(s); }
-  const suTop = D.su >= Math.max(D.df, D.approved, D.released), FULL = Math.max(D.su, D.df, D.approved, D.released + D.approvedNotReleased, 1), turn = (v) => v / FULL, deg = (v) => (v / FULL) * 360;
+  const suTop = D.su >= Math.max(D.df, D.approved, D.released), FULL = Math.max(D.su, D.df, D.approved, D.approved + D.remaining, D.released + D.approvedNotReleased, D.paid + D.unpaid, 1), turn = (v) => v / FULL, deg = (v) => (v / FULL) * 360;
   const turnTxt = `One full turn is ${m1(FULL)}${suTop ? " requested" : ""}`, onApp = pc(D.releasedOnApproved, D.approved), sameScale = D.carry <= FULL, carryFull = sameScale ? FULL : nice(D.carry * 1.05);
   let hq = false; try { hq = localStorage.getItem("pmo-living-hq") === "1"; } catch { /* private window */ }
 
@@ -308,11 +308,11 @@ mount(root, { D, reduced, openList }) {
   const early = D.releasedEarlyN > 0;
   const I = {
     su: { n: "SU requested", v: D.su, a: 0, b: D.su, k: "gold", u: many(D.suProposals, "proposal"), c: suTop ? "One full turn of the dial" : pc(D.su, FULL) + " of the full turn", s: `Asked for in ${many(D.suProposals, "proposal")}.`, go: "View proposals" },
-    df: { n: "DF recommended", v: D.df, a: 0, b: D.df, k: "blue", u: `${many(D.projects, "project")}, ${pc(D.df, D.su)} of SU`, c: pc(D.df, D.su) + " of SU requested", s: `Recommended by DF for ${many(D.projects, "project")}.` },
+    df: { n: "DF recommended", v: D.df, a: 0, b: D.df, k: "blue", u: `${many(D.dfN, "project")}, ${pc(D.df, D.su)} of SU`, c: pc(D.df, D.su) + " of SU requested", s: `Recommended by DF for ${many(D.dfN, "project")}.` },
     rest: { n: "Approved so far", v: D.approved, a: 0, b: D.approved, k: "teal", f: pc(D.approved, D.df), c: "of what DF recommended", s: `${D.approvedN} of ${many(D.projects, "project")}. Turn the hand to explore.`, p: `Approved on ${D.approvedN} of ${many(D.projects, "project")}.`, of: "approved" },
     approved: { n: "Approved", v: D.approved, a: 0, b: D.approved, k: "teal", u: `${D.approvedN} of ${many(D.projects, "project")}, ${pc(D.approved, D.df)} of DF`, c: pc(D.approved, D.df) + " of DF recommended", s: `Approved on ${D.approvedN} of ${many(D.projects, "project")}.` },
     budgeted: { n: "Budgeted", v: D.budgeted, a: 0, b: D.budgeted, k: "teal", c: pc(D.budgeted, D.approved) + " of approved", s: `${many(D.budgetedN, "approved project")} from the original CAPEX.`, p: "Approved, from the original CAPEX." },
-    nonBudgeted: { n: "Non-budgeted", v: D.nonBudgeted, a: D.budgeted, b: D.approved, k: "teal", c: pc(D.nonBudgeted, D.approved) + " of approved", s: `${many(D.nonBudgetedN, "approved project")}, added later.` },
+    nonBudgeted: { n: "Non-budgeted", v: D.nonBudgeted, a: Math.min(D.budgeted, D.approved), b: D.approved, k: "teal", c: pc(D.nonBudgeted, D.approved) + " of approved", s: `${many(D.nonBudgetedN, "approved project")}, added later.` },
     released: { n: "Budget released", v: D.released, a: 0, b: D.released, k: "cyan", u: many(D.releasedN, "project"), c: onApp + " of approved", s: early ? `${m1(D.releasedOnApproved)} of ${m1(D.approved)}, and ${m1(D.releasedEarly)} on ${D.releasedEarlyN} not yet approved.` : `Released on ${many(D.releasedN, "project")}, all of them approved.`, p: `${m1(D.releasedOnApproved)} of ${m1(D.approved)} approved is ${onApp}.` + (early ? ` ${m1(D.releasedEarly)} more is on ${D.releasedEarlyN} not yet approved.` : "") },
     releasedEarly: { n: "Released before approval", v: D.releasedEarly, a: D.releasedOnApproved, b: D.released, k: "cyan", h: 1, c: pc(D.releasedEarly, D.released) + " of released", s: early ? `On ${many(D.releasedEarlyN, "project")} still awaiting approval.` : "Nothing was released before approval." },
     paid: { n: "Payments made", v: D.paid, a: 0, b: D.paid, k: "violet", u: pc(D.paid, D.released) + " of released", c: pc(D.paid, D.released) + " of released", s: "Paid out and confirmed by Finance.", go: "View payments" },
@@ -331,7 +331,7 @@ mount(root, { D, reduced, openList }) {
   const SEG = [
     { k: "su", r: 0, a: 0, b: D.su, c: "gold" },
     { k: "df", r: 1, a: 0, b: D.df, c: "blue" }, { k: "suCut", r: 1, a: D.df, b: D.df + D.suCut, c: "muted", h: 1, t: ["not recommended", "not rec."] },
-    { k: "budgeted", p: "approved", r: 2, a: 0, b: D.budgeted, c: "teal" }, { k: "nonBudgeted", p: "approved", r: 2, a: D.budgeted, b: D.approved, c: "teal", up: 1 },
+    { k: "budgeted", p: "approved", r: 2, a: 0, b: D.budgeted, c: "teal" }, { k: "nonBudgeted", p: "approved", r: 2, a: Math.min(D.budgeted, D.approved), b: D.approved, c: "teal", up: 1 },
     { k: "remaining", r: 2, a: D.approved, b: D.approved + D.remaining, c: "amber", h: 1, t: ["awaiting approval", "awaiting"] },
     { k: "released", r: 3, a: 0, b: D.releasedOnApproved, c: "cyan" }, { k: "releasedEarly", p: "released", r: 3, a: D.releasedOnApproved, b: D.released, c: "cyan", h: 1 },
     { k: "approvedNotReleased", r: 3, a: D.released, b: D.released + D.approvedNotReleased, c: "amber", h: 1, t: ["not yet released", "not released"] },
@@ -502,7 +502,7 @@ mount(root, { D, reduced, openList }) {
     for (let i = four ? 2 : 1; i--;) for (const t of ["<b>Solid</b> on the dial", "<b>Hatched</b>, not moved on"]) mk("p", C + "-th", g).innerHTML = t;
     const cell = (q, n, u, sm) => btn(q, C + "-r" + (sm ? " sm" : ""), `${mark(q)}<span class="t"><span class="f">${fig(I[q])}</span><span class="n">${n}</span><span class="u">${u}</span></span>`, g);
     cell("su", "SU requested", many(D.suProposals, "proposal")); cell("suCut", "Not recommended", "by DF, " + pc(D.suCut, D.su) + " of SU");
-    cell("df", "DF recommended", `${pc(D.df, D.su)} of SU, ${D.projects} proj.`); cell("remaining", "Remaining CAPEX", pc1(D.remaining, D.df) + " of DF");
+    cell("df", "DF recommended", `${pc(D.df, D.su)} of SU, ${D.dfN} proj.`); cell("remaining", "Remaining CAPEX", pc1(D.remaining, D.df) + " of DF");
     cell("approved", "Approved", `${D.approvedN} of ${D.projects}, ${pc(D.approved, D.df)} of DF`); cell("approvedNotReleased", "Not yet released", pc(D.approvedNotReleased, D.approved) + " of approved");
     cell("released", "Budget released", early ? m1(D.releasedOnApproved) + " on approved" : onApp + " of approved"); cell("unpaid", "Not yet paid", pc(D.unpaid, D.released) + " of released");
     cell("paid", "Payments made", pc(D.paid, D.released) + " of released"); cell("releasedEarly", "Released early", early ? `on ${D.releasedEarlyN} not approved` : "none so far");

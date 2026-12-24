@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, Search, Check } from "lucide-react";
 import { TYPE, R, SP, FONT } from "./theme.js";
-import { toNumber } from "./projectDefaults.js";
+import { readMoney, toNumber } from "./projectDefaults.js";
 
 /** items: [{ value, label, code, hint, group }]. Type to search name, code or hint. */
 export function SearchSelect({ T, value, items, onChange, placeholder = "Choose…", searchPlaceholder = "Search…", style, ...rest }) {
@@ -90,11 +90,11 @@ const withCommas = (raw) => {
 };
 /** Full rupees with commas while typing; onChange gives the plain number text. `same` = [{ label, value }] one-press copies. */
 export function MoneyField({ T, value, onChange, same = [], readable, inputStyle, ...rest }) {
-  const el = useRef(null);
+  const el = useRef(null), [odd, setOdd] = useState(false);
   const type = (e) => {
     const t = e.target, digitsAfter = t.value.slice(t.selectionStart).replace(/[^\d.]/g, "").length;
-    const raw = t.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
-    onChange(raw);
+    const raw = readMoney(t.value);
+    setOdd(raw == null); if (raw != null) onChange(raw);
     // Keep the cursor where it was: count the digits to its right.
     requestAnimationFrame(() => {
       const i = el.current; if (!i || document.activeElement !== i) return;
@@ -109,6 +109,7 @@ export function MoneyField({ T, value, onChange, same = [], readable, inputStyle
       <input {...rest} ref={el} inputMode="decimal" autoComplete="off" value={withCommas(value)} placeholder="0" onChange={type} style={{ ...inputStyle, fontVariantNumeric: "tabular-nums" }} />
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 8px", minHeight: 24, marginTop: 3 }}>
         {n > 0 && <span style={{ ...TYPE.caption, color: T.textSoft, fontVariantNumeric: "tabular-nums" }}>{readable(n)}</span>}
+        {odd && <span role="status" style={{ ...TYPE.caption, color: T.textOf(T.warning) }}>Not read as an amount: enter it in figures.</span>}
         {offers.map((s) => (
           <button key={s.label} type="button" data-same={s.label} onClick={() => onChange(String(s.value))} className="pmo-focusable"
             title={`Copy ${s.value.toLocaleString("en-US")} from ${s.label}`}

@@ -30,8 +30,9 @@ const CSS = `
 `;
 
 /** The six looks. setDark: switches the Original's light or dark in place. autoFocusCurrent: only inside the window.
- *  onKeep: the look in use was pressed, or the Original switched in place. */
-export function ThemeGallery({ T, isCompact, setDark, autoFocusCurrent = false, onKeep }) {
+ *  onKeep: the look in use was pressed, or the Original switched in place. budget: false for a project manager, who has
+ *  no dashboard, so nothing is said about how the budget is shown. */
+export function ThemeGallery({ T, isCompact, setDark, autoFocusCurrent = false, onKeep, budget = true }) {
   const current = activeTheme();
   const items = [...ORIGINALS, ...themeList().map((t) => ({ ...t, look: t.key, dash: LIVING_FOR[t.key]?.name }))];
   const using = current || (T.mode === "light" ? "original-light" : "original-dark");
@@ -71,8 +72,8 @@ export function ThemeGallery({ T, isCompact, setDark, autoFocusCurrent = false, 
                 <span style={{ fontFamily: brandSerif(), fontSize: 18, fontWeight: 600, lineHeight: 1.2 }}>{it.name}</span>
                 <span style={{ fontSize: 12.5, color: T.muted, whiteSpace: "nowrap" }}>{it.key ? (it.mode === "light" ? "Light" : "Dark") : ""}</span>
               </span>
-              <span style={{ display: "block", fontSize: 13, lineHeight: 1.5, color: T.textSoft, marginTop: 5 }}>{it.blurb}</span>
-              <span style={{ display: "block", fontSize: 12.5, lineHeight: 1.5, color: T.muted, marginTop: 4 }}>Budget shown as: {it.dash}</span>
+              <span style={{ display: "block", fontSize: 13, lineHeight: 1.5, color: T.textSoft, marginTop: 5 }}>{budget ? it.blurb : it.blurb.replace(/^(.*?\.)\s.*$/, "$1")}</span>
+              {budget && <span style={{ display: "block", fontSize: 12.5, lineHeight: 1.5, color: T.muted, marginTop: 4 }}>Budget shown as: {it.dash}</span>}
             </span>
           </button>
         );
@@ -81,7 +82,7 @@ export function ThemeGallery({ T, isCompact, setDark, autoFocusCurrent = false, 
   );
 }
 
-export default function ThemeChooser({ T, isCompact, setDark }) {
+export default function ThemeChooser({ T, isCompact, setDark, budget }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -89,9 +90,9 @@ export default function ThemeChooser({ T, isCompact, setDark }) {
         title="Themes" aria-haspopup="dialog" aria-expanded={open} />
       {open && (
         <Dialog T={T} onClose={() => setOpen(false)} icon={Palette} width={1080} isMobile={isCompact || undefined} zIndex={2000}
-          title="Choose your look" sub="Kept on this device. Figures, pages and access are the same in every look."
+          title="Choose your look" sub="Kept on this device. Figures, pages and access are the same in every look; the pictures show sample figures."
           aria-label="Choose a theme" data-theme-chooser-panel="">
-          <ThemeGallery T={T} isCompact={isCompact} setDark={setDark} autoFocusCurrent onKeep={() => setOpen(false)} />
+          <ThemeGallery T={T} isCompact={isCompact} setDark={setDark} autoFocusCurrent budget={budget} onKeep={() => setOpen(false)} />
         </Dialog>
       )}
     </>

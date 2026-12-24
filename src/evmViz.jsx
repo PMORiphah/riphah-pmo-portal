@@ -225,9 +225,9 @@ export function BudgetWaterfall({ T, su, df, bac, released, paid, fmt, fmtFull, 
                 fontVariantNumeric:"tabular-nums", whiteSpace:"nowrap", animationDelay:`${300 + i * 90}ms`,
                 color: it.kind === "total" ? (it.v ? T.text : T.dim) : (T.textOf ? T.textOf(c) : c) }}>{valueText(it)}</span>
               <span className={it.kind === "total" ? "evm-growy" : "evm-fade"} style={{ position:"absolute", left:"12%", right:"12%", top, height:h,
-                borderRadius:6, background: it.kind === "total" ? (it.key === "bac" ? `linear-gradient(180deg, ${T.gold}, ${T.goldDeep || T.gold})` : c) : hatch(c),
+                borderRadius:6, background: it.kind === "total" ? c : hatch(c),
                 border: it.kind === "total" ? 0 : `1px solid ${c}99`,
-                boxShadow: it.kind === "total" && it.key === "bac" ? `0 6px 18px -8px ${T.gold}` : "none",
+                boxShadow: it.kind === "total" && it.key === "bac" ? `0 6px 18px -8px ${c}` : "none",
                 animationDelay:`${i * 90}ms` }} />
               {i < items.length - 1 && (
                 <span aria-hidden="true" style={{ position:"absolute", left:"88%", width:"calc(24% + 10px)", top:y(level), borderTop:`1px dashed ${T.borderStrong || T.border}` }} />
