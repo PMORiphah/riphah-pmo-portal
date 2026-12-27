@@ -378,7 +378,7 @@ async function actAsk(c: Ctx, b: Row) {
     .sort((a, b) => b.s - a.s).slice(0, 4).map((x) => x.p);
   for (const p of pastNamed) {
     const r = m.ref("Q", { label: pLabel(p) + " (past project)", kind: "project", past_project_id: p.id });
-    m.add(`<past_project ref="${r}" note="a project of an earlier fiscal year (Past Projects page)">${JSON.stringify(sanitize(p))}</past_project>`, DETAIL_CAP);
+    m.add(`<past_project ref="${r}" note="a project of an earlier fiscal year (Open Past Projects page)">${JSON.stringify(sanitize(p))}</past_project>`, DETAIL_CAP);
   }
 
   // Portfolio table (every project this user may see), compact, each row tagged with its project ref; as many rows as fit.
@@ -550,7 +550,7 @@ async function actBrief(c: Ctx, b: Row) {
     if (!p) refuse("That past project was not found.");
     const posts = await c.db.get(`past_project_updates?past_project_id=eq.${enc(ppid!)}&select=author_name,author_role,kind,body,pct_complete,justification,created_at&order=created_at.desc&limit=10`);
     data = { past_project: p, recent_follow_ups: posts.map((x) => ({ ...x, body: clip(x.body, 700) })) };
-    sys += " This is a project from an earlier fiscal year that is still open on the Past Projects page. Never mention money still to be released.";
+    sys += " This is a project from an earlier fiscal year that is still open on the Open Past Projects page. Never mention money still to be released.";
   }
   const material = scrub(JSON.stringify(sanitize(data))).slice(0, MATERIAL_CHARS);
   const out = await grounded(c, { system: sys, user: `<material>\n${material}\n</material>\nWrite the brief.`, schema: BRIEF_SCHEMA, effort: "medium", maxTokens: 6000 },
