@@ -19,8 +19,8 @@ export const project = {
     add("photos", 720, 260, (g, w, h) => { head(g, "Site photos", "photo", 250); for (let i = 0; i < 3; i++) photo(g, [0, 3, 1][i], 26 + i * 226, 96, 214, 144, 14); });
   },
   paint(S, k, t, e) {
-    const c = k.c, turn = Math.floor(t / 1.7), q = t / 1.7 - turn, apart = out(t, .1, 1.5); S.shade(.35, -.6, 5.2, 2.4, .9, .3); S.pool(.4, .8, 3.2, c.info, .4, { add: k.dark });
-    S.push(.42, 4.10 + wave(t, 6) * .05, -.9, { ry: -.40 + wave(t, 9) * .05, rx: -.07, rz: .02, s: 1.04 });
+    const c = k.c, turn = Math.floor(t / 1.7), q = t / 1.7 - turn, apart = out(t, .1, 1.5); S.shade(.65, -.6, 5.2, 2.4, .9, .3); S.pool(.4, .8, 3.2, c.info, .4, { add: k.dark });
+    S.push(.72, 4.14 + wave(t, 6) * .05, -.9, { ry: -.40 + wave(t, 9) * .05, rx: -.07, rz: .02, s: 1.04 });
     S.glow(0, 0, -.8, 4.4, c.blue, k.dark ? .45 : .2, { h: 5, add: k.dark }); S.slab(0, 0, 0, 5.0, 7.3, .16, { m: 2, c: k.dark ? c.raised : c.sheet, e: c.edge, R: .34, r: .07 });
     TILES.forEach(([id, x, y, w, h], i) => { const me = turn % 5 === i ? hold(q, .02, .98, .28) : 0, z = .22 + apart * (.40 + .12 * ((i * 2) % 5)) + me * .95 + wave(t, 5, i * .19) * .05;
       if (me > .02) S.glow(x, y, z - .25, w * .62, c.gold, .55 * me, { h: h * .95, add: k.dark });
@@ -28,11 +28,11 @@ export const project = {
       if (id === "head") { S.mark(RING, x + 1.50, y - .02, z + .11, 1.22, 1.22, { c: c.gold, c2: WHITE, a2: .22, k: .10, v: .74 * out(t, .5, 2.2), s: 1 + me * .05 }); } });
     S.pop();
   },
-  guide: (t) => ({ x: -2.35, y: .30, z: 2.3, s: .92, look: [.60, .55 - .22 * (Math.floor(t / 1.7) % 5)], point: hold(t % 1.7, .1, 1.5, .3) * .5 }),
+  guide: (t) => ({ x: -2.72, y: .12, z: 2.0, s: .70, look: [.60, .55 - .22 * (Math.floor(t / 1.7) % 5)], point: hold(t % 1.7, .1, 1.5, .3) * .5 }),
 };
 
 // ── open past projects: the folders of earlier years; one rises, opens and says how far it is ──
-const YEARS = ["FY 23-24", "FY 24-25", "FY 25-26"], ROUND = 7.5;
+const YEARS = ["FY 23-24", "FY 24-25", "FY 25-26"], ROUND = 7.5, DRAW = [2, 3];                                       // which folder is drawn: its tab and what is said about it never meet
 export const past = {
   still: 4.4,
   pics(add, k) {
@@ -41,27 +41,27 @@ export const past = {
     const words = "Work is nearly done."; add("say", 400, 96, (g, w, h) => say(g, words, w / 2, h / 2, 34, k.hex.onPanel, { ...word(k), align: "center", max: w - 40 }));
   },
   paint(S, k, t, e) {
-    const c = k.c, n = Math.floor(t / ROUND) % 3, q = t % ROUND, up = out(q, .15, 1.3) * (1 - step(q, 6.5, 7.4)), open = step(q, 1.0, 1.9) * (1 - step(q, 6.0, 6.7)), cols = [c.violet, c.info, c.gold], pick = 4 - n;
+    const c = k.c, n = Math.floor(t / ROUND) % 2, q = t % ROUND, up = out(q, .15, 1.3) * (1 - step(q, 6.5, 7.4)), open = step(q, 1.0, 1.9) * (1 - step(q, 6.0, 6.7)), cols = [c.violet, c.info, c.gold], pick = DRAW[n], side = n ? 1 : -1;
     S.shade(0, .2, 7.2, 4.2, 1, 0, .4); S.pool(0, 2.2, 3.8, cols[pick % 3], .5, { add: k.dark });
     // the rack they stand in, each year a step higher than the one before it
     S.slab(0, .13, .15, 7.3, .26, 4.3, { m: 2, c: k.dark ? c.deep : c.sheet, e: c.edge, R: .18, r: .10 }); for (const d of [-1, 1]) { S.slab(d * 3.62, .62, .15, .10, .10, 4.2, { ...gold(k), R: .05, r: .045 }); for (const z of [-1.8, 2.1]) S.post(d * 3.62, .2, z, .06, .5, { ...gold(k), R: .06 }); } S.slab(0, .62, 2.24, 7.3, .10, .10, { ...gold(k), R: .05, r: .045 });
-    for (let i = 0; i < 6; i++) { const yr = i % 3, mine = i === pick, x = (yr - 1) * .10, y = .26 + (5 - i) * .40, z = -1.55 + i * .66; if (mine && up > .02) continue; folder(S, k, cols[yr], x, y, z, e.uv[YEARS[yr]], yr, wave(t, 5.4, i * .13) * .012 - .04); }
+    for (let i = 0; i < 6; i++) { const yr = i % 3, mine = i === pick, x = (yr - 1) * .10, y = .26 + (5 - i) * .40, z = -1.55 + i * .66; if (mine && up > .02) continue; folder(S, k, cols[yr], x, y, z, i > 2 && e.uv[YEARS[yr]], yr, wave(t, 5.4, i * .13) * .012 - .04); }
     if (up > .02) { // the one that has been drawn
       const yr = pick % 3, col = cols[yr]; S.push(lerp((yr - 1) * .10, .98, up), lerp(.26 + (5 - pick) * .40, 3.92, up) + wave(t, 5) * .05 * up, lerp(-1.55 + pick * .66, .9, up), { rx: -.04, ry: -.10 * open, s: lerp(1, 1.02, up) }); S.glow(0, 1.8, -.6, 3.4, col, .6 * up, { h: 3.3, add: k.dark });
       S.slab(0, 1.70, 0, 4.9, 3.4, .10, { m: 0, c: col, R: .20, r: .045, a: .97 }); S.slab((yr - 1) * 1.55, 3.52, 0, 1.6, .60, .10, { m: 0, c: col, R: .16, r: .045, pic: e.uv[YEARS[yr]] });
       S.slab(0, 1.74, .08, 4.5, 3.1, .05, { m: 5, c: c.sheet, e: c.sheetEdge, R: .10, r: .02, pic: e.uv.open }); const ink = c.sheetInk, go = out(q, 1.7, 3.2);
       S.mark(RING, 1.12, 2.02, .12, 1.95, 1.95, { c: c.green, c2: ink, a2: .12, k: .10, v: .86 * go }); S.mark(TICK, 1.12, 2.02, .13, .80, .80, { c: c.green, k: .13, v: step(q, 3.0, 3.5) }); S.mark(BAR, -1.10, 1.52, .12, 1.85, .24, { c: c.gold, c2: ink, a2: .12, v: .94 * go }); S.mark(BAR, -1.10, .62, .12, 1.85, .24, { c: c.green, c2: ink, a2: .12, v: .86 * go });
       S.push(0, .06, .16, { rx: -open * 1.36 }); S.slab(0, 1.52, 0, 4.9, 3.04, .10, { m: 0, c: mix(col, WHITE, k.dark ? .04 : .08), R: .20, r: .045, a: .95 }); S.pop();
-      const s = pop(q, 3.3, .8) * (1 - step(q, 5.9, 6.3)); if (s > .02) { S.slab(-1.05, 3.62 + wave(t, 3.4) * .04, .7, 3.35, .82, .16, { m: 0, c: c.panel, e: c.gold, R: .36, r: .06, pic: e.uv.say, s }); S.glow(-1.05, 3.62, .5, 2, c.gold, .4 * s, { h: 1, add: k.dark }); }
+      const s = pop(q, 3.3, .8) * (1 - step(q, 5.9, 6.3)); if (s > .02) { S.slab(side * .92, 3.70 + wave(t, 3.4) * .04, .7, 3.0, .74, .16, { m: 0, c: c.panel, e: c.gold, R: .36, r: .06, pic: e.uv.say, s }); S.glow(side * .92, 3.70, .5, 2, c.gold, .4 * s, { h: 1, add: k.dark }); }
       S.pop(); }
   },
   guide: (t) => ({ x: -2.55, y: 4.0 + wave(t, 5) * .06, z: 1.2, s: .78, look: [.62, t % ROUND < 1.2 ? -.4 : .1], point: 0, wave: hold(t % ROUND, .1, 1.6), shadow: .2 }),
 };
-function folder(S, k, c, x, y, z, uv, i, rx) { S.push(x, y, z, { rx }); S.slab(0, 1.12, 0, 6.5, 2.24, .09, { m: 0, c, R: .18, r: .04, a: .97 }); S.slab((i - 1) * 2.05, 2.42, 0, 1.75, .62, .09, { m: 0, c, R: .16, r: .04, pic: uv }); S.slab(.06, 1.20, .06, 6.2, 2.16, .03, { m: 5, c: k.c.sheet, R: .06, r: .012 }); S.slab(0, .98, .13, 6.5, 1.96, .07, { m: 0, c: mix(c, WHITE, .05), R: .18, r: .03, a: .94 }); S.pop(); }
+function folder(S, k, c, x, y, z, uv, i, rx) { S.push(x, y, z, { rx }); S.slab(0, 1.12, 0, 6.5, 2.24, .09, { m: 0, c, R: .18, r: .04, a: .97 }); if (uv) S.slab((i - 1) * 2.05, 2.50, 0, 1.75, .64, .09, { m: 0, c, R: .16, r: .04, pic: uv }); S.slab(.06, 1.20, .06, 6.2, 2.16, .03, { m: 5, c: k.c.sheet, R: .06, r: .012 }); S.slab(0, .98, .13, 6.5, 1.96, .07, { m: 0, c: mix(c, WHITE, .05), R: .18, r: .03, a: .94 }); S.pop(); }
 
 // ── all projects: a tall case of glass cards, a shelf for each year; the assistant flies along it with a light ──
 const SHELF = ["FY 26-27", "FY 25-26", "FY 24-25", "FY 23-24", "FY 22-23"], STOP = [[1, 6], [3, 2], [0, 3], [2, 7], [4, 5]], STAY = 3.4;
-const shelfAt = (r, i) => [-1.98 + i * .60, 6.32 - r * 1.44];
+const shelfAt = (r, i) => [-1.62 + i * .57, 6.32 - r * 1.44];
 export const all = {
   still: 2.5,
   pics(add, k) { SHELF.forEach((s) => nameTag(add, k, s, null, 84)); add("card", 480, 250, (g, w, h) => { const ink = k.hex.onPanel; box(g, 30, 34, 270, 28, 10, ink); box(g, 30, 78, 180, 16, 8, css(k.c.onPanel, .5)); lines(g, 30, 128, 250, 3, 14, css(k.c.onPanel, .34), 2.4); }); },
@@ -69,12 +69,12 @@ export const all = {
     const c = k.c, cols = [c.info, c.violet, c.green, c.gold, c.cyan, c.rose], n = Math.floor(t / STAY), q = t / STAY - n, now = STOP[n % 5], go = hold(q, .18, .96, .16), [lx, ly] = shelfAt(...now), lamp = { x: lx, y: ly + .4 };
     S.shade(.1, -.9, 7.3, 2, 1, 0, .2); S.pool(0, .8, 3.8, c.gold, .35, { add: k.dark });
     for (const d of [-1, 1]) { S.slab(d * 3.62, 3.85, -1, .16, 7.7, 1.3, { ...gold(k), R: .06, r: .05 }); S.ball(d * 3.62, 7.82, -1, .17, gold(k)); } S.slab(0, 3.9, -1.7, 7.2, 7.5, .06, { m: 2, c: k.dark ? mix(c.deep, c.panel, .3) : mix(c.sheet, c.edge, .16), R: .05, r: .02 });
-    for (let r = 0; r < 5; r++) { const y = 6.32 - r * 1.44; S.slab(0, y - .09, -.95, 7.2, .12, 1.36, { m: 0, c: c.panel, e: c.edge, R: .03, r: .03, a: .92 }); S.slab(0, y - .09, -.24, 7.2, .07, .05, { ...gold(k), R: .03, r: .025 }); plate(S, k, e.uv[SHELF[r]], -2.86, y + .32, -.35, { h: .44 });
+    for (let r = 0; r < 5; r++) { const y = 6.32 - r * 1.44; S.slab(0, y - .09, -.95, 7.2, .12, 1.36, { m: 0, c: c.panel, e: c.edge, R: .03, r: .03, a: .92 }); S.slab(0, y - .09, -.24, 7.2, .07, .05, { ...gold(k), R: .03, r: .025 }); plate(S, k, e.uv[SHELF[r]], -2.84, y + .36, -.2, { h: .54 });
       for (let i = 0; i < 9; i++) { const [x] = shelfAt(r, i), seed = hash(r * 9.7 + i * 3.1), h = .84 + seed * .28, mine = r === now[0] && i === now[1], near = Math.exp(-(Math.pow(x - lamp.x, 2) + Math.pow((y - ly) * .8, 2)) / 1.6) * step(q, .05, .25), col = cols[Math.floor(hash(r * 5.3 + i * 7.9 + 2) * 6)]; const o = mine ? go : 0; if (o > .5) continue; S.slab(x, y + h / 2 - .02, -.95 + o * 1.2, .44, h, .92, { m: 0, c: col, R: .07, r: .04, a: .97, dim: (k.dark ? .74 : .96) + (k.dark ? .30 : .06) * near, rz: seed > .82 ? .06 : 0 }); } }
     S.layer(); S.glow(lamp.x, lamp.y, .4, 2.6, c.gold, (k.dark ? .55 : .5) * step(q, .05, .25), { add: k.dark });
-    if (go > .02) { const col = cols[Math.floor(hash(now[0] * 5.3 + now[1] * 7.9 + 2) * 6)], w = step(go, .2, 1), x = lerp(lx, clamp(lx, -1.2, 1.2), w), y = lerp(ly + .45, ly + (now[0] < 2 ? -.15 : .55), w); S.push(x, y, lerp(.2, 1.5, go), { ry: (1 - w) * 1.35, rx: -.03 }); S.glow(0, 0, -.3, 3.1, col, .55 * w, { h: 1.9, add: k.dark }); S.slab(0, 0, 0, lerp(.9, 3.9, w), lerp(.95, 2.05, w), .16, { m: 0, c: mix(col, c.panel, w), e: mix(c.edge, col, .6), R: .22, r: .06, a: .98, pic: w > .6 ? e.uv.card : null, pa: step(w, .6, 1) }); if (w > .7) { const r = 1.15; S.mark(RING, 1.22, .06, .12, r, r, { c: col, c2: c.onPanel, a2: .18, k: .11, v: (.35 + .6 * hash(n + 3)) * step(q, .4, .7), a: step(w, .7, 1) }); } S.pop(); }
+    if (go > .02) { const col = cols[Math.floor(hash(now[0] * 5.3 + now[1] * 7.9 + 2) * 6)], w = step(go, .2, 1), x = lerp(lx, clamp(lx, .42, 1.15), w), y = lerp(ly + .45, ly + (now[0] < 2 ? -.15 : .55), w); S.push(x, y, lerp(.2, 1.5, go), { ry: (1 - w) * 1.35, rx: -.03 }); S.glow(0, 0, -.3, 3.1, col, .55 * w, { h: 1.9, add: k.dark }); S.slab(0, 0, 0, lerp(.9, 3.9, w), lerp(.95, 2.05, w), .16, { m: 0, c: mix(col, c.panel, w), e: mix(c.edge, col, .6), R: .22, r: .06, a: .98, pic: w > .6 ? e.uv.card : null, pa: step(w, .6, 1) }); if (w > .7) { const r = 1.15; S.mark(RING, 1.22, .06, .12, r, r, { c: col, c2: c.onPanel, a2: .18, k: .11, v: (.35 + .6 * hash(n + 3)) * step(q, .4, .7), a: step(w, .7, 1) }); } S.pop(); }
   },
-  guide: (t) => { const n = Math.floor(t / STAY), q = t / STAY - n, to = (m) => { const [r, i] = STOP[((m % 5) + 5) % 5], [x, y] = shelfAt(r, i), d = x > .3 ? -1 : 1; return [d > 0 ? 2.45 : -2.45, clamp(y - (r < 2 ? 3.4 : -.2), .3, 4.9), d]; }, a = to(n - 1), b = to(n), u = step(q, 0, .3); return { x: lerp(a[0], b[0], u), y: lerp(a[1], b[1], u) + Math.sin(Math.PI * u) * .3, z: 2.1, s: .72, look: [-b[2] * .7, STOP[n % 5][0] < 2 ? .6 : -.5], point: b[2] > 0 ? .9 : .1, wave: 0, tilt: Math.sin(Math.PI * u) * (a[0] < b[0] ? -.16 : .16), shadow: .5 }; },
+  guide: (t) => { const n = Math.floor(t / STAY), q = t / STAY - n, to = (m) => { const [r, i] = STOP[((m % 5) + 5) % 5]; return [2.42, r < 2 ? .25 + r * .1 : clamp(shelfAt(r, i)[1] + 1.95, 3.6, 5.2)]; }, a = to(n - 1), b = to(n), u = step(q, 0, .3), low = STOP[n % 5][0] < 2; return { x: b[0] - Math.sin(Math.PI * u) * .2, y: lerp(a[1], b[1], u), z: 2.1, s: .74, look: [-.6, low ? .7 : -.6], point: .7, wave: 0, tilt: Math.sin(Math.PI * u) * .1, shadow: .5 }; },
 };
 
 // ── what projects bring: three glass domes, lit one after the other ──
@@ -88,7 +88,7 @@ export const benefits = {
       S.shade(x, z, 3.0, 2.4, 1); S.pool(x, z + 1.1, 2.6, col, .75 * lit, { add: k.dark });
       S.post(x, 0, z, 1.62, .24, { ...gold(k), r: .08 }); S.post(x, .2, z, 1.40, y - .32, { m: 2, c: k.dark ? c.panel : c.sheet, e: col, r: .10 }); S.post(x, y - .16, z, 1.60, .18, { ...gold(k), r: .07 });
       S.glow(x, y + 1.3, z - .5, 2.5, col, (k.dark ? .62 : .42) * lit, { h: 2.6, add: k.dark }); S.push(x, y, z); [plant, reading, care][i](S, k, t - i * 1.3, on, me, e); S.turned("dome", DOME, { m: 6, c: mix(col, WHITE, k.dark ? .55 : .2), a: .16 + .12 * lit, two: true, sides: 48 }); S.pop();
-      S.layer(); S.mark(GLOW, x, y + 1.2, z + 1.4, 2.4, 2.8, { c: col, a: (k.dark ? .16 : .10) * lit, face: "cam", add: k.dark }); plate(S, k, e.uv[BRING[i]], x, [y - .62, .34, .34][i], z + 1.62, { h: .5, lit: me }); });
+      S.layer(); S.mark(GLOW, x, y + 1.2, z + 1.4, 2.4, 2.8, { c: col, a: (k.dark ? .16 : .10) * lit, face: "cam", add: k.dark }); plate(S, k, e.uv[BRING[i]], x, [1.86, .34, .34][i], [2.7, z + 1.62, z + 1.62][i], { h: .48, lit: me }); });
   },
   guide: (t) => { const n = Math.floor(t / 2.6) % 3; return { x: -2.5, y: 5.0, z: -.2, s: .82, look: [[.7, .05, .6][n], [-.45, -1, -.85][n]], shadow: 0, wave: n === 0 ? hold(t % 2.6, .3, 2) * .6 : 0 }; },
 };
