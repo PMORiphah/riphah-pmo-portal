@@ -18,3 +18,8 @@ nothing to production before the PMO says the portal is back.
 - [ ] Tours: every step stays, new ones added, phone tour. Workflow `wf_c4b333b2-38b` (script `tours-build-wf_c4b333b2-38b.js`), works in the scratchpad's `wt/tours` (local branch
   `tours-work` from `b33e6e4`, not pushed). Brief: `briefs/tours.md`. Next: look at it, commit, merge into `sim-work`, then into the branch, /preview/.
 - [ ] Final check of the production build with everything merged.
+
+## Saving and showing
+- The main folder is being edited by the All Projects builders, so commits and pushes of the night go through the scratchpad copy `wt/merge` (detached; `git push origin HEAD:claude/pmo-portal-access-3rgtwa`).
+  Work in progress is merged there from `sim-work` as it is finished. The main folder pulls the branch once its builders are done.
+- `scripts/check/film.cjs` films the Simulation and any page smoothly, for the PMO to watch before the database is back.
