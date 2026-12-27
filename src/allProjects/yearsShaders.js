@@ -77,5 +77,6 @@ void main(){
   float lag = (C.a * .6 + D.b * .4) * 90. * wide, gap = uFront - vS - lag; float a = cover * smoothstep(-1.5, 3., gap); col = mix(col, mix(c, vec3(1.), uLight < .5 ? .70 : .30), exp(-max(gap, 0.) / 34.) * .85);
   float loose = (C.b * .6 + D.r * .4) * wide;
   a *= part > .5 ? smoothstep(2., 50., vFrom) * (uEnd > 0. ? smoothstep(0., uEnd * .8, vTo - loose * uEnd * .55) : 1.) : smoothstep(0., 13., vFrom - 3. - (D.r * .5 + C.b * .5) * 40. * wide);
+  if (uLight < .5) a *= 1. - .7 * (1. - smoothstep(.1, 1., lit)) * (1. - smoothstep(.3, .8, L)) * (1. - hot) * warm;   // quiet gold lets a look's own picture through: on Monsoon it was a black pipe
   o = vec4(col * a, a);
 }`;

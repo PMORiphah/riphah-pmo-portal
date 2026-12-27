@@ -8,6 +8,7 @@ import { Button, EmptyState, Skeleton, useViewport } from "./ui.jsx";
 import { toast } from "./ds.jsx";
 import { lastReading, loadAll, reading } from "./allProjects/load.js";
 import { shape, byYear, filterRows, sortRows, totals } from "./allProjects/data.js";
+import { day } from "./allProjects/records.js";
 import { NONE, chips, facets, isOn } from "./allProjects/view.js";
 import { addLook, besideTheEdge, heightVar, vars } from "./allProjects/look.js";
 import { YearsHero } from "./allProjects/YearsHero.jsx";
@@ -48,7 +49,9 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
   const q = useDeferredValue(f.q), g = useMemo(() => ({ ...f, q }), [f.year, f.org, f.site, f.status, f.place, f.over, q]); // eslint-disable-line react-hooks/exhaustive-deps
   const other = useMemo(() => filterRows(rows, { ...g, year: null }), [rows, g]), match = useMemo(() => (other.length === rows.length ? null : new Set(other.map((r) => r.id))), [other, rows]);
   const list = useMemo(() => sortRows(filterRows(other, { year: g.year }), sort.by, sort.dir), [other, g.year, sort]);
-  const shown = useMemo(() => totals(list), [list]), offers = useMemo(() => facets(rows, g), [rows, g]), pastSeen = !!d?.past.length, sync = d?.syncs[0];
+  const shown = useMemo(() => totals(list), [list]), offers = useMemo(() => facets(rows, g), [rows, g]), pastSeen = !!d?.past.length;
+  const sync = useMemo(() => { const s = d?.syncs[0]; return s && { ...s, report_date: s.report_date || day(s.captured_at) }; }, [d]);   // the reader sends no date when PS shows none
+  const asked = useMemo(() => chips({ ...g, year: null }, pastSeen), [g, pastSeen]);
 
   const set = useCallback((part) => { setF((o) => ({ ...o, ...part })); setLimit(STEP_ROWS); }, []);
   const pick = useCallback((year) => set({ year }), [set]), order = useCallback((by, dir) => setSort({ by, dir }), []);
@@ -95,7 +98,7 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
   if (!d) return shell(<Waiting T={T} compact={compact} />);
   if (!rows.length) return shell(<EmptyState T={T} icon={Database} title="No SAP projects yet" message="They appear here after the PMO's next sync with SAP." />);
   return shell(<>
-      <YearsHero T={T} compact={compact} years={years} all={all} shown={shown} active={f.year} match={match} sync={sync} onPick={pick} onOpen={go} />
+      <YearsHero T={T} compact={compact} years={years} all={all} active={f.year} match={match} asked={asked} sync={sync} onPick={pick} onOpen={go} />
       <section ref={card} style={compact ? { minWidth: 0 } : { minWidth: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadowSm }}>
         <FilterBar T={T} compact={compact} phone={phone} f={f} set={set} facets={offers} totals={shown} pastSeen={pastSeen} sort={sort} setSort={setSort} view={view} onView={look} busy={busy} onExcel={excel} onPs={toPs} />
         {list.length ? <List T={T} compact={compact} view={compact ? "summary" : view} rows={list} all={rows} totals={shown} limit={limit} onMore={setLimit} q={q} sort={sort} onSort={order} onOpen={go} />

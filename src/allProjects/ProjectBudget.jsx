@@ -8,7 +8,6 @@ import { GROUND, HUE } from "./look.js";
 import { mountPour } from "./projectGlass.js";
 import { paintPour } from "./projectStill.js";
 import { budgetParts, pourScene } from "./pourScene.js";
-import { day } from "./records.js";
 
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16));
 /** The liquid of a colour: a dark ochre would look like mud in the glass, so it is made a clear amber of the same hue. */
@@ -75,7 +74,7 @@ export default function ProjectBudget({ T, row, compact, sync }) {
             <div style={{ font: `500 12.5px/1.4 ${FONT.body}`, color: T.muted }}>Budget in SAP</div>
             <div data-all-figure="budget" style={{ ...figure(19), color: T.textSoft || T.text }}><Rolling value={row.budget} /></div>
           </div>}
-          {!compact && sync && <div style={{ marginLeft: "auto", alignSelf: "flex-start", font: `500 12px/1.5 ${FONT.body}`, color: T.muted }}>As SAP had it on {day(sync.report_date || sync.captured_at)}</div>}
+          {!compact && sync && <div style={{ marginLeft: "auto", alignSelf: "flex-start", font: `500 12px/1.5 ${FONT.body}`, color: T.muted }}>As SAP had it on {sync.report_date}</div>}
         </div>
 
         {S && parts.v.prior < 1 && (compact
@@ -100,7 +99,7 @@ export default function ProjectBudget({ T, row, compact, sync }) {
             <div style={{ font: `500 11.5px/1.45 ${FONT.body}`, color: T.muted }}>{s.share}</div>
           </button>)}
         </div>
-        <div aria-live="polite" style={{ textAlign: "center", padding: `2px ${SP.lg}px 0`, minHeight: 18, font: `500 12px/1.45 ${FONT.body}`, color: T.muted }}>{hot != null ? <><b style={{ color: T.textSoft || T.text }}>{said[hot].k}:</b> {said[hot].say.toLowerCase().replace("sap", "SAP")}</> : sync ? `As SAP had it on ${day(sync.report_date || sync.captured_at)}` : ""}</div>
+        <div aria-live="polite" style={{ textAlign: "center", padding: `2px ${SP.lg}px 0`, minHeight: 18, font: `500 12px/1.45 ${FONT.body}`, color: T.muted }}>{hot != null ? <><b style={{ color: T.textSoft || T.text }}>{said[hot].k}:</b> {said[hot].say.toLowerCase().replace("sap", "SAP")}</> : sync ? `As SAP had it on ${sync.report_date}` : ""}</div>
       </div>}
     </section>
   );
