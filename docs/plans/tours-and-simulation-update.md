@@ -12,9 +12,13 @@ Checked on sample data on 23 Dec: guest tour (Original, Hashiya), PM tour (Origi
   (dashboard, head to head, Updates message); the monthly cash-flow bars were missing in the captures. The hooks test has 22 stale expectations.
 - The last shared copy expired on 29 Oct 2026.
 
-**Proposed**
-1. Guest tour ~15 steps, PM tour ~14 steps, captions that fit every look; Past Projects steps for past viewers.
-2. Simulation: out Assign PM, User Management, Performance; in PMO Review, Inventory, Benefits Realization, SAP Check; stays under 2:30.
-3. A short phone tour (about 6 cards).
-
-Open: the Simulation line-up; what a shared copy may show of Inventory and SAP; whether people who finished or dismissed the tour are invited again.
+**Plan sent to the PMO on 27 Dec, waiting for approval. Build nothing until the PMO approves.** Order: after All Projects.
+1. Simulation, still under 2:30, Original look. Out: Performance, Assign PM, User Management. In: PMO Review, Inventory, Benefits Realization. The Past
+   Projects scene becomes Open Past Projects + All Projects. SAP Check stays out (All Projects tells the SAP story). Rings and captures fixed.
+   A shared copy shows what the PMO sees, as decided on 20 Oct.
+2. Guest tour ~15 steps (was 20), project manager tour ~14 (15 with past projects), captions that fit every look and the faults above fixed. New for guests:
+   the six looks, search, AI brief, Campus Compare, Benefits Realization, Gallery. New for managers: Timeline, Deliverables ticks, answering
+   Ask update / Ask status, Gallery.
+3. A phone tour of 6 cards for guests and managers.
+4. Everyone is invited once more, also those who finished or closed the old tour; "Not now" stops it for good.
+5. /preview/ first; both stay switched off in production until the PMO has watched them.
