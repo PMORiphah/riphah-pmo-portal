@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { staying } from "./tour/plan.js";
+import { TOURS_ON } from "./pauseFlags.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    THE GUIDED TOURS (rebuilt 27 Dec 2026, PMO)
@@ -14,8 +15,11 @@ const chunk = (load) => lazy(() => load().catch(() => {
   try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch { /* ignore */ }
   return { default: () => null };
 }));
-const desk = () => import("./tour/DeskTour.jsx"), phone = () => import("./tour/PhoneTour.jsx");
-const DeskTour = chunk(desk), PhoneTour = chunk(phone), Invite = chunk(() => import("./tour/TourInvite.jsx"));
+// While the tours are switched off (pauseFlags.js) a build leaves their files out.
+const none = () => Promise.resolve({ default: () => null });
+const desk = TOURS_ON ? () => import("./tour/DeskTour.jsx") : none, phone = TOURS_ON ? () => import("./tour/PhoneTour.jsx") : none;
+const DeskTour = chunk(desk), PhoneTour = chunk(phone), Invite = chunk(TOURS_ON ? () => import("./tour/TourInvite.jsx") : none);
+const readFacts = TOURS_ON ? () => import("./tour/facts.js") : () => Promise.resolve({ tourFacts: () => ({}), phoneHas: () => ({}) });
 
 const TourCtx = createContext(null);
 export const useTour = () => useContext(TourCtx);
@@ -30,7 +34,7 @@ export function TourProvider({ T, nav, small, invite, children }) {
   // What is true for this person (tour/facts.js), read while they look at the invitation, and again when it is older than five minutes.
   const facts = () => {
     if (known.current?.me !== me || Date.now() - known.current.at > 300000)
-      known.current = { me, at: Date.now(), then: import("./tour/facts.js").then((m) => m.tourFacts(N.current)) };
+      known.current = { me, at: Date.now(), then: readFacts().then((m) => m.tourFacts(N.current)) };
     return known.current.then;
   };
   const [has, setHas] = useState(null);
@@ -62,7 +66,7 @@ export function TourProvider({ T, nav, small, invite, children }) {
   useEffect(() => {
     if (run?.kind !== "phone") return undefined;
     let alive = true;
-    Promise.all([run.facts, import("./tour/facts.js")]).then(([f, m]) => alive && setHas(m.phoneHas(f)), () => alive && setHas({}));
+    Promise.all([run.facts, readFacts()]).then(([f, m]) => alive && setHas(m.phoneHas(f)), () => alive && setHas({}));
     return () => { alive = false; };
   }, [run]);   // eslint-disable-line react-hooks/exhaustive-deps
   const seen = useRef(null);
