@@ -29,7 +29,7 @@
   "store": ["pmo-campus-view"],
   "do": ["revealNav"],
   "never": [
-    "[data-tour=\"pm-select\"]", "td[data-col=\"phone\"]", "[data-tab=\"deliverables\"]", "[data-filter=\"delayed\"]",
+    "[data-tour=\"pm-select\"]", "td[data-col=\"phone\"]", "[data-filter=\"delayed\"]",
     "[data-kpi]", "[data-attachment]", "[data-tour=\"lightbox\"]", "th[data-col]", "textarea", "[contenteditable]"
   ]
 }

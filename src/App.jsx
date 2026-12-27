@@ -585,7 +585,7 @@ function SidebarSharedSimButton({ T, sim, mini, icon }) {
   const title = status === "updating" ? "The portal was updated after the PMO shared this simulation. The PMO will share it again."
     : status === "reload" ? "Reload the portal, then press Simulation."
       : status === "loading" ? "Loading the simulation…"
-        : busy ? "Preparing the simulation…" : "Play the 2-minute simulation the PMO shared with you. It opens in a new tab and starts by itself.";
+        : busy ? "Preparing the simulation…" : "Play the simulation the PMO shared with you (under four minutes). It opens in a new tab and starts by itself.";
   const disabled = busy || status === "loading" || status === "updating";
   const click = () => { if (status === "reload") { window.location.reload(); return; } if (!disabled) onPlay(); };
   const dot = fresh && status === "ok" && !busy ? (
@@ -677,7 +677,7 @@ function SimShareNotice({ T, sim, kind, status, isMobile, onPlay, onClose }) {
             <Button T={T} variant="primary" icon={MonitorPlay} onClick={onPlay} disabled={status !== "ok"} loading={status === "loading"}>Play now</Button></>
         : <Button T={T} variant="primary" onClick={onClose}>OK</Button>}>
       <div style={{ ...TYPE.body, color:T.text, lineHeight:1.6 }}>
-        The PMO has shared a 2-minute simulation of the portal with you (data as of {asOf}). {where}
+        The PMO has shared a simulation of the portal with you, under four minutes long (data as of {asOf}). {where}
       </div>
     </Modal>
   );

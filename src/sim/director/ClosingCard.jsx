@@ -3,7 +3,7 @@
 // The closing line, "Portal data as of HH:MM PKT" (a shared copy: its day and time), the six chapters
 // as buttons with their start times, Restart (the same snapshot), Refresh data (asks the still-open
 // portal tab; not shown without onRefresh, as for a shared copy), Exit, and the run report for the
-// presenter (collapsed, "m:ss of 2:30").
+// presenter (collapsed, "m:ss of 4:00").
 import { useEffect, useRef } from "react";
 import { RotateCcw, X, RefreshCw } from "lucide-react";
 import { AssistantAvatar } from "../../AssistantAvatar.jsx";

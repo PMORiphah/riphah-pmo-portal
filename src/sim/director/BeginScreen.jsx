@@ -3,7 +3,7 @@
 //
 // Shows the assistant, the read time of the live data and the snapshot code, the freshness notice,
 // the silent rehearsal (progress, then "N of M scenes ready" or what it changed or left out), the
-// projected run time against the 2:30 limit, the six chapters with their start times, notices for the
+// projected run time against the limit, the six chapters with their start times, notices for the
 // presenter (media left out or not loaded, typed card texts, choices not accepted), the voice switch
 // with Test voice (required before Start while the voice is on), what the assistant will say,
 // Refresh data and Start. Start stays disabled until every rule holds; pressing it is also the

@@ -1,7 +1,7 @@
 // PMO Simulation director: the scene engine (live portal data). Owner: B3b. Spec: contract §H.3.
 //
 // Plays the scenes of src/sim/scenes.js on the real App, one after another, within the PMO's
-// 2:30 limit:
+// four-minute limit:
 //   - every step is an "ensure": it checks the screen first and acts only when needed, so replaying a
 //     scene (Previous, Chapters, a retry) never flips a toggle back;
 //   - a line is spoken first and the screen acts in the next frame; a line's minimum hold runs
@@ -16,17 +16,16 @@
 //     in the silent rehearsal (mode "rehearsal") a failing line moves to its next candidate whose
 //     figures are on screen, down to its figure-free line;
 //   - the deadline governor: at each scene start, run time so far + what the remaining scenes need at
-//     the voice's measured speed; over 146 s → this scene uses its short line and shorter holds;
-//   - the hard cut: at 149.5 s of run time the run goes to the closing card, whatever is happening.
+//     the voice's measured speed; over GOVERN_AT → this scene uses its short line and shorter holds;
+//   - the hard cut: at CUT_AT of run time the run goes to the closing card, whatever is happening.
 // The run report v2 is kept on window.__PMO_SIM_REPORT__ (run mode only).
 import { RunClock, Aborted, WaitTimeout, checkAbort, sleepRun, sleepUntil, nextFrame, tick } from "./clock.js";
 import * as D from "./dom.js";
 import * as G from "./guard.js";
 import { countWords, START_DELAY } from "./speech.js";
+import { LIMIT, GOVERN_AT, CUT_AT } from "../live/timing.js";
 
-export const LIMIT = 150;
-export const GOVERN_AT = 146;
-export const CUT_AT = 149.5;
+export { LIMIT, GOVERN_AT, CUT_AT };
 const CUT_POLL = 40;          // ms between hard-cut checks
 export const WAIT_LIMIT = 5;
 export const FIGURE_WAIT = 5;     // a figure check in the rehearsal waits up to 5 s for the text

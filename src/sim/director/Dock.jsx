@@ -1,5 +1,5 @@
 // PMO Simulation director: the presenter's controls (bottom-right). Owner: B3b (contract §H.6).
-//   Previous · Pause/Resume · Next · Chapters · Restart · Exit, the run clock ("1:12 / 2:30") and the
+//   Previous · Pause/Resume · Next · Chapters · Restart · Exit, the run clock ("1:12 / 4:00") and the
 //   current chapter; for a shared copy also a voice switch (voice prop). The dock fades out while the
 //   run plays and comes back when the mouse moves; it stays up while paused or while a menu is open.
 //   Keys (bound in SimRoot): Space / . pause, → / PageDown next, ← / PageUp previous, C chapters,

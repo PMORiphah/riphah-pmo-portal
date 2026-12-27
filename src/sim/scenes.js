@@ -1,4 +1,4 @@
-// PMO Simulation: the scenes of the 2:30 run on live portal data. Owner: B3b. Spec: contract §H.2,
+// PMO Simulation: the scenes of the run (under four minutes) on live portal data. Owner: B3b. Spec: contract §H.2,
 // from the approved storyboard's ACTIONS (final.md) with the brief's overrides.
 //
 // buildScenes({ plan, lines, meta }) returns 21 scenes (n 0 opening … 19, 20 closing) as data for
@@ -29,6 +29,8 @@
 //     { when: fn(api) } on any step skips it when fn() is false.
 //   Targets (t) are selectors, or functions returning elements, evaluated when used (spotlights:
 //   every frame). Every click, type, pick, key, storage write and helper goes through guard.js.
+import { PACKS } from "./packs/index.js";
+import { inOrder } from "./live/lines.js";
 import { attr, one, hasText, textOf, widen, visibleRect } from "./director/dom.js";
 import { sayText, sayInt, sayPercent, sayCampus } from "./live/say.js";
 
@@ -667,6 +669,14 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
     // ── 20 · Closing ────────────────────────────────────────────────────────────────────────────
     { n: 20, chapter: 6, page: null, lines: ["c1"], closing: true, beats: [{ say: "c1" }] },
   ];
+
+  // The packs' scenes, then everything in playing order.
+  const H = { q, qa, one, attr, NAV, hasText, textOf, selected, widen, navInView, sayText, sayInt, sayC, sayName, plan: P, meta, story, storyOpen, openStory };
+  for (const p of PACKS) {
+    const mine = P[p.key];
+    if (mine && p.steps && byId.has(p.lines[0].id)) scenes.push({ n: p.scene, lines: p.lines.map((l) => l.id), ...(mine.skip ? { page: null, beats: [] } : p.steps(H, mine)) });
+  }
+  scenes.sort((a, b) => inOrder(a.n, b.n));
 
   for (const sc of scenes) {
     if (!sc.closing && skipOf(sc.lines)) { sc.skip = true; sc.skipReason = "the data has nothing for it to show"; }
