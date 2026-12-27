@@ -134,8 +134,9 @@ until it is loaded again (on an iPhone: close the app and open it again), and a 
 
 ## 3. The Welcome email
 
-Until this is done send no Welcome emails: the server would still tell people to take the tour. Deploy `send-welcome-email` with `verify_jwt` on and one file,
-`index.ts`, with the full hash that `git rev-parse origin/main` prints:
+Until this is done send no Welcome emails: the server would still tell people to take the tour. The new text also says Open Past Projects, which is the live
+menu's name only after the second release (All Projects, the same day if all goes well), so keep Welcome emails until then. Deploy `send-welcome-email` with
+`verify_jwt` on and one file, `index.ts`, with the full hash that `git rev-parse origin/main` prints:
 
 ```ts
 import "https://raw.githubusercontent.com/PMORiphah/riphah-pmo-portal/<release commit>/supabase/functions/send-welcome-email/index.ts";
