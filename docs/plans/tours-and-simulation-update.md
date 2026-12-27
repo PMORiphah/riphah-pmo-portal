@@ -12,13 +12,21 @@ Checked on sample data on 23 Dec: guest tour (Original, Hashiya), PM tour (Origi
   (dashboard, head to head, Updates message); the monthly cash-flow bars were missing in the captures. The hooks test has 22 stale expectations.
 - The last shared copy expired on 29 Oct 2026.
 
-**Plan sent to the PMO on 27 Dec, waiting for approval. Build nothing until the PMO approves.** Order: after All Projects.
-1. Simulation, still under 2:30, Original look. Out: Performance, Assign PM, User Management. In: PMO Review, Inventory, Benefits Realization. The Past
-   Projects scene becomes Open Past Projects + All Projects. SAP Check stays out (All Projects tells the SAP story). Rings and captures fixed.
-   A shared copy shows what the PMO sees, as decided on 20 Oct.
-2. Guest tour ~15 steps (was 20), project manager tour ~14 (15 with past projects), captions that fit every look and the faults above fixed. New for guests:
-   the six looks, search, AI brief, Campus Compare, Benefits Realization, Gallery. New for managers: Timeline, Deliverables ticks, answering
-   Ask update / Ask status, Gallery.
-3. A phone tour of 6 cards for guests and managers.
-4. Everyone is invited once more, also those who finished or closed the old tour; "Not now" stops it for good.
-5. /preview/ first; both stay switched off in production until the PMO has watched them.
+**Plan, second version (27 Dec), waiting for approval. Build nothing until the PMO approves.** PMO: "Don't remove anything from the simulation and
+tours that is still working good in the portal, show everything and make sure it looks visually stunning." Order: after All Projects.
+
+**Simulation: all 19 scenes stay, 13 are added** (32 + opening and closing; about 3:45 at today's pace, limit raised from 2:30 to 4:00; chapters can be skipped).
+1. Budget: total CAPEX, budget funnel released/paid (was the Payments Status tab), investments, PDD Status, Cashflows · new: AI briefing + AI Studio, six looks
+2. Projects: list, documents, WBS · new: Ctrl+K search, Quick update, Deliverables + PCR
+3. Control: Timeline, Performance, Risk Register · new: PMO Review, SAP Check
+4. Sites and people: Campus Compare, head to head, Assign PM, User Management · new: Inventory
+5. Records: Updates, Open Past Projects, Gallery · new: All Projects, Benefits Realization
+6. PMO: Monthly Report, Team & About · new: PMO Achievements, PMO Workspace, Activity Log
+Look: Original; living glass funnel moves (it is still today), charts draw as they are spoken, smooth moves between pages, exact rings, redesigned opening and
+closing, text always readable. AI answers are recorded, never live. A shared copy shows what the PMO sees (20 Oct).
+
+**Guest tour: all 20 steps stay, 6 added** (living budget, Campus Compare, Benefits Realization, Gallery, search, project AI brief); "Light or dark" also covers the
+six looks. Monthly Report and Open Past Projects steps only for those who have them.
+**PM tour: all 15 steps stay, 5 added** (Timeline, Deliverables ticks, answering Ask update / Ask status, Gallery, six looks).
+**Phone tour, new:** about 10 swipe cards per role. All tours take the look of the chosen theme. The faults above are fixed.
+Everyone is invited once more; "Not now" stops it. /preview/ first; off in production until the PMO has watched them.
