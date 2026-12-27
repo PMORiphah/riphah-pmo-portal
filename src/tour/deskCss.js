@@ -22,7 +22,7 @@ export const deskCss = `
 .tl.on .tl-veil{opacity:var(--deep,1)}
 .tl-halo{position:absolute;left:0;top:0;opacity:0;transition:opacity .35s ease;will-change:transform}
 .tl.on .tl-halo{opacity:1}
-.tl-foot{position:absolute;left:-1px;right:-1px;bottom:-1px;height:min(110px,46%);opacity:calc(var(--fade,0)*var(--deep,1));background:linear-gradient(transparent,var(--veil))}
+.tl-foot{position:absolute;left:0;right:0;bottom:0;height:min(110px,46%);opacity:calc(var(--fade,0)*var(--deep,1));background:linear-gradient(transparent,var(--veil))}
 .tl-rim{position:absolute;inset:-130px;-webkit-mask-image:linear-gradient(#000 calc(100% - 300px),rgb(0 0 0/calc(1 - var(--fade,0))) calc(100% - 140px));mask-image:linear-gradient(#000 calc(100% - 300px),rgb(0 0 0/calc(1 - var(--fade,0))) calc(100% - 140px))}
 .tl-glow,.tl-pulse{position:absolute;inset:130px;border-radius:var(--r)}
 .tl-glow{box-shadow:0 0 0 1px color-mix(in srgb,var(--g) 30%,transparent),0 0 30px 2px color-mix(in srgb,var(--g) 40%,transparent),0 0 96px 8px color-mix(in srgb,var(--b) 30%,transparent);animation:tlBreathe 4.4s ease-in-out infinite}
@@ -110,7 +110,7 @@ export const deskCss = `
 .tf-row{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--ts)}
 .tf-row>em{font-style:normal;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tf-chip{position:relative;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--tm);box-shadow:inset 0 0 0 1px var(--bd);white-space:nowrap}
-.tf-chip::after{content:attr(data-w);position:absolute;inset:0;display:grid;place-items:center;border-radius:999px;background:var(--c);color:#06121F;opacity:0;animation:tfOn 7.2s ease-in-out infinite;animation-delay:var(--d)}
+.tf-chip::after{content:attr(data-w);position:absolute;inset:0;display:grid;place-items:center;border-radius:999px;background:var(--c);color:var(--ink);opacity:0;animation:tfOn 7.2s ease-in-out infinite;animation-delay:var(--d)}
 @keyframes tfOn{0%{opacity:0;transform:scale(.86)}5%,78%{opacity:1;transform:none}88%,100%{opacity:0}}
 .tf-bar{flex:1;height:8px;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--tm) 24%,transparent)}
 .tf-bar i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--b),var(--ok));animation:tfBar 7.2s cubic-bezier(.3,.7,.2,1) infinite}
