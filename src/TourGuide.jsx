@@ -21,7 +21,7 @@ const TourCtx = createContext(null);
 export const useTour = () => useContext(TourCtx);
 
 /** nav: how the tour moves about in the portal and tells it what happened (App.jsx, tourNav). small: a phone or a narrow window.
-    invite: { again, count, onAccept, onLater } while the invitation is due. */
+    invite: { again, count, onAccept } while the invitation is due. */
 export function TourProvider({ T, nav, small, invite, children }) {
   const [run, setRun] = useState(null);                  // { kind: "desk" | "phone", facts, from, resume }
   const N = useRef(nav); N.current = nav;
@@ -84,8 +84,8 @@ export function TourProvider({ T, nav, small, invite, children }) {
       {children}
       <Suspense fallback={null}>
         {invite && !run && <Invite T={T} phone={small} role={nav.session?.role} name={nav.session?.full_name} again={invite.again} count={invite.count}
-          onStart={(from) => { invite.onAccept(); start(from); }} onLater={invite.onLater} />}
-        {run?.kind === "desk" && me && <DeskTour T={T} nav={nav} facts={run.facts} from={run.from} resume={run.resume} small={small} onEnd={end} />}
+          onStart={(from) => { invite.onAccept(); start(from); }} onLater={nav.onDecline} />}
+        {run?.kind === "desk" && me && <DeskTour T={T} nav={nav} facts={run.facts} from={run.from} resume={run.resume} small={small} onEnd={end} onNo={nav.onDecline} />}
         {run?.kind === "phone" && me && has && <PhoneTour T={T} role={nav.session.role} name={nav.session.full_name || ""} has={has} onStep={card} onFinish={() => leave(true)} onClose={() => leave(false)} />}
       </Suspense>
     </TourCtx.Provider>
