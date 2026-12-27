@@ -6,7 +6,7 @@ import { css, mix } from "./look.js";
 const BARS = [[.02, .40, "info"], [.10, .62, "violet"], [.05, .30, "green"], [.24, .86, "cyan"], [.34, .72, "gold"]], MONTHS = "JASONDJFMAMJ".split("");
 // late: the first bar turns red when today has passed its end
 export const calendar = {
-  pics(add, k) { add("cal", 900, 470, (g, w, h) => { const ink = k.hex.onPanel; MONTHS.forEach((m, i) => { const x = 60 + i * (w - 120) / 11; say(g, m, x, 40, 30, ink, { font: k.body, align: "center", weight: 650 }); g.fillStyle = css(k.c.onPanel, .13); g.fillRect(x - 38, 76, 2, h - 104); }); }); },
+  pics(add, k) { add("cal", 900, 470, (g, w, h) => { const ink = k.hex.onPanel; MONTHS.forEach((m, i) => { const x = 60 + i * (w - 120) / 11; say(g, m, x, 40, 38, ink, { font: k.body, align: "center", weight: 650 }); g.fillStyle = css(k.c.onPanel, .13); g.fillRect(x - 38, 76, 2, h - 104); }); }); },
   paint(S, k, t, e, { late: troubled = true, y: cy = 5.72 } = {}) {
     const c = k.c, W = 7.2, H = 3.75, now = .47 * out(t, .3, 3.2) + .004 * wave(t, 4), x0 = -W / 2 + .38, span = W - .76;
     S.push(0, cy, -1.3, { rx: -.05 }); S.slab(0, 0, 0, W, H, .20, { m: 0, c: c.panel, e: c.edge, R: .28, r: .07, a: k.dark ? .90 : .97, pic: e.uv.cal });

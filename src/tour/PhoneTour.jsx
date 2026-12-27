@@ -56,7 +56,7 @@ export default function PhoneTour({ T, role, name, has, onStep, onFinish, onClos
     const fit = () => { const el = root.current; if (!el) return; const wide = el.clientWidth > el.clientHeight, room = el.clientHeight * (wide ? 1 : .56) - foot.current.offsetHeight; let need = 0;
       for (const f of [1, .94, .88, .82, .76, .7]) { el.style.setProperty("--fit", f); need = Math.max(...words.current.map((w) => (w ? [...w.children].reduce((s, c) => s + c.offsetHeight + parseFloat(getComputedStyle(c).marginTop), 0) : 0))); if (need <= room) break; }       // very large letters on a small screen: a little smaller, so that all of them and the picture fit
       el.style.setProperty("--words", `${Math.ceil(need)}px`);
-      const b = pic.current.getBoundingClientRect(); g.current.W = el.clientWidth; el.style.setProperty("--pic", `${Math.round(b.height)}px`); g.current.inset = bar.current.offsetHeight * .8; if (canvas.current) g.current.show3d?.resize(canvas.current.clientWidth, canvas.current.clientHeight, g.current.inset); g.current.dirty = true; g.current.wake?.(); };
+      const b = pic.current.getBoundingClientRect(); g.current.W = el.clientWidth; el.style.setProperty("--pic", `${Math.round(b.height)}px`); g.current.inset = bar.current.offsetHeight * .86; if (canvas.current) g.current.show3d?.resize(canvas.current.clientWidth, canvas.current.clientHeight, g.current.inset); g.current.dirty = true; g.current.wake?.(); };
     fit(); const ro = new ResizeObserver(fit); ro.observe(root.current); let on = true; document.fonts?.ready.then(() => on && fit()); return () => { on = false; ro.disconnect(); };
   }, [cards, k, still]);
 
@@ -89,24 +89,29 @@ export default function PhoneTour({ T, role, name, has, onStep, onFinish, onClos
 
   // the finger: the page goes exactly where it goes; let go, and it settles on the card it was heading for
   useEffect(() => {
-    const el = root.current, s = g.current; let id = null, x0 = 0, y0 = 0, p0 = 0, dir = "", trail = [], when = 0;
-    const down = (e) => { if (id !== null || s.left || e.button > 0 || e.target.closest("button")) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; p0 = s.p; dir = ""; trail = [[e.timeStamp, x0]]; when = e.timeStamp; if (Math.abs(s.p - s.to) > .01) { s.held = true; dir = "x"; s.v = 0; el.setPointerCapture?.(id); } };
-    const move = (e) => { if (e.pointerId !== id) return; const dx = e.clientX - x0, dy = e.clientY - y0; if (!dir && Math.hypot(dx, dy) > 7) { dir = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; if (dir === "x") { s.held = true; x0 = e.clientX; el.setPointerCapture?.(id); } } if (dir !== "x") return;
+    const el = root.current, s = g.current; let id = null, x0 = 0, y0 = 0, p0 = 0, dir = "", trail = [], when = 0, from = null, swiped = -1e4;
+    const down = (e) => { if (id !== null || s.left || e.button > 0) return; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; p0 = s.p; dir = ""; trail = [[e.timeStamp, x0]]; when = e.timeStamp; from = { x: x0, button: e.target.closest("button") }; if (!from.button && Math.abs(s.p - s.to) > .01) { s.held = true; dir = "x"; s.v = 0; el.setPointerCapture?.(id); } };
+    const move = (e) => { if (e.pointerId !== id) return; const dx = e.clientX - x0, dy = e.clientY - y0; if (!dir && Math.hypot(dx, dy) > 7) { dir = Math.abs(dx) > Math.abs(dy) ? "x" : "y"; if (dir === "x") { s.held = true; s.v = 0; x0 = e.clientX; p0 = s.p; el.setPointerCapture?.(id); } } if (dir !== "x") return;
       let p = p0 - (e.clientX - x0) / s.W; if (p < 0) p = -stretch(-p); else if (p > n - 1) p = n - 1 + stretch(p - n + 1); s.p = p; trail.push([e.timeStamp, e.clientX]); while (trail.length > 2 && e.timeStamp - trail[0][0] > 90) trail.shift(); s.wake?.(); };
     const up = (e) => { if (e.pointerId !== id) return; id = null;
-      if (dir === "x") { const a = trail[0], b = trail[trail.length - 1], v = b[0] > a[0] && e.timeStamp - b[0] < 90 ? -(b[1] - a[1]) / (b[0] - a[0]) * 1000 / s.W : 0, from = Math.round(p0); s.held = false; s.v = clamp(v, -9, 9); s.to = clamp(Math.abs(v) > .45 ? (v > 0 ? Math.floor(s.p) + 1 : Math.ceil(s.p) - 1) : Math.round(s.p), Math.max(0, from - 1), Math.min(n - 1, from + 1)); if (calm) { s.p = s.to; s.v = 0; } s.wake?.(); }
-      else if (!dir && e.type === "pointerup" && e.timeStamp - when < 450) { const b = canvas.current?.getBoundingClientRect(); if (b && e.clientY < b.bottom && e.clientX < b.right) { s.show3d?.touch(e.clientX - b.left, e.clientY - b.top); s.dirty = true; s.wake?.(); } } };
+      const far = e.clientX - from.x, flick = e.type === "pointerup" && dir !== "y" && Math.abs(far) > 40 && e.timeStamp - when < 300;          // so short that hardly a move was reported, but meant
+      if (dir === "x" || flick) { const a = trail[0], b = trail[trail.length - 1], card = Math.round(p0); let v = b[0] > a[0] && e.timeStamp - b[0] < 90 ? -(b[1] - a[1]) / (b[0] - a[0]) * 1000 / s.W : 0; swiped = e.timeStamp;
+        if (flick && Math.abs(v) < .45) v = -Math.sign(far);
+        s.held = false; s.v = clamp(v, -9, 9); s.to = clamp(Math.abs(v) > .45 ? (v > 0 ? Math.floor(s.p) + 1 : Math.ceil(s.p) - 1) : Math.round(s.p), Math.max(0, card - 1), Math.min(n - 1, card + 1)); if (calm) { s.p = s.to; s.v = 0; } s.wake?.(); }
+      else if (!dir && !from.button && e.type === "pointerup" && e.timeStamp - when < 450) { const b = canvas.current?.getBoundingClientRect(); if (b && e.clientY < b.bottom && e.clientX < b.right) { s.show3d?.touch(e.clientX - b.left, e.clientY - b.top); s.dirty = true; s.wake?.(); } } };
+    // a swipe that began on a button turns the page and does not press it
+    const click = (e) => { if (e.timeStamp - swiped < 350) { e.preventDefault(); e.stopPropagation(); } };
     // a swipe that begins at the very edge is ours too, not the browser's "go back"
     const edge = (e) => { const x = e.touches[0]?.clientX; if (e.touches.length === 1 && !e.target.closest("button") && (x < 26 || x > s.W - 26)) e.preventDefault(); }, stay = (e) => { if (e.touches.length === 1 && e.cancelable) e.preventDefault(); };
-    el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); for (const t of ["pointerup", "pointercancel"]) el.addEventListener(t, up); el.addEventListener("touchstart", edge, { passive: false }); el.addEventListener("touchmove", stay, { passive: false });
-    return () => { el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); for (const t of ["pointerup", "pointercancel"]) el.removeEventListener(t, up); el.removeEventListener("touchstart", edge); el.removeEventListener("touchmove", stay); };
+    el.addEventListener("click", click, true); el.addEventListener("pointerdown", down); el.addEventListener("pointermove", move); for (const t of ["pointerup", "pointercancel"]) el.addEventListener(t, up); el.addEventListener("touchstart", edge, { passive: false }); el.addEventListener("touchmove", stay, { passive: false });
+    return () => { el.removeEventListener("click", click, true); el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); for (const t of ["pointerup", "pointercancel"]) el.removeEventListener(t, up); el.removeEventListener("touchstart", edge); el.removeEventListener("touchmove", stay); };
   }, [n, calm]);
 
   const keys = (e) => {
     const to = { ArrowRight: at + 1, ArrowLeft: at - 1, PageDown: at + 1, PageUp: at - 1, Home: 0, End: n - 1 }[e.key]; if (to !== undefined) { e.preventDefault(); go(to); return; }
     if (e.key === "Tab") { const f = [...root.current.querySelectorAll("button")].filter((b) => !b.disabled && b.offsetParent), i = f.indexOf(document.activeElement); if (f.length && (e.shiftKey ? i <= 0 : i === f.length - 1)) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } } };
   const first = at === 0, last = at === n - 1, card = cards[at], h = k.hex;
-  const vars = { "--page": h.page, "--text": h.text, "--soft": h.soft, "--gold": h.gold, "--line": ink(rgb(k.dark ? h.edge : h.navy), k.dark ? .26 : .20), "--glass": ink(rgb(k.dark ? h.raised : "#FFFFFF"), k.dark ? .62 : .78), "--dot": ink(rgb(h.text), .26), "--cta": k.cta.bg, "--cta-ink": k.cta.ink, "--cta-glow": k.cta.glow, "--worm": k.cta.worm, "--grow": k.grow, "--lead": k.lead, "--title": k.title.fontFamily, "--title-w": k.title.fontWeight, "--title-s": k.title.letterSpacing, "--body": k.body };
+  const vars = { "--page": h.page, "--text": h.text, "--soft": h.soft, "--gold": h.gold, "--line": ink(rgb(k.dark ? h.edge : h.navy), k.dark ? .26 : .20), "--glass": ink(rgb(k.dark ? h.raised : "#FFFFFF"), k.dark ? .62 : .78), "--dot": ink(rgb(h.text), .26), "--wash": ink(rgb(h.page), .90), "--cta": k.cta.bg, "--cta-ink": k.cta.ink, "--cta-glow": k.cta.glow, "--worm": k.cta.worm, "--grow": k.grow, "--lead": k.lead, "--title": k.title.fontFamily, "--title-w": k.title.fontWeight, "--title-s": k.title.letterSpacing, "--body": k.body };
   return createPortal(
     <div ref={root} className={`ptour${leaving ? ` pt-${leaving}` : ""}`} data-look={k.key} style={vars} role="dialog" aria-modal="true" aria-label="Tour of the portal" aria-describedby="pt-now" tabIndex={-1} onKeyDown={keys}>
       <style>{CSS}</style>

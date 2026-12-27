@@ -72,7 +72,7 @@ export const deskCss = `
 .wide .tc-foot{grid-area:2/2;justify-content:flex-end;margin-top:14px}
 .wide .tf{margin-right:8px}
 .alone .tc-top,.alone .tc-h{padding-left:0}
-.pmo-touring [data-tour="assistant-launcher"]{border-radius:50%}
+.pmo-touring [data-tour="assistant-launcher"]{background:var(--pmo-tour-page)!important;box-shadow:0 0 0 8px var(--pmo-tour-page)!important}
 .tb{height:42px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:12px;border:0;font:650 15px/1 var(--fb);cursor:pointer;white-space:nowrap;transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .2s,background .2s,color .2s}
 .tb:active{transform:scale(.965)}
 .tb.go{color:#1B1204;background:linear-gradient(180deg,color-mix(in srgb,var(--g) 72%,#fff),var(--g));box-shadow:0 8px 22px -8px color-mix(in srgb,var(--g) 80%,transparent),inset 0 1px 0 rgba(255,255,255,.55)}

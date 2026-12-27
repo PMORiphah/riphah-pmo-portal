@@ -6,7 +6,7 @@ let pw; try { pw = require("playwright"); } catch { pw = require("/opt/node22/li
 const PAGE = `
 import { direct } from "${ROOT}/src/tour/phone/director.js"; import { makeLook } from "${ROOT}/src/tour/phone/look.js"; import { PICTURES } from "${ROOT}/src/tour/phone/scenes.js"; import { DK, LT } from "${ROOT}/src/theme.js";
 window.draw = (name, role, dark) => { const c = document.createElement("canvas"), has = { past: true, reports: true, past_status: true, deliverables: true, allProjects: true }; const show = direct(c, makeLook(dark ? DK : LT), [PICTURES[name]], { calm: true, person: { role, has }, onLost() {} });
-  show.resize(330, 420, 0); show.frame(0, 0); show.frame(0, 0); const u = c.toDataURL("image/webp", .7); show.destroy(); return u; };
+  show.resize(330, 420, 12); show.frame(0, 0); show.frame(0, 0); const u = c.toDataURL("image/webp", .7); show.destroy(); return u; };
 window.names = Object.keys(PICTURES); window.ready = 1;`;
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stills-")); fs.writeFileSync(path.join(dir, "in.js"), PAGE);

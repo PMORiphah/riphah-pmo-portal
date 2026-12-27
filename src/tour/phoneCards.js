@@ -11,14 +11,14 @@ const shared = {
 };
 
 const guest = (name, has) => [
-  shared.welcome(name, "Every project, its budget and its progress in one place. Swipe to look around."),
+  shared.welcome(name, "Every project, its budget and progress. Swipe to look around."),
   { id: "budget", picture: "budget", title: "This year's budget", text: "Follow the budget from what was requested to what has been paid. Tap a step to see what is behind it.", alt: "Coloured glass bowls stand one under the other. The budget pours from Requested to Recommended, Approved, Released and Paid." },
-  { id: "stages", picture: "stages", title: "Where projects stand", text: "From its first document through three reviews to approval. The dashboard counts the projects at each stage.", alt: "Glass marbles roll down a golden track, change colour at each gate and gather in the bowl of approved projects." },
+  { id: "stages", picture: "stages", title: "Where projects stand", text: "Every project passes three reviews before approval. The dashboard counts the projects at each stage.", alt: "Glass marbles roll down a golden track, change colour at each gate and gather in the bowl of approved projects." },
   { id: "campuses", picture: "campuses", title: "Campus by campus", text: "Campus / Sites shows how every campus is doing. Compare puts them side by side.", alt: "Small campus buildings stand on glass columns that rise and fall as they change places." },
   { id: "risks", picture: "risks", title: "What needs attention", text: "The Risk Register lists what could hold a project back. Timeline & Schedule lays every project out month by month.", alt: "Bars grow across a wall calendar up to a golden line for today, and one square of the risk board lights up." },
   { id: "project", picture: "project", title: "Inside a project", text: "Open any project for its whole story: a short AI brief, its dates, its documents and photos from the site.", alt: "The page of a project comes apart into layers of glass: progress, dates, documents, site photos and an AI brief." },
   has.past && { id: "past", picture: "past", title: "Open past projects", text: `Projects from earlier years that are still open, with their budget and latest status.${has.past_status ? " Ask a manager for an update there." : ""}`, alt: "Folders of earlier years stand in a row. One rises, opens and shows how far its project has come." },
-  has.allProjects && { id: "all", picture: "all", title: "All Projects", text: "Every project in SAP, of every year, in one list you can search and filter.", alt: "Shelves of small glass cards, one row for each year, reach back into the distance while a light moves along them." },
+  has.allProjects && { id: "all", picture: "all", title: "All Projects", text: "Every project from SAP, from every year, in one list you can search and filter.", alt: "Shelves of small glass cards, one row for each year, reach back into the distance while a light moves along them." },
   { id: "benefits", picture: "benefits", title: "What projects bring", text: "Benefits Realization lists what completed projects are expected to bring: to revenue, to students and to patients.", alt: "Three glass domes light up in turn: a growing plant of gold, an open book, and a beating heart." },
   has.reports && { id: "report", picture: "report", title: "Your monthly report", text: "Monthly Report holds the reports the PMO has shared with you, each with the month's figures and what changed.", alt: "The pages of a report turn, and a chart rises from the open page." },
   { id: "ask", picture: "ask", title: "Just ask", text: "Ask in plain words. The answer comes from the portal's own data. Search finds projects, documents and photos.", alt: "A question rises to the assistant. It thinks for a moment and an answer appears with a chart and its sources." },
@@ -28,7 +28,7 @@ const guest = (name, has) => [
 
 const manager = (name, has) => [
   shared.welcome(name, "Your projects, and a direct line to the PMO. Swipe to look around."),
-  { id: "list", picture: "list", title: "Your projects", text: "Projects lists the projects you follow, with their stage, budget and progress. Tap one to open it.", alt: "A wheel of project cards turns and one comes to the front." },
+  { id: "list", picture: "list", title: "Your projects", text: "Every project you follow, with its stage, budget and progress. Tap one to open it.", alt: "A wheel of project cards turns and one comes to the front." },
   { id: "project", picture: "project", title: "Inside a project", text: "One page holds everything about it: budget, dates, plan, documents and photos from the site.", alt: "The page of a project comes apart into layers of glass: progress, dates, documents and site photos." },
   { id: "plan", picture: "plan", title: "Update your plan", text: "On your own projects, open the WBS tab to add tasks and record how far each one is. The PMO sees the same plan.", alt: "The tasks of a plan are ticked one after another and the ring of progress fills." },
   has.deliverables && { id: "deliver", picture: "deliver", title: "Tick what has arrived", text: "When an item is delivered, tick it in the project's Deliverables tab. You can add a short note.", alt: "Boxes pass under an arch of light, and each one gets a tick." },
@@ -36,7 +36,7 @@ const manager = (name, has) => [
   { id: "updates", picture: "updates", title: "Messages in one place", text: "Updates keeps every message about a project together. Write there and the PMO is told by email.", alt: "Messages from two people arrive one after the other in a glass thread." },
   has.past && { id: "past", picture: "past", title: "Open past projects", text: `Projects you manage from earlier years that are still open. ${has.past_status ? "Send the PMO their status there, or write a message." : "You can write to the PMO about them there."}`, alt: "Folders of earlier years stand in a row. One rises, opens and shows how far its project has come." },
   { id: "dates", picture: "dates", title: "Dates and photos", text: "Timeline & Schedule shows your projects month by month. Gallery holds the photos and videos from the sites.", alt: "Bars grow across a calendar while photos from a building site fan out in front of it." },
-  { id: "look", picture: "account", title: "Make it yours", text: "Under More you can choose a look, turn on notifications and sign in with your face or fingerprint.", alt: "Six small portals in different colours turn past the assistant, with a bell, a palette and a face to sign in with." },
+  { id: "look", picture: "account", title: "Make it yours", text: "Choose a look under More. Where your phone allows it, turn on notifications and sign in by face or fingerprint.", alt: "Six small portals in different colours turn past the assistant, with a bell, a palette and a face to sign in with." },
   shared.ready,
 ];
 
