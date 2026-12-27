@@ -25,10 +25,10 @@ const vec3 K1 = vec3(-.500, .731, .464), K2 = vec3(.914, .183, .362), K3 = vec3(
 vec3 air(vec3 d){ return mix(mix(uGnd, uHor, smoothstep(-.8, .02, d.y)), uSky, smoothstep(.02, .8, d.y)); }
 vec3 lamps(vec3 d, float e){ return uKey * lamp(d, K1, vec2(.62, .34), .05 + e) + uRim * (lamp(d, K2, vec2(.11, .85), .04 + e) * .9 + lamp(d, K3, vec2(.8, .16), .06 + e) * .7); }
 
-// kind: 0 glass · 1 metal · 2 porcelain · 3 light · 4 glass ball · 5 paper · 6 clear glass, only its shine · 7 liquid (l: place in the vessel) · 8 falling liquid · d: how far inside the edge of its face this point lies (0 at the edge, then negative)
+// kind: 0 glass · 1 metal · 2 porcelain · 3 light · 4 glass ball · 5 paper · 6 clear glass, only its shine (6.5: a soft rim, no lamps in it) · 7 liquid (l: place in the vessel) · 8 falling liquid · d: how far inside the edge of its face this point lies (0 at the edge, then negative)
 vec4 shade(vec3 N, vec3 V, vec3 c, vec3 e, float kind, float a, float glow, float face, float d, vec2 q, vec3 l){
   float nv = sat(dot(N, V)), fr = pow(1. - nv, 4.), bev = 1. - face, up = q.y * .5 + .5; vec3 R = reflect(-V, N), col;
-  if (kind > 7.5) {                                                   // falling liquid: a curtain of fine streams
+  if (kind > 7.7) {                                                   // falling liquid: a curtain of fine streams
     float an = atan(l.x, l.z), f = l.y * 1.6 + uLook.w * 3.4, s1 = sin(an * 9. + sin(f * .9 + an * 3.) * .8) * .5 + .5, s2 = sin(an * 23. + f * 1.7) * .5 + .5, s3 = smoothstep(.55, 1., sin(f * 2.3 + sin(an * 5.) * 2.4) * .5 + .5), s = s1 * .6 + s2 * .22 + s3 * .45;
     col = mix(ramp(c, .40 + .34 * s), vec3(1.), .30 * s * s); a *= sat(.30 + .62 * s); }
   else if (kind < .5) {                                                    // thick glass: light gathers along its edges, the calm face lets the colour speak
@@ -50,12 +50,12 @@ vec4 shade(vec3 N, vec3 V, vec3 c, vec3 e, float kind, float a, float glow, floa
     vec3 T = refract(-V, N, .70); float sw = smoothstep(.15, .75, sin(l.x * 4.2 + sin(l.y * 5. + l.z * 2.) * 1.4) * .5 + .5);
     float L = .20 + .62 * smoothstep(-.15, 1., dot(N, normalize(vec3(.40, -.62, .60)))) + .20 * sw * nv - .20 * smoothstep(.55, 0., nv) + .10 * lum(air(T));
     col = ramp(c, L); col = scr(col, lamps(R, .02) * .95 + air(R) * fr * .6); col = scr(col, mix(c, vec3(1.), .6) * smoothstep(.30, .02, nv) * .45); a = mix(a, 1., fr); }
-  else if (kind > 6.5) {                                              // liquid, lit from below right; its surface is a pale disc with a bright edge
+  else if (kind > 6.7) {                                              // liquid, lit from below right; its surface is a pale disc with a bright edge
     float top = smoothstep(.75, .95, N.y), sw = smoothstep(.1, .8, sin(l.x * 3.1 + sin(l.y * 4. - uLook.w * .9) * 1.3 + uLook.w * .5) * .5 + .5);
     float L = .20 + .34 * smoothstep(-.2, 1., dot(N, normalize(vec3(.46, -.30, .70)))) + .17 * sw * nv - .20 * smoothstep(.5, 0., nv) + .10 * smoothstep(-.2, .9, l.x * .3) + .11 * uLook.x;
     float rp = sin(length(l.xz * vec2(1., 1.4)) * 9. - uLook.w * 2.2) * .5 + .5; col = mix(ramp(c, L), ramp(c, .56 + .24 * rp), top); col = scr(col, lamps(R, .06) * .22 * (1. - top)); }
   else if (kind > 5.5) {                                              // clear glass
-    vec3 h = lamps(R, .02); float hl = max(h.r, max(h.g, h.b)), wall = pow(1. - nv, 2.2); col = mix(mix(ramp(c, .30), mix(mix(c, e, .5), vec3(1.), .35), uLook.x), vec3(1.), hl * .85); a = sat(a * .35 + wall * mix(.46, .62, uLook.x) + hl * mix(.55, .75, uLook.x)); }
+    vec3 h = lamps(R, .02); float hl = max(h.r, max(h.g, h.b)), wall = pow(1. - nv, 2.2); if (kind > 6.2) hl *= .10; col = mix(mix(ramp(c, .30), mix(mix(c, e, .5), vec3(1.), .35), uLook.x), vec3(1.), hl * .85); a = sat(a * .35 + wall * mix(.46, .62, uLook.x) + hl * mix(.55, .75, uLook.x)); }
   else { float L = .5 + .5 * dot(N, normalize(vec3(-.30, .62, .74))); col = c * mix(.80, 1.02, smoothstep(.2, .95, L)); col = mix(col, e, smoothstep(.2, .9, bev) * .5); }
   return vec4(mix(col, mix(c, vec3(1.), .12), glow), a); }
 vec4 finish(vec3 col, float a, float y){
@@ -102,11 +102,13 @@ uniform sampler2D uTex; in vec2 vQ; in vec3 vP; flat in vec4 fA, fB, fV, fW; fla
 float aa(float d){ return sat(.5 - d / max(fwidth(d), 1e-5)); }
 float seg(vec2 p, vec2 a, vec2 b){ vec2 u = p - a, v = b - a; return length(u - v * sat(dot(u, v) / dot(v, v))); }
 vec2 h2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+// a warm light laid over a pale page would stain it brown: there it is white in the middle, and light yellow round it
+vec4 warm(vec3 c, float r){ float w = (1. - uLook.x) * smoothstep(.08, .24, c.g - c.b) * smoothstep(-.02, .10, c.r - c.g); return vec4(mix(c, mix(vec3(1., .99, .95), mix(c, vec3(1., .91, .62), .62), smoothstep(.05, .6, r)), w), 1. - .30 * w); }
 float net(vec2 p){ vec2 i = floor(p), f = p - i; float a = 9., b = 9.; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(x, y), r = g + .5 + .42 * sin(uLook.w * .7 + 6.283 * h2(i + g)) - f; float d = dot(r, r); if (d < a) { b = a; a = d; } else b = min(b, d); } return sqrt(b) - sqrt(a); }
 float beat(float x){ x = fract(x); return .10 * exp(-pow((x - .30) / .035, 2.)) - .16 * exp(-pow((x - .42) / .013, 2.)) + .92 * exp(-pow((x - .46) / .017, 2.)) - .34 * exp(-pow((x - .505) / .017, 2.)) + .17 * exp(-pow((x - .66) / .05, 2.)); }
 void main(){
   int k = int(fK.x + .5); float w = fK.y, v = fK.z, a = 0., r = length(vQ); vec3 col = fA.rgb;
-  if (k == 0) { a = exp(-r * r * mix(4.6, 9., w)) - .008; a *= smoothstep(1., .7, r); }
+  if (k == 0) { a = exp(-r * r * mix(4.6, 9., w)) - .008; a *= smoothstep(1., .7, r); vec4 l = warm(col, r); col = l.rgb; a *= l.a; }
   else if (k == 1) { float d = abs(r - .84) - w, an = atan(vQ.x, vQ.y) / 6.28318; an = an < 0. ? an + 1. : an; vec2 e = .84 * vec2(sin(6.28318 * v), cos(6.28318 * v));
     float on = max(aa(d) * step(an, v), aa(min(length(vQ - e), length(vQ - vec2(0., .84))) - w) * step(.001, v)), tr = aa(d) * fB.a; on = v > .999 ? aa(d) : on;
     col = mix(fB.rgb, fA.rgb, on); a = max(on, tr); col = scr(col, vec3(.22) * on * smoothstep(w, -w, r - .84 - w * .3)); }
@@ -117,7 +119,7 @@ void main(){
   else if (k == 5) { vec2 p = vQ * fV.xy; float cy = fV.y - fV.x, d = p.y > cy ? length(p - vec2(0., cy)) - fV.x : abs(p.x) - fV.x; a = aa(d); float in_ = sat(-d / fV.x), hy = sat(vQ.y * .5 + .5);
     float ray = .5 + .5 * sin((p.x / (1.2 + hy)) * 9. + sin(uLook.w * .4) * 1.4), br = .5 + .5 * sin(uLook.w * .9);
     float core = exp(-pow(p.x / (fV.x * .62), 2.)) * smoothstep(-.35, .55, hy); col = mix(fB.rgb, fA.rgb, sat(.18 + .82 * core + .10 * ray * hy + .05 * br)); col = mix(col, vec3(1., .985, .94), sat(core * core * (.80 + .10 * br) * v)); col *= mix(.80, 1., smoothstep(0., .22, in_)); }
-  else if (k == 6) { float x = vQ.x / mix(fV.x, 1., .5 - .5 * vQ.y); a = exp(-x * x * 3.2) * smoothstep(-1., -.1, vQ.y) * smoothstep(1.02, .75, vQ.y) * smoothstep(1., .7, abs(vQ.x)); }
+  else if (k == 6) { float x = vQ.x / mix(fV.x, 1., .5 - .5 * vQ.y); a = exp(-x * x * 3.2) * smoothstep(-1., -.1, vQ.y) * smoothstep(1.02, .75, vQ.y) * smoothstep(1., .7, abs(vQ.x)); vec4 l = warm(col, abs(x)); col = l.rgb; a *= l.a; }
   else if (k == 7) { float x = vQ.x * .5 + .5, u = x * w, y = beat(u) * .9 - .12, dy = (beat(u + .002) - beat(u - .002)) / .004 * .9 * w * .5, asp = fV.x; float d = abs(vQ.y - y) / sqrt(1. + dy * dy / (asp * asp)); float ln = aa(d - fV.y), gl = exp(-d * d / (fV.y * fV.y * 26.)); float hd = fract(v), back = fract(hd - x + 1.); float on = smoothstep(.80, 0., back); a = (ln + gl * .45) * mix(.16, 1., on) * smoothstep(1., .92, abs(vQ.x)); col = mix(col, vec3(1.), ln * smoothstep(.10, 0., back) * .8); }
   else if (k == 8) { vec2 q = abs(vQ); float s = max(0., 1. - pow(q.x, .55) - pow(q.y, .55) * 1.0); a = s * 1.6 + exp(-r * r * 26.) * .9; a = min(a, 1.) * smoothstep(1., .6, r); }
   else if (k == 9) { a = exp(-vQ.x * vQ.x * 5.) * smoothstep(-1., .7, vQ.y) * smoothstep(1., .8, vQ.y); }
@@ -139,6 +141,6 @@ layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2)
 void main(){ vL = aP; vP = place((uM * vec4(aP, 1.)).xyz); vN = turn(mat3(uM) * aN); vS = aS; gl_Position = uVP * vec4(vP, 1.); }`;
 export const TUBE_FS = `${HEAD}${LIGHT}
 in vec3 vN, vP, vL; in float vS; out vec4 o; uniform vec4 uC, uE, uT; uniform vec2 uCut;   // uC: colour, opacity · uE: edge colour, kind · uT: length, a light that runs along it (place, reach, strength)
-void main(){ if (vS < uCut.x * uT.x || vS > uCut.y * uT.x) discard; vec3 N = normalize(vN) * (gl_FrontFacing ? 1. : -1.), V = normalize(uEye - vP); vec4 s = shade(N, V, uC.rgb, uE.rgb, uE.a, uC.a, 0., 1., -1., vec2(0.), uE.a > 6.5 ? vL : N);
+void main(){ if (vS < uCut.x * uT.x || vS > uCut.y * uT.x) discard; vec3 N = normalize(vN) * (gl_FrontFacing ? 1. : -1.), V = normalize(uEye - vP); vec4 s = shade(N, V, uC.rgb, uE.rgb, uE.a, uC.a, 0., 1., -1., vec2(0.), uE.a > 6.7 ? vL : N);
   if (uT.w > 0.) { float x = (vS - uT.y * uT.x) / uT.z; s.rgb = mix(s.rgb, mix(uC.rgb, vec3(1.), .7), uT.w * exp(-x * x)); }
   o = finish(s.rgb, s.a, vP.y); }`;

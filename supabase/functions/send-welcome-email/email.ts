@@ -136,7 +136,7 @@ export function composeWelcome(a: WelcomeInput) {
   type Card = [string, string, string];
   const cards: Card[] = viewer ? [
     ["&#128202;", "The whole portfolio", `The dashboard and all ${plural(v.projects, "FY 2026-27 project")}: stage, DF recommended, approved and released budget, dates, documents, site photos, the campus comparison, risks and the timeline.`],
-    ...(v.past ? [["&#128336;", "Past Projects", v.pastViewer
+    ...(v.past ? [["&#128336;", "Open Past Projects", v.pastViewer
       ? `All ${plural(v.past, "project")} from previous fiscal years, with every follow-up conversation and each project manager&rsquo;s chat. Write in any of them and the project manager is emailed.`
       : `The ${plural(v.past, "project")} from previous fiscal years you follow, with their follow-up conversations.`] as Card] : []),
     ...(v.pastViewer ? [["&#128203;", "Ask for a status or an update", "<b>Ask status</b> on a past project, or <b>Ask update</b> on a current one in Updates. The project manager is emailed and answers in a short form; you are emailed when they reply."] as Card] : []),
@@ -149,7 +149,7 @@ export function composeWelcome(a: WelcomeInput) {
     ["&#128467;", "Plan the work (WBS)", "Break each project into tasks with dates and keep their progress up to date."],
     ["&#128172;", "Talk to the PMO", "Post progress or a question in <b>Updates</b>. The PMO is told straight away, and you are told when they reply."],
   ];
-  if (!viewer && past > 0) cards.push(["&#128336;", "Previous fiscal years", `Keep the PMO updated on the ${past} project${past === 1 ? "" : "s"} from previous fiscal years under <b>Past Projects</b>, and reply to their follow-ups there.`]);
+  if (!viewer && past > 0) cards.push(["&#128336;", "Previous fiscal years", `Keep the PMO updated on the ${past} project${past === 1 ? "" : "s"} from previous fiscal years under <b>Open Past Projects</b>, and reply to their follow-ups there.`]);
   if (!viewer) cards.push(["&#10024;", "Ask the assistant", "The robot at the bottom right answers questions such as &ldquo;Which of my projects are overdue?&rdquo;"]);
   const cardRows: string[] = [];
   for (let i = 0; i < cards.length; i += 2) {
@@ -171,7 +171,7 @@ ${shown.map(r => `<tr><td style="${td}white-space:nowrap;font-family:Consolas,Me
 </table>${n > MAX ? p(`&hellip; and ${n - MAX} more in the portal.`, "margin-top:10px;font-size:13px;") : ""}` : "";
   const pastShown = pastList.slice(0, MAX);
   const pastTable = past ? `
-${sectionHead(`Projects from previous fiscal years (${past})`, "Under Past Projects in the portal")}
+${sectionHead(`Projects from previous fiscal years (${past})`, "Under Open Past Projects in the portal")}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
 <tr><th style="${th}">Project ID</th><th style="${th}">Project</th><th style="${th}">FY</th></tr>
 ${pastShown.map(r => `<tr><td style="${td}white-space:nowrap;font-family:Consolas,Menlo,monospace;font-size:12.5px;color:${BODY};">${esc(codeOf(r.code))}</td><td style="${td}">${esc(r.name)}</td><td style="${td}white-space:nowrap;color:${BODY};">${esc(r.fiscal_year ?? "—")}</td></tr>`).join("\n")}
@@ -341,7 +341,7 @@ ${p(`Kind regards,<br><b style="color:${INK};">Project Management Office</b><br>
     ...(viewer ? [
       `${last}. WHAT YOU CAN DO IN THE PORTAL`,
       `- See the whole portfolio: the dashboard and all ${plural(v.projects, "FY 2026-27 project")}.`,
-      ...(v.past ? [v.pastViewer ? `- Past Projects: all ${plural(v.past, "project")} from previous fiscal years, every follow-up conversation and each project manager's chat. Write in any of them and the project manager is emailed.` : `- Past Projects: the ${plural(v.past, "project")} from previous fiscal years you follow.`] : []),
+      ...(v.past ? [v.pastViewer ? `- Open Past Projects: all ${plural(v.past, "project")} from previous fiscal years, every follow-up conversation and each project manager's chat. Write in any of them and the project manager is emailed.` : `- Open Past Projects: the ${plural(v.past, "project")} from previous fiscal years you follow.`] : []),
       ...(v.pastViewer ? ["- Ask status on a past project, or Ask update on a current one in Updates. The project manager is emailed; you are emailed when they reply."] : []),
       ...(v.copied ? ["- Copied on PMO requests: whenever a PMO member asks a project manager for a status or an update, you receive a copy."] : []),
       "- Updates: read each project's conversation with the PMO and add a comment.",
@@ -352,7 +352,7 @@ ${p(`Kind regards,<br><b style="color:${INK};">Project Management Office</b><br>
     "- Tick deliverables as they are delivered, with a short note.",
     "- Plan the work (WBS) and keep progress up to date.",
     "- Talk to the PMO in Updates.",
-    ...(past > 0 ? [`- Keep the PMO updated on your ${pastWord} from previous fiscal years under Past Projects.`] : []),
+    ...(past > 0 ? [`- Keep the PMO updated on your ${pastWord} from previous fiscal years under Open Past Projects.`] : []),
     "- Ask the assistant, e.g. 'Which of my projects are overdue?'",
     ]),
     ...(!viewer && n ? ["", `YOUR FY 2026-27 PROJECTS (${n})`, ...shown.map((r, i) => `${i + 1}. ${codeOf(r.code)}  ${r.name}${showSite && r.campus ? ` (${r.campus})` : ""}  - planned start ${fmtDate(r.start_date)} - ${STAGE_LABEL[String(r.workflow_stage)] ?? ""}`), ...(n > MAX ? [`... and ${n - MAX} more in the portal.`] : [])] : []),

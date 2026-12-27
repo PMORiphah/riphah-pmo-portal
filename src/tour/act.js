@@ -18,11 +18,11 @@ export const find = (sel) => {
   return null;
 };
 
-/** Waits for a thing to appear; null when it does not. */
+/** Waits for a thing to appear; null when it does not. The first of several gets a head start, because it may still be loading. */
 export async function meet(sel, ms = 4000) {
-  const look = typeof sel === "function" ? sel : () => find(sel);
+  const all = [].concat(sel || []);
   for (const t0 = performance.now(); ;) {
-    const el = look();
+    const el = find(performance.now() - t0 < 1300 ? all[0] : all);
     if (el || performance.now() - t0 > ms) return el || null;
     await wait(50);
   }
@@ -58,10 +58,12 @@ export const fire = {
   },
 };
 
-/** Picks from one of the portal's own list boxes: `pick` chooses among the options once they are open. */
-export async function choose(box, pick) {
+/** Picks from one of the portal's own list boxes: `pick` chooses among the options once they are open, `see` may show the open list first. */
+export async function choose(box, pick, see) {
   if (!box) return null;
-  fire.click(box); await wait(320);
+  fire.click(box); await wait(see ? 160 : 60);
+  const menu = find('[role="listbox"]');
+  if (menu && see) await see(menu);
   const options = [...document.querySelectorAll('[role="option"]')].filter(shown), one = pick(options);
   if (one) fire.click(one); else fire.click(box);
   return one || null;

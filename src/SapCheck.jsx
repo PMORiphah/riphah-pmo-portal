@@ -75,7 +75,7 @@ export function SapCard({ T, session, supa, code, released, onOpenCheck }) {
   );
 }
 
-export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
+export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast, onOpenSap }) {
   const vp = useViewport(), compact = vp.isMobile, edit = canEditPmo(session);
   const [d, setD] = useState(null), [err, setErr] = useState(null), [ask, setAsk] = useState(null), [busy, setBusy] = useState(null);
   const [q, setQ] = useState(""), [where, setWhere] = useState("current"), [limit, setLimit] = useState(60), [showKept, setShowKept] = useState(false);
@@ -103,7 +103,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
       .sort((a, b) => num(b.released) - num(a.released));
   }, [m, q, where]);
 
-  const open = (s) => (s.project ? onOpenProject?.(s.project.id) : s.past ? onOpenPast?.(s.past.id) : null);
+  const open = (s) => (s.project ? onOpenProject?.(s.project.id) : s.past ? onOpenPast?.(s.past.id) : onOpenSap?.(s.sap_id));
   const table = (x) => (x.kind === "past" ? "past_projects" : "projects");
   const patch = async (path, body) => { const r = await supa(`/rest/v1/${path}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(body) }, session.access_token); if (!r?.length) throw new Error("Nothing was saved."); };
   const act = async (x, fn, done) => { setBusy(x.key); try { await fn(); toast(done); await load(); setAsk(null); } catch (e) { if (!e?.refusalShown) toast({ tone: "danger", title: "Not saved", message: e?.message || "Check the connection and try again." }); } setBusy(null); };
@@ -113,7 +113,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const keep = (x, on) => act(x, () => { const kept = { ...(x.sap.kept || {}) }, k = `${x.kind}.${x.field}`; if (on) kept[k] = { sap: x.value, at: new Date().toISOString() }; else delete kept[k]; return patch(`sap_projects?sap_id=eq.${encodeURIComponent(x.sap.sap_id)}`, { kept }); },
     on ? { tone: "info", message: `Left as it is. It comes back if SAP's figure changes.` } : { tone: "info", message: "Back on the list." });
 
-  const shell = (kids) => <div className="pmo-scroll" data-sap-scroll="" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}><div data-page="sap" style={{ padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: compact ? SP.xl : 28 }}>{kids}</div></div>;
+  const shell = (kids) => <div className="pmo-scroll" data-sap-scroll="" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}><div data-page="sap" style={{ position: "relative", zIndex: 1, padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: compact ? SP.xl : 28 }}>{kids}</div></div>;
   if (err) return shell(<EmptyState T={T} icon={Database} tone={T.warning} title="The SAP figures could not be loaded" message={err} action={<Button T={T} variant="ghost" icon={RefreshCw} onClick={load}>Try again</Button>} />);
   if (!m) return shell(<div className="pmo-skeleton" style={{ height: 220, borderRadius: R.xl, background: T.card2 }} />);
   const sync = d.syncs[0];

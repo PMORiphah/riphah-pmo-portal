@@ -2,7 +2,7 @@ import { forwardRef, useLayoutEffect } from "react";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { DATA } from "../theme.js";
 import { AssistantAvatar } from "../AssistantAvatar.jsx";
-import { LENGTH } from "./plan.js";
+import { LENGTH, whole } from "./plan.js";
 
 /* The two large cards of the desktop tour: the welcome, with the way ahead drawn as a row of stops, and the goodbye, where the
    assistant takes its first question. */
@@ -41,8 +41,13 @@ export const Hello = forwardRef(function Hello({ T, name, parts, manager, from, 
     <section ref={ref} role="dialog" aria-label="Portal tour" tabIndex={-1} className="th" style={CENTRE} data-tour-hello="">
       <Face T={T} state="hover" />
       <div className="th-box">
-        <h2>{name ? `Hello, ${name}` : "Hello"}</h2>
-        <p>I am the portal assistant, and I will show you around. It takes <b>{manager ? LENGTH.manager : LENGTH.guest}</b>, and you can leave whenever you like.</p>
+        {from ? <>
+          <h2>Here is the way</h2>
+          <p>I walk ahead and carry the light. You press Next when you are ready, and you can leave whenever you like.</p>
+        </> : <>
+          <h2>{name ? `Hello, ${whole(name)}` : "Hello"}</h2>
+          <p>I am the portal assistant, and I will show you around. It takes <b>{manager ? LENGTH.manager : LENGTH.guest}</b>, and you can leave whenever you like.</p>
+        </>}
         <Way T={T} parts={parts} />
         <div className="th-foot">
           <button type="button" className="tb by" onClick={onClose}>Not now</button>
@@ -59,7 +64,7 @@ export const Bye = forwardRef(function Bye({ T, name, questions, still, onAsk, o
     <section ref={ref} role="dialog" aria-label="Portal tour" tabIndex={-1} className="th" style={CENTRE} data-tour-bye="">
       <Face T={T} state="success" />
       <div className="th-box">
-        <h2>{name ? `That is the portal, ${name}` : "That is the portal"}</h2>
+        <h2>{name ? `That is the portal, ${whole(name)}` : "That is the portal"}</h2>
         <p>Ask me anything, any time. Shall we start with one of these?</p>
         <div className="th-qs">{questions.map((q) => <button key={q} type="button" className="th-q" onClick={() => onAsk(q)}>{q}</button>)}</div>
         <div className="th-foot"><button type="button" className="tb go" aria-label="Close the tour" onClick={onDone}>Done</button></div>

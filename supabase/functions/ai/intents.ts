@@ -134,7 +134,7 @@ export function pastBlock(rows: Row[], latest: Map<string, Row>): string {
       (u ? ` | latest status ${String(u.created_at).slice(0, 10)} by ${u.author_name}: ${u.pct_complete != null ? u.pct_complete + "% · " : ""}${clipS(u.justification || u.body, 160)}` : "") +
       (r.notes ? ` | notes: ${clipS(r.notes, 120)}` : "");
   };
-  return `<past_projects note="projects of earlier fiscal years (Past Projects page); counts and totals computed in code; authoritative">\n` +
+  return `<past_projects note="projects of earlier fiscal years (Open Past Projects page); counts and totals computed in code; authoritative">\n` +
     `All past projects: ${rows.length} | ${t(rows)}\nStill open: ${open.length} | ${t(open)}\nOpen (status open): ${by("open").length}; closing: ${by("closing").length}; closed: ${by("closed").length}\n` +
     `No progress: ${noProg.length}: ${noProg.map(lbl).join(" | ") || "none"}\nOn hold: ${onHold.length}: ${onHold.map(lbl).join(" | ") || "none"}\n` +
     `Open past projects, oldest budget release first:\n${[...open].sort((a, b) => String(a.budget_release_date ?? "9").localeCompare(String(b.budget_release_date ?? "9"))).map(line).join("\n")}\n</past_projects>`;

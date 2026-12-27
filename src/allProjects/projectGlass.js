@@ -3,7 +3,7 @@
 // dashboard funnel's (originalGlassShaders.js). Its own here: the strands, the bend at the end, and a shape that changes
 // while it runs, so stepping to the next project moves the liquid instead of drawing it again.
 //
-//   mountPour(host, { onStart, onFail }) → { set(scene), hot(i), destroy() }     scene: see pourScene.js
+//   mountPour(host, { onFail }) → { set(scene), hot(i), destroy() }     scene: see pourScene.js
 import { FS_BUB, FS_FLOOR, FS_RING, FS_VIAL, HEAD, VB, VQ, VT } from "../originalGlassShaders.js";
 import { shapePour, STRIDE } from "./pourScene.js";
 
@@ -81,10 +81,16 @@ function tile() {
 
 function build(canvas) {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" }); if (!gl) return null;
-  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error("glass: " + gl.getShaderInfoLog(o)); return o; };
-  const prog = (v, f) => { const p = gl.createProgram(), at = {}; gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error("glass: " + gl.getProgramInfoLog(p));
-    const u = (n) => (n in at ? at[n] : (at[n] = gl.getUniformLocation(p, n))); gl.useProgram(p); gl.uniform1i(u("tN"), 0); gl.uniform1i(u("tC"), 1); return { p, u }; };
+  // the browser may compile them side by side: everything is handed over first, and nothing is asked before it is done
+  const side = gl.getExtension("KHR_parallel_shader_compile"), progs = [], sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const prog = (v, f) => { const p = gl.createProgram(), at = {}, parts = [sh(gl.VERTEX_SHADER, v), sh(gl.FRAGMENT_SHADER, f)]; parts.forEach((o) => gl.attachShader(p, o)); gl.linkProgram(p); progs.push({ p, parts }); return { p, u: (n) => (n in at ? at[n] : (at[n] = gl.getUniformLocation(p, n))) }; };
   const P = { pour: prog(VP, FS_POUR), floor: prog(VT, FS_FLOOR), ring: prog(VQ, FS_RING), bub: prog(VB, FS_BUB), vial: prog(VQ, FS_VIAL) };
+  return { ready: () => !side || gl.isContextLost() || progs.every((x) => gl.getProgramParameter(x.p, side.COMPLETION_STATUS_KHR)), finish: () => furnish(gl, P, progs), free: () => gl.getExtension("WEBGL_lose_context")?.loseContext() };
+}
+
+function furnish(gl, P, progs) {
+  for (const { p, parts } of progs) if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error("glass: " + [gl.getProgramInfoLog(p), ...parts.map((o) => gl.getShaderInfoLog(o))].filter(Boolean).join(" "));
+  for (const k in P) { gl.useProgram(P[k].p); gl.uniform1i(P[k].u("tN"), 0); gl.uniform1i(P[k].u("tC"), 1); }
   const quad = gl.createBuffer(), vq = gl.createVertexArray(), bubs = gl.createBuffer(), vb = gl.createVertexArray(), corner = () => { gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); };
   gl.bindVertexArray(vq); corner(); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   gl.bindVertexArray(vb); corner(); gl.bindBuffer(gl.ARRAY_BUFFER, bubs); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(1, 1);
@@ -99,15 +105,15 @@ function build(canvas) {
 
 const NUM = ["f0", "f1", "f2", "l0", "l1", "l2", "prior", "over", "flow"];   // what may change while it runs
 
-export function mountPour(host, { onStart, onFail } = {}) {
+export function mountPour(host, { onFail } = {}) {
   const hq = HQ(), still = !!window.__PMO_SIM__ || window.matchMedia("(prefers-reduced-motion: reduce)").matches, SPEED = 40;
-  let cv = null, G = null, S = null, Q = null, v = null, from = null, morph = 1, dead = false, raf = 0, seen = false, scale = 1, gear = 0, slow = 0, nslow = 0, last = 0, acc = 0, clock = 37, run = 0, filled = false, front = -40, nextBeat = 0, settled = false, started = false, pulse = [-1e5, 0];
+  let cv = null, B = null, G = null, S = null, Q = null, v = null, from = null, morph = 1, dead = false, raf = 0, seen = false, scale = 1, gear = 0, slow = 0, nslow = 0, last = 0, acc = 0, clock = 37, run = 0, filled = false, front = -40, nextBeat = 0, settled = false, pulse = [-1e5, 0];
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   const T3 = () => [0, 0, 0], fillT = T3(), fill = T3(), pour = T3(), live = [1, 1, 1], glow = {}, hot = { want: null, i: -1, amt: 0 }, ptr = { x: 0, y: 0, on: 0, to: 0 }, groups = [];
-  const fail = (lost) => { if (dead) return; cancelAnimationFrame(raf); raf = 0; if (cv) cv.remove(); cv = G = null; onFail && onFail(lost === true); };
+  const fail = (lost) => { if (dead) return; cancelAnimationFrame(raf); raf = 0; if (cv) cv.remove(); cv = B = G = null; onFail && onFail(lost === true); };
   cv = document.createElement("canvas"); cv.setAttribute("aria-hidden", "true"); cv.style.cssText = "position:absolute;left:0;top:0;display:block;pointer-events:none"; host.appendChild(cv);
-  try { G = build(cv); } catch (e) { console.warn(e); }
-  if (G) cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); fail(true); });
+  B = build(cv);
+  if (B) cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); fail(true); });
   const lite = () => G.soft && !hq;
 
   function fit() {
@@ -127,7 +133,7 @@ export function mountPour(host, { onStart, onFail } = {}) {
   }
 
   function draw() {
-    if (!G || !Q || G.gl.isContextLost()) return; const gl = G.gl, P = G.P, C = Q.colors.map((c) => c.map((x) => x / 255)), quad = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4), strip = (b) => { gl.bindVertexArray(b.v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, b.n); }, there = filled ? 1 : smooth(0.05, 0.4, run), lit = [0, 1, 2].map((i) => calm(i) + (hot.i === i ? hot.amt * 0.5 : 0)).concat(1 - hot.amt * 0.12);
+    if (!G || !Q || G.gl.isContextLost()) return; const gl = G.gl, P = G.P, C = Q.colors.map((c) => c.map((x) => x / 255)), quad = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4), strip = (b) => { gl.bindVertexArray(b.v); gl.drawArrays(gl.TRIANGLE_STRIP, 0, b.n); }, lit = [0, 1, 2].map((i) => calm(i) + (hot.i === i ? hot.amt * 0.5 : 0)).concat(1 - hot.amt * 0.12);
     gl.viewport(0, 0, cv.width, cv.height); gl.clear(gl.COLOR_BUFFER_BIT); let p;
     p = use(P.floor, { uLen: Q.len, uDim: 1, uAll: 1, uTop: -1e4, uReach: 26 }); gl.uniform2fv(p.u("uDry[0]"), new Float32Array([Q.dry, Q.dry > 1e5 ? 0 : 1e6, 0, 0])); gl.uniform4fv(p.u("uPool[0]"), new Float32Array(12)); strip(G.floor);
     const tube = (b, extra, dry, gaps) => { p = use(P.pour, { uCalm: 1, uSeed: 0, uDry: dry, uLit: lit, ...extra }); gl.uniform3fv(p.u("uC[0]"), new Float32Array(C.flat())); gl.uniform2fv(p.u("uGap[0]"), new Float32Array(gaps)); strip(b); };
@@ -135,9 +141,9 @@ export function mountPour(host, { onStart, onFail } = {}) {
     const d = bubbles(); if (d.length) { use(P.bub, {}); gl.bindVertexArray(G.vb); gl.bindBuffer(gl.ARRAY_BUFFER, G.bubs); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, d.length / 4); }
     gl.bindVertexArray(G.vq);
     const collar = (r, i) => { if (r.o < 0.02) return; const ry = r.R + 1.5 * Math.max(0.7, S.U), rx = r.up ? Math.max(1.6, ry * 0.2) : Math.min(9 * Math.max(0.75, S.U), Math.max(1.8, r.R * 0.115)), bx = r.up ? 12 : 44 * S.U + 6, by = r.up ? 22 : 8 * S.U + 6;
-      use(P.ring, { uRing: [r.x, r.y, rx, ry], uBox: r.up ? [r.x - ry - bx, r.y - by, 2 * (ry + bx), 2 * by] : [r.x - rx - bx, r.y - ry - by, 2 * (rx + bx), 2 * (ry + by)], uCol: C[r.c], uRk: [r.up ? 1.35 : Math.max(1, Math.min(2, 0.95 + ry * 0.014)), Math.min(1, glow[i] || 0), r.i == null ? 1 - hot.amt * 0.2 : calm(r.i), there * r.o], uAx: [r.up ? 1 : 0, r.R, r.h, r.dry ? 0 : r.up ? 0.4 : 1] }); quad(); };
+      use(P.ring, { uRing: [r.x, r.y, rx, ry], uBox: r.up ? [r.x - ry - bx, r.y - by, 2 * (ry + bx), 2 * by] : [r.x - rx - bx, r.y - ry - by, 2 * (rx + bx), 2 * (ry + by)], uCol: C[r.c], uRk: [r.up ? 1.35 : Math.max(1, Math.min(2, 0.95 + ry * 0.014)), Math.min(1, glow[i] || 0), r.i == null ? 1 - hot.amt * 0.2 : calm(r.i), r.o], uAx: [r.up ? 1 : 0, r.R, r.h, r.dry ? 0 : r.up ? 0.4 : 1] }); quad(); };
     Q.rings.forEach((r, i) => !r.up && collar(r, i));
-    S.tanks.forEach((t, i) => { const lvl = clamp(v["l" + i] * fill[i], 0.0001, 0.985), jet = Q.jets[i], R = t.a + t.wall; use(P.vial, { uBox: [t.x - R - 22, S.port - 4, 2 * (R + 22), t.floor + t.base + 17 - S.port], uV: [t.x, S.port, t.top, t.floor], uL: [t.a, lvl, Math.max(0.01, jet.w), t.wall], uCol: C[i], uW: [jet.tau, jet.w > 0.05 ? pour[i] * jet.on : 0, live[i] * (jet.w > 0.05 ? 1 : 0.5), calm(i)], uB: [t.base, there] }); quad(); });
+    S.tanks.forEach((t, i) => { const lvl = clamp(v["l" + i] * fill[i], 0.0001, 0.985), jet = Q.jets[i], R = t.a + t.wall; use(P.vial, { uBox: [t.x - R - 22, S.port - 4, 2 * (R + 22), t.floor + t.base + 17 - S.port], uV: [t.x, S.port, t.top, t.floor], uL: [t.a, lvl, Math.max(0.01, jet.w), t.wall], uCol: C[i], uW: [jet.tau, jet.w > 0.05 ? pour[i] * jet.on : 0, live[i] * (jet.w > 0.05 ? 1 : 0.5), calm(i)], uB: [t.base, 1] }); quad(); });
     Q.rings.forEach((r, i) => r.up && collar(r, i));
   }
 
@@ -172,13 +178,12 @@ export function mountPour(host, { onStart, onFail } = {}) {
   }
   // one finished picture: every tank at its level, a calm moment of the flow, whatever is pointed at lit
   function rest(keep) { if (!Q || !G) return; if (keep) settled = true; morph = 1; form(); fit(); filled = true; front = 1e7; pulse = [-1e5, 0]; ptr.on = 0; for (let i = 0; i < 3; i++) { fillT[i] = 9; fill[i] = pour[i] = 1; live[i] = 0.62; } for (const k in glow) glow[k] = 0; hot.amt = hot.want != null ? 1 : 0; if (hot.want != null) hot.i = hot.want; draw(); }
-  const play = () => { if (dead || !G || !Q) return; if (still || settled) return rest(settled); if (seen && !document.hidden) { if (!raf) { if (!started) { started = true; onStart && onStart(); } last = 0; slow = nslow = 0; raf = requestAnimationFrame(frame); } } else { cancelAnimationFrame(raf); raf = 0; } };
+  const play = () => { if (dead || !G || !Q) return; if (still || settled) return rest(settled); if (seen && !document.hidden) { if (!raf) { last = 0; slow = nslow = 0; raf = requestAnimationFrame(frame); } } else { cancelAnimationFrame(raf); raf = 0; } };
   const io = new IntersectionObserver((e) => { const s = e[e.length - 1].isIntersecting; if (s !== seen) { seen = s; if (!still && !settled) play(); } }); io.observe(host); on(document, "visibilitychange", () => { if (!still && !settled) play(); });
   let box = null; const area = host.parentElement; on(window, "scroll", () => { box = null; }, { passive: true, capture: true }); on(window, "resize", () => { box = null; });
   on(area, "pointermove", (e) => { if (e.pointerType !== "mouse" || still || settled) return; box ||= host.getBoundingClientRect(); ptr.tx = e.clientX - box.left; ptr.ty = e.clientY - box.top; if (ptr.on < 0.03) { ptr.x = ptr.tx; ptr.y = ptr.ty; } ptr.to = 1; }); on(area, "pointerleave", () => { ptr.to = 0; });
 
   const self = {
-    ok: !!G,
     set(scene) {
       if (dead) return; const same = S && S.w === scene.w && S.h === scene.h && S.light === scene.light; S = scene; if (!G) return;
       from = v && same ? v : { ...S.v }; morph = v && same && !still ? 0 : 1; form(); fit(); if (lite() && settled && morph < 1) { settled = false; fit(); }   // without a graphics chip the liquid still moves to the next project, then stands
@@ -188,8 +193,10 @@ export function mountPour(host, { onStart, onFail } = {}) {
     hot(i) { hot.want = i; if (still || settled) rest(settled); },
     seek(t, o = {}) { cancelAnimationFrame(raf); raf = 0; if (o.run != null) { while (run < o.run) step(0.02, 0.02); draw(); } else { rest(); clock = t; if (o.pulse != null) pulse = [o.pulse * Q.last, 0.9]; draw(); } },   // tests: one exact moment
     debug: () => ({ gear, scale, soft: G && G.soft, settled, filled, morph }),
-    destroy() { dead = true; cancelAnimationFrame(raf); io.disconnect(); off.forEach((f) => f()); if (window.__pmoPour === self) delete window.__pmoPour; if (G) { const x = G.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } if (cv) cv.remove(); G = S = Q = null; },
+    destroy() { dead = true; cancelAnimationFrame(raf); io.disconnect(); off.forEach((f) => f()); if (window.__pmoPour === self) delete window.__pmoPour; if (B) B.free(); if (cv) cv.remove(); B = G = S = Q = null; },
   };
-  if (hq) window.__pmoPour = self; if (!G) setTimeout(() => fail(), 0);
+  if (hq) window.__pmoPour = self;
+  const start = () => { raf = 0; if (B && !B.ready()) { raf = requestAnimationFrame(start); return; } try { G = B && B.finish(); } catch (e) { console.warn(e); } if (!G) return fail(); if (S) self.set(S); };
+  raf = requestAnimationFrame(start);
   return self;
 }

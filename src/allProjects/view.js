@@ -1,11 +1,11 @@
 // All Projects: what the list is showing, as choices, words and tables. Pure (tested by scripts/sap/allProjects.test.mjs).
-import { byYear, choices, filterRows, yearLabel } from "./data.js";
+import { PORTAL_YEAR, byYear, choices, filterRows, pct, yearLabel } from "./data.js";
 
 export const NONE = Object.freeze({ year: null, org: "", site: "", status: "", place: "", over: false, q: "" });
 export const isOn = (f) => Object.keys(NONE).some((k) => (k === "q" ? f.q.trim() : f[k] !== NONE[k]));
 
 /** Which of the portal's lists a project is on. Whoever may not read past projects is not told that one is only in SAP. */
-export const placeName = (p, pastSeen = true) => ({ current: "FY 2026-27", open: "Open past projects", closed: "Closed past projects", sap: pastSeen ? "Only in SAP" : "Not in FY 2026-27" })[p] || p;
+export const placeName = (p, pastSeen = true) => ({ current: PORTAL_YEAR, open: "Open past projects", closed: "Closed past projects", sap: pastSeen ? "Only in SAP" : `Not in ${PORTAL_YEAR}` })[p] || p;
 export const siteName = (s) => (s === "none" ? "Site not known" : s);
 
 const az = (a, b) => String(a.value).localeCompare(String(b.value), "en", { numeric: true, sensitivity: "base" });
@@ -31,17 +31,11 @@ export function chips(f, pastSeen) {
     f.over && ["over", "Over-spent"], f.q.trim() && ["q", `“${f.q.trim()}”`]].filter(Boolean).map(([key, label]) => ({ key, label }));
 }
 
-/** A share in whole per cent that never rounds something to nothing, nor nearly all to all. */
-export function percent(a, b) {
-  if (!(b > 0)) return null;
-  const p = (a / b) * 100;
-  return p > 0 && p < 1 ? "under 1%" : p > 99 && p < 100 ? "99%" : `${Math.round(p)}%`;
-}
 /** "138 projects · released 1,256.3M · 70% spent · 268.9M left" as [before, figure, after]; M writes an amount. */
 export function sentence(t, M) {
   const say = [["", t.count.toLocaleString("en"), t.count === 1 ? "project" : "projects"]];
   if (!t.count) return say;
-  if (t.released > 0) say.push(["released", M(t.released), ""], ["", percent(t.spent, t.released), "spent"]); else say.push(["nothing released yet", "", ""]);
+  if (t.released > 0) say.push(["released", M(t.released), ""], ["", pct(t.spent, t.released), "spent"]); else say.push(["nothing released yet", "", ""]);
   if (t.released > 0 || t.left < -0.5) say.push(t.left < -0.5 ? ["over by", M(-t.left), ""] : ["", M(t.left), "left"]);
   return say;
 }
@@ -54,8 +48,8 @@ export function split(r) {
 /** SAP's description, when it says something else than the portal's name (capitals and spaces aside). */
 export const otherName = (r) => { const w = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return r.description && w(r.description) !== w(r.name) ? r.description : null; };
 
-// ── PS's own summary tables ──
-// heading in PS → [plain words, kind, which amount]
+// ── SAP's own summary tables ──
+// heading on the PS Dashboard → [plain words, kind, which amount]
 const PS = {
   "FUNCTIONAL AREA": ["Functional area", "name"], PLANT: ["Plant", "name"], YEAR: ["Fiscal year", "name"], "FISCAL YEAR": ["Fiscal year", "name"], PROJECTS: ["Projects", "count"],
   "TOTAL BUDGET": ["Budget in SAP", "amount", "budget"], RELEASED: ["Released", "amount", "released"], "RELEASED BUDGET": ["Released", "amount", "released"], COMMITMENT: ["Ordered", "amount", "ordered"], EXPENDITURE: ["Spent", "amount", "spent"],
@@ -65,8 +59,8 @@ export const VIEWS = { category: "By functional area", plant: "By plant", year: 
 const plain = (s) => { const t = String(s || "").trim().toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 const figure = (v) => { const t = String(v ?? "").replace(/,/g, "").trim(); return /^-?\d+(\.\d+)?%?$/.test(t) ? parseFloat(t) : null; };
 
-/** One PS table ready to show. A cell is { text, n }; n is null when PS's text is not a plain number ("2.73B"): shown as it is.
- *  total: PS's own total line when it has one, else the sum of the columns that can be read (own: false). */
+/** One of SAP's tables ready to show. A cell is { text, n }; n is null when SAP's text is not a plain number ("2.73B"): shown as it is.
+ *  total: SAP's own total line when it has one, else the sum of the columns that can be read (own: false). */
 export function readTable({ columns = [], rows = [] }) {
   const cols = columns.map((c, i) => {
     const ps = String(c ?? "").trim(), known = PS[ps.toUpperCase()], all = rows.map((r) => r[i]).filter((v) => v != null && v !== "");
@@ -85,7 +79,7 @@ export function readTable({ columns = [], rows = [] }) {
   return { cols, lines, total, own: !!own, max: cols.map((c) => Math.max(0, ...lines.map((l) => l[c.i].n || 0))) };
 }
 
-/** A cross-table (two names, then figures) as a grid: PS's own figures, only laid out by year. Null when it is not one. */
+/** A cross-table (two names, then figures) as a grid: SAP's own figures, only laid out by year. Null when it is not one. */
 export function grid(t) {
   const [a, b, ...more] = t.cols.filter((c) => c.kind === "name"), measures = t.cols.filter((c) => c.kind !== "name");
   if (!a || !b || more.length || !measures.length || !t.lines.length) return null;

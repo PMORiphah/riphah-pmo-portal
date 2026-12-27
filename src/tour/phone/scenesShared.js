@@ -1,7 +1,7 @@
 // Pictures both senior management and project managers see: the doorway at the start and the end.
 // A picture: paint(S, k, t, e) places everything for the moment t · guide(t) where the assistant is and what it does ·
 // pics(add, k) the flat drawings it lays on its things · still: the moment that makes the best picture when nothing may move.
-import { doorway, hold, marble, out, pop, step, TAU, wave } from "./props.js";
+import { doorway, hold, marble, out, step, wave } from "./props.js";
 import { GLOW } from "./stage.js";
 import { mix } from "./look.js";
 
@@ -22,7 +22,7 @@ export const ready = {
     const c = k.c, open = .35 + .65 * out(t, .1, 1.7);
     doorway(S, k, -2.2, 3.7, 7.1, t, open, { flood: .25 * wave(t, 5) * .3 + e.end * .5 });
     // lamps along the way in, lit one pair after the other
-    for (let i = 0; i < 4; i++) for (const d of [-1, 1]) { const z = 3.4 - i * 1.45, on = step(t, .5 + i * .22, .9 + i * .22), x = d * (2.55 - i * .10); S.shade(x, z, .5, .4, .8); S.post(x, 0, z, .17, .10, { m: 1, c: c.gold }); S.post(x, .1, z, .045, .62, { m: 1, c: c.gold }); S.ball(x, .92, z, .21, { c: mix(c.gold, [1, 1, 1], .35), g: .75 * on, a: 1 }); S.mark(GLOW, x, .92, z + .1, 1.7, 1.7, { c: mix(c.gold, [1, 1, 1], .3), a: .75 * on * (.86 + .14 * wave(t, 2.8, i * .2)), face: "cam", add: k.dark }); S.pool(x, z, 1.1, c.gold, .5 * on, { add: k.dark }); }
+    for (let i = 0; i < 4; i++) for (const d of [-1, 1]) { const z = 3.4 - i * 1.45, on = step(t, .5 + i * .22, .9 + i * .22), x = d * (2.55 - i * .10); S.shade(x, z, .5, .4, .8); S.post(x, 0, z, .17, .10, { m: 1, c: c.gold }); S.post(x, .1, z, .045, .62, { m: 1, c: c.gold }); S.ball(x, .92, z, .21, { c: mix(c.gold, [1, .97, .84], k.dark ? .35 : .74), g: (k.dark ? .75 : .92) * on, a: 1 }); S.mark(GLOW, x, .92, z + .1, 1.7, 1.7, { c: mix(c.gold, [1, 1, 1], .3), a: .75 * on * (.86 + .14 * wave(t, 2.8, i * .2)), face: "cam", add: k.dark }); S.pool(x, z, 1.1, c.gold, .5 * on, { add: k.dark }); }
   },
   guide: (t, k, e) => ({ x: -1.15 - e.end * 3, y: .5, z: 1.9, s: 1.08, look: [.55 + wave(t, 6) * .2, .25], wave: hold(t % 6.5, .5, 4.4), mood: "talk", tilt: -.03 }),
 };

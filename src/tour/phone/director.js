@@ -23,13 +23,14 @@ export function direct(canvas, k, pictures, { calm, person, onLost }) {
     if (last && mean > last * .88) { level--; done = true; fit(); } else if (mean > 21 && level < scales.length - 1) { last = mean; level++; fit(); } else { last = 0; if (mean < 18) done = level > 0; } };
 
   const shift = (d, w) => d * w - Math.sin(Math.PI * d) * w * .10;         // the picture trails the finger a little, then catches up
-  const pose = (i, e) => (i >= 0 && i < n ? pictures[i].guide?.(e(i).t, k, e(i)) : null) || AWAY;
+  // where the assistant stands; its ears and its raised hand stay clear of the edge of the screen
+  const pose = (i, e, w) => { const g = i >= 0 && i < n && pictures[i].guide?.(e(i).t, k, e(i)); if (!g) return AWAY; const room = w / 2 * (21 - g.z) / 21 - .30 - g.s * 1.34; return { ...g, x: clamp(g.x, -Math.max(0, room), Math.max(0, room)) }; };
   function frame(dt, p, { end = 0 } = {}) {
     if (!calm) clock += dt; const f = st.frame(), w = Math.max(8.2, f.w * 1.02), top = f.low + f.h, front = clamp(Math.round(p), 0, n - 1);
     pictures.forEach((_, i) => { const d = Math.abs(i - p); if (d < .5) clocks[i] += dt; else if (d > .999) clocks[i] = 0; });
     const since = tap ? clock - tap.at : 99, about = (i) => ({ t: calm ? pictures[i].still ?? 5 : clocks[i], uv: sheets.get(i)?.uv || {}, tap: i === front ? since : 99, end, calm, ...person });
     // the assistant's own place on this card and the next, and where it is in between
-    const i = Math.floor(clamp(p, 0, n - 1)), u = p - i, a = pose(i, about), b = u > .001 ? pose(i + 1, about) : a, q = step(u, .04, .96), arc = Math.sin(Math.PI * clamp(u)), pull = a === b ? 0 : arc, near = u < .5 ? a : b;
+    const i = Math.floor(clamp(p, 0, n - 1)), u = p - i, a = pose(i, about, f.w), b = u > .001 ? pose(i + 1, about, f.w) : a, q = step(u, .04, .96), arc = Math.sin(Math.PI * clamp(u)), pull = a === b ? 0 : arc, near = u < .5 ? a : b;
     const g = { x: lerp(a.x + shift(i - p, w), b.x + shift(i + 1 - p, w), u > .001 ? q : 0), y: lerp(a.y, b.y, q) + pull * .5, z: lerp(a.z, b.z, q) + pull * .8, s: lerp(a.s, b.s, q) }, look = near.look || [0, 0], hop = since < .7 ? Math.sin(Math.PI * since / .7) * .55 : 0;
     const toTap = tap && since < 1.1 ? 1 - step(since, .7, 1.1) : 0, eyes = [lerp(look[0], clamp((tap?.x ?? 0) / 3), toTap), lerp(look[1], clamp(((tap?.y ?? 0) - 3) / 3, -1), toTap)];
     const list = [{ x: 0, paint: (S) => { air(S, k, clock, p, top); if (since < .9) { const r = .5 + since * 3.4; S.mark(RING, tap.x, tap.y, 2.4, r, r, { c: k.c.gold, a: .8 * (1 - since / .9), k: .03 * (1 - since * .6), v: 1, face: "cam" }); S.mark(GLOW, tap.x, tap.y, 2.4, r, r, { c: k.c.gold, a: .5 * (1 - since / .9), face: "cam", add: k.dark }); } } }];

@@ -7,6 +7,10 @@ import { BRAND, DATA, STAGE_META, STAGE_ORDER, STEP, TYPE } from "../../theme.js
 export const rgb = (h) => { const s = h.replace("#", ""), n = parseInt(s.length === 3 ? s.replace(/./g, "$&$&") : s.slice(0, 6), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(v * 255)).join(",")},${a})`;
+// words on colour: a colour deep enough for white words, and the ink that reads on one
+const bright = (c) => c.reduce((s, v, i) => s + v ** 2.2 * [.213, .715, .072][i], 0);
+export const under = (c, to = .17) => { while (bright(c) > to) { const m = (c[0] + c[1] + c[2]) / 3; c = c.map((v) => Math.max(0, (m + (v - m) * 1.05) * .96)); } return c; };
+export const inkOn = (c) => (bright(c) > .19 ? "#0F1A2C" : "#FFFFFF");
 export const ROSE = "#F472B6";                                                   // Patient Experience, as on the Benefits page
 
 // sky, horizon, ground: the air a surface reflects · key, rim: the lamps · mirror: how clearly the floor reflects
@@ -35,8 +39,12 @@ const CTA = {
   nero: ["linear-gradient(180deg,#F0D9A6,#D9B26C 58%,#C39A54)", "#141004", "rgba(217,178,108,.55)", "#E3C07E"], hashiya: ["linear-gradient(180deg,#2F40A8,#1E2C86 60%,#182372)", "#FFF6DF", "rgba(30,44,134,.5)", "#24318F"],
 };
 
+const keyOf = (T) => activeTheme() || (T.mode === "light" ? "light" : "dark");
+/** The bright button, for the invitation as well: the same one before the tour and in it. */
+export const buttonOf = (T) => { const [background, color, glow] = CTA[keyOf(T)] || CTA[T.mode === "light" ? "light" : "dark"]; return { background, color, boxShadow: `inset 0 1px 0 rgba(255,255,255,.42),0 12px 26px -12px ${glow}` }; };
+
 export function makeLook(T) {
-  const theme = activeTheme(), key = theme || (T.mode === "light" ? "light" : "dark"), dark = T.mode !== "light", R = ROOM[key] || ROOM[dark ? "dark" : "light"], [family, weight, spacing, grow, lead = 1.12] = HEAD[key] || [brandSerif(), 600, "-0.012em", 1], [bg, ink, glow, worm] = CTA[key] || CTA[dark ? "dark" : "light"];
+  const key = keyOf(T), dark = T.mode !== "light", R = ROOM[key] || ROOM[dark ? "dark" : "light"], [family, weight, spacing, grow, lead = 1.12] = HEAD[key] || [brandSerif(), 600, "-0.012em", 1], [bg, ink, glow, worm] = CTA[key] || CTA[dark ? "dark" : "light"];
   const hex = { panel: R.panel, edge: R.edge, sheet: R.sheet, sheetEdge: R.sheetEdge, sheetInk: R.sheetInk, deep: R.deep, visor: R.visor, eye: R.eye, shell: R.bot[0], shellHi: R.bot[1],
     page: T.page, surface: T.surface, raised: T.surfaceRaised, text: T.text, soft: T.textSoft, muted: T.muted, gold: BRAND.gold, goldDeep: BRAND.goldDeep, blue: BRAND.blueBright, blueDeep: BRAND.blue, navy: BRAND.navy,
     su: STEP.su, df: STEP.df, approved: STEP.approved, released: STEP.released, paid: STEP.paid, green: DATA.positive, amber: DATA.warning, red: DATA.danger, info: DATA.info, cyan: DATA.cyan, violet: DATA.violet, neutral: DATA.neutral, rose: ROSE };

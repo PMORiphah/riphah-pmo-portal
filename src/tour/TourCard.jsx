@@ -4,25 +4,26 @@ import { AssistantAvatar } from "../AssistantAvatar.jsx";
 import { TourForm } from "./TourForm.jsx";
 
 /* The assistant speaking: its card in the guided tour. It stands half out of the card's top edge, its words arrive one after the
-   other, and the row at the foot shows how far the tour has come. DeskTour decides where the card sits and which of its two shapes
+   other, and the row at the foot shows how far the tour has come. On the last step it has flown to its own corner (`alone`). DeskTour decides where the card sits and which of its two shapes
    it takes: tall beside a narrow thing, wide above or below a broad one. */
 
-export const FORMS = [{ key: "tall", w: 436 }, { key: "wide", w: 860 }], OVER = 50;
+export const FORMS = [{ key: "tall", w: 436 }, { key: "wide", w: 700 }], OVER = 50;
 
-const Words = ({ text }) => text.split(" ").map((w, n) => <span key={n}>{n > 0 && " "}<i style={{ "--n": n }}>{w}</i></span>);
+// The last three words stay together: no line of the card is a single word.
+const Words = ({ text }) => text.replace(/ (\S+) (\S+)$/, "\u00a0$1\u00a0$2").split(" ").map((w, n) => <span key={n}>{n > 0 && " "}<i style={{ "--n": n }}>{w}</i></span>);
 
-export const TourCard = forwardRef(function TourCard({ T, inner, step, i, n, parts, spot, up, voice, speaking, onVoice, onNext, onBack, onPart, onClose }, ref) {
+export const TourCard = forwardRef(function TourCard({ T, inner, step, i, n, parts, spot, up, alone, voice, speaking, onVoice, onNext, onBack, onPart, onClose }, ref) {
   const wide = spot.key === "wide";
   // The box glides to the size of the new words; the assistant stands outside the part that is clipped.
   const [h, setH] = useState(null);
-  useLayoutEffect(() => { setH(inner.current?.offsetHeight || null); }, [i, n, wide, inner]);
+  useLayoutEffect(() => { setH(inner.current?.offsetHeight || null); }, [i, n, wide, alone, inner]);
   const [on, setOn] = useState(false);
   useLayoutEffect(() => { const f = requestAnimationFrame(() => setOn(true)); return () => cancelAnimationFrame(f); }, []);
   const last = i === n - 1;
   return (
     <section ref={ref} role="dialog" aria-label="Portal tour" aria-describedby="pmo-tour-say" tabIndex={-1} data-tour-card="" data-step={step.id} data-side={spot.side}
-      className={`tc${on ? " on" : ""}${up ? " up" : ""}`} style={{ transform: `translate3d(${Math.round(spot.x)}px,${Math.round(spot.y)}px,0)` }}>
-      <div className="tc-face"><AssistantAvatar T={T} size={100} boxScale={1.12} track={false} state={speaking ? "speaking" : "idle"} /></div>
+      className={`tc${on ? " on" : ""}${up ? " up" : ""}${alone ? " alone" : ""}`} style={{ transform: `translate3d(${Math.round(spot.x)}px,${Math.round(spot.y)}px,0)` }}>
+      <div className="tc-face" style={{ visibility: alone ? "hidden" : undefined }}><AssistantAvatar T={T} size={100} boxScale={1.12} track={false} state={speaking ? "speaking" : "idle"} /></div>
       <div className={`tc-box${wide ? " w" : ""}`} style={{ width: spot.w, height: h || undefined }}>
         <div ref={inner} className={`tc-in${wide ? " wide" : ""}`}>
           <div className="tc-top">

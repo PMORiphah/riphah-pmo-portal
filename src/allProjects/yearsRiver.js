@@ -1,6 +1,6 @@
 // The living river of All Projects: one WebGL2 canvas behind the words. Nothing here knows about budgets: it gets a layout
 // (yearsLayout.js) with colours, and is told which year is chosen, what a search found and what is pointed at.
-//   mountRiver(host, { onStart, onFail }) → { set(scene), state(s), destroy() }
+//   mountRiver(host, { whole, onStart, onFail }) → { set(scene), state(s), destroy() }; whole: there at once, not formed again
 import { FS_FLOW, FS_HALO, MAX, TW, VS } from "./yearsShaders.js";
 import { clamp, lerp } from "./yearsLayout.js";
 
@@ -23,15 +23,21 @@ function tile() {
 
 function build(cv) {
   const gl = cv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" }); if (!gl) return null;
-  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error("river: " + gl.getShaderInfoLog(o)); return o; };
-  const prog = (f) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error("river: " + gl.getProgramInfoLog(p));
-    const u = {}; gl.useProgram(p); ["tN", "tT", "tM"].forEach((n, i) => gl.uniform1i(gl.getUniformLocation(p, n), i)); return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
-  const flow = prog(FS_FLOW), halo = prog(FS_HALO), tex = [0, 1, 2].map((i) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, i === 1 ? gl.NEAREST : gl.LINEAR); if (i) for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; });
+  // Every program is handed over first and asked about later: the browser translates them side by side while the page goes on.
+  const side = gl.getExtension("KHR_parallel_shader_compile"), all = [];
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  const prog = (f) => { const p = gl.createProgram(), u = {}, parts = [sh(gl.VERTEX_SHADER, VS), sh(gl.FRAGMENT_SHADER, f)]; parts.forEach((o) => gl.attachShader(p, o)); gl.linkProgram(p); all.push({ p, parts }); return { p, u: (n) => (n in u ? u[n] : (u[n] = gl.getUniformLocation(p, n))) }; };
+  let done = false; const ready = (now) => {
+    if (done) return true; if (!now && side && !all.every(({ p }) => gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR))) return false;
+    for (const { p, parts } of all) { if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error("river: " + [gl.getProgramInfoLog(p), ...parts.map((o) => gl.getShaderInfoLog(o))].join(" ")); gl.useProgram(p); ["tN", "tT", "tM"].forEach((n, i) => gl.uniform1i(gl.getUniformLocation(p, n), i)); }
+    return (done = true);
+  };
+  const flow = prog(FS_FLOW), halo = prog(FS_HALO); [0, 1, 2].forEach((i) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, i === 1 ? gl.NEAREST : gl.LINEAR); if (i) for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
   const z = tile(); gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, z.N, z.N, 0, gl.RGBA, gl.FLOAT, z.out);
   const vb = gl.createBuffer(), va = gl.createVertexArray(); gl.bindVertexArray(va); gl.bindBuffer(gl.ARRAY_BUFFER, vb); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, i * 16); }
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
   let soft = false; try { const x = gl.getExtension("WEBGL_debug_renderer_info"); soft = /swiftshader|llvmpipe|software|basic render/i.test(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { /* unknown: a real one */ }
-  return { gl, flow, halo, tex, vb, va, soft };
+  return { gl, flow, halo, vb, va, soft, ready };
 }
 
 // All streams as one strip of triangles, in drawing order.
@@ -51,8 +57,8 @@ function strands(L) {
 }
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return Math.imul(h ^ (h >>> 13), 2654435761) >>> 0; };
 
-export function mountRiver(host, { onStart, onFail } = {}) {
-  let cv = document.createElement("canvas"), G = null, S = null, count = 0, raf = 0, dead = false, seen = false, started = !!window.__PMO_SIM__, clock = 41, run = started ? 9 : 0 /* the Simulation shows it formed, and flowing */, last = 0, acc = 0, gear = 0, slow = 0, nslow = 0, was = 0, capped = false, tick = 0, fence = null, wait = 3, swellAt = -1e4, mask = null, P = null;
+export function mountRiver(host, { whole, onStart, onFail } = {}) {
+  let cv = document.createElement("canvas"), G = null, S = null, count = 0, raf = 0, dead = false, seen = false, started = false, clock = 41, run = whole || window.__PMO_SIM__ ? 9 : 0 /* the Simulation shows it formed, and flowing */, last = 0, acc = 0, gear = 0, slow = 0, nslow = 0, was = 0, good = 0, ups = 0, capped = false, quick = false, tick = 0, fence = null, wait = 3, swellAt = -1e4, mask = null, P = null;
   const hq = HQ(), still = matchMedia("(prefers-reduced-motion: reduce)").matches && !hq;
   const cur = { lift: [], lit: [], on: [], matching: 0, matchMix: 1, hotMix: 1, hot: 0, ptr: 0 }, want = { lift: [], lit: [], on: [], matching: 0, hot: 0, match: null, id: null, ptr: null, px: 0, py: 0 };
   cv.setAttribute("aria-hidden", "true"); cv.style.cssText = "position:absolute;inset:0;pointer-events:none;display:block"; host.appendChild(cv);
@@ -74,12 +80,12 @@ export function mountRiver(host, { onStart, onFail } = {}) {
     use(G.halo, 40); gl.blendEquation(gl.MAX); gl.drawArrays(gl.TRIANGLE_STRIP, 0, count); gl.blendEquation(gl.FUNC_ADD); use(G.flow, 1.2); gl.drawArrays(gl.TRIANGLE_STRIP, 0, count);
   };
   // Without a graphics chip: a small whole picture per frame while the river forms, then a sharp one made in slices, one per
-  // frame, and shown when it is complete. The page stays quick and nothing is ever blurred at rest.
+  // frame, and shown when it is complete. A choice is answered the same way (quick), without easing. The page stays quick and nothing is ever blurred at rest.
   const slice = () => {
-    const { gl } = G, small = run < FORM + 0.25, w = Math.round(cv.width * (small ? 0.5 : 1)), h = Math.round(cv.height * (small ? 0.5 : 1));
+    const { gl } = G, small = quick || run < FORM + 0.25, w = Math.round(cv.width * (small ? 0.5 : 1)), h = Math.round(cv.height * (small ? 0.5 : 1));
     if (P?.w !== w || P.h !== h) { if (P) { gl.deleteTexture(P.t); gl.deleteFramebuffer(P.f); } P = { w, h, at: 0, n: small ? 1 : 12, t: gl.createTexture(), f: gl.createFramebuffer() }; gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, P.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, P.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, P.t, 0); }
     if (!P.at) { step(acc); acc = 0; } gl.bindFramebuffer(gl.FRAMEBUFFER, P.f); gl.enable(gl.SCISSOR_TEST); const x0 = Math.floor((w * P.at) / P.n); gl.scissor(x0, 0, Math.floor((w * (P.at + 1)) / P.n) - x0, h); draw(w, h); gl.disable(gl.SCISSOR_TEST);
-    if (++P.at >= P.n) { P.at = 0; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, cv.width, cv.height, gl.COLOR_BUFFER_BIT, small ? gl.LINEAR : gl.NEAREST); } gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (++P.at >= P.n) { P.at = 0; quick = false; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, P.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null); gl.blitFramebuffer(0, 0, w, h, 0, 0, cv.width, cv.height, gl.COLOR_BUFFER_BIT, small ? gl.LINEAR : gl.NEAREST); } gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
   };
   const step = (real) => {
@@ -89,10 +95,18 @@ export function mountRiver(host, { onStart, onFail } = {}) {
     if (run > FORM + 0.6) { swellAt += dt * 330; if (swellAt > S.L.S1 + 900) swellAt = S.L.S0 - 260; }
   };
   const lazy = () => G.soft && !hq;
+  // The sharpness follows the machine: down a gear when 48 frames in a row are slow on average (one long pause counts as one slow
+  // frame), up again after six good seconds, twice at most. A screen that only ever gives 30 pictures a second keeps it.
+  const pace = (dt) => {
+    slow += Math.min(dt, 0.05); if (++nslow < 48) return; const avg = slow / nslow; slow = nslow = 0;
+    if (!capped && gear === 2 && avg > 0.03 && avg < 0.0365 && Math.abs(avg - was) < 0.0012) { capped = true; gear = good = 0; fit(); }
+    else if (avg > (capped ? 0.041 : 0.0215)) { was = avg; good = 0; if (gear < 3) { gear++; fit(); } }
+    else if (gear && ups < 2 && (good += avg * 48) > 6) { good = 0; ups++; gear--; fit(); }
+  };
   const frame = (now) => {
     raf = 0; if (dead || !seen || document.hidden || still) return; raf = requestAnimationFrame(frame); const dt = Math.min(0.5, last ? (now - last) / 1000 : 0.016); last = now; acc += dt; tick++;
-    if (!started) { if (--wait > 0) return; started = true; onStart && onStart(); }
-    if (!lazy() && !hq && run > FORM + 0.4) { slow += dt; nslow++; if (nslow >= 48) { const avg = slow / nslow; slow = nslow = 0; if (!capped && gear === 2 && avg > 0.03 && avg < 0.0365 && Math.abs(avg - was) < 0.0012) { capped = true; gear = 0; fit(); } else if (avg > (capped ? 0.041 : 0.0215)) { was = avg; if (gear < 3) { gear++; fit(); } } } }
+    if (!started) { try { if (--wait > 0 || !G.ready(wait < -240)) return; } catch { fail(); return; } started = true; onStart && onStart(); }
+    if (!lazy() && !hq && run > FORM + 0.4) pace(dt);
     if (lazy()) { const { gl } = G; if (fence) { if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return; gl.deleteSync(fence); fence = null; } slice(); return; }
     if (gear > 2 && tick % 2) return; step(acc); acc = 0; draw();
   };
@@ -105,7 +119,7 @@ export function mountRiver(host, { onStart, onFail } = {}) {
   const self = {
     set(scene) {
       const same = S && S.L === scene.L; S = scene; const { gl } = G; if (!same) { const m = mesh(S.L); count = m.length / 16; gl.bindBuffer(gl.ARRAY_BUFFER, G.vb); gl.bufferData(gl.ARRAY_BUFFER, m, gl.STATIC_DRAW); gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TW, S.L.rows, 0, gl.RGBA, gl.FLOAT, strands(S.L)); mask = new Uint8Array(TW * S.L.rows * 4); if (want.match) paint(0, (id) => want.match.has(id), 2); send(); if (swellAt < -5000) swellAt = S.L.S0 - 260; }
-      fit(); if (still) { settle(); run = 9; draw(); } else { if (run > 0) draw(); play(); }
+      fit(); if (still) { G.ready(true); settle(); run = 9; draw(); if (!started) { started = true; onStart && onStart(); } } else { if (started) draw(); play(); }
     },
     /** lit, lift, on: one number per year · match: Set of IDs or null · id: the project pointed at · ptr: [x, y] or null */
     state(s) {
@@ -113,12 +127,12 @@ export function mountRiver(host, { onStart, onFail } = {}) {
       if ("match" in s && s.match !== want.match) { keep(0, 1); if (s.match) paint(0, (id) => s.match.has(id), 2); if (want.match || cur.matching > 0.02) cur.matchMix = 0; want.match = s.match; want.matching = s.match ? 1 : 0; send(); }
       if ("id" in s && s.id !== want.id) { keep(2, 3); paint(2, (id) => id === s.id, 2.6); cur.hotMix = 0; want.id = s.id; want.hot = s.id ? 1 : 0; send(); }
       if ("ptr" in s) { want.ptr = s.ptr; if (s.ptr) [want.px, want.py] = s.ptr; }
-      if (still) { settle(); draw(); }
+      if (still && S) { settle(); draw(); } else if (lazy() && "lit" in s) { settle(); quick = true; }
     },
     // test only: one exact moment
-    seek(t, o = {}) { cancelAnimationFrame(raf); raf = 0; seen = false; started = true; run = o.form ?? 9; clock = t; if (o.swell != null) swellAt = o.swell; settle(); draw(); },
+    seek(t, o = {}) { cancelAnimationFrame(raf); raf = 0; seen = false; started = true; G.ready(true); run = o.form ?? 9; clock = t; if (o.swell != null) swellAt = o.swell; settle(); draw(); },
     debug: () => ({ gear, soft: G && G.soft, run }),
-    destroy() { dead = true; cancelAnimationFrame(raf); io.disconnect(); document.removeEventListener("visibilitychange", vis); cv.removeEventListener("webglcontextlost", lost); if (window.__pmoRiver === self) delete window.__pmoRiver; if (G) { const x = G.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } cv.remove(); G = S = null; },
+    destroy() { if (dead) return; dead = true; cancelAnimationFrame(raf); io.disconnect(); document.removeEventListener("visibilitychange", vis); cv.removeEventListener("webglcontextlost", lost); if (window.__pmoRiver === self) delete window.__pmoRiver; if (G) { const x = G.gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); } cv.remove(); G = S = null; },
   };
   if (hq) window.__pmoRiver = self;
   return self;

@@ -4,12 +4,14 @@ import { ArrowRight } from "lucide-react";
 import { AssistantAvatar } from "../AssistantAvatar.jsx";
 import { deskCss, tourVars } from "./deskCss.js";
 import { makeGaze } from "./gaze.js";
-import { LENGTH } from "./plan.js";
+import { buttonOf } from "./phone/look.js";
+import { LENGTH, whole } from "./plan.js";
 
 /* The invitation to the tour: on a computer the assistant's card at the bottom right, on a phone a sheet from the bottom.
    Never shown to the PMO. App decides when; the answer is kept on the person's profile. */
 
 const css = `
+body.pmo-inviting [data-assistant-dock]{opacity:0;pointer-events:none}
 .ti{position:fixed;right:26px;bottom:26px;z-index:1500;width:424px;color:var(--tx);font-family:var(--fb);-webkit-font-smoothing:antialiased;animation:tiUp .7s cubic-bezier(.2,.86,.2,1) both}
 @keyframes tiUp{from{opacity:0;transform:translate3d(0,46px,0) scale(.95)}}
 .ti .tc-box{overflow:hidden;padding:18px 22px 18px}
@@ -38,6 +40,8 @@ const css = `
 
 export default function TourInvite({ T, phone, role, name, count, again, onStart, onLater }) {
   const box = useRef(null), [off, setOff] = useState(false);
+  // The assistant has come over to the card: its corner is empty meanwhile.
+  useLayoutEffect(() => { document.body.classList.add("pmo-inviting"); return () => document.body.classList.remove("pmo-inviting"); }, []);
   useLayoutEffect(() => {
     if (!phone) { const g = makeGaze(box.current?.querySelector(".av-root"), !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches); const t = setTimeout(() => g.at(innerWidth * 0.4, innerHeight * 0.35), 1600); return () => { clearTimeout(t); g.end(); }; }
   }, [phone]);
@@ -47,7 +51,7 @@ export default function TourInvite({ T, phone, role, name, count, again, onStart
   const says = <>{again ? "A good deal is new in the portal since we last met. " : "I am the portal assistant. "}{follow}Shall I show you around? It takes {length}.</>;
   const go = () => onStart(box.current?.getBoundingClientRect());
   const later = () => { setOff(true); setTimeout(onLater, phone ? 240 : 0); };
-  const hello = name ? `Hello${again ? " again" : ""}, ${name}` : "Hello";
+  const hello = name ? `Hello${again ? " again" : ""}, ${whole(name)}` : "Hello";
   return createPortal(
     <div style={tourVars(T)}>
       <style>{deskCss + css}</style>
@@ -57,7 +61,7 @@ export default function TourInvite({ T, phone, role, name, count, again, onStart
           <div className="th-face"><AssistantAvatar T={T} size={132} boxScale={1.16} track={false} state="hover" /></div>
           <div className="tp-box">
             <h2>{hello}</h2><p>{says}</p>
-            <button type="button" className="tb go" style={{ marginTop: 20 }} onClick={go}>Show me around <ArrowRight size={18} strokeWidth={2.4} /></button>
+            <button type="button" className="tb go" style={{ marginTop: 20, ...buttonOf(T) }} onClick={go}>Show me around <ArrowRight size={18} strokeWidth={2.4} /></button>
             <button type="button" className="tb by" onClick={later}>Not now</button>
           </div>
         </section>

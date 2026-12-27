@@ -9,8 +9,8 @@ const wallOf = (h, U) => { const t = clamp((h / U - 8) / 34), q = t * t * (3 - 2
 export function budgetParts(row) {
   const n = (v) => Math.max(0, Number(v) || 0), released = n(row.released), spent = n(row.spent), ordered = n(row.ordered), left = released - spent - ordered, over = left < -0.5 ? -left : 0, out = spent + ordered, scale = Math.max(released, spent, ordered, over, 1);
   const flow = released > 0 ? 1 : 0, f = !flow ? [0, 0, 0] : over ? [spent / out, ordered / out, 0] : [spent / released, ordered / released, Math.max(0, left) / released], level = (v) => (v > 0.5 ? Math.max(0.03, v / scale) : 0);
-  const prior = Math.min(n(row.priorReleased), released), inYear = released - prior, share = (v) => (released > 0 ? (v / released) * 100 : null);
-  return { released, spent, ordered, left: Math.max(0, left), over, prior, inYear, shares: [share(spent), share(ordered), share(over || Math.max(0, left))],
+  const prior = Math.min(n(row.priorReleased), released), inYear = released - prior;
+  return { released, spent, ordered, left: Math.max(0, left), over, prior, inYear,
     v: { f0: f[0], f1: f[1], f2: f[2], l0: level(spent), l1: level(ordered), l2: level(over || left), prior: prior > 0 && inYear > 0 ? prior / released : 1, over: over ? 1 : 0, flow } };
 }
 
