@@ -577,8 +577,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         ...(gal.total > 0 ? [
           { test: () => galleryLoaded(), label: "gallery pictures", timeout: 8 },
           ...(named ? [
-            { travel: () => (q(named)?.matches("[data-gallery-feature]") ? [{ fill: "[data-gallery-feature]", left: true, word: "here", plus: -1.5 }, { on: named, zoom: 1.12, word: "here", plus: 1.6 }]
-              : [{ fill: "[data-gallery-feature]", left: true, word: "here", plus: -2.4 }, { on: named, zoom: 1.9, scroll: named, word: "here", plus: 0.9 }]) },
+            { travel: () => (q(named)?.matches("[data-gallery-feature]") ? [{ fill: "[data-gallery-feature]", left: true, word: "site", plus: 0.6 }, { on: named, zoom: 1.12, word: "here", plus: 1.6 }]
+              : [{ fill: "[data-gallery-feature]", left: true, word: "site", plus: 0.2 }, { on: named, zoom: 1.9, scroll: named, word: "here", plus: 1 }]) },
             { word: "here", frac: 0.9, plus: 0.4, ifWord: true, spot: [named], view: "stay" },
           ] : [
             { travel: [{ fill: "[data-gallery-feature]", left: true, s: 1.9 }, { whole: true, end: 1 }] },
