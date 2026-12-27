@@ -585,7 +585,7 @@ function SidebarSharedSimButton({ T, sim, mini, icon }) {
   const title = status === "updating" ? "The portal was updated after the PMO shared this simulation. The PMO will share it again."
     : status === "reload" ? "Reload the portal, then press Simulation."
       : status === "loading" ? "Loading the simulation…"
-        : busy ? "Preparing the simulation…" : "Play the 2-minute simulation the PMO shared with you. It opens in a new tab and starts by itself.";
+        : busy ? "Preparing the simulation…" : "Play the simulation the PMO shared with you (under four minutes). It opens in a new tab and starts by itself.";
   const disabled = busy || status === "loading" || status === "updating";
   const click = () => { if (status === "reload") { window.location.reload(); return; } if (!disabled) onPlay(); };
   const dot = fresh && status === "ok" && !busy ? (
@@ -677,7 +677,7 @@ function SimShareNotice({ T, sim, kind, status, isMobile, onPlay, onClose }) {
             <Button T={T} variant="primary" icon={MonitorPlay} onClick={onPlay} disabled={status !== "ok"} loading={status === "loading"}>Play now</Button></>
         : <Button T={T} variant="primary" onClick={onClose}>OK</Button>}>
       <div style={{ ...TYPE.body, color:T.text, lineHeight:1.6 }}>
-        The PMO has shared a 2-minute simulation of the portal with you (data as of {asOf}). {where}
+        The PMO has shared a simulation of the portal with you, under four minutes long (data as of {asOf}). {where}
       </div>
     </Modal>
   );
@@ -10788,9 +10788,9 @@ const PmoPresentationsPage = WORKSPACE_ON ? lazy(() => import("./PmoPresentation
   return { PmoPresentations: () => null };
 }).then(m => ({ default: m.PmoPresentations }))) : null;
 // PMO Workspace: a switch Goals & Tasks | Presentations above the page (same look as Campus Sites | Compare).
-// Last view kept in localStorage "pmo-workspace-view".
+// Last view kept in localStorage "pmo-workspace-view" (the Simulation always starts on Goals & Tasks).
 function PmoWorkspace({ T, goals }) {
-  const [view, setViewRaw] = useState(() => { try { return localStorage.getItem("pmo-workspace-view") === "presentations" ? "presentations" : "goals"; } catch (_) { return "goals"; } });
+  const [view, setViewRaw] = useState(() => { try { return !window.__PMO_SIM__ && localStorage.getItem("pmo-workspace-view") === "presentations" ? "presentations" : "goals"; } catch (_) { return "goals"; } });
   const setView = (v) => { setViewRaw(v); try { localStorage.setItem("pmo-workspace-view", v); } catch (_) { /* ignore */ } };
   const vp = useViewport();
   return (
@@ -11732,8 +11732,8 @@ function ActivityLogPage({ T, session, supa }) {
   const [entityFilter, setEntityFilter] = useState("");
   const [dateFrom,     setDateFrom]     = useState("");
   const [dateTo,       setDateTo]       = useState("");
-  // Pages of 500, newest first; "Load older" asks for the next 500.
-  const PAGE = 500;
+  // Pages of 500, newest first; "Load older" asks for the next 500. The Simulation holds the newest 200 (sim/packs/log.js).
+  const PAGE = window.__PMO_SIM__ ? 200 : 500;
   const [limit,        setLimit]        = useState(PAGE);
   const [more,         setMore]         = useState(false);
   const [openRow,      setOpenRow]      = useState(null);
@@ -12067,10 +12067,10 @@ function ActivityLogPage({ T, session, supa }) {
       <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page }}>
         <div style={{ padding: vpL.isMobile ? `${SP.md}px ${SP.md}px 0` : `${SP.lg}px ${SP.xl}px 0` }}>
           <AdmPageHero T={T} data-log-hero kicker="Administration · Audit trail" icon={Activity}
-            title={loading && !entries.length ? "Reading the activity log…"
+            title={<span data-tour="log-title">{loading && !entries.length ? "Reading the activity log…"
               : !entries.length ? (hasFilters ? "No entries match these filters" : "Nothing has been recorded yet")
               : changes7 ? `${full7 ? "" : "At least "}${changes7.toLocaleString("en-US")} change${changes7 === 1 ? "" : "s"}${hasFilters ? " matching the filters" : ""} in the last 7 days by ${people7} ${people7 === 1 ? "person" : "people"}`
-              : `A quiet week: the latest entry is from ${fmtDT(entries[0].created_at).date}`}
+              : `A quiet week: the latest entry is from ${fmtDT(entries[0].created_at).date}`}</span>}
             sub={`Every change, sign-in, email and push in one feed, newest first · nothing here can be edited${oldest ? ` · ${entries.length.toLocaleString("en-US")} entries back to ${oldest}` : ""}`}
             kpis={spark14.some(Boolean) ? [
               { label:"Entries (14 days)", value:String(spark14.reduce((a, b) => a + b, 0)) + plus14, sub: full14 ? "per day, oldest to today" : `latest loaded only · back to ${oldest}`, icon:Activity, color:GOLD, spark:spark14 },
@@ -12160,7 +12160,7 @@ function ActivityLogPage({ T, session, supa }) {
                   const openIt = sid ? () => setOpenSession(sid) : tourUser ? () => setOpenTour({ userId: tourUser, name: e.actor_name }) : toggleRow;
                   const burst = e._burst;
                   return (
-                    <div key={e.id} data-log-entry={e.action} className="ds-tr" style={{ position:"relative", display:"flex", gap: vpL.isMobile ? 10 : 14,
+                    <div key={e.id} data-log-entry={e.action} data-log-id={e.id} className="ds-tr" style={{ position:"relative", display:"flex", gap: vpL.isMobile ? 10 : 14,
                       alignItems:"flex-start", padding: vpL.isMobile ? "10px 10px 10px 0" : "10px 14px 10px 0", borderRadius:R.md,
                       background: isOpen ? T.card2 : "transparent" }}>
                       <div style={{ position:"relative", zIndex:1, paddingLeft: vpL.isMobile ? 0 : 0, display:"flex" }}>
@@ -12197,7 +12197,7 @@ function ActivityLogPage({ T, session, supa }) {
                         {!burst && !isOpen && <AdmDiffChips T={T} entry={e} names={names} max={vpL.isMobile ? 2 : 3} />}
                         {e.action === "import" && e.details?.snapshot_id && <div onClick={ev => ev.stopPropagation()}><RestoreSnapshotButton T={T} session={session} entry={e} /></div>}
                         {isOpen && (
-                          <div className="pmo-in" onClick={ev => ev.stopPropagation()} style={{ marginTop:SP.sm, padding:"10px 14px", borderRadius:R.md, cursor:"auto",
+                          <div data-log-open="" className="pmo-in" onClick={ev => ev.stopPropagation()} style={{ marginTop:SP.sm, padding:"10px 14px", borderRadius:R.md, cursor:"auto",
                             background:T.surface, border:`1px solid ${T.border}`, boxSizing:"border-box", maxWidth:900 }}>
                             {burst
                               ? <BurstList T={T} entry={e} fmtTime={d => { const f = fmtDT(d); return `${f.date} ${f.time}`; }} />

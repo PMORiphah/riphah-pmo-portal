@@ -17,6 +17,7 @@
 // fingerprint, plan, stale.
 import { TABLES, MASK, SETTINGS_KEYS, CAPS, columnsOf, keysOf, hasContact, isTextColumn } from "./schema.js";
 import { TEMPLATES, keyOf, fill } from "./requests.js";
+import { packIds } from "../packs/index.js";
 import { canon, fingerprintOf, sha256Hex } from "./canon.js";
 import { selectPlan } from "./select.js";
 
@@ -133,6 +134,7 @@ const planIds = (s) => ({
   updatesId: s?.plan?.updates?.projectId ?? null,
   pastId: s?.plan?.past?.id ?? null,
   reportId: s?.plan?.report?.id ?? null,
+  ...packIds(s?.plan),
 });
 /** key → template, for every template whose placeholders the plan fills (first template wins). */
 export function allowedResponses(s) {
@@ -446,6 +448,8 @@ function checkRow(table, row, pc, { embeds = null, prefix = "", full = false, wh
       default:
     }
   }
+  const { clean } = TABLES[table];
+  if (clean && canon(clean(row)) !== canon(row)) bad("schema", `${table}: a row holds text that stays in the portal`);
   if (full) for (const k of cols.keys()) if (!own(row, k)) bad("schema", `${table}: column ${k} missing`);
 }
 

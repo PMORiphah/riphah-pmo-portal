@@ -13,6 +13,8 @@
 //
 // No data here: the lists are selectors and generic English words.
 
+import { PACK_GUARD } from "../packs/index.js";
+
 export const ACTIONS = Object.freeze(["click", "type", "pick", "option", "key", "store", "do"]);
 
 export class ReadOnlyViolation extends Error {
@@ -25,12 +27,12 @@ export class ReadOnlyViolation extends Error {
 }
 
 export const NAV_OK = Object.freeze(["cmd", "proj", "camp", "perf", "risks", "cashflow", "schedule", "past", "reports", "upd",
-  "photowall", "team", "users"]);
-export const TAB_OK = Object.freeze(["budgeting", "investments", "pipeline", "documents", "wbs"]);
-export const TYPE_OK = Object.freeze(['[data-tour="projects-search"]', '[data-tour="past-search"]']);
-export const PICK_OK = Object.freeze(['[data-tour="timeline-campus"]', '[data-tour="gallery-campus"]', '[data-tour="sites-campus"]']);
+  "photowall", "team", "users", ...PACK_GUARD.nav]);
+export const TAB_OK = Object.freeze(["budgeting", "investments", "pipeline", "documents", "wbs", ...PACK_GUARD.tab]);
+export const TYPE_OK = Object.freeze(['[data-tour="projects-search"]', '[data-tour="past-search"]', ...PACK_GUARD.type]);
+export const PICK_OK = Object.freeze(['[data-tour="timeline-campus"]', '[data-tour="gallery-campus"]', '[data-tour="sites-campus"]', ...PACK_GUARD.pick]);
 export const KEY_OK = Object.freeze(["Escape"]);
-export const STORE_OK = Object.freeze(["pmo-campus-view"]);
+export const STORE_OK = Object.freeze(["pmo-campus-view", ...PACK_GUARD.store]);
 export const HELPERS_OK = Object.freeze(["revealNav"]);
 const COMPARE_TICK = '[data-tour="compare-table"] tr[data-campus] input[type="checkbox"]';
 const BULK = '[data-tour="bulk-preview"]';
@@ -54,11 +56,14 @@ export const CLICK_RULES = Object.freeze([
   { name: "report-back", sel: '[data-tour="report-back"]' },
   { name: "assign-pm", sel: '[data-tour="assign-pm"]' },
   { name: "cancel", sel: "button", test: (m) => isBulkCancel(m), self: true },
+  ...PACK_GUARD.click,
+  // A place where every control may be pressed (still never a writing word, never a field): a pack names it.
+  { name: "inside", sel: 'button, a[href], [role="button"], [role="option"], [role="tab"]', test: (m) => PACK_GUARD.inside.some((s) => m.closest(s)) },
 ]);
 
 // Always refused, whatever matched above.
 export const DENY_WORDS = /^(assign to|save|publish|refresh figures|discard|delete|yes|no|remove|unassign|change|replace|mark|dismiss|create|share|chat|check now|reorder|post|reply|send|email|confirm|upload|import|export|download|print|save as pdf|deactivate|reset password|create user|welcome|new report|new project|move|edit|set targets|read the charter|confirm all|add|nudge)\b/i;
-export const DENY_INSIDE = Object.freeze(['[data-tour="pm-select"]', 'td[data-col="phone"]', '[data-tab="deliverables"]',
+export const DENY_INSIDE = Object.freeze(['[data-tour="pm-select"]', 'td[data-col="phone"]',
   '[data-filter="delayed"]', '[contenteditable]:not([contenteditable="false"])', 'a[href^="mailto:"]', 'a[href^="tel:"]',
   'a[href*="wa.me"]']);
 

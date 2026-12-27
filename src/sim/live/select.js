@@ -12,6 +12,8 @@ import { STAGE_META, DATA } from "../../theme.js";
 import { fmtM, fmtP, mLabel, MONTH_NAMES, fmtDayReport, fmtStampGB, hhmmPKT, pktDateOf } from "./format.js";
 import { TEXT_MASK } from "./schema.js";
 
+import { packPlans } from "../packs/index.js";
+
 export const PLAN_VERSION = 1;
 
 // ── small helpers ────────────────────────────────────────────────────────────
@@ -663,7 +665,7 @@ export function selectPlan(tables, ctx = {}) {
   const users = usersOf(tables, ctx, compare, rejected);
   delete users._eligible;
 
-  return {
+  const plan = {
     v: PLAN_VERSION,
     asOf,
     dashboard: dashboardOf(pd, kpis),
@@ -684,6 +686,7 @@ export function selectPlan(tables, ctx = {}) {
     report: reportOf(tables, ctx, rejected),
     flags: { typedTexts: typedTextsOf(kpis), overrideRejected: [...new Set(rejected)].sort() },
   };
+  return { ...plan, ...packPlans(tables, ctx, plan) };
 }
 
 /**

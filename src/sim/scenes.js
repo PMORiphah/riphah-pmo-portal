@@ -1,4 +1,4 @@
-// PMO Simulation: the scenes of the 2:30 run on live portal data. Owner: B3b. Spec: contract §H.2,
+// PMO Simulation: the scenes of the run (under four minutes) on live portal data. Owner: B3b. Spec: contract §H.2,
 // from the approved storyboard's ACTIONS (final.md) with the brief's overrides.
 //
 // buildScenes({ plan, lines, meta }) returns 21 scenes (n 0 opening … 19, 20 closing) as data for
@@ -29,6 +29,8 @@
 //     { when: fn(api) } on any step skips it when fn() is false.
 //   Targets (t) are selectors, or functions returning elements, evaluated when used (spotlights:
 //   every frame). Every click, type, pick, key, storage write and helper goes through guard.js.
+import { PACKS } from "./packs/index.js";
+import { inOrder } from "./live/lines.js";
 import { attr, one, hasText, textOf, widen, visibleRect } from "./director/dom.js";
 import { sayText, sayInt, sayPercent, sayCampus } from "./live/say.js";
 
@@ -37,15 +39,14 @@ const qa = (s) => Array.from(document.querySelectorAll(s));
 const NAV = (id) => attr("data-nav", id);
 
 // ── helpers (registered: guard.js HELPERS_OK) ────────────────────────────────────────────────────
-/** On a short screen the docked caption covers the lower sidebar items: scroll the sidebar's own list
- *  (never the page) so this item sits above the caption. */
+/** On a short screen the lower sidebar items can be out of sight: scroll the sidebar's own list (never the page) to this one. */
 export function revealNav(id) {
   const el = q(NAV(id)), cap = q('[data-sim-ui="caption"]');
   const nav = el?.closest("nav");
   if (!el || !nav) return;
   const r = el.getBoundingClientRect(), n = nav.getBoundingClientRect();
-  const c = cap ? cap.getBoundingClientRect() : null;
-  const limit = Math.min(c ? c.top - 10 : window.innerHeight - 10, n.bottom);
+  const c = cap ? cap.getBoundingClientRect() : null, over = c && c.left < r.right && c.right > r.left;
+  const limit = Math.min(over ? c.top - 10 : window.innerHeight - 10, n.bottom);
   if (r.bottom > limit) nav.scrollBy({ top: r.bottom - limit + 6, behavior: "smooth" });
 }
 export const HELPERS = Object.freeze({ revealNav });
@@ -56,7 +57,7 @@ function navInView(id) {
   const r = visibleRect(el);
   if (!r) return null;
   const cap = q('[data-sim-ui="caption"]')?.getBoundingClientRect();
-  if (cap && r.top + r.height > cap.top - 2 && r.left < cap.left + cap.width) return null;
+  if (cap && r.top + r.height > cap.top - 2 && r.left < cap.right && r.left + r.width > cap.left) return null;
   return el;
 }
 
@@ -247,7 +248,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       ],
       beats: [
         { say: "s01" },
-        { spot: ['[data-tour="hero-total"]'] },
+        { spot: ['[data-tour="hero-total"]'], view: { max: 1.3 } },
         // The DF Recommended card with its tooltip, only while the card is live (no typed figure).
         { after: 1.4, when: () => dfLive, hover: '[data-kpi="df_recommended"]' },
         { when: () => dfLive, spot: ['[data-tour="hero-total"]', '[data-kpi="df_recommended"]',
@@ -283,7 +284,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       beats: [
         { say: "s03" },
         { tab: "pipeline", ready: '[data-tour="pipeline-stages"]' },
-        { spot: [{ union: () => qa('[data-kpi="pdd_not_submitted"], [data-kpi="pdd_submitted"], [data-kpi="in_df"], [data-kpi="in_ed"], [data-kpi="in_mt"], [data-kpi="approved"]') },
+        { spot: [{ union: () => qa('[data-kpi="pdd_not_submitted"], [data-kpi="pdds_submitted"], [data-kpi="in_df"], [data-kpi="in_ed"], [data-kpi="in_mt"], [data-kpi="approved"]') },
           '[data-tour="pipeline-stages"]'] },
         // At "await": the reviewer stage holding the most projects (never a stage at 0).
         { word: "await", frac: 0.4, when: (a) => !!reviewer && !a.plain("s03"),
@@ -667,6 +668,14 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
     // ── 20 · Closing ────────────────────────────────────────────────────────────────────────────
     { n: 20, chapter: 6, page: null, lines: ["c1"], closing: true, beats: [{ say: "c1" }] },
   ];
+
+  // The packs' scenes, then everything in playing order.
+  const H = { q, qa, one, attr, NAV, hasText, textOf, selected, widen, navInView, sayText, sayInt, sayC, sayName, plan: P, meta, story, storyOpen, openStory };
+  for (const p of PACKS) {
+    const mine = P[p.key];
+    if (mine && p.steps && byId.has(p.lines[0].id)) scenes.push({ n: p.scene, lines: p.lines.map((l) => l.id), ...(mine.skip ? { page: null, beats: [] } : p.steps(H, mine)) });
+  }
+  scenes.sort((a, b) => inOrder(a.n, b.n));
 
   for (const sc of scenes) {
     if (!sc.closing && skipOf(sc.lines)) { sc.skip = true; sc.skipReason = "the data has nothing for it to show"; }

@@ -14,16 +14,22 @@
 //   Selectors may use {storyId} {reviewer} {cell} {rowId} {A} {R} {S} {T} {assignCampus} {username}
 //   {reportId} {galleryCampus} {firstPhotoId}, filled from the plan by build.js.
 
+import { PACK_LINES } from "../packs/index.js";
+
+// The running order. A scene's number is only its name: 0 to 20 are the first Simulation's, 21 to 33 came on 28 Dec 2026 (packs/).
 export const CHAPTERS = Object.freeze([
-  { n: 1, title: "Portfolio", scenes: [0, 1, 2, 3, 4, 5] },
-  { n: 2, title: "Inside a project", scenes: [6, 7, 8] },
-  { n: 3, title: "Delivery", scenes: [9, 10, 11] },
-  { n: 4, title: "Sites and people", scenes: [12, 13, 14] },
-  { n: 5, title: "Follow-up", scenes: [15, 16, 17] },
-  { n: 6, title: "Reporting and team", scenes: [18, 19] },
+  { n: 1, title: "Budget", scenes: [0, 1, 4, 2, 3, 5, 21, 22] },
+  { n: 2, title: "Projects", scenes: [23, 6, 24, 7, 8, 25] },
+  { n: 3, title: "Control", scenes: [9, 10, 11, 26, 27] },
+  { n: 4, title: "Sites and people", scenes: [12, 13, 14, 28] },
+  { n: 5, title: "Records", scenes: [15, 16, 29, 30, 17] },
+  { n: 6, title: "The PMO", scenes: [18, 31, 32, 33, 19] },
 ]);   // scene 20 = closing (counted in chapter 6's time)
 
 export const CLOSING_SCENE = 20;
+const PLACE = new Map([...CHAPTERS.flatMap((c) => c.scenes), CLOSING_SCENE].map((n, i) => [n, i]));
+/** Sorts scene numbers as they play. */
+export const inOrder = (a, b) => (PLACE.get(a) ?? 99) - (PLACE.get(b) ?? 99);
 
 const HERO = '[data-tour="hero-total"]';
 const PCD = '[data-kpi="pcds_received"]';
@@ -40,7 +46,7 @@ const NO_STORY = "Scenes 7 and 8 are left out: no project qualifies as the story
 const FEW_CAMPUSES = "Scenes 12 and 13 are left out: fewer than two campuses to compare.";
 const onSchedule = (p) => !!p.story && p.performance.storyShown && p.performance.storyOnTime;
 
-export const LINES = Object.freeze([
+const OWN = [
   // ── 0 Opening (critical) ─────────────────────────────────────────────────
   { id: "o1", scene: 0, minHold: 0, critical: true,
     main: [{ name: "main", caption: "The Riphah PMO Portal follows capital projects, from proposal to handover." }],
@@ -361,7 +367,8 @@ export const LINES = Object.freeze([
       { name: "main", caption: "From proposal to handover, one shared record. Thank you." },
     ],
     short: "Thank you.", fallbacks: [], bare: null },
-]);
+];
+export const LINES = Object.freeze([...OWN, ...PACK_LINES].sort((a, b) => inOrder(a.scene, b.scene)));
 
 /**
  * A copy the PMO shared with guests plays the same plan on data that may be days old: the texts that

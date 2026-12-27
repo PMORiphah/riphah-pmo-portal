@@ -266,7 +266,7 @@ export function PmoAchievementsView({ T, session, supa, onOpenProject, onOpenPas
           <div style={{ minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.label, color: BRAND.gold, letterSpacing: 1.4 }}><Trophy size={13} /> PMO Achievements · {fy || "all years"}</div>
             <div style={{ ...TYPE.display, fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 24 : 32, marginTop: 6, lineHeight: 1.15 }}>
-              <CountUp value={k.total} /> achievement{k.total === 1 ? "" : "s"} by the PMO
+              <span data-tour="achieve-count"><CountUp value={k.total} /> achievement{k.total === 1 ? "" : "s"} by the PMO</span>
             </div>
             <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
               {byCat.length ? byCat.map(c => `${c.value} ${c.name.toLowerCase()}`).join(" · ") : "Add what the office has achieved; the charts fill in as you go."}
@@ -564,7 +564,7 @@ function MilestoneRibbon({ T, compact, dots, today, isCurrent, onOpen, anim }) {
                   {shown.map((a, k) => {
                     const c = CATS[a.category] || CATS.other, Icon = c.icon, on = hot === a.id;
                     return (
-                      <button key={a.id} type="button" data-ribbon-medal="" className="pa-medal pmo-focusable" onClick={() => onOpen(a)}
+                      <button key={a.id} type="button" data-ribbon-medal={a.id} className="pa-medal pmo-focusable" onClick={() => onOpen(a)}
                         onMouseEnter={() => setHot(a.id)} onMouseLeave={() => setHot(h => h === a.id ? null : h)}
                         onFocus={() => setHot(a.id)} onBlur={() => setHot(h => h === a.id ? null : h)}
                         aria-label={`${a.title}, achieved ${fmtDay(a.achieved_on)}`}

@@ -24,17 +24,22 @@
 // Data exists here only in memory, from the hand-over; nothing in this file names a person, a
 // project, a campus or a figure.
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { RunClock, sleepRun, tick } from "./director/clock.js";
 import { Director, LIMIT } from "./director/engine.js";
 import * as guard from "./director/guard.js";
 import { Spotlight } from "./director/spotlight.js";
+import { Film } from "./director/film.js";
+import { drawn, onScreen, stage } from "./director/stage.js";
 import { Narrator, loadVoices, eligibleVoices, probeVoice } from "./director/speech.js";
 import { settled, isNavActive, hasText, appRoot } from "./director/dom.js";
 import { BeginScreen } from "./director/BeginScreen.jsx";
 import { SharedStart } from "./director/SharedStart.jsx";
 import { ClosingCard } from "./director/ClosingCard.jsx";
 import { Dock, ConfirmExit } from "./director/Dock.jsx";
-import { Badge, SpotLayer, CaptionDock, Shield, VoiceChip } from "./director/Overlay.jsx";
+import { CaptionBar, DataLine, FilmLayers, Shield, VoiceChip } from "./director/Overlay.jsx";
+import { StageArt } from "./director/StageArt.jsx";
+import { ChapterMoment } from "./director/ChapterMoment.jsx";
 import { PresenterCard } from "./director/PresenterCard.jsx";
 import { useDirectorStyles } from "./director/look.js";
 import { buildScenes, HELPERS } from "./scenes.js";
@@ -43,13 +48,15 @@ import { freshnessFor, dayTimePKT } from "./live/validate.js";
 import { fingerprintOf } from "./live/canon.js";
 import { fmtM } from "./live/format.js";
 
+import { PACKS } from "./packs/index.js";
+
 const App = lazy(() => import("../App.jsx"));
 
 // The lazy parts of the App the run visits (the rest is in the main bundle already).
-const preloadChunks = () => Promise.all([import("../CampusCompare.jsx"), import("../BoardReport.jsx"), import("../charts.jsx")]);
+const preloadChunks = () => Promise.all([import("../CampusCompare.jsx"), import("../BoardReport.jsx"), import("../charts.jsx"), ...PACKS.map((p) => p.load?.())]);
 
 // Spoken by Test voice: no names, about the length of a line in the run. [new]
-const TEST_LINE = "This is the presenter's voice. Each line is timed to finish inside two and a half minutes.";
+const TEST_LINE = "This is the presenter's voice. Every line is timed, so the whole presentation stays under four minutes.";
 
 // Storage the App writes during a run that must not survive a Restart (the first screen is identical).
 const UI_KEYS = { session: ["pmo-campus-view"], local: ["pmo_recent_projects"] };
@@ -61,8 +68,8 @@ const BEGIN_KEYS = new Set(["Tab", "Enter", " ", "ArrowUp", "ArrowDown", "ArrowL
 // The screens, for the presenter's notes (no data).
 const SCREENS = { 0: "Opening", 1: "Capex Dashboard", 2: "Investments", 3: "PDD Status", 4: "Released and paid", 5: "Cashflows",
   6: "Projects", 7: "Documents", 8: "Work breakdown", 9: "Timeline", 10: "Performance", 11: "Risk Register", 12: "Campus Compare",
-  13: "Assign PM", 14: "User Management", 15: "Updates", 16: "Past Projects", 17: "Gallery", 18: "Monthly Report", 19: "Team & About",
-  20: "Closing" };
+  13: "Assign PM", 14: "User Management", 15: "Updates", 16: "Open Past Projects", 17: "Gallery", 18: "Monthly Report", 19: "Team & About",
+  20: "Closing", ...Object.fromEntries(PACKS.map((p) => [p.scene, p.title])) };
 
 const setSimPhase = (phase) => { try { if (window.__PMO_SIM_STATE__) Object.assign(window.__PMO_SIM_STATE__, { phase }); } catch { /* ignore */ } };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -199,26 +206,30 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
     const clock = new RunClock();
     // A shared copy may start by itself, untested: a first line that never starts falls back to captions.
     const narrator = new Narrator({ enabled: true, sleep: (s, signal) => sleepRun(clock, s, signal), watchStart: shared });
-    const spotlight = new Spotlight();
-    const director = new Director({ backend, lines, meta, scenes, narrator, spotlight, clock, mode: "run", guard, helpers: HELPERS });
+    const film = new Film();
+    const director = new Director({ backend, lines, meta, scenes, narrator, spotlight: film.light, film, clock, mode: "run", guard, helpers: HELPERS });
     const rClock = new RunClock();
     const silent = new Narrator({ enabled: false, synth: null, sleep: (s, signal) => sleepRun(rClock, s, signal) });
     const rehearsal = new Director({ backend, lines, meta, scenes, narrator: silent, spotlight: new Spotlight(), clock: rClock,
       mode: "rehearsal", guard, helpers: HELPERS });
-    core.current = { clock, narrator, spotlight, director, rehearsal, scenes, lines, meta };
-    try { window.__PMO_SIM_DIRECTOR__ = director; } catch { /* tests only */ }
+    core.current = { clock, narrator, film, director, rehearsal, scenes, lines, meta };
+    try { window.__PMO_SIM_DIRECTOR__ = director; window.__PMO_SIM_STAGE__ = { film, drawn, onScreen }; } catch { /* tests only */ }
   }
-  const { narrator, spotlight, director, rehearsal, scenes, lines, meta } = core.current;
+  const { narrator, film, director, rehearsal, scenes, lines, meta } = core.current;
 
   const mounted = useRef(true);
   useEffect(() => () => {
     mounted.current = false;
     try { director.stop(); } catch { /* ignore */ }
     try { narrator.cancel(); } catch { /* ignore */ }
-  }, [director, narrator]);
+    try { film.destroy(); } catch { /* ignore */ }
+  }, [director, narrator, film]);
 
   const [st, setSt] = useState(director.state);
   useEffect(() => director.subscribe(setSt), [director]);
+  const [view, setView] = useState(film.state);
+  useEffect(() => film.subscribe(setView), [film]);
+  useEffect(() => { film.begin(); }, [film]);
   const [clockSec, setClockSec] = useState(0);
   useInterval(() => setClockSec(director.clock.now()), 200, st.phase === "running");
   const [appKey, setAppKey] = useState(0);
@@ -638,12 +649,13 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
   // A shared copy whose voice the browser refused: captions, and the first click turns the voice on.
   const voiceRefused = shared && running && voiceOn && voices.list.length > 0 && narrator.blocked;
 
-  return (
+  const layers = (
     <>
-      {phase !== "rehearsing" && <SpotLayer spotlight={spotlight} />}
+      <FilmLayers film={film} />
       <Shield on={running} onPress={voiceRefused ? unlockVoice : null} />
+      <ChapterMoment view={view} chapters={meta.chapters} />
       <PresenterCard state={st} hhmm={hhmm} asOfText={asOfText} fyLabel={plan.asOf?.fyLabel} />
-      <CaptionDock state={st} voiceOn={narrator.voiceOn} progress={clockSec / LIMIT} />
+      <CaptionBar state={st} film={film} view={view} director={director} clock={clockSec} limit={LIMIT} chapters={meta.chapters} badge={badge} />
       <VoiceChip on={voiceRefused} onPress={unlockVoice} />
       <Dock state={st} clock={clockSec} chapters={meta.chapters} menu={menu} setMenu={setMenu} note={st.note}
         onPrev={() => director.prev()} onPause={() => director.togglePause()} onNext={() => director.next()}
@@ -659,11 +671,15 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
           refreshing={refreshing} onChapter={pickChapter} onRestart={restart} onRefresh={onRefresh ? doRefresh : null} onExit={askExit} />
       )}
       {confirm && <ConfirmExit onCancel={cancelExit} onExit={exit} />}
-      <Badge text={badge} />
+      {!running && <DataLine text={badge} />}
+    </>
+  );
 
-      {/* The App comes after the director's layers in the document (they stack above it by z-index):
-          the assistant's SVG gradients are found by id in document order, so the visible avatars here
-          must come before the portal's own launcher, which is hidden in the simulation (look.js). */}
+  // The film stands beside the portal, not inside it (director/stage.js); the App itself is never changed.
+  return (
+    <>
+      {createPortal(<StageArt />, stage().back)}
+      {createPortal(layers, stage().front)}
       <div ref={appWrap} data-sim-app="" style={{ display: "contents" }}>
         <AppBoundary key={appKey}>
           <Suspense fallback={null}>

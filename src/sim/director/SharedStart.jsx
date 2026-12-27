@@ -1,166 +1,75 @@
-// PMO Simulation director: the start screen of a copy the PMO shared with guests (in place of the
-// presenter's Begin screen, which stays as it is for the PMO).
-//
-// Shows the assistant, "Shared by the PMO · portal data as of <day, time> PKT", the three steps
-// (data checked, rehearsing, ready), the voice switch (the share's own choice first) and Start now.
-// Once every rule holds and the tab is in view, a 5-second countdown starts the run by itself
-// (onStart({ auto: true })); Cancel stops it, and Start now (a click, so the browser lets the voice
-// speak) starts at once. The countdown only runs while the tab is visible: a tab in the background
-// waits. No presenter notes, rehearsal report, Test voice or Refresh here.
+// The start screen of a copy the PMO shared with guests: the PMO's title page with less on it. Once every rule holds and the tab is in view, the run starts by
+// itself after five seconds (onStart({ auto: true })); the ring on the button counts them. Start now is a click, so the browser lets the voice speak.
+// The countdown only runs while the tab is visible. No presenter notes, Test voice or Refresh here.
+//   data: { asOfText, untilText, steps: [{ key, label, status, detail }], startable, startReason, startReasonTone, probing } · voice: { available, loading, on, setOn }
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2, AlertTriangle, Volume2, VolumeX, Play, X } from "lucide-react";
-import { AssistantAvatar } from "../../AssistantAvatar.jsx";
-import { NAVY, GOLD, GOLD_SOFT, INK, INK_SOFT, INK_DIM, SERIF, SANS, Z, EASE } from "./look.js";
+import { Play, X } from "lucide-react";
+import { useArtCss } from "./artCss.js";
+import { progress, useSet } from "./artSet.js";
+import { Dome, Tick, far } from "./BeginScreen.jsx";
+import { Crest } from "./Crest.jsx";
+import { Z } from "./look.js";
 import { fmtClock } from "./clock.js";
 import { LIMIT } from "./engine.js";
 
 /** Seconds of countdown before a ready run starts by itself. */
 export const COUNTDOWN = 5;
 
-const panel = { padding: "16px 18px", borderRadius: 14, border: "1px solid rgba(255,255,255,.09)", background: "rgba(255,255,255,.035)" };
-const ghost = { display: "inline-flex", alignItems: "center", gap: 7, height: 38, padding: "0 14px", borderRadius: 10,
-  border: "1px solid rgba(255,255,255,.18)", background: "transparent", color: INK, font: `500 13px ${SANS}`, cursor: "pointer" };
-
-function Step({ status, label, detail }) {
-  const icon = status === "ok" ? <Check size={15} color="#3FD3B1" />
-    : status === "fail" ? <AlertTriangle size={15} color="#F2A7B4" />
-    : <Loader2 size={15} color={GOLD} style={{ animation: "simDirSpin .9s linear infinite" }} />;
-  return (
-    <div role="listitem" data-sim-step={status} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "6px 0" }}>
-      <span style={{ marginTop: 2, flexShrink: 0 }}>{icon}</span>
-      <span style={{ fontSize: 14, color: status === "fail" ? "#FFD9DF" : status === "wait" ? INK_SOFT : INK }}>
-        {label}
-        {detail && <span style={{ color: INK_DIM }}> · {detail}</span>}
-      </span>
-    </div>
-  );
-}
-
-/** Whether the page is in view now (the countdown waits while it is not). */
 function useVisible() {
-  const read = () => typeof document === "undefined" || document.visibilityState === "visible";
-  const [visible, setVisible] = useState(read);
-  useEffect(() => {
-    const on = () => setVisible(read());
-    document.addEventListener("visibilitychange", on);
-    return () => document.removeEventListener("visibilitychange", on);
-  }, []);
+  const read = () => typeof document === "undefined" || document.visibilityState === "visible", [visible, setVisible] = useState(read);
+  useEffect(() => { const on = () => setVisible(read()); document.addEventListener("visibilitychange", on); return () => document.removeEventListener("visibilitychange", on); }, []);
   return visible;
 }
 
-/**
- * data: { asOfText, untilText, steps: [{ key, label, status, detail }], startable, startReason, startReasonTone, probing }
- * voice: { available, loading, on, setOn }
- */
-export function SharedStart({ leaving, data, voice, onStart, onExit }) {
-  const d = data;
-  const ready = !!d.startable;
-  const visible = useVisible();
-  const [cancelled, setCancelled] = useState(false);
-  const [left, setLeft] = useState(null);           // seconds left, or null when not counting
-  const startRef = useRef(null);
-  const onStartRef = useRef(onStart);
-  onStartRef.current = onStart;
-  useEffect(() => { if (ready) startRef.current?.focus({ preventScroll: true }); }, [ready]);
-
-  // The countdown: only while ready, in view, not cancelled and not already leaving; any change restarts it.
+export function SharedStart({ leaving, data: d, voice: v, onStart, onExit }) {
+  useArtCss(); const at = useSet("start"), { u } = at, ready = !!d.startable || leaving, visible = useVisible(), [cancelled, setCancelled] = useState(false), [left, setLeft] = useState(null), start = useRef(null), onStartRef = useRef(onStart); onStartRef.current = onStart;
+  const reh = d.steps.find((s) => s.key === "rehearsal"), share = far(reh);
+  useEffect(() => { progress(share); }, [share]);
+  useEffect(() => { if (ready) start.current?.focus({ preventScroll: true }); }, [ready]);
+  // Only while ready, in view, not cancelled and not already leaving; any change starts it again.
   const counting = ready && visible && !cancelled && !leaving && !d.probing;
   useEffect(() => {
     if (!counting) { setLeft(null); return undefined; }
-    const t0 = performance.now();
-    setLeft(COUNTDOWN);
-    let fired = false;
+    const t0 = performance.now(); let fired = false; setLeft(COUNTDOWN);
     const id = setInterval(() => {
-      const l = COUNTDOWN - Math.floor((performance.now() - t0) / 1000);
-      if (l > 0) { setLeft(l); return; }
-      clearInterval(id);
-      if (fired || document.visibilityState !== "visible") return;
-      fired = true;
-      setLeft(0);
-      onStartRef.current({ auto: true });
+      const l = COUNTDOWN - Math.floor((performance.now() - t0) / 1000); if (l > 0) { setLeft(l); return; }
+      clearInterval(id); if (fired || document.visibilityState !== "visible") return; fired = true; setLeft(0); onStartRef.current({ auto: true });
     }, 200);
     return () => clearInterval(id);
   }, [counting]);
-
-  const v = voice;
-  const bad = !ready && d.startReasonTone === "bad";
-  const status = d.probing ? "Starting…"
-    : ready && left != null && left > 0 ? `Starting in ${left} s`
-      : ready && cancelled ? "Press Start now when you are ready."
-        : ready && !visible ? "Starts when this tab is in view."
-          : ready ? "Ready." : d.startReason;
+  const bad = !ready && d.startReasonTone === "bad", on = left != null && left > 0, status = d.probing ? "Starting…" : ready && on ? `Starting in ${left} s` : ready && cancelled ? "Press Start now when you are ready." : ready && !visible ? "Starts when this tab is in view." : ready ? "Ready." : d.startReason;
   return (
-    <div data-sim-ui="begin" data-sim-shared="" onKeyDown={(e) => e.stopPropagation()} style={{
-      position: "fixed", inset: 0, zIndex: Z.veil, overflow: "auto", overflowX: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
-      padding: "40px 16px", fontFamily: SANS, color: INK, boxSizing: "border-box",
-      background: `radial-gradient(1100px 620px at 18% -8%, #18406A 0%, rgba(24,64,106,0) 60%),
-        radial-gradient(900px 520px at 100% 110%, rgba(216,152,64,.16) 0%, rgba(216,152,64,0) 55%), ${NAVY}`,
-      opacity: leaving ? 0 : 1, transition: "opacity .6s ease", pointerEvents: leaving ? "none" : "auto",
-    }}>
-      <div style={{ width: "100%", maxWidth: 640, animation: `simDirIn .5s ${EASE} both` }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 18, marginBottom: 20, flexWrap: "wrap" }}>
-          <div style={{ width: 104, height: 104, flexShrink: 0 }}>
-            <AssistantAvatar size={104} boxScale={1.0} track state={ready ? "success" : bad ? "idle" : "thinking"} />
-          </div>
-          <div style={{ minWidth: 0, flex: "1 1 320px" }}>
-            <h1 style={{ margin: 0, fontFamily: SERIF, fontWeight: 400, fontSize: 36, lineHeight: 1.1 }}>PMO Portal · Simulation</h1>
-            <div data-sim-ui="as-of" style={{ marginTop: 8, fontSize: 15, color: INK_SOFT }}>
-              Shared by the PMO · portal data as of <b style={{ color: INK }}>{d.asOfText} PKT</b>
-            </div>
-            <div style={{ marginTop: 4, fontSize: 12.5, color: INK_DIM, lineHeight: 1.55 }}>
-              The assistant presents the portal on this data, read-only, in under {fmtClock(LIMIT)}. Nothing is changed or sent.
-              {d.untilText && <> Shared until {d.untilText} PKT.</>}
-            </div>
-          </div>
-        </div>
+    <div className="sa" data-sim-ui="begin" data-sim-shared="" onKeyDown={(e) => e.stopPropagation()} style={{ zIndex: Z.veil, "--u": u, opacity: leaving ? 0 : 1, transition: "opacity .45s ease", pointerEvents: leaving ? "none" : "auto" }}>
+      <div data-stage-slot="1" className="sa-pane" data-veil={ready ? undefined : ""} style={{ position: "absolute", left: at.pane.x, top: at.pane.y, width: at.pane.w, height: at.pane.h }} />
+      <Dome at={at} share={share} ready={ready} text={reh?.detail} />
 
-        <div style={{ display: "grid", gap: 14 }}>
-          <div style={panel}>
-            <div role="list" data-sim-ui="steps">
-              {d.steps.map((s) => <Step key={s.key} status={s.status} label={s.label} detail={s.detail} />)}
-            </div>
-          </div>
-
-          <div style={{ ...panel, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            {v.available ? (
-              <>
-                <button type="button" role="switch" aria-checked={v.on} className="sim-dir-btn" data-sim-voice="" onClick={() => v.setOn(!v.on)}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 7, height: 34, padding: "0 13px", borderRadius: 99,
-                    border: `1px solid ${v.on ? GOLD : "rgba(255,255,255,.18)"}`, background: v.on ? "rgba(216,152,64,.16)" : "transparent",
-                    color: INK, font: `600 13px ${SANS}`, cursor: "pointer" }}>
-                  {v.on ? <Volume2 size={15} /> : <VolumeX size={15} />} {v.on ? "Voice on" : "Voice off · captions only"}
-                </button>
-                <span style={{ fontSize: 12.5, color: INK_DIM }}>Captions are always shown.</span>
-              </>
-            ) : (
-              <span role="note" style={{ fontSize: 13, color: INK_SOFT, lineHeight: 1.55 }}>
-                {v.loading ? "Looking for an on-device voice…" : <>No on-device English voice on this computer: the presentation shows <b style={{ color: INK }}>captions only</b>.</>}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, marginTop: 18, flexWrap: "wrap" }}>
-          <button type="button" className="sim-dir-btn" data-sim-close="" onClick={onExit} style={{ ...ghost, marginRight: "auto" }}>
-            <X size={15} /> Close
+      <main className="sa-main" style={{ bottom: at.h - at.floor }}>
+        <div className="sa-brand sa-up"><Crest whole height={50 * u} />Riphah International University</div>
+        <h1 className="sa-serif sa-up" style={{ animationDelay: ".08s", marginTop: 26 * u }}>PMO Portal <span className="sa-gold">Simulation</span></h1>
+        <p className="sa-when sa-up" data-sim-ui="as-of" style={{ animationDelay: ".2s" }}>Shared by the PMO · portal data as of <b>{d.asOfText} PKT</b></p>
+        <p className="sa-what sa-up" style={{ animationDelay: ".26s" }}>The assistant presents the portal on this data, read-only, in under {fmtClock(LIMIT)}. Nothing is changed or sent.{d.untilText && <> Shared until {d.untilText} PKT.</>}</p>
+        <div className="sa-go sa-up" style={{ animationDelay: ".34s", marginTop: 40 * u }}>
+          <button ref={start} type="button" className="sa-start" data-sim-start="" disabled={!ready || !!d.probing} onClick={() => onStart({ auto: false })}>
+            {!ready && <i style={{ transform: `scaleX(${share})` }} />}
+            <svg width={34 * u} height={34 * u} viewBox="0 0 34 34" aria-hidden="true" style={{ margin: `0 0 0 ${-8 * u}px` }}>
+              {on && <><circle cx="17" cy="17" r="14.5" fill="none" stroke="rgba(70,40,6,.22)" strokeWidth="3" /><circle cx="17" cy="17" r="14.5" fill="none" stroke="#3A2206" strokeWidth="3" strokeLinecap="round" pathLength="1" strokeDasharray="1" transform="rotate(-90 17 17)" style={{ animation: `saCount ${COUNTDOWN}s linear both` }} /></>}
+              <path d="M13.2 10.4v13.2c0 .9 1 1.4 1.7.9l9-6.6c.6-.4.6-1.3 0-1.8l-9-6.6c-.7-.5-1.7 0-1.7.9z" fill="currentColor" />
+            </svg>
+            Start now
           </button>
-          <span role={bad ? "alert" : "status"} aria-live="polite" data-sim-countdown={left == null ? "" : String(left)}
-            style={{ flex: "1 1 200px", fontSize: 13, color: bad ? "#FFD9DF" : left != null ? GOLD_SOFT : INK_DIM, textAlign: "right" }}>
-            {status}
-          </span>
-          {left != null && left > 0 && (
-            <button type="button" className="sim-dir-btn" data-sim-cancel="" onClick={() => setCancelled(true)} style={ghost}>Cancel</button>
-          )}
-          <button ref={startRef} type="button" className="sim-dir-btn" data-sim-start="" disabled={!ready || !!d.probing}
-            onClick={() => onStart({ auto: false })}
-            style={{ display: "inline-flex", alignItems: "center", gap: 9, height: 48, padding: "0 24px", borderRadius: 12,
-              border: "none", background: ready ? `linear-gradient(135deg, ${GOLD_SOFT}, ${GOLD})` : "rgba(255,255,255,.08)",
-              color: ready ? "#1A1206" : INK_DIM, font: `700 15px ${SANS}`, cursor: ready ? "pointer" : "not-allowed",
-              boxShadow: ready ? "0 12px 34px rgba(216,152,64,.35)" : "none" }}>
-            <Play size={17} /> Start now
-          </button>
+          {on && <button type="button" className="sa-glass" data-sim-cancel="" onClick={() => setCancelled(true)}>Cancel</button>}
+          <span className="sa-say" role={bad ? "alert" : "status"} aria-live="polite" data-tone={bad ? "bad" : undefined} data-sim-countdown={left == null ? "" : String(left)} style={on ? { color: "#FFDFA2", fontWeight: 600 } : undefined}>{status}</span>
         </div>
-      </div>
+      </main>
+
+      <footer className="sa-desk sa-up" style={{ bottom: at.foot + 6, animationDelay: ".5s" }}>
+        <div className="sa-checks" role="list" data-sim-ui="steps"><span className="sa-ticks">{d.steps.map((s) => <span role="listitem" key={s.key} data-sim-step={s.status} title={s.detail || undefined}><Tick status={s.status} />{s.label}{s.status === "fail" && s.detail ? ` · ${s.detail}` : ""}</span>)}</span></div>
+        <div className="sa-row">
+          {v.available ? <><span className="sa-say" style={{ marginRight: 6 }}>Captions are always shown.</span><button type="button" role="switch" aria-checked={v.on} className="sa-glass" data-sim-voice="" onClick={() => v.setOn(!v.on)}><span className="sa-knob" />{v.on ? "Voice on" : "Voice off · captions only"}</button></>
+            : <span role="note" className="sa-say">{v.loading ? "Looking for an on-device voice…" : <>No on-device English voice on this computer: the presentation shows <b>captions only</b>.</>}</span>}
+          <button type="button" className="sa-glass" data-sim-close="" onClick={onExit}><X size={16} /> Close</button>
+        </div>
+      </footer>
     </div>
   );
 }

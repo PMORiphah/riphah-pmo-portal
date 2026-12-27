@@ -1,7 +1,7 @@
 // PMO Simulation director: the scene engine (live portal data). Owner: B3b. Spec: contract §H.3.
 //
 // Plays the scenes of src/sim/scenes.js on the real App, one after another, within the PMO's
-// 2:30 limit:
+// four-minute limit:
 //   - every step is an "ensure": it checks the screen first and acts only when needed, so replaying a
 //     scene (Previous, Chapters, a retry) never flips a toggle back;
 //   - a line is spoken first and the screen acts in the next frame; a line's minimum hold runs
@@ -16,17 +16,16 @@
 //     in the silent rehearsal (mode "rehearsal") a failing line moves to its next candidate whose
 //     figures are on screen, down to its figure-free line;
 //   - the deadline governor: at each scene start, run time so far + what the remaining scenes need at
-//     the voice's measured speed; over 146 s → this scene uses its short line and shorter holds;
-//   - the hard cut: at 149.5 s of run time the run goes to the closing card, whatever is happening.
+//     the voice's measured speed; over GOVERN_AT → this scene uses its short line and shorter holds;
+//   - the hard cut: at CUT_AT of run time the run goes to the closing card, whatever is happening.
 // The run report v2 is kept on window.__PMO_SIM_REPORT__ (run mode only).
 import { RunClock, Aborted, WaitTimeout, checkAbort, sleepRun, sleepUntil, nextFrame, tick } from "./clock.js";
 import * as D from "./dom.js";
 import * as G from "./guard.js";
 import { countWords, START_DELAY } from "./speech.js";
+import { LIMIT, GOVERN_AT, CUT_AT } from "../live/timing.js";
 
-export const LIMIT = 150;
-export const GOVERN_AT = 146;
-export const CUT_AT = 149.5;
+export { LIMIT, GOVERN_AT, CUT_AT };
 const CUT_POLL = 40;          // ms between hard-cut checks
 export const WAIT_LIMIT = 5;
 export const FIGURE_WAIT = 5;     // a figure check in the rehearsal waits up to 5 s for the text
@@ -55,9 +54,10 @@ export class Director {
    * backend: { snapshot, restore, reset }      lines: narration lines (src/sim/live/build.js)
    * meta: { plan, chapters, scenes, asOf, code } scenes: from scenes.js
    * narrator: speech.Narrator  spotlight: spotlight.Spotlight  mode: "run" | "rehearsal"
+   * film: film.Film, how the run looks (camera, page wipe, scrolling, chapter moments); none in the rehearsal and in tests
    * helpers: { revealNav(arg) … } the registered helper steps ({ do: name, arg })
    */
-  constructor({ backend, lines, meta, scenes, narrator, spotlight, clock, mode = "run", guard = G, helpers = {} }) {
+  constructor({ backend, lines, meta, scenes, narrator, spotlight, clock, mode = "run", guard = G, helpers = {}, film = null }) {
     this.backend = backend;
     this.lineList = lines || [];
     this.lines = new Map(this.lineList.map((l) => [l.id, l]));
@@ -66,6 +66,8 @@ export class Director {
     this.mode = mode === "rehearsal" ? "rehearsal" : "run";
     this.narrator = narrator;
     this.spot = spotlight;
+    this.film = film;
+    this.line = null;              // the line being said (or said last): the caption follows it
     this.clock = clock || new RunClock();
     this.guard = guard;
     this.helpers = helpers;
@@ -112,6 +114,7 @@ export class Director {
     this.clock.start();
     this.paused = false;
     this._set({ phase: "running", paused: false, note: "", caption: "", mini: false, presenter: "dock" });
+    this.film?.open();
     this._watchCut();
     this._go(this._playable(0, 1), false);
   }
@@ -167,6 +170,7 @@ export class Director {
     this.report.jumps.push({ to: this.scenes[i].n, restored: !!snap });
     this.report.total = null;
     this._set({ phase: "running", paused: false, note: "", mini: false, presenter: "dock" });
+    this.film?.jump();
     this._watchCut();
     this._go(i, true);
   }
@@ -183,6 +187,7 @@ export class Director {
     this.spot.clear();
     if (this.hovered) { D.unhover(this.hovered); this.hovered = null; }
     this._set({ phase: "begin", paused: false, speaking: false, caption: "", mini: false, note: "", scene: -1, presenter: "dock" });
+    this.film?.begin();
   }
 
   async gate(signal) {
@@ -271,11 +276,13 @@ export class Director {
     rec.wpm = Math.round(this.narrator.wpm);
     if (this.target === i) this.target = null;
     this._set({ scene: i, sceneN: sc.n, chapter: ch ? ch.n : 0, short, kicker: sc.kicker || this._defaultKicker(sc.n) });
+    this.film?.scene(ch ? ch.n : 0, !!ch && this.scenes.find((s) => !s.skip && this.chapterOf(s.n) === ch) === sc);
     for (let attempt = 0; attempt < 2; attempt++) {
       rec.tries = attempt + 1;
       const ctx = { signal, short, rec, line: null, scene: sc };
       try {
         await this._steps(sc.setup || [], ctx, true);
+        this.film?.ready();
         await this._steps(sc.beats || [], ctx, false);
         await this._finishLine(ctx);
         break;
@@ -306,6 +313,7 @@ export class Director {
         if (attempt === 0) {
           rec.notes.push(`retried after: ${what}`);
           try { const s = this.snaps.get(i); if (s) this.backend.restore(s); } catch { /* ignore */ }
+          this.film?.cover();
           await this._tidy(signal, sc);
           continue;
         }
@@ -334,6 +342,7 @@ export class Director {
     rec.short = short;
     const ch = this.chapterOf(sc.n);
     this._set({ phase: "closing", scene: k, sceneN: sc.n, chapter: ch ? ch.n : 0, mini: false, paused: false, presenter: "dock" });
+    this.film?.close();
     // The closing line must also end inside the limit: when it would not (presenter pauses late in
     // the run), its caption shows without being spoken, as after the hard cut.
     const L0 = this.lines.get((sc.lines || [])[0]);
@@ -404,6 +413,7 @@ export class Director {
     const line = { id, L, start: this.clock.now(), spokeAt: this.clock.now(), hold: this._hold(L, ctx.short), text, toks,
       words: toks.length, wpm: Math.max(60, this.narrator.wpm), charIndex: -1, result: null, checked: false, short };
     const kicker = L.kicker || ctx.scene.kicker || this._defaultKicker(ctx.scene.n);
+    this.line = line;
     this._set({ caption: t.caption, lineId: id, kicker, speaking: !this.rehearsal && this.narrator.voiceOn });
     if (this.rehearsal) {
       line.result = { read: true, rehearsal: true };
@@ -434,6 +444,13 @@ export class Director {
       // Paused during the line: Resume says it again from its start.
     }
     return { interrupted: true };
+  }
+  /** The number of the word being said in the current line (Infinity: all of it has been said). */
+  saying() {
+    const l = this.line;
+    if (!l || l.result) return Infinity;
+    if (this.narrator.voiceOn && this.narrator.boundaries && l.charIndex >= 0) return l.toks.filter((t) => t.at <= l.charIndex).length - 1;
+    return Math.floor((this.clock.now() - l.spokeAt - START_DELAY) * l.wpm / 60);
   }
   async _finishLine(ctx) {
     const line = ctx.line;
@@ -567,7 +584,7 @@ export class Director {
       if (!ok) return;                                      // ifWord and the word is not said
     }
     if (b.figures) return this._figures(ctx);
-    if (b.presenter) { this._set({ presenter: b.presenter }); return; }
+    if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1700); return; }
     if (b.nav) return this._nav(b, ctx);
     if (b.tab) return this._tab(b, ctx);
     if (b.click) return this._click(b, ctx);
@@ -594,7 +611,7 @@ export class Director {
     if ("spot" in b) {
       const targets = typeof b.spot === "function" ? b.spot(this.api(ctx)) : b.spot;
       if (!targets || (Array.isArray(targets) && !targets.length && !b.ring)) this.spot.clear();
-      else this.spot.set(targets, { mode: b.ring ? "ring" : "dim", pad: b.pad ?? 8, radius: b.radius ?? 12, dim: b.dim ?? 1 });
+      else this.spot.set(targets, { mode: b.ring ? "ring" : "dim", pad: b.pad ?? 8, radius: b.radius ?? 12, dim: b.dim ?? 1, hint: b.view ?? null });
       return;
     }
     if (b.scroll) return this._scroll(b, ctx);
@@ -699,10 +716,11 @@ export class Director {
     if (!D.isNavActive(id)) {
       const el = await this._need(D.attr("data-nav", id), ctx, `nav ${id}`);
       this._check("click", el, ctx);
-      el.click();
+      if (this.film) { await this.film.turn(el, () => el.click()); checkAbort(ctx.signal); } else el.click();
     }
     await this._wait({ test: () => D.isNavActive(id), label: `page ${id}` }, ctx);
     if (b.ready) await this._wait({ wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
+    this.film?.ready();
   }
 
   async _tab(b, ctx) {
@@ -710,6 +728,7 @@ export class Director {
     const el = await this._need(sel, ctx, `tab ${b.tab}`);
     if (!D.isTabActive(el)) {
       this._check("click", el, ctx);
+      this.film?.tab(el);
       el.click();
     }
     // The tab's own content is the proof it opened (its bold label eases in over a few hundred ms).
@@ -722,6 +741,7 @@ export class Director {
     if (b.unless && b.unless(api)) return;
     const el = await this._need(b.click, ctx, b.label);
     this._check("click", el, ctx);
+    this.film?.press(el);
     el.click();
     if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx);
   }
@@ -744,8 +764,13 @@ export class Director {
 
   async _scroll(b, ctx) {
     const el = await this._need(b.scroll, ctx, b.label);
-    if (!b.force && !D.needsScroll(el, b.margin ?? 64)) return;
     const instant = b.instant || this.rehearsal;
+    if (this.film) {
+      if (b.force || this.film.hidden(el, b.margin ?? 64)) await this.film.scroll(el, { block: b.block, instant });
+      checkAbort(ctx.signal);
+      return;
+    }
+    if (!b.force && !D.needsScroll(el, b.margin ?? 64)) return;
     el.scrollIntoView({ block: b.block || "center", inline: "nearest", behavior: instant ? "auto" : "smooth" });
     if (instant) { await nextFrame(); return; }
     // Until it stops moving (smooth scrolling takes a few hundred ms), at most 0.9 s.

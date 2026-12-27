@@ -13,6 +13,8 @@
 //   src     where the App makes the request (for the replay-miss test)
 // The replay key is keyOf(path) = pathname + search of new URL(SUPA_ORIGIN + path) (WHATWG
 // normalisation, identical in the browser and in Node).
+import { PACK_REQUESTS } from "../packs/index.js";
+
 export const SUPA_ORIGIN = "https://prmxkecomqqngvrmytcj.supabase.co";
 export const keyOf = (path) => { const u = new URL(SUPA_ORIGIN + path); return u.pathname + u.search; };
 
@@ -120,6 +122,7 @@ export const TEMPLATES = Object.freeze([
   { id: "report.open", path: "/rest/v1/board_reports?id=eq.{reportId}&select=*", table: "board_reports", src: "BoardReport.jsx:581" },
   // ── Team & About ──
   { id: "team.settings", path: "/rest/v1/settings?select=key,value&key=in.(about_us,team_config,contact_info)", table: "settings", src: "App.jsx:10009" },
+  ...PACK_REQUESTS,
 ]);
 
 /** Placeholder names used by a template path. */

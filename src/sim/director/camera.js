@@ -1,0 +1,92 @@
+// The camera: which part of the portal the window shows. A view is a rectangle of the portal { x, y, w } in portal pixels (its height follows the window's
+// shape), plus o (how visible the portal is) and r (its corners when it stands back as a pane). w = the window's width is the whole page.
+//   rest()               the whole page fills the window
+//   frame(boxes, { bar })  glides to these portal areas and enlarges them, above the caption bar
+//   back({ chapter })    steps back: into the film screen's empty [data-stage-slot], or a pane in the middle
+//   away()               out of sight, in the depth (the opening)
+// Movement is a transform on <body> played by the browser itself, so it stays smooth while a page loads. Anything drawn in portal coordinates outside
+// <body> (light, frame, page wipe) is a rider: it gets the same movement and sits exactly on the portal at every moment.
+import { drawn, everyFrame, onScreen, stage } from "./stage.js";
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), W = () => window.innerWidth, H = () => window.innerHeight;
+// Starts gently, slows down for long, never overshoots (three followers in a row, critically damped).
+const A = 8.6, raw = (u) => 1 - Math.exp(-A * u) * (1 + A * u + (A * u) ** 2 / 2), END = raw(1), ease = (u) => raw(u) / END;
+const KEYS = ["x", "y", "w", "o", "r"], REST = () => ({ x: 0, y: 0, w: W(), o: 1, r: 0 });
+const css = (v) => { const k = W() / v.w; return `translate(${-v.x * k}px,${-v.y * k}px) scale(${k})`; };
+const within = (v) => v.w <= W() + 0.5 && v.x >= -0.5 && v.y >= -0.5 && v.x + v.w <= W() + 0.5 && v.y + v.w * H() / W() <= H() + 0.5;
+/** The nearest view that keeps the portal's edges outside the window. */
+const keepIn = (v) => { v.w = Math.min(v.w, W()); v.x = clamp(v.x, 0, W() - v.w); v.y = clamp(v.y, 0, H() - v.w * H() / W()); return v; };
+
+export class Camera {
+  constructor() {
+    this.view = REST(); this.path = null; this.play = null; this.riders = new Set(); this.slot = null; this.framedAt = -1e9; this.size = [W(), H()];
+    this.calm = window.matchMedia("(prefers-reduced-motion: reduce)"); this.apply(this.view);
+    this.off = everyFrame(1, () => this.step());
+  }
+  destroy() { this.off(); this.stop(); this.apply(REST()); }
+  get moving() { return !!this.path; }
+  get zoom() { return W() / this.goal().w; }
+  /** Where it is going, or stands. */
+  goal() { return this.view; }
+
+  add(el) { el.style.transformOrigin = "0 0"; this.riders.add(el); this.dress(el, this.view); if (this.path) this.run(el, el.dataset.ride); return () => this.riders.delete(el); }
+  dress(el, v) { el.style.transform = css(v); el.style.setProperty("--k", (W() / v.w).toFixed(4)); if (el === document.body || el.dataset.ride === "pane") el.style.opacity = v.o; }
+  apply(v) { const b = document.body; this.dress(b, v); b.style.borderRadius = v.r ? v.r + "px" : "0"; for (const el of this.riders) this.dress(el, v); }
+
+  /** The view at this moment, also in the middle of a movement. */
+  now() {
+    const p = this.path; if (!p) return this.view; const t = clamp(((this.play?.currentTime ?? 0) - p.delay) / p.ms, 0, 1) * (p.views.length - 1), i = Math.min(p.views.length - 2, Math.floor(t)), a = p.views[i], b = p.views[i + 1];
+    return Object.fromEntries(KEYS.map((k) => [k, a[k] + (b[k] - a[k]) * (t - i)]));
+  }
+  speed() { const p = this.path; if (!p) return null; const t = clamp(((this.play?.currentTime ?? 0) - p.delay) / p.ms, 0, 1) * (p.views.length - 1), i = Math.min(p.views.length - 2, Math.floor(t)), dt = p.ms / 1000 / (p.views.length - 1); return Object.fromEntries(KEYS.map((k) => [k, (p.views[i + 1][k] - p.views[i][k]) / dt])); }
+
+  stop() { this.path = null; for (const a of this.anims || []) a.cancel(); this.anims = null; this.play = null; const d = this.done; this.done = null; d && d(); }
+  cut(to) { this.stop(); this.view = { ...this.view, ...to }; this.apply(this.view); return Promise.resolve(); }
+  run(el, kind) {
+    const p = this.path, o = { duration: p.ms, delay: p.delay, easing: "linear", fill: "backwards" }, pane = el === document.body || kind === "pane", n = p.views.length - 1;
+    const a = el.animate(p.views.map((v, i) => ({ transform: css(v), ...(pane ? { opacity: v.o } : null), offset: i / n })), o), t = this.play?.startTime; if (t != null) a.startTime = t; this.anims.push(a);   // begun together, they run together
+    if (el === document.body && p.views.some((v) => v.r)) this.anims.push(el.animate(p.views.map((v, i) => ({ borderRadius: v.r + "px", offset: i / n })), o));   // on its own: corners must not slow the movement down
+    return a;
+  }
+  /** Glides to a view. A movement already under way is taken over at its speed. */
+  go(to, { ms = 900, delay = 0 } = {}) {
+    to = { o: 1, r: 0, ...to }; if (this.calm.matches || ms <= 0) return this.cut(to);
+    const from = this.now(), v = this.speed(), dist = Math.hypot(to.x - from.x, to.y - from.y) + Math.abs(to.w - from.w) + Math.abs(to.o - from.o) * 400; if (dist < 1) return this.cut(to);
+    const n = Math.max(10, Math.round(ms / 25)), inside = within(from) && within(to), views = [];
+    for (let i = 0; i <= n; i++) { const u = i / n, t = u * ms / 1000, e = ease(u), keep = v ? t * Math.exp(-t / 0.12) * (1 - u) : 0, q = {}; for (const k of KEYS) q[k] = from[k] + (to[k] - from[k]) * e + (v ? v[k] * keep : 0); q.o = clamp(q.o, 0, 1); q.r = Math.max(0, q.r); views.push(inside ? keepIn(q) : q); }
+    views[n] = { ...to }; this.stop(); this.view = { ...to }; this.path = { views, ms, delay }; this.anims = []; this.apply(this.view);
+    this.play = this.run(document.body); for (const el of this.riders) this.run(el, el.dataset.ride);
+    return new Promise((ok) => { this.done = ok; this.play.finished.then(() => { if (this.done === ok) this.stop(); }, () => {}); });
+  }
+
+  rest(o) { this.slot = null; return this.go(REST(), { ms: 750, ...o }); }
+  away(o) { this.slot = null; const w = W() * 2.1; return this.go({ x: (W() - w) / 2, y: (H() - w * H() / W()) / 2, w, o: 0, r: 18 }, { ms: 700, ...o }); }
+  back(o = {}) {
+    const slot = stage().front.querySelector("[data-stage-slot]"); this.slot = slot; return this.go(slot ? this.into(slot) : { x: -W() * 0.33, y: -H() * 0.26, w: W() * 1.66, r: 16 }, { ms: 800, ...o });
+  }
+  into(slot) { const s = onScreen(slot), k = Math.max(0.05, Math.min(s.width / W(), s.height / H())), x = s.x + (s.width - W() * k) / 2, y = s.y + (s.height - H() * k) / 2; return { x: -x / k, y: -y / k, w: W() / k, r: 14 / k, o: Number(slot.dataset.stageSlot) || 1 }; }
+
+  /** The view for these areas: enlarged as far as reads well (a small figure most), in the middle of what the caption bar leaves free. */
+  aim(boxes, { bar, max, whole } = {}) {
+    if (!boxes.length || whole) return REST();
+    const l = Math.min(...boxes.map((b) => b.x)), t = Math.min(...boxes.map((b) => b.y)), r = Math.max(...boxes.map((b) => b.x + b.w)), b = Math.max(...boxes.map((q) => q.y + q.h)), w = r - l, h = b - t;
+    const free = { x: 28, y: 24, w: W() - 56, h: (bar ? bar.top : H()) - 48 }, share = (w * h) / (W() * H()), cap = max || (share < 0.03 ? 1.9 : share < 0.09 ? 1.65 : share < 0.2 ? 1.5 : 1.35);
+    const k = clamp(Math.min(free.w * 0.94 / w, free.h * 0.94 / h), 1, cap); if (k < 1.06) return REST();
+    return keepIn({ x: l + w / 2 - (free.x + free.w / 2) / k, y: t + h / 2 - (free.y + free.h / 2) / k, w: W() / k, o: 1, r: 0 });
+  }
+  /** Glides so these areas are framed. It stays when they are in view already and it has only just moved, or would hardly move: one movement per thought. */
+  frame(boxes, o = {}) {
+    this.slot = null; if (this.calm.matches) return this.cut(REST()); const now = performance.now(), to = this.aim(boxes, o), g = this.view, k = W() / g.w, kt = W() / to.w, h = (v) => v.w * H() / W();
+    const low = (o.bar ? o.bar.top : H()) / k, seen = within(g) && boxes.every((b) => b.x >= g.x + 6 && b.y >= g.y + 6 && b.x + b.w <= g.x + g.w - 6 && b.y + b.h <= g.y + Math.min(h(g), low) - 4);
+    if (seen && ((kt / k < 1.09 && k / kt < 1.3) || (k > 1.1 && now - this.framedAt < 3200))) return Promise.resolve(); this.framedAt = now; return this.go(to, o);
+  }
+
+  step() {
+    if (this.size[0] !== W() || this.size[1] !== H()) { this.size = [W(), H()]; if (!this.slot) this.cut(REST()); }
+    if (this.slot && !this.path) { if (!this.slot.isConnected) { this.slot = null; return; } const v = this.into(this.slot), g = this.view; if (Math.abs(v.x - g.x) + Math.abs(v.y - g.y) + Math.abs(v.w - g.w) > 1) this.cut(v); }
+  }
+  /** A portal rectangle in the window, once the camera has arrived. */
+  toWindow(b) { const v = this.view, k = W() / v.w; return { x: (b.x - v.x) * k, y: (b.y - v.y) * k, w: b.w * k, h: b.h * k, k }; }
+  /** For tests: what the browser draws against what the camera says. */
+  drift() { const d = drawn(), v = this.now(), k = W() / v.w; return Math.hypot(d.x + v.x * k, d.y + v.y * k) + Math.abs(d.k - k) * W(); }
+}

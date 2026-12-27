@@ -359,9 +359,9 @@ export function BenefitsRealizationPage({ T, session, supa }) {
               <Sparkles size={13} /> Benefits realization · {yearWord}
             </div>
             <div style={{ ...TYPE.display, fontSize: compact ? 24 : 32, marginTop: 6, lineHeight: 1.15 }}>
-              <CountUp value={view.length} ms={900} format={(v) => Math.round(v)} /> completed project{view.length === 1 ? "" : "s"} expected to deliver benefits
+              <span data-tour="benefits-count"><CountUp value={view.length} ms={900} format={(v) => Math.round(v)} /> completed project{view.length === 1 ? "" : "s"} expected to deliver benefits</span>
             </div>
-            <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
+            <div data-tour="benefits-sub" style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
               {rev.length ? `Revenue reported for ${k.withRev} of ${rev.length} revenue project${rev.length === 1 ? "" : "s"}` : "No revenue projects"} · {se.length} aimed at the student experience · {pe.length} at the patient experience{isPMO && waiting.length ? ` · ${waiting.length} more on the list once they close` : ""}
             </div>
           </div>
@@ -413,13 +413,13 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                 </ResponsiveContainer>
                 <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none", textAlign: "center" }}>
                   <div style={{ ...TYPE.metric, fontSize: 28, lineHeight: 1, color: hs ? T.textOf(hs.color) : T.text }}>{hs ? hs.value : view.length}</div>
-                  <div style={{ ...TYPE.label, color: T.muted, marginTop: 4 }}>{hs ? hs.name : "projects"}</div>
+                  <div style={{ ...TYPE.label, color: T.muted, marginTop: 4, maxWidth: 96, lineHeight: 1.25 }}>{hs ? hs.name : "projects"}</div>
                 </div>
               </div>
               {/* Wave 1: a vertical legend beside the donut (the three tiles under it cut every label) */}
               <div data-br-mix-legend style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
                 {split.map((s, i) => (
-                  <button key={s.key} type="button" onClick={() => setCat(c => c === s.key ? "" : s.key)} onMouseEnter={() => setHoverSlice(i)} onMouseLeave={() => setHoverSlice(null)}
+                  <button key={s.key} type="button" data-cat={s.key} onClick={() => setCat(c => c === s.key ? "" : s.key)} onMouseEnter={() => setHoverSlice(i)} onMouseLeave={() => setHoverSlice(null)}
                     className="pmo-focusable" style={{ textAlign: "left", cursor: "pointer", minWidth: 0, padding: "7px 10px", borderRadius: R.md,
                       background: `${s.color}14`, border: `1px solid ${cat === s.key ? s.color : `${s.color}40`}`, color: T.text, fontFamily: "inherit" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.caption, fontWeight: 700, color: T.textOf(s.color), lineHeight: 1.25 }}>

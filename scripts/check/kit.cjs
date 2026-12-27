@@ -5,7 +5,7 @@ const { chromium } = require(fs.existsSync("/opt/node22/lib/node_modules/playwri
 const LOOKS = ["original-dark", "original-light", "signal", "meridian", "nero", "hashiya"];
 const ROLES = ["pmo", "guest", "project_manager", "HEAD"];
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", webp: "image/webp", woff2: "font/woff2", json: "application/json", webmanifest: "application/manifest+json", ico: "image/x-icon" };
-const PHOTO = (s) => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="hsl(${[...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)} 32% 42%)"/><path d="M0 470 L230 300 L400 420 L560 250 L800 440 V600 H0Z" fill="#fff" opacity=".22"/><circle cx="640" cy="130" r="54" fill="#fff" opacity=".5"/></svg>`;
+const PHOTOS = require("./photos.cjs");
 
 // Serves dir under base (e.g. /riphah-pmo-portal/preview/) on a free localhost port.
 const servers = new Map();
@@ -25,6 +25,8 @@ function serve(dir, base = "/riphah-pmo-portal/preview/") {
 
 const fonts = (dir, url) => { const f = path.join(path.resolve(dir), "sim/fonts/fonts.css"); return fs.existsSync(f) ? fs.readFileSync(f, "utf8").replace(/url\((['"]?)(?!data:|https?:)([^'")]+)\1\)/g, (_, q, p) => `url("${new URL(p, url + "sim/fonts/")}")`) : ""; };
 
+const nameOf = (u) => decodeURIComponent(new URL(u).pathname).split("/").slice(-2).join("/");   // project id / file name
+
 let browser, code, data;
 const pageCode = () => (code ||= require(path.join(ROOT, "node_modules/esbuild")).buildSync({ entryPoints: [path.join(__dirname, "page.js")], bundle: true, write: false, format: "iife", target: "es2022", logLevel: "error" }).outputFiles[0].text);
 const store = async () => (data ||= (await import("./data.mjs")).build());
@@ -37,20 +39,22 @@ async function open(o = {}) {
   if (!LOOKS.includes(look)) throw Error("Unknown look: " + look); if (!ROLES.includes(role)) throw Error("Unknown role: " + role);
   const { url } = await serve(o.dir, o.base), s = structuredClone(await store()); if (o.edit) o.edit(s);
   const user = s.tables.user_profiles.find((u) => u.id === (o.user || s.meta[head ? "head" : role]));
-  browser ||= await chromium.launch();
+  browser ||= await chromium.launch(o.args ? { args: o.args } : {}); await PHOTOS.make(browser);
+  for (const f of s.tables.project_attachments) if (f.kind === "site_visit" && /^image/.test(f.mime_type || "")) f.file_size = PHOTOS.photo(f.file_path.split("/").slice(-2).join("/")).length;
   const ctx = await browser.newContext({ viewport: { width: o.width || (phone ? 390 : 1440), height: o.height || (phone ? 844 : 900) }, isMobile: phone, hasTouch: phone, deviceScaleFactor: o.scale || (phone ? 2 : 1), serviceWorkers: "block", reducedMotion: o.calm ? "reduce" : "no-preference",
     ...(phone ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1" } : {}) });
   const log = { console: [], errors: [], outside: [] }, page = await ctx.newPage(); page.kit = log; page.kitStore = s; page.kitPhone = phone;
   // nothing reaches the network: stored files get a drawn picture, any other address is refused and listed
   await ctx.route((u) => u.hostname !== "127.0.0.1", (r) => { const q = r.request(), u = q.url();
-    if (/^https:\/\/[a-z]+\.supabase\.co\/storage\/v1\/object\//.test(u) && q.method() === "GET") { if (/\.(mp4|mov|webm)\?/i.test(u)) return r.fulfill({ status: 404, body: "" }); return r.fulfill({ status: 200, contentType: "image/svg+xml", headers: { "Access-Control-Allow-Origin": "*" }, body: PHOTO(u) }); }
+    if (/^https:\/\/[a-z]+\.supabase\.co\/storage\/v1\/object\//.test(u) && q.method() === "GET") { if (/\.(mp4|mov|webm)\?/i.test(u)) return r.fulfill({ status: 404, body: "" }); return r.fulfill({ status: 200, contentType: "image/jpeg", headers: { "Access-Control-Allow-Origin": "*" }, body: PHOTOS.photo(nameOf(u)) }); }
     if (/^https:\/\/fonts\.googleapis\.com\/css/.test(u)) return r.fulfill({ status: 200, contentType: "text/css", headers: { "access-control-allow-origin": "*" }, body: fonts(o.dir, url) });   // the portal's own fonts, from the copy the Simulation carries
     log.outside.push(`${q.method()} ${u.slice(0, 140)}`); return r.abort(); });
   await ctx.routeWebSocket(/.*/, (w) => { log.outside.push("WS " + w.url()); w.close(); });
   page.on("console", (m) => { if (m.type() === "error") log.console.push(m.text().slice(0, 300)); });
   page.on("pageerror", (e) => log.errors.push(String(e.stack || e).slice(0, 500)));
   const cfg = { user, role, head, look, popups: !!o.popups, grant: o.grant, rpc: o.rpc, fn: o.fn, signedIn: o.signedIn };
-  await ctx.addInitScript({ content: `if(window===window.top){window.__KIT__=${JSON.stringify(cfg)};window.__KIT_STORE__=${JSON.stringify(s)};}\n${pageCode()}` });
+  if (o.init) await ctx.addInitScript(o.init, o.initArg);
+  await ctx.addInitScript({ content: `if(!/simulation\\.html$/.test(location.pathname)&&window===window.top){window.__KIT__=${JSON.stringify(cfg)};window.__KIT_STORE__=${JSON.stringify(s)};}\n${pageCode()}` });   // the Simulation tab has its own data and must stay as it is
   await page.goto(url + (o.query || ""), { waitUntil: "load" });
   if (o.signedIn !== false) await page.waitForSelector(phone ? "#pmo-bottom-tabs" : "[data-sidebar] [data-nav], [data-nav]", { timeout: 20000 });
   await settle(page, o.wait ?? 2600);

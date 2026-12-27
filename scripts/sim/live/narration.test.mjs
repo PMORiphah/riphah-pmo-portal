@@ -34,14 +34,19 @@ const lineOf = (N, id) => N.lines.find((l) => l.id === id);
 const cap = (mut, id) => lineOf(build(mut), id).caption;
 
 const N0 = build();
-assert.deepEqual(N0.lines.map((l) => l.id), IDS_ORDER, "23 lines in scene order");
-assert.deepEqual(N0.scenes.map((s) => s.n), [...Array(21).keys()], "scenes 0..20");
+// The first Simulation's own lines (scenes 0-20); the packs' scenes have their own checks.
+const own = (N) => N.lines.filter((l) => l.scene <= 20);
+const sceneOf = (N, n) => N.scenes.find((s) => s.n === n);
+const PLAYED = [...CHAPTERS.flatMap((c) => c.scenes), 20];
+assert.deepEqual(own(N0).map((l) => l.id).sort(), [...IDS_ORDER].sort(), "all 23 first lines are there");
+assert.deepEqual(N0.lines.map((l) => l.scene), PLAYED.flatMap((n) => N0.lines.filter((l) => l.scene === n).map(() => n)), "lines in playing order");
+assert.deepEqual(N0.scenes.map((s) => s.n), PLAYED.filter((n) => N0.lines.some((l) => l.scene === n)), "scenes in playing order");
 assert.deepEqual(N0.chapters.map((c) => [c.n, c.title, c.scenes]), CHAPTERS.map((c) => [c.n, c.title, c.scenes]));
-assert.equal(N0.scenes[20].closing, true);
+assert.equal(sceneOf(N0, 20).closing, true);
 assert.equal(lineOf(N0, "c1").chapter, 6);
 
 // Structure of every line and candidate.
-for (const l of N0.lines) {
+for (const l of own(N0)) {
   assert.equal(l.use, 0); assert.equal(l.skip, false);
   assert.ok(l.candidates.length >= 1);
   for (const c of l.candidates) {
@@ -57,11 +62,11 @@ for (const l of N0.lines) {
   if (def.critical) assert.ok(!l.candidates.some((c) => c.name === "bare"), `${l.id} is critical: no bare line`);
   else if (def.bare != null) assert.equal(l.candidates[l.candidates.length - 1].figures.length, 0, `${l.id} ends with a figure-free line`);
 }
-assert.equal(N0.totals.words, N0.lines.reduce((s, l) => s + l.words, 0));
+assert.equal(N0.totals.words, N0.lines.reduce((s, l) => s + (l.skip ? 0 : l.words), 0));
 assert.equal(lineOf(N0, "o2").kicker, "Portal data as of 10 Mar 2031, 10:30 PKT");
 assert.equal(lineOf(N0, "s18").kicker, "February 2031 · draft · figures as at 5 Mar 2031");
-assert.equal(N0.scenes[18].kicker, lineOf(N0, "s18").kicker);
-assert.deepEqual(N0.compacted, []); assert.deepEqual(N0.notes, []);
+assert.equal(sceneOf(N0, 18).kicker, lineOf(N0, "s18").kicker);
+assert.deepEqual(N0.compacted, []); assert.deepEqual(N0.notes.filter((n) => !/ is left out: /.test(n)), []);   // packs without rows here say so
 
 // The base texts (invented values).
 const BASE = {
@@ -185,7 +190,7 @@ for (const [id, mut, want] of V) {
   reached.get(id).add(l.variant);
   for (const x of N.lines) for (const c of x.candidates) assert.equal(c.words, countWords(c.speech));
 }
-for (const L of LINES) {
+for (const L of LINES.filter((x) => x.scene <= 20)) {
   const names = new Set(L.main.map((e) => e.name));
   for (const nm of names) {
     if (["o1", "o2", "s12a", "s19"].includes(L.id)) continue;   // one text only
@@ -206,7 +211,7 @@ assert.equal(lineOf(build((p) => { p.story.hasPddDoc = false; }), "s07").words, 
 // Skipped scenes without a story; their time is not counted.
 const Nn = build((p) => { p.story = null; });
 assert.equal(lineOf(Nn, "s07").skip, true); assert.equal(lineOf(Nn, "s08").skip, true);
-assert.equal(Nn.scenes[7].skip, true);
+assert.equal(sceneOf(Nn, 7).skip, true);
 assert.ok(Nn.notes.some((x) => /Scenes 7 and 8/.test(x)));
 near(Nn.totals.at135, TM.project(Nn.lines, Nn.scenes, 135).total, "skip total");
 assert.ok(Nn.totals.at135 < N0.totals.at135 - 9);
@@ -279,29 +284,31 @@ near(TM.sceneSeconds([{ words: 10, minHold: 7.8, short: { words: 5 } }], 135, { 
 near(TM.sceneSeconds([{ words: 10, minHold: 1, skip: true }], 135), 0, "skipped");
 near(TM.sceneSeconds([{ words: 10, minHold: 1 }], 135, { waits: 1.5 }), 0.3 + 10 * 60 / 135 + 1.5, "waits");
 assert.equal(TM.fmtClock(139.9), "2:19"); assert.equal(TM.fmtClock(43.94), "0:43"); assert.equal(TM.fmtClock(0), "0:00");
-assert.deepEqual([TM.LIMIT, TM.GOVERN_AT, TM.CUT_AT, TM.COMPACT_AT, TM.START_DELAY, TM.GAP], [150, 146, 149.5, 143, 0.3, 0.06]);
+assert.deepEqual([TM.LIMIT, TM.GOVERN_AT, TM.CUT_AT, TM.COMPACT_AT, TM.START_DELAY, TM.GAP], [240, 236, 239.5, 232, 0.3, 0.06]);
 const pr = TM.project(N0.lines, N0.scenes, 135);
-near(pr.total, N0.totals.at135, "total"); near(pr.chapters[1].start, pr.scenes.find((s) => s.n === 6).start, "chapter 2 starts at scene 6");
+near(pr.total, N0.totals.at135, "total"); near(pr.chapters[1].start, pr.scenes.find((s) => CHAPTERS[1].scenes.includes(s.n)).start, "chapter 2 starts at its first scene");
 for (const s of N0.scenes) near(s.start, pr.scenes.find((x) => x.n === s.n).start, `scene ${s.n} start`);
 const N150 = build(() => {}, { opts: { wpm: 150 } });
-near(N150.totals.atWpm, N150.totals.at150, "atWpm"); assert.ok(N150.scenes[19].start < N0.scenes[19].start);
+near(N150.totals.atWpm, N150.totals.at150, "atWpm"); assert.ok(sceneOf(N150, 19).start < sceneOf(N0, 19).start);
 
-// Compaction: over 142 s at 135 wpm, the lines switch to short in the fixed order until it fits.
-const ids = TM.compact(N0.lines, N0.scenes, { wpm: 135, waits: { 1: 5 } });
+// Compaction: over COMPACT_AT at 135 wpm, the lines switch to short in the fixed order until it fits.
+const over = TM.COMPACT_AT - N0.totals.at135 + 2.5;   // 2.5 s more than fits
+const ids = TM.compact(N0.lines, N0.scenes, { wpm: 135, waits: { 1: over } });
 assert.deepEqual(ids, ["s05", "s09"]);
 const shortened = N0.lines.map((l) => ({ ...l, candidates: l.candidates, use: l.use, compact: ids.includes(l.id) }));
-assert.ok(TM.project(shortened, N0.scenes, 135, { waits: { 1: 5 } }).total <= TM.COMPACT_AT);
-assert.deepEqual(TM.compact(N0.lines, N0.scenes, { wpm: 135, waits: { 1: 60 } }), ["s05", "s09", "s16", "s10"], "never more than the four");
+assert.ok(TM.project(shortened, N0.scenes, 135, { waits: { 1: over } }).total <= TM.COMPACT_AT);
+assert.deepEqual(TM.compact(N0.lines, N0.scenes, { wpm: 135, waits: { 1: over + 60 } }), ["s05", "s09", "s16", "s10"], "never more than the four");
 assert.deepEqual(N0.lines.filter((l) => l.compact), [], "compact() does not change the lines");
 
 // The governed projection ("with this voice" on the Begin screen): as the engine's governor plays it.
 const g135 = projectGoverned(N0.lines, N0.scenes, 135);
 near(g135.total, N0.totals.at135, "no governor at 135 wpm"); assert.deepEqual(g135.short, []);
-const g100 = projectGoverned(N0.lines, N0.scenes, 100);
-assert.ok(g100.short.length > 0 && g100.short[0] === 0, "at 100 wpm the governor shortens from the first scene");
-assert.ok(g100.total < TM.project(N0.lines, N0.scenes, 100).total, "the governed run is shorter than the plain one");
+const slow = Math.floor(135 * N0.totals.at135 / (TM.GOVERN_AT + 40));
+const g100 = projectGoverned(N0.lines, N0.scenes, slow);
+assert.ok(g100.short.length > 0 && g100.short[0] === 0, "a slow voice: the governor shortens from the first scene");
+assert.ok(g100.total < TM.project(N0.lines, N0.scenes, slow).total, "the governed run is shorter than the plain one");
 assert.ok(g100.total <= TM.CUT_AT && !g100.cut, `the governed run ends by the cut (${g100.total} s)`);
-assert.equal(projectGoverned(N0.lines, N0.scenes, 40).total, TM.CUT_AT, "a very slow voice is cut at 149.5 s");
+assert.equal(projectGoverned(N0.lines, N0.scenes, 25).total, TM.CUT_AT, "a very slow voice is cut");
 
 // A copy the PMO shared with guests: the same plan, the data's date where the live texts say
 // "current" or "today"; every other line is word for word the live one.

@@ -1,297 +1,235 @@
-import { fire, wait } from "./TourGuide.jsx";
+import { Award, Building2, CalendarDays, Layers, MessagesSquare, Palette, Users, Wallet } from "lucide-react";
 import { activeTheme } from "./themeBoot.js";
+import { LIVING_FOR } from "./living/views.js";
+import { choose, find, fire, meet, wait } from "./tour/act.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   TOUR CONTENT
+   WHAT THE TOUR ON A COMPUTER SHOWS (rebuilt 27 Dec 2026, PMO)
 
-   Written in the assistant's own voice, because the assistant hosts it — the
-   character sits beside every caption and can read it aloud. Captions are
-   addressed to the guest rather than describing a screen.
+   In the assistant's voice, two or three short sentences a step. Every step of the earlier tours is here, with the new ones the PMO
+   approved. A step is only in the list when it is true for the person: `f` holds what they may open and do (tour/facts.js).
 
-   Two facts that shaped the roles:
-     projects_select: is_pmo() OR is_guest() OR is_assigned(id)
-       A Guest's register is the full portfolio. A PM's is only their own.
-     project_attachments has no INSERT policy at all.
-       Nobody but the PMO uploads, so no step claims an upload capability
-       that does not exist.
+   A step: { id, section, title, body, page, tab, project, at, … }. `at` is what the light stands on, `via` what is pressed on the way,
+   `show` what the assistant does there (it returns how to undo it). DeskTour.jsx explains the rest.
 
-   One fact that shaped the mechanics:
-     ProjectDetailPage's active tab is local state, invisible from outside, so
-     a step cannot switch it via config — the only real way in is a genuine
-     click on the visible tab button, which is what `reveal` does. Confirmed
-     by testing this reached the wrong content before the fix: the caption
-     claimed "Documents" while Overview stayed on screen.
-
-   Project Cashflows is deliberately absent. It is PMO-only, and the router
-   bounces any non-PMO session that lands there — an earlier version of this
-   tour pointed at a page a Guest can never reach.
+   What each person may do, checked against the database rules:
+     Senior management reads the whole portfolio and may write on Updates.
+     A manager plans tasks, ticks deliverables and answers requests on their own projects; somebody who follows a campus reads there.
+     Only the PMO adds documents, photos and figures.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-const bySel = (sel) => document.querySelector(sel);
+const keyK = () => (/Mac/.test(navigator.platform || "") ? "Command and K" : "Ctrl and K");
 
-const openDetailTab = (tabId) => async () => {
-  fire.click(bySel(`[data-tab="${tabId}"]`));
-  await wait(550);
+// ── What the assistant does at a step ────────────────────────────────────
+// Points at the parts of the budget picture one after the other and rests on what is released. The hook is the same in every look.
+const sweepBudget = async (el, live) => {
+  const parts = ["su", "df", "approved", "released"].map((k, n) => el.querySelector(`[data-at="f${n}"]`) || el.querySelector(`[data-k="${k}"]`)).filter(Boolean);
+  let on = null;
+  for (const p of parts) { if (!live()) break; fire.unhover(on); fire.hover(on = p); await wait(p === parts[parts.length - 1] ? 300 : 900); }
+  return () => fire.unhover(on);
 };
+// Presses the stage with the fewest projects, so its short list can be shown whole, and takes the light down to it.
+const pressStage = async (el, live, lead) => {
+  await wait(1500);
+  if (!live()) return;
+  const count = (b) => +(b.textContent.match(/\d+/) || [0])[0], stages = [...el.querySelectorAll("[data-stage]")].filter((b) => count(b) > 0);
+  const one = stages.sort((a, b) => count(a) - count(b)).find((b) => count(b) > 1) || stages[0];
+  if (!one) return;
+  await lead(one, { press: true });
+  const back = () => { if (find("#dash-project-list")) fire.click(find(`[data-stage="${one.dataset.stage}"]`)); };
+  if (await meet("#dash-project-list", 1500) && live()) { await wait(900); if (live()) await lead("#dash-project-list", { top: true }); }
+  return back;
+};
+const boxOf = '[data-tour="sites-campus"] [role="combobox"], [data-tour="sites-campus"] button';
+const pickCampus = async (el, live) => {
+  await wait(900);
+  if (!live()) return;
+  const picked = await choose(find(boxOf), (o) => o[Math.min(2, o.length - 1)]);
+  return picked && (() => choose(find(boxOf), (o) => o.find((x) => /^all/i.test(x.textContent.trim())) || o[0]));
+};
+const rankByReleased = async (el, live) => {
+  await wait(1200);
+  if (live()) fire.click([...el.querySelectorAll("th")].find((h) => /^released/i.test(h.textContent.trim())));
+};
+const pressRisk = async (el, live) => {
+  await wait(1200);
+  const n = (b) => +(b.textContent.match(/\d+/) || [0])[0], cell = [...el.querySelectorAll("[data-cell]")].sort((a, b) => n(b) - n(a))[0];
+  if (!live() || !cell) return;
+  fire.click(cell);
+  return () => { const c = find(`[data-cell="${cell.dataset.cell}"]`); if (c) fire.click(c); };
+};
+// Two letters only: from the third the search also asks the paid reader.
+const typeTwo = (letters) => async (el, live) => {
+  const box = el.querySelector("input");
+  for (let n = 1; n <= letters.length && live(); n++) { await wait(n === 1 ? 700 : 320); if (live()) fire.type(box, letters.slice(0, n)); }
+};
+const shutSearch = () => find("[data-smart-search-veil]")?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+const twoLetters = (p) => ((p?.name || "").match(/[A-Za-z]{3,}/)?.[0] || "La").slice(0, 2);
 
-export function guestSteps() {
+// ── The budget picture, named by the look ────────────────────────────────
+const BUDGET = {
+  funnel: ["The budget, flowing", "It runs from what was requested to what has been paid. The thicker the stream, the larger the amount. Point at any part and it answers."],
+  river: ["The budget as a river", "It runs from what was requested to what has been paid. The wider the river, the larger the amount. Point at any part and it answers."],
+  vessels: ["The budget in glass", "Five tanks, from what was requested to what has been paid. The higher the water, the larger the amount. Point at any part and it answers."],
+  dial: ["The budget on a dial", "A full turn is everything requested. Each ring turns only as far as that budget has come. Point at any part and it answers."],
+  projects: ["Every project, in gold", "The bars run from what was requested to what has been paid. Each flower below is one project, and a larger flower is a larger budget."],
+};
+const budget = () => BUDGET[LIVING_FOR[activeTheme()]?.key] || BUDGET.funnel;
+
+// ── Steps both tours have ────────────────────────────────────────────────
+const looks = (page) => ({ id: "look", section: "Yours", page, at: "[data-theme-chooser-panel]", up: true, live: true, deep: 0.6, wait: 2500,
+  via: { at: '[data-tour="theme-chooser"]', unless: "[data-theme-chooser-panel]" },
+  show: async () => () => { if (find("[data-theme-chooser-panel]")) fire.click(find('[data-tour="theme-chooser"]')); },
+  title: "Your look", body: `Six looks, with the same figures in each. Press the one you like and it stays on this computer.${activeTheme() ? "" : " The sun and moon switch light and dark."}` });
+const gallery = (section) => ({ id: "gallery", section, page: "photowall", at: ["[data-gallery-feature]", "[data-gallery-hero]"], or: '[data-page="photowall"]',
+  title: "The sites in pictures", body: "Photos and videos from the site visits, newest first. Choose a campus or a month, and press one to see it large." });
+const me = (body) => ({ id: "me", section: "Yours", at: '[data-tour="assistant-launcher"]', round: true, grow: 6, home: true, title: "And this is me", body });
+
+// ── Senior management ────────────────────────────────────────────────────
+function forGuest(f) {
+  const [pic, says] = budget(), p = f.sample;
   return [
-    // ── Dashboard ──────────────────────────────────────────────────────
-    { section: "Dashboard", page: "cmd", tab: "budgeting",
-      selector: '[data-tour="hero"]',
-      title: "Start here",
-      body: "This is the whole portfolio in one line — what it's worth, and whether it's running to plan. I keep it current, so it changes the moment anything does." },
+    { id: "hero", section: "Budget", page: "cmd", tab: "budgeting", at: '[data-tour="hero"]', show: async (el) => { fire.hover(el); return () => fire.unhover(el); },
+      title: "Start here", body: "This is the whole portfolio in one line: what it is worth, and whether it runs to plan. The figures are live." },
+    { id: "budget", section: "Budget", page: "cmd", tab: "budgeting", at: ["[data-funnel]", '[data-tour="kpi-strip"] [data-living]', '[data-tour="kpi-strip"]'], until: "[data-money-row]", live: true, show: sweepBudget, title: pic, body: says },
+    { id: "tabs", section: "Budget", page: "cmd", at: '[data-tour="tab-strip"]',
+      title: "Four ways to look", body: "The CAPEX budget, the investments, where every PDD stands, and how delivery is going." },
+    { id: "stages", section: "Budget", page: "cmd", tab: "pipeline", at: '[data-tour="pipeline-stages"]', show: pressStage,
+      title: "Where every project stands", body: "Every project is somewhere on this path, from its first document to approval. Press a stage and the list shows only those. Watch." },
+    { id: "health", section: "Budget", page: "cmd", tab: "execution", at: '[data-tour="health-cards"]',
+      title: "Is it on track?", body: "Cost and schedule for the approved projects. Where there is not enough to go on yet, it says so." },
+    { id: "invest", section: "Budget", page: "cmd", tab: "investments", at: '[data-tour="investments-panel"]', top: true,
+      title: "Kept apart", body: "Investment projects are followed apart from CAPEX. Their figures never mix into the totals you just saw." },
 
-    { section: "Dashboard", page: "cmd", tab: "budgeting",
-      selector: '[data-tour="kpi-strip"]',
-      // The caption invites a hover, so the spotlight must not swallow it.
-      // Without this the guest hovers a card and nothing happens, which makes
-      // the assistant look like it is describing a feature that is not there.
-      interactive: true,
-      title: "The figures I watch",
-      body: "Requested, recommended, approved, released, paid. Hover any of them and I'll tell you what it means and where it came from.",
-      demo: async () => {
-        const card = bySel('[data-tour="kpi-strip"] [data-kpi]') || bySel('[data-tour="kpi-strip"]')?.firstElementChild;
-        fire.hover(card); await wait(1600);
-        return () => fire.unhover(card);
-      } },
+    { id: "table", section: "Projects", page: "proj", at: '[data-tour="projects-table"]', top: true,
+      title: "Every project, one table", body: "Press a heading to sort by it, or a row to open that project." },
+    { id: "filters", section: "Projects", page: "proj", at: '[data-tour="projects-filters"]',
+      title: "Narrow it down", body: "Type part of a name, or pick a year, a stage or a priority. The filters add up." },
+    { id: "campus", section: "Projects", page: "camp", at: "[data-campus-hero]", via: { at: '[data-view="sites"]', unless: "[data-campus-hero]" }, show: pickCampus,
+      title: "Campus by campus", body: "Pick a campus and everything on this page counts only that one. Here, I will do it." },
+    { id: "compare", section: "Projects", page: "camp", at: '[data-tour="compare-table"]', show: rankByReleased,
+      via: [{ at: '[data-view="compare"]', unless: '[data-tour="compare-mode"]' }, { at: '[data-mode="all"]', unless: '[data-tour="compare-table"]' }],
+      title: "Campuses side by side", body: "Green is ahead, amber needs attention. Press a heading to rank the campuses by it." },
+    { id: "duel", section: "Projects", page: "camp", at: '[data-tour="compare-h2h-grid"]', top: true,
+      via: [{ at: '[data-view="compare"]', unless: '[data-tour="compare-mode"]' }, { at: '[data-mode="h2h"]', unless: '[data-mode="h2h"][aria-selected="true"]' }, { at: "[data-pair]", unless: '[data-tour="compare-h2h-grid"]' }],
+      title: "Head to head", body: "Put two or three campuses next to each other. The one that leads on a line wears the crown." },
+    { id: "value", section: "Projects", page: "perf", at: "[data-perf-hero]",
+      title: "Earned value", body: "What the finished work is worth, against the budget released and against the plan. Every project with enough data is below." },
+    { id: "risks", section: "Projects", page: "risks", at: '[data-tour="risk-header"]', show: pressRisk,
+      title: "What could go wrong", body: "Every risk on record. Further right is more likely, higher up hurts more. Press a square to see the risks in it." },
+    { id: "calendar", section: "Projects", page: "schedule", at: '[data-tour="schedule-page"]', top: true,
+      title: "When things happen", body: "Every project against the calendar: what overlaps, what comes next, and what has slipped." },
 
-    { section: "Dashboard", page: "cmd", tab: "budgeting",
-      // [data-tab] matched a single button; the strip wrapper spans all four views.
-      selector: '[data-tour="tab-strip"]',
-      title: "Four ways to look at it",
-      body: "The CAPEX budget, the investments, where every PDD stands, and how delivery is going. Let me show you.",
-      // Deliberately no clean-back to Budgeting. The next step is about the
-      // Pipeline tab this just switched to; undoing it only to switch straight
-      // back stacked two transitions, and the spotlight landed on whatever the
-      // first one's mid-flight geometry happened to be.
-      demo: async () => { fire.click(bySel('[data-tab="pipeline"]')); await wait(900); } },
-
-    { section: "Dashboard", page: "cmd", tab: "pipeline",
-      selector: '[data-tour="pipeline-stages"]',
-      title: "Where everything sits",
-      body: "Every project is somewhere in this pipeline. Click a stage and the list below narrows to just those — watch.",
-      demo: async () => {
-        fire.click(bySel('[data-tour="pipeline-stages"] button')); await wait(1400);
-        const clear = [...document.querySelectorAll("button")]
-          .find((b) => /clear all/i.test(b.textContent || ""));
-        return () => fire.click(clear);
-      } },
-
-    { section: "Dashboard", page: "cmd", tab: "execution",
-      selector: '[data-tour="health-cards"]',
-      title: "Whether it's on track",
-      body: "Cost and schedule performance for approved projects. Where I don't have enough to calculate it yet, I'll say so rather than guess." },
-
-    { section: "Dashboard", page: "cmd", tab: "investments",
-      selector: '[data-tour="investments-panel"]',
-      title: "Kept separate",
-      body: "Investment projects are tracked apart from CAPEX. I never let their figures mix into the totals you just saw." },
-
-    // ── Registers ──────────────────────────────────────────────────────
-    { section: "Registers", page: "proj",
-      selector: '[data-tour="projects-thead"]',
-      title: "Every project, one table",
-      body: "Click any column heading to sort by it. There's a filter under each one too." },
-
-    { section: "Registers", page: "proj",
-      selector: '[data-tour="projects-filters"]',
-      title: "Narrowing it down",
-      body: "Fiscal year, organisation, stage, priority — stack as many as you like and they combine." },
-
-    { section: "Registers", page: "camp",
-      selector: '[data-tour="campus-filter"]',
-      title: "By location",
-      body: "Pick a campus and everything on this page recalculates for just that site — the cards at the top included. Here, I'll do it.",
-      demo: async () => {
-        fire.click(bySel('[data-tour="campus-filter"] [role="combobox"]')); await wait(500);
-        fire.click([...document.querySelectorAll('[role="option"]')][1]); await wait(1500);
-        return async () => {
-          fire.click(bySel('[data-tour="campus-filter"] [role="combobox"]')); await wait(400);
-          const all = [...document.querySelectorAll('[role="option"]')]
-            .find((o) => /all (sites|campuses)/i.test(o.textContent || ""));
-          fire.click(all);
-        };
-      } },
-
-    { section: "Registers", page: "perf",
-      selector: '[data-tour="performance-page"]',
-      title: "Earned value",
-      body: "Cost and schedule variance for every project with enough data behind it to calculate properly." },
-
-    { section: "Registers", page: "risks",
-      selector: '[data-tour="risk-register"]',
-      title: "What could go wrong",
-      body: "Every risk on record, with how likely it is and what it would cost. Most came straight out of the project charters — ask me about any of them." },
-
-    { section: "Registers", page: "schedule",
-      selector: '[data-tour="schedule-page"]',
-      title: "When things happen",
-      body: "Every project against the calendar, so you can see what overlaps, what's coming, and what has already slipped." },
-
-    // ── The rest of the portal ─────────────────────────────────────────
-    { section: "Portal", page: "upd",
-      selector: '[data-tour="updates-page"]',
-      title: "The conversation",
-      body: "Comments and progress notes, kept against the project they belong to." },
-
-    { section: "Portal", page: "team",
-      selector: '[data-tour="team-about"]',
-      title: "The people behind it",
-      body: "Who the PMO is, and how to reach them when you need a person rather than a number." },
-
-    // ── Inside a project ───────────────────────────────────────────────
-    { section: "Inside a project", page: "proj", openProject: true,
-      selector: '[data-tour="detail-hero"]',
-      title: "One project, in full",
-      body: "Identity, stage, priority and value across the top. Everything else is one tab away — let me walk you through them." },
-
-    { section: "Inside a project",
-      selector: '[data-tour="detail-timeline"]',
-      reveal: openDetailTab("timeline"),
-      title: "How it got here",
-      body: "The approval journey so far. Real milestones only — I don't invent dates for stages that haven't happened." },
-
-    { section: "Inside a project",
-      selector: '[data-tour="detail-documents"]',
-      reveal: openDetailTab("documents"),
-      title: "The paperwork",
-      body: "Click a file to read it. The download icon saves you a copy instead.",
-      demo: async () => {
-        await wait(300);
-        const card = document.querySelector('[data-tour="detail-documents"] [data-peek]')
-          ?.closest("div[style*='cursor']");
-        fire.hover(card); await wait(1400);
-        return () => fire.unhover(card);
-      } },
-
-    { section: "Inside a project",
-      selector: '[data-tour="detail-sitevisit"]',
-      reveal: openDetailTab("sitevisit"),
-      title: "What it looks like on site",
-      body: "Photos and video from site visits, running as a slideshow. Click a frame for full screen, or download any one on its own." },
-
-    // ── Make it yours ──────────────────────────────────────────────────
-    // interactive: the spotlight lets clicks through so the guest can press
-    // this as often as they like. Nothing is required — Done moves on regardless.
-    // Only in the Original: a living theme has one light, so it has no sun and moon switch.
-    ...(activeTheme() ? [] : [{ section: "Make it yours", page: "cmd", tab: "budgeting",
-      selector: '[data-tour="theme-toggle"]',
-      interactive: true,
-      doneLabel: true,
-      title: "Light or dark, your choice",
-      body: "Go on, press it. Switch as many times as you like — I'll wait. When you've settled on one, press Done." }]),
-
-    // ── Done ───────────────────────────────────────────────────────────
-    { section: "Done", page: "cmd", tab: "budgeting",
-      selector: '[data-tour="assistant-launcher"]',
-      title: "And this is me",
-      body: "That's the tour. Anything you want to know about the portfolio — a figure, a project, a risk, why two numbers disagree — I'm right here. Just ask." },
-  ];
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
-   PROJECT MANAGER TOUR (6 Oct 2026, PMO). Desktop only, like the guest tour.
-
-   What a PM may actually save, checked against RLS on 6 Oct 2026:
-     project_tasks  tasks_write: is_pmo() OR is_assigned(project_id)   → WBS
-     comments       comments_insert: is_assigned(project_id) …         → Updates
-     past_pm_messages / past_project_updates: own past projects        → Past chat
-     project_attachments: PMO only; projects: update PMO only.
-   So no caption claims a PM can upload a file or edit a project.
-
-   Pages a PM can't open (Dashboard, Campus, Performance, Risks, Timeline,
-   Cashflows) are never visited. The Past Projects step is included only for a
-   PM who manages past projects (hasPast).
-   ═══════════════════════════════════════════════════════════════════════════ */
-export function pmSteps({ hasPast = false } = {}) {
-  return [
-    // ── Your projects ──────────────────────────────────────────────────
-    { section: "Your projects", page: "proj", leaveProject: true,
-      selector: '[data-tour="projects-table"]',
-      title: "Your projects",
-      body: "These are the projects assigned to you, and only those. Everything you see here is yours to follow." },
-
-    { section: "Your projects", page: "proj",
-      selector: '[data-tour="projects-filters"]',
-      title: "Find one fast",
-      body: "Type in the box under any heading, or pick a stage, to narrow the list. Click a heading to sort by it." },
-
-    // ── Inside your project ────────────────────────────────────────────
-    { section: "Inside your project", page: "proj", openProject: true,
-      selector: '[data-tour="detail-hero"]',
-      title: "One of your projects",
-      body: "I've opened one of yours. Stage, priority, value and dates sit across the top; the tabs below hold the rest." },
-
-    { section: "Inside your project",
-      selector: '[data-tour="detail-financials"]',
-      reveal: openDetailTab("financials"),
-      title: "The money side",
-      body: "SU requested, DF recommended, approved and released, as Finance records them. The PMO keeps these figures up to date, so tell us if something looks wrong." },
-
-    { section: "Inside your project",
-      selector: '[data-tour="detail-timeline"]',
-      reveal: openDetailTab("timeline"),
-      title: "How far it has come",
-      body: "The approval journey: the PDD, then DF, ED and MT review, then approved. Only real dates are shown." },
-
-    { section: "Inside your project",
-      selector: '[data-tour="detail-wbs"]',
-      reveal: openDetailTab("wbs"),
-      title: "Your main job: the work breakdown",
-      body: "Break the work into tasks with start and finish dates, and keep the % complete up to date as the work moves. This is how the PMO sees your progress." },
-
-    { section: "Inside your project",
-      selector: '[data-tour="wbs-actions"]',
-      title: "Add your first task",
-      body: "Press Add task to begin, and nest sub-tasks under a parent. Prefer Excel? Download the Template, fill it in and Import it. You can try it right after the tour." },
-
-    { section: "Inside your project",
-      selector: '[data-tour="detail-documents"]',
-      reveal: openDetailTab("documents"),
-      title: "The paperwork",
-      body: "The project's papers: PDD, quotations, approvals. Click one to read it, or use the download icon to save a copy. Only the PMO uploads here, so send new documents to us." },
-
-    { section: "Inside your project",
-      selector: '[data-tour="detail-sitevisit"]',
-      reveal: openDetailTab("sitevisit"),
-      title: "On site",
-      body: "Photos and video from site visits. Click any frame to see it full screen." },
-
-    // ── About the PMO ──────────────────────────────────────────────────
-    { section: "About the PMO", page: "team", leaveProject: true,
-      selector: '[data-tour="team-about"]',
-      title: "Who we are",
-      body: "This is the PMO, the Project Management Office. We review every PDD, track all CAPEX projects through approval and delivery, and support you along the way." },
-
-    { section: "About the PMO", page: "team",
-      selector: '[data-tour="team-contact"]',
-      title: "How to reach us",
-      body: "Need a person rather than the portal? Our email, phone and office hours are here. For anything about one of your projects there's a better way. Let me show you." },
-
-    // ── Talking to the PMO ─────────────────────────────────────────────
-    { section: "Talking to the PMO", page: "upd",
-      selector: '[data-tour="updates-page"]',
-      title: "Updates: talk to the PMO here",
-      body: "Post progress, problems or questions on the project they belong to. The PMO sees it and replies here, and it stays on record. \"New\" marks what you haven't read yet." },
-
-    ...(hasPast ? [
-      { section: "Talking to the PMO", page: "past",
-        selector: '[data-tour="past-views"]',
-        title: "Earlier projects",
-        body: "These are the earlier projects you managed. When the PMO asks for an update, open a project to reply on its own thread, or press Chat with PMO to answer about all of them at once. Your reply reaches the PMO by email too." },
+    ...(p ? [
+      { id: "project", section: "One project", project: true, tab: "overview", at: '[data-tour="detail-hero"]',
+        title: "One project, in full", body: "Its stage, priority, progress and budget sit across the top. The tabs below hold the rest." },
+      ...(f.brief ? [{ id: "brief", section: "One project", project: true, tab: "overview", at: "[data-ai-project-brief]",
+        title: "The short version", body: "I have read this project's record and papers: where it stands, what needs attention, and what to ask. The PMO checks what I write." }] : []),
+      { id: "journey", section: "One project", project: true, tab: "timeline", at: '[data-tour="detail-timeline"]', top: true,
+        title: "How it got here", body: "The approval journey so far. Only real dates are shown." },
+      { id: "papers", section: "One project", project: true, tab: "documents", at: '[data-tour="detail-documents"]', top: true,
+        title: "The papers", body: "Press a file to read it, or the arrow to save a copy." },
+      { id: "site", section: "One project", project: true, tab: "sitevisit", at: '[data-tour="detail-sitevisit"]', top: true,
+        title: "On site", body: "Photos and videos from the site visits. Press one to see it full screen." },
     ] : []),
 
-    // ── Your account ───────────────────────────────────────────────────
-    { section: "Your account",
-      selector: '[data-tour="account-tools"]',
-      title: "Your account",
-      body: "Change your password here, turn on notifications, and, if this computer supports it, sign in with your fingerprint or face. The sun and moon button at the top switches light and dark." },
+    ...(f.past ? [{ id: "past", section: "Results", page: "past", at: ["[data-past-hero]", '[data-tour="past-views"]'],
+      title: "Earlier projects, still open", body: `Projects from earlier years that are not closed yet, with their latest status.${f.viewer ? " You can ask any manager for an update here." : ""}` }] : []),
+    { id: "benefits", section: "Results", page: "benefits", at: '[data-br="hero"]',
+      title: "What each is meant to bring", body: "Completed projects and the benefit expected from each: revenue, a better student experience, or better care for patients." },
+    ...(f.reports ? [{ id: "report", section: "Results", page: "reports", at: ["[data-report-card]", "[data-reports-hero]"],
+      title: "Your monthly reports", body: "The PMO shares its monthly report with you here. Open one to read it, or save it as a PDF." }] : []),
+    ...(f.all ? [{ id: "years", section: "Results", page: "allprojects", at: "[data-years-picture]",
+      title: "Every year, from SAP", body: "All projects of all years, as SAP records them: the budget, what is ordered, what is spent and what is left." }] : []),
 
-    // ── Done ───────────────────────────────────────────────────────────
-    { section: "Done", page: "proj",
-      selector: '[data-tour="assistant-launcher"]',
-      title: "And this is me",
-      body: "That's the tour. Ask me anything about your projects: a date, a figure, what's overdue. You can take the tour again any time from the sidebar." },
+    { id: "updates", section: "People", page: "upd", at: '[data-tour="updates-page"]', top: true,
+      title: "The conversation", body: "Notes and questions stay with the project they belong to. You can write here too, and the PMO is told." },
+    gallery("People"),
+    { id: "team", section: "People", page: "team", at: '[data-tour="team-about"]',
+      title: "The people behind it", body: "Who the PMO is, and how to reach them when you need a person rather than a number." },
+
+    { id: "search", section: "Yours", page: "cmd", at: "[data-smart-search]", deep: 0.35, wait: 2500, via: { at: '[data-tour="search-open"]', unless: "[data-smart-search]" },
+      show: async (el, live) => { await typeTwo(twoLetters(p))(el, live); return shutSearch; },
+      title: "Find anything", body: `Press ${keyK()} on any page. Two letters are enough to find a project or a page.` },
+    looks("cmd"),
+    { ...me("Ask me about a figure, a project, a risk, or why two numbers differ. I answer from the portal's own data."), page: "cmd" },
   ];
 }
+
+// ── Project managers ─────────────────────────────────────────────────────
+function forManager(f) {
+  const own = f.mine;
+  return [
+    { id: "table", section: "Projects", page: "proj", at: '[data-tour="projects-table"]', top: true,
+      title: "The projects you follow", body: "Everything you need for them is here. Press a row to open one." },
+    { id: "filters", section: "Projects", page: "proj", at: '[data-tour="projects-filters"]',
+      title: "Find one fast", body: "Type in the box under a heading, or pick a stage. Press a heading to sort by it." },
+
+    ...(f.sample ? [
+      { id: "project", section: "One project", project: true, tab: "overview", at: '[data-tour="detail-hero"]',
+        title: own ? "One of yours, opened" : "One project, opened", body: "Its stage, priority, progress and budget sit across the top. The tabs below hold the rest." },
+      { id: "figures", section: "One project", project: true, tab: "financials", at: '[data-tour="detail-financials"]', top: true,
+        title: "Financials", body: "Requested, recommended, approved and released, as Finance records them. If a figure looks wrong, tell the PMO." },
+      { id: "journey", section: "One project", project: true, tab: "timeline", at: '[data-tour="detail-timeline"]', top: true,
+        title: "How far it has come", body: "First the PDD, then the DF, ED and MT reviews, then approval. Only real dates are shown." },
+      { id: "wbs", section: "One project", project: true, tab: "wbs", at: '[data-tour="detail-wbs"]', top: true,
+        ...(own ? { title: "Your main job: the plan", body: "Break the work into tasks with dates, and keep the % complete up to date. This is how the PMO sees your progress." }
+          : { title: "The plan of the work", body: "The tasks with their dates and % complete. The project's own manager keeps it up to date." }) },
+      ...(own ? [{ id: "tasks", section: "One project", project: true, tab: "wbs", at: '[data-tour="wbs-actions"]',
+        title: "Add your tasks", body: "Press Add task to begin. Prefer Excel? Download the template, fill it in and import it." }] : []),
+      ...(own && f.items ? [{ id: "items", section: "One project", project: true, tab: "deliverables", at: '[data-tour="detail-deliverables"]', top: true,
+        title: "Tick what has arrived", body: "When an item is delivered, tick it here. A short note beside it can say more." }] : []),
+      { id: "papers", section: "One project", project: true, tab: "documents", at: '[data-tour="detail-documents"]', top: true,
+        title: "The papers", body: "The PDD, quotations and approvals. Press one to read it. Only the PMO adds files here, so send new ones to the PMO." },
+      { id: "site", section: "One project", project: true, tab: "sitevisit", at: '[data-tour="detail-sitevisit"]', top: true,
+        title: "On site", body: "Photos and videos from the site visits. Press one to see it full screen." },
+    ] : []),
+
+    { id: "updates", section: "The PMO", page: "upd", at: '[data-tour="updates-page"]', top: true,
+      title: "Talk to the PMO", body: "Write progress, problems or questions under the project. The PMO answers here, and it stays on record." },
+    ...(f.owns ? [{ id: "asked", section: "The PMO", page: "upd", at: ['.upd-row:has([data-asked="waiting"])', '[data-tour="updates-list"]'], form: "update",
+      title: "When the PMO asks", body: "A request shows on the project here, and reaches you by email. Say what has arrived and how far the work is, and send." }] : []),
+    ...(f.openPast ? [
+      { id: "past", section: "The PMO", page: "past", at: '[data-tour="past-views"]', grow: 4,
+        title: "Your earlier projects", body: "The ones from earlier years that are still open. Press Chat with PMO to write about all of them at once." },
+      { id: "status", section: "The PMO", page: "past", at: ["[data-status-ask-note]", '[data-past]:has([data-chip="status-asked"])', "[data-past]"], form: "status",
+        title: "When it asks for a status", body: "Open the project, give the % completed and say what is left. It takes a minute." }] : []),
+    { id: "team", section: "The PMO", page: "team", at: '[data-tour="team-about"]',
+      title: "Who we are", body: "The PMO reviews every PDD, follows all CAPEX projects to delivery, and supports you on the way." },
+    { id: "contact", section: "The PMO", page: "team", at: '[data-tour="team-contact"]',
+      title: "How to reach us", body: "Email, phone and office hours, for when you need a person. For one project, Updates is better: it stays on record." },
+
+    { id: "calendar", section: "Around", page: "schedule", at: '[data-tour="schedule-page"]', top: true,
+      title: "Your projects on the calendar", body: "What overlaps, what comes next, and what is late." },
+    gallery("Around"),
+
+    { id: "account", section: "Yours", page: "proj", at: '[role="dialog"][aria-label="Your account"]', or: '[data-tour="account-tools"]', wait: 1600,
+      via: { at: '[data-tour="account-tools"] [title="Account settings"]', unless: '[role="dialog"][aria-label="Your account"]' },
+      show: async () => () => { if (find('[role="dialog"][aria-label="Your account"]')) fire.click(find('[data-tour="account-tools"] [title="Account settings"]')); },
+      title: "Your account", body: "Change your password, turn on notifications, or sign in with your face or fingerprint if this computer can." },
+    looks("proj"),
+    { ...me("Ask me about your projects: a date, a figure, what is overdue. You can take the tour again at any time from the sidebar."), page: "proj" },
+  ];
+}
+
+export const stepsFor = (f) => (f.manager ? forManager(f) : forGuest(f));
+
+/** The way ahead on the welcome card: one stop for each part. */
+export const partsFor = (manager) => (manager ? [
+  { name: "Projects", line: "The ones you follow", Icon: Layers },
+  { name: "One project", line: "Its plan, papers and photos", Icon: Building2 },
+  { name: "The PMO", line: "How to talk to it and answer it", Icon: MessagesSquare },
+  { name: "Around", line: "The calendar and the gallery", Icon: CalendarDays },
+  { name: "Yours", line: "Your account, your look, and me", Icon: Palette },
+] : [
+  { name: "Budget", line: "From requested to paid", Icon: Wallet },
+  { name: "Projects", line: "Campuses, risks and dates", Icon: Layers },
+  { name: "One project", line: "Its story, papers and photos", Icon: Building2 },
+  { name: "Results", line: "What the work is meant to bring", Icon: Award },
+  { name: "People", line: "The conversation and the team", Icon: Users },
+  { name: "Yours", line: "Search, your look, and me", Icon: Palette },
+]);
+
+export const questionsFor = (manager) => (manager
+  ? ["Which of my projects are overdue?", "What stage are my projects at?", "How much has been released on my projects?"]
+  : ["Where do we stand overall?", "Which projects need attention this week?", "Which projects have budget released but no progress?"]);

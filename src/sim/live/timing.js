@@ -6,11 +6,9 @@
 // (scene 13: Cancel after the line) and any waits the rehearsal measured. Scenes follow one another
 // with no gap. If the projection at 135 wpm is over COMPACT_AT, the lines in COMPACT_ORDER switch to
 // their short form, one at a time, until it fits.
-// COMPACT_AT was 141 until 22 Oct 2026; 143 since the dashboard line says "N PCDs received" (PMO),
-// so that clause does not cost scene 5 its peak month on today's data (still 3 s under GOVERN_AT).
-import { CHAPTERS } from "./lines.js";
+import { CHAPTERS, inOrder } from "./lines.js";
 
-export const START_DELAY = 0.3, GAP = 0.06, LIMIT = 150, GOVERN_AT = 146, CUT_AT = 149.5, COMPACT_AT = 143;
+export const START_DELAY = 0.3, GAP = 0.06, LIMIT = 240, GOVERN_AT = 236, CUT_AT = 239.5, COMPACT_AT = 232;   // four minutes since 28 Dec 2026 (was 2:30)
 export const SHORT_HOLD = 0.7;
 export const COMPACT_ORDER = Object.freeze(["s05", "s09", "s16", "s10"]);
 
@@ -44,7 +42,7 @@ export function sceneSeconds(sceneLines, wpm, { short = false, waits = 0 } = {})
 function scenesFrom(lines) {
   const by = new Map();
   for (const l of lines) { if (!by.has(l.scene)) by.set(l.scene, []); by.get(l.scene).push(l.id); }
-  return [...by.keys()].sort((a, b) => a - b).map((n) => ({ n, lines: by.get(n) }));
+  return [...by.keys()].sort(inOrder).map((n) => ({ n, lines: by.get(n) }));
 }
 
 /**
@@ -56,7 +54,7 @@ export function project(lines, scenes, wpm, { waits = {} } = {}) {
   const list = scenes && scenes.length ? scenes : scenesFrom(lines || []);
   let t = 0;
   const out = [];
-  for (const sc of [...list].sort((a, b) => a.n - b.n)) {
+  for (const sc of [...list].sort((a, b) => inOrder(a.n, b.n))) {
     const dur = sceneSeconds((sc.lines || []).map((id) => byId.get(id)).filter(Boolean), wpm, { waits: waits[sc.n] || 0 });
     out.push({ n: sc.n, start: t, dur });
     t += dur;
