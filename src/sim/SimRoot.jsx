@@ -91,6 +91,8 @@ class AppBoundary extends Component {
   }
 }
 
+const PORTAL = <Suspense fallback={null}><App /></Suspense>;
+
 function useInterval(fn, ms, on) {
   const ref = useRef(fn);
   ref.current = fn;
@@ -230,8 +232,6 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
   const [view, setView] = useState(film.state);
   useEffect(() => film.subscribe(setView), [film]);
   useEffect(() => { film.begin(); }, [film]);
-  const [clockSec, setClockSec] = useState(0);
-  useInterval(() => setClockSec(director.clock.now()), 200, st.phase === "running");
   const [appKey, setAppKey] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -442,7 +442,6 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
     pausedForConfirm.current = false;
     setLeaving(false);
     setClosingNotice(null);
-    setClockSec(0);
     setAppReady(null);
     setNow(Date.now());
     let alive = true;
@@ -655,9 +654,9 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
       <Shield on={running} onPress={voiceRefused ? unlockVoice : null} />
       <ChapterMoment view={view} chapters={meta.chapters} />
       <PresenterCard state={st} hhmm={hhmm} asOfText={asOfText} fyLabel={plan.asOf?.fyLabel} />
-      <CaptionBar state={st} film={film} view={view} director={director} clock={clockSec} limit={LIMIT} chapters={meta.chapters} badge={badge} />
+      <CaptionBar state={st} film={film} view={view} director={director} clock={director.clock} limit={LIMIT} chapters={meta.chapters} badge={badge} />
       <VoiceChip on={voiceRefused} onPress={unlockVoice} />
-      <Dock state={st} clock={clockSec} chapters={meta.chapters} menu={menu} setMenu={setMenu} note={st.note}
+      <Dock state={st} clock={director.clock} chapters={meta.chapters} menu={menu} setMenu={setMenu} note={st.note}
         onPrev={() => director.prev()} onPause={() => director.togglePause()} onNext={() => director.next()}
         onChapter={(n) => director.chapter(n)} onRestart={restart} onExit={askExit}
         voice={shared && voices.list.length > 0 ? { on: voiceOn && !narrator.blocked, toggle: toggleVoice } : null} />
@@ -675,6 +674,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
     </>
   );
 
+  // The portal is one fixed element: a caption or a tick of the film never draws it again (its charts would start over each time).
   // The film stands beside the portal, not inside it (director/stage.js); the App itself is never changed.
   return (
     <>
@@ -682,9 +682,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
       {createPortal(layers, stage().front)}
       <div ref={appWrap} data-sim-app="" style={{ display: "contents" }}>
         <AppBoundary key={appKey}>
-          <Suspense fallback={null}>
-            <App />
-          </Suspense>
+          {PORTAL}
         </AppBoundary>
       </div>
     </>

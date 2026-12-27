@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { aiRows } from "./data-ai.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PROTO = join(HERE, "../../docs/plans/pmo-simulation/prototype");
@@ -110,6 +111,12 @@ export function build() {
   t.project_pcrs = P.filter((p) => p.pcr).map((p, i) => { const id = uid("a77a0002"), add = round(p.bac * 0.15);
     t.project_attachments.push({ id, project_id: p.id, kind: "document", file_name: `PCR_1_${p.name}.pdf`, file_path: `${p.id}/${id}-PCR_1.pdf`, file_size: 412000, mime_type: "application/pdf", sort_order: 9, uploaded_at: iso("2026-10-18"), uploaded_by: PMO.id, uploaded_by_name: "Project Management Office" });
     return { id: uid("9c900001"), project_id: p.id, attachment_id: id, file_name: `PCR_1_${p.name}.pdf`, pcr_date: "2026-10-12", change_name: "Additional works after the site survey", pcr_label: "1st PCR", strategic_unit: p.campus, form_project_id: p.code, form_project_name: p.name, problem: "The survey found damp behind two walls.", description: "Extra waterproofing and new cable routes.", justification: "The rooms cannot open without it.", impact: "One month later than planned.", change_types: ["budget", "schedule"], currency: "PKR", baseline_cost: p.bac, additional_cost: add, revised_cost: p.bac + add, baseline_duration: "4 months", start_date: p.start_date, finish_date: p.end_date, deliverables: [{ item: "Waterproofing", qty: 1, unit: "Job", unit_cost: add - 200000, total: add - 200000 }, { item: "Cable routes", qty: 4, unit: "No", unit_cost: 50000, total: 200000 }], approvals: [], checks: [], model: "sample", read_at: iso("2026-10-20"), confirmed: i === 0, confirmed_by: i === 0 ? PMO.id : null, confirmed_at: i === 0 ? iso("2026-10-20") : null, created_at: iso("2026-10-20"), updated_at: iso("2026-10-20") }; });
+  // That project's list: two items here, one bought as something else, and the two the change request added
+  { const r = t.project_pcrs[0], own = t.project_deliverables.filter((d) => d.project_id === r.project_id), last = own.at(-1);
+    own.slice(0, 2).forEach((d, i) => Object.assign(d, { status: "delivered", status_date: plus("2026-11-20", i * 9) }));
+    Object.assign(last, { revised_title: `${last.title}, wall-mounted model`, revised_qty: last.qty, revised_unit: last.unit, revised_unit_cost: last.unit_cost, revised_total: last.total, revised_reason: "The first model is no longer made.", revised_at: iso("2026-12-02"), revised_by: PMO.id, revised_by_name: PMO.full_name });
+    r.deliverables.forEach((x, i) => t.project_deliverables.push({ ...last, id: uid("de100001"), source: "pcr", pdd_id: null, pcr_id: r.id, line_no: i + 1, sort_order: 100 + i, title: x.item, qty: x.qty, unit: x.unit, unit_cost: x.unit_cost, total: x.total,
+      status: "not_started", status_date: null, ...Object.fromEntries(Object.keys(last).filter((k) => k.startsWith("revised_")).map((k) => [k, null])) })); }
 
   // PMO Workspace and Achievements
   const TASKS = { pmo_todo: ["Send the monthly report", "Check the cash-flow plan", "File the signed charters"], head_pmo: ["Review the risk register", "Meet the Finance team"], manager_pmo: ["Visit Hillview site", "Close the audit points", "Agree the vendor list"], exec_pmo: ["Update the procurement tracker", "Prepare the steering slides"], po1: ["Collect status from managers", "Refresh the dashboard notes", "Archive last year's files"], po2: ["Verify delivery notes", "Photograph the new labs"], mto1: ["Learn the SAP reports", "Tidy the document names"] };
@@ -208,8 +215,9 @@ export function build() {
   for (let i = 0; i < 40; i++) { const p = P[(i * 5) % P.length], u = i % 3 ? PMO : users[1 + i % 7];
     t.activity_log.push(i % 3 ? act(i, u, "updated", "projects", p.id, `Project "${p.name}" updated`, { changed: ["pct_complete"], old: { pct_complete: 20 }, new: { pct_complete: 35 }, label: p.name }) : act(i, u, "login", "session", null, `${u.full_name} signed in`)); }
   t.activity_log.push(act(41, PMO, "import", "inventory_items", null, "SAP sheet imported: 150 lines"));
-  // The AI tables stay empty: the kit's own stand-in answers the assistant.
-  for (const k of ["snapshots", "document_readings", "media_readings", "project_briefs", "ai_suggestions", "ai_usage", "ai_daily", "epdd_file_readings", "inventory_readings", "ai_test_runs", "session_summary", "session_events", "user_sessions", "tour_events", "push_subscriptions", "user_webauthn_credentials", "sim_shares", "sim_share_recipients", "milestones", "tour_progress"]) t[k] = [];
+  // No calls to the assistant are logged: the kit's own stand-in answers it. What it wrote earlier is in data-ai.mjs.
+  for (const k of ["snapshots", "ai_usage", "epdd_file_readings", "inventory_readings", "ai_test_runs", "session_summary", "session_events", "user_sessions", "tour_events", "push_subscriptions", "user_webauthn_credentials", "sim_shares", "sim_share_recipients", "milestones", "tour_progress"]) t[k] = [];
+  aiRows(t, { uid, day: SYNC.slice(0, 10) });
   return { tables: t, meta: { pmo: PMO.id, guest: guests[0].id, project_manager: pms[0].id, head: HEAD.id, storyId: seed.storyId } };
 }
 

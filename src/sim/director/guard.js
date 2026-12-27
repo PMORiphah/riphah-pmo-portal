@@ -118,9 +118,10 @@ function isBulkCancel(el) {
   return !!(dialog && dialog.querySelector(BULK));
 }
 
-function matchRule(el) {
+/** The first rule an element, or the nearest ancestor a rule names, matches; own: the element itself (a button in an allowed row). */
+function matchRule(el, own = false) {
   for (const r of CLICK_RULES) {
-    const m = r.self ? (el.matches(r.sel) ? el : null) : el.closest(r.sel);
+    const m = own || r.self ? (el.matches(r.sel) ? el : null) : el.closest(r.sel);
     if (m && (!r.test || r.test(m))) return { rule: r, match: m };
   }
   return null;
@@ -173,13 +174,11 @@ export function reasonFor(action, el, ctx = {}) {
   if (!hit) return "not on the allow-list";
   const control = el.closest(CONTROL) || el;
   // A control nested inside an allowed one (a pencil in a project row) must be allowed itself.
-  if (control !== hit.match && hit.match.contains(control)) {
-    const own = matchRule(control);
-    if (!own || own.match !== control) return "a control inside an allowed one";
-  }
+  const own = matchRule(control, true);
+  if (control !== hit.match && hit.match.contains(control) && !own) return "a control inside an allowed one";
   if (control.tagName === "INPUT" && !control.matches(COMPARE_TICK)) return "an input";
   if (editable(control)) return "an editable field";
-  const ownRule = control === hit.match ? hit.rule : (matchRule(control) || hit).rule;
+  const ownRule = (own || (control === hit.match ? hit : matchRule(control) || hit)).rule;
   if (!ownRule.row && DENY_WORDS.test(accessibleName(control))) return "a writing word";
   return null;
 }

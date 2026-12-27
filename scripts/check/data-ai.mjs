@@ -1,0 +1,20 @@
+// What the assistant "wrote" for the check kit: invented readings, suggestions and one briefing, over the invented projects of data.mjs.
+export function aiRows(t, { uid, day }) {
+  const at = (n, h = "03:10:00Z") => `${new Date(Date.parse(day + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10)}T${h}`, P = t.projects.filter((p) => p.portfolio !== "investment"), name = new Map(P.map((p) => [p.id, p]));
+  const docs = t.project_attachments.filter((a) => a.kind === "document"), shots = t.project_attachments.filter((a) => a.kind === "site_visit");
+  const TYPE = [[/pcr/i, "Change request"], [/charter|pdd/i, "Project charter"], [/quot/i, "Quotation"], [/boq/i, "Bill of quantities"]];
+  t.document_readings = docs.map((a, i) => { const p = name.get(a.project_id), type = TYPE.find(([re]) => re.test(a.file_name))?.[1] || "Project document";
+    return { id: uid("d0c00001"), attachment_id: a.id, project_id: a.project_id, file_name: a.file_name, doc_type: type, title: `${type}: ${p?.name || "project"}`, summary: `Sets out the scope, the budget and the dates of ${p?.name || "the project"} at ${p?.campus || "the campus"}. Sample text.`,
+      facts: [{ label: "Pages", value: "4", page: 1 }], pages: 4, status: i % 17 === 16 ? "failed" : "read", error: null, model: "sample", confirmed: i % 9 === 0, created_at: at(6, `0${i % 10}:20:00Z`) }; });
+  t.media_readings = shots.map((a) => ({ id: uid("d0c00002"), attachment_id: a.id, project_id: a.project_id, file_name: a.file_name, caption: "Sample caption of a site photo", visible_work: "Finishing", stage_guess: "finishing", tags: ["paint"], status: "read", model: "sample", confirmed: false, created_at: at(6) }));
+  t.project_briefs = P.slice(0, 30).map((p) => ({ id: uid("d0c00003"), project_id: p.id, past_project_id: null, situation: "Sample brief.", attention: [], questions: [], sources: [], model: "sample", confirmed: false, created_at: at(5) }));
+  const RISK = [["Late delivery of imported equipment", "procurement", "Order long-lead items first and agree a delivery date in the contract."], ["Work continues while classes run", "schedule", "Do the noisy work in the evenings and at weekends."],
+    ["Quotation prices may expire before approval", "financial", "Ask the vendor to extend the quotation."], ["One vendor for the whole scope", "procurement", "Invite two more vendors."]];
+  const idea = (i, kind, title, body, more) => ({ id: uid("d0c00004"), kind, project_id: null, past_project_id: null, ref_id: null, title, body, status: "open", decided_by: null, decided_at: null, model: "sample", created_at: at(4, `0${i % 10}:30:00Z`), ...more });
+  t.ai_suggestions = [
+    ...P.slice(0, 14).map((p, i) => { const [title, category, mitigation] = RISK[i % RISK.length]; return idea(i, "risk", title, { title, description: `The plan of ${p.name} leaves little room for this. Sample text.`, category, probability: i % 3 ? "medium" : "high", impact: "medium", mitigation }, { project_id: p.id, ...(i % 6 === 5 ? { status: "accepted", decided_at: at(2) } : null) }); }),
+    ...P.slice(14, 23).map((p, i) => idea(i, "data_quality", "Planned finish is missing", { field: "end_date" }, { project_id: p.id })), ...P.slice(3, 9).map((p, i) => idea(i, "money_check", "Paid is more than released", { note: "Sample" }, { project_id: p.id })),
+  ];
+  const [a, b, c] = P.filter((p) => p.amount_released > 0), items = [["good", a, "is moving on site; its last report says the work is on plan."], ["warn", b, "has budget released, and its manager has not answered the last request."], ["bad", c, "passed its planned finish; ask the manager for a new date."]];
+  t.ai_daily = [{ day, scope: "pmo", content: { headline: "Most projects are on plan; two need a word with their managers today", items: items.filter(([, p]) => p).map(([tone, p, text]) => ({ tone, text: `${p.name} ${text}`, project_id: p.id, source: { kind: "project", project_id: p.id, label: p.name } })), as_of: at(0, "04:05:00Z") }, model: "sample", cost_usd: 0, created_at: at(0, "04:05:00Z") }];
+}

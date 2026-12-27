@@ -228,13 +228,13 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         // health verdict never sits at full brightness beside the caption); a ring that would need a
         // scroll is left out.
         { word: "current", ifWord: true, spot: ['[data-sim-ui="badge"]'], dim: 0.6 },
-        { word: "money", ifWord: true, spot: [NAV("cmd"), NAV("cashflow")], dim: 0.6 },
+        { word: "budget", ifWord: true, spot: [NAV("cmd"), NAV("cashflow")], dim: 0.6 },
         { word: "projects", ifWord: true, spot: [NAV("proj")], dim: 0.6 },
         { word: "sites", ifWord: true, spot: [NAV("camp")], dim: 0.6 },
         { word: "people", ifWord: true, when: () => !!navInView("users"), spot: [() => navInView("users")], dim: 0.6 },
         { word: "reports", ifWord: true, when: () => !!navInView("reports"), spot: [() => navInView("reports")], dim: 0.6 },
-        // "Money first": the light settles on the Total CAPEX block, and scene 1 continues there.
-        { word: "money", nth: 2, frac: 0.85, spot: ['[data-tour="hero-total"]'] },
+        // "Budget first": the light settles on the Total CAPEX block, and scene 1 continues there.
+        { word: "budget", nth: 2, frac: 0.85, spot: ['[data-tour="hero-total"]'] },
       ],
     },
 
@@ -345,12 +345,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { after: 0.6, when: (a) => a.plain("s06"), type: '[data-tour="projects-search"]', text: story.searchText, cps: 15 },
           { test: () => projectRows().length === story.searchRows && !!q(storyTr), label: "the search rows" },
           { spot: [storyTr, '[data-tour="projects-hero"]'] },
-          { phrase: aliasSay, frac: 0.7, click: storyTr, unless: storyOpen, label: "story project row" },
-          { wait: '[data-tab="documents"]', label: "project tabs" },
-          // Documents at once: the Overview (with the manager's contact card) is on screen under 0.5 s.
-          { tab: "documents", ready: '[data-tour="detail-documents"]' },
-          { spot: ['[data-tour="detail-hero"]'] },
-          { test: storyOpen, label: "story project header" },
+          { phrase: aliasSay, frac: 0.7, spot: [storyTr] },   // found; Quick update (24) and Documents (7) go on from this row
         ] : [
           { spot: [() => widen(q('[data-tour="projects-search"]'), 260), '[data-tour="projects-hero"]', '[data-tour="projects-table"]'] },
         ]),
@@ -363,6 +358,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       setup: openStory,
       beats: SID ? [
         { say: "s07" },
+        ...openStory,
+        // Documents at once: the Overview (with the manager's contact card) is on screen under 0.5 s.
         { tab: "documents", ready: '[data-tour="detail-documents"]' },
         { wait: '[data-tour="doc-card"]', min: 1, label: "document cards", when: () => story.docCount > 0 },
         { spot: ['[data-tour="detail-documents"]'] },

@@ -92,9 +92,9 @@ async function suite(snapshot, label, opts = {}) {
     : /^(12:s12a:side|11:s11:critical|18:s18:draft|4:s04:payments|3:s03:await)$/;
   ok(missing.every((m) => optional.test(m)), `${label}: every main anchor is said (${missing.join(", ")})`);
   // Phrase and nth.
-  const L = { text: "We'll see current portal data: money, projects, sites, people, reports. Money first.", toks: [] };
+  const L = { text: "We'll see current portal data: budget, projects, sites, people, reports. Budget first.", toks: [] };
   for (const m of L.text.matchAll(/\S+/g)) L.toks.push({ t: m[0].toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""), at: m.index });
-  ok(d._wordIndex({ word: "money" }, L, {}) === 5 && d._wordIndex({ word: "Money", nth: 2 }, L, {}) === 10, `${label}: word and nth`);
+  ok(d._wordIndex({ word: "budget" }, L, {}) === 5 && d._wordIndex({ word: "Budget", nth: 2 }, L, {}) === 10, `${label}: word and nth`);
   ok(d._wordIndex({ phrase: "sites, people" }, L, {}) === 7 && d._wordIndex({ word: "absent" }, L, {}) === -1, `${label}: phrase and missing word`);
 
   // The governor: with a very slow voice the run would pass the limit → the first scene is short; at 150 it is not.
@@ -125,9 +125,10 @@ async function suite(snapshot, label, opts = {}) {
 
   // Scenes left out are passed over by Next and Chapters.
   const sc2 = scenes.map((s) => ({ ...s }));
-  sc2[7].skip = true; sc2[8].skip = true;
+  const at = sc2.findIndex((s, i) => i > 0 && [0, 1, 2, 3].every((k) => sc2[i + k] && !sc2[i + k].skip));   // four that play, one after another
+  sc2[at + 1].skip = true; sc2[at + 2].skip = true;
   const j = director({ lines, scenes: sc2, plan: snapshot.plan });
-  ok(j._playable(7, 1) === 9 && j._playable(8, -1) === 6, `${label}: left-out scenes are skipped`);
+  ok(j._playable(at + 1, 1) === at + 3 && j._playable(at + 2, -1) === at, `${label}: left-out scenes are skipped`);
 
   // The run waits for a word at its estimated time when the voice reports no boundaries.
   const t0 = performance.now();

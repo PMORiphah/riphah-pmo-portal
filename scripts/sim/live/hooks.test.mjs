@@ -132,7 +132,9 @@ for (const a of EXISTING_ATTR) check(`existing ${a}`, () => assert.ok(ALL.includ
 const files = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}/${e.name}`) : /\.jsx?$/.test(e.name) ? [`${d}/${e.name}`] : []));
 const PAGES = files("src").filter((f) => !/^src\/sim\/(packs|live|scenes)/.test(f)).map(src).join("\n");   // with the presentation's own overlay
 const HINT = "data-tour={`hero-${label.toLowerCase()}-hint`}", CARD = 'data-card={c.label.toLowerCase().replace(/\\s+/g, "-")}';
+const SAP = '"data-tour": `sap-${label.toLowerCase()}`';
 const MADE = { "hero-cpi-hint": [HINT, 'label="CPI"'], "hero-spi-hint": [HINT, 'label="SPI"'], "updates-tab-all": ["data-tour={`updates-tab-${tab.id}`}", '{ id:"all",   label:"All Projects" }'],
+  "sap-released": [SAP, '["Released", t.released'], "sap-spent": [SAP, '["Spent", t.spent'],
   "still-open": [CARD, 'label:"Still open"'], "no-progress": [CARD, 'label:"No progress"'] };
 const SELECTOR = /(\b(?:t[rdh]|button|input|div|span|a)\b)?\[(data-[a-z0-9-]+)(?:([*^$~|])?="([^"]*)")?\]/g;
 const wrong = (tag, attr, op, value) => {

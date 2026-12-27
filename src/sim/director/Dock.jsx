@@ -6,6 +6,7 @@ import { Pause, Play, SkipBack, SkipForward, ListOrdered, RotateCcw, X, Volume2,
 import { SANS, SERIF, Z } from "./look.js";
 import { fmtClock } from "./clock.js";
 import { LIMIT } from "./engine.js";
+import { useClock } from "./Overlay.jsx";
 
 const GLASS = "linear-gradient(180deg,rgba(44,86,136,.96),rgba(18,43,77,.97) 40%,rgba(9,24,46,.98))", RIM = "inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(150,196,255,.18),0 22px 60px rgba(0,0,0,.5),0 3px 12px rgba(0,0,0,.36)";
 const CSS = `
@@ -62,15 +63,15 @@ export function ConfirmExit({ onCancel, onExit }) {
 
 /** voice (optional): { on, toggle }, the voice switch of a shared copy (it takes effect from the next line). */
 export function Dock({ state, clock, chapters, menu, setMenu, onPrev, onPause, onNext, onChapter, onRestart, onExit, note, voice = null }) {
-  const [awake, setAwake] = useState(false);
+  const [awake, setAwake] = useState(false), on = state.phase === "running", t = useClock(clock, on && !state.paused);
   useEffect(() => {
-    let t = 0;
-    // Real pointer movement only: the director's own hover events must not wake the controls.
-    const wake = (e) => { if (e.isTrusted === false) return; setAwake(true); clearTimeout(t); t = setTimeout(() => setAwake(false), 2600); };
+    setAwake(false); if (!on) return undefined; let t = 0; const from = performance.now();
+    // Real pointer movement only: not the director's own hover events, not the press on Start, not the page moving under a resting pointer.
+    const wake = (e) => { if (e.isTrusted === false || performance.now() - from < 1500 || (e.type === "mousemove" && Math.abs(e.movementX) + Math.abs(e.movementY) < 3)) return; setAwake(true); clearTimeout(t); t = setTimeout(() => setAwake(false), 2600); };
     window.addEventListener("mousemove", wake, { passive: true }); window.addEventListener("pointerdown", wake, { passive: true });
     return () => { clearTimeout(t); window.removeEventListener("mousemove", wake); window.removeEventListener("pointerdown", wake); };
-  }, []);
-  if (state.phase !== "running") return null;
+  }, [on]);
+  if (!on) return null;
   const visible = awake || state.paused || menu, said = { padding: "9px 16px", borderRadius: 18, fontSize: 14.5, fontWeight: 600, color: "#FFDCA2", whiteSpace: "nowrap" };
   return (
     <div data-sim-ui="dock" className="sim-dock" data-off={visible ? undefined : ""} style={{ zIndex: Z.dock }}>
@@ -88,7 +89,7 @@ export function Dock({ state, clock, chapters, menu, setMenu, onPrev, onPause, o
       <Key label="Restart" title="Restart (Home)" onClick={onRestart}><RotateCcw size={18} /></Key>
       <Key label="Exit" title="Exit (Esc)" onClick={onExit}><X size={20} /></Key>
       <i />
-      <div data-sim-ui="clock" style={{ padding: "0 10px 0 4px", fontSize: 17, fontWeight: 700, fontVariantNumeric: "tabular-nums", color: state.paused ? "#FFCE84" : "#fff", whiteSpace: "nowrap" }}>{fmtClock(clock)} <span style={{ color: "rgba(222,236,255,.74)", fontWeight: 500 }}>/ {fmtClock(LIMIT)}</span></div>
+      <div data-sim-ui="clock" style={{ padding: "0 10px 0 4px", fontSize: 17, fontWeight: 700, fontVariantNumeric: "tabular-nums", color: state.paused ? "#FFCE84" : "#fff", whiteSpace: "nowrap" }}>{fmtClock(t)} <span style={{ color: "rgba(222,236,255,.74)", fontWeight: 500 }}>/ {fmtClock(LIMIT)}</span></div>
     </div>
   );
 }

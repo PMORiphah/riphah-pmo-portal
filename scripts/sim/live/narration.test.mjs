@@ -329,10 +329,10 @@ const shared = (N, NS, label) => {
 {
   const NS = build(() => {}, { opts: { shared: true } });
   const o2 = shared(N0, NS, "synthetic");
-  assert.equal(o2.caption, "Data as of 10 Mar 2031: money, projects, sites, people, reports. Money first.");
-  assert.equal(o2.speech, "Data as of tenth March: money, projects, sites, people, reports. Money first.");
-  assert.equal(o2.short.caption, "Portal data as of 10 Mar 2031. Money first.");
-  assert.equal(o2.short.speech, "Portal data as of tenth March. Money first.");
+  assert.equal(o2.caption, "Data as of 10 Mar 2031: budget, projects, sites, people, reports. Budget first.");
+  assert.equal(o2.speech, "Data as of tenth March: budget, projects, sites, people, reports. Budget first.");
+  assert.equal(o2.short.caption, "Portal data as of 10 Mar 2031. Budget first.");
+  assert.equal(o2.short.speech, "Portal data as of tenth March. Budget first.");
   const s13 = (mut) => lineOf(build(mut, { opts: { shared: true } }), "s13").caption;
   assert.equal(s13((p) => { Object.assign(p.assign, { variant: "none", toAssign: 0 }); }), "On East Campus, Assign PM previews first: nothing to assign.");
   assert.equal(s13(() => {}), "On East Campus, Assign PM previews first: 2 to assign, 1 left alone.", "the other s13 variants as live");
