@@ -43,10 +43,11 @@ export class Film {
   get free() { return this.state.top ? { top: this.bar.gap + this.bar.h + 10, bottom: H() - 10 } : { top: 0, bottom: this.bar.top - 28 }; }
 
   // ---- the parts of the film ----
-  begin() { this.ending = null; this.set({ coming: 0, gone: false }); this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "begin", moment: false, chapter: 0, top: false }); this.soon(() => this.camera.back({ ms: 900 })); }
-  open() { this.ending = null; this.set({ coming: 0, gone: false }); this.later = null; this.light.clear(); this.uncover(0); this.placed = 0; this.sizes(); this.set({ mode: "opening", moment: false, chapter: 0, top: false }); this.camera.away({ ms: 480 }); }
+  begin() { this.unlook(); this.ending = null; this.set({ coming: 0, gone: false }); this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "begin", moment: false, chapter: 0, top: false }); this.soon(() => this.camera.back({ ms: 900 })); }
+  open() { this.unlook(); this.ending = null; this.set({ coming: 0, gone: false }); this.later = null; this.light.clear(); this.uncover(0); this.placed = 0; this.sizes(); this.set({ mode: "opening", moment: false, chapter: 0, top: false }); this.camera.away({ ms: 480 }); }
   /** The end: the portal goes back into the dark; only then (gone) does the closing picture come. */
   close() {
+    this.unlook();
     this.set({ coming: 0 }); this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "closing", moment: false, named: false, top: false, gone: this.calm }); const t = performance.now(); this.ending = t;
     this.soon(() => this.camera.away({ ms: 1000 }).then(() => { if (this.ending === t) this.set({ gone: true }); })); setTimeout(() => { if (this.ending === t) this.set({ gone: true }); }, 1500);
   }
@@ -55,6 +56,7 @@ export class Film {
   forward(ms = 1000, wait = 190) { this.set({ moment: false, named: false }); this.placed = performance.now() + (this.calm ? 0 : wait + ms * 0.42); this.soon(() => { this.set({ coming: ms }); this.camera.rest({ ms, delay: this.calm ? 0 : wait }); }); }
   /** A scene starts. The first scene of a chapter opens with its moment: the portal steps back beside the chapter's name while the page loads inside it. */
   scene(chapter, first, page, title) {
+    this.camera.travelling = null; this.unlook();
     this.title = title; this.page = page;
     const was = this.state.chapter; this.sizes(); this.set({ top: false }); if (this.state.mode === "opening" && !was) { this.set({ chapter }); return; }
     if (this.state.moment && was === chapter) { this.there = false; return; }   // a jump has opened it
@@ -69,12 +71,22 @@ export class Film {
   }
   /** Previous, Next or a chapter was chosen: the page is out of sight until the new scene stands. opens: the chapter this scene opens. */
   jump(first, page, opens, title) {
+    this.camera.travelling = null; this.unlook();
     this.title = title; this.page = page;
     this.ending = null; if (first) { this.open(); return; } this.light.clear(); if (opens && !this.calm) { this.moment(opens); return; }
     this.set({ gone: false, moment: false, named: false }); if (this.inPlace) this.camera.rest({ ms: 500 }); this.cover(page); if (this.state.mode !== "run") { this.set({ mode: "run", chapter: this.state.chapter || -1 }); this.forward(900); }
   }
   /** Resolves when nothing of the portal can be seen (it is covered, or has gone into the dark): then it may be cleared up. */
   async unseen() { if (this.state.moment) await this.stepping(); else await this.coming; }
+
+  /** Scene 22 (SixLooks.jsx): the palette button is pressed, the portal goes back into the dark and six windows stand on the water; without a button it comes forward again. */
+  looks(el) {
+    const t = (this.looking = {}), then = (ms, fn) => setTimeout(() => { if (this.looking === t) fn(); }, this.calm ? 0 : ms); this.light.clear();
+    if (!el) { if (!this.state.looks) return; this.set({ looks: 2 }); this.camera.rest({ ms: 1150, delay: this.calm ? 0 : 160 }); then(1350, () => { this.looking = null; this.set({ looks: 0 }); }); return; }
+    this.press(el); then(330, () => { this.camera.away({ ms: 950 }); then(420, () => this.set({ looks: 1 })); });
+  }
+  /** Whatever comes next, the windows are gone and the portal is back. */
+  unlook() { const was = this.looking; this.looking = null; if (!was) return; this.set({ looks: 0 }); if (this.state.mode === "run") this.camera.rest({ ms: 700 }); }
 
   // ---- light and camera ----
   /** The light has found its place: the camera frames it. */
@@ -86,11 +98,16 @@ export class Film {
   }
   /** Before something in the menu or in a tab strip is pressed: it is seen being pressed. */
   press(el) {
-    const n = this.nodes.press, r = el?.getBoundingClientRect(); if (!n || !r || r.width < 2 || this.calm || !this.inPlace) return; const s = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 8;
-    Object.assign(n.style, { left: r.x + "px", top: r.y + "px", width: r.width + "px", height: r.height + "px", borderRadius: s + "px" }); this.pressing?.cancel();
+    const n = this.nodes.press, r = el?.getBoundingClientRect(); if (!n || !r || r.width < 2 || this.calm || !this.inPlace) return; this.pressing?.cancel();
+    n.style.borderRadius = (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 8) + "px"; this.pressed = el; this.hold();
     this.pressing = n.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "scale(1)", offset: 0.22 }, { opacity: 1, transform: "scale(1)", offset: 0.55 }, { opacity: 0, transform: `scale(${1 + 14 / Math.max(40, r.width)},${1 + 12 / Math.max(24, r.height)})` }], { duration: 760, easing: "ease-out" });
   }
 
+  /** The frame of what was pressed stays on it, and goes when that has gone or something has opened above it. */
+  hold() {
+    const el = this.pressed, r = el?.isConnected ? el.getBoundingClientRect() : null, d = this.light.dialog(); if (!el) return; if (!r || r.width < 2 || (d && !d.contains(el))) { this.pressing?.cancel(); this.pressed = null; return; }
+    if (this.pressing?.playState === "finished") { this.pressed = null; return; } Object.assign(this.nodes.press.style, { left: r.x + "px", top: r.y + "px", width: r.width + "px", height: r.height + "px" });
+  }
   /** A tab of the page: the camera is on its way back to the whole page while the new tab opens. */
   tab(el) { this.later = null; this.light.clear(); if (this.inPlace) this.camera.rest({ ms: 700 }); this.press(el); }
 
@@ -170,7 +187,7 @@ export class Film {
   rolled(moves) { requestAnimationFrame(() => requestAnimationFrame(() => { if (this.rolling) return; hush(false); for (const m of moves) m.p.dispatchEvent(new Event("scroll")); })); }
 
   step(now) {
-    const s = this.rolling; if (s) { const u = clamp((now - s.t0) / s.ms, 0, 1); for (const m of s.moves) m.p.scrollTop = m.from + (m.to - m.from) * soft(u); if (u >= 1) { this.rolling = null; this.rolled(s.moves); s.ok(); } }
+    this.hold(); const s = this.rolling; if (s) { const u = clamp((now - s.t0) / s.ms, 0, 1); for (const m of s.moves) m.p.scrollTop = m.from + (m.to - m.from) * soft(u); if (u >= 1) { this.rolling = null; this.rolled(s.moves); s.ok(); } }
     if (this.state.moment) {
       if (!this.state.named && this.stepped && this.camera.gone > 0.55) { this.named0 = now; this.set({ named: true }); }
       if (this.there && this.camera.dark && this.camera.gone === 1 && this.state.named) { this.camera.back({ ms: 420 }); }   // the page stands: it appears on the water beside its name

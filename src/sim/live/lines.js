@@ -164,7 +164,7 @@ const OWN = [
         caption: "Is it on schedule? Yes. {lateMost} projects marked delayed have reported no progress yet.", short: "Is it on schedule? Yes.", figures: [PCT] },
       { name: "all", when: (p) => onSchedule(p) && p.performance.withPct === p.performance.rowsShown,
         caption: "Is it on schedule? Yes. And every one of these projects reports its progress.", short: "Is it on schedule? Yes.", figures: [PCT] },
-      { name: "count", when: (p) => onSchedule(p), caption: "Is it on schedule? Yes. And {withPct} of {rowsShown} projects report their progress.",
+      { name: "count", when: (p) => onSchedule(p), caption: "Is it on schedule? Yes. And {withPct} of {rowsShown} report their progress.",
         short: "Is it on schedule? Yes.", figures: [PCT] },
       { name: "lateNoStory", when: (p) => ["most", "all"].includes(p.performance.variant),
         caption: "Which projects are on schedule? {lateMost} projects marked delayed have reported no progress yet." },

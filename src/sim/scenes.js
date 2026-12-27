@@ -151,7 +151,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
   const row = users.row || null;
   const upd = P.updates || {};
   const past = P.past || {};
-  const gal = P.gallery || {};
+  const gal = P.gallery || {}, far = !gal.near && !!gal.campus, named = gal.firstPhotoId && gal.variant !== "all" ? `[data-tour="gallery-grid"] ${attr("data-attachment", gal.firstPhotoId)}` : null;
   const rep = P.report || {};
   const risks = P.risks || {};
   const perf = P.performance || {};
@@ -263,7 +263,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { tab: "investments", ready: '[data-inv="Investment Projects"]' },
         { spot: ['[data-inv="Investment Projects"]'] },
         // "never mixed into these totals": the year's total above them, unchanged.
-        { word: "never", frac: 0.5, spot: ['[data-tour="hero-total"]'] },
+        { phrase: "project", frac: 0.45, spot: ['[data-tour="hero-total"]'] },
       ],
     },
 
@@ -276,7 +276,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { tab: "pipeline", ready: '[data-tour="pipeline-stages"]' },
         { spot: ['[data-kpi="pdd_not_submitted"]'] },
         // Then the reviewer with the most projects (never a stage at 0). The light stays on these cards: what a card opens is a list, not a figure.
-        { word: "with", frac: 0.6, when: (a) => !!reviewer && !a.plain("s03"), spot: [attr("data-kpi", reviewer)] },
+        { phrase: "p d d", frac: 0.5, when: (a) => !!reviewer && !a.plain("s03"), spot: [attr("data-kpi", reviewer)] },
       ],
     },
 
@@ -290,8 +290,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { scroll: '[data-kpi="budget_released"]', block: "center" },
         // One slow move along the glass: from the wide gold end past the blue to each figure as it is said, then back to the whole.
         { travel: [
-          { on: '[data-at="f0"]', y: GLASS, left: true, zoom: 2.1, s: 1.7 },
-          ...FLOW.map(([kpi, word]) => ({ on: `[data-kpi="${kpi}"]`, y: GLASS, zoom: 2.1, phrase: clause(word), plus: 0.75 })),
+          { on: '[data-at="f0"]', y: GLASS, left: true, zoom: 2, dy: -34, s: 1.7 },
+          ...FLOW.map(([kpi, word]) => ({ on: `[data-kpi="${kpi}"]`, y: GLASS, zoom: 2, dy: -34, phrase: clause(word), plus: 0.75 })),
           { whole: true, end: 1.5 },
         ] },
         ...FLOW.map(([kpi, word]) => ({ phrase: clause(word), ifWord: true, spot: [`[data-kpi="${kpi}"]`], view: "stay" })),
@@ -313,7 +313,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           hover: chartSurface, at: monthPoint(cf.peakLabel), seek: monthSeek(cf.peakLabel) },
         { when: (a) => !!cf.hasRows && !a.plain("s05") && !!cf.peakLabel,
           test: () => chartTip().some((e) => hasText(e, cf.peakLabel)), label: "the peak month's tooltip", timeout: 2, soft: true },
-        { when: (a) => !!cf.hasRows && !a.plain("s05"), spot: ['[data-tour="cf-peak"]'], view: { max: 1.45 } },
+        { when: (a) => !!cf.hasRows && !a.plain("s05"), spot: ['[data-tour="cf-peak"]'], view: { near: 2 } },
         { endLine: true },
         { unhover: true },
       ],
@@ -330,7 +330,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { word: "one", frac: 0.25, type: '[data-tour="projects-search"]', text: story.searchText, cps: 15 },
           { test: () => projectRows().length === story.searchRows && !!q(storyTr), label: "the search rows" },
           { scroll: storyTr, block: "center" },
-          { phrase: aliasSay, frac: 0.6, spot: [storyTr] },   // found; Quick update (24) and Documents (7) go on from this row
+          { phrase: aliasSay, frac: 0.6, spot: [{ union: () => Array.from(q(storyTr)?.children || []).slice(2, 5) }] },   // found; Quick update (24) and Documents (7) go on from this row
         ] : [
           { spot: [() => widen(q('[data-tour="projects-search"]'), 260), '[data-tour="projects-hero"]'] },
         ]),
@@ -347,7 +347,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         // Documents at once: the Overview (with the manager's contact card) is on screen under 0.5 s.
         { tab: "documents", ready: '[data-tour="detail-documents"]' },
         { wait: '[data-tour="doc-card"]', min: 1, label: "document cards", when: () => story.docCount > 0 },
-        { spot: [story.docCount > 0 ? { union: () => qa('[data-tour="doc-card"]').slice(0, 2) } : '[data-tour="detail-documents"]'] },
+        { fit: true, pad: 12, spot: [story.docCount > 0 ? { union: () => qa('[data-tour="doc-card"]').slice(0, 3).flatMap(texts) } : '[data-tour="detail-documents"]'] },
         // "Approved, partly released, 46 percent done": the project's own line of figures.
         { phrase: stageSay, frac: 0.45, when: () => story.docCount > 0,
           spot: ['[data-tour="detail-badges"] > :first-child', { union: '[data-strip="released"], [data-strip="progress"]' }] },
@@ -364,7 +364,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         ...(story.tasks > 0 ? [
           { wait: "[data-wbs-row]", min: 1, label: "WBS rows" },
           { spot: [{ union: () => Array.from(q('[data-tour="wbs-header"]')?.children || []).slice(0, 2) }] },
-          { word: "each", frac: 0.65, spot: [{ union: () => qa("[data-wbs-row]").slice(0, 5) }] },
+          { word: "tasks", frac: 0.55, spot: [{ union: () => qa("[data-wbs-row]").slice(0, 5) }] },
         ] : [
           { wait: '[data-tour="wbs-empty"]', label: "the empty breakdown" },
           { spot: ['[data-tour="wbs-empty"]'] },
@@ -379,11 +379,11 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { say: "s09" },
         { nav: "schedule", ready: '[data-tour="timeline-caption"]', text: "scheduled" },
         { wait: '[data-tour="timeline"]', label: "timeline" },
-        // First the whole calendar, unlit: nothing on it is said yet. Then one red bar.
-        { word: "red", ifWord: true, spot: [redBar] },
+        // First the calendar, unlit, where this project stands: one red bar near it, then its own.
+        ...(SID && tl.campus ? [{ when: (a) => !a.plain("s09") && !!q(tlRow), scroll: tlRow, block: "center", instant: true, force: true }] : []),
+        { word: "red", ifWord: true, spot: [redBar], view: { max: 1.45 } },
         ...(SID && tl.campus ? [
-          { phrase: "this one", frac: 0.7, when: (a) => !a.plain("s09") && !!q(tlRow), scroll: tlRow, block: "center" },
-          { when: (a) => !a.plain("s09") && !!q(tlRow), hover: tlRow, at: barPoint },
+          { phrase: "this one", frac: 0.7, when: (a) => !a.plain("s09") && !!q(tlRow), hover: tlRow, at: barPoint },
           { when: (a) => !a.plain("s09") && !!q(tlRow), wait: '[data-tour="timeline-card"]', label: "timeline hover card" },
           { when: (a) => !a.plain("s09") && !!q(tlRow), spot: [{ union: () => [barOf(q(tlRow)), q('[data-tour="timeline-card"]')].filter(Boolean) }] },
           { endLine: true },
@@ -403,11 +403,11 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { scroll: `tr${attr("data-project-id", SID)}`, block: "center" },
           // Its row, then its answer.
           { spot: [`tr${attr("data-project-id", SID)}`] },
-          { word: "yes", ifWord: true, spot: [`tr${attr("data-project-id", SID)} td[data-col="schedule"]`], pad: 4 },
+          { word: "schedule", ifWord: true, spot: [`tr${attr("data-project-id", SID)} td[data-col="schedule"]`], pad: 4 },
           { figures: true },
         ] : []),
-        // Who reports: the column of what is done, its dashes included.
-        { word: "progress", nth: 1, frac: 0.55, scroll: '[data-tour="perf-table"]', block: "start" },
+        // Who reports, as soon as the answer is given: the column of what is done, its dashes included.
+        { phrase: (a) => (/(?:yes\.|\?)\s+(?!yes)(\S+\s\S+)/i.exec(a.text()) || [])[1], frac: 0.5, scroll: '[data-tour="perf-table"]', block: "start" },
         { spot: [{ union: () => [q('th[data-col="pct"]'), ...qa('td[data-col="pct"]')].filter(Boolean) }], pad: 4 },
       ],
     },
@@ -422,7 +422,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { spot: ['[data-tour="risk-header"] h2'], fit: true, pad: 12 },
         ...(risks.cell ? [
           // Then the square of the matrix the critical ones stand in, opened, and what it holds. Never a risk's owner beside it.
-          { word: "critical", frac: 0.75, spot: ['[data-tour="risk-matrix"]'] },
+          { word: "risks", frac: 0.6, spot: [attr("data-cell", risks.cell)] },
+          { hold: 0.5 },
           { click: attr("data-cell", risks.cell), unless: cellOn, then: { test: cellOn, label: "risk list filtered" }, label: "risk matrix cell", keep: true },
         ] : []),
       ],
@@ -566,18 +567,25 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       beats: [
         { say: "s17" },
         { do: "revealNav", arg: "photowall" },
-        { nav: "photowall", ready: '[data-tour="gallery-count"]' },
-        ...((gal.variant === "subject" || gal.variant === "campus") && gal.campus ? [
+        // The newest photo fills the window; then the camera glides along the wall to the one that is named.
+        { nav: "photowall", ready: () => (gal.total ? galleryLoaded() && q("[data-gallery-feature]") : q('[data-tour="gallery-count"]')) || null, ...(gal.total && !far ? { from: { fill: "[data-gallery-feature]", left: true } } : null) },
+        ...(far ? [
           { pick: '[data-tour="gallery-campus"]', option: `[role="listbox"] [role="option"]${attr("data-value", gal.campus)}`,
             unless: () => hasText(q('[data-tour="gallery-campus"]'), gal.campus), label: "gallery campus" },
           { test: () => /\d+ of \d+/.test(textOf(q('[data-tour="gallery-count"]'))), label: "filtered count" },
         ] : []),
         ...(gal.total > 0 ? [
           { test: () => galleryLoaded(), label: "gallery pictures", timeout: 8 },
-          { spot: ['[data-tour="gallery-count"]', '[data-tour="gallery-grid"]'] },
-          ...(gal.firstPhotoId && gal.variant !== "all" ? [
-            { word: "here", frac: 0.7, ifWord: true, spot: ['[data-tour="gallery-count"]', '[data-tour="gallery-grid"]', `[data-tour="gallery-grid"] ${attr("data-attachment", gal.firstPhotoId)}`] },
-          ] : []),
+          ...(named ? [
+            { travel: () => (q(named)?.matches("[data-gallery-feature]") ? [{ fill: "[data-gallery-feature]", left: true, word: "here", plus: -1.5 }, { on: named, zoom: 1.12, word: "here", plus: 1.6 }]
+              : [{ fill: "[data-gallery-feature]", left: true, word: "here", plus: -2.4 }, { on: named, zoom: 1.9, scroll: named, word: "here", plus: 0.9 }]) },
+            { word: "here", frac: 0.9, plus: 0.4, ifWord: true, spot: [named], view: "stay" },
+          ] : [
+            { travel: [{ fill: "[data-gallery-feature]", left: true, s: 1.9 }, { whole: true, end: 1 }] },
+          ]),
+          { figures: true },
+          { endLine: true },
+          { hold: 1.1, short: 1.1 },
         ] : [
           { spot: ['[data-tour="gallery-count"]'] },
         ]),
@@ -659,6 +667,13 @@ function barOf(row) { const chart = row?.children[1]; return chart ? Array.from(
 function redBar() {
   return qa('[data-tour="timeline"] [data-project-id]').map(barOf).find((b) => { if (!b) return false; const r = b.getBoundingClientRect(), [x, y, z] = (getComputedStyle(b).backgroundColor.match(/[\d.]+/g) || []).map(Number); return r.top > 90 && r.bottom < window.innerHeight * 0.72 && r.width > 40 && x > 150 && y < x * 0.62 && z < x * 0.7; }) || null;
 }
+
+/** The parts of an element that carry its text on the left: its name and what stands under it, without the empty rest of the row. */
+function texts(el) { const x = el.getBoundingClientRect().left; return Array.from(el.querySelectorAll("*")).filter((e) => Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.data.trim()) && e.getBoundingClientRect().left < x + 160); }
+/** The words of a line up to this one, from the last comma or colon on: where its figure begins to be said. */
+const clause = (word) => (a) => { const t = String(a.text() || ""), i = t.toLowerCase().search(new RegExp(`\\b${word}\\b`)); return i < 0 ? null : t.slice(Math.max(...[",", ":", ";"].map((c) => t.lastIndexOf(c, i))) + 1, i + word.length).trim(); };
+/** The glass of the budget picture and the figures of this year's flow, with the word each is said with. */
+const GLASS = "[data-funnel] canvas", FLOW = [["approved", "approved"], ["budget_released", "released"], ["payments_made", "pa(?:id|yments)"]];
 
 /** The first screenful of the Gallery has drawn: photos decoded, video frames ready. */
 function galleryLoaded() {

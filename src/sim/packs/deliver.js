@@ -75,14 +75,14 @@ export default {
         { type: SEARCH, text: p.search, cps: 60, when: out },
         { click: row, when: out, label: "the project's row" },
         { tab: "deliverables", ready: SUMMARY },
-        { spot: [SUMMARY] },
+        { spot: [() => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent))], fit: true, pad: 12 },
         { after: 2.2, figures: true },
         // The first things on the list, with their ticks.
-        { word: "arrived", frac: 0.8, spot: [{ union: () => H.qa(".deliv-row").slice(0, 3) }] },
+        { when: () => !p.doc, word: "each", frac: 0.6, spot: [{ union: () => H.qa(".deliv-row").slice(0, 3) }] },
         ...(p.doc ? [
           { say: "s25b" },
           { tab: "pcr", ready: "[data-pcr-money]" },
-          { spot: [`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`] },
+          { spot: [() => H.q(`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`)?.children[1]?.lastElementChild], fit: true, pad: 14 },
         ] : []),
       ],
     };

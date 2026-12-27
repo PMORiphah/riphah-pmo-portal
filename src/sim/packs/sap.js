@@ -47,11 +47,11 @@ export default {
         { say: "s27" },
         { do: "revealNav", arg: "sap" },
         { nav: "sap", ready: COUNT },
-        { spot: [`${HERO} h2`], pad: 10, fit: true },
-        ...(p.n ? [{ word: "compared", frac: 0.6, spot: [COUNT], pad: 10, fit: true }] : []),
+        // How many differ and, under it, how many were compared.
+        { spot: [{ union: `${HERO} h2, ${HERO} h2 + div` }], pad: 10, fit: true },
         ...(p.key ? [
           // One of them: both figures side by side, then the button that settles it. Nobody has to say what it is for.
-          { word: "settle", frac: 0.9, scroll: row, block: "center" },
+          { word: "compared", frac: 0.6, scroll: row, block: "center" },
           { spot: [{ union: `${row} [data-tour="sap-pair"] > span` }, `${row} [data-tour="sap-use"]`], pad: 10 },
         ] : [{ word: "compared", frac: 0.6, spot: ['[data-tour="sap-released"]', '[data-tour="sap-spent"]'] }]),
       ],

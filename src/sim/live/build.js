@@ -57,7 +57,7 @@ export const SLOTS = {
     const n = p.payments.paidProjects, screen = fmtM(p.payments.paidTotal), few = n === 0 ? "no payment entered yet" : `payments entered for ${n === 1 ? "one project" : `${sayInt(n)} projects`} so far`;
     if (n <= 3) return { cap: few, say: few, screen };
     const m = bareM(p.payments.paidTotal);
-    return { cap: `${m.cap} already paid`, say: `${m.say} already paid`, screen };
+    return { cap: `${m.cap} paid`, say: `${m.say} paid`, screen };
   },
 
   peaks: (p) => ({ cap: p.cashflow.peaked ? "peaked" : "peaks", say: p.cashflow.peaked ? "peaked" : "peaks", screen: null }),

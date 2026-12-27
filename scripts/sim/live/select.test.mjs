@@ -289,7 +289,10 @@ ok("gallery", () => {
   assert.equal(plan(t, { leftOut: 3 }).gallery.variant, "leftout");
   assert.equal(plan(t, { failed: 1 }).gallery.variant, "leftout");
   t = T(); t.project_attachments.push({ id: "g1", project_id: IDS.project(7), kind: "site_visit", file_name: "panel.jpg", mime_type: "image/jpeg", uploaded_at: "2031-03-09T09:00:00Z" });
-  let g = plan(t).gallery; assert.equal(g.variant, "campus"); assert.equal(g.filteredCount, 4); assert.equal(g.firstPhotoId, "g1");
+  let g = plan(t).gallery; assert.equal(g.variant, "subject"); assert.equal(g.near, true, "a photo in the first rows: no campus is chosen"); assert.equal(g.filteredCount, 4); assert.equal(t.project_attachments.find((a) => a.id === g.firstPhotoId).project_id, g.projectId, "the subject's own photo");
+  // Another choice may lie further down the wall: then its campus is chosen first, and said.
+  t = T(); for (let i = 0; i < 9; i++) t.project_attachments.push({ id: `n${i}`, project_id: IDS.project(7), kind: "site_visit", file_name: `new-${i}.jpg`, mime_type: "image/jpeg", uploaded_at: `2031-05-0${i + 1}T09:00:00Z` });
+  g = plan(t, { overrides: { galleryProjectId: IDS.project(1) } }).gallery; assert.equal(g.near, false); assert.equal(plan(t).gallery.projectId, IDS.project(7));
   t = T(); t.project_attachments = t.project_attachments.filter((a) => a.kind !== "site_visit" || a.project_id === IDS.project(15));
   g = plan(t).gallery; assert.equal(g.variant, "all"); assert.equal(g.projectId, null); assert.equal(g.firstPhotoId, IDS.att(15));
   t = T(); t.project_attachments.push({ id: "g2", project_id: IDS.project(1), kind: "site_visit", file_name: "hall-2.jpg", mime_type: "image/jpeg", uploaded_at: "2031-03-01T07:00:00Z" });

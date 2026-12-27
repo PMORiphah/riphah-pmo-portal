@@ -52,8 +52,8 @@ export class Spotlight {
   dialog() { const l = document.querySelectorAll('body [role="dialog"][aria-modal="true"]'); for (let i = l.length - 1; i >= 0; i--) if (l[i].offsetWidth > 60) return l[i]; return null; }
   /** One area around some elements, with air around it; it remembers whose it is. */
   box(src, pad, fit) {
-    const rs = src.map((e) => this.see(e, fit)).filter(Boolean); if (!rs.length) return null; const b = rs.reduce(join), edge = this.film?.menuEdge || 0, left = edge && b.x >= edge - 1 ? edge + EDGE : EDGE, x = Math.max(b.x - pad, left), y = Math.max(b.y - pad, EDGE);
-    const w = Math.min(b.x + b.w + pad, W() - EDGE) - x, h = Math.min(b.y + b.h + pad, H() - EDGE) - y; return w > 2 && h > 2 ? { x, y, w, h, r: Math.max(8, Math.min(22, (b.r || 6) + pad * 0.75)), src, pad, fit } : null;
+    const rs = src.map((e) => this.see(e, fit)).filter(Boolean); if (!rs.length) return null; const b = rs.reduce(join), edge = this.film?.menuEdge || 0, left = edge && b.x >= edge - 1 ? edge + EDGE : EDGE, x = Math.max(b.x - pad, left), up = fit ? Math.min(pad, 3) : pad, y = Math.max(b.y - up, EDGE);
+    const w = Math.min(b.x + b.w + pad, W() - EDGE) - x, h = Math.min(b.y + b.h + up, H() - EDGE) - y; return w > 2 && h > 2 ? { x, y, w, h, r: Math.max(8, Math.min(22, (b.r || 6) + pad * 0.75)), src, pad, fit } : null;
   }
   measure({ list, pad, fit }) {
     let out = list.flatMap((t) => { const uni = t && typeof t === "object" && !t.nodeType && "union" in t, els = all(uni ? t.union : t); return uni ? [this.box(els, pad, fit)] : els.map((e) => this.box([e], pad, fit)); }).filter(Boolean);

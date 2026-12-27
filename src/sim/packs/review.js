@@ -50,7 +50,7 @@ export default {
         { nav: "review", ready: HERO },
         { spot: [p.waiting ? WAITING : ALL] },
         ...(p.pdd ? [
-          { word: "checks", frac: 0.68, scroll: row, block: "center" },
+          { word: "automatic", frac: 0.68, scroll: row, block: "center" },
           { spot: [`${row} td:nth-child(1) > div > div`, `${row} td:nth-child(4) > span`], pad: 10 },   // the proposal and its check's result
         ] : []),
       ],

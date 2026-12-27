@@ -2,15 +2,15 @@
 // Run it again when a look or its budget picture changes:
 //   node scripts/check/looks.cjs <built dir> <base> [out dir: public/themes/looks/tall] [--only=signal,nero]
 const fs = require("node:fs"), path = require("node:path"), K = require("./kit.cjs");
-const W = 440, H = 1320, SCALE = 3, QUALITY = 0.84;
+const W = 440, H = 1320, SCALE = 3, QUALITY = 0.9;
 // at: what the crop is measured from · x, y: its upper left corner from there · w: its width in the page's pixels (it is three times as high) · hide: what would only be noise here.
 const LOOKS = {
   "original-light": { at: "[data-funnel]", x: 344, y: 112, w: 205, hide: "[data-chip],[data-funnel] [data-at] *" },
-  "original-dark": { phone: true, at: "[data-funnel]", x: -14, y: 104, w: 124, hide: "[data-chip],[data-funnel] [data-at] *" },
+  "original-dark": { phone: true, at: "[data-funnel]", x: -3, y: 100, w: 104, hide: "[data-chip],[data-funnel] [data-at] *" },
   signal: { phone: true, at: "[data-living]", x: 78, y: 50, w: 250 },
-  meridian: { at: "[data-living]", x: 50, y: 42, w: 141 },
-  nero: { at: "[data-living]", x: 449, y: 0, w: 175 },
-  hashiya: { phone: true, at: "[data-living]", x: 106, y: 469, w: 128 },
+  meridian: { at: "[data-living]", x: 38, y: 8, w: 160 },
+  nero: { at: "[data-living]", x: 438, y: -10, w: 186 },
+  hashiya: { phone: true, at: "[data-living]", x: 116, y: 530, w: 108, hide: ".c-projects-l" },
 };
 
 /** Runs in the page: hides every word and figure (they are invented; the audience has just seen the real ones), the assistant, and what else is only noise in a crop. */

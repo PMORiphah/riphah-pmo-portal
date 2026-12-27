@@ -254,7 +254,7 @@ export class Director {
         continue;
       }
       if (!(jumped && k === i) && this._late(k)) continue;
-      await this._scene(k, signal);
+      await this._scene(k, signal, jumped && k === i);
     }
   }
 
@@ -283,7 +283,7 @@ export class Director {
   }
 
   /** Plays one scene (both modes). Returns its record; in run mode it is also pushed on the report. */
-  async _scene(i, signal) {
+  async _scene(i, signal, jumped = false) {
     const sc = this.scenes[i];
     const report = this.report;              // this run's report (a Restart starts a new one)
     const rec = this._newRec(sc);
@@ -348,7 +348,7 @@ export class Director {
     for (const id of sc.lines || []) { const L = this.lines.get(id); if (L) rec.use[id] = L.candidates?.[L.use]?.name ?? null; }
     rec.end = r2(this.clock.now());
     rec.dur = r2(rec.end - rec.start);
-    if (!this.rehearsal) { report?.scenes.push(rec); this.film?.ready(); this.pace.push(Math.max(0, rec.dur - need)); }
+    if (!this.rehearsal) { report?.scenes.push(rec); this.film?.ready(); if (!jumped) this.pace.push(Math.max(0, rec.dur - need)); }   // the way to a chosen scene is not this computer's usual pace
     return rec;
   }
 
@@ -626,6 +626,7 @@ export class Director {
     if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1500, 200); return; }
     if (b.nav) return this._nav(b, ctx);
     if (b.travel) return travel(this, b, ctx);
+    if ("looks" in b) { const el = b.looks && await this._need(b.looks, ctx, b.label); this.film?.looks(el); return; }
     if (b.tab) return this._tab(b, ctx);
     if (b.click) return this._click(b, ctx);
     if (b.type) return this._type(b, ctx, setup);

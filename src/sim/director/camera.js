@@ -92,7 +92,7 @@ export class Camera {
   into(slot) { const s = onScreen(slot), k = Math.max(0.05, Math.min(s.width / W(), s.height / H())), x = s.x + (s.width - W() * k) / 2, y = s.y + (s.height - H() * k) / 2; return { x: -x / k, y: -y / k, w: W() / k, r: 14 / k, o: this.dark ? 0 : Number(slot.dataset.stageSlot) || 1 }; }
 
   /** The view for these areas: enlarged as far as reads well (a small figure most), in the middle of what the caption bar leaves free. */
-  aim(boxes, { bar, max, whole, edge = 0, text = 0 } = {}) {
+  aim(boxes, { bar, max, near, whole, edge = 0, text = 0 } = {}) {
     if (!boxes.length || whole) return REST();
     const l = Math.min(...boxes.map((b) => b.x)), t = Math.min(...boxes.map((b) => b.y)), r = Math.max(...boxes.map((b) => b.x + b.w)), b = Math.max(...boxes.map((q) => q.y + q.h)), w = r - l, h = b - t;
     const free = { x: 28, y: 24, w: W() - 56, h: (bar ? bar.top : H()) - 48 }, share = (w * h) / (W() * H()), cap = max || (share < 0.03 ? 2.3 : share < 0.07 ? 2 : share < 0.12 ? 1.75 : share < 0.22 ? 1.55 : 1.4);
@@ -100,7 +100,7 @@ export class Camera {
     // As near as it goes without cutting a word at the picture's edge: a little further off or to the side when needed, else the whole page.
     // The menu stands whole while the camera rests, and is out of every close picture (edge: where it ends; 0 when nothing of it can be seen).
     // A figure is read from the last row: where it would stay small, the picture goes nearer and may cut what is beside it.
-    const need = text ? Math.min(most, 28 / text) : 0, clean = this.clear(boxes, { l, t, r, b, w, h, most, edge, room, said, free }); if (!need || W() / clean.w >= need * 0.9) return clean;
+    const need = near ? Math.min(most, near) : text ? Math.min(most, 28 / text) : 0, clean = this.clear(boxes, { l, t, r, b, w, h, most, edge, room, said, free }); if (!need || W() / clean.w >= need * 0.9) return clean;
     let best = null, least = 1e9; { const k = need, vw = W() / k, vh = H() / k, air = 14 / k;
       const xs = steps(Math.max(edge, r + air - vw), Math.min(W() - vw, Math.max(l - air, edge)), clamp(l + w / 2 - vw / 2, 0, W() - vw)).filter((x) => x >= edge - 0.5), ys = steps(Math.max(0, b + 26 / k - room / k), Math.min(H() - vh, t - air), clamp(t + h / 2 - (free.y + free.h / 2) / k, 0, H() - vh));
       for (const y of ys) for (const x of xs) { const n = said.reduce((a, s) => a + (cut(s, x, y, vw, room / k, 7 / k) ? 1 : 0), 0) + Math.abs(x + vw / 2 - l - w / 2) / vw; if (n < least) { least = n; best = { x, y, w: vw, o: 1, r: 0 }; } } }
