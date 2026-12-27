@@ -39,15 +39,14 @@ const qa = (s) => Array.from(document.querySelectorAll(s));
 const NAV = (id) => attr("data-nav", id);
 
 // ── helpers (registered: guard.js HELPERS_OK) ────────────────────────────────────────────────────
-/** On a short screen the docked caption covers the lower sidebar items: scroll the sidebar's own list
- *  (never the page) so this item sits above the caption. */
+/** On a short screen the lower sidebar items can be out of sight: scroll the sidebar's own list (never the page) to this one. */
 export function revealNav(id) {
   const el = q(NAV(id)), cap = q('[data-sim-ui="caption"]');
   const nav = el?.closest("nav");
   if (!el || !nav) return;
   const r = el.getBoundingClientRect(), n = nav.getBoundingClientRect();
-  const c = cap ? cap.getBoundingClientRect() : null;
-  const limit = Math.min(c ? c.top - 10 : window.innerHeight - 10, n.bottom);
+  const c = cap ? cap.getBoundingClientRect() : null, over = c && c.left < r.right && c.right > r.left;
+  const limit = Math.min(over ? c.top - 10 : window.innerHeight - 10, n.bottom);
   if (r.bottom > limit) nav.scrollBy({ top: r.bottom - limit + 6, behavior: "smooth" });
 }
 export const HELPERS = Object.freeze({ revealNav });
@@ -58,7 +57,7 @@ function navInView(id) {
   const r = visibleRect(el);
   if (!r) return null;
   const cap = q('[data-sim-ui="caption"]')?.getBoundingClientRect();
-  if (cap && r.top + r.height > cap.top - 2 && r.left < cap.left + cap.width) return null;
+  if (cap && r.top + r.height > cap.top - 2 && r.left < cap.right && r.left + r.width > cap.left) return null;
   return el;
 }
 
@@ -249,7 +248,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       ],
       beats: [
         { say: "s01" },
-        { spot: ['[data-tour="hero-total"]'] },
+        { spot: ['[data-tour="hero-total"]'], view: { max: 1.3 } },
         // The DF Recommended card with its tooltip, only while the card is live (no typed figure).
         { after: 1.4, when: () => dfLive, hover: '[data-kpi="df_recommended"]' },
         { when: () => dfLive, spot: ['[data-tour="hero-total"]', '[data-kpi="df_recommended"]',
