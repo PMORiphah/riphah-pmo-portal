@@ -5,8 +5,10 @@ const GAP = 18, EDGE = 14;
 
 const apart = (a, b) => Math.hypot(Math.max(0, a.l - b.r, b.l - a.r), Math.max(0, a.t - b.b, b.t - a.b));
 
-/** box: what is lit; forms: [{ key, w, h }]; over: how far the assistant stands above the card; was: the last seat. */
-export function place({ box, forms, over, W, H, was, shun = [] }) {
+/** box: what is lit; forms: [{ key, w, h }]; over: how far the assistant stands above the card; was: the last seat;
+    foot: it belongs at the foot of the window; stay: the card keeps its shape, and its seat too when that is still clear. */
+export function place({ box, forms: all, over, W, H, was, shun = [], stay, foot }) {
+  const forms = stay && was && all.some((f) => f.key === was.key) ? all.filter((f) => f.key === was.key) : all;
   const broad = box.r - box.l > W * 0.42;
   let best = null;
   const add = (f, side, x, y, lit = box) => {
@@ -19,11 +21,12 @@ export function place({ box, forms, over, W, H, was, shun = [] }) {
   const cx = (box.l + box.r) / 2, cy = (box.t + box.b) / 2;
   for (const f of forms) {
     const X = (x) => Math.max(EDGE, Math.min(W - EDGE - f.w, x)), Y = (y) => Math.max(EDGE + over, Math.min(H - EDGE - f.h, y)), xs = [box.l, cx - f.w / 2, box.r - f.w].map(X);
-    if (was) add(f, was.side, X(was.x), Y(was.y + was.h - f.h));
+    if (was) { add(f, was.side, X(was.x), Y(was.y + was.h - f.h)); if (stay && best && !shun.some((s) => apart({ l: best.x, r: best.x + f.w, t: best.y - over, b: best.y + f.h }, s) < 4)) return best; }
     for (const y of [box.t + over * 0.6, cy - f.h / 2, box.b - f.h]) { add(f, "right", box.r + GAP, Y(y)); add(f, "left", box.l - GAP - f.w, Y(y)); }
     for (const x of xs) { add(f, "below", x, box.b + GAP + over); add(f, "above", x, box.t - GAP - f.h); }
     add(f, "below", X(cx - f.w / 2), H - EDGE - f.h);
   }
+  if (foot && best) for (const f of forms) if (f.key === "wide") { best = null; add(f, "below", Math.max(EDGE, Math.min(W - EDGE - f.w, cx - f.w / 2)), H - EDGE - f.h); }
   if (best) return best;
   const f = forms.find((x) => x.key === "wide") || forms[0], y = H - EDGE - f.h, cut = y - over - GAP + 4;
   const x = was?.key === f.key ? Math.max(box.l, Math.min(Math.max(box.l, box.r - f.w), was.x)) : cx - f.w / 2;

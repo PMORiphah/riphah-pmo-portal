@@ -41,8 +41,13 @@ export const Hello = forwardRef(function Hello({ T, name, parts, manager, from, 
     <section ref={ref} role="dialog" aria-label="Portal tour" tabIndex={-1} className="th" style={CENTRE} data-tour-hello="">
       <Face T={T} state="hover" />
       <div className="th-box">
-        <h2>{name ? `Hello, ${whole(name)}` : "Hello"}</h2>
-        <p>I am the portal assistant, and I will show you around. It takes <b>{manager ? LENGTH.manager : LENGTH.guest}</b>, and you can leave whenever you like.</p>
+        {from ? <>
+          <h2>Here is the way</h2>
+          <p>I walk ahead and carry the light. You press Next when you are ready, and you can leave whenever you like.</p>
+        </> : <>
+          <h2>{name ? `Hello, ${whole(name)}` : "Hello"}</h2>
+          <p>I am the portal assistant, and I will show you around. It takes <b>{manager ? LENGTH.manager : LENGTH.guest}</b>, and you can leave whenever you like.</p>
+        </>}
         <Way T={T} parts={parts} />
         <div className="th-foot">
           <button type="button" className="tb by" onClick={onClose}>Not now</button>

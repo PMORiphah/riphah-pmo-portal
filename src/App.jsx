@@ -15982,6 +15982,7 @@ export default function App() {
     onStart: (total) => tourEvent("started", { sessionId: getSessionId(), stepTotal: total }),
     onStep: (i, total, step) => tourEvent("step", tourAt(i, total, step)),
     onFinish: () => { tourEvent("completed", { sessionId: getSessionId() }); profileTour({ tutorial_completed_at: new Date().toISOString() }); },
+    onDecline: () => { setTourInvite(null); tourEvent("declined", { sessionId: getSessionId() }); profileTour({ tutorial_dismissed_at: new Date().toISOString() }); },
     onAbandon: (i, total, step) => { tourEvent("abandoned", tourAt(i, total, step)); profileTour({ tutorial_last_step: i + 1 }); },
   };
 
@@ -16192,7 +16193,6 @@ export default function App() {
     <FocusProvider>
     <TourProvider T={T} nav={{ ...tourNav, page: effectivePage }} small={vp.isCompact} invite={tourInvite && !blockingAlertActive ? { ...tourInvite,
       onAccept: () => setTourInvite(null),
-      onLater: () => { setTourInvite(null); tourEvent("declined", { sessionId: getSessionId() }); profileTour({ tutorial_dismissed_at: new Date().toISOString() }); },
     } : null}>
       <DeadlineAlertPopups T={T} session={session}
         blockingAlertActive={blockingAlertActive} setBlockingAlertActive={setBlockingAlertActive} />
