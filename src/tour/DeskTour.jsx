@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useSpeech } from "../speech.js";
 import { stepsFor, partsFor, questionsFor } from "../tourSteps.js";
 import { find, meet, shown, wait } from "./act.js";
-import { makeLight } from "./light.js";
+import { boxOf, makeLight } from "./light.js";
 import { makeGaze } from "./gaze.js";
 import { place, scrollFor } from "./place.js";
 import { TourCard, FORMS, OVER } from "./TourCard.jsx";
@@ -20,11 +20,13 @@ import { STAY_KEY, partsOf } from "./plan.js";
 
    A step: `at` what is lit (a selector, or several, best first), `or` what else will do, `until` where the light stops, `top` a long
    thing, shown from its top, `via` what is pressed on the way ({ at, unless }), `show(el, live, lead)` what the assistant does there;
-   it returns how to undo it. `live`: the page can be used through the light. `up`: above the portal's own windows. `deep`: how dark
-   the veil is. `home`: the assistant goes back to its corner. A step without `project` always leaves an open project first.
+   it returns how to undo it. `live`: the page can be used through the light. `up`: above the portal's own windows; `fit`: such a
+   window is made small enough to stand above the card. `deep`: how dark the veil is. `home`: the assistant goes back to its
+   corner. A step without `project` always leaves an open project first.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const VOICE_KEY = "pmo-tour-voice";
+const PINNED = '[data-tour="tab-strip"], [data-tabstrip], [data-projects-toolbar]';
 const frames = (n = 2) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); });
 const rectOf = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
 
@@ -42,7 +44,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
   const [phase, setPhase] = useState(resume ? "walk" : "hello");   // hello | walk | bye | gone
   const [i, setI] = useState(0);
   const [spot, setSpot] = useState(null);
-  const [up, setUp] = useState(false);
+  const [up, setUp] = useState(false), [dim, setDim] = useState(false);
   const [voice, setVoice] = useState(() => { try { return localStorage.getItem(VOICE_KEY) === "1"; } catch { return false; } });
   const speech = useSpeech();
   const talk = useRef(speech); talk.current = speech;
@@ -63,10 +65,10 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     n.className = was;
     return out.filter((f) => f.w < innerWidth - 60);
   };
-  // `dy`: how far the page is still going to scroll.
-  const sit = (el, o, dy = 0) => {
+  // `dy`: how far the page is still going to scroll. `aside`: only a step out of the way, in the same shape.
+  const sit = (el, o, dy = 0, aside) => {
     const b = light.current.want(el, o), shun = [...document.querySelectorAll('[role="tooltip"]')].filter(shown).map(rectOf);
-    const s = place({ box: { ...b, t: Math.max(3, b.t - dy), b: b.b - dy }, forms: forms(), over: OVER, W: innerWidth, H: innerHeight, was: seat.current, shun });
+    const s = place({ box: { ...b, t: Math.max(3, b.t - dy), b: b.b - dy }, forms: forms().filter((f) => !aside || f.key === seat.current?.key), over: OVER, W: innerWidth, H: innerHeight, was: seat.current, shun });
     seat.current = s; setSpot(s);
     return s;
   };
@@ -74,9 +76,11 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
   const bring = (el, o, smooth) => {
     const sc = scrollerOf(el);
     if (!sc) return 0;
-    const v = sc.getBoundingClientRect(), r = light.current.want(el, o), raw = el.getBoundingClientRect(), strip = find('[data-tour="tab-strip"]');
-    const pin = strip && !strip.contains(el) && !el.contains(strip) && getComputedStyle(strip).position === "sticky" ? strip.getBoundingClientRect() : null;
-    const top = pin ? Math.max(v.top + pin.height, pin.top <= v.top + 60 ? pin.bottom : 0) : Math.max(0, v.top);
+    const v = sc.getBoundingClientRect(), r = light.current.want(el, o), raw = boxOf(el);
+    // What stays at the top of the page while it scrolls: the tabs, the search row above the list.
+    const pin = [...document.querySelectorAll(PINNED)].find((n) => shown(n) && !n.contains(el) && !el.contains(n) && getComputedStyle(n).position === "sticky");
+    const title = pin?.matches("[data-tabstrip]") ? document.querySelector("[data-project-bar]")?.offsetHeight : 0;     // slides in over the tabs once the page has scrolled
+    const top = Math.max(0, v.top) + (pin ? pin.offsetHeight + (title || parseFloat(getComputedStyle(pin).top) || 0) : 0);
     const card = Math.min(...forms().map((f) => f.h)), room = innerWidth - (r.r - r.l) > FORMS[0].w + 330 ? 24 : card + OVER + 36;
     const want = scrollFor({ box: { t: raw.top, b: Math.max(raw.top, Math.min(raw.bottom, r.b)) }, view: { t: top, b: Math.min(innerHeight, v.bottom) }, room, tall: o.top });
     const by = Math.max(-sc.scrollTop, Math.min(sc.scrollHeight - sc.clientHeight - sc.scrollTop, want));
@@ -84,6 +88,13 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     const glide = smooth && !still;
     sc.scrollBy({ top: by, behavior: glide ? "smooth" : "instant" });
     return glide ? by : 0;
+  };
+
+  // One of the portal's own windows, made as small as it must be to stand above the card in full.
+  const fit = (el) => {
+    Object.assign(el.style, { scale: "", translate: "", transformOrigin: "50% 0" });
+    const r = el.getBoundingClientRect(), room = innerHeight - (forms().find((f) => f.key === "wide") || forms()[0]).h - OVER - 62;
+    if (r.height > room) Object.assign(el.style, { scale: String(room / r.height), translate: `0 ${18 - r.top}px` });
   };
 
   // ── The light ────────────────────────────────────────────────────────
@@ -102,7 +113,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
       lit.current = null;
       el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
       const r = rectOf(el), s = seat.current;
-      if (s && r.r > s.x - 12 && r.l < s.x + s.w + 12 && r.b > s.y - OVER - 12 && r.t < s.y + s.h + 12) sit(el, {});
+      if (s && r.r > s.x - 12 && r.l < s.x + s.w + 12 && r.b > s.y - OVER - 12 && r.t < s.y + s.h + 12) sit(el, {}, 0, true);
       look(r);
       await light.current.to(el, { sheen: false }, 420);
       if (!live()) return;
@@ -141,7 +152,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     if (s.tab) {
       const tab = `[data-tour="tab-strip"] [data-tab="${s.tab}"]`, el = await meet(tab, 3000);
       if (!live()) return;
-      if (el && el.getAttribute("aria-selected") !== "true") await press(tab, null, live);
+      if (el && !el.hasAttribute("aria-current")) await press(tab, null, live);
       if (!live()) return;
     }
     for (const v of [].concat(s.via || [])) { if (!find(v.unless)) await press(v.at, null, live); if (!live()) return; }
@@ -156,10 +167,12 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
 
     // 3. Light it, with the card near it.
     await frames(1);
+    if (s.fit) fit(el);
     if (s.home) homeward(true);
     const o = (more) => ({ live: false, grow: s.grow, until: s.until ? find(s.until) : null, rad: s.round ? 999 : undefined, top: s.top, find: () => find(s.at) || find(s.or), ...more });
     await shine(el, o(), 620, !s.page);
     if (!live()) return;
+    halo.current.dataset.at = s.id;
     N.current.onStep?.(k, list.current.length, s);
 
     // 4. Show it at work, then let the person try. `lead` takes the light somewhere else on the way.
@@ -211,7 +224,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     speech.stop();
     if (why !== "done") N.current.onAbandon?.(at.current, list.current?.length || 0, now.current === "walk" ? list.current?.[at.current] : { section: "Welcome", title: "Welcome" });
     const back = undo.current; undo.current = null; if (back) { try { await back(); } catch { /* gone */ } }
-    homeward(true); layer.current?.classList.remove("on");
+    homeward(true); setDim(false);
     const n = find('[data-tour="assistant-launcher"]')?.getBoundingClientRect(), x = n ? n.left + n.width / 2 : innerWidth - 60, y = n ? n.top + n.height / 2 : innerHeight - 60;
     light.current.in(x, y, 380);
     // The card flies home into the assistant's corner. `m`: where its own transform has already put it.
@@ -233,7 +246,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     homeward(false);
     N.current.onRunning?.(true);
     let alive = true;
-    requestAnimationFrame(() => layer.current?.classList.add("on"));
+    requestAnimationFrame(() => alive && setDim(true));
     if (!resume) N.current.goTo(manager ? "proj" : "cmd");        // the welcome stands over the page the tour begins on
     ready.current = facts.then((f) => {
       if (!alive) return;
@@ -315,7 +328,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
   return createPortal(
     <div style={tourVars(T)} data-tour-desk="">
       <style>{deskCss}</style>
-      <div ref={layer} className={`tl${up ? " up" : ""}`} aria-hidden="true">
+      <div ref={layer} className={`tl${up ? " up" : ""}${dim ? " on" : ""}`} aria-hidden="true">
         <div ref={veil} className="tl-veil" data-tour-veil="" />
         {(phase === "hello" || phase === "bye") && <div className="tl-pool" />}
         <div ref={guard} className="tl-guard" onMouseDown={nudge} />

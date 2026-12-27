@@ -1508,7 +1508,7 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
               if (tipHush.current !== t.id) tipTimer.current = setTimeout(() => setTip(t.id), 600);
             }}
             onMouseLeave={() => { setHover(null); tipHush.current = null; clearTip(); }}>
-            <button data-tab={t.id}
+            <button data-tab={t.id} aria-current={active === t.id ? "true" : undefined}
               onClick={() => {
                 tipHush.current = t.id; clearTip();
                 // §18 — hand the caller the direction of travel so content can

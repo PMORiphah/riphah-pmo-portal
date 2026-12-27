@@ -135,16 +135,16 @@ export function createStage(canvas, look, { onLost } = NONE) {
   }
 
   const S = new Painter(meshes); S.ink = look.shadow; S.shadeA = look.shadeA;
-  let css = [0, 0], H = 9.6, lookY = 3.5; const VP = new Float32Array(16), eye = [0, 0, 0], NS = 1200, NM = 1500, sorted = new Float32Array(FS * NS), marksOut = new Float32Array(FM * NM), DIST = 21;
+  let css = [0, 0], melt = .13, H = 9.6, lookY = 3.5; const VP = new Float32Array(16), eye = [0, 0, 0], NS = 1200, NM = 1500, sorted = new Float32Array(FS * NS), marksOut = new Float32Array(FM * NM), DIST = 21;
   // the frame: 8.05 wide and 9.05 high always fit below the top bar (inset, CSS pixels), whatever the shape of the screen
-  function size(w, h, scale, inset = 0) { css = [w, h]; const W = Math.max(2, Math.round(w * scale)), K = Math.max(2, Math.round(h * scale)); if (canvas.width !== W || canvas.height !== K) { canvas.width = W; canvas.height = K; } const u = Math.min(w / 8.05, (h - inset) / 9.05); H = h / u; lookY = H / 2 - 1.15 - ((h - inset) / u - 9.05) * .34; }
+  function size(w, h, scale, inset = 0) { css = [w, h]; const W = Math.max(2, Math.round(w * scale)), K = Math.max(2, Math.round(h * scale)); if (canvas.width !== W || canvas.height !== K) { canvas.width = W; canvas.height = K; } const u = Math.min(w / 8.05, (h - inset) / 9.05); H = h / u; lookY = H / 2 - 1.15 - ((h - inset) / u - 9.05) * .34; melt = Math.min(.13, (H / 2 - lookY - .15) / H); }
   // near: 0 the usual place, 1 right before the doorway (the end of the tour walks through it)
   function camera(sx, sy, near) {
     const d = DIST - near * 17.5, ly = lookY + (3.1 - lookY) * near; eye[0] = sx; eye[1] = ly + 3.1 * (1 - near) + sy; eye[2] = d; const f = unit(sub([0, ly, 0], eye)), r = unit(cross(f, [0, 1, 0])), u = cross(r, f), n = 1.5, fa = 60, t = n * (H / 2) / DIST, asp = css[0] / css[1];
     const V = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1]; mul([n / (t * asp), 0, 0, 0, 0, n / t, 0, 0, 0, 0, -(fa + n) / (fa - n), -1, 0, 0, -2 * fa * n / (fa - n), 0], V, VP); }
   const L = look.light;
   function common(pr, clock, near) { gl.useProgram(pr.p); const u = pr.u; gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uEye, eye); gl.uniform3fv(u.uSky, L.sky); gl.uniform3fv(u.uHor, L.horizon); gl.uniform3fv(u.uGnd, L.ground); gl.uniform3fv(u.uKey, L.key); gl.uniform3fv(u.uRim, L.rim);
-    gl.uniform2f(u.uFade, near ? -1 : 0, near ? -.5 : canvas.height * .13); u.clock = clock; if (u.uTex) gl.uniform1i(u.uTex, 0); }
+    gl.uniform2f(u.uFade, near ? -1 : 0, near ? -.5 : canvas.height * melt); u.clock = clock; if (u.uTex) gl.uniform1i(u.uTex, 0); }
   function place(pr, d, mirror) { const wob = mirror && look.ripple ? Math.sin(pr.u.clock * 1.3) * .01 : 0; gl.uniform4f(pr.u.uPlace, d.x + wob, 1, 0, mirror ? -1 : 1); gl.uniform4f(pr.u.uLook, look.dark ? 1 : 0, L.gloss, mirror ? look.mirror : 0, pr.u.clock); }
   const pointers = (b, stride, first, n, base) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); for (let i = 0; i < n; i++) gl.vertexAttribPointer(first + i, 4, gl.FLOAT, false, stride * 4, base * stride * 4 + i * 16); };
 

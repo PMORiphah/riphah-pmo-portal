@@ -49,12 +49,12 @@ export function air(S, k, t, p, top) {
     for (let i = 0; i < 9; i++) { const life = (t * .8 + hash(i + 70)) % 1, turn = Math.floor(t * .8 + hash(i + 70)), x = wrap((hash(i * 3.1 + turn * 7.7) - .5) * 9 - p * 6, 9), z = -2 + hash(i + turn * 3.3) * 5; S.mark(1, x, .02, z, .2 + life * 1.1, .2 + life * 1.1, { face: "floor", ground: true, c: [.75, .88, 1], a: .34 * (1 - life), k: .03, v: 1, add: true }); }
   } else if (k.key === "meridian") {
     S.mark(WATER, 0, .015, .5, 17, 13, { face: "floor", ground: true, c: [1, 1, 1], a: .85, k: .62 });
-    for (let i = 0; i < 13; i++) { const up = (t * (.05 + hash(i) * .05) + hash(i + 4)) % 1, r = .07 + hash(i + 8) * .15; S.ball(wrap((hash(i + 31) - .5) * 11 - p * 6 + wave(t, 5 + hash(i) * 3, hash(i)) * .16, 11), up * (top + .5), -4 + hash(i + 17) * 6.5, r, { c: [.80, .97, 1], a: .16 }); }
+    for (let i = 0; i < 13; i++) { const up = (t * (.05 + hash(i) * .05) + hash(i + 4)) % 1, r = .07 + hash(i + 8) * .15; S.ball(wrap((hash(i + 31) - .5) * 11 - p * 6 + wave(t, 5 + hash(i) * 3, hash(i)) * .16, 11), up * (top + .5), -6 + hash(i + 17) * 4.4, r, { c: [.80, .97, 1], a: .16 }); }
   } else if (k.key === "nero") {
     for (const [x, w, a, ph] of [[-2.4, 3.2, .20, 0], [2.6, 3.8, .17, .4]]) S.mark(6, x + wave(t, 17, ph) * .5, top * .5 + .4, -5, w * 2, top + 1.5, { c: [1, .88, .62], a, q: [.16, 0, 0, 0], rz: x * .05, add: true, low: true });
     for (let i = 0; i < 26; i++) dust(S, i, t, p, top, [1, .86, .58], .55, .045);
   } else if (k.key === "hashiya") {
-    for (let i = 0; i < 15; i++) { const f = (t * (.035 + hash(i) * .03) + hash(i + 4)) % 1, s = .09 + hash(i + 6) * .10; S.slab(wrap((hash(i + 31) - .5) * 11 - p * 6 + wave(t, 6 + hash(i) * 4, hash(i)) * .35, 11), top * (1 - f), -4.5 + hash(i + 17) * 7, s, s * 1.25, .012, { m: 1, c: c.gold, R: s * .3, r: .004, rx: t * (.5 + hash(i)) + i, ry: t * .7 + i * 2 }); }
+    for (let i = 0; i < 15; i++) { const f = (t * (.035 + hash(i) * .03) + hash(i + 4)) % 1, s = .09 + hash(i + 6) * .10; S.slab(wrap((hash(i + 31) - .5) * 11 - p * 6 + wave(t, 6 + hash(i) * 4, hash(i)) * .35, 11), top * (1 - f), -6 + hash(i + 17) * 4.6, s, s * 1.25, .012, { m: 1, c: c.gold, R: s * .3, r: .004, rx: t * (.5 + hash(i)) + i, ry: t * .7 + i * 2 }); }
   } else for (let i = 0; i < 22; i++) dust(S, i, t, p, top, k.dark ? (i % 4 ? [.66, .84, 1] : c.gold) : i % 3 ? c.blue : c.gold, k.dark ? .5 : .34, k.dark ? .05 : .042);
 }
 // motes in the light: they drift up, and glint as they turn
