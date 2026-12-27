@@ -115,6 +115,9 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     look(b);
     await clear({ ...b, t: b.t - dy, b: Math.min(b.b - dy, o.cut ?? Infinity) });
     if (my !== job.current) return;
+    // Meanwhile the page may have put the finished thing in the place of the one that was loading.
+    if (!el.isConnected) el = o.find?.() || el;
+    if (!dy && el.isConnected) o.cut = sit(el, o).cut;
     lit.current = { el, o };
     await light.current.to(el, o, ms);
   };
@@ -271,12 +274,12 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
       else N.current.onStart?.(list.current.length);
     });
     // A page may still be loading when the light arrives; the card makes room when the thing grows.
-    let was = "";
     const watch = setInterval(() => {
       const l = lit.current;
-      if (!l || !l.el.isConnected || halo.current?.dataset.rest !== "1") return;
+      if (l && !l.el.isConnected) l.el = l.o.find?.() || l.el;
+      if (!l?.el.isConnected || halo.current?.dataset.rest !== "1") return;
       const b = light.current.want(l.el, l.o), s = `${Math.round(b.l / 6)} ${Math.round(b.t / 6)} ${Math.round(b.r / 6)} ${Math.round(b.b / 6)}`;
-      if (s !== was) { was = s; light.current.set({ cut: sit(l.el, l.o).cut }); }
+      if (s !== l.s) { l.s = s; light.current.set({ cut: sit(l.el, l.o).cut }); }
     }, 350);
     return () => {
       alive = false; over.current = true; job.current++; clearInterval(watch);

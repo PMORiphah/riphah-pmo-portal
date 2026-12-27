@@ -26,7 +26,8 @@ export function place({ box, forms, over, W, H, was, shun = [] }) {
   }
   if (best) return best;
   const f = forms.find((x) => x.key === "wide") || forms[0], y = H - EDGE - f.h, cut = y - over - GAP + 4;
-  return { side: "below", x: Math.max(EDGE, Math.min(W - EDGE - f.w, was?.key === f.key ? was.x : cx - f.w / 2)), y, w: f.w, h: f.h, key: f.key, cut };
+  const x = was?.key === f.key ? Math.max(box.l, Math.min(Math.max(box.l, box.r - f.w), was.x)) : cx - f.w / 2;
+  return { side: "below", x: Math.max(EDGE, Math.min(W - EDGE - f.w, x)), y, w: f.w, h: f.h, key: f.key, cut };
 }
 
 /** How far a page has to scroll so the thing can be shown, with `room` for the card under it. */
