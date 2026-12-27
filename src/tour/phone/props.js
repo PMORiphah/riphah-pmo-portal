@@ -65,6 +65,7 @@ export function marble(S, k, x, y, z, r, c, o = {}) {
 
 // ── pictures drawn once on a flat canvas (words, icons, little pages) and laid on slabs ─────────────────────────────────
 const I = { // 24 x 24, drawn with one line
+  screen: "M3 5h18v11H3zM12 16v4M8 20h8", desk: "M3 8h18M5 8v11M19 8v11M12.5 8v6H19", projector: "M3 8h18v8H3zM6 16v3M18 16v3M15.500 9.600a2.400 2.400 0 1 0 .01 0M6 12h4", flask: "M9 3.500h6M10 3.500v6L4.800 19.500h14.400L14 9.500v-6M7.500 15h9",
   file: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6", photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5h.01", chart: "M5 20V11M10 20V5M15 20v-7M20 20V9", ring: "M12 4a8 8 0 1 0 8 8M12 12V4a8 8 0 0 1 8 8z", tick: "M5 12.5l4.5 4.5L19 7.5",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", chat: "M4 5h16v11H12l-4 4v-4H4z", spark: "M12 3l2.2 6.3L20.5 12l-6.3 2.2L12 21l-2.2-6.8L3.5 12l6.3-2.7z", search: "M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16.2 16.2L20.5 20.5", bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4", key: "M15 4a5 5 0 1 0 0 10a5 5 0 1 0 0-10M11.5 12.5L4 20M6.5 17.5l2.5 2.5",
   face: "M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9v1.5M15 9v1.5M12 9v4h-1M9 15.5c1.8 1.6 4.2 1.6 6 0", box: "M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9", cap: "M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.5V16c3 2.4 8 2.4 11 0v-4.5M21.5 9.5V15", heart: "M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z",
