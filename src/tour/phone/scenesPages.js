@@ -1,8 +1,8 @@
 // The phone tour's pictures of the portal's pages (see scenesShared.js for how a picture works).
 import { BAR, BEAM, DISC, GLOW, HEART, PULSE, RING, SPARK, TICK } from "./stage.js";
 import { bot, box, circle, clamp, facing, hash, hold, icon, lerp, nameTag, out, plate, pop, say, sheen, step, TAU, wave, wide } from "./props.js";
-import { css, mix } from "./look.js";
-import { leaf, lines, looks, photo, portal, tint } from "./drawings.js";
+import { css, inkOn, mix } from "./look.js";
+import { hero, lines, looks, photo, portal, tint } from "./drawings.js";
 
 const WHITE = [1, 1, 1], gold = (k) => ({ m: 1, c: k.c.gold }), word = (k, weight = 650) => ({ font: k.body, weight });
 
@@ -12,7 +12,7 @@ export const project = {
   still: 4.1,
   pics(add, k, { role }) {
     const ink = k.hex.onPanel, soft = css(k.c.onPanel, .34), head = (g, name, sign, h) => { icon(g, sign, h * .19, h * .19, h * .21, k.hex[k.dark ? "gold" : "goldDeep"], 2.1); say(g, name, h * .35, h * .195, h * .165, ink, word(k)); };
-    add("head", 720, 260, (g, w, h) => { tint(g, w, h, k.dark ? "#2D6BAA" : "#1D5C98", k.dark ? "#123A66" : "#0F3C69", 22); for (const r of [70, 92, 118]) { g.strokeStyle = css(k.c.gold, .4); g.lineWidth = 3; g.beginPath(); g.arc(w - 130, h, r, Math.PI, TAU); g.stroke(); } box(g, 34, 44, 170, 16, 8, "rgba(255,255,255,.55)"); box(g, 34, 84, 380, 38, 12, "#FFFFFF"); box(g, 34, 138, 260, 22, 9, "rgba(255,255,255,.75)"); box(g, 34, 188, 176, 42, 21, "rgba(255,255,255,.16)"); g.fillStyle = k.hex.green; g.beginPath(); g.arc(58, 209, 9, 0, TAU); g.fill(); say(g, "Approved", 78, 209, 24, "#FFFFFF", word(k)); });
+    add("head", 720, 260, (g, w, h) => { tint(g, w, h, ...(k.key === "dark" ? ["#2D6BAA", "#123A66"] : hero(k)), 22); for (const r of [70, 92, 118]) { g.strokeStyle = css(k.c.gold, .4); g.lineWidth = 3; g.beginPath(); g.arc(w - 130, h, r, Math.PI, TAU); g.stroke(); } box(g, 34, 44, 170, 16, 8, "rgba(255,255,255,.55)"); box(g, 34, 84, 380, 38, 12, "#FFFFFF"); box(g, 34, 138, 260, 22, 9, "rgba(255,255,255,.75)"); box(g, 34, 188, 176, 42, 21, "rgba(255,255,255,.16)"); g.fillStyle = k.hex.green; g.beginPath(); g.arc(58, 209, 9, 0, TAU); g.fill(); say(g, "Approved", 78, 209, 24, "#FFFFFF", word(k)); });
     add("note", 720, 214, (g, w, h) => { if (role === "project_manager") { head(g, "Plan", "list", 250); for (let i = 0; i < 3; i++) { box(g, 34, 90 + i * 40, 24, 24, 7, i < 2 ? k.hex.green : soft); if (i < 2) icon(g, "tick", 46, 102 + i * 40, 20, "#FFFFFF", 3.4); box(g, 76, 96 + i * 40, [420, 340, 470][i], 14, 7, soft); } } else { head(g, "AI brief", "spark", 250); lines(g, 34, 100, w - 74, 3, 16, soft, 2.4); } });
     add("dates", 350, 250, (g, w, h) => { head(g, "Dates", "calendar", 250); [[0, .55, "info"], [.22, .5, "green"], [.45, .55, "gold"]].forEach(([a, b, c], i) => box(g, 26 + a * (w - 52), 100 + i * 44, b * (w - 52), 24, 12, k.hex[c])); });
     add("files", 350, 250, (g, w, h) => { head(g, "Documents", "file", 250); ["info", "rose", "green"].forEach((c, i) => { const x = 30 + i * 102; box(g, x, 100, 84, 118, 10, "#FFFFFF"); box(g, x, 100, 84, 26, 10, k.hex[c]); box(g, x, 116, 84, 10, 0, k.hex[c]); lines(g, x + 12, 142, 60, 4, 7, "rgba(30,60,100,.35)"); }); });
@@ -36,7 +36,7 @@ const YEARS = ["FY 23-24", "FY 24-25", "FY 25-26"], ROUND = 7.5, DRAW = [2, 3]; 
 export const past = {
   still: 4.4,
   pics(add, k) {
-    YEARS.forEach((y) => add(y, 250, 92, (g, w, h) => say(g, y, w / 2, h / 2, 46, "#FFFFFF", { ...word(k, 700), align: "center", max: w - 24 })));
+    YEARS.forEach((y, i) => add(y, 250, 92, (g, w, h) => say(g, y, w / 2, h / 2, 46, inkOn([k.c.violet, k.c.info, k.c.gold][i]), { ...word(k, 700), align: "center", max: w - 24 })));
     add("open", 720, 496, (g, w, h) => { const ink = k.hex.sheetInk; box(g, 34, 40, 330, 30, 12, ink); box(g, 34, 86, 200, 16, 8, `${ink}66`); say(g, "Budget", 36, 206, 38, ink, word(k)); say(g, "Status", 36, 350, 38, ink, word(k)); });
     const words = "Work is nearly done."; add("say", 400, 96, (g, w, h) => say(g, words, w / 2, h / 2, 34, k.hex.onPanel, { ...word(k), align: "center", max: w - 40 }));
   },
@@ -109,7 +109,7 @@ function care(S, k, t) { // patient experience: a heart that beats
 export const report = {
   still: 4.6, wide: 1024, tall: 1140,
   pics(add, k) {
-    const ink = k.hex.sheetInk; add("left", 420, 560, (g, w, h) => { tint(g, w, 176, "#1C5A96", "#0F3458", 0); for (const r of [54, 72, 94]) { g.strokeStyle = css(k.c.gold, .75); g.lineWidth = 3; g.beginPath(); g.arc(w / 2, 176, r, Math.PI, TAU); g.stroke(); } say(g, "Monthly", 38, 230, 44, ink, { font: k.display, weight: 650 }); say(g, "Report", 38, 280, 44, ink, { font: k.display, weight: 650 }); box(g, 38, 316, 84, 7, 3, k.hex.gold); lines(g, 38, 352, w - 76, 6, 12, `${ink}44`, 2.5); });
+    const ink = k.hex.sheetInk; add("left", 420, 560, (g, w, h) => { tint(g, w, 176, ...(k.key === "dark" ? ["#1C5A96", "#0F3458"] : hero(k)), 0); for (const r of [54, 72, 94]) { g.strokeStyle = css(k.c.gold, .75); g.lineWidth = 3; g.beginPath(); g.arc(w / 2, 176, r, Math.PI, TAU); g.stroke(); } say(g, "Monthly", 38, 230, 44, ink, { font: k.display, weight: 650 }); say(g, "Report", 38, 280, 44, ink, { font: k.display, weight: 650 }); box(g, 38, 316, 84, 7, 3, k.hex.gold); lines(g, 38, 352, w - 76, 6, 12, `${ink}44`, 2.5); });
     add("right", 420, 560, (g, w, h) => { box(g, 38, 42, 220, 22, 9, ink); box(g, 38, 78, 150, 13, 6, `${ink}55`); for (let i = 0; i < 4; i++) { g.fillStyle = `${ink}1C`; g.fillRect(38, 330 + i * 50, w - 76, 2); } lines(g, 38, 350, w - 170, 4, 14, `${ink}40`, 3.55); ["gold", "info", "green", "violet"].forEach((q, i) => box(g, w - 92, 350 + i * 50, 54, 14, 7, k.hex[q])); });
     add("inner", 420, 560, (g, w, h) => { lines(g, 38, 50, w - 76, 16, 13, `${ink}3A`, 2.4); });
   },
@@ -133,7 +133,7 @@ const TURN = 9, ORBIT = ["file", "photo", "calendar", "ring", "chat"];
 export const ask = {
   still: 6.4,
   pics(add, k) {
-    const ink = k.hex.onPanel, q = "What is due this month?"; add("q", 620, 124, (g, w, h) => say(g, q, w / 2, h / 2, 50, k.dark ? "#1B1204" : "#FFFFFF", { ...word(k, 650), align: "center", max: w - 60 }));
+    const ink = k.hex.onPanel, q = "What is due this month?"; add("q", 620, 124, (g, w, h) => say(g, q, w / 2, h / 2, 50, k.cta.ink, { ...word(k, 650), align: "center", max: w - 60 }));
     add("a", 760, 330, (g, w, h) => { icon(g, "spark", 52, 48, 40, k.hex[k.dark ? "gold" : "goldDeep"], 2); say(g, "Three projects", 90, 50, 40, ink, word(k)); });
     ORBIT.forEach((s) => add(s, 110, 110, (g, w, h) => icon(g, s, w / 2, h / 2, 66, ink, 1.9))); nameTag(add, k, "Projects", k.hex.info, 80); nameTag(add, k, "Timeline", k.hex.gold, 80);
   },

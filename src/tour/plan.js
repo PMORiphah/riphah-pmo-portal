@@ -2,6 +2,9 @@
 
 export const STAY_KEY = "pmo-tour-at";
 
+/** A name stays on one line. */
+export const whole = (name) => name.replace(/ /g, "\u00a0");
+
 /** The named parts, in order: [{ name, from, to }]. */
 export function partsOf(steps) {
   const out = [];

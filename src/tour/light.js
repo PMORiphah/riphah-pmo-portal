@@ -7,11 +7,18 @@ const soft = (t) => { const s = t * t * (3 - 2 * t); return s * 0.4 + (1 - Math.
 const first = (t) => soft(Math.min(1, t * 1.3)), last = (t) => soft(Math.max(0, (t - 0.2) / 0.8));
 const RIM = 3;            // the edge stays visible when a thing touches the side of the window
 
+/** Where a thing is drawn. The cells of a table row may be pinned somewhere else than the row itself. */
+export function boxOf(el) {
+  if (el.tagName !== "TR" || !el.cells.length) return el.getBoundingClientRect();
+  const a = el.cells[0].getBoundingClientRect(), b = el.cells[el.cells.length - 1].getBoundingClientRect(), left = Math.min(a.left, b.left), right = Math.max(a.right, b.right), top = Math.min(a.top, b.top), bottom = Math.max(a.bottom, b.bottom);
+  return { left, right, top, bottom, width: right - left, height: bottom - top };
+}
+
 /** The corner of the thing itself, or of the child that fills it. */
 function cornerOf(el, r) {
   const read = (n) => { const v = getComputedStyle(n).borderTopLeftRadius, x = parseFloat(v) || 0; return v.includes("%") ? Math.min(r.width, r.height) * x / 100 : x; };
   const own = read(el);
-  if (own > 1) return own;
+  if (own > 1) return own * (r.width / (el.offsetWidth || r.width));
   for (const c of el.querySelectorAll(":scope > *, :scope > * > *")) {
     const q = c.getBoundingClientRect();
     if (Math.abs(q.left - r.left) < 3 && Math.abs(q.top - r.top) < 3 && Math.abs(q.width - r.width) < 6 && Math.abs(q.height - r.height) < 6) { const v = read(c); if (v > 1) return v; }
@@ -27,7 +34,7 @@ export function makeLight({ veil, guard, halo, still }) {
   const measure = () => {
     if (aim.point) return aim.point;
     if (!aim.el.isConnected) { const n = aim.find?.(); if (!n) return now; aim.el = n; }
-    const r = aim.el.getBoundingClientRect(), g = aim.grow || 0;
+    const r = boxOf(aim.el), g = aim.grow || 0;
     const end = aim.until?.isConnected ? aim.until.getBoundingClientRect().top - (aim.gap ?? 6) : Infinity;
     const foot = Math.min(r.bottom + g, end), b = Math.min(foot, aim.cut ?? Infinity, H - RIM);
     return { l: Math.max(RIM, r.left - g), t: Math.max(RIM, r.top - g), r: Math.min(W - RIM, r.right + g), b, rad: aim.rad + g, fade: foot > b + 6 ? 1 : 0 };
@@ -101,7 +108,7 @@ export function makeLight({ veil, guard, halo, still }) {
 
   return {
     /** Sends the light to a thing. Resolves when it has landed. */
-    to(el, o = {}, ms = 620) { return fly({ ...o, el, rad: o.rad ?? cornerOf(el, el.getBoundingClientRect()) }, ms); },
+    to(el, o = {}, ms = 620) { return fly({ ...o, el, rad: o.rad ?? cornerOf(el, boxOf(el)) }, ms); },
     /** Gathers the light into a point (the assistant), or starts it there. */
     in(x, y, ms = 380) { return fly({ point: { l: x, t: y, r: x, b: y, rad: 0, fade: 0 } }, ms); },
     start(x, y) { now = { l: x, t: y, r: x, b: y, rad: 0, fade: 0 }; aim = { point: now }; draw(now); },
@@ -109,7 +116,7 @@ export function makeLight({ veil, guard, halo, still }) {
     set(o) { if (aim) Object.assign(aim, o); drawn = ""; },
     /** The thing's full box, before any cut: what the card has to stay clear of. */
     want(el, o = {}) {
-      const r = el.getBoundingClientRect(), g = o.grow || 0, end = o.until?.isConnected ? o.until.getBoundingClientRect().top - (o.gap ?? 6) : Infinity;
+      const r = boxOf(el), g = o.grow || 0, end = o.until?.isConnected ? o.until.getBoundingClientRect().top - (o.gap ?? 6) : Infinity;
       return { l: Math.max(RIM, r.left - g), t: Math.max(RIM, r.top - g), r: Math.min(W - RIM, r.right + g), b: Math.min(r.bottom + g, end) };
     },
     press() { if (!still) pulse?.animate([{ transform: "scale(1)", opacity: 0.9 }, { transform: "scale(1.35)", opacity: 0 }], { duration: 460, easing: "cubic-bezier(.2,.7,.3,1)" }); },

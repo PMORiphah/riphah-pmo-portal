@@ -37,15 +37,16 @@ const pressStage = async (el, live, lead) => {
   if (!one) return;
   await lead(one, { press: true });
   const back = () => { if (find("#dash-project-list")) fire.click(find(`[data-stage="${one.dataset.stage}"]`)); };
-  if (await meet("#dash-project-list", 1500) && live()) { await wait(900); if (live()) await lead("#dash-project-list", { top: true }); }
+  if (await meet("#dash-project-list", 1500) && live()) { await wait(120); if (live()) await lead("#dash-project-list", { top: true }); }
   return back;
 };
-const boxOf = '[data-tour="sites-campus"] [role="combobox"], [data-tour="sites-campus"] button';
-const pickCampus = async (el, live) => {
+const CAMPUS = '[data-tour="sites-campus"]';
+const pickCampus = async (el, live, lead) => {
   await wait(900);
   if (!live()) return;
-  const picked = await choose(find(boxOf), (o) => o[Math.min(2, o.length - 1)]);
-  return picked && (() => choose(find(boxOf), (o) => o.find((x) => /^all/i.test(x.textContent.trim())) || o[0]));
+  const picked = await choose(find(CAMPUS), (o) => live() && o[Math.min(2, o.length - 1)], async (menu) => { await lead(menu, { sheen: false }); await wait(420); });
+  if (live()) await lead("[data-campus-hero]");
+  return picked && (() => choose(find(CAMPUS), (o) => o.find((x) => /^all/i.test(x.textContent.trim())) || o[0]));
 };
 const rankByReleased = async (el, live) => {
   await wait(1200);
@@ -77,7 +78,7 @@ const BUDGET = {
 const budget = () => BUDGET[LIVING_FOR[activeTheme()]?.key] || BUDGET.funnel;
 
 // ── Steps both tours have ────────────────────────────────────────────────
-const looks = (page) => ({ id: "look", section: "Yours", page, at: "[data-theme-chooser-panel]", up: true, live: true, deep: 0.6, wait: 2500,
+const looks = (page) => ({ id: "look", section: "Yours", page, at: "[data-theme-chooser-panel]", up: true, live: true, fit: true, deep: 0.6, wait: 2500,
   via: { at: '[data-tour="theme-chooser"]', unless: "[data-theme-chooser-panel]" },
   show: async () => () => { if (find("[data-theme-chooser-panel]")) fire.click(find('[data-tour="theme-chooser"]')); },
   title: "Your look", body: `Six looks, with the same figures in each. Press the one you like and it stays on this computer.${activeTheme() ? "" : " The sun and moon switch light and dark."}` });
@@ -106,7 +107,7 @@ function forGuest(f) {
     { id: "filters", section: "Projects", page: "proj", at: '[data-tour="projects-filters"]',
       title: "Narrow it down", body: "Type part of a name, or pick a year, a stage or a priority. The filters add up." },
     { id: "campus", section: "Projects", page: "camp", at: "[data-campus-hero]", via: { at: '[data-view="sites"]', unless: "[data-campus-hero]" }, show: pickCampus,
-      title: "Campus by campus", body: "Pick a campus and everything on this page counts only that one. Here, I will do it." },
+      title: "Campus by campus", body: "Pick a campus and the whole page counts only that one. Watch." },
     { id: "compare", section: "Projects", page: "camp", at: '[data-tour="compare-table"]', show: rankByReleased,
       via: [{ at: '[data-view="compare"]', unless: '[data-tour="compare-mode"]' }, { at: '[data-mode="all"]', unless: '[data-tour="compare-table"]' }],
       title: "Campuses side by side", body: "Green is ahead, amber needs attention. Press a heading to rank the campuses by it." },
@@ -121,7 +122,7 @@ function forGuest(f) {
       title: "When things happen", body: "Every project against the calendar: what overlaps, what comes next, and what has slipped." },
 
     ...(p ? [
-      { id: "project", section: "One project", project: true, tab: "overview", at: '[data-tour="detail-hero"]',
+      { id: "project", section: "One project", project: true, tab: "overview", at: '[data-tour="detail-hero"]', grow: 14,
         title: "One project, in full", body: "Its stage, priority, progress and budget sit across the top. The tabs below hold the rest." },
       ...(f.brief ? [{ id: "brief", section: "One project", project: true, tab: "overview", at: "[data-ai-project-brief]",
         title: "The short version", body: "I have read this project's record and papers: where it stands, what needs attention, and what to ask. The PMO checks what I write." }] : []),
@@ -133,7 +134,7 @@ function forGuest(f) {
         title: "On site", body: "Photos and videos from the site visits. Press one to see it full screen." },
     ] : []),
 
-    ...(f.past ? [{ id: "past", section: "Results", page: "past", at: ["[data-past-hero]", '[data-tour="past-views"]'],
+    ...(f.past ? [{ id: "past", section: "Results", page: "past", at: ["[data-past-hero]", "[data-past]"],
       title: "Earlier projects, still open", body: `Projects from earlier years that are not closed yet, with their latest status.${f.viewer ? " You can ask any manager for an update here." : ""}` }] : []),
     { id: "benefits", section: "Results", page: "benefits", at: '[data-br="hero"]',
       title: "What each is meant to bring", body: "Completed projects and the benefit expected from each: revenue, a better student experience, or better care for patients." },
@@ -166,7 +167,7 @@ function forManager(f) {
       title: "Find one fast", body: "Type in the box under a heading, or pick a stage. Press a heading to sort by it." },
 
     ...(f.sample ? [
-      { id: "project", section: "One project", project: true, tab: "overview", at: '[data-tour="detail-hero"]',
+      { id: "project", section: "One project", project: true, tab: "overview", at: '[data-tour="detail-hero"]', grow: 14,
         title: own ? "One of yours, opened" : "One project, opened", body: "Its stage, priority, progress and budget sit across the top. The tabs below hold the rest." },
       { id: "figures", section: "One project", project: true, tab: "financials", at: '[data-tour="detail-financials"]', top: true,
         title: "Financials", body: "Requested, recommended, approved and released, as Finance records them. If a figure looks wrong, tell the PMO." },
@@ -206,7 +207,7 @@ function forManager(f) {
     { id: "account", section: "Yours", page: "proj", at: '[role="dialog"][aria-label="Your account"]', or: '[data-tour="account-tools"]', wait: 1600,
       via: { at: '[data-tour="account-tools"] [aria-haspopup="dialog"]', unless: '[role="dialog"][aria-label="Your account"]' },
       show: async () => () => { if (find('[role="dialog"][aria-label="Your account"]')) fire.click(find('[data-tour="account-tools"] [aria-haspopup="dialog"]')); },
-      title: "Your account", body: "Change your password, turn on notifications, or sign in with your face or fingerprint if this computer can." },
+      title: "Your account", body: "Change your password here. Where this computer allows it, you can also turn on notifications and sign in with your face or fingerprint." },
     looks("proj"),
     { ...me("Ask me about your projects: a date, a figure, what is overdue. You can take the tour again at any time from the sidebar."), page: "proj" },
   ];

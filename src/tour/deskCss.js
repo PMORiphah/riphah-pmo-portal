@@ -5,9 +5,9 @@ import { brandSerif } from "../brandSerif.js";
 export const tourVars = (T) => {
   const light = T.mode === "light", ink = light ? T.text : "#01050D";
   return {
-    "--veil": `color-mix(in srgb, ${ink} ${light ? 36 : 56}%, transparent)`,
+    "--veil": `color-mix(in srgb, ${ink} ${light ? 36 : 48}%, transparent)`,
     "--g": T.gold, "--g2": light ? T.goldDeep || T.gold : `color-mix(in srgb, ${T.gold} 70%, #fff)`, "--b": T.blueBright, "--ok": T.positive,
-    "--sf": T.surfaceOver, "--bd": T.borderStrong, "--hair": T.border, "--tx": T.text, "--ts": T.textSoft, "--tm": T.muted,
+    "--sf": `linear-gradient(${T.surfaceOver},${T.surfaceOver}),${T.page}`, "--bd": T.borderStrong, "--hair": T.border, "--tx": T.text, "--ts": T.textSoft, "--tm": T.muted,
     "--gt": T.goldText || T.gold, "--wash": T.rowHover, "--shade": light ? "rgba(16,30,54,.30)" : "rgba(0,0,0,.72)",
     "--fb": TYPE.body.fontFamily, "--fd": brandSerif(),
   };
@@ -50,9 +50,9 @@ export const deskCss = `
 .tc-ic:hover,.tc-ic[aria-pressed=true]{background:var(--wash);color:var(--tx)}
 .tc-ic[aria-pressed=true]{color:var(--gt)}
 .tc-h{margin:0;padding-left:112px;min-height:44px;display:flex;align-items:center;font-family:var(--fd);font-size:23px;font-weight:620;line-height:1.16;letter-spacing:-.012em;text-wrap:balance}
-.tc-p{margin:12px 0 0;font-size:16px;line-height:1.5;color:var(--ts);text-wrap:pretty}
-.tc-p i,.tc-h i{font-style:normal;display:inline-block;animation:tcWord .38s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--n)*15ms + 60ms)}
-@keyframes tcWord{from{opacity:0;transform:translateY(6px)}}
+.tc-p{margin:12px 0 0;font-size:16px;line-height:1.5;color:var(--ts);text-wrap:balance}
+.tc-p i,.tc-h i{font-style:normal;animation:tcWord .42s ease-out both;animation-delay:calc(var(--n)*17ms + 60ms)}
+@keyframes tcWord{from{opacity:0}}
 .tc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .tc-parts{display:flex;gap:8px;margin:17px 0 0}
 .tc-parts button{flex:1 1 auto;border:0;background:none;padding:0 0 1px;font:550 12.5px/1.3 var(--fb);color:var(--tm);text-align:left;cursor:pointer;white-space:nowrap;transition:color .2s}

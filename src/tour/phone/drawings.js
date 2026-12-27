@@ -39,6 +39,8 @@ const VIEW = { // how each look shows the budget, in a field 210 x 190
   dial: (g, c) => { for (let i = 0; i < 48; i++) { const a = i * TAU / 48; line(g, "#C9A764", i % 4 ? 1 : 2.4, [105 + Math.cos(a) * 92, 95 + Math.sin(a) * 92], [105 + Math.cos(a) * 85, 95 + Math.sin(a) * 85]); } c.forEach((v, i) => { g.strokeStyle = v; g.lineWidth = 9; g.lineCap = "round"; g.beginPath(); g.arc(105, 95, 74 - i * 13, -TAU / 4, TAU * (.62 - i * .1)); g.stroke(); }); line(g, "#F0D9A6", 3.5, [105, 95], [150, 40]); dot(g, 105, 95, 6, "#F0D9A6"); },
   projects: (g, c) => { for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { const x = 18 + i * 35, y = 14 + j * 33, v = c[Math.floor(hash(i * 3.1 + j * 7.7) * 5)]; poly(g, v, [x, y - 15], [x + 15, y], [x, y + 15], [x - 15, y]); poly(g, "rgba(255,255,255,.28)", [x, y - 15], [x, y], [x - 15, y]); dot(g, x, y, 2.6, "#FFF6DF"); } },
 };
+// the header of a page in the present look
+export const hero = (k) => PAL[k.key === "dark" || k.key === "light" ? `original-${k.key}` : k.key][3];
 const VIEW_OF = { signal: "river", meridian: "tanks", nero: "dial", hashiya: "projects" };
 export function portal(g, w, h, key) {
   const [page, card, rule, hero, soft, gold, cols] = PAL[key], s = w / 250; g.save(); g.scale(s, s); const H = h / s; box(g, 0, 0, 250, H, 22, page); g.save(); g.beginPath(); g.roundRect(0, 0, 250, H, 22); g.clip();

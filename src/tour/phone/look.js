@@ -7,6 +7,10 @@ import { BRAND, DATA, STAGE_META, STAGE_ORDER, STEP, TYPE } from "../../theme.js
 export const rgb = (h) => { const s = h.replace("#", ""), n = parseInt(s.length === 3 ? s.replace(/./g, "$&$&") : s.slice(0, 6), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(v * 255)).join(",")},${a})`;
+// words on colour: a colour deep enough for white words, and the ink that reads on one
+const bright = (c) => c.reduce((s, v, i) => s + v ** 2.2 * [.213, .715, .072][i], 0);
+export const under = (c, to = .17) => { while (bright(c) > to) c = c.map((v) => v * .96); return c; };
+export const inkOn = (c) => (bright(c) > .30 ? "#0F1A2C" : "#FFFFFF");
 export const ROSE = "#F472B6";                                                   // Patient Experience, as on the Benefits page
 
 // sky, horizon, ground: the air a surface reflects · key, rim: the lamps · mirror: how clearly the floor reflects
