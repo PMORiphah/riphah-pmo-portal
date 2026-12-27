@@ -9,7 +9,7 @@ Opens a build in Chromium with a made-up sign-in and a made-up database inside t
 - It prints console and page errors, outside addresses, requests or columns the sample data cannot answer, the phone's scroll width and the writes. Exit code 1 = something to look at.
 - Own script: `const K = require("./kit.cjs"); const page = await K.open({ dir, base, look, role, phone, edit: (s) => { s.tables.… } }); await K.nav(page, "past"); await K.report(page); await K.close();`
 - In the page: `__writes` (what was saved), `__store` (the data now; call `__refresh()` after changing it), `__unanswered`, `__calls`.
-- `data.mjs` makes the data, always the same (`node scripts/check/data.mjs out.json`). The newer SAP columns and `sap_breakdowns` are a proposal, not the real table yet.
+- `data.mjs` makes the data, always the same (`node scripts/check/data.mjs out.json`). The SAP tables have the columns of `supabase/migrations/20261228_sap_all_projects.sql`. A guest sees them only with `grant: ["sap_projects", "sap_syncs", "sap_changes", "sap_breakdowns"]`, a project manager never.
 - Not covered: the database's own access rules, edge functions, Google fonts (fallback fonts show), real photos and videos, the AI's answers, the Simulation tab.
 
 ## The Simulation

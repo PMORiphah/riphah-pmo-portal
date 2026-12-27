@@ -6,10 +6,10 @@ import { Database, RefreshCw, SearchX } from "lucide-react";
 import { SP, R } from "./theme.js";
 import { Button, EmptyState, Skeleton, useViewport } from "./ui.jsx";
 import { toast } from "./ds.jsx";
-import { loadAll } from "./allProjects/load.js";
+import { lastReading, loadAll, reading } from "./allProjects/load.js";
 import { shape, byYear, filterRows, sortRows, totals } from "./allProjects/data.js";
 import { NONE, chips, facets, isOn } from "./allProjects/view.js";
-import { addLook, heightVar, vars } from "./allProjects/look.js";
+import { addLook, besideTheEdge, heightVar, vars } from "./allProjects/look.js";
 import { YearsHero } from "./allProjects/YearsHero.jsx";
 import { FilterBar } from "./allProjects/Filters.jsx";
 import { List, STEP_ROWS } from "./allProjects/List.jsx";
@@ -19,7 +19,7 @@ import { ProjectPage } from "./allProjects/ProjectPage.jsx";
 addLook();
 const calm = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-// The figures stay ten minutes after the page is left. The filters and the place in the list stay only when it was left through a
+// The figures stay ten minutes after the page is left, unless SAP has been read again since. The filters and the place in the list stay only when it was left through a
 // project, so that coming back goes on where one was; from the menu the page starts afresh.
 const FRESH = 10 * 60 * 1000, START = { f: NONE, sort: { by: "released", dir: "desc" }, view: "summary", limit: STEP_ROWS, open: null, y: 0 };
 let kept = { who: null, d: null, at: 0, back: null };
@@ -37,7 +37,11 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
     try { k.d = await loadAll(supa, me.current.access_token); k.at = Date.now(); setD(k.d); setErr(null); } catch (e) { setErr(e?.message || "no answer"); }
     setTrying(false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!kept.d || Date.now() - kept.at > FRESH) load(); }, [load]);
+  useEffect(() => {
+    if (!kept.d || Date.now() - kept.at > FRESH) load();
+    else lastReading(supa, me.current.access_token).then((now) => { if (now !== reading(kept.d?.syncs[0])) load(); }).catch(() => {});   // no answer: what is here is minutes old
+  }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(besideTheEdge, []);
   useEffect(() => { if (initialOpen) { setOpen(initialOpen); onInitialOpened?.(); } }, [initialOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo(() => (d ? shape(d) : []), [d]), years = useMemo(() => byYear(rows), [rows]), all = useMemo(() => totals(rows), [rows]);
@@ -46,7 +50,7 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
   const list = useMemo(() => sortRows(filterRows(other, { year: g.year }), sort.by, sort.dir), [other, g.year, sort]);
   const shown = useMemo(() => totals(list), [list]), offers = useMemo(() => facets(rows, g), [rows, g]), pastSeen = !!d?.past.length, sync = d?.syncs[0];
 
-  const set = useCallback((part) => { setF((o) => ({ ...o, ...part })); setLimit((n) => (n === Infinity ? n : STEP_ROWS)); }, []);
+  const set = useCallback((part) => { setF((o) => ({ ...o, ...part })); setLimit(STEP_ROWS); }, []);
   const pick = useCallback((year) => set({ year }), [set]), order = useCallback((by, dir) => setSort({ by, dir }), []);
   const glide = (el) => el?.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" }), toPs = useCallback(() => glide(box.current.querySelector('[data-tour="all-ps"]')), []);
   const go = useCallback((id) => { y.current = box.current?.scrollTop || 0; first.current = id; setOpen(id); }, []);
@@ -64,14 +68,14 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
   // An SAP ID from a link or the search that is not among the projects: say so and show the list.
   const row = open && rows.find((r) => r.id === open), lost = open && d && !row;
   useEffect(() => { if (lost) { toast({ tone: "warning", title: `${open} is not among the SAP projects`, message: "Here are all of them." }); setOpen(null); } }, [lost]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Back from a project: the same place, its row marked for a moment; after stepping further, the row one stopped at.
+  // Back from a project: the same place, its row marked for a moment; after stepping further, the row one stopped at. The keyboard goes on from it.
   useLayoutEffect(() => {
     const el = box.current, id = last.current; if (open || !d || !el) return;
     el.scrollTop = y.current; last.current = null;
     const at = id && el.querySelector(`[data-all-row="${CSS.escape(id)}"]`); if (!at) return;
     const seen = () => { const a = at.getBoundingClientRect(), b = el.getBoundingClientRect(), top = b.top + (card.current?.querySelector(".all-bar")?.offsetHeight || 0) + 40; return a.top >= top && a.bottom <= b.bottom; };
     if (id !== first.current && !seen()) at.scrollIntoView({ block: "center" });
-    if (seen()) at.focus({ preventScroll: true });
+    at.focus({ preventScroll: true });
     at.setAttribute("data-was", ""); setTimeout(() => at.removeAttribute("data-was"), 2100);
   }, [open, !d]); // eslint-disable-line react-hooks/exhaustive-deps
   // Other filters or another order, chosen from the bar in the middle of a long list: start again at its first row.
@@ -89,7 +93,7 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
   const shell = (kids) => <>{project}<div ref={box} className="pmo-scroll" data-all-scroll="" style={{ ...vars(T, gut), display: row ? "none" : "block", flex: 1, minHeight: 0, overflowX: "hidden", overflowY: "auto", background: T.pageFill }}><div data-page="allprojects" style={{ position: "relative", zIndex: 1, padding: `${gut}px ${gut}px 72px`, display: "flex", flexDirection: "column", gap }}>{kids}</div></div></>;
   if (!d && err) return shell(<EmptyState T={T} icon={Database} tone={T.warning} title="The SAP projects could not be loaded" message={navigator.onLine === false ? "This device is offline. Connect it, then try again." : "The database did not answer. Please try again in a moment."} action={<Button T={T} variant="ghost" icon={RefreshCw} loading={trying} disabled={trying} onClick={load} data-all-again="">Try again</Button>} />);
   if (!d) return shell(<Waiting T={T} compact={compact} />);
-  if (!rows.length) return shell(<EmptyState T={T} icon={Database} title="No SAP projects yet" message="They appear here after the PMO's next sync from the PS Dashboard." />);
+  if (!rows.length) return shell(<EmptyState T={T} icon={Database} title="No SAP projects yet" message="They appear here after the PMO's next sync with SAP." />);
   return shell(<>
       <YearsHero T={T} compact={compact} years={years} all={all} shown={shown} active={f.year} match={match} sync={sync} onPick={pick} onOpen={go} />
       <section ref={card} style={compact ? { minWidth: 0 } : { minWidth: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadowSm }}>

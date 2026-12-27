@@ -75,7 +75,7 @@ export function SapCard({ T, session, supa, code, released, onOpenCheck }) {
   );
 }
 
-export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
+export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast, onOpenSap }) {
   const vp = useViewport(), compact = vp.isMobile, edit = canEditPmo(session);
   const [d, setD] = useState(null), [err, setErr] = useState(null), [ask, setAsk] = useState(null), [busy, setBusy] = useState(null);
   const [q, setQ] = useState(""), [where, setWhere] = useState("current"), [limit, setLimit] = useState(60), [showKept, setShowKept] = useState(false);
@@ -103,7 +103,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
       .sort((a, b) => num(b.released) - num(a.released));
   }, [m, q, where]);
 
-  const open = (s) => (s.project ? onOpenProject?.(s.project.id) : s.past ? onOpenPast?.(s.past.id) : null);
+  const open = (s) => (s.project ? onOpenProject?.(s.project.id) : s.past ? onOpenPast?.(s.past.id) : onOpenSap?.(s.sap_id));
   const table = (x) => (x.kind === "past" ? "past_projects" : "projects");
   const patch = async (path, body) => { const r = await supa(`/rest/v1/${path}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(body) }, session.access_token); if (!r?.length) throw new Error("Nothing was saved."); };
   const act = async (x, fn, done) => { setBusy(x.key); try { await fn(); toast(done); await load(); setAsk(null); } catch (e) { if (!e?.refusalShown) toast({ tone: "danger", title: "Not saved", message: e?.message || "Check the connection and try again." }); } setBusy(null); };

@@ -69,7 +69,8 @@ void main(){
   vec3 c = mix(fC, fC2, sat(.5 * (B.b - .3) + .55 * (own + .15 * big) + .3 * f1)), col = ramp(c, L); col += (uLight < .5 ? .26 : .34) * sat(gl) * vec3(1., .98, .94);
   // what is not asked for goes quiet, what is asked for keeps its light
   float found = mix(1., mix(mk.g, mk.r, uMatchMix), uMatching), hot = mix(mk.a, mk.b, uHotMix), lit = fB.y * mix(.13, 1.08, found) * mix(1., .62, uHot * (1. - hot));
-  vec3 q = mix(uGround, mix(uRest, c, .22), .13 + .11 * (uLight < .5 ? L : 1. - L)); col = mix(q, col, sat(lit)); col += max(lit - 1., 0.) * .30 * c;
+  // (in the dark: its body sinks away and only fine threads in its own clear hue stay; gold, which turns brown on navy, sinks most)
+  float warm = sat((c.r - c.b) * 1.3); vec3 q = uLight < .5 ? mix(uGround, ramp(c, min(L * .8 + .12, .6)), mix(.15, .06, warm) + mix(.42, .46, warm) * smoothstep(.34 + .14 * warm, .86 + .04 * warm, L)) : mix(uGround, mix(uRest, c, .22), .13 + .11 * (1. - L)); col = mix(q, col, uLight < .5 ? smoothstep(.1, 1., lit) : sat(lit)); col += max(lit - 1., 0.) * .30 * c;
   col = mix(col, uLight < .5 ? mix(ramp(c, 1.02), vec3(1.), .30) : ramp(c, .16), hot * (.72 + .2 * sin(3.1416 * v)));
 
   // the first time: the strands run down to today one by one, each with a bright tip. A stream begins as loose threads.
