@@ -87,13 +87,14 @@ pcr-extract pr-cs-extract ps-intake reset-user-password send-deadline-alerts sen
 ## 2. The release
 
 **a. Bring the source together.** Everything meant for production is committed on the branch first; the block stops if something is not. Then it sets the two
-switches. `release.patch` is in the session's scratchpad; it only sets `KNOWN_OUTAGE = false` in `src/backendCheck.js` and `SAP_ON = true` in
-`src/sapFlags.js`, so by hand is as good.
+switches: the standing outage notice off, SAP Check on in production.
 
 ```bash
 ( set -e; cd /home/user/riphah-pmo-portal; git switch claude/pmo-portal-access-3rgtwa
   git status --short; [ -z "$(git status --porcelain)" ]        # must list nothing
-  git pull --ff-only origin claude/pmo-portal-access-3rgtwa; git apply <scratchpad>/release.patch
+  git pull --ff-only origin claude/pmo-portal-access-3rgtwa
+  sed -i 's/^export const KNOWN_OUTAGE = true;/export const KNOWN_OUTAGE = false;   \/\/ since the restore (28 Dec 2026)/' src/backendCheck.js
+  sed -i 's/^export const SAP_ON = .*/export const SAP_ON = true;   \/\/ in production since 28 Dec 2026/' src/sapFlags.js
   git -c user.name=PMORiphah -c user.email=pmu@riphah.edu.pk commit -qam "SAP Check in production, the outage notice works by itself again"
   scripts/release/prod.sh check )
 ```
