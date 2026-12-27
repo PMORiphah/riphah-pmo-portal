@@ -755,6 +755,8 @@ export class Director {
     }
     await this._wait({ test: () => D.isNavActive(id), label: `page ${id}`, page: true }, ctx);
     if (b.ready) await this._wait({ page: true, wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
+    // The page is there but may still be fading in: it is shown once it can be seen.
+    if (b.ready && this.film && !this.rehearsal) await this._wait({ soft: true, timeout: 3, test: () => D.all(b.ready).some((e) => D.lightOf(e) > 0.35), label: b.label || `page ${id} faded in` }, ctx);
     this.film?.ready();
     await this.film?.shown();
   }
