@@ -204,6 +204,28 @@ select s.launch_year, count(*) as in_ps, count(*) filter (where p.code is null) 
  where not s.removed group by 1 order by 1 desc;
 ```
 
+## Then: All Projects on the live portal
+
+After step 10 and the PMO's yes. It is a second, small release: the page and the new name Open Past Projects go live together.
+
+**a. Switch it on** in the source, and tell the release script to expect it:
+
+```bash
+( set -e; cd /home/user/riphah-pmo-portal; git switch claude/pmo-portal-access-3rgtwa; [ -z "$(git status --porcelain)" ]
+  sed -i 's/^export const ALL_PROJECTS_ON = .*/export const ALL_PROJECTS_ON = true;   \/\/ in production since the PMO approved it (28 Dec 2026)/' src/allProjects/flags.js
+  sed -i 's/^src\/allProjects\/flags.js ALL_PROJECTS_ON preview/src\/allProjects\/flags.js ALL_PROJECTS_ON on/' scripts/release/prod.sh
+  git -c user.name=PMORiphah -c user.email=pmu@riphah.edu.pk commit -qam "All Projects on the live portal; Past Projects is now Open Past Projects"
+  scripts/release/prod.sh check )
+```
+
+**b. Build, save, go live:** steps 2c and 2d of `release-28-dec.md`, with this commit text.
+
+**c. The new name in the assistant and the emails.** Deploy `ask`, `ai` and `send-welcome-email` again from that commit, each as its one-line stub with
+`verify_jwt` on. Their texts already say Open Past Projects. Then ask the assistant "past projects of" and one manager's name: the first line reads
+"Read as: Open Past Projects".
+
+**d. Look at it live:** the PMO on a computer and on a phone, and one project from each of three years.
+
 ## The way back
 
 - **Only close it to senior management:** the second line of step 11.
