@@ -71,7 +71,7 @@ export default {
         { tab: "deliverables", ready: SUMMARY },
         { spot: [SUMMARY] },
         { after: 2.2, figures: true },
-        { when: () => !p.doc || p.revised > 0, spot: [{ union: () => [H.q(SUMMARY), ...H.qa(".deliv-row").slice(0, 6)] }] },
+        { when: () => !p.doc || p.revised > 0, spot: [{ union: () => [H.q(SUMMARY), ...H.qa(".deliv-row").slice(0, innerHeight < 900 ? 4 : 6)] }] },
         ...(p.doc ? [
           { say: "s25b" },
           { tab: "pcr", ready: "[data-pcr-money]" },

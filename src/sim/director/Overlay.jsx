@@ -18,6 +18,7 @@ const FILM_CSS = `
   radial-gradient(60% 90% at 50% 0%,rgba(38,92,160,.34),transparent 70%),linear-gradient(180deg,#0D2038,#081528)}
 .film-wipe>div::before,.film-wipe>div::after{content:"";position:absolute;top:0;bottom:0;width:150px;left:-150px;background:linear-gradient(90deg,transparent,rgba(12,29,52,.75) 78%,#0B1B31),linear-gradient(90deg,transparent 62%,rgba(255,206,120,.55) 97%,rgba(255,246,220,.95))}
 .film-wipe>div::after{left:auto;right:-150px;transform:scaleX(-1)}
+.pmo-page{animation:none!important}
 .film-cover{position:absolute;inset:0;overflow:clip}
 .film-page{position:absolute;inset:0 0 var(--bar-b);display:flex;align-items:center;justify-content:center;gap:calc(var(--fs)*1.1);padding:0 5%;color:#fff}
 .film-page>svg{flex:none;width:calc(var(--fs)*2.5);height:calc(var(--fs)*2.5);filter:drop-shadow(0 0 16px rgba(243,190,104,.45))}

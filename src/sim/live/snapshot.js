@@ -9,7 +9,7 @@
 // message bodies and report figures to the plan's own rows, checks the invariants, fingerprints
 // the result and validates it exactly as the simulation tab will. Nothing here writes anywhere:
 // `get` is GET /rest/v1/... only, and the module never calls an RPC.
-import { TABLES, MASK, CAPS, columnsOf, tablePath, scrubContacts, isTextColumn } from "./schema.js";
+import { TABLES, MASK, CAPS, columnsOf, tablePath, scrubContacts, scrubDeep, isTextColumn } from "./schema.js";
 import { TEMPLATES, keyOf, fill } from "./requests.js";
 import { packIds } from "../packs/index.js";
 import { deliverablesIds } from "./deliverables.js";
@@ -76,6 +76,9 @@ const mediaRowOf = (r) => ({ id: r.id, project_id: r.project_id, file_name: r.fi
 /** A pack's own cut of a row (text that stays in the portal), after the column policies; validate.js applies it again. */
 const cleaned = (table, row) => (TABLES[table]?.clean ? TABLES[table].clean(row) : row);
 
+/** A value without contact details: free text, and the texts inside a list. The settings read here are the office's own published pages. */
+const clean = (table, c, v) => (isTextColumn(c) ? scrubContacts(v) : c.type === "j" && !c.policy && table !== "settings" ? scrubDeep(v) : v);
+
 /** Base policies for a table row read from the server: unlisted columns dropped, contacts masked,
  *  `null` columns emptied. `path`, `body` and `figures` wait for the plan (trimRow). */
 function baseRow(table, row) {
@@ -87,7 +90,7 @@ function baseRow(table, row) {
     const v = row[name];
     if (c.policy === "mask") out[name] = v == null || v === "" ? v : MASK[name];
     else if (c.policy === "null") out[name] = null;
-    else out[name] = isTextColumn(c) ? scrubContacts(v) : v;
+    else out[name] = clean(table, c, v);
   }
   return cleaned(table, out);
 }
@@ -139,7 +142,7 @@ export function sanitizeRow(table, row, ctx, embeds = {}, prefix = "") {
     if (!c) continue;
     if (c.policy === "mask") out[k] = v == null || v === "" ? v : MASK[k];
     else if (c.policy === "null") out[k] = null;
-    else out[k] = planValue(table, k, c.policy, row, isTextColumn(c) ? scrubContacts(v) : v, ctx);
+    else out[k] = planValue(table, k, c.policy, row, clean(table, c, v), ctx);
   }
   return cleaned(table, out);
 }

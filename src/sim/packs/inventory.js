@@ -40,6 +40,8 @@ export default {
     const bars = () => H.qa(`${SITES} .recharts-bar-rectangles`).map((g) => g.querySelector(".recharts-bar-rectangle"));
     // Its card opens at the chart's end, where the other bars are short.
     const end = (chart) => { const r = name().getBoundingClientRect(); return { x: chart.getBoundingClientRect().right - 250, y: r.top + r.height / 2 }; };
+    // The row and its card; the names beside the card belong to the picture too, so none is cut.
+    const lit = () => { const tip = H.q(TIP), low = tip?.getBoundingClientRect().bottom ?? 0, side = bars()[0]?.getBoundingClientRect().left ?? 0; return [name(), ...bars(), tip, ...H.qa(`${SITES} .recharts-surface text`).filter((e) => { const r = e.getBoundingClientRect(); return r.right <= side + 2 && r.bottom < low; })]; };
     return {
       page: "inventory",
       beats: [
@@ -52,7 +54,7 @@ export default {
         // On "ordered": the largest site, with its card. The chart as a whole is taller than what the caption bar leaves free.
         { word: "equipment", ifWord: true }, { scroll: `${SITES} .recharts-surface`, block: "center", force: true, when: () => !!p.site },
         { hover: `${SITES} .recharts-surface`, at: end, when: () => !!p.site, label: "the largest site" },
-        { spot: p.site ? [{ union: () => [name(), ...bars()] }, TIP] : [SITES] },
+        { spot: p.site ? [{ union: lit }] : [SITES] },
       ],
     };
   },

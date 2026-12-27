@@ -16,7 +16,7 @@ async function open(o) {
   const log = { console: [], errors: [] }; sim.kit = log;
   sim.on("console", (m) => { if (m.type() === "error" || /\[simulation\]/.test(m.text())) log.console.push(m.text().slice(0, 400)); });
   sim.on("pageerror", (e) => log.errors.push(String(e.stack || e).slice(0, 500)));
-  await sim.waitForSelector(PLACE, { timeout: 60000 }).catch(async () => { throw Error("The Simulation did not open: " + log.errors.concat(log.console).join(" / ").slice(0, 900) + " " + (await sim.locator("body").innerText()).slice(0, 700)); });
+  await sim.waitForSelector(PLACE, { timeout: 60000 }).catch(async () => { throw Error("The Simulation did not open: " + log.errors.concat(log.console).join(" / ").slice(0, 900) + " " + (await sim.locator("body").innerText()).slice(0, 700) + "\nportal: " + JSON.stringify(portal.kit).slice(0, 600) + " " + (await portal.locator('[role="dialog"]').innerText().catch(() => "")).slice(-500)); });
   await sim.waitForFunction(() => window.__PMO_SIM_STATE__?.phase === "begin", null, { timeout: 240000 })
     .catch(async () => { throw Error("The rehearsal never ended: " + (await sim.locator(PLACE).innerText()).slice(0, 900)); });
   await sim.waitForTimeout(400);

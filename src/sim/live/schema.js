@@ -23,21 +23,25 @@ export const MASK = Object.freeze({ email: "hidden for the presentation", phone:
 // Contact details inside free text (message bodies, notes): replaced in the portal tab before the
 // plan is worked out (snapshot.js), refused by validate.js if one is left. Email addresses, numbers
 // dialled with + or 00, and national numbers of 10-11 digits (0300-1234567, 051-1234567).
-export const TEXT_MASK = Object.freeze({ email: "(email hidden)", phone: "(phone hidden)" });
-export const TEXT_COLUMNS = Object.freeze(["body", "notes", "note", "reason_open", "payee", "particulars", "title", "description", "details", "summary"]);
+export const TEXT_MASK = Object.freeze({ email: "(email hidden)", phone: "(phone hidden)", cnic: "(ID number hidden)" });
+export const TEXT_COLUMNS = Object.freeze(["body", "notes", "note", "reason_open", "payee", "particulars", "title", "description", "details", "summary", "revised_title", "change_name"]);
 const EMAIL_IN_TEXT = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const PHONE_IN_TEXT = /(?:\+|\b00)\d[\d\s().-]{7,}\d|\b0\d{2,3}[\s-]?\d{7,8}\b|\b03\d{2}[\s-]\d{3}[\s-]?\d{4}\b/g;
-/** The text with every email address and phone number replaced by TEXT_MASK. */
+const CNIC_IN_TEXT = /\b\d{5}-\d{7}-\d\b/g;   // a national identity number
+/** The text with every email address, phone number and identity number replaced by TEXT_MASK. */
 export function scrubContacts(s) {
   if (typeof s !== "string" || !s) return s;
-  return s.replace(EMAIL_IN_TEXT, TEXT_MASK.email).replace(PHONE_IN_TEXT, TEXT_MASK.phone);
+  return s.replace(EMAIL_IN_TEXT, TEXT_MASK.email).replace(CNIC_IN_TEXT, TEXT_MASK.cnic).replace(PHONE_IN_TEXT, TEXT_MASK.phone);
 }
-/** True when the text still holds an email address or a phone number. */
+/** A list or record column (type j): the same in every text inside it. Ids stay as they are: their digits can look like a number to dial. */
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const scrubDeep = (v) => (typeof v === "string" ? (ID.test(v) ? v : scrubContacts(v)) : Array.isArray(v) ? v.map(scrubDeep) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubDeep(x)])) : v);
+/** True when the text still holds an email address, a phone number or an identity number. */
 export function hasContact(s) {
   if (typeof s !== "string" || !s) return false;
-  EMAIL_IN_TEXT.lastIndex = 0; PHONE_IN_TEXT.lastIndex = 0;
-  const hit = EMAIL_IN_TEXT.test(s) || PHONE_IN_TEXT.test(s);
-  EMAIL_IN_TEXT.lastIndex = 0; PHONE_IN_TEXT.lastIndex = 0;
+  EMAIL_IN_TEXT.lastIndex = 0; PHONE_IN_TEXT.lastIndex = 0; CNIC_IN_TEXT.lastIndex = 0;
+  const hit = EMAIL_IN_TEXT.test(s) || PHONE_IN_TEXT.test(s) || CNIC_IN_TEXT.test(s);
+  EMAIL_IN_TEXT.lastIndex = 0; PHONE_IN_TEXT.lastIndex = 0; CNIC_IN_TEXT.lastIndex = 0;
   return hit;
 }
 /** A free-text column whose contact details are scrubbed (type t, named in TEXT_COLUMNS). */
