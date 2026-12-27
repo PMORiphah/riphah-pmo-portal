@@ -12,9 +12,11 @@ A window lasts five hours (next reset about 06:00 PKT) and holds roughly 6 milli
 - [x] Release rehearsal: `docs/plans/release-28-dec.md` and `scripts/release/prod.sh` are complete (its last step, a second look at the merged source, belongs to the final check below).
 - [x] All Projects, database change: written, tested on invented data (34 checks), `docs/plans/all-projects-database.md`. Not applied anywhere.
 - [ ] All Projects, page: list, filters, SAP's own tables, Excel, project page are built. Picture of the years: **C, the river of light, was chosen** (A "glass years" and B "shelf of
-  light" stay in the local branches `years-look-a`, `years-look-b`). Next: independent review, fixes, pictures and a short film to the PMO, /preview/.
+  light" stay in the local branches `years-look-a`, `years-look-b`). Workflow `wf_96cc94f1-4e3`: three independent reviewers, two fixers, a last check, in the main folder.
+  Then pictures and a short film to the PMO, /preview/.
 - [ ] Simulation (19 scenes stay, 13 added, limit 4:00): the parts of `sim-work` (scenes 26-28, 30-33) and `sim-look` (camera, light, captions, opening, chapters, closing, start screens) are
-  merged here. Missing: scenes 21-25 and 29, joining and polishing the look, full runs at 1366 and 1920, review.
+  merged here. Workflow `wf_e715b4de-f79` in the scratchpad's `wt/sim` (branch `sim-join`): scenes 21-25, checks of all new ones, the film look, two viewers, repair.
 - [ ] Tours: new files in `src/tour/` (computer tour, phone tour with drawn pictures, invitation), not wired in `App.jsx` yet; the old tour stays wired until then (`TourGuide.jsx`, `tourSteps.js` of
-  the local branch `tours-work` are the new ones).
+  the local branch `tours-join` are the new ones). Workflow `wf_f5afb3c0-d34` in `wt/tours`: computer tour, phone tour, two viewers, repair.
+- Saving: `save.sh` in the scratchpad commits everyone's unfinished work, joins it in `wt/merge` and pushes this branch. The main folder pulls it afterwards.
 - [ ] Final check of the production build with everything merged.
