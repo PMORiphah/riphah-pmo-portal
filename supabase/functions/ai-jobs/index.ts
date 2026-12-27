@@ -216,7 +216,7 @@ async function pastBriefOne(p: any) {
   const posts = await rest(`past_project_updates?past_project_id=eq.${p.id}&select=author_name,author_role,kind,body,pct_complete,justification,created_at&order=created_at.desc&limit=10`).catch(() => []);
   const data = { past_project: p, recent_follow_ups: (posts || []).map((x: any) => ({ ...x, body: String(x.body || "").slice(0, 700) })) };
   const { data: out, usage, cost } = await ask({ job: "past_briefs", ref: p.id, effort: "medium", schema: BRIEF_SCHEMA,
-    system: BRIEF_SYS + " This is a project from an earlier fiscal year that is still open on the Past Projects page. Never mention money still to be released.",
+    system: BRIEF_SYS + " This is a project from an earlier fiscal year that is still open on the Open Past Projects page. Never mention money still to be released.",
     content: [{ type: "text", text: `<data>\n${JSON.stringify(data).slice(0, 80_000)}\n</data>\nWrite the brief.` }] });
   return insert("project_briefs", [{ past_project_id: p.id, ...out, model: MODEL, input_tokens: usage.input_tokens, output_tokens: usage.output_tokens, cost_usd: cost.toFixed(5) }]);
 }

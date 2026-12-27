@@ -620,7 +620,7 @@ export function execute(planIn: Plan, all: Row[], today: string, question: strin
     && plan.conditions.some((c) => c.field === "released" && c.other === "approved" && (c.op === "gt" || c.op === "gte"))
     ? "The portal has no actual-cost figures, so “over budget” is read as money released above the approved amount.\n\n" : "";
   // This data is FY 2026-27 only; earlier years live on Past Projects (v38 audit #249).
-  const pastNote = PAST_RE.test(question) ? " This data covers FY 2026-27 projects only; earlier projects are on the Past Projects page." : "";
+  const pastNote = PAST_RE.test(question) ? " This data covers FY 2026-27 projects only; earlier projects are on the Open Past Projects page." : "";
   if (!rows.length) {
     const onlyStages = plan.stages.length > 0 && readAs.length === 1;
     const none = onlyStages ? `No projects are at ${joinAnd(plan.stages.map(stageLabel))} right now.` : "No projects match that.";
@@ -1039,9 +1039,9 @@ export function executePast(plan: Plan, past: PastRow[], today: string): Answer 
     undated = rows.filter((r) => !r.actual_end_date && !finish(r)).length;
     rows = rows.filter(overdue);
   }
-  const undatedNote = undated ? ` ${plural(undated, "past project")} ${undated === 1 ? "has" : "have"} no finish date recorded, so ${undated === 1 ? "it" : "they"} can't be checked; the PMO can add dates on the Past Projects page.` : "";
+  const undatedNote = undated ? ` ${plural(undated, "past project")} ${undated === 1 ? "has" : "have"} no finish date recorded, so ${undated === 1 ? "it" : "they"} can't be checked; the PMO can add dates on the Open Past Projects page.` : "";
   meta.matched = rows.length;
-  const readLine = `Read as: Past Projects (earlier fiscal years)${read.length ? " · " + read.join(" · ") : ""}.`;
+  const readLine = `Read as: Open Past Projects (earlier fiscal years)${read.length ? " · " + read.join(" · ") : ""}.`;
   if (!rows.length) return { answer: `${readLine}\n\nNo past projects match that.${undatedNote}`, headline: { value: "0", label: "Past projects", kind: "count" }, meta };
   rows = [...rows].sort((a, b) => String(a.fiscal_year ?? "").localeCompare(String(b.fiscal_year ?? "")) || a.name.localeCompare(b.name));
   const showPm = plan.pms.length !== 1, showCampus = plan.campuses.length !== 1;
@@ -1052,6 +1052,6 @@ export function executePast(plan: Plan, past: PastRow[], today: string): Answer 
   const body = `**${plural(rows.length, "past project")}**${nOver && !plan.overdue ? `, ${nOver} overdue` : ""}.`
     + (plan.op === "count" && rows.length > 15 ? "" : `\n\n| ${cols.join(" | ")} |\n|${cols.map(() => "---").join("|")}|\n${lines.join("\n")}`
       + (rows.length > 60 ? `\n\n…and ${rows.length - 60} more.` : ""))
-    + (undatedNote ? `\n\n${undatedNote.trim()}` : "") + "\n\nFollow-ups with each manager are on the Past Projects page.";
+    + (undatedNote ? `\n\n${undatedNote.trim()}` : "") + "\n\nFollow-ups with each manager are on the Open Past Projects page.";
   return { answer: `${readLine}\n\n${body}`, headline: { value: String(rows.length), label: "Past projects", kind: "count" }, meta };
 }
