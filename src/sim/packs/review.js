@@ -4,7 +4,7 @@ import { sayInt } from "../live/say.js";
 const HERO = "[data-rev-hero]", WAITING = '[data-tour="rev-waiting"]', ALL = '[data-tour="rev-all"]', RESULT = '[data-pdd="{revPdd}"]';
 const CHECKED = { needs_changes: "Needs changes", ready: "Ready for decision" };   // the page's words for a check's result
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const proposals = (n) => { const w = ` project proposal${n === 1 ? "" : "s"}`; return { cap: n + w, say: sayInt(n) + w }; };
+const say = (n, one, many) => { const w = ` ${n === 1 ? one : many}`; return { cap: n + w, say: sayInt(n) + w }; };
 
 export default {
   scene: 26, key: "review", title: "PMO Review",
@@ -24,22 +24,22 @@ export default {
       checked: shown.every((r) => verdict.has(r.id)), pdd: one ? one.pdd_number || String(one.id) : null, result: one ? CHECKED[verdict.get(one.id)] || "Checking" : null };
   },
   slots: {
-    revWait: (p) => ({ ...proposals(p.waiting), screen: `${p.waiting} PDD${p.waiting === 1 ? "" : "s"} waiting on the PMO` }),
+    revWait: (p) => ({ ...say(p.waiting, "is waiting", "are waiting"), screen: `${p.waiting} PDD${p.waiting === 1 ? "" : "s"} waiting on the PMO` }),
     revNeed: (p) => { const w = `need${p.needs === 1 ? "s" : ""} changes`; return { cap: String(p.needs), say: sayInt(p.needs), screen: `${p.needs} ${w}` }; },
-    revTotal: (p) => ({ ...proposals(p.total), screen: `${p.total} PDDs in all` }),
+    revTotal: (p) => ({ ...say(p.total, "has come so far", "have come so far"), screen: `${p.total} PDDs in all` }),
     revResult: (p) => ({ cap: p.result, say: p.result, screen: p.result }),
   },
   vars: (p) => ({ revPdd: p.pdd }),
   lines: [{ id: "s26", minHold: 5.5,
     main: [
-      { name: "one", when: (p) => p.waiting === 1 && p.needs === 1, caption: "PMO Review: {revWait} waiting; automatic checks say it needs changes.", figures: [`revWait@${HERO}`], checks: [`revNeed@${WAITING}`, `revResult@${RESULT}`] },
-      { name: "needs", when: (p) => p.needs > 0, caption: "PMO Review: {revWait} waiting; automatic checks flag {revNeed}.", figures: [`revWait@${HERO}`, `revNeed@${WAITING}`], checks: [`revResult@${RESULT}`] },
-      { name: "ready", when: (p) => p.waiting > 0 && p.checked, caption: "PMO Review: {revWait} waiting, checked automatically before a decision.", figures: [`revWait@${HERO}`], checks: [`revResult@${RESULT}`] },
-      { name: "waiting", when: (p) => p.waiting > 0, caption: "PMO Review: {revWait} waiting for a decision.", figures: [`revWait@${HERO}`] },
-      { name: "clear", when: (p) => p.checked, caption: "PMO Review: {revTotal} received, none waiting; each was checked automatically.", short: "PMO Review: {revTotal} received, none waiting.", figures: [`revTotal@${HERO}`], checks: [`revResult@${RESULT}`] },
-      { name: "none", caption: "PMO Review: {revTotal} received, none waiting for a decision.", short: "PMO Review: {revTotal} received, none waiting.", figures: [`revTotal@${HERO}`] },
+      { name: "one", when: (p) => p.waiting === 1 && p.needs === 1, caption: "New proposals arrive by themselves. {revWait}, and automatic checks ask for changes.", figures: [`revWait@${HERO}`], checks: [`revNeed@${WAITING}`, `revResult@${RESULT}`] },
+      { name: "needs", when: (p) => p.needs > 0, caption: "New proposals arrive by themselves. {revWait}, and automatic checks flag {revNeed}.", figures: [`revWait@${HERO}`, `revNeed@${WAITING}`], checks: [`revResult@${RESULT}`] },
+      { name: "ready", when: (p) => p.waiting > 0 && p.checked, caption: "New proposals arrive by themselves. {revWait}, already through the automatic checks.", figures: [`revWait@${HERO}`], checks: [`revResult@${RESULT}`] },
+      { name: "waiting", when: (p) => p.waiting > 0, caption: "New proposals arrive by themselves. {revWait} for a decision.", figures: [`revWait@${HERO}`] },
+      { name: "clear", when: (p) => p.checked, caption: "New proposals arrive by themselves. {revTotal}, each checked automatically; none is waiting.", figures: [`revTotal@${HERO}`], checks: [`revResult@${RESULT}`] },
+      { name: "none", caption: "New proposals arrive by themselves. {revTotal}; none is waiting.", figures: [`revTotal@${HERO}`] },
     ],
-    short: "PMO Review: {revWait} waiting.", fallbacks: ["short"], bare: "PMO Review: every project proposal is checked before a decision." }],
+    short: "New proposals arrive by themselves.", fallbacks: [], bare: "short" }],
   steps: (H, p) => {
     const row = H.attr("data-pdd", p.pdd);
     return {
@@ -48,10 +48,9 @@ export default {
         { say: "s26" },
         { do: "revealNav", arg: "review" },
         { nav: "review", ready: HERO },
-        { spot: p.waiting ? [WAITING] : [ALL, WAITING] },
+        { spot: [p.waiting ? WAITING : ALL] },
         ...(p.pdd ? [
-          { word: "automatic", ifWord: true }, { word: "checked", ifWord: true },
-          { after: 2.6, scroll: row, block: "center" },
+          { word: "checks", frac: 0.68, scroll: row, block: "center" },
           { spot: [`${row} td:nth-child(1) > div > div`, `${row} td:nth-child(4) > span`], pad: 10 },   // the proposal and its check's result
         ] : []),
       ],

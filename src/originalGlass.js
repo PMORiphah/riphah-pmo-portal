@@ -121,8 +121,8 @@ export function mountGlass(host, { onBeat, onReach, onStart, onFail } = {}) {
   const lite = () => G.soft && !hq;          // no graphics chip
 
   function fit(full) {
-    if (!G || !S) return; const dpr = Math.min(2, window.devicePixelRatio || 1); let q = dpr;
-    if (!hq) { q = Math.min(q, Math.sqrt(3.6e6 / (S.w * S.H))); if (lite() && !still) q = full ? Math.min(q, S.vertical ? 1.5 : 1) : Math.min(q, S.vertical ? 0.9 : 0.58); else q *= [1, 0.8, 0.64, 0.64][gear]; }
+    if (!G || !S) return; const near = window.__PMO_SIM__ ? 2 : 1, dpr = Math.min(2, (window.devicePixelRatio || 1) * near); let q = dpr;   // the Simulation's camera comes close
+    if (!hq) { q = Math.min(q, Math.sqrt(3.6e6 / (S.w * S.H))); if (lite() && !still) q = full ? Math.min(q, S.vertical ? 1.5 : near) : Math.min(q, S.vertical ? 0.9 : 0.58); else q *= [1, 0.8, 0.64, 0.64][gear]; }
     scale = q; const w = Math.max(2, Math.round(S.w * q)), h = Math.max(2, Math.round(S.H * q)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } cv.style.width = S.w + "px"; cv.style.height = S.H + "px";
   }
   const set = (p, n, v) => { const gl = G.gl, l = p.u(n); if (l) typeof v === "number" ? gl.uniform1f(l, v) : v.length === 2 ? gl.uniform2fv(l, v) : v.length === 3 ? gl.uniform3fv(l, v) : gl.uniform4fv(l, v); };

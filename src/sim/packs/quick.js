@@ -12,16 +12,11 @@ export default {
     return { skip: p ? null : "no project is approved yet", id: p?.id ?? null, name: p?.name ?? null, search: p ? (p.code && p.code !== "-" ? p.code : p.name) : null };
   },
   slots: { quickName: (p) => ({ cap: p.name, say: p.name, screen: p.name }) },
-  lines: [{ id: "s24", minHold: 5.6,
-    main: [{ name: "main", caption: "Quick update: stage, budget, progress and dates, all in one small window.", checks: [`quickName@${WINDOW}`] }],
-    short: "Quick update: everyday changes in one small window.", fallbacks: ["short"] }],
+  lines: [{ id: "s24", minHold: 5,
+    main: [{ name: "main", caption: "Everyday changes take one small window: stage, budget, progress, dates.", checks: [`quickName@${WINDOW}`] }],
+    short: "Everyday changes take one small window.", fallbacks: ["short"] }],
   steps: (H, p) => {
     const row = `tr${H.attr("data-project-id", p.id)}`, bolt = `${row} ${H.attr("data-quick", p.id)}`, away = () => !H.q(row);
-    // The whole window where it stands clear of the caption bar, else its heading and the parts above the bar.
-    const box = () => {
-      const w = H.q(WINDOW), bar = H.q('[data-sim-ui="caption"]')?.getBoundingClientRect().top ?? innerHeight, clear = (e) => e.getBoundingClientRect().bottom < bar - 12;
-      return !w || clear(w) ? w : [...w.querySelectorAll("h2, [data-qu], [role='radiogroup'], label")].filter(clear);
-    };
     return {
       page: "proj",
       beats: [
@@ -32,9 +27,11 @@ export default {
         { wait: bolt, label: "the project's row" },
         { spot: [row] },
         { after: 0.7, hover: bolt },
-        { after: 1.2, click: bolt, label: "the lightning button" },
+        { after: 1.2, keep: true, click: bolt, label: "the lightning button" },
         { wait: `${WINDOW} [data-qu="bac"]`, label: "the small window" },
-        { spot: [{ union: () => [box()].flat().filter(Boolean) }], pad: 12 },
+        // The window as it is, then each field as it is named.
+        { word: "stage", frac: 0.5, spot: [{ union: () => H.qa(`${WINDOW} [role="radiogroup"]`).slice(0, 1) }], pad: 10 },
+        { word: "progress", frac: 0.8, spot: [{ union: () => [H.q(`${WINDOW} input[type="range"]`)?.closest("[role=group]")?.parentElement].filter(Boolean) }], pad: 10 },
         { endLine: true },
         // Closed as it was opened: nothing is changed.
         { unhover: true },

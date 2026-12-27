@@ -17,7 +17,7 @@ const cleanIdea = (r) => { const b = r.body || {}; return r.kind === "risk" ? { 
 const newest = (t) => rows(t.ai_daily).filter((r) => rows(r.content?.items).length)[0] || null;
 
 export default {
-  scene: 21, key: "ai", title: "AI briefing and AI Studio",
+  scene: 21, key: "ai", title: "Daily briefing and AI Studio",
   // Answers written earlier; nothing is asked during the presentation. What a call cost, and by which model, is not read.
   tables: {
     ai_daily: { cols: "day:d,scope:t,content:j,created_at:ts", filter: "scope=eq.pmo&limit=1", order: "day.desc", rows: 1, clean: cleanDay },
@@ -36,14 +36,14 @@ export default {
     aiOpen: (p) => ({ ...count(p.open, "suggestion"), screen: `${p.open} suggestion${p.open === 1 ? "" : "s"} waiting` }),
     aiRead: (p) => ({ ...count(p.read, "document"), screen: `${p.read} of ${p.total} documents read` }),
   },
-  lines: [{ id: "s21", minHold: 6.5,
+  lines: [{ id: "s21", minHold: 6,
     main: [
       { name: "one", when: (p) => p.brief && p.open === 1, caption: "An assistant writes the daily briefing; {aiOpen} waits for the PMO's decision.", figures: [`aiOpen@${HERO}`] },
       { name: "main", when: (p) => p.brief && p.open > 0, caption: "An assistant writes the daily briefing; {aiOpen} wait for the PMO's decision.", figures: [`aiOpen@${HERO}`] },
-      { name: "ideas", when: (p) => p.open > 0, caption: "AI Studio: the assistant made {aiOpen}; the PMO decides on each.", figures: [`aiOpen@${HERO}`] },
+      { name: "ideas", when: (p) => p.open > 0, caption: "An assistant made {aiOpen}; the PMO decides on each.", figures: [`aiOpen@${HERO}`] },
       { name: "read", when: (p) => p.brief && p.read > 0, caption: "An assistant writes the daily briefing and has read {aiRead}; the PMO decides.", short: "The assistant has read {aiRead}; the PMO decides.", figures: [`aiRead@${HERO}`] },
       { name: "brief", when: (p) => p.brief, caption: "An assistant writes the PMO's daily briefing from the portal's own figures.", short: "An assistant writes the PMO's daily briefing." },
-      { name: "papers", caption: "AI Studio: the assistant has read {aiRead}; the PMO decides what to use.", short: "The assistant has read {aiRead}.", figures: [`aiRead@${HERO}`] },
+      { name: "papers", caption: "An assistant has read {aiRead}; the PMO decides what to use.", short: "The assistant has read {aiRead}.", figures: [`aiRead@${HERO}`] },
     ],
     short: "The assistant has {aiOpen}; the PMO decides.", fallbacks: ["short"], bare: "The assistant suggests, and the PMO decides." }],
   steps: (H, p) => ({
@@ -54,15 +54,17 @@ export default {
         { nav: "cmd", ready: TOGGLE },
         { click: TOGGLE, unless: () => !!H.q(ITEM), label: "Today's briefing" },
         { wait: ITEM, min: 1, label: "the briefing" },
-        { scroll: BRIEF, block: "center" },
-        { spot: [BRIEF] },
-        { after: 2.9 },
+        // Its heading and its first lines: what it is, and how it reads.
+        { scroll: BRIEF, block: "start", force: true },
+        { spot: [{ union: () => [H.q("[data-ai-briefing-line]"), ...H.qa(ITEM).slice(0, 3)].filter(Boolean) }] },
+        { word: "suggestions", frac: 0.42 },
       ] : []),
       ...(p.open || p.read ? [
         { do: "revealNav", arg: "aistudio" },
         { nav: "aistudio", ready: OPEN },
-        // The count and, below it, the first suggestion with its two buttons: one view, no second movement.
-        { spot: [p.open ? OPEN : '[data-ai-kpi="docs"]', ...(p.risks ? [() => H.q(RISK)] : [])], view: { max: 1.15 } },
+        // The count, then the first suggestion with its two buttons: the decision is the PMO's.
+        { spot: [p.open ? OPEN : '[data-ai-kpi="docs"]'] },
+        ...(p.risks ? [{ word: "wait", frac: 0.7, scroll: () => H.q(RISK), block: "center" }, { spot: [() => H.q(RISK)] }] : []),
       ] : []),
     ],
   }),

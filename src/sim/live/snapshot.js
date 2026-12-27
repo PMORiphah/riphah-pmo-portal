@@ -76,8 +76,8 @@ const mediaRowOf = (r) => ({ id: r.id, project_id: r.project_id, file_name: r.fi
 /** A pack's own cut of a row (text that stays in the portal), after the column policies; validate.js applies it again. */
 const cleaned = (table, row) => (TABLES[table]?.clean ? TABLES[table].clean(row) : row);
 
-/** A value without contact details: free text, and the texts inside a list. The settings read here are the office's own published pages. */
-const clean = (table, c, v) => (isTextColumn(c) ? scrubContacts(v) : c.type === "j" && !c.policy && table !== "settings" ? scrubDeep(v) : v);
+/** A value without contact details: text, and the texts inside a list or record. The settings read here are the office's own published pages. */
+const clean = (table, c, v) => (isTextColumn(c) ? scrubContacts(v) : c.type === "j" && table !== "settings" ? scrubDeep(v) : v);
 
 /** Base policies for a table row read from the server: unlisted columns dropped, contacts masked,
  *  `null` columns emptied. `path`, `body` and `figures` wait for the plan (trimRow). */
@@ -102,14 +102,14 @@ export function figuresWithoutMitigation(v) {
   return { ...v, risks: { ...v.risks, top: top.map((r) => (r && typeof r === "object" ? { ...r, mitigation: null } : r)) } };
 }
 
-/** The plan-dependent policies. `ctx` = { mediaKey: Map(id → key), threads: { comments: Set, past_project_updates: Set }, reportId }. */
+/** The plan-dependent policies. `ctx` = { mediaKey: Map(id → key), threads: { table: Set(row ids) }, reportId }. */
 function planValue(table, name, policy, row, v, ctx) {
   if (policy === "path") {
     if (row.id == null) return null;
     const key = ctx.mediaKey.get(row.id);
     return key ? "sim-media/" + key : "sim-unavailable/" + row.id;
   }
-  if (policy === "body") return row.id != null && ctx.threads[table]?.has(row.id) ? scrubContacts(v) : null;
+  if (policy === "body") return row.id != null && ctx.threads[table]?.has(row.id) ? v : null;
   if (policy === "figures") return ctx.reportId != null && row.id === ctx.reportId ? figuresWithoutMitigation(v) : null;
   return v;
 }
@@ -382,6 +382,7 @@ export async function readSnapshot({
       mediaKey,
       threads: {
         comments: new Set(plan?.updates?.projectId != null ? tables.comments.filter((c) => c.project_id === plan.updates.projectId).map((c) => c.id) : []),
+        past_project_summary: new Set([plan?.past?.id]),
         past_project_updates: new Set(plan?.past?.id != null ? tables.past_project_updates.filter((m) => m.past_project_id === plan.past.id).map((m) => m.id) : []),
       },
       reportId: plan?.report?.id ?? null,

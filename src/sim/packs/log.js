@@ -77,11 +77,11 @@ export default {
   },
   lines: [{ id: "s33", minHold: 6,
     main: [
-      { name: "move", when: (p) => !!p.move, caption: "Activity Log: who changed what and when; here, {logMove}.", figures: [`logMove@${OPENED}`] },
-      { name: "week", when: (p) => p.week > 0, caption: "Activity Log: who changed what and when; {logWeek} in the last seven days.", figures: [`logWeek@${TITLE}`] },
-      { name: "main", caption: "Activity Log: every change in the portal, with who made it and when." },
+      { name: "move", when: (p) => !!p.move, caption: "Nothing changes unseen: who, what and when. Here, {logMove}.", figures: [`logMove@${OPENED}`] },
+      { name: "week", when: (p) => p.week > 0, caption: "Nothing changes unseen: who, what and when. {logWeek} in the last seven days.", figures: [`logWeek@${TITLE}`] },
+      { name: "main", caption: "Nothing changes unseen: the log keeps who, what and when." },
     ],
-    short: "Activity Log: who changed what, and when.", fallbacks: ["short"] }],
+    short: "Nothing changes unseen: who, what and when.", fallbacks: ["short"] }],
   steps: (H, p) => {
     const row = p.move ? H.attr("data-log-id", p.move.id) : null, open = (a) => !a.plain("s33");
     return {
@@ -90,11 +90,11 @@ export default {
         { say: "s33" },
         { do: "revealNav", arg: "log" },
         { nav: "log", ready: LINE },
-        { spot: [TITLE], pad: 5, view: "whole" },
-        { after: 1.9, scroll: row || LINE, block: "center" },
+        { spot: [TITLE], pad: 10, fit: true },
+        { word: "here", frac: 0.5, scroll: row || LINE, block: "center" },
         { spot: [row || { union: () => H.qa(LINE).slice(0, 3) }] },
         ...(row ? [
-          { after: 3, when: open, click: `${row} > [role="button"]`, label: "a change" },
+          { when: open, hold: 0.5 }, { when: open, keep: true, click: `${row} > [role="button"]`, label: "a change" },
           { wait: OPENED, when: open, label: "its old and new value" },
           { spot: [row], when: open },
         ] : []),

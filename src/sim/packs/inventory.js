@@ -30,10 +30,10 @@ export default {
   },
   lines: [{ id: "s28", minHold: 6,
     main: [
-      { name: "site", when: (p) => !!p.site, caption: "Inventory: {invTotal} of equipment ordered; {invSite} leads.", figures: [`invTotal@${TOTAL}`, `invSite@${SITES}`] },
-      { name: "all", caption: "Inventory: {invTotal} of equipment ordered, by site, month and supplier.", figures: [`invTotal@${TOTAL}`] },
+      { name: "site", when: (p) => !!p.site, caption: "What was bought? {invTotal} of equipment, the largest share for {invSite}.", figures: [`invTotal@${TOTAL}`, `invSite@${SITES}`] },
+      { name: "all", caption: "What was bought? {invTotal} of equipment, by site, month and supplier.", figures: [`invTotal@${TOTAL}`] },
     ],
-    short: "Inventory: {invTotal} of equipment ordered.", fallbacks: ["short"], bare: "Inventory: everything bought, by site, month and supplier." }],
+    short: "What was bought? {invTotal} of equipment.", fallbacks: ["short"], bare: "What was bought? By site, month and supplier." }],
   steps: (H, p) => {
     // The largest site: its name and its bars, one per state of delivery.
     const name = () => H.qa(`${SITES} .recharts-surface text`).find((e) => H.hasText(e, p.site));
@@ -51,8 +51,8 @@ export default {
         // The bars draw in once, in the page's first second and a half: go straight to them.
         { scroll: "[data-inv-kpis]", block: "start", instant: true, force: true },
         { spot: [TOTAL] },
-        // On "ordered": the largest site, with its card. The chart as a whole is taller than what the caption bar leaves free.
-        { word: "equipment", ifWord: true }, { scroll: `${SITES} .recharts-surface`, block: "center", force: true, when: () => !!p.site },
+        // Then the largest site, with its card.
+        { word: "largest", frac: 0.6 }, { scroll: `${SITES} .recharts-surface`, block: "center", force: true, when: () => !!p.site },
         { hover: `${SITES} .recharts-surface`, at: end, when: () => !!p.site, label: "the largest site" },
         { spot: p.site ? [{ union: lit }] : [SITES] },
       ],

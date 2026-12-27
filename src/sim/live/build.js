@@ -9,7 +9,7 @@
 // (none for the critical opening and dashboard lines). The rehearsal may move a line's `use` to a
 // later candidate; caption, speech, words, figures and short always read the candidate in use.
 // buildNarration(snapshot, { shared: true }) (a copy the PMO shared with guests) says the data's date
-// where the live texts say "current" or "today" (lines.js SHARED_TEXTS); the plan is the same.
+// where the live text says "current" (lines.js SHARED_TEXTS); the plan is the same.
 import { LINES, CHAPTERS, CLOSING_SCENE, chapterOfScene, SHARED_TEXTS, inOrder } from "./lines.js";
 import { PACK_SLOTS, packVars } from "../packs/index.js";
 import { fmtM, fmtFull, fmtP1, fmtMcc, pctRound, fmtDayGB } from "./format.js";
@@ -18,6 +18,8 @@ import { project, compact, fmtClock, COMPACT_AT } from "./timing.js";
 
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 const millionsCap = (n) => fmtM(n).replace(/M$/, "") + " million";
+/** Next to a figure that has said its unit: "92.5" after "235.5 million approved". */
+const bareM = (n) => ({ cap: fmtM(n).replace(/M$/, ""), say: sayMillions(n).replace(/ million$/, "") });
 /** "36.0%" → "36 percent", "36.4%" → "36.4 percent". */
 const percentCap = (text) => String(text).replace(/%$/, "").replace(/\.0+$/, "") + " percent";
 const countSay = (n, one, many = one + "s") => `${sayInt(n)} ${n === 1 ? one : many}`;
@@ -32,11 +34,9 @@ export const SLOTS = {
   hhmm: (p) => ({ cap: p.asOf.hhmm, say: p.asOf.hhmm, screen: null }),
 
   capexM: (p) => ({ cap: millionsCap(p.dashboard.capexTotal), say: sayMillions(p.dashboard.capexTotal), screen: fmtM(p.dashboard.capexTotal) }),
-  capexN: (p) => ({ cap: String(p.dashboard.capexCount), say: sayInt(p.dashboard.capexCount), screen: `${p.dashboard.capexCount} projects` }),
-  progN: (p) => ({ cap: String(p.dashboard.progN), say: sayInt(p.dashboard.progN), screen: `${p.dashboard.progN} of ${p.dashboard.capexCount} projects` }),
+  capexN: (p) => ({ cap: plural(p.dashboard.capexCount, "capital project"), say: countSay(p.dashboard.capexCount, "capital project"), screen: `${p.dashboard.capexCount} projects` }),
   // ", 3 closed" after the project count (PCDs Received card); nothing when none has closed or the
-  // card shows a typed figure (then there is nothing to check it against). Two spoken words, so the
-  // dashboard line grows by under a second.
+  // card shows a typed figure (then there is nothing to check it against). 
   closedN: (p) => {
     const d = p.dashboard, n = d.closedLive ? d.closedN : 0;
     if (!(n > 0)) return { cap: "", say: "", screen: null };
@@ -45,20 +45,19 @@ export const SLOTS = {
 
   invCount: (p) => ({ cap: plural(p.investments.invN, "project"), say: countSay(p.investments.invN, "project"), screen: String(p.investments.invN) }),
 
-  pddNot: (p) => ({ cap: String(p.pdd.notSubmitted), say: sayInt(p.pdd.notSubmitted), screen: String(p.pdd.notSubmitted) }),
-  revAre: (p) => ({ cap: `${p.pdd.reviewerN} ${p.pdd.reviewerN === 1 ? "is" : "are"}`, say: `${sayInt(p.pdd.reviewerN)} ${p.pdd.reviewerN === 1 ? "is" : "are"}`,
-    screen: { default: String(p.pdd.reviewerN), list: plural(p.pdd.reviewerN, "project") } }),
+  pddNot: (p) => { const n = p.pdd.notSubmitted, w = n === 1 ? "project still owes its PDD" : "projects still owe their PDD"; return { cap: `${n} ${w}`, say: `${sayInt(n)} ${w}`, screen: String(n) }; },
+  revAre: (p) => { const n = p.pdd.reviewerN, w = n === 1 ? "waits" : "wait"; return { cap: `${n} ${w}`, say: `${sayInt(n)} ${w}`, screen: { default: String(n), list: plural(n, "project") } }; },
   holder: (p) => ({ cap: HOLDERS[p.pdd.reviewer] || "reviewers", say: HOLDERS[p.pdd.reviewer] || "reviewers", screen: null }),
 
   releasedM: (p) => ({ cap: millionsCap(p.payments.released), say: sayMillions(p.payments.released), screen: fmtM(p.payments.released) }),
-  relPct: (p) => ({ cap: percentCap(p.payments.relPctText), say: sayPercent(p.payments.relPctText), screen: p.payments.relPctText }),
+  approvedM: (p) => ({ cap: millionsCap(p.payments.approved), say: sayMillions(p.payments.approved), screen: fmtM(p.payments.approved) }),
+  releasedN: (p) => ({ ...bareM(p.payments.released), screen: fmtM(p.payments.released) }),
+  // Payments of a few projects are said as such: their total would sound like the year's.
   paidClause: (p) => {
-    const n = p.payments.paidProjects, v = p.payments.variant;
-    const screen = { default: fmtM(p.payments.paidTotal), flow: "Paid" };
-    if (v === "none" || n === 0) return { cap: "no payments are entered yet", say: "no payments are entered yet", screen };
-    if (n === 1) return { cap: "payments entered for one project only", say: "payments entered for one project only", screen };
-    if (n <= 3) return { cap: `payments entered for ${n} projects only`, say: `payments entered for ${sayInt(n)} projects only`, screen };
-    return { cap: `${millionsCap(p.payments.paidTotal)} paid so far`, say: `${sayMillions(p.payments.paidTotal)} paid so far`, screen };
+    const n = p.payments.paidProjects, screen = fmtM(p.payments.paidTotal), few = n === 0 ? "no payment entered yet" : `payments entered for ${n === 1 ? "one project" : `${sayInt(n)} projects`} so far`;
+    if (n <= 3) return { cap: few, say: few, screen };
+    const m = bareM(p.payments.paidTotal);
+    return { cap: `${m.cap} already paid`, say: `${m.say} already paid`, screen };
   },
 
   peaks: (p) => ({ cap: p.cashflow.peaked ? "peaked" : "peaks", say: p.cashflow.peaked ? "peaked" : "peaks", screen: null }),
@@ -66,7 +65,6 @@ export const SLOTS = {
   peakM: (p) => ({ cap: millionsCap(p.cashflow.peakTotal), say: sayMillions(p.cashflow.peakTotal), screen: fmtM(p.cashflow.peakTotal) }),
 
   alias: (p) => ({ cap: p.story.alias, say: p.story.alias, screen: p.story.aliasScreen }),
-  docFiles: (p) => ({ cap: plural(p.story.docCount, "file"), say: countSay(p.story.docCount, "file"), screen: null }),
   stageWord: (p) => {
     const w = p.story.stage === "closed" ? "Closed" : "Approved";
     return { cap: w, say: w, screen: w };
@@ -80,12 +78,11 @@ export const SLOTS = {
   },
   pct: (p) => ({ cap: percentCap(fmtP1(p.story.pct)), say: sayPercent(fmtP1(p.story.pct)), screen: fmtP1(p.story.pct) }),
   nTasks: (p) => ({ cap: plural(p.story.tasks, "task"), say: countSay(p.story.tasks, "task"), screen: plural(p.story.tasks, "task") }),
-  wbsZero: () => ({ cap: "", say: "", screen: "0 tasks" }),
-  wbsEmpty: () => ({ cap: "", say: "", screen: "No tasks yet." }),
   tag: (p) => ({ cap: p.story.tag, say: p.story.tag, screen: { default: null, pct: p.story.pct > 0 ? fmtP1(p.story.pct) : "—" } }),
-  due: (p) => ({ cap: p.story.endPassed ? "was due" : "due", say: p.story.endPassed ? "was due" : "due", screen: null }),
+  due: (p) => { const w = p.story.endPassed ? "was due" : "is due"; return { cap: w, say: w, screen: null }; },
   endDay: (p) => {
-    const iso = String(p.story.endDate), y = Number(iso.slice(0, 4)), asY = Number(p.asOf.pktDate.slice(0, 4));
+    // The year is said only when the day is more than half a year away: "31 January" is the coming one.
+    const iso = String(p.story.endDate), y = Number(iso.slice(0, 4)), near = Math.abs(Date.parse(iso) - Date.parse(p.asOf.pktDate)) < 183 * 864e5, asY = near ? y : Number(p.asOf.pktDate.slice(0, 4));
     const [, m, d] = iso.split("-").map(Number);
     const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     return { cap: `${d} ${MONTHS[m - 1]}${y !== asY ? " " + y : ""}`, say: sayDate(iso, asY), screen: fmtDayGB(iso) };
@@ -93,13 +90,15 @@ export const SLOTS = {
   withPct: (p) => ({ cap: String(p.performance.withPct), say: sayInt(p.performance.withPct), screen: null }),
   rowsShown: (p) => ({ cap: String(p.performance.rowsShown), say: sayInt(p.performance.rowsShown), screen: null }),
 
-  openN: (p) => ({ cap: String(p.risks.open), say: sayInt(p.risks.open), screen: `${p.risks.open} open` }),
-  critN: (p) => ({ cap: String(p.risks.critical), say: sayInt(p.risks.critical), screen: `${p.risks.critical} critical` }),
-  cellN: (p) => ({ cap: String(p.risks.cellN), say: sayInt(p.risks.cellN),
-    // The matrix cell counts open risks only; check it only when it shows the number said.
-    screen: { default: `${p.risks.cellN} of ${p.risks.total}`, cell: p.risks.cellShown === p.risks.cellN ? String(p.risks.cellN) : null } }),
-  prob: (p) => ({ cap: p.risks.prob, say: p.risks.prob, screen: null }),
-  impact: (p) => ({ cap: p.risks.impact, say: p.risks.impact, screen: null }),
+  lateMost: (p) => { const w = p.performance.variant === "all" ? "All" : "Most"; return { cap: w, say: w, screen: null }; },
+
+  openN: (p) => ({ cap: plural(p.risks.open, "open risk"), say: countSay(p.risks.open, "open risk"), screen: `${p.risks.open} open` }),
+  // "Of them" only when every critical one is open (the page counts a mitigated one as critical too).
+  critN: (p) => {
+    const { open, critical: n, criticalOpen } = p.risks, all = n === criticalOpen;
+    const w = (x) => (n === 0 ? (open === 1 ? "and it is not critical" : "none of them critical") : all && open === 1 ? "and it is critical" : `${x} ${all ? "of them" : "rated"} critical`);
+    return { cap: w(n), say: w(sayInt(n)), screen: `${n} critical` };
+  },
 
   campusN: (p) => ({ cap: String(p.compare.campusCount), say: sayInt(p.compare.campusCount), screen: `${p.compare.campusCount} campuses` }),
   pickN: (p) => ({ cap: String(p.compare.columns.length), say: sayInt(p.compare.columns.length), screen: null }),
@@ -112,18 +111,15 @@ export const SLOTS = {
   toAssign: (p) => ({ cap: String(p.assign.toAssign), say: sayInt(p.assign.toAssign), screen: `${plural(p.assign.toAssign, "project")} will be assigned` }),
   leftAlone: (p) => ({ cap: String(p.assign.leftAlone), say: sayInt(p.assign.leftAlone), screen: `${p.assign.leftAlone} left alone` }),
 
-  usersN: (p) => ({ cap: String(p.users.count), say: sayInt(p.users.count), screen: plural(p.users.count, "user") }),
-  testClause: (p) => {
-    const t = p.users.testClause === "some" ? ", some for testing" : p.users.testClause === "one" ? ", one for testing" : "";
-    return { cap: t, say: t, screen: null };
-  },
+  // Who can sign in, as the page's headline counts them.
+  signInN: (p) => { const w = (x) => `${x} ${p.users.signIn === 1 ? "person" : "people"} can sign in`; return { cap: w(p.users.signIn), say: w(sayInt(p.users.signIn)), screen: w(p.users.signIn) }; },
   pmName: (p, env) => {
     const r = p.users.row, said = env.say && typeof env.say[r.userId] === "string" && env.say[r.userId].trim();
     return { cap: r.fullName, say: said || r.fullName, screen: r.fullName };
   },
   pmN: (p) => ({ cap: plural(p.users.row.assigned, "project"), say: countSay(p.users.row.assigned, "project"), screen: plural(p.users.row.assigned, "project") }),
 
-  pastOpen: (p) => ({ cap: String(p.past.open), say: sayInt(p.past.open), screen: String(p.past.open) }),
+  pastOpen: (p) => { const n = p.past.open, w = ` project${n === 1 ? "" : "s"} open`; return { cap: (n || "no") + w, say: (n ? sayInt(n) : "no") + w, screen: String(n) }; },
   noProg: (p) => ({ cap: String(p.past.noProgress), say: sayInt(p.past.noProgress), screen: String(p.past.noProgress) }),
 
   galleryItems: (p) => {
@@ -149,14 +145,14 @@ function leaderSlot(p, env, key) {
   return { cap: campus, say: sayCampus(campus, env.campuses), screen };
 }
 
-/** Values for the {var}s of selectors and kickers. */
+/** Values for the {var}s of selectors. */
 function varsOf(p) {
   return {
     storyId: p.story?.id, reviewer: p.pdd.reviewer, cell: p.risks.cell, rowId: p.risks.rowId,
     A: p.compare.leaders.A, R: p.compare.leaders.R, S: p.compare.leaders.S, T: p.compare.leaders.T,
     assignCampus: p.assign.campus, username: p.users.row?.username, reportId: p.report.id,
     galleryCampus: p.gallery.campus, firstPhotoId: p.gallery.firstPhotoId,
-    dateText: p.asOf.dateText, hhmm: p.asOf.hhmm, reportKicker: p.report.kicker, ...packVars(p),
+    ...packVars(p),
   };
 }
 const cssStr = (v) => String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -238,7 +234,7 @@ function buildLine(L, plan, F, vars) {
   const chapter = chapterOfScene(L.scene);
   const skip = !!(L.skipWhen && L.skipWhen(plan));
   const out = { id: L.id, scene: L.scene, chapter, minHold: L.minHold, extra: L.extra || 0, critical: !!L.critical,
-    kicker: L.kicker ? fillVars(L.kicker, vars) : null, candidates: [], use: 0, skip, compact: false };
+    candidates: [], use: 0, skip, compact: false };
   const cands = [];
   const entry = skip ? null : L.main.find((e) => !e.when || e.when(plan));
   if (!skip && !entry) throw new Error(`narration: no line for ${L.id}`);
@@ -256,8 +252,7 @@ function buildLine(L, plan, F, vars) {
     }
   }
   if (L.bare != null) {
-    let t = L.bare === "short" ? (entry ? (entry.short ?? L.short) : L.short) : L.bare;
-    if (slotsIn(t).length) t = L.bareIfSlots;
+    const t = L.bare === "short" ? (entry ? (entry.short ?? L.short) : L.short) : L.bare;
     if (!t || slotsIn(t).length) throw new Error(`narration: ${L.id} has no figure-free bare line`);
     cands.push(makeCandidate(F, vars, "bare", t, [], t, entry?.minHold));
   }
@@ -297,7 +292,7 @@ export function buildNarration(snapshot, { wpm = 135, shared = false } = {}) {
     const ls = lines.filter((l) => l.scene === n);
     return { n, chapter: chapterOfScene(n), lines: ls.map((l) => l.id), minHold: ls.reduce((s, l) => s + l.minHold, 0),
       extra: ls.reduce((s, l) => s + l.extra, 0), start: 0, skip: ls.every((l) => l.skip),
-      kicker: n === 0 || n === CLOSING_SCENE ? null : (ls.find((l) => l.kicker)?.kicker ?? null), closing: n === CLOSING_SCENE };
+      closing: n === CLOSING_SCENE };
   });
 
   const notes = [];

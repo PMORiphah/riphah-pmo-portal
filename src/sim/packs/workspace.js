@@ -16,25 +16,25 @@ export default {
     wsOpen: (p) => { const w = `open task${p.open === 1 ? "" : "s"}`; return { cap: `${p.open} ${w}`, say: `${sayInt(p.open)} ${w}`, screen: `${p.open} ${w} across the team` }; },
     wsWeek: (p) => ({ cap: String(p.week), say: sayInt(p.week), screen: `Completed this week ${p.week}` }),
   },
-  lines: [{ id: "s32", minHold: 6.5,
+  lines: [{ id: "s32", minHold: 6,
     main: [
-      { name: "none", when: (p) => p.open === 0, caption: "PMO Workspace: the team's tasks in one place, and its presentations.", short: "PMO Workspace: the team's tasks, and its presentations." },
-      { name: "week", when: (p) => p.week > 0, caption: "PMO Workspace: {wsOpen}, {wsWeek} completed this week, and its presentations.", figures: [`wsOpen@${COUNT}`, `wsWeek@${WEEK}`] },
-      { name: "main", caption: "PMO Workspace: {wsOpen} across the team, and its presentations.", figures: [`wsOpen@${COUNT}`] },
+      { name: "none", when: (p) => p.open === 0, caption: "The team's own work: its tasks, all done, and its presentations.", checks: [`wsOpen@${COUNT}`] },
+      { name: "week", when: (p) => p.week > 0, caption: "The team's own work: {wsOpen}, {wsWeek} completed this week, and its presentations.", figures: [`wsOpen@${COUNT}`, `wsWeek@${WEEK}`] },
+      { name: "main", caption: "The team's own work: {wsOpen}, and its presentations.", figures: [`wsOpen@${COUNT}`] },
     ],
-    short: "PMO Workspace: {wsOpen}, and its presentations.",
+    short: "The team's own work, and its presentations.",
     // A copy played days later has another "this week": the open tasks still hold.
-    fallbacks: [{ name: "open", when: (plan) => plan.workspace.open > 0, caption: "PMO Workspace: {wsOpen} across the team, and its presentations.", figures: [`wsOpen@${COUNT}`] }, "short"],
-    bare: "PMO Workspace: the team's tasks and presentations in one place." }],
+    fallbacks: [{ name: "open", when: (plan) => plan.workspace.open > 0, caption: "The team's own work: {wsOpen}, and its presentations.", figures: [`wsOpen@${COUNT}`] }],
+    bare: "The team's own work: its tasks and its presentations." }],
   steps: (H, p) => ({
     page: "goals",
     beats: [
       { say: "s32" },
       { do: "revealNav", arg: "goals" },
       { nav: "goals", ready: COUNT },
-      { spot: p.week ? [COUNT, WEEK] : [COUNT], pad: 5 },
-      ...(p.week ? [{ word: "week", ifWord: true }] : []),
-      { after: 2.4, figures: true },   // the tasks leave the screen with the next step
+      { spot: [COUNT], pad: 10, fit: true },
+      ...(p.week ? [{ word: "completed", frac: 0.45, spot: [WEEK], pad: 10 }] : []),
+      { word: "presentations", frac: 0.75 }, { figures: true },   // the tasks leave the screen with the next step
       { click: SHOW, unless: () => H.selected(H.q(SHOW)), label: "Presentations" },
       { wait: DECK, min: 1, label: "the presentations" },
       { spot: [{ union: () => { const c = H.qa(DECK), top = c[0]?.offsetTop; return c.filter((e) => e.offsetTop === top); } }] },   // the first row

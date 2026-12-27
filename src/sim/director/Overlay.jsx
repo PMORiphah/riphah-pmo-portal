@@ -19,6 +19,7 @@ const FILM_CSS = `
 .film-wipe>div::before,.film-wipe>div::after{content:"";position:absolute;top:0;bottom:0;width:150px;left:-150px;background:linear-gradient(90deg,transparent,rgba(12,29,52,.75) 78%,#0B1B31),linear-gradient(90deg,transparent 62%,rgba(255,206,120,.55) 97%,rgba(255,246,220,.95))}
 .film-wipe>div::after{left:auto;right:-150px;transform:scaleX(-1)}
 .pmo-page{animation:none!important}
+html[data-sim-calm] [data-ai-briefing]{display:none!important}
 .film-cover{position:absolute;inset:0;overflow:clip}
 .film-page{position:absolute;inset:0 0 var(--bar-b);display:flex;align-items:center;justify-content:center;gap:calc(var(--fs)*1.1);padding:0 5%;color:#fff}
 .film-page>svg{flex:none;width:calc(var(--fs)*2.5);height:calc(var(--fs)*2.5);filter:drop-shadow(0 0 16px rgba(243,190,104,.45))}
@@ -95,9 +96,9 @@ function Progress({ clock, on, limit, chapters }) {
 
 /** The caption bar: the assistant, the chapter, what is being said (each word lights up as it is spoken), how fresh the data is, and how far the film has come. */
 export function CaptionBar({ state, film, view, director, clock, limit, chapters, badge }) {
-  const on = state.phase === "running" && !!state.caption, words = useRef(null), said = useRef(-1), [fit, setFit] = useState(1), [px, setPx] = useState(72);
+  const on = state.phase === "running" && !!state.bar, words = useRef(null), said = useRef(-1), [fit, setFit] = useState(1), [px, setPx] = useState(72);
   const list = useMemo(() => follow(state.caption, director.line?.text), [state.caption, state.lineId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wide = view.mode === "opening";
+  const wide = view.mode === "opening" && !view.coming;
   useLayoutEffect(() => { said.current = -1; setFit(1); }, [state.caption]);
   useLayoutEffect(() => { const n = words.current; if (n && fit > 0.74 && n.firstElementChild.offsetHeight > n.clientHeight + 2) setFit(fit - 0.07); }, [fit, state.caption, on]);
   useEffect(() => { const f = () => setPx(Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fs")) * 3.3) || 72); f(); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);

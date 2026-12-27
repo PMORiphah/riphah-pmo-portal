@@ -75,6 +75,25 @@ await test("contact details inside free text are replaced; amounts, dates, codes
   assert.equal(sanitizeRow("notifications_log", { id }, ctx).id, id);
 });
 
+await test("every text column is masked, except ids, codes, dates and names; an ID card without dashes too", () => {
+  const th = { mediaKey: new Map(), threads: { comments: new Set(["c1"]), past_project_updates: new Set(["m1"]), past_project_summary: new Set(["p1"]) }, reportId: null };
+  const told = "Card 1234512345671, call 0300-1234567.", want = "Card (ID number hidden), call (phone hidden).";
+  assert.equal(sanitizeRow("projects", { id: "p", strategic_priority: told }, th).strategic_priority, want, "a column nobody listed as free text");
+  assert.equal(sanitizeRow("project_pcrs", { id: "p", change_name: told }, th).change_name, want, "the name of a change is a sentence");
+  assert.equal(sanitizeRow("projects", { id: "p", code: "IT.271030-02", name: "Lab 1234512345671" }, th).name, "Lab 1234512345671");
+  // The status posts (October 2026): kind, percentage and the manager's words of the threads shown, nothing of the others.
+  const post = { id: "m1", kind: "status", pct_complete: 60, justification: told, body: "Status: 60% completed." };
+  const kept = sanitizeRow("past_project_updates", post, th);
+  assert.deepEqual([kept.kind, kept.pct_complete, kept.justification, kept.body], ["status", 60, want, post.body]);
+  const other = sanitizeRow("past_project_updates", { ...post, id: "m2" }, th);
+  assert.deepEqual([other.kind, other.pct_complete, other.justification, other.body], ["status", 60, null, null]);
+  const upd = { id: "c1", kind: "update", body: "x", data: { overall: "on_track", pct: 48, lines: [{ id: "d1", status: "arrived", comment: told }] } };
+  assert.deepEqual(sanitizeRow("comments", upd, th).data, { overall: "on_track", pct: 48, lines: [{ id: "d1", status: "arrived", comment: want }] });
+  assert.equal(sanitizeRow("comments", { ...upd, id: "c2" }, th).data, null);
+  assert.equal(sanitizeRow("past_project_summary", { id: "p1", status_justification: told }, th).status_justification, want);
+  assert.equal(sanitizeRow("past_project_summary", { id: "p2", status_justification: told }, th).status_justification, null);
+});
+
 await test("report figures leave out the top risks' mitigation texts", () => {
   const ctx = { mediaKey: new Map(), threads: { comments: new Set(), past_project_updates: new Set() }, reportId: "r1" };
   const figures = { headline: { df_total: 1 }, risks: { open: 2, top: [{ title: "a", mitigation: "do x" }, { title: "b", mitigation: null }] } };
