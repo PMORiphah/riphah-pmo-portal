@@ -18,7 +18,7 @@ export function boxOf(el) {
 }
 
 /** A thing together with what belongs to it (`with`: selectors), as one box. */
-function areaOf(el, o) {
+export function areaOf(el, o) {
   let r = boxOf(el);
   for (const s of o.with || []) {
     const q = find(s)?.getBoundingClientRect();
@@ -53,7 +53,7 @@ export function makeLight({ veil, guard, halo, still }) {
     const end = aim.until?.isConnected ? aim.until.getBoundingClientRect().top - (aim.gap ?? 6) : Infinity;
     const foot = Math.min(r.bottom + g, end), b = Math.min(foot, aim.cut ?? Infinity, H - RIM);
     // Whole pixels: between two of them the veil and the light would both show, or neither.
-    return aim.last = { l: Math.round(Math.max(RIM, r.left - g)), t: Math.round(Math.max(RIM, r.top - g)), r: Math.round(Math.min(W - RIM, r.right + g)), b: Math.round(b), rad: Math.min(aim.rad + g, (r.right - r.left) / 2 + g, (r.bottom - r.top) / 2 + g), fade: foot > b + 6 ? 1 : 0 };
+    return aim.last = { l: Math.round(Math.max(RIM, r.left - g)), t: Math.round(Math.max(RIM, r.top - g, aim.roof || 0)), r: Math.round(Math.min(W - RIM, r.right + g)), b: Math.round(b), rad: Math.min(aim.rad + g, (r.right - r.left) / 2 + g, (r.bottom - r.top) / 2 + g), fade: foot > b + 6 ? 1 : 0 };
   };
 
   const between = (a, b, t) => {
@@ -129,7 +129,7 @@ export function makeLight({ veil, guard, halo, still }) {
   });
 
   return {
-    /** Sends the light to a thing. Resolves when it has landed. */
+    /** Sends the light to a thing. Resolves when it has landed. `roof`: what scrolls away above it is no longer lit. */
     to(el, o = {}, ms = 620) { return fly({ ...o, el, rad: o.rad ?? cornerOf(el, boxOf(el)) }, ms); },
     /** Gathers the light into a point (the assistant), or starts it there. */
     in(x, y, ms = 380) { return fly({ point: { l: x, t: y, r: x, b: y, rad: 0, fade: 0 } }, ms); },

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useSpeech } from "../speech.js";
 import { stepsFor, partsFor, questionsFor } from "../tourSteps.js";
 import { find, meet, shown, wait } from "./act.js";
-import { boxOf, makeLight } from "./light.js";
+import { areaOf, makeLight } from "./light.js";
 import { makeGaze } from "./gaze.js";
 import { place, scrollFor } from "./place.js";
 import { TourCard, FORMS, OVER } from "./TourCard.jsx";
@@ -82,7 +82,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
   const bring = (el, o, smooth) => {
     const sc = scrollerOf(el);
     if (!sc) return 0;
-    const v = sc.getBoundingClientRect(), r = light.current.want(el, o), raw = boxOf(el);
+    const v = sc.getBoundingClientRect(), r = light.current.want(el, o), raw = areaOf(el, o);
     // What stays at the top of the page while it scrolls: the tabs, the search row above the list.
     const pin = [...document.querySelectorAll(PINNED)].find((n) => shown(n) && !n.contains(el) && !el.contains(n) && getComputedStyle(n).position === "sticky");
     const title = pin?.matches("[data-tabstrip]") ? document.querySelector("[data-project-bar]")?.offsetHeight : 0;     // slides in over the tabs once the page has scrolled
@@ -125,7 +125,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
     if (!el.isConnected) el = o.find?.() || el;
     if (!dy && el.isConnected) o.cut = sit(el, o).cut;
     lit.current = { el, o };
-    await light.current.to(el, o, ms);
+    await light.current.to(el, { ...o, roof: scrollerOf(el)?.getBoundingClientRect().top }, ms);
   };
   // The light goes to the place a person would press, and presses it.
   const press = async (sel, act, live, quiet) => {
