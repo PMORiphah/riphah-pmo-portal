@@ -14,15 +14,15 @@ const burst = (S, x, y, z, u, c, far = 1.6, n = 9) => { if (u <= 0 || u >= 1) re
 // ── your projects: a drum of glass cards turns, and each project comes to the front in its turn ──
 const MINE = [["Computer lab", "Approved", 4, .62], ["Library upgrade", "MT review", 3, .30], ["Solar panels", "Approved", 4, .86], ["Skill lab", "ED review", 2, .22], ["Water plant", "Approved", 4, .48], ["Sports hall", "DF review", 1, .12], ["Lecture hall", "Approved", 4, .74]], SPAN = 2.5;
 export const list = {
-  still: 1.5,
+  still: 1.5, tall: 1560,
   pics(add, k) {
     MINE.forEach(([name, stage, s], i) => add("p" + i, 700, 212, (g, w, h) => { const ink = k.hex.onPanel, col = k.hex.stage[s + (s ? 1 : 0)]; box(g, 0, 0, 15, h, 0, col); say(g, name, 48, 62, 50, ink, word(k, 680)); g.fillStyle = col; g.beginPath(); g.arc(60, 128, 11, 0, TAU); g.fill(); say(g, stage, 84, 128, 33, ink, word(k, 550)); }));
   },
   paint(S, k, t, e) {
-    const c = k.c, n = Math.floor(t / SPAN), u = n + step(t / SPAN - n, .62, 1), cy = 4.72, R = 2.28, N = MINE.length;
+    const c = k.c, n = Math.floor(t / SPAN), u = n + step(t / SPAN - n, .62, 1), cy = 4.30, R = 2.66, N = MINE.length;
     S.shade(0, -.6, 6.8, 3.2, 1, .3); S.pool(0, 1.4, 3.6, c.info, .5, { add: k.dark });
     // the frame it turns in
-    for (const d of [-1, 1]) { S.post(d * 3.58, 0, -1.3, .10, cy + .25, { ...gold(k), r: .06 }); S.post(d * 3.58, 0, -1.3, .42, .12, { ...gold(k), r: .05 }); S.slab(d * 3.58, cy, -1.3, .22, .74, .74, { ...gold(k), R: .11, r: .10 }); S.ball(d * 3.58, cy + .52, -1.3, .15, gold(k)); S.push(d * 3.36, cy, -1.3, { ry: Math.PI / 2 }); S.tube("wheel", () => facing(1.75, 36), .055, { ...gold(k), steps: 2 }); S.pop(); }
+    for (const d of [-1, 1]) { S.post(d * 3.58, 0, -1.3, .10, cy + .25, { ...gold(k), r: .06 }); S.post(d * 3.58, 0, -1.3, .42, .12, { ...gold(k), r: .05 }); S.slab(d * 3.58, cy, -1.3, .22, .74, .74, { ...gold(k), R: .11, r: .10 }); S.ball(d * 3.58, cy + .52, -1.3, .15, gold(k)); S.push(d * 3.36, cy, -1.3, { ry: Math.PI / 2 }); S.tube("wheel", () => facing(2.1, 40), .055, { ...gold(k), steps: 2 }); S.pop(); }
     S.slab(0, cy, -1.3, 7.1, .16, .16, { ...gold(k), R: .08, r: .075 });
     for (let i = 0; i < N; i++) { const a = ((i - u) / N * TAU + Math.PI * 9) % TAU - Math.PI, d = Math.cos(a), f = step(d, .55, 1), dim = k.dark ? lerp(.42, 1, step(d, -.5, .95)) : 1; if (d < -.55) continue;
       const y = cy - Math.sin(a) * R * 1.04, z = -1.3 + d * R + f * .75, [, , s, v] = MINE[i], col = c.stage[s + (s ? 1 : 0)], g = f * out(t / SPAN - n + (i === n % N ? 0 : 1), .0, .5), W = 5.7;
@@ -62,37 +62,37 @@ export const plan = {
 };
 
 // ── tick what has arrived: boxes come along the belt, pass under the arch of light, and the list above gets its tick ──
-const GOODS = [["Computers", "info"], ["Desks", "gold"], ["Projectors", "violet"], ["Lab benches", "rose"]], STEP_ = 2.1, GATE = .55;
+const GOODS = [["Computers", "info"], ["Desks", "gold"], ["Projectors", "violet"], ["Lab benches", "rose"]], STEP_ = 2.2, GATE = -.42, REST = 1.12, GAP = 2.75;
 export const deliver = {
   still: 5.45,
   pics(add, k) {
     const ink = k.hex.onPanel; GOODS.forEach(([n], i) => add("g" + i, 420, 88, (g, w, h) => say(g, n, 6, h / 2, 48, ink, word(k, 620))));
-    ["chart", "list", "photo", "ring"].forEach((s, i) => add("b" + i, 130, 130, (g, w, h) => { icon(g, "box", w / 2, h / 2, 92, "rgba(255,255,255,.92)", 1.7); }));
-    add("head", 480, 76, (g, w, h) => say(g, "Deliverables", 4, h / 2, 46, ink, word(k, 700)));
+    ["screen", "desk", "projector", "flask"].forEach((s, i) => add("b" + i, 150, 150, (g, w, h) => icon(g, s, w / 2, h / 2, 104, "#FFFFFF", 1.8)));
+    add("head", 480, 84, (g, w, h) => say(g, "Deliverables", 4, h / 2, 60, ink, word(k, 700)));
   },
   paint(S, k, t, e) {
-    const c = k.c, n = GOODS.length, loop = STEP_ * (n + 1.2), q = t % loop, back = step(q, loop - .8, loop - .1), at = (i) => 1.15 + i * STEP_;
+    const c = k.c, n = GOODS.length, loop = STEP_ * (n + 1.2), q = t % loop, back = step(q, loop - .8, loop - .1), at = (i) => 1.15 + i * STEP_, moved = Math.floor((q - 1.15) / STEP_) + step(((q - 1.15) / STEP_) % 1 + (q < 1.15 ? 1 : 0), .42, 1);   // how many places the belt has moved on
     S.shade(0, .9, 7.6, 2.6, 1, 0, .3);
     // the list on the wall
-    S.push(.35, 5.62 + wave(t, 6) * .03, -1.5, { rx: -.03 }); S.glow(0, 0, -.4, 4, c.info, k.dark ? .4 : .2, { h: 2.8, add: k.dark }); S.slab(0, 0, 0, 6.3, 4.15, .20, { m: 0, c: c.panel, e: c.edge, R: .30, r: .07, a: .96 }); S.mark(PIC, -1.42, 1.58, .12, 2.72, .43, { q: e.uv.head });
+    S.push(.35, 5.62 + wave(t, 6) * .03, -1.5, { rx: -.03 }); S.glow(0, 0, -.4, 4, c.info, k.dark ? .4 : .2, { h: 2.8, add: k.dark }); S.slab(0, 0, 0, 6.3, 4.15, .20, { m: 0, c: c.panel, e: c.edge, R: .30, r: .07, a: .96 }); S.mark(PIC, -1.02, 1.58, .12, 3.54, .62, { q: e.uv.head });
     GOODS.forEach(([, col], i) => { const y = .86 - i * .82, on = pop(q, at(i) + .45, .8) * (1 - back), now = hold(q, at(i) + .3, at(i) + 1.5, .3); S.slab(0, y, .13 + now * .16, 5.8, .68, .10, { m: 0, c: mix(mix(c.panel, c.onPanel, k.dark ? .07 : .03), c.green, .34 * clamp(on)), e: mix(c.edge, c.gold, now), R: .20, r: .04, a: .97 }); S.ball(-2.48, y, .30 + now * .16, .15, { c: c[col] }); S.mark(PIC, -.62, y, .20 + now * .16, 3.05, .64, { q: e.uv["g" + i] });
       S.slab(2.36, y, .20 + now * .16, .46, .46, .06, { m: 2, c: k.dark ? c.deep : WHITE, e: c.edge, R: .12, r: .02 }); done(S, k, 2.36, y, .34 + now * .16, .29, on); burst(S, 2.36, y, .6, (q - at(i) - .45) / .8, c.gold, .9, 7); });
     S.pop();
     // the belt
     S.slab(0, .84, .9, 8.6, .20, 2.0, { m: 2, c: k.dark ? [.09, .15, .25] : mix(c.sheetEdge, c.edge, .35), e: c.edge, R: .10, r: .08 }); for (const z of [-.12, 1.92]) S.slab(0, .92, z, 8.7, .12, .10, { ...gold(k), R: .05, r: .045 });
-    for (let i = 0; i < 9; i++) { const x = ((i * .98 + t * .62) % 8.8) - 4.4; S.slab(x, .945, .9, .06, .02, 1.86, { m: 3, c: k.dark ? mix(c.edge, [0, 0, 0], .45) : mix(c.edge, WHITE, .25), R: .02, r: .008 }); } for (const x of [-3.0, 0, 3.0]) for (const z of [.1, 1.7]) S.post(x, 0, z, .09, .76, { ...gold(k), r: .04 });
+    for (let i = 0; i < 9; i++) { const x = (((i * .98 + moved * GAP) % 8.82) + 8.82) % 8.82 - 4.41; S.slab(x, .945, .9, .06, .02, 1.86, { m: 3, c: k.dark ? mix(c.edge, [0, 0, 0], .45) : mix(c.edge, WHITE, .25), R: .02, r: .008 }); } for (const x of [-3.0, 0, 3.0]) for (const z of [.1, 1.7]) S.post(x, 0, z, .09, .76, { ...gold(k), r: .04 });
     // the arch: its light turns green when something has arrived
     const hit = GOODS.reduce((m, _, i) => Math.max(m, hold(q, at(i) + .1, at(i) + 1.1, .3)), 0), lit = mix(mix(c.gold, WHITE, .35), c.green, hit), arch = () => { const p = []; for (let i = 0; i <= 14; i++) { const a = Math.PI * (1 - i / 14); p.push([Math.cos(a) * 1.02, 1.36 + Math.sin(a) * 1.02, 0]); } return [[-1.02, 0, 0], [-1.02, .7, 0], ...p, [1.02, .7, 0], [1.02, 0, 0]]; };
     S.push(GATE, .92, .9, { ry: Math.PI / 2 - .42 }); S.tube("gate", arch, .12, { ...gold(k), steps: 3 }); S.tube("gatelight", () => arch().map(([x, y, z]) => [x * .87, y === 0 ? 0 : 1.36 + (y - 1.36) * .87, z]), .05, { m: 3, c: lit, steps: 3 }); S.pop(); S.glow(GATE, 2.0, .7, 1.9, lit, .45 + .4 * hit, { add: k.dark });
     // what comes along on it
-    for (let i = -2; i < n + 2; i++) { const tt = q - at(((i % n) + n) % n) - (i < 0 ? -n : i >= n ? n : 0) * STEP_, real = i >= 0 && i < n; if (!real) continue; const x = GATE + (tt < -.2 ? (tt + .2) * 1.32 : tt < .5 ? 0 : (tt - .5) * 1.75); if (x < -5.4 || x > 5.4) continue;
-      const col = c[GOODS[i][1]], hop = Math.abs(wave(t, .5, i * .3)) * .012, yb = .96 + hop; S.push(x, yb, .9, { ry: -.30 }); S.slab(0, .56, 0, 1.20, 1.12, 1.12, { m: 0, c: col, R: .12, r: .07, a: 1, pic: e.uv["b" + i], pa: .95 }); S.slab(0, .56, 0, .20, 1.15, 1.15, { ...gold(k), R: .03, r: .02, a: 0 }); S.slab(0, 1.13, 0, 1.22, .05, .22, { ...gold(k), R: .02, r: .02 }); S.pop(); const s = pop(tt, .1, .7) * (1 - step(tt, 1.7, 2.1)); done(S, k, x, yb + 1.62 + wave(t, 2.6) * .03, .9, .36, s, wave(t, 3) * .25); if (s > .05) S.glow(x, yb + 1.62, .8, .9, c.green, .6 * s, { add: k.dark }); }
+    for (let i = 0; i < n; i++) { const tt = q - at(i), x = REST + (moved - i) * GAP; if (x < -5.4 || x > 5.4) continue;
+      const col = c[GOODS[i][1]], yb = .96; S.push(x, yb, .9, { ry: -.30 }); S.slab(0, .56, 0, 1.20, 1.12, 1.12, { m: 0, c: col, R: .12, r: .07, a: 1, pic: e.uv["b" + i], pa: .95 }); S.slab(0, 1.13, 0, 1.22, .05, .22, { ...gold(k), R: .02, r: .02 }); S.pop(); const s = pop(tt, .1, .7) * (1 - step(tt, 1.7, 2.1)); done(S, k, x, yb + 1.62 + wave(t, 2.6) * .03, .9, .36, s, wave(t, 3) * .25); if (s > .05) S.glow(x, yb + 1.62, .8, .9, c.green, .6 * s, { add: k.dark }); }
   },
   guide: (t) => { const q = t % (STEP_ * 5.2), hit = hold((q - 1.15 + STEP_) % STEP_, .1, 1.3, .3) * (q > 1.1 && q < 9.4 ? 1 : 0); return { x: -2.72, y: 1.02, z: -.35, s: .84, look: [.62, lerp(-.15, .55, hit)], wave: hit, mood: hit > .5 ? "talk" : "idle", shadow: 0 }; },
 };
 
 // ── the PMO asks, you answer: a letter comes out of the PMO's doorway, opens into a short form, and flies back answered ──
-const TRIP = 9.4, HOME = [2.18, 4.62, -1.5], DESK = [-.30, 2.72, 1.0], CHIPS = [["On track", "green"], ["At risk", "amber"], ["Delayed", "red"]];
+const TRIP = 9.4, HOME = [2.18, 4.62, -1.5], DESK = [-.12, 2.36, 1.0], CHIPS = [["On track", "green"], ["At risk", "amber"], ["Delayed", "red"]];
 export const answer = {
   still: 5.5, tall: 1024,
   pics(add, k) {
@@ -104,12 +104,12 @@ export const answer = {
     const c = k.c, q = t % TRIP, open = out(q, 2.1, 2.9) * (1 - step(q, 6.5, 7.1)), go = step(q, .7, 2.0), ret = step(q, 7.0, 8.3), got = step(q, 8.2, 8.5) * (1 - step(q, 9.0, TRIP)), shine = Math.max(hold(q, .15, 1.5), got);
     // the PMO: a small lit doorway on a high plinth
     S.shade(HOME[0], HOME[2], 3.0, 2.4, 1); S.pool(HOME[0], HOME[2] + 1.4, 2.6, c.gold, .5 + .4 * shine, { add: k.dark }); S.post(HOME[0], 0, HOME[2], 1.42, .22, { ...gold(k), r: .08 }); S.post(HOME[0], .2, HOME[2], 1.20, HOME[1] - .4, { m: 2, c: k.dark ? c.panel : c.sheet, e: c.edge, r: .10 }); S.post(HOME[0], HOME[1] - .2, HOME[2], 1.42, .20, { ...gold(k), r: .07 });
-    S.push(HOME[0], HOME[1], HOME[2] + .15, { s: .62 }); doorway(S, k, 0, 2.3, 4.0, t, .35 + .65 * shine, { id: "pmo" }); S.pop(); plate(S, k, e.uv.PMO, HOME[0], HOME[1] - .62, HOME[2] + 1.36, { h: .62, lit: shine });
+    S.push(HOME[0], HOME[1], HOME[2] + .15, { s: .62 }); doorway(S, k, 0, 2.3, 4.0, t, .35 + .65 * shine, { id: "pmo" }); S.pop(); plate(S, k, e.uv.PMO, HOME[0], HOME[1] - .14, HOME[2] + 1.36, { h: .58, lit: shine });
     // the form it becomes
-    if (open > .02) { const s = .25 + .75 * open; S.layer(); S.push(DESK[0], DESK[1] + .15 * wave(t, 6) * .3, DESK[2], { rx: -.10 - (1 - open) * 1.1, s }); S.glow(0, 0, -.5, 4.3, c.info, .5 * open, { h: 3.1, add: k.dark }); S.slab(0, 0, 0, 6.35, 4.5, .20, { m: 0, c: c.panel, e: mix(c.edge, c.gold, .4), R: .30, r: .07, a: .98 }); S.mark(PIC, -.02, 1.72, .12, 5.7, .71, { q: e.uv.ask });
-      const chose = pop(q, 3.6, .6); CHIPS.forEach(([n, col], i) => { const x = -2.0 + i * 2.0, me = i ? 0 : chose; S.slab(x, .78, .13 + me * .12, 1.82, .80, .12, { m: 0, c: mix(mix(c.panel, c.onPanel, .09), c[col], me), e: mix(c.edge, c[col], .5 + .5 * me), R: .38, r: .05, pic: e.uv[me > .5 ? n : n + "0"], s: 1 + me * .06 }); if (me > .1) S.glow(x, .78, .1, 1.3, c[col], .6 * me, { h: .7, add: k.dark }); });
-      S.slab(0, -.42, .10, 5.82, .94, .06, { m: 2, c: k.dark ? c.deep : c.sheet, e: c.edge, R: .20, r: .03 }); const wr = step(q, 4.1, 5.1); if (wr > .01) { const uv = e.uv.words, W = 5.35; S.mark(PIC, -W / 2 + W * wr / 2, -.42, .15, W * wr, .60, { q: [uv[0], uv[1], uv[2] * wr, uv[3]] }); if (wr < 1) S.slab(-W / 2 + W * wr + .05, -.42, .16, .04, .5, .02, { m: 3, c: c.gold, R: .02, r: .008 }); }
-      const press = hold(q, 5.7, 6.2, .15), ready = step(q, 5.1, 5.4); S.glow(0, -1.58, .1, 2.2, k.dark ? c.gold : c.blueDeep, .5 * ready, { h: .8, add: k.dark }); S.slab(0, -1.58, .16 - press * .08, 3.3, .82, .16, { m: 0, c: k.dark ? c.gold : c.blueDeep, R: .40, r: .06, pic: e.uv.send, dim: .72 + .28 * ready + .1 * press, s: 1 - press * .05 }); S.pop(); }
+    if (open > .02) { const s = .25 + .75 * open; S.layer(); S.push(DESK[0], DESK[1] + .15 * wave(t, 6) * .3, DESK[2], { rx: -.10 - (1 - open) * 1.1, s }); S.glow(0, 0, -.5, 4.3, c.info, .5 * open, { h: 3.1, add: k.dark }); S.slab(0, 0, 0, 6.35, 4.0, .20, { m: 0, c: c.panel, e: mix(c.edge, c.gold, .4), R: .30, r: .07, a: .98 }); S.mark(PIC, -.02, 1.48, .12, 5.7, .71, { q: e.uv.ask });
+      const chose = pop(q, 3.6, .6); CHIPS.forEach(([n, col], i) => { const x = -2.0 + i * 2.0, me = i ? 0 : chose; S.slab(x, .60, .13 + me * .12, 1.82, .80, .12, { m: 0, c: mix(mix(c.panel, c.onPanel, .09), c[col], me), e: mix(c.edge, c[col], .5 + .5 * me), R: .38, r: .05, pic: e.uv[me > .5 ? n : n + "0"], s: 1 + me * .06 }); if (me > .1) S.glow(x, .60, .1, 1.3, c[col], .6 * me, { h: .7, add: k.dark }); });
+      S.slab(0, -.42, .10, 5.82, .80, .06, { m: 2, c: k.dark ? c.deep : c.sheet, e: c.edge, R: .20, r: .03 }); const wr = step(q, 4.1, 5.1); if (wr > .01) { const uv = e.uv.words, W = 5.35; S.mark(PIC, -W / 2 + W * wr / 2, -.42, .15, W * wr, .60, { q: [uv[0], uv[1], uv[2] * wr, uv[3]] }); if (wr < 1) S.slab(-W / 2 + W * wr + .05, -.42, .16, .04, .5, .02, { m: 3, c: c.gold, R: .02, r: .008 }); }
+      const press = hold(q, 5.7, 6.2, .15), ready = step(q, 5.1, 5.4); S.glow(0, -1.40, .1, 2.2, k.dark ? c.gold : c.blueDeep, .5 * ready, { h: .8, add: k.dark }); S.slab(0, -1.40, .16 - press * .08, 3.3, .82, .16, { m: 0, c: k.dark ? c.gold : c.blueDeep, R: .40, r: .06, pic: e.uv.send, dim: .72 + .28 * ready + .1 * press, s: 1 - press * .05 }); S.pop(); }
     // the letter on its way, with a line of light behind it
     const fly = (u) => [lerp(HOME[0], DESK[0], u), lerp(HOME[1] + 1.1, DESK[1] + .3, u) + Math.sin(Math.PI * u) * 1.0, lerp(HOME[2] + .7, DESK[2] + .4, u) + Math.sin(Math.PI * u) * 1.6], out_ = q < 2.6, u = out_ ? go : 1 - ret, seen = out_ ? step(q, .45, .8) * (1 - step(q, 2.1, 2.5)) : step(q, 6.6, 7.0) * (1 - step(q, 8.1, 8.4));
     if (seen > .02) { const [x, y, z] = fly(u), moving = out_ ? hold(q, .7, 2.0) : hold(q, 7.0, 8.3); for (let i = 1; i < 12; i++) { const [a, b, d] = fly(clamp(u + (out_ ? -1 : 1) * i * .035)); S.mark(GLOW, a, b, d, .9 - i * .05, .9 - i * .05, { c: out_ ? c.gold : c.green, a: .5 * moving * (1 - i / 12), face: "cam", add: k.dark }); }
@@ -121,9 +121,9 @@ export const answer = {
 function letter(S, k, x, y, z, s, o, seal) { const c = k.c; S.push(x, y, z, { ...o, s }); S.slab(0, 0, 0, 1.9, 1.26, .10, { m: 5, c: k.dark ? c.sheet : WHITE, e: c.sheetEdge, R: .08, r: .03 }); for (const d of [-1, 1]) S.slab(d * .46, .16, .065, 1.16, .035, .012, { m: 3, c: c.sheetEdge, R: .015, r: .005, rz: d * .56 }); S.slab(0, -.10, .08, .40, .40, .09, { m: 1, c: seal, R: .20, r: .04 }); S.pop(); }
 
 // ── messages in one place: the PMO and a manager write to each other, and the talk moves up as it grows ──
-const TALK = [[0, "How is the lift going?"], [1, "Installed and tested."], [0, "Good news, thank you."], [1, "Handover is next week."], [0, "We will be there."], [1, "See you on site."]], PACE = 2.5, LINE = 1.40;
+const TALK = [[0, "How is the lift going?"], [1, "Installed and tested."], [0, "Good news, thank you."], [1, "Handover is next week."], [0, "We will be there."], [1, "See you on site."]], PACE = 2.5, LINE = 1.32;
 export const updates = {
-  still: 9.1,
+  still: 9.55,
   pics(add, k) {
     TALK.forEach(([who, s], i) => { const h = 104, st = word(k, 600), w = Math.ceil(wide(s, 47, st) + 64); add("m" + i, w, h, (g) => say(g, s, 32, h / 2, 47, who ? "#FFFFFF" : k.hex.onPanel, st)); });
     add("PMO", 120, 120, (g, w, h) => say(g, "PMO", w / 2, h / 2, 42, k.dark ? "#1B1204" : "#FFFFFF", { ...word(k, 750), align: "center" })); add("You", 120, 120, (g, w, h) => say(g, "You", w / 2, h / 2, 44, "#FFFFFF", { ...word(k, 700), align: "center" }));
@@ -133,13 +133,13 @@ export const updates = {
     S.shade(0, -.4, 6.6, 2.4, 1, .3); S.pool(0, 1, 3.6, (n % 2 ? c.info : c.gold), .5, { add: k.dark });
     // the pane they appear on
     S.glow(0, 4.6, -1.2, 4.8, c.info, k.dark ? .40 : .16, { h: 4, add: k.dark }); S.slab(0, 4.62, -.75, 7.3, 6.25, .20, { m: 0, c: k.dark ? mix(c.deep, c.panel, .55) : mix(c.panel, c.edge, .14), e: c.edge, R: .40, r: .08, a: k.dark ? .72 : .80 }); for (const d of [-1, 1]) { S.post(d * 2.9, 0, -.85, .07, 1.6, { ...gold(k), r: .04 }); S.post(d * 2.9, 0, -.85, .36, .11, { ...gold(k), r: .05 }); }
-    for (let i = n - 4; i <= n; i++) { if (i < 0) continue; const [who, s] = TALK[i % TALK.length], uv = e.uv["m" + i % TALK.length], y = 2.62 + (up - i) * LINE, fresh = i === n ? pop(q, .45, .34) : 1, gone = 1 - step(y, 6.75, 7.35); if (fresh * gone < .02) continue;
+    for (let i = n - 4; i <= n; i++) { if (i < 0) continue; const [who, s] = TALK[i % TALK.length], uv = e.uv["m" + i % TALK.length], y = 2.50 + (up - i) * LINE, fresh = i === n ? pop(q, .45, .34) : 1, gone = 1 - step(y, 6.75, 7.35); if (fresh * gone < .02) continue;
       const h = .98, w = h * (uv ? uv[2] / uv[3] : 4), d = who ? 1 : -1, x = d * (2.62 - w / 2), sway = wave(t, 5.2, i * .27) * .03; if (i === n) S.glow(x, y, -.2, w * .7, who ? c.info : c.gold, .7 * fresh * (1 - step(q, .8, 1)), { h: 1.1, add: k.dark });
       S.slab(d * 3.12, y, .02, .84 * fresh, .84 * fresh, .16, { m: 0, c: who ? c.blue : k.dark ? c.gold : c.goldDeep, R: .42, r: .06, a: gone, pic: e.uv[who ? "You" : "PMO"], pa: gone }); S.slab(x, y + sway, .1, w, h, .18, { m: 0, c: who ? mine : c.panel, e: who ? mix(mine, WHITE, .5) : mix(c.edge, c.gold, .55), R: .36, r: .07, a: .98 * gone, pic: uv, pa: gone, s: fresh }); S.slab(d * 2.60, y - .26 + sway, .06, .30, .30, .12, { m: 0, c: who ? mine : c.panel, e: c.edge, R: .05, r: .04, rz: .78, a: gone, s: fresh }); }
     // somebody is writing
-    const typing = hold(q, .0, .50, .08), next = TALK[n % TALK.length][0], dx = next ? 1 : -1; if (typing > .02 && t > .2) { S.slab(dx * 1.80, 2.62, .1, 1.5, .78, .16, { m: 0, c: next ? mine : c.panel, e: c.edge, R: .38, r: .06, s: typing }); for (let i = 0; i < 3; i++) S.ball(dx * 1.80 + (i - 1) * .34, 2.62 + Math.max(0, wave(t, .8, -i * .14)) * .13, .30, .10 * typing, { c: next ? WHITE : c.gold }); }
+    const typing = hold(q, .0, .50, .08), next = TALK[n % TALK.length][0], dx = next ? 1 : -1; if (typing > .02 && t > .2) { S.slab(dx * 1.80, 2.50, .1, 1.5, .78, .16, { m: 0, c: next ? mine : c.panel, e: c.edge, R: .38, r: .06, s: typing }); for (let i = 0; i < 3; i++) S.ball(dx * 1.80 + (i - 1) * .34, 2.50 + Math.max(0, wave(t, .8, -i * .14)) * .13, .30, .10 * typing, { c: next ? WHITE : c.gold }); }
     // and the other side is told by email
-    const m = clamp((q - .62) / .38), at = clamp(m); if (m > 0 && TALK[n % TALK.length][0] === 1) { const u = step(at, 0, 1), x = lerp(1.0, -3.0, u), y = 2.62 + Math.sin(Math.PI * u) * 1.1, z = 1.5; S.glow(x, y, z - .1, .9, c.gold, .7 * Math.sin(Math.PI * at), { add: k.dark }); letter(S, k, x, y, z, .42 * Math.sin(Math.PI * at) ** .5, { rz: wave(at, 1) * .2, ry: .4 }, c.gold); }
+    const m = clamp((q - .62) / .38), at = clamp(m); if (m > 0 && TALK[n % TALK.length][0] === 1) { const u = step(at, 0, 1), x = lerp(1.0, -3.0, u), y = 2.50 + Math.sin(Math.PI * u) * 1.1, z = 1.5; S.glow(x, y, z - .1, .9, c.gold, .7 * Math.sin(Math.PI * at), { add: k.dark }); letter(S, k, x, y, z, .42 * Math.sin(Math.PI * at) ** .5, { rz: wave(at, 1) * .2, ry: .4 }, c.gold); }
   },
   guide: (t) => { const tt = t + PACE * 2.35, n = Math.floor(tt / PACE), q = tt / PACE - n, side = TALK[n % TALK.length][0]; return { x: 0, y: .10, z: 2.3, s: .80, look: [lerp(side ? -.5 : .5, side ? .5 : -.5, step(q, 0, .3)), .75], wave: side && q > .5 ? hold(q, .5, 1, .1) * .7 : 0, mood: "idle" }; },
 };
@@ -147,14 +147,14 @@ export const updates = {
 // ── dates and photos: the year on the wall, and the photos from the site in front of it ──
 const SHOW = 2.6, SHOTS = 5;
 export const dates = {
-  still: 3.4,
+  still: 3.4, tall: 1140,
   pics(add, k) { calendar.pics(add, k); for (let i = 0; i < 4; i++) add("ph" + i, 400, 310, (g, w, h) => photo(g, i, 0, 0, w, h, 10)); },
   paint(S, k, t, e) {
     const c = k.c; calendar.paint(S, k, t, e, { late: false, y: 5.78 });
     // a fan of photographs; one after the other comes up out of it
     S.shade(.8, 1.4, 5.0, 1.8, .9, .2, .5); S.pool(.8, 2, 3, c.gold, .4, { add: k.dark }); const n = Math.floor(t / SHOW), q = t / SHOW - n, me = n % SHOTS, fan = out(t, .2, 1.5);
-    for (let i = 0; i < SHOTS; i++) { const lift = i === me ? hold(q, .10, .98, .18) : 0, a = (i - 2) * -.27 * fan + wave(t, 5, i * .2) * .012, r = 4.5, x = .82 - Math.sin(a) * r * (1 - lift), y = -2.72 + Math.cos(a) * r + lift * 1.05, z = 1.0 + i * .16 + lift * 1.35; if (lift > .02) S.glow(x, y, z - .3, 2.2, c.gold, .55 * lift, { h: 1.8, add: k.dark });
-      S.push(x, y, z, { rz: a * (1 - lift), rx: -.12, s: 1 + lift * .28 }); S.slab(0, 0, 0, 2.34, 1.94, .07, { m: 5, c: WHITE, e: c.sheetEdge, R: .10, r: .025 }); S.slab(0, .05, .045, 2.14, 1.66, .02, { m: 5, c: WHITE, R: .06, r: .006, pic: e.uv["ph" + i % 4], dim: k.dark ? .82 + .18 * lift : 1 });
+    for (let i = 0; i < SHOTS; i++) { const lift = i === me ? hold(q, .10, .98, .18) : 0, a = (i - 2) * -.21 * fan + wave(t, 5, i * .2) * .012, r = 4.5, x = .62 - Math.sin(a) * r * (1 - lift), y = -2.72 + Math.cos(a) * r + lift * 1.05, z = 1.0 + i * .16 + lift * 1.35; if (lift > .02) S.glow(x, y, z - .3, 2.2, c.gold, .55 * lift, { h: 1.8, add: k.dark });
+      S.push(x, y, z, { rz: a * (1 - lift), rx: -.12, s: 1 + lift * .28 }); S.slab(0, 0, 0, 2.24, 1.84, .07, { m: 5, c: WHITE, e: c.sheetEdge, R: .10, r: .025 }); S.slab(0, 0, .045, 2.06, 1.60, .02, { m: 5, c: WHITE, R: .06, r: .006, pic: e.uv["ph" + i % 4], dim: k.dark ? .82 + .18 * lift : 1 });
       if (i === 2) { S.slab(0, .05, .12, .62, .62, .10, { m: 0, c: c.gold, R: .31, r: .04 }); S.turned("play", [[.001, .19], [.17, -.10], [.001, -.10]], { x: .03, y: .05, z: .19, rz: -TAU / 4, m: 3, c: k.dark ? c.deep : WHITE, sides: 3 }); } S.pop(); }
   },
   guide: (t) => ({ x: -2.62, y: .16, z: 1.6, s: .82, look: t < 2 ? [.3, .7] : [.72, .15 + .3 * wave(t, SHOW * 2)], point: hold(t % SHOW, .2, 2.4, .3) * .4 }),

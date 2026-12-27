@@ -156,7 +156,7 @@ export const ask = {
 // ── the six looks turn past, and the room takes on the light of the one in front ──
 const NEXT = 2.7;
 const carousel = (extra) => ({
-  still: 1.6, wide: 1024, tall: 1400,
+  still: 1.6, wide: 1024, tall: 1500,
   pics(add, k) { looks().forEach((l) => { add(l.key, 300, 540, (g, w, h) => portal(g, w, h, l.key)); }); looks().forEach((l) => nameTag(add, k, l.name, null, 84)); if (extra) ["bell", "face", "palette"].forEach((s) => add(s, 120, 120, (g, w, h) => icon(g, s, w / 2, h / 2, 74, k.hex.onPanel, 1.8))); },
   paint(S, k, t, e) {
     const c = k.c, L = e.looks || (e.looks = looks()), n = Math.floor(t / NEXT), u = n + step(t / NEXT - n, .62, 1), front = Math.round(u) % 6, w = L[front], calm = 1 - Math.abs(u - Math.round(u)) * 2, wash = hexOf(w.wash);
