@@ -793,7 +793,8 @@ export class Director {
     if (b.unless && b.unless(api)) return;
     const el = await this._need(b.click, ctx, b.label);
     this._check("click", el, ctx);
-    if (!b.keep && this.film) this.spot.clear();                 // what a click changes is not lit any more
+    // What a click changes is not lit any more: the light goes out before the page does.
+    if (!b.keep && this.film) { const lit = this.spot.lit; this.spot.clear(); if (lit && !this.rehearsal) await sleepRun(this.clock, 0.2, ctx.signal); }
     this.film?.press(el);
     el.click();
     if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx);

@@ -349,7 +349,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         // Documents at once: the Overview (with the manager's contact card) is on screen under 0.5 s.
         { tab: "documents", ready: '[data-tour="detail-documents"]' },
         { wait: '[data-tour="doc-card"]', min: 1, label: "document cards", when: () => story.docCount > 0 },
-        { fit: true, pad: 12, spot: [story.docCount > 0 ? { union: () => qa('[data-tour="doc-card"]').slice(0, 3).flatMap(texts) } : '[data-tour="detail-documents"]'] },
+        { fit: true, pad: 12, spot: [story.docCount > 0 ? { union: () => qa('[data-tour="doc-card"]').slice(0, 3).flatMap((c) => texts(c)) } : '[data-tour="detail-documents"]'] },
         // "Approved, partly released, 46 percent done": the project's own line of figures.
         { phrase: stageSay, frac: 0.45, when: () => story.docCount > 0, scroll: '[data-tour="detail-badges"]', block: "center", force: true },
         { when: () => story.docCount > 0, spot: ['[data-tour="detail-badges"] > :first-child', { union: '[data-strip="released"], [data-strip="progress"]' }] },
@@ -409,7 +409,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { figures: true },
         ] : []),
         // Who reports: the first projects with what is done, dashes included.
-        { phrase: "report", frac: 0.6, scroll: '[data-tour="perf-table"]', block: "start" },
+        { word: "of", frac: 0.55, scroll: '[data-tour="perf-table"]', block: "start" },
         { spot: [{ union: () => qa('td[data-col="pct"]').slice(0, 5).flatMap((e) => [e.parentElement.children[0], e]) }], pad: 4 },
       ],
     },
@@ -460,7 +460,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { spot: [metricOf(leadA, "Approved")], pad: 6 },
         { phrase: leadB === leadA ? "released" : sayC(leadB), frac: 0.42, spot: [metricOf(leadB, "Released")], pad: 6 },
         { figures: true },
-        { word: "each", frac: 0.68 },
+        { word: "each", frac: 0.6 },
         { scroll: () => h2hCol(leadB)?.querySelector('[data-tour="h2h-pms"]'), block: "center", force: true },
         { spot: [() => h2hCol(leadB)?.querySelector('[data-tour="h2h-pms"]')] },
       ],
@@ -528,7 +528,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
             unless: () => !!q(attr("data-comment", upd.lastCommentId)), label: "thread row" },
           { wait: attr("data-comment", upd.lastCommentId), label: "the manager's note" },
           { scroll: attr("data-comment", upd.lastCommentId), block: "center" },
-          { spot: [attr("data-comment", upd.lastCommentId)] },
+          { spot: [attr("data-comment", upd.lastCommentId)], view: { near: 1.5 } },
         ] : upd.variant === "newest" ? [
           { wait: '[data-tour="updates-list"] [data-project-id]', min: 1, label: "threads" },
           { spot: [{ union: () => qa('[data-tour="updates-list"] [data-project-id]').slice(0, 3) }] },
@@ -602,7 +602,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { say: "s18" },
         { do: "revealNav", arg: "reports" },
         { nav: "reports", ready: rep.id ? attr("data-report", rep.id) : "[data-report]" },
-        { spot: [{ union: () => (rep.id ? texts(q(attr("data-report", rep.id)), 260) : qa("[data-report]")) }], pad: 12 },
+        { spot: [{ union: () => (rep.id ? texts(q(attr("data-report", rep.id)), 260) : qa("[data-report]")) }], fit: true, pad: 12 },
         ...(rep.id && ["published", "draft", "nothing"].includes(rep.variant) ? [
           { word: rep.variant === "published" ? "published" : "draft", frac: 0.45,
             click: attr("data-report", rep.id), unless: () => !!q('[data-tour="report-viewer"]'), label: "the report" },
