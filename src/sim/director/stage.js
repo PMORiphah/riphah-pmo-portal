@@ -35,6 +35,15 @@ html[data-film] body{position:fixed;left:0;top:0;width:100vw;height:100vh;z-inde
 @media print{[data-sim-ui^="stage-"]{display:none!important}html[data-film]{overflow:visible;background:none}html[data-film] body{position:static;width:auto;height:auto;overflow:visible!important;transform:none!important;opacity:1!important}}
 `;
 
+/** How much of a scrolling box a bar that sticks to its top takes away from what lies under it (el: what is being shown; never its own bar). */
+const bars = new WeakMap();
+export function stuck(p, el) {
+  let l = bars.get(p); if (!l || l.some((s) => !s.isConnected)) {
+    l = []; const look = (n, deep) => { for (const c of n.children) { const s = getComputedStyle(c); if (s.position === "sticky" && s.top !== "auto" && c.offsetWidth > p.clientWidth * 0.5) l.push(c); else if (deep && !/auto|scroll/.test(s.overflowY)) look(c, deep - 1); } }; look(p, 3); bars.set(p, l);
+  }
+  return l.reduce((m, s) => (s.contains(el) || el.contains(s) || s.offsetHeight > p.clientHeight * 0.4 ? m : Math.max(m, (parseFloat(getComputedStyle(s).top) || 0) + s.offsetHeight)), 0);
+}
+
 // While the film scrolls a page, the charts do not hear of it: they would start drawing again at every step.
 let quiet = false;
 export const hush = (on) => { quiet = on; };

@@ -33,8 +33,7 @@ export default {
       { do: "revealNav", arg: "goals" },
       { nav: "goals", ready: COUNT },
       { spot: [COUNT] },
-      { phrase: `${sayInt(p.week)} completed`, ifWord: true, spot: [WEEK] },
-      { word: "week", ifWord: true },
+      ...(p.week ? [{ phrase: `${sayInt(p.week)} completed`, ifWord: true, spot: [WEEK] }, { word: "week", ifWord: true }] : []),
       { after: 2.4, figures: true },   // the tasks leave the screen with the next step
       { click: SHOW, unless: () => H.selected(H.q(SHOW)), label: "Presentations" },
       { wait: DECK, min: 1, label: "the presentations" },

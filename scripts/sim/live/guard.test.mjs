@@ -23,7 +23,7 @@ const navCmd = h("button", { "data-nav": "cmd" }, h("span", {}, "Capex Dashboard
 const navSettings = h("button", { "data-nav": "set" }, "Settings");
 const navActivity = h("button", { "data-nav": "log" }, "Activity Log");
 const tabDocs = h("button", { "data-tab": "documents" }, "Documents");
-const tabDeliv = h("button", { "data-tab": "deliverables" }, "Deliverables");
+const tabTodo = h("button", { "data-tab": "todo" }, "To-Do List");
 const stageEd = h("button", { "data-stage": "in_ed", title: "ED Review — 7 projects (6.4%)" }, h("span", {}, "7"));
 const stageMt = h("button", { "data-stage": "in_mt", title: "MT Review — 0 projects (0.0%)" }, h("span", {}, "0"));
 const cellFull = h("button", { "data-cell": "medium-high" }, h("span", {}, "26"));
@@ -32,7 +32,8 @@ const pencil = h("button", { "aria-label": "Edit project" }, "");
 const bin = h("button", { "aria-label": "Remove" }, "");
 const starBtn = h("button", {}, "Pin");
 const rowCell = h("td", {}, "Post-graduate hostel refit");     // a project title that starts with a deny word
-const projRow = h("tr", { "data-project-id": "p1" }, rowCell, h("td", {}, pencil, bin, starBtn));
+const bolt = h("button", { "data-quick": "p1", title: "Quick update" });
+const projRow = h("tr", { "data-project-id": "p1" }, rowCell, h("td", {}, pencil, bin, starBtn, bolt));
 const search = h("input", { "data-tour": "projects-search", type: "text" });
 const pastSearch = h("input", { "data-tour": "past-search", type: "text" });
 const otherInput = h("input", { type: "text", placeholder: "Filter name" });
@@ -68,7 +69,7 @@ const galCombo = h("button", { "data-tour": "gallery-campus", role: "combobox", 
 const otherCombo = h("button", { role: "combobox", "aria-expanded": "true" }, "All priorities");
 const option = h("div", { role: "option", "data-value": "A" }, "A");
 const listbox = h("div", { role: "listbox" }, option);
-dom.document.body.append(navCmd, navSettings, navActivity, tabDocs, tabDeliv, stageEd, stageMt, cellFull, cellEmpty, h("table", {}, projRow),
+dom.document.body.append(navCmd, navSettings, navActivity, tabDocs, tabTodo, stageEd, stageMt, cellFull, cellEmpty, h("table", {}, projRow),
   search, pastSearch, otherInput, note, compare, sortHead, delayed, assignBtn, dialog, otherDialog, h("table", {}, h("tr", {}, phoneCell)), mail, wa,
   editable, updList, updTab, pastRow, reportRow, back, publish, h2hOpen, viewBtn, modeBtn, kpiCard, tlCombo, galCombo, otherCombo, listbox);
 
@@ -78,12 +79,13 @@ allow("click", navCmd.children[0], {}, "the text inside a nav button");
 deny("click", navSettings, {}, "Settings page");
 allow("click", navActivity, {}, "the Activity Log (scene 33)");
 allow("click", tabDocs, {}, "Documents tab");
-deny("click", tabDeliv, {}, "Deliverables tab");
+deny("click", tabTodo, {}, "a tab no scene opens");
 allow("click", stageEd, {}, "a stage holding projects");
 deny("click", stageMt, {}, "a stage at 0");
 allow("click", cellFull, {}, "a matrix cell with risks");
 deny("click", cellEmpty, {}, "an empty matrix cell");
 allow("click", projRow, {}, "a project row");
+allow("click", bolt, {}, "Quick update, a button inside the row with a rule of its own");
 allow("click", rowCell, {}, "a cell of a project row (its title is not read as a word)");
 deny("click", pencil, {}, "the pencil inside a project row");
 deny("click", bin, {}, "the bin inside a project row");

@@ -12,6 +12,7 @@
 import { TABLES, MASK, CAPS, columnsOf, tablePath, scrubContacts, isTextColumn } from "./schema.js";
 import { TEMPLATES, keyOf, fill } from "./requests.js";
 import { packIds } from "../packs/index.js";
+import { deliverablesIds } from "./deliverables.js";
 import { selectPlan, candidatesOf, detectTestAccounts, testAccountCandidatesOf } from "./select.js";
 import { invariants as invariantsOf, validateSnapshot } from "./validate.js";
 import { canon, fingerprintOf } from "./canon.js";
@@ -59,21 +60,8 @@ async function pool(items, limit, fn) {
 export { detectTestAccounts };
 export const testAccountCandidates = testAccountCandidatesOf;
 
-// ── project_has_deliverables, computed locally (supabase/migrations/20261006_project_deliverables.sql:58-67) ──
-/** CAPEX project and (a linked PDD at "PMO Approved"/"All Approved", or any attachment, any kind,
- *  named PDD…, EPDD… or …charter…). Sorted ids. No RPC is called. */
-export function deliverablesIds(tables) {
-  const capex = new Set((tables.projects || []).filter((p) => p.portfolio === "capex").map((p) => p.id));
-  const yes = new Set();
-  for (const e of tables.epdd_pdds || []) {
-    if (e.linked_project_id && (e.epdd_status === "PMO Approved" || e.epdd_status === "All Approved")) yes.add(e.linked_project_id);
-  }
-  for (const a of tables.project_attachments || []) {
-    const n = a.file_name;
-    if (typeof n === "string" && (/^pdd/i.test(n) || /^epdd/i.test(n) || /charter/i.test(n))) yes.add(a.project_id);
-  }
-  return [...yes].filter((id) => capex.has(id)).sort(cmp);
-}
+// ── project_has_deliverables, computed locally: no RPC is called (deliverables.js) ──
+export { deliverablesIds };
 
 // ── media keys (contract §B.2.4) ─────────────────────────────────────────────
 /** Site-visit rows in key order: uploaded_at desc, then id asc. */

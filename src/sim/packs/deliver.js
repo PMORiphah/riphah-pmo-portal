@@ -1,2 +1,84 @@
-// Scene 25: Deliverables and PCR. The shape is described in index.js. null = not in the presentation yet.
-export default null;
+// Scene 25: Deliverables, then the change request (PCR) of the same project. The shape is described in index.js.
+import { sayInt, sayNumber } from "../live/say.js";
+import { deliverablesIds } from "../live/deliverables.js";
+
+const SUMMARY = '[data-deliv="summary"]', SEARCH = '[data-tour="projects-search"]', MONEY = '[data-pcr-reading="{delivDoc}"] [data-pcr-money]';
+const PCR_FILE = /(^|[^a-z])pcr([^a-z]|$)|change[\s_-]*request/i;   // ProjectPcr.jsx
+const DONE = new Set(["delivered", "installed", "handed_over"]);     // Deliverables.jsx
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const million = (v) => (v >= 1e6 ? [(v / 1e6).toFixed(1), "million"] : [String(Math.round(v / 1e3)), "thousand"]);
+
+export default {
+  scene: 25, key: "deliver", title: "Deliverables",
+  // The list without its notes, reasons and names; of a change request only what the PMO has checked, without its written answers.
+  tables: {
+    project_deliverables: { cols: "id:u,project_id:u,title:t,qty:n,unit:t,unit_cost:n,total:n,currency:t,source:t,confirmed:b,superseded:b,status:t,status_date:d,line_no:n,sort_order:n,pdd_id:n,pcr_id:u,"
+      + "prev_total:n,price_changed_at:ts,revised_title:t,revised_qty:n,revised_unit:t,revised_unit_cost:n,revised_total:n", rows: 5000 },
+    project_pcrs: { cols: "id:u,project_id:u,attachment_id:u,pcr_date:d,pcr_label:t,change_name:t,change_types:j,baseline_cost:n,additional_cost:n,revised_cost:n,start_date:d,finish_date:d,deliverables:j,"
+      + "confirmed:b,confirmed_at:ts,read_at:ts", filter: "confirmed=is.true", rows: 1000 },
+  },
+  // One with a checked change request, then one with something delivered, then a revised item, then the project scenes 6 to 8 follow.
+  plan: (tables, ctx, plan) => {
+    const docs = (tables.project_attachments || []).filter((a) => a.kind === "document"), open = new Set(deliverablesIds({ ...tables, project_attachments: docs })), of = {}, reading = {};
+    for (const d of tables.project_deliverables || []) if (!d.superseded && open.has(d.project_id)) (of[d.project_id] ||= []).push(d);
+    // The newest change request, as the PCR tab puts it on top.
+    for (const r of [...(tables.project_pcrs || [])].sort((a, b) => cmp(b.pcr_date || "", a.pcr_date || "") || cmp(a.id, b.id)))
+      if (r.confirmed && r.additional_cost != null && docs.some((a) => a.id === r.attachment_id && PCR_FILE.test(a.file_name || ""))) reading[r.project_id] ||= r;
+    const one = (tables.projects || []).filter((p) => of[p.id] && of[p.id].every((d) => d.confirmed)).map((p) => {
+      const list = of[p.id], r = reading[p.id] || null;
+      return { id: p.id, search: p.code && p.code !== "-" ? p.code : p.name, code: p.code, n: list.length, done: list.filter((d) => DONE.has(d.status)).length, revised: list.filter((d) => d.revised_title).length,
+        doc: r?.attachment_id ?? null, add: r && Number(r.additional_cost) >= 1000 ? Number(r.additional_cost) : 0 };
+    }).sort((a, b) => !!b.doc - !!a.doc || !!b.done - !!a.done || !!b.revised - !!a.revised || (b.id === plan.story?.id) - (a.id === plan.story?.id) || b.n - a.n || cmp(a.id, b.id))[0];
+    return one ? { skip: null, ...one, story: one.id === plan.story?.id } : { skip: "no project has a confirmed list of deliverables yet" };
+  },
+  slots: {
+    delivOf: (p) => { const s = p.story ? "Its deliverables" : "Another project's deliverables"; return { cap: s, say: s }; },
+    delivDone: (p) => { const [cap, say] = p.done === 0 ? [`none of ${p.n}`, `none of ${sayInt(p.n)}`] : p.done === p.n && p.n > 1 ? [`all ${p.n}`, `all ${sayInt(p.n)}`] : [`${p.done} of ${p.n}`, `${sayInt(p.done)} of ${sayInt(p.n)}`];
+      return { cap, say, screen: `${p.done} of ${p.n} delivered` }; },
+    delivRev: (p) => { const w = p.revised === 1 ? " was revised" : " were revised"; return { cap: p.revised + w, say: sayInt(p.revised) + w, screen: `${p.revised} revised` }; },
+    delivAdd: (p) => { const [n, w] = million(p.add); return { cap: `${n} ${w}`, say: `${sayNumber(n)} ${w}`, screen: `+${Math.round(p.add).toLocaleString("en-US")}` }; },
+  },
+  vars: (p) => ({ delivDoc: p.doc }),
+  lines: [
+    { id: "s25", minHold: 4,
+      main: [
+        { name: "pcr", when: (p) => !!p.doc, caption: "{delivOf}: {delivDone} have arrived.", figures: [`delivDone@${SUMMARY}`] },
+        { name: "revised", when: (p) => p.revised > 0, caption: "{delivOf}: {delivDone} have arrived, each ticked off; {delivRev}.", figures: [`delivDone@${SUMMARY}`, `delivRev@${SUMMARY}`] },
+        { name: "main", caption: "{delivOf}: {delivDone} have arrived, each ticked off with its date.", figures: [`delivDone@${SUMMARY}`] },
+      ],
+      short: "Deliverables: {delivDone} have arrived.", fallbacks: ["short"], bare: "Deliverables: what a project buys, ticked off as it arrives." },
+    { id: "s25b", minHold: 3.2, skipWhen: (plan) => !plan.deliver || !!plan.deliver.skip || !plan.deliver.doc, skipNote: null,
+      main: [
+        { name: "add", when: (p) => p.add > 0, caption: "Its change request adds {delivAdd} to the budget.", figures: [`delivAdd@${MONEY}`] },
+        { name: "main", caption: "Its change request, read and checked, is beside them." },
+      ],
+      short: "Its change request adds {delivAdd}.", fallbacks: [], bare: "Its change request has a tab of its own." },
+  ],
+  steps: (H, p) => {
+    const row = `tr${H.attr("data-project-id", p.id)}`, HEAD = '[data-tour="detail-hero"]';
+    const here = () => { const h = H.q(HEAD); return !!h && (p.story ? H.storyOpen() : H.hasText(h, p.search)); };
+    const out = () => !here(), inside = () => !!H.q(HEAD) && !here();
+    return {
+      page: "proj",
+      beats: [
+        { say: "s25" },
+        // From the project before it, or from anywhere: the list, its row, the project.
+        { click: H.NAV("proj"), when: inside, label: "back to the projects" },
+        { nav: "proj", ready: SEARCH, when: out },
+        { type: SEARCH, text: p.search, cps: 60, when: out },
+        { click: row, when: out, label: "the project's row" },
+        { tab: "deliverables", ready: SUMMARY },
+        { spot: [SUMMARY] },
+        { after: 2.2, figures: true },
+        { when: () => !p.doc || p.revised > 0, spot: [{ union: () => [H.q(SUMMARY), ...H.qa(".deliv-row").slice(0, 6)] }] },
+        ...(p.doc ? [
+          { say: "s25b" },
+          { tab: "pcr", ready: "[data-pcr-money]" },
+          { spot: [`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`] },
+        ] : []),
+      ],
+    };
+  },
+  guard: { tab: ["deliverables", "pcr"] },
+  load: () => import("../../ProjectPcr.jsx"),
+};

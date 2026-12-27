@@ -5,8 +5,9 @@
 // comes up where it belongs and holds on to the element in every frame while the page scrolls. When the subject changes, the old light goes out first.
 // It is drawn in portal coordinates on a layer the camera carries along (camera.js), so it cannot lag behind a camera movement.
 import { all } from "./dom.js";
+import { stuck } from "./stage.js";
 
-const DIM = 0.3, OUT = 150, IN = 260, SETTLE = 3, PATIENCE = 800, MAX = 3, EDGE = 4;
+const DIM = 0.22, OUT = 150, IN = 260, SETTLE = 3, PATIENCE = 800, MAX = 3, EDGE = 4;
 const W = () => window.innerWidth, H = () => window.innerHeight, sum = (b) => b.w * b.h;
 const join = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y, r: Math.max(a.r, b.r) }; };
 const near = (a, b, d) => a.x < b.x + b.w + d && b.x < a.x + a.w + d && a.y < b.y + b.h + d && b.y < a.y + a.h + d;
@@ -42,7 +43,7 @@ export class Spotlight {
     if (!el.isConnected || !document.body.contains(el)) return null; const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
     let up = this.clips.get(el); if (!up) { up = []; for (let p = el.parentElement, fixed = getComputedStyle(el).position === "fixed"; p && p !== document.body && !fixed; p = p.parentElement) { const s = getComputedStyle(p); if (/auto|scroll|hidden|clip/.test(s.overflow + s.overflowY)) up.push(p); fixed = s.position === "fixed"; } this.clips.set(el, up); }
     let x1 = Math.max(0, r.left), y1 = Math.max(0, r.top), x2 = Math.min(W(), r.right), y2 = Math.min(H(), r.bottom);
-    for (const p of up) { const q = p.getBoundingClientRect(); x1 = Math.max(x1, q.left); y1 = Math.max(y1, q.top); x2 = Math.min(x2, q.right); y2 = Math.min(y2, q.bottom); }
+    for (const p of up) { const q = p.getBoundingClientRect(); x1 = Math.max(x1, q.left); y1 = Math.max(y1, q.top + (p.scrollTop > 0 ? stuck(p, el) : 0)); x2 = Math.min(x2, q.right); y2 = Math.min(y2, q.bottom); }
     return x2 - x1 < 2 || y2 - y1 < 2 ? null : { x: x1, y: y1, w: x2 - x1, h: y2 - y1, r: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 };
   }
   /** One area around some elements, with air around it; it remembers whose it is. */
@@ -67,7 +68,7 @@ export class Spotlight {
 
   /** Runs in every frame, after scrolling and the camera. */
   step(now) {
-    const n = this.nodes, dt = Math.min(64, now - this.last); this.last = now; if (!n) return; const w = this.want, free = this.film ? this.film.inPlace : true;
+    const n = this.nodes, dt = Math.min(400, now - this.last); this.last = now; if (!n) return; const w = this.want, free = this.film ? this.film.inPlace : true;
     if (w && free) {
       const boxes = this.measure(w); w.still = boxes.length && same(boxes, w.boxes) ? w.still + 1 : 0; w.boxes = boxes;
       if (!w.lit && boxes.length && (w.still >= SETTLE || now - w.at > PATIENCE)) {

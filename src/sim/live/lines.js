@@ -52,8 +52,8 @@ const OWN = [
     main: [{ name: "main", caption: "The Riphah PMO Portal follows capital projects, from proposal to handover." }],
     short: "Riphah PMO Portal: capital projects, one place.", fallbacks: [], bare: null },
   { id: "o2", scene: 0, minHold: 0, critical: true, kicker: "Portal data as of {dateText}, {hhmm} PKT",
-    main: [{ name: "main", caption: "We'll see current portal data: money, projects, sites, people, reports. Money first." }],
-    short: "Current portal data. Money first.", fallbacks: [], bare: null },
+    main: [{ name: "main", caption: "We'll see current portal data: budget, projects, sites, people, reports. Budget first." }],
+    short: "Current portal data. Budget first.", fallbacks: [], bare: null },
 
   // ── 1 Capex dashboard (critical) ─────────────────────────────────────────
   // {closedN}: ", 3 PCDs received" (PCDs Received card, PMO 22 Oct 2026) [new]; "" when none
@@ -150,11 +150,11 @@ const OWN = [
       { name: "nostory", when: (p) => !p.story, caption: "Projects: every capital project, searchable by name or ID.",   // [new]
         short: "Projects: every capital project, searchable by name or ID." },
       { name: "closed", when: (p) => p.story.kind === "closed", caption: "Projects: let's follow a finished one, the {alias}.",
-        figures: ['alias@[data-tour="detail-hero"]'] },
+        figures: ['alias@tr[data-project-id="{storyId}"]'] },
       { name: "progress", caption: "Projects: let's follow one that reports progress, the {alias}.",
-        figures: ['alias@[data-tour="detail-hero"]'] },
+        figures: ['alias@tr[data-project-id="{storyId}"]'] },
     ],
-    short: "Let's open the {alias}.", fallbacks: [],
+    short: "Projects: let's follow the {alias}.", fallbacks: [],
     bare: "Projects: every capital project, searchable by name or ID." },                    // [new]
 
   // ── 7 Documents (inside the story project) ───────────────────────────────
@@ -378,8 +378,8 @@ export const LINES = Object.freeze([...OWN, ...PACK_LINES].sort((a, b) => inOrde
  * { lineId: { short?, main: { entryName: caption } } } [new]
  */
 export const SHARED_TEXTS = Object.freeze({
-  o2: { main: { main: "Data as of {dateText}: money, projects, sites, people, reports. Money first." },
-    short: "Portal data as of {dateText}. Money first." },
+  o2: { main: { main: "Data as of {dateText}: budget, projects, sites, people, reports. Budget first." },
+    short: "Portal data as of {dateText}. Budget first." },
   s13: { main: { none: "On {assignCampus}, Assign PM previews first: nothing to assign." } },
 });
 

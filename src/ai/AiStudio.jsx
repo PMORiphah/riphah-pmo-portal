@@ -142,12 +142,12 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpe
     { label:"Spend so far", value:fmtUsd(spend), sub: jobs.length ? `${jobs.length} jobs · ${d.usage.length} calls` : "No calls logged yet",
       icon:Coins, color:T.gold, countUp:false, "data-ai-kpi":"spend" },
     { label:"Documents read", value:`${docsRead} / ${docsTotal}`, sub:`${pct(docsRead, docsTotal)}% of project documents`,
-      icon:FileText, color:T.blueBright, meter: docsTotal ? docsRead / docsTotal : 0, countUp:false, "data-ai-kpi":"docs" },
+      icon:FileText, color:T.blueBright, meter: docsTotal ? docsRead / docsTotal : 0, countUp:false, "data-ai-kpi": "docs" },
     { label:"Photos captioned", value:`${photosRead} / ${photosTotal}`, sub:`${pct(photosRead, photosTotal)}% of site-visit photos`,
       icon:Camera, color:T.positive, meter: photosTotal ? photosRead / photosTotal : 0, countUp:false, "data-ai-kpi":"photos" },
     { label:"Open suggestions", value:String(openCount), sub:openSub,
-      icon:Inbox, color:T.violet || T.blue, countUp:false, "data-ai-kpi":"open" },
-  ];
+      icon:Inbox, color:T.violet || T.blue, countUp:false, "data-ai-kpi": "open" },
+  ].slice(window.__PMO_SIM__ ? 1 : 0);   // the Simulation has not read what the calls cost
   const title = openCount
     ? `${openCount} suggestion${openCount === 1 ? "" : "s"} waiting, ${docsRead} of ${docsTotal} documents read`
     : `Inbox clear, ${docsRead} of ${docsTotal} documents read`;
@@ -167,7 +167,7 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpe
         onOpenProject={onOpenProject} onOpenPast={onOpenPast} />
       <Readings T={T} session={session} supa={supa} isCompact={isCompact} docs={d.docs} media={d.media}
         projById={projById} pddById={pddById} onOpenProject={onOpenProject} />
-      <CostChart T={T} usage={d.usage} isCompact={isCompact} total={spend} />
+      {!window.__PMO_SIM__ && <CostChart T={T} usage={d.usage} isCompact={isCompact} total={spend} />}
       </>}
      </div>
     </div>

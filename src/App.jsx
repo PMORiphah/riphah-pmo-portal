@@ -4297,8 +4297,8 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
       })()}
 
       {/* Today's briefing, below the hero and above the tabs: PMO and Head PMO only (PMO, 22 Dec 2026; a Head
-          PMO's session reads role "pmo"). Not in the Simulation. */}
-      {AI_ON && supaFn && session?.role === "pmo" && typeof window !== "undefined" && !window.__PMO_SIM__ && (
+          PMO's session reads role "pmo"). In the Simulation: the briefing stored last, if there is one. */}
+      {AI_ON && supaFn && session?.role === "pmo" && (
         <Suspense fallback={null}>
           <TodaysBriefing T={T} session={session} supa={supaFn} onSelectProject={onSelectProject} isCompact={vp.isCompact} closeKey={activeTab} />
         </Suspense>

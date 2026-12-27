@@ -10,14 +10,15 @@
 //     boundary events when it reports them, else the line's own timing estimate;
 //   - every action (click, type, pick, key, storage, helper) is checked by guard.js first; a refused
 //     action leaves the scene out ("blocked action");
-//   - every ready condition has 5 s of run time; on a miss the scene is tried once more, then left out
-//     with a note only the presenter sees;
+//   - a ready condition is waited for as long as a slow laptop needs (a page 14 s, anything else 9 s); after that the scene is
+//     tried once more without saying its line again, if there is time, else left out with a note only the presenter sees;
 //   - each line's figures (the numbers it says) are checked on screen: in the run they are recorded,
 //     in the silent rehearsal (mode "rehearsal") a failing line moves to its next candidate whose
 //     figures are on screen, down to its figure-free line;
-//   - the deadline governor: at each scene start, run time so far + what the remaining scenes need at
-//     the voice's measured speed; over GOVERN_AT → this scene uses its short line and shorter holds;
-//   - the hard cut: at CUT_AT of run time the run goes to the closing card, whatever is happening.
+//   - the deadline governor: at each scene start, run time so far + what the remaining scenes need at the voice's measured speed
+//     and at this computer's pace; over GOVERN_AT → this scene uses its short line and shorter holds; when short lines are not
+//     enough, scenes are left out, the least important first (SPARE), so that the end is always reached;
+//   - the cut: when only the closing line still fits before CUT_AT, the run goes to the closing, whatever is happening.
 // The run report v2 is kept on window.__PMO_SIM_REPORT__ (run mode only).
 import { RunClock, Aborted, WaitTimeout, checkAbort, sleepRun, sleepUntil, nextFrame, tick } from "./clock.js";
 import * as D from "./dom.js";
@@ -27,7 +28,10 @@ import { LIMIT, GOVERN_AT, CUT_AT } from "../live/timing.js";
 
 export { LIMIT, GOVERN_AT, CUT_AT };
 const CUT_POLL = 40;          // ms between hard-cut checks
-export const WAIT_LIMIT = 5;
+export const WAIT_LIMIT = 5;      // the rehearsal; the run waits longer
+const WAIT_RUN = 9, WAIT_PAGE = 14, PACE = 0.3;   // PACE: seconds a scene takes beyond its words, before this run has shown it
+/** What a slow computer leaves out first. The last ones carry their chapter; the opening, the dashboard, what is paid and the projects are never left out. */
+export const SPARE = Object.freeze([33, 22, 24, 32, 8, 14, 29, 28, 10, 2, 25, 13, 31, 23, 7, 3, 30, 17, 15, 27, 21, 9, 26, 19, 5, 16, 12, 18, 11]);
 export const FIGURE_WAIT = 5;     // a figure check in the rehearsal waits up to 5 s for the text
 export const SHORT_HOLD = 0.7;    // a short scene keeps 70 % of its holds
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -80,6 +84,8 @@ export class Director {
     this.cutTimer = 0;
     this.report = null;
     this.target = null;            // the scene a jump is heading for, until it starts
+    this.pace = [];                // what the last scenes took beyond their words
+    this.dropped = new Set();      // scenes the governor leaves out for time
     this.state = { phase: "begin", scene: -1, sceneN: 0, chapter: 0, caption: "", kicker: "", speaking: false,
       mini: false, short: false, paused: false, note: "", busy: false, presenter: "dock", lineId: null };
   }
@@ -110,6 +116,7 @@ export class Director {
   start() {
     this._newReport();
     this.snaps.clear();
+    this.pace = []; this.dropped.clear();
     this.clock.reset();
     this.clock.start();
     this.paused = false;
@@ -170,7 +177,8 @@ export class Director {
     this.report.jumps.push({ to: this.scenes[i].n, restored: !!snap });
     this.report.total = null;
     this._set({ phase: "running", paused: false, note: "", mini: false, presenter: "dock" });
-    this.film?.jump();
+    this.dropped.clear();
+    this.film?.jump(i === 0, this.scenes[i].page);
     this._watchCut();
     this._go(i, true);
   }
@@ -236,17 +244,19 @@ export class Director {
           short: false, skipped: true, waits: [], notes: [sc.skipReason || "left out"], figureChecks: [] });
         continue;
       }
+      if (!(jumped && k === i) && this._late(k)) continue;
       await this._scene(k, signal);
     }
   }
 
   _watchCut() {
     clearInterval(this.cutTimer);
-    // Checked every 40 ms, from 40 ms before the cut, so the cut never fires after CUT_AT.
     this.cutTimer = setInterval(() => {
-      if (this.state.phase === "running" && !this.paused && this.clock.now() >= CUT_AT - CUT_POLL / 1000) this._cut();
+      if (this.state.phase === "running" && !this.paused && this.clock.now() >= CUT_AT - this._ending() - CUT_POLL / 1000) this._cut();
     }, CUT_POLL);
   }
+  /** Seconds the closing line needs. */
+  _ending() { const k = this.scenes.findIndex((s) => s.closing); return k < 0 ? 0 : this.estimate(k, true) + 0.3; }
   _cut() {
     clearInterval(this.cutTimer);
     if (this.report) this.report.cut = r2(this.clock.now());
@@ -269,31 +279,32 @@ export class Director {
     const report = this.report;              // this run's report (a Restart starts a new one)
     const rec = this._newRec(sc);
     try { this.snaps.set(i, this.backend.snapshot()); } catch { rec.notes.push("no snapshot"); }
-    const short = this.rehearsal ? false : this._govern(i);
+    const short = this.rehearsal ? false : this._govern(i), need = this.estimate(i, short);
     const ch = this.chapterOf(sc.n);
     rec.short = short;
     rec.rate = +this.narrator.rate.toFixed(3);
     rec.wpm = Math.round(this.narrator.wpm);
     if (this.target === i) this.target = null;
     this._set({ scene: i, sceneN: sc.n, chapter: ch ? ch.n : 0, short, kicker: sc.kicker || this._defaultKicker(sc.n) });
-    this.film?.scene(ch ? ch.n : 0, !!ch && this.scenes.find((s) => !s.skip && this.chapterOf(s.n) === ch) === sc);
+    this.film?.scene(ch ? ch.n : 0, !!ch && this.scenes.find((s) => !s.skip && !this.dropped.has(s.n) && this.chapterOf(s.n) === ch) === sc, sc.page);
     for (let attempt = 0; attempt < 2; attempt++) {
       rec.tries = attempt + 1;
       const ctx = { signal, short, rec, line: null, scene: sc };
       try {
         await this._steps(sc.setup || [], ctx, true);
-        this.film?.ready();
+        if (!(sc.beats || []).some((b) => b.nav)) this.film?.ready();   // else its page is on the way (_nav)
         await this._steps(sc.beats || [], ctx, false);
         await this._finishLine(ctx);
         break;
       } catch (e) {
         if (e instanceof Aborted) {
-          // Stopped by a control or the hard cut: still in the report, marked as such.
+          // Stopped by a control or the cut: still in the report, marked as such.
           rec.end = signal.stoppedAt ?? r2(this.clock.now()); rec.dur = r2(rec.end - rec.start); rec.notes.push("stopped");
           if (!this.rehearsal) report?.scenes.push(rec);
           throw e;
         }
-        this.narrator.cancel();
+        const again = e instanceof WaitTimeout && attempt === 0 && (this.rehearsal || !this._over(i + 1));
+        if (!again) this.narrator.cancel();
         if (e instanceof G.ReadOnlyViolation) {
           rec.notes.push(`skipped: ${e.message}`);
           rec.skipped = true;
@@ -310,10 +321,10 @@ export class Director {
         }
         const what = e instanceof WaitTimeout ? e.what : `error: ${String(e && e.message || e).slice(0, 120)}`;
         if (!(e instanceof WaitTimeout)) console.warn("[simulation] scene", sc.n, e);
-        if (attempt === 0) {
+        if (again || (attempt === 0 && !(e instanceof WaitTimeout))) {
           rec.notes.push(`retried after: ${what}`);
           try { const s = this.snaps.get(i); if (s) this.backend.restore(s); } catch { /* ignore */ }
-          this.film?.cover();
+          this.film?.cover(sc.page);
           await this._tidy(signal, sc);
           continue;
         }
@@ -327,14 +338,14 @@ export class Director {
     for (const id of sc.lines || []) { const L = this.lines.get(id); if (L) rec.use[id] = L.candidates?.[L.use]?.name ?? null; }
     rec.end = r2(this.clock.now());
     rec.dur = r2(rec.end - rec.start);
-    if (!this.rehearsal) report?.scenes.push(rec);
+    if (!this.rehearsal) { report?.scenes.push(rec); this.film?.ready(); this.pace.push(Math.max(0, rec.dur - need)); }
     return rec;
   }
 
   async _close(k, signal, cut) {
     clearInterval(this.cutTimer);
     const sc = this.scenes[k];
-    const rec = { ...this._newRec(sc), notes: cut ? ["hard cut"] : [], tries: 1 };
+    const rec = { ...this._newRec(sc), notes: cut ? ["the run was cut here"] : [], tries: 1 };
     this.spot.clear();
     if (this.hovered) { D.unhover(this.hovered); this.hovered = null; }
     if (this.target === k) this.target = null;
@@ -343,9 +354,10 @@ export class Director {
     const ch = this.chapterOf(sc.n);
     this._set({ phase: "closing", scene: k, sceneN: sc.n, chapter: ch ? ch.n : 0, mini: false, paused: false, presenter: "dock" });
     this.film?.close();
-    // The closing line must also end inside the limit: when it would not (presenter pauses late in
-    // the run), its caption shows without being spoken, as after the hard cut.
+    // The closing line must also end inside the limit: when it would not (a jump late in the run),
+    // its caption shows without being spoken.
     const L0 = this.lines.get((sc.lines || [])[0]);
+    cut = false;
     const need = L0 ? Math.max(this._hold(L0, short), this.narrator.estimate(countWords(this._text(L0, short).speech))) : 0;
     if (!cut && this.clock.now() + need > CUT_AT) { cut = true; rec.notes.push("closing line shown, not spoken (time)"); }
     if (!cut) {
@@ -392,10 +404,25 @@ export class Director {
     }
     return t + (sc.extra || 0);
   }
+  /** What a scene takes on this computer beyond its words, learned from the last scenes. */
+  _pace() { const l = this.pace.slice(-4); return (PACE * 2 + l.reduce((a, b) => a + b, 0)) / (2 + l.length); }
+  /** Seconds from scene i to the end, without the scenes in `out`. */
+  _rest(i, short, out = null) {
+    let t = 0; const pace = this._pace();
+    for (let j = i; j < this.scenes.length; j++) { const s = this.scenes[j]; if (!s.skip && !out?.has(s.n)) t += this.estimate(j, short) + (s.closing ? 0 : pace); }
+    return t;
+  }
+  _over(i) { return this.clock.now() + this._rest(i, true) > GOVERN_AT; }
+  /** Whether scene i is left out for time. Worked out anew at every scene: a computer that gets faster gets its scenes back. */
+  _late(i) {
+    const at = this.clock.now(), ahead = new Set(this.scenes.slice(i).filter((s) => !s.skip && !s.closing).map((s) => s.n)), out = new Set();
+    for (const n of SPARE) { if (at + this._rest(i, true, out) <= GOVERN_AT) break; if (ahead.has(n)) out.add(n); }
+    this.dropped = out; const sc = this.scenes[i]; if (!out.has(sc.n)) return false;
+    this.report?.scenes.push({ ...this._newRec(sc), end: r2(at), dur: 0, skipped: true, reason: "left out for time", notes: ["left out for time"] });
+    this._set({ note: `Scene ${sc.n} left out (time)` }); return true;
+  }
   _govern(i) {
-    const at = this.clock.now();
-    let rest = 0;
-    for (let j = i; j < this.scenes.length; j++) rest += this.estimate(j, false);
+    const at = this.clock.now(), rest = this._rest(i, false);
     const short = at + rest > GOVERN_AT;
     this.report?.governor.push({ n: this.scenes[i].n, at: r2(at), projected: r2(at + rest), short });
     return short;
@@ -406,6 +433,8 @@ export class Director {
     const L = this.lines.get(id);
     if (!L) { ctx.rec.notes.push(`no line ${id}`); return; }
     if (L.skip) { ctx.rec.notes.push(`line ${id} left out`); return; }
+    // The scene is tried again because its page was late: the line has been said (or is being said), only the screen is caught up.
+    const said = ctx.rec.said?.get(id); if (said && !this.rehearsal) { ctx.line = said; this._set({ caption: said.caption, lineId: id }); return; }
     const short = ctx.short || !!L.compact;
     const t = this._text(L, short);
     const text = t.speech || "";
@@ -413,7 +442,7 @@ export class Director {
     const line = { id, L, start: this.clock.now(), spokeAt: this.clock.now(), hold: this._hold(L, ctx.short), text, toks,
       words: toks.length, wpm: Math.max(60, this.narrator.wpm), charIndex: -1, result: null, checked: false, short };
     const kicker = L.kicker || ctx.scene.kicker || this._defaultKicker(ctx.scene.n);
-    this.line = line;
+    this.line = line; line.caption = t.caption; Object.defineProperty(ctx.rec, "said", { value: ctx.rec.said || new Map(), configurable: true }).said.set(id, line);
     this._set({ caption: t.caption, lineId: id, kicker, speaking: !this.rehearsal && this.narrator.voiceOn });
     if (this.rehearsal) {
       line.result = { read: true, rehearsal: true };
@@ -584,7 +613,7 @@ export class Director {
       if (!ok) return;                                      // ifWord and the word is not said
     }
     if (b.figures) return this._figures(ctx);
-    if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1700); return; }
+    if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1700, 300); return; }
     if (b.nav) return this._nav(b, ctx);
     if (b.tab) return this._tab(b, ctx);
     if (b.click) return this._click(b, ctx);
@@ -689,10 +718,10 @@ export class Director {
   async _wait(b, ctx) {
     if (b.soft) {
       // A cosmetic condition (a tooltip's text): noted when it does not hold, never a reason to retry.
-      try { await this._wait({ ...b, soft: false }, ctx); } catch (e) { if (!(e instanceof WaitTimeout)) throw e; ctx.rec.notes.push(`not seen: ${e.what}`); }
+      try { await this._wait({ ...b, soft: false, timeout: b.timeout ?? WAIT_LIMIT }, ctx); } catch (e) { if (!(e instanceof WaitTimeout)) throw e; ctx.rec.notes.push(`not seen: ${e.what}`); }
       return;
     }
-    const limit = b.timeout ?? WAIT_LIMIT;
+    const limit = b.timeout ?? (b.page ? WAIT_PAGE : this.rehearsal ? WAIT_LIMIT : WAIT_RUN);
     const label = b.label || (typeof b.wait === "string" ? b.wait : "condition") + (b.text ? ` "${b.text}"` : "");
     const t0 = this.clock.now();
     const w0 = performance.now();
@@ -712,15 +741,16 @@ export class Director {
   }
 
   async _nav(b, ctx) {
-    const id = b.nav;
-    if (!D.isNavActive(id)) {
+    const id = b.nav, stands = () => D.isNavActive(id) && (!b.ready || this._ready({ ...b, wait: b.ready }));
+    if (D.isNavActive(id)) { if (!stands()) this.film?.cover(id); } else {
       const el = await this._need(D.attr("data-nav", id), ctx, `nav ${id}`);
       this._check("click", el, ctx);
       if (this.film) { await this.film.turn(el, () => el.click()); checkAbort(ctx.signal); } else el.click();
     }
-    await this._wait({ test: () => D.isNavActive(id), label: `page ${id}` }, ctx);
-    if (b.ready) await this._wait({ wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
+    await this._wait({ test: () => D.isNavActive(id), label: `page ${id}`, page: true }, ctx);
+    if (b.ready) await this._wait({ page: true, wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
     this.film?.ready();
+    await this.film?.shown();
   }
 
   async _tab(b, ctx) {

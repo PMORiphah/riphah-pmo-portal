@@ -289,7 +289,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
         padding: isCompact ? `calc(env(safe-area-inset-top, 0px) + ${SP.sm}px) ${SP.sm}px ${SP.sm}px ${SP.md}px` : `${SP.md}px ${SP.lg}px`,
         borderBottom:`1px solid ${T.border}` }}>
         <Search size={17} color={a.goldInk} style={{ flexShrink:0 }} aria-hidden="true" />
-        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
+        <input ref={inputRef} data-tour="search-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
           aria-label="Search the portal" role="combobox" aria-expanded="true" aria-controls="pmo-ss-list"
           placeholder={isCompact ? "Projects, documents, photos…" : "Search projects, documents, site photos, PDDs, pages…"}
           enterKeyHint="go"

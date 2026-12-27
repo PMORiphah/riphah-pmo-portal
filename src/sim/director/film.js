@@ -2,18 +2,18 @@
 // and the chapter moments. Nothing here makes a scene wait longer than a few frames: movement runs beside the spoken line.
 //
 // state (for the React layers): mode "begin" | "opening" | "chapter" | "run" | "closing" · chapter (its number) · moment (true while the chapter's name
-// stands beside the portal) · top (the caption bar has moved to the top, because what is shown lies low on the page).
+// stands beside the portal) · named (the portal has stepped back: number and name appear) · top (the caption bar has moved to the top, because what is shown lies low on the page).
 import { Camera } from "./camera.js";
 import { Spotlight } from "./spotlight.js";
-import { everyFrame, hush, stage } from "./stage.js";
+import { everyFrame, hush, stage, stuck } from "./stage.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), W = () => window.innerWidth, H = () => window.innerHeight;
 const FADE = [{ transform: "translateX(0)", opacity: 0 }, { transform: "translateX(0)", opacity: 1 }];   // for people who asked for less movement
-const MOMENT = 1080, LONGEST = 2800, soft = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2);
+const MOMENT = 900, LONGEST = 3000, soft = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2);
 
 export class Film {
   constructor() {
-    stage(); this.camera = new Camera(); this.light = new Spotlight(this); this.state = { mode: "begin", chapter: 0, moment: false, top: false }; this.listeners = new Set();
+    stage(); this.camera = new Camera(); this.light = new Spotlight(this); this.state = { mode: "begin", chapter: 0, moment: false, named: false, top: false }; this.listeners = new Set();
     this.placed = 0; this.turning = null; this.rolling = null; this.nodes = {}; this.sizes(); this.onSize = () => this.sizes(); window.addEventListener("resize", this.onSize);
     this.off = [everyFrame(0, (now) => this.step(now)), everyFrame(2, (now) => this.light.step(now))];
   }
@@ -37,19 +37,20 @@ export class Film {
 
   // ---- the parts of the film ----
   begin() { this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "begin", moment: false, chapter: 0, top: false }); this.soon(() => this.camera.back({ ms: 900 })); }
-  open() { this.light.clear(); this.placed = 0; this.sizes(); this.set({ mode: "opening", moment: false, chapter: 0, top: false }); this.camera.away({ ms: 800 }); }
+  open() { this.later = null; this.light.clear(); this.uncover(0); this.placed = 0; this.sizes(); this.set({ mode: "opening", moment: false, chapter: 0, top: false }); this.camera.away({ ms: 800 }); }
   close() { this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "closing", moment: false, top: false }); this.soon(() => (document.querySelector("[data-stage-slot]") ? this.camera.back({ ms: 1300 }) : this.camera.away({ ms: 1300 }))); }
   soon(fn) { const id = (this.later = {}); requestAnimationFrame(() => requestAnimationFrame(() => { if (this.later === id) fn(); })); }
-  /** The portal comes forward and becomes the whole window again. */
-  forward(ms = 1000) { this.later = null; this.set({ moment: false }); this.placed = performance.now() + (this.calm ? 0 : ms * 0.42); this.camera.rest({ ms }); }
+  /** What stands beside the portal goes out first (wait), then the portal comes forward and becomes the whole window again. */
+  forward(ms = 1000, wait = 190) { this.set({ moment: false, named: false }); this.placed = performance.now() + (this.calm ? 0 : wait + ms * 0.42); this.soon(() => this.camera.rest({ ms, delay: this.calm ? 0 : wait })); }
   /** A scene starts. The first scene of a chapter opens with its moment: the portal steps back beside the chapter's name while the page loads inside it. */
-  scene(chapter, first) {
+  scene(chapter, first, page) {
     const was = this.state.chapter; this.sizes(); this.set({ top: false }); if (this.state.mode === "opening" && !was) { this.set({ chapter }); return; }
-    if (first && chapter && chapter !== was && !this.calm) { this.light.clear(); this.placed = 0; this.t0 = performance.now(); this.set({ mode: "chapter", moment: true, chapter, top: false }); this.soon(() => this.camera.back({ ms: 760 })); return; }
+    if (this.covered) this.name(page);
+    if (first && chapter && chapter !== was && !this.calm) { this.light.clear(); this.placed = 0; this.stepped = false; this.t0 = performance.now(); this.set({ mode: "chapter", moment: true, named: false, chapter, top: false }); this.soon(() => { this.stepped = true; this.camera.back({ ms: 640 }); }); return; }
     this.set({ chapter }); if (this.state.mode !== "run" && !this.placed) this.forward();
   }
   /** Previous, Next or a chapter was chosen: the page is covered until the new scene stands. */
-  jump() { this.light.clear(); this.cover(); if (this.state.mode === "closing") this.forward(900); }
+  jump(first, page) { if (first) { this.open(); return; } this.light.clear(); this.cover(page); if (this.state.mode !== "run") { this.set({ mode: "run", chapter: this.state.chapter || -1 }); this.forward(900); } }
 
   // ---- light and camera ----
   /** The light has found its place: the camera frames it. */
@@ -66,24 +67,39 @@ export class Film {
   }
 
   /** A tab of the page: the camera is on its way back to the whole page while the new tab opens. */
-  tab(el) { this.light.clear(); if (this.inPlace) this.camera.rest({ ms: 700 }); this.press(el); }
+  tab(el) { this.later = null; this.light.clear(); if (this.inPlace) this.camera.rest({ ms: 700 }); this.press(el); }
 
   // ---- a page change ----
-  /** Covers the page with a wipe of light, then acts (the click on the menu), so nobody sees a page come apart or load. */
+  /** Covers the page with a wipe of light on which the coming page's name stands, then acts (the click on the menu), so nobody sees a page come apart or load. */
   async turn(el, act) {
     this.light.clear(); if (this.inPlace) this.camera.rest({ ms: 620 }); this.set({ top: false }); this.press(el);
-    if (!this.covered) await this.cover(); act();
+    await this.cover(el.dataset.nav); if (this.state.moment) await this.stepping(); act();
   }
-  cover() {
-    const n = this.nodes.wipe; this.covered = true; this.turning = performance.now(); if (!n) return Promise.resolve();
-    this.wiping?.cancel(); this.wiping = n.animate(this.calm ? FADE : [{ transform: "translateX(calc(-100% - 160px))" }, { transform: "translateX(0)" }], { duration: 170, easing: "cubic-bezier(.3,.1,.6,1)", fill: "both" }); return Promise.race([this.wiping.finished.catch(() => {}), new Promise((ok) => setTimeout(ok, 260))]);
+  /** The heavy work of a new page starts only when the portal's step back is on its way in the browser: then it cannot stutter. */
+  async stepping() { const t = performance.now(); while (this.state.moment && !this.camera.moving && performance.now() - t < 400) await new Promise((ok) => setTimeout(ok, 16)); await new Promise((ok) => this.soonest(ok)); }
+  /** The page's icon and name, as its line in the menu has them, on the cover. */
+  name(page) {
+    const n = this.nodes.name, m = page && page !== this.named && document.querySelector(`[data-nav="${page}"]`); if (!n || !m) return; this.named = page;
+    const icon = m.querySelector("svg")?.cloneNode(true), b = document.createElement("b"); b.textContent = m.getAttribute("aria-label") || [...m.querySelectorAll("span")].map((s) => s.textContent.trim()).find((t) => /\p{L}{2}/u.test(t)) || "";
+    if (icon) { icon.removeAttribute("class"); icon.removeAttribute("style"); icon.setAttribute("stroke-width", "1.5"); icon.setAttribute("stroke", "#F3C679"); } n.replaceChildren(...[icon, b, document.createElement("i")].filter(Boolean));
   }
-  uncover(ms = 520) {
-    this.turning = null; if (!this.covered) return; this.covered = false; const n = this.nodes.wipe; if (!n) return; this.wiping?.cancel(); this.wiping = null;
-    if (ms) this.wiping = n.animate(this.calm ? [...FADE].reverse() : [{ transform: "translateX(0)" }, { transform: "translateX(calc(100% + 160px))" }], { duration: ms, easing: "cubic-bezier(.45,0,.2,1)", fill: "backwards" });
+  /** The panel and what stands on it move against each other: the name stays in its place while the edge of light passes over it. */
+  slide(from, to, o) {
+    const n = this.nodes.wipe, m = this.nodes.name, x = (s) => (s ? `calc(${s * 100}% + ${s * 160}px)` : "0px"), go = (el, s) => el.animate(this.calm ? (to ? [...FADE].reverse() : FADE) : [{ transform: `translateX(${x(s * from)})` }, { transform: `translateX(${x(s * to)})` }], o);
+    this.wiping?.forEach((a) => a.cancel()); this.wiping = [go(n, 1), go(m, -1)]; return this.wiping[0].finished.catch(() => {});
+  }
+  cover(page) {
+    this.name(page); this.turning = performance.now(); const n = this.nodes.wipe; if (this.covered || !n) return this.coming || Promise.resolve(); this.covered = true;
+    this.coming = Promise.race([this.slide(-1, 0, { duration: 190, easing: "cubic-bezier(.3,.1,.5,1)", fill: "both" }), new Promise((ok) => setTimeout(ok, 280))]); return this.coming;
+  }
+  uncover(ms = 380) {
+    this.turning = null; if (!this.covered) return; this.covered = false; this.coming = null; if (!this.nodes.wipe) return;
+    if (ms) this.slide(0, 1, { duration: ms, easing: "cubic-bezier(.4,0,.3,1)", fill: "backwards" }); else { this.wiping?.forEach((a) => a.cancel()); this.wiping = null; } this.opened = performance.now() + ms * 0.6;
   }
   /** The new page stands. */
-  ready() { if (this.covered) this.soonest(() => this.uncover()); else this.turning = null; }
+  ready() { const c = this.coming; if (this.covered) c.then(() => this.soonest(() => { if (this.coming === c) this.uncover(); })); else this.turning = null; }
+  /** Resolves when the new page can be seen. */
+  async shown() { const t = performance.now(); while ((this.covered || performance.now() < this.opened) && performance.now() - t < 900) await new Promise((ok) => setTimeout(ok, 24)); }
   soonest(fn) { requestAnimationFrame(() => requestAnimationFrame(fn)); }
 
   // ---- scrolling: the portal's own boxes, moved by us, so light and page move in the same frame ----
@@ -104,7 +120,7 @@ export class Film {
     let r = { top: y, height }; const f = this.free, moves = [], boxes = []; for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) boxes.push(p);
     const page = boxes.filter((p) => { const q = p.getBoundingClientRect(); return q.height > H() * 0.4 && q.bottom > f.bottom; }).pop();
     for (const p of boxes) {
-      const spare = p === page ? this.spare(p) : 0, most = p.scrollHeight - p.clientHeight + spare; if (most < 2) continue; const q = p.getBoundingClientRect(), top = Math.max(q.top, f.top), low = Math.min(q.bottom, f.bottom), room = low - top; if (room < 40) continue;
+      const spare = p === page ? this.spare(p) : 0, most = p.scrollHeight - p.clientHeight + spare; if (most < 2) continue; const q = p.getBoundingClientRect(), top = Math.max(q.top + stuck(p, el), f.top), low = Math.min(q.bottom, f.bottom), room = low - top; if (room < 40) continue;
       const head = Math.min(70, room * 0.12), tall = r.height > room - head, d = block === "start" ? r.top - top : tall ? r.top - top - head : block === "nearest" ? (r.top + r.height > low - 16 ? r.top + r.height - low + 16 : r.top < top + head ? r.top - top - head : 0) : r.top + r.height / 2 - top - (room + head * 0.6) / 2;
       const to = clamp(p.scrollTop + d, 0, most), by = to - p.scrollTop; if (Math.abs(by) > 1.5) { if (to > p.scrollHeight - p.clientHeight + 1) this.extend(p); moves.push({ p, from: p.scrollTop, to }); r = { ...r, top: r.top - by }; }
     }
@@ -122,7 +138,12 @@ export class Film {
 
   step(now) {
     const s = this.rolling; if (s) { const u = clamp((now - s.t0) / s.ms, 0, 1); for (const m of s.moves) m.p.scrollTop = m.from + (m.to - m.from) * soft(u); if (u >= 1) { this.rolling = null; this.rolled(s.moves); s.ok(); } }
-    if (this.state.moment && now - this.t0 > MOMENT && (!this.turning || now - this.t0 > LONGEST)) this.forward();
+    if (this.state.moment) {
+      if (!this.state.named && this.stepped && this.camera.gone > 0.55) { this.named0 = now; this.set({ named: true }); }
+      if (this.state.named && now - this.named0 > MOMENT && (!this.turning || now - this.t0 > LONGEST)) this.forward();
+    }
+    // Nothing is shown any more (a dialog has closed, a light went out): the camera comes back to the whole page.
+    const w = this.light.want; if (!this.inPlace || this.rolling || (w && (!w.lit || w.boxes.length))) this.idle = now; else if (now - this.idle > 650 && this.camera.zoom > 1.02 && !this.camera.moving) this.camera.rest({ ms: 900 });
     if (this.placed && !this.camera.moving && this.state.mode !== "run") this.set({ mode: "run" });
   }
 }
