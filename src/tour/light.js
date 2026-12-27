@@ -53,7 +53,7 @@ export function makeLight({ veil, guard, halo, still }) {
     const end = aim.until?.isConnected ? aim.until.getBoundingClientRect().top - (aim.gap ?? 6) : Infinity;
     const foot = Math.min(r.bottom + g, end), b = Math.min(foot, aim.cut ?? Infinity, H - RIM);
     // Whole pixels: between two of them the veil and the light would both show, or neither.
-    return aim.last = { l: Math.round(Math.max(RIM, r.left - g)), t: Math.round(Math.max(RIM, r.top - g)), r: Math.round(Math.min(W - RIM, r.right + g)), b: Math.round(b), rad: aim.rad + g, fade: foot > b + 6 ? 1 : 0 };
+    return aim.last = { l: Math.round(Math.max(RIM, r.left - g)), t: Math.round(Math.max(RIM, r.top - g)), r: Math.round(Math.min(W - RIM, r.right + g)), b: Math.round(b), rad: Math.min(aim.rad + g, (r.right - r.left) / 2 + g, (r.bottom - r.top) / 2 + g), fade: foot > b + 6 ? 1 : 0 };
   };
 
   const between = (a, b, t) => {

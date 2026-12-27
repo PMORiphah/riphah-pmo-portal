@@ -20,8 +20,8 @@ import { STAY_KEY, partsOf } from "./plan.js";
 
    A step: `at` what is lit (a selector, or several, best first), `or` what else will do, `until` where the light stops, `top` a long
    thing, shown from its top, `via` what is pressed on the way ({ at, unless }), `show(el, live, lead)` what the assistant does there;
-   it returns how to undo it. `with`: what belongs to the thing and is lit with it. `foot`: the card keeps to the foot of the window,
-   because something will appear under the light. `live`: the page can be used through the light. `up`: above the portal's own windows; `fit`: such a
+   it returns how to undo it. `with`: what belongs to the thing and is lit with it. `seat`: where the card belongs ("foot" of the
+   window, "right" under the thing) because something will open under the light. `live`: the page can be used through the light. `up`: above the portal's own windows; `fit`: such a
    window is made small enough to stand above the card. `deep`: how dark the veil is. `home`: the assistant goes back to its
    corner, and flies there from the card. A step without `project` always leaves an open project first.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -74,7 +74,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
   // `dy`: how far the page is still going to scroll. `stay`: within a step the card keeps its shape, and its seat when it can.
   const sit = (el, o, dy = 0, stay = o.stay) => {
     const b = light.current.want(el, o), shun = [...document.querySelectorAll('[role="tooltip"]')].filter(shown).map(rectOf);
-    const s = place({ box: { ...b, t: Math.max(3, b.t - dy), b: b.b - dy }, forms: forms(), over: OVER, W: innerWidth, H: innerHeight, was: seat.current, shun, stay, foot: o.foot });
+    const s = place({ box: { ...b, t: Math.max(3, b.t - dy), b: b.b - dy }, forms: forms(), over: OVER, W: innerWidth, H: innerHeight, was: seat.current, shun, stay, seat: o.seat });
     seat.current = s; setSpot(s);
     return s;
   };
@@ -209,7 +209,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
     if (!live()) return;
     if (s.fit) fit(el);
     deep(s.deep ?? 1);
-    const o = { live: false, grow: s.grow, with: s.with, until: s.until ? find(s.until) : null, rad: s.round ? 999 : s.rad, top: s.top, foot: s.foot, find: () => find(s.at) || find(s.or) };
+    const o = { live: false, grow: s.grow, with: s.with, until: s.until ? find(s.until) : null, rad: s.round ? 999 : s.rad, top: s.top, seat: s.seat, find: () => find(s.at) || find(s.or) };
     await shine(el, o, 620, !s.page);
     if (!live()) return;
     if (s.home) await flyHome(el, live);
@@ -294,6 +294,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
   // ── Life of the tour ─────────────────────────────────────────────────
   useEffect(() => {
     document.body.classList.add("pmo-touring");
+    document.body.style.setProperty("--pmo-tour-page", T.page);       // behind the assistant on the last step
     light.current = makeLight({ veil: veil.current, guard: guard.current, halo: halo.current, still });
     light.current.start(innerWidth / 2, innerHeight / 2);
     homeward(false);

@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { AssistantAvatar } from "../AssistantAvatar.jsx";
 import { deskCss, tourVars } from "./deskCss.js";
 import { makeGaze } from "./gaze.js";
+import { buttonOf } from "./phone/look.js";
 import { LENGTH, whole } from "./plan.js";
 
 /* The invitation to the tour: on a computer the assistant's card at the bottom right, on a phone a sheet from the bottom.
@@ -60,7 +61,7 @@ export default function TourInvite({ T, phone, role, name, count, again, onStart
           <div className="th-face"><AssistantAvatar T={T} size={132} boxScale={1.16} track={false} state="hover" /></div>
           <div className="tp-box">
             <h2>{hello}</h2><p>{says}</p>
-            <button type="button" className="tb go" style={{ marginTop: 20 }} onClick={go}>Show me around <ArrowRight size={18} strokeWidth={2.4} /></button>
+            <button type="button" className="tb go" style={{ marginTop: 20, ...buttonOf(T) }} onClick={go}>Show me around <ArrowRight size={18} strokeWidth={2.4} /></button>
             <button type="button" className="tb by" onClick={later}>Not now</button>
           </div>
         </section>

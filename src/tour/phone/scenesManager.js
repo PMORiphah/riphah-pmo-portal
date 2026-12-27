@@ -17,7 +17,7 @@ const MINE = [["Computer lab", "Approved", 4, .62], ["Library upgrade", "MT revi
 export const list = {
   still: 1.5, tall: 1560,
   pics(add, k) {
-    MINE.forEach(([name, stage, s], i) => add("p" + i, 700, 212, (g, w, h) => { const ink = k.hex.onPanel, col = k.hex.stage[s + (s ? 1 : 0)]; box(g, 0, 0, 15, h, 0, col); say(g, name, 48, 62, 50, ink, word(k, 680)); g.fillStyle = col; g.beginPath(); g.arc(60, 128, 11, 0, TAU); g.fill(); say(g, stage, 84, 128, 33, ink, word(k, 550)); }));
+    MINE.forEach(([name, stage, s], i) => add("p" + i, 700, 212, (g, w, h) => { const ink = k.hex.onPanel, col = k.hex.stage[s + (s ? 1 : 0)]; box(g, 0, 0, 15, h, 0, col); say(g, name, 48, 62, 50, ink, word(k, 680)); g.fillStyle = col; g.beginPath(); g.arc(60, 128, 11, 0, TAU); g.fill(); say(g, stage, 84, 128, 38, ink, word(k, 550)); }));
   },
   paint(S, k, t, e) {
     const c = k.c, n = Math.floor(t / SPAN), u = n + step(t / SPAN - n, .62, 1), cy = 4.22, R = 2.66, N = MINE.length;
@@ -137,7 +137,7 @@ export const updates = {
     // the pane they appear on
     S.glow(0, 4.6, -1.2, 4.8, c.info, k.dark ? .40 : .16, { h: 4, add: k.dark }); S.slab(0, 4.62, -.75, 7.3, 6.25, .20, { m: 0, c: k.dark ? mix(c.deep, c.panel, .55) : mix(c.panel, c.edge, .14), e: c.edge, R: .40, r: .08, a: k.dark ? .72 : .80 }); for (const d of [-1, 1]) { S.post(d * 2.9, 0, -.85, .07, 1.6, { ...gold(k), r: .04 }); S.post(d * 2.9, 0, -.85, .36, .11, { ...gold(k), r: .05 }); }
     for (let i = n - 4; i <= n; i++) { if (i < 0) continue; const [who, s] = TALK[i % TALK.length], uv = e.uv["m" + i % TALK.length], y = 2.50 + (up - i) * LINE, fresh = i === n ? pop(q, .45, .34) : 1, gone = 1 - step(y, 6.75, 7.35); if (fresh * gone < .02) continue;
-      const h = .98, w = h * (uv ? uv[2] / uv[3] : 4), d = who ? 1 : -1, x = d * (2.62 - w / 2), sway = wave(t, 5.2, i * .27) * .03; if (i === n) S.glow(x, y, -.2, w * .7, who ? c.info : c.gold, .7 * fresh * (1 - step(q, .8, 1)), { h: 1.1, add: k.dark });
+      const h = .98, w = h * (uv ? uv.wide : 4), d = who ? 1 : -1, x = d * (2.62 - w / 2), sway = wave(t, 5.2, i * .27) * .03; if (i === n) S.glow(x, y, -.2, w * .7, who ? c.info : c.gold, .7 * fresh * (1 - step(q, .8, 1)), { h: 1.1, add: k.dark });
       S.slab(d * 3.12, y, .02, .84 * fresh, .84 * fresh, .16, { m: 0, c: who ? mine : k.dark ? c.gold : under(c.goldDeep, .22), R: .42, r: .06, a: gone, pic: e.uv[who ? "You" : "PMO"], pa: gone }); S.slab(x, y + sway, .1, w, h, .18, { m: 0, c: who ? mine : c.panel, e: who ? mix(mine, WHITE, .5) : mix(c.edge, c.gold, .55), R: .36, r: .07, a: .98 * gone, pic: uv, pa: gone, s: fresh }); S.slab(d * 2.60, y - .26 + sway, .06, .30, .30, .12, { m: 0, c: who ? mine : c.panel, e: c.edge, R: .05, r: .04, rz: .78, a: gone, s: fresh }); }
     // somebody is writing
     const typing = hold(q, .0, .50, .08), next = TALK[n % TALK.length][0], dx = next ? 1 : -1; if (typing > .02 && t > .2) { S.slab(dx * 1.80, 2.50, .1, 1.5, .78, .16, { m: 0, c: next ? mine : c.panel, e: c.edge, R: .38, r: .06, s: typing }); for (let i = 0; i < 3; i++) S.ball(dx * 1.80 + (i - 1) * .34, 2.50 + Math.max(0, wave(t, .8, -i * .14)) * .13, .30, .10 * typing, { c: next ? WHITE : c.gold }); }
@@ -151,14 +151,14 @@ export const updates = {
 const SHOW = 2.6, SHOTS = 5;
 export const dates = {
   still: 3.4, tall: 1140,
-  pics(add, k) { calendar.pics(add, k); for (let i = 0; i < 4; i++) add("ph" + i, 400, 310, (g, w, h) => photo(g, i, 0, 0, w, h, 10)); },
+  pics(add, k) { calendar.pics(add, k); for (let i = 0; i < 4; i++) add("ph" + i, 400, 310, (g, w, h) => photo(g, i, 0, 0, w, h, 10)); add("play", 120, 120, (g) => { g.fillStyle = k.dark ? k.hex.deep : "#FFFFFF"; g.strokeStyle = g.fillStyle; g.lineWidth = 9; g.lineJoin = "round"; const p = new Path2D("M47 37L85 60L47 83Z"); g.fill(p); g.stroke(p); }); },
   paint(S, k, t, e) {
     const c = k.c; calendar.paint(S, k, t, e, { late: false, y: 5.78 });
     // a fan of photographs; one after the other comes up out of it
     S.shade(.8, 1.4, 5.0, 1.8, .9, .2, .5); S.pool(.8, 2, 3, c.gold, .4, { add: k.dark }); const n = Math.floor(t / SHOW), q = t / SHOW - n, me = n % SHOTS, fan = out(t, .2, 1.5);
     for (let i = 0; i < SHOTS; i++) { const lift = i === me ? hold(q, .10, .98, .18) : 0, a = (i - 2) * -.21 * fan + wave(t, 5, i * .2) * .012, r = 4.5, x = .50 - Math.sin(a) * r * (1 - lift), y = -2.72 + Math.cos(a) * r + lift * 1.05, z = 1.0 + i * .16 + lift * 1.35; if (lift > .02) S.glow(x, y, z - .3, 2.2, c.gold, .55 * lift, { h: 1.8, add: k.dark });
       S.push(x, y, z, { rz: a * (1 - lift), rx: -.12, s: 1 + lift * .28 }); S.slab(0, 0, 0, 2.46, 2.02, .07, { m: 5, c: WHITE, e: c.sheetEdge, R: .10, r: .025 }); S.slab(0, 0, .045, 2.27, 1.76, .02, { m: 5, c: WHITE, R: .06, r: .006, pic: e.uv["ph" + i % 4], dim: k.dark ? .82 + .18 * lift : 1 });
-      if (i === 2) { S.slab(0, .05, .12, .62, .62, .10, { m: 0, c: c.gold, R: .31, r: .04 }); S.turned("play", [[.001, .19], [.17, -.10], [.001, -.10]], { x: .03, y: .05, z: .19, rz: -TAU / 4, m: 3, c: k.dark ? c.deep : WHITE, sides: 3 }); } S.pop(); }
+      if (i === 2) { S.slab(0, .05, .12, .62, .62, .10, { m: 0, c: c.gold, R: .31, r: .04, pic: e.uv.play }); } S.pop(); }
   },
   guide: (t) => ({ x: -2.80, y: .12, z: 1.9, s: .74, look: t < 2 ? [.3, .7] : [.72, .15 + .3 * wave(t, SHOW * 2)], point: hold(t % SHOW, .2, 2.4, .3) * .4 }),
 };

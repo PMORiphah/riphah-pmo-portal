@@ -9,7 +9,8 @@ import { TourForm } from "./TourForm.jsx";
 
 export const FORMS = [{ key: "tall", w: 436 }, { key: "wide", w: 700 }], OVER = 50;
 
-const Words = ({ text }) => text.split(" ").map((w, n) => <span key={n}>{n > 0 && " "}<i style={{ "--n": n }}>{w}</i></span>);
+// The last three words stay together: no line of the card is a single word.
+const Words = ({ text }) => text.replace(/ (\S+) (\S+)$/, "\u00a0$1\u00a0$2").split(" ").map((w, n) => <span key={n}>{n > 0 && " "}<i style={{ "--n": n }}>{w}</i></span>);
 
 export const TourCard = forwardRef(function TourCard({ T, inner, step, i, n, parts, spot, up, alone, voice, speaking, onVoice, onNext, onBack, onPart, onClose }, ref) {
   const wide = spot.key === "wide";

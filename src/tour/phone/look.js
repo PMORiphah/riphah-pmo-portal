@@ -39,8 +39,12 @@ const CTA = {
   nero: ["linear-gradient(180deg,#F0D9A6,#D9B26C 58%,#C39A54)", "#141004", "rgba(217,178,108,.55)", "#E3C07E"], hashiya: ["linear-gradient(180deg,#2F40A8,#1E2C86 60%,#182372)", "#FFF6DF", "rgba(30,44,134,.5)", "#24318F"],
 };
 
+const keyOf = (T) => activeTheme() || (T.mode === "light" ? "light" : "dark");
+/** The bright button, for the invitation as well: the same one before the tour and in it. */
+export const buttonOf = (T) => { const [background, color, glow] = CTA[keyOf(T)] || CTA[T.mode === "light" ? "light" : "dark"]; return { background, color, boxShadow: `inset 0 1px 0 rgba(255,255,255,.42),0 12px 26px -12px ${glow}` }; };
+
 export function makeLook(T) {
-  const theme = activeTheme(), key = theme || (T.mode === "light" ? "light" : "dark"), dark = T.mode !== "light", R = ROOM[key] || ROOM[dark ? "dark" : "light"], [family, weight, spacing, grow, lead = 1.12] = HEAD[key] || [brandSerif(), 600, "-0.012em", 1], [bg, ink, glow, worm] = CTA[key] || CTA[dark ? "dark" : "light"];
+  const key = keyOf(T), dark = T.mode !== "light", R = ROOM[key] || ROOM[dark ? "dark" : "light"], [family, weight, spacing, grow, lead = 1.12] = HEAD[key] || [brandSerif(), 600, "-0.012em", 1], [bg, ink, glow, worm] = CTA[key] || CTA[dark ? "dark" : "light"];
   const hex = { panel: R.panel, edge: R.edge, sheet: R.sheet, sheetEdge: R.sheetEdge, sheetInk: R.sheetInk, deep: R.deep, visor: R.visor, eye: R.eye, shell: R.bot[0], shellHi: R.bot[1],
     page: T.page, surface: T.surface, raised: T.surfaceRaised, text: T.text, soft: T.textSoft, muted: T.muted, gold: BRAND.gold, goldDeep: BRAND.goldDeep, blue: BRAND.blueBright, blueDeep: BRAND.blue, navy: BRAND.navy,
     su: STEP.su, df: STEP.df, approved: STEP.approved, released: STEP.released, paid: STEP.paid, green: DATA.positive, amber: DATA.warning, red: DATA.danger, info: DATA.info, cyan: DATA.cyan, violet: DATA.violet, neutral: DATA.neutral, rose: ROSE };

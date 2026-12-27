@@ -47,7 +47,7 @@ export const campuses = {
     for (const { i, x, z, h, first } of items) {
       S.shade(x, z, 1.2, 1.1, 1); S.pool(x + .2, z + .9, 1.5, cols[i], .55, { add: k.dark });
       S.slab(x, h / 2, z, 1.16, h, 1.16, { c: cols[i], R: .16, r: .09, a: .93 }); S.slab(x, h + .05, z, 1.24, .10, 1.24, { m: 1, c: c.gold, R: .16, r: .045 });
-      if (first > .02) { S.glow(x, h + .8, z - .3, 1.8, c.gold, (k.dark ? .8 : .55) * first, { add: k.dark }); S.mark(BEAM, x, h + 2.9, z - .1, 3.0, 5.6, { c: mix(c.gold, [1, 1, 1], k.dark ? .45 : .72), a: (k.dark ? .34 : .5) * first, q: [.30, 0, 0, 0], add: k.dark, low: true }); }
+      if (first > .02) { S.glow(x, h + .8, z - .3, 1.8, c.gold, (k.dark ? .8 : .55) * first, { add: k.dark }); S.mark(BEAM, x, h + 2.9, z - .1, 3.0, 5.6, { c: mix(c.gold, [1, 1, 1], k.dark ? .22 : .72), a: (k.dark ? .30 : .5) * first, q: [.30, 0, 0, 0], add: k.dark, low: true }); }
       S.push(x, h + .10, z, { s: 1.16 }); building(S, k, i, 0, 0, 0, e.uv); S.pop(); }
   },
   guide: (t) => ({ x: 2.15, y: 4.35 + wave(t, 5) * .1, z: .4, s: .88, look: [-.75, -.15 + wave(t, 4) * .1], shadow: 0, mood: "idle", point: .35 }),
@@ -84,7 +84,7 @@ export const budget = {
       // what falls into the next bowl
       if (i < 4) { const top = y - .08, low = BOWLS[i + 1][1] + .62 * TALL * clamp(.3 + .7 * out(t, .15 + (i + 1) * .42, 1.9 + (i + 1) * .42)), go = step(t, .1 + i * .42, .55 + i * .42), len = (top - low) * go; if (len > .05) { S.turned("fall" + i, () => { const q = top - low, r0 = R * .15; return [[r0, 0], [r0 * 1.06, -q * .3], [r0 * 1.16, -q * .65], [r0 * 1.3, -q]].reverse(); }, { y: top, m: 8, c: mix(col[i], [1, 1, 1], .10), a: .95 * step(go, 0, .5), cut: [1 - go, 1], live: true, two: true, sides: 40 }); }
         const ring = (t * .9 + i * .3) % 1; S.mark(RING, 0, low + .03, 0, .5 + ring * R * .9, .5 + ring * R * .9, { face: "floor", c: [1, 1, 1], a: .5 * (1 - ring) * go, k: .03, v: 1, add: true }); }
-      const z = [2.2, 1.6, .9, .6, .6][i], near = (21 - z) / 21, uv = e.uv[STEPS[i]], pw = .52 * near * (uv ? uv[2] / uv[3] : 3), left = 1.36 * near + .50, py = y + .52; if (left - R > .1) { S.slab((R + left) / 2, py + .3, z - .3, left - R + .3, .032, .032, { m: 1, c: c.gold, R: .016, r: .016, rz: -.12 }); } plate(S, k, uv, left + pw / 2, py, z, { h: .52 * near, lit: hot }); });
+      const z = [2.2, 1.6, .9, .6, .6][i], near = (21 - z) / 21, uv = e.uv[STEPS[i]], pw = .52 * near * (uv ? uv.wide : 3), left = 1.36 * near + .50, py = y + .52; if (left - R > .1) { S.slab((R + left) / 2, py + .3, z - .3, left - R + .3, .032, .032, { m: 1, c: c.gold, R: .016, r: .016, rz: -.12 }); } plate(S, k, uv, left + pw / 2, py, z, { h: .52 * near, lit: hot }); });
     S.pop();
   },
   guide: (t) => ({ x: -2.62, y: .32, z: 1.9, s: .84, look: [.62, .55 - .75 * step((t + .9) % 5.2, .3, 3)], point: 0, wave: hold(t % 9, 3.4, 4.6) * .5 }),
@@ -95,11 +95,11 @@ export const risks = {
   still: 6.2,
   pics: calendar.pics,
   paint(S, k, t, e) {
-    const c = k.c; calendar.paint(S, k, t, e);
+    const c = k.c, amber = k.key === "hashiya" ? mix(c.gold, [1, .80, .30], .66) : c.amber; calendar.paint(S, k, t, e);
     // the board: how likely runs one way, how serious the other
     S.shade(.95, 1.5, 4.6, 2.6, .9, .2, .5); S.push(1.02, 1.72, 1.55, { rx: -.86 }); S.slab(0, 0, -.16, 4.55, 3.55, .16, { m: 2, c: k.dark ? c.deep : c.panel, e: c.edge, R: .24, r: .06 });
     const hot = Math.floor(t / 2.6) % 3, spot = [[3, 3], [2, 2], [3, 1]][hot], life = t % 2.6, up = hold(life, .5, 2.6, .45);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const base = [c.green, c.amber, c.red][i + j < 2 ? 0 : i + j < 4 ? 1 : 2], me = i === spot[0] && j === spot[1], u = me ? up : 0, s = .06 * wave(t, 3.6, (i + j) * .1), x = (i - 1.5) * 1.05, y = (j - 1.5) * .80; if (u > .02) S.glow(x, y, .4, 1.5, c.red, .9 * u, { add: k.dark }); S.slab(x, y, .04 + s * .3 + u * .55, .94, .70, .22, { c: mix(base, c.red, u), R: .14, r: .06, a: .95, dim: k.dark ? .74 + .34 * u + s : 1, s: 1 + u * .12 }); if (me) S.ball(x, y, .55 + u * .75 + Math.abs(wave(t, 1.3)) * .06, .27, { c: c.red, a: u }); }
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const base = [c.green, amber, c.red][i + j < 2 ? 0 : i + j < 4 ? 1 : 2], me = i === spot[0] && j === spot[1], u = me ? up : 0, s = .06 * wave(t, 3.6, (i + j) * .1), x = (i - 1.5) * 1.05, y = (j - 1.5) * .80; if (u > .02) S.glow(x, y, .4, 1.5, c.red, .9 * u, { add: k.dark }); S.slab(x, y, .04 + s * .3 + u * .55, .94, .70, .22, { c: mix(base, c.red, u), R: .14, r: .06, a: .95, dim: k.dark ? .74 + .34 * u + s : 1, s: 1 + u * .12 }); if (me) S.ball(x, y, .55 + u * .75 + Math.abs(wave(t, 1.3)) * .06, .27, { c: c.red, a: u }); }
     for (const [i, j] of [[0, 1], [1, 0], [2, 1], [1, 2]]) S.ball((i - 1.5) * 1.05, (j - 1.5) * .80, .37, .21, { c: mix(c.info, [1, 1, 1], .1) }); S.pop();
   },
   guide: (t) => ({ x: -2.26, y: .32, z: 1.9, s: .92, look: t < 3.2 ? [.35, .75] : [.72, -.35 + wave(t, 4) * .1], wave: 0, mood: "idle" }),
