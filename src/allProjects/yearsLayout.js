@@ -31,11 +31,11 @@ function threads(rows, amount) {
 }
 
 /** years: byYear(rows), oldest first · W: the panel's width · need: the room one year's words need · figure: the room of the figures at the mouth
- *  → { W, H, k, T, strips, labels, arms, mouth, gaps, sourceS, S0, S1, hit(x, y, lift) } in screen pixels */
-export function layout(years, { W, phone, need, figure }) {
+ *  · now: this year's place in the list, or -1 (its words are one line longer) → { W, H, k, T, strips, labels, arms, mouth, gaps, sourceS, S0, S1, hit(x, y, lift) } in screen pixels */
+export function layout(years, { W, phone, need, figure, now = -1 }) {
   const n = years.length, total = Math.max(1, sum(years, (y) => y.released)), top = Math.max(1, ...years.map((y) => y.released));
   const miss = years.map((y, i) => (i && y.year && years[i - 1].year ? y.year - years[i - 1].year - 1 : 0));
-  const G = (phone ? tall : wide)(years, { W, total, top, miss, n, need, figure }), { H, k, xy, dir, bankAt, aM, src, join, order, lanes, level, aE, aZ } = G;
+  const G = (phone ? tall : wide)(years, { W, total, top, miss, n, need, figure, now }), { H, k, xy, dir, bankAt, aM, src, join, order, lanes, level, aE, aZ } = G;
   const w = years.map((y) => y.released * k), T = total * k, off = []; w.reduce((o, x, i) => (off[i] = o, o + x), 0);
   const R = bank(join[0], aM, bankAt), mouthS = R.end.S, strips = [];
   const reach = (a) => { let s = 0; for (let j = 0; j < n; j++) if (a > join[j] - 160) s = Math.max(s, off[j] + w[j] * smooth(join[j] - 160, Math.min(aM, join[j] + 30), a)); return s; };   // how wide the river is here
@@ -94,33 +94,35 @@ export function layout(years, { W, phone, need, figure }) {
 }
 
 // ---- a computer: from left to right, the years along the foot, the arms leave through the right edge ----
-function wide(years, { W, total, top, miss, n, need, figure }) {
-  const H = Math.round(clamp(W * 0.36 + 170, 545, 700)), u = H / 586, pad = 28, foot = 82, yL = H - 16 - foot, DW = clamp(W * 0.218, 226, 360), aM = W - DW;
-  let k = Math.min((0.43 * H) / total, (0.21 * H) / top), join, src, two = false;
+function wide(years, { W, total, top, miss, n, need, figure, now }) {
+  const F = Math.round(clamp(W * 0.36 + 170, 545, 700)), u = F / 586, pad = 28, foot = 82, yL = F - 16 - foot, DW = clamp(W * 0.218, 226, 360), aM = W - DW, NOTE = 68;
+  // Where one row of words has no room they stand in two, this year (or the last one) in the lower: a full row more height. tight: how close two neighbours may then stand.
+  let k = Math.min((0.43 * F) / total, (0.21 * F) / top), join, src, tight = 1;
   for (let i = 0; i < 80; i++) {
     const w = years.map((y) => y.released * k), D = w.map((v) => 58 * u + v * 0.78), last = aM - 6 - D[n - 1], first = pad + Math.max(need, w[0]) / 2;
-    const room = (j) => Math.max(two ? need * 0.56 : need, w[j] + 20), min = sum(years.slice(1), (_, j) => (room(j) + room(j + 1)) / 2), spare = last - first - min;
-    if (spare < 0 && !two && need * (n - 1) > 0.94 * (last - first)) { two = true; continue; } if (spare < 0 && i < 79) { k *= 0.96; continue; }
+    const room = (j) => Math.max(need * tight, w[j] + 20), note = (j) => (miss[j] ? need + NOTE : 0), step = (j) => Math.max((room(j - 1) + room(j)) / 2, note(j)), min = sum(years, (_, j) => (j ? step(j) : 0)), spare = last - first - min;
+    if (spare < 0 && tight > 0.5 && sum(years, (_, j) => (j ? Math.max(need * tight, note(j)) : 0)) > 0.94 * (last - first)) { tight = tight === 1 ? 0.56 : 0.5; continue; } if (spare < 0 && i < 79) { k *= 0.96; continue; }
     const gap = miss.map((m) => (m ? 0.6 * Math.min(3, m) : 0)), e = Math.max(0, spare) / (Math.max(1, n - 1) + sum(gap, (g) => g)); let a = n > 1 ? first : (first + last) / 2;
-    src = years.map((_, j) => { if (j) a += (room(j - 1) + room(j)) / 2 + e * (1 + gap[j]); return { a, b: yL - 6 }; }); join = src.map((s, j) => s.a + D[j]); break;
+    src = years.map((_, j) => { if (j) a += step(j) + e * (1 + gap[j]); return { a, b: yL - 6 }; }); join = src.map((s, j) => s.a + D[j]); break;
   }
-  const T = total * k, up = Math.max(0.2 * H, 0.42 * H - T / 2), low = 0.605 * H, a0 = join[0];
+  const row = tight < 1 ? (need > 80 ? 74 : 64) : 0, H = F + row, low2 = (j) => row > 0 && ((now < 0 ? n - 1 : now) - j) % 2 === 0;
+  const T = total * k, up = Math.max(0.2 * F, 0.42 * F - T / 2), low = 0.605 * F, a0 = join[0];
   const bankAt = (a) => { const t = (a - a0) / Math.max(1, aM - a0); return lerp(low, up, lerp(t, smooth(0, 1, t), 0.72)); };
   // the arms, with room for a figure above each of the two lower ones
   const words = 50, lanes = (arm) => { const a = up - 2, g = clamp((H - 26 - a - sum(arm, (v) => v) - 2 * words) / 4, 6, 40), b1 = a + arm[0] + g + words + g; return [a, b1, b1 + arm[1] + g + words + g]; }, aE = W - pad - figure - 6;
-  return { H, k, aM, bankAt, join, src, two, up, yL, foot, pad, order: PARTS, lanes, aE, level: [Math.min(W - 24, aE + 74), aE, aE], aZ: W + 14, dir: 1, xy: (a, b) => [a, b], mouth: { x: aM, y: up },
-    labels: src.map((s, j) => ({ x: s.a, y: yL + (two && j % 2 ? foot * 0.5 : 0), room: clamp(Math.min(...[-1, 1].map((d) => Math.abs((src[j + d * (two ? 2 : 1)]?.a ?? 1e4) - s.a))), need, need + 14) })), gaps: miss.map((m, j) => (m ? { x: (src[j - 1].a + src[j].a) / 2, n: m, w: src[j].a - src[j - 1].a - need } : null)).filter(Boolean) };
+  return { H, k, aM, bankAt, join, src, yL, order: PARTS, lanes, aE, level: [Math.min(W - 24, aE + 74), aE, aE], aZ: W + 14, dir: 1, xy: (a, b) => [a, b], mouth: { x: aM, y: up },
+    labels: src.map((s, j) => ({ x: s.a, y: yL + (low2(j) ? row : 0), drop: low2(j) ? row : 0, room: clamp(Math.min(...[-1, 1].map((d) => Math.abs((src[j + d * (row ? 2 : 1)]?.a ?? 1e4) - s.a))), need, need + 14) })), gaps: miss.map((m, j) => (m ? { x: (src[j - 1].a + src[j].a) / 2, n: m, w: src[j].a - src[j - 1].a - need } : null)).filter(Boolean) };
 }
 
 // ---- a phone: from top to bottom, the years down the left side, the arms arrive at their figures ----
-function tall(years, { W, total, top, miss, n }) {
-  const pad = 14, text = 116, x0 = pad + text + 8, right = 14, zone = W - x0 - right, sp = 42;
-  const k = Math.min((zone * 0.88) / total, 78 / top), w = years.map((y) => y.released * k), T = total * k; let a = 6;
-  const src = years.map((_, j) => { const h = Math.max(sp, w[j] + 16), g = miss[j] ? 20 : 0; a += g + h / 2; const c = a; a += h / 2; return { a: c, b: W - x0 }; });
-  const D = w.map((v) => 36 + v * 0.7), join = src.map((s, j) => s.a + D[j]), aM = join[n - 1] + 34, from = W - x0 - 62, a0 = join[0];
+function tall(years, { W, total, top, miss, n, now }) {
+  const pad = 16, text = 114, x0 = pad + text + 8, right = 14, zone = W - x0 - right;
+  const k = Math.min((zone * 0.88) / total, 72 / top), w = years.map((y) => y.released * k), T = total * k; let a = 8;
+  const half = w.map((v, j) => Math.max(36, v + 12) / 2), src = years.map((_, j) => { a += (miss[j] ? 20 : 0) + half[j]; const c = a; a += half[j] + (j === now && j < n - 1 ? 15 : 0); return { a: c, b: W - x0 }; });
+  const D = w.map((v) => 26 + v * 0.62), join = src.map((s, j) => s.a + D[j]), aM = join[n - 1] + 27, from = W - x0 - 62, a0 = join[0];
   const bankAt = (y) => { const t = (y - a0) / Math.max(1, aM - a0); return lerp(from, right, lerp(t, smooth(0, 1, t), 0.72)); };
   // from left to right: Left, Ordered, Spent. The main current runs straight on.
-  const H = aM + 124, lanes = (arm) => { const c = [pad + 36, W * 0.44]; return [right, Math.max(right + arm[0] + 16, W - c[1] - arm[1] / 2), W - c[0] - arm[2] / 2]; };
-  return { H, k, aM, bankAt, join, src, two: false, pad, text, order: PARTS, lanes, level: [H - 34, H - 34, H - 34], aZ: H, dir: -1, xy: (y, b) => [W - b, y], mouth: { x: W - right - T, y: aM },
-    labels: src.map((s) => ({ x: pad, y: s.a })), gaps: miss.map((m, j) => (m ? { x: pad, y: src[j].a - Math.max(sp, w[j] + 16) / 2 - 10, n: m } : null)).filter(Boolean) };
+  const H = aM + 86, lanes = (arm) => { const c = [pad + 36, W * 0.44]; return [right, Math.max(right + arm[0] + 16, W - c[1] - arm[1] / 2), W - c[0] - arm[2] / 2]; };
+  return { H, k, aM, bankAt, join, src, text, order: PARTS, lanes, level: [H - 26, H - 26, H - 26], aZ: H, dir: -1, xy: (y, b) => [W - b, y], mouth: { x: W - right - T, y: aM },
+    labels: src.map((s) => ({ x: pad, y: s.a })), gaps: miss.map((m, j) => (m ? { x: pad, y: src[j].a - half[j] - 10, n: m } : null)).filter(Boolean) };
 }

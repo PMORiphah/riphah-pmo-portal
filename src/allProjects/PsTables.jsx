@@ -1,5 +1,5 @@
-// PS's own summary tables, as its dashboard showed them at the last sync. Nothing is worked out again: only the bars, the plain
-// headings and, where PS prints no total, the sum of its own column are added.
+// SAP's own summary tables, as its PS Dashboard showed them at the last sync. Nothing is worked out again: only the bars, the plain
+// headings and, where SAP prints no total, the sum of its own column are added.
 import { memo, useMemo, useRef, useState } from "react";
 import { Table2 } from "lucide-react";
 import { FONT, R, SP } from "../theme.js";
@@ -14,18 +14,18 @@ const line = (T) => `1px solid ${T.border}`;
 const hue = (T, c) => HUE[c.of] || T.blueBright, two = (v) => Math.round(v * 255).toString(16).padStart(2, "0");
 const share = (n, max) => `${Math.max(0, Math.min(1, max > 0 ? n / max : 0)) * 100}%`;
 
-/** A figure with a quiet bar behind it, as long as the figure is large in its column: a clear line with its own light above it. */
+/** A figure over a clear line, as long as the figure is large in its column. */
 const Figure = ({ T, c, cell, max }) => (
-  <span style={{ position: "relative", display: "block", padding: "10px 14px" }}>
-    {c.kind === "amount" && cell.n > 0 && <span aria-hidden="true" className="all-grow" style={{ position: "absolute", left: 6, right: 6, top: 5, bottom: 4 }}><span style={{ display: "block", height: "100%", width: share(cell.n, max), minWidth: 4, borderRadius: "4px 4px 3px 3px", borderBottom: `3px solid ${hue(T, c)}`, background: `linear-gradient(180deg, ${hue(T, c)}0D, ${hue(T, c)}3D)` }} /></span>}
-    <span style={{ position: "relative", ...NUM }}>{cell.text}</span>
+  <span style={{ position: "relative", display: "block", padding: "10px 14px 11px" }}>
+    {c.kind === "amount" && cell.n > 0 && <span aria-hidden="true" className="all-grow" style={{ position: "absolute", left: 6, right: 6, bottom: 4, height: 3 }}><span style={{ display: "block", height: "100%", width: share(cell.n, max), minWidth: 4, borderRadius: 3, background: hue(T, c) }} /></span>}
+    <span style={NUM}>{cell.text}</span>
   </span>
 );
 
 function Plain({ T, t }) {
   return (
     <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}>
-      <thead><tr>{t.cols.map((c) => <th key={c.i} scope="col" title={`In PS: ${c.ps}`} style={head(T, c.kind !== "name")}>{c.label}</th>)}</tr></thead>
+      <thead><tr>{t.cols.map((c) => <th key={c.i} scope="col" title={`In SAP: ${c.ps}`} style={head(T, c.kind !== "name")}>{c.label}</th>)}</tr></thead>
       <tbody>{t.lines.map((l, i) => <tr key={i} data-all-live="" style={{ "--d": `${Math.min(i, 12) * 40}ms` }}>{t.cols.map((c) => <td key={c.i} style={{ ...f(T, 13, c.kind === "name" ? 600 : 400, T.text), padding: c.kind === "name" ? "9px 14px" : 0, textAlign: c.kind === "name" ? "left" : "right", borderBottom: line(T) }}>{c.kind === "name" ? l[c.i].text : <Figure T={T} c={c} cell={l[c.i]} max={t.max[c.i]} />}</td>)}</tr>)}</tbody>
       <tfoot><tr>{t.cols.map((c) => <td key={c.i} style={{ ...f(T, 13, 700, T.text), ...NUM, padding: "12px 14px", textAlign: c.kind === "name" ? "left" : "right", background: T.surfaceRaised }}>{t.total[c.i].text}</td>)}</tr></tfoot>
     </table>
@@ -51,15 +51,16 @@ function Cross({ T, g, m }) {
   );
 }
 
-/** On a phone every line is a small block: its name, then each figure with its bar. */
+/** On a phone every line is a small block: its name, then each figure with its bar, all measured against its own budget. */
 function Block({ T, t, cells, last, i }) {
   const names = t.cols.filter((c) => c.kind === "name"), count = t.cols.find((c) => c.kind === "count"), rest = t.cols.filter((c) => c.kind !== "name" && c !== count);
+  const full = cells[t.cols.find((c) => c.of === "budget")?.i]?.n || Math.max(0, ...rest.map((c) => (c.kind === "amount" ? cells[c.i].n || 0 : 0)));
   return (
     <div data-all-live="" style={{ "--d": `${Math.min(i, 5) * 40}ms`, padding: "13px 15px", borderTop: i ? line(T) : 0, background: last ? T.surfaceRaised : "transparent" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><b style={f(T, 14.5, 650, T.text)}>{names.map((c) => cells[c.i].text).filter(Boolean).join(" · ")}</b>{count && <span style={{ ...f(T, 13, 500, T.muted), ...NUM }}>{cells[count.i].text} projects</span>}</div>
       {rest.filter((c) => cells[c.i].text).map((c) => <div key={c.i} style={{ display: "grid", gridTemplateColumns: "92px 1fr 76px", alignItems: "center", gap: 10, marginTop: 7 }}>
         <span style={f(T, 13, 400, T.muted)}>{c.label}</span>
-        <span aria-hidden="true" style={{ height: 7, borderRadius: 7, background: c.kind === "amount" && !last ? T.border : "transparent", overflow: "hidden" }}>{c.kind === "amount" && !last && <span className="all-grow" style={{ display: "block", height: "100%", width: share(cells[c.i].n || 0, t.max[c.i]), borderRadius: 7, background: hue(T, c) }} />}</span>
+        <span aria-hidden="true" style={{ height: 7, borderRadius: 7, background: c.kind === "amount" && !last ? T.border : "transparent", overflow: "hidden" }}>{c.kind === "amount" && !last && <span className="all-grow" style={{ display: "block", height: "100%", width: share(cells[c.i].n || 0, full), borderRadius: 7, background: hue(T, c) }} />}</span>
         <span style={{ ...f(T, 13.5, 600, T.text), ...NUM, textAlign: "right" }}>{c.kind === "amount" && cells[c.i].n != null ? M(cells[c.i].n) : cells[c.i].text}</span>
       </div>)}
     </div>
@@ -86,7 +87,7 @@ const Reports = ({ T, value, items, onChange }) => (
     style={{ ...f(T, 14, on ? 650 : 500), minHeight: 44, borderRadius: R.md, cursor: "pointer", ...chosen(T, on, T.surface) }}>{l}</button>; })}</div>
 );
 
-/** left: what is left of every project in the list above, to explain PS's other total. */
+/** left: what is left of every project in the list above, to explain SAP's other total. */
 export const PsTables = memo(function PsTables({ T, phone, breakdowns, sapDate, left: ours }) {
   const box = useRef(null), views = Object.keys(VIEWS).filter((v) => breakdowns.some((b) => b.view === v && b.rows?.length)), [pick, setPick] = useState(null), view = views.includes(pick) ? pick : views[0];
   const tables = useMemo(() => breakdowns.filter((b) => b.view === view && b.rows?.length).map((b) => { const t = readTable(b); return { n: b.n, t, g: view === "pivots" ? grid(t) : null }; }), [breakdowns, view]);
@@ -95,17 +96,17 @@ export const PsTables = memo(function PsTables({ T, phone, breakdowns, sapDate, 
   const left = tables.map(({ t }) => { const c = t.cols.find((k) => k.of === "left"); return c ? t.total[c.i].n : null; }).find((n) => n != null);
   return (
     <section ref={box} data-tour="all-ps" style={{ minWidth: 0 }}>
-      <SectionHead T={T} icon={Table2} title="The same report as PS shows it"
+      <SectionHead T={T} icon={Table2} title="SAP's own summary"
         right={views.length > 1 && !phone && <HeroSwitch T={T} onDark={false} value={view} onChange={setPick} data-all-ps-view="" items={views.map((v) => [v, VIEWS[v]])} />} />
       {views.length > 1 && phone && <div style={{ marginBottom: SP.md }}><Reports T={T} value={view} onChange={setPick} items={views.map((v) => [v, VIEWS[v]])} /></div>}
-      <p style={{ ...f(T, 13.5, 400, T.textSoft), margin: `0 0 ${SP.md}px` }}>{views.length ? `PS's own summary tables, as they stood on ${sapDate || "the last sync"}. They cover every project, whatever is chosen above.` : "PS's own summary tables arrive with the next sync."}</p>
+      <p style={{ ...f(T, 13.5, 400, T.textSoft), margin: `0 0 ${SP.md}px` }}>{views.length ? `The tables of SAP's own report, as they stood on ${sapDate || "the last sync"}. They cover every project, whatever is chosen above.` : "SAP's own tables arrive with the next sync."}</p>
       {views.length > 0 && <>
         {measures.length > 1 && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: SP.md }}><span style={f(T, 13, 500, T.textSoft)}>Show</span><HeroSwitch T={T} onDark={false} size="sm" value={measure} onChange={setWant} data-all-ps-measure="" items={measures.map((m) => [m.label, m.label])} /></div>}
         <div style={{ display: "flex", flexDirection: "column", gap: SP.lg }}>{tables.map(({ n, t, g }) => { const m = g?.measures.find((k) => k.label === measure); return (
           <div key={n} className="pmo-scroll" data-all-ps-table={`${view}:${n}`} style={{ ...dsTableVars(T), overflowX: "auto", background: T.surface, border: line(T), borderRadius: R.lg, boxShadow: T.shadowSm }}>
             {phone ? (m ? <PhoneCross T={T} g={g} m={m} /> : [...t.lines, t.total].map((l, i) => <Block key={i} T={T} t={t} cells={l} i={i} last={i === t.lines.length} />)) : m ? <Cross T={T} g={g} m={m} /> : <Plain T={T} t={t} />}
           </div>); })}</div>
-        {left != null && Math.abs(left - ours) > 1 && <p style={{ ...f(T, 13, 400, T.textSoft), margin: `${SP.md}px 0 0` }}>PS counts an over-spent project as 0 left, so its total left is {M(left)}. The figures above take the over-spending off: {M(ours)}.</p>}
+        {left != null && Math.abs(left - ours) > 1 && <p style={{ ...f(T, 13, 400, T.textSoft), margin: `${SP.md}px 0 0` }}>SAP counts an over-spent project as 0 left, so its total left is {M(left)}. At the top of this page the over-spending is taken off: {M(ours)}.</p>}
       </>}
     </section>
   );

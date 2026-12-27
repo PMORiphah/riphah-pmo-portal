@@ -1,6 +1,6 @@
-// All Projects as an Excel workbook: the projects now shown, the same by year, then PS's own summary tables as PS printed them.
+// All Projects as an Excel workbook: the projects now shown, the same by year, then SAP's own summary tables as SAP printed them.
 // Styled like src/statusReport.js; exceljs is loaded only when the button is pressed.
-import { byYear, totals, yearLabel } from "./data.js";
+import { byYear, full, totals, yearLabel } from "./data.js";
 import { VIEWS, placeName, readTable } from "./view.js";
 
 const NAVY = "FF13294B", RULE = "FFC7D0DC", INK = "FF0D1929", SOFT = "FF3A5068", RED = "FFFDE2E1", GREY = "FFF2F5F9", WHITE = "FFFFFFFF";
@@ -16,8 +16,9 @@ export function buildWorkbook(ExcelJS, { list, breakdowns = [], sapDate, filters
   const made = pakistan(at, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const of = `SAP figures of ${sapDate || "the last sync"}, in PKR`;
 
-  /** title, then notes, a total, the headings, and one row each. A column is { h, w, v(row), f, wrap, sum }. */
-  const sheet = (name, title, notes, cols, rows, { split = 1, totalLabel, total, tint } = {}) => {
+  /** title, then notes, a total, the headings, and one row each. A column is { h, w, v(row), f, wrap, sum }. The total row follows
+   *  Excel's own filters, its count too: `counted` is [one, more] of what a row is. */
+  const sheet = (name, title, notes, cols, rows, { split = 1, totalLabel, counted, total, tint } = {}) => {
     const top = notes.length + 3, ws = wb.addWorksheet(name, { views: [{ state: "frozen", xSplit: split, ySplit: top, showGridLines: false }], pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${top}:${top}` } });
     ws.columns = cols.map((c) => ({ width: c.w || 14 }));
     ws.getCell("A1").value = title; ws.getCell("A1").font = font({ size: 16, bold: true }); ws.getRow(1).height = 26;
@@ -27,7 +28,7 @@ export function buildWorkbook(ExcelJS, { list, breakdowns = [], sapDate, filters
       const h = heads.getCell(i + 1), s = sums.getCell(i + 1), L = letter(i + 1);
       h.value = c.h; h.font = font({ bold: true, color: { argb: WHITE } }); h.fill = fill(NAVY); h.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
       const own = total?.[i] ?? null;
-      s.value = i === 0 ? totalLabel : c.sum && rows.length ? { formula: `SUBTOTAL(109,${L}${top + 1}:${L}${top + rows.length})`, result: rows.reduce((a, r) => a + (Number(c.v(r)) || 0), 0) } : own;
+      s.value = i === 0 ? (counted && rows.length ? { formula: `"Total of "&TEXT(SUBTOTAL(103,A${top + 1}:A${top + rows.length}),"#,##0")&IF(SUBTOTAL(103,A${top + 1}:A${top + rows.length})=1," ${counted[0]}"," ${counted[1]}")`, result: `Total of ${full(rows.length)} ${counted[rows.length === 1 ? 0 : 1]}` } : totalLabel) : c.sum && rows.length ? { formula: `SUBTOTAL(109,${L}${top + 1}:${L}${top + rows.length})`, result: rows.reduce((a, r) => a + (Number(c.v(r)) || 0), 0) } : own;
       s.font = font({ bold: true }); s.fill = fill(GREY); s.alignment = { vertical: "middle", horizontal: i && (c.f || c.right) ? "right" : "left" }; if (c.f) s.numFmt = c.f;
     });
     rows.forEach((r) => {
@@ -38,15 +39,15 @@ export function buildWorkbook(ExcelJS, { list, breakdowns = [], sapDate, filters
     return ws;
   };
   const amount = (h, k) => ({ h, w: 16, v: (r) => r[k], f: PKR, sum: true });
-  const count = `${list.length.toLocaleString("en")} ${list.length === 1 ? "project" : "projects"}`, over = list.some((r) => r.over);
+  const over = list.some((r) => r.over);
 
   sheet("Projects", "All Projects", [`${of}. Downloaded ${made}.`, `Shown: ${filters || "every project"}.${over ? " Red rows are over-spent." : ""}`], [
     { h: "SAP ID", w: 19, v: (r) => r.id }, { h: "Project", w: 46, v: (r) => r.name, wrap: true }, { h: "Description in SAP", w: 40, v: (r) => r.description, wrap: true }, { h: "Fiscal year", w: 14, v: (r) => yearLabel(r.year) },
     { h: "Organisation", w: 13, v: (r) => r.org }, { h: "Campus or site", w: 20, v: (r) => r.site || "Site not known" }, { h: "Cost centre", w: 24, v: (r) => [r.centre, r.centreName].filter(Boolean).join(" · "), wrap: true }, { h: "In the portal", w: 20, v: (r) => placeName(r.place, pastSeen) },
     amount("Budget in SAP", "budget"), amount("Released", "released"), amount("Ordered (commitment)", "ordered"), amount("Spent (expenditure)", "spent"), amount("Left", "left"),
-    { h: "Spent, share of released", w: 12, v: (r) => share(r.spent, r.released), f: PCT }, { h: "Spent and ordered, share of released", w: 14, v: (r) => r.used, f: PCT }, { h: "Left as PS shows it", w: 16, v: (r) => r.availableShown, f: PKR },
-    { h: "Budget year in SAP", w: 13, v: (r) => r.budgetYear }, { h: "Planned quantity", w: 11, v: (r) => number(r.plannedQty), right: true }, { h: "Actual quantity", w: 11, v: (r) => number(r.actualQty), right: true }, { h: "Utilization in PS", w: 12, v: (r) => r.utilization, right: true }, { h: "Status in SAP", w: 15, v: (r) => r.status },
-  ], list, { split: 2, totalLabel: `Total of ${count}`, total: { 13: share(totals(list).spent, totals(list).released) }, tint: (r) => (r.over ? RED : null) });
+    { h: "Spent, share of released", w: 12, v: (r) => share(r.spent, r.released), f: PCT }, { h: "Spent and ordered, share of released", w: 14, v: (r) => r.used, f: PCT }, { h: "Left as SAP shows it", w: 16, v: (r) => r.availableShown, f: PKR },
+    { h: "Budget year in SAP", w: 13, v: (r) => r.budgetYear }, { h: "Planned quantity", w: 11, v: (r) => number(r.plannedQty), right: true }, { h: "Actual quantity", w: 11, v: (r) => number(r.actualQty), right: true }, { h: "Used in SAP", w: 12, v: (r) => r.utilization, right: true }, { h: "Status in SAP", w: 15, v: (r) => r.status },
+  ], list, { split: 2, totalLabel: "Total", counted: ["project", "projects"], total: { 13: share(totals(list).spent, totals(list).released) }, tint: (r) => (r.over ? RED : null) });
 
   const years = byYear(list);
   sheet("By year", "By fiscal year", [`${of}. Downloaded ${made}.`, `Shown: ${filters || "every project"}.`], [
@@ -54,10 +55,10 @@ export function buildWorkbook(ExcelJS, { list, breakdowns = [], sapDate, filters
     { h: "Spent, share of released", w: 12, v: (y) => share(y.spent, y.released), f: PCT }, { h: "Over-spent projects", w: 12, v: (y) => y.over, f: COUNT, sum: true }, { h: "Largest release", w: 46, v: (y) => y.biggest?.name, wrap: true }, { h: "Its release", w: 16, v: (y) => y.biggest?.released, f: PKR },
   ], years, { totalLabel: "Total", total: { 7: share(totals(list).spent, totals(list).released) } });
 
-  // PS's tables keep PS's own headings; text PS shortened ("2.73B") stays text
+  // SAP's tables keep SAP's own headings; text SAP shortened ("2.73B") stays text
   const many = {}; Object.keys(VIEWS).forEach((view) => breakdowns.filter((b) => b.view === view && b.rows?.length).forEach((b) => {
     const t = readTable(b), n = (many[view] = (many[view] || 0) + 1), of1 = breakdowns.filter((x) => x.view === view && x.rows?.length).length, pick = (c, cell) => (c.kind === "share" && cell.n != null && /%/.test(cell.text) ? cell.n / 100 : cell.n ?? cell.text);
-    sheet(`PS ${VIEWS[view].replace(/^By /, "by ").toLowerCase()}${of1 > 1 ? ` ${n}` : ""}`, `${VIEWS[view]}, as PS shows it`, [`PS's own table, as it stood on ${sapDate || "the last sync"}. It covers every project, whatever was chosen.`, t.own ? "The total is PS's own." : "The total is added up from PS's own figures."],
+    sheet(`SAP ${VIEWS[view].replace(/^By /, "by ").toLowerCase()}${of1 > 1 ? ` ${n}` : ""}`, `${VIEWS[view]}${of1 > 1 ? `: ${t.cols.filter((c) => c.kind === "name").map((c) => c.label.toLowerCase()).join(" and ")}` : ""}, as SAP shows it`, [`SAP's own table, as it stood on ${sapDate || "the last sync"}. It covers every project, whatever was chosen.`, `${t.cols.some((c) => c.of === "left") ? "SAP counts an over-spent project as 0 left. " : ""}${t.own ? "The total is SAP's own." : "The total is added up from SAP's own figures."}`],
       t.cols.map((c) => ({ h: c.ps, w: c.kind === "name" ? 32 : c.kind === "amount" ? 17 : 13, v: (l) => pick(c, l[c.i]), f: c.kind === "amount" || c.kind === "count" ? PKR : c.kind === "share" ? "0.0%" : null, right: c.kind !== "name" })),
       t.lines, { split: t.cols.filter((c) => c.kind === "name").length || 1, totalLabel: "Total", total: t.cols.map((c) => (c.kind === "name" ? null : pick(c, t.total[c.i]) || null)) });
   }));

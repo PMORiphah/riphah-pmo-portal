@@ -70,7 +70,7 @@ import { StageDots as CStageDots, ChartCard as CChartCard, LegendRow as CLegendR
 import {
   LayoutDashboard, FolderKanban, TrendingUp, MessageSquare,
   Users, Activity, Settings, LogOut, Search, Eye, EyeOff,
-  RefreshCw, CheckCircle2, AlertCircle, Clock, ChevronRight,
+  RefreshCw, CheckCircle2, CloudOff, AlertCircle, Clock, ChevronRight,
   ArrowUpRight, Minus, Bell, Edit2, X, Trash2, Plus, Upload, Download, PenLine,
   Shield, BarChart3, Building2, Lock, Fingerprint, Globe,
   FileText, Wallet, PiggyBank, Layers, LibraryBig, TrendingDown, AlertTriangle,
@@ -10761,9 +10761,21 @@ const sapModule = () => import("./SapCheck.jsx").catch(() => {
 const SapCheckPage = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCheckPage }))) : null;
 const SapCard = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCard }))) : null;
 // All Projects (every SAP project of every year): its own chunk, never in a build without ALL_PROJECTS_ON.
+// Without a connection nothing is loaded again: the page says so instead of leaving the whole window blank.
+function NotLoaded({ T }) {
+  const [on, setOn] = useState(() => navigator.onLine !== false);
+  useEffect(() => { const see = () => setOn(navigator.onLine !== false); window.addEventListener("online", see); window.addEventListener("offline", see); return () => { window.removeEventListener("online", see); window.removeEventListener("offline", see); }; }, []);
+  return (
+    <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center" }}>
+      <EmptyState T={T} icon={CloudOff} tone={T.warning} title={on ? "This page could not be loaded" : "This device is offline"}
+        message={on ? "Please try again." : "Connect it, then try again."}
+        action={<Button T={T} variant="ghost" icon={RefreshCw} disabled={!on} onClick={() => window.location.reload()}>Try again</Button>} />
+    </div>
+  );
+}
 const AllProjectsPage = ALL_PROJECTS_ON ? lazy(() => import("./AllProjects.jsx").catch(() => {
-  try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
-  return { AllProjectsPage: () => null };
+  try { if (navigator.onLine !== false && sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
+  return { AllProjectsPage: NotLoaded };
 }).then(m => ({ default: m.AllProjectsPage }))) : null;
 
 // The PMO's To-Do List on a project (PMO, 20 Oct 2026): loaded only when its tab is opened, so the
@@ -16388,6 +16400,7 @@ export default function App() {
         {SAP_ON && effectivePage === "sap" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <SapCheckPage T={T} session={session} supa={supa} onOpenProject={openProject}
+              onOpenSap={ALL_PROJECTS_ON ? (id) => { setSapLink(id); navigateToPage("allprojects"); } : null}
               onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
           </Suspense>
         )}
