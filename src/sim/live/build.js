@@ -10,7 +10,8 @@
 // later candidate; caption, speech, words, figures and short always read the candidate in use.
 // buildNarration(snapshot, { shared: true }) (a copy the PMO shared with guests) says the data's date
 // where the live texts say "current" or "today" (lines.js SHARED_TEXTS); the plan is the same.
-import { LINES, CHAPTERS, CLOSING_SCENE, chapterOfScene, SHARED_TEXTS } from "./lines.js";
+import { LINES, CHAPTERS, CLOSING_SCENE, chapterOfScene, SHARED_TEXTS, inOrder } from "./lines.js";
+import { PACK_SLOTS, packVars } from "../packs/index.js";
 import { fmtM, fmtFull, fmtP1, fmtMcc, pctRound, fmtDayGB } from "./format.js";
 import { sayText, sayMillions, sayPercent, sayInt, sayDate, sayCampus, countWords } from "./say.js";
 import { project, compact, fmtClock, COMPACT_AT } from "./timing.js";
@@ -135,6 +136,7 @@ export const SLOTS = {
   galleryAlias: (p) => ({ cap: p.gallery.alias, say: p.gallery.alias, screen: p.gallery.aliasScreen }),
 
   Month: (p) => ({ cap: p.report.month, say: p.report.month, screen: p.report.kind === "published" ? "Published" : "Draft" }),
+  ...PACK_SLOTS,
 };
 
 function leaderSlot(p, env, key) {
@@ -154,7 +156,7 @@ function varsOf(p) {
     A: p.compare.leaders.A, R: p.compare.leaders.R, S: p.compare.leaders.S, T: p.compare.leaders.T,
     assignCampus: p.assign.campus, username: p.users.row?.username, reportId: p.report.id,
     galleryCampus: p.gallery.campus, firstPhotoId: p.gallery.firstPhotoId,
-    dateText: p.asOf.dateText, hhmm: p.asOf.hhmm, reportKicker: p.report.kicker,
+    dateText: p.asOf.dateText, hhmm: p.asOf.hhmm, reportKicker: p.report.kicker, ...packVars(p),
   };
 }
 const cssStr = (v) => String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -290,7 +292,7 @@ export function buildNarration(snapshot, { wpm = 135, shared = false } = {}) {
   const vars = varsOf(plan);
   const lines = LINES.map((L) => buildLine(shared ? sharedLine(L) : L, plan, F, vars));
 
-  const sceneNs = [...new Set(lines.map((l) => l.scene))].sort((a, b) => a - b);
+  const sceneNs = [...new Set(lines.map((l) => l.scene))].sort(inOrder);
   const scenes = sceneNs.map((n) => {
     const ls = lines.filter((l) => l.scene === n);
     return { n, chapter: chapterOfScene(n), lines: ls.map((l) => l.id), minHold: ls.reduce((s, l) => s + l.minHold, 0),
@@ -304,8 +306,8 @@ export function buildNarration(snapshot, { wpm = 135, shared = false } = {}) {
     const note = typeof sn === "function" ? sn(plan) : sn;
     if (note && !notes.includes(note)) notes.push(note);
   }
-  if (plan.assign.variant === "other") notes.push(`Scene 13 uses a campus outside the compared three (${plan.assign.campus}).`);
-  if (plan.assign.variant === "none" && plan.assign.campus) notes.push("Scene 13: no campus has a project without a manager.");
+  if (plan.assign.variant === "other") notes.push(`Assign PM uses a campus outside the compared three (${plan.assign.campus}).`);
+  if (plan.assign.variant === "none" && plan.assign.campus) notes.push("Assign PM: no campus has a project without a manager.");
   for (const name of plan.flags.overrideRejected || []) notes.push(`A launcher choice was not accepted: ${name}.`);
 
   const compacted = compact(lines, scenes, { wpm: 135 });

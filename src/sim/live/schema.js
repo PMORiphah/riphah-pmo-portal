@@ -16,6 +16,8 @@
 //          figures kept only on plan.report.id, else null; the top risks' mitigation texts are
 //                  emptied (mitigation_plan has the null policy)
 //   free text (TEXT_COLUMNS): email addresses and phone numbers inside it become TEXT_MASK
+import { PACK_TABLES, PACK_KEYS, PACK_SETTINGS } from "../packs/index.js";
+
 export const MASK = Object.freeze({ email: "hidden for the presentation", phone: "hidden" });
 
 // Contact details inside free text (message bodies, notes): replaced in the portal tab before the
@@ -42,7 +44,7 @@ export function hasContact(s) {
 export const isTextColumn = (c) => !!c && c.type === "t" && TEXT_COLUMNS.includes(c.name);
 
 export const SETTINGS_KEYS = Object.freeze(["dashboard_kpis", "dashboard_breakdowns", "dashboard_title", "fiscal_year",
-  "about_us", "team_config", "contact_info"]);
+  "about_us", "team_config", "contact_info", ...PACK_SETTINGS]);
 
 const PD = "total_projects:n,pdd_not_submitted_count:n,identified_count:n,pdds_submitted:n,in_df:n,in_ed:n,in_mt:n,approved_count:n,"
   + "closed_count:n,on_time_count:n,delayed_count:n,over_budget_count:n,scope_change_count:n,carry_forward_count:n,carry_forward_amount:n,"
@@ -70,7 +72,7 @@ const ROLLUP = "{fk}:u,task_count:n,milestone_count:n,tasks_start:d,tasks_end:d,
 export const TABLES = Object.freeze({
   portfolio_dashboard: { cols: PD, rows: 1 },
   investment_metrics: { cols: "total_projects:n,su_requested_total:n,df_recommended_total:n,approved_total:n,released_total:n,payments_made_total:n,approved_count:n", rows: 1 },
-  settings: { cols: "key:t,value:j,updated_at:ts", filter: `key=in.(${SETTINGS_KEYS.join(",")})`, rows: 7 },
+  settings: { cols: "key:t,value:j,updated_at:ts", filter: `key=in.(${SETTINGS_KEYS.join(",")})`, rows: SETTINGS_KEYS.length },
   projects: { cols: PROJ, rows: 1000 },
   project_metrics: { cols: PM, rows: 1000 },
   campuses: { cols: "id:u,name:t,sort_order:n", rows: 200 },
@@ -107,12 +109,13 @@ export const TABLES = Object.freeze({
   // Only the newest timestamp (TopBar freshness). snapshot.js reads
   // "activity_log?select=created_at&order=created_at.desc&limit=1" and stores [{ id: 1, created_at }].
   activity_log: { cols: "id:n,created_at:ts", synthetic: true, rows: 1 },
+  ...PACK_TABLES,   // a pack may name a table above again to read more of it
 });
 
 // Key columns (never null; used by the backend engine and the validator).
 export const KEYS = Object.freeze({ settings: ["key"], comment_reads: ["user_id", "comment_id"], past_chat_reads: ["user_id", "thread"],
   board_report_recipients: ["report_id", "user_id"], portfolio_dashboard: [], investment_metrics: [],
-  project_task_rollup: ["project_id"], past_project_task_rollup: ["past_project_id"] });
+  project_task_rollup: ["project_id"], past_project_task_rollup: ["past_project_id"], ...PACK_KEYS });
 export const keysOf = (t) => KEYS[t] || ["id"];
 
 /** [{ name, type, policy }] for a table (null for a table outside the allow-list). */

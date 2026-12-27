@@ -28,7 +28,7 @@ const T = await import(new URL("sim/live/timing.js", SRC));
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 
-ok(E.LIMIT === 150 && E.GOVERN_AT === 146 && E.CUT_AT === 149.5 && E.WAIT_LIMIT === 5 && E.SHORT_HOLD === 0.7, "constants 150 / 146 / 149.5 / 5 / 0.7");
+ok(E.LIMIT === 240 && E.GOVERN_AT === 236 && E.CUT_AT === 239.5 && E.WAIT_LIMIT === 5 && E.SHORT_HOLD === 0.7, "constants 240 / 236 / 239.5 / 5 / 0.7");
 ok(E.LIMIT === T.LIMIT && E.GOVERN_AT === T.GOVERN_AT && E.CUT_AT === T.CUT_AT, "engine and timing.js agree");
 
 const fakeNarrator = (wpm = 135) => ({
@@ -97,10 +97,10 @@ async function suite(snapshot, label, opts = {}) {
   ok(d._wordIndex({ word: "money" }, L, {}) === 5 && d._wordIndex({ word: "Money", nth: 2 }, L, {}) === 10, `${label}: word and nth`);
   ok(d._wordIndex({ phrase: "sites, people" }, L, {}) === 7 && d._wordIndex({ word: "absent" }, L, {}) === -1, `${label}: phrase and missing word`);
 
-  // The governor: at 100 wpm the run would pass 146 s → the first scene is short; at 150 it is not.
-  const slow = director({ lines, scenes, plan: snapshot.plan, wpm: 100 });
+  // The governor: with a very slow voice the run would pass the limit → the first scene is short; at 150 it is not.
+  const slow = director({ lines, scenes, plan: snapshot.plan, wpm: 55 });
   slow._newReport();
-  ok(slow._govern(0) === true, `${label}: governor shortens at 100 wpm`);
+  ok(slow._govern(0) === true, `${label}: governor shortens for a slow voice`);
   const fast = director({ lines, scenes, plan: snapshot.plan, wpm: 150 });
   fast._newReport();
   ok(fast._govern(0) === false, `${label}: no governor at 150 wpm`);

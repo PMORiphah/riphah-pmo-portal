@@ -11,6 +11,7 @@
 // `get` is GET /rest/v1/... only, and the module never calls an RPC.
 import { TABLES, MASK, CAPS, columnsOf, tablePath, scrubContacts, isTextColumn } from "./schema.js";
 import { TEMPLATES, keyOf, fill } from "./requests.js";
+import { packIds } from "../packs/index.js";
 import { selectPlan, candidatesOf, detectTestAccounts, testAccountCandidatesOf } from "./select.js";
 import { invariants as invariantsOf, validateSnapshot } from "./validate.js";
 import { canon, fingerprintOf } from "./canon.js";
@@ -207,6 +208,7 @@ async function readResponse(get, path) {
 const planIds = (pmo, plan) => ({
   me: pmo.id, storyId: plan?.story?.id ?? null, storyPmId: plan?.story?.pmId ?? null,
   updatesId: plan?.updates?.projectId ?? null, pastId: plan?.past?.id ?? null, reportId: plan?.report?.id ?? null,
+  ...packIds(plan),
 });
 const planTableIds = (plan) => ({ storyId: plan?.story?.id ?? null, pastId: plan?.past?.id ?? null });
 

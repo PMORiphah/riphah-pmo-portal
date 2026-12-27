@@ -43,13 +43,15 @@ import { freshnessFor, dayTimePKT } from "./live/validate.js";
 import { fingerprintOf } from "./live/canon.js";
 import { fmtM } from "./live/format.js";
 
+import { PACKS } from "./packs/index.js";
+
 const App = lazy(() => import("../App.jsx"));
 
 // The lazy parts of the App the run visits (the rest is in the main bundle already).
-const preloadChunks = () => Promise.all([import("../CampusCompare.jsx"), import("../BoardReport.jsx"), import("../charts.jsx")]);
+const preloadChunks = () => Promise.all([import("../CampusCompare.jsx"), import("../BoardReport.jsx"), import("../charts.jsx"), ...PACKS.map((p) => p.load?.())]);
 
 // Spoken by Test voice: no names, about the length of a line in the run. [new]
-const TEST_LINE = "This is the presenter's voice. Each line is timed to finish inside two and a half minutes.";
+const TEST_LINE = "This is the presenter's voice. Every line is timed, so the whole presentation stays under four minutes.";
 
 // Storage the App writes during a run that must not survive a Restart (the first screen is identical).
 const UI_KEYS = { session: ["pmo-campus-view"], local: ["pmo_recent_projects"] };
@@ -61,8 +63,8 @@ const BEGIN_KEYS = new Set(["Tab", "Enter", " ", "ArrowUp", "ArrowDown", "ArrowL
 // The screens, for the presenter's notes (no data).
 const SCREENS = { 0: "Opening", 1: "Capex Dashboard", 2: "Investments", 3: "PDD Status", 4: "Released and paid", 5: "Cashflows",
   6: "Projects", 7: "Documents", 8: "Work breakdown", 9: "Timeline", 10: "Performance", 11: "Risk Register", 12: "Campus Compare",
-  13: "Assign PM", 14: "User Management", 15: "Updates", 16: "Past Projects", 17: "Gallery", 18: "Monthly Report", 19: "Team & About",
-  20: "Closing" };
+  13: "Assign PM", 14: "User Management", 15: "Updates", 16: "Open Past Projects", 17: "Gallery", 18: "Monthly Report", 19: "Team & About",
+  20: "Closing", ...Object.fromEntries(PACKS.map((p) => [p.scene, p.title])) };
 
 const setSimPhase = (phase) => { try { if (window.__PMO_SIM_STATE__) Object.assign(window.__PMO_SIM_STATE__, { phase }); } catch { /* ignore */ } };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
