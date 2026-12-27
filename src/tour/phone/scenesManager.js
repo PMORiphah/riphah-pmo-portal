@@ -132,7 +132,7 @@ export const updates = {
     add("PMO", 120, 120, (g, w, h) => say(g, "PMO", w / 2, h / 2, 42, k.dark ? "#1B1204" : "#FFFFFF", { ...word(k, 750), align: "center" })); add("You", 120, 120, (g, w, h) => say(g, "You", w / 2, h / 2, 44, "#FFFFFF", { ...word(k, 700), align: "center" }));
   },
   paint(S, k, t, e) {
-    const c = k.c, tt = t + PACE * 2.35, n = Math.floor(tt / PACE), q = tt / PACE - n, up = n + step(q, .30, .55), mine = under(k.dark ? c.blueDeep : c.blue);
+    const c = k.c, tt = t + PACE * 2.35, n = Math.floor(tt / PACE), q = tt / PACE - n, up = n + step(q, .30, .55), mine = under(k.key === "signal" ? c.info : k.dark ? c.blueDeep : c.blue);
     S.shade(0, -.4, 6.6, 2.4, 1, .3); S.pool(0, 1, 3.6, (n % 2 ? c.info : c.gold), .5, { add: k.dark });
     // the pane they appear on
     S.glow(0, 4.6, -1.2, 4.8, c.info, k.dark ? .40 : .16, { h: 4, add: k.dark }); S.slab(0, 4.62, -.75, 7.3, 6.25, .20, { m: 0, c: k.dark ? mix(c.deep, c.panel, .55) : mix(c.panel, c.edge, .14), e: c.edge, R: .40, r: .08, a: k.dark ? .72 : .80 }); for (const d of [-1, 1]) { S.post(d * 2.9, 0, -.85, .07, 1.6, { ...gold(k), r: .04 }); S.post(d * 2.9, 0, -.85, .36, .11, { ...gold(k), r: .05 }); }

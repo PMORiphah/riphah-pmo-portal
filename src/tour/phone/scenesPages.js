@@ -51,7 +51,7 @@ export const past = {
       S.slab(0, 1.70, 0, 4.9, 3.4, .10, { m: 0, c: col, R: .20, r: .045, a: .97 }); S.slab((yr - 1) * 1.55, 3.52, 0, 1.6, .60, .10, { m: 0, c: col, R: .16, r: .045, pic: e.uv[YEARS[yr]] });
       S.slab(0, 1.74, .08, 4.5, 3.1, .05, { m: 5, c: c.sheet, e: c.sheetEdge, R: .10, r: .02, pic: e.uv.open }); const ink = c.sheetInk, go = out(q, 1.7, 3.2);
       S.mark(RING, 1.12, 2.02, .12, 1.95, 1.95, { c: c.green, c2: ink, a2: .12, k: .10, v: .86 * go }); S.mark(TICK, 1.12, 2.02, .13, .80, .80, { c: c.green, k: .13, v: step(q, 3.0, 3.5) }); S.mark(BAR, -1.10, 1.52, .12, 1.85, .24, { c: c.gold, c2: ink, a2: .12, v: .94 * go }); S.mark(BAR, -1.10, .62, .12, 1.85, .24, { c: c.green, c2: ink, a2: .12, v: .86 * go });
-      S.push(0, .06, .16, { rx: -open * 1.36 }); S.slab(0, 1.52, 0, 4.9, 3.04, .10, { m: 0, c: mix(col, WHITE, k.dark ? .04 : .08), R: .20, r: .045, a: .95 }); S.pop();
+      S.push(0, .06, .16, { rx: -open * 1.36 }); S.slab(0, 1.52, 0, 4.9, 3.04, .10, { m: 0, c: mix(col, WHITE, k.dark ? .04 : .08), R: .20, r: .045, a: 1 - .05 * open }); S.pop();
       const s = pop(q, 3.3, .8) * (1 - step(q, 5.9, 6.3)); if (s > .02) { S.slab(side * .92, 3.70 + wave(t, 3.4) * .04, .7, 3.0, .74, .16, { m: 0, c: c.panel, e: c.gold, R: .36, r: .06, pic: e.uv.say, s }); S.glow(side * .92, 3.70, .5, 2, c.gold, .4 * s, { h: 1, add: k.dark }); }
       S.pop(); }
   },

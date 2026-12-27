@@ -10,7 +10,7 @@ import { choose, find, fire, meet, wait } from "./tour/act.js";
    approved. A step is only in the list when it is true for the person: `f` holds what they may open and do (tour/facts.js).
 
    A step: { id, section, title, body, page, tab, project, at, … }. `at` is what the light stands on, `via` what is pressed on the way,
-   `show` what the assistant does there (it returns how to undo it). DeskTour.jsx explains the rest.
+   `show` what the assistant does there (it returns how to undo it), `shut` closes a window that `via` opened. DeskTour.jsx explains the rest.
 
    What each person may do, checked against the database rules:
      Senior management reads the whole portfolio and may write on Updates.
@@ -78,9 +78,9 @@ const BUDGET = {
 const budget = () => BUDGET[LIVING_FOR[activeTheme()]?.key] || BUDGET.funnel;
 
 // ── Steps both tours have ────────────────────────────────────────────────
-const looks = (page) => ({ id: "look", section: "Yours", page, at: "[data-theme-chooser-panel]", up: true, live: true, fit: true, deep: 0.6, wait: 2500,
+const looks = (page) => ({ id: "look", section: "Yours", page, at: "[data-theme-chooser-panel]", up: true, live: true, fit: true, deep: 0.6, wait: 8000,
   via: { at: '[data-tour="theme-chooser"]', unless: "[data-theme-chooser-panel]" },
-  show: async () => () => { if (find("[data-theme-chooser-panel]")) fire.click(find('[data-tour="theme-chooser"]')); },
+  shut: () => { if (find("[data-theme-chooser-panel]")) fire.click(find('[data-tour="theme-chooser"]')); },
   title: "Your look", body: `Six looks, with the same figures in each. Press the one you like and it stays on this computer.${activeTheme() ? "" : " The sun and moon switch light and dark."}` });
 const gallery = (section) => ({ id: "gallery", section, page: "photowall", at: ["[data-gallery-feature]", "[data-gallery-hero]"],
   title: "The sites in pictures", body: "Photos and videos from the site visits, newest first. Choose a campus or a month, and press one to see it large." });
@@ -149,8 +149,8 @@ function forGuest(f) {
     { id: "team", section: "People", page: "team", at: '[data-tour="team-about"]',
       title: "The people behind it", body: "Who the PMO is, and how to reach them when you need a person rather than a number." },
 
-    { id: "search", section: "Yours", page: "cmd", at: "[data-smart-search]", deep: 0.35, wait: 2500, via: { at: '[data-tour="search-open"]', unless: "[data-smart-search]" },
-      show: async (el, live) => { await typeTwo(twoLetters(p))(el, live); return shutSearch; },
+    { id: "search", section: "Yours", page: "cmd", at: "[data-smart-search]", deep: 0.35, wait: 8000, via: { at: '[data-tour="search-open"]', unless: "[data-smart-search]" },
+      show: typeTwo(twoLetters(p)), shut: shutSearch,
       title: "Find anything", body: `Press ${keyK()} on any page. Two letters are enough to find a project or a page.` },
     looks("cmd"),
     { ...me("Ask me about a figure, a project, a risk, or why two numbers differ. I answer from the portal's own data."), page: "cmd" },
@@ -174,8 +174,8 @@ function forManager(f) {
       { id: "journey", section: "One project", project: true, tab: "timeline", at: '[data-tour="detail-timeline"]', top: true,
         title: "How far it has come", body: "First the PDD, then the DF, ED and MT reviews, then approval. Only real dates are shown." },
       { id: "wbs", section: "One project", project: true, tab: "wbs", at: '[data-tour="detail-wbs"]', top: true,
-        ...(own ? { title: "Your main job: the plan", body: "Break the work into tasks with dates, and keep the % complete up to date. This is how the PMO sees your progress." }
-          : { title: "The plan of the work", body: "The tasks with their dates and % complete. The project's own manager keeps it up to date." }) },
+        ...(own ? { title: "Your main job: the plan", body: "Break the work into tasks with dates, and keep the %\u00a0complete up to date. This is how the PMO sees your progress." }
+          : { title: "The plan of the work", body: "The tasks with their dates and %\u00a0complete. The project's own manager keeps it up to date." }) },
       ...(own ? [{ id: "tasks", section: "One project", project: true, tab: "wbs", at: '[data-tour="wbs-actions"]',
         title: "Add your tasks", body: "Press Add task to begin. Prefer Excel? Download the template, fill it in and import it." }] : []),
       ...(own && f.items ? [{ id: "items", section: "One project", project: true, tab: "deliverables", at: '[data-tour="detail-deliverables"]', top: true,
@@ -194,7 +194,7 @@ function forManager(f) {
       { id: "past", section: "The PMO", page: "past", at: '[data-tour="past-views"]', grow: 4,
         title: "Your earlier projects", body: "The ones from earlier years that are still open. Press Chat with PMO to write about all of them at once." },
       { id: "status", section: "The PMO", page: "past", at: ["[data-status-ask-note]", '[data-past]:has([data-chip="status-asked"])', "[data-past]"], form: "status",
-        title: "When it asks for a status", body: "Open the project, give the % completed and say what is left. It takes a minute." }] : []),
+        title: "When it asks for a status", body: "Open the project, give the %\u00a0completed and say what is left. It takes a minute." }] : []),
     { id: "team", section: "The PMO", page: "team", at: '[data-tour="team-about"]',
       title: "Who we are", body: "The PMO reviews every PDD, follows all CAPEX projects to delivery, and supports you on the way." },
     { id: "contact", section: "The PMO", page: "team", at: '[data-tour="team-contact"]',
@@ -206,7 +206,7 @@ function forManager(f) {
 
     { id: "account", section: "Yours", page: "proj", at: '[role="dialog"][aria-label="Your account"]', or: '[data-tour="account-tools"]', wait: 1600,
       via: { at: '[data-tour="account-tools"] [aria-haspopup="dialog"]', unless: '[role="dialog"][aria-label="Your account"]' },
-      show: async () => () => { if (find('[role="dialog"][aria-label="Your account"]')) fire.click(find('[data-tour="account-tools"] [aria-haspopup="dialog"]')); },
+      shut: () => { if (find('[role="dialog"][aria-label="Your account"]')) fire.click(find('[data-tour="account-tools"] [aria-haspopup="dialog"]')); },
       title: "Your account", body: "Change your password here. Where this computer allows it, you can also turn on notifications and sign in with your face or fingerprint." },
     looks("proj"),
     { ...me("Ask me about your projects: a date, a figure, what is overdue. You can take the tour again at any time from the sidebar."), page: "proj" },

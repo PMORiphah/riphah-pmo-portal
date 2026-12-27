@@ -12,6 +12,11 @@ Opens a build in Chromium with a made-up sign-in and a made-up database inside t
 - `data.mjs` makes the data, always the same (`node scripts/check/data.mjs out.json`). The newer SAP columns and `sap_breakdowns` are a proposal, not the real table yet.
 - Not covered: the database's own access rules, edge functions, Google fonts (fallback fonts show), real photos and videos, the AI's answers, the Simulation tab.
 
+## The tours
+
+`node scripts/check/tour.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ original-dark <outDir> [--role=project_manager] [--width=1366 --height=768] [--only=budget,duel] [--invite] [--calm]`
+walks the computer's tour step by step: one picture each, where light and card stand, anything left open, and the length in words.
+
 ## The Simulation
 
 `node scripts/check/sim.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ <outDir> [--scenes=1,4,12] [--every=2] [--width=1440] [--height=900]`

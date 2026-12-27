@@ -92,17 +92,30 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
 
   // One of the portal's own windows, made as small as it must be to stand above the card in full.
   const fit = (el) => {
-    Object.assign(el.style, { scale: "", translate: "", transformOrigin: "50% 0" });
+    Object.assign(el.style, { scale: "", translate: "", transformOrigin: "50% 0", maxHeight: "none" });
     const r = el.getBoundingClientRect(), room = innerHeight - (forms().find((f) => f.key === "wide") || forms()[0]).h - OVER - 62;
     if (r.height > room) Object.assign(el.style, { scale: String(room / r.height), translate: `0 ${18 - r.top}px` });
   };
 
   // ── The light ────────────────────────────────────────────────────────
   const look = (b) => gaze.current?.at((b.l + b.r) / 2, (b.t + b.b) / 2);
+  // The card steps out of the way first; only then does the light come to where it stood.
+  const clear = async (b) => {
+    const c = card.current?.querySelector(".tc-box"), t0 = performance.now();
+    while (c && performance.now() - t0 < 700) {
+      await frames(1);
+      const r = c.getBoundingClientRect();
+      if (r.right < b.l || r.left > b.r || r.bottom < b.t || r.top > b.b) return;
+    }
+  };
   const shine = async (el, o, ms, smooth) => {
-    o.cut = sit(el, o, bring(el, o, smooth)).cut;
+    const my = job.current, dy = bring(el, o, smooth), b = light.current.want(el, o);
+    lit.current = null;
+    o.cut = sit(el, o, dy).cut;
+    look(b);
+    await clear({ ...b, t: b.t - dy, b: Math.min(b.b - dy, o.cut ?? Infinity) });
+    if (my !== job.current) return;
     lit.current = { el, o };
-    look(light.current.want(el, o));
     await light.current.to(el, o, ms);
   };
   // The light goes to the place a person would press, and presses it.
@@ -115,6 +128,8 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
       const r = rectOf(el), s = seat.current;
       if (s && r.r > s.x - 12 && r.l < s.x + s.w + 12 && r.b > s.y - OVER - 12 && r.t < s.y + s.h + 12) sit(el, {}, 0, true);
       look(r);
+      await clear(r);
+      if (!live()) return;
       await light.current.to(el, { sheen: false }, 420);
       if (!live()) return;
       light.current.press(); await wait(still ? 0 : 160);
@@ -155,6 +170,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
       if (el && !el.hasAttribute("aria-current")) await press(tab, null, live);
       if (!live()) return;
     }
+    undo.current = s.shut || null;
     for (const v of [].concat(s.via || [])) { if (!find(v.unless)) await press(v.at, null, live); if (!live()) return; }
 
     // 2. Find it. What is not there for this person leaves the tour: the light never stands on nothing.
@@ -185,7 +201,7 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     let done = null;
     if (s.show) { try { done = await s.show(el, live, lead); } catch { /* the words still hold */ } }
     if (!live()) { done?.(); return; }
-    undo.current = done || null;
+    if (done) undo.current = done;
     light.current.set({ live: !!s.live });
   };
 
@@ -303,7 +319,8 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd }) 
     const mine = card.current?.contains(e.target), onButton = mine && e.target.closest("button");
     const take = (f) => { e.preventDefault(); e.stopPropagation(); f(); };
     if (e.key === "Escape") return take(() => close(phase === "bye" ? "done" : "left"));
-    if (step?.live && !mine && e.target !== document.body) return;      // the person is using the page through the light
+    // The person may be using the page through the light: Enter and Tab stay theirs, and the arrows where a control turns with them.
+    if (step?.live && !mine && e.target !== document.body && (!/^Arrow/.test(e.key) || e.target.closest('input, select, textarea, [role="slider"], [role="listbox"]'))) return;
     if (e.key === "Enter" && !onButton) return take(() => (phase === "hello" ? begin() : phase === "bye" ? close("done") : go(i + 1, 1)));
     if (e.key === "Tab" && card.current) {
       const f = [...card.current.querySelectorAll("button:not([disabled])")], k = f.indexOf(document.activeElement);
