@@ -2,11 +2,12 @@
 //   { travel: [stop, …] }   a step of scenes.js. It starts the move and goes on at once: light and figures follow in their own steps, with { view: "stay" }.
 //   { nav, from: stop }     the page opens on that stop already: the camera glides there while the page is still covered.
 // A stop: { on: target(s), zoom, y?: target, dx?, dy? }  these parts in the middle of what the caption bar leaves free, enlarged; y: whose middle gives the height;
-//         { fill: target }                               this picture fills the window above the caption bar
+//         { on: target, fit: 0.8 }                       this one as high as that part of the free height (1.5 to 2.7 times)
+//         { fill: target }                               this picture fills the window above the caption bar (of a very wide one two thirds stay in sight)
 //         { whole: true }                                the whole page
 //   and when it is reached: { word | phrase, nth?, plus? }  so many seconds after that word begins (a word that is not said leaves the stop out),
 //         { end: s }                                     s seconds after the line's last word,   { s }  s seconds after the line began
-//         scroll: target                                 the page scrolls so that this stands there when the stop is reached
+//         scroll: target                                 on the way from the stop before it the page scrolls so that this stands there when it is reached
 // The way leads through all stops without stopping, gently off at the start and gently on to the last. Any other movement of the camera ends it; a pause
 // holds it, and as the line is said again from its start the rest of the way is timed anew. With reduced motion, and in the rehearsal, nothing moves.
 import { all } from "./dom.js";
@@ -19,8 +20,8 @@ const boxOf = (els, up = 0) => { const rs = els.map((e) => e.getBoundingClientRe
 /** The view of a stop; up: how far the page will have scrolled by then. Never beyond the page, and the menu is never cut in half. */
 export function viewOf(film, stop, up = 0) {
   if (stop.whole) return { x: 0, y: 0, w: W() }; const edge = film.menuEdge || 0, room = film.bar.top - 6, b = boxOf(list(stop.on || stop.fill), up); if (!b) return null; const mid = stop.y ? boxOf(list(stop.y), up) : null;
-  const zoom = stop.fill ? Math.max(room / b.h, (W() * 1.001) / b.w) : stop.zoom || 1.6, w = Math.min(W() / zoom, W() - edge), k = W() / w, cx = b.x + b.w / 2 + (stop.dx || 0), cy = mid ? mid.y + mid.h / 2 : b.y + b.h / 2, h = H() / k;
-  return { x: clamp((stop.left ? b.x : cx - w / 2), edge, W() - w), y: clamp(cy + (stop.dy || 0) - room / k / 2, 0, H() - h), w };
+  const zoom = stop.fill ? Math.min(Math.max(room / b.h, (W() * 1.001) / b.w), W() / (0.68 * b.w)) : stop.fit ? clamp((stop.fit * room) / b.h, 1.5, 2.7) : stop.zoom || 1.6, w = Math.min(W() / zoom, W() - edge), k = W() / w, cx = b.x + b.w / 2 + (stop.dx || 0), cy = mid ? mid.y + mid.h / 2 : b.y + b.h / 2, h = H() / k;
+  return { x: clamp((stop.left ? b.x + (stop.dx || 0) : cx - w / 2), edge, W() - w), y: clamp(cy + (stop.dy || 0) - room / k / 2, 0, H() - h), w };
 }
 
 /** The way through the stops [{ t, v }] (t in ms, the first at 0): cubic, never past a stop, then smoothed so that no change of speed is seen. */
@@ -45,22 +46,22 @@ export function travel(d, b, ctx) {
   film.set({ top: false });
   const due = (s) => { const from = (line?.spokeAt ?? d.clock.now()) + START_DELAY, per = 60 / (line?.wpm || 135); if (s.end != null) return from + (line?.words || 0) * per + s.end; if (s.s != null) return from - START_DELAY + s.s; const k = d._wordIndex(s, line, api); return k < 0 ? null : from + k * per + (s.plus ?? 0.5); };
   const lay = () => {
-    const now = d.clock.now(), v0 = cam.now(), sp = cam.speed(), way = [{ t: 0, v: v0 }]; let up = 0, moves = null, roll = 0;
+    const now = d.clock.now(), v0 = cam.now(), sp = cam.speed(), way = [{ t: 0, v: v0 }]; let up = 0, moves = null, roll = null;
     stops.forEach((s, i) => {
       if (i < done) return; let t = due(s); const last = i === stops.length - 1; if (t == null) { if (!last) return; t = now; } t = (t - now) * 1000; if (t < 250 && !last) return;
-      const el = s.scroll && list(s.scroll)[0]; if (el && !moves) { const r = el.getBoundingClientRect(); moves = film.plan(el, r.top, r.height, "center"); up = moves.reduce((a, m) => a + m.to - m.from, 0); roll = t; }
+      const el = s.scroll && list(s.scroll)[0]; if (el && !moves) { const r = el.getBoundingClientRect(); moves = film.plan(el, r.top, r.height, "center"); up = moves.reduce((a, m) => a + m.to - m.from, 0); roll = { from: way.at(-1).t, to: t }; }
       const v = viewOf(film, s, up); if (v) way.push({ t: Math.max(t, way.at(-1).t + (last ? 1100 : 420)), v, i });
     });
     if (way.length < 2) return false;
     // Still coming from an earlier movement: that one runs out first, or the long way to the first stop would carry it too far.
-    if (sp && way[1].t > 900 && KEYS.some((k) => Math.abs(sp[k]) > 4)) way.splice(1, 0, { t: 360, v: Object.fromEntries(KEYS.map((k) => [k, v0[k] + sp[k] * 0.12])) }); if (moves?.length) film.roll(moves, false, Math.max(900, roll)); const { views, ms } = wayThrough(way, cam.speed()); mine = { way, t0: now }; cam.along(views, { ms }); mine.path = cam.path; return true;
+    if (sp && way[1].t > 900 && KEYS.some((k) => Math.abs(sp[k]) > 4)) way.splice(1, 0, { t: 360, v: Object.fromEntries(KEYS.map((k) => [k, v0[k] + sp[k] * 0.12])) }); const { views, ms } = wayThrough(way, cam.speed()); mine = { way, t0: now, roll: moves?.length ? () => { mine.roll = null; film.roll(moves, false, Math.max(900, roll.to - roll.from)); } : null, rollAt: roll?.from }; cam.along(views, { ms }); mine.path = cam.path; return true;
   };
   (async () => {
     try {
       if (!lay()) return;
       for (;;) {
         await sleep(40); if (ctx.signal?.aborted || cam.travelling !== me || (cam.path && cam.path !== mine.path)) return;
-        const gone = (d.clock.now() - mine.t0) * 1000; for (const s of mine.way) if (s.i != null && s.t <= gone) done = Math.max(done, s.i + 1);
+        const gone = (d.clock.now() - mine.t0) * 1000; if (mine.roll && gone >= mine.rollAt && !d.paused) mine.roll(); for (const s of mine.way) if (s.i != null && s.t <= gone) done = Math.max(done, s.i + 1);
         if (d.paused) {
           if (!cam.path) return; const v = cam.now(), q = cam.speed(), rest = {}; for (const k of KEYS) rest[k] = v[k] + q[k] * 0.16; film.rolling?.ok(); film.rolling = null; cam.go(rest, { ms: 420 });
           while (d.paused) { await sleep(40); if (ctx.signal?.aborted || cam.travelling !== me) return; } await sleep(90); if (ctx.signal?.aborted || cam.travelling !== me || !lay()) return;

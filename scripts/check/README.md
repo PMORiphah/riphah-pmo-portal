@@ -25,6 +25,8 @@ opens the PMO's launcher on invented data, starts the Simulation tab, waits for 
 named scenes (all of them without `--scenes`, about four minutes: run it in the background) and writes `launcher.png`, `begin.png`,
 `NN-k.jpg`, `captions.txt` and contact sheets `sheet-N.jpg`. It needs a **preview** build (the Simulation is off elsewhere).
 `photos.cjs` draws the stand-in site photos once per machine; none is a real place.
+`node scripts/check/looks.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ [out dir] [--only=signal,nero]` makes the six tall pictures of scene 22 again
+(`public/themes/looks/tall/`): run it after a look's budget picture has changed. No words or figures are in them, as those of the kit are invented.
 
 `node scripts/check/film.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ <out.mp4> [--scenes=1,4] [--slow=6] [--fps=30]` films it: the page's own time runs `slow` times slower
 while its frames are taken, so the film is smooth even on a slow machine (a scene of 8 s takes 8 × slow seconds; 12 gives about 30 different pictures a second here).

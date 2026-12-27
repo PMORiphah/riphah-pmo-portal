@@ -30,7 +30,7 @@ export default {
         { after: 1.2, click: bolt, label: "the lightning button" },
         { wait: `${WINDOW} [data-qu="bac"]`, label: "the small window" },
         // The window as it is, then each field as it is named.
-        { word: "one", frac: 0.35, spot: [{ union: () => H.qa(`${WINDOW} [role="radiogroup"]`).slice(0, 1) }], pad: 10 },
+        { word: "one", frac: 0.35, spot: [{ union: () => [H.q(`${WINDOW} [role="radiogroup"]`)?.parentElement].filter(Boolean) }], pad: 10 },
         { word: "budget", frac: 0.75, spot: [{ union: () => [H.q(`${WINDOW} input[type="range"]`)?.closest("[role=group]")?.parentElement].filter(Boolean) }], pad: 10 },
         { endLine: true },
         // Closed as it was opened: nothing is changed.

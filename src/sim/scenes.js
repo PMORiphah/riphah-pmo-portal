@@ -179,6 +179,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
     { nav: "camp", ready: '[data-tour="campus-view"]' },
     { click: '[data-view="compare"]', unless: () => selected(q('[data-view="compare"]')), label: "Compare view" },
     { click: '[data-mode="all"]', when: () => !h2hMatches() && !!q('[data-mode="all"]') && !selected(q('[data-mode="all"]')), label: "All campuses" },
+    // The boxes can only be ticked once the table has its rows.
+    { test: () => h2hMatches() || !!tickBox(cols[0])() || selected(q('[data-mode="h2h"]')), label: "compare rows" },
     ...(compare.tickOps || []).map((op) => ({
       click: tickBox(op.campus), when: () => !h2hMatches() && !!tickBox(op.campus)() && tickBox(op.campus)().checked !== (op.op === "tick"),
       label: `${op.op} a campus`,
@@ -292,7 +294,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { travel: [
           { on: '[data-at="f0"]', y: GLASS, left: true, zoom: 2, dy: -34, s: 1.7 },
           ...FLOW.map(([kpi, word]) => ({ on: `[data-kpi="${kpi}"]`, y: GLASS, zoom: 2, dy: -34, phrase: clause(word), plus: 0.75 })),
-          { whole: true, end: 1.5 },
+          { whole: true, end: 1.2 },
         ] },
         ...FLOW.map(([kpi, word]) => ({ phrase: clause(word), ifWord: true, spot: [`[data-kpi="${kpi}"]`], view: "stay" })),
         { endLine: true },
@@ -349,8 +351,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { wait: '[data-tour="doc-card"]', min: 1, label: "document cards", when: () => story.docCount > 0 },
         { fit: true, pad: 12, spot: [story.docCount > 0 ? { union: () => qa('[data-tour="doc-card"]').slice(0, 3).flatMap(texts) } : '[data-tour="detail-documents"]'] },
         // "Approved, partly released, 46 percent done": the project's own line of figures.
-        { phrase: stageSay, frac: 0.45, when: () => story.docCount > 0,
-          spot: ['[data-tour="detail-badges"] > :first-child', { union: '[data-strip="released"], [data-strip="progress"]' }] },
+        { phrase: stageSay, frac: 0.45, when: () => story.docCount > 0, scroll: '[data-tour="detail-badges"]', block: "center", force: true },
+        { when: () => story.docCount > 0, spot: ['[data-tour="detail-badges"] > :first-child', { union: '[data-strip="released"], [data-strip="progress"]' }] },
       ] : [],
     },
 
@@ -403,12 +405,12 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { scroll: `tr${attr("data-project-id", SID)}`, block: "center" },
           // Its row, then its answer.
           { spot: [`tr${attr("data-project-id", SID)}`] },
-          { word: "schedule", ifWord: true, spot: [`tr${attr("data-project-id", SID)} td[data-col="schedule"]`], pad: 4 },
+          { word: "yes", ifWord: true, spot: [`tr${attr("data-project-id", SID)} td[data-col="schedule"]`], pad: 4 },
           { figures: true },
         ] : []),
-        // Who reports, as soon as the answer is given: the column of what is done, its dashes included.
-        { phrase: (a) => (/(?:yes\.|\?)\s+(?!yes)(\S+\s\S+)/i.exec(a.text()) || [])[1], frac: 0.5, scroll: '[data-tour="perf-table"]', block: "start" },
-        { spot: [{ union: () => [q('th[data-col="pct"]'), ...qa('td[data-col="pct"]')].filter(Boolean) }], pad: 4 },
+        // Who reports: the first projects with what is done, dashes included.
+        { phrase: "report", frac: 0.6, scroll: '[data-tour="perf-table"]', block: "start" },
+        { spot: [{ union: () => qa('td[data-col="pct"]').slice(0, 5).flatMap((e) => [e.parentElement.children[0], e]) }], pad: 4 },
       ],
     },
 
@@ -440,12 +442,12 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { click: '[data-mode="all"]', unless: () => !q('[data-mode="all"]') || selected(q('[data-mode="all"]')), label: "All campuses" },
         { wait: '[data-tour="compare-table"] tr[data-campus]', min: Math.min(2, compare.campusCount || 2), label: "compare rows" },
         { wait: '[data-tour="compare-summary"]', label: "compare summary" },
-        { spot: ['[data-tour="compare-summary"]'], fit: true },
+        { spot: ['[data-tour="compare-summary"]'], fit: true, view: { max: 1.35 } },
         // "Let's take three": the light goes to each box as it is ticked.
         { phrase: "let's", frac: 0.5 },
         { scroll: '[data-tour="compare-table"]', block: "nearest" },
         ...(compare.tickOps || []).flatMap((op) => [
-          { spot: [{ union: () => qa(`[data-tour="compare-table"] tr${attr("data-campus", op.campus)} > td`).slice(0, 2) }] },
+          { spot: [{ union: () => qa(`[data-tour="compare-table"] tr${attr("data-campus", op.campus)} > td`).slice(0, 2) }], view: { max: 1.35 } },
           { click: tickBox(op.campus), keep: true, unless: () => !!tickBox(op.campus)() && tickBox(op.campus)().checked === (op.op === "tick"), label: `${op.op} a campus` },
           { hold: 0.4, short: 0.3 },
         ]),
@@ -459,8 +461,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { phrase: leadB === leadA ? "released" : sayC(leadB), frac: 0.42, spot: [metricOf(leadB, "Released")], pad: 6 },
         { figures: true },
         { word: "each", frac: 0.68 },
-        { scroll: '[data-tour="h2h-pms"]', block: "center" },
-        { spot: [{ union: () => qa('[data-tour="h2h-pms"]') }] },
+        { scroll: () => h2hCol(leadB)?.querySelector('[data-tour="h2h-pms"]'), block: "center", force: true },
+        { spot: [() => h2hCol(leadB)?.querySelector('[data-tour="h2h-pms"]')] },
       ],
     },
 
@@ -481,7 +483,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
             && !!q('[data-tour="assign-pm"]') && !q('[data-tour="assign-pm"]').disabled, label: "sites view" },
         // The Sites view keeps the page's scroll from head to head: bring the campus and Assign PM into view.
         { scroll: '[data-tour="sites-campus"]', block: "center", instant: true },
-        { spot: [() => widen(q('[data-tour="assign-pm"]'), 160, 120)] },
+        { spot: [{ union: '[data-tour="sites-campus"], [data-tour="assign-pm"]' }] },
         { word: "preview", frac: 0.4, click: '[data-tour="assign-pm"]', unless: () => !!q('[data-tour="bulk-preview"]'), label: "Assign PM" },
         { wait: '[data-tour="bulk-preview"]', label: "assign preview" },
         { spot: [{ union: () => { const p = q('[data-tour="bulk-preview"]'); return p ? Array.from(p.children).slice(1, 3) : []; } }], ring: true },
@@ -502,7 +504,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { wait: '[data-tour="users-header"]', text: "user", label: "users header" },
         { spot: ['[data-tour="users-header"] h2'], fit: true, pad: 12 },
         // The Role column, never the rows of test accounts.
-        { word: "role", frac: 0.4, spot: () => roleColumn(testNames) },
+        { word: "each", frac: 0.35, scroll: '[data-tour="users-table"]', block: "start", force: true },
+        { spot: () => roleColumn(testNames) },
         ...(row ? [
           { phrase: pmSay, frac: 0.6, ifWord: true, scroll: userTr, block: "center" },
           { phrase: pmSay, frac: 0.6, ifWord: true, spot: [`${userTr} td[data-col="fullname"]`, `${userTr} td[data-col="assigned"]`], pad: 4 },
@@ -520,7 +523,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { click: '[data-tour="updates-tab-all"]', unless: () => selected(q('[data-tour="updates-tab-all"]')), label: "All Projects" },
         ...(upd.variant === "pm" ? [
           { wait: `[data-tour="updates-list"] ${attr("data-project-id", upd.projectId)}`, label: "the thread in the list" },
-          { spot: [{ union: () => qa('[data-tour="updates-list"] [data-project-id]').slice(0, 4) }] },
+          { spot: [{ union: () => qa('[data-tour="updates-list"] [data-project-id]').slice(0, 3) }], view: { near: 1.6 } },
           { word: "here", frac: 0.42, click: `[data-tour="updates-list"] ${attr("data-project-id", upd.projectId)}`,
             unless: () => !!q(attr("data-comment", upd.lastCommentId)), label: "thread row" },
           { wait: attr("data-comment", upd.lastCommentId), label: "the manager's note" },
@@ -556,7 +559,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { when: (a) => !a.plain("s16"), wait: `[data-tour="past-thread"] ${attr("data-msg", past.lastMessageId)}`, label: "follow-up thread" },
           { when: (a) => !a.plain("s16"), scroll: attr("data-msg", past.lastMessageId), block: "center" },
           // The manager's newest message: its bubble.
-          { when: (a) => !a.plain("s16"), spot: [`${attr("data-msg", past.lastMessageId)} > div`], pad: 10 },
+          { when: (a) => !a.plain("s16"), spot: [`${attr("data-msg", past.lastMessageId)} > div`], pad: 10, view: { near: 1.9 } },
         ] : []),
       ],
     },
@@ -578,7 +581,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { test: () => galleryLoaded(), label: "gallery pictures", timeout: 8 },
           ...(named ? [
             { travel: () => (q(named)?.matches("[data-gallery-feature]") ? [{ fill: "[data-gallery-feature]", left: true, word: "site", plus: 0.6 }, { on: named, zoom: 1.12, word: "here", plus: 1.6 }]
-              : [{ fill: "[data-gallery-feature]", left: true, word: "site", plus: 0.2 }, { on: named, zoom: 1.9, scroll: named, word: "here", plus: 1 }]) },
+              : [{ fill: "[data-gallery-feature]", left: true, word: "site", plus: 0.2 }, { on: named, fit: 0.8, scroll: named, word: "here", plus: 1 }]) },
             { word: "here", frac: 0.9, plus: 0.4, ifWord: true, spot: [named], view: "stay" },
           ] : [
             { travel: [{ fill: "[data-gallery-feature]", left: true, s: 1.9 }, { whole: true, end: 1 }] },
@@ -599,7 +602,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { say: "s18" },
         { do: "revealNav", arg: "reports" },
         { nav: "reports", ready: rep.id ? attr("data-report", rep.id) : "[data-report]" },
-        { spot: [rep.id ? attr("data-report", rep.id) : { union: () => qa("[data-report]") }] },
+        { spot: [{ union: () => (rep.id ? texts(q(attr("data-report", rep.id)), 260) : qa("[data-report]")) }], pad: 12 },
         ...(rep.id && ["published", "draft", "nothing"].includes(rep.variant) ? [
           { word: rep.variant === "published" ? "published" : "draft", frac: 0.45,
             click: attr("data-report", rep.id), unless: () => !!q('[data-tour="report-viewer"]'), label: "the report" },
@@ -629,8 +632,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { nav: "team", ready: '[data-tour="team-org"]' },
         // The people first; then the office's own address.
         { scroll: '[data-tour="team-org"]', block: "center", instant: true, force: true },
-        { spot: ['[data-tour="team-org"]'] },
-        { word: "reach", frac: 0.75, scroll: '[data-tour="team-contact"]', block: "center" },
+        { spot: [{ union: () => qa('[data-tour="team-org"] [data-member]').slice(0, 2) }], pad: 10 },
+        { word: "behind", frac: 0.5, scroll: '[data-tour="team-contact"]', block: "center" },
         { spot: ['[data-tour="team-contact"]'] },
       ],
     },
@@ -640,7 +643,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
   ];
 
   // The packs' scenes, then everything in playing order.
-  const H = { q, qa, one, attr, NAV, hasText, textOf, selected, widen, navInView, sayText, sayInt, sayC, sayName, plan: P, meta, story, storyOpen, openStory };
+  const H = { q, qa, one, attr, NAV, hasText, textOf, texts, selected, widen, navInView, sayText, sayInt, sayC, sayName, plan: P, meta, story, storyOpen, openStory };
   for (const p of PACKS) {
     const mine = P[p.key];
     if (mine && p.steps && byId.has(p.lines[0].id)) scenes.push({ n: p.scene, lines: p.lines.map((l) => l.id), ...(mine.skip ? { page: null, beats: [] } : p.steps(H, mine)) });
@@ -669,7 +672,7 @@ function redBar() {
 }
 
 /** The parts of an element that carry its text on the left: its name and what stands under it, without the empty rest of the row. */
-function texts(el) { const x = el.getBoundingClientRect().left; return Array.from(el.querySelectorAll("*")).filter((e) => Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.data.trim()) && e.getBoundingClientRect().left < x + 160); }
+function texts(el, wide = 160) { const x = el.getBoundingClientRect().left; return Array.from(el.querySelectorAll("*")).filter((e) => Array.from(e.childNodes).some((n) => n.nodeType === 3 && n.data.trim()) && e.getBoundingClientRect().left < x + wide); }
 /** The words of a line up to this one, from the last comma or colon on: where its figure begins to be said. */
 const clause = (word) => (a) => { const t = String(a.text() || ""), i = t.toLowerCase().search(new RegExp(`\\b${word}\\b`)); return i < 0 ? null : t.slice(Math.max(...[",", ":", ";"].map((c) => t.lastIndexOf(c, i))) + 1, i + word.length).trim(); };
 /** The glass of the budget picture and the figures of this year's flow, with the word each is said with. */
