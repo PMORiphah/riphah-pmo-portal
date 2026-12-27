@@ -12,6 +12,7 @@ const PhotoWallPage = lazyPage(() => import("./PhotoWall.jsx"), "PhotoWallPage")
 // Super AI (preview only, AI_ON): every AI surface is its own lazy chunk, so the production build drops them.
 import { AI_ON } from "./aiFlags.js";
 import { SAP_ON } from "./sapFlags.js";
+import { ALL_PROJECTS_ON, PAST_LABEL } from "./allProjects/flags.js";
 const TodaysBriefing = AI_ON ? lazyPage(() => import("./ai/TodaysBriefing.jsx"), "TodaysBriefing") : null;
 const AiStudioPage = AI_ON ? lazyPage(() => import("./ai/AiStudio.jsx"), "AiStudioPage") : null;
 import { RiskRegisterPage, ProjectRisksPanel } from "./RiskRegister.jsx";
@@ -72,7 +73,7 @@ import {
   RefreshCw, CheckCircle2, AlertCircle, Clock, ChevronRight,
   ArrowUpRight, Minus, Bell, Edit2, X, Trash2, Plus, Upload, Download, PenLine,
   Shield, BarChart3, Building2, Lock, Fingerprint, Globe,
-  FileText, Wallet, PiggyBank, Layers, TrendingDown, AlertTriangle,
+  FileText, Wallet, PiggyBank, Layers, LibraryBig, TrendingDown, AlertTriangle,
   CheckCircle, ClipboardList, Landmark, ArrowDownRight, PauseCircle,
   Sparkles, Sun, Moon, Camera, Copy, ShieldAlert, Lightbulb, Ellipsis, SlidersHorizontal,
   Award, Target, Trophy, CalendarCheck, Mail, Phone, MessageCircle, ListTree, Info, CalendarRange, History, ClipboardCheck,
@@ -401,7 +402,9 @@ const NAV = [
   { id:"cashflow", Icon:Wallet,      label:"Project Cashflows", pmoOnly:true },
   { id:"schedule", Icon:CalendarRange, label:"Timeline & Schedule" },
   // PMO, and anyone who manages a past project (they see only their own).
-  { id:"past",     Icon:History,       label:"Past Projects", pastOnly:true },
+  { id:"past",     Icon:History,       label:PAST_LABEL, pastOnly:true },
+  // Every SAP project of every year (PMO, 27 Dec 2026). PMO and Head PMO; senior management once the PMO opens it.
+  ...(ALL_PROJECTS_ON ? [{ id:"allprojects", Icon:LibraryBig, label:"All Projects", allOnly:true }] : []),
   // Items procured on FY 25-26 and FY 26-27 projects, from SAP ME2J (PMO, 26 Oct 2026).
   { id:"inventory", Icon:Boxes,       label:"Inventory",    pmoOnly:true },
   // Benefits of completed FY 25-26 / FY 26-27 projects, Revenue and Student Experience (PMO, 5 Nov 2026):
@@ -711,7 +714,7 @@ function SidebarSimButton({ T, session, getSession, icon }) {
 // small panel above it. On phones the same list opens as a bottom sheet above the tab bar.
 const NAV_GROUPS = [
   { key:"portfolio", label:"Portfolio", ids:["cmd", "proj", "camp", "perf", "risks", "cashflow", "schedule"] },
-  { key:"records",   label:"Delivery & records", ids:["past", "inventory", "benefits", "reports", "upd", "photowall", "team"] },
+  { key:"records",   label:"Delivery & records", ids:["past", "allprojects", "inventory", "benefits", "reports", "upd", "photowall", "team"] },
 ];
 const SR_ONLY = { position:"absolute", width:1, height:1, padding:0, margin:-1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap", border:0 };
 const TAB_BAR_H = "calc(58px + env(safe-area-inset-bottom, 0px))";
@@ -766,12 +769,13 @@ function FootIcon({ T, icon: Icon, label, title, onClick, tone, dot, active, ...
 // Gold lettering on the sidebar and the phone tab bar: only the Original light mode has a pale one (every theme's is dark).
 const sideGold = (T) => (T.mode === "light" && !activeTheme() ? T.goldText : BRAND.gold);
 
-function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
+function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, allAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
                   T, collapsed, setCollapsed, mobileOpen, setMobileOpen, isCompact,
                   fyLabel = "FY 2026-27", navStats = null, dark, setDark, onLogout }) {
   const roleFiltered = NAV.filter(n => {
     if (n.pmoOnly && session?.role !== "pmo") return false;
     if (n.pastOnly && !(session?.role === "pmo" || pastAllowed)) return false;
+    if (n.allOnly && !(session?.role === "pmo" || allAllowed)) return false;
     if (n.reportsOnly && !(session?.role === "pmo" || reportsAllowed)) return false;
     if (session?.role === "project_manager" && (n.id === "cmd" || n.id === "camp" || n.id === "perf" || n.id === "risks" || n.id === "lessons" || n.id === "benefits")) return false;
     return true;
@@ -1299,10 +1303,11 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
 // to change with it.
 const MOBILE_TAB_PRIORITY = ["cmd", "proj", "upd", "photowall", "camp", "perf", "risks", "cashflow", "team"];
 
-function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false }) {
+function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, allAllowed = false, reportsAllowed = false }) {
   const filtered = NAV.filter(n => {
     if (n.pmoOnly && session?.role !== "pmo") return false;
     if (n.pastOnly && !(session?.role === "pmo" || pastAllowed)) return false;
+    if (n.allOnly && !(session?.role === "pmo" || allAllowed)) return false;
     if (n.reportsOnly && !(session?.role === "pmo" || reportsAllowed)) return false;
     if (session?.role === "project_manager" && (n.id === "cmd" || n.id === "camp" || n.id === "perf" || n.id === "risks" || n.id === "lessons" || n.id === "benefits")) return false;
     return true;
@@ -10818,6 +10823,11 @@ const sapModule = () => import("./SapCheck.jsx").catch(() => {
 });
 const SapCheckPage = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCheckPage }))) : null;
 const SapCard = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCard }))) : null;
+// All Projects (every SAP project of every year): its own chunk, never in a build without ALL_PROJECTS_ON.
+const AllProjectsPage = ALL_PROJECTS_ON ? lazy(() => import("./AllProjects.jsx").catch(() => {
+  try { if (sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
+  return { AllProjectsPage: () => null };
+}).then(m => ({ default: m.AllProjectsPage }))) : null;
 
 // The PMO's To-Do List on a project (PMO, 20 Oct 2026): loaded only when its tab is opened, so the
 // project page sends no project_todos request until then. Reload once on a missing chunk, as above.
@@ -11947,7 +11957,7 @@ function ActivityLogPage({ T, session, supa }) {
     { value:"project_payments",    label:"Payments" },
     { value:"lessons_learned",     label:"Lessons Learned" },
     { value:"benefits_realized",   label:"Benefits" },
-    { value:"past_projects",       label:"Past Projects" },
+    { value:"past_projects",       label:PAST_LABEL },
     { value:"past_project_updates",label:"Past Follow-ups" },
     { value:"past_pm_messages",    label:"PM Chats" },
     { value:"past_project_tasks",  label:"Past WBS Tasks" },
@@ -14840,7 +14850,8 @@ const PAGE_TITLES = {
   camp: { title:"Campus / Sites",  subtitle:"Projects and approvals by campus" },
   perf: { title:"Performance",     subtitle:"EVM analysis and schedule tracking" },
   risks: { title:"Risk Register",  subtitle:"Project risks across the portfolio, by probability and impact" },
-  past: { title:"Past Projects",   subtitle:"Earlier fiscal years' projects still open, and their follow-ups" },
+  past: { title:PAST_LABEL,        subtitle:"Earlier fiscal years' projects still open, and their follow-ups" },
+  ...(ALL_PROJECTS_ON ? { allprojects: { title:"All Projects", subtitle:"Every project in SAP, of every fiscal year" } } : {}),
   photowall: { title:"Gallery",    subtitle:"Site visit photos and videos from every project" },
   reports: { title:"Monthly Report", subtitle:"Monthly Board reports on the CAPEX portfolio" },
   schedule: { title:"Timeline & Schedule", subtitle:"Planned and actual dates of the FY 2026-27 projects" },
@@ -15557,12 +15568,14 @@ export default function App() {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [discussionProjectId, setDiscussionProjectId] = useState(() => deepUpd.current); // the Updates thread to open
   const [pastLink, setPastLink] = useState(null);       // a past project to open (the managers' sign-in notice)
+  const [sapLink, setSapLink] = useState(null);         // an SAP project to open on All Projects (from search)
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadTick, setUnreadTick] = useState(0); // bump to force an immediate refresh
   const [reviewCount, setReviewCount] = useState(0); // PDDs from the E-PDD portal not yet opened (PMO)
   const [aiCount, setAiCount] = useState(0);         // Super AI: open suggestions (PMO, preview only)
   const [aiTick, setAiTick] = useState(0);
   const [pastAllowed, setPastAllowed] = useState(false); // PMO, or manages at least one past project
+  const [allAllowed, setAllAllowed] = useState(false);   // All Projects for a guest: only once the PMO opens it (rpc can_view_sap)
   const reviewAllowed = reviewWork;   // a PMO Review worker who is not (also) a Head PMO still gets the page
   const [pastCount, setPastCount] = useState(0);         // unread past-project follow-up messages
   const [reportsAllowed, setReportsAllowed] = useState(false); // PMO, or a board report was shared with them
@@ -15669,6 +15682,15 @@ export default function App() {
     const onVisible = () => { if (document.visibilityState === "visible") run(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", onVisible); };
+  }, [session?.access_token, session?.role]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // All Projects for senior management: only when the PMO has opened it to them (settings.sap_all_years, read by the
+  // database function; never for project managers). The PMO and the Head PMO always have it and never ask.
+  useEffect(() => {
+    if (!ALL_PROJECTS_ON || !session?.access_token || session.role !== "guest") { setAllAllowed(false); return; }
+    let alive = true;
+    supa("/rest/v1/rpc/can_view_sap", { method: "POST", body: "{}" }, session.access_token).then(r => { if (alive) setAllAllowed(r === true); }).catch(() => {});
+    return () => { alive = false; };
   }, [session?.access_token, session?.role]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Board reports: who sees the page, and reports shared but not yet opened.
@@ -16257,6 +16279,7 @@ export default function App() {
     (page === "sap" && (!SAP_ON || session?.role !== "pmo")) ? "proj" :
     (AI_ON && page === "aistudio" && session?.role !== "pmo") ? "proj" :   // AI Studio exists only in the preview build
     (page === "past" && session?.role !== "pmo" && !pastAllowed) ? "proj" :
+    (page === "allprojects" && (!ALL_PROJECTS_ON || (session?.role !== "pmo" && !allAllowed))) ? "proj" :
     (page === "reports" && session?.role !== "pmo" && !reportsAllowed && !reportsPinned) ? "proj" :
     page;
 
@@ -16361,11 +16384,13 @@ export default function App() {
             onClose={() => setSearchOpen(false)}
             pages={[...NAV, ...(session?.role === "pmo" ? PMO_NAV : reviewAllowed ? PMO_NAV.filter(n => n.id === "review") : [])]
               .filter(n => !(n.pmoOnly && session?.role !== "pmo") && !(n.pastOnly && !(session?.role === "pmo" || pastAllowed))
+                && !(n.allOnly && !(session?.role === "pmo" || allAllowed))
                 && !(n.reportsOnly && !(session?.role === "pmo" || reportsAllowed))
                 && !(session?.role === "project_manager" && PM_HIDDEN.includes(n.id)))}
             go={{
               project: (id) => openProject(id),
               past: (id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); },
+              sap: (id) => { setSapLink(id); navigateToPage("allprojects"); },
               page: (id) => navigateToPage(id),
               photo: () => navigateToPage("photowall"),
               pdd: (id) => {
@@ -16430,7 +16455,7 @@ export default function App() {
       }} />
       <Sidebar
         T={T} page={effectivePage} setPage={navigateToPage} session={session} getSession={getSession}
-        unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed} reviewAllowed={reviewAllowed} reportsNew={reportsUnseen.length} onChangePassword={() => setShowChangePassword(true)}
+        unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} allAllowed={allAllowed} reportsAllowed={reportsAllowed} reviewAllowed={reviewAllowed} reportsNew={reportsUnseen.length} onChangePassword={() => setShowChangePassword(true)}
         simShared={simShareButton}
         collapsed={navCollapsed} setCollapsed={setNavCollapsed}
         mobileOpen={navMobileOpen} setMobileOpen={setNavMobileOpen}
@@ -16439,7 +16464,7 @@ export default function App() {
       />
       {vp.isCompact && (
         <BottomTabBar T={T} page={effectivePage} setPage={(id) => { setNavMobileOpen(false); navigateToPage(id); }} session={session}
-          unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed}
+          unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} allAllowed={allAllowed} reportsAllowed={reportsAllowed}
           moreOpen={navMobileOpen} onMore={() => setNavMobileOpen(o => !o)} />
       )}
       <ToastHost T={T} />
@@ -16499,6 +16524,13 @@ export default function App() {
             const u = new URL(window.location.href); u.searchParams.delete("past"); u.searchParams.delete("pastpm");
             window.history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
           }} /></Suspense>}
+        {ALL_PROJECTS_ON && effectivePage === "allprojects" && (
+          <Suspense fallback={<div style={{ flex:1 }} />}>
+            <AllProjectsPage T={T} session={session} supa={supa} isCompact={vp.isCompact} initialOpen={sapLink}
+              onInitialOpened={() => setSapLink(null)} onOpenProject={openProject}
+              onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
+          </Suspense>
+        )}
         {effectivePage === "reports" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <BoardReportsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}

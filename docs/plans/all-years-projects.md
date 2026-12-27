@@ -1,7 +1,7 @@
 # All Projects: every SAP project of all years (PMO, 27 Dec 2026)
 
-**Status: plan sent to the PMO on 27 Dec, waiting for approval. Build nothing on this until the PMO approves.** ("Always discuss with me the
-plan and when I approve then start working.") Preparing the finished preview work for production is approved separately and running.
+**Status: approved by the PMO on 27 Dec (evening). Progress: `night-28-dec-status.md`.
+
 
 **Asked:** all 510 projects of the PS Dashboard in the portal, refreshed by the PMO's sync; the portal's focus stays FY 2026-27. Ready by Monday
 28 Dec, for senior management on Tuesday 29 Dec. No Supabase until the invoice is paid; fictional data only.

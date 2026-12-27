@@ -12,7 +12,7 @@ Checked on sample data on 23 Dec: guest tour (Original, Hashiya), PM tour (Origi
   (dashboard, head to head, Updates message); the monthly cash-flow bars were missing in the captures. The hooks test has 22 stale expectations.
 - The last shared copy expired on 29 Oct 2026.
 
-**Plan, second version (27 Dec), waiting for approval. Build nothing until the PMO approves.** PMO: "Don't remove anything from the simulation and
+**Plan, second version, approved by the PMO on 27 Dec.** PMO: "Don't remove anything from the simulation and
 tours that is still working good in the portal, show everything and make sure it looks visually stunning." Order: after All Projects.
 
 **Simulation: all 19 scenes stay, 13 are added** (32 + opening and closing; about 3:45 at today's pace, limit raised from 2:30 to 4:00; chapters can be skipped).
