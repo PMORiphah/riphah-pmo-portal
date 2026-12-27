@@ -15,6 +15,7 @@ import { notifyPast, kindOf, statusThread, waitedFor, AskedChip, PctChip, Status
 import { canEditPmo, isHeadView } from "./headView.js";
 import { PageHero, KpiGrid, KCard, WithHeroInk, heroGhost, goldText } from "./ds.jsx";
 import { loadPastUnread, isPastViewer } from "./pastUnread.js";
+import { PAST_LABEL } from "./allProjects/flags.js";
 export { loadPastUnread, isPastViewer };
 
 // Ask status (20 Oct 2026): the window that asks and the manager's answer form load only when
@@ -569,7 +570,7 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
         <button className="pmo-focusable pmo-btn" onClick={onBack}
           style={{ display:"inline-flex", alignItems:"center", gap:6, background:"none", border:"none",
             cursor:"pointer", color:T.muted, padding:"2px 0", marginBottom:SP.md, ...TYPE.caption, fontSize:12.5 }}>
-          <ArrowLeft size={14} /> {isPMO ? "Project managers" : "Past projects"}
+          <ArrowLeft size={14} /> {isPMO ? "Project managers" : PAST_LABEL}
         </button>
       )}
       <Surface T={T} tone={BRAND.blue} pad={isCompact ? SP.md : SP.lg} style={{ marginBottom:SP.md }}>
@@ -1154,7 +1155,7 @@ function PastProjectDetail({ T, session, supa, row, roll, isPMO, viewer = false,
         style={{ display:"inline-flex", alignItems:"center", gap:6, background:"none", border:"none",
           cursor:"pointer", color:T.muted, padding:"2px 0", marginBottom:SP.md, ...TYPE.caption,
           fontSize:12.5 }}>
-        <ArrowLeft size={14} /> Past projects
+        <ArrowLeft size={14} /> {PAST_LABEL}
       </button>
 
       <Surface T={T} tone={st.color} pad={isCompact ? SP.md : SP.lg} style={{ marginBottom:SP.md }}>
@@ -2315,7 +2316,7 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
             ];
             return (
               <div style={{ marginBottom:SP.lg }}>
-                <PageHero T={T} data-past-hero="" kicker="Past projects · earlier fiscal years" icon={History}
+                <PageHero T={T} data-past-hero="" kicker={`${PAST_LABEL} · earlier fiscal years`} icon={History}
                   title={`${totals.openCount} past project${totals.openCount === 1 ? "" : "s"} still open, ${totals.noProgress} with no progress`}
                   sub={`Approved PKR ${fmtM(totals.approved)} · released ${fmtM(totals.released)}${totals.approved ? ` (${Math.round(relShare * 100)}%)` : ""} · ${mgrs} manager${mgrs === 1 ? "" : "s"} · ${byAge.old} open over a year`}
                   switches={<WithHeroInk>{(ink) => viewSwitch(ink.onDark)}</WithHeroInk>}

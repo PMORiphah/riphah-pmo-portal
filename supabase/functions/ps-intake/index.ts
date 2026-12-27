@@ -1,6 +1,6 @@
 // PS Dashboard intake (23 Dec 2026, PMO): receives the snapshots the PMO's own Chrome extension sends from the PS
-// Dashboard (project figures from SAP). It keeps every snapshot and lays the full report out in
-// sap_projects (SAP's figures beside the portal's). Nothing here changes a project.
+// Dashboard (project figures from SAP). It keeps every snapshot and lays the full report out in sap_projects (SAP's
+// figures beside the portal's) and sap_breakdowns (PS's own summary tables). Nothing here changes a project.
 //
 // Send:  POST (or PUT) https://<project>.supabase.co/functions/v1/ps-intake   any body: JSON, text, HTML, CSV, a file or a form
 //        with the key PS_INTAKE_KEY (edge secret, entered by the PMO in Supabase) as  x-ps-key: <key>,
@@ -74,8 +74,9 @@ function wrong(s: Snap): string | null {
   return null;
 }
 
-// Lays the full-portfolio report out in sap_projects (migration 20261223_sap_projects.sql), for the SAP Check page. A failure
-// here never loses the snapshot: it stays in the inbox and can be laid out later with ?action=ingest&id=.
+// Lays the full-portfolio report out in the portal (sap_ingest, migrations 20261223_sap_projects.sql and
+// 20261228_sap_all_projects.sql), for SAP Check and All Projects. A failure here never loses the snapshot: it stays in the
+// inbox and is laid out with the next sync, or with ?action=ingest&id=.
 async function rpc(name: string, body: unknown) {
   const key = env("SUPABASE_SERVICE_ROLE_KEY");
   const r = await fetch(`${env("SUPABASE_URL")}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -86,7 +87,7 @@ async function rpc(name: string, body: unknown) {
 async function toPortal(s: Snap, id: string): Promise<Record<string, unknown>> {
   if (s.schema_version !== "ps-table.v2" || s.fiscal_year !== null) return { skipped: "only the full report is laid out" };
   const rep = s.report as { mode?: string; date_label?: string } | undefined;
-  try { return await rpc("sap_ingest", { p: { id, captured_at: s.captured_at, report_date: rep?.date_label ?? null, report_mode: rep?.mode ?? null, projects: s.projects } }); }
+  try { return await rpc("sap_ingest", { p: { id, captured_at: s.captured_at, report_date: rep?.date_label ?? null, report_mode: rep?.mode ?? null, projects: s.projects, breakdowns: s.breakdowns ?? [] } }); }
   catch (e) { console.error("sap_ingest", e instanceof Error ? e.message : e); return { error: "The figures are kept, but could not be laid out in the portal yet." }; }
 }
 
@@ -124,7 +125,13 @@ async function store(req: Request, test: boolean): Promise<Record<string, unknow
     const done = (state: string, id: string) => ({ ok: true, state, accepted_count: snap!.record_count, snapshot_id: snap!.snapshot_id, id });
     // Compared with the latest of the same kind and scope, so a change there and back is kept as a change.
     const prev = list.find((x) => !x.test && x.schema === snap!.schema_version && x.scope === snap!.fiscal_year);
-    if (!test && prev?.snapshot_id === snap.snapshot_id) { prev.seen_at = new Date().toISOString(); await put("index.json", JSON.stringify(list), "application/json"); await rpc("sap_same", { p_id: prev.id }).catch(() => {}); return done("unchanged", prev.id); }
+    if (!test && prev?.snapshot_id === snap.snapshot_id) {
+      prev.seen_at = new Date().toISOString(); await put("index.json", JSON.stringify(list), "application/json");
+      // PS has not moved, but the portal may still miss something of this snapshot (sap_seen answers true): lay it out once more.
+      // Before the migration of 28 Dec there is only sap_same, which just notes that PS was read again.
+      const lay = await rpc("sap_seen", { p_id: prev.id }).catch(() => rpc("sap_same", { p_id: prev.id })).catch(() => false);
+      return { ...done("unchanged", prev.id), ...(lay ? { portal: await toPortal(snap, prev.id) } : {}) };
+    }
     const now = new Date(), id = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}-${crypto.randomUUID().slice(0, 8)}`, rep = snap.report as { mode?: string } | undefined;
     const entry: Entry = { id, at: now.toISOString(), bytes: bytes.length, type, sha256, path: `${id}/${snap.schema_version}.json`, from: null, schema: snap.schema_version, scope: snap.fiscal_year,
       count: snap.record_count, rounded: Number(snap.rounded) || 0, snapshot_id: snap.snapshot_id, captured_at: String(snap.captured_at ?? ""), mode: rep?.mode, ...(test ? { test } : {}) };
