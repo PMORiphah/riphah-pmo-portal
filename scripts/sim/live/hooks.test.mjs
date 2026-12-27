@@ -259,7 +259,9 @@ check("AskPanel.jsx: portal starters only", () => {
   const s = src("src/AskPanel.jsx");
   assert.ok(!s.includes("__PMO_SIM__"));
   assert.ok(!s.includes("starters()"));
-  assert.match(s, /\{\(isPM \? PM_STARTERS\.filter\([^\n]*\) : AI_ON \? AI_STARTERS : STARTERS\)\.map\(/);
+  // The tour's own question leads the list for guests and managers only; the Simulation is always the PMO.
+  assert.match(s, /\{\(isPM \? PM_STARTERS\.filter\([^\n]*\) : \[\.\.\.\(TOURS_ON && tourRole \? PM_STARTERS\.slice\(0, 1\) : \[\]\), \.\.\.\(AI_ON \? AI_STARTERS : STARTERS\)\]\)\.map\(/);
+  assert.match(s, /const tourRole = [^;\n]*(guest|project_manager)[^;\n]*;/);
 });
 check("fictional assets removed, fonts kept", () => {
   for (const p of ["src/sim/data", "public/sim/files", "scripts/sim/gen.mjs", "scripts/sim/assets.mjs"])
