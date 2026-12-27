@@ -1171,14 +1171,14 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
                 {health.t} · {counts.unseen} not opened yet · {counts.total} PDDs in all · {counts.notApproved} not approved</span>}
               actions={canWork(session) && <GoldButton T={T} size="sm" icon={RefreshCw} onClick={syncNow} loading={syncing} disabled={syncing}>Check now</GoldButton>}
               kpis={[
-                { label:"Waiting on PMO", value:String(counts.waiting), sub:`in Manage PMO Form${waitingSplit.needs ? ` · ${waitingSplit.needs} need changes` : ""}`, icon:Inbox, color:BRAND.gold,
+                { label:"Waiting on PMO", value:String(counts.waiting), sub:`in Manage PMO Form${waitingSplit.needs ? ` · ${waitingSplit.needs} need${waitingSplit.needs === 1 ? "s" : ""} changes` : ""}`, icon:Inbox, color:BRAND.gold, "data-tour":"rev-waiting",
                   meter: counts.waiting ? [{ v:waitingSplit.ready / counts.waiting, c:DATA.positive }, { v:waitingSplit.needs / counts.waiting, c:DATA.danger }] : 0,
                   onClick:() => setView("waiting"), selected:view === "waiting" },
                 { label:"Not opened yet", value:String(counts.unseen), sub:"new since intake began", icon:ClipboardCheck, color:DATA.info,
                   meter: counts.total ? counts.unseen / counts.total : 0, onClick:() => setView("new"), selected:view === "new" },
                 { label:"Value waiting", value:`PKR ${fmtM(counts.value)}`, sub:"grand total of waiting PDDs", icon:Banknote, color:DATA.positive,
                   onClick:() => setView("waiting") },
-                { label:"All PDDs", value:String(counts.total), sub:`${counts.notApproved} not approved`, icon:ListTree, color:BRAND.blueBright,
+                { label:"All PDDs", value:String(counts.total), sub:`${counts.notApproved} not approved`, icon:ListTree, color:BRAND.blueBright, "data-tour":"rev-all",
                   meter: counts.total ? [{ v:counts.waiting / counts.total, c:BRAND.gold }, { v:counts.notApproved / counts.total, c:DATA.danger }] : 0,
                   onClick:() => setView("all"), selected:view === "all" },
               ]} />
@@ -1228,7 +1228,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
                     <div style={{ display:"flex", gap:10, alignItems:"stretch", minWidth:0 }}>
                       <span aria-hidden="true" style={{ width:3, borderRadius:2, flexShrink:0, background: r.queue === "manage" ? BRAND.gold : statusColor(r.epdd_status, T) }} />
                       <NameCell T={T} code={r.pdd_number} name={r.project_name}
-                        sub={`${r.campus || "No campus"} · ${r.initiated_by || "—"} · ${r.project_type || "—"}`}>
+                        sub={[r.campus || "No campus", r.initiated_by, r.project_type].filter(Boolean).join(" · ")}>
                         {(isNew(r) || r.changed_at) && <div style={{ display:"flex", gap:6, marginTop:4, flexWrap:"wrap" }}>
                           {isNew(r) && <Pill T={T} color={DATA.info} pulse>New</Pill>}
                           {r.changed_at && <Pill T={T} color={DATA.warning}><PenLine size={10} /> Resubmitted</Pill>}
@@ -1239,7 +1239,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
                     const nFiles = (r.pdd?.file_slots || []).filter(sl => sl.file).length;
                     return <div style={{ ...TYPE.caption, color:T.muted, lineHeight:1.5 }}>
                       <div style={{ color:T.textSoft, whiteSpace:"nowrap" }}>{fmtDateTime(r.received_at)}</div>
-                      <div style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Paperclip size={10} /> {nFiles} file{nFiles === 1 ? "" : "s"}</div>
+                      {r.pdd && <div style={{ display:"inline-flex", alignItems:"center", gap:4 }}><Paperclip size={10} /> {nFiles} file{nFiles === 1 ? "" : "s"}</div>}
                     </div>; } },
                   { key:"sched", label:"Schedule", width:170, render:(r) => r.start_date
                     ? <span style={{ ...TYPE.caption, color:T.textSoft, whiteSpace:"nowrap" }}>{fmtDate(r.start_date)} → {fmtDate(r.finish_date)}</span>

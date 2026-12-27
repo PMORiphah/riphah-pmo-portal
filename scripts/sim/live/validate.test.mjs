@@ -143,7 +143,7 @@ async function battery(name, base, blobs, now) {
   });
 
   await test(`${name}: tables, columns, keys and settings`, async () => {
-    await refused(base, opts, "schema", (s) => { s.tables.notifications_log = []; }, { label: "unknown table" });
+    await refused(base, opts, "schema", (s) => { s.tables.user_sessions = []; }, { label: "unknown table" });
     await refused(base, opts, "schema", (s) => { delete s.tables.campuses; }, { label: "missing table" });
     await refused(base, opts, "schema", (s) => { s.tables.projects[0].created_by_email = null; }, { label: "unknown column" });
     await refused(base, opts, "schema", (s) => { delete s.tables.projects[0].notes; }, { label: "missing column" });

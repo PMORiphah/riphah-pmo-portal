@@ -85,6 +85,9 @@ const mediaRowOf = (r) => ({ id: r.id, project_id: r.project_id, file_name: r.fi
   mime_type: r.mime_type, file_size: r.file_size, uploaded_at: r.uploaded_at });
 
 // ── column policies (schema.js) ──────────────────────────────────────────────
+/** A pack's own cut of a row (text that stays in the portal), after the column policies; validate.js applies it again. */
+const cleaned = (table, row) => (TABLES[table]?.clean ? TABLES[table].clean(row) : row);
+
 /** Base policies for a table row read from the server: unlisted columns dropped, contacts masked,
  *  `null` columns emptied. `path`, `body` and `figures` wait for the plan (trimRow). */
 function baseRow(table, row) {
@@ -98,7 +101,7 @@ function baseRow(table, row) {
     else if (c.policy === "null") out[name] = null;
     else out[name] = isTextColumn(c) ? scrubContacts(v) : v;
   }
-  return out;
+  return cleaned(table, out);
 }
 
 /** A report's figures without the top risks' mitigation texts (mitigation_plan has the null policy). */
@@ -150,7 +153,7 @@ export function sanitizeRow(table, row, ctx, embeds = {}, prefix = "") {
     else if (c.policy === "null") out[k] = null;
     else out[k] = planValue(table, k, c.policy, row, isTextColumn(c) ? scrubContacts(v) : v, ctx);
   }
-  return out;
+  return cleaned(table, out);
 }
 
 // PostgREST "a-b/total" after rows were removed from a body.
@@ -178,18 +181,26 @@ export function reviewIds(plan) {
 export const sameReview = (a, b) => canon(reviewIds(a)) === canon(reviewIds(b));
 
 // ── reading ──────────────────────────────────────────────────────────────────
-/** One table's rows as the server sent them (retried once), before any policy. */
+const PAGE = 1000;   // the most rows the server gives in one answer
+
+/** One table's rows as the server sent them, before any policy; a `paged` table in parts of PAGE rows. */
 async function fetchRows(get, table, ids) {
-  const path = tablePath(table, ids);
-  if (path == null) return [];
+  const path = tablePath(table, ids), { paged, rows: cap } = TABLES[table], rows = [];
+  if (path == null) return rows;
+  for (let part; !part || (paged && part.length === PAGE);) {
+    part = await fetchPart(get, table, paged ? `${path}&limit=${PAGE}&offset=${rows.length}` : path);
+    rows.push(...part);
+    if (rows.length > cap) throw new SnapshotError("size", `${table}: ${rows.length} rows`);
+  }
+  return rows;
+}
+
+/** One read of a table (retried once). */
+async function fetchPart(get, table, path) {
   for (let attempt = 0; attempt < 2; attempt++) {
     let r = null;
     try { r = await get(path); } catch (e) { if (e?.fatal) throw e; r = null; }   // fatal: e.g. signed out, no retry
-    if (r && r.status === 200 && Array.isArray(r.body)) {
-      const rows = TABLES[table].synthetic ? r.body.slice(0, 1).map((x) => ({ id: 1, created_at: x?.created_at ?? null })) : r.body;
-      if (rows.length > TABLES[table].rows) throw new SnapshotError("size", `${table}: ${rows.length} rows`);
-      return rows;
-    }
+    if (r && r.status === 200 && Array.isArray(r.body)) return r.body;
   }
   throw new SnapshotError("read", table);
 }

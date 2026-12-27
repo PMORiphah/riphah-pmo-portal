@@ -543,11 +543,11 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       {err && <div style={{ fontSize: 12.5, color: T.textOf(DATA.danger) }}>{err}</div>}
 
       {/* Figures for what is shown */}
-      <KpiGrid min={170} data-inv-kpis>
+      <KpiGrid min={170} data-inv-kpis style={{ scrollMarginTop: 114 }}>
         <KCard T={T} index={0} icon={Boxes} label="Items" value={fmt(kpi.lines)} color={BRAND.blueBright}
           sub={f.type === "equipment" ? "equipment & asset lines" : f.type === "goods" ? "goods lines" : f.type === "all" ? "PO lines" : `${(CLASS_LABEL[f.type] || "").toLowerCase()} lines`}
           meter={kpi.lines ? (kpi.lines - kpi.openLines) / kpi.lines : 0} />
-        <KCard T={T} index={1} icon={PackageCheck} label="Total value" value={`PKR ${fmtM(kpi.value)}`} color={DATA.positive}
+        <KCard T={T} index={1} icon={PackageCheck} label="Total value" value={`PKR ${fmtM(kpi.value)}`} color={DATA.positive} data-tour="inv-total"
           sub={kpi.other.length ? `+ ${kpi.other.map(r => `${r.currency} ${fmtQ(r.total)}`).join(", ")}` : "ordered"}
           meter={kpi.value ? delivValue / kpi.value : 0} />
         <KCard T={T} index={2} icon={Truck} label="Still to be delivered" value={`PKR ${fmtM(kpi.openValue)}`} color={DATA.warning}

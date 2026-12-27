@@ -62,11 +62,11 @@ for (const l of own(N0)) {
   if (def.critical) assert.ok(!l.candidates.some((c) => c.name === "bare"), `${l.id} is critical: no bare line`);
   else if (def.bare != null) assert.equal(l.candidates[l.candidates.length - 1].figures.length, 0, `${l.id} ends with a figure-free line`);
 }
-assert.equal(N0.totals.words, N0.lines.reduce((s, l) => s + l.words, 0));
+assert.equal(N0.totals.words, N0.lines.reduce((s, l) => s + (l.skip ? 0 : l.words), 0));
 assert.equal(lineOf(N0, "o2").kicker, "Portal data as of 10 Mar 2031, 10:30 PKT");
 assert.equal(lineOf(N0, "s18").kicker, "February 2031 · draft · figures as at 5 Mar 2031");
 assert.equal(sceneOf(N0, 18).kicker, lineOf(N0, "s18").kicker);
-assert.deepEqual(N0.compacted, []); assert.deepEqual(N0.notes, []);
+assert.deepEqual(N0.compacted, []); assert.deepEqual(N0.notes.filter((n) => !/ is left out: /.test(n)), []);   // packs without rows here say so
 
 // The base texts (invented values).
 const BASE = {
@@ -190,7 +190,7 @@ for (const [id, mut, want] of V) {
   reached.get(id).add(l.variant);
   for (const x of N.lines) for (const c of x.candidates) assert.equal(c.words, countWords(c.speech));
 }
-for (const L of LINES) {
+for (const L of LINES.filter((x) => x.scene <= 20)) {
   const names = new Set(L.main.map((e) => e.name));
   for (const nm of names) {
     if (["o1", "o2", "s12a", "s19"].includes(L.id)) continue;   // one text only

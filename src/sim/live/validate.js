@@ -448,6 +448,8 @@ function checkRow(table, row, pc, { embeds = null, prefix = "", full = false, wh
       default:
     }
   }
+  const { clean } = TABLES[table];
+  if (clean && canon(clean(row)) !== canon(row)) bad("schema", `${table}: a row holds text that stays in the portal`);
   if (full) for (const k of cols.keys()) if (!own(row, k)) bad("schema", `${table}: column ${k} missing`);
 }
 

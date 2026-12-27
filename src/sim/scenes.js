@@ -285,7 +285,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       beats: [
         { say: "s03" },
         { tab: "pipeline", ready: '[data-tour="pipeline-stages"]' },
-        { spot: [{ union: () => qa('[data-kpi="pdd_not_submitted"], [data-kpi="pdd_submitted"], [data-kpi="in_df"], [data-kpi="in_ed"], [data-kpi="in_mt"], [data-kpi="approved"]') },
+        { spot: [{ union: () => qa('[data-kpi="pdd_not_submitted"], [data-kpi="pdds_submitted"], [data-kpi="in_df"], [data-kpi="in_ed"], [data-kpi="in_mt"], [data-kpi="approved"]') },
           '[data-tour="pipeline-stages"]'] },
         // At "await": the reviewer stage holding the most projects (never a stage at 0).
         { word: "await", frac: 0.4, when: (a) => !!reviewer && !a.plain("s03"),

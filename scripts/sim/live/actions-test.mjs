@@ -63,8 +63,9 @@ function inventory(scenes) {
   return out;
 }
 
-function checkScenes(scenes, label) {
-  ok(scenes.length === 21 && scenes[0].n === 0 && scenes[20].n === 20 && scenes[20].closing, `${label}: 21 scenes, 0 … 20 closing`);
+function checkScenes(all, label) {
+  const scenes = all.filter((s) => s.n <= 20), last = all[all.length - 1];
+  ok(scenes.length === 21 && all[0].n === 0 && last.n === 20 && last.closing, `${label}: the 21 first scenes are there, 0 opens and 20 closes`);
   ok(scenes[0].critical && scenes[1].critical, `${label}: scenes 0 and 1 are critical`);
   for (const a of inventory(scenes)) {
     const where = `${label} scene ${a.scene} ${a.action} ${typeof a.target === "string" ? a.target : `(${a.label})`}`;
@@ -81,6 +82,9 @@ function checkScenes(scenes, label) {
         `${where}: a function target needs an allowed label`);
     }
   }
+  // The packs' scenes: their own lists too. What they press is checked in the packs' tests and by the guard in every rehearsal.
+  const lists = { nav: G.NAV_OK, tab: G.TAB_OK, key: G.KEY_OK, store: G.STORE_OK, do: G.HELPERS_OK };
+  for (const a of inventory(all.filter((s) => s.n > 20))) if (lists[a.action]) ok(lists[a.action].includes(a.target), `${label} scene ${a.scene}: ${a.action} ${a.target} allowed`);
   // Every scene that acts on a page names it, and the hooks list covers the selectors in use.
   for (const sc of scenes) if (!sc.closing) ok(typeof sc.page === "string", `${label} scene ${sc.n}: has a page`);
   ok(HOOKS.length > 50, `${label}: HOOKS listed`);
@@ -120,7 +124,7 @@ for (const [name, f] of Object.entries(variants)) {
 for (const bad of [{ click: '[data-kpi="budget_released"]' }, { click: 'th[data-col="released"]' }, { do: "openSettings" },
   { click: () => null, label: "anything" }, { key: "Enter" }, { store: ["pmo_session", "x"] }, { tab: "todos" }, { nav: "set" }]) {
   const sc = buildScenes({ plan: syn.plan, lines: N0.lines, meta: meta(syn) });
-  sc[2].beats = [...sc[2].beats, bad];
+  sc.find((s) => s.n === 2).beats.push(bad);
   let threw = false;
   const before = checks;
   try { checkScenes(sc, "negative"); } catch { threw = true; }

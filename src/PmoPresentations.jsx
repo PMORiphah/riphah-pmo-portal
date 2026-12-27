@@ -241,13 +241,13 @@ export function PmoPresentations({ T }) {
   const [loaded, setLoaded] = useState({});
   const frames = useRef({});
   const warmDeck = useCallback((id) => setWarm(w => {
-    if (w.includes(id)) return w;
+    if (w.includes(id) || window.__PMO_SIM__) return w;   // the decks are on another site: the Simulation loads none
     const next = [...w, id];
     while (next.length > WARM_MAX) { const drop = next.find(x => x !== id && x !== open); if (!drop) break; next.splice(next.indexOf(drop), 1); }
     return next;
   }), [open]);
   const onLoaded = useCallback((id) => setLoaded(l => (l[id] ? l : { ...l, [id]: true })), []);
-  const present = useCallback((d) => { warmDeck(d.id); setOpen(d.id); }, [warmDeck]);
+  const present = useCallback((d) => { if (window.__PMO_SIM__) return; warmDeck(d.id); setOpen(d.id); }, [warmDeck]);
   useEffect(() => {   // get the newest deck ready while the page settles (not on a data-saving connection)
     if (navigator.connection?.saveData) return;
     const t = setTimeout(() => warmDeck(sorted[0].id), 1200);
