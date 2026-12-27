@@ -9,7 +9,8 @@
 //         { end: s }                                     s seconds after the line's last word,   { s }  s seconds after the line began
 //         scroll: target                                 on the way from the stop before it the page scrolls so that this stands there when it is reached
 // The way leads through all stops without stopping, gently off at the start and gently on to the last. Any other movement of the camera ends it; a pause
-// holds it, and as the line is said again from its start the rest of the way is timed anew. With reduced motion, and in the rehearsal, nothing moves.
+// holds it, and as the line is said again from its start the rest of the way is timed anew. With reduced motion the page only stands at the right
+// place in time; in the rehearsal nothing moves.
 import { all } from "./dom.js";
 import { START_DELAY } from "./speech.js";
 
@@ -42,9 +43,13 @@ export function wayThrough(stops, speed) {
 export function openOn(film, stop) { if (film.calm || film.state.moment || !film.inPlace) return; const v = viewOf(film, stop); if (v) { film.camera.travelling = {}; film.camera.go(v, { ms: 460 }); } }
 
 export function travel(d, b, ctx) {
-  const film = d.film; if (!film || film.calm) return; const cam = film.camera, api = d.api(ctx), line = d.line, me = (cam.travelling = {}), stops = (typeof b.travel === "function" ? b.travel(api) : b.travel).filter(Boolean); let done = 0, mine = null;
-  film.set({ top: false });
+  const film = d.film; if (!film) return; const cam = film.camera, api = d.api(ctx), line = d.line, stops = (typeof b.travel === "function" ? b.travel(api) : b.travel).filter(Boolean);
   const due = (s) => { const from = (line?.spokeAt ?? d.clock.now()) + START_DELAY, per = 60 / (line?.wpm || 135); if (s.end != null) return from + (line?.words || 0) * per + s.end; if (s.s != null) return from - START_DELAY + s.s; const k = d._wordIndex(s, line, api); return k < 0 ? null : from + k * per + (s.plus ?? 0.5); };
+  if (film.calm) {   // nothing moves: the page simply stands at the stop in time for its light
+    const s = stops.find((x) => x.scroll), t = s && due({ ...s, plus: -0.3 }), el = s && list(s.scroll)[0]; if (t == null || !el) return;
+    (async () => { while (d.paused || d.clock.now() < t) { await sleep(60); if (ctx.signal?.aborted) return; } const r = el.getBoundingClientRect(); film.roll(film.plan(el, r.top, r.height, "center"), true); })(); return;
+  }
+  const me = (cam.travelling = {}); let done = 0, mine = null; film.set({ top: false });
   const lay = () => {
     const now = d.clock.now(), v0 = cam.now(), sp = cam.speed(), way = [{ t: 0, v: v0 }]; let up = 0, moves = null, roll = null;
     stops.forEach((s, i) => {
