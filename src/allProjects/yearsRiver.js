@@ -52,8 +52,8 @@ function strands(L) {
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return Math.imul(h ^ (h >>> 13), 2654435761) >>> 0; };
 
 export function mountRiver(host, { onStart, onFail } = {}) {
-  let cv = document.createElement("canvas"), G = null, S = null, count = 0, raf = 0, dead = false, seen = false, started = false, clock = 41, run = 0, last = 0, acc = 0, gear = 0, slow = 0, nslow = 0, was = 0, capped = false, tick = 0, fence = null, wait = 3, swellAt = -1e4, mask = null, P = null;
-  const hq = HQ(), still = !!window.__PMO_SIM__ || (matchMedia("(prefers-reduced-motion: reduce)").matches && !hq);
+  let cv = document.createElement("canvas"), G = null, S = null, count = 0, raf = 0, dead = false, seen = false, started = !!window.__PMO_SIM__, clock = 41, run = started ? 9 : 0 /* the Simulation shows it formed, and flowing */, last = 0, acc = 0, gear = 0, slow = 0, nslow = 0, was = 0, capped = false, tick = 0, fence = null, wait = 3, swellAt = -1e4, mask = null, P = null;
+  const hq = HQ(), still = matchMedia("(prefers-reduced-motion: reduce)").matches && !hq;
   const cur = { lift: [], lit: [], on: [], matching: 0, matchMix: 1, hotMix: 1, hot: 0, ptr: 0 }, want = { lift: [], lit: [], on: [], matching: 0, hot: 0, match: null, id: null, ptr: null, px: 0, py: 0 };
   cv.setAttribute("aria-hidden", "true"); cv.style.cssText = "position:absolute;inset:0;pointer-events:none;display:block"; host.appendChild(cv);
   const fail = () => { if (dead) return; self.destroy(); onFail && onFail(); };
