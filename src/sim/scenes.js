@@ -249,12 +249,9 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       beats: [
         { say: "s01" },
         { spot: ['[data-tour="hero-total"]'], view: { max: 1.3 } },
-        // The DF Recommended card with its tooltip, only while the card is live (no typed figure).
-        { after: 1.4, when: () => dfLive, hover: '[data-kpi="df_recommended"]' },
-        { when: () => dfLive, spot: ['[data-tour="hero-total"]', '[data-kpi="df_recommended"]',
-          () => qa('[role="tooltip"]').filter((e) => e.offsetWidth > 60)] },
-        { after: 4.0, when: () => dfLive, unhover: true },
-        { when: () => dfLive, spot: ['[data-tour="hero-total"]'] },
+        // The DF Recommended card carries the same figure, only while it is live (no typed figure). Its hover card stays closed: it would cover the neighbour's figure.
+        { after: 1.4, when: () => dfLive, spot: ['[data-tour="hero-total"]', '[data-kpi="df_recommended"]'] },
+        { after: 4.0, when: () => dfLive, spot: ['[data-tour="hero-total"]'] },
         // "health …": only the two "N of M projects" hint lines; the verdict and the indices stay dim.
         // "…, three PCDs received": the total and the PCDs Received card (closed projects) together,
         // held at least 1.6 s, whenever the line carries the clause (short lines too).
@@ -624,7 +621,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         ...(rep.id && ["published", "draft", "nothing"].includes(rep.variant) ? [
           { word: rep.variant === "published" ? "published" : "yet", frac: 0.4, when: (a) => !a.plain("s18"),
             click: attr("data-report", rep.id), unless: () => !!q('[data-tour="report-viewer"]'), label: "the report" },
-          { word: "draft", frac: 0.4, ifWord: true, when: (a) => a.plain("s18"),
+          { word: rep.variant === "published" ? "published" : "draft", frac: 0.4, when: (a) => a.plain("s18"),
             click: attr("data-report", rep.id), unless: () => !!q('[data-tour="report-viewer"]'), label: "the report" },
           { wait: '[data-tour="report-viewer"]', label: "the report viewer" },
           { mini: true },

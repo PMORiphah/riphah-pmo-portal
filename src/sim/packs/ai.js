@@ -56,13 +56,13 @@ export default {
         { wait: ITEM, min: 1, label: "the briefing" },
         { scroll: BRIEF, block: "center" },
         { spot: [BRIEF] },
-        { after: 3.1 },
+        { after: 2.9 },
       ] : []),
       ...(p.open || p.read ? [
         { do: "revealNav", arg: "aistudio" },
         { nav: "aistudio", ready: OPEN },
-        { spot: [p.open ? OPEN : '[data-ai-kpi="docs"]'] },
-        ...(p.risks ? [{ after: p.brief ? 5 : 3, scroll: RISK, block: "center" }, { spot: [RISK] }] : []),
+        // The count and, below it, the first suggestion with its two buttons: one view, no second movement.
+        { spot: [p.open ? OPEN : '[data-ai-kpi="docs"]', ...(p.risks ? [() => H.q(RISK)] : [])], view: { max: 1.15 } },
       ] : []),
     ],
   }),

@@ -65,7 +65,7 @@ export function QuickUpdate({ T, session, supa, project, pills, onSaved, onClose
       </>}>
       <div style={{ display: "grid", gap: SP.lg }}>
         {err && <div role="alert" style={{ ...TYPE.bodySm, color: T.textOf(T.danger) }}>{err}</div>}
-        <div data-qu="stage"><label style={lbl}>Stage</label>
+        <div><label style={lbl}>Stage</label>
           {pills({ label: "Stage", value: f.workflow_stage, onPick: (v) => set("workflow_stage", v), items: STAGES.map((k) => [k, STAGE_META[k].label, STAGE_META[k].color]) })}</div>
         <StageTips T={T} help={help} onApply={(s) => setF((x) => ({ ...x, ...s }))} />
         <div style={grid}>
@@ -75,7 +75,7 @@ export function QuickUpdate({ T, session, supa, project, pills, onSaved, onClose
         </div>
         <ProjectPayments T={T} session={session} supa={supa} project={p} inputStyle={inp} onTotal={() => setPaid(true)} onDraft={(v) => { setDraft(v); if (!v) setErr(null); }} />
         <div style={{ display: "grid", gap: SP.lg, gridTemplateColumns: vp.isCompact ? "minmax(0,1fr)" : "minmax(0,2fr) minmax(0,1fr)", alignItems: "start" }}>
-          <div data-qu="pct_complete"><label style={lbl}>% Complete</label><PercentField T={T} value={f.pct_complete} onChange={(v) => set("pct_complete", v)} /></div>
+          <div><label style={lbl}>% Complete</label><PercentField T={T} value={f.pct_complete} onChange={(v) => set("pct_complete", v)} /></div>
           {money("actual_cost", "Actual Cost")}
         </div>
         <div style={grid}>

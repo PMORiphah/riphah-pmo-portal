@@ -302,19 +302,19 @@ const OWN = [
     short: "Updates: one thread per project.", fallbacks: [], bare: "short" },
 
   // ── 16 Past Projects ─────────────────────────────────────────────────────
-  { id: "s16", scene: 16, minHold: 7.8,
+  { id: "s16", scene: 16, minHold: 6.8,
     main: [
       { name: "nothreadNone", when: (p) => p.past.variant === "nothread" && p.past.noProgress === 0, minHold: 5.0,
-        caption: "Past Projects, from earlier years: {pastOpen} open.", short: "Past Projects: {pastOpen} open.",   // [adapted]
+        caption: "Past Projects: {pastOpen} open.", short: "Past Projects: {pastOpen} open.",   // [adapted]
         figures: ['pastOpen@[data-card="still-open"]'] },
       { name: "nothread", when: (p) => p.past.variant === "nothread", minHold: 5.0,
-        caption: "Past Projects, from earlier years: {pastOpen} open, {noProg} without progress.",
+        caption: "Past Projects: {pastOpen} open, {noProg} without progress.",
         figures: ['pastOpen@[data-card="still-open"]', 'noProg@[data-card="no-progress"]'] },
       { name: "threadNone", when: (p) => p.past.noProgress === 0,
-        caption: "Past Projects, from earlier years: {pastOpen} open; here, the manager replies.",
+        caption: "Past Projects: {pastOpen} open; here, the manager replies.",
         short: "Past Projects: {pastOpen} open.",                                                  // [adapted]
         figures: ['pastOpen@[data-card="still-open"]'] },
-      { name: "thread", caption: "Past Projects, from earlier years: {pastOpen} open, {noProg} without progress; here, the manager replies.",
+      { name: "thread", caption: "Past Projects: {pastOpen} open, {noProg} without progress; here, the manager replies.",
         figures: ['pastOpen@[data-card="still-open"]', 'noProg@[data-card="no-progress"]'] },
     ],
     short: "Past Projects: {pastOpen} open, {noProg} without progress.", fallbacks: ["short"],
@@ -337,7 +337,7 @@ const OWN = [
     short: "Site photos and videos.", fallbacks: [], bare: "short" },
 
   // ── 18 Monthly Report ────────────────────────────────────────────────────
-  { id: "s18", scene: 18, minHold: 7.4, kicker: "{reportKicker}",
+  { id: "s18", scene: 18, minHold: 6.6, kicker: "{reportKicker}",
     main: [
       { name: "published", when: (p) => p.report.variant === "published",
         caption: "Monthly Report: {Month}'s board report, published; it flags what needs attention.",

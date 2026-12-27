@@ -2,7 +2,8 @@
 // and the chapter moments. Nothing here makes a scene wait longer than a few frames: movement runs beside the spoken line.
 //
 // state (for the React layers): mode "begin" | "opening" | "chapter" | "run" | "closing" · chapter (its number) · moment (true while the chapter's name
-// stands beside the portal) · named (the portal has stepped back: number and name appear) · top (the caption bar has moved to the top, because what is shown lies low on the page).
+// stands beside the portal) · named (the portal has stepped back: number and name appear) · coming (ms: the portal is on its way
+// forward and takes this long) · top (the caption bar has moved to the top, because what is shown lies low on the page).
 import { Camera } from "./camera.js";
 import { Spotlight } from "./spotlight.js";
 import { everyFrame, hush, stage, stuck } from "./stage.js";
@@ -13,7 +14,7 @@ const MOMENT = 900, LONGEST = 3000, soft = (u) => (u < 0.5 ? 4 * u ** 3 : 1 - (2
 
 export class Film {
   constructor() {
-    stage(); this.camera = new Camera(); this.light = new Spotlight(this); this.state = { mode: "begin", chapter: 0, moment: false, named: false, top: false }; this.listeners = new Set();
+    stage(); this.camera = new Camera(); this.light = new Spotlight(this); this.state = { mode: "begin", chapter: 0, moment: false, named: false, coming: 0, top: false }; this.listeners = new Set();
     this.placed = 0; this.turning = null; this.rolling = null; this.nodes = {}; this.sizes(); this.onSize = () => this.sizes(); window.addEventListener("resize", this.onSize);
     this.off = [everyFrame(0, (now) => this.step(now)), everyFrame(2, (now) => this.light.step(now))];
   }
@@ -36,26 +37,26 @@ export class Film {
   get free() { return this.state.top ? { top: this.bar.gap + this.bar.h + 10, bottom: H() - 10 } : { top: 0, bottom: this.bar.top - 12 }; }
 
   // ---- the parts of the film ----
-  begin() { this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "begin", moment: false, chapter: 0, top: false }); this.soon(() => this.camera.back({ ms: 900 })); }
-  open() { this.later = null; this.light.clear(); this.uncover(0); this.placed = 0; this.sizes(); this.set({ mode: "opening", moment: false, chapter: 0, top: false }); this.camera.away({ ms: 800 }); }
-  close() { this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "closing", moment: false, top: false }); this.soon(() => (document.querySelector("[data-stage-slot]") ? this.camera.back({ ms: 1300 }) : this.camera.away({ ms: 1300 }))); }
+  begin() { this.set({ coming: 0 }); this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "begin", moment: false, chapter: 0, top: false }); this.soon(() => this.camera.back({ ms: 900 })); }
+  open() { this.set({ coming: 0 }); this.later = null; this.light.clear(); this.uncover(0); this.placed = 0; this.sizes(); this.set({ mode: "opening", moment: false, chapter: 0, top: false }); this.camera.away({ ms: 480 }); }
+  close() { this.set({ coming: 0 }); this.light.clear(); this.placed = 0; this.uncover(0); this.set({ mode: "closing", moment: false, top: false }); this.soon(() => (document.querySelector("[data-stage-slot]") ? this.camera.back({ ms: 1300 }) : this.camera.away({ ms: 1300 }))); }
   soon(fn) { const id = (this.later = {}); requestAnimationFrame(() => requestAnimationFrame(() => { if (this.later === id) fn(); })); }
   /** What stands beside the portal goes out first (wait), then the portal comes forward and becomes the whole window again. */
-  forward(ms = 1000, wait = 190) { this.set({ moment: false, named: false }); this.placed = performance.now() + (this.calm ? 0 : wait + ms * 0.42); this.soon(() => this.camera.rest({ ms, delay: this.calm ? 0 : wait })); }
+  forward(ms = 1000, wait = 190) { this.set({ moment: false, named: false }); this.placed = performance.now() + (this.calm ? 0 : wait + ms * 0.42); this.soon(() => { this.set({ coming: ms }); this.camera.rest({ ms, delay: this.calm ? 0 : wait }); }); }
   /** A scene starts. The first scene of a chapter opens with its moment: the portal steps back beside the chapter's name while the page loads inside it. */
   scene(chapter, first, page) {
     const was = this.state.chapter; this.sizes(); this.set({ top: false }); if (this.state.mode === "opening" && !was) { this.set({ chapter }); return; }
     if (this.covered) this.name(page);
-    if (first && chapter && chapter !== was && !this.calm) { this.light.clear(); this.placed = 0; this.stepped = false; this.t0 = performance.now(); this.set({ mode: "chapter", moment: true, named: false, chapter, top: false }); this.soon(() => { this.stepped = true; this.camera.back({ ms: 640 }); }); return; }
+    if (first && chapter && chapter !== was && !this.calm) { this.light.clear(); this.placed = 0; this.stepped = false; this.t0 = performance.now(); this.set({ mode: "chapter", moment: true, named: false, coming: 0, chapter, top: false }); this.soon(() => { this.stepped = true; this.camera.back({ ms: 640 }); }); return; }
     this.set({ chapter }); if (this.state.mode !== "run" && !this.placed) this.forward();
   }
   /** Previous, Next or a chapter was chosen: the page is covered until the new scene stands. */
-  jump(first, page) { if (first) { this.open(); return; } this.light.clear(); this.cover(page); if (this.state.mode !== "run") { this.set({ mode: "run", chapter: this.state.chapter || -1 }); this.forward(900); } }
+  jump(first, page) { if (first) { this.open(); return; } this.light.clear(); if (this.inPlace) this.camera.rest({ ms: 500 }); this.cover(page); if (this.state.mode !== "run") { this.set({ mode: "run", chapter: this.state.chapter || -1 }); this.forward(900); } }
 
   // ---- light and camera ----
   /** The light has found its place: the camera frames it. */
   framed(boxes, { hint }) {
-    const cam = this.camera, menu = boxes.every((b) => b.x + b.w <= (this.menuEdge || 0) + 4), o = { bar: this.bar, ...(typeof hint === "object" ? hint : null), whole: hint === "whole" || menu }; cam.frame(boxes, o);
+    const cam = this.camera, edge = this.menuEdge || 0, menu = boxes.every((b) => b.x + b.w <= (this.menuEdge || 0) + 4), o = { bar: this.bar, edge, ...(typeof hint === "object" ? hint : null), whole: hint === "whole" || menu }; cam.frame(boxes, o);
     // What lies too low for the bar even so: the bar goes to the top, unless it would cover it there.
     const b = boxes.map((q) => cam.toWindow(q)).filter((q) => q.x + q.w > (this.menuEdge || 0) + 24), low = b.some((q) => q.y + q.h > this.bar.top), high = b.some((q) => q.y < this.bar.gap + this.bar.h + 8); this.set({ top: low && !high });
   }
@@ -90,7 +91,9 @@ export class Film {
   }
   cover(page) {
     this.name(page); this.turning = performance.now(); const n = this.nodes.wipe; if (this.covered || !n) return this.coming || Promise.resolve(); this.covered = true;
-    this.coming = Promise.race([this.slide(-1, 0, { duration: 190, easing: "cubic-bezier(.3,.1,.5,1)", fill: "both" }), new Promise((ok) => setTimeout(ok, 280))]); return this.coming;
+    const pass = this.slide(-1, 0, { duration: 190, easing: "cubic-bezier(.3,.1,.5,1)", fill: "both" }), late = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    // On a busy machine the browser starts it late: the new page must not come before the cover has been drawn.
+    this.coming = Promise.race([this.wiping[0].ready.catch(() => {}).then(() => Promise.race([pass, late(320)])), late(900)]); return this.coming;
   }
   uncover(ms = 380) {
     this.turning = null; if (!this.covered) return; this.covered = false; this.coming = null; if (!this.nodes.wipe) return;
@@ -144,6 +147,6 @@ export class Film {
     }
     // Nothing is shown any more (a dialog has closed, a light went out): the camera comes back to the whole page.
     const w = this.light.want; if (!this.inPlace || this.rolling || (w && (!w.lit || w.boxes.length))) this.idle = now; else if (now - this.idle > 650 && this.camera.zoom > 1.02 && !this.camera.moving) this.camera.rest({ ms: 900 });
-    if (this.placed && !this.camera.moving && this.state.mode !== "run") this.set({ mode: "run" });
+    if (this.placed && !this.camera.moving && this.state.mode !== "run" && this.state.coming) this.set({ mode: "run", coming: 0 });
   }
 }

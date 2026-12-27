@@ -90,7 +90,7 @@ export default {
         { say: "s33" },
         { do: "revealNav", arg: "log" },
         { nav: "log", ready: LINE },
-        { spot: [TITLE] },
+        { spot: [TITLE], pad: 5 },
         { after: 1.9, scroll: row || LINE, block: "center" },
         { spot: [row || { union: () => H.qa(LINE).slice(0, 3) }] },
         ...(row ? [

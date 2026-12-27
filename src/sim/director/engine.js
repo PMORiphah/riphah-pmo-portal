@@ -332,6 +332,7 @@ export class Director {
         rec.skipped = true;
         rec.reason = `not ready: ${what}`;
         if (!this.rehearsal) this._set({ note: `Scene ${sc.n} skipped (${what})` });
+        break;
       }
     }
     if (this.hovered && sc.keepHover !== true) { D.unhover(this.hovered); this.hovered = null; }
@@ -613,7 +614,7 @@ export class Director {
       if (!ok) return;                                      // ifWord and the word is not said
     }
     if (b.figures) return this._figures(ctx);
-    if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1700, 300); return; }
+    if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1500, 200); return; }
     if (b.nav) return this._nav(b, ctx);
     if (b.tab) return this._tab(b, ctx);
     if (b.click) return this._click(b, ctx);
@@ -747,6 +748,11 @@ export class Director {
       this._check("click", el, ctx);
       if (this.film) { await this.film.turn(el, () => el.click()); checkAbort(ctx.signal); } else el.click();
     }
+    // On a very busy computer a press can get lost: once more after four seconds.
+    if (!this.rehearsal && !D.isNavActive(id)) {
+      await this._wait({ soft: true, test: () => D.isNavActive(id), label: `page ${id} at once`, timeout: 4 }, ctx);
+      if (!D.isNavActive(id)) (await this._need(D.attr("data-nav", id), ctx, `nav ${id}`)).click();
+    }
     await this._wait({ test: () => D.isNavActive(id), label: `page ${id}`, page: true }, ctx);
     if (b.ready) await this._wait({ page: true, wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
     this.film?.ready();
@@ -839,7 +845,7 @@ export class Director {
     this._set({ mini: false, presenter: "dock" });
     if (this.hovered) { D.unhover(this.hovered); this.hovered = null; }
     for (let n = 0; n < 3; n++) {
-      if (document.querySelector('[role="listbox"]') && g("key", null, { key: "Escape" })) D.pressKey("Escape");
+      if (document.querySelector('[role="listbox"],[data-theme-chooser-panel]') && g("key", null, { key: "Escape" })) D.pressKey("Escape");
       if (document.querySelector('[data-tour="lightbox"]') && g("key", null, { key: "Escape" })) D.pressKey("Escape");
       const back = document.querySelector('[data-tour="report-back"]');
       if (back && g("click", back)) back.click();
@@ -851,7 +857,7 @@ export class Director {
       }
       await tick(120);
       checkAbort(signal);
-      if (!document.querySelector('[role="listbox"],[data-tour="lightbox"],[data-tour="report-back"],[data-tour="bulk-preview"]')) break;
+      if (!document.querySelector('[role="listbox"],[data-theme-chooser-panel],[data-tour="lightbox"],[data-tour="report-back"],[data-tour="bulk-preview"]')) break;
     }
     // A fresh page: leave the scene's page and come back, so its local state (search text, filters,
     // an open project) starts as it did in the run.

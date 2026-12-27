@@ -40,7 +40,7 @@ export default {
   },
   vars: (p) => ({ delivDoc: p.doc }),
   lines: [
-    { id: "s25", minHold: 4,
+    { id: "s25", minHold: 3.8,
       main: [
         { name: "pcr", when: (p) => !!p.doc, caption: "{delivOf}: {delivDone} have arrived.", figures: [`delivDone@${SUMMARY}`] },
         { name: "revised", when: (p) => p.revised > 0, caption: "{delivOf}: {delivDone} have arrived, each ticked off; {delivRev}.", figures: [`delivDone@${SUMMARY}`, `delivRev@${SUMMARY}`] },
@@ -49,10 +49,10 @@ export default {
       short: "Deliverables: {delivDone} have arrived.", fallbacks: ["short"], bare: "Deliverables: what a project buys, ticked off as it arrives." },
     { id: "s25b", minHold: 3.2, skipWhen: (plan) => !plan.deliver || !!plan.deliver.skip || !plan.deliver.doc, skipNote: null,
       main: [
-        { name: "add", when: (p) => p.add > 0, caption: "Its change request adds {delivAdd} to the budget.", figures: [`delivAdd@${MONEY}`] },
+        { name: "add", when: (p) => p.add > 0, caption: "Its change request adds {delivAdd}.", figures: [`delivAdd@${MONEY}`] },
         { name: "main", caption: "Its change request, read and checked, is beside them." },
       ],
-      short: "Its change request adds {delivAdd}.", fallbacks: [], bare: "Its change request has a tab of its own." },
+      short: "Its change request: {delivAdd} more.", fallbacks: [], bare: "Its change request has a tab of its own." },
   ],
   steps: (H, p) => {
     const row = `tr${H.attr("data-project-id", p.id)}`, HEAD = '[data-tour="detail-hero"]';
@@ -63,6 +63,7 @@ export default {
       beats: [
         { say: "s25" },
         // From the project before it, or from anywhere: the list, its row, the project.
+        { spot: null, when: out },
         { click: H.NAV("proj"), when: inside, label: "back to the projects" },
         { nav: "proj", ready: SEARCH, when: out },
         { type: SEARCH, text: p.search, cps: 60, when: out },

@@ -12,17 +12,18 @@ export default {
     main: [{ name: "main", caption: `${COUNT} looks, the same figures: light, dark, ${NAMES.slice(0, -1).join(", ")} and ${NAMES.at(-1)}.` }],
     short: `${COUNT} looks to choose from, with the same figures in each.` }],
   steps: (H) => {
-    const open = () => !!H.q(PANEL), drawn = () => H.qa(`${LOOKS} img`).every((i) => i.complete), light = (k) => ({ spot: [`${PANEL} ${H.attr("data-theme-key", k)}`], pad: 6, view: "whole" });
+    const open = () => !!H.q(PANEL), drawn = () => H.qa(`${LOOKS} img`).every((i) => i.complete), row = (keys) => ({ spot: keys.map((k) => `${PANEL} ${H.attr("data-theme-key", k)}`), pad: 5, view: "whole" });
     return {
-      page: "cmd",
       beats: [
         { say: "s22" },
-        { nav: "cmd", ready: '[data-tour="hero-total"]' },
         { click: OPEN, unless: open, label: "Themes" },
         { wait: LOOKS, min: KEYS.length, label: "the looks" },
         { test: drawn, label: "their pictures", timeout: 1.5, soft: true },
-        // Each look is lit as its name is said. Nothing is pressed: a press would change the look.
-        ...KEYS.map((k, i) => ({ word: ["light", "dark", ...NAMES][i], ifWord: true, ...light(k) })),
+        // The first row, then the second as its names are said. Nothing is pressed: a press would change the look.
+        row(KEYS.slice(0, 3)),
+        { word: NAMES[1], ifWord: true }, { after: 3 },
+        { scroll: `${PANEL} ${H.attr("data-theme-key", KEYS[3])}`, block: "center" },
+        row(KEYS.slice(3)),
         { endLine: true },
         { key: "Escape", when: open },
         { wait: PANEL, gone: true },

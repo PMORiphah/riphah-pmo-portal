@@ -25,7 +25,7 @@ export default {
   },
   slots: {
     revWait: (p) => ({ ...proposals(p.waiting), screen: `${p.waiting} PDD${p.waiting === 1 ? "" : "s"} waiting on the PMO` }),
-    revNeed: (p) => { const w = `need${p.needs === 1 ? "s" : ""} changes`; return { cap: `${p.needs} that ${w}`, say: `${sayInt(p.needs)} that ${w}`, screen: `${p.needs} ${w}` }; },
+    revNeed: (p) => { const w = `need${p.needs === 1 ? "s" : ""} changes`; return { cap: String(p.needs), say: sayInt(p.needs), screen: `${p.needs} ${w}` }; },
     revTotal: (p) => ({ ...proposals(p.total), screen: `${p.total} PDDs in all` }),
     revResult: (p) => ({ cap: p.result, say: p.result, screen: p.result }),
   },
@@ -33,7 +33,7 @@ export default {
   lines: [{ id: "s26", minHold: 5.5,
     main: [
       { name: "one", when: (p) => p.waiting === 1 && p.needs === 1, caption: "PMO Review: {revWait} waiting; automatic checks say it needs changes.", figures: [`revWait@${HERO}`], checks: [`revNeed@${WAITING}`, `revResult@${RESULT}`] },
-      { name: "needs", when: (p) => p.needs > 0, caption: "PMO Review: {revWait} waiting; automatic checks found {revNeed}.", figures: [`revWait@${HERO}`, `revNeed@${WAITING}`], checks: [`revResult@${RESULT}`] },
+      { name: "needs", when: (p) => p.needs > 0, caption: "PMO Review: {revWait} waiting; automatic checks flag {revNeed}.", figures: [`revWait@${HERO}`, `revNeed@${WAITING}`], checks: [`revResult@${RESULT}`] },
       { name: "ready", when: (p) => p.waiting > 0 && p.checked, caption: "PMO Review: {revWait} waiting, checked automatically before a decision.", figures: [`revWait@${HERO}`], checks: [`revResult@${RESULT}`] },
       { name: "waiting", when: (p) => p.waiting > 0, caption: "PMO Review: {revWait} waiting for a decision.", figures: [`revWait@${HERO}`] },
       { name: "clear", when: (p) => p.checked, caption: "PMO Review: {revTotal} received, none waiting; each was checked automatically.", short: "PMO Review: {revTotal} received, none waiting.", figures: [`revTotal@${HERO}`], checks: [`revResult@${RESULT}`] },

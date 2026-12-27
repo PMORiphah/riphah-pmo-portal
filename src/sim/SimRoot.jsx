@@ -653,7 +653,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
       <FilmLayers film={film} />
       <Shield on={running} onPress={voiceRefused ? unlockVoice : null} />
       <ChapterMoment view={view} chapters={meta.chapters} />
-      <PresenterCard state={st} hhmm={hhmm} asOfText={asOfText} fyLabel={plan.asOf?.fyLabel} />
+      <PresenterCard state={st} view={view} hhmm={hhmm} asOfText={asOfText} fyLabel={plan.asOf?.fyLabel} />
       <CaptionBar state={st} film={film} view={view} director={director} clock={director.clock} limit={LIMIT} chapters={meta.chapters} badge={badge} />
       <VoiceChip on={voiceRefused} onPress={unlockVoice} />
       <Dock state={st} clock={director.clock} chapters={meta.chapters} menu={menu} setMenu={setMenu} note={st.note}

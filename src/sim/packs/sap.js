@@ -48,7 +48,7 @@ export default {
         { say: "s27" },
         { do: "revealNav", arg: "sap" },
         { nav: "sap", ready: COUNT },
-        { spot: [COUNT] },
+        { spot: [COUNT], pad: 5, view: { max: 1.25 } },
         ...(p.key ? [
           { word: "from", ifWord: true }, { after: 2.6, scroll: row, block: "center" },
           { spot: [{ union: `${row} [data-tour="sap-pair"] > span` }, `${row} [data-tour="sap-use"]`], pad: 10 },

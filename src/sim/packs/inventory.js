@@ -30,7 +30,7 @@ export default {
   },
   lines: [{ id: "s28", minHold: 6,
     main: [
-      { name: "site", when: (p) => !!p.site, caption: "Inventory: {invTotal} of equipment ordered, the largest share for {invSite}.", figures: [`invTotal@${TOTAL}`, `invSite@${SITES}`] },
+      { name: "site", when: (p) => !!p.site, caption: "Inventory: {invTotal} of equipment ordered; {invSite} leads.", figures: [`invTotal@${TOTAL}`, `invSite@${SITES}`] },
       { name: "all", caption: "Inventory: {invTotal} of equipment ordered, by site, month and supplier.", figures: [`invTotal@${TOTAL}`] },
     ],
     short: "Inventory: {invTotal} of equipment ordered.", fallbacks: ["short"], bare: "Inventory: everything bought, by site, month and supplier." }],
@@ -48,9 +48,11 @@ export default {
         { nav: "inventory", ready: `${SITES} .recharts-surface` },
         // The bars draw in once, in the page's first second and a half: go straight to them.
         { scroll: "[data-inv-kpis]", block: "start", instant: true, force: true },
-        { spot: [TOTAL, SITES] },
-        { word: "largest", ifWord: true, hover: `${SITES} .recharts-surface`, at: end, label: "the largest site" },
-        { word: "largest", ifWord: true, spot: [{ union: () => [name(), ...bars(), H.q(TIP)] }] },
+        { spot: [TOTAL] },
+        // On "ordered": the largest site, with its card. The chart as a whole is taller than what the caption bar leaves free.
+        { word: "equipment", ifWord: true }, { scroll: `${SITES} .recharts-surface`, block: "center", force: true, when: () => !!p.site },
+        { hover: `${SITES} .recharts-surface`, at: end, when: () => !!p.site, label: "the largest site" },
+        { spot: p.site ? [{ union: () => [name(), ...bars()] }, TIP] : [SITES] },
       ],
     };
   },

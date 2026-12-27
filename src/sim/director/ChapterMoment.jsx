@@ -2,7 +2,6 @@
 //   <ChapterMoment view={film.state} chapters={meta.chapters} />   in stage().front; shown while view.moment is true.
 // The empty [data-stage-slot] box is where the camera puts the portal; number and name come once it has stepped aside. Everything moves by CSS, so a busy page
 // never makes it stutter.
-import { useEffect, useState } from "react";
 import { useArtCss } from "./artCss.js";
 import { archPath } from "./artStill.js";
 import { useSet } from "./artSet.js";
@@ -18,13 +17,12 @@ export function Arcade({ now, of = 6, size = 22 }) {
 }
 
 export function ChapterMoment({ view, chapters }) {
-  const [shown, setShown] = useState(null), c = view.moment ? chapters.find((x) => x.n === view.chapter) : null;
-  useEffect(() => { if (c) { setShown(c); return undefined; } const t = setTimeout(() => setShown(null), 420); return () => clearTimeout(t); }, [c]);
-  const now = c || shown; return now ? <Moment key={now.n} c={now} of={chapters.length} gone={!c} named={view.named} /> : null;
+  const c = view.mode === "chapter" ? chapters.find((x) => x.n === view.chapter) : null;   // the hall stays behind the portal until it fills the window again
+  return c ? <Moment key={c.n} c={c} of={chapters.length} gone={!view.moment} named={view.named} /> : null;
 }
 
 function Moment({ c, of, gone, named }) {
-  useArtCss(); const at = useSet("chapter", { wait: 950 }), { arch, pane, u, floor } = at, long = c.title.length > 10;
+  useArtCss(); const at = useSet("chapter"), { arch, pane, u, floor } = at, long = c.title.length > 10;
   return (
     <div className="sa" data-sim-ui="chapter" style={{ zIndex: Z.caption - 2, pointerEvents: "none", "--u": u }}>
       <div data-stage-slot="1" style={{ position: "absolute", left: pane.x, top: pane.y, width: pane.w, height: pane.h }} />
