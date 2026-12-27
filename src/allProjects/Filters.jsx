@@ -139,7 +139,7 @@ export const FilterBar = memo(function FilterBar({ T, compact, phone, f, set, fa
         {facets.org.length > 1 && <span className="all-orgs" style={{ display: "inline-flex" }}><HeroSwitch T={T} onDark={false} value={f.org} onChange={(org) => set({ org })} data-all-orgs="" items={[["", "All"], ...facets.org.map((o) => [o.value, <Fragment key={o.value}>{o.value}<small style={{ font: "inherit", fontWeight: 500, fontVariantNumeric: LINING, opacity: .8 }}> {o.count.toLocaleString("en")}</small></Fragment>])]} /></span>}
         <Pick T={T} what="Campus or site" none="All sites" value={f.site} items={facets.site} total={facets.siteAll} name={siteName} onChange={(site) => set({ site })} width={134} />
         <Pick T={T} what="Status in SAP" none="Any status" value={f.status} items={facets.status} total={facets.statusAll} onChange={(status) => set({ status })} width={124} />
-        <Pick T={T} what="In the portal" none="Everywhere" rest="In the portal" value={f.place} items={facets.place} total={facets.placeAll} name={(p) => placeName(p, pastSeen)} onChange={(place) => set({ place })} width={134} />
+        <Pick T={T} what="In the portal" none="Everywhere" rest="Any portal list" value={f.place} items={facets.place} total={facets.placeAll} name={(p) => placeName(p, pastSeen)} onChange={(place) => set({ place })} width={134} />
         {facets.anyOver && <Over T={T} on={f.over} count={facets.over} onClick={() => set({ over: !f.over })} />}
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10 }}>

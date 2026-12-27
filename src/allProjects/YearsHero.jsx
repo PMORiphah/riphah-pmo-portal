@@ -63,7 +63,7 @@ export function YearsHero({ T, years, all, active, match, asked = [], sync, onPi
   // without a width a project covers the page: the river stays as it is
   useLayoutEffect(() => { const read = () => { const w = Math.round(box.current.clientWidth); if (w) setW(w); }; read(); const o = new ResizeObserver(read); o.observe(box.current); return () => o.disconnect(); }, []);
 
-  const phone = W > 0 && W < 760, big = W > 1400, need = big ? 88 : 72, figure = big ? 150 : 122, light = T.mode === "light", now = thisYear();
+  const phone = W > 0 && W < 700, big = W > 1400, need = big ? 88 : 72, figure = big ? 150 : 122, light = T.mode === "light", now = thisYear();
   // the picture answers a press at once, the long list below follows when it is ready
   const pick = (v) => { setWant(v); startTransition(() => onPick(v)); }, year = want === undefined ? active : want; useEffect(() => setWant(undefined), [active]);
   const key = (y) => y.year ?? "none", at = year == null ? -1 : years.findIndex((y) => String(key(y)) === String(year)), hv = hover?.year ?? -1, focus = hv >= 0 ? hv : at;
@@ -138,10 +138,10 @@ export function YearsHero({ T, years, all, active, match, asked = [], sync, onPi
       <style>{CSS}</style>
       <div style={{ position: phone ? "relative" : "absolute", left: phone ? 0 : 28, top: phone ? 0 : 24, width: phone ? "auto" : L ? Math.min(W * 0.53, L.mouth.x - (big ? 308 : 260)) : "53%", padding: phone ? `${SP.lg}px ${SP.lg}px 0` : 0, zIndex: 2, pointerEvents: "none" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 7, ...TYPE.label, color: goldText }}><LibraryBig size={13} strokeWidth={2.2} aria-hidden="true" />{sync ? `SAP figures of ${sync.report_date}` : "SAP, every fiscal year"}</div>
-        <h2 style={{ margin: "7px 0 0", fontFamily: brandSerif(), fontWeight: 600, lineHeight: 1.12, letterSpacing: "-0.012em", color: text, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: phone && match ? 1 : 2, WebkitBoxOrient: "vertical", overflow: "hidden", paddingBottom: 6, marginBottom: -6 }}><span style={{ fontSize: phone ? Math.min(24, Math.max(19, (W - 32) / (title.length * 0.5))) : big ? 44 : W < 940 ? 29 : 37 }}>{title}</span></h2>
-        {at >= 0 || most ? <div style={{ display: "flex", gap: 6, marginTop: phone ? 6 : 9, height: phone ? 40 : 32, pointerEvents: "auto" }}>
+        <h2 style={{ margin: "7px 0 0", fontFamily: brandSerif(), fontWeight: 600, lineHeight: 1.12, letterSpacing: "-0.012em", color: text, overflowWrap: "anywhere", textWrap: "balance", display: "-webkit-box", WebkitLineClamp: phone && match ? 1 : 2, WebkitBoxOrient: "vertical", overflow: "hidden", paddingBottom: 6, marginBottom: -6 }}><span style={{ fontSize: phone ? Math.min(24, Math.max(19, (W - 32) / (title.length * 0.5))) : big ? 44 : W < 940 ? 29 : 37 }}>{title.split(/(FY \S+|“.*”)/).map((t, i) => (i % 2 ? <span key={i} style={{ whiteSpace: t.length < 24 ? "nowrap" : undefined }}>{t}</span> : t))}</span></h2>
+        {at >= 0 || most ? <div style={{ display: "flex", gap: 6, marginTop: phone ? 6 : 9, height: phone ? 40 : 32, minWidth: !phone && W < 940 ? 340 : undefined, pointerEvents: "auto" }}>
           {most && <button type="button" className="years-link" tabIndex={hv >= 0 && hv !== at ? -1 : 0} onClick={() => onOpen(most.id)} style={{ ...chip(T), minWidth: 0 }}><span style={{ color: soft }}>Largest</span><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{most.name}</span><b>{M(most.released)}</b></button>}
-          {at >= 0 && <button type="button" className="years-link" onClick={() => pick(null)} aria-label="Show all years" style={{ ...chip(T), flex: "none" }}><X size={14} aria-hidden="true" />{phone ? "All years" : "Show all years"}</button>}
+          {at >= 0 && <button type="button" className="years-link" onClick={() => pick(null)} aria-label="Show all years" style={{ ...chip(T), flex: "none" }}><X size={14} aria-hidden="true" />{W < 940 ? "All years" : "Show all years"}</button>}
         </div> : <p style={{ margin: phone ? "6px 0 0" : "8px 0 0", height: phone ? 40 : undefined, fontSize: phone ? 13 : big ? 16 : 14.5, lineHeight: 1.45, color: soft, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{hint}</p>}
       </div>
       <div data-years-picture="" style={{ position: phone ? "relative" : "absolute", inset: phone ? undefined : 0, height: L?.H }}>

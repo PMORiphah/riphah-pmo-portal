@@ -119,10 +119,10 @@ function tall(years, { W, total, top, miss, n, now }) {
   const pad = 16, text = 114, x0 = pad + text + 8, right = 14, zone = W - x0 - right;
   const k = Math.min((zone * 0.88) / total, 72 / top), w = years.map((y) => y.released * k), T = total * k; let a = 8;
   const half = w.map((v, j) => Math.max(36, v + 12) / 2), src = years.map((_, j) => { a += (miss[j] ? 20 : 0) + half[j]; const c = a; a += half[j] + (j === now && j < n - 1 ? 15 : 0); return { a: c, b: W - x0 }; });
-  const D = w.map((v) => 26 + v * 0.62), join = src.map((s, j) => s.a + D[j]), aM = join[n - 1] + 27, from = W - x0 - 62, a0 = join[0];
+  const D = w.map((v) => 26 + v * 0.62), join = src.map((s, j) => s.a + D[j]), far = Math.max(0, W - 400) * 0.3, aM = join[n - 1] + 27 + far, from = W - x0 - 62, a0 = join[0];
   const bankAt = (y) => { const t = (y - a0) / Math.max(1, aM - a0); return lerp(from, right, lerp(t, smooth(0, 1, t), 0.72)); };
   // from left to right: Left, Ordered, Spent. The main current runs straight on.
-  const H = aM + 86, lanes = (arm) => { const c = [pad + 36, W * 0.44]; return [right, Math.max(right + arm[0] + 16, W - c[1] - arm[1] / 2), W - c[0] - arm[2] / 2]; };
+  const H = aM + 86 + far, lanes = (arm) => { const c = [pad + 36, W * 0.44]; return [right, Math.max(right + arm[0] + 16, W - c[1] - arm[1] / 2), W - c[0] - arm[2] / 2]; };
   return { H, k, aM, bankAt, join, src, text, order: PARTS, lanes, level: [H - 26, H - 26, H - 26], aZ: H, dir: -1, xy: (y, b) => [W - b, y], mouth: { x: W - right - T, y: aM },
     labels: src.map((s) => ({ x: pad, y: s.a })), gaps: miss.map((m, j) => (m ? { x: pad, y: src[j].a - half[j] - 10, n: m } : null)).filter(Boolean) };
 }
