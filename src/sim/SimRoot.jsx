@@ -40,6 +40,7 @@ import { Dock, ConfirmExit } from "./director/Dock.jsx";
 import { CaptionBar, DataLine, FilmLayers, Shield, VoiceChip } from "./director/Overlay.jsx";
 import { StageArt } from "./director/StageArt.jsx";
 import { ChapterMoment } from "./director/ChapterMoment.jsx";
+import { SixLooks } from "./director/SixLooks.jsx";
 import { PresenterCard } from "./director/PresenterCard.jsx";
 import { useDirectorStyles } from "./director/look.js";
 import { buildScenes, HELPERS } from "./scenes.js";
@@ -658,6 +659,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
       <FilmLayers film={film} />
       <Shield on={running} onPress={voiceRefused ? unlockVoice : null} />
       <ChapterMoment view={view} chapters={meta.chapters} />
+      <SixLooks view={view} />
       <PresenterCard state={st} view={view} hhmm={hhmm} asOfText={asOfText} fyLabel={plan.asOf?.fyLabel} />
       <CaptionBar state={st} film={film} view={view} director={director} clock={director.clock} limit={LIMIT} chapters={meta.chapters} badge={badge} />
       <VoiceChip on={voiceRefused} onPress={unlockVoice} />

@@ -32,8 +32,10 @@ The director finds portal elements only by `data-*` attributes (`data-tour`, `da
 …). They change nothing for normal users. `scripts/sim/live/hooks.test.mjs` checks that each one
 the scenes rely on is present.
 
-Badge: "Live portal data as of HH:MM PKT · read-only · nothing is sent". Contact details in user
-profiles are masked in the snapshot; downloads and the page's own print are blocked.
+Badge: "Live portal data as of HH:MM PKT · read-only · nothing is sent". Contact details are masked
+in the snapshot: e-mails and phones of user profiles, and any e-mail, phone or ID card number (13 digits, with or
+without dashes) in every text column except ids, codes, dates and names (`isTextColumn` in `schema.js`) and inside
+JSON; `validate.js` refuses a snapshot that still holds one; downloads and the page's own print are blocked.
 
 ## Files
 
@@ -74,8 +76,8 @@ files into the repo; `.gitignore` also excludes `private/`, `*.local.json`, `*re
 | `scripts/sim/live/validate.test.mjs` | Hand-over validator, fuzzed (unknown tables/columns, secrets, masks, sizes, fingerprint, freshness) | adds validation of the captured snapshot |
 | `scripts/sim/live/handoff.test.mjs` | Simulation side of the hand-over (`src/sim/handoff.js`): order, refusals, timeouts, refresh | adds a real `launch()` → receive → refresh round trip |
 | `scripts/sim/backend-test.mjs` | Synthetic backend in live mode (`src/sim/backend.js`) and session: replay, engine order, refused writes, storage, functions, auth | adds byte-for-byte replay of every recorded response |
-| `scripts/sim/live/select.test.mjs` | Scene-subject rules (`select.js`) and launcher overrides | adds the plan of the capture against its expected plan |
-| `scripts/sim/live/narration.test.mjs` | Generated lines, variants, timing and compaction (`lines.js`, `build.js`, `timing.js`) | adds the approved lines of the capture, word for word |
+| `scripts/sim/live/select.test.mjs` | Scene-subject rules (`select.js`) and launcher overrides | adds the plan of the capture against its expected plan (facts no longer in the plan are passed over) |
+| `scripts/sim/live/narration.test.mjs` | Generated lines, variants, timing and compaction (`lines.js`, `build.js`, `timing.js`) | adds the lines made of the capture: filled, spoken in words, within the time |
 | `scripts/sim/live/say.test.mjs` | Speech normaliser (`say.js`) | not used |
 | `scripts/sim/live/format.test.mjs` | `format.js` prints exactly what the App's own formatters print | not used |
 | `scripts/sim/live/engine.test.mjs` | Director engine without a browser: holds, anchors, governor, fallbacks, skips | adds the scenes built from the capture |

@@ -74,6 +74,7 @@ async function suite(snapshot, label, opts = {}) {
       const line = { text: cur.speech, toks: [] };
       let at = 0;
       for (const m of cur.speech.matchAll(/\S+/g)) line.toks.push({ t: toks[at++].t, at: m.index });
+      d.line = line;   // a step may look at the line being said
       const api = d.api({ short: false, rec: { notes: [] }, scene: sc });
       if (b.when && !b.when(api)) continue;
       const k = d._wordIndex(b, line, api);
@@ -85,6 +86,7 @@ async function suite(snapshot, label, opts = {}) {
     }
   }
 
+  d.line = null;
   // With every line in its main form, every anchor is said.
   // A shared copy says the data's date, not "current": its badge step (ifWord) does not fire.
   const optional = opts.shared ? /^(0:o2:current)$/ : /^$/;

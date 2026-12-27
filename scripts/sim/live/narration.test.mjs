@@ -127,7 +127,7 @@ const V = [
   ["s03", (p) => { Object.assign(p.pdd, { notSubmitted: 0, reviewer: null, reviewerN: 0 }); }, "Every project has submitted its PDD, and none waits with a reviewer."],
   ["s04", (p) => { Object.assign(p.payments, { paidProjects: 0, variant: "none" }); }, "Follow the budget: 101.0 million approved, 68.0 released, no payment entered yet."],
   ["s04", (p) => { Object.assign(p.payments, { paidProjects: 2, variant: "few" }); }, "Follow the budget: 101.0 million approved, 68.0 released, payments entered for two projects so far."],
-  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 5, paidTotal: 3.2e6, variant: "paid" }); }, "Follow the budget: 101.0 million approved, 68.0 released, 3.2 already paid."],
+  ["s04", (p) => { Object.assign(p.payments, { paidProjects: 5, paidTotal: 3.2e6, variant: "paid" }); }, "Follow the budget: 101.0 million approved, 68.0 released, 3.2 paid."],
   ["s04", (p) => { Object.assign(p.payments, { released: 0, variant: "nothing" }); }, "Follow the budget: 101.0 million approved, none of it released yet."],
   ["s04", () => {}, "Follow the budget: 101.0 million approved, 68.0 released, payments entered for one project so far."],
   ["s04", (p) => { p.payments.approved = 0; }, "Follow the budget: 68.0 million released, payments entered for one project so far."],
@@ -159,8 +159,8 @@ const V = [
   ["s09", (p) => { p.story = null; p.timeline.anyLate = false; }, "One calendar for every project. Red means no PDD yet."],
   ["s10", () => {}, "Is it on schedule? Yes. All projects marked delayed have reported no progress yet."],
   ["s10", (p) => { p.performance.variant = "most"; }, "Is it on schedule? Yes. Most projects marked delayed have reported no progress yet."],
-  ["s10", (p) => { p.performance.variant = "count"; }, "Is it on schedule? Yes. And 3 of 7 projects report their progress."],
-  ["s10", (p) => { p.performance.variant = "none"; }, "Is it on schedule? Yes. And 3 of 7 projects report their progress."],
+  ["s10", (p) => { p.performance.variant = "count"; }, "Is it on schedule? Yes. And 3 of 7 report their progress."],
+  ["s10", (p) => { p.performance.variant = "none"; }, "Is it on schedule? Yes. And 3 of 7 report their progress."],
   ["s10", (p) => { p.performance.storyShown = false; }, "Which projects are on schedule? All projects marked delayed have reported no progress yet."],
   ["s10", (p) => { p.performance.storyOnTime = false; p.performance.variant = "most"; }, "Which projects are on schedule? Most projects marked delayed have reported no progress yet."],
   ["s10", (p) => { p.story = null; p.performance.variant = "count"; }, "Which projects are on schedule? 3 of 7 report the progress that tells us."],
@@ -231,7 +231,7 @@ assert.equal(lineOf(build((p) => { p.story.endDate = "2032-01-15"; }), "s09").sp
 assert.equal(lineOf(build((p) => { p.asOf.pktDate = "2031-12-27"; p.story.endDate = "2032-01-31"; }), "s09").caption,
   "One calendar for every project. Red is overdue, or no PDD yet. This one is due 31 January.", "the coming January needs no year");
 assert.equal(lineOf(build((p) => { Object.assign(p.payments, { paidProjects: 5, paidTotal: 80.42e6, variant: "paid" }); }), "s04").speech,
-  "Follow the budget: one hundred one million approved, sixty-eight released, eighty point four already paid.");
+  "Follow the budget: one hundred one million approved, sixty-eight released, eighty point four paid.");
 
 // Skipped scenes without a story; their time is not counted.
 const Nn = build((p) => { p.story = null; });

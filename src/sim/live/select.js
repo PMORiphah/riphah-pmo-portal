@@ -563,17 +563,20 @@ function galleryOf(tables, ctx, rejected) {
   const ov = ctx.overrides || {};
   let s = null;
   if (ov.galleryProjectId != null) { s = subjects.find((x) => x.id === ov.galleryProjectId) || null; if (!s) rejected.push("galleryProjectId"); }
-  if (!s) s = subjects[0] || null;
+  // The camera glides from the newest photo along the wall to the subject's own: another project's if there is one, in the first
+  // rows, so the way is short and drawn. Only a choice made by hand may lie further down.
+  const early = new Map(); rows.slice(0, 9).forEach((a, i) => { if (isImage(a) && (!early.has(a.project_id) || (early.get(a.project_id) === rows[0].id && i))) early.set(a.project_id, a.id); });
+  if (!s) s = subjects.find((x) => early.has(x.id) && x.id !== rows[0].project_id) || subjects.find((x) => early.has(x.id)) || subjects[0] || null;
   const subject = s ? projects.get(s.id) : null;
   if (!subject || subject.campus == null) {
     return { ...base, variant: "all", firstPhotoId: (rows.find(isImage) || {}).id ?? null };
   }
   const filtered = rows.filter((a) => projects.get(a.project_id)?.campus === subject.campus);
   const onlyProject = filtered.every((a) => a.project_id === subject.id);
-  const { alias, token } = aliasOf(subject, tables);
+  const { alias, token } = aliasOf(subject, tables), near = early.get(subject.id);
   return { ...base, projectId: subject.id, code: subject.code ?? null, campus: subject.campus, filteredCount: filtered.length,
-    onlyProject, alias, aliasScreen: aliasScreenOf(alias, token, subject.name),
-    firstPhotoId: (filtered.find(isImage) || {}).id ?? null, variant: onlyProject ? "subject" : "campus" };
+    onlyProject, alias, aliasScreen: aliasScreenOf(alias, token, subject.name), near: !!near,
+    firstPhotoId: near ?? (filtered.find(isImage) || {}).id ?? null, variant: near || onlyProject ? "subject" : "campus" };
 }
 
 // BoardReport.jsx:565 (list), 611-627 (rows), 169-176 (Needs attention); reportCalc.js:314 (fmtDay)

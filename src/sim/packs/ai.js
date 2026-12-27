@@ -56,15 +56,15 @@ export default {
         { wait: ITEM, min: 1, label: "the briefing" },
         // Its heading and its first lines: what it is, and how it reads.
         { scroll: BRIEF, block: "start", force: true },
-        { spot: [{ union: () => [H.q("[data-ai-briefing-line]"), ...H.qa(ITEM).slice(0, 3)].filter(Boolean) }] },
-        { word: "suggestions", frac: 0.42 },
+        { spot: [{ union: () => [H.q("[data-ai-briefing-line] > div"), ...H.qa(ITEM).slice(0, 1)].filter(Boolean) }], fit: true, pad: 12 },
+        { word: "briefing", frac: 0.35 },   // AI Studio opens before its suggestions are said
       ] : []),
       ...(p.open || p.read ? [
         { do: "revealNav", arg: "aistudio" },
         { nav: "aistudio", ready: OPEN },
         // The count, then the first suggestion with its two buttons: the decision is the PMO's.
         { spot: [p.open ? OPEN : '[data-ai-kpi="docs"]'] },
-        ...(p.risks ? [{ word: "wait", frac: 0.7, scroll: () => H.q(RISK), block: "center" }, { spot: [() => H.q(RISK)] }] : []),
+        ...(p.risks ? [{ word: "wait", frac: 0.7, scroll: () => H.q(RISK), block: "center" }, { spot: [{ union: () => Array.from(H.q(RISK)?.querySelectorAll("button") || []).slice(-2) }], pad: 10 }] : []),
       ] : []),
     ],
   }),

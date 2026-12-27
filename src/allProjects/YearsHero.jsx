@@ -49,7 +49,7 @@ function Count({ value, on, long, style }) {
 function Figure({ T, label, value, note, warn, size, on, long, style }) {
   const color = warn ? T.textOf(DATA.danger) : T.text;
   return (
-    <div style={{ position: "absolute", pointerEvents: "none", whiteSpace: "nowrap", ...style }}>
+    <div data-years-total={label} style={{ position: "absolute", pointerEvents: "none", whiteSpace: "nowrap", ...style }}>
       <div style={{ fontFamily: FONT.body, fontSize: size > 40 ? 14 : 13, fontWeight: 600, color: warn ? color : T.textSoft, lineHeight: "17px" }}>{label}{note != null && <span style={{ marginLeft: 7, fontWeight: 500 }}>{note}</span>}</div>
       <Count value={value} on={on} long={long} style={{ ...TYPE.metricXL, display: "block", fontSize: size, lineHeight: 1.12, color }} />
     </div>);

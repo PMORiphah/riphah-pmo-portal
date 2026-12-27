@@ -45,13 +45,15 @@ export function travel(d, b, ctx) {
   film.set({ top: false });
   const due = (s) => { const from = (line?.spokeAt ?? d.clock.now()) + START_DELAY, per = 60 / (line?.wpm || 135); if (s.end != null) return from + (line?.words || 0) * per + s.end; if (s.s != null) return from - START_DELAY + s.s; const k = d._wordIndex(s, line, api); return k < 0 ? null : from + k * per + (s.plus ?? 0.5); };
   const lay = () => {
-    const now = d.clock.now(), way = [{ t: 0, v: cam.now() }]; let up = 0, moves = null, roll = 0;
+    const now = d.clock.now(), v0 = cam.now(), sp = cam.speed(), way = [{ t: 0, v: v0 }]; let up = 0, moves = null, roll = 0;
     stops.forEach((s, i) => {
       if (i < done) return; let t = due(s); const last = i === stops.length - 1; if (t == null) { if (!last) return; t = now; } t = (t - now) * 1000; if (t < 250 && !last) return;
       const el = s.scroll && list(s.scroll)[0]; if (el && !moves) { const r = el.getBoundingClientRect(); moves = film.plan(el, r.top, r.height, "center"); up = moves.reduce((a, m) => a + m.to - m.from, 0); roll = t; }
       const v = viewOf(film, s, up); if (v) way.push({ t: Math.max(t, way.at(-1).t + (last ? 1100 : 420)), v, i });
     });
-    if (way.length < 2) return false; if (moves?.length) film.roll(moves, false, Math.max(900, roll)); const { views, ms } = wayThrough(way, cam.speed()); mine = { way, t0: now }; cam.along(views, { ms }); mine.path = cam.path; return true;
+    if (way.length < 2) return false;
+    // Still coming from an earlier movement: that one runs out first, or the long way to the first stop would carry it too far.
+    if (sp && way[1].t > 900 && KEYS.some((k) => Math.abs(sp[k]) > 4)) way.splice(1, 0, { t: 360, v: Object.fromEntries(KEYS.map((k) => [k, v0[k] + sp[k] * 0.12])) }); if (moves?.length) film.roll(moves, false, Math.max(900, roll)); const { views, ms } = wayThrough(way, cam.speed()); mine = { way, t0: now }; cam.along(views, { ms }); mine.path = cam.path; return true;
   };
   (async () => {
     try {
