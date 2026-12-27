@@ -35,10 +35,10 @@ export default {
       { say: "s30" },
       { do: "revealNav", arg: "benefits" },
       { nav: "benefits", ready: COUNT },
-      { spot: [COUNT] },
+      { spot: [COUNT], pad: 5 },
       ...(p.done ? [
         // The headline counts up, then the ring: each slice steps out as its benefit is named.
-        { after: 1.7, scroll: MIX, block: "center" },
+        { word: "expected", ifWord: true }, { after: 1.7, scroll: MIX, block: "center" },
         { spot: [{ union: () => H.qa(`${MIX} .recharts-wrapper, ${MIX} [data-br-mix-legend]`) }], pad: 12 },
         ...p.kinds.map((k) => ({ word: KIND[k], frac: 0.7, ifWord: true, hover: `${MIX} [data-cat="${k}"]`, label: "its slice" })),
       ] : [

@@ -7,10 +7,11 @@ import { through, useSet } from "./artSet.js";
 import { Crest } from "./Crest.jsx";
 import { Z } from "./look.js";
 
-export function PresenterCard({ state, hhmm, fyLabel, asOfText = null }) {
+export function PresenterCard({ state, view, hhmm, fyLabel, asOfText = null }) {
   const running = state.phase === "running", on = running && state.presenter === "card", [here, setHere] = useState(on);
-  useEffect(() => { if (on) setHere(true); else if (here && running) through(1700); if (on || !here) return undefined; const t = setTimeout(() => setHere(false), 1750); return () => clearTimeout(t); }, [on, running]); // eslint-disable-line react-hooks/exhaustive-deps
-  return on || here ? <Title gone={!on} paused={state.paused} fyLabel={fyLabel}>{asOfText ? "Shared" : "Live"} portal data as of {asOfText || hhmm} PKT</Title> : null;
+  useEffect(() => { if (on) setHere(true); else if (view.mode !== "opening") setHere(false); }, [on, view.mode]);
+  useEffect(() => { if (here && view.coming) through(view.coming, 200); }, [view.coming]); // eslint-disable-line react-hooks/exhaustive-deps
+  return on || (here && running && view.mode === "opening") ? <Title gone={!on} paused={state.paused} fyLabel={fyLabel}>{asOfText ? "Shared" : "Live"} portal data as of {asOfText || hhmm} PKT</Title> : null;
 }
 
 function Title({ gone, paused, fyLabel, children }) {

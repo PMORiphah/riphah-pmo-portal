@@ -18,13 +18,13 @@ export default {
   },
   lines: [{ id: "s32", minHold: 6.5,
     main: [
-      { name: "none", when: (p) => p.open === 0, caption: "PMO Workspace: the team's tasks in one place, and presentations ready to show.", short: "PMO Workspace: the team's tasks, and presentations ready to show." },
-      { name: "week", when: (p) => p.week > 0, caption: "PMO Workspace: {wsOpen}, {wsWeek} completed this week, and presentations ready to show.", figures: [`wsOpen@${COUNT}`, `wsWeek@${WEEK}`] },
-      { name: "main", caption: "PMO Workspace: {wsOpen} across the team, and presentations ready to show.", figures: [`wsOpen@${COUNT}`] },
+      { name: "none", when: (p) => p.open === 0, caption: "PMO Workspace: the team's tasks in one place, and its presentations.", short: "PMO Workspace: the team's tasks, and its presentations." },
+      { name: "week", when: (p) => p.week > 0, caption: "PMO Workspace: {wsOpen}, {wsWeek} completed this week, and its presentations.", figures: [`wsOpen@${COUNT}`, `wsWeek@${WEEK}`] },
+      { name: "main", caption: "PMO Workspace: {wsOpen} across the team, and its presentations.", figures: [`wsOpen@${COUNT}`] },
     ],
-    short: "PMO Workspace: {wsOpen}, and presentations ready to show.",
+    short: "PMO Workspace: {wsOpen}, and its presentations.",
     // A copy played days later has another "this week": the open tasks still hold.
-    fallbacks: [{ name: "open", when: (plan) => plan.workspace.open > 0, caption: "PMO Workspace: {wsOpen} across the team, and presentations ready to show.", figures: [`wsOpen@${COUNT}`] }, "short"],
+    fallbacks: [{ name: "open", when: (plan) => plan.workspace.open > 0, caption: "PMO Workspace: {wsOpen} across the team, and its presentations.", figures: [`wsOpen@${COUNT}`] }, "short"],
     bare: "PMO Workspace: the team's tasks and presentations in one place." }],
   steps: (H, p) => ({
     page: "goals",
@@ -32,8 +32,8 @@ export default {
       { say: "s32" },
       { do: "revealNav", arg: "goals" },
       { nav: "goals", ready: COUNT },
-      { spot: [COUNT] },
-      ...(p.week ? [{ phrase: `${sayInt(p.week)} completed`, ifWord: true, spot: [WEEK] }, { word: "week", ifWord: true }] : []),
+      { spot: p.week ? [COUNT, WEEK] : [COUNT], pad: 5 },
+      ...(p.week ? [{ word: "week", ifWord: true }] : []),
       { after: 2.4, figures: true },   // the tasks leave the screen with the next step
       { click: SHOW, unless: () => H.selected(H.q(SHOW)), label: "Presentations" },
       { wait: DECK, min: 1, label: "the presentations" },

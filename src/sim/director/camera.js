@@ -20,15 +20,16 @@ const keepIn = (v) => { v.w = Math.min(v.w, W()); v.x = clamp(v.x, 0, W() - v.w)
 /** Places from a to b, the ones nearest to m first (just m when there is no room to move). */
 const steps = (a, b, m) => (b <= a ? [m] : Array.from({ length: 25 }, (_, i) => a + ((b - a) * i) / 24).concat(clamp(m, a, b)).sort((p, q) => Math.abs(p - m) - Math.abs(q - m)));
 /** Whether a view's left, right or upper edge runs through (or touches) a line of text. */
-const cut = (s, x, y, w, h, air) => s.y < y + h && s.y + s.h > y && s.x < x + w && s.x + s.w > x && (s.x < x + air || s.x + s.w > x + w - air || s.y < y + air / 2) && !(x <= 0.5 && s.x < air) && !(x + w >= W() - 0.5 && s.x + s.w > W() - air) && !(y <= 0.5 && s.y < air);
-/** Every line of text that can be seen on the page now, in portal pixels. */
+const cut = (s, x, y, w, h, air) => s.y < y + h && s.y + s.h > y && s.x < x + w && s.x + s.w > x && (s.x < x + air || s.x + s.w > x + w - air || (!s.card && s.y < y + air / 2)) && !(x <= 0.5 && s.x < air) && !(x + w >= W() - 0.5 && s.x + s.w > W() - air) && !(y <= 0.5 && s.y < air);
+/** Every line of text and every small card that can be seen on the page now, in portal pixels. */
 function words() {
   const out = [], g = document.createRange(), h = H(), w = W();
   const look = (n, c) => {
     for (const e of n.childNodes) {
       if (e.nodeType === 3) { if (!e.data.trim()) continue; g.selectNodeContents(e); for (const r of g.getClientRects()) { const x = Math.max(r.left, c.l), y = Math.max(r.top, c.t), x2 = Math.min(r.right, c.r), y2 = Math.min(r.bottom, c.b); if (x2 - x > 2 && y2 - y > 3) out.push({ x, y, w: x2 - x, h: y2 - y }); } continue; }
       if (e.nodeType !== 1) continue; const r = e.getBoundingClientRect(); if (r.width && r.height && (r.bottom < c.t || r.top > c.b || r.right < c.l || r.left > c.r)) continue; if (!r.width && !r.height && !e.childNodes.length) continue;
-      const s = getComputedStyle(e); if (s.visibility === "hidden" || s.opacity === "0") continue; look(e, s.overflowX === "visible" ? c : { l: Math.max(c.l, r.left), t: Math.max(c.t, r.top), r: Math.min(c.r, r.right), b: Math.min(c.b, r.bottom) });
+      const s = getComputedStyle(e); if (s.visibility === "hidden" || (s.opacity === "0" && !e.getAnimations().length)) continue; if (parseFloat(s.borderTopLeftRadius) > 5 && r.width < w * 0.36 && r.height < h * 0.6 && r.width > 40) out.push({ x: r.left, y: r.top, w: r.width, h: r.height, card: true });
+      look(e, s.overflowX === "visible" ? c : { l: Math.max(c.l, r.left), t: Math.max(c.t, r.top), r: Math.min(c.r, r.right), b: Math.min(c.b, r.bottom) });
     }
   };
   look(document.body, { l: 0, t: 0, r: w, b: h }); return out;
@@ -72,7 +73,8 @@ export class Camera {
     to = { o: 1, r: 0, ...to }; if (this.calm.matches || ms <= 0) return this.cut(to);
     const from = this.now(), v = this.speed(), dist = Math.hypot(to.x - from.x, to.y - from.y) + Math.abs(to.w - from.w) + Math.abs(to.o - from.o) * 400; if (dist < 1) return this.cut(to);
     const n = Math.max(10, Math.round(ms / 25)), inside = within(from) && within(to), views = [];
-    for (let i = 0; i <= n; i++) { const u = i / n, t = u * ms / 1000, e = ease(u), keep = v ? t * Math.exp(-t / 0.12) * (1 - u) : 0, q = {}; for (const k of KEYS) q[k] = from[k] + (to[k] - from[k]) * e + (v ? v[k] * keep : 0); q.o = clamp(q.o, 0, 1); q.r = Math.max(0, q.r); views.push(inside ? keepIn(q) : q); }
+    // Coming out of the dark, the light leads the movement.
+    for (let i = 0; i <= n; i++) { const u = i / n, t = u * ms / 1000, e = ease(u), keep = v ? t * Math.exp(-t / 0.12) * (1 - u) : 0, q = {}; for (const k of KEYS) q[k] = from[k] + (to[k] - from[k]) * e + (v ? v[k] * keep : 0); q.o = clamp(to.o > from.o ? from.o + (to.o - from.o) * ease(Math.min(1, u * 1.7)) : q.o, 0, 1); q.r = Math.max(0, q.r); views.push(inside ? keepIn(q) : q); }
     views[n] = { ...to }; this.stop(); this.view = { ...to }; this.path = { views, ms, delay }; this.anims = []; this.apply(this.view);
     this.play = this.run(document.body); for (const el of this.riders) this.run(el, el.dataset.ride);
     return new Promise((ok) => { this.done = ok; this.play.finished.then(() => { if (this.done === ok) this.stop(); }, () => {}); });
@@ -86,15 +88,17 @@ export class Camera {
   into(slot) { const s = onScreen(slot), k = Math.max(0.05, Math.min(s.width / W(), s.height / H())), x = s.x + (s.width - W() * k) / 2, y = s.y + (s.height - H() * k) / 2; return { x: -x / k, y: -y / k, w: W() / k, r: 14 / k, o: Number(slot.dataset.stageSlot) || 1 }; }
 
   /** The view for these areas: enlarged as far as reads well (a small figure most), in the middle of what the caption bar leaves free. */
-  aim(boxes, { bar, max, whole } = {}) {
+  aim(boxes, { bar, max, whole, edge = 0 } = {}) {
     if (!boxes.length || whole) return REST();
     const l = Math.min(...boxes.map((b) => b.x)), t = Math.min(...boxes.map((b) => b.y)), r = Math.max(...boxes.map((b) => b.x + b.w)), b = Math.max(...boxes.map((q) => q.y + q.h)), w = r - l, h = b - t;
     const free = { x: 28, y: 24, w: W() - 56, h: (bar ? bar.top : H()) - 48 }, share = (w * h) / (W() * H()), cap = max || (share < 0.03 ? 1.9 : share < 0.09 ? 1.65 : share < 0.2 ? 1.5 : 1.35);
     const most = clamp(Math.min(free.w * 0.94 / w, free.h * 0.94 / h), 1, cap), said = words(), room = bar ? bar.top : H();
     // As near as it goes without cutting a word at the picture's edge: a little further off or to the side when needed, else the whole page.
-    for (let k = most; k >= 1.06; k -= 0.07) {
+    // The menu is in the picture whole or not at all.
+    const near = []; for (let k = most; k >= 1.06; k -= 0.07) near.push(k); if (edge && most > W() / (W() - edge)) near.push(W() / (W() - edge)); near.sort((a, b) => b - a);
+    for (const k of near) {
       const vw = W() / k, vh = H() / k, air = 14 / k, mx = clamp(l + w / 2 - vw / 2, 0, W() - vw), my = clamp(t + h / 2 - (free.y + free.h / 2) / k, 0, H() - vh);
-      const xs = steps(Math.max(0, r + air - vw), Math.min(W() - vw, l - air), mx), ys = steps(Math.max(0, b + air - room / k), Math.min(H() - vh, t - air), my);
+      const xs = steps(Math.max(0, r + air - vw), Math.min(W() - vw, Math.max(l - air, edge)), mx).concat(edge).filter((x) => (x < 1 || x >= edge - 0.5) && x <= l && x + vw >= r && x <= W() - vw + 0.5), ys = steps(Math.max(0, b + air - room / k), Math.min(H() - vh, t - air), my);
       for (const y of ys) for (const x of xs) if (!said.some((s) => cut(s, x, y, vw, room / k, 7 / k))) return keepIn({ x, y, w: vw, o: 1, r: 0 });
     }
     return REST();
@@ -103,7 +107,7 @@ export class Camera {
   frame(boxes, o = {}) {
     this.slot = null; if (this.calm.matches) return this.cut(REST()); const now = performance.now(), to = this.aim(boxes, o), g = this.view, k = W() / g.w, kt = W() / to.w, h = (v) => v.w * H() / W();
     const low = (o.bar ? o.bar.top : H()) / k, seen = within(g) && boxes.every((b) => b.x >= g.x + 6 && b.y >= g.y + 6 && b.x + b.w <= g.x + g.w - 6 && b.y + b.h <= g.y + Math.min(h(g), low) - 4);
-    if (seen && ((kt / k < 1.09 && k / kt < 1.3) || (k > 1.1 && now - this.framedAt < 3200))) return Promise.resolve(); this.framedAt = now; return this.go(to, o);
+    if (seen && (k < 1.02 || !words().some((s) => cut(s, g.x, g.y, g.w, low, 3 / k))) && ((kt / k < 1.09 && k / kt < 1.3) || (k > 1.1 && now - this.framedAt < 3200))) return Promise.resolve(); this.framedAt = now; return this.go(to, o);
   }
 
   step() {

@@ -17,22 +17,24 @@ export default {
     short: "Quick update: everyday changes in one small window.", fallbacks: ["short"] }],
   steps: (H, p) => {
     const row = `tr${H.attr("data-project-id", p.id)}`, bolt = `${row} ${H.attr("data-quick", p.id)}`, away = () => !H.q(row);
-    const box = () => H.q(WINDOW), part = (k) => H.q(`${WINDOW} [data-qu="${k}"]`);
+    // The whole window where it stands clear of the caption bar, else its heading and the parts above the bar.
+    const box = () => {
+      const w = H.q(WINDOW), bar = H.q('[data-sim-ui="caption"]')?.getBoundingClientRect().top ?? innerHeight, clear = (e) => e.getBoundingClientRect().bottom < bar - 12;
+      return !w || clear(w) ? w : [...w.querySelectorAll("h2, [data-qu], [role='radiogroup'], label")].filter(clear);
+    };
     return {
       page: "proj",
       beats: [
         { say: "s24" },
         // Scene 6 leaves the list on this row; after a jump it is looked up first.
-        { nav: "proj", ready: SEARCH, when: away },
+        { nav: "proj", ready: SEARCH },
         { type: SEARCH, text: p.search, cps: 40, when: away },
         { wait: bolt, label: "the project's row" },
         { spot: [row] },
         { after: 0.7, hover: bolt },
         { after: 1.2, click: bolt, label: "the lightning button" },
         { wait: `${WINDOW} [data-qu="bac"]`, label: "the small window" },
-        { spot: [box], pad: 4 },
-        { word: "progress", ifWord: true, when: (a) => !a.plain("s24"), spot: [{ union: () => ["stage", "bac", "amount_released", "budget_release_date"].map(part).filter(Boolean) }] },
-        { word: "small", frac: 0.75, spot: [box], pad: 4 },
+        { spot: [{ union: () => [box()].flat().filter(Boolean) }], pad: 12 },
         { endLine: true },
         // Closed as it was opened: nothing is changed.
         { unhover: true },

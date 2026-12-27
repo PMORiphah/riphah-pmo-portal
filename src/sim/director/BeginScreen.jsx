@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronRight, Loader2, Mic, Play, RefreshCw, Volume2, VolumeX, X } from "lucide-react";
 import { useArtCss } from "./artCss.js";
 import { archPath } from "./artStill.js";
-import { progress, useSet } from "./artSet.js";
+import { progress, useSet, useSetOff } from "./artSet.js";
 import { Crest } from "./Crest.jsx";
 import { Z } from "./look.js";
 import { fmtClock } from "./clock.js";
@@ -55,7 +55,7 @@ const Line = ({ tone, children }) => <div role="listitem" {...(tone === "bad" ? 
 const SHORT = { isolation: "Isolation", snapshot: "Snapshot", rehearsal: "Rehearsal", portal: "Dashboard", media: "Photos", videos: "Videos", voice: "Voice" };
 
 export function BeginScreen({ leaving, data: d, voice: v, onStart, onRefresh }) {
-  useArtCss(); const at = useSet("start"), start = useRef(null), { u } = at, [open, setOpen] = useState(null), ready = !!d.startable || leaving;
+  useArtCss(); useSetOff(leaving); const at = useSet("start"), start = useRef(null), { u } = at, [open, setOpen] = useState(null), ready = !!d.startable || leaving;
   const reh = d.checks.find((c) => c.key === "rehearsal"), share = far(reh), notes = d.rehearsal?.notes || [], count = d.notices.length + notes.length, look = d.checks.filter((c) => c.status === "warn").length;
   const bad = d.checks.some((c) => c.status === "fail") || [...notes, ...d.notices].some((t) => t.tone === "bad");
   useEffect(() => { progress(share); }, [share]);
@@ -65,7 +65,7 @@ export function BeginScreen({ leaving, data: d, voice: v, onStart, onRefresh }) 
   useEffect(() => { const esc = (e) => { if (e.key === "Escape") setOpen(null); }; window.addEventListener("keydown", esc, true); return () => window.removeEventListener("keydown", esc, true); }, []);   // added before SimRoot's own, which swallows Escape here
   const toggle = (k) => () => setOpen((o) => (o === k ? null : k)), test = v.available && v.on, p = d.projected, refused = d.fresh && d.fresh.state !== "ok";
   return (
-    <div className="sa" data-sim-ui="begin" onKeyDown={(e) => e.stopPropagation()} style={{ zIndex: Z.veil, "--u": u, opacity: leaving ? 0 : 1, transition: "opacity .45s ease", pointerEvents: leaving ? "none" : "auto" }}>
+    <div className="sa" data-sim-ui="begin" onKeyDown={(e) => e.stopPropagation()} style={{ zIndex: Z.veil, "--u": u, opacity: leaving ? 0 : 1, transition: "opacity .24s ease-out", pointerEvents: leaving ? "none" : "auto" }}>
       <div data-stage-slot="1" className="sa-pane" data-veil={ready ? undefined : ""} style={{ position: "absolute", left: at.pane.x, top: at.pane.y, width: at.pane.w, height: at.pane.h }} />
       <Dome at={at} share={share} ready={ready} text={reh?.detail} />
 

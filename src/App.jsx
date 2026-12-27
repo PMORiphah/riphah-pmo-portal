@@ -14805,7 +14805,7 @@ const PAGE_TITLES = {
   reports: { title:"Monthly Report", subtitle:"Monthly Board reports on the CAPEX portfolio" },
   schedule: { title:"Timeline & Schedule", subtitle:"Planned and actual dates of the FY 2026-27 projects" },
   review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, checked every 5 minutes" },
-  ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle:"Suggestions, readings and what the assistant costs" } } : {}),
+  ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle: window.__PMO_SIM__ ? "Suggestions and readings" : "Suggestions, readings and what the assistant costs" } } : {}),
   benefits: { title:"Benefits Realization", subtitle:"Revenue, student experience and patient experience from completed FY 25-26 and FY 26-27 projects" },
   achievements: { title:"PMO Achievements", subtitle:"What the PMO has achieved" },
   goals: WORKSPACE_ON

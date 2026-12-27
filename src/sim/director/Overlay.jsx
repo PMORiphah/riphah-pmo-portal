@@ -23,6 +23,7 @@ const FILM_CSS = `
 .film-page>svg{flex:none;width:calc(var(--fs)*2.5);height:calc(var(--fs)*2.5);filter:drop-shadow(0 0 16px rgba(243,190,104,.45))}
 .film-page>b{font:400 calc(var(--fs)*3.1)/1.08 ${SERIF};letter-spacing:-.012em;text-shadow:0 2px 26px rgba(3,10,26,.6)}
 .film-page>i{position:absolute;left:50%;top:calc(50% + var(--fs)*2.7);width:calc(var(--fs)*9);height:1.5px;margin-left:calc(var(--fs)*-4.5);background:linear-gradient(90deg,transparent,#F0C27A 20% 80%,transparent);opacity:0;animation:filmWait 1.8s ease-in-out .7s infinite}
+@keyframes filmWords{from{opacity:.4}}
 @keyframes filmWait{0%,100%{opacity:0;transform:scaleX(.3)}50%{opacity:.95;transform:none}}
 .film-press{position:absolute;opacity:0;box-shadow:inset 0 0 0 2px rgba(255,224,164,.95),0 0 10px rgba(255,196,96,.8),0 0 34px rgba(240,168,64,.5);background:rgba(255,206,120,.12)}
 .film-bar{position:fixed;left:calc(var(--page-l,0px) + 24px);right:24px;bottom:var(--bar-gap);height:var(--bar-h);display:flex;align-items:center;gap:calc(var(--fs)*.7);padding:0 calc(var(--fs)*1.15) 0 calc(var(--fs)*.55);border-radius:calc(var(--fs)*.95);pointer-events:none;color:#fff;
@@ -113,7 +114,7 @@ export function CaptionBar({ state, film, view, director, clock, limit, chapters
       <div className="film-face" aria-hidden="true"><AssistantAvatar size={px} boxScale={1} track={false} state={state.paused ? "idle" : state.speaking ? "speaking" : "answering"} /></div>
       <div className="film-text">
         <div className="film-top"><b>{state.paused ? `Paused · ${state.kicker}` : state.kicker}</b><span data-sim-ui="badge" role="note" className="film-data">{badge}</span></div>
-        <p ref={words} aria-live="polite" className="film-words" style={{ "--fit": fit }}><span key={state.lineId} style={{ color: "inherit", animation: "simDirFade .22s ease both" }}>{list.map(({ w }, i) => <span key={i}>{w}{i < list.length - 1 ? " " : ""}</span>)}</span></p>
+        <p ref={words} aria-live="polite" className="film-words" style={{ "--fit": fit }}><span key={state.lineId} style={{ color: "inherit", animation: "filmWords .22s ease both" }}>{list.map(({ w }, i) => <span key={i}>{w}{i < list.length - 1 ? " " : ""}</span>)}</span></p>
       </div>
       <Progress clock={clock} on={!state.paused} limit={limit} chapters={chapters} />
     </div>

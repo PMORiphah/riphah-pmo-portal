@@ -45,7 +45,7 @@ export default {
       { figures: true },
       ...(p.year ? [
         { word: "released", ifWord: true, frac: 1 }, { after: 4.6, click: YEAR(p.year), then: { wait: TITLE, text: p.yearLabel }, label: "one year" },
-        { spot: [TITLE, YEAR(p.year)], pad: 10 },
+        { spot: [TITLE, YEAR(p.year)], pad: 5 },
       ] : []),
     ],
   }),

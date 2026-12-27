@@ -62,9 +62,11 @@ export function show(name, seen = !!S.name) {
   visible(true); run();
 }
 /** The camera goes through the arch, together with camera.rest({ ms }): the arch flies past on both sides, the portal comes forward inside it. */
-export function through(ms = 1700) { const p = place("opening", window.innerWidth, window.innerHeight, barNow()), k = 6, eye = p.floor - p.arch.half * 1.15; glide({ aw: p.v.aw * k, ar: p.v.ar * k * 0.8, floor: eye + (p.floor - eye) * k, flare: 0, rings: 0.4 }, ms, "cam"); }
+export function through(ms = 1700, wait = 0) { const p = place("opening", window.innerWidth, window.innerHeight, barNow()), k = 6, eye = p.floor - p.arch.half * 1.15; glide({ aw: p.v.aw * k, ar: p.v.ar * k * 0.8, floor: eye + (p.floor - eye) * k, flare: 0, rings: 0.4 }, ms, "cam", wait); }
 /** The screen `name` is gone: the set stops, unless another screen has taken it over. */
 export function leave(name, wait = 0) { if (S.name !== name) return; clearTimeout(S.off); S.off = setTimeout(() => { if (S.name !== name) return; S.name = null; cancelAnimationFrame(S.raf); visible(false); }, wait); }
+/** Start was pressed: the words of the start screen go out, then the arch glides to the middle, where the opening's title takes it over. */
+export function useSetOff(leaving) { useEffect(() => { if (!leaving) return undefined; const t = setTimeout(() => show("opening"), 170); return () => clearTimeout(t); }, [leaving]); }
 /** How far the great arch is drawn (0 to 1): the rehearsal's progress. */
 export function progress(x) { const from = S.drawn; S.drawn = x; if (S.name !== "start" || x === from) return; glide({ ad: x }, 900, "out"); if (x >= 1) { glide({ flare: 1 }, 450, "out", 500); glide({ flare: 0.2 }, 1600, "inOut", 1000); } }
 /** A window of the row under the pointer. */
