@@ -89,6 +89,11 @@ export function build() {
   t.project_raci.forEach((x) => Object.assign(x, { created_by: PMO.id, created_at: iso("2026-08-20"), updated_at: iso("2026-08-20") }));
   t.project_cashflows.forEach((x, i) => Object.assign(x, { source_row: i + 2, created_by: PMO.id }));
   t.board_report_recipients.forEach((x) => { x.pushed_at = null; });
+  const queued = t.epdd_pdds.find((x) => x.queue === "manage"), checked = t.epdd_reviews.find((r) => r.pdd_id === queued.id);   // two more proposals wait on the PMO
+  [["Student Counselling Rooms", "Lakeside", 3240000, "2026-12-22T06:40:00Z", "ready"], ["Pharmacy Practice Lab Benches", "Westfield", 6870000, "2026-12-24T09:15:00Z", "ready"]].forEach(([project_name, campus, total, at, verdict], i) => {
+    const id = queued.id + 1 + i;
+    t.epdd_pdds.push({ ...structuredClone(queued), id, pdd_number: `PDD-2027-0${id - 100}`, project_name, campus, grand_total: total, estimated_total: total, received_at: at, submitted_on: at.slice(0, 10), start_date: "2027-01-15", finish_date: "2027-04-30", changed_at: null, seen_at: i ? null : at, linked_project_id: null, link_source: null, pdd: { ...queued.pdd, project_name, campus, grand_total: total, estimated_total: total } });
+    t.epdd_reviews.push({ ...checked, id: checked.id + 1 + i, pdd_id: id, verdict, summary: "Ready for decision.", checks: checked.checks.filter((c) => c.status !== "fail"), created_at: at, finished_at: at }); });
   t.epdd_pdds.forEach((x) => { x.removed_at = null; });
   t.epdd_files.forEach((x) => Object.assign(x, { storage_path: `${x.pdd_id}/${x.category}/${x.file_name}`, error: null, source_url: null }));
   t.epdd_sync_runs = [0, 1, 2].map((i) => ({ id: i + 1, started_at: iso("2026-12-27", `0${6 - i}:00:00Z`), finished_at: iso("2026-12-27", `0${6 - i}:00:20Z`), ok: true, error: null }));

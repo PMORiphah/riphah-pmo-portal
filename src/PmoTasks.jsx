@@ -89,9 +89,9 @@ function useCount(target, ms = 900) {
 }
 function CountUp({ value, format = (v) => Math.round(v) }) { return format(useCount(value)); }
 
-function Kpi({ compact, icon: Icon, label, value, sub, color, i, meter }) {
+function Kpi({ compact, icon: Icon, label, value, sub, color, i, meter, tour }) {
   return (
-    <div className="pmo-lift pt-rise" style={{ animationDelay: `${i * 90}ms`, minWidth: 0, padding: compact ? "12px 14px" : "18px 20px", borderRadius: R.lg,
+    <div data-tour={tour} className="pmo-lift pt-rise" style={{ animationDelay: `${i * 90}ms`, minWidth: 0, padding: compact ? "12px 14px" : "18px 20px", borderRadius: R.lg,
       display: "flex", flexDirection: "column", background: `linear-gradient(160deg, ${color}26, rgba(255,255,255,0.05) 55%)`,
       border: "1px solid rgba(255,255,255,0.14)", boxShadow: `inset 3px 0 0 ${color}` }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.label, fontSize: 10, color: "rgba(255,255,255,0.78)" }}>
@@ -883,7 +883,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
           <div style={{ minWidth: 0, flex: "1 1 320px" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.label, color: BRAND.gold, letterSpacing: 1.4 }}><Target size={13} /> PMO Goals</div>
             <div style={{ ...TYPE.display, fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>
-              <CountUp value={k.open} /> open task{k.open === 1 ? "" : "s"} across the team
+              <span data-tour="workspace-count"><CountUp value={k.open} /> open task{k.open === 1 ? "" : "s"} across the team</span>
             </div>
             <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 6 }}>
               {k.prs} pending PR{k.prs === 1 ? "" : "s"}{k.prs ? ` · oldest waiting ${oldest} day${oldest === 1 ? "" : "s"}` : ""} · {k.done} task{k.done === 1 ? "" : "s"} completed so far
@@ -894,7 +894,7 @@ export function PmoTasksPage({ T, session, supa, onOpenProject, onOpenPast }) {
         <div style={{ position: "relative", display: "grid", gridTemplateColumns: compact ? "1fr 1fr" : "repeat(4, minmax(0,1fr))", gap: compact ? SP.sm : SP.md, marginTop: SP.lg }}>
           <Kpi compact={compact} i={0} icon={ListTodo} color={BRAND.blueBright} label="Open tasks" value={<CountUp value={k.open} />} sub={`of ${k.total} task${k.total === 1 ? "" : "s"} in all lists`} meter={k.total ? k.open / k.total : 0} />
           <Kpi compact={compact} i={1} icon={FileWarning} color={DATA.danger} label="Pending PRs" value={<CountUp value={k.prs} />} sub={`${prCleared.length} cleared so far`} meter={prAll.length ? k.prs / prAll.length : 0} />
-          <Kpi compact={compact} i={2} icon={CircleCheckBig} color={DATA.positive} label="Completed this week" value={<CountUp value={k.doneWeek} />} sub={`${k.done} completed in total`} meter={k.done ? k.doneWeek / k.done : 0} />
+          <Kpi compact={compact} i={2} tour="workspace-week" icon={CircleCheckBig} color={DATA.positive} label="Completed this week" value={<CountUp value={k.doneWeek} />} sub={`${k.done} completed in total`} meter={k.done ? k.doneWeek / k.done : 0} />
           <Kpi compact={compact} i={3} icon={AlarmClock} color={BRAND.gold} label="Overdue" value={<CountUp value={k.overdue} />} sub={k.overdue ? "past their due date" : "nothing past its due date"} meter={k.open ? k.overdue / k.open : 0} />
         </div>
       </div>

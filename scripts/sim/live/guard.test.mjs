@@ -76,7 +76,7 @@ dom.document.body.append(navCmd, navSettings, navActivity, tabDocs, tabDeliv, st
 allow("click", navCmd, {}, "a page in the run");
 allow("click", navCmd.children[0], {}, "the text inside a nav button");
 deny("click", navSettings, {}, "Settings page");
-deny("click", navActivity, {}, "Activity Log page");
+allow("click", navActivity, {}, "the Activity Log (scene 33)");
 allow("click", tabDocs, {}, "Documents tab");
 deny("click", tabDeliv, {}, "Deliverables tab");
 allow("click", stageEd, {}, "a stage holding projects");

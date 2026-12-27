@@ -19,6 +19,8 @@ const out = await build({
   bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic", logLevel: "silent",
   define: { "process.env.NODE_ENV": '"production"' },
 });
+// The shared styles start the portal's themes (src/themeBoot.js), which look at the page once and do nothing on the Simulation's.
+globalThis.document = { documentElement: { hasAttribute: (a) => a === "data-pmo-sim" } };
 const H = await import("data:text/javascript;base64," + Buffer.from(out.outputFiles[0].text).toString("base64"));
 
 let checks = 0;

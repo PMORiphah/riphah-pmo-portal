@@ -4,7 +4,7 @@
 // the Simulation tab and in Node, so it imports only pure files (live/say.js, live/format.js) and reaches the page through H.
 //
 //   { scene: 21, key: "benefits", title: "Benefits Realization",
-//     tables: { name: { cols: "id:u,title:t,…", filter, order, rows } }, keys: { name: ["code"] }, settings: ["key"],
+//     tables: { name: { cols: "id:u,title:t,…", filter, order, rows, paged?, clean? } }, keys: { name: ["code"] }, settings: ["key"],
 //     requests: [{ id, path, table, embeds?, src }],                  exactly what the screen asks for (a missed one still works: the engine answers)
 //     plan: (tables, ctx, plan) => ({ skip: null | "why it is left out", … }),     becomes plan[key]; same tables → same result, byte for byte
 //     ids: (mine) => ({ benefitsId }),                                placeholders for requests' paths
