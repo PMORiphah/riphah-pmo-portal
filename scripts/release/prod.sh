@@ -97,9 +97,9 @@ rm -f preview/assets/*.js preview/assets/*.css
 cp -r dist-preview/. preview/
 cp -r dist/. .
 
-# 4. Withdrawn theme files: a copy never deletes, so what the builds no longer have is removed here.
-gone=$( { git ls-files themes | while read -r f; do [ -f "dist/$f" ] || echo "$f"; done
-          git ls-files preview/themes | while read -r f; do [ -f "dist-preview/${f#preview/}" ] || echo "$f"; done; } )
+# 4. Withdrawn theme files and pictures: a copy never deletes, so what the builds no longer have is removed here.
+gone=$( { git ls-files themes assets | grep -vE '^assets/.*\.(js|css)$' | while read -r f; do [ -f "dist/$f" ] || echo "$f"; done
+          git ls-files preview/themes preview/assets | grep -vE '\.(js|css)$' | while read -r f; do [ -f "dist-preview/${f#preview/}" ] || echo "$f"; done; } || true)
 [ -z "$gone" ] || xargs git rm -q -- <<< "$gone"
 
 # 5. The repo root holds exactly what was built, and each page names its own build.
@@ -120,7 +120,7 @@ git add -A -- assets preview/assets
 kb() { echo "$(( $(gzip -9 -c "$1" | wc -c) / 1024 )) KB"; }
 cat <<END
 
-Ready to commit: $(git diff --cached --name-only | wc -l) built files staged, $(wc -w <<< "$gone") withdrawn theme files removed,
+Ready to commit: $(git diff --cached --name-only | wc -l) built files staged, $(wc -w <<< "$gone") withdrawn theme files and pictures removed,
 $(wc -w <<< "$keep") page files of the live build kept for portals that are open now.
   production  $old → $(basename "$prod") ($(kb "dist/${prod#"$BASE"}"))
   /preview/   $oldPreview → $(basename "$prev") ($(kb "dist-preview/${prev#"${BASE}preview/"}"))
