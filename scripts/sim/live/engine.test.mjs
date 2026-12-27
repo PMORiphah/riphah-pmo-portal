@@ -85,11 +85,9 @@ async function suite(snapshot, label, opts = {}) {
     }
   }
 
-  // With every line in its main form, an anchor may be missing only where the scene says so: the
-  // short-line anchors ("side", "critical" in s11, "draft", "payments" #2 with a percent said).
+  // With every line in its main form, every anchor is said.
   // A shared copy says the data's date, not "current": its badge step (ifWord) does not fire.
-  const optional = opts.shared ? /^(12:s12a:side|11:s11:critical|18:s18:draft|4:s04:payments|3:s03:await|0:o2:current)$/
-    : /^(12:s12a:side|11:s11:critical|18:s18:draft|4:s04:payments|3:s03:await)$/;
+  const optional = opts.shared ? /^(0:o2:current)$/ : /^$/;
   ok(missing.every((m) => optional.test(m)), `${label}: every main anchor is said (${missing.join(", ")})`);
   // Phrase and nth.
   const L = { text: "We'll see current portal data: budget, projects, sites, people, reports. Budget first.", toks: [] };
@@ -108,11 +106,11 @@ async function suite(snapshot, label, opts = {}) {
   // Rehearsal fallback: a line whose figures are not on screen moves to the next candidate that passes.
   const s04 = lines.find((l) => l.id === "s04");
   const use0 = s04.use;
-  r._pollFigures = async (figs) => figs.map((f) => ({ slot: f.slot, where: f.where, screen: f.screen, ok: !/^releasedM|^relPct/.test(f.slot) }));
+  r._pollFigures = async (figs) => figs.map((f) => ({ slot: f.slot, where: f.where, screen: f.screen, ok: !/^approvedM/.test(f.slot) }));
   const rec = { notes: [], failed: [], figureChecks: [], checkMs: 0 };
   await r._figures({ line: { L: s04, short: false, checked: false, text: s04.speech }, rec, signal: null });
   const used = s04.candidates[s04.use].name;
-  ok(s04.use > use0 && s04.candidates[s04.use].figures.every((f) => !/^releasedM|^relPct/.test(f.slot)), `${label}: s04 falls back to ${used}`);
+  ok(s04.use > use0 && s04.candidates[s04.use].figures.every((f) => !/^approvedM/.test(f.slot)), `${label}: s04 falls back to ${used}`);
   ok(rec.failed.length >= 1 && rec.notes.some((t) => / line is used$/.test(t)), `${label}: the fallback is noted`);
   s04.use = use0;
   // A critical line with no candidate left fails the rehearsal.

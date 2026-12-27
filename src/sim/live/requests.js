@@ -98,13 +98,14 @@ export const TEMPLATES = Object.freeze([
   { id: "tl.projects", path: TIMELINE, table: "projects", src: "Timeline.jsx:42" },
   { id: "tl.rollup", path: "/rest/v1/project_task_rollup?select=*", table: "project_task_rollup", src: "Timeline.jsx:48" },
   // ── User Management ──
-  { id: "users.rows", path: "/rest/v1/user_profiles?select=id,username,full_name,email,phone,whatsapp_opt_in,role,is_active,created_at&order=role.asc,username.asc", table: "user_profiles", src: "App.jsx:8259" },
+  { id: "users.rows", path: "/rest/v1/user_profiles?select=id,username,full_name,email,phone,whatsapp_opt_in,role,is_active,created_at,designation&order=role.asc,username.asc", table: "user_profiles", src: "App.jsx:8259" },
   { id: "users.assignments", path: "/rest/v1/project_assignments?select=user_id,project_id,projects(code,name)", table: "project_assignments", embeds: { projects: "projects" }, src: "App.jsx:8260" },
   { id: "users.projects", path: "/rest/v1/projects?select=id,code,name,workflow_stage&order=code.asc", table: "projects", src: "App.jsx:8261" },
   // ── Updates ──
   { id: "upd.projects", path: "/rest/v1/projects?select=id,code,name&order=code.asc", table: "projects", src: "App.jsx:9404" },
   { id: "upd.summary", path: "/rest/v1/comments?select=id,project_id,author_id,is_read_by_pmo,created_at,author_role,user_profiles!comments_author_id_fkey(role)&order=created_at.desc", table: "comments", embeds: { user_profiles: "user_profiles" }, src: "App.jsx:9408" },
-  { id: "upd.thread", path: "/rest/v1/comments?project_id=eq.{updatesId}&select=id,body,parent_id,author_id,author_name,author_role,is_read_by_pmo,created_at,user_profiles!comments_author_id_fkey(username,full_name,role)&order=created_at.asc", table: "comments", embeds: { user_profiles: "user_profiles" }, src: "App.jsx:9439" },
+  { id: "upd.status", path: "/rest/v1/project_update_status?select=project_id,pending_since,requested_at,updated_at,overall,pct", table: "project_update_status", src: "App.jsx UpdatesPage" },
+  { id: "upd.thread", path: "/rest/v1/comments?project_id=eq.{updatesId}&select=id,body,parent_id,author_id,author_name,author_role,is_read_by_pmo,created_at,kind,data,user_profiles!comments_author_id_fkey(username,full_name,role)&order=created_at.asc", table: "comments", embeds: { user_profiles: "user_profiles" }, src: "App.jsx:9439" },
   { id: "upd.thread.assign", path: "/rest/v1/project_assignments?project_id=eq.{updatesId}&select=user_id", table: "project_assignments", src: "App.jsx:9446" },
   // user_profiles?id=in.(…)&is_active=eq.true&select=id,full_name,username,phone (App.jsx:9449): engine.
   // ── Past Projects ──

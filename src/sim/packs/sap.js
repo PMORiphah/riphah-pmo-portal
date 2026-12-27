@@ -27,19 +27,18 @@ export default {
   keys: { sap_projects: ["sap_id"] },
   plan: (tables) => (SAP_ON ? sapPlan(tables) : { skip: "the page is not in this version of the portal" }),
   slots: {
-    sapN: (p) => ({ ...count(p.n, "figure differs", "figures differ"), screen: `${p.n} figure${p.n === 1 ? " differs" : "s differ"} between SAP and the portal` }),
+    sapN: (p) => ({ ...count(p.n, "figure", "figures"), screen: `${p.n} figure${p.n === 1 ? " differs" : "s differ"} between SAP and the portal` }),
     sapChecked: (p) => ({ ...count(p.checked, "project", "projects"), screen: `${p.checked} projects compared` }),
     sapPair: (p) => ({ cap: p.portal, say: p.portal, screen: { default: p.portal, sap: p.sap } }),
   },
   vars: (p) => ({ sapKey: p.key }),
   lines: [{ id: "s27", minHold: 5.5,
     main: [
-      { name: "one", when: (p) => p.n === 1, caption: "SAP Check: {sapN} from the portal; one button settles it.", figures: [`sapN@${COUNT}`], checks: [`sapPair@${ROW}`, `sapPair.sap@${ROW}`] },
-      { name: "some", when: (p) => p.n > 1, caption: "SAP Check: {sapN} from the portal; one button settles each.", figures: [`sapN@${COUNT}`], checks: [`sapPair@${ROW}`, `sapPair.sap@${ROW}`] },
-      { name: "decided", when: (p) => p.kept > 0, caption: "SAP Check: {sapChecked} compared with SAP; nothing left to decide.", short: "SAP Check: {sapChecked} compared with SAP.", figures: [`sapChecked@${HERO}`] },
-      { name: "agree", caption: "SAP Check: {sapChecked} compared; SAP and the portal agree.", short: "SAP Check: {sapChecked} compared with SAP.", figures: [`sapChecked@${HERO}`] },
+      { name: "some", when: (p) => p.n > 0, caption: "The portal also checks itself against SAP: {sapChecked} compared, {sapN} to settle.", figures: [`sapChecked@${HERO}`, `sapN@${COUNT}`], checks: [`sapPair@${ROW}`, `sapPair.sap@${ROW}`] },
+      { name: "decided", when: (p) => p.kept > 0, caption: "The portal also checks itself against SAP: {sapChecked} compared, nothing left to settle.", figures: [`sapChecked@${HERO}`] },
+      { name: "agree", caption: "The portal also checks itself against SAP: {sapChecked} compared, and every figure agrees.", figures: [`sapChecked@${HERO}`] },
     ],
-    short: "SAP Check: {sapN} from the portal.", fallbacks: ["short"], bare: "SAP Check: the portal's figures compared with SAP, project by project." }],
+    short: "Checked against SAP: {sapChecked} compared.", fallbacks: ["short"], bare: "The portal also checks itself against SAP." }],
   steps: (H, p) => {
     const row = H.attr("data-sap-diff", p.key);
     return {
@@ -48,11 +47,13 @@ export default {
         { say: "s27" },
         { do: "revealNav", arg: "sap" },
         { nav: "sap", ready: COUNT },
-        { spot: [COUNT], pad: 5, view: { max: 1.25 } },
+        { spot: [`${HERO} h2`], pad: 10, fit: true },
+        ...(p.n ? [{ word: "compared", frac: 0.6, spot: [COUNT], pad: 10, fit: true }] : []),
         ...(p.key ? [
-          { word: "from", ifWord: true }, { after: 2.6, scroll: row, block: "center" },
+          // One of them: both figures side by side, then the button that settles it. Nobody has to say what it is for.
+          { word: "settle", frac: 0.9, scroll: row, block: "center" },
           { spot: [{ union: `${row} [data-tour="sap-pair"] > span` }, `${row} [data-tour="sap-use"]`], pad: 10 },
-        ] : [{ after: 2.6 }, { spot: ['[data-tour="sap-released"]', '[data-tour="sap-spent"]'] }]),
+        ] : [{ word: "compared", frac: 0.6, spot: ['[data-tour="sap-released"]', '[data-tour="sap-spent"]'] }]),
       ],
     };
   },

@@ -4,12 +4,12 @@
 // selectPlan(tables, ctx) is pure and deterministic: it reads only the snapshot tables and ctx (never
 // the real clock), breaks every tie as stated and finally by id, and returns plain JSON. Both tabs run
 // it (the portal tab to build the snapshot, the simulation tab to check it), so the two must agree to
-// the byte. It reads no plan-dependent table (project_raci, project_tasks, past_project_tasks): the
-// story's task count comes from project_task_rollup, so the plan is the same before and after the
-// plan tables are read. Where a screen computes the same thing, the code below is a port of it; the
+// the byte. The subjects depend on no plan-dependent table (project_raci, project_tasks,
+// past_project_tasks), so they are the same before and after those are read; only the story's task
+// count is taken from its tasks once they are here. Where a screen computes the same thing, the code below is a port of it; the
 // source is named in each section.
 import { STAGE_META, DATA } from "../../theme.js";
-import { fmtM, fmtP, mLabel, MONTH_NAMES, fmtDayReport, fmtStampGB, hhmmPKT, pktDateOf } from "./format.js";
+import { fmtM, mLabel, MONTH_NAMES, fmtDayReport, fmtStampGB, hhmmPKT, pktDateOf } from "./format.js";
 import { TEXT_MASK } from "./schema.js";
 
 import { packPlans } from "../packs/index.js";
@@ -43,7 +43,6 @@ const median = (xs) => {
   const h = Math.floor(s.length / 2);
   return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
 };
-const finiteOrNull = (x) => (typeof x === "number" && isFinite(x) ? x : null);
 
 // ── names: search token and spoken alias (contract §E.7) ──────────────────────
 const CAPS_TOKEN = /^[A-Z][A-Z0-9]{1,5}$/;
@@ -54,7 +53,7 @@ export const HEAD_NOUNS = Object.freeze(["renovation", "relocation", "restoratio
 // Leading generic phrases stripped for the fallback alias: the contract's list, and any head noun
 // followed by "of" ("Construction of …").
 const LEADING = [/^renovation\s*&\s*upgradation\s+of\s+/i, /^procurement\s+of\s+/i, /^estb\.?\s*of\s+/i,
-  /^upgrad\.?\s*of\s+/i, /^establishment\s+of\s+/i, new RegExp(`^(${HEAD_NOUNS.join("|")})\\s+of\\s+`, "i")];
+  /^upgrad\.?\s*of\s+/i, /^establishment\s+of\s+/i, new RegExp(`^(${HEAD_NOUNS.join("|")})(\\s+(and|&)\\s+\\w+)?\\s+of\\s+(the\\s+)?`, "i")];
 const tokensOf = (s) => str(s).split(/[^A-Za-z0-9]+/).filter(Boolean);
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A whole-word, case-insensitive match of `w` (group 2), without lookbehind (older Safari). */
@@ -140,22 +139,17 @@ function asOfOf(tables, now) {
 
 // App.jsx:3449-3530 (hero), 3302 (kv); 3785 (PCDs Received: closed_count, "N of M projects")
 function dashboardOf(pd, kpis) {
-  const capexCount = num(pd.total_projects), progN = num(pd.reporting_progress_count);
   const pcd = kpis.pcds_received || {};
   return {
-    capexTotal: num(pd.total_capex), capexCount, dfTotal: num(pd.df_recommended_total),
-    dfLive: !(kpis.df_recommended?.value), progN,
-    progClause: progN === 0 ? "await" : progN * 2 >= capexCount ? "none" : "caveat",
+    capexTotal: num(pd.total_capex), capexCount: num(pd.total_projects), dfTotal: num(pd.df_recommended_total),
+    dfLive: !(kpis.df_recommended?.value),
     // Closed projects, said only while the PCDs Received card shows the live count (no typed figure).
     closedN: num(pd.closed_count), closedLive: !(pcd.value != null && pcd.value !== "") && !(pcd.sub != null && pcd.sub !== ""),
   };
 }
 
 // InvestmentsTab.jsx:93-103
-function investmentsOf(im) {
-  const rel = num(im.released_total), appr = num(im.approved_total);
-  return { invN: num(im.total_projects), invFull: rel > 0 && rel === appr };
-}
+const investmentsOf = (im) => ({ invN: num(im.total_projects) });
 
 const STAGE_KEYS = ["in_df", "in_ed", "in_mt"];   // later stage wins a tie
 function pddOf(pd) {
@@ -164,19 +158,12 @@ function pddOf(pd) {
   return { notSubmitted: num(pd.pdd_not_submitted_count), reviewer, reviewerN };
 }
 
-// App.jsx:3638-3642 (Budget Released / Payments Made cards)
-function paymentsOf(pd, kpis, capex) {
-  const released = num(pd.budget_consumed);
-  const typedSub = kpis.budget_released?.sub;
-  let relPctText = null;
-  if (!(typedSub != null && typedSub !== "")) {
-    const x = (pd.budget_consumed / pd.total_capex) * 100;
-    relPctText = isFinite(x) ? fmtP(x) : null;
-  }
-  const paidProjects = capex.filter((p) => num(p.payments_made) > 0).length;
+// The dashboard's Approved, Budget Released and Payments Made (approved = the budget of approved and closed projects, as its card adds it up).
+function paymentsOf(pd, capex) {
+  const released = num(pd.budget_consumed), paidProjects = capex.filter((p) => num(p.payments_made) > 0).length;
+  const approved = capex.filter((p) => p.workflow_stage === "approved" || p.workflow_stage === "closed").reduce((s, p) => s + num(p.bac), 0);
   const variant = released <= 0 ? "nothing" : paidProjects === 0 ? "none" : paidProjects === 1 ? "one" : paidProjects <= 3 ? "few" : "paid";
-  return { released, relPctText, relPct: relPctText == null ? null : finiteOrNull(parseFloat(relPctText)),
-    paidProjects, paidTotal: num(pd.payments_made_total), variant };
+  return { approved, released, paidProjects, paidTotal: num(pd.payments_made_total), variant };
 }
 
 // Cashflows.jsx:203-216, 282 (monthly totals, peak)
@@ -213,6 +200,7 @@ function storyPool(tables, ctx, pktDate) {
   const capex = projects.filter(isCapex);
   const metrics = new Map((tables.project_metrics || []).map((m) => [m.id, m]));
   const docs = groupBy((tables.project_attachments || []).filter((a) => a.kind === "document"), "project_id");
+  const planned = new Set((tables.project_task_rollup || []).filter((r) => num(r.task_count) > 0).map((r) => r.project_id));
   const docsOf = (id) => [...(docs.get(id) || [])].sort(byDocOrder);
   const progress = [], closed = [];
   for (const p of capex) {
@@ -224,19 +212,20 @@ function storyPool(tables, ctx, pktDate) {
     const hasPdd = d.some((x) => PDD_DOC.test(str(x.file_name)));
     if (p.workflow_stage === "approved" && num(p.amount_released) > 0 && num(p.pct_complete) > 0
       && p.end_date && str(p.end_date) >= pktDate && met?.schedule_flag === "on_time" && met?.budget_flag !== "over") {
-      progress.push({ p, d, s, hasPdd, kind: "progress" });
+      progress.push({ p, d, s, hasPdd, planned: planned.has(p.id), kind: "progress" });
     } else if (p.workflow_stage === "closed") {
       closed.push({ p, d, s, hasPdd, kind: "closed" });
     }
   }
-  progress.sort((a, b) => (b.hasPdd - a.hasPdd) || (num(b.p.pct_complete) - num(a.p.pct_complete))
+  // One whose work is planned in tasks first: scene 8 shows them.
+  progress.sort((a, b) => (b.planned - a.planned) || (b.hasPdd - a.hasPdd) || (num(b.p.pct_complete) - num(a.p.pct_complete))
     || (num(b.p.amount_released) - num(a.p.amount_released)) || cmpStr(a.p.code, b.p.code) || cmpStr(a.p.id, b.p.id));
   closed.sort((a, b) => cmpStr(b.p.actual_end_date, a.p.actual_end_date) || cmpStr(a.p.id, b.p.id));
-  return { progress, closed, capex };
+  return { progress, closed };
 }
 
 function storyOf(tables, ctx, pktDate, rejected) {
-  const { progress, closed, capex } = storyPool(tables, ctx, pktDate);
+  const { progress, closed } = storyPool(tables, ctx, pktDate);
   const ov = ctx.overrides || {};
   let pick = null;
   if (ov.storyId != null) {
@@ -254,7 +243,8 @@ function storyOf(tables, ctx, pktDate, rejected) {
   }
   const released = num(p.amount_released), bac = num(p.bac);
   const roll = (tables.project_task_rollup || []).find((r) => r.project_id === p.id);
-  const withTasks = capex.filter((x) => (tables.project_task_rollup || []).some((r) => r.project_id === x.id && num(r.task_count) >= 1)).length;
+  // Counted as the page's header counts them (phases and milestones too); the rollup counts fewer, and stands in until they are read.
+  const tasks = (tables.project_tasks || []).filter((t) => t.project_id === p.id), parents = new Set(tasks.map((t) => t.parent_id));
   const pmRow = (tables.project_assignments || []).find((a) => a.project_id === p.id);
   const pddDoc = d.find((x) => PDD_DOC.test(str(x.file_name)));
   return {
@@ -268,8 +258,8 @@ function storyOf(tables, ctx, pktDate, rejected) {
     pct: num(p.pct_complete), stage: p.workflow_stage ?? null,
     endDate: p.end_date ?? null, endPassed: !!p.end_date && str(p.end_date) < pktDate,
     onTime: met.schedule_flag === "on_time",
-    tasks: roll ? num(roll.task_count) : 0,
-    wbsWide: capex.length > 0 && withTasks / capex.length >= 0.10,
+    tasks: tasks.length || num(roll?.task_count),
+    tasksDated: tasks.length > 1 && tasks.every((t) => parents.has(t.id) || (!!t.start_date && (!!t.end_date || !!t.is_milestone))),
   };
 }
 
@@ -319,7 +309,8 @@ function risksOf(tables, ctx, rejected) {
   const rows = tables.project_risks_scored || [];
   const total = rows.length;
   const open = rows.filter((r) => r.status !== "closed" && r.status !== "mitigated").length;
-  const critical = rows.filter((r) => r.severity === "critical" && r.status !== "closed").length;
+  const criticals = rows.filter((r) => r.severity === "critical" && r.status !== "closed"), critical = criticals.length;
+  const criticalOpen = criticals.filter((r) => r.status !== "mitigated").length;
   const cells = [];
   for (const prob of LEVELS) for (const impact of LEVELS) {
     const inCell = rows.filter((r) => r.probability === prob && r.impact === impact);
@@ -329,7 +320,7 @@ function risksOf(tables, ctx, rejected) {
   const IDX = { high: 3, medium: 2, low: 1 };
   cells.sort((a, b) => (b.n - a.n) || (b.sev - a.sev) || (IDX[b.prob] - IDX[a.prob]) || (IDX[b.impact] - IDX[a.impact]));
   const chosen = critical >= 1 ? (cells.find((c) => c.cell === "high-high") || cells[0]) : cells[0];
-  if (!chosen) return { total, open, critical, cell: null, cellN: 0, cellShown: 0, prob: null, impact: null, rowId: null };
+  if (!chosen) return { total, open, critical, criticalOpen, cell: null, cellN: 0, cellShown: 0, prob: null, impact: null, rowId: null };
   const inCell = riskCellRows(tables, chosen.cell);
   const projects = new Map((tables.projects || []).map((p) => [p.id, p]));
   const titleCount = new Map();
@@ -341,7 +332,7 @@ function risksOf(tables, ctx, rejected) {
   if (ov.riskRowId != null) {
     if (inCell.slice(0, 6).some((r) => r.id === ov.riskRowId)) rowId = ov.riskRowId; else rejected.push("riskRowId");
   }
-  return { total, open, critical, cell: chosen.cell, cellN: chosen.n, cellShown: chosen.shown, prob: chosen.prob, impact: chosen.impact, rowId };
+  return { total, open, critical, criticalOpen, cell: chosen.cell, cellN: chosen.n, cellShown: chosen.shown, prob: chosen.prob, impact: chosen.impact, rowId };
 }
 
 const NO_CAMPUS = "No campus";            // CampusCompare's label for projects without one
@@ -445,7 +436,7 @@ function usersOf(tables, ctx, compare, rejected) {
     if (o) row = o; else rejected.push("usersUserId");
   }
   return {
-    count: profiles.length, testIds, testClause: testIds.length >= 2 ? "some" : testIds.length === 1 ? "one" : "none",
+    signIn: profiles.filter((u) => u.is_active).length, testIds,   // the page's headline: who can sign in
     row: row ? { userId: row.id, username: row.username ?? null, fullName: str(row.full_name).trim(), assigned: countOf.get(row.id) || 0 } : null,
     _eligible: eligible,
   };
@@ -453,15 +444,24 @@ function usersOf(tables, ctx, compare, rejected) {
 
 const newestFirst = (a, b) => cmpStr(b.created_at, a.created_at) || cmpStr(b.id, a.id);
 
+// A message the presentation may open and light: the manager's own words (never a bare note), not a forwarded email or a
+// letter, no contact detail hidden in it. A message whose text is not in the data (the simulation tab keeps only the
+// plan's thread) does not qualify, so both tabs choose the same thread.
+const NOTE_MIN = 25;
+const LETTER_RE = /\bdear\b|\bregards\b|^\s*(from|sent|to|subject):/im;
+const hidden = (t) => Object.values(TEXT_MASK).some((m) => t.includes(m));
+const ownWords = (t, max) => typeof t === "string" && t.trim().length >= NOTE_MIN && t.length <= max && !LETTER_RE.test(t) && !hidden(t);
+
 function updatesPool(tables) {
   const threads = [];
   for (const [projectId, list] of groupBy(tables.comments || [], "project_id")) {
     if (projectId == null) continue;
     const latest = [...list].sort(newestFirst)[0];
-    threads.push({ projectId, latest, count: list.length });
+    // 2: the manager's full update with its figures, 1: a real note, 0: anything else.
+    threads.push({ projectId, latest, count: list.length, worth: ownWords(latest.body, 1200) ? (latest.kind === "update" ? 2 : 1) : 0 });
   }
   threads.sort((a, b) => newestFirst(a.latest, b.latest) || cmpStr(a.projectId, b.projectId));
-  return { all: threads, pm: threads.filter((t) => t.latest.author_role === "project_manager") };
+  return { all: threads, pm: threads.filter((t) => t.latest.author_role === "project_manager").sort((a, b) => b.worth - a.worth) };
 }
 function updatesOf(tables, ctx, rejected) {
   const { all, pm } = updatesPool(tables);
@@ -482,17 +482,13 @@ const progressLabel = (r) => {
   if (/^in progress$/i.test(t)) return "In Progress";
   return t ? "Note" : "Not stated";
 };
-// A thread the scene may centre and light (storyboard M1: no third party, no informal letter on
-// the projector): its newest message is the manager's own short note, not a forwarded email or a
-// letter, and no message in it carried an email address or a phone number (snapshot.js has
-// replaced those with TEXT_MASK). A message whose text is not in the data (the simulation tab keeps
-// only the plan's thread) does not qualify, so both tabs choose the same thread.
+// The newest message is the manager's own short note (storyboard M1: no third party, no informal letter on the
+// projector) or their status answer with its percentage and reason, and nothing in the thread is hidden.
 export const PAST_NOTE_MAX = 400;
-const LETTER_RE = /\bdear\b|\bregards\b|^\s*(from|sent|to|subject):/im;
 function threadFit(list) {
-  const b = list[0]?.body;
-  if (typeof b !== "string" || !b.trim() || b.length > PAST_NOTE_MAX || LETTER_RE.test(b)) return false;
-  return !list.some((m) => typeof m.body === "string" && (m.body.includes(TEXT_MASK.email) || m.body.includes(TEXT_MASK.phone)));
+  const m = list[0], text = m?.kind === "status" ? m.justification : m?.body;
+  if (m?.kind === "status_request" || !ownWords(text, PAST_NOTE_MAX)) return false;
+  return !list.some((x) => [x.body, x.justification].some((t) => typeof t === "string" && hidden(t)));
 }
 function pastPool(tables, now) {
   const rows = tables.past_project_summary || [];
@@ -609,7 +605,7 @@ function reportOf(tables, ctx, rejected) {
   let r = null;
   if (ov.reportId != null) { r = ordered.find((x) => x.id === ov.reportId) || null; if (!r) rejected.push("reportId"); }
   if (!r) r = ordered[0] || null;
-  if (!r) return { id: null, kind: null, month: null, year: null, asAtText: null, attentionNone: false, kicker: null,
+  if (!r) return { id: null, kind: null, month: null, year: null, asAtText: null, attentionNone: false,
     variant: all.some((x) => x.kind === "reconstructed") ? "baselines" : "none", monthly: monthly.length };
   const kind = r.status === "published" ? "published" : "draft";
   const p = str(r.period);
@@ -620,7 +616,7 @@ function reportOf(tables, ctx, rejected) {
   const asAtText = fmtDayReport(r.as_at);
   // Stale: a lit tile would print another figure than the screens before it (one figure per run).
   const diff = reportDiffOf(r, (tables.portfolio_dashboard || [])[0]);
-  return { id: r.id, kind, month, year, asAtText, attentionNone, kicker: `${month} ${year} · ${kind} · figures as at ${asAtText}`,
+  return { id: r.id, kind, month, year, asAtText, attentionNone,
     variant: kind === "published" ? "published" : attentionNone ? "nothing" : "draft", monthly: monthly.length,
     stale: diff.length > 0, staleTiles: diff };
 }
@@ -671,7 +667,7 @@ export function selectPlan(tables, ctx = {}) {
     dashboard: dashboardOf(pd, kpis),
     investments: investmentsOf(im),
     pdd: pddOf(pd),
-    payments: paymentsOf(pd, kpis, capex),
+    payments: paymentsOf(pd, capex),
     cashflow: cashflowOf(tables.project_cashflows, asOf.pktDate),
     story,
     timeline: timelineOf(tables, story, now),

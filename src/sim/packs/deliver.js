@@ -32,9 +32,15 @@ export default {
     return one ? { skip: null, ...one, story: one.id === plan.story?.id } : { skip: "no project has a confirmed list of deliverables yet" };
   },
   slots: {
-    delivOf: (p) => { const s = p.story ? "Its deliverables" : "Another project's deliverables"; return { cap: s, say: s }; },
-    delivDone: (p) => { const [cap, say] = p.done === 0 ? [`none of ${p.n}`, `none of ${sayInt(p.n)}`] : p.done === p.n && p.n > 1 ? [`all ${p.n}`, `all ${sayInt(p.n)}`] : [`${p.done} of ${p.n}`, `${sayInt(p.done)} of ${sayInt(p.n)}`];
-      return { cap, say, screen: `${p.done} of ${p.n} delivered` }; },
+    // "Of 6 deliverables, 2 have arrived"; another project than the one followed so far is announced.
+    delivDone: (p) => {
+      const say = (f) => {
+        const n = f(p.n), some = p.done && p.done < p.n;
+        const w = p.n === 1 ? `its one deliverable ${p.done ? "has arrived" : "has yet to arrive"}` : some ? `of ${n} deliverables, ${f(p.done)} ${p.done === 1 ? "has" : "have"} arrived` : p.done ? `all ${n} deliverables have arrived` : `none of ${n} deliverables has arrived yet`;
+        return p.story ? w[0].toUpperCase() + w.slice(1) : `Another project: ${w}`;
+      };
+      return { cap: say(String), say: say(sayInt), screen: `${p.done} of ${p.n} delivered` };
+    },
     delivRev: (p) => { const w = p.revised === 1 ? " was revised" : " were revised"; return { cap: p.revised + w, say: sayInt(p.revised) + w, screen: `${p.revised} revised` }; },
     delivAdd: (p) => { const [n, w] = million(p.add); return { cap: `${n} ${w}`, say: `${sayNumber(n)} ${w}`, screen: `+${Math.round(p.add).toLocaleString("en-US")}` }; },
   },
@@ -42,17 +48,17 @@ export default {
   lines: [
     { id: "s25", minHold: 3.8,
       main: [
-        { name: "pcr", when: (p) => !!p.doc, caption: "{delivOf}: {delivDone} have arrived.", figures: [`delivDone@${SUMMARY}`] },
-        { name: "revised", when: (p) => p.revised > 0, caption: "{delivOf}: {delivDone} have arrived, each ticked off; {delivRev}.", figures: [`delivDone@${SUMMARY}`, `delivRev@${SUMMARY}`] },
-        { name: "main", caption: "{delivOf}: {delivDone} have arrived, each ticked off with its date.", figures: [`delivDone@${SUMMARY}`] },
+        { name: "pcr", when: (p) => !!p.doc || !p.done, caption: "{delivDone}.", figures: [`delivDone@${SUMMARY}`] },
+        { name: "revised", when: (p) => p.revised > 0, caption: "{delivDone}; {delivRev}.", figures: [`delivDone@${SUMMARY}`, `delivRev@${SUMMARY}`] },
+        { name: "main", caption: "{delivDone}, each ticked with its date.", figures: [`delivDone@${SUMMARY}`] },
       ],
-      short: "Deliverables: {delivDone} have arrived.", fallbacks: ["short"], bare: "Deliverables: what a project buys, ticked off as it arrives." },
+      short: "{delivDone}.", fallbacks: ["short"], bare: "What a project buys is ticked off as it arrives." },
     { id: "s25b", minHold: 3.2, skipWhen: (plan) => !plan.deliver || !!plan.deliver.skip || !plan.deliver.doc, skipNote: null,
       main: [
-        { name: "add", when: (p) => p.add > 0, caption: "Its change request adds {delivAdd}.", figures: [`delivAdd@${MONEY}`] },
-        { name: "main", caption: "Its change request, read and checked, is beside them." },
+        { name: "add", when: (p) => p.add > 0, caption: "A change request adds {delivAdd}.", figures: [`delivAdd@${MONEY}`] },
+        { name: "main", caption: "A change request, read and checked, is kept beside them." },
       ],
-      short: "Its change request: {delivAdd} more.", fallbacks: [], bare: "Its change request has a tab of its own." },
+      short: "A change request is kept beside them.", fallbacks: [], bare: "short" },
   ],
   steps: (H, p) => {
     const row = `tr${H.attr("data-project-id", p.id)}`, HEAD = '[data-tour="detail-hero"]';
@@ -71,7 +77,8 @@ export default {
         { tab: "deliverables", ready: SUMMARY },
         { spot: [SUMMARY] },
         { after: 2.2, figures: true },
-        { when: () => !p.doc || p.revised > 0, spot: [{ union: () => [H.q(SUMMARY), ...H.qa(".deliv-row").slice(0, innerHeight < 900 ? 4 : 6)] }] },
+        // The first things on the list, with their ticks.
+        { word: "arrived", frac: 0.8, spot: [{ union: () => H.qa(".deliv-row").slice(0, 3) }] },
         ...(p.doc ? [
           { say: "s25b" },
           { tab: "pcr", ready: "[data-pcr-money]" },

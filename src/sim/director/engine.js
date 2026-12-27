@@ -20,6 +20,7 @@
 //     enough, scenes are left out, the least important first (SPARE), so that the end is always reached;
 //   - the cut: when only the closing line still fits before CUT_AT, the run goes to the closing, whatever is happening.
 // The run report v2 is kept on window.__PMO_SIM_REPORT__ (run mode only).
+import { openOn, travel } from "./travel.js";
 import { RunClock, Aborted, WaitTimeout, checkAbort, sleepRun, sleepUntil, nextFrame, tick } from "./clock.js";
 import * as D from "./dom.js";
 import * as G from "./guard.js";
@@ -106,9 +107,10 @@ export class Director {
     const s = (this.meta.scenes || []).find((x) => x.n === n);
     return s && Number.isFinite(s.start) ? s.start : 0;
   }
-  _defaultKicker(n) {
-    const ch = this.chapterOf(n);
-    return ch ? `${ch.n}/${this.chapters.length} · ${ch.title}` : "";
+  /** The gold line over the sentence: chapter and page ("3/6 · Control · Risk Register"). The opening stands before the first chapter. */
+  _kicker(n) {
+    const ch = this.chapterOf(n), name = this.meta.titles?.[n]; if (n === this.scenes[0]?.n) return this.meta.titles?.portal || "";
+    return ch ? [`${ch.n}/${this.chapters.length}`, ch.title, name !== ch.title && name].filter(Boolean).join(" · ") : "";
   }
 
   // ── controls ──────────────────────────────────────────────────────────────────────────────────
@@ -120,7 +122,7 @@ export class Director {
     this.clock.reset();
     this.clock.start();
     this.paused = false;
-    this._set({ phase: "running", paused: false, note: "", caption: "", mini: false, presenter: "dock" });
+    this._set({ phase: "running", paused: false, note: "", caption: "", kicker: "", lineId: null, bar: false, mini: false, presenter: "dock" });
     this.film?.open();
     this._watchCut();
     this._go(this._playable(0, 1), false);
@@ -176,11 +178,18 @@ export class Director {
     this.clock.start();
     this.report.jumps.push({ to: this.scenes[i].n, restored: !!snap });
     this.report.total = null;
-    this._set({ phase: "running", paused: false, note: "", mini: false, presenter: "dock" });
+    // What was being said goes at once; where it goes on stands in its place.
+    this.line = null; this._set({ phase: "running", paused: false, speaking: false, note: "", caption: "", lineId: null, kicker: this._kicker(this.scenes[i].n), bar: i > 0, mini: false, presenter: "dock" });
     this.dropped.clear();
-    this.film?.jump(i === 0, this.scenes[i].page);
+    this.film?.jump(i === 0, this.scenes[i].page, this._opens(i), this.meta.titles?.[this.scenes[i].n]);
     this._watchCut();
     this._go(i, true);
+  }
+
+  /** The number of the chapter that scene i opens in this run, or 0. */
+  _opens(i) {
+    const sc = this.scenes[i], ch = this.chapterOf(sc.n);
+    return ch && this.scenes.find((s) => !s.skip && !this.dropped.has(s.n) && this.chapterOf(s.n) === ch) === sc ? ch.n : 0;
   }
 
   /** Stops everything (Restart and Exit). */
@@ -194,7 +203,7 @@ export class Director {
     this.paused = false;
     this.spot.clear();
     if (this.hovered) { D.unhover(this.hovered); this.hovered = null; }
-    this._set({ phase: "begin", paused: false, speaking: false, caption: "", mini: false, note: "", scene: -1, presenter: "dock" });
+    this._set({ phase: "begin", paused: false, speaking: false, caption: "", bar: false, mini: false, note: "", scene: -1, presenter: "dock" });
     this.film?.begin();
   }
 
@@ -285,8 +294,8 @@ export class Director {
     rec.rate = +this.narrator.rate.toFixed(3);
     rec.wpm = Math.round(this.narrator.wpm);
     if (this.target === i) this.target = null;
-    this._set({ scene: i, sceneN: sc.n, chapter: ch ? ch.n : 0, short, kicker: sc.kicker || this._defaultKicker(sc.n) });
-    this.film?.scene(ch ? ch.n : 0, !!ch && this.scenes.find((s) => !s.skip && !this.dropped.has(s.n) && this.chapterOf(s.n) === ch) === sc, sc.page);
+    this._set({ scene: i, sceneN: sc.n, chapter: ch ? ch.n : 0, short });
+    this.film?.scene(ch ? ch.n : 0, !!this._opens(i), sc.page, this.meta.titles?.[sc.n]);
     for (let attempt = 0; attempt < 2; attempt++) {
       rec.tries = attempt + 1;
       const ctx = { signal, short, rec, line: null, scene: sc };
@@ -442,9 +451,9 @@ export class Director {
     const toks = tokenize(text);
     const line = { id, L, start: this.clock.now(), spokeAt: this.clock.now(), hold: this._hold(L, ctx.short), text, toks,
       words: toks.length, wpm: Math.max(60, this.narrator.wpm), charIndex: -1, result: null, checked: false, short };
-    const kicker = L.kicker || ctx.scene.kicker || this._defaultKicker(ctx.scene.n);
+    const kicker = this._kicker(ctx.scene.n);   // it changes with the sentence, never before it
     this.line = line; line.caption = t.caption; Object.defineProperty(ctx.rec, "said", { value: ctx.rec.said || new Map(), configurable: true }).said.set(id, line);
-    this._set({ caption: t.caption, lineId: id, kicker, speaking: !this.rehearsal && this.narrator.voiceOn });
+    this._set({ caption: t.caption, lineId: id, kicker, bar: true, speaking: !this.rehearsal && this.narrator.voiceOn });
     if (this.rehearsal) {
       line.result = { read: true, rehearsal: true };
       line.p = Promise.resolve(line.result);
@@ -616,6 +625,7 @@ export class Director {
     if (b.figures) return this._figures(ctx);
     if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1500, 200); return; }
     if (b.nav) return this._nav(b, ctx);
+    if (b.travel) return travel(this, b, ctx);
     if (b.tab) return this._tab(b, ctx);
     if (b.click) return this._click(b, ctx);
     if (b.type) return this._type(b, ctx, setup);
@@ -641,7 +651,7 @@ export class Director {
     if ("spot" in b) {
       const targets = typeof b.spot === "function" ? b.spot(this.api(ctx)) : b.spot;
       if (!targets || (Array.isArray(targets) && !targets.length && !b.ring)) this.spot.clear();
-      else this.spot.set(targets, { mode: b.ring ? "ring" : "dim", pad: b.pad ?? 8, radius: b.radius ?? 12, dim: b.dim ?? 1, hint: b.view ?? null });
+      else this.spot.set(targets, { mode: b.ring ? "ring" : "dim", pad: b.pad ?? 8, radius: b.radius ?? 12, dim: b.dim ?? 1, hint: b.view ?? null, fit: !!b.fit });
       return;
     }
     if (b.scroll) return this._scroll(b, ctx);
@@ -686,6 +696,8 @@ export class Director {
       uses(id) { const L = self.lines.get(id); return L ? self._cand(L).name : null; },
       /** Whether a line is said in a reduced form: the governor's short line, a compacted line, or its short or bare candidate. */
       plain(id) { const L = self.lines.get(id); return !!ctx.short || !!(L && (L.compact || PLAIN.has(self._cand(L).name))); },
+      /** What is being said, in full. */
+      text: () => this.line?.text || "",
       need: (t, label) => this._need(t, ctx, label),
       note: (s) => ctx.rec.notes.push(s),
     };
@@ -757,6 +769,7 @@ export class Director {
     if (b.ready) await this._wait({ page: true, wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
     // The page is there but its first part may still be fading in: it is shown once it can be seen.
     if (b.ready && this.film && !this.rehearsal) await this._wait({ soft: true, timeout: 0.8, test: () => D.all(b.ready).some((e) => D.lightOf(e) > 0.35), label: b.label || `page ${id} faded in` }, ctx);
+    if (b.from && this.film) openOn(this.film, b.from);
     this.film?.ready();
     await this.film?.shown();
   }
@@ -779,6 +792,7 @@ export class Director {
     if (b.unless && b.unless(api)) return;
     const el = await this._need(b.click, ctx, b.label);
     this._check("click", el, ctx);
+    if (!b.keep && this.film) this.spot.clear();                 // what a click changes is not lit any more
     this.film?.press(el);
     el.click();
     if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx);
@@ -845,6 +859,7 @@ export class Director {
     const g = (action, el, extra) => { try { this.guard.check(action, el, { scene: "tidy", ...extra }); return true; } catch { return false; } };
     this.spot.clear();
     this._set({ mini: false, presenter: "dock" });
+    if (this.film) { await this.film.unseen(); checkAbort(signal); }   // nobody sees the page being cleared up
     if (this.hovered) { D.unhover(this.hovered); this.hovered = null; }
     for (let n = 0; n < 3; n++) {
       if (document.querySelector('[role="listbox"],[data-theme-chooser-panel]') && g("key", null, { key: "Escape" })) D.pressKey("Escape");

@@ -152,12 +152,19 @@ async function battery(name, base, blobs, now) {
     await refused(base, opts, "key", (s) => { s.tables.campuses.push({ ...s.tables.campuses[0] }); }, { label: "repeated key" });
   });
 
+  const offOf = (table, col, id) => base.tables[table].findIndex((r) => r[col] !== id);
   await test(`${name}: column policies (mask, null, body, figures, path)`, async () => {
     await refused(base, opts, "mask", (s) => { s.mask = { contacts: false }; }, { label: "mask off" });
     const withEmail = base.tables.user_profiles.findIndex((u) => u.email === MASK.email);
     if (withEmail >= 0) await refused(base, opts, "mask", (s) => { s.tables.user_profiles[withEmail].email = "a@b.example"; }, { label: "an unmasked email" });
     // Contact details inside free text (snapshot.js replaces them).
     await refused(base, opts, "mask", (s) => { s.tables.projects[0].notes = "Call 0300-1234567 for the keys."; }, { label: "a phone number in notes" });
+    await refused(base, opts, "mask", (s) => { s.tables.projects[0].notes = "Card 1234512345671"; }, { label: "an ID card number in a row" });
+    await refused(base, opts, "mask", (s) => { s.tables.projects[0].strategic_priority = "Gate 2, call 0300-1234567"; }, { label: "a phone number in any other text column" });
+    const told = base.tables.comments.findIndex((c) => c.project_id === plan.updates?.projectId);
+    if (told >= 0) await refused(base, opts, "mask", (s) => { s.tables.comments[told].data = { lines: [{ comment: "call 0300-1234567" }] }; }, { label: "a phone number inside an update's lines" });
+    if (offOf("comments", "project_id", plan.updates?.projectId) >= 0) await refused(base, opts, "schema", (s) => { s.tables.comments[offOf("comments", "project_id", plan.updates?.projectId)].data = { pct: 1 }; }, { label: "an update outside the plan's thread" });
+    if (offOf("past_project_updates", "past_project_id", plan.past?.id) >= 0) await refused(base, opts, "schema", (s) => { s.tables.past_project_updates[offOf("past_project_updates", "past_project_id", plan.past?.id)].justification = "x"; }, { label: "a status reason outside the plan's thread" });
     const inThread = base.tables.past_project_updates.findIndex((m) => m.past_project_id === plan.past?.id);
     if (inThread >= 0) await refused(base, opts, "mask", (s) => { s.tables.past_project_updates[inThread].body = "Write to someone@site.example.org"; }, { label: "an email in a message" });
     const rep = base.tables.board_reports.findIndex((r) => r.id === plan.report?.id && r.figures);

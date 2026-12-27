@@ -27,11 +27,10 @@ export default {
   },
   lines: [{ id: "s31", minHold: 6,
     main: [
-      { name: "one", when: (p) => p.n === 1, caption: "PMO Achievements: {achN} recorded so far, with its date, team and details.", figures: [`achN@${COUNT}`] },
-      { name: "value", when: (p) => p.value > 0, caption: "PMO Achievements: {achN} recorded, worth {achVal}, each with its details.", figures: [`achN@${COUNT}`, `achVal@${VALUE}`] },
-      { name: "main", caption: "PMO Achievements: {achN} recorded so far, each with its date, team and details.", figures: [`achN@${COUNT}`] },
+      { name: "value", when: (p) => p.value > 0, caption: "The PMO records its achievements: {achN} so far, worth {achVal}.", figures: [`achN@${COUNT}`, `achVal@${VALUE}`] },
+      { name: "main", caption: "The PMO records its achievements: {achN} so far, with date, team and details.", figures: [`achN@${COUNT}`] },
     ],
-    short: "PMO Achievements: {achN} recorded so far.", fallbacks: ["short"], bare: "PMO Achievements: what the office has achieved, and when." }],
+    short: "The PMO records its achievements: {achN} so far.", fallbacks: ["short"], bare: "The PMO records what it achieves, and when." }],
   steps: (H, p) => {
     // The medal in this year's ribbon; the newest one's button when the year has none, or its month has more than the ribbon shows.
     const medal = () => H.q(H.attr("data-ribbon-medal", p.id)) || H.q("[data-pa-latest]");
@@ -42,12 +41,12 @@ export default {
         { say: "s31" },
         { do: "revealNav", arg: "achievements" },
         { nav: "achievements", ready: COUNT },
-        { spot: p.value ? [COUNT, VALUE] : [COUNT], pad: 5 },
-        ...(p.value ? [{ word: amount(p.value)[2], ifWord: true }, { figures: true, when: open }] : []),
-        { after: 2, scroll: p.id ? RIBBON : "[data-pa-latest]", block: "center" },
+        { spot: [COUNT], pad: 10, fit: true },
+        ...(p.value ? [{ word: "worth", frac: 0.7, spot: [VALUE], pad: 10 }, { word: amount(p.value)[2], ifWord: true }, { figures: true, when: open }] : []),
+        { after: 3, scroll: p.id ? RIBBON : "[data-pa-latest]", block: "center" },
         { spot: [p.id ? RIBBON : "[data-pa-latest]"] },
         { hover: medal, label: "a medal" },
-        { after: 3.6, figures: true, when: (a) => !p.value || !open(a) },
+        { after: 4.4, figures: true, when: (a) => !p.value || !open(a) },
         { click: medal, label: "a medal", when: open },
         { wait: READING, label: "the achievement", when: open },
         // Its title, date and details, not the buttons below them.

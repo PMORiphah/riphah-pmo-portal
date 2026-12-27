@@ -12,10 +12,11 @@
 //          null    always sent as null (not shown on toured screens)
 //          path    project_attachments.file_path rewrite (site_visit → "sim-media/<key>", else "sim-unavailable/<id>")
 //          body    kept only on rows of the plan's thread (comments: plan.updates.projectId;
-//                  past_project_updates: plan.past.id), else null
+//                  past_project_updates: plan.past.id; past_project_summary: that project's own row), else null
 //          figures kept only on plan.report.id, else null; the top risks' mitigation texts are
 //                  emptied (mitigation_plan has the null policy)
-//   free text (TEXT_COLUMNS): email addresses and phone numbers inside it become TEXT_MASK
+//   every text column but ids, codes, dates and names (isTextColumn), and every text inside a j column:
+//                  email addresses, phone and identity numbers become TEXT_MASK
 import { PACK_TABLES, PACK_KEYS, PACK_SETTINGS } from "../packs/index.js";
 
 export const MASK = Object.freeze({ email: "hidden for the presentation", phone: "hidden" });
@@ -24,10 +25,11 @@ export const MASK = Object.freeze({ email: "hidden for the presentation", phone:
 // plan is worked out (snapshot.js), refused by validate.js if one is left. Email addresses, numbers
 // dialled with + or 00, and national numbers of 10-11 digits (0300-1234567, 051-1234567).
 export const TEXT_MASK = Object.freeze({ email: "(email hidden)", phone: "(phone hidden)", cnic: "(ID number hidden)" });
-export const TEXT_COLUMNS = Object.freeze(["body", "notes", "note", "reason_open", "payee", "particulars", "title", "description", "details", "summary", "revised_title", "change_name"]);
+/** Text that is never searched for contact details: codes, keys and names, whose digits only look like a number to dial. */
+const PLAIN_TEXT = /(^|_)(id|code|name|names|number|po_item|key|username|period|version|thread)$|^(month|fiscal_year|launch_year|report_date|material_group|profit_center)$/;
 const EMAIL_IN_TEXT = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const PHONE_IN_TEXT = /(?:\+|\b00)\d[\d\s().-]{7,}\d|\b0\d{2,3}[\s-]?\d{7,8}\b|\b03\d{2}[\s-]\d{3}[\s-]?\d{4}\b/g;
-const CNIC_IN_TEXT = /\b\d{5}-\d{7}-\d\b/g;   // a national identity number
+const CNIC_IN_TEXT = /\b\d{5}-?\d{7}-?\d\b/g;   // a national identity number, with or without its dashes
 /** The text with every email address, phone number and identity number replaced by TEXT_MASK. */
 export function scrubContacts(s) {
   if (typeof s !== "string" || !s) return s;
@@ -44,8 +46,8 @@ export function hasContact(s) {
   EMAIL_IN_TEXT.lastIndex = 0; PHONE_IN_TEXT.lastIndex = 0; CNIC_IN_TEXT.lastIndex = 0;
   return hit;
 }
-/** A free-text column whose contact details are scrubbed (type t, named in TEXT_COLUMNS). */
-export const isTextColumn = (c) => !!c && c.type === "t" && TEXT_COLUMNS.includes(c.name);
+/** True for a text column whose contact details are scrubbed. */
+export const isTextColumn = (c) => !!c && c.type === "t" && c.policy !== "mask" && c.policy !== "path" && (c.name === "change_name" || !PLAIN_TEXT.test(c.name));   // a change request's name is a sentence
 
 export const SETTINGS_KEYS = Object.freeze(["dashboard_kpis", "dashboard_breakdowns", "dashboard_title", "fiscal_year",
   "about_us", "team_config", "contact_info", ...PACK_SETTINGS]);
@@ -87,7 +89,7 @@ export const TABLES = Object.freeze({
   segments: { cols: "id:u,name:t,sort_order:n", rows: 200 },
   cost_centers: { cols: "id:u,code:t,name:t,sort_order:n", rows: 500 },
   project_assignments: { cols: "id:u,user_id:u,project_id:u,assigned_by:u,assigned_at:ts", rows: 2000 },
-  user_profiles: { cols: "id:u,username:t,full_name:t,email:t:mask,role:e,is_active:b,created_at:ts,updated_at:ts,phone:t:mask,whatsapp_opt_in:b", order: "role.asc,username.asc", rows: 300 },
+  user_profiles: { cols: "id:u,username:t,full_name:t,email:t:mask,role:e,is_active:b,created_at:ts,updated_at:ts,phone:t:mask,whatsapp_opt_in:b,designation:t", order: "role.asc,username.asc", rows: 300 },
   carry_forward_projects: { cols: "id:u,code:t,region:t,name:t,amount:n,status:t,created_at:ts", rows: 1000 },
   project_cashflows: { cols: "id:u,project_id:u,project_name:t,campus:t,sector:t,organization:t,cost_centre:t,project_type:t,priority:t,month:d,amount:n,bucket:e,planned_start:d,planned_end:d,source_row:n,created_by:u,created_at:ts", rows: 5000 },
   project_risks_scored: { cols: "id:u,project_id:u,title:t,description:t:null,category:e,probability:e,impact:e,status:e,owner:t,mitigation_plan:t:null,date_identified:d,date_last_reviewed:d,created_by:u,created_by_name:t,created_at:ts,updated_at:ts,project_name:t,project_code:t,project_campus:t,severity:t", order: "date_identified.desc", rows: 2000 },
@@ -101,11 +103,12 @@ export const TABLES = Object.freeze({
   project_tasks: { cols: TASK.replace("{fk}", "project_id"), plan: "project_id=eq.{storyId}", rows: 2000 },
   project_task_rollup: { cols: ROLLUP.replace("{fk}", "project_id"), rows: 1000 },
   project_attachments: { cols: "id:u,project_id:u,file_name:t,file_path:t:path,file_size:n,mime_type:t,uploaded_by:u,uploaded_by_name:t,uploaded_at:ts,kind:t,sort_order:n", rows: 2000 },
-  comments: { cols: "id:u,project_id:u,parent_id:u,author_id:u,author_name:t,author_role:e,body:t:body,is_read_by_pmo:b,created_at:ts,updated_at:ts", rows: 5000 },
+  comments: { cols: "id:u,project_id:u,parent_id:u,author_id:u,author_name:t,author_role:e,body:t:body,is_read_by_pmo:b,created_at:ts,updated_at:ts,kind:t,data:j:body", rows: 5000 },
+  project_update_status: { cols: "project_id:u,request_id:u,requested_at:ts,requested_by:t,pending_since:ts,update_id:u,updated_at:ts,updated_by:t,overall:t,pct:n", rows: 1000 },
   comment_reads: { cols: "user_id:u,comment_id:u,read_at:ts", rows: 20000 },
-  past_project_summary: { cols: "id:u,code:t,name:t,campus:t,fiscal_year:t,approved_amount:n,released_amount:n,pm_user_id:u,status:e,reason_open:t,notes:t,last_followed_up:d,created_by:u,created_at:ts,updated_at:ts,pm_name:t,update_count:n,last_update_at:ts,last_update_role:e,days_since_followup:n,start_date:d,end_date:d,actual_start_date:d,actual_end_date:d,revised_end_date:d,budget_release_date:d", rows: 1000 },
+  past_project_summary: { cols: "id:u,code:t,name:t,campus:t,fiscal_year:t,approved_amount:n,released_amount:n,pm_user_id:u,status:e,reason_open:t,notes:t,last_followed_up:d,created_by:u,created_at:ts,updated_at:ts,pm_name:t,update_count:n,last_update_at:ts,last_update_role:e,days_since_followup:n,start_date:d,end_date:d,actual_start_date:d,actual_end_date:d,revised_end_date:d,budget_release_date:d,status_requested_at:ts,status_requested_by:t,status_pending_since:ts,status_at:ts,status_pct:n,status_justification:t:body,status_by:t", rows: 1000 },
   past_projects: { cols: "id:u,code:t,name:t,campus:t,fiscal_year:t,status:e,pm_user_id:u,released_amount:n", rows: 1000 },
-  past_project_updates: { cols: "id:u,past_project_id:u,author_id:u,author_name:t,author_role:e,body:t:body,created_at:ts", rows: 5000 },
+  past_project_updates: { cols: "id:u,past_project_id:u,author_id:u,author_name:t,author_role:e,body:t:body,created_at:ts,kind:t,pct_complete:n,justification:t:body", rows: 5000 },
   past_pm_messages: { cols: "id:u,pm_user_id:u,past_project_id:u,author_id:u,author_name:t,author_role:e,body:t:null,created_at:ts", rows: 5000 },
   past_chat_reads: { cols: "user_id:u,thread:t,read_at:ts", rows: 5000 },
   past_project_task_rollup: { cols: ROLLUP.replace("{fk}", "past_project_id"), rows: 1000 },
@@ -118,7 +121,7 @@ export const TABLES = Object.freeze({
 // Key columns (never null; used by the backend engine and the validator).
 export const KEYS = Object.freeze({ settings: ["key"], comment_reads: ["user_id", "comment_id"], past_chat_reads: ["user_id", "thread"],
   board_report_recipients: ["report_id", "user_id"], portfolio_dashboard: [], investment_metrics: [],
-  project_task_rollup: ["project_id"], past_project_task_rollup: ["past_project_id"], ...PACK_KEYS });
+  project_task_rollup: ["project_id"], past_project_task_rollup: ["past_project_id"], project_update_status: ["project_id"], ...PACK_KEYS });
 export const keysOf = (t) => KEYS[t] || ["id"];
 
 /** [{ name, type, policy }] for a table (null for a table outside the allow-list). */

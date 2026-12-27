@@ -113,7 +113,8 @@ function start() {
       gap(`rpc ${name} ${S(body || {}).slice(0, 80)}`); return json(404, { code: "PGRST202", message: `No ${name} in the check kit` }); }
     if (path.startsWith("/functions/v1/")) { const name = path.slice(14).split("/")[0]; if (!["files", "ai"].includes(name)) W.push({ at: Date.now(), method, path: path + u.search, body });
       if (name in moreFn) return json(200, moreFn[name]); if (FN[name]) return json(200, FN[name](body)); return json(200, { ok: true, sent: 0 }); }
-    if (path.startsWith("/storage/v1/object/sign/")) { const p = path.slice(24), one = (x) => ({ error: null, path: x, signedURL: `/object/sign/${x}?token=check` }); return json(200, Array.isArray(body?.paths) ? body.paths.map((x) => ({ ...one(`${p}/${x}`), path: x })) : one(p)); }
+    // Asking for a link is a POST; reading through it (GET) goes on to the kit, which answers with a drawn photo.
+    if (method === "POST" && path.startsWith("/storage/v1/object/sign/")) { const p = path.slice(24), one = (x) => ({ error: null, path: x, signedURL: `/object/sign/${x}?token=check` }); return json(200, Array.isArray(body?.paths) ? body.paths.map((x) => ({ ...one(`${p}/${x}`), path: x })) : one(p)); }
     if (path.startsWith("/storage/v1/")) { if (method !== "GET") { W.push({ at: Date.now(), method, path, body }); return json(200, { Key: path }); } return native(u.href); }
     if (path.startsWith("/rest/v1/")) { const table = path.slice(9);
       if (method === "GET" || method === "HEAD") { if (db[table]) checkCols(table, u.searchParams); else gap(`unknown table ${table}`);

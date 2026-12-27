@@ -23,7 +23,7 @@
 //
 // Data exists here only in memory, from the hand-over; nothing in this file names a person, a
 // project, a campus or a figure.
-import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { RunClock, sleepRun, tick } from "./director/clock.js";
 import { Director, LIMIT } from "./director/engine.js";
@@ -49,6 +49,7 @@ import { fingerprintOf } from "./live/canon.js";
 import { fmtM } from "./live/format.js";
 
 import { PACKS } from "./packs/index.js";
+import { TITLES } from "./live/lines.js";   // the gold line over the sentence, and the presenter's notes
 
 const App = lazy(() => import("../App.jsx"));
 
@@ -64,12 +65,6 @@ const UI_KEYS = { session: ["pmo-campus-view"], local: ["pmo_recent_projects"] }
 const CONTROL_KEYS = new Set([" ", ".", "b", "B", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "c", "C", "Home", "Escape"]);
 // The keys the Begin screen's own controls use (buttons, the voice switch and list, its scrolling).
 const BEGIN_KEYS = new Set(["Tab", "Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
-
-// The screens, for the presenter's notes (no data).
-const SCREENS = { 0: "Opening", 1: "Capex Dashboard", 2: "Investments", 3: "PDD Status", 4: "Released and paid", 5: "Cashflows",
-  6: "Projects", 7: "Documents", 8: "Work breakdown", 9: "Timeline", 10: "Performance", 11: "Risk Register", 12: "Campus Compare",
-  13: "Assign PM", 14: "User Management", 15: "Updates", 16: "Open Past Projects", 17: "Gallery", 18: "Monthly Report", 19: "Team & About",
-  20: "Closing", ...Object.fromEntries(PACKS.map((p) => [p.scene, p.title])) };
 
 const setSimPhase = (phase) => { try { if (window.__PMO_SIM_STATE__) Object.assign(window.__PMO_SIM_STATE__, { phase }); } catch { /* ignore */ } };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -198,7 +193,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
   if (!core.current) {
     const lines = narration.lines;
     const meta = {
-      plan, asOf: plan.asOf, code: snapshot.code,
+      plan, asOf: plan.asOf, code: snapshot.code, titles: TITLES,
       chapters: narration.chapters.map((c) => ({ ...c, scenes: [...c.scenes] })),
       scenes: narration.scenes.map((s) => ({ n: s.n, start: s.start })),
       tables: { campuses: snapshot.tables?.campuses || [], user_profiles: snapshot.tables?.user_profiles || [] },
@@ -543,6 +538,16 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
     return () => window.removeEventListener("keydown", onKey, true);
   }, [director, phase, confirm, menu, restart, askExit, cancelExit]);
 
+  // The window is minimised or covered: the film waits, and stays paused with its controls shown until the presenter goes on.
+  useEffect(() => {
+    const f = () => { if (document.hidden) director.pause(); };
+    document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f);
+  }, [director]);
+
+  // The daily briefing is written by an assistant and says so; it has its own scene (21) and stays away until then.
+  const calm = running && st.scene < scenes.findIndex((s) => s.n === 21);
+  useLayoutEffect(() => { document.documentElement.toggleAttribute("data-sim-calm", calm); return () => document.documentElement.removeAttribute("data-sim-calm"); }, [calm]);
+
   // ── what the Begin screen shows ───────────────────────────────────────────────────────────────
   const begin = useMemo(() => {
     const rep = prep.report;
@@ -572,8 +577,8 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
     const notes = [];
     if (rep && !rep.critical.ok) notes.push({ tone: "bad", text: `${rep.critical.reason}${rep.critical.detail ? ` (${rep.critical.detail})` : ""}` });
     for (const s of rep?.scenes || []) {
-      if (s.skipped) notes.push({ tone: "warn", text: `Scene ${s.n} ${SCREENS[s.n] || ""} is left out: ${s.reason || "not ready"}.` });
-      for (const t of s.notes || []) if (/ line is used$/.test(t)) notes.push({ tone: "info", text: `Scene ${s.n} ${SCREENS[s.n] || ""}: ${t}.` });
+      if (s.skipped) notes.push({ tone: "warn", text: `Scene ${s.n} ${TITLES[s.n] || ""} is left out: ${s.reason || "not ready"}.` });
+      for (const t of s.notes || []) if (/ line is used$/.test(t)) notes.push({ tone: "info", text: `Scene ${s.n} ${TITLES[s.n] || ""}: ${t}.` });
     }
     const notices = [];
     if (snapshot.leftOut > 0) notices.push({ tone: "info", text: `${plural(snapshot.leftOut, "item")} left out at the PMO's choice.` });
@@ -665,7 +670,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
         ? <SharedStart leaving={leaving} data={sharedView} voice={voice} onStart={startRun} onExit={exit} />
         : <BeginScreen leaving={leaving} data={begin} voice={voice} onStart={startRun} onRefresh={doRefresh} />
       )}
-      {st.phase === "closing" && (
+      {st.phase === "closing" && view.gone && (
         <ClosingCard caption={st.caption} hhmm={hhmm} asOfText={asOfText} chapters={meta.chapters} report={director.report} notice={closingNotice}
           refreshing={refreshing} onChapter={pickChapter} onRestart={restart} onRefresh={onRefresh ? doRefresh : null} onExit={askExit} />
       )}

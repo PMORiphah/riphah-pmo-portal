@@ -7,11 +7,13 @@
 import { all } from "./dom.js";
 import { stuck } from "./stage.js";
 
-const DIM = 0.22, OUT = 150, IN = 260, SETTLE = 3, PATIENCE = 800, MAX = 3, EDGE = 4;
+const DIM = 0.22, OUT = 150, IN = 260, SETTLE = 3, PATIENCE = 800, MAX = 2, EDGE = 8;
 const W = () => window.innerWidth, H = () => window.innerHeight, sum = (b) => b.w * b.h;
 const join = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y, r: Math.max(a.r, b.r) }; };
 const near = (a, b, d) => a.x < b.x + b.w + d && b.x < a.x + a.w + d && a.y < b.y + b.h + d && b.y < a.y + a.h + d;
 const same = (a, b) => a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i].x) + Math.abs(p.y - b[i].y) + Math.abs(p.w - b[i].w) + Math.abs(p.h - b[i].h) < 1);
+
+const rectOf = (el, fit) => { if (!fit) return el.getBoundingClientRect(); const g = document.createRange(); g.selectNodeContents(el); return g.getBoundingClientRect(); };
 
 export class Spotlight {
   constructor(film = null) { this.film = film; this.want = null; this.lamps = []; this.dim = 0; this.goal = 0; this.dim01 = 1; this.nodes = null; this.clips = new WeakMap(); this.film0 = []; this.last = 0; this.drawnPath = ""; }
@@ -20,10 +22,10 @@ export class Spotlight {
   attach(nodes) { this.nodes = nodes; if (!nodes) { this.lamps = []; this.drawnPath = ""; } }
 
   /** targets: selectors, elements or functions (looked up in every frame), or { union: target } for one area around everything it finds.
-   *  mode "ring": the edge without the dark (a dialog brings its own). dim: 0 to 1 of the usual depth. */
-  set(targets, { mode = "dim", pad = 8, dim = 1, hint = null } = {}) {
+   *  fit: around the words only, not the empty rest of their line. mode "ring": the edge without the dark (a dialog brings its own). dim: 0 to 1 of the usual depth. */
+  set(targets, { mode = "dim", pad = 8, dim = 1, hint = null, fit = false } = {}) {
     const list = Array.isArray(targets) ? targets : targets ? [targets] : [];
-    this.want = list.length ? { list, mode, pad, hint, at: performance.now(), still: 0, boxes: [], lit: false } : null;
+    this.want = list.length ? { list, mode, pad, hint, fit, at: performance.now(), still: 0, boxes: [], lit: false } : null;
     this.dim01 = mode === "ring" ? 0 : dim; this.release(); this.onFilm();
   }
   clear() { this.want = null; this.release(); this.onFilm(); }
@@ -39,36 +41,38 @@ export class Spotlight {
   onFilm() { for (const n of this.film0) n.removeAttribute("data-lit"); this.film0 = (this.want?.list || []).flatMap((t) => (typeof t === "string" ? all(t) : [])).filter((n) => !document.body.contains(n)); for (const n of this.film0) n.setAttribute("data-lit", ""); }
 
   /** The part of an element that can be seen: inside every scrolling box around it, the window, and above the caption bar. */
-  see(el) {
-    if (!el.isConnected || !document.body.contains(el)) return null; const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
+  see(el, fit) {
+    if (!el.isConnected || !document.body.contains(el) || (this.over && !this.over.contains(el))) return null; const r = rectOf(el, fit); if (r.width < 1 || r.height < 1) return null;
     let up = this.clips.get(el); if (!up) { up = []; for (let p = el.parentElement, fixed = getComputedStyle(el).position === "fixed"; p && p !== document.body && !fixed; p = p.parentElement) { const s = getComputedStyle(p); if (/auto|scroll|hidden|clip/.test(s.overflow + s.overflowY)) up.push(p); fixed = s.position === "fixed"; } this.clips.set(el, up); }
     let x1 = Math.max(0, r.left), y1 = Math.max(0, r.top), x2 = Math.min(W(), r.right), y2 = Math.min(H(), r.bottom);
     for (const p of up) { const q = p.getBoundingClientRect(); x1 = Math.max(x1, q.left); y1 = Math.max(y1, q.top + (p.scrollTop > 0 ? stuck(p, el) : 0)); x2 = Math.min(x2, q.right); y2 = Math.min(y2, q.bottom); }
     return x2 - x1 < 2 || y2 - y1 < 2 ? null : { x: x1, y: y1, w: x2 - x1, h: y2 - y1, r: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 };
   }
+  /** An open window of the portal: what lies behind it is not lit. */
+  dialog() { const l = document.querySelectorAll('body [role="dialog"][aria-modal="true"]'); for (let i = l.length - 1; i >= 0; i--) if (l[i].offsetWidth > 60) return l[i]; return null; }
   /** One area around some elements, with air around it; it remembers whose it is. */
-  box(src, pad) {
-    const rs = src.map((e) => this.see(e)).filter(Boolean); if (!rs.length) return null; const b = rs.reduce(join), edge = this.film?.menuEdge || 0, left = edge && b.x >= edge - 1 ? edge + EDGE : EDGE, x = Math.max(b.x - pad, left), y = Math.max(b.y - pad, EDGE);
-    const w = Math.min(b.x + b.w + pad, W() - EDGE) - x, h = Math.min(b.y + b.h + pad, H() - EDGE) - y; return w > 2 && h > 2 ? { x, y, w, h, r: Math.max(8, Math.min(22, (b.r || 6) + pad * 0.75)), src, pad } : null;
+  box(src, pad, fit) {
+    const rs = src.map((e) => this.see(e, fit)).filter(Boolean); if (!rs.length) return null; const b = rs.reduce(join), edge = this.film?.menuEdge || 0, left = edge && b.x >= edge - 1 ? edge + EDGE : EDGE, x = Math.max(b.x - pad, left), y = Math.max(b.y - pad, EDGE);
+    const w = Math.min(b.x + b.w + pad, W() - EDGE) - x, h = Math.min(b.y + b.h + pad, H() - EDGE) - y; return w > 2 && h > 2 ? { x, y, w, h, r: Math.max(8, Math.min(22, (b.r || 6) + pad * 0.75)), src, pad, fit } : null;
   }
-  measure({ list, pad }) {
-    let out = list.flatMap((t) => { const uni = t && typeof t === "object" && !t.nodeType && "union" in t, els = all(uni ? t.union : t); return uni ? [this.box(els, pad)] : els.map((e) => this.box([e], pad)); }).filter(Boolean);
-    // Neighbours share one light, and there are never more than three.
+  measure({ list, pad, fit }) {
+    let out = list.flatMap((t) => { const uni = t && typeof t === "object" && !t.nodeType && "union" in t, els = all(uni ? t.union : t); return uni ? [this.box(els, pad, fit)] : els.map((e) => this.box([e], pad, fit)); }).filter(Boolean);
+    // Neighbours share one light, and there are never more than two.
     for (;;) {
       let best = null; for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) { const extra = sum(join(out[i], out[j])) - sum(out[i]) - sum(out[j]), close = near(out[i], out[j], 5); if ((close || out.length > MAX) && (!best || (close && !best.close) || (close === best.close && extra < best.extra))) best = { i, j, extra, close }; }
-      if (!best) return out; const m = { ...join(out[best.i], out[best.j]), src: [...out[best.i].src, ...out[best.j].src], pad }; out = out.filter((_, k) => k !== best.i && k !== best.j); out.splice(best.i, 0, m);
+      if (!best) return out; const m = { ...join(out[best.i], out[best.j]), src: [...out[best.i].src, ...out[best.j].src], pad, fit }; out = out.filter((_, k) => k !== best.i && k !== best.j); out.splice(best.i, 0, m);
     }
   }
 
   /** A tall area's light ends at the caption bar instead of running on beneath it. */
   above(b) {
     const f = this.film; if (!f) return b; const c = f.barIn(), x = b.x < c.x + c.w && b.x + b.w > c.x; if (!x) return b;
-    const y1 = f.state.top ? Math.max(b.y, c.y + c.h) : b.y, y2 = f.state.top ? b.y + b.h : Math.min(b.y + b.h, c.y); return y2 - y1 < 30 ? b : { ...b, y: y1, h: y2 - y1 };
+    const y1 = f.state.top ? Math.max(b.y, c.y + c.h) : b.y, y2 = f.state.top ? b.y + b.h : Math.min(b.y + b.h, c.y - 12); return y2 - y1 < 30 ? b : { ...b, y: y1, h: y2 - y1 };
   }
 
   /** Runs in every frame, after scrolling and the camera. */
   step(now) {
-    const n = this.nodes, dt = Math.min(400, now - this.last); this.last = now; if (!n) return; const w = this.want, free = this.film ? this.film.inPlace : true;
+    const n = this.nodes, dt = Math.min(400, now - this.last); this.last = now; if (!n) return; this.over = this.want || this.lamps.length ? this.dialog() : null; const w = this.want, free = this.film ? this.film.inPlace : true;
     if (w && free) {
       const boxes = this.measure(w); w.still = boxes.length && same(boxes, w.boxes) ? w.still + 1 : 0; w.boxes = boxes;
       if (!w.lit && boxes.length && (w.still >= SETTLE || now - w.at > PATIENCE)) {
@@ -80,7 +84,7 @@ export class Spotlight {
       }
     }
     if (w) w.at = free ? w.at : now;
-    for (const l of this.lamps) if (l.out) { const b = this.box(l.b.src, l.b.pad); if (b) l.b = this.above(b); else l.a = 0; }   // it goes out on its element, or at once when that has left the picture
+    for (const l of this.lamps) if (l.out) { const b = this.box(l.b.src, l.b.pad, l.b.fit); if (b) l.b = this.above(b); else l.a = 0; }   // it goes out on its element, or at once when that has left the picture
     const going = this.lamps.some((l) => l.out);
     for (const l of this.lamps) { if (l.wait && !going) l.wait = false; l.a = l.out ? Math.max(0, l.a - dt / OUT) : l.wait ? 0 : Math.min(1, l.a + dt / IN); }
     for (const l of this.lamps) if (l.out && !l.a) this.drop(l);

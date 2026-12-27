@@ -43,14 +43,14 @@ export default {
   slots: {
     ssWord: (p) => ({ cap: p.word, say: p.word, screen: { default: p.project, doc: p.doc, record: p.record } }),   // on screen: what the word finds
   },
-  lines: [{ id: "s23", minHold: 6.5,
+  lines: [{ id: "s23", minHold: 6.2,
     main: [
-      { name: "all", when: (p) => p.years && p.doc, caption: "One search across projects of every year and their documents: here, for “{ssWord}”.", figures: [`ssWord@${BOX}`], checks: [`ssWord.doc@${BOX}`] },
-      { name: "papers", when: (p) => !!p.doc, caption: "One search across projects and the documents that mention them: here, for “{ssWord}”.", figures: [`ssWord@${BOX}`], checks: [`ssWord.doc@${BOX}`] },
-      { name: "years", when: (p) => p.years, caption: "One search across the projects of every year: here, for “{ssWord}”.", figures: [`ssWord@${BOX}`] },
-      { name: "main", caption: "One search across the whole portal: here, for “{ssWord}”.", figures: [`ssWord@${BOX}`] },
+      { name: "all", when: (p) => p.years && p.doc, caption: "One search reaches the projects of every year and their documents. Here: “{ssWord}”.", figures: [`ssWord@${BOX}`], checks: [`ssWord.doc@${BOX}`] },
+      { name: "papers", when: (p) => !!p.doc, caption: "One search reaches projects and the documents that mention them. Here: “{ssWord}”.", figures: [`ssWord@${BOX}`], checks: [`ssWord.doc@${BOX}`] },
+      { name: "years", when: (p) => p.years, caption: "One search reaches the projects of every year. Here: “{ssWord}”.", figures: [`ssWord@${BOX}`] },
+      { name: "main", caption: "One search reaches the whole portal. Here: “{ssWord}”.", figures: [`ssWord@${BOX}`] },
     ],
-    short: "One search for everything: here, “{ssWord}”.", fallbacks: ["short"], bare: "One search finds projects, pages and records across the portal." }],
+    short: "One search for everything. Here: “{ssWord}”.", fallbacks: ["short"], bare: "One search reaches projects, pages and records." }],
   steps: (H, p) => {
     const open = () => !!H.q(BOX), more = p.doc || p.record;
     return {
@@ -58,12 +58,13 @@ export default {
         { say: "s23" },
         { click: '[data-tour="search-trigger"]', unless: open, label: "Search everything" },
         { wait: INPUT, label: "the search box" },
-        { spot: [`${BOX} > div:first-child`], pad: 4, view: { max: 1.3 } },
+        { spot: [`${BOX} > div:first-child`], pad: 4, view: { max: 1.5 } },
         { type: INPUT, text: p.word, cps: 11 },
         { wait: hits("project"), min: 1, label: "the projects it finds" },
         ...(more ? [{ wait: hits(...RECORDS), min: 1, label: "the documents and records it finds" }] : []),
-        { spot: [{ union: hits("project", "sap") }], pad: 3, view: { max: 1.3 } },
-        ...(more ? [{ after: 4.3, scroll: hits(...RECORDS), block: "center" }, { spot: [{ union: () => H.qa(hits(...RECORDS)).slice(0, 3) }], pad: 3, view: { max: 1.3 } }] : []),
+        // What it finds, in the order it is said: the projects, then the documents (on screen before they are named).
+        { spot: [{ union: () => H.qa(hits("project", "sap")).slice(0, 4) }], pad: 3, view: { max: 1.5 } },
+        ...(more ? [{ word: "documents", frac: 0.7, scroll: hits(...RECORDS), block: "center" }, { spot: [{ union: () => H.qa(hits(...RECORDS)).slice(0, 3) }], pad: 3, view: { max: 1.5 } }] : []),
         { endLine: true },
         { key: "Escape", when: open },
         { wait: BOX, gone: true },
