@@ -704,7 +704,7 @@ ${H}[data-calm] .past-dot { animation: none !important; }
 /* PM avatar: the gold disc deepens so its white initial reads */
 ${H} div[style*="rgb(138, 88, 16)"] { background: linear-gradient(135deg, #B0701A, #6B4108) !important; }
 /* badges and buttons in the project header sit on frosted glass, not on the water */
-${H} [data-tour="detail-badges"] > span[style*="border"], ${H} [data-tour="detail-hero"] button:not([style*="color: rgb(255, 255, 255)"]) { box-shadow: inset 0 0 0 100px rgba(255,255,255,.62) !important; }
+${H} [data-tour="detail-badges"] > span[style*="border"]:not([data-pending-pr]), ${H} [data-pcr-badge] > span, ${H} [data-tour="detail-hero"] button:not([style*="color: rgb(255, 255, 255)"]):not([data-pcr-badge]) { box-shadow: inset 0 0 0 100px rgba(255,255,255,.62) !important; }
 /* Updates: the list and the thread are frosted panes standing in the pool */
 ${H} [data-tour="updates-list"] { background: linear-gradient(180deg, rgba(250,253,253,.94), rgba(244,250,251,.90)) !important; box-shadow: inset -1px 0 0 rgba(14,133,151,.16), 6px 0 24px -18px rgba(10,94,158,.35); }
 ${H} [data-tour="updates-thread"] { background: rgba(247,252,252,.80) !important; }

@@ -10,6 +10,7 @@ import { TYPE, SP, R, MOTION, BRAND, DATA, DK } from "./theme.js";
 import { Button, Input, Select, Modal, Section, SectionTitle, EmptyState, useViewport } from "./ui.jsx";
 import { ChartCard, yAxisWidth } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
+import { PAST_LABEL } from "./allProjects/flags.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BENEFITS REALIZATION (PMO, 5 Nov 2026; asked for by the Chancellor and senior management)
@@ -99,7 +100,7 @@ function BenefitBanner({ T, cat, title, sub, stats, onAdd, compact }) {
 const FYS = ["FY 25-26", "FY 26-27"];
 const STAGE = { pdd_not_submitted: "PDD not submitted", identified: "PDD submitted", mt_review: "MT Review", ed_review: "ED Review",
   df_review: "DF Review", approved: "Approved", closed: "Closed" };
-const reason = (s) => s === "open_past" ? "Still open on Past Projects"
+const reason = (s) => s === "open_past" ? `Not closed yet on ${PAST_LABEL}`
   : s === "not_in_portal" ? "Not found among FY 26-27 projects"
   : String(s || "").startsWith("stage:") ? `FY 26-27 stage: ${STAGE[s.slice(6)] || s.slice(6)} (shown once Closed)` : "Waiting";
 
@@ -802,7 +803,7 @@ function EditBenefit({ T, compact, row, supa, session, onClose, onSaved }) {
           </select>
         </L>
         <L T={T} label="Project name" wide><input value={f.project_name} onChange={e => set("project_name", e.target.value)} style={box} /></L>
-        <L T={T} label="Project ID" hint={isNew ? "Shown once this project is finished (FY 26-27: Closed; FY 25-26: not open on Past Projects)." : null}>
+        <L T={T} label="Project ID" hint={isNew ? `Shown once this project is finished (FY 26-27: Closed; FY 25-26: closed on ${PAST_LABEL}, or not listed there).` : null}>
           <input value={f.project_code} onChange={e => set("project_code", e.target.value)} style={{ ...box, fontFamily: "ui-monospace,Consolas,monospace" }} placeholder="IT.271107-01" />
         </L>
         <L T={T} label="Campus / site"><input value={f.campus} onChange={e => set("campus", e.target.value)} style={box} /></L>

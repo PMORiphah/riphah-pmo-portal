@@ -107,8 +107,8 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const table = (x) => (x.kind === "past" ? "past_projects" : "projects");
   const patch = async (path, body) => { const r = await supa(`/rest/v1/${path}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(body) }, session.access_token); if (!r?.length) throw new Error("Nothing was saved."); };
   const act = async (x, fn, done) => { setBusy(x.key); try { await fn(); toast(done); await load(); setAsk(null); } catch (e) { if (!e?.refusalShown) toast({ tone: "danger", title: "Not saved", message: e?.message || "Check the connection and try again." }); } setBusy(null); };
-  // The portal's figure is checked again on the server: if someone changed it meanwhile, nothing is overwritten.
-  const take = (x) => act(x, () => patch(`${table(x)}?id=eq.${x.record.id}&${x.column}=${x.portal === 0 ? `in.(0)` : `eq.${x.record[x.column]}`}`, { [x.column]: x.value }),
+  // The portal's figure is checked again on the server: if someone changed it meanwhile, nothing is overwritten. No figure yet = 0.
+  const take = (x) => act(x, () => patch(`${table(x)}?id=eq.${x.record.id}&${x.portal === 0 ? `or=(${x.column}.is.null,${x.column}.eq.0)` : `${x.column}=eq.${x.record[x.column]}`}`, { [x.column]: x.value }),
     { tone: "success", title: "SAP figure used", message: `${x.record.name}: ${FIELD[x.field].toLowerCase()} is now PKR ${full(x.value)}.` });
   const keep = (x, on) => act(x, () => { const kept = { ...(x.sap.kept || {}) }, k = `${x.kind}.${x.field}`; if (on) kept[k] = { sap: x.value, at: new Date().toISOString() }; else delete kept[k]; return patch(`sap_projects?sap_id=eq.${encodeURIComponent(x.sap.sap_id)}`, { kept }); },
     on ? { tone: "info", message: `Left as it is. It comes back if SAP's figure changes.` } : { tone: "info", message: "Back on the list." });
