@@ -115,9 +115,12 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
     }
   };
   const shine = async (el, o, ms, smooth) => {
-    const my = job.current, dy = bring(el, o, smooth), b = light.current.want(el, o);
+    const my = job.current, dy = bring(el, o, smooth), b = light.current.want(el, o), was = light.current.box;
     lit.current = null;
-    o.cut = sit(el, o, dy).cut;
+    const s = sit(el, o, dy);
+    o.cut = s.cut;
+    // The card's new place is where the light still stands: the light closes meanwhile, and opens on the next thing.
+    if (o.stay && was && s.x < was.r && s.x + s.w > was.l && s.y - OVER < was.b && s.y + s.h > was.t) light.current.shut(170);
     look(b);
     await clear({ ...b, t: b.t - dy, b: Math.min(b.b - dy, o.cut ?? Infinity) });
     if (my !== job.current) return;
@@ -146,6 +149,12 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
     }
     if (act) await act(el); else el?.click();
   };
+
+  // Resolves when the person moves the mouse, turns its wheel or presses. A page that changes under a resting mouse does not count.
+  const stirred = () => new Promise((ok) => {
+    const kinds = ["pointermove", "wheel", "pointerdown"], on = (e) => { if (e.type === "pointermove" && !e.movementX && !e.movementY) return; kinds.forEach((k) => removeEventListener(k, on, true)); ok(); };
+    kinds.forEach((k) => addEventListener(k, on, { capture: true, passive: true }));
+  });
 
   // A ring where the assistant presses something that is lit already.
   const tap = (el) => {
@@ -228,7 +237,10 @@ export default function DeskTour({ T, nav, facts, from, resume, small, onEnd, on
     if (s.show) { try { done = await s.show(el, live, lead, tap); } catch { /* the words still hold */ } }
     if (!live()) { done?.(); return; }
     if (done) undo.current = done;
-    light.current.set({ live: !!s.live });
+    if (!s.live) return light.current.set({ live: false });
+    // The mouse may be resting on the page where the card stood: what is lit answers from its first real movement, not before.
+    if (matchMedia("(hover: hover)").matches) await stirred();
+    if (live()) light.current.set({ live: true });
   };
 
   // ── Beginning and end ────────────────────────────────────────────────
