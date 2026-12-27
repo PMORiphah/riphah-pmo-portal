@@ -15,5 +15,6 @@ nothing to production before the PMO says the portal is back.
   - film look (camera, light, captions, opening, closing, start screens): workflow `wf_d970cc1b-f91` (script `simulation-look-wf_d970cc1b-f91.js`), works in `wt/look`.
   Next: commit each, merge `sim-look` into `sim-work`, scene 29, full runs at 1366 and 1920, two independent viewers, fixes, merge into the branch, /preview/.
   Briefs: scratchpad `briefs/{taste,sim,sim-look}.md`.
-- [ ] Tours: every step stays, new ones added, phone tour.
+- [ ] Tours: every step stays, new ones added, phone tour. Workflow `wf_c4b333b2-38b` (script `tours-build-wf_c4b333b2-38b.js`), works in the scratchpad's `wt/tours` (local branch
+  `tours-work` from `b33e6e4`, not pushed). Brief: `briefs/tours.md`. Next: look at it, commit, merge into `sim-work`, then into the branch, /preview/.
 - [ ] Final check of the production build with everything merged.
