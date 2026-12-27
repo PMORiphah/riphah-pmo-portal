@@ -1,9 +1,9 @@
 // Walks the computer's tour as a person would and says what is wrong with it:
 //   node scripts/check/tour.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ <look> <outDir> [--role=guest|project_manager] [--width=1440]
-//     [--height=900] [--hold=3600] [--only=budget,duel] [--calm] [--invite] [--bare]
+//     [--height=900] [--hold=3600] [--only=budget,duel] [--calm] [--invite] [--bare] [--sap]
 // One picture a step (after `hold` ms, when the assistant has shown its thing), where the light and the card stand, whether the card
 // stands on the light or off the window, windows left open behind, and how long the tour takes at 200 words a minute.
-// --invite starts from the invitation, --calm is reduced motion, --bare leaves out the AI briefs. Exit code 1 = something to look at.
+// --invite starts from the invitation, --calm is reduced motion, --bare leaves out the AI briefs, --sap gives the role All Projects. Exit code 1 = something to look at.
 const K = require("./kit.cjs"), fs = require("node:fs"), path = require("node:path");
 const args = process.argv.slice(2), [dir, base, look, out] = args.filter((a) => !a.startsWith("--"));
 const o = Object.fromEntries(args.filter((a) => a.startsWith("--")).map((a) => { const [k, v] = a.slice(2).split("="); return [k, v ?? true]; }));
@@ -23,7 +23,7 @@ const measure = () => {
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
-  const page = await K.open({ dir, base, look, role, width, height, calm: !!o.calm, wait: 1500, edit: (s) => {
+  const page = await K.open({ dir, base, look, role, width, height, calm: !!o.calm, wait: 1500, ...(o.sap && { rpc: { can_view_sap: true }, grant: ["sap_projects", "sap_syncs", "sap_changes", "sap_breakdowns"] }), edit: (s) => {
     s.tables.user_profiles.forEach((u) => Object.assign(u, { tutorial_offered_at: null, tutorial_completed_at: null, tutorial_dismissed_at: o.invite ? null : "2026-12-29T00:00:00Z" }));
     if (!o.bare) s.tables.project_briefs = s.tables.projects.map((p) => ({ ...BRIEF, id: p.id, project_id: p.id }));
   } });
