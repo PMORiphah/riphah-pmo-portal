@@ -82,7 +82,7 @@ export default {
         ...(p.doc ? [
           { say: "s25b" },
           { tab: "pcr", ready: "[data-pcr-money]" },
-          { spot: [() => H.q(`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`)?.children[1]?.lastElementChild], fit: true, pad: 14 },
+          { spot: [() => H.q(`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`)?.children[1]?.lastElementChild], fit: true, pad: 8 },
         ] : []),
       ],
     };

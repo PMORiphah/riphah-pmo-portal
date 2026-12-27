@@ -4,13 +4,14 @@
 const fs = require("node:fs"), path = require("node:path"), K = require("./kit.cjs");
 const PLACE = "[data-sim-ui='begin']";
 
-/** open({ dir, base, look, width, height, edit, … }) → { portal, sim }: the launcher pressed, the new tab rehearsed and ready to start. */
+/** open({ dir, base, look, width, height, edit, calm, before(portal), … }) → { portal, sim }: the launcher pressed, the new tab rehearsed and ready to start. */
 async function open(o) {
   const portal = await K.open({ base: "/riphah-pmo-portal/preview/", role: "pmo", ...o });
   await portal.locator('[data-tour="sim-launch"]').first().click(); await portal.waitForSelector('[role="dialog"]');
   const start = portal.getByRole("button", { name: "Start Simulation" }); await start.waitFor({ timeout: 30000 });
   await portal.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => /Start Simulation/.test(b.textContent) && !b.disabled), null, { timeout: 60000 })
     .catch(async () => { throw Error("The launcher never became ready: " + (await portal.locator('[role="dialog"]').innerText()).slice(-900)); });
+  if (o.before) { await o.before(portal); await portal.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => /Start Simulation/.test(b.textContent) && !b.disabled), null, { timeout: 60000 }); }   // choices in the launcher
   if (o.launcher) await portal.screenshot({ path: o.launcher });
   const [sim] = await Promise.all([portal.context().waitForEvent("page", { timeout: 20000 }), start.click()]);
   const log = { console: [], errors: [] }; sim.kit = log;

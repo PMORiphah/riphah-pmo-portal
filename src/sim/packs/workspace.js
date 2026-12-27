@@ -33,8 +33,8 @@ export default {
       { do: "revealNav", arg: "goals" },
       { nav: "goals", ready: COUNT },
       { spot: [COUNT], pad: 10, fit: true },
-      ...(p.week ? [{ word: "completed", frac: 0.45, spot: [WEEK], pad: 10 }] : []),
-      { word: "presentations", frac: 0.75 }, { figures: true },   // the tasks leave the screen with the next step
+      ...(p.week ? [{ phrase: p.open ? "open task" : "work", frac: 0.5, spot: [WEEK], pad: 10 }] : []),
+      { word: "and", frac: 0.35 }, { figures: true },   // the tasks leave the screen with the next step
       { click: SHOW, unless: () => H.selected(H.q(SHOW)), label: "Presentations" },
       { wait: DECK, min: 1, label: "the presentations" },
       { spot: [{ union: () => { const c = H.qa(DECK), top = c[0]?.offsetTop; return c.filter((e) => e.offsetTop === top); } }] },   // the first row

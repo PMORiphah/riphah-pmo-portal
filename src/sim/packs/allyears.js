@@ -7,7 +7,7 @@ import sap from "./sap.js";
 const HERO = '[data-tour="all-hero"]', TITLE = `${HERO} h2`, YEAR = (y) => `${HERO} [data-year="${y}"]`;
 const TOTAL = `${HERO} [data-years-total="Released"]`;
 // Close on the first streams, where they come out of the ground; and on this year's, where the river is widest.
-const springs = (p, when) => ({ on: YEAR(p.since), left: true, zoom: 2.15, dy: -95, ...when }), mouth = (p, when) => ({ on: YEAR(p.last), zoom: 1.7, dy: -150, ...when });
+const springs = (p, when) => ({ on: YEAR(p.since), left: true, zoom: 2.15, dx: -14, dy: -95, ...when }), mouth = (p, when) => ({ on: YEAR(p.last), zoom: 1.7, dy: -150, ...when });
 const rowsOf = (t) => shape({ sap: t.sap_projects, projects: t.projects, past: t.past_projects });
 // 3,297.9M on the page is 3.3 billion in words.
 const large = (v) => { const [n, w] = v >= 1e9 ? [(v / 1e9).toFixed(1), "billion"] : [(v / 1e6).toFixed(1), "million"], s = n.replace(/\.0$/, ""); return { cap: `${s} ${w}`, say: `${sayNumber(s)} ${w}` }; };
