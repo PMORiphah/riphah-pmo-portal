@@ -1,7 +1,7 @@
 // Pictures both senior management and project managers see: the doorway at the start and the end.
 // A picture: paint(S, k, t, e) places everything for the moment t · guide(t) where the assistant is and what it does ·
 // pics(add, k) the flat drawings it lays on its things · still: the moment that makes the best picture when nothing may move.
-import { doorway, hold, marble, out, pop, step, TAU, wave } from "./props.js";
+import { doorway, hold, marble, out, step, wave } from "./props.js";
 import { GLOW } from "./stage.js";
 import { mix } from "./look.js";
 

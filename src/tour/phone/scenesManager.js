@@ -1,6 +1,6 @@
 // The pictures only project managers see (see scenesShared.js for how a picture works).
 import { BAR, DOOR, GLOW, PIC, RING, SPARK, TICK } from "./stage.js";
-import { box, clamp, facing, hold, icon, lerp, nameTag, out, plate, pop, say, sheen, step, TAU, wave, wide, doorway } from "./props.js";
+import { box, clamp, facing, hold, icon, lerp, nameTag, out, plate, pop, say, step, TAU, wave, wide, doorway } from "./props.js";
 import { calendar } from "./calendar.js";
 import { inkOn, mix, under } from "./look.js";
 import { photo } from "./drawings.js";

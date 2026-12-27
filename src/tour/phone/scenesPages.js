@@ -1,6 +1,6 @@
 // The phone tour's pictures of the portal's pages (see scenesShared.js for how a picture works).
-import { BAR, BEAM, DISC, GLOW, HEART, PIC, PULSE, RING, SPARK } from "./stage.js";
-import { bot, box, circle, clamp, facing, hash, hold, icon, lerp, nameTag, out, plate, pop, say, sheen, step, TAU, wave, wide } from "./props.js";
+import { BAR, DISC, GLOW, HEART, PIC, PULSE, RING, SPARK } from "./stage.js";
+import { box, clamp, hash, hold, icon, lerp, nameTag, out, plate, pop, say, step, TAU, wave, wide } from "./props.js";
 import { css, inkOn, mix } from "./look.js";
 import { hero, lines, looks, photo, portal, tint } from "./drawings.js";
 

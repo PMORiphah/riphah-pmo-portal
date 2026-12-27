@@ -1,7 +1,7 @@
 import { Award, Building2, CalendarDays, Layers, MessagesSquare, Palette, Users, Wallet } from "lucide-react";
 import { activeTheme } from "./themeBoot.js";
 import { LIVING_FOR } from "./living/views.js";
-import { choose, find, fire, meet, wait } from "./tour/act.js";
+import { choose, find, fire, wait } from "./tour/act.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    WHAT THE TOUR ON A COMPUTER SHOWS (rebuilt 27 Dec 2026, PMO)
@@ -75,6 +75,7 @@ const thenTo = (sel, ms = 2600) => async (el, live, lead) => { await wait(ms); i
 // Two letters only: from the third the search also asks the paid reader.
 const typeTwo = (letters) => async (el, live) => {
   const box = el.querySelector("input");
+  el.style.maxHeight = `${innerHeight - el.getBoundingClientRect().top - 226}px`;     // a long answer scrolls inside the window and stays clear of the card
   for (let n = 1; n <= letters.length && live(); n++) { await wait(n === 1 ? 700 : 320); if (live()) fire.type(box, letters.slice(0, n)); }
 };
 const shutSearch = () => find("[data-smart-search-veil]")?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
