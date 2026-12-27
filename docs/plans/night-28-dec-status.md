@@ -4,7 +4,7 @@ The PMO approved the whole plan on 27 Dec ("start building tonight … super vis
 continue after every 30 mins"). Plans: `all-years-projects.md`, `tours-and-simulation-update.md`. Fictional data only; no Supabase until the invoice is paid;
 nothing to production before the PMO says the portal is back.
 
-## Where it stands (28 Dec, 03:20 PKT)
+## Where it stands (28 Dec, 04:30 PKT)
 The 5-hour usage limit stopped every builder at 22:45 PKT; work went on at 01:12 PKT. All their unfinished work is saved on this branch.
 A window lasts five hours (next reset about 06:00 PKT) and holds roughly 6 million tokens of helpers' work, so: few helpers at once, most important first.
 
@@ -17,9 +17,10 @@ A window lasts five hours (next reset about 06:00 PKT) and holds roughly 6 milli
 - [ ] Simulation (19 scenes stay, 13 added, limit 4:00): the parts of `sim-work` (scenes 26-28, 30-33) and `sim-look` (camera, light, captions, opening, chapters, closing, start screens) are
   merged here. Workflow `wf_e715b4de-f79` in the scratchpad's `wt/sim` (branch `sim-join`): all 32 scenes are written and played (about 3:45). First viewer: "not ready for the Chancellor yet; close". Last round: new spoken script (one person talking), camera and page changes,
   four great moments (budget, six looks, all years, gallery), then one run-through and the film: script `flows/sim-last.js`, brief `briefs/sim-last-round.md` in the scratchpad.
-- [ ] Tours: new files in `src/tour/` (computer tour, phone tour with drawn pictures, invitation), both built and wired in `App.jsx` on the local branch `tours-join` (28 steps for senior
-  management, 21 for managers; 13 and 11 phone cards). Workflow `wf_f5afb3c0-d34` in `wt/tours`: both viewers are done (computer tour about 8 of 10, phone tour 9 of 10); one helper is repairing what they found.
+- [x] Tours: finished and repaired (`src/tour/`; 27-29 steps for senior management, 21 for managers; 13 and 11 phone cards), looked at once more by the lead in Monsoon and the light look, two
+  details repaired (a resting mouse gives no hints; the card never crosses the light). Switched off, they stay out of the production build. Film and four pictures went to the PMO at 04:07.
 - Saving: `save.sh` in the scratchpad commits everyone's unfinished work, joins it in `wt/merge` and pushes this branch. The main folder pulls it afterwards.
-- [ ] When both workflows are done: join, run `tourdrop.py` (scratchpad; leaves the switched-off tours out of the production build), let `prod.sh` also remove old `assets/*.webp`, all suites, one
-  whole Simulation run and one walk per tour on the quiet machine, pictures and films to the PMO, /preview/.
-- [ ] Final check of the production build with everything merged.
+- [x] All Projects and the tours are joined with the Simulation's folder; the main folder is up to date. Suites of All Projects green on the joined source; release rehearsed on a copy of it
+  (28 old theme files and pictures removed by itself), six walks through the production version: all clean, no tour and no Simulation button, the menu says Past Projects.
+- [ ] When the Simulation is done: one whole run by the lead, all suites, pictures and film to the PMO, then /preview/.
+- [ ] Final check of the production build with the finished Simulation merged (the same six walks).
