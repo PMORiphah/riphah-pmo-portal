@@ -48,7 +48,7 @@ import { saveSession, loadSession, clearSession, renewSession, revokeSession,
 import { SessionDetail } from "./SessionDetail.jsx";
 import { PddAlertPMO, PddAlertPM } from "./PddAlerts.jsx";
 import { TourProvider, useTour } from "./TourGuide.jsx";
-import { guestSteps, pmSteps } from "./tourSteps.js";
+import { staying } from "./tour/plan.js";
 import { InvestmentsTab } from "./InvestmentsTab.jsx";
 import { CapexPaymentsWindow, focusVisible } from "./PaymentsWindow.jsx";
 import { orbClearance } from "./AssistantAvatar.jsx";
@@ -432,89 +432,21 @@ const PMO_NAV = [
   { id:"set",   Icon:Settings, label:"Settings" },
 ];
 
-// Offered once per account (see tutorial_offered_at above), never for PMO.
-// Builds its own step list by role and calls the tour directly — nothing
-// upstream needs to know what a "tour" is beyond rendering this card.
-// Guests and, since 6 Oct 2026, Project Managers (their own tour, pmSteps).
-// The tour itself comes from TourProvider's startDefault, which picks by role.
-function TourInviteCard({ T, show, role, name, projectCount, onDismiss, onAccept }) {
+// Never the PMO's. On a computer a small icon beside the name; in the phone's More sheet a line of its own (onGo closes the sheet).
+function SidebarTourButton({ T, icon, onGo }) {
   const tour = useTour();
-  const vpTC = useViewport();
-  const near = useNear();   // must be called before any early return — hooks can't be conditional
-  const [startHover, setStartHover] = useState(false);
-  const [dismissHover, setDismissHover] = useState(false);
-  if (!show || (role !== "guest" && role !== "project_manager") || vpTC.isCompact) return null;
-  const isPM = role === "project_manager";
+  const go = () => { onGo?.(); tour.startDefault(); };
+  if (icon) return <FootIcon T={T} icon={Sparkles} label="Take the tour" data-tour="take-tour" tone={T.goldText || BRAND.gold} onClick={go} />;
   return (
-    <div ref={near} className="pmo-near pmo-invite-card" style={{
-      "--near-light": `${BRAND.gold}20`,
-      position: "fixed",
-      right: vpTC.isCompact ? 16 : 26, left: vpTC.isCompact ? 16 : "auto",
-      bottom: vpTC.isCompact ? 84 : 26, zIndex: 1500, width: vpTC.isCompact ? "auto" : 450,
-      background: T.surfaceOver, border: `1px solid ${T.borderStrong}`,
-      borderRadius: R.lg, padding: "20px 24px", boxShadow: T.shadowLg,
-      backdropFilter: "blur(16px) saturate(150%)", WebkitBackdropFilter: "blur(16px) saturate(150%)",
-      borderLeft: `3px solid ${BRAND.gold}`,
+    <button data-tour="take-tour" onClick={go} className="pmo-focusable" style={{
+      width:"100%", minHeight:52, padding:"9px 14px", borderRadius:R.lg, cursor:"pointer", textAlign:"left",
+      background:`linear-gradient(120deg, ${BRAND.gold}30, ${BRAND.gold}0C 70%)`, border:`1px solid ${BRAND.gold}66`,
+      color:T.sidebarFgOn, fontFamily:TYPE.body.fontFamily, display:"flex", alignItems:"center", gap:12,
     }}>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 14, marginBottom: 14 }}>
-        {/* The assistant introduces itself rather than showing the guest their
-            own initial — it is the thing that hosts the tour. */}
-        <div style={{ marginLeft: -12, marginTop: -14, marginBottom: -14, flexShrink: 0 }}>
-          <AssistantAvatar T={T} size={72} boxScale={1.12} track={false} state="idle" />
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {/* name.split(" ")[0] took only the first space-separated token, which
-              for a full_name stored as "Mr. Yahya Khan" is just "Mr." — the
-              honorific, not the name. Using the whole string fixes it for every
-              account, not just ones without a title prefix. */}
-          <div style={{ ...TYPE.h3, fontSize: 20, color: T.text, display: "flex", alignItems: "center", gap: 7 }}>
-            Hello{name ? `, ${name}` : ""}
-            <Sparkles size={15} color={BRAND.gold} className="pmo-live-dot" />
-          </div>
-        </div>
-      </div>
-      <div style={{ ...TYPE.bodySm, fontSize: 17, color: T.textSoft, lineHeight: 1.55, marginBottom: 18 }}>
-        {isPM
-          ? <>I'm the portal assistant. {projectCount
-              ? <>You manage <b style={{ color: T.text }}>{projectCount} project{projectCount === 1 ? "" : "s"}</b> here.</>
-              : <>You're set up as a Project Manager.</>} Shall I show you how to keep them up to date? It takes about two minutes.</>
-          : <>I'm the portal assistant. You're set up as a Guest — shall I show you around? It takes about two minutes.</>}
-      </div>
-      <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-        <button className="pmo-focusable pmo-btn" onClick={onDismiss}
-          onMouseEnter={() => setDismissHover(true)} onMouseLeave={() => setDismissHover(false)}
-          style={{ background: dismissHover ? T.surfaceRaised : "transparent",
-            border: "none", borderRadius: R.sm, color: dismissHover ? T.text : T.muted,
-            cursor: "pointer", padding: "10px 15px", ...TYPE.bodySm, fontSize: 16,
-            transition: `all ${MOTION.fast}` }}>Not now</button>
-        <button className="pmo-focusable pmo-btn"
-          onClick={() => { onAccept(); tour.startDefault(); }}
-          onMouseEnter={() => setStartHover(true)} onMouseLeave={() => setStartHover(false)}
-          style={{ padding: "10px 24px",
-            background: startHover
-              ? `linear-gradient(135deg, #E8B458, ${BRAND.gold})`
-              : `linear-gradient(135deg, ${BRAND.gold}, #C47818)`,
-            border: "none", borderRadius: R.sm, color: "#1A1206", fontWeight: 700,
-            ...TYPE.bodySm, fontSize: 16, cursor: "pointer",
-            transform: startHover ? "translateY(-2px)" : "translateY(0)",
-            boxShadow: startHover ? `0 8px 22px -6px ${BRAND.gold}99` : `0 2px 8px -2px ${BRAND.gold}55`,
-            transition: `all ${MOTION.base}` }}>Start tour</button>
-      </div>
-    </div>
-  );
-}
-
-function SidebarTourButton({ T, icon }) {
-  const tour = useTour();
-  // Footer row (Wave 1): a small gold icon; its label stays in the DOM for screen readers.
-  if (icon) return <FootIcon T={T} icon={Sparkles} label="Take the tour" tone={T.goldText || BRAND.gold} onClick={() => tour.startDefault()} />;
-  return (
-    <button onClick={() => tour.startDefault()} className="pmo-focusable" style={{
-      width:"100%", marginTop:7, padding:"8px 12px", borderRadius:R.sm, cursor:"pointer",
-      background:"transparent", border:`1px solid ${T.sidebarBorder}`,
-      color:T.sidebarFg, fontSize:11.5, fontWeight:600, fontFamily:TYPE.body.fontFamily,
-      display:"flex", alignItems:"center", justifyContent:"center", gap:7,
-    }}><Sparkles size={12} /> Take the tour</button>
+      <Sparkles size={19} color={sideGold(T)} aria-hidden="true" style={{ flexShrink:0 }} />
+      <span style={{ flex:1, fontSize:14, fontWeight:650 }}>Take the tour</span>
+      <ChevronRight size={17} color={T.sidebarFgSoft} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -524,6 +456,9 @@ function SidebarTourButton({ T, icon }) {
 // published copies at the repo root too (git rm simulation.html sim-boot.js; git rm -r sim): copying
 // dist/ over the root never deletes them. Or git revert the deploy commit, which does.
 const SIM_ENABLED = SIMULATION_ON;
+
+// The guided tours were made new on this day: an answer to the earlier invitation does not count any more (PMO).
+const NEW_TOUR = Date.parse("2026-12-28T00:00:00+05:00");
 
 // PMO Simulation (PMO, desktop only): the launcher window, loaded only when opened. After a
 // deploy an open tab may ask for a file that no longer exists: reload once, like CampusCompare.
@@ -1099,6 +1034,8 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     </>
   );
 
+  const touring = TOURS_ON && (session?.role === "guest" || session?.role === "project_manager");
+
   // ── Phone: the More sheet ──────────────────────────────────────────────────
   if (isCompact) {
     if (!sheetShown && !mobileOpen) return null;
@@ -1149,6 +1086,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
             <nav className="pmo-scroll" style={{ flex:1, minHeight:0, overflowY:"auto", overflowX:"hidden", padding:"2px 0 14px",
               overscrollBehavior:"contain" }}>
               {tileList}
+              {touring && <div style={{ padding:"14px 14px 0" }}><SidebarTourButton T={T} onGo={() => setMobileOpen(false)} /></div>}
               <div style={{ padding:"12px 18px 0" }}>{accountControls}</div>
             </nav>
           </div>
@@ -1158,7 +1096,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
   }
 
   const primaryIcons = [];
-  if (TOURS_ON && (session?.role === "guest" || session?.role === "project_manager") && !mini) primaryIcons.push("tour");
+  if (touring && !mini) primaryIcons.push("tour");
   if (SIM_ENABLED && canEditPmo(session) && !mini) primaryIcons.push("sim");
   if (SIM_ENABLED && session?.role === "guest" && simShared) primaryIcons.push("shared");
 
@@ -1257,7 +1195,6 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
                   <BellOff size={13} /><span style={SR_ONLY}>Notifications blocked</span>
                 </span>
               )}
-              {/* Desktop only, gated the same way as the tour invite card. */}
               {primaryIcons.includes("tour") && <SidebarTourButton T={T} icon />}
               {primaryIcons.includes("sim") && <SidebarSimButton T={T} session={session} getSession={getSession} icon />}
               {primaryIcons.includes("shared") && <SidebarSharedSimButton T={T} sim={simShared} mini icon />}
@@ -1435,7 +1372,7 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
       {onSearch && (isCompact ? (
         <IconButton T={T} icon={Search} onClick={onSearch} title={AI_ON ? "Search everything" : "Search projects"} />
       ) : (
-        <button onClick={onSearch} className="pmo-focusable" title="Search projects"
+        <button onClick={onSearch} data-tour="search-open" className="pmo-focusable" title={AI_ON ? "Search everything" : "Search projects"}
           onMouseEnter={() => setSearchHot(true)} onMouseLeave={() => setSearchHot(false)}
           style={{
             display:"flex", alignItems:"center", gap:SP.sm, padding:"7px 10px 7px 11px",
@@ -9933,7 +9870,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           they need it on the projects they own. Editing is gated on assignment
           and re-checked by RLS on every write. */}
       {tab === "deliverables" && hasDeliv && (
-        <div style={{ padding: vpD.isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px` }}>
+        <div data-tour="detail-deliverables" style={{ padding: vpD.isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px` }}>
           <ProjectDeliverables T={T} session={session} supa={supa} projectId={projectId}
             canUpdate={canEditPmo(session) || isAssignedPM} isCompact={vpD.isCompact} />
         </div>
@@ -15585,77 +15522,46 @@ export default function App() {
   useEffect(() => { if (page !== "reports") setReportsPinned(false); }, [page]);
   const [reviewTick, setReviewTick] = useState(0);
 
-  // ─── ONBOARDING TOUR (Guest, Project Manager only — never PMO) ──────────
-  // tutorial_offered_at gates the invite card, not the tour itself: "Take the
-  // tour" in the sidebar always works, regardless of whether the card was
-  // ever shown. A user PMO deletes and re-adds gets a fresh auth.users row,
-  // so tutorial_offered_at is NULL again with no extra logic — the offer
-  // reappears on its own.
-  const [showTourInvite, setShowTourInvite] = useState(false);
-  const [tourProjectCount, setTourProjectCount] = useState(0);   // shown on a PM's invite
-  const vpTourGuard = useViewport();
+  // ─── THE GUIDED TOUR (senior management and project managers, never the PMO) ───
+  // The invitation is separate from the tour: "Take the tour" and the assistant always work. tourInvite: null, or { again, count } while
+  // the invitation is due. tourRunning keeps every other notice back; choosing a look reloads the page in the middle of a tour.
+  const [tourInvite, setTourInvite] = useState(null);
+  const [tourRunning, setTourRunning] = useState(() => !!staying());
+  const tourBusy = !!tourInvite || tourRunning;
   // DeadlineAlertPopups and the newer PDD-reminder popups both fire ~5s
   // after login as full-screen modals — without coordination, both can be
   // in the DOM at once, and the higher z-index one silently buries the
   // other with no way to reach it. This flag lets whichever claims it first
   // hold the floor; the other waits until it's released before showing.
   const [blockingAlertActive, setBlockingAlertActive] = useState(false);
-  // The old guard read session.tutorial_offered_at, which sign-in never loads
-  // — so it was always undefined, the invite reappeared on EVERY desktop
-  // sign-in, and each appearance rewrote the timestamp (which is what filled
-  // the audit log with "User X updated"). The state is now read from the
-  // profile, and anyone who has finished, declined or closed the invite is
-  // never asked again. "Take the tour" in the sidebar still works any time.
+  // Everyone is invited once more: an answer given before the new tour existed no longer counts (PMO, 27 Dec 2026). After that senior
+  // management is asked once, and a manager at every sign-in until they press "Not now", because the PMO checks each manager's tour
+  // from that account first. The state is read from the profile, once per sign-in, and never from the session.
+  const invited = useRef(null);
   useEffect(() => {
-    if (!TOURS_ON || !session?.access_token || (session.role !== "guest" && session.role !== "project_manager")) return;
-    let cancelled = false;
-    // Desktop-only: skip entirely on mobile, including the write below —
-    // if we marked it offered here, a guest whose first login happens to
-    // be on a phone would never see the invite later on desktop either,
-    // since the one-time offer would already be spent.
-    if (vpTourGuard.isCompact) return;
-    let t = null;
+    const id = session?.user_id, manager = session?.role === "project_manager";
+    if (!id) { invited.current = null; setTourInvite(null); }
+    if (!TOURS_ON || !id || (session.role !== "guest" && !manager) || invited.current === id || staying()) return;
+    let on = true, t = null;
     (async () => {
-      let st = null;
-      try {
-        const rows = await supa(
-          `/rest/v1/user_profiles?select=tutorial_offered_at,tutorial_completed_at,tutorial_dismissed_at&id=eq.${session.user_id}`,
-          {}, session.access_token);
-        st = Array.isArray(rows) ? rows[0] : null;
-      } catch (_) { return; }        // can't tell: say nothing rather than nag
-      if (cancelled || !st) return;
-      // Project Managers (PMO, 6 Oct 2026): the invite comes back at every
-      // sign-in until they press "Not now". Finishing the tour does not stop
-      // it, because the PMO checks each PM's tour from that PM's account first.
-      if (session.role === "project_manager"
-        ? st.tutorial_dismissed_at
-        : (st.tutorial_offered_at || st.tutorial_completed_at || st.tutorial_dismissed_at)) return;
-      if (session.role === "project_manager") {
-        // RLS returns only the PM's assigned projects, so this is their count.
-        try {
-          const mine = await supa("/rest/v1/projects?select=id", {}, session.access_token);
-          if (!cancelled && Array.isArray(mine)) setTourProjectCount(mine.length);
-        } catch (_) { /* the invite reads fine without a count */ }
-      }
+      const rows = await supa(`/rest/v1/user_profiles?select=tutorial_offered_at,tutorial_completed_at,tutorial_dismissed_at&id=eq.${id}`, {}, session.access_token).catch(() => null);
+      const st = Array.isArray(rows) && rows[0];
+      if (!on || !st) return;                      // can't tell: say nothing rather than nag
+      const all = [st.tutorial_dismissed_at, st.tutorial_offered_at, st.tutorial_completed_at], since = (d) => d && Date.parse(d) >= NEW_TOUR;
+      if (manager ? since(all[0]) : all.some(since)) { invited.current = id; return; }
+      // The database returns only the projects this manager may see, so this is their count.
+      const mine = manager ? await supa("/rest/v1/projects?select=id", {}, session.access_token).catch(() => null) : null;
       t = setTimeout(() => {
-        if (cancelled) return;
-        setShowTourInvite(true);
+        if (!on) return;
+        invited.current = id;
+        setTourInvite({ again: all.some((d) => d && !since(d)), count: Array.isArray(mine) ? mine.length : 0 });
         tourEvent("offered", { sessionId: getSessionId() });
-        supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-          method: "PATCH", headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({ tutorial_offered_at: new Date().toISOString() }),
-        }, session.access_token).catch(() => {});
-      }, 1400); // after the page's own entrance stagger settles
+        supa(`/rest/v1/user_profiles?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ tutorial_offered_at: new Date().toISOString() }) }, session.access_token).catch(() => {});
+      }, 1400);                                    // after the page has settled
     })();
-    return () => { cancelled = true; if (t) clearTimeout(t); };
+    return () => { on = false; if (t) clearTimeout(t); };
   }, [session]);
-
-  // openSampleProject and tourNav were declared here, before openProject and
-  // setDashTab exist as const bindings later in this same function. Both are
-  // referenced only inside callbacks (never called at declare-time), so
-  // esbuild's static checks passed — the TDZ only fires when a step actually
-  // runs. Deleted from here; the real declarations are below, once
-  // openProject and setDashTab genuinely exist.
 
   // Past Projects: who may open it (PMO, or a manager of at least one past
   // project — the database returns only their own) and the unread follow-ups.
@@ -16055,94 +15961,16 @@ export default function App() {
   const [navStats, setNavStats] = useState(null);
   const [dashTab, setDashTab] = useState(null);   // §18 — set by quick actions
 
-  // Placed here deliberately: this is the first point in App() where both
-  // openProject and setDashTab exist as real bindings. The previous location
-  // — earlier in this function, alongside the other tour state — referenced
-  // both before they were declared. esbuild's static checks don't catch a
-  // temporal-dead-zone read inside a callback body, since the callback isn't
-  // invoked at parse time; it only threw once a tour step actually ran,
-  // which is how this reached production before being caught.
-  const openSampleProject = useCallback(async () => {
-    if (selectedProjectId) return;
-    // A specific project (a campus renovation; its code is below) — chosen
-    // because it genuinely has both documents and a video in Site Visit, so
-    // the tour's Documents and Site Visit steps show real content instead of
-    // landing on whatever happened to be edited most recently.
-    //
-    // Looked up by `code`, not a stored id: this portal's re-import path
-    // deletes and recreates every project row (confirmed cascading through
-    // project_attachments earlier this session), which changes ids but not
-    // codes. Falls back to most-recently-updated if the project is ever
-    // renamed, removed, or its code changes, so the tour can never fail to
-    // open something.
-    const TOUR_SAMPLE_CODE = "IT.261297-04";
-    // A Project Manager is shown one of their own projects (RLS returns only
-    // those), preferring one that has documents so that step isn't empty.
-    if (session?.role === "project_manager") {
-      try {
-        const mine = await supa("/rest/v1/projects?select=id,project_attachments(count)&order=name.asc",
-          {}, session.access_token);
-        if (Array.isArray(mine) && mine.length) {
-          const withDocs = mine.find(p => (p.project_attachments?.[0]?.count || 0) > 0);
-          openProject((withDocs || mine[0]).id);
-        }
-      } catch (_) { /* the step still shows; there is simply nothing open */ }
-      return;
-    }
-    try {
-      const byCode = await supa(
-        `/rest/v1/projects?code=eq.${TOUR_SAMPLE_CODE}&select=id&limit=1`,
-        {}, session.access_token);
-      let id = Array.isArray(byCode) && byCode[0]?.id;
-      if (!id) {
-        const rows = await supa(
-          "/rest/v1/projects?select=id&order=updated_at.desc&limit=1",
-          {}, session.access_token);
-        id = Array.isArray(rows) && rows[0]?.id;
-      }
-      if (id) openProject(id);
-    } catch (_) { /* the step still shows; the demo simply has nothing to open */ }
-  }, [session, selectedProjectId, openProject]);
-
-  const markTourComplete = useCallback(async () => {
-    if (!session?.access_token) return;
-    tourEvent("completed", { sessionId: getSessionId() });
-    await supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ tutorial_completed_at: new Date().toISOString() }),
-    }, session.access_token).catch(() => {});
-  }, [session]);
-
-  // Where someone stopped is the whole point of tracking this, so the step is
-  // recorded on the profile too — it is what the old tutorial_last_step column
-  // was always meant to hold.
-  const markTourStep = useCallback((i, total, step) => {
-    tourEvent("step", { sessionId: getSessionId(), stepIndex: i, stepTotal: total,
-                        section: step?.section, stepTitle: step?.title });
-  }, []);
-  const markTourStart = useCallback((total) => {
-    tourEvent("started", { sessionId: getSessionId(), stepTotal: total });
-  }, []);
-  const markTourAbandon = useCallback((i, total, step) => {
-    if (!session?.access_token) return;
-    tourEvent("abandoned", { sessionId: getSessionId(), stepIndex: i, stepTotal: total,
-                             section: step?.section, stepTitle: step?.title });
-    supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ tutorial_last_step: i + 1 }),
-    }, session.access_token).catch(() => {});
-  }, [session]);
-
+  // What the tour does to the portal, and what it tells about itself (TourGuide.jsx).
+  const profileTour = (body) => session?.access_token && supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
+    method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(body) }, session.access_token).catch(() => {});
+  const tourAt = (i, total, step) => ({ sessionId: getSessionId(), stepIndex: i, stepTotal: total, section: step?.section, stepTitle: step?.title });
   const tourNav = {
-    setPage,
-    closeProject: () => setSelectedProjectId(null),
-    buildSteps: () => session?.role === "project_manager" ? pmSteps({ hasPast: pastAllowed }) : guestSteps(),
-    setTab: (pg, tab) => { if (pg === "cmd") setDashTab(tab); },
-    openSampleProject,
-    onFinish: markTourComplete,
-    onStart: markTourStart,
-    onStep: markTourStep,
-    onAbandon: markTourAbandon,
+    supa, session, projectId: selectedProjectId, goTo: navigateToPage, openProject, onRunning: setTourRunning,
+    onStart: (total) => tourEvent("started", { sessionId: getSessionId(), stepTotal: total }),
+    onStep: (i, total, step) => tourEvent("step", tourAt(i, total, step)),
+    onFinish: () => { tourEvent("completed", { sessionId: getSessionId() }); profileTour({ tutorial_completed_at: new Date().toISOString() }); },
+    onAbandon: (i, total, step) => { tourEvent("abandoned", tourAt(i, total, step)); profileTour({ tutorial_last_step: i + 1 }); },
   };
 
   // Data freshness, read from the newest activity-log entry rather than the
@@ -16298,7 +16126,7 @@ export default function App() {
   if (!session) return <><Login T={T} dark={dark} onLogin={setSession} /><InstallPrompt T={T} /></>;
 
   // The board report notice (also holds back the shared-simulation notice below).
-  const reportPopupShowing = !!session && !reportPopupDone && !blockingAlertActive && reportsUnseen.length > 0 && effectivePage !== "reports";
+  const reportPopupShowing = !!session && !reportPopupDone && !blockingAlertActive && !tourBusy && reportsUnseen.length > 0 && effectivePage !== "reports";
   // A shared simulation: a guest with an active share. The button only on a computer that can play
   // it; the notice once per share (on a phone it says where it plays).
   const simGuest = SIM_ENABLED && session?.role === "guest" && !!simShare;
@@ -16308,7 +16136,7 @@ export default function App() {
   } : null;
   const simKind = !simDevice.fine ? "phone" : !simDevice.screen ? "screen" : simDevice.computer && !vp.isCompact ? "computer" : "small";
   const simNoticeOpen = simGuest && simPopupReady && !simShare.recipient.seen_at && simPopupDoneId !== simShare.share.id
-    && !blockingAlertActive && !showTourInvite && !reportPopupShowing;
+    && !blockingAlertActive && !tourBusy && !reportPopupShowing;
   const closeSimNotice = () => {
     const cur = simShare;
     if (!cur) return;
@@ -16320,7 +16148,7 @@ export default function App() {
     }, session.access_token).catch(() => {});
   };
   // Requests waiting on a manager: after the deadline/PDD alerts, the tour invite, a shared report and a shared simulation.
-  const asksOpen = asks.length > 0 && !asksDone && !blockingAlertActive && !showTourInvite && !reportPopupShowing && !simNoticeOpen;
+  const asksOpen = asks.length > 0 && !asksDone && !blockingAlertActive && !tourBusy && !reportPopupShowing && !simNoticeOpen;
 
   // Contextual quick actions for the header. Deliberately small: two per page
   // at most, and only actions the current role can actually perform (§24).
@@ -16350,26 +16178,16 @@ export default function App() {
 
   return (
     <FocusProvider>
-    <TourProvider T={T} nav={tourNav}>
-      <TourInviteCard T={T} show={showTourInvite}
-        role={session?.role} name={session?.full_name} projectCount={tourProjectCount}
-        onAccept={() => setShowTourInvite(false)}
-        onDismiss={() => {
-          setShowTourInvite(false);
-          tourEvent("declined", { sessionId: getSessionId() });
-          if (session?.access_token) {
-            supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-              method: "PATCH", headers: { Prefer: "return=minimal" },
-              body: JSON.stringify({ tutorial_dismissed_at: new Date().toISOString() }),
-            }, session.access_token).catch(() => {});
-          }
-        }} />
+    <TourProvider T={T} nav={{ ...tourNav, page: effectivePage }} small={vp.isCompact} invite={tourInvite && !blockingAlertActive ? { ...tourInvite,
+      onAccept: () => setTourInvite(null),
+      onLater: () => { setTourInvite(null); tourEvent("declined", { sessionId: getSessionId() }); profileTour({ tutorial_dismissed_at: new Date().toISOString() }); },
+    } : null}>
       <DeadlineAlertPopups T={T} session={session}
         blockingAlertActive={blockingAlertActive} setBlockingAlertActive={setBlockingAlertActive} />
       <PddAlertPMO T={T} session={session} supa={supa}
         blockingAlertActive={blockingAlertActive} setBlockingAlertActive={setBlockingAlertActive} />
       <PddAlertPM T={T} session={session} supa={supa}
-        blockingAlertActive={blockingAlertActive} setBlockingAlertActive={setBlockingAlertActive} />
+        blockingAlertActive={blockingAlertActive || tourBusy} setBlockingAlertActive={setBlockingAlertActive} />
       {/* Quick actions are computed per page and per role, then handed to the
           header — see QUICK_ACTIONS below. */}
       <NotificationsDrawer
