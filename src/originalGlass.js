@@ -106,8 +106,8 @@ export function shape(S) {
 }
 
 export function mountGlass(host, { onBeat, onReach, onStart, onFail } = {}) {
-  const hq = HQ(), still = !!window.__PMO_SIM__ || window.matchMedia("(prefers-reduced-motion: reduce)").matches, SPEED = 40;
-  let cv = null, G = null, S = null, M = null, buf = null, dead = false, raf = 0, seen = false, scale = 1, gear = 0, slow = 0, nslow = 0, tick = 0, last = 0, acc = 0, clock = 37, run = 0, filled = false, nextBeat = 0, started = false, settled = false, was = 0, capped = false, fence = null, sent = 0, cost = [];
+  const hq = HQ(), still = window.matchMedia("(prefers-reduced-motion: reduce)").matches, SPEED = 40;
+  let cv = null, G = null, S = null, M = null, buf = null, dead = false, raf = 0, seen = false, scale = 1, gear = 0, slow = 0, nslow = 0, tick = 0, last = 0, acc = 0, clock = 37, run = 0, filled = !!window.__PMO_SIM__ /* the Simulation shows it full from the start */, nextBeat = 0, started = false, settled = false, was = 0, capped = false, fence = null, sent = 0, cost = [];
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   const hotS = { want: null, amt: 0, a: 0, b: 1, i: -1 }, cards = {}, ptr = { x: 0, y: 0, on: 0, to: 0 }, groups = [];
   const fail = (lost) => { if (!dead) { cancelAnimationFrame(raf); raf = 0; if (cv) { cv.remove(); cv = null; } G = null; onFail && onFail(lost === true); } };

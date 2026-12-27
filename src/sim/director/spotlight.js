@@ -1,149 +1,117 @@
-// PMO Simulation director: the spotlight.
+// The film's light. The page around sinks into soft navy; what is being talked about keeps its full light, with a warm edge in the element's own
+// corners, a glow on the page below and a glint travelling along the edge.
 //
-// One full-screen SVG above the App. A dim layer (about 45 %) is cut by a mask holding one rounded
-// hole per target, so several things can be lit at once (a row and its hover card, three manager
-// blocks). Each lit area also gets a gold ring. In ring mode there is no dim at all, only the rings:
-// for the Assign PM dialog and the Gallery picture, which sit below the dim layer's z-index.
-//
-// Targets are measured every frame (they move as pages scroll and animate) and the holes glide to
-// them, so the light follows rather than jumps. A target that is not on screen simply has no hole;
-// with no hole at all the dim fades out instead of darkening an empty page.
-import { all, visibleRect } from "./dom.js";
+// A light never flies and never waits on an empty place: it stays off until its element is there, has stopped moving and the page is in place; then it
+// comes up where it belongs and holds on to the element in every frame while the page scrolls. When the subject changes, the old light goes out first.
+// It is drawn in portal coordinates on a layer the camera carries along (camera.js), so it cannot lag behind a camera movement.
+import { all } from "./dom.js";
 
-const MAX = 10;                  // holes / rings drawn at most
-const EASE = 0.24;               // share of the remaining distance covered per 16 ms frame
-const DIM = "rgba(5, 13, 26, 0.45)";
+const DIM = 0.3, OUT = 150, IN = 260, SETTLE = 3, PATIENCE = 800, MAX = 3, EDGE = 4;
+const W = () => window.innerWidth, H = () => window.innerHeight, sum = (b) => b.w * b.h;
+const join = (a, b) => { const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y); return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y, r: Math.max(a.r, b.r) }; };
+const near = (a, b, d) => a.x < b.x + b.w + d && b.x < a.x + a.w + d && a.y < b.y + b.h + d && b.y < a.y + a.h + d;
+const same = (a, b) => a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i].x) + Math.abs(p.y - b[i].y) + Math.abs(p.w - b[i].w) + Math.abs(p.h - b[i].h) < 1);
 
 export class Spotlight {
-  constructor() {
-    this.targets = [];
-    this.opts = { mode: "off", pad: 8, radius: 12 };
-    this.cur = [];                 // [{ x, y, w, h, a }] as drawn
-    this.dimA = 0;                 // dim opacity as drawn
-    this.nodes = null;
-    this.raf = 0;
-    this.last = 0;
-    this._frame = this._frame.bind(this);
+  constructor(film = null) { this.film = film; this.want = null; this.lamps = []; this.dim = 0; this.goal = 0; this.dim01 = 1; this.nodes = null; this.clips = new WeakMap(); this.film0 = []; this.last = 0; this.drawnPath = ""; }
+
+  /** nodes: { dim: <path>, room: <g> for the covers, lamps: element } (from Overlay.jsx). */
+  attach(nodes) { this.nodes = nodes; if (!nodes) { this.lamps = []; this.drawnPath = ""; } }
+
+  /** targets: selectors, elements or functions (looked up in every frame), or { union: target } for one area around everything it finds.
+   *  mode "ring": the edge without the dark (a dialog brings its own). dim: 0 to 1 of the usual depth. */
+  set(targets, { mode = "dim", pad = 8, dim = 1, hint = null } = {}) {
+    const list = Array.isArray(targets) ? targets : targets ? [targets] : [];
+    this.want = list.length ? { list, mode, pad, hint, at: performance.now(), still: 0, boxes: [], lit: false } : null;
+    this.dim01 = mode === "ring" ? 0 : dim; this.release(); this.onFilm();
   }
+  clear() { this.want = null; this.release(); this.onFilm(); }
+  release() { for (const l of this.lamps) l.out = true; }
 
-  /** Called by the overlay with its SVG parts: { dim, holes:[rect], rings:[rect] }. */
-  attach(nodes) {
-    this.nodes = nodes;
-    if (nodes && !this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame(this._frame); }
-    if (!nodes && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+  /** What is aimed at now, in portal coordinates (also used by the tests). */
+  aimed() { return this.want ? this.measure(this.want) : []; }
+  get lit() { return this.lamps.some((l) => !l.out && l.a > 0.5); }
+  /** Whether the light is on this element, or on something inside it or around it. */
+  on(el) { return !!this.want && this.want.list.some((t) => all(t?.union ?? t).some((e) => e === el || e.contains(el) || el.contains(e))); }
+
+  // Something of the film itself (the line that says how fresh the data is) lights up by its own style.
+  onFilm() { for (const n of this.film0) n.removeAttribute("data-lit"); this.film0 = (this.want?.list || []).flatMap((t) => (typeof t === "string" ? all(t) : [])).filter((n) => !document.body.contains(n)); for (const n of this.film0) n.setAttribute("data-lit", ""); }
+
+  /** The part of an element that can be seen: inside every scrolling box around it, the window, and above the caption bar. */
+  see(el) {
+    if (!el.isConnected || !document.body.contains(el)) return null; const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return null;
+    let up = this.clips.get(el); if (!up) { up = []; for (let p = el.parentElement, fixed = getComputedStyle(el).position === "fixed"; p && p !== document.body && !fixed; p = p.parentElement) { const s = getComputedStyle(p); if (/auto|scroll|hidden|clip/.test(s.overflow + s.overflowY)) up.push(p); fixed = s.position === "fixed"; } this.clips.set(el, up); }
+    let x1 = Math.max(0, r.left), y1 = Math.max(0, r.top), x2 = Math.min(W(), r.right), y2 = Math.min(H(), r.bottom);
+    for (const p of up) { const q = p.getBoundingClientRect(); x1 = Math.max(x1, q.left); y1 = Math.max(y1, q.top); x2 = Math.min(x2, q.right); y2 = Math.min(y2, q.bottom); }
+    return x2 - x1 < 2 || y2 - y1 < 2 ? null : { x: x1, y: y1, w: x2 - x1, h: y2 - y1, r: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0 };
   }
-
-  /**
-   * Lights the targets. targets: selectors, elements or functions (resolved every frame), or
-   * { union: target } to light all of a target's elements as one area.
-   * opts.mode: "dim" (dim + holes + rings) | "ring" (rings only) | "off".
-   * opts.dim: how dark the dim is, 0–1 of the usual 45 % (the opening dims the dashboard lightly).
-   */
-  set(targets, opts = {}) {
-    this.targets = Array.isArray(targets) ? targets : targets ? [targets] : [];
-    this.opts = { mode: "dim", pad: 8, radius: 12, dim: 1, ...opts };
-    if (!this.targets.length && this.opts.mode !== "dim-all") this.opts.mode = "off";
+  /** One area around some elements, with air around it; it remembers whose it is. */
+  box(src, pad) {
+    const rs = src.map((e) => this.see(e)).filter(Boolean); if (!rs.length) return null; const b = rs.reduce(join), edge = this.film?.menuEdge || 0, left = edge && b.x >= edge - 1 ? edge + EDGE : EDGE, x = Math.max(b.x - pad, left), y = Math.max(b.y - pad, EDGE);
+    const w = Math.min(b.x + b.w + pad, W() - EDGE) - x, h = Math.min(b.y + b.h + pad, H() - EDGE) - y; return w > 2 && h > 2 ? { x, y, w, h, r: Math.max(8, Math.min(22, (b.r || 6) + pad * 0.75)), src, pad } : null;
   }
-  clear() { this.targets = []; this.opts = { ...this.opts, mode: "off" }; }
-
-  /** The rectangles currently aimed at (for tests and the run report). */
-  aimed() { return this._measure(); }
-
-  /** The screen edges and the sidebar's right edge (measured at most every 500 ms). */
-  _bounds() {
-    const now = performance.now();
-    if (!this._b || now - this._b.t > 500) {
-      let sbRight = 0;
-      let sb = document.querySelector('[data-nav="cmd"]');
-      while (sb && sb.parentElement && sb.getBoundingClientRect().height < window.innerHeight - 4) sb = sb.parentElement;
-      if (sb && sb !== document.body && sb !== document.documentElement) {
-        const r = sb.getBoundingClientRect();
-        if (r.width > 40 && r.width <= 400 && r.left < 50) sbRight = r.right;
-      }
-      this._b = { t: now, sbRight, w: window.innerWidth, h: window.innerHeight };
+  measure({ list, pad }) {
+    let out = list.flatMap((t) => { const uni = t && typeof t === "object" && !t.nodeType && "union" in t, els = all(uni ? t.union : t); return uni ? [this.box(els, pad)] : els.map((e) => this.box([e], pad)); }).filter(Boolean);
+    // Neighbours share one light, and there are never more than three.
+    for (;;) {
+      let best = null; for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) { const extra = sum(join(out[i], out[j])) - sum(out[i]) - sum(out[j]), close = near(out[i], out[j], 5); if ((close || out.length > MAX) && (!best || (close && !best.close) || (close === best.close && extra < best.extra))) best = { i, j, extra, close }; }
+      if (!best) return out; const m = { ...join(out[best.i], out[best.j]), src: [...out[best.i].src, ...out[best.j].src], pad }; out = out.filter((_, k) => k !== best.i && k !== best.j); out.splice(best.i, 0, m);
     }
-    return this._b;
   }
 
-  _measure() {
-    const { pad } = this.opts;
-    const out = [];
-    // Each lit area stays 4 px inside the screen, and a target in the page (right of the sidebar)
-    // never rings into the sidebar: a full-width row or a toolbar at the top edge is drawn whole.
-    const M = 4;
-    const add = (r) => {
-      if (!r || out.length >= MAX) return;
-      const B = this._bounds();
-      const minX = B.sbRight && r.left >= B.sbRight - 1 ? B.sbRight + M : M;
-      const x1 = Math.max(r.left - pad, minX), y1 = Math.max(r.top - pad, M);
-      const x2 = Math.min(r.left + r.width + pad, B.w - M), y2 = Math.min(r.top + r.height + pad, B.h - M);
-      if (x2 - x1 < 2 || y2 - y1 < 2) return;
-      out.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
-    };
-    for (const t of this.targets) {
-      // { union: target } lights everything it finds as one area (one hole, one ring).
-      if (t && typeof t === "object" && !t.nodeType && "union" in t) {
-        const rs = all(t.union).map(visibleRect).filter(Boolean);
-        if (!rs.length) continue;
-        const left = Math.min(...rs.map((r) => r.left)), top = Math.min(...rs.map((r) => r.top));
-        const right = Math.max(...rs.map((r) => r.left + r.width)), bottom = Math.max(...rs.map((r) => r.top + r.height));
-        add({ left, top, width: right - left, height: bottom - top });
-        continue;
+  /** A tall area's light ends at the caption bar instead of running on beneath it. */
+  above(b) {
+    const f = this.film; if (!f) return b; const c = f.barIn(), x = b.x < c.x + c.w && b.x + b.w > c.x; if (!x) return b;
+    const y1 = f.state.top ? Math.max(b.y, c.y + c.h) : b.y, y2 = f.state.top ? b.y + b.h : Math.min(b.y + b.h, c.y); return y2 - y1 < 30 ? b : { ...b, y: y1, h: y2 - y1 };
+  }
+
+  /** Runs in every frame, after scrolling and the camera. */
+  step(now) {
+    const n = this.nodes, dt = Math.min(64, now - this.last); this.last = now; if (!n) return; const w = this.want, free = this.film ? this.film.inPlace : true;
+    if (w && free) {
+      const boxes = this.measure(w); w.still = boxes.length && same(boxes, w.boxes) ? w.still + 1 : 0; w.boxes = boxes;
+      if (!w.lit && boxes.length && (w.still >= SETTLE || now - w.at > PATIENCE)) {
+        const first = !w.brought; w.brought = true;
+        if (first && this.film?.bring(w.list.flatMap((t) => all(t?.union ?? t)))) { w.still = 0; w.at = now; } else { w.lit = true; this.film?.framed(boxes, w); }
       }
-      for (const el of all(t)) add(visibleRect(el));
-    }
-    return out;
-  }
-
-  _frame(now) {
-    this.raf = requestAnimationFrame(this._frame);
-    const n = this.nodes;
-    if (!n) return;
-    const dt = Math.min(64, now - this.last);
-    this.last = now;
-    const k = 1 - Math.pow(1 - EASE, dt / 16.7);
-    const mode = this.opts.mode;
-    const goal = mode === "off" ? [] : this._measure();
-
-    // Holes glide to their targets; a new hole opens from its target's centre; a dropped one closes.
-    const cur = this.cur;
-    for (let i = 0; i < Math.max(goal.length, cur.length); i++) {
-      const g = goal[i];
-      if (!cur[i]) cur[i] = g ? { x: g.x + g.w / 2, y: g.y + g.h / 2, w: 0, h: 0, a: 0 } : null;
-      const c = cur[i];
-      if (!c) continue;
-      if (g) {
-        c.x += (g.x - c.x) * k; c.y += (g.y - c.y) * k; c.w += (g.w - c.w) * k; c.h += (g.h - c.h) * k;
-        c.a += (1 - c.a) * k;
-      } else {
-        c.x += (c.w / 2) * k; c.y += (c.h / 2) * k; c.w -= c.w * k; c.h -= c.h * k; c.a -= c.a * k;
+      if (w.lit) {
+        const live = this.lamps.filter((l) => !l.out); boxes.map((b) => this.above(b)).forEach((b, i) => { if (live[i]) live[i].b = b; else this.lamps.push({ b, a: 0, wait: this.lamps.some((l) => l.out && l.a > 0.05) }); }); live.slice(boxes.length).forEach((l) => { l.out = true; });
       }
     }
-    while (cur.length > goal.length && (!cur[cur.length - 1] || cur[cur.length - 1].a < 0.02)) cur.pop();
+    if (w) w.at = free ? w.at : now;
+    for (const l of this.lamps) if (l.out) { const b = this.box(l.b.src, l.b.pad); if (b) l.b = this.above(b); else l.a = 0; }   // it goes out on its element, or at once when that has left the picture
+    const going = this.lamps.some((l) => l.out);
+    for (const l of this.lamps) { if (l.wait && !going) l.wait = false; l.a = l.out ? Math.max(0, l.a - dt / OUT) : l.wait ? 0 : Math.min(1, l.a + dt / IN); }
+    for (const l of this.lamps) if (l.out && !l.a) this.drop(l);
+    this.lamps = this.lamps.filter((l) => !(l.out && !l.a));
+    const lit = this.lamps.some((l) => !l.out); this.goal = lit || (w && w.lit) ? this.dim01 : 0; this.dim += Math.sign(this.goal - this.dim) * Math.min(Math.abs(this.goal - this.dim), dt / 340); this.draw(n);
+  }
 
-    const strength = Math.max(0, Math.min(1, Number(this.opts.dim ?? 1)));
-    const dimGoal = (mode === "dim" ? (goal.length ? 1 : 0) : mode === "dim-all" ? 1 : 0) * strength;
-    this.dimA += (dimGoal - this.dimA) * k;
-    n.dim.setAttribute("fill", DIM);
-    n.dim.style.opacity = this.dimA.toFixed(3);
-
-    const rr = this.opts.radius;
-    for (let i = 0; i < MAX; i++) {
-      const c = cur[i];
-      const hole = n.holes[i], ring = n.rings[i];
-      if (!c || c.w < 1 || c.h < 1) {
-        hole.setAttribute("width", "0"); hole.setAttribute("height", "0");
-        ring.setAttribute("width", "0"); ring.setAttribute("height", "0");
-        continue;
-      }
-      for (const el of [hole, ring]) {
-        el.setAttribute("x", c.x.toFixed(1)); el.setAttribute("y", c.y.toFixed(1));
-        el.setAttribute("width", c.w.toFixed(1)); el.setAttribute("height", c.h.toFixed(1));
-        el.setAttribute("rx", rr); el.setAttribute("ry", rr);
-      }
-      ring.style.opacity = (mode === "off" ? 0 : c.a).toFixed(3);
+  draw(n) {
+    const f = (v) => v.toFixed(1), box = ({ x, y, w, h, r }) => { r = Math.min(r, w / 2, h / 2); return `M${f(x + r)} ${f(y)}h${f(w - 2 * r)}a${f(r)} ${f(r)} 0 0 1 ${f(r)} ${f(r)}v${f(h - 2 * r)}a${f(r)} ${f(r)} 0 0 1 ${f(-r)} ${f(r)}h${f(2 * r - w)}a${f(r)} ${f(r)} 0 0 1 ${f(-r)} ${f(-r)}v${f(2 * r - h)}a${f(r)} ${f(r)} 0 0 1 ${f(r)} ${f(-r)}z`; };
+    const path = `M0 0H${W()}V${H()}H0Z` + this.lamps.map((l) => box(l.b)).join(""); if (path !== this.drawnPath) { this.drawnPath = path; n.dim.setAttribute("d", path); }
+    const o = (this.dim * DIM).toFixed(3); if (n.dim.style.opacity !== o) n.dim.style.opacity = o;
+    for (const l of this.lamps) {
+      if (!l.el) this.make(l, n); const { b } = l, a = l.a * l.a * (3 - 2 * l.a);
+      const at = `translate(${b.x}px,${b.y}px)`, size = `${f(b.w)} ${f(b.h)} ${f(b.r)}`; if (l.at !== at) l.el.style.transform = l.at = at;
+      if (l.size !== size) { l.size = size; l.el.style.width = b.w + "px"; l.el.style.height = b.h + "px"; l.el.style.borderRadius = b.r + "px"; l.cover.setAttribute("width", b.w); l.cover.setAttribute("height", b.h); l.cover.setAttribute("rx", b.r); l.sized = 0; }
+      if (++l.sized === 8 && !this.film?.calm) this.glint(l);
+      l.cover.setAttribute("x", b.x); l.cover.setAttribute("y", b.y); l.cover.style.opacity = ((1 - a) * this.dim * DIM).toFixed(3); l.el.style.opacity = a.toFixed(3);
     }
+  }
+  make(l, n) {
+    l.el = document.createElement("div"); l.el.className = "film-lamp"; l.spark = document.createElement("i"); l.el.append(l.spark); n.lamps.append(l.el);
+    l.cover = document.createElementNS("http://www.w3.org/2000/svg", "rect"); n.room.append(l.cover);
+  }
+  drop(l) { l.run?.cancel(); l.el?.remove(); l.cover?.remove(); }
+  /** The glint: a short streak of light that runs along the edge and folds itself around the corners. Played by the browser, no work per frame. */
+  glint(l) {
+    const { w, h } = l.b, r = Math.min(l.b.r, w / 2, h / 2), k = this.film ? this.film.camera.zoom : 1, turn = (Math.PI / 2) * r, len = 2 * (w + h) - 8 * r + 4 * turn, keys = [];
+    const side = (x, y, a, long) => { const c = Math.cos(a), s = Math.sin(a), soft = Math.min(0.5, 60 / k / Math.max(1, long)); for (const [t, sx, o] of [[0, 0.16, 0.25], [soft, 1, 1], [1 - soft, 1, 1], [1, 0.16, 0.25]]) keys.push({ d: long * t, x: x + c * long * t, y: y + s * long * t, a, sx, o }); return long; };
+    let done = 0; const legs = [[r, 0, 0, w - 2 * r], [w, r, Math.PI / 2, h - 2 * r], [w - r, h, Math.PI, w - 2 * r], [0, h - r, Math.PI * 1.5, h - 2 * r]], out = [];
+    for (const [x, y, a, long] of legs) { keys.length = 0; side(x, y, a, Math.max(0.1, long)); for (const q of keys) out.push({ transform: `translate(${f2(q.x)}px,${f2(q.y)}px) rotate(${f2(q.a)}rad) scale(${f2(q.sx)},1)`, opacity: q.o, offset: Math.min(1, (done + q.d) / len) }); done += long + turn; }
+    out.push({ ...out[0], transform: `translate(${f2(r)}px,0px) rotate(${f2(Math.PI * 2)}rad) scale(.16,1)`, offset: 1 });
+    l.run?.cancel(); l.run = l.spark.animate(out, { duration: Math.max(3600, Math.min(11000, (len * k) / 0.21)), iterations: Infinity });
   }
 }
-
-export const SPOT_MAX = MAX;
+const f2 = (v) => +v.toFixed(3);
