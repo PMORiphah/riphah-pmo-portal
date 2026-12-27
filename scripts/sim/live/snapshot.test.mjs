@@ -68,6 +68,11 @@ await test("contact details inside free text are replaced; amounts, dates, codes
   assert.equal(sanitizeRow("projects", { id: "p3", name: "Lab 0300-1234567" }, ctx).name, "Lab 0300-1234567", "only free-text columns");
   assert.equal(sanitizeRow("project_attachments", { id: "a1", file_name: "IMG_03001234567.jpg" }, ctx).file_name, "IMG_03001234567.jpg");
   assert.equal(sanitizeRow("comments", { id: "c1", body: want }, ctx).body, want, "idempotent");
+  assert.equal(sanitizeRow("projects", { id: "p4", notes: "CNIC 12345-1234567-1" }, ctx).notes, "CNIC (ID number hidden)");
+  // Texts inside a list too; an id in it is no number to dial.
+  const id = "90710001-0000-4000-8000-000000000001";
+  assert.deepEqual(sanitizeRow("pmo_achievements", { id, credits: ["call 0300-1234567", id, 7] }, ctx).credits, ["call (phone hidden)", id, 7]);
+  assert.equal(sanitizeRow("notifications_log", { id }, ctx).id, id);
 });
 
 await test("report figures leave out the top risks' mitigation texts", () => {

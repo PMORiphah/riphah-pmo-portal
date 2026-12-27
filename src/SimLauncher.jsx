@@ -835,7 +835,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
         ) : (
           <>
             <Note T={T}>
-              {narration.totals?.words ?? "—"} words · about {fmtClock(narration.totals?.at135)} at 135 words a minute, {fmtClock(narration.totals?.at150)} at 150 · limit 2:30.
+              {narration.totals?.words ?? "—"} words · about {fmtClock(narration.totals?.at135)} at 135 words a minute, {fmtClock(narration.totals?.at150)} at 150 · limit 4:00.
               {" "}The simulation tab rehearses every scene before Start and may switch a line to a shorter or general one.
             </Note>
             {(narration.notes || []).map((n, i) => <Note key={i} T={T} tone={T.warning}>{n}</Note>)}
