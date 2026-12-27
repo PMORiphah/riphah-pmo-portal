@@ -53,6 +53,7 @@ async function open(o = {}) {
   page.on("console", (m) => { if (m.type() === "error") log.console.push(m.text().slice(0, 300)); });
   page.on("pageerror", (e) => log.errors.push(String(e.stack || e).slice(0, 500)));
   const cfg = { user, role, head, look, popups: !!o.popups, grant: o.grant, rpc: o.rpc, fn: o.fn, signedIn: o.signedIn };
+  if (o.init) await ctx.addInitScript(o.init, o.initArg);
   await ctx.addInitScript({ content: `if(!/simulation\\.html$/.test(location.pathname)&&window===window.top){window.__KIT__=${JSON.stringify(cfg)};window.__KIT_STORE__=${JSON.stringify(s)};}\n${pageCode()}` });   // the Simulation tab has its own data and must stay as it is
   await page.goto(url + (o.query || ""), { waitUntil: "load" });
   if (o.signedIn !== false) await page.waitForSelector(phone ? "#pmo-bottom-tabs" : "[data-sidebar] [data-nav], [data-nav]", { timeout: 20000 });

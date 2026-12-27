@@ -27,14 +27,14 @@ const state = (sim) => sim.evaluate(() => { const d = window.__PMO_SIM_DIRECTOR_
 const rehearsal = (sim) => sim.evaluate(() => { const r = window.__PMO_SIM_PREFLIGHT__ || null; return r && { ok: r.ok, critical: r.critical, projected: r.projected, scenes: (r.scenes || []).filter((s) => s.skipped || (s.notes || []).length).map((s) => ({ n: s.n, skipped: s.skipped, reason: s.reason, notes: s.notes })) }; });
 
 /** Plays scenes (or everything) and calls shot(name, state) every `every` seconds. */
-async function play(sim, { scenes = null, every = 2, shot }) {
+async function play(sim, { scenes = null, every = 2, shot, slow = 1 }) {
   const seen = new Map();
-  const watch = async (until, ms) => { const end = Date.now() + ms; let last = 0; while (Date.now() < end) { const s = await state(sim); if (until(s)) return s; if (s.phase === "running" && Date.now() - last >= every * 1000) { last = Date.now(); const k = (seen.get(s.n) || 0) + 1; seen.set(s.n, k); await shot(`${String(s.n).padStart(2, "0")}-${k}`, s); } await sim.waitForTimeout(120); } return null; };
+  const watch = async (until, ms) => { const end = Date.now() + ms * slow; let last = 0; while (Date.now() < end) { const s = await state(sim); if (until(s)) return s; if (s.phase === "running" && Date.now() - last >= every * 1000) { last = Date.now(); const k = (seen.get(s.n) || 0) + 1; seen.set(s.n, k); await shot(`${String(s.n).padStart(2, "0")}-${k}`, s); } await sim.waitForTimeout(120); } return null; };
   if (!scenes) {
-    await sim.locator("[data-sim-start]").click(); await watch((s) => s.phase === "closing", 300000); await sim.waitForTimeout(1500); await shot("99-closing", await state(sim));
+    await sim.locator("[data-sim-start]").click(); await watch((s) => s.phase === "closing", 300000); await sim.waitForTimeout(1500 * slow); await shot("99-closing", await state(sim));
   } else for (const n of scenes) {
     await sim.evaluate((n) => { const d = window.__PMO_SIM_DIRECTOR__; d.jumpTo(d.indexOf(n)); }, n);
-    await sim.waitForFunction((n) => window.__PMO_SIM_DIRECTOR__.state.sceneN === n, n, { timeout: 15000 }); await watch((s) => s.phase === "closing" || s.n !== n, 45000);
+    await sim.waitForFunction((n) => window.__PMO_SIM_DIRECTOR__.state.sceneN === n, n, { timeout: 15000 * slow }); await watch((s) => s.phase === "closing" || s.n !== n, 45000);
   }
   if (scenes) await sim.evaluate(() => window.__PMO_SIM_DIRECTOR__.stop());
   return sim.evaluate(() => { const r = window.__PMO_SIM_REPORT__; return r && { total: r.total, cut: r.cut, governor: r.governor, errors: r.errors, scenes: r.scenes.map((s) => ({ n: s.n, start: s.start, dur: s.dur, short: s.short, skipped: s.skipped, reason: s.reason, use: s.use, notes: s.notes, waits: s.waits, bad: (s.figureChecks || []).filter((f) => !f.ok).map((f) => f.slot) })) }; });

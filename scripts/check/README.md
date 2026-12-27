@@ -19,3 +19,10 @@ opens the PMO's launcher on invented data, starts the Simulation tab, waits for 
 named scenes (all of them without `--scenes`, about four minutes: run it in the background) and writes `launcher.png`, `begin.png`,
 `NN-k.jpg`, `captions.txt` and contact sheets `sheet-N.jpg`. It needs a **preview** build (the Simulation is off elsewhere).
 `photos.cjs` draws the stand-in site photos once per machine; none is a real place.
+
+`node scripts/check/film.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ <out.mp4> [--scenes=1,4] [--slow=6] [--fps=30]` films it: the page's own time runs `slow` times slower
+while its frames are taken, so the film is smooth even on a slow machine (a scene of 8 s takes 8 × slow seconds; 12 gives about 30 different pictures a second here).
+Look at movement frame by frame with `ffmpeg -i out.mp4 -ss 3 -t 1.5 -vf "fps=12,scale=640:-1,tile=4x5" -frames:v 1 frames.jpg`. Captions only, no sound.
+
+Any portal page can be filmed the same way, with a visible pointer: `const F = require("./film.cjs"); await F.show({ dir, base, look, out, slow: 8 }, async (a) => { await a.nav("past"); await a.hold(1500); await a.click('[data-tab="wbs"]'); await a.wheel(400); });`
+(`a.move`, `a.click`, `a.wheel`, `a.type`, `a.hold`, `a.nav`; times are the film's own milliseconds).
