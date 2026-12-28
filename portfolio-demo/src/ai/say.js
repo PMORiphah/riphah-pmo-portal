@@ -166,3 +166,8 @@ export function corrected(word, known, minLength) {
   }
   return tie ? "" : best;
 }
+
+const SPOKEN = { USD: "US dollars", GBP: "pounds", EUR: "euros", AED: "dirhams", SAR: "riyals", QAR: "riyals", PKR: "rupees", INR: "rupees", CAD: "Canadian dollars", AUD: "Australian dollars" }, SIZE = { K: " thousand", M: " million", B: " billion" };
+/** "USD 187.1K" as "Listen" reads it: "187.1 thousand US dollars" (rules/assistant.mjs, speech.js). */
+export const speakAmounts = (t) => { const c = brandNow().currency; return String(t).replace(new RegExp(`(?:\\b${c})[\\s\\u00a0]*(-?[\\d,]+(?:\\.\\d+)?)([KMB])?\\b`, "g"), (_, n, k) => `${n.replace(/,/g, "").replace(/\.0$/, "")}${SIZE[k] || ""} ${SPOKEN[c] || c}`); };
+if (typeof window !== "undefined") window.__DEMO_SPEAK__ = speakAmounts;

@@ -5,6 +5,7 @@ import { answer as engine } from "./engine.js";
 import { polish as opened } from "./opening.js";
 import { BOOKS, NOT_FOR } from "./books.js";
 import { TOPICS } from "./topics.js";
+import { EXTRA } from "./extra.js";
 import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
 import { understand } from "./question.js";
 import { MANY, find, searchWords } from "./find.js";
@@ -67,7 +68,7 @@ function fromEngine(v, body, me, tables, q) {
   const r = engine(body, me, tables);
   if (r.fallback) return { miss: r };
   const places = [...new Set([...v.projects.map((p) => p.campus), ...v.people.map((u) => u.full_name)].filter(Boolean))].sort((a, b) => b.length - a.length);
-  const text = r.read || r.body ? opened(r, places) : r.answer, ps = (r.ids || []).map((id) => v.project(id)).filter(Boolean), few = ps.length <= 8 ? ps : [];
+  const text = r.read || r.body ? opened(r, places) : r.answer.replace(/^\*Read as:[^\n]*\*\s*/, ""), ps = (r.ids || []).map((id) => v.project(id)).filter(Boolean), few = ps.length <= 8 ? ps : [];
   const pg = PAGE_OF.find(([re]) => re.test(`${r.kind || ""} ${r.read || ""}`)), allowed = pg && !(v.isManager && /risks|cashflow|cmd|perf|camp/.test(pg[2])) && !(pg[2] === "cashflow" && !v.isPmo);
   const one = few.length === 1 ? few[0] : null;
   return { answer: text, headline: r.headline, kind: r.kind, list: ps.map((p) => ({ project: p })), on: one ? { project: one } : undefined, projects: few.slice(0, 6).map(chip), sources: one ? [projectSource(one)] : allowed ? [page(pg[1], pg[2])] : [page("Projects", "proj")],
@@ -103,13 +104,26 @@ function lastResort(v, q, miss) {
   return { answer: [why || (odd.length ? `I do not know what “${odd.join("” and “")}” means here, and nothing in the portal carries that name.` : "I did not understand that one, and I would rather say so than guess."), "", "Questions like these work well:", "", bullets(starters(v).map((s) => `“${s}”`))].join("\n"), sources: [], projects: [], kind: "not understood", followups: starters(v) };
 }
 
+/** Turns of phrase the subjects do not know, in the words they do. */
+const SAID = [
+  [/\bwho (?:supplies|supplied|delivers|delivered|sells|sold|makes|provides|provided) (?:us )?(?:with )?(?:the |our )?/i, "which supplier has the orders for "],
+  [/\b(?:what|which) (?:does|do|did) (?:the )?(?:latest|last|newest) delivery notes? say\b.*/i, "show the latest delivery note documents"],
+  [/\bwhere (do|does) (sap and (?:the|our) portal|the portal and sap) (?:differ|disagree|not match)/i, "which projects differ between sap and the portal"],
+];
+/** Things of the demo's own bar. */
+function ownBar(v, text) {
+  if (/\b(?:logo|brand\w*|colou?rs?|our name|organi[sz]ation'?s? name|currency|currencies|dollars?|euros?|dirhams?|rupees|pounds|white.?label)\b/i.test(text) && /\b(?:change|set|use|switch|put|own|our|my|different|another|how|can|in)\b/i.test(text) && !/\b(?:project|budget|released|paid|cost)\b/i.test(text)) return { ...reply("Press **Make it yours** in the bar above: name, logo, colours, currency and the words for sites and managers. The whole portal changes at once, my answers too, and it stays in this browser.", ["Can I have this for my company?", "What can you do?"], "demo") };
+  if (/\b(?:connect|integrat\w+|link|work)\b.{0,20}\b(?:to|with)\b.{0,12}\b(?:our|my|your|an?)\b.{0,12}\b(?:erp|sap|system|systems|software|oracle|database|tools?)\b/i.test(text)) return aboutDemo(v, { any: false, full: " connect our systems " });
+  return null;
+}
+
 /** body = { question, history: [{ role, text | content }] } → { answer, sources, projects, followups, headline?, kind }. */
 export function ask(v, body, me, tables) {
-  const text = String(body?.question || "").replace(/\s+/g, " ").trim().slice(0, 600);
+  const raw = String(body?.question || "").replace(/\s+/g, " ").trim().slice(0, 600), text = SAID.reduce((s, [re, to]) => s.replace(re, to), raw);
   const history = (Array.isArray(body?.history) ? body.history : []).map((h) => ({ role: h.role, content: String(h.content ?? h.text ?? "") })).filter((h) => h.content);
   const last = [...history].reverse().find((h) => h.role === "assistant"), ctx = (last && turns.get(last.content)) || {};
   const done = (r, on) => {
-    const out = { answer: r.answer, headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== text.toLowerCase()).slice(0, 3), kind: r.kind };
+    const out = { answer: r.answer, headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
     const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
     remember(out.answer, talk ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic, followups: out.followups, engine: r.engine });
@@ -117,20 +131,26 @@ export function ask(v, body, me, tables) {
   };
   const polite = courtesy(text, v, ctx);
   if (polite) return done(polite);
+  const bar = ownBar(v, raw);
+  if (bar) return done(bar);
   const q = understand(text, v, ctx);
   const asked = change(text, v, q);
   if (asked) return done(asked, q.on);
-  for (const f of [aboutDemo, roles, howTo, whereIs]) { const r = f(v, q); if (r) return done(r, q.on); }
+  for (const f of [aboutDemo, roles, howTo, whereIs]) {
+    if (f === whereIs && / (differ|difference|differences) /.test(q.full)) continue; const r = f(v, q); if (r) return done(r, q.on); }
   if (OFF_TOPIC.test(q.full) && !q.any && !q.back) return done(reply("I only know this portfolio: its projects, budgets, dates, documents, photos and people. Ask me something about those.", starters(v), "off topic"));
   // A question that goes on with a list of the engine belongs to the engine ("which of them is the largest?").
   const goesOn = ctx.engine && !q.any && (q.follow || / (them|those|these|of these|of those) /.test(q.full));
   let hist = history;
   const viaEngine = () => fromEngine(v, { question: text, history: hist }, me, tables, q);
   if (goesOn) { const r = viaEngine(); if (!r.miss) return done({ ...r, engine: true }, q.on); }
-  for (const t of [...BOOKS, ...TOPICS]) {
+  for (const t of [...EXTRA, ...BOOKS, ...TOPICS]) {
     if (!t.test(q, v)) continue;
     if (t.pmo && !v.isPmo) return done(NOT_FOR(v, t.pmo));
-    const r = t.tell(v, q);
+    let r = t.tell(v, q);
+    // "patient simulators": when nothing carries the whole name, its last word may.
+    const none = r && t.id === "inventory" && /has no order of “(.+ )(\S+)”/.exec(r.answer);
+    if (none) r = t.tell(v, understand(text.replace(none[1], ""), v, ctx)) || r;
     if (r) return done({ ...r, topic: t.id }, q.on);
   }
   // The engine does not know what the other subjects talked about: put the name in for "it".

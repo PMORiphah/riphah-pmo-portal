@@ -69,6 +69,8 @@ export function viewOf(me, tables) {
     approved: isApproved,
     totals: (list) => ({ count: list.length, recommended: sumOf(list, (p) => p.df_recommended_amount), approved: sumOf(list.filter(isApproved), (p) => p.bac), approvedCount: list.filter(isApproved).length,
       released: sumOf(list, (p) => p.amount_released), paid: sumOf(list, (p) => p.payments_made), requested: sumOf(list, (p) => p.su_requested_amount) }),
+    /** An order line in plain words (the SAP text is short and in capitals). */
+    itemName: (r) => by("inventory_readings", "inventory_item_id", r.id)[0]?.plain_name || r.description,
     /** Months since the budget of a past project was released. */
     monthsOpen: (p) => { const from = p.budget_release_date || p.actual_start_date || p.start_date; return from ? Math.floor(daysBetween(from, today) / 30.44) : null; },
   };
