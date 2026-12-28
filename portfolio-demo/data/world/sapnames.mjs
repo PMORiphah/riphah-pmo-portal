@@ -10,7 +10,7 @@ export const CENTRES = {
   1015: { name: "School of Business, Northbridge", site: "Northbridge", list: `
     Trading room with market screens~6.9~22|Case study rooms, 2 tiers~5.8|Faculty offices, third floor~3.3|Seminar chairs, 120~1.4|Executive classroom~4.1|Student help desk~0.6|Video interview booths~1.1~22|Department printers~0.4|Discussion tables~0.8|Reception and waiting area~1.2|Statistics software, 80 seats~1.9~21|Air conditioning, 4 rooms~2.8|Alumni room~1.1` },
   1018: { name: "School of Law, Northbridge", site: "Northbridge", list: `
-    Moot court room~4.9|Law reading room~2.7|Books and law reports 2023~1.6~=24|Legal aid clinic furniture~0.9|Recording system for the moot court~1.3~22|Faculty desks~0.7` },
+    Practice courtroom~4.9|Law reading room~2.7|Books and law reports 2023~1.6~=24|Legal aid clinic furniture~0.9|Recording system for the practice courtroom~1.3~22|Faculty desks~0.7` },
   1020: { name: "IT Services", site: "Northbridge", list: `
     Wi-Fi access points, phase 1~7.4~19|Wi-Fi access points, phase 2~6.8~22|Server racks and cooling~5.2|Backup storage 200 TB~4.6~21|Data centre fire suppression~3.9|Fibre ring between buildings~9.8|Student e-mail licences~2.2~19|Virtual desktop pilot~3.1~23
     UPS for the server room~2.8|Video meeting rooms, 6 sites~4.3~=21|Learning platform servers~3.4~=21|IP telephones, 180~2.7|Computer lab refresh, 60 seats~6.2|Laptops for lecturers, 90~11.9~21|Network monitoring tools~1.2~20|Portal security review~0.9~23
