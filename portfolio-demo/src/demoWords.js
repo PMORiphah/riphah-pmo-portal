@@ -39,6 +39,13 @@ export function readShort(t) {
   const u = (m[2] || "")[0]?.toLowerCase();
   return parseFloat(m[1].replace(/,/g, "")) * (u === "b" ? 1e9 : u === "m" ? 1e6 : u === "k" || u === "t" ? 1e3 : 1);
 }
+/** What a visitor typed into an amount box: "50,000", "$50,000", "50K", "USD 1.2 million". Nothing: null. Not one amount: NaN. */
+export function readTyped(t) {
+  const s = String(t ?? "").replace(/pkr|usd|gbp|aed|us\$|dhs?\.?|rs\.?|[₨$£,\s]/gi, "");
+  if (!s) return null;
+  const m = /^(-?(?:\d+\.?\d*|\.\d+))(billion|million|thousand|bn|b|mn|m|k)?\.?$/i.exec(s);
+  return m ? Math.round(readShort(m[0]) * 100) / 100 : NaN;
+}
 // Bare figures need a unit in the caption beside them: millions in the base currency, thousands in the others (an average project is
 // about 90 thousand dollars: in millions every figure would read 0.1).
 const unit = () => (code() === "PKR" ? { by: 1e6, word: "million", short: "M" } : { by: 1e3, word: "thousand", short: "K" });
@@ -52,9 +59,10 @@ const HELPERS = {
   __dmRate: rateNow,
   __dmUnit: unit,
   __dmRead: readShort,
+  __dmTyped: readTyped,
   __dmCoin: (many) => CURRENCIES[code()][many ? "many" : "one"],
   // Replaced by installText below when there is something to swap.
-  __dmSay: (s) => s, __dmBook: (wb) => wb, __dmFile: (s) => s,
+  __dmSay: (s) => s, __dmHtml: (s) => s, __dmBook: (wb) => wb, __dmFile: (s) => s,
 };
 if (typeof window !== "undefined") Object.assign(window, HELPERS);
 
@@ -189,19 +197,36 @@ export function installText(b) {
 function outside(fix) {
   // Names of files: words joined by "_".
   const file = (s) => fix(String(s).replace(/_/g, " ")).replace(/ /g, "_");
-  Object.assign(window, { __dmSay: fix, __dmFile: (s) => (/_/.test(s) ? file(s) : fix(s)), __dmBook: (wb) => swapBook(wb, fix) });
-  // Words painted on a canvas (the budget pictures, the presentations' charts).
+  Object.assign(window, { __dmSay: fix, __dmHtml: (s) => swapHtml(s, fix), __dmFile: (s) => (/_/.test(s) ? file(s) : fix(s)), __dmBook: (wb) => swapBook(wb, fix) });
+  // Words painted on a canvas (the budget pictures, the presentations' charts); some are painted again in every frame, so what was
+  // swapped once is remembered.
+  const known = new Map(), paint = (s) => {
+    if (typeof s !== "string") return s;
+    let w = known.get(s);
+    if (w === undefined) { if (known.size > 3000) known.clear(); known.set(s, w = fix(s)); }
+    return w;
+  };
   for (const C of [globalThis.CanvasRenderingContext2D, globalThis.OffscreenCanvasRenderingContext2D]) {
     if (!C) continue;
     for (const f of ["fillText", "strokeText", "measureText"]) {
       const real = C.prototype[f];
-      if (typeof real === "function") C.prototype[f] = function (s, ...rest) { return real.call(this, fix(s), ...rest); };
+      if (typeof real === "function") C.prototype[f] = function (s, ...rest) { return real.call(this, paint(s), ...rest); };
     }
   }
   // Copied text and the browser's own questions.
   const clip = navigator.clipboard;
   if (clip?.writeText) { const real = clip.writeText.bind(clip); try { clip.writeText = (s) => real(fix(s)); } catch { /* a browser that does not allow it copies the portal's own words */ } }
   for (const f of ["confirm", "alert", "prompt"]) { const real = window[f]?.bind(window); if (real) window[f] = (s, ...rest) => real(fix(s), ...rest); }
+}
+
+/** A page of its own (the previews of the e-mails sit in frames, which the look-out above does not see into): only the text between the tags. */
+function swapHtml(html, fix) {
+  let code = false;
+  return String(html).split(/(<[^>]*>)/).map((part, i) => {
+    if (i % 2 === 0) return code ? part : fix(part);
+    if (/^<\/?(?:style|script)\b/i.test(part)) code = part[1] !== "/";
+    return part.replace(/\b(alt|title)="([^"]*)"/g, (m, a, v) => `${a}="${fix(v)}"`);
+  }).join("");
 }
 
 /** A finished workbook (SheetJS or ExcelJS) in the visitor's words: cells, number formats and sheet names. */
