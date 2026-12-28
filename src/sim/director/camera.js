@@ -120,7 +120,7 @@ export class Camera {
   frame(boxes, o = {}) {
     this.slot = null; if (this.calm.matches) return this.cut(REST()); const now = performance.now(), to = this.aim(boxes, o), g = this.view, k = W() / g.w, kt = W() / to.w, h = (v) => v.w * H() / W();
     const low = (o.bar ? o.bar.top : H()) / k, seen = within(g) && boxes.every((b) => b.x >= g.x + 6 && b.y >= g.y + 6 && b.x + b.w <= g.x + g.w - 6 && b.y + b.h <= g.y + Math.min(h(g), low) - 20 / k);
-    if (seen && (k < 1.02 || !words().some((s) => cut(s, g.x, g.y, g.w, low, 3 / k))) && ((kt / k < 1.09 && k / kt < 1.3) || (k > 1.1 && kt / k < 1.35 && now - this.framedAt < 3200))) return Promise.resolve(); this.framedAt = now; return this.go(to, o);
+    if (seen && (k < 1.02 || !words().some((s) => cut(s, g.x, g.y, g.w, low, 3 / k))) && ((kt / k < 1.09 && k / kt < 1.3) || (k > 1.1 && kt / k < (o.near ? 1.15 : 1.35) && now - this.framedAt < 3200))) return Promise.resolve(); this.framedAt = now; return this.go(to, o);
   }
 
   step() {
