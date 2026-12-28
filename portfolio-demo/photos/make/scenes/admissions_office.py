@@ -45,7 +45,7 @@ def screen_(w=1.5, h=.86, film=True):
         for s in (-1, 1):
             box(.05, .045, .20, al, (s * (w / 2 - .14), 0, 0), b=.004)
         if film:
-            box(w - .02, .0012, h - .18, T.film_flat(veil=.10, blue=True), (0, -.006, .17), b=0)
+            box(w - .02, .0012, h - .18, T.film_flat(veil=.045, blue=True), (0, -.006, .17), b=0)
             for s in (-1, 1):
                 box(.018, .0016, h - .18, T.plastic((.05, .22, .42), .3), (s * (w / 2 - .02), -.0068, .17), b=0)
     return A

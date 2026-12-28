@@ -4,7 +4,7 @@ from .. import mats as T, rooms as B, site as S, props as P
 
 SIZE = (960, 1200)
 SEED = 29
-DEVELOP = dict(temp=.14, ev=.0, sat=1.28, contrast=1.58)
+DEVELOP = dict(temp=.20, ev=.12, sat=1.28, contrast=1.58)
 
 
 def kiosk_ui(k=0, w=540, h=900):

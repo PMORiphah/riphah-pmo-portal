@@ -17,7 +17,7 @@ def main():
     if only == "build":
         return
     os.makedirs(out, exist_ok=True); f = os.path.join(out, name + (("-" + tag) if tag else "") + ".npz")
-    kit.render(f, w, h, spp, tuple(float(v) for v in crop.split(",")) if crop else None, threads=threads, fast=fast, bounces=bounces, clamp=getattr(mod, "CLAMP", 8.0), adaptive=0.02 if w > 900 else 0.04)
+    kit.render(f, w, h, spp, tuple(float(v) for v in crop.split(",")) if crop else None, threads=threads, fast=fast, bounces=bounces, clamp=getattr(mod, "CLAMP", 8.0), adaptive=0.03 if w > 900 else 0.04)
     import json
     from .develop import develop, save
     import numpy as np

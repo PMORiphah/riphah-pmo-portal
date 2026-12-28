@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { createRequire } from "node:module";
+import { sitePhoto } from "./photos.mjs";
 const require = createRequire(new URL("../../package.json", import.meta.url));
 const ExcelJS = require("exceljs");
 const { chromium } = await import("/opt/node22/lib/node_modules/playwright/index.mjs");
@@ -201,7 +202,7 @@ for (const a of manifest) {
   else if (a.type === "award") save(a.file_path, awardPdf(a, input.story));
   else if (a.type === "boq") save(a.file_path, await boqXlsx(input.story));
   else if (a.type === "layout") save(a.file_path, await shot(floorPlan(input.story), 1600, 1100));
-  else if (a.type === "photo") save(a.file_path, await shot(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${SCENES[a.scene]()}${stamp(dmy(a.uploaded_at))}</svg>`, W, H));
+  else if (a.type === "photo") save(a.file_path, sitePhoto(a.scene) ?? await shot(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${SCENES[a.scene]()}${stamp(dmy(a.uploaded_at))}</svg>`, W, H));
   else throw new Error("unknown asset " + a.type);
 }
 await browser.close();
