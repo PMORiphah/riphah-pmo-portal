@@ -208,3 +208,11 @@ export function standIn(role, usual, t = tables) {
   const own = (t.user_profiles || []).filter((u) => u.role === "project_manager" && u.is_active !== false && count.get(u.id)).sort((a, b) => isOwnManager(b) - isOwnManager(a) || count.get(b.id) - count.get(a.id));
   return own[0] || usual;
 }
+
+/** The project to show off: the sample's story project while it is there, else the visitor's largest one that is under way. */
+export function storyProject(code = "ET.272010-05", t = tables) {
+  const all = t.projects || [], usual = all.find((p) => p.code === code);
+  if (usual) return usual;
+  const size = (p) => num(p.bac) || num(p.df_recommended_amount), best = (list) => [...list].sort((a, b) => size(b) - size(a))[0];
+  return best(all.filter((p) => p.workflow_stage === "approved" && num(p.pct_complete) > 0)) || best(all.filter((p) => p.workflow_stage === "approved")) || best(all) || null;
+}

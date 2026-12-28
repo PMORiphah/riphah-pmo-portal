@@ -6,6 +6,7 @@ import "./demoLooks.js";   // the looks' fonts and pictures, as part of the page
 import "./demoDecks.js";   // the sample presentations
 import "../../src/themeBoot.js";   // the look chosen on this device, before the portal's colours are read
 import React from "react";
+import { standIn } from "./live/ownData.js";
 import { createRoot } from "react-dom/client";
 import mediaFiles from "../data/media.json";
 import { installBackend, prepareSession } from "./demoBackend.js";
@@ -87,7 +88,7 @@ if (!entered) {
   track("mode_chosen", { role, mode });
 }
 
-const me = tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo");
+const me = standIn(role, tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo"));   // the visitor's own manager after an import
 const store = { tables, meta: { me: { id: me.id, username: me.username, full_name: me.full_name, role: me.role } } };
 
 const reset = async () => {

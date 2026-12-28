@@ -434,7 +434,7 @@ function NewValues({ T, plan }) {
 // ── step 3: done ──
 function DoneStep({ T, phone, currency, plan, keep, result }) {
   const all = [...plan.rows.map((row) => ({ ...(row.was || {}), ...row.values, leads: row.leads })), ...(keep ? plan.gone.filter((p) => (p.portfolio || "capex") === "capex") : [])], places = new Set(all.map((p) => key(p.campus)).filter(Boolean)), people = new Set(plan.rows.flatMap((row) => row.leads.map(key)));
-  const figures = [[num(all.length), all.length === 1 ? "project" : "projects"], [`${currency} ${compact(all.reduce((s, p) => s + (Number(p.df_recommended_amount) || 0), 0))}`, "total budget"], [num(places.size), places.size === 1 ? "campus" : "campuses"], [num(people.size), people.size === 1 ? "project manager" : "project managers"]];
+  const figures = [[num(all.length), all.length === 1 ? "project" : "projects"], [`${currency} ${compact(all.reduce((s, p) => s + (Number(p.df_recommended_amount) || 0), 0))}`, "total budget"], [num(places.size), places.size === 1 ? "campus" : "campuses"], [num(people.size), people.size === 1 ? "project manager" : "project managers"]].filter(([value]) => value !== "0");
   const did = [result.added && `${num(result.added)} added`, result.updated && `${num(result.updated)} updated`, result.removed && `${num(result.removed)} removed`].filter(Boolean).join(", ");
   return (
     <div data-import-done="" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: SP.lg, padding: phone ? "10px 0 4px" : "14px 8px 6px", textAlign: "center" }}>
@@ -443,7 +443,7 @@ function DoneStep({ T, phone, currency, plan, keep, result }) {
         <span className="di-pop" style={{ width: 68, height: 68, borderRadius: 99, display: "grid", placeItems: "center", background: `${DATA.positive}22`, border: `1px solid ${DATA.positive}77` }}><CheckCircle2 size={34} color={T.textOf(DATA.positive)} /></span>
       </span>
       <p style={{ margin: 0, fontSize: 14, color: T.textSoft, lineHeight: 1.6, maxWidth: 470 }}>{did ? `${did[0].toUpperCase()}${did.slice(1)}. ` : ""}The dashboard, the timeline, the cash flow, the monthly report and the assistant now work on {keep ? "your projects and the sample together" : "your list"}.</p>
-      <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${phone ? 2 : 4}, minmax(0, 1fr))`, gap: SP.sm }}>
+      <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${phone && figures.length === 4 ? 2 : figures.length}, minmax(0, 1fr))`, gap: SP.sm }}>
         {figures.map(([value, label], i) => (
           <div key={i} className="di-in" style={{ ...card(T), padding: "12px 10px", animationDelay: `${120 + i * 60}ms` }}>
             <div style={{ ...TYPE.metricSm, fontSize: 20, color: T.text, whiteSpace: "nowrap" }}>{value}</div><div style={{ fontSize: 12, color: T.muted, marginTop: 3 }}>{label}</div>

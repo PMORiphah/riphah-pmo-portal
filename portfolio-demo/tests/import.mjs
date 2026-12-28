@@ -11,7 +11,7 @@ if (out) fs.mkdirSync(out, { recursive: true });
 // What the lists hold (US dollars, the demo's own currency): projects, places, requested budget in millions, a name to look for.
 const LISTS = [
   { n: 1, file: "1-tidy.xlsx", projects: 12, places: 3, budget: 4.529, name: "Bakery Line 2 Oven" },
-  { n: 2, file: "2-messy.xlsx", projects: 7, places: 3, budget: 1.759, name: "Boiler house renewal" },
+  { n: 2, file: "2-messy.xlsx", projects: 7, places: 3, budget: 1.401, name: "Boiler house renewal" },
   { n: 3, file: "3-thousands.csv", projects: 7, places: 3, budget: 8.7245, name: "Mill Road resurfacing" },
   { n: 4, file: "4-pounds.xlsx", projects: 6, places: 2, budget: null, name: "MRI suite" },
   { n: 5, file: "5-dates-as-text.csv", projects: 6, places: null, budget: 3.3975, name: "Fairmount 12" },
@@ -84,6 +84,13 @@ async function run(list, phone, last) {
   check((await text()).includes(await pg.evaluate(() => window.__DEMO__.tables.projects[0].name)), "the project page does not open");
   await pg.reload(); await ready();
   check(await count("projects") === n, "the list is gone after a reload");
+
+  if (managers) {
+    await pg.goto(base + "?role=project_manager"); await ready(); await go("proj"); await pg.waitForTimeout(600);
+    const seen = await pg.evaluate(() => { const t = window.__DEMO__.tables, mine = new Set(t.project_assignments.map((a) => a.project_id)); return t.projects.some((p) => mine.has(p.id) && document.body.innerText.includes(p.name)); });
+    check(seen, "the project manager sees no project of the list");
+    await pg.goto(base + "?role=pmo"); await ready();
+  }
 
   if (last) {
     const restored = async () => (await pg.evaluate(() => JSON.stringify(window.__DEMO__.tables.projects))) === before;

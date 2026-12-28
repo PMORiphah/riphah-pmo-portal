@@ -2,10 +2,11 @@
 //   openImport()               goes to Projects and opens the import window (start screen, demo bar, tour);
 //   isOwnList(tables)          true once a visitor's list has replaced the sample's projects;
 //   standIn(role, usual)       who "Project manager" is then: the visitor's manager with the most projects;
+//   storyProject()             the project to talk about: the sample's story project, else the visitor's largest one under way;
 //   isBudgeted(project)        a visitor's own project types ("Refit", "New store") count as budgeted unless they say otherwise.
 export { DemoImport } from "./live/ImportWindow.jsx";
 export { RestoreSnapshot } from "./live/RestoreSnapshot.jsx";
-export { isOwnList, isEven, standIn } from "./live/ownData.js";
+export { isOwnList, isEven, standIn, storyProject } from "./live/ownData.js";
 export { SampleMark } from "./live/SampleMark.jsx";
 export { isBudgeted } from "./live/budgeted.js";
 export { costOf, costName, earnedOf, budgetFlag, executingTitle, budgetLine, cashLine, releaseLine } from "./live/performance.js";
