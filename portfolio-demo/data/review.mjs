@@ -139,7 +139,7 @@ function costs(p, row) {
     group: "Cost table",
     label: "Quantity \xD7 unit cost",
     status: "fail",
-    detail: `${lineIssues.length} line${lineIssues.length === 1 ? "" : "s"} do not add up.`,
+    detail: `${lineIssues.length} line${lineIssues.length === 1 ? "" : "s"} ${lineIssues.length === 1 ? "does" : "do"} not add up.`,
     items: lineIssues,
     comment: `Cost Table: Please correct ${lineIssues.length === 1 ? "this line" : "these lines"} (quantity \xD7 unit cost must equal the total): ${lineIssues.join("; ")}.`
   } : {
@@ -516,6 +516,7 @@ function autoPick(c) {
   return c[0];
 }
 const STAGE_LABEL = {
+  identified: "PDD Submitted",
   pdd_not_submitted: "PDD Not Submitted",
   df_review: "DF Review",
   ed_review: "ED Review",

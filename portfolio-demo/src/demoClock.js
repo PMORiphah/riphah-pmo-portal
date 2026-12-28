@@ -1,12 +1,12 @@
 // Portfolio demo: the page's calendar is fixed to the demo's day (the fictional data is "as of" that day),
 // so ages, deadlines, "overdue" and the fiscal year read the same whenever the demo is opened.
-// The time of day is the visitor's own and keeps running.
+// The time of day runs with the visitor's clock but starts between 08:00 and 09:00 UTC: only then is it the same day for the portal
+// (which counts days in UTC+5: the briefing, "due today") and for visitors from California to Sydney,
+// and the last readings of the data (07:50 UTC) are always less than an hour or so old.
 export function setDemoDay(isoDay) {
   const Real = Date;
   window.__REAL_NOW__ = () => Real.now();   // analytics timestamps use the real time
-  const now = new Real();
-  const [y, m, d] = isoDay.split("-").map(Number);
-  const offset = new Real(y, m - 1, d).getTime() - new Real(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const H = 3600000, now = Real.now(), offset = Real.parse(`${isoDay}T08:00:00Z`) + (now % H) - now;
   if (!offset) return;
   class DemoDate extends Real {
     constructor(...a) { if (a.length === 0) super(Real.now() + offset); else super(...a); }
