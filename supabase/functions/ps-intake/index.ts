@@ -7,7 +7,8 @@
 //        Authorization: Bearer <key>,  or, for a sender that can only be given an address,  ?key=<key>.
 //        GET with the key answers "ready", when the last snapshot came, and how the extension should work: every (minutes
 //        between readings) and fresh (after how many minutes it asks PS for new figures when PS shows a stored copy).
-// Read:  only with x-cron-secret (the backend's own secret, from Vault):  ?action=list | outline&id= | read&id=&offset=&limit= | ingest&id=
+// Read:  only with x-cron-secret (the backend's own secret, from Vault):  ?action=list | outline&id= | read&id=&offset=&limit= | ingest&id= |
+//        reread&id=<page copy, or unread>&with=<report>: how page.ts reads a stored page, and where that differs from a stored report
 //        There is no way to read a snapshot with the sending key.
 // The extension sends one kind of JSON since version 2.0 (28 Dec 2026):
 //   ps-page.v2   {html}: the report page as PS sends it, without scripts and sign-in details. It is read here (page.ts), kept as
@@ -180,10 +181,31 @@ async function store(req: Request, test: boolean): Promise<Record<string, unknow
   return { ok: true, id, received_at: entry.at, bytes: entry.bytes, ...(entry.parts ? { parts: entry.parts.length } : {}) };
 }
 
+/** The first places in which two values differ, as paths ("projects.12.status"), never the values. */
+function differences(a: unknown, b: unknown, at = "", out: string[] = []): string[] {
+  if (out.length >= 12 || JSON.stringify(a) === JSON.stringify(b)) return out;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") { out.push(at); return out; }
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) differences((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], at ? `${at}.${k}` : k, out);
+  return out;
+}
+/** To try page.ts on a page that is stored already: after a change here, or when PS has changed its page (unread). */
+async function reread(id: string | null, other: string | null, list: Entry[]): Promise<Record<string, unknown>> {
+  const stored = async (i: string | null) => { const e = list.find((x) => x.id === i), r = e && await get(e.path); return r ? await r.json() : null; };
+  const html = id === "unread" ? await (await get("unread.html"))?.text() : (await stored(id))?.page?.html;
+  if (typeof html !== "string") return { status: 404, error: "No such page." };
+  const from = performance.now(); let r: Report;
+  try { r = readPage(html); } catch (e) { return { ok: true, read: false, why: e instanceof Error ? e.message : String(e), length: html.length }; }
+  const said = { ok: true, read: true, ms: Math.round(performance.now() - from), length: html.length, projects: r.projects.length, tables: r.breakdowns.length, rounded: r.rounded, unreadable: r.unreadable, report: r.report }, was = await stored(other);
+  if (!was) return said;
+  const mine = { projects: r.projects, breakdowns: r.breakdowns }, theirs = { projects: was.projects, breakdowns: was.breakdowns };
+  return { ...said, same: JSON.stringify(mine) === JSON.stringify(theirs), differs: differences(mine, theirs) };
+}
+
 async function backend(url: URL): Promise<Record<string, unknown>> {
   const action = url.searchParams.get("action"), list = await index();
   if (action === "list") return { ok: true, snapshots: list.slice(0, +(url.searchParams.get("limit") ?? 20)) };
   const id = url.searchParams.get("id"), e = id ? list.find((x) => x.id === id) : list[0];
+  if (action === "reread") return await reread(id, url.searchParams.get("with"), list);
   if (!e) return { status: 404, error: "No such snapshot." };
   const part = +(url.searchParams.get("part") ?? 0), path = part ? e.parts?.[part - 1]?.path : e.path;
   const r = path ? await get(path) : null;

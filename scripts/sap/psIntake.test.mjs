@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { build } from "../check/data.mjs";
 import { open, checks, DEC23, DEC28 } from "./localDb.mjs";
-import { psPage, intake } from "./psSync.mjs";
+import { bare, psPage, intake } from "./psSync.mjs";
 
 const { ok, done } = checks(), T = build().tables, same = assert.deepEqual;
 const FIVE = ["category0", "pivots0", "pivots1", "plant0", "year0"];
@@ -75,10 +75,19 @@ await ok("a page that is not the whole report is refused with the reason and cha
   assert.ok(it.store.has("https://a.r2.cloudflarestorage.com/b/ps-intake/unread.html")); same(it.index().length, kept); same(await everyRow(), was);
 });
 
+await ok("a stored page can be read again and compared: the answer names places, never figures; the sending key cannot do it", async () => {
+  const html = bare(psPage(next)), page = { schema_version: "ps-page.v1", source: "riphah-ps", fiscal_year: null, record_count: 1, snapshot_id: "c".repeat(64), page: { html } };
+  await it.call("", { method: "POST", body: JSON.stringify(page) }); const copy = it.index()[0].id;
+  const a = await it.call(`?action=reread&id=${copy}&with=${it.latest()}`, {}, true); same([a.read, a.same, a.differs, a.projects, a.tables, a.rounded, a.unreadable], [true, true, [], 510, 5, 0, 0]);
+  const b = await it.call(`?action=reread&id=${copy}&with=${first}`, {}, true), at = (id) => it.kept(first).projects.findIndex((p) => p.project_id === id);
+  same([b.same, b.differs.filter((x) => x.startsWith("projects")).sort()], [false, [`projects.${at(one.sap_id)}.released_budget`, `projects.${at(two.sap_id)}.planned_qty`, `projects.${at(two.sap_id)}.utilization_display`].sort()]);
+  same((await it.call("?action=reread&id=unread", {}, true)).why, "PS counts 510 projects but its table has 509."); same((await it.call(`?action=reread&id=${copy}`)).ready, true);
+});
+
 await ok("version 1.1 may still send; the report of one fiscal year and a copy of the page are kept, never laid out", async () => {
   const body = it.kept(), was = await everyRow(), kept = it.index().length, no = { skipped: "only the full report is laid out" };
   const send = (b) => it.call("", { method: "POST", body: JSON.stringify(b) }), copy = { schema_version: "ps-page.v1", source: "riphah-ps", fiscal_year: null, record_count: 1, snapshot_id: "b".repeat(64), page: { html: "<p>sample</p>" } };
-  same(await send(body), { status: 200, ok: true, state: "unchanged", accepted_count: 510, snapshot_id: body.snapshot_id, id: it.index()[0].id });
+  same(await send(body), { status: 200, ok: true, state: "unchanged", accepted_count: 510, snapshot_id: body.snapshot_id, id: it.latest() });
   same((await send({ ...body, fiscal_year: "2026-27", projects: body.projects.slice(0, 3), record_count: 3, snapshot_id: "a".repeat(64) })).portal, no);
   same((await send(copy)).portal, no); same((await send(copy)).state, "unchanged");
   same([it.index().length, await d.one("select count(*)::int from sap_syncs")], [kept + 2, 4]); same(await everyRow(), was);

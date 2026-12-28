@@ -40,7 +40,7 @@ export async function report(T) {
 }
 
 /** The real ps-intake. rpc(name, args) answers its database calls: a value, or it throws. press(page) is one reading by the extension;
- *  kept(id) is the snapshot as it lies in the store. */
+ *  kept(id) is a report as it lies in the store, by default the latest. */
 export async function intake(rpc) {
   const store = new Map(), vars = { PS_INTAKE_KEY: KEY, CRON_SECRET: CRON, SUPABASE_URL: "https://db.example", SUPABASE_SERVICE_ROLE_KEY: "sample", R2_ACCOUNT_ID: "a", R2_BUCKET: "b" };
   const R2 = class { async fetch(u, o) { if (o?.method === "PUT") { store.set(u, Buffer.from(o.body)); return new Response(""); } return store.has(u) ? new Response(store.get(u)) : new Response("", { status: 404 }); } };
@@ -57,7 +57,7 @@ export async function intake(rpc) {
     const headers = { "content-type": "application/json", ...(inside ? { "x-cron-secret": CRON } : { "x-ps-key": KEY }), ...init.headers };
     const r = await serve(new Request(`https://in.example/ps-intake${path}`, { ...init, headers })); return { status: r.status, ...(await r.json()) };
   };
-  const at = (p) => JSON.parse(store.get(`https://a.r2.cloudflarestorage.com/b/ps-intake/${p}`) ?? "[]"), index = () => at("index.json");
+  const at = (p) => JSON.parse(store.get(`https://a.r2.cloudflarestorage.com/b/ps-intake/${p}`) ?? "[]"), index = () => at("index.json"), latest = () => index().find((x) => x.schema === "ps-table.v2").id;
   const press = (html) => call("", { method: "POST", body: JSON.stringify({ schema_version: "ps-page.v2", extension: "2.0.0", html: bare(html) }) });
-  return { serve, call, press, store, index, kept: (id = index()[0].id) => at(index().find((x) => x.id === id).path) };
+  return { serve, call, press, store, index, latest, kept: (id = latest()) => at(index().find((x) => x.id === id).path) };
 }
