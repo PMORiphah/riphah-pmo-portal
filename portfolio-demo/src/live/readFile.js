@@ -1,0 +1,290 @@
+// Reads a visitor's project list (.xlsx, .xls, .csv, also tables saved as text or HTML) into rows of portal fields.
+// Nothing is saved here: the result goes to planImport.js, which compares it with the portal, and to the preview.
+//
+// A row is { at, f, tol, … }: f[field] is undefined when the file has no such column, null when the cell is empty, else the value
+// (amounts in whole units of the currency on screen, dates as yyyy-mm-dd); tol[field] says how far a converted amount may lie from
+// the portal's and still be the same.
+import { key, readStage, OWN_STAGE_WORDS, PRIORITIES, OWN_PRIORITY_WORDS, SCHEDULE_WORDS, BUDGET_WORDS, YES_NO, YES_NO_FIELDS, DATE_FIELDS, FINISH_DATES, BUDGET, PATTERN_RANK } from "./vocabulary.js";
+import { amountCell, readNumber, writesDecimalComma, totalsLine } from "./amounts.js";
+import { readDate, writesDayFirst, fiscalYear } from "./dates.js";
+import { MONEY } from "./columns.js";
+import { projectTables } from "./sheets.js";
+
+export const UNREADABLE = "This file could not be read. Please use an .xlsx, .xls or .csv file.";
+export const NO_HEADINGS = "No projects were found in this file. It needs a row of headings with Project ID or Project Name.";
+export const NO_ROWS = "This file has headings but no projects.";
+
+const IS_ERROR = /^#(N\/A|REF!|DIV\/0!|VALUE!|NAME\?|NUM!|NULL!)$/i;
+const shown = (cell) => String(cell.w ?? cell.v).replace(/\s+/g, " ").trim();
+const round2 = (n) => Math.round(n * 100) / 100;
+/** A converted amount may differ by its rounding; an unconverted one by half a cent. */
+export const tolerance = (rate = 1) => Math.abs(rate - 1) < 1e-9 ? 0.005 : 0.005 * rate + 0.01;
+
+function decodeText(buffer, bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(buffer);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(buffer);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buffer); } catch { return new TextDecoder("windows-1252").decode(buffer); }
+}
+const ENTITIES = { nbsp: " ", amp: "&amp;", lt: "&lt;", gt: "&gt;", quot: '"', apos: "'", ndash: "–", mdash: "—", pound: "£", euro: "€", rsquo: "’", lsquo: "‘", eacute: "é", uuml: "ü", ouml: "ö", auml: "ä", szlig: "ß" };
+const decodeEntities = (html) => html.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]\w+));/gi, (all, dec, hex, name) => {
+  if (name) return ENTITIES[name.toLowerCase()] ?? all;
+  const c = String.fromCodePoint(dec ? +dec : parseInt(hex, 16));
+  return /[<>&]/.test(c) ? all : c;
+});
+
+/** The workbook in a file (and whether it is text with semicolons, the way systems with decimal commas write), whatever its name says: a real Excel file by its first bytes, else text with ; tab , or | between the values. */
+function openWorkbook(buffer, XLSX, columns) {
+  const b = new Uint8Array(buffer);
+  const excel = (b[0] === 0x50 && b[1] === 0x4b && b[2] === 3 && b[3] === 4) || (b[0] === 0xd0 && b[1] === 0xcf) || (b[0] === 9 && b[1] < 9);
+  if (excel) {
+    if (new TextDecoder("latin1").decode(b.subarray(0, 90)).includes("opendocument")) throw new Error("OpenDocument");
+    return { workbook: XLSX.read(buffer, { type: "array", cellNF: true }) };
+  }
+  let text = decodeText(buffer, b);
+  const options = { type: "string", raw: true, cellNF: true };
+  if (/^\s*</.test(text)) text = decodeEntities(text);
+  else if (!/^sep=/i.test(text)) {
+    let most = 0;
+    for (const separator of [";", "\t", ",", "|"]) for (const line of text.split(/\r\n|\r|\n/, 20)) {
+      const known = line.split(separator).filter((h) => columns.read(h.replace(/^\s*"|"\s*$/g, "")).field).length;
+      if (known > most) { most = known; options.FS = separator; }
+    }
+  }
+  return { workbook: XLSX.read(text, options), semicolons: options.FS === ";" };
+}
+
+/** The tables to read: the sheet with most known columns, and further sheets with the same kind of table and other projects. */
+function chooseTables(workbook, XLSX, columns) {
+  let sheets = workbook.SheetNames.map((name, i) => ({ name, hidden: !!workbook.Workbook?.Sheets?.[i]?.Hidden, tables: projectTables(workbook.Sheets[name], XLSX.utils, columns) }))
+    .filter((s) => s.tables.length);
+  for (const s of sheets) { s.size = Math.max(...s.tables.map((t) => t.size)); s.filled = s.tables.some((t) => t.rows.length); }
+  if (sheets.some((s) => !s.hidden && s.filled)) sheets = sheets.filter((s) => !s.hidden);
+  const main = sheets.reduce((best, s) => (!best || (s.filled && (!best.filled || s.size > best.size)) ? s : best), null);
+  const seenOn = new Map(), used = [], unused = [];
+  /** ID and name of a row, to notice a project that stands on two sheets. */
+  const idOf = (table, row) => {
+    const [code, name] = ["code", "name"].map((f) => { const i = table.cols.findIndex((c, n) => c.field === f && row[n]); return i < 0 ? "" : key(row[i].v); });
+    return code + name && !totalsLine(code, name) ? code + "\n" + name : "";
+  };
+  for (const s of main ? [main, ...sheets.filter((x) => x !== main)] : []) {
+    const ids = s.tables.flatMap((t) => t.rows.map(([, row]) => idOf(t, row))).filter(Boolean), known = ids.filter((id) => seenOn.has(id)).length;
+    const alike = s.tables.some((t) => t.fieldsKey === main.tables[0].fieldsKey) || (s.size > 3 && s.size >= 0.6 * main.size && s.tables.some((t) => t.own));
+    if (s !== main && !(ids.length && known * 2 <= ids.length && alike)) { if (ids.length) unused.push(s.name); continue; }
+    for (const t of s.tables) {
+      t.sheet = s.name;
+      t.rows = t.rows.filter(([r, row]) => {
+        const id = idOf(t, row), before = id && seenOn.get(id);
+        if (!before) return true;
+        t.skipped.push([r, "twice", shown(row.find((c, n) => c && ["code", "name"].includes(t.cols[n]?.field) && key(c.v))), before]);
+        return false;
+      });
+    }
+    used.push(...s.tables);
+    for (const id of ids) if (!seenOn.has(id)) seenOn.set(id, s.name);
+  }
+  return { tables: used, unused };
+}
+
+/** Can this cell be a value of the field at all? (For columns whose name alone is not certain.) */
+function fits(field, cell, isDate) {
+  const text = shown(cell), number = typeof cell.v === "number";
+  if (DATE_FIELDS.has(field)) return isDate(cell) || readDate(cell.v) !== null || readDate(cell.v, { dayFirst: false }) !== null;
+  if (MONEY.has(field) || field === "pct_complete") return !isDate(cell) && (number || typeof readNumber(amountCell(cell).text) === "number");
+  if (field === "workflow_stage") return !!readStage(text);
+  if (field === "priority") return PRIORITIES.has(key(text));
+  if (field === "manual_schedule_flag") return SCHEDULE_WORDS.has(key(text));
+  if (field === "manual_budget_flag") return BUDGET_WORDS.has(key(text));
+  return true;
+}
+
+/**
+ * ctx: { XLSX, columns (columns.js), currency, rates: { USD: { rate }, … } }.
+ * → { error } or { rows, notes, facts }: notes = what the visitor should check, facts = what the preview explains.
+ */
+export function readList(buffer, ctx) {
+  const { XLSX, columns, currency, rates } = ctx;
+  let tables, unusedSheets, from1904, semicolons;
+  try {
+    const { workbook, ...how } = openWorkbook(buffer, XLSX, columns);
+    semicolons = how.semicolons;
+    from1904 = !!workbook.Workbook?.WBProps?.date1904;
+    ({ tables, unused: unusedSheets } = chooseTables(workbook, XLSX, columns));
+  } catch { return { error: UNREADABLE }; }
+  if (!tables.length) return { error: NO_HEADINGS };
+  if (!tables.some((t) => t.rows.length)) return { error: NO_ROWS };
+
+  const isDate = (cell) => typeof cell?.v === "number" && XLSX.SSF.is_date(String(cell.z ?? ""));
+
+  // ── columns whose values contradict their name are not used ("Phase" with 1, 2, 3 is no stage) ──
+  for (const t of tables) for (const [i, c] of t.cols.entries()) {
+    if (!c.field || !c.rank) continue;
+    const filled = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && key(x.v)), good = (f) => filled.filter((x) => fits(f, x, isDate)).length;
+    if (!filled.length || good(c.field) >= 0.5 * filled.length) continue;
+    c.field = c.second && !t.cols.some((x) => x.field === c.second) && good(c.second) >= 0.5 * filled.length ? c.second : undefined;
+  }
+
+  // ── how the whole file writes dates and decimals ──
+  const texts = (want) => tables.flatMap((t) => t.cols.flatMap((c, i) => (c.field && want(c.field) ? t.rows.map(([, row]) => row[i]?.v).filter((v) => typeof v === "string") : [])));
+  const dayFirst = writesDayFirst(texts((f) => DATE_FIELDS.has(f)));
+  const numbers = texts((f) => MONEY.has(f) || f === "pct_complete").map((v) => amountCell({ v }).text).filter((v) => /^[-+]?\d[\d.,]*$/.test(v));
+  const decimalComma = writesDecimalComma(numbers) || (semicolons && numbers.some((n) => n.includes(".")) && numbers.every((n) => /^[-+]?(\d+|[1-9]\d{0,2}(\.\d{3})+)$/.test(n)));
+
+  // ── the unit of the amounts ──
+  // In the portal's own columns, "(M)", amounts are millions. Elsewhere the heading, a line above the table, the number format or the
+  // cell says so, and where nothing does, the size of the numbers decides.
+  const isBare = (c) => MONEY.has(c.field) && !c.currency && !/\(m\)$/i.test(c.head) && !c.scale;
+  const numberIn = (cell) => !cell || cell.t === "e" || isDate(cell) ? 0 : typeof cell.v === "number" ? cell.v : readNumber(amountCell(cell).text, decimalComma) || 0;
+  const bareAmounts = (t) => t.cols.flatMap((c, i) => (isBare(c) ? t.rows.map(([, row]) => ({ head: c.head, n: numberIn(row[i]), ...amountCell(row[i]) })) : [])).filter((x) => x.n);
+  const unitLines = new Map();
+  for (const t of tables) {
+    const found = t.unit && bareAmounts(t);
+    if (!found?.length) continue;
+    const scale = t.unit.scale || (found.some((x) => !x.scale && Math.abs(x.n) >= 100) || found.every((x) => x.scale) ? 1 : 1e6);
+    for (const c of t.cols) if (isBare(c)) Object.assign(c, { currency: t.unit.currency || currency, scale, soft: !t.unit.currency, byLine: t.unit.said });
+    unitLines.set(t.unit.said, { said: t.unit.said, currency: t.unit.currency || currency, scale });
+  }
+  // currencies: those of the demo are converted; one that it has no rate for is taken as it stands when it is the only one in the file
+  const named = new Set();
+  for (const t of tables) t.cols.forEach((c, i) => {
+    if (!MONEY.has(c.field)) return;
+    const has = t.rows.some(([, row]) => numberIn(row[i]));
+    if (has && c.currency && !c.soft) named.add(c.currency);
+    if (!c.currency || c.soft) for (const [, row] of t.rows) { const cur = row[i] && numberIn(row[i]) ? amountCell(row[i]).currency : null; if (cur) named.add(cur); }
+  });
+  const unknown = [...named].filter((c) => !rates[c]), adopted = unknown.length === 1 && named.size === 1 ? unknown[0] : null;
+  const rateOf = (cur) => cur === adopted ? 1 : rates[cur] ? rates[cur].rate / rates[currency].rate : null;
+
+  const allBare = tables.flatMap(bareAmounts), free = allBare.filter((x) => !x.currency && !x.scale), perUsd = (rates.USD?.rate || rates[currency].rate) / rates[currency].rate;
+  const bySign = allBare.some((x) => x.currency && !x.scale), tooBig = free.some((x) => Math.abs(x.n) > 1000 * perUsd), large = free.some((x) => Math.abs(x.n) >= 10000);
+  const whole = bySign || tooBig || large;
+
+  // ── "0.35" in a column of shares means 35% ──
+  const shares = new Set();
+  for (const t of tables) t.cols.forEach((c, i) => {
+    if (c.field !== "pct_complete") return;
+    const numbers = t.rows.map(([, row]) => row[i]).filter((x) => x && !isDate(x)).map((x) => ({ n: typeof x.v === "number" ? x.v : readNumber(x.v, decimalComma), pct: /%/.test(typeof x.v === "number" ? String(x.z ?? "") : x.v) })).filter((x) => typeof x.n === "number");
+    if (numbers.length > 1 && !numbers.some((x) => x.pct) && numbers.every((x) => x.n >= 0 && x.n <= 1) && numbers.some((x) => x.n > 0 && x.n < 1)) { c.share = true; shares.add(c.head); }
+  });
+
+  // ── the rows ──
+  const notes = [], converted = new Map(), leftOut = new Set(), rough = new Set(), several = tables.some((t) => t.sheet !== tables[0].sheet);
+  const place = (t, r) => (several ? `${t.sheet}, row ${r}` : `Row ${r}`);
+  /** A remark for the visitor; more than three of the same kind become one line. */
+  const note = (at, one, group, many) => { notes.push({ at, one, group, many }); return notes.length - 1; };
+  for (const t of tables) for (const [r, why, text, sheet] of t.skipped) note(place(t, r), `${place(t, r)}: ${why === "twice" ? `${text} is already on the sheet ${sheet}` : `“${text}” is a ${why}`}, so the row was left out`,
+    `${why}\n${sheet || ""}`, (n, a, b) => why === "twice" ? `${n} projects are already on the sheet ${sheet}, so these rows were left out (${a} to ${b})` : `${n} rows hold only a ${why} and were left out (${a} to ${b})`);
+
+  const rows = [];
+  for (const t of tables) for (const [r, cells] of t.rows) {
+    const row = { at: place(t, r), f: {}, tol: {} }, f = row.f, unread = new Set();
+    t.cols.forEach((col, i) => {
+      const { head, field } = col, cell = cells[i];
+      if (!field || (f[field] !== undefined && f[field] !== null)) return;                          // the first filled of two equal columns
+      if (!cell) { f[field] ??= null; return; }
+      const v = cell.v, number = typeof v === "number", date = isDate(cell), text = shown(cell);
+      const leave = (why, many) => { note(row.at, `${row.at}: “${text.slice(0, 40)}” under ${head} ${why} and was left out`, `${head}\n${why}`, many || ((n, a, b) => `${n} cells under ${head}: ${why.replace(/^is not/, "not").replace(/^is /, "")}, left out (${a} to ${b})`)); unread.add(field); };
+      if (cell.t === "e" || IS_ERROR.test(String(v).trim())) return leave("is an error in the file");
+
+      if (DATE_FIELDS.has(field)) {
+        const d = readDate(v, { dayFirst, from1904: number && from1904, finish: FINISH_DATES.has(field), rough: () => rough.add(head) });
+        if (d === null) return leave("is not a readable date");
+        f[field] = d || null;
+      } else if (MONEY.has(field)) {
+        if (date) return leave("is a date, not an amount");
+        const said = amountCell(cell), fixed = col.soft ? null : col.currency, cur = fixed || said.currency || adopted || currency;
+        if (said.currency && fixed && said.currency !== fixed) return leave(`is not in ${fixed}`);
+        const rate = rateOf(cur);
+        if (rate === null) { leftOut.add(cur); return leave(`is in ${cur}, which the demo has no rate for`); }
+        const bareCol = isBare(col);
+        let scale = said.scale ?? col.scale ?? (col.currency || (bareCol && (said.currency || whole)) ? 1 : 1e6);
+        if (said.down > 1 && scale > 1) scale /= said.down;
+        let n = number ? v : readNumber(said.text, decimalComma, scale === 1);
+        if (n === null) return leave("is not a readable amount");
+        if (n === "") { f[field] ??= null; return; }
+        // In a column of millions nobody means ten thousand million: the amount was typed in full.
+        if (!said.scale && scale === 1e6 && Math.abs(n) > 10000 * perUsd / (cur === currency ? 1 : rate)) {
+          scale = 1;
+          note(row.at, `${row.at}: “${text.slice(0, 40)}” under ${head} is read as a whole amount, not as millions`, `${head}\nwhole`, (k, a, b) => `${k} amounts under ${head} are read as whole amounts, not as millions (${a} to ${b})`);
+        }
+        if (cur !== currency && cur !== adopted && n) converted.set(cur, rate);
+        f[field] = round2(n * scale * rate);
+        row.tol[field] = cur === currency || cur === adopted ? tolerance() : tolerance(rate);
+      } else if (field === "pct_complete") {
+        if (date) return leave("is a date, not a percentage");
+        let n = number ? v : readNumber(v, decimalComma);
+        if (n === null) return leave("is not a readable percentage");
+        if (n === "") { f[field] ??= null; return; }
+        if (col.share || (number && String(cell.z ?? "").replace(/"[^"]*"|[\\_*]./g, "").includes("%"))) n = +(n * 100).toFixed(6);
+        if (n < 0 || n > 100) return leave("is not between 0 and 100");
+        f[field] = n;
+      } else if (YES_NO_FIELDS.has(field)) {
+        const y = YES_NO.get(key(v));
+        if (!y) return leave("is not Yes or No");
+        f[field] = y === "yes";
+      } else if (field === "workflow_stage") {
+        if (!key(text)) { f[field] ??= null; return; }
+        const s = readStage(text);
+        if (!s) {
+          // no stage of the portal: the plan decides, and says so in place of this note
+          leave("is not a known value");
+          row.oddStage = { said: text.slice(0, 40), head, note: notes.length - 1 };
+          return;
+        }
+        f[field] = s.stage;
+        row.stage = { ...s, said: text.replace(/^(?:stage |phase )?\d{1,2} ?[-–.:)] ?/i, "").slice(0, 40), own: OWN_STAGE_WORDS.has(s.word) };
+      } else if (field === "priority" || field === "manual_schedule_flag" || field === "manual_budget_flag") {
+        const words = field === "priority" ? PRIORITIES : field === "manual_schedule_flag" ? SCHEDULE_WORDS : BUDGET_WORDS, w = key(text);
+        if (!w) { f[field] ??= null; return; }
+        if (!words.has(w)) return leave("is not a known value");
+        f[field] = words.get(w) || null;
+        if (field === "priority" && !OWN_PRIORITY_WORDS.has(w)) row.prioritySaid = text.slice(0, 40);
+      } else {
+        // text: a number keeps the look it has in the file (001), a date becomes yyyy-mm-dd
+        const plain = !number ? String(v) : date ? readDate(v, { from1904 }) ?? cell.w : /^general$/i.test(String(cell.z ?? "General")) ? String(v) : cell.w ?? String(v);
+        const s = field === "notes" ? String(plain).trim() : String(plain).replace(/\s+/g, " ").trim();
+        f[field] = s === "" ? null : field === "fiscal_year" ? fiscalYear(s) : s;
+      }
+    });
+    for (const field of unread) if (f[field] === null) delete f[field];
+    // A date that could not be read must not be replaced by a worked-out one.
+    row.keepStart = unread.has("actual_start_date") && !f.actual_start_date;
+    row.keepEnd = unread.has("actual_end_date") && !f.actual_end_date;
+    if (row.stage?.late && !f.manual_schedule_flag) f.manual_schedule_flag = "delayed";
+    if (key(f.code) === "") f.code = f.code === undefined ? undefined : null;
+    row.serial = /^\d{1,4}$/.test(f.code || "") && t.cols.find((c) => c.field === "code")?.rank >= PATTERN_RANK;     // "No." 1, 2, 3 is no project ID
+    const budget = t.cols.find((c) => c.field === BUDGET);
+    if (budget) {
+      if (f[BUDGET] !== undefined) {
+        for (const field of budget.fills) { f[field] = f[BUDGET]; row.tol[field] = row.tol[BUDGET]; }
+        if (budget.beside === undefined) row.budgetAlone = f[BUDGET] ?? 0;
+      }
+      delete f[BUDGET];
+    }
+    row.noRecommended = !budget && !t.cols.some((c) => c.field === "df_recommended_amount");
+    if (!f.code && !f.name) { note(row.at, `${row.at}: no Project ID and no Project Name, so the row was left out`, "nameless", (n, a, b) => `${n} rows have no Project ID and no Project Name and were left out (${a} to ${b})`); continue; }
+    const total = totalsLine(f.code, f.name, Object.entries(f).every(([field, v]) => v == null || v === "" || field === "code" || field === "name" || field === "pct_complete" || MONEY.has(field)));
+    if (total) { note(row.at, `${row.at}: “${total.slice(0, 40)}” is a line with totals, so the row was left out`, "totals", (n, a, b) => `${n} lines with totals were left out (${a} to ${b})`); continue; }
+    if (!f.name) row.noName = true;
+    rows.push(row);
+  }
+
+  const cols = tables.flatMap((t) => t.cols), headOf = (field) => cols.find((c) => c.field === field)?.head || "";
+  const distinct = (list, by = (x) => x) => [...new Map(list.map((x) => [by(x), x])).values()];
+  return { rows, notes, facts: {
+    unusedSheets, unusedColumns: distinct(cols.filter((c) => c.head && !c.field).map((c) => c.head)).filter((h) => !/^(sr|s|ser|no|nr)?\.? ?(#|no\.?|\/n)?$/i.test(h)),
+    budgets: distinct(cols.filter((c) => c.field === BUDGET), (c) => c.head).map(({ head, fills, beside }) => ({ head, fills, beside })),
+    guessedNames: distinct(cols.filter((c) => c.guessed || (c.field === "name" && c.rank >= PATTERN_RANK)).map((c) => c.head)),
+    managerHead: headOf("manager"), approvedHead: headOf("bac"), hasProgress: cols.some((c) => c.field === "pct_complete"),
+    converted: [...converted], adopted, leftOut: [...leftOut], unitLines: [...unitLines.values()], shares: [...shares], roughDates: [...rough],
+    free: { heads: distinct(free.map((x) => x.head)), whole, why: bySign ? "sign" : tooBig && !large ? "big" : "" },
+    noAmounts: rows.length > 0 && !leftOut.size && !rows.some((r) => [...MONEY].some((m) => r.f[m] != null)),
+  } };
+}
+
+/** The notes as lines: more than three of one kind are one line. */
+export function noteLines(notes) {
+  const groups = new Map(), out = [];
+  for (const n of notes) if (n) { const g = n.group ? groups.get(n.group) : null; if (g) g.push(n); else { const list = [n]; if (n.group) groups.set(n.group, list); out.push(list); } }
+  const lower = (at) => at.replace(/^Row/, "row");
+  return out.flatMap((g) => (g.length > 3 && g[0].many ? [g[0].many(g.length, lower(g[0].at), lower(g.at(-1).at))] : g.map((n) => n.one)));
+}

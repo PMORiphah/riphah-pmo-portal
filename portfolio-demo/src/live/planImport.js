@@ -1,0 +1,156 @@
+// Compares a visitor's list (readFile.js) with the portal: which projects it updates, adds and removes, and what follows for a
+// project from the little that most lists say. Nothing is saved here; the preview shows the result, saveImport.js carries it out.
+import { key, peopleIn } from "./vocabulary.js";
+import { tolerance } from "./readFile.js";
+
+const isCapex = (p) => (p.portfolio || "capex") === "capex";
+const decided = (stage) => stage === "approved" || stage === "closed";
+
+/** The ways to recognise a project, the surest first. */
+const nameOf = (x) => (x.noName ? "" : key(x.name)), codeOf = (x) => key(x.code), both = (x) => (codeOf(x) && nameOf(x) ? codeOf(x) + "\n" + nameOf(x) : "");
+const atSite = (of) => (x) => (of(x) && key(x.campus) ? of(x) + "\n" + key(x.campus) : "");
+const WAYS = [atSite(both), both, (x) => (x.serial ? "" : codeOf(x)), atSite(nameOf), nameOf];
+const facetsOf = (row) => ({ code: row.f.code, name: row.f.name, campus: row.f.campus, noName: row.noName, serial: row.serial });
+
+/** Rows and the CAPEX projects they stand for: { hits: Map(row → project), gone: projects the list does not name }. */
+export function matchProjects(rows, projects) {
+  const capex = projects.filter(isCapex), hits = new Map(), taken = new Set();
+  for (const way of WAYS) {
+    const by = new Map();
+    for (const p of capex) { const k = way(p); if (k && !taken.has(p.id)) by.set(k, [...(by.get(k) || []), p]); }
+    for (const row of rows) {
+      const p = hits.has(row) ? null : by.get(way(facetsOf(row)))?.shift();
+      if (p) { hits.set(row, p); taken.add(p.id); }
+    }
+  }
+  return { hits, gone: capex.filter((p) => !taken.has(p.id)) };
+}
+
+/** A row that names an investment project (and no CAPEX project) is left alone: this import only touches the capital portfolio. */
+function isInvestment(row, projects) {
+  const x = facetsOf(row);
+  for (const way of [both, codeOf, nameOf]) {
+    const k = way(x);
+    if (!k) continue;
+    if (projects.some((p) => isCapex(p) && way(p) === k)) return false;
+    if (projects.some((p) => !isCapex(p) && way(p) === k)) return true;
+  }
+  return false;
+}
+
+/**
+ * read: from readList(); portal: { projects, comments: [{ project_id }], managers: [{ id, full_name }], assignments: [{ project_id, user_id }],
+ * lookups: { sectors, regions, segments, cost_centers, campuses } }; ctx: { today, stageLabel(stage), setByHand(project) }.
+ */
+export function planImport(read, portal, ctx) {
+  const { today, stageLabel } = ctx, notes = read.notes.slice(), facts = read.facts;
+  const rows = read.rows.filter((row) => {
+    if (!isInvestment(row, portal.projects)) return true;
+    notes.push({ at: row.at, one: `${row.at}: ${row.f.name || row.f.code} is an investment project, so the row was left out` });
+    return false;
+  });
+  const { hits, gone } = matchProjects(rows, portal.projects);
+  const says = { approvedByBudget: 0, heldBack: 0, begun: 0, begunToday: 0, ended: 0, typed: 0, fullByStage: 0, worked: 0, workedDone: 0, workedBudget: 0, noStage: 0,
+    budgetForRecommended: false, noProgress: false, newManagers: 0, managers: 0, otherManager: 0 };
+  const stageWords = new Map(), priorityWords = new Map(), odd = new Map(), people = new Set();
+  const nameOfUser = new Map(portal.managers.map((u) => [u.id, u.full_name])), knownPeople = new Set(portal.managers.map((u) => key(u.full_name)));
+
+  for (const row of rows) {
+    const { f, tol } = row, was = hits.get(row);
+    const now = (field) => (f[field] === undefined ? was?.[field] : f[field]);
+    const did = () => f.pct_complete > 0 || (!!f.actual_start_date && f.actual_start_date <= today) || ["actual_cost", "payments_made", "amount_released"].some((x) => f[x] > 0);
+    const sameAs = (field, amount) => Math.abs(f[field] - (Number(amount) || 0)) <= (tol[field] ?? tolerance());
+
+    if (row.oddStage && f.workflow_stage === undefined && !was) {
+      const k = row.oddStage.head + "\n" + key(row.oddStage.said) + (f.bac > 0);
+      odd.set(k, [...(odd.get(k) || []), row]);
+    }
+    // An empty cell does not take a stage or an approval away from a project the portal knows.
+    if (was && f.workflow_stage === null) delete f.workflow_stage;
+    if (was && f.workflow_stage === undefined && f.bac === null && decided(was.workflow_stage) && ["df_recommended_amount", "su_requested_amount"].some((x) => f[x] > 0 && sameAs(x, was.bac))) delete f.bac;
+    let stage = f.workflow_stage === undefined ? was?.workflow_stage : f.workflow_stage;
+
+    // The list has one amount column only, the approved budget: it is the recommended and requested amount too.
+    if (!was && row.noRecommended && f.bac > 0) {
+      f.df_recommended_amount = f.bac; tol.df_recommended_amount = tol.bac;
+      f.su_requested_amount ??= f.bac;
+      says.budgetForRecommended = true;
+    }
+    // No stage, but work was done: it must have been approved.
+    if (!was && !f.workflow_stage && !row.oddStage && did()) {
+      f.workflow_stage = stage = f.pct_complete >= 100 ? "closed" : "approved";
+      row.worked = true; says.worked++; if (stage === "closed") says.workedDone++;
+      const from = f.bac > 0 ? null : ["df_recommended_amount", "su_requested_amount"].find((x) => f[x] > 0);
+      if (from) { f.bac = f[from]; tol.bac = tol[from]; says.workedBudget++; }
+    }
+    // An approved budget without a stage means approved; with a stage before the approval the amount is only recommended so far.
+    if (f.bac > 0 && !decided(stage) && !(was && f.workflow_stage && sameAs("bac", was.bac))) {
+      if (!f.workflow_stage || row.stage?.notBegun) {
+        if (!row.oddStage && !row.stage?.notBegun) says.approvedByBudget++;
+        f.workflow_stage = stage = "approved";
+      } else {
+        for (const x of was ? ["df_recommended_amount"] : ["df_recommended_amount", "su_requested_amount"]) if (!(f[x] > 0)) { f[x] = f.bac; tol[x] = tol.bac; }
+        f.bac = 0; says.heldBack++;
+      }
+    }
+    if (row.stage && !row.stage.own) {
+      const w = key(row.stage.said), s = stageWords.get(w) || { said: row.stage.said, as: new Map(), kept: 0, startSet: 0, startNone: 0, startAhead: 0, underWay: row.stage.underWay };
+      stageWords.set(w, s); row.word = s;
+      if (row.stage.notBegun && was && f.workflow_stage !== "approved") { delete f.workflow_stage; stage = was.workflow_stage; s.kept++; }   // "Planned" says nothing new about a known project
+      else s.as.set(stage, (s.as.get(stage) || 0) + 1);
+    }
+    if (row.prioritySaid) priorityWords.set(row.prioritySaid.toLowerCase(), { said: row.prioritySaid, as: f.priority });
+    // "Budget" alone is also the approved budget once a project is approved.
+    if (row.budgetAlone !== undefined && decided(stage) && (row.budgetAlone > 0 || !row.worked)) { f.bac = row.budgetAlone; tol.bac = tol.su_requested_amount ?? tol.df_recommended_amount; }
+    if (stage === "closed" && (f.pct_complete === null || (!was && f.pct_complete === undefined))) { f.pct_complete = 100; says.fullByStage++; }
+
+    // ── the actual dates that follow ──
+    const start = now("start_date"), end = now("end_date"), works = f.pct_complete > 0 || stage === "closed", startPassed = !!start && start <= today, done = stage === "closed" || f.pct_complete >= 100;
+    if (was?.actual_start_date && f.actual_start_date === null && (works || did())) delete f.actual_start_date;
+    if (was?.actual_end_date && f.actual_end_date === null && done) delete f.actual_end_date;
+    if (row.stage?.underWay && !row.keepStart && !f.actual_start_date) {
+      if (was?.actual_start_date) delete f.actual_start_date;
+      else if (startPassed) { f.actual_start_date = start; row.word && row.word.startSet++; }
+      else if (!works && row.word) row.word[start ? "startAhead" : "startNone"]++;
+    }
+    if (works && !row.keepStart && !f.actual_start_date && !was?.actual_start_date) {
+      f.actual_start_date = startPassed ? start : end && end < today ? end : today;
+      says.begun++; if (!startPassed) says.begunToday++;
+    }
+    if (row.worked && !works && startPassed && !row.keepStart && !f.actual_start_date) { f.actual_start_date = start; says.begun++; }
+    if (done && end && end < today && !row.keepEnd && !f.actual_end_date && !was?.actual_end_date && !(was && (was.workflow_stage === "closed" || was.pct_complete >= 100))) { f.actual_end_date = end; says.ended++; }
+
+    if (!was && !f.project_type) { f.project_type = "Budgeted"; says.typed++; }
+    // A "delayed" that an earlier import set goes when the list says the work goes on or is finished; one set by hand stays.
+    if (was && !row.stage?.late && (row.stage?.underWay || (stage === "closed" && was.workflow_stage !== "closed")) && f.manual_schedule_flag === undefined && was.manual_schedule_flag === "delayed" && !ctx.setByHand?.(was)) f.manual_schedule_flag = null;
+
+    row.managers = peopleIn(f.manager);
+    if (row.managers.length) {
+      const before = was ? portal.assignments.filter((a) => a.project_id === was.id).map((a) => key(nameOfUser.get(a.user_id))) : [];
+      const same = was && row.managers.length === before.length && row.managers.every((m) => before.includes(key(m)));
+      if (same) row.managers = [];
+      else { for (const m of row.managers) people.add(key(m)); if (was) says.otherManager++; }
+    }
+    if (!was && stage === "approved" && !facts.hasProgress && startPassed) says.noProgress = true;
+    if (!was && !row.oddStage && !f.workflow_stage) says.noStage++;
+  }
+  says.managers = people.size; says.newManagers = [...people].filter((p) => !knownPeople.has(p)).length;
+
+  // A stage the portal does not know: one line for each word, with what becomes of the projects.
+  for (const list of odd.values()) list.forEach((row, i) => {
+    const { said, head, note } = row.oddStage, n = list.length, one = n === 1, budget = row.f.bac > 0;
+    notes[note] = i ? null : { at: row.at, one: `${one ? row.at + ": " : ""}“${said}” under ${head} is not a known value; ` + (budget
+      ? `${one ? "this project has" : `these ${n} projects have`} an approved budget and count${one ? "s" : ""} as “${stageLabel("approved")}”`
+      : `${one ? "this project starts" : `these ${n} projects start`} at “${stageLabel("identified")}”`) };
+  });
+
+  const LOOKUPS = { sectors: "sector_name", regions: "region_name", segments: "segment_name", cost_centers: "cost_center_name", campuses: "campus" }, newValues = {};
+  for (const [table, field] of Object.entries(LOOKUPS)) {
+    const known = new Set((portal.lookups[table] || []).map((x) => x.name.toLowerCase())), add = new Map();
+    for (const { f } of rows) if (f[field] && !known.has(f[field].toLowerCase()) && !add.has(f[field].toLowerCase())) add.set(f[field].toLowerCase(), f[field]);
+    newValues[table] = [...add.values()];
+  }
+  const goneIds = new Set(gone.map((p) => p.id));
+  return { rows, hits, gone, notes: notes.filter(Boolean), newValues, facts, says, stageWords: [...stageWords.values()], priorityWords: [...priorityWords.values()],
+    updated: hits.size, added: rows.length - hits.size, goneComments: portal.comments.filter((c) => goneIds.has(c.project_id)).length };
+}
