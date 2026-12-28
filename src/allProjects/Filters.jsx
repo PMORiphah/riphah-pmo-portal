@@ -61,7 +61,7 @@ const Over = ({ T, on, count, onClick, tall }) => (
   <button type="button" aria-pressed={on} data-all-over="" disabled={!on && !count} onClick={onClick} className="pmo-focusable all-pick"
     style={{ ...text(T, tall ? 14 : 13, 600), display: "inline-flex", alignItems: "center", gap: 7, height: tall ? 42 : 38, padding: tall ? "0 15px" : "0 12px", borderRadius: tall ? R.pill : R.md, cursor: on || count ? "pointer" : "default", whiteSpace: "nowrap", opacity: on || count ? 1 : .55,
       color: on ? hueText(T, DATA.danger) : T.textSoft, background: on ? `${DATA.danger}24` : T.inputBg, border: `1px solid ${on ? DATA.danger : T.inputBorder}` }}>
-    <i aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 3, background: DATA.danger }} />Over-spent <span style={{ fontVariantNumeric: LINING, color: on ? "inherit" : T.muted }}>{count}</span>
+    <i aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 3, background: DATA.danger }} />Above released <span style={{ fontVariantNumeric: LINING, color: on ? "inherit" : T.muted }}>{count}</span>
   </button>
 );
 
@@ -135,7 +135,7 @@ export const FilterBar = memo(function FilterBar({ T, compact, phone, f, set, fa
     {line}
     <div ref={bar} className="all-bar" data-tour="all-filters" style={{ padding: "14px 16px 11px", borderRadius: `${R.lg}px ${R.lg}px 0 0`, background: T.surface }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-        <div className="all-search" style={{ display: "flex", flex: "1 1 200px", minWidth: 0 }}>{search}</div>
+        <div className="all-search" style={{ display: "flex", flex: "1 1 180px", minWidth: 0 }}>{search}</div>
         {facets.org.length > 1 && <span className="all-orgs" style={{ display: "inline-flex" }}><HeroSwitch T={T} onDark={false} value={f.org} onChange={(org) => set({ org })} data-all-orgs="" items={[["", "All"], ...facets.org.map((o) => [o.value, <Fragment key={o.value}>{o.value}<small style={{ font: "inherit", fontWeight: 500, fontVariantNumeric: LINING, opacity: .8 }}> {o.count.toLocaleString("en")}</small></Fragment>])]} /></span>}
         <Pick T={T} what="Campus or site" none="All sites" value={f.site} items={facets.site} total={facets.siteAll} name={siteName} onChange={(site) => set({ site })} width={134} />
         <Pick T={T} what="Status in SAP" none="Any status" value={f.status} items={facets.status} total={facets.statusAll} onChange={(status) => set({ status })} width={124} />

@@ -37,35 +37,58 @@ export function statusTone(s) {
   const t = String(s || "").toLowerCase();
   if (!t) return "none";
   if (/over|exceed|critical|red|block|overdue/.test(t)) return "bad";
-  if (/watch|warn|risk|amber|high|low|under|attention|partial/.test(t)) return "warn";
+  if (/under/.test(t)) return "low";
+  if (/watch|warn|risk|amber|high|low|exhaust|attention|partial/.test(t)) return "warn";
   if (/health|good|green|normal|on track|ok\b/.test(t)) return "good";
   if (/close|complete|finish|full|teco/.test(t)) return "done";
   return "none";
 }
 
-/** settings.inventory_profit_centres or the rows of rpc/sap_sites → Map(code → { name, site }). */
-export function siteMap(src) {
-  if (!src) return new Map();
-  if (Array.isArray(src)) return new Map(src.map((r) => [String(r.code), { name: r.name || null, site: r.site || null }]));
-  return new Map(Object.entries(src.profit_centres || {}).map(([c, v]) => [c, { name: v.name || null, site: v.site || null }]));
+/** The sites a text names, in the words and short forms SAP uses ("Lhr", "Mkd", "GG"); SAP cuts a name at 40 letters. */
+const SITES = [["G-7", /\bg[ -]?7\b/i], ["I-14", /\bi[ -]?14\b/i], ["GGC", /\bggc?\b|gulberg gre/i], ["Al-Mizan", /mi[zs]an\b/i], ["PRH", /\bprh\b/i], ["RIH", /\brih\b/i], ["MHH", /\bmhh\b/i], ["Lahore", /lahore|\blhr\b|raiwind/i], ["Malakand", /malakand|\bmkd\b|\bswat\b/i], ["Central Secretariat", /central secretariat/i]];
+export const sitesIn = (text) => { const t = String(text || "").replace(/_/g, " "); return SITES.filter(([, word]) => word.test(t)).map(([site]) => site); };
+const REGION = { 12: "Lahore", 13: "Malakand" };   // every profit centre there starts with the region's number
+
+/** Where a project is: the portal's own campus, the profit centre's site, the one site its SAP name mentions, its region. A profit
+ *  centre that serves two sites answers with both ("I-14 or GGC"); null when nothing says. */
+function siteOf(campus, centre, code, description) {
+  const named = sitesIn(description), of = sitesIn(centre?.name);
+  return campus || centre?.site || (named.length === 1 ? named[0] : null) || REGION[String(code || "").slice(0, 2)] || of.join(" or ") || null;
 }
 
+/** settings.inventory_profit_centres or the rows of rpc/sap_sites → Map(code → { name, site }). A profit centre that is not in
+ *  the PMO's list takes the name of the portal's own cost centre: "Physics I-14 (Code:2107000)" names 2107. */
+export function siteMap(src, costCentres = []) {
+  const m = new Map((Array.isArray(src) ? src.map((r) => [String(r.code), r]) : Object.entries(src?.profit_centres || {})).map(([c, v]) => [c, { name: v.name || null, site: v.site || null }]));
+  for (const c of costCentres) { const [, name, code] = String(c?.name || "").match(/^(.*?)\s*\(Code:\s*(\d{4})000\)/i) || []; if (code && !m.has(code)) m.set(code, { name: name.trim() || null, site: null }); }
+  return m;
+}
+
+/** What SAP's status word rests on, in this project's own figures. */
+export function usage(r) {
+  const parts = [[r.spent, "spent"], [r.ordered, "ordered"]].filter(([v]) => v > 0.5);
+  if (!(r.released > 0)) return `Nothing released in SAP${parts.length ? `, ${parts.map(([v, w]) => `${full(v)} ${w}`).join(" and ")}` : ""}`;
+  return parts.length ? `Of the released budget, ${parts.map(([v, w]) => `${pct(v, r.released)} is ${w}`).join(" and ")}` : "Nothing spent or ordered";
+}
+/** "Nothing spent yet": "yet" only where it can still come, for a project of this year. */
+export const nothing = (what, r) => `Nothing ${what}${r.year === startYear(PORTAL_YEAR) ? " yet" : ""}`;
+
 /** One row per SAP project, largest release first. */
-export function shape({ sap = [], projects = [], past = [], carry = [], benefits = [], sites = null }) {
+export function shape({ sap = [], projects = [], past = [], carry = [], benefits = [], sites = null, costCentres = [] }) {
   const by = (list, f) => { const m = new Map(); for (const r of list) { const k = key(r[f]); if (k.length > 2) (m.get(k) || m.set(k, []).get(k)).push(r); } return m; };
-  const P = by(projects, "code"), Q = by(past, "code"), C = by(carry, "code"), B = by(benefits, "project_code"), S = sites instanceof Map ? sites : siteMap(sites);
+  const P = by(projects, "code"), Q = by(past, "code"), C = by(carry, "code"), B = by(benefits, "project_code"), S = sites instanceof Map ? sites : siteMap(sites, costCentres);
   return sap.filter((s) => !s.removed).map((s) => {
     const k = key(s.sap_id), read = readId(s.sap_id), project = P.get(k)?.[0] || null, old = Q.get(k)?.[0] || null, centre = read.centre ? S.get(read.centre) || null : null;
-    const year = startYear(s.launch_year) ?? read.year, tone = statusTone(s.status), released = n(s.released), spent = n(s.expenditure), ordered = n(s.commitment), left = released - spent - ordered, over = left < -0.5;
+    const year = startYear(s.launch_year) ?? read.year, tone = statusTone(s.status), released = n(s.released), spent = n(s.expenditure), ordered = n(s.commitment), left = released - spent - ordered, over = left < -0.5, site = siteOf(project?.campus || old?.campus, centre, read.centre, s.description);
     return {
       id: s.sap_id, description: s.description || "", name: project?.name || old?.name || s.description || s.sap_id, year, org: read.org, centre: read.centre, centreName: centre?.name || null,
-      site: project?.campus || old?.campus || centre?.site || null, status: s.status || null, tone: tone === "bad" && !over ? "warn" : tone,   // red is for over-spent projects only
-      budget: n(s.total_budget), released, spent, ordered, left, over, used: released > 0 ? (spent + ordered) / released : null,
+      site, status: s.status || null, tone: tone === "bad" && !over ? "warn" : tone === "good" && over ? "none" : tone,   // red only above the release, green never
+      budget: n(s.total_budget), released, spent, ordered, left, over, inBudget: over && n(s.total_budget) >= spent + ordered, used: released > 0 ? (spent + ordered) / released : null,
       budgetYear: s.budget_year ?? null, availableShown: s.available_budget ?? null, plannedQty: s.planned_qty ?? null, actualQty: s.actual_qty ?? null, utilization: s.utilization_display ?? null,
       priorReleased: n(s.prior_released), firstSeen: s.first_seen || null, seenAt: s.seen_at || null,
       project, past: old, carry: C.get(k) || [], benefits: B.get(k) || [],
       place: project ? "current" : old && old.status !== "closed" ? "open" : old ? "closed" : "sap",
-      find: [s.sap_id, s.description, project?.name, old?.name, yearLabel(year), yearShort(year), read.org, centre?.name, centre?.site, project?.campus, old?.campus, s.status].filter(Boolean).join(" ").toLowerCase(),
+      find: [s.sap_id, s.description, project?.name, old?.name, yearLabel(year), yearShort(year), read.org, centre?.name, site, centre?.site, old?.campus, s.status].filter(Boolean).join(" ").toLowerCase(),
     };
   }).sort((a, b) => b.released - a.released || (a.id < b.id ? -1 : 1));
 }

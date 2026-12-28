@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FONT, R, SP, TYPE } from "../theme";
 import { hueText } from "../ds.jsx";
-import { PORTAL_YEAR, full, pct } from "./data.js";
+import { PORTAL_YEAR, full, nothing, pct } from "./data.js";
 import { GROUND, HUE } from "./look.js";
 import { mountPour } from "./projectGlass.js";
 import { paintPour } from "./projectStill.js";
@@ -44,12 +44,12 @@ export default function ProjectBudget({ T, row, compact, sync }) {
   const parts = useMemo(() => budgetParts(row), [row]), hues = [HUE.spent, HUE.ordered, HUE.left, HUE.released, HUE.over];
   const S = useMemo(() => (w ? pourScene({ width: w, compact, light, v: parts.v, colors: hues.slice(0, 4).map(liquid), over: rgb(hues[4]) }) : null), [w, compact, light, parts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const U = S?.U || 1, over = parts.over > 0, of = (v, none) => (v > 0 && parts.released > 0 ? `${pct(v, parts.released)} of released` : none);
+  const U = S?.U || 1, over = parts.over > 0, of = (v, none) => (!(v > 0) ? none : parts.released > 0 ? `${pct(v, parts.released)} of released` : "");
   const said = [
-    { id: "spent", k: "Spent", v: parts.spent, c: hues[0], share: of(parts.spent, "Nothing spent yet"), say: "Booked in SAP as spent" },
+    { id: "spent", k: "Spent", v: parts.spent, c: hues[0], share: of(parts.spent, nothing("spent", row)), say: "Booked in SAP as spent" },
     { id: "ordered", k: "Ordered", v: parts.ordered, c: hues[1], share: of(parts.ordered, "Nothing on order"), say: "On order, not spent yet" },
-    over ? { id: "over", k: "Over by", v: parts.over, c: hues[4], share: parts.released > 0 ? `${pct(parts.over, parts.released)} above released` : "Nothing was released", say: "Beyond what was released" }
-      : { id: "left", k: "Left", v: parts.left, c: hues[2], share: of(parts.left, parts.released > 0 ? "Nothing left" : "Nothing released yet"), say: "Free to order or spend" },
+    over ? { id: "over", k: "Over by", v: parts.over, c: hues[4], share: `${parts.released > 0 ? `${pct(parts.over, parts.released)} above released` : "Nothing released"}${row.inBudget ? "\ninside the budget" : ""}`, say: "Beyond what was released" }
+      : { id: "left", k: "Left", v: parts.left, c: hues[2], share: of(parts.left, parts.released > 0 ? "Nothing left" : nothing("released", row)), say: "Free to order or spend" },
   ];
   const long = Math.max(...said.map((s) => full(s.v).length)), head = full(parts.released).length;
   // a mouse that merely rests where the page opened lights nothing: the picture is seen whole until it is moved
@@ -86,17 +86,17 @@ export default function ProjectBudget({ T, row, compact, sync }) {
             <div style={{ position: "absolute", left: 0, width: right - left, top: "50%", transform: "translateY(-50%)", textAlign: "right" }}>
               <Name s={s} size={14} />
               <div data-all-figure={s.id} style={figure(size, tint(i, s))}><Rolling value={s.v} /></div>
-              <div style={{ font: `500 13px/1.45 ${FONT.body}`, color: T.muted, minHeight: 19 }}>{hot === i ? s.say : s.share}</div>
+              <div style={{ font: `500 13px/1.45 ${FONT.body}`, color: T.muted, minHeight: 19 * s.share.split("\n").length, whiteSpace: "pre-line" }}>{hot === i ? s.say : s.share}</div>
             </div>
           </div>; })}
       </div>
 
       {compact && <div style={{ padding: `0 0 ${SP.md}px` }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", alignItems: "start" }}>
           {said.map((s, i) => <button key={i} type="button" className="pmo-focusable" data-all-part={s.id} aria-pressed={hot === i} {...point(i)} style={{ background: "none", border: 0, padding: "2px 2px 6px", textAlign: "center", cursor: "pointer", minWidth: 0 }}>
             <Name s={s} size={13} />
             <div data-all-figure={s.id} style={figure(Math.min(17, 106 / (long * 0.6)), tint(i, s))}><Rolling value={s.v} /></div>
-            <div style={{ font: `500 11.5px/1.45 ${FONT.body}`, color: T.muted }}>{s.share}</div>
+            <div style={{ font: `500 11.5px/1.45 ${FONT.body}`, color: T.muted, whiteSpace: "pre-line" }}>{s.share}</div>
           </button>)}
         </div>
         <div aria-live="polite" style={{ textAlign: "center", padding: `2px ${SP.lg}px 0`, minHeight: 18, font: `500 12px/1.45 ${FONT.body}`, color: T.muted }}>{hot != null ? <><b style={{ color: T.textSoft || T.text }}>{said[hot].k}:</b> {said[hot].say.toLowerCase().replace("sap", "SAP")}</> : sync ? `As SAP had it on ${sync.report_date}` : ""}</div>
