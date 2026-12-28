@@ -9,6 +9,7 @@ import { reviewPdd } from "./review.mjs";
 import { scanText } from "../scan/scan.mjs";
 import * as V from "./views.mjs";
 import { extraTables } from "./extra.mjs";
+import { todayTables } from "./today.mjs";
 
 const NOW = "2026-10-15T05:30:00Z";          // frozen clock: Thu 15 Oct 2026 10:30 PKT
 const TODAY = "2026-10-15";                   // CURRENT_DATE (UTC) == PKT date at 10:30
@@ -620,6 +621,7 @@ const tables = {
   past_project_task_rollup: [],
 };
 Object.assign(tables, extraTables(tables, { NOW, uid }));
+todayTables(tables, { NOW, uid, storyId: tables.projects.find((p) => p.code === "ET.272010-05").id });
 V.recomputeViews(tables, TODAY);   // lessons / benefits views; the others are unchanged
 
 /* ══ Quotable figures, formatted as the screens format them ═════════════ */

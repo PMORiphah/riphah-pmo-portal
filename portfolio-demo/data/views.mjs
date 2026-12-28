@@ -79,12 +79,23 @@ export function taskRollup(rows, fk) {
 
 export const pastSummary = (past, updates, users, today) => past.map(p => { const u = users.find(x => x.id === p.pm_user_id);
   const ups = updates.filter(m => m.past_project_id === p.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  return { ...p, pm_name: u?.full_name || u?.username || null, pm_email: u?.email || null, update_count: ups.length, last_update_at: ups.at(-1)?.created_at || null,
+  const st = ups.filter((m) => m.kind === "status").at(-1), rq = ups.filter((m) => m.kind === "status_request"), wait = rq.find((m) => !st || m.created_at > st.created_at);
+  return { ...p, status_requested_at: rq.at(-1)?.created_at || null, status_requested_by: rq.at(-1)?.author_name || null, status_pending_since: wait?.created_at || null, status_at: st?.created_at || null, status_pct: st?.pct_complete ?? null, status_justification: st?.justification || null, status_by: st?.author_name || null,
+    pm_name: u?.full_name || u?.username || null, pm_email: u?.email || null, update_count: ups.length, last_update_at: ups.at(-1)?.created_at || null,
     last_update_role: ups.at(-1)?.author_role || null, days_since_followup: p.last_followed_up ? day(today) - day(p.last_followed_up) : null }; });
 
 // Lessons / benefits with the project's name and code (lessons_learned_full, benefits_realized_full).
 export const withProject = (rows, projects) => rows.map(x => { const p = projects.find(q => q.id === x.project_id);
   return { ...x, project_name: p?.name ?? null, project_code: p?.code ?? null, project_campus: p?.campus ?? null }; });
+
+/** benefit_realization_list: a project's benefit shows once it is finished (this year: closed; last year: not open on Past Projects). */
+export const benefitList = (rows, projects, past) => rows.map((x) => ({ ...x, status: x.fiscal_year === "FY 26-27"
+  ? (projects.find((p) => p.code === x.project_code)?.workflow_stage === "closed" ? "eligible" : "stage_open")
+  : past.some((p) => p.code === x.project_code && p.status !== "closed") ? "open_past" : "eligible" }));
+/** project_update_status: the latest request and the latest update of each project. */
+export const updateStatus = (comments) => [...new Set(comments.filter((c) => c.kind === "update_request" || c.kind === "update").map((c) => c.project_id))].map((id) => {
+  const of = (k) => comments.filter((c) => c.project_id === id && c.kind === k).sort((a, b) => a.created_at.localeCompare(b.created_at)), rq = of("update_request"), up = of("update").at(-1), q = rq.at(-1), wait = rq.find((x) => !up || x.created_at > up.created_at);
+  return { project_id: id, request_id: q?.id || null, requested_at: q?.created_at || null, requested_by: q?.author_name || null, pending_since: wait?.created_at || null, update_id: up?.id || null, updated_at: up?.created_at || null, updated_by: up?.author_name || null, overall: up?.data?.overall || null, pct: up?.data?.pct ?? null }; });
 
 /** Every view, worked out from the tables (in place). */
 export function recomputeViews(t, today) {
@@ -99,6 +110,8 @@ export function recomputeViews(t, today) {
   t.project_task_rollup = taskRollup(t.project_tasks || [], "project_id");
   t.past_project_task_rollup = taskRollup(t.past_project_tasks || [], "past_project_id");
   t.past_project_summary = pastSummary(t.past_projects || [], t.past_project_updates || [], t.user_profiles || [], today);
+  if (t.benefit_realization) t.benefit_realization_list = benefitList(t.benefit_realization, projects, t.past_projects || []);
+  t.project_update_status = updateStatus(t.comments || []);
   if (t.lessons_learned) t.lessons_learned_full = withProject(t.lessons_learned, projects);
   if (t.benefits_realized) t.benefits_realized_full = withProject(t.benefits_realized, projects);
   return t;

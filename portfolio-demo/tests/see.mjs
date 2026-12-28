@@ -42,7 +42,7 @@ for (const role of list(arg("role", "pmo"))) for (const look of list(arg("look",
       const doc = document.scrollingElement.scrollWidth; let over = "", cut = [];
       for (const el of document.querySelectorAll("#root *")) {
         const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
-        if (!over && r.right > innerWidth + 1 && getComputedStyle(el).position !== "fixed") { let p = el.parentElement, c = false; while (p && p !== document.body) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX)) { c = true; break; } p = p.parentElement; } if (!c) over = String(el.className).slice(0, 40) || el.tagName; }
+        if (!over && r.right > innerWidth + 1 && getComputedStyle(el).position !== "fixed") { let p = el.parentElement, c = false; while (p && p !== document.body) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX) || getComputedStyle(p).position === "fixed") { c = true; break; } p = p.parentElement; } if (!c) over = String(el.className).slice(0, 40) || el.tagName; }
         if (el.children.length === 0 && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && getComputedStyle(el).textOverflow === "ellipsis" && r.top < innerHeight) cut.push(el.textContent.trim().slice(0, 34));
       }
       const un = window.__DEMO__.unhandled.splice(0).map((x) => `${x.method} ${String(x.path).slice(0, 80)} ${x.detail || ""}`);

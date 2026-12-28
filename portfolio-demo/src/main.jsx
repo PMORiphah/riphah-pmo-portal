@@ -7,15 +7,14 @@ import "./demoDecks.js";   // the sample presentations
 import "../../src/themeBoot.js";   // the look chosen on this device, before the portal's colours are read
 import React from "react";
 import { createRoot } from "react-dom/client";
-import seed from "../data/seed.json";
 import mediaFiles from "../data/media.json";
 import { installBackend, prepareSession } from "./demoBackend.js";
 import { policy, setToday } from "./demoPolicy.js";
 import { serverFeature } from "./demoServer.js";
-import { assistant } from "./demoAssistant.js";
+import { aiFunction } from "./ai/index.js";
 import { notify } from "./demoNotify.js";
 import { setDemoDay } from "./demoClock.js";
-import { recomputeViews } from "../data/views.mjs";
+import { DAY, tables, save, changedAt } from "./demoStore.js";
 import { loadFiles, saveFile, clearFiles } from "./demoFiles.js";
 import { EntryScreen, DemoBar, BAR_H } from "./demoShell.jsx";
 import { guardLinks } from "./demoLinks.js";
@@ -32,7 +31,6 @@ import { setMoneyFormat } from "./demoAssistant.js";
 const locked = lockReason();
 if (locked) { showLock(locked); await new Promise(() => {}); }
 
-const DAY = seed.NOW.slice(0, 10);
 setDemoDay(DAY);
 setToday(DAY);
 
@@ -53,36 +51,6 @@ const ENTERED_KEY = "cpp-demo-entered";      // this tab has been past the start
 if (fromUrl) safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
 if (params.has("start")) safe(() => sessionStorage.removeItem(ENTERED_KEY));
 
-// ── the data: the seed, or this browser's saved copy of it ──
-const VIEWS = new Set(["portfolio_metrics", "portfolio_dashboard", "project_metrics", "investment_metrics", "cashflow_monthly", "at_risk_projects",
-  "pdd_pending_projects", "project_task_rollup", "project_risks_scored", "lessons_learned_full", "benefits_realized_full", "past_project_summary",
-  "past_project_task_rollup", "session_summary", "tour_progress", "project_update_status"]);
-const NOT_SAVED = new Set(["user_sessions", "session_events", "tour_events", "push_subscriptions", "user_webauthn_credentials"]);
-const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i += 7) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
-const SEED_V = hash(JSON.stringify(seed.tables)) + "." + Object.keys(seed.tables).length;
-const DATA_KEY = "cpp-demo-data";
-
-let tables = structuredClone(seed.tables);
-const saved = safe(() => JSON.parse(localStorage.getItem(DATA_KEY) || "null"));
-if (saved && saved.v === SEED_V && saved.tables && typeof saved.tables === "object") {
-  for (const [k, v] of Object.entries(saved.tables)) if (Array.isArray(v) && !VIEWS.has(k)) tables[k] = v;
-  recomputeViews(tables, DAY);
-}
-
-let saveTimer = null, warned = false;
-function save(t) {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const out = {};
-    for (const [k, v] of Object.entries(t)) if (Array.isArray(v) && !VIEWS.has(k) && !NOT_SAVED.has(k)) out[k] = v;
-    try { localStorage.setItem(DATA_KEY, JSON.stringify({ v: SEED_V, at: new Date().toISOString(), tables: out })); }
-    catch {
-      if (!warned) notify("Your browser didn't let the demo save this change; it stays until you close the tab.");
-      warned = true;
-    }
-  }, 250);
-}
-
 // ── the generated documents and photos, as blob: links ──
 const media = {};
 for (const [key, uri] of Object.entries(mediaFiles)) {
@@ -93,7 +61,7 @@ for (const [key, uri] of Object.entries(mediaFiles)) {
 }
 
 // … and the visitor's own uploads, kept in this browser.
-const own = saved && saved.v === SEED_V ? await loadFiles() : {};
+const own = changedAt ? await loadFiles() : {};
 for (const [key, blob] of Object.entries(own)) media[key] = URL.createObjectURL(blob);
 
 // ── the start screen, then the portal for the chosen role ──
@@ -127,14 +95,15 @@ const reset = async () => {
   await new Promise((r) => flushThen(r));
   await clearFiles();
   const keep = safe(() => localStorage.getItem(ROLE_KEY)), was = safe(() => sessionStorage.getItem(ENTERED_KEY));
-  const look = safe(() => localStorage.getItem(BRAND_KEY));   // the visitor's "Make it yours" choices stay
+  // The visitor's own look stays: "Make it yours", the chosen look and light or dark.
+  const looks = [BRAND_KEY, "pmo-theme", "pmo-theme-cache", "pmo-mode"].map((k) => [k, safe(() => localStorage.getItem(k))]);
   const ids = ["cpp-demo-vid", "cpp-demo-vid-seen"].map((k) => [k, safe(() => localStorage.getItem(k))]);       // one visitor stays one visitor
   const visit = ["cpp-demo-sid", "cpp-demo-src", "cpp-demo-events", "cpp-demo-sent"].map((k) => [k, safe(() => sessionStorage.getItem(k))]);
   safe(() => localStorage.clear()); safe(() => sessionStorage.clear());
   for (const [k, v] of ids) if (v != null) safe(() => localStorage.setItem(k, v));
   for (const [k, v] of visit) if (v != null) safe(() => sessionStorage.setItem(k, v));
   if (keep) safe(() => localStorage.setItem(ROLE_KEY, keep));
-  if (look) safe(() => localStorage.setItem(BRAND_KEY, look));
+  for (const [k, v] of looks) if (v != null) safe(() => localStorage.setItem(k, v));
   if (was) safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
   reloadClean();
 };
@@ -196,7 +165,7 @@ window.print = () => { track("feature_used", { feature: "report_print", tab: las
 window.__DEMO__ = {
   unhandled: [], role, mode, personas: PERSONAS, switchRole, reset, startTour, tour: null, onView,
   projectId: (code) => tables.projects.find((p) => p.code === code)?.id || null,   // for the tests
-  changedAt: saved && saved.v === SEED_V ? saved.at : null,
+  changedAt,
 };
 // ── "Make it yours": currency conversion, the assistant's amounts, words on screen ──
 const brand = loadBrand();
@@ -224,7 +193,7 @@ const openCustomise = () => {
 window.__DEMO__.customise = openCustomise;
 
 installBackend({
-  store, media, money, allowOrigins: analyticsOn() ? [ANALYTICS_HOST] : [], policy, today: () => DAY, onWrite: save, onUpload: saveFile, ownFiles: Object.keys(own), serverFeature, assistant, notify,
+  store, media, money, allowOrigins: analyticsOn() ? [ANALYTICS_HOST] : [], policy, today: () => DAY, onWrite: save, onUpload: saveFile, ownFiles: Object.keys(own), serverFeature, assistant: aiFunction, notify,
   onUnhandled: (info) => { window.__DEMO__.unhandled.push(info); },
   onSignOut: () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean(); },
 });

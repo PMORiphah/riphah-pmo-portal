@@ -10,12 +10,16 @@
 import { dashboard, investmentMetrics } from "../data/views.mjs";
 
 const PMO_ONLY_TABLES = new Set(["activity_log", "notifications_log", "epdd_pdds", "epdd_files", "epdd_reviews", "epdd_sync_runs",
-  "project_todos", "inventory_items", "snapshots", "session_summary", "tour_progress", "user_sessions", "session_events"]);
-const PMO_ONLY_SETTINGS = new Set(["past_viewers", "welcome_email", "simulation_share", "inventory_profit_centres"]);
+  "project_todos", "inventory_items", "inventory_readings", "snapshots", "pmo_tasks", "pmo_achievements", "pmo_pr_documents", "benefit_realization",
+  "ai_usage", "ai_daily", "ai_suggestions", "ai_test_runs", "epdd_file_readings", "google_allowlist", "super_admins", "session_summary", "tour_progress", "user_sessions", "session_events"]);
+const PMO_ONLY_SETTINGS = new Set(["past_viewers", "welcome_email", "simulation_share", "inventory_profit_centres", "inventory_asset_classes", "head_pmo", "review_viewers",
+  "campus_viewers", "request_cc", "sap_all_years", "goals_reminders"]);
 // Tables whose rows belong to one project (project_id): readable by whoever may see the project.
 const BY_PROJECT = new Set(["project_assignments", "project_raci", "project_tasks", "project_attachments", "project_deliverables",
   "comments", "project_payments",
-  "project_pcrs", "project_task_rollup", "project_update_status"]);
+  "project_pcrs", "project_task_rollup", "project_update_status", "document_readings", "media_readings"]);
+// All Projects (SAP): the PMO, and senior management while the PMO's setting says so; never a project manager.
+const SAP_TABLES = new Set(["sap_projects", "sap_syncs", "sap_changes", "sap_breakdowns"]);
 // Never shown to a project manager (the real rules return no rows to them).
 const NOT_FOR_PM = new Set(["project_cashflows", "cashflow_monthly", "project_risks", "project_risks_scored", "carry_forward_projects",
   "lessons_learned", "benefits_realized", "lessons_learned_full", "benefits_realized_full",
@@ -41,6 +45,10 @@ export function canViewPast(id, me, t) {
 export function read(table, rows, t, me) {
   if (isPmo(me)) return rows;
   if (PMO_ONLY_TABLES.has(table)) return [];
+  if (SAP_TABLES.has(table)) return me.role === "guest" && (t.settings || []).find((x) => x.key === "sap_all_years")?.value?.guests === true ? rows : [];
+  if (table === "benefit_realization_list") return me.role === "guest" ? rows.filter((r) => !r.removed && r.status === "eligible") : [];
+  if (table === "project_briefs") return me.role === "guest" ? rows : [];
+  if (table === "project_pcrs" && me.role === "guest") return rows.filter((r) => r.confirmed);
   if (table === "settings") return rows.filter((r) => !PMO_ONLY_SETTINGS.has(r.key));
   if (table === "past_projects" || table === "past_project_summary") return rows.filter((r) => canViewPast(r.id, me, t));
   if (table === "past_project_updates" || table === "past_project_tasks" || table === "past_project_task_rollup") return rows.filter((r) => canViewPast(r.past_project_id, me, t));

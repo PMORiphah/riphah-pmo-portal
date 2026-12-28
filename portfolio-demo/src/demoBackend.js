@@ -14,6 +14,7 @@
 import { authUser, issueTokens, isSimToken, prepareSession as writeSession, sessionUser, TTL_S } from "./demoSession.js";
 import { TABLES, columnsOf } from "../../src/sim/live/schema.js";
 import { recomputeViews } from "../data/views.mjs";
+import { TODAY_KEYS, TODAY_TABLES, TODAY_VIEWS, todayBefore, todayRpc, todaySummary } from "./demoToday.js";
 
 export const SUPA_ORIGIN = "https://api.demo.invalid";
 
@@ -35,6 +36,7 @@ const KNOWN = new Set([
   "epdd_reviews", "epdd_sync_runs", "epdd_state", "board_reports", "board_report_recipients",
   "project_todos", "project_pcrs",   // 20 Oct 2026: not in the snapshot, so they read as empty
   "project_payments",                // 22 Oct 2026: in the snapshot (both Payments Made cards and windows)
+  ...TODAY_TABLES, ...TODAY_VIEWS,   // November and December 2026 (demoToday.js)
   // views
   "portfolio_metrics", "portfolio_dashboard", "project_metrics", "investment_metrics", "cashflow_monthly",
   "at_risk_projects", "pdd_pending_projects", "project_task_rollup", "project_risks_scored", "lessons_learned_full",
@@ -648,10 +650,10 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
   // ── writes: insert / upsert / update / delete over the in-memory tables ──
   const VIEWS = new Set(["portfolio_metrics", "portfolio_dashboard", "project_metrics", "investment_metrics", "cashflow_monthly",
     "at_risk_projects", "pdd_pending_projects", "project_task_rollup", "project_risks_scored", "lessons_learned_full",
-    "benefits_realized_full", "past_project_summary", "past_project_task_rollup", "session_summary", "tour_progress", "project_update_status"]);
+    "benefits_realized_full", "past_project_summary", "past_project_task_rollup", "session_summary", "tour_progress", "project_update_status", ...TODAY_VIEWS]);
   // Primary keys that are not "id".
   const PKEY = { settings: ["key"], comment_reads: ["user_id", "comment_id"], past_chat_reads: ["user_id", "thread"],
-    board_report_recipients: ["report_id", "user_id"], push_subscriptions: ["endpoint"] };
+    board_report_recipients: ["report_id", "user_id"], push_subscriptions: ["endpoint"], ...TODAY_KEYS };
   // Tables whose id is a growing number in the real database.
   const SERIAL = new Set(["activity_log", "epdd_pdds", "epdd_files", "epdd_reviews", "epdd_sync_runs", "notifications_log", "session_events", "tour_events"]);
   // Bookkeeping tables: kept in memory, never logged, never saved (they would only grow).
@@ -673,6 +675,7 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
       }
     }
     if (t === "past_projects" && row.budget_release_date && (!old || row.budget_release_date !== old.budget_release_date)) row.actual_start_date = row.budget_release_date;
+    todayBefore(t, row, old, me, tables, nowIso);
   }
   const SKIP_DIFF = new Set(["updated_at", "tutorial_offered_at", "tutorial_last_step", "tutorial_completed_at", "tutorial_dismissed_at", "last_followed_up", "last_used_at"]);
   const NOT_LOGGED = new Set(["activity_log", "comment_reads", "past_chat_reads", "notifications_log", "board_report_recipients", ...EPHEMERAL]);
@@ -722,7 +725,7 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     else if (t === "carry_forward_projects") summary = `Carry-forward "${r.name}" ${verb}`;
     else if (["campuses", "cost_centers", "sectors", "segments", "regions"].includes(t)) summary = `${{ campuses: "Campus", cost_centers: "Cost centre", sectors: "Sector", segments: "Organisation", regions: "Region" }[t]} "${r.name}" ${verb}`;
     else if (t === "user_profiles") summary = `User "${r.username}" ${op === "INSERT" ? "created" : verb}`;
-    else summary = `${t.replace(/_/g, " ")} ${verb}`;
+    else summary = todaySummary(t, op, row, old, { changed, verb, projName, userName, tables }) || `${t.replace(/_/g, " ")} ${verb}`;
     if (label) details.label = label;
     const log = tables.activity_log || (tables.activity_log = []);
     log.unshift({ id: nextSerial("activity_log"), actor_id: me.id, actor_name: me.username, actor_role: me.role, action, entity_type: t,
@@ -846,6 +849,7 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     resolve_login_email: () => null,
     project_has_deliverables: (a) => hasDeliverables(a?.p ?? a?.project_id ?? a?.pid),
     sim_share_activate: () => null, sim_share_cleanup_ready: () => [],
+    ...todayRpc({ me, tables, written: (t) => written(t), logRow: (...a) => logRow(...a), uuid, nowIso, policy }),
   };
 
   // ── storage: generated documents and photos; uploads stay in this page ──
@@ -910,7 +914,8 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
   async function fn(name, body) {
     st.functions++;
     seen("POST functions/" + name.slice(0, 60));
-    if (name === "ask" && assistant) return { status: 200, body: await assistant(body, me, tables) };
+    const ai = assistant ? await assistant(name, body, me, tables) : null;
+    if (ai) return { status: 200, body: ai };
     const r = serverFeature ? await serverFeature(name, body, me, tables) : null;
     if (r) {
       for (const w of r.writes || []) logRow(w.table, w.op, w.row, w.old);
