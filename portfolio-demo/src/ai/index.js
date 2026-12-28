@@ -1,10 +1,42 @@
 // Portfolio demo: the assistant and the AI parts of the portal, answered in the page from the demo's own data.
-//   ask            the assistant panel (older contract), ai { action: "ask" | "search" | "briefing" | … }, enhance-text
+//   ask            the assistant panel (older contract), ai { action: "ask" | "search" | "briefing" | "brief" | "catchup" | "draft" }, enhance-text
 // aiFunction(name, body, me, tables) → the body the edge function would answer, or null when it is not an AI function.
-import { assistant } from "../demoAssistant.js";
+import { ask } from "./ask.js";
+import { brief, briefing, catchup, search } from "./actions.js";
+import { draft } from "./drafts.js";
+import { enhance, namePatterns } from "./writer.js";
+import { viewOf } from "./view.js";
+import { lowWords } from "./say.js";
+
+/** No language model answers here, and no page may say that one did. */
+export const MODEL = "Demo assistant";
+/** The four questions an empty panel offers (rules/assistant.mjs). */
+if (typeof window !== "undefined") window.__DEMO_STARTERS__ = (role) => (role === "pm" || role === "project_manager" ? ["What do I have to do today?", "Tell me about the Clinical Skills Lab", "What is still to arrive?", "How do I answer an update request?"]
+  : role === "pmo" ? ["Which projects need attention this week?", "Tell me about the Clinical Skills Lab", "Which orders have not arrived?", "What do the latest documents say?"]
+    : ["Where do we stand overall?", `Show the budget by ${lowWords().site}`, "Show recent site photos", "Which year had the largest release?"]);
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const still = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return true; } };
+/** How long an answer takes: long enough to see the assistant at work, the longer the text the longer. */
+const PACE = { ask: [700, 1700], search: [220, 420], briefing: [800, 1300], brief: [1100, 1700], catchup: [900, 1500], draft: [1000, 1700], enhance: [800, 1500] };
+async function paced(kind, make) {
+  const t0 = performance.now(), out = await make(), size = JSON.stringify(out).length, [from, to] = PACE[kind] || PACE.ask;
+  const due = from + (to - from) * Math.min(1, size / 2600);
+  if (!still()) await wait(Math.max(0, due - (performance.now() - t0)));
+  return { ok: !out.error, model: MODEL, ms: Math.round(performance.now() - t0), cost_usd: 0, ...out };
+}
+/** Names a text may carry: written as the data writes them, never "corrected". */
+const namesIn = (tables) => namePatterns({
+  full: [...(tables.user_profiles || []).map((u) => u.full_name), ...(tables.campuses || []).map((c) => c.name), ...(tables.projects || []).map((p) => p.name)].filter(Boolean),
+  single: (tables.user_profiles || []).flatMap((u) => String(u.full_name || "").replace(/\b(?:Dr|Mr|Mrs|Ms|Engr|Prof)\.? /g, "").split(" ")).filter((x) => x.length > 2),
+});
 
 export async function aiFunction(name, body, me, tables) {
-  if (name === "ask") return assistant(body, me, tables);
-  if (name === "ai" || name === "enhance-text") return { ok: false, error: "This part of the assistant is being set up in the demo." };
-  return null;
+  if (!["ask", "ai", "enhance-text"].includes(name)) return null;
+  body = body || {};
+  if (name === "enhance-text") return me.role === "pmo" ? paced("enhance", () => enhance(body, { names: namesIn(tables) })) : { ok: false, error: "Only the PMO can use this." };
+  const action = name === "ask" ? "ask" : String(body.action || ""), v = viewOf(me, tables);
+  const run = { ask: () => ask(v, body, me, tables), search: () => search(v, body), briefing: () => briefing(v, body, tables), brief: () => brief(v, body), catchup: () => catchup(v, body), draft: () => draft(v, body) }[action];
+  if (!run) return { ok: false, error: "This part of the assistant is not in the demo." };
+  try { return await paced(action, run); }
+  catch (e) { console.error("assistant", action, e); return { ok: false, error: "The assistant could not answer this one. Please ask in other words." }; }
 }

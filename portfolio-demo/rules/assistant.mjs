@@ -1,3 +1,22 @@
 // Portfolio demo build rules: the assistant and the AI parts. [name, pattern, replacement], see brand.mjs.
+// No language model answers in the demo, so no page may name one; the starters are the demo's own (src/ai/index.js).
+const HERE = "In the demo, answers are worked out in your browser from the sample data. In a real setup a language model answers from your data.";
 export const ASSISTANT_RULES = [
+  ["AI: the name of the model", 'if (/^cache$/i.test(m)) return "Saved reading";', 'if (/^cache$/i.test(m)) return "Saved reading";\n  return "Demo assistant";'],
+  ["AskPanel: how-to questions go to the assistant, not to the tour", "|what can i do here|how (does|do) (this|the) portal work|how (do|can|should) i (use|start|update|add|record|post|enter|fill))\\b/i;", ")\\b/i;"],
+  ["AskPanel: starters of the demo", '(isPM ? PM_STARTERS.filter((s) => TOURS_ON || !TOUR_RE.test(s)) : [...(TOURS_ON && tourRole ? PM_STARTERS.slice(0, 1) : []), ...(AI_ON ? AI_STARTERS : STARTERS)])', '(window.__DEMO_STARTERS__?.(isPM ? "pm" : session?.role) || AI_STARTERS)'],
+  ["AskPanel: where the answers come from", "Enter to send · Shift+Enter for a new line", HERE],
+  ["AskAi: thinking", 'label="Claude is thinking"', 'label="Looking through the portal"'],
+  ["AskAi: mark beside the title", 'label="Claude" title="Answers are written by Claude from the portal\'s data"', `label="Demo" title="${HERE}"`],
+  ["Quick search: hint", "Type three letters or more and Claude also looks through", "Type three letters or more and the assistant also looks through"],
+  ["Quick search: head", '<AiBadge T={T} label="Claude" live', '<AiBadge T={T} label="Assistant" live'],
+  ["Quick search: nothing yet", "Keep typing: from three letters Claude also searches documents and photos.", "Keep typing: from three letters the assistant also searches documents and photos."],
+  ["AI Studio: kicker", 'kicker="AI Studio · Claude"', 'kicker="AI Studio"'],
+  ["AI Studio: sample cost, tile", 'label:"Spend so far"', 'label:"Spend so far (sample)"'],
+  ["AI Studio: sample cost, chart", 'over ${data.length} day${data.length === 1 ? "" : "s"}, by job`', 'over ${data.length} day${data.length === 1 ? "" : "s"}, by job (sample figures)`'],
+  ["Proposals: reading without a model name", 'String(ai.model || "").split(":")[1] || "Gemini"', '"Demo assistant"'],
+  ["Listen: amounts in the visitor's currency", "  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,", "  t = window.__DEMO_SPEAK__?.(t) ?? t;\n  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,"],
+  ["Answers: words of a table are not cut", 'minWidth: c === 0 ? 120 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 90, overflowWrap:"anywhere"', 'minWidth: c === 0 ? 110 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 80, overflowWrap:"break-word"'],
+  ["Answers: a figure cell stays on one line in every currency", "const NUMERIC = /^[\\s\\d.,:%+\\-–/()PKRMkmbn*_]*$/;", "const NUMERIC = /^(?:[A-Z]{3}[\\s\\u00a0])?[\\s\\d.,:%+\\-–/()PKRMBkmbn*_]*$/;"],
+  ["Search: small words are not marked", "const ws = words(q).filter((w) => w.length > 1)", "const ws = words(q).filter((w) => w.length > 2 && !/^(?:the|and|for|from|with|that|this|are|was|has|have|all|show|find)$/i.test(w))"],
 ];

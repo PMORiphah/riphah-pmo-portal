@@ -26,7 +26,7 @@ import { loadBrand, saveBrand, installText, compact, CURRENCIES, DEFAULTS, KEY a
 import { writeLook } from "./start/looks.js";
 import { moneyFor } from "./demoMoney.js";
 import { Customise } from "./demoCustomise.jsx";
-import { setMoneyFormat } from "./demoAssistant.js";
+import { setMoneyFormat } from "./ai/say.js";
 
 // Where the demo may run (domain lock, no framing): anywhere else, a notice and nothing more.
 const locked = lockReason();
