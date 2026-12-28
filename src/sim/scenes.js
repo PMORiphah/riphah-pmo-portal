@@ -387,7 +387,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         ...(SID && tl.campus ? [
           { phrase: "this one", frac: 0.7, when: (a) => !a.plain("s09") && !!q(tlRow), hover: tlRow, at: barPoint },
           { when: (a) => !a.plain("s09") && !!q(tlRow), wait: '[data-tour="timeline-card"]', label: "timeline hover card" },
-          { when: (a) => !a.plain("s09") && !!q(tlRow), spot: [{ union: () => [barOf(q(tlRow)), q('[data-tour="timeline-card"]')].filter(Boolean) }] },
+          { when: (a) => !a.plain("s09") && !!q(tlRow), spot: [{ union: () => [barOf(q(tlRow)), ...Array.from(q('[data-tour="timeline-card"]')?.children || []).slice(0, 2)].filter(Boolean) }], pad: 10 },   // its bar, its name and its dates
           { endLine: true },
           { unhover: true },
         ] : []),
@@ -409,7 +409,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { figures: true },
         ] : []),
         // Who reports: the first projects with what is done, dashes included.
-        { word: "of", frac: 0.55, scroll: '[data-tour="perf-table"]', block: "start" },
+        { phrase: (a) => (/\sof\s(?!these)/.test(a.text()) ? "of" : "report"), frac: 0.55, scroll: '[data-tour="perf-table"]', block: "start" },
         { spot: [{ union: () => qa('td[data-col="pct"]').slice(0, 5).flatMap((e) => [e.parentElement.children[0], e]) }], pad: 4 },
       ],
     },
