@@ -114,7 +114,7 @@ export function build() {
     t.epdd_reviews.push({ ...checked, id: checked.id + 1 + i, pdd_id: id, verdict, summary: "Ready for decision.", checks: checked.checks.filter((c) => c.status !== "fail"), created_at: at, finished_at: at }); });
   t.epdd_pdds.forEach((x) => { x.removed_at = null; });
   t.epdd_files.forEach((x) => Object.assign(x, { storage_path: `${x.pdd_id}/${x.category}/${x.file_name}`, error: null, source_url: null }));
-  t.epdd_sync_runs = [0, 1, 2].map((i) => ({ id: i + 1, started_at: iso("2026-12-27", `0${6 - i}:00:00Z`), finished_at: iso("2026-12-27", `0${6 - i}:00:20Z`), ok: true, error: null }));
+  t.epdd_sync_runs = [0, 1, 2].map((i) => ({ id: i + 1, started_at: iso("2026-12-27", `0${6 - i}:00:00Z`), finished_at: iso("2026-12-27", `0${6 - i}:00:20Z`), trigger: "extension", ok: true, error: null }));
   t.project_payments = P.filter((p) => p.payments_made > 0).flatMap((p) => { const k = p.payments_made > 5e6 ? 3 : 1, part = Math.floor(p.payments_made / k);
     return Array.from({ length: k }, (_, i) => { const net = i === k - 1 ? p.payments_made - part * (k - 1) : part, gross = Math.round(net / 0.93);
       return { id: uid("9a910001"), project_id: p.id, paid_on: plus("2026-08-12", i * 31 + (n % 9)), dept: p.campus, payee: pick(["Meridian Traders (sample)", "Oakfield Engineering (sample)", "Bluebird Systems (sample)", "Granite & Co. (sample)"]), particulars: pick(["Mobilisation advance", "Running bill", "Supply of equipment", "Installation charges"]), gross, tax: gross - net, net, source: "Sample payment record, row " + (n % 300), created_by: PMO.id, created_at: iso("2026-10-21"), updated_at: iso("2026-10-21") }; }); });

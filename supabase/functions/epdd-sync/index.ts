@@ -455,7 +455,10 @@ Deno.serve(async (req: Request) => {
     const note = await runNotify().catch(e => ({ error: String((e as Error)?.message ?? e).slice(0, 200) }));
 
     await finish();
-    if ((await getState("fails"))?.value) await setState("fails", null);
+    if ((await getState("fails"))?.value) {      // well again: PMO Review leaves these rows out from now on
+      await rest("epdd_sync_runs?trigger=eq.checks", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ trigger: "checks-over" }) });
+      await setState("fails", null);
+    }
     await runHealth().catch((e) => console.error("epdd-sync health", e));
     const done = { trigger, ...stats, ...gate, reviewed, ai: ai.length, notify: note, ms: Date.now() - t0 };
     if (trigger === "cron") return json({ ok: true, ...done });

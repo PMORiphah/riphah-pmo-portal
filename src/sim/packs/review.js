@@ -12,7 +12,7 @@ export default {
   tables: {
     epdd_pdds: { cols: "id:n,pdd_number:t,project_name:t,campus:t,project_type:t,grand_total:n,currency:t,start_date:d,finish_date:d,received_at:ts,changed_at:ts,epdd_status:t,linked_project_id:u,is_history:b,seen_at:ts,queue:t", rows: 2000 },
     epdd_reviews: { cols: "id:n,pdd_id:n,status:t,verdict:t,model:t,created_at:ts", filter: "status=eq.done&model=not.like.ai-*", order: "created_at.desc", rows: 2000 },
-    epdd_sync_runs: { cols: "id:n,started_at:ts,finished_at:ts,ok:b", filter: "finished_at=not.is.null&limit=1", order: "started_at.desc", rows: 1 },
+    epdd_sync_runs: { cols: "id:n,started_at:ts,finished_at:ts,ok:b,trigger:t", filter: "finished_at=not.is.null&trigger=neq.checks-over&limit=1", order: "started_at.desc", rows: 1 },
   },
   plan: (tables) => {
     const rows = (tables.epdd_pdds || []).filter((r) => r.queue !== "removed").sort((a, b) => cmp(b.received_at || "", a.received_at || "") || a.id - b.id);

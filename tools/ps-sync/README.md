@@ -14,7 +14,8 @@ there, and nobody should try to work around such a check. The PMO's Chrome is si
 4. Open its window. It shows what is still missing: open the PMO Portal (being signed in there as a PMO member links it, there is no key to copy),
    sign in to the PS Dashboard, sign in to E-PDD with the PMO's own account. Each is read the moment you are in.
 
-After that: keep Chrome open, and sign in to PS and E-PDD again when they have signed you out (an orange **!** on the icon and one message a day say so).
+After that: keep Chrome open, and sign in to PS and E-PDD again when they have signed you out (an orange **!** on the icon and a message say so).
+Leave **Developer mode** on: without it Chrome switches the extension off at its next start, and nothing can tell you.
 A newer version: put its files over the old ones in the same folder and press the round arrow on the extension's card.
 
 ## How it works

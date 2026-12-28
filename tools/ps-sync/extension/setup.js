@@ -84,7 +84,7 @@ function show(s) {
   $("fresh").checked = s.askFresh;
   $("hand").hidden = !noKey;
   $("leave").hidden = noKey && !s.pmo.at;
-  put($("version"), `Version ${s.version}`);
+  put($("version"), `Version ${s.version} · Leave Chrome's Developer mode on`);
   document.body.dataset.ready = "yes";
 }
 

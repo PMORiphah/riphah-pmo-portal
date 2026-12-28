@@ -45,10 +45,11 @@ function cleanPdd(row){
 
 // ── Pages. Scripts, hidden fields and anything that has to do with signing in stay here.
 const SECRET=/((?:csrf|xsrf|_token|password|secret|authorization|bearer|api[_-]?key|session)[\w-]*["']?\s*[:=,]\s*(?:content=)?["'])[^"']*/gi;
+const TAG=/<\/?[a-z][\w-]*(?:"[^"]*"|'[^']*'|[^'">])*>/gi;                                // the page's code; what it says in words is left as it is
 function bare(html,forPrint=false){
   const s=html.replace(/<!--[\s\S]*?-->/g,'').replace(/<script\b[\s\S]*?<\/script\s*>/gi,'').replace(/<input\b[^>]*\btype\s*=\s*["']?(?:hidden|password)\b[^>]*>/gi,'').replace(/<meta\b(?![^>]*charset)[^>]*>/gi,'');
   if(forPrint)return s;
-  return s.replace(/<(style|svg|noscript|iframe)\b[\s\S]*?<\/\1\s*>/gi,'').replace(/<(?:link|img)\b[^>]*>/gi,'').replace(SECRET,'$1removed').replace(/eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*/g,'removed');
+  return s.replace(/<(style|svg|noscript|iframe)\b[\s\S]*?<\/\1\s*>/gi,'').replace(/<(?:link|img)\b[^>]*>/gi,'').replace(TAG,t=>t.replace(SECRET,'$1removed')).replace(/eyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]*/g,'removed');
 }
 /** Only what a page says: of its tags the names and classes stay, so it is still a table, but no links, values or other attributes. */
 const wordsOnly=html=>html.replace(/<style\b[\s\S]*?<\/style\s*>/gi,'')

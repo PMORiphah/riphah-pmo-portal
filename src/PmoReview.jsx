@@ -26,7 +26,7 @@ const EpddAttachmentsSay = AI_ON ? lazy(() => epddFileAi().then(m => ({ default:
 const EPDD_READING_COLS = "id,epdd_file_id,pdd_id,file_name,category,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at";
 
 // epdd-sync runs in Singapore, like its 5-minute pg_cron run (called from the browser it would run in the region nearest the PMO).
-const LAST_RUN = "/rest/v1/epdd_sync_runs?select=started_at,finished_at,ok,error,trigger&finished_at=not.is.null&order=started_at.desc&limit=1";
+const LAST_RUN = "/rest/v1/epdd_sync_runs?select=started_at,finished_at,ok,error,trigger&finished_at=not.is.null&trigger=neq.checks-over&order=started_at.desc&limit=1";
 const EPDD_SYNC = "/functions/v1/epdd-sync?forceFunctionRegion=ap-southeast-1";
 
 /* ═══════════════════════════════════════════════════════════════════════════
