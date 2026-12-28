@@ -19,16 +19,19 @@ def roof(X0=-16, X1=20, Y0=-7, Y1=27, h=8.0, para=.95):
 
 
 def campus(h=8.0, seed=2, near=True):
-    q = random.Random(seed); b1 = O.building(46, 15, 4, 14, (.50, .43, .33), (.60, .56, .49), seed=1); b2 = O.building(34, 14, 5, 11, (.58, .55, .49), (.40, .25, .17), seed=2, fins=True); b3 = O.building(60, 16, 3, 20, (.44, .30, .21), (.62, .59, .53), seed=3); t = [O.tree(9.5, 3.4, seed=1), O.tree(11, 3.2, seed=2, c=(.045, .095, .028)), O.tree(8.6, 3.3, seed=3, c=(.065, .115, .022))]
+    q = random.Random(seed); b1 = O.building(46, 15, 4, 14, (.50, .43, .33), (.60, .56, .49), seed=1); b2 = O.building(34, 14, 5, 11, (.58, .55, .49), (.40, .25, .17), seed=2, fins=True); b3 = O.building(60, 16, 3, 20, (.44, .30, .21), (.62, .59, .53), seed=3); t = [O.tree(9.5, 4.2, 42000, seed=1, c=(.062, .088, .040), leaf=.19, clumps=44), O.tree(11, 4.0, 42000, seed=2, c=(.056, .080, .042), leaf=.18, clumps=48), O.tree(8.2, 4.4, 42000, seed=3, c=(.074, .094, .040), leaf=.19, clumps=40)]
     b1.put((-34, 74, -h), 8); b2.put((22, 88, -h), -6); b3.put((78, 128, -h), -14); b3.put((-92, 150, -h), 16); b1.put((5, 170, -h), 2); b2.put((-10, 230, -h), 10); b1.put((120, 220, -h), -20)
     for i in range(120):
-        x, y = q.uniform(-110, 130), q.uniform(42, 250); s = q.uniform(.8, 1.35)
+        x, y = q.uniform(-120, 140), q.uniform(98, 270); s = q.uniform(.8, 1.35)
         if (abs(x + 34) < 27 and 62 < y < 84) or (abs(x - 22) < 21 and 78 < y < 98) or (abs(x - 78) < 34 and 112 < y < 142) or (abs(x + 92) < 34 and 136 < y < 164):
             continue
         q.choice(t).put((x, y, -h), q.uniform(0, 360), s)
-    for i in range(30):
-        x = q.uniform(-45, 60); q.choice(t).put((x, q.uniform(34, 44), -h), q.uniform(0, 360), q.uniform(.95, 1.35))
-    O.hills(1500, 5200, 210, 3, (.09, .12, .07)); O.hills(1000, 4200, 90, 7, (.09, .13, .06))
+    for i in range(46):   # a loose belt of trees well behind the parapet
+        x = q.uniform(-70, 75); y = q.uniform(66, 98)
+        if abs(x + 34) < 25 and y > 64 or abs(x - 22) < 20 and y > 78:
+            y = 60 + q.uniform(-3, 3)
+        q.choice(t).put((x, y, -h), q.uniform(0, 360), q.uniform(.8, 1.12))
+    O.hills(1500, 9000, 210, 3, (.09, .12, .07)); O.hills(1000, 8000, 90, 7, (.09, .13, .06))
 
 
 def build():
@@ -50,5 +53,5 @@ def build():
     box(5.2, 4.2, 3.0, T.paint((.56, .535, .48), .85, .4, 1, .6), (-12.4, 22.2, 0), b=.02); box(5.6, 4.6, .16, T.concrete((.48, .47, .44)), (-12.4, 22.2, 3.0), b=.02); O.water_tank((14.6, 24.4, .5), .95, 1.6); O.water_tank((17.1, 24.2, .5), .95, 1.6); box(5.6, 2.6, .5, T.concrete((.42, .41, .38)), (15.8, 24.3, 0), b=.02)
     for i in range(3):
         O.ac_unit((-8.6 + i * 1.5, 25.6, 0), rr(-3, 3))
-    O.haze(1100, (.66, .75, .88), .8)
+    O.haze(620, (.70, .77, .87), .82)
     camera((-5.9, -3.3, 2.35), (2.3, 9.5, .72), 25, roll=.6, fstop=11, focus=8)

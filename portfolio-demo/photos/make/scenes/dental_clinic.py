@@ -13,7 +13,7 @@ def build():
     box(X1 - X0 + .4, Y1 - Y0 + .4, .1, T.vinyl((.52, .53, .50), (.40, .41, .39), .15, .24, 1.0, 2.0), (.1, 4.4, -.1), b=0); B.wall("x", X0, Y0, Y1, 3.2, wl, out=-1); B.wall("x", X1, Y0, Y1, 3.2, wl, [(a, b, .9, 2.45) for a, b in wins], .22, out=1); B.wall("y", Y1, X0, X1, 3.2, ac, out=1); B.wall("y", Y0, X0, X1, 3.2, wl, out=-1)
     for (a, b), d in zip(wins, (.25, .55, .25, .4)):
         B.window(b - a, 1.55, panes=3).put((X1, (a + b) / 2, .9), -90); B.roller_blind(b - a - .02, d, T.fabric((.60, .62, .60), scale=.5, sheen=.05, trans=.45)).put((X1 - .05, (a + b) / 2, 2.49), -90); B.daylight("x", X1 - .10, (a + b) / 2, .9 + (1.55 - d) / 2, b - a - .1, 1.5 - d, 95 * (1.55 - d), -1)
-    B.backdrop(B.outside("trees", 1800, 500, 4), 30, 7.5, 9, (X1 + 6, 4.4, 2.2), (90, 0, -90)); sun(4.2, 34, 74, (1, .91, .78), .7)
+    B.backdrop(B.outside("campus", 1800, 500, 4, pale=.74), 30, 7.5, 7, (X1 + 6, 4.4, 2.2), (90, 0, -90)); sun(4.2, 34, 74, (1, .91, .78), .7)
     L = [(i, j) for i in (2, 8) for j in (2, 6, 10, 14, 18, 22)]; cs = B.grid_ceiling(X0, X1, Y0, Y1, Z, L, vents=[(5, 9), (5, 19)], power=9); B.lamps_light(cs, Z, 11)
     B.skirting("x", X1, Y0, Y1, T.vinyl((.30, .33, .33), dust=.1), .1, .012, -1); B.skirting("x", X0, Y0, Y1, T.vinyl((.30, .33, .33), dust=.1), .1, .012, 1); B.skirting("y", Y1, X0, X1, T.vinyl((.30, .33, .33), dust=.1), .1, .012, -1)
     # chairs along the windows, feet towards the aisle
@@ -23,7 +23,7 @@ def build():
     # half-height partitions with glass on top, cabinets
     pw = T.wood((.55, .43, .30), (.45, .33, .22), .4, .6, "X", vary=.05); al = T.alu(.3)
     for y in (0.0 - .12, 2.50, 5.0, 7.5, 10.0):
-        box(1.9, .05, 1.15, pw, (X1 - .95, y, .03), b=.003); box(1.9, .012, .45, T.glass((.86, .94, .92), .0, .05), (X1 - .95, y, 1.20), b=.001); box(1.92, .06, .025, al, (X1 - .95, y, 1.18), b=.003); box(.04, .055, 1.65, al, (X1 - 1.90, y, 0), b=.003)
+        box(1.9, .05, 1.15, pw, (X1 - .95, y, .03), b=.003); box(1.9, .012, .45, T.glass((.955, .97, .965), .0, .05), (X1 - .95, y, 1.20), b=.001); box(1.92, .06, .025, al, (X1 - .95, y, 1.18), b=.003); box(.04, .055, 1.65, al, (X1 - 1.90, y, 0), b=.003)
     cb = T.plastic((.74, .75, .74), .25); top = T.plastic((.30, .32, .32), .25)
     for i, y in enumerate(ys):   # cabinets with a hand basin along the left wall
         for k in range(4):

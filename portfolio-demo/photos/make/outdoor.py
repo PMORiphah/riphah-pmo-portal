@@ -36,7 +36,7 @@ def haze(D=900, c=(.62, .72, .86), power=.75, skip=()):
 def foliage(c=(.052, .105, .025), var=.35):
     k = ("fol", c)
     if k not in T.CACHE:
-        m = T.M("foliage"); r = m.node("NewGeometry").outputs["Random Per Island"]; col = m.hsv(m.mix(r, T.dk(c, .72), T.dk(T.mixc(c, (.16, .17, .03), .25), 1.35)), h=m.rng(m.rnd(), 0, 1, .485, .515), v=m.rng(m.rnd(), 0, 1, 1 - var * .4, 1 + var * .4)); m.set_b(color=col, rough=.5, spec=.35); t = m.node("BsdfTranslucent", {"Color": m.mix(.5, col, (.20, .30, .03))}); T.CACHE[k] = m.surface(m.mixsh(.35, m.b.outputs[0], t.outputs[0]))
+        m = T.M("foliage"); r = m.node("NewGeometry").outputs["Random Per Island"]; col = m.hsv(m.mix(r, T.dk(c, .72), T.dk(T.mixc(c, (.16, .17, .03), .25), 1.35)), h=m.rng(m.rnd(), 0, 1, .485, .515), v=m.rng(m.rnd(), 0, 1, 1 - var * .4, 1 + var * .4)); m.set_b(color=col, rough=.72, spec=.12); t = m.node("BsdfTranslucent", {"Color": m.mix(.5, col, (.20, .30, .03))}); T.CACHE[k] = m.surface(m.mixsh(.35, m.b.outputs[0], t.outputs[0]))
     return T.CACHE[k]
 
 

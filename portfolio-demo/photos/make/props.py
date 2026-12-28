@@ -429,7 +429,7 @@ def net_rack(at, rot=0, layout="ppssppsse", seed=0, h_u=42, patched=.8, colours=
                 continue
             depth = {"p": .10, "m": .06, "b": .004}.get(ch, .55); hh = n * U - .0012
             if ch in "pmb":
-                box(.482, .003, hh, fr if ch != "p" else al, (0, y, z), b=.0008)
+                box(.482, .003, hh, al, (0, y, z), b=.0012)
             else:
                 box(.44, depth, hh - .002, fr, (0, y + depth / 2, z), b=.001); box(.482, .004, hh, al, (0, y, z), b=.001)
             for x in (-.232, .232):
