@@ -74,7 +74,10 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (rpc === "is_pmo") return Response.json(q.headers.get("authorization") === "Bearer sample-sign-in-of-the-pmo");
   if (rpc) {
     const args = await q.json() as Row; calls.push({ rpc, args }); if (rpc !== "sap_ingest") return Response.json(false);
-    const s = args.p as Row, is = JSON.stringify(s.projects), was = said.sap; said.sap = is;
+    const s = args.p as Row, rows = s.projects as Row[], is = JSON.stringify(rows), was = said.sap, no = (message: string) => Response.json({ message }, { status: 400 });
+    if (rows.some((r) => ["total_budget", "released_budget", "commitment", "expenditure"].some((k) => r[k] == null))) return no("a rounded or missing amount");      // the real one's own guards
+    if (was && rows.length < 0.8 * JSON.parse(was).length) return no(`only ${rows.length} projects: not the full report`);
+    said.sap = is;
     return Response.json({ ok: true, projects: (s.projects as Row[]).length, changed: !was || was === is ? 0 : 3 });
   }
   const text = await q.text();

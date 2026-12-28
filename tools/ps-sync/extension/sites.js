@@ -61,6 +61,8 @@ function approvalPart(html){
   const page=bare(html,true), start=page.indexOf('Approval History'), tag=/<(\/?)table\b/gi; let m,depth=0,from=-1,to=-1; tag.lastIndex=Math.max(start,0);
   while(start>=0&&(m=tag.exec(page))){if(m[1]&&!depth)continue; if(from<0)from=m.index; depth+=m[1]?-1:1; if(!depth){to=m.index;break;}}
   if(from>=0&&to<0){const n=page.slice(from).search(/<\/table|<form\b|<h[1-6]\b/i);to=from+(n>0?n:400_000);}       // never closed: up to the next form or heading
-  return field('su_head_name')+field('project_type_name')+(start<0?'':'Approval History'+(from<0?'':wordsOnly(page.slice(from,to))+'</table>'));
+  // no approvals yet: a table further down, below the next form, is something else (the approvers' names are what marks the right one)
+  const part=from<0?'':page.slice(from,to), other=/<form\b/i.test(page.slice(page.lastIndexOf('Approval History',from),from))&&!part.includes('fw-semibold');
+  return field('su_head_name')+field('project_type_name')+(start<0?'':'Approval History'+(!part||other?'':wordsOnly(part)+'</table>'));
 }
 const isSignIn=html=>/type\s*=\s*["']?password\b|g-recaptcha|accounts\.google\.com|\/auth\/google/i.test(html);
