@@ -26,11 +26,12 @@ export const COLUMNS = {
 const PDD = ["unit_cost", "total", "grand_total", "estimated_total"], LINES = ["unit_price", "unit_cost", "amount", "price", "total", "net", "gross", "tax", "value"];
 const INSIDE = {
   epdd_pdds: { pdd: PDD, raw: PDD, approvals: ["recommendation_cost"] }, epdd_reviews: { checks: ["df"] },
-  project_pcrs: { deliverables: PDD }, pmo_pr_documents: { reading: LINES },
+  project_pcrs: { deliverables: PDD }, pmo_pr_documents: { reading: [...LINES, "total_amount"] },
   inventory_items: { raw: ["Net Price", "Total", "Net Order Value", "Still to be delivered (value)", "Still to be invoiced (val.)"] },
   sap_projects: { kept: ["sap"] },                                     // "Leave as is": the SAP figure it was left at
   ai_suggestions: { body: [...LINES, "min", "max", "usual", "budget", "released", "approved", "df"] },
-  ai_test_runs: { expected: [...LINES, "df", "approved", "bac", "released", "payments", "paid", "budget", "su", "remaining", "unpaid", "gap", "sum"] },
+  ai_test_runs: { expected: [...LINES, "df", "approved", "bac", "released", "payments", "paid", "budget", "su", "remaining", "unpaid", "gap", "sum",
+    "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"] },
   // The monthly report's frozen figures.
   board_reports: { figures: ["df", "df_total", "bac", "approved_bac", "released", "released_total", "released_on_approved", "approved_not_released", "investment_df",
     "investment_released", "pmdc_df", "plan", "plan_cum", "released_cum", "plan_total", "plan_on_deleted", "released_undated", "amount", "change", "total", "approved",
@@ -72,6 +73,10 @@ const inText = (s, find, k, to) => s.replace(find, (m, a, ua, gap, b, ub) => {
 const sent = new Map();
 const remember = (shown, stored) => { if (shown !== stored) { if (sent.size > 20000) sent.clear(); sent.set(shown, stored); } return shown; };
 const textOut = (s, c) => (s.includes("PKR") ? remember(inText(s, PKR, 1 / c.rate, c.code), s) : s);
+// Texts that name an amount without its currency: the arithmetic of a cost line, the largest item of a document that was read.
+const BIG = String.raw`-?\d{1,3}(?:,\d{3})+`, LINE = [new RegExp(String.raw`(?<=\d × | = )${BIG}|(?<=, entered |add up to |total says |\(difference )${BIG}`, "g")], LARGEST = [new RegExp(String.raw`(?<=^[^:]+: )${BIG}$`)];
+const BARE = { epdd_reviews: LINE, epdd_file_readings: LARGEST, document_readings: LARGEST };
+const textBare = (s, c, find) => remember(textOut(find.reduce((t, re) => t.replace(re, (n) => write(n, "", 1 / c.rate)), s), c), s);
 const textIn = (s, c, ours) => {
   if (sent.has(s)) return sent.get(s);
   if (ours) return s.includes("PKR") ? inText(s, PKR, c.rate, "PKR") : s;             // written by the portal itself: it always says PKR
@@ -133,7 +138,7 @@ export function convertRow(table, row, f) {
   const rate = Math.round(out ? 1 / f : f), code = Object.keys(CURRENCIES).find((c) => CURRENCIES[c].rate === rate) || "USD", c = { rate, code };
   const num = (x) => (out ? whole(Number(x) / rate) : Math.round(Number(x) * rate * 100) / 100);
   const ours = table === "activity_log" || table === "notifications_log";
-  const text = (s) => (out ? textOut(s, c) : textIn(s, c, ours));
+  const text = (s) => (out ? (BARE[table] ? textBare(s, c, BARE[table]) : textOut(s, c)) : textIn(s, c, ours));
   let next = row;
   const set = (k, v) => { if (v === row[k]) return; if (next === row) next = { ...row }; next[k] = v; };
   const cols = COLUMNS[table] || [], inside = KEYS[table] || {};
