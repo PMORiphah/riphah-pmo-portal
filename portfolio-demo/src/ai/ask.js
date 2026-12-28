@@ -109,7 +109,21 @@ const SAID = [
   [/\bwho (?:supplies|supplied|delivers|delivered|sells|sold|makes|provides|provided) (?:us )?(?:with )?(?:the |our )?/i, "which supplier has the orders for "],
   [/\b(?:what|which) (?:does|do|did) (?:the )?(?:latest|last|newest) delivery notes? say\b.*/i, "show the latest delivery note documents"],
   [/\bwhere (do|does) (sap and (?:the|our) portal|the portal and sap) (?:differ|disagree|not match)/i, "which projects differ between sap and the portal"],
+  [/\bhow much (?:was|is|has been|have we) paid to (?:the |our )?(?:suppliers|vendors|contractors)\b/i, "list the payments"],
+  [/^\W*how (?:can|do|could) i (?:comment|reply|post|answer a message|write a message)\b.*/i, "how do I write a comment"],
 ];
+SAID.push([/\bhow mcuh\b/i, "how much"], [/\brelased\b/i, "released"]);
+const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }, NTH_ONE = /\b(?:the )?(first|second|third|fourth|fifth|sixth|last) (?:one|supplier|vendor|person|manager|task|item|site|project|year)\b/i;
+/** The first column of the table in an answer: what "the second one" points to. */
+const firstColumn = (answer) => String(answer).split("\n").filter((l) => /^\|/.test(l)).slice(2).map((l) => l.split("|")[1].replace(/\*\*/g, "").trim()).filter(Boolean);
+/** A project manager asks for a project of somebody else: say so, and do not guess at one with a similar name. */
+function notYours(v, text, tables) {
+  if (!v.isManager) return null;
+  const low = ` ${wordsOf(text).join(" ")} `, key = (p) => wordsOf(p.name).filter((w) => !/^(the|of|for|and|upgrade|phase)$/.test(w)), inside = (p) => { const k = key(p); return k.length > 1 && k.every((w) => low.includes(` ${w} `)); };
+  if (v.projects.some(inside) || v.past.some(inside)) return null;
+  const p = (tables.projects || []).find(inside);
+  return p ? { ...reply(`That project is not assigned to you, so I cannot tell you about it. The ${lowWords().office} can.`, ["Which of my projects need attention?", "What can a project manager do here?"], "guard") } : null;
+}
 /** Things of the demo's own bar. */
 function ownBar(v, text) {
   if (/\b(?:logo|brand\w*|colou?rs?|our name|organi[sz]ation'?s? name|currency|currencies|dollars?|euros?|dirhams?|rupees|pounds|white.?label)\b/i.test(text) && /\b(?:change|set|use|switch|put|own|our|my|different|another|how|can|in)\b/i.test(text) && !/\b(?:project|budget|released|paid|cost)\b/i.test(text)) return { ...reply("Press **Make it yours** in the bar above: name, logo, colours, currency and the words for sites and managers. The whole portal changes at once, my answers too, and it stays in this browser.", ["Can I have this for my company?", "What can you do?"], "demo") };
@@ -119,9 +133,11 @@ function ownBar(v, text) {
 
 /** body = { question, history: [{ role, text | content }] } → { answer, sources, projects, followups, headline?, kind }. */
 export function ask(v, body, me, tables) {
-  const raw = String(body?.question || "").replace(/\s+/g, " ").trim().slice(0, 600), text = SAID.reduce((s, [re, to]) => s.replace(re, to), raw);
+  const raw = String(body?.question || "").replace(/\s+/g, " ").trim().slice(0, 600);
   const history = (Array.isArray(body?.history) ? body.history : []).map((h) => ({ role: h.role, content: String(h.content ?? h.text ?? "") })).filter((h) => h.content);
   const last = [...history].reverse().find((h) => h.role === "assistant"), ctx = (last && turns.get(last.content)) || {};
+  const nth = NTH_ONE.exec(raw), rows = nth && last ? firstColumn(last.content) : [], there = nth && (/last/i.test(nth[1]) ? rows[rows.length - 1] : rows[NTH[nth[1].toLowerCase()] - 1]);
+  const text = SAID.reduce((s, [re, to]) => s.replace(re, to), there ? (/^\W*(?:and |so )?(?:what|how) about\b/i.test(raw) ? `Tell me about ${there}` : raw.replace(NTH_ONE, there)) : raw);
   const done = (r, on) => {
     const out = { answer: r.answer, headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
@@ -131,6 +147,8 @@ export function ask(v, body, me, tables) {
   };
   const polite = courtesy(text, v, ctx);
   if (polite) return done(polite);
+  const other = notYours(v, raw, tables);
+  if (other) return done(other);
   const bar = ownBar(v, raw);
   if (bar) return done(bar);
   const q = understand(text, v, ctx);
@@ -155,7 +173,7 @@ export function ask(v, body, me, tables) {
   }
   // The engine does not know what the other subjects talked about: put the name in for "it".
   let r = viaEngine();
-  if (r.miss && q.back && q.on.project) { hist = []; r = fromEngine(v, { question: `${text.replace(/\b(?:it|its|this project|that project|the project|this one|that one)\b/i, (m) => (/its/i.test(m) ? `${q.on.project.name}'s` : q.on.project.name))}${/\b(?:it|its|this project|that project|the project|this one|that one)\b/i.test(text) ? "" : ` ${q.on.project.name}`}`, history: [] }, me, tables, q); }
+  if (r.miss && q.back && q.on.project) { hist = []; r = fromEngine(v, { question: `${text.replace(/\b(?:it|its|this project|that project|the project|this one|that one|the (?:first|second|third|fourth|fifth|sixth|last)(?: one| project)?)\b/i, (m) => (/^its$/i.test(m) ? `${q.on.project.name}'s` : q.on.project.name))}${/\b(?:it|its|this project|that project|the project|this one|that one|the (?:first|second|third|fourth|fifth|sixth|last)(?: one| project)?)\b/i.test(text) ? "" : ` ${q.on.project.name}`}`, history: [] }, me, tables, q); }
   if (!r.miss) return done({ ...r, engine: true }, q.on);
   return done(lastResort(v, q, r.miss), q.on);
 }

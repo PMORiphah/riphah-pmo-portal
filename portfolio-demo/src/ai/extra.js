@@ -1,6 +1,6 @@
 // A few more questions about this year's projects that the engine of the first demo did not know: what is missing (no release, no
 // manager, no progress), how many days are left, one year of SAP against another.
-import { countOf, daysBetween, listOf, lowWords, money, share, sumOf, tableOf, upperFirst, when, STAGE } from "./say.js";
+import { NUMBERS, countOf, daysBetween, listOf, lowWords, money, monthText, share, sumOf, tableOf, upperFirst, when, STAGE } from "./say.js";
 import { chip, page, projectSource, nextQuestions, itemsLine } from "./facts.js";
 import { poolOf } from "./topics.js";
 
@@ -57,4 +57,31 @@ const years = {
     return { answer: [`**FY 20${a.y}** released more: ${money(a.rel)} against ${money(b.rel)} in FY 20${b.y}.`, "", tableOf(["", ...own.map((r) => `FY 20${r.y}`)], [["Projects", ...own.map((r) => String(r.n))], ["Released", ...own.map((r) => money(r.rel))], ["Spent", ...own.map((r) => `${money(r.spent)} (${share(r.spent, r.rel)})`)], ["Average release", ...own.map((r) => money(r.rel / r.n))], ["Largest project", ...own.map((r) => r.big.description)]])].join("\n"), kind: "sap", projects: [], sources: [page("All Projects", "allprojects")], followups: ["Which year had the largest release?", "How many projects are in SAP?"] };
   },
 };
-export const EXTRA = [years, missing, daysLeft];
+const months = {
+  id: "months", test: (q) => q.hasAny(/ (?:which|what) (?:is the )?months? /) && q.has(/ (highest|largest|biggest|most|peak|lowest|smallest|least|busiest|cash|planned|plan|spend|expensive) /) && !q.has(/ (sap|report) /),
+  tell(v, q) {
+    const ids = new Set(v.capex.map((p) => p.id)), rows = v.rows("project_cashflows").filter((r) => ids.has(r.project_id)), by = {};
+    for (const r of rows) { const m = String(r.month).slice(0, 7); by[m] = (by[m] || 0) + (Number(r.amount) || 0); }
+    const list = Object.entries(by).sort((a, b) => a[0].localeCompare(b[0])); if (!list.length) return { answer: "The cash-flow plan is not part of your view.", kind: "closed", sources: [], projects: [], followups: ["Which of my projects need attention?"] };
+    const small = q.has(/ (lowest|smallest|least) /), top = [...list].sort((a, b) => (small ? a[1] - b[1] : b[1] - a[1]))[0], all = list.reduce((s, x) => s + x[1], 0);
+    return { answer: [`**${monthText(top[0])}** is the month with the ${small ? "smallest" : "largest"} plan: ${money(top[1])}, ${share(top[1], all)} of ${money(all)} for the year.`, "", tableOf(["Month", "Planned"], list.map(([m, a]) => [monthText(m), money(a)]))].join("\n"), kind: "months", projects: [], sources: [page("Cashflows", v.isPmo ? "cashflow" : undefined)], followups: [`Which projects are planned for ${monthText(top[0])}?`, "How much has been released?"] };
+  },
+};
+const loads = {
+  id: "loads", test: (q, v) => !v.isManager && q.hasAny(/ (?:managers?|pms?|who) .*\b(more|less|fewer|at least|over|under) (?:than )?(\d+|two|three|four|five|six|seven|eight) projects/),
+  tell(v, q) {
+    const m = /(more|less|fewer|at least|over|under) (?:than )?(\w+) projects/.exec(q.full), n = Number(NUMBERS[m[2]] || m[2]), test = /more|over/.test(m[1]) ? (x) => x > n : m[1] === "at least" ? (x) => x >= n : (x) => x < n, by = {}, w = lowWords();
+    for (const p of v.capex) for (const who of v.managers(p.id)) (by[who] ??= []).push(p);
+    const list = Object.entries(by).filter(([, ps]) => test(ps.length)).sort((a, b) => b[1].length - a[1].length);
+    return { answer: list.length ? [`**${countOf(list.length, w.manager)}** ${list.length === 1 ? "has" : "have"} ${m[1] === "at least" ? "at least" : m[1] + " than"} ${n} projects.`.replace("over than", "more than").replace("under than", "less than"), "", tableOf([upperFirst(w.manager), "Projects", "Recommended"], list.map(([who, ps]) => [who, String(ps.length), money(sumOf(ps, (p) => p.df_recommended_amount))]))].join("\n") : `No ${w.manager} has ${m[0]}.`, kind: "loads", projects: [], sources: [page("Projects", "proj")], followups: ["Who has the most projects?", "Which projects have no project manager?"] };
+  },
+};
+const worth = {
+  id: "worth", test: (q) => !!q.on.project && q.has(/ earned value | value earned | ev /),
+  tell(v, q) { const p = q.on.project, m = v.metrics(p.id), e = Number(m.earned_value) || 0; return { answer: v.approved(p) ? `The work done on **${p.name}** is worth **${money(e)}**: ${Math.round(p.pct_complete || 0)}% of the approved ${money(p.bac)}. ${Number(p.actual_cost) ? `It cost ${money(p.actual_cost)} so far, so the project is ${e >= p.actual_cost ? "inside its budget" : "over its budget"}.` : "No cost is recorded yet."}` : `**${p.name}** is not approved yet, so it has no earned value.`, kind: "worth", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) }; },
+};
+const approval = {
+  id: "approval", test: (q) => !!q.on.project && (/ (?:who|when|what date).* approv/.test(q.full)) && !q.has(/ (change|request|not) /),
+  tell(v, q) { const p = q.on.project, log = v.rows("activity_log").find((l) => l.entity_id === p.id && l.details?.new?.workflow_stage === "approved"); return { answer: !v.approved(p) ? `**${p.name}** is not approved yet. It stands at ${(STAGE[p.workflow_stage] || "review").toLowerCase()}.` : `**${p.name}** is approved with a budget of ${money(p.bac)}. ${log ? `The stage was set to approved on ${when(log.created_at)} by ${log.actor_name}.` : `The portal keeps the stage, not the day of the approval${p.budget_release_date ? `; the budget was released on ${when(p.budget_release_date)}` : ""}.`}`, kind: "approval", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) }; },
+};
+export const EXTRA = [years, missing, daysLeft, months, loads, worth, approval];
