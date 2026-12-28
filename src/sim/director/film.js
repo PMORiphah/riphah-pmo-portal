@@ -113,9 +113,9 @@ export class Film {
 
   // ---- a page change ----
   /** Covers the page with a wipe of light, then acts (the click on the menu), so nobody sees a page come apart or load. At a chapter's start the dark does it. */
-  async turn(el, act) {
+  async turn(el, act, page = el.dataset.nav) {
     if (this.state.moment) { await this.stepping(); act(); return; }
-    this.light.clear(); if (this.inPlace) this.camera.rest({ ms: 620 }); this.set({ top: false }); this.press(el); await this.cover(el.dataset.nav); act();
+    this.light.clear(); if (this.inPlace) this.camera.rest({ ms: 620 }); this.set({ top: false }); this.press(el); await this.cover(page); act();
   }
   /** Until the portal has gone into the dark (its movement is the browser's own by then, so a heavy page cannot make it stutter). */
   async stepping() { const t = performance.now(); while (this.state.moment && !(this.stepped && this.camera.gone > 0.62) && performance.now() - t < 1200) await new Promise((ok) => setTimeout(ok, 16)); await new Promise((ok) => this.soonest(ok)); }
@@ -133,8 +133,8 @@ export class Film {
   cover(page) {
     this.name(page); this.turning = performance.now(); const n = this.nodes.wipe; if (this.covered || !n) return this.coming || Promise.resolve(); this.covered = true;
     const pass = this.slide(-1, 0, { duration: 190, easing: "cubic-bezier(.3,.1,.5,1)", fill: "both" }), late = (ms) => new Promise((ok) => setTimeout(ok, ms));
-    // The page's name comes only when the page takes its time; a quick one is a passing light, nothing to read.
-    this.naming?.cancel(); this.naming = n && this.nodes.name.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: NAMED, fill: "backwards" });
+    // The page's name comes only when the page takes its time; a quick one is a passing light, nothing to read. Out of a close picture it waits until the camera is back.
+    this.naming?.cancel(); this.naming = n && this.nodes.name.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: Math.max(NAMED, this.inPlace && this.camera.zoom > 1.05 ? 640 : 0), fill: "backwards" });
     // On a busy machine the browser starts it late: the new page must not come before the cover has been drawn.
     this.coming = Promise.race([this.wiping[0].ready.catch(() => {}).then(() => Promise.race([pass, late(320)])), late(900)]); return this.coming;
   }

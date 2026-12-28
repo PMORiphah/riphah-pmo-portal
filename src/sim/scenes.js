@@ -167,9 +167,9 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
 
   // Opening a story project from wherever the screen is (setup of scenes 7 and 8 after a jump).
   const openStory = SID ? [
-    { nav: "proj", ready: '[data-tour="projects-search"]', when: () => !storyOpen() },
+    { nav: "proj", ready: '[data-tour="projects-search"]', under: true, when: () => !storyOpen() },
     { type: '[data-tour="projects-search"]', text: story.searchText, when: () => !storyOpen() },
-    { click: storyTr, when: () => !storyOpen(), label: "story project row" },
+    { click: storyTr, turn: "proj", then: { wait: '[data-tab="documents"]' }, when: () => !storyOpen(), label: "story project row" },
     { wait: '[data-tab="documents"]', label: "story project open" },
   ] : [];
 
@@ -379,10 +379,9 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       n: 9, chapter: 3, page: "schedule", lines: ["s09"],
       beats: [
         { say: "s09" },
-        { nav: "schedule", ready: '[data-tour="timeline-caption"]', text: "scheduled" },
+        { nav: "schedule", ready: '[data-tour="timeline-caption"]', text: "scheduled", place: () => SID && tl.campus && q(tlRow) },
         { wait: '[data-tour="timeline"]', label: "timeline" },
         // First the calendar, unlit, where this project stands: one red bar near it, then its own.
-        ...(SID && tl.campus ? [{ when: (a) => !a.plain("s09") && !!q(tlRow), scroll: tlRow, block: "center", instant: true, force: true }] : []),
         { word: "red", ifWord: true, spot: [redBar], view: { max: 1.45 } },
         ...(SID && tl.campus ? [
           { phrase: "this one", frac: 0.7, when: (a) => !a.plain("s09") && !!q(tlRow), hover: tlRow, at: barPoint },
@@ -399,7 +398,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       n: 10, chapter: 3, page: "perf", lines: ["s10"],
       beats: [
         { say: "s10" },
-        { nav: "perf", ready: '[data-tour="perf-table"]' },
+        { nav: "perf", ready: '[data-tour="perf-table"]', place: () => SID && perf.storyShown && q(`tr${attr("data-project-id", SID)}`) },
         ...(SID && perf.storyShown ? [
           { wait: `tr${attr("data-project-id", SID)} td[data-col="pct"]`, label: "story row" },
           { scroll: `tr${attr("data-project-id", SID)}`, block: "center" },
@@ -629,9 +628,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       beats: [
         { say: "s19" },
         { do: "revealNav", arg: "team" },
-        { nav: "team", ready: '[data-tour="team-org"]' },
+        { nav: "team", ready: '[data-tour="team-org"]', place: '[data-tour="team-org"]' },
         // The people first; then the office's own address.
-        { scroll: '[data-tour="team-org"]', block: "center", instant: true, force: true },
         { spot: [{ union: () => qa('[data-tour="team-org"] [data-member]').slice(0, 2) }], pad: 10 },
         { word: "behind", frac: 0.5, scroll: '[data-tour="team-contact"]', block: "center" },
         { spot: ['[data-tour="team-contact"]'] },

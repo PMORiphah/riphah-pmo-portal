@@ -71,9 +71,9 @@ export default {
         // From the project before it, or from anywhere: the list, its row, the project.
         { spot: null, when: out },
         { click: H.NAV("proj"), when: inside, label: "back to the projects" },
-        { nav: "proj", ready: SEARCH, when: out },
+        { nav: "proj", ready: SEARCH, under: true, when: out },
         { type: SEARCH, text: p.search, cps: 60, when: out },
-        { click: row, when: out, label: "the project's row" },
+        { click: row, turn: "proj", then: { wait: HEAD }, when: out, label: "the project's row" },
         { tab: "deliverables", ready: SUMMARY },
         { spot: [() => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent))], fit: true, pad: 12 },
         { after: 2.2, figures: true },
