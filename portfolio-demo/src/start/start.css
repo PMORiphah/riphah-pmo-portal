@@ -1,7 +1,9 @@
 /* The start screen. It is part of the page itself, so it is painted before anything else has arrived.
    Colours: one set of variables per look (looks.js), written by markup.mjs as [data-look="..."] rules. */
-@property --a1 { syntax: "<color>"; inherits: true; initial-value: #E0A94A; }
-html { background: var(--bg); }
+html[data-front="open"] #front, #f-cover { display: none; }
+html[data-front="open"] #f-cover { display: block; }
+body { margin: 0; }
+.f-no { position: fixed; inset: auto 0 0; z-index: 2147483000; margin: 0; padding: 14px 20px; text-align: center; font: 600 15px/1.5 "Front Sans", system-ui, sans-serif; color: #1A1203; background: #E7B355; }
 #front, #front * { box-sizing: border-box; }
 #front { position: fixed; inset: 0; z-index: 2147482000; overflow: auto; overscroll-behavior: contain; background: var(--bg); color: var(--ink);
   font: 400 15px/1.5 "Front Sans", Inter, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
@@ -95,6 +97,40 @@ html[data-scene="on"] .f-river svg { opacity: 0; transition: opacity .9s ease .2
 .f-look b small { font-weight: 450; font-size: 12.5px; color: var(--muted); margin-left: 5px; }
 .f-look .f-dot { width: 14px; height: 14px; }
 .f-look[aria-checked="true"] .f-dot { box-shadow: inset 0 0 0 4.5px var(--accent); }
+
+/* the start: everything steps back, only the river and the button stay */
+#front.go { overflow: hidden; }
+#front.go :is(.f-top, .f-load, .f-say, .f-more, .f-pick, .f-foot) { opacity: 0; transition: opacity .32s ease; pointer-events: none; }
+#front.go .f-start { pointer-events: none; }
+.f-start.wait { filter: none; } #front.go:has(.wait) .f-load { opacity: 1; }
+.f-start.wait i svg { display: none; } .f-start.wait i::after { content: ""; width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--accent); border-right-color: transparent; animation: f-turn .8s linear infinite; }
+@keyframes f-turn { to { transform: rotate(1turn); } }
+/* another look spreads from its card */
+html[data-vt]::view-transition-group(root), html[data-vt]::view-transition-old(root) { animation: none; }
+html[data-vt]::view-transition-new(root) { mix-blend-mode: normal; animation: f-iris .72s cubic-bezier(.5,0,.15,1) both; }
+@keyframes f-iris { from { clip-path: circle(0px at var(--vx) var(--vy)); } to { clip-path: circle(var(--vr) at var(--vx) var(--vy)); } }
+
+/* the portal's frame, while its program starts */
+#f-cover { position: fixed; inset: 0; z-index: 2147482100; overflow: hidden; }
+.c-page { position: absolute; inset: 0; background: var(--bg); overflow: hidden; }
+.c-page i { position: absolute; display: block; }
+.c-bar { left: 0; right: 0; top: 0; height: 40px; background: var(--bar, var(--card)); box-shadow: inset 0 -1px 0 var(--line); }
+.c-side { left: 0; top: 40px; bottom: 0; width: 244px; background: var(--side); box-shadow: inset -1px 0 0 var(--line); }
+.c-top { left: 244px; right: 0; top: 40px; height: 62px; box-shadow: inset 0 -1px 0 var(--line); }
+.c-hero { left: 268px; right: 24px; top: 126px; height: 230px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.c-row { left: 268px; right: 24px; top: 412px; bottom: -20px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); opacity: .6; }
+.c-tabs { display: none !important; left: 0; right: 0; bottom: 0; height: calc(58px + env(safe-area-inset-bottom)); background: var(--side); box-shadow: inset 0 1px 0 var(--line); }
+.c-line { left: 0; right: 0; top: 38px; height: 2px; background: var(--accent); transform: scaleX(var(--got, 0)); transform-origin: 0 50%; transition: transform .4s cubic-bezier(.3,.7,.3,1), opacity .5s; opacity: 0; }
+html[data-slow] .c-line { opacity: 1; }
+/* a slow sheen over the frame; it moves by itself even while the program is being read */
+.c-page::after { content: ""; position: absolute; inset: 40px 0 0; width: 50%; background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--ink) 5%, transparent), transparent); transform: translateX(-100%); animation: c-sheen 1.5s ease-in-out .5s infinite; }
+@keyframes c-sheen { to { transform: translateX(260%); } }
+.c-ring { display: none; position: absolute; width: 200px; height: 200px; margin: -100px 0 0 -100px; border-radius: 50%; will-change: transform, opacity;
+  background: radial-gradient(closest-side, transparent 84%, color-mix(in srgb, var(--i1) 55%, transparent) 93%, #fff 98.4%, transparent 100%); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--i0) 70%, transparent); }
+@media (max-width: 1023px) {
+  .c-side { display: none !important; } .c-tabs { display: block !important; } .c-top { left: 0; } .c-hero { left: 16px; right: 16px; top: 118px; height: 300px; } .c-row { left: 16px; right: 16px; top: 440px; }
+}
+@media (prefers-reduced-motion: reduce) { .c-page::after { display: none; } }
 
 /* what else is true */
 .f-foot { position: relative; z-index: 2; width: 100%; max-width: calc(var(--wide) + 48px); margin: 0 auto; padding: clamp(10px, 1.9vh, 24px) 24px clamp(10px, 1.9vh, 24px); color: var(--muted); font-size: 12.5px; line-height: 1.5; }

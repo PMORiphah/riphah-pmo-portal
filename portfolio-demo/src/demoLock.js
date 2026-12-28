@@ -2,7 +2,7 @@
 // address (and that project's preview addresses), or locally for testing (localhost, or the file opened
 // from disk), and never inside another site's frame. Anywhere else it shows a notice instead.
 // Not a secret: someone determined can still read the code; this stops casual re-hosting and framing.
-import { OWNER, OWNER_URL, YEAR } from "./demoShell.jsx";
+import { OWNER, OWNER_URL, YEAR } from "./start/texts.js";
 
 export const HOME = "https://capital-projects-portal-demo.vercel.app/";
 const OK_HOST = /^capital-projects-portal-demo(-[a-z0-9-]+)?\.vercel\.app$/;

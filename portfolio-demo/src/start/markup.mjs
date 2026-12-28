@@ -25,7 +25,7 @@ export function lookRules() {
   return Object.entries(LOOKS).map(([id, L]) => {
     const vars = Object.entries(L.v).map(([k, v]) => `--${k}:${v}`).join(";");
     const river = L.river.in.map((c, i) => `--i${i}:${c}`).concat(L.river.out.map((c, i) => `--o${i}:${c}`)).join(";");
-    return `[data-look="${id}"]{color-scheme:${L.mode};${vars};${river};--blend:${L.mode === "dark" ? "screen" : "multiply"};--face:"${L.face.family}";--face-w:${L.face.weight};--face-s:${L.face.space};--face-k:${L.face.size}}`;
+    return `html[data-look="${id}"]{background:${L.v.bg}}:where(html[data-look="${id}"]) .f-v,.f-v[data-look="${id}"]{color-scheme:${L.mode};${vars};${river};--blend:${L.mode === "dark" ? "screen" : "multiply"};--face:"${L.face.family}";--face-w:${L.face.weight};--face-s:${L.face.space};--face-k:${L.face.size}}`;
   }).join("");
 }
 
@@ -56,14 +56,14 @@ export function startMarkup({ seed, minutes, pages }) {
   const c = countAll(seed), fill = (s) => s.replace("{all}", c.projects).replace("{n}", c.mine);
   const min = (n) => `${n} minute${n === 1 ? "" : "s"}`;
   const facts = [[c.projects, "projects in this year's plan"], [c.all, c.years === 10 ? "projects over ten years" : `projects over ${c.years} years`], [pages, "pages, every one works"]];
-  return `<div id="front" class="dm dm-entry" data-role="pmo"><div class="f-page">
+  return `<div id="front" class="dm dm-entry f-v" data-role="pmo"><div class="f-page">
 <header class="f-top"><div class="f-brand">${MARK}<div><b>${esc(PRODUCT)}</b><small>Interactive demo, invented data</small></div></div>
 <div class="f-by"><span>Designed and built by <b>${esc(OWNER)}</b></span><a class="f-hire" href="${OWNER_URL}" target="_blank" rel="noopener noreferrer" data-cta="entry"><span>Hire me<em> on Upwork</em></span><span aria-hidden="true">↗</span></a></div></header>
 <div class="f-load" role="progressbar" aria-label="Loading the portal" aria-valuemin="0" aria-valuemax="100"><i></i></div>
 <main>
 <div class="f-say"><h1 id="dm-title"><span>Every project, <em>every budget,</em></span> <span><em>one clear picture.</em></span></h1>
 <p>A complete portal for a capital projects office: proposals, approvals, budgets, payments, sites and reports. Click anything, it all works.</p></div>
-<div class="f-gate"><div class="f-river" aria-hidden="true">${still(c.rows, "wide", { w: 1440, h: 432 }, .54)}${still(c.rows, "tall", { w: 390, h: 262 }, .5)}</div>
+<div class="f-gate"><div class="f-river" aria-hidden="true" data-rows="${JSON.stringify(c.rows)}">${still(c.rows, "wide", { w: 1440, h: 432 }, .54)}${still(c.rows, "tall", { w: 390, h: 262 }, .5)}</div>
 <button type="button" class="f-start" data-start="highlights"><i>${PLAY}</i><span><b>Take the tour</b><small>about ${min(minutes.short)}</small></span></button></div>
 <div class="f-more"><button type="button" data-start="explore">Explore as&nbsp;<span data-as>PMO admin</span></button><button type="button" data-start="tour">Full tour, ${min(minutes.full)}</button></div>
 <div class="f-pick">
@@ -75,5 +75,6 @@ export function startMarkup({ seed, minutes, pages }) {
 <footer class="f-foot"><div class="f-facts">${facts.map(([n, t]) => `<span><b>${n}</b> ${esc(t)}</span>`).join("")}</div>
 <div class="f-legal"><p>${esc(PRIVACY)}</p><p>© ${YEAR} ${esc(OWNER)}. All rights reserved. <button type="button" class="f-link" aria-expanded="false" data-terms-open>Terms of use</button></p></div>
 <p class="f-terms" data-terms hidden>${esc(TERMS)}</p></footer>
-</div></div>`;
+</div></div>
+<div id="f-cover" class="f-v" aria-hidden="true"><div class="c-page"><i class="c-bar"></i><i class="c-side"></i><i class="c-top"></i><i class="c-hero"></i><i class="c-row"></i><i class="c-tabs"></i><i class="c-line"></i></div><div class="c-ring"></div></div>`;
 }
