@@ -186,7 +186,21 @@ const WHY = [[/\b(?:sav\w+|cheaper|cost|less|discount|budget)\b/i, "The same app
 const eachLine = (text, f) => text.split("\n").map((l) => { const m = /^(\s*(?:[-*•]|\d+[.)])\s+)?(.*)$/.exec(l); return m[2].trim() ? (m[1] || "") + f(m[2].trim(), !!m[1]) : ""; }).join("\n");
 /** SHOUTING becomes a sentence. */
 const calm = (t) => { const w = t.match(/\p{L}{4,}/gu) || []; return w.length > 1 && w.filter((x) => x === x.toUpperCase()).length > w.length * 0.6 ? cap(t.toLowerCase()) : t; };
-function base(text, field, { names = [], plain = true, context } = {}) {
+/** What is left after the rules: two sentences run together, a plural verb after "We", missing small words. */
+const WHO = "we|I|he|she|it|they|the \\p{Ll}+|\\p{Lu}\\p{Ll}+|[\uE000-\uF8FF]";
+function mend(t, before) {
+  const past = /\b(?:finished|gave|took|got|was|were|had|bought|paid|completed|opened|saved)\b/i.test(before);
+  return t
+    .replace(new RegExp(`^((?:please )?(?:send|call|ask|check|order|submit|get|prepare|remind|pay|review|book|arrange|contact)\\b[^.!?]{8,}?), (${WHO}) (?=(?:only |have |has |had |are |is |did |do |does |still )?\\p{Ll})`, "giu"), (m, a, w) => (/^(?:the \p{Ll}+|\p{Lu}\p{Ll}+)$/u.test(w) && !/^the /.test(w) ? m : `${a}. ${cap(w)} `))
+    .replace(/\b(yesterday|today|last week|this morning) (she|he|they|we|I|it) (said|told|asked|wants?|says?|will|promised|confirmed|needs?|has|have|is|are|was|were)\b/g, (_, a, w, v) => `${a}. ${cap(w)} ${v}`)
+    .replace(/\b(We|They|You|I|we|they|you) (needs|wants|has|says|asks|does|sends|gets)\b/g, (_, w, v) => `${w} ${{ has: "have", does: "do" }[v] || v.slice(0, -1)}`)
+    .replace(/\bit costs (?=[\p{Sc}\p{Lu}\d])/gu, (m) => (past ? "it cost " : m))
+    .replace(/\b(send|give|gave|sent|got|get|need|needs|write) (reminder|discount|reply|answer|update|warning|receipt|quotation|copy)\b/gi, (_, v, n) => `${v} ${VOWEL.test(n) ? "an" : "a"} ${n}`)
+    .replace(new RegExp(`\\b(because|that|and|but|if|when|to|from|by) (${PEOPLE}|agent)\\b(?!s|-)(?! (?:and|or)\\b)`, "gi"), (m, a, n) => (field0 === "title" ? m : `${a} the ${n}`));
+}
+let field0 = "note";
+function base(text, field, opts = {}) { field0 = field; return tidy(mend(rules(text, field, opts), text), field); }
+function rules(text, field, { names = [], plain = true, context } = {}) {
   const { t, show } = hide(text.replace(/\r/g, "").replace(/[ \t\u00a0]+/g, " ").replace(/[‘’]/g, "'"), names), title = field === "title", lines = t.split("\n").filter((l) => l.trim()).length;
   const done = eachLine(title ? t.replace(/\s*\n+\s*/g, " ") : t, (line, bullet) => {
     let s = words(calm(line));
@@ -263,6 +277,9 @@ export function enhance(body, { names = [] } = {}) {
   if (text.length > LIMIT[field]) return { error: "The text is too long to enhance." };
   if ((text.match(/[^\p{Script=Latin}\p{N}\p{P}\p{Z}\p{S}\s]/gu) || []).length > text.length * 0.2) return { error: "In the demo I polish English texts. In a real setup the assistant writes in other languages too." };
   if (!/[aeiouy]/i.test(text) || (!/\s/.test(text) && /[^aeiouy\W\d_]{5,}/i.test(text))) return { error: "I could not read a word in this. Write a few words, and I put them right." };
+  const own = names.map(([, n]) => n.toLowerCase()).join(" "), small = (text.match(/\p{L}{2,}/gu) || []).filter((w) => !/^\p{Lu}+$/u.test(w)).map((w) => w.toLowerCase()), odd = small.filter((w) => !VOCABULARY.has(w) && !REAL.has(w) && !SPELLING[w] && !SHORT_FORMS[w] && !own.includes(w) && !VOCABULARY.has(w.replace(/(?:e?s|ed|ing|ly|er)$/, "")) && !VOCABULARY.has(w.replace(/(?:ed|ing|er)$/, "e")) && spell(w) === w);
+  if (/\b(?:und|der|die|das|wir|nicht|bitte|les|des|une|est|avec|pour|nous|el|los|las|para|por favor|con|che|hai|karo|karna|ka|ki|ko|kar|mein|nahi)\b/i.test(text) && odd.length >= small.length * 0.34) return { error: "In the demo I polish English texts. In a real setup the assistant writes in other languages too." };
+  if (small.length > 1 && odd.length > small.length * 0.7) return { error: "I could not read this. Write a few words, and I put them right." };
   const instruction = String(body.instruction || "").trim();
   let style = body.style || "", out, free = false;
   if (instruction) { const f = follow(text, instruction, field, opts); if (f.error) return { error: f.error }; if (f.text) { out = f.text; free = !!f.free; } else style = f.style; }
