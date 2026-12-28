@@ -1,10 +1,11 @@
 // Pictures of every slide of the sample presentations, without building the whole demo.
-//   tests/slot.sh node tests/decks.mjs [--deck review,skills] [--slide 1,2] [--size land,port] [--scale 1] [--out tests/out/decks] [--brand '{"name":"Acme","primary":"#1F8A70"}'] [--sheet]
+//   tests/slot.sh node tests/decks.mjs [--deck review,skills] [--slide 1,2] [--size land,port] [--scale 1] [--out tests/out/decks] [--brand '{"name":"Acme","primary":"#1F8A70"}'] [--sheet] [--data gone|own|few|large]
+// --data tries the decks on other data: the story project deleted (gone), a visitor's plain list of 12 projects (own), of 3 (few), of 260 (large).
 // --sheet puts all slides of a deck on one picture. Prints errors and texts that leave the slide or run into each other.
 import { chromium } from "./pw.mjs"; import { build } from "esbuild"; import http from "node:http"; import fs from "node:fs"; import path from "node:path";
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]?.startsWith("--") || process.argv[i + 1] === undefined ? true : process.argv[i + 1]; };
 const HERE = new URL("./", import.meta.url).pathname, ROOT = path.join(HERE, "../../"), out = arg("out", HERE + "out/decks"); fs.mkdirSync(out, { recursive: true });
-const entry = `import { ALL } from "./decks/index.js"; import { deckData } from "./decks/data.js"; import { still, sheet, fontsReady } from "./decks/player.js"; import { paletteOf, DEFAULTS } from "./src/demoBrand.js"; Object.assign(window, { ALL, deckData, still, sheet, fontsReady, paletteOf, DEFAULTS });`;
+const entry = `import { ALL } from "./decks/index.js"; import { deckData } from "./decks/data.js"; import { still, sheet, fontsReady, ready } from "./decks/player.js"; import { paletteOf, DEFAULTS } from "./src/demoBrand.js"; Object.assign(window, { ALL0: ALL, ready, deckData, still, sheet, fontsReady, paletteOf, DEFAULTS });`;
 const js = (await build({ stdin: { contents: entry, resolveDir: path.join(HERE, "..") }, bundle: true, write: false, format: "iife", logLevel: "error" })).outputFiles[0].text;
 const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") { r.writeHead(200, { "content-type": "text/html" }); return r.end(`<!doctype html><meta charset=utf-8><link rel=stylesheet href=/public/sim/fonts/fonts.css><style>body{margin:0;background:#888}</style><div id=x></div><script>${js.replace(/<\/script/g, "<\\/script")}</script>`); }
   const f = path.join(ROOT, u); if (f.startsWith(ROOT) && fs.existsSync(f) && fs.statSync(f).isFile()) { r.writeHead(200, { "content-type": /css$/.test(f) ? "text/css" : /json$/.test(f) ? "application/json" : "application/octet-stream" }); return r.end(fs.readFileSync(f)); } r.writeHead(404); r.end(); });
@@ -12,12 +13,18 @@ await new Promise((ok) => srv.listen(0, ok)); const base = `http://localhost:${s
 for (const size of String(arg("size", "land")).split(",")) {
   const port = size === "port", [vw, vh] = port ? [900, 1832] : [1600, 900], pg = await (await b.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: +arg("scale", port ? 0.5 : 0.8) })).newPage();
   pg.on("pageerror", (e) => { bad++; console.log("PAGE ERROR", String(e).slice(0, 300)); }); await pg.goto(base);
-  const list = await pg.evaluate(async ([brandText]) => {
+  const list = await pg.evaluate(async ([brandText, kind]) => {
     await fontsReady(document); const seed = await (await fetch("/portfolio-demo/data/seed.json")).json(), media = await (await fetch("/portfolio-demo/data/media.json")).json(), brand = { ...DEFAULTS, ...JSON.parse(brandText || "{}") };
     brand.colors = paletteOf(brand); brand.rate ||= brand.currency === "PKR" ? 1 : 100;
+    const T = seed.tables;
+    if (kind === "gone") { const p = T.projects.find((x) => /skills lab/i.test(x.name)); T.projects = T.projects.filter((x) => x !== p); for (const k of Object.keys(T)) if (T[k][0]?.project_id !== undefined) T[k] = T[k].filter((x) => x.project_id !== p.id); }
+    if (kind === "own" || kind === "few" || kind === "large") { const n = { own: 12, few: 3, large: 260 }[kind], S = ["North yard", "Old town", "Harbour", "Airport road"], keepT = { user_profiles: T.user_profiles, settings: [] };
+      const P = Array.from({ length: n }, (_, i) => ({ id: "own" + i, code: "P-" + (i + 1), name: ["Bridge repair and new railings", "Pump station", "Bus depot roof", "School extension, second building phase"][i % 4] + " " + (i + 1), campus: S[i % S.length], portfolio: "capex", workflow_stage: ["approved", "mt_review", "pdd_not_submitted", "approved"][i % 4], df_recommended_amount: 1e6 * (n - i + 2), su_requested_amount: 0, bac: i % 4 === 0 || i % 4 === 3 ? 9e5 * (n - i + 2) : 0, amount_released: 0, payments_made: 0, pct_complete: 0, start_date: null, end_date: i % 3 ? null : "2026-12-1" + (i % 9) }));
+      for (const k of Object.keys(T)) T[k] = keepT[k] || []; T.projects = P; }
     window.DD = deckData(seed.tables, { brand, media, today: "2026-10-15", words: { site: "site", sites: "sites", Site: "Site", Sites: "Sites", manager: "project manager", managers: "project managers", office: "PMO" } });
+    window.ALL = ALL0.map((d) => ready(d, DD)).filter((d) => d.slides.length > 3 && (!d.ok || d.ok(DD)));
     return ALL.map((d) => [d.id, d.slides.length]);
-  }, [typeof arg("brand") === "string" ? arg("brand") : ""]);
+  }, [typeof arg("brand") === "string" ? arg("brand") : "", arg("data", "")]);
   const only = arg("deck") ? String(arg("deck")).split(",") : null, some = arg("slide") ? String(arg("slide")).split(",").map(Number) : null;
   for (const [id, n] of list) { if (only && !only.includes(id)) continue; const shots = [];
     for (let i = 0; i < n; i++) { if (some && !some.includes(i + 1)) continue;

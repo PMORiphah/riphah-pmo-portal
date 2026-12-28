@@ -25,7 +25,7 @@ export function deckData(tables, { brand, words, media, today }) {
   const W = { low: 1, medium: 2, high: 3, critical: 4 };
   const risks = t("project_risks").filter((r) => r.status !== "closed").map((r) => ({ title: r.title, p: W[r.probability] || 1, i: W[r.impact] || 1, owner: r.owner, fix: r.mitigation_plan, project: name.get(r.project_id)?.name || "", df: name.get(r.project_id)?.df || 0 }))
     .sort((a, b) => b.p * b.i - a.p * a.i || b.df - a.df);
-  const skill = P.find((p) => /skills lab/i.test(p.name)) || running[0] || P[0], sid = skill?.id;
+  const skill = P.find((p) => /skills lab/i.test(p.name)) || null, sid = skill?.id || "-";
   const pdd = t("epdd_pdds").find((x) => x.linked_project_id === sid), tasks = t("project_tasks").filter((x) => x.project_id === sid);
   const lines = (pdd?.pdd?.items || []).map((x) => ({ name: x.description, qty: x.qty, v: c(x.total) }));
   const photo = (k) => { const e = Object.entries(media || {}).find(([n]) => n.includes(k)); return e ? e[1] : null; };

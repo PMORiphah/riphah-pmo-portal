@@ -1,5 +1,5 @@
 // Sample presentation 4: how a capital project is approved, from the first document to the released budget.
-import { short, count, cap, keep, curve, arc, arch, sheetOf, plane, loop, block, NUM, SANS, SERIF, r1, alpha, mix } from "./kit.js";
+import { short, count, needs, cap, keep, curve, arc, arch, sheetOf, plane, loop, block, NUM, SANS, SERIF, r1, alpha, mix } from "./kit.js";
 import { curveY } from "./review.js";
 
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
@@ -41,7 +41,7 @@ export const approval = {
       return { line: [[-20, cy + r], ...arc(cx, cy, r, 90, -270, 90), [L.W + 20, cy + r]] };
     } },
     { name: "Then the budget moves", draw(p, L, t, D) {
-      const S = [["Approved", D.approved, "the ceiling"], ["Released", D.released, "in the project's hands"], ["Paid", D.paid, "to the suppliers"]], e = p.title("Approved, released, paid. *Three different things.*", { w: L.port ? 770 : 1180 }); p.next(2);
+      needs(D.approved > 0 && D.released > 0); const S = [["Approved", D.approved, "the ceiling"], ["Released", D.released, "in the project's hands"], ["Paid", D.paid, "to the suppliers"]], e = p.title("Approved, released, paid. *Three different things.*", { w: L.port ? 770 : 1180 }); p.next(2);
       if (L.port) { const y0 = e + 120, hh = (L.H - 260 - y0) / 3, line = [[L.M, y0 - 30]]; S.forEach(([k, v, s], i) => { const y = y0 + i * hh, w = (v / S[0][1]) * 350; line.push([L.M + w, y - 30], [L.M + w, y + hh - 30]); p.next(2); const x = L.M + 410; p.text(x, y + 20, short(v), { font: NUM, weight: 500, size: 74, num: true, track: -1.6, fill: i ? t.ink : t.acc }); p.text(x, y + 96, k, { size: 34, weight: 600 }); p.small(x, y + 142, s, { size: 28 }); }); line.push([L.M, y0 + 3 * hh - 30]); return { line }; }
       const base = 760, h = 330, w = 1376 / 3, line = [[-20, base], [L.M, base]]; S.forEach(([k, v, s], i) => { const y = base - (v / S[0][1]) * h, x = L.M + i * w; line.push([x, y], [x + w, y]); p.next(2); const b = p.text(x + 26, y + 34, short(v), { font: NUM, weight: 500, size: 62, num: true, track: -1.4, fill: i ? t.ink : t.acc }); p.text(x + 26, b + 24, k, { size: 24, weight: 600 }); p.small(x + 26 + block(0, 0, k, { size: 24, weight: 600 }).w + 14, b + 27, s, { size: 19 }); }); line.push([L.W - L.M, base], [L.W + 20, base]); return { line, area: base };
     } },

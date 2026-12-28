@@ -19,6 +19,13 @@ export function build(deck, i, D, L) {
   }
   return { t, line: r.line || [[0, L.H / 2], [L.W, L.H / 2]], area: r.area ?? null, photo: r.photo || null, svg: p.svg, low: p.lowSvg, hide: !!r.hide, title: S.name, over: r.over || "", quiet: !!r.quiet };
 }
+/** The deck with only the slides that the data can fill: a visitor may delete a project, or bring a list without risks or dates. */
+export function ready(deck, D) {
+  const L = sheet(), T = tones(D.colors), keep = [];
+  deck.slides.forEach((s, i) => { try { const p = pen(L, T[s.tone || deck.tone]), r = s.draw(p, L, T[s.tone || deck.tone], D) || {}; if (!/NaN|Infinity|undefined/.test(p.svg + p.lowSvg) && (r.line || []).every((q) => Number.isFinite(q[0]) && Number.isFinite(q[1]))) keep.push(i); } catch { /* left out */ } });
+  const cards = deck.cards.map((i) => keep.indexOf(i)).filter((i) => i >= 0); for (let i = 0; cards.length < 4 && i < keep.length; i++) if (!cards.includes(i)) cards.push(i);
+  return { ...deck, slides: keep.map((i) => deck.slides[i]), cards };
+}
 const strokes = (d, t) => `<path d="${d}" fill="none" stroke="${t.line}" stroke-opacity=".07" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="${d}" fill="none" stroke="${t.line}" stroke-opacity=".14" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
   <path d="${d}" fill="none" stroke="${t.line}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`;

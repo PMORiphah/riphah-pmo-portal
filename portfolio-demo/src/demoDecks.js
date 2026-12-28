@@ -3,7 +3,7 @@
 import mediaFiles from "../data/media.json";
 import { ALL } from "../decks/index.js";
 import { deckData } from "../decks/data.js";
-import { CSS, play, still } from "../decks/player.js";
+import { CSS, play, ready, still } from "../decks/player.js";
 import { makePdf } from "../decks/pdf.js";
 import { esc, setWords } from "../decks/kit.js";
 import { DAY } from "./demoStore.js";
@@ -13,8 +13,8 @@ import { notify } from "./demoNotify.js";
 import { track } from "./demoAnalytics.js";
 
 const FAMILIES = [["DM Serif Display", ["400"]], ["Inter", ["400", "500", "600"]], ["Space Grotesk", ["500"]], ["IBM Plex Mono", ["500"]]];
-const deck = (id) => ALL.find((d) => d.id === id) || ALL[0];
-let D = null, pics = new Map(), pages = new Map(), faces = null, photos = null;
+const deck = (id) => decks.find((d) => d.id === id) || decks[0];
+let D = null, decks = ALL, pics = new Map(), pages = new Map(), faces = null, photos = null;
 
 /** The figures of this moment. The page asks for them again each time it opens. */
 function fresh() {
@@ -23,8 +23,13 @@ function fresh() {
   setWords(rules.length ? (s) => rules.reduce((x, [re, to]) => x.replace(re, to), s) : null);
   photos ||= Object.fromEntries(Object.keys(mediaFiles).filter((k) => /skills-lab.*\.(jpe?g|webp|png)$/i.test(k)).map((k) => [k, blobOf(mediaFiles[k])]));
   D = deckData(window.__DEMO__?.tables || {}, { brand: { ...window.__DEMO_BRAND__, name: b.name, logo: b.logo }, media: photos, today: DAY, words: { site: s1.toLowerCase(), sites: sN.toLowerCase(), Site: s1, Sites: sN, manager: m1, managers: mN, office: OFFICE_WORDS[b.office] || "PMO" } });
-  pics = new Map(); for (const u of pages.values()) URL.revokeObjectURL(u); pages = new Map(); return D;
+  pics = new Map(); for (const u of pages.values()) URL.revokeObjectURL(u); pages = new Map();
+  // Only what can be told with the data of this moment: a deck without its project, a slide without its figures is not offered.
+  decks = ALL.map((d) => ready(d, D)).filter((d) => d.slides.length > 3 && (!d.ok || d.ok(D))); offer(); return D;
 }
+/** The portal keeps this list and reads it again each time the page is drawn. */
+const list = (window.__DEMO_DECKS__ = []);
+function offer() { list.splice(0, list.length, ...decks.map((d) => ({ id: d.id, title: d.title, sub: d.sub, date: d.date, sort: d.sort, slides: d.slides.length, cat: d.cat, pdf: true }))); }
 function blobOf(uri) { const [head, b64] = uri.split(","), bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([bytes], { type: head.slice(5, -7) })); }
 /** The page's own font rules for the four typefaces of the slides, with the font inside each rule. */
 function fontRules() {
@@ -33,7 +38,7 @@ function fontRules() {
   return (faces = out.join("\n"));
 }
 
-window.__DEMO_DECKS__ = ALL.map((d) => ({ id: d.id, title: d.title, sub: d.sub, date: d.date, sort: d.sort, slides: d.slides.length, cat: d.cat, pdf: true }));
+offer();
 window.__DEMO_DECK__ = {
   fresh,
   /** Card picture n of a deck: a finished slide, drawn live. */

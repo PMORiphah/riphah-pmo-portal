@@ -41,6 +41,8 @@ const MON = ["January", "February", "March", "April", "May", "June", "July", "Au
 export const day = (iso, year = false) => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${d} ${MON[m - 1]}${year ? " " + y : ""}`; };
 export const dayShort = (iso) => { const [, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${d} ${MON[m - 1].slice(0, 3)}`; };
 export const count = (n, one, many = one + "s") => `${["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][n] ?? n} ${n === 1 ? one : many}`;
+/** A slide that needs something the data does not have (no risks, no dates, one site only) is left out of its deck. */
+export const needs = (ok) => { if (!ok) throw new Error("this slide has nothing to show"); };
 /** Words that must stay on one line. */
 export const keep = (s) => String(s).replace(/ /g, "\u00a0");
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

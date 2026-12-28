@@ -1,5 +1,5 @@
 // Sample presentation 3: what a project manager does in the portal. Every picture is drawn by the one line.
-import { short, count, cap, keep, dayShort, flat, curve, loop, arc, box, tick, camera, bubble, question, block, NUM, SANS, SERIF, r1, alpha, esc } from "./kit.js";
+import { short, count, needs, cap, keep, dayShort, flat, curve, loop, arc, box, tick, camera, bubble, question, block, NUM, SANS, SERIF, r1, alpha, esc } from "./kit.js";
 
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 /** Title on the left, picture on the right; on a phone the picture stands above the words. */
@@ -17,14 +17,14 @@ export const guide = {
       const y = L.port ? L.H * 0.72 : 640, x = L.port ? 260 : 850, s = L.port ? 470 : 430; return { line: [[-20, y], ...tick(x, y, s), [x + s * 1.6, y - s * 1.58]] };
     } },
     { name: "Your projects, and only yours", draw(p, L, t, D) {
-      const who = D.skill?.pm || D.projects.find((q) => q.pm)?.pm, mine = D.projects.filter((q) => q.pm === who), n = D.projects.length, s = stage(L), cols = 8, rows = Math.ceil(n / cols), g = L.port ? 84 : 78, x0 = s.x - ((cols - 1) * g) / 2, y0 = s.y - ((rows - 1) * g) / 2 - (L.port ? 20 : 0), at = (i) => [x0 + (i % cols) * g, y0 + Math.floor(i / cols) * g];
+      const who = D.skill?.pm || D.projects.find((q) => q.pm)?.pm, mine = D.projects.filter((q) => q.pm === who), n = D.projects.length, s = stage(L); needs(who && n > 3 && mine.length < n); const cols = Math.max(8, Math.ceil(Math.sqrt(n * 1.3))), rows = Math.ceil(n / cols), g = Math.min(L.port ? 84 : 78, 588 / (cols - 1), 560 / Math.max(1, rows - 1)), x0 = s.x - ((cols - 1) * g) / 2, y0 = s.y - ((rows - 1) * g) / 2 - (L.port ? 20 : 0), at = (i) => [x0 + (i % cols) * g, y0 + Math.floor(i / cols) * g];
       const idx = D.projects.map((q, i) => (q.pm === who ? i : -1)).filter((i) => i >= 0).map(at).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       p.put(D.projects.map((q, i) => { const [x, y] = at(i); return q.pm === who ? "" : `<circle cx="${r1(x)}" cy="${r1(y)}" r="9" fill="${t.hair}"/>`; }).join("")); p.next(2); idx.forEach(([x, y]) => { p.next(); p.dot(x, y, 13); });
       words(p, L, s, "Your projects, and *only yours*.", `${cap(count(n, "project"))} in the portfolio. ${who} signs in and sees ${count(mine.length, "project")}, nothing else to search through.`, (y) => { let k = 0; for (const q of mine.slice(0, 4)) { p.next(); p.text(s.tx, y + k++ * (L.port ? 52 : 38), cut(q.name, 38), { size: L.port ? 31 : 22, weight: 600 }); } });
       return { line: [...(L.port ? [[-20, idx[0][1]]] : [[-20, 800], [s.tx + 540, 800], ...curveTo([s.tx + 540, 800], idx[0])]), ...idx, [L.W + 20, idx.at(-1)[1]]], quiet: true };
     } },
     { name: "Something arrived? Tick it", draw(p, L, t, D) {
-      const s = stage(L), A = D.skill?.deliverables || [], got = [...A.filter((q) => q.got).slice(0, 3), ...A.filter((q) => !q.got).slice(0, 2)], w = L.port ? 660 : 600, step = L.port ? 98 : 88, x = s.x - w / 2, y0 = s.y - (step * (got.length - 1)) / 2, line = L.port ? [] : [[-20, 800]];
+      const s = stage(L), A = D.skill?.deliverables || [], got = [...A.filter((q) => q.got).slice(0, 3), ...A.filter((q) => !q.got).slice(0, 2)]; needs(got.length > 2); const w = L.port ? 660 : 600, step = L.port ? 98 : 88, x = s.x - w / 2, y0 = s.y - (step * (got.length - 1)) / 2, line = L.port ? [] : [[-20, 800]];
       got.forEach((q, i) => { const y = y0 + i * step; p.next(); p.under(`<rect x="${r1(x)}" y="${r1(y - 34)}" width="${w}" height="${step - 14}" rx="16" fill="${t.panel}"/><rect x="${r1(x + 22)}" y="${r1(y - 14)}" width="34" height="34" rx="9" fill="none" stroke="${q.got ? t.line : t.hair}" stroke-width="2.5"/>${q.got && i ? `<path d="M${r1(x + 29)} ${r1(y + 3)}l8 9l13 -19" fill="none" stroke="${t.line}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>` : ""}`); p.text(x + 82, y - 7, `${q.qty ? q.qty + " × " : ""}${cut(q.name, 34)}`, { size: L.port ? 28 : 23, weight: q.got ? 600 : 400, fill: q.got ? t.ink : t.mut }); });
       const y = y0; const a = [x + 27, y + 1]; if (L.port) line.push([-20, y - 40], a); else line.push(...loop([[-20, 800], [s.tx + 420, 800], [x - 146, 762], [x - 78, 590], [x - 48, y + 130], [x - 20, y + 14], a], 18).slice(1)); line.push([x + 39, y + 14], [x + 39 + (y + 34) * 0.55, -20]);
       words(p, L, s, "Something arrived? *Tick it.*", "Open the project, choose Deliverables, tick what has come. The date fills itself in, and the PMO sees it at once."); return { line, quiet: true };
@@ -45,7 +45,7 @@ export const guide = {
       const y = q[0][1]; return { line: L.port ? [[-20, y], ...q, [s.x, base]] : [[-20, 800], [s.x - 420, 800], ...curveTo([s.x - 420, 800], q[0]), ...q] };
     } },
     { name: "Keep your plan alive", draw(p, L, t, D) {
-      const s = stage(L), T = (D.skill?.tasks || []).filter((x) => !x.mile).slice(0, 7), ms = (d) => Date.parse(d), d0 = Math.min(...T.map((x) => ms(x.s))), d1 = Math.max(...T.map((x) => ms(x.e))), w = L.port ? 720 : 620, x0 = s.x - w / 2, step = L.port ? 74 : 62, y0 = s.y - (step * T.length) / 2, X = (d) => x0 + ((ms(d) - d0) / (d1 - d0)) * w, line = [], bh = 26;
+      const s = stage(L), T = (D.skill?.tasks || []).filter((x) => !x.mile).slice(0, 7); needs(T.length > 3); const ms = (d) => Date.parse(d), d0 = Math.min(...T.map((x) => ms(x.s))), d1 = Math.max(...T.map((x) => ms(x.e))), w = L.port ? 720 : 620, x0 = s.x - w / 2, step = L.port ? 74 : 62, y0 = s.y - (step * T.length) / 2, X = (d) => x0 + ((ms(d) - d0) / (d1 - d0)) * w, line = [], bh = 26;
       T.forEach((x, i) => { const y = y0 + i * step, a = X(x.s), b = Math.max(a + 30, X(x.e)); line.push([a, y + bh / 2], [b, y + bh / 2]); p.next(); p.put(`<rect x="${r1(a)}" y="${r1(y)}" width="${r1(b - a)}" height="${bh}" rx="13" fill="${t.bg}" stroke="${t.hair}" stroke-width="2"/>${x.pct ? `<rect x="${r1(a)}" y="${r1(y)}" width="${r1(Math.max(bh, ((b - a) * x.pct) / 100))}" height="${bh}" rx="13" fill="${x.pct === 100 ? t.line : t.two}"/>` : ""}`); });
       line.push([L.W + 20, y0 + (T.length - 1) * step + bh / 2]); words(p, L, s, "Keep your plan *alive*.", "Work Breakdown Structure: your tasks with dates and a percentage. Move the number when the work has moved. The totals follow."); return { line, quiet: true };
     } },
