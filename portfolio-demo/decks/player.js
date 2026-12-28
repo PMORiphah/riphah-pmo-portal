@@ -1,0 +1,143 @@
+// Sample presentations: the player. It runs in the page and draws into the document of the viewer's frame. The line of light
+// morphs from slide to slide; everything else comes in quietly after it. Keys, click, swipe, overview, print, reduced motion.
+import { tones, toPath, even, alpha, esc, SERIF, SANS, NUM, MONO, pen } from "./kit.js";
+
+const N = 520;                                     // points of the line while it changes shape
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** The size a slide is drawn in: 1600 x 900, or upright on a phone. */
+export function sheet(w = 1600, h = 900) {
+  if (w / h < 0.82) { const H = Math.round(Math.max(1500, Math.min(2050, (900 * h) / w))); return { port: true, W: 900, H, M: 66, top: 120, foot: H - 190 }; }
+  return { port: false, W: 1600, H: 900, M: 112, top: 104, foot: 780 };
+}
+
+export function build(deck, i, D, L) {
+  const S = deck.slides[i], t = tones(D.colors)[S.tone || deck.tone], p = pen(L, t), r = S.draw(p, L, t, D) || {};
+  return { t, line: r.line || [[0, L.H / 2], [L.W, L.H / 2]], area: r.area ?? null, photo: r.photo || null, svg: p.svg, hide: !!r.hide, title: S.name, over: r.over || "", quiet: !!r.quiet };
+}
+const strokes = (d, t) => `<path d="${d}" fill="none" stroke="${t.line}" stroke-opacity=".07" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="${d}" fill="none" stroke="${t.line}" stroke-opacity=".14" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="${d}" fill="none" stroke="${t.line}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+let uid = 0;
+/** One finished slide as a picture that needs nothing else: for the cards, the overview and the print. */
+export function still(deck, i, D, L = sheet(), foot = false) {
+  const b = build(deck, i, D, L), id = "dk" + ++uid, a = b.line, last = a.at(-1), first = a[0];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(b.title)}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b.t.line}" stop-opacity=".26"/><stop offset="1" stop-color="${b.t.line}" stop-opacity="0"/></linearGradient></defs>
+    <rect width="${L.W}" height="${L.H}" fill="${b.t.bg}"/>${b.photo ? `<image href="${b.photo}" width="${L.W}" height="${L.H}" preserveAspectRatio="xMidYMid slice"/>${shade(L, b.t)}` : ""}
+    ${b.area != null ? `<path d="${toPath(a)}L${last[0]} ${b.area}L${first[0]} ${b.area}Z" fill="url(#${id})"/>` : ""}${b.hide ? "" : strokes(toPath(a), b.t)}${b.svg}
+    ${foot ? `<text x="${L.M}" y="${L.H - 40}" font-family="${SANS}" font-size="15" fill="${b.t.mut}">${esc(D.org)} · ${esc(deck.title)}</text><text x="${L.W - L.M}" y="${L.H - 40}" text-anchor="end" font-family="${NUM}" font-size="15" fill="${b.t.mut}">${i + 1} / ${deck.slides.length}</text>` : ""}</svg>`;
+}
+// Over a photo: dark where the words stand, open where the picture speaks.
+const shade = (L, t) => { const id = "sh" + ++uid; return `<defs><linearGradient id="${id}" x1="0" y1="${L.port ? 1 : 0}" x2="${L.port ? 0 : 1}" y2="0"><stop offset="0" stop-color="${t.bg}" stop-opacity=".96"/><stop offset=".42" stop-color="${t.bg}" stop-opacity=".82"/><stop offset=".78" stop-color="${t.bg}" stop-opacity=".18"/><stop offset="1" stop-color="${t.bg}" stop-opacity=".1"/></linearGradient></defs><rect width="${L.W}" height="${L.H}" fill="url(#${id})"/>`; };
+
+export const FONTS = [`400 70px ${SERIF}`, `400 24px ${SANS}`, `600 24px ${SANS}`, `500 92px ${NUM}`, `500 15px ${MONO}`];
+export const fontsReady = (doc) => Promise.race([Promise.all(FONTS.map((x) => doc.fonts.load(x).catch(() => 0))), new Promise((ok) => setTimeout(ok, 2500))]);
+
+export const CSS = `
+html,body{margin:0;height:100%;overflow:hidden;background:#0a1827;-webkit-text-size-adjust:100%}
+body{font-family:${SANS};color:var(--ink);background:var(--bg);transition:background-color .9s ease,color .6s ease;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:pan-y}
+#glow{position:fixed;left:0;top:0;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;background:radial-gradient(closest-side,var(--glow),transparent);opacity:.9;transition:transform 1.4s cubic-bezier(.4,.1,.2,1);pointer-events:none}
+#ph{position:fixed;inset:0;opacity:0;transition:opacity .9s ease;background-size:cover;background-position:center}
+#ph::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) 0,color-mix(in srgb,var(--bg) 84%,transparent) 40%,color-mix(in srgb,var(--bg) 20%,transparent) 78%,transparent)}
+.port #ph::after{background:linear-gradient(0deg,var(--bg) 0,color-mix(in srgb,var(--bg) 88%,transparent) 42%,color-mix(in srgb,var(--bg) 12%,transparent) 74%,transparent)}
+#st{position:fixed;inset:0;width:100%;height:100%}
+#st .ln{transition:stroke .9s ease}
+.in{opacity:0;transform:translateY(18px)}
+.live.on .in{opacity:1;transform:none;transition:opacity .7s ease,transform .95s cubic-bezier(.2,.75,.2,1);transition-delay:calc(330ms + var(--i)*80ms)}
+.live.off .in,.live.off{opacity:0!important;transition:opacity .26s ease!important;transition-delay:0s!important}
+#bar{position:fixed;left:0;right:0;bottom:0;height:calc(46px + env(safe-area-inset-bottom,0px));padding:0 18px env(safe-area-inset-bottom,0px);display:flex;align-items:center;gap:14px;font-size:12px;color:var(--mut);transition:color .6s}
+#bar .who{flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bar .seg{display:flex;gap:5px;flex:0 1 420px;min-width:0}
+#bar .seg button{flex:1 1 0;min-width:3px;height:30px;padding:0;border:0;background:none;cursor:pointer;position:relative}
+#bar .seg button::before{content:"";position:absolute;left:0;right:0;top:14px;height:2px;border-radius:2px;background:var(--hair);transition:background .4s,height .2s,top .2s}
+#bar .seg button.did::before{background:var(--line)}
+#bar .seg button:hover::before{height:4px;top:13px}
+#bar .act{flex:1 1 0;display:flex;justify-content:flex-end;align-items:center;gap:2px}
+#bar .act button{min-width:34px;height:34px;padding:0 6px;border:0;border-radius:9px;background:none;color:inherit;font:600 12px ${SANS};cursor:pointer;display:grid;place-items:center}
+#bar .act button:hover{background:var(--faint);color:var(--ink)}
+#bar .act span{font:500 12.5px ${NUM};min-width:48px;text-align:center;font-variant-numeric:tabular-nums}
+#bar button:focus-visible,#ov button:focus-visible{outline:2px solid var(--line);outline-offset:1px}
+#ov{position:fixed;inset:0;overflow:auto;background:color-mix(in srgb,var(--bg) 94%,transparent);display:none;padding:26px 26px 70px;box-sizing:border-box;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:18px;align-content:start}
+#ov.show{display:grid}
+#ov button{border:0;padding:0;background:none;text-align:left;cursor:pointer;color:var(--mut);font:500 12px ${SANS}}
+#ov button>div{aspect-ratio:16/9;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--hair);transition:box-shadow .2s,transform .2s}
+#ov button:hover>div,#ov button.now>div{box-shadow:0 0 0 2px var(--line)}
+#ov button:hover>div{transform:translateY(-3px)}
+#ov button span{display:block;margin-top:8px}
+@media (max-width:700px){#bar .who{display:none}#bar .seg{flex:1 1 auto}#bar .act{flex:0 0 auto}#bar .act button{min-width:44px;height:44px}#bar .act .full{display:none}#bar .seg button{height:44px}#bar .seg button::before{top:21px}#ov{grid-template-columns:1fr 1fr;padding:14px 14px 70px;gap:12px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}.in{transform:none}#pulse{display:none}}
+@media print{@page{size:1600px 900px;margin:0}html,body{height:auto;overflow:visible;background:none!important}.pg{display:block;width:1600px;height:900px;break-after:page;break-inside:avoid;overflow:hidden}.pg:last-child{break-after:auto}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+`;
+
+/** Every slide as a page, then the print window (from there: "Save as PDF"). */
+export async function print(win, deck, D) {
+  const doc = win.document; await Promise.all([fontsReady(document), fontsReady(doc)]);
+  doc.body.innerHTML = deck.slides.map((_, i) => `<div class="pg">${still(deck, i, D, sheet(), true)}</div>`).join("");
+  await Promise.all([...doc.images].map((x) => x.decode?.().catch(() => 0))); await new Promise((ok) => setTimeout(ok, 250));
+}
+
+export async function play(win, deck, D) {
+  const doc = win.document, $ = (s) => doc.querySelector(s); await Promise.all([fontsReady(document), fontsReady(doc)]);
+  if (!win.document?.body) return;
+  const calm = win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let L = sheet(win.innerWidth, win.innerHeight), at = 0, pts = null, path = null, areaY = null, busy = 0, seen = true;
+  doc.body.innerHTML = `<div id="glow"></div><div id="ph"></div>
+    <svg id="st" preserveAspectRatio="xMidYMid meet" aria-live="polite"><defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--line)" stop-opacity=".26"/><stop offset="1" stop-color="var(--line)" stop-opacity="0"/></linearGradient></defs>
+      <path id="area" fill="url(#ar)" opacity="0" style="transition:opacity .6s"/><g id="lines" fill="none" stroke-linecap="round" stroke-linejoin="round" style="transition:opacity .5s"><path class="ln" stroke="var(--line)" stroke-opacity=".07" stroke-width="22"/><path class="ln" stroke="var(--line)" stroke-opacity=".14" stroke-width="10"/><path class="ln" stroke="var(--line)" stroke-width="3.4"/></g>
+      <g id="pulse" opacity="0" style="transition:opacity .8s"><circle r="17" fill="var(--line)" fill-opacity=".16"/><circle r="7" fill="var(--line)" fill-opacity=".45"/><circle r="3.6" fill="#fff"/></g><g id="marks"></g></svg>
+    <div id="ov" role="dialog" aria-label="All slides"></div>
+    <div id="bar"><div class="who">${esc(D.org)} · ${esc(deck.title)}</div><div class="seg">${deck.slides.map((s, i) => `<button type="button" data-go="${i}" aria-label="Slide ${i + 1}: ${esc(s.name)}"></button>`).join("")}</div>
+      <div class="act"><button type="button" data-act="back" aria-label="Previous slide">‹</button><span aria-live="off"></span><button type="button" data-act="next" aria-label="Next slide">›</button><button type="button" data-act="all" aria-label="All slides" title="All slides (O)">▦</button><button type="button" class="full" data-act="full" aria-label="Full screen" title="Full screen (F)">⛶</button></div></div>`;
+  const st = $("#st"), marks = $("#marks"), lines = [...doc.querySelectorAll("#lines path")], area = $("#area"), pulse = $("#pulse"), body = doc.body, ov = $("#ov");
+  const setLine = (p) => { const d = toPath(p); for (const l of lines) l.setAttribute("d", d); if (areaY != null) area.setAttribute("d", `${d}L${p.at(-1)[0]} ${areaY}L${p[0][0]} ${areaY}Z`); };
+  const colours = (b) => { const s = body.style, t = b.t; s.setProperty("--bg", t.bg); s.setProperty("--ink", t.ink); s.setProperty("--mut", t.mut); s.setProperty("--hair", t.hair); s.setProperty("--faint", t.faint); s.setProperty("--line", t.line); s.setProperty("--glow", alpha(t.line, t.dark ? 0.13 : 0.1)); };
+  const size = () => { st.setAttribute("viewBox", `0 0 ${L.W} ${L.H}`); body.classList.toggle("port", L.port); };
+  function show(i, first = false) {
+    at = Math.max(0, Math.min(deck.slides.length - 1, i)); const b = build(deck, at, D, L), to = even(b.line, N), from = pts || to, turn = ++busy; path = b.line;
+    colours(b);
+    const ph = $("#ph"); if (b.photo) ph.style.backgroundImage = `url("${b.photo}")`; ph.style.opacity = b.photo ? 1 : 0;
+    const mid = to[Math.round(N * 0.62)], k = Math.min(win.innerWidth / L.W, win.innerHeight / L.H); $("#glow").style.transform = `translate(${(win.innerWidth - L.W * k) / 2 + mid[0] * k}px,${(win.innerHeight - L.H * k) / 2 + mid[1] * k}px)`;
+    for (const o of [...marks.children]) { o.classList.add("off"); win.setTimeout(() => o.remove(), 280); }
+    const g = doc.createElementNS("http://www.w3.org/2000/svg", "g"); g.setAttribute("class", "live"); g.innerHTML = b.svg; marks.appendChild(g);
+    win.requestAnimationFrame(() => win.requestAnimationFrame(() => g.classList.add("on")));
+    const oldY = areaY; areaY = b.area ?? oldY; area.setAttribute("opacity", b.area != null ? 1 : 0); $("#lines").style.opacity = b.hide ? 0 : 1; pulse.setAttribute("opacity", 0);
+    const settle = () => { pts = to; setLine(b.line); if (!b.hide && !b.quiet && !calm) pulse.setAttribute("opacity", 1); };
+    if (calm) settle();
+    else if (first) {   // the line is drawn once, from left to right
+      pts = to; setLine(b.line); area.setAttribute("opacity", 0); const len = lines[2].getTotalLength(); for (const l of lines) { l.style.strokeDasharray = `${len} ${len}`; l.style.strokeDashoffset = len; }
+      const t0 = win.performance.now(), run = (t) => { if (turn !== busy) return clear(); const q = Math.min(1, (t - t0) / 1700), e = 1 - (1 - q) ** 3; for (const l of lines) l.style.strokeDashoffset = len * (1 - e); if (q < 1) win.requestAnimationFrame(run); else { clear(); settle(); area.setAttribute("opacity", b.area != null ? 1 : 0); } };
+      const clear = () => { for (const l of lines) { l.style.strokeDasharray = ""; l.style.strokeDashoffset = ""; } }; win.requestAnimationFrame(run);
+    } else {
+      const t0 = win.performance.now(), y0 = oldY ?? areaY, y1 = areaY, run = (t) => { if (turn !== busy) return; const q = Math.min(1, Math.max(0, t - t0) / 1150), e = ease(q); if (y1 != null) areaY = y0 + (y1 - y0) * e; pts = from.map((a, n) => [a[0] + (to[n][0] - a[0]) * e, a[1] + (to[n][1] - a[1]) * e]); if (q < 1) { setLine(pts); win.requestAnimationFrame(run); } else settle(); };
+      win.requestAnimationFrame(run);
+    }
+    doc.querySelectorAll(".seg button").forEach((x, n) => { x.classList.toggle("did", n <= at); x.toggleAttribute("aria-current", n === at); });
+    $("#bar .act span").textContent = `${at + 1} / ${deck.slides.length}`; st.setAttribute("aria-label", b.title);
+    win.dispatchEvent(new win.CustomEvent("deck-slide", { detail: at }));
+  }
+  const go = (d) => { const n = at + d; if (n >= 0 && n < deck.slides.length) show(n); };
+  const all = (on = !ov.classList.contains("show")) => { if (on) { ov.innerHTML = deck.slides.map((s, i) => `<button type="button" data-go="${i}" class="${i === at ? "now" : ""}"><div>${still(deck, i, D)}</div><span>${i + 1} · ${esc(s.name)}</span></button>`).join(""); ov.querySelector(".now")?.focus(); } ov.classList.toggle("show", on); if (!on) ov.innerHTML = ""; };
+  const full = () => { try { doc.fullscreenElement ? doc.exitFullscreen() : doc.documentElement.requestFullscreen?.()?.catch?.(() => 0); } catch { /* not offered here */ } };
+  doc.addEventListener("click", (e) => {
+    const b = e.target.closest?.("button"); if (b) { if (b.dataset.go) { all(false); show(+b.dataset.go); } else if (b.dataset.act === "back") go(-1); else if (b.dataset.act === "next") go(1); else if (b.dataset.act === "all") all(); else if (b.dataset.act === "full") full(); return; }
+    if (ov.classList.contains("show")) return all(false); if (moved) return; go(e.clientX < win.innerWidth * 0.3 ? -1 : 1);
+  });
+  let x0 = 0, y0 = 0, moved = false;
+  doc.addEventListener("pointerdown", (e) => { x0 = e.clientX; y0 = e.clientY; moved = false; });
+  doc.addEventListener("touchend", (e) => { const t = e.changedTouches[0], dx = t.clientX - x0; if (ov.classList.contains("show")) return; if (Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(t.clientY - y0) * 1.4) { moved = true; go(dx < 0 ? 1 : -1); win.setTimeout(() => (moved = false), 400); } }, { passive: true });
+  win.addEventListener("keydown", (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
+    if (k === "Escape") { e.preventDefault(); if (ov.classList.contains("show")) all(false); else if (!doc.fullscreenElement) win.parent.dispatchEvent(new win.parent.KeyboardEvent("keydown", { key: "Escape" })); return; }
+    if (e.target.closest?.("button") && (k === " " || k === "Enter")) return;
+    const f = { ArrowRight: () => go(1), PageDown: () => go(1), " ": () => go(1), ArrowDown: () => go(1), Enter: () => go(1), ArrowLeft: () => go(-1), PageUp: () => go(-1), ArrowUp: () => go(-1), Backspace: () => go(-1), Home: () => show(0), End: () => show(deck.slides.length - 1), o: () => all(), O: () => all(), g: () => all(), f: full, F: full }[k];
+    if (f) { e.preventDefault(); f(); }
+  });
+  let wheel = 0; win.addEventListener("wheel", (e) => { if (ov.classList.contains("show") || Date.now() - wheel < 750 || Math.abs(e.deltaY) < 14) return; wheel = Date.now(); go(e.deltaY > 0 ? 1 : -1); }, { passive: true });
+  let rt = 0; win.addEventListener("resize", () => { win.clearTimeout(rt); rt = win.setTimeout(() => { L = sheet(win.innerWidth, win.innerHeight); size(); pts = null; show(at); }, 120); });
+  // The small light that travels along the line; it rests while nobody can see the frame.
+  let u = 0.1, last = 0; const io = new win.IntersectionObserver(([e]) => { const was = seen; seen = e.isIntersecting; if (seen && !was) { if (at === 0) { pts = null; show(0, true); } } }); io.observe(st);
+  const beat = (t) => { win.requestAnimationFrame(beat); if (!seen || calm || !pts || pulse.getAttribute("opacity") === "0") { last = t; return; } u = (u + Math.min(60, t - last) / 11000) % 1; last = t; const a = pts[Math.min(N - 1, Math.round(u * (N - 1)))]; const edge = Math.min(1, Math.min(u, 1 - u) * 14); pulse.setAttribute("transform", `translate(${a[0].toFixed(1)} ${a[1].toFixed(1)}) scale(${edge.toFixed(2)})`); };
+  size(); show(0, true); win.requestAnimationFrame(beat);
+  win.__deck = { show, go, get at() { return at; }, n: deck.slides.length };
+}
