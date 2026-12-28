@@ -69,11 +69,12 @@ export function makeWalk({ dom, steps, facts, role, still, on, gaze }) {
     sc.scrollBy({ top: by, behavior: glide ? "smooth" : "instant" });
     return glide ? by : 0;
   };
-  // One of the portal's own windows, made as small as it must be to stand above the card in full.
+  // One of the portal's own windows, made as small as it must be to stand above the card.
   const fit = (el) => {
     Object.assign(el.style, { scale: "", translate: "", transformOrigin: "50% 0", maxHeight: "none" });
     const r = el.getBoundingClientRect(), room = innerHeight - (forms().find((f) => f.key === "wide") || forms()[0]).h - OVER - 62;
-    if (r.height > room) Object.assign(el.style, { scale: String(room / r.height), translate: `0 ${18 - r.top}px` });
+    // A very long one keeps letters of a readable size and shows its beginning.
+    if (r.height > room) { const k = Math.max(0.82, room / r.height); Object.assign(el.style, { maxHeight: `${room / k}px`, scale: String(k) }); el.style.translate = `0 ${18 - el.getBoundingClientRect().top}px`; }
     else if (r.top + r.height > room + 18) el.style.translate = `0 ${Math.max(18 - r.top, room + 18 - r.bottom)}px`;
   };
 

@@ -57,6 +57,8 @@ for (const look of list(arg("look", "original-dark"))) for (const size of list(a
     const want = !only || only.includes(last);
     if (want) {
       if (!play) await wait(only ? 700 : 380);
+      // The assistant may be on its way to the next thing it shows here: look when light and card have come to rest.
+      for (let was = "", same = 0, k = 0; same < 3 && k < 40; k++) { const p = await ask(() => ["[data-tour-card] .tc-box", "[data-tour-light]"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [r.left, r.top, r.right, r.bottom].map(Math.round).join() : ""; }).join(" ") + (document.querySelector("[data-tour-light]")?.dataset.rest || "")); same = p === was ? same + 1 : 0; was = p; await wait(110); }
       const r = await ask(() => {
         const q = (s) => document.querySelector(s), box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
         const card = q("[data-tour-card] .tc-box"), face = q("[data-tour-card] .tc-face"), light = q("[data-tour-light]"), inner = q("[data-tour-card] .tc-in");
@@ -97,7 +99,7 @@ for (const look of list(arg("look", "original-dark"))) for (const size of list(a
     ok(await ask(() => !!document.querySelector("[data-tour-end] [data-tour-ctl=mine]") && !!document.querySelector("[data-tour-cta] a[href*='upwork.com']")), `${tag}: the closing card offers "Make it yours" and Upwork`);
     await ask(() => document.querySelector('[data-tour-ctl="explore"]').click());
     await wait(1200);
-    await until(() => window.__DEMO__?.nav && !document.getElementById("pmo-apply") && !document.getElementById("demo-curtain") && !document.getElementById("demo-tour")?.childElementCount && !document.body.classList.contains("pmo-touring"));
+    await until(() => window.__DEMO__?.nav && !document.getElementById("pmo-apply") && !document.getElementById("demo-curtain") && !document.getElementById("f-cover") && !document.getElementById("demo-tour")?.childElementCount && !document.body.classList.contains("pmo-touring"));
     await wait(900);
     const after = await state(), diff = Object.keys(before.data).filter((k) => before.data[k] !== after.data[k]);
     ok(after.role === before.role, `${tag}: the role is ${after.role}, was ${before.role}`);

@@ -7,6 +7,7 @@ import { choose, find, fire, meet, shown, wait } from "../../../src/tour/act.js"
 // ── Small tools ──────────────────────────────────────────────────────────
 const NAMED = {
   "@quick": (f) => `[data-quick="${f.ids.sample}"]`,
+  "@asked": (f) => `.upd-row[data-project-id="${f.waiting}"]`,
   "@addtask": () => '[data-add]:not([data-add="pending_pr"])',
 };
 /** A selector; "@name" is one that depends on the data. */
@@ -185,7 +186,7 @@ export const ACTS = {
     shut: () => find("#root button:has(> .lucide-arrow-left)")?.click(),
   },
 
-  sap: { show: async (el, t) => { await wait(3400); if (t.live()) await t.lead('[data-tour="sap-pair"]'); } },
+  sap: { show: async (el, t) => { await wait(3400); if (t.live()) await t.lead('div:has(> [data-tour="sap-pair"])'); } },
 
   years: {
     show: async (el, t) => {
@@ -206,7 +207,9 @@ export const ACTS = {
   log: {
     show: async (el, t) => {
       await wait(1500);
-      const row = all("[data-log-id]").find((r) => /updated|changed/i.test(r.textContent)) || el, press = row.querySelector('[role="button"]');
+      // One that shows an old and a new value, not only that something happened.
+      const told = new Map((window.__DEMO__.tables.activity_log || []).map((a) => [String(a.id), a.details])), full = (r) => { const d = told.get(r.dataset.logId); return d?.changed?.length && d.old && d.new; };
+      const rows = all("[data-log-id]"), row = rows.find((r) => full(r) && r.getBoundingClientRect().top > 0) || rows.find((r) => /updated|changed/i.test(r.textContent)) || el, press = row.querySelector('[role="button"]');
       if (!(await pressed(press, t))) return;
       await wait(260);
       if (t.live()) await t.lead(`[data-log-id="${row.dataset.logId}"]`);

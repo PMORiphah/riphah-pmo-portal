@@ -172,7 +172,7 @@ export const STEPS = [
   S(8, { id: "manager", hl: true, role: "project_manager", page: "proj", at: '[data-tour="projects-table"]', top: true,
     title: "Now as a project manager", body: (c) => `${c.manager} sees only their own projects: the plan to keep up to date, and the questions to answer. Nothing else is shown.`,
     you: "Rights are kept in the database, not only on the screen." }),
-  S(8, { id: "answer", role: "project_manager", page: "upd", at: ["[data-update-form]", '[data-tour="updates-thread"]', '[data-tour="updates-page"]'], top: true, act: 3,
+  S(8, { id: "answer", role: "project_manager", page: "upd", via: { at: "@asked", unless: "[data-update-form]" }, at: ["[data-update-form]", '[data-tour="updates-thread"]', '[data-tour="updates-page"]'], top: true, act: 3,
     title: "Answered in two minutes", body: "This is the form behind the question: how it goes, how far the work is, and what has arrived. Then Send.",
     you: "Managers spend their time on the site, not on reports." }),
   S(8, { id: "leader", role: "guest", page: "cmd", tab: "budgeting", at: '[data-tour="hero"]', act: 3,
