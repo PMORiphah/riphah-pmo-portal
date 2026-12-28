@@ -7,6 +7,7 @@ import { SP, R } from "./theme.js";
 import { Button, EmptyState, Skeleton, useViewport } from "./ui.jsx";
 import { toast } from "./ds.jsx";
 import { lastReading, loadAll, reading } from "./allProjects/load.js";
+import { useFollow } from "./pmoSync.js";
 import { shape, byYear, filterRows, sortRows, totals } from "./allProjects/data.js";
 import { day } from "./allProjects/records.js";
 import { NONE, chips, facets, isOn } from "./allProjects/view.js";
@@ -42,6 +43,7 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
     if (!kept.d || Date.now() - kept.at > FRESH) load();
     else lastReading(supa, me.current.access_token).then((now) => { if (now !== reading(kept.d?.syncs[0])) load(); }).catch(() => {});   // no answer: what is here is minutes old
   }, [load]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFollow(async () => !!kept.d && (await lastReading(supa, me.current.access_token)) !== reading(kept.d.syncs[0]), load);
   useEffect(besideTheEdge, []);
   useEffect(() => { if (initialOpen) { setOpen(initialOpen); onInitialOpened?.(); } }, [initialOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -8,6 +8,8 @@ import { Button, Dialog, EmptyState, Input, useViewport } from "./ui.jsx";
 import { PageHero, HeroSwitch, SectionHead, DataTable, NameCell, hueText, fmtM, fmtPKR, toast } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
 import { sapDifferences, placeAll, totals, available, releasedThisYear } from "./sapData.js";
+import { useFollow } from "./pmoSync.js";
+import { lastReading, reading } from "./allProjects/load.js";
 
 const SPENT = DATA.positive, ORDERED = DATA.warning, LEFT = BRAND.blueBright;
 const num = (v) => Number(v) || 0;
@@ -90,6 +92,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast, onOp
     } catch (e) { setErr(e?.message || "The SAP figures could not be loaded."); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); const f = () => { if (!document.hidden) load(); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, [load]);
+  useFollow(async () => !busy && !ask && (await lastReading(supa, session.access_token)) !== reading(d?.syncs[0]), load);
 
   const m = useMemo(() => {
     if (!d) return null;
@@ -117,7 +120,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast, onOp
   if (err) return shell(<EmptyState T={T} icon={Database} tone={T.warning} title="The SAP figures could not be loaded" message={err} action={<Button T={T} variant="ghost" icon={RefreshCw} onClick={load}>Try again</Button>} />);
   if (!m) return shell(<div className="pmo-skeleton" style={{ height: 220, borderRadius: R.xl, background: T.card2 }} />);
   const sync = d.syncs[0];
-  if (!sync) return shell(<EmptyState T={T} icon={Database} title="No SAP figures yet" message="Open the PS Dashboard in Chrome, sign in, and press Sync now in the Project Sync extension. The figures appear here within a minute." />);
+  if (!sync) return shell(<EmptyState T={T} icon={Database} title="No SAP figures yet" message="Sign in to the PS Dashboard in the Chrome that has PMO Sync. The figures appear here within a minute, and every 30 minutes after that." />);
 
   const moved = d.changes.filter((c) => c.field === "new" || c.field === "gone" || num(c.old) !== num(c.new));
   const t = totals(m.current), n = m.open.length, checked = m.current.length + m.all.filter((s) => s.past && !s.project).length;

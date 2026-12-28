@@ -15,6 +15,7 @@ const canWork = (s) => canEditPmo(s) || !!s?.reviewWork;
 import { fileLink } from "./fileLinks.js";
 import { lazy, Suspense } from "react";
 import { AI_ON } from "./aiFlags.js";
+import { readNow } from "./pmoSync.js";
 // Super AI (preview only): the second reading of a PDD, its own lazy chunk.
 const PddSecondReading = AI_ON ? lazy(() => import("./ai/PddSecondReading.jsx").then(m => ({ default: m.PddSecondReading }))) : null;
 // Super AI round 2: Claude's reading of each E-PDD attachment (epdd_file_readings), one lazy chunk for all three parts.
@@ -24,17 +25,17 @@ const EpddFilesStrip = AI_ON ? lazy(() => epddFileAi().then(m => ({ default: m.F
 const EpddAttachmentsSay = AI_ON ? lazy(() => epddFileAi().then(m => ({ default: m.AttachmentsSay }))) : null;
 const EPDD_READING_COLS = "id,epdd_file_id,pdd_id,file_name,category,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at";
 
-// Always run epdd-sync in Singapore, like the 5-minute pg_cron run. Called from the
-// browser it would run in the region nearest the PMO (Mumbai), where the E-PDD
-// portal refuses the session and its login page (1 Oct 2026).
+// epdd-sync runs in Singapore, like its 5-minute pg_cron run (called from the browser it would run in the region nearest the PMO).
 const EPDD_SYNC = "/functions/v1/epdd-sync?forceFunctionRegion=ap-southeast-1";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PMO REVIEW — PDDs from the E-PDD portal (pmo.riphah.edu.pk)
 
-   The edge function `epdd-sync` copies every PDD, with its attachments, into
-   epdd_pdds / epdd_files every 5 minutes. A PDD waiting in the E-PDD portal's
-   Manage PMO Form has queue = 'manage'; everything already processed there is
+   The PMO Sync extension in the PMO's Chrome (src/pmoSync.js, tools/ps-sync)
+   reads every PDD in E-PDD every 30 minutes; `epdd-intake` writes it into
+   epdd_pdds / epdd_files, and `epdd-sync` (every 5 minutes) copies attachments,
+   checks it and tells the PMO. A PDD waiting in the E-PDD portal's Manage PMO
+   Form has queue = 'manage'; everything already processed there is
    'status'. This page only reads. The PMO approves or rejects in the E-PDD
    portal itself, which is why every PDD links back to it.
 
@@ -1046,11 +1047,12 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       setFiles(Array.isArray(f) ? f : []);
       setLastRun(Array.isArray(runs) ? runs[0] || null : null);
       setErr(null);
+      return r;
     } catch (e) { setErr(e.message); setRows(x => x || []); }
   }, [supa, session]);
 
   useEffect(() => { load(); }, [load]);
-  // The sync runs every 5 minutes; the page follows it without a reload.
+  // The page follows what comes in without a reload.
   useEffect(() => { const iv = setInterval(load, 60_000); return () => clearInterval(iv); }, [load]);
 
   // First visit: open on the PDDs waiting for the PMO if there are any.
@@ -1087,11 +1089,15 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
   const syncNow = async () => {
     setSyncing(true); setSyncMsg(null);
     try {
-      const res = await supa(EPDD_SYNC, { method:"POST", body:"{}" }, session.access_token);
-      setSyncMsg(res.skipped ? "A check is already running — it will finish in a moment."
-        : res.ok ? (res.new_count ? `${res.new_count} new PDD${res.new_count === 1 ? "" : "s"} found.` : "Up to date. No new PDDs.")
-        : res.error || "The check failed.");
-      await load();
+      // E-PDD itself is read by PMO Sync in the PMO's Chrome: now, if that is this browser. Then what has come in is worked on
+      // (attachments, checks), instead of within 5 minutes.
+      const had = new Set((rows || []).map(r => r.id)), here = await readNow("epdd");
+      const sync = await supa(EPDD_SYNC, { method:"POST", body:"{}" }, session.access_token).catch(() => null);
+      const now = await load() || [], fresh = now.filter(r => !had.has(r.id)).length;
+      setSyncMsg(!here ? `${fresh ? `${fresh} new PDD${fresh === 1 ? "" : "s"}. ` : ""}E-PDD is read every 30 minutes by PMO Sync in the PMO's own Chrome, and this browser does not have it${sync?.last_reading ? `. Last read ${ago(sync.last_reading)}` : ""}.`
+        : here.state === "ok" ? (fresh ? `${fresh} new PDD${fresh === 1 ? "" : "s"} found.` : "Up to date. No new PDDs.")
+        : here.state === "signin" ? "You are signed out of E-PDD. Sign in to it, and the rest happens by itself."
+        : here.message || "E-PDD could not be read. It is tried again by itself.");
       onSeenChange?.();
     } catch (e) { setSyncMsg(e.message); }
     setSyncing(false);
@@ -1138,11 +1144,11 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
 
   if (rows === null) return <div style={{ padding:SP.xxl, color:T.muted, fontSize:13 }}>Loading PDDs…</div>;
 
-  const health = lastRun
-    ? lastRun.ok === false
-      ? { c:DATA.danger, t:`Last check failed ${ago(lastRun.started_at)}`, tip:lastRun.error }
-      : { c:DATA.positive, t:`Checked ${ago(lastRun.finished_at || lastRun.started_at)}`, tip:"The E-PDD portal is checked every 5 minutes" }
-    : { c:T.muted, t:"Not checked yet", tip:"" };
+  // Every 30 minutes while the PMO's Chrome is open and signed in to E-PDD; longer than 75 minutes means it is not.
+  const readAt = lastRun?.finished_at || lastRun?.started_at, HOW = "PMO Sync reads E-PDD every 30 minutes while the PMO's Chrome is open and signed in to E-PDD.";
+  const health = !lastRun ? { c:T.muted, t:"E-PDD has not been read yet", tip:HOW }
+    : lastRun.ok === false ? { c:DATA.danger, t:`E-PDD could not be read ${ago(readAt)}`, tip:lastRun.error || HOW }
+    : { c:Date.now() - Date.parse(readAt) > 75 * 60_000 ? DATA.warning : DATA.positive, t:`E-PDD read ${ago(readAt)}`, tip:HOW };
 
   return (
     <div ref={pageRef} className="pmo-scroll" style={{ flex:1, overflow:"auto", background:T.pageFill }}>
@@ -1206,7 +1212,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
               <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg }}>
                 {view === "waiting" && !q && !campus ? (
                   <EmptyState T={T} icon={CheckCircle2} tone={T.positive} title="Inbox zero"
-                    message="No PDDs are waiting in Manage PMO Form. The E-PDD portal is checked every 5 minutes; a new PDD appears here with its details and files."
+                    message="No PDDs are waiting in Manage PMO Form. E-PDD is read every 30 minutes; a new PDD appears here by itself with its details and files."
                     action={<Button T={T} variant="ghost" icon={ListTree} onClick={() => setView("all")}>See all PDDs</Button>} />
                 ) : view === "waiting" ? (
                   <EmptyState T={T} icon={Inbox} tone={T.info} title="No waiting PDDs match"

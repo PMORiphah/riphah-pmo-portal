@@ -216,7 +216,7 @@ export function build() {
   t.sap_projects.filter((s) => s.launch_year === "26-27" && !code.has(s.sap_id)).slice(0, 2).forEach((s, i) => { s.first_seen = SYNC; s.changed_at = SYNC; t.sap_changes.push({ id: 59 + i, sync_id: "sample-3", sap_id: s.sap_id, at: SYNC, field: "new", old: null, new: s.released }); });
   t.sap_changes.sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id);
 
-  // PS's own summary tables, as reader.js reportTables() sends them (amounts as plain strings, the rest as shown)
+  // PS's own summary tables, as ps-intake/page.ts reads them (amounts as plain strings, the rest as shown)
   const AREA = (s) => /lab|biomed|dental|equip|microscope|monitor/i.test(s.description) ? "Laboratory & Medical Equipment" : /cctv|network|computer|ups|erp|multimedia|server|kiosk|wi-fi|firewall/i.test(s.description) ? "Information Technology" : /renov|civil|wall|roof|paint|block|refurb|ramp/i.test(s.description) ? "Civil Works" : /furniture|chair|bed|rack|seat|library/i.test(s.description) ? "Furniture & Library" : /solar|electric|generator|ac units|water|lift|fire/i.test(s.description) ? "Electrical & Mechanical" : "General";
   const PLANT = (s) => s.sap_id.startsWith("RU") ? "2100 - University" : s.sap_id.startsWith("CPX") ? "Not assigned" : /\d{2}20\d\d-|3010/.test(s.sap_id) ? "1200 - Trust Hospitals" : "1100 - Trust";
   const FYL = (s) => "20" + s.launch_year, COL = ["TOTAL BUDGET", "RELEASED", "COMMITMENT", "EXPENDITURE", "AVAILABLE"], FLD = ["total_budget", "released", "commitment", "expenditure", "available_budget"];

@@ -138,7 +138,7 @@ export function newPddEmail(name: string, ps: PddNote[]) {
     `<h1 style="font-size:20px;color:#0D1929;margin:0 0 10px;font-weight:700;line-height:1.35;">${esc(n === 1 ? `A ${ps[0].resubmitted ? "resubmitted" : "new"} PDD is waiting in Manage PMO Form` : `${n} PDDs are waiting in Manage PMO Form`)}</h1>
      <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 22px;">Hello <strong>${esc(name)}</strong>, the portal has copied ${n === 1 ? "it" : "them"} with all files and run the checks. Approve or reject in the E-PDD portal as usual; the review page has a suggested reply you can paste.</p>
      ${ps.map(card).join("")}
-     <p style="font-size:12px;color:#8AA0B5;margin:6px 0 0;line-height:1.6;">The result is set by the code checks. The AI reading is guidance only. Checked every 5 minutes; one email per check that finds something new.</p>`);
+     <p style="font-size:12px;color:#8AA0B5;margin:6px 0 0;line-height:1.6;">The result is set by the code checks. The AI reading is guidance only. E-PDD is read every 30 minutes; one email per reading that finds something new.</p>`);
   const text = `Riphah International University - Project Management Office
 PMO Review
 
@@ -157,15 +157,15 @@ Project Management Office, Riphah International University. Please do not reply.
   return { subject, text: toAscii(text), html };
 }
 
-export function healthEmail(name: string, down: boolean, detail: string, since: string) {
-  const subject = down ? "PMO Review: the E-PDD check is failing" : "PMO Review: the E-PDD check is working again";
-  const body = down
-    ? `The portal has not been able to read the E-PDD portal since ${since} (3 checks in a row). New PDDs will not appear in PMO Review until this is fixed. Last error: ${detail}`
-    : `The portal is reading the E-PDD portal again (since ${since}). Anything that arrived in the meantime has now been copied and checked.`;
-  const html = shell(down ? "#E4576B" : "#2E9E6A", "PMO Review",
-    `<h1 style="font-size:20px;color:#0D1929;margin:0 0 10px;font-weight:700;">${esc(down ? "The E-PDD check is failing" : "The E-PDD check is working again")}</h1>
-     <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 18px;">Hello <strong>${esc(name)}</strong>, ${esc(body)}</p>
-     ${down ? `<p style="font-size:13px;color:#3A5068;line-height:1.7;margin:0 0 18px;">Common causes: the E-PDD password was changed (update the Vault secret <code>epdd_password</code>), or the E-PDD portal is down. Until then, check Manage PMO Form in the E-PDD portal directly.</p>` : ""}
-     <a href="${PORTAL_URL}" style="display:inline-block;background:#185078;color:#ffffff;text-decoration:none;padding:12px 30px;border-radius:8px;font-weight:700;font-size:14px;">Open the PMO Portal</a>`);
-  return { subject, text: toAscii(`${subject}\n\nHello ${name},\n\n${body}\n\n${PORTAL_URL}`), html };
+/** To the PMO only, once, when a working day reaches noon and E-PDD has not been read that day. */
+export function healthEmail(name: string, since: string) {
+  const subject = "E-PDD has not been read today";
+  const body = `New PDDs reach PMO Review through the PMO Sync extension in Chrome on your computer. It has not been able to read E-PDD today${since ? ` (last time: ${since})` : ""}.`;
+  const what = "Open Chrome, sign in to E-PDD, and leave Chrome open. The rest happens by itself; anything that arrived in the meantime comes in with the next reading. Until then, look at Manage PMO Form in E-PDD.";
+  const html = shell("#E2A83D", "PMO Review",
+    `<h1 style="font-size:20px;color:#0D1929;margin:0 0 10px;font-weight:700;">${esc(subject)}</h1>
+     <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 14px;">Hello <strong>${esc(name)}</strong>, ${esc(body)}</p>
+     <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 20px;">${esc(what)}</p>
+     <a href="https://pmo.riphah.edu.pk" style="display:inline-block;background:#185078;color:#ffffff;text-decoration:none;padding:12px 30px;border-radius:8px;font-weight:700;font-size:14px;">Open E-PDD</a>`);
+  return { subject, text: toAscii(`${subject}\n\nHello ${name},\n\n${body}\n\n${what}\n\nhttps://pmo.riphah.edu.pk`), html };
 }

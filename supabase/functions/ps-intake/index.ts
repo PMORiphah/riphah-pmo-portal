@@ -1,15 +1,19 @@
-// PS Dashboard intake (23 Dec 2026, PMO): receives the snapshots the PMO's own Chrome extension sends from the PS
-// Dashboard (project figures from SAP). It keeps every snapshot and lays the full report out in sap_projects (SAP's
+// PS Dashboard intake (23 Dec 2026, PMO): receives what the PMO's own Chrome extension (PMO Sync, tools/ps-sync) sends from
+// the PS Dashboard (project figures from SAP). It keeps every snapshot and lays the full report out in sap_projects (SAP's
 // figures beside the portal's) and sap_breakdowns (PS's own summary tables). Nothing here changes a project.
 //
 // Send:  POST (or PUT) https://<project>.supabase.co/functions/v1/ps-intake   any body: JSON, text, HTML, CSV, a file or a form
 //        with the key PS_INTAKE_KEY (edge secret, entered by the PMO in Supabase) as  x-ps-key: <key>,
 //        Authorization: Bearer <key>,  or, for a sender that can only be given an address,  ?key=<key>.
-//        GET with the key answers "ready" and when the last snapshot came (for a "test connection" button).
+//        GET with the key answers "ready", when the last snapshot came, and how the extension should work: every (minutes
+//        between readings) and fresh (after how many minutes it asks PS for new figures when PS shows a stored copy).
 // Read:  only with x-cron-secret (the backend's own secret, from Vault):  ?action=list | outline&id= | read&id=&offset=&limit= | ingest&id=
 //        There is no way to read a snapshot with the sending key.
-// The extension (tools/ps-sync) sends two kinds of JSON, which are checked before they are kept, and confirmed with
-// {ok, state: staged | unchanged, accepted_count, snapshot_id}:
+// The extension sends one kind of JSON since version 2.0 (28 Dec 2026):
+//   ps-page.v2   {html}: the report page as PS sends it, without scripts and sign-in details. It is read here (page.ts), kept as
+//                ps-table.v2 and answered with {ok, state: staged | unchanged, count, changed, date, mode, every, fresh}. A page that cannot be read is
+//                kept as unread.html and refused with the reason and unread: true.
+// Version 1.1 sent two others, still taken and confirmed with {ok, state, accepted_count, snapshot_id}:
 //   ps-table.v2  the report: one row per project, amounts as exact decimal text; an amount PS shows only shortened is null,
 //                with what PS shows in  shown  (so a rounded figure can never be mistaken for an exact one)
 //   ps-page.v1   a copy of the report page without sign-in details, to find where PS keeps the full figures
@@ -17,8 +21,10 @@
 // (or one under 16 characters) every send is refused.
 // Snapshots live in the private R2 bucket under ps-intake/, outside r2_objects, so the files clean-up never touches them.
 import { AwsClient } from "npm:aws4fetch@1.0.20";
+import { corsFor, hex, isBackend, refusal, secret as env } from "../_shared/intakeKey.ts";
+import { readPage, type Report } from "./page.ts";
 
-const env = (n: string) => (Deno.env.get(n) ?? "").trim();
+const EVERY = 30, FRESH = 120;      // minutes, told to the extension with every "ready"
 const MAX = 40 * 1024 * 1024, KEEP_IN_INDEX = 500;
 const aws = new AwsClient({ accessKeyId: env("R2_ACCESS_KEY_ID"), secretAccessKey: env("R2_SECRET_ACCESS_KEY"), service: "s3", region: "auto" });
 const at = (path: string) => `https://${env("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com/${encodeURIComponent(env("R2_BUCKET"))}/ps-intake/${path.split("/").map(encodeURIComponent).join("/")}`;
@@ -38,15 +44,6 @@ async function put(path: string, body: Uint8Array | string, type: string) {
   await r.body?.cancel();
 }
 const index = async (): Promise<Entry[]> => { const r = await get("index.json"); return r ? await r.json() : []; };
-
-const hex = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b as unknown as BufferSource))].map((x) => x.toString(16).padStart(2, "0")).join("");
-// Compared by digest, so the time taken says nothing about the key.
-async function same(a: string, b: string) {
-  if (!a || !b) return false;
-  const t = new TextEncoder(); const [x, y] = await Promise.all([hex(t.encode(a)), hex(t.encode(b))]);
-  let d = 0; for (let i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
-  return d === 0;
-}
 
 const EXT: [RegExp, string][] = [[/json/, "json"], [/html/, "html"], [/csv/, "csv"], [/xml/, "xml"], [/pdf/, "pdf"], [/png/, "png"], [/jpe?g/, "jpg"], [/spreadsheet|excel/, "xlsx"], [/zip/, "zip"], [/^text\//, "txt"]];
 const extOf = (type: string, name?: string | null) => (name && /\.([a-z0-9]{1,6})$/i.exec(name)?.[1]?.toLowerCase()) || EXT.find(([r]) => r.test(type))?.[1] || "bin";
@@ -109,6 +106,48 @@ function outline(v: unknown, depth = 0): unknown {
   return v === null ? "null" : typeof v === "string" ? `text(${v.length})` : typeof v;
 }
 
+/** Keeps a checked snapshot and lays it out, unless PS shows exactly what it showed the last time. */
+async function keep(snap: Snap, bytes: Uint8Array, type: string, list: Entry[], test: boolean): Promise<Record<string, unknown>> {
+  const why = wrong(snap); if (why) return { status: 422, error: why };
+  const done = (state: string, id: string) => ({ ok: true, state, accepted_count: snap.record_count, snapshot_id: snap.snapshot_id, id });
+  // Compared with the latest of the same kind and scope, so a change there and back is kept as a change.
+  const prev = list.find((x) => !x.test && x.schema === snap.schema_version && x.scope === snap.fiscal_year);
+  if (!test && prev?.snapshot_id === snap.snapshot_id) {
+    prev.seen_at = new Date().toISOString(); await put("index.json", JSON.stringify(list), "application/json");
+    // PS has not moved, but the portal may still miss something of this snapshot (sap_seen answers true): lay it out once more.
+    // Before the migration of 28 Dec there is only sap_same, which just notes that PS was read again.
+    const lay = await rpc("sap_seen", { p_id: prev.id }).catch(() => rpc("sap_same", { p_id: prev.id })).catch(() => false);
+    return { ...done("unchanged", prev.id), ...(lay ? { portal: await toPortal(snap, prev.id) } : {}) };
+  }
+  const now = new Date(), id = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}-${crypto.randomUUID().slice(0, 8)}`, rep = snap.report as { mode?: string } | undefined;
+  const entry: Entry = { id, at: now.toISOString(), bytes: bytes.length, type, sha256: await hex(bytes), path: `${id}/${snap.schema_version}.json`, from: null, schema: snap.schema_version, scope: snap.fiscal_year,
+    count: snap.record_count, rounded: Number(snap.rounded) || 0, snapshot_id: snap.snapshot_id, captured_at: String(snap.captured_at ?? ""), mode: rep?.mode, ...(test ? { test } : {}) };
+  await put(entry.path, bytes, type);
+  await put("index.json", JSON.stringify([entry, ...list].slice(0, KEEP_IN_INDEX)), "application/json");
+  return { ...done("staged", id), ...(test ? {} : { portal: await toPortal(snap, id) }) };
+}
+
+/** The report page itself (extension 2.0 and later): read here, then kept like a snapshot. The time is the portal's own. */
+async function takePage(v: Snap, test: boolean): Promise<Record<string, unknown>> {
+  const html = typeof v.html === "string" ? v.html : "";
+  if (html.length < 500) return { status: 422, error: "The copy of the PS page was empty." };
+  let r: Report;
+  try { r = readPage(html); }
+  catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    console.error("ps page not read:", why);
+    await put("unread.html", html, "text/html; charset=utf-8").catch(() => {});
+    return { status: 422, error: `The PS report could not be read. ${why}`, unread: true };
+  }
+  const { projects, breakdowns, report, rounded, unreadable } = r, head = { schema_version: "ps-table.v2", source: "riphah-ps", fiscal_year: null, currency: "PKR" };
+  const snapshot_id = await hex(new TextEncoder().encode(JSON.stringify([head.schema_version, head.fiscal_year, head.currency, projects, breakdowns])));
+  const snap = { ...head, extension: String(v.extension ?? "").slice(0, 20), captured_at: new Date().toISOString(), report, record_count: projects.length, rounded, unreadable, projects, breakdowns, snapshot_id } as unknown as Snap;
+  const kept = await keep(snap, new TextEncoder().encode(JSON.stringify(snap)), "application/json", await index(), test);
+  if (!kept.ok) return kept;
+  const portal = kept.portal as Record<string, unknown> | undefined;
+  return { ok: true, state: kept.state, count: projects.length, changed: Number(portal?.changed) || 0, date: report.date_label, mode: report.mode, rounded, every: EVERY, fresh: FRESH, ...(portal ? { portal } : {}) };
+}
+
 async function store(req: Request, test: boolean): Promise<Record<string, unknown>> {
   const declared = +(req.headers.get("content-length") ?? 0);
   if (declared > MAX) return { status: 413, error: "The snapshot is over 40 MB." };
@@ -119,25 +158,10 @@ async function store(req: Request, test: boolean): Promise<Record<string, unknow
   const sha256 = await hex(bytes), list = await index();
   let snap: Snap | null = null;
   if (/json/.test(type)) { try { const v = JSON.parse(new TextDecoder().decode(bytes)); if (/^ps-(table|page)\.v\d$/.test(v?.schema_version ?? "")) snap = v; } catch { return { status: 400, error: "The snapshot is not valid JSON." }; } }
+  if (snap?.schema_version === "ps-page.v2") return await takePage(snap, test);
   if (snap) {
     if (!["ps-table.v2", "ps-page.v1"].includes(snap.schema_version)) return { status: 422, error: "This version of the extension is out of date. Please install the new one." };
-    const why = wrong(snap); if (why) return { status: 422, error: why };
-    const done = (state: string, id: string) => ({ ok: true, state, accepted_count: snap!.record_count, snapshot_id: snap!.snapshot_id, id });
-    // Compared with the latest of the same kind and scope, so a change there and back is kept as a change.
-    const prev = list.find((x) => !x.test && x.schema === snap!.schema_version && x.scope === snap!.fiscal_year);
-    if (!test && prev?.snapshot_id === snap.snapshot_id) {
-      prev.seen_at = new Date().toISOString(); await put("index.json", JSON.stringify(list), "application/json");
-      // PS has not moved, but the portal may still miss something of this snapshot (sap_seen answers true): lay it out once more.
-      // Before the migration of 28 Dec there is only sap_same, which just notes that PS was read again.
-      const lay = await rpc("sap_seen", { p_id: prev.id }).catch(() => rpc("sap_same", { p_id: prev.id })).catch(() => false);
-      return { ...done("unchanged", prev.id), ...(lay ? { portal: await toPortal(snap, prev.id) } : {}) };
-    }
-    const now = new Date(), id = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}-${crypto.randomUUID().slice(0, 8)}`, rep = snap.report as { mode?: string } | undefined;
-    const entry: Entry = { id, at: now.toISOString(), bytes: bytes.length, type, sha256, path: `${id}/${snap.schema_version}.json`, from: null, schema: snap.schema_version, scope: snap.fiscal_year,
-      count: snap.record_count, rounded: Number(snap.rounded) || 0, snapshot_id: snap.snapshot_id, captured_at: String(snap.captured_at ?? ""), mode: rep?.mode, ...(test ? { test } : {}) };
-    await put(entry.path, bytes, type);
-    await put("index.json", JSON.stringify([entry, ...list].slice(0, KEEP_IN_INDEX)), "application/json");
-    return { ...done("staged", id), ...(test ? {} : { portal: await toPortal(snap, id) }) };
+    return await keep(snap, bytes, type, list, test);
   }
   if (!test && list[0]?.sha256 === sha256) return { ok: true, unchanged: true, id: list[0].id, received_at: list[0].at, bytes: bytes.length };
 
@@ -178,20 +202,14 @@ async function backend(url: URL): Promise<Record<string, unknown>> {
 }
 
 Deno.serve(async (req) => {
-  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
-    "Access-Control-Allow-Headers": req.headers.get("access-control-request-headers") ?? "authorization, content-type, x-ps-key", "Access-Control-Max-Age": "3600", "Access-Control-Allow-Private-Network": "true" };
+  const cors = corsFor(req);
   const reply = (b: Record<string, unknown>) => { const { status = 200, ...rest } = b; return new Response(JSON.stringify(rest), { status: status as number, headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } }); };
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   try {
-    const url = new URL(req.url), inside = await same(req.headers.get("x-cron-secret") ?? "", env("CRON_SECRET"));
+    const url = new URL(req.url), inside = await isBackend(req);
     if (inside && url.searchParams.has("action")) return reply(await backend(url));
-    if (!inside) {
-      const want = env("PS_INTAKE_KEY");
-      if (want.length < 16) return reply({ status: 503, error: "The intake key is not set yet (or is shorter than 16 characters)." });
-      const given = req.headers.get("x-ps-key") ?? url.searchParams.get("key") ?? (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
-      if (!(await same(given.trim(), want))) return reply({ status: 401, error: "Wrong or missing key." });
-    }
-    if (req.method === "GET") { const last = (await index()).find((x) => !x.test); return reply({ ok: true, ready: true, last_snapshot: last ? { id: last.id, received_at: last.at, bytes: last.bytes } : null }); }
+    if (!inside) { const no = await refusal(req); if (no) return reply(no); }
+    if (req.method === "GET") { const last = (await index()).find((x) => !x.test); return reply({ ok: true, ready: true, every: EVERY, fresh: FRESH, last_snapshot: last ? { id: last.id, received_at: last.at, bytes: last.bytes } : null }); }
     if (req.method !== "POST" && req.method !== "PUT") return reply({ status: 405, error: "Send the snapshot with POST." });
     return reply(await store(req, inside));
   } catch (e) {
