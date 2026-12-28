@@ -11,7 +11,9 @@
 //   up       above the portal's own windows                    fit     such a window is made to stand above the card
 //   seat     "foot" of the window or "right" under the thing   deep    how dark the page around it is
 //   live     the page can be used through the light            home    the assistant flies to its own corner
-//   act      seconds the assistant is busy there
+//   foot     a thing too tall for the window shows its lower part  first   the page is seen by itself before the light comes (ms)
+//   act      seconds the assistant is busy there                any     needs nobody in particular
+//   lite     what it says and does in the highlights instead
 // `you` is the one line for the client: the problem it solves, or how it would be fitted to their organisation.
 
 export const PARTS = [
@@ -30,11 +32,11 @@ export const CHAPTERS = PARTS.map((p) => p.name);
 
 // The budget is drawn differently in every look (the portal's src/living/views.js).
 const BUDGET = {
-  funnel: ["The budget, flowing", "From what was requested to what has been paid. The wider the stream, the larger the amount, and every step opens its own list."],
-  river: ["The budget as a river", "From what was requested to what has been paid. The wider the river, the larger the amount, and every step opens its own list."],
-  vessels: ["The budget in glass", "Five tanks, from what was requested to what has been paid. The water shows the amount, and every tank opens its own list."],
-  dial: ["The budget on a dial", "A full turn is everything requested. Each ring turns only as far as that budget has come, and every ring opens its own list."],
-  projects: ["Every project, in gold", "The bars run from requested to paid. Below, each flower is one project, and a larger flower is a larger budget."],
+  funnel: ["The budget, flowing", "From what was requested to what has been paid. The wider the stream, the larger the amount, and every step opens its own list.", "The same budget, flowing"],
+  river: ["The budget as a river", "From what was requested to what has been paid. The wider the river, the larger the amount, and every step opens its own list.", "The same budget, now a river"],
+  vessels: ["The budget in glass", "Five tanks, from what was requested to what has been paid. The water shows the amount, and every tank opens its own list.", "The same budget, now in glass"],
+  dial: ["The budget on a dial", "A full turn is everything requested. Each ring turns only as far as that budget has come, and every ring opens its own list.", "The same budget, now on a dial"],
+  projects: ["Every project, in gold", "The bars run from requested to paid. Below, each flower is one project, and a larger flower is a larger budget.", "The same budget, now in gold"],
 };
 const budget = (c) => BUDGET[c.budget] || BUDGET.funnel;
 const HEAD = { at: ':has(> [data-tour="detail-hero"])', with: ['[data-tour="tab-strip"]'], rad: 16 };
@@ -51,7 +53,7 @@ export const STEPS = [
   S(0, { id: "budget", hl: true, page: "cmd", tab: "budgeting", at: ["[data-funnel]", '[data-tour="kpi-strip"] [data-living]', '[data-tour="kpi-strip"]'], until: "[data-money-row]", live: true, act: 6,
     title: (c) => budget(c)[0], body: (c) => budget(c)[1],
     you: "Your own approval steps take these places." }),
-  S(0, { id: "payments", page: "cmd", tab: "budgeting", at: '[data-pay="window"]', via: { at: '[data-kpi="payments_made"]', unless: '[data-pay="window"]' }, up: true, fit: true, deep: 0.7, act: 3,
+  S(0, { id: "payments", page: "cmd", tab: "budgeting", at: '[role="dialog"]:has([data-pay="window"])', via: { at: '[data-kpi="payments_made"]', unless: '[data-pay="window"]' }, up: true, fit: true, deep: 0.7, act: 3,
     title: "Every payment behind the total", body: "I press Payments made, and there they are: date, payee, tax and net amount, project by project.",
     you: "Finance and the project office read the same figure." }),
   S(0, { id: "stages", page: "cmd", tab: "pipeline", at: '[data-tour="pipeline-stages"]', grow: 10, rad: 14, act: 6.5,
@@ -73,10 +75,11 @@ export const STEPS = [
     you: "Nobody has to ask who has that file." }),
 
   // 3 · One project
-  S(2, { id: "project", hl: true, project: "sample", tab: "overview", ...HEAD, act: 4,
+  S(2, { id: "project", hl: true, project: "sample", tab: "overview", ...HEAD,
     title: "One project, head to foot", body: "Stage, progress and budget across the top. Behind the tabs: the plan, the papers, the site photos, the risks.",
-    you: "Open it in a meeting, and every question has its answer." }),
-  S(2, { id: "brief", hl: true, project: "sample", tab: "overview", at: "[data-ai-project-brief]",
+    you: "Open it in a meeting, and every question has its answer.",
+    lite: { body: "Stage, progress and budget across the top. And below, in a few lines I wrote for you: where it stands, and what needs attention.", act: 7 } }),
+  S(2, { id: "brief", project: "sample", tab: "overview", at: "[data-ai-project-brief]",
     title: "The short version, written for you", body: "I have read its records and its papers. Where it stands, what needs attention, and what to ask next.",
     you: "One paragraph instead of a folder." }),
   S(2, { id: "plan", project: "sample", tab: "wbs", at: '[data-tour="detail-wbs"]', top: true,
@@ -121,7 +124,7 @@ export const STEPS = [
     you: "Clear writing from everybody in the team." }),
 
   // 6 · Approve and buy
-  S(5, { id: "review", hl: true, page: "review", at: ["[data-rev-hero]"], act: 9,
+  S(5, { id: "review", hl: true, page: "review", at: "[data-rev-hero]", act: 10,
     title: "Proposals, checked before you read", body: "Sums, dates, missing papers, the right budget: a new proposal is checked at once, and I add a second reading.",
     you: "Reviewers judge the idea, not the arithmetic." }),
   S(5, { id: "sap", page: "sap", at: '[data-page="sap"] [data-page-hero]', act: 5,
@@ -132,7 +135,7 @@ export const STEPS = [
     you: "One sheet from your finance system fills all of it." }),
 
   // 7 · Every year
-  S(6, { id: "years", hl: true, page: "allprojects", at: ["[data-years-picture]", '[data-tour="all-hero"]'], live: true, act: 6,
+  S(6, { id: "years", hl: true, page: "allprojects", at: ["[data-years-picture]", '[data-tour="all-hero"]'], foot: true, act: 8,
     title: (c) => `${c.years} years as one river`, body: (c) => `All ${c.all} projects of every year. Each stream is one year, and its width is the budget released. I press one, and its projects follow.`,
     you: "Old files become something you can ask." }),
   S(6, { id: "past", page: "past", at: ["[data-past-hero]", "[data-past]"], act: 4,
@@ -178,8 +181,11 @@ export const STEPS = [
 
   // 10 · Make it yours
   S(9, { id: "looks", hl: true, at: "[data-theme-chooser-panel]", via: { at: '[data-tour="theme-chooser"]', unless: "[data-theme-chooser-panel]" }, up: true, fit: true, deep: 0.7, any: true, act: 5,
-    title: "Six looks, the same figures", body: "Each look draws the budget in its own way. I press one, and the whole portal changes.",
-    you: "Your own brand can be the seventh." }),
+    title: "Six looks, the same figures", body: "Light or dark, calm or full of life. I press one, and the whole portal changes.",
+    you: "Everybody chooses their own, on their own screen." }),
+  S(9, { id: "changed", hl: true, page: "cmd", tab: "budgeting", first: 1500, at: ["[data-funnel]", '[data-tour="kpi-strip"] [data-living]', '[data-tour="kpi-strip"]'], until: "[data-money-row]", live: true, deep: 0.8, act: 5,
+    title: (c) => budget(c)[2], body: "The figures are the ones you saw before. The light, the colours and the way the budget is drawn are new.",
+    you: "Your own brand can be the seventh look." }),
   S(9, { id: "yours", hl: true, page: "cmd", at: '[data-demo="customise"]', grow: 4, act: 6,
     title: "Now put your name on it", body: "Your name, your logo, your colours, your currency. Press Apply, and this demo looks like your own portal.",
     you: "It takes a minute, and stays in this browser." }),

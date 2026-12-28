@@ -61,7 +61,8 @@ export function makeWalk({ dom, steps, facts, role, still, on, gaze }) {
     const title = pin?.matches("[data-tabstrip]") ? document.querySelector("[data-project-bar]")?.offsetHeight : 0;     // slides in over the tabs once the page has scrolled
     const top = Math.max(0, v.top) + (pin ? pin.offsetHeight + (title || parseFloat(getComputedStyle(pin).top) || 0) : 0);
     const card = Math.min(...forms().map((f) => f.h)), room = innerWidth - (r.r - r.l) > FORMS[0].w + 330 ? 24 : card + OVER + 36;
-    const want = scrollFor({ box: { t: raw.top, b: Math.max(raw.top, Math.min(raw.bottom, r.b)) }, view: { t: top, b: Math.min(innerHeight, v.bottom) }, room, tall: o.top });
+    const free = Math.min(innerHeight, v.bottom) - top - 14 - card - OVER - 36;
+    const want = o.foot && raw.bottom - raw.top > free ? raw.bottom - top - 14 - free : scrollFor({ box: { t: raw.top, b: Math.max(raw.top, Math.min(raw.bottom, r.b)) }, view: { t: top, b: Math.min(innerHeight, v.bottom) }, room, tall: o.top });
     const by = Math.max(-sc.scrollTop, Math.min(sc.scrollHeight - sc.clientHeight - sc.scrollTop, want));
     if (Math.abs(by) < 3) return 0;
     const glide = smooth && !still;
@@ -176,6 +177,11 @@ export function makeWalk({ dom, steps, facts, role, still, on, gaze }) {
     if (!live()) return;
     high = !!s.up; on.up(s.up || false);
 
+    // What the step changes goes on this pile, and is taken back from the top when it is left.
+    const pile = [], keepUndo = (f) => { if (f) pile.push(f); };
+    undo = async () => { while (pile.length) await pile.pop()(); };
+    keepUndo(act.prepare?.(facts));
+
     // 1. Get there: through the menu, the row of the project, its tab.
     let moved = !!(s.up || s.deep);
     const menu = async (id) => { moved = true; await press(`[data-sidebar] [data-nav="${id}"]`, () => nav().goTo(id), live); if (live()) await light.shut(); };
@@ -197,7 +203,7 @@ export function makeWalk({ dom, steps, facts, role, still, on, gaze }) {
       if (el && !el.hasAttribute("aria-current")) await press(tab, null, live, moved && !id);
       if (!live()) return;
     }
-    if (act.shut) undo = act.shut;
+    keepUndo(act.shut);
     for (const v of [].concat(s.via || [])) { if (!find(named(v.unless, facts))) { await press(named(v.at, facts), null, live, moved && !s.up); moved = true; } if (!live()) return; }
 
     // 2. Find it. What is not there leaves the tour: the light never stands on nothing.
@@ -213,7 +219,7 @@ export function makeWalk({ dom, steps, facts, role, still, on, gaze }) {
     if (!live()) return;
     if (s.fit) fit(el);
     deep(s.deep ?? 1);
-    const o = { live: false, grow: s.grow, with: s.with, until: s.until ? find(s.until) : null, rad: s.round ? 999 : s.rad, top: s.top, seat: s.seat, find: seek };
+    const o = { live: false, grow: s.grow, with: s.with, until: s.until ? find(s.until) : null, rad: s.round ? 999 : s.rad, top: s.top, foot: s.foot, seat: s.seat, find: seek };
     on.dim(true);
     await shine(el, o, 600, !s.page);
     if (!live()) return;
@@ -232,12 +238,14 @@ export function makeWalk({ dom, steps, facts, role, still, on, gaze }) {
     };
     let ok;
     on.land(k, new Promise((r) => { ok = r; }));
-    let done = null;
-    if (act.show) { try { done = await act.show(el, { live, lead, tap, facts, fit, on, still }); } catch (e) { console.info("tour: " + s.id, e); } }
+    if (act.show) {
+      try {
+        const done = await act.show(el, { live, lead, tap, facts, fit, on, still, lite: on.mode === "highlights" });
+        if (done && !live()) await done(); else keepUndo(done);
+      } catch (e) { console.info("tour: " + s.id, e); }
+    }
     ok();
-    const shut = act.shut, all = done && shut ? async () => { await done(); await shut(); } : done || shut || null;
-    if (!live()) { await done?.(); return; }
-    undo = all;
+    if (!live()) return;
     if (!s.live) return light.set({ live: false });
     // The mouse may be resting on the page where the card stood: what is lit answers from its first real movement, not before.
     if (matchMedia("(hover: hover)").matches) await stirred();

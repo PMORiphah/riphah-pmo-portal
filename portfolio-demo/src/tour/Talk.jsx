@@ -66,11 +66,11 @@ export const Finish = forwardRef(function Finish({ T, still, full, seen, name, l
           <button type="button" className="tb ln" data-tour-ctl="explore" onClick={on.explore}>Explore the portal</button>
           {!full && <button type="button" className="tb by" data-tour-ctl="full" onClick={on.full}>Full tour, {about(totalMinutes())}</button>}
         </div>
-        {look && <button type="button" className="keep" role="switch" aria-checked={keep} data-tour-ctl="keep" onClick={on.keep}><i />Keep the look {look}</button>}
+        {look && <button type="button" className="keep" role="switch" aria-checked={keep} data-tour-ctl="keep" onClick={on.keep}><i />Keep the {look} look</button>}
         <div className="hire" data-tour-cta="">
           <strong>Want this for your organisation?</strong>
           <span>{OWNER} designed and built it, and fits it to your stages, your words and the systems you have.</span>
-          <a className="tb go" href={OWNER_URL} target="_blank" rel="noopener noreferrer" data-tour-ctl="cta" onClick={on.hire}>Talk on Upwork <ArrowUpRight size={18} /></a>
+          <a className="tb" href={OWNER_URL} target="_blank" rel="noopener noreferrer" data-tour-ctl="cta" onClick={on.hire}>Talk on Upwork <ArrowUpRight size={18} /></a>
         </div>
       </div>
     </section>

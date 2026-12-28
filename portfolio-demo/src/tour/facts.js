@@ -48,6 +48,10 @@ export function tourFacts() {
   const changed = pick(live(t.project_pcrs).filter((r) => r.confirmed).sort((a, b) => (Number(b.additional_cost) || 0) - (Number(a.additional_cost) || 0)).map((r) => r.project_id));
   const tasks = live(t.pmo_tasks).filter((r) => r.list === "pending_pr" && r.done && r.project_id), papers = new Set(live(t.pmo_pr_documents).filter((r) => r.kind === "cs" && r.reading).map((r) => r.task_id));
   const bought = pick(tasks.filter((r) => papers.has(r.id)).map((r) => r.project_id)) || pick(tasks.map((r) => r.project_id));
+  // A proposal that waits: best one with something to correct, and with the assistant's second reading.
+  const checked = (id, kind) => (t.epdd_reviews || []).find((r) => r.pdd_id === id && String(r.model).startsWith(kind));
+  const worth = (p) => (checked(p.id, "ai") ? 4 : 0) + (checked(p.id, "rules")?.verdict === "needs_changes" ? 2 : 0) + (checked(p.id, "rules") ? 1 : 0);
+  const proposal = live(t.epdd_pdds).filter((p) => p.queue === "manage" && !p.removed_at).sort((a, b) => worth(b) - worth(a))[0]?.id ?? null;
   const years = new Set(live(t.sap_projects).map((r) => r.launch_year).filter(Boolean)).size;
   const asked = (t.comments || []).filter((c) => c.kind === "update_request").sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const mine = new Set((t.project_assignments || []).filter((a) => a.user_id === (t.user_profiles || []).find((u) => u.username === people.project_manager?.username)?.id).map((a) => a.project_id));
@@ -58,12 +62,13 @@ export function tourFacts() {
     manager: first(manager), managerName: manager, leader: first(leader), leaderName: leader, adminName: admin,
     question: QUESTION, task: TASK, note: NOTE,
     budget: LIVING_FOR[activeTheme()]?.key || "funnel", look: activeTheme(),
-    ids: { sample: sample?.id || null, changed, bought }, sampleName: sample?.name || "", waiting,
+    ids: { sample: sample?.id || null, changed, bought }, sampleName: sample?.name || "", waiting, proposal,
   };
 }
 
 /** The steps this demo can show, in order: a step about something the data does not hold is left out. */
-export const stepsFor = (mode, f) => STEPS.filter((s) => (mode !== "highlights" || s.hl) && (!s.project || f.ids[s.project]));
+export const stepsFor = (mode, f, skipped = []) => STEPS.filter((s) => (mode !== "highlights" || s.hl) && (!s.project || f.ids[s.project]) && !skipped.includes(s.id))
+  .map((s) => (mode === "highlights" && s.lite ? { ...s, ...s.lite } : s));
 
 // "Site" for "Campus", "Finance" for "PMO", … : the visitor's own words, also in the tour. The card writes each word on its own,
 // so the page's general swap of words cannot do it there.
@@ -72,11 +77,8 @@ const inWords = (s) => {
   try { rules ||= Words.textRules ? Words.textRules(loadBrand()) : []; } catch { rules = []; }
   return rules.reduce((v, [re, to]) => v.replace(re, to), s);
 };
-/** What a step says, for the reader and for the voice. `brief`: in the highlights some steps say more in one. */
-export function sayStep(s, f, brief) {
-  const k = brief && s.lite ? { ...s, ...s.lite } : s;
-  return { title: inWords(said(k, "title", f)), body: inWords(said(k, "body", f)), you: inWords(said(k, "you", f)) };
-}
+/** What a step says, for the reader and for the voice. */
+export const sayStep = (s, f) => ({ title: inWords(said(s, "title", f)), body: inWords(said(s, "body", f)), you: inWords(said(s, "you", f)) });
 export const inOwnWords = inWords;
 
 /** A person, for the calm moment before the page opens as them (curtain.js). `back`: the visitor's own role again. */

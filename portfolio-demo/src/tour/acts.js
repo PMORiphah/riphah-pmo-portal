@@ -96,7 +96,7 @@ export const ACTS = {
   },
 
   // In the highlights the light goes on to the assistant's brief, which has a step of its own in the full tour.
-  project: { show: async (el, t) => { if (t.on.mode !== "highlights") return; await wait(4300); if (t.live()) await t.lead("[data-ai-project-brief]"); } },
+  project: { show: async (el, t) => { if (!t.lite) return; await wait(4300); if (t.live()) await t.lead("[data-ai-project-brief]"); } },
 
   site: {
     show: async (el, t) => {
@@ -161,17 +161,28 @@ export const ACTS = {
     shut: closes('[data-field="title"]'),
   },
 
-  // The proposal that waits, its checks, and the assistant's second reading.
+  // A proposal that waits: its checks, and the assistant's second reading. Opening one marks it as seen, so for the length of this step
+  // it counts as seen already; afterwards it waits as before.
   review: {
+    prepare: (f) => {
+      const p = window.__DEMO__.tables.epdd_pdds?.find((x) => x.id === f.proposal);
+      if (!p || p.seen_at) return null;
+      const was = p.seen_at;
+      p.seen_at = new Date().toISOString();
+      return () => { p.seen_at = was; };
+    },
     show: async (el, t) => {
-      await wait(1700);
-      const row = find('[data-tour="rev-waiting"] [data-pdd]') || find("[data-pdd]");
+      await wait(1500);
+      const row = find(`[data-pdd="${t.facts.proposal}"]`) || find("[data-pdd]");
       if (!row || !t.live()) return;
       await t.lead(row, { sheen: false });
+      await wait(350);
       if (!(await pressed(row, t))) return;
-      if (await t.lead(["[data-ai-check-group]", "[data-rev-allclear]"].find(find) || "[data-ai-pdd-second]", { ms: 3000 })) await wait(1500);
+      const checks = ":has(+ [data-rev-allclear])";
+      if (await meet(checks, 3000) && await t.lead(checks, { with: ["[data-rev-allclear]", "[data-rev-allclear] + *"] })) await wait(2600);
       if (t.live()) await t.lead("[data-ai-pdd-second]");
     },
+    shut: () => find("#root button:has(> .lucide-arrow-left)")?.click(),
   },
 
   sap: { show: async (el, t) => { await wait(3400); if (t.live()) await t.lead('[data-tour="sap-pair"]'); } },
@@ -181,6 +192,8 @@ export const ACTS = {
       await wait(2600);
       const y = all('[data-tour="all-hero"] [data-year]'), one = y[y.length - 3] || y[0];
       if (!(await pressed(one, t))) return;
+      await wait(2300);
+      if (t.live()) await t.lead('[data-tour="all-filters"]', { with: ['[data-tour="all-list"]'], top: true });
       return () => { const b = find(`[data-tour="all-hero"] [data-year="${one.dataset.year}"]`); if (b) fire.click(b); };
     },
   },

@@ -27,7 +27,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   const facts = useMemo(tourFacts, []);
   const [phase, setPhase] = useState(begin.ask ? "choice" : "walk");       // choice | walk | bye | gone
   const [mode, setMode] = useState(begin.mode || "highlights"), modeNow = useRef(mode);
-  const list = useRef(null); list.current ||= stepsFor(mode, facts);
+  const list = useRef(null); list.current ||= stepsFor(mode, facts, begin.skipped);
   const [steps, setSteps] = useState(list.current);
   const [i, setI] = useState(-1), at = useRef(-1);
   const [spot, setSpot] = useState(null), [up, setUp] = useState(false), [alone, setAlone] = useState(false), [dim, setDim] = useState(!!begin.resumed && !begin.fresh);
@@ -36,15 +36,15 @@ export default function DeskTour({ T, role, begin, small, out }) {
   const [keep, setKeep] = useState(false);
   const speech = useSpeech(), talk = useRef(speech); talk.current = speech;
   const layer = useRef(null), veil = useRef(null), guard = useRef(null), halo = useRef(null), card = useRef(null), inner = useRef(null), fill = useRef(null);
-  const walk = useRef(null), gaze = useRef(null), clock = useRef(null), due = useRef(false), over = useRef(false), seen = useRef(new Set(begin.seen || [])), mine = useRef(false), hinted = useRef(!!begin.resumed);
+  const walk = useRef(null), gaze = useRef(null), clock = useRef(null), due = useRef(false), over = useRef(false), seen = useRef(new Set(begin.seen || [])), mine = useRef(false), lost = useRef(begin.skipped || []), hinted = useRef(!!begin.resumed);
   const now = useRef(phase); now.current = phase;
 
   const step = steps[i] || null, brief = mode === "highlights";
-  const say = useMemo(() => (step ? sayStep(step, facts, brief) : null), [step, facts, brief]);
+  const say = useMemo(() => (step ? sayStep(step, facts) : null), [step, facts]);
 
   // ── How far it has come: a bar for each step in the highlights, one for each chapter in the full tour ──
   const bars = useMemo(() => {
-    if (brief) return steps.map((s, k) => ({ key: s.id, to: k, name: `${k + 1}. ${sayStep(s, facts, true).title}`, from: k, all: 1 }));
+    if (brief) return steps.map((s, k) => ({ key: s.id, to: k, name: `${k + 1}. ${sayStep(s, facts).title}`, from: k, all: 1 }));
     const out1 = [];
     steps.forEach((s, k) => { const b = out1.at(-1); if (b?.key === s.chapter) b.all++; else out1.push({ key: s.chapter, to: k, name: CHAPTERS[s.chapter], from: k, all: 1 }); });
     return out1;
@@ -56,7 +56,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   const halt = () => { clock.current?.cancel(); clock.current = null; due.current = false; };
   const spoken = async () => { for (let n = 0; n < 60 && aloud.current && talk.current.speakingId !== null; n++) await new Promise((r) => setTimeout(r, 200)); };
   const land = (k, busy) => {
-    const s = list.current[k], b = barsNow.current[barOf(k)], el = fill.current, a = (k - b.from) / b.all, words = sayStep(s, facts, modeNow.current === "highlights");
+    const s = list.current[k], b = barsNow.current[barOf(k)], el = fill.current, a = (k - b.from) / b.all, words = sayStep(s, facts);
     if (!el) return;
     const secs = aloud.current ? Math.max(stepSeconds(s, facts), wordsIn(words) / 2.45 + 1.2) : stepSeconds(s, facts);
     const anim = clock.current = el.animate([{ transform: `scaleX(${a})` }, { transform: `scaleX(${a + 1 / b.all})` }], { duration: secs * 1000, fill: "both" });
@@ -79,21 +79,30 @@ export default function DeskTour({ T, role, begin, small, out }) {
   const go = (k, d) => { halt(); if (phase !== "walk" && now.current !== "walk") setPhase("walk"); walk.current.go(k, d); };
   const read = (k) => {
     if (!aloud.current || !talk.current.supported) return;
-    const w = sayStep(list.current[k], facts, modeNow.current === "highlights");
+    const w = sayStep(list.current[k], facts);
     talk.current.stop(); setTimeout(() => { if (at.current === k && aloud.current && run.current) talk.current.speak(`tour-${list.current[k].id}`, `${w.title}. ${w.body} For you: ${w.you}`); }, 260);
   };
-  const use = (m) => { modeNow.current = m; setMode(m); list.current = stepsFor(m, facts); setSteps(list.current); };
+  const use = (m) => { modeNow.current = m; setMode(m); list.current = stepsFor(m, facts, lost.current); setSteps(list.current); };
   const began = (m, id, resume) => { track("tour_open", { role, mode: m, resume: resume ? STEPS.findIndex((s) => s.id === id) + 1 : 1 }); };
   /** From the choice (or straight away) into the tour. */
   const enter = async (m, id) => {
     use(m); at.current = -1; setI(-1);
-    const c = card.current;
-    if (c && !still && now.current !== "walk") await c.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.95 }], { duration: 210, easing: "ease-in", fill: "forwards" }).finished.catch(() => {});
+    const c = card.current, fromChoice = now.current !== "walk";
+    if (c && !still && fromChoice) await c.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: 0.95 }], { duration: 210, easing: "ease-in", fill: "forwards" }).finished.catch(() => {});
     const w = 740, s = { x: innerWidth / 2 - w / 2, y: innerHeight - 232, w, h: 214, key: "wide", side: "below" };
     walk.current.from(s); setSpot(s); now.current = "walk"; setPhase("walk");
     const k = Math.max(0, list.current.findIndex((x) => x.id === id));
     setI(k);
-    requestAnimationFrame(() => go(k, 1));
+    requestAnimationFrame(() => {
+      // On its first appearance the assistant comes out of its corner, and the card opens with it.
+      const n = card.current;
+      if (n && !still && !begin.resumed) {
+        const { x, y } = walk.current.corner(), q = 0.14;
+        if (fromChoice) n.animate([{ translate: "0 40px", scale: 0.94 }, { translate: "0 0", scale: 1 }], { duration: 460, easing: "cubic-bezier(.2,.86,.2,1)" });
+        else n.animate([{ translate: `${x - s.x - w / 2 + s.x * (1 - q)}px ${y - s.y - s.h / 2 + s.y * (1 - q)}px`, scale: q }, { translate: "0 0", scale: 1 }], { duration: 720, easing: "cubic-bezier(.3,.8,.2,1)" });
+      }
+      go(k, 1);
+    });
   };
   const contents = async () => {
     if (now.current !== "walk") return;
@@ -140,7 +149,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   useEffect(() => {
     document.body.classList.add("pmo-touring");
     document.body.style.setProperty("--pmo-tour-page", T.page);
-    window.__DEMO__.tour = { mode, id: null, i: -1, n: list.current.length, busy: true, skipped: [], play, steps: () => list.current.map((s) => s.id) };
+    window.__DEMO__.tour = { mode, id: null, i: -1, n: list.current.length, busy: true, skipped: lost.current, play, steps: () => list.current.map((s) => s.id) };
     walk.current = makeWalk({ dom: { layer, veil, guard, halo, card, inner }, steps: () => list.current, facts, role, still, gaze: () => gaze.current, on: {
       get mode() { return modeNow.current; },
       step: (k) => {
@@ -151,7 +160,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
         track("tour_step_view", { chapter: s.chapter + 1, step: STEPS.indexOf(s) + 1, title: sayStep(s, facts).title, mode: modeNow.current });
       },
       seat: (s) => { lower(); setSpot(s); }, up: setUp, dim: setDim, alone: setAlone, land,
-      lost: (s) => { window.__DEMO__.tour.skipped.push(s.id); console.info("tour: nothing to show for", s.id); list.current = list.current.filter((x) => x !== s); setSteps(list.current); },
+      lost: (s) => { lost.current = [...lost.current, s.id]; window.__DEMO__.tour.skipped = lost.current; keepPlace({ skipped: lost.current }); console.info("tour: nothing to show for", s.id); list.current = list.current.filter((x) => x !== s); setSteps(list.current); },
       role: swap, end: finish, panel: (v) => { mine.current = v; },
       nextLook: () => NEXT_LOOK.find((k) => k !== activeTheme()),
       // The look is pressed: the page comes back in it, already as the person of the next step.
