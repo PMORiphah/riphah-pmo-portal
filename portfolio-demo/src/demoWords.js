@@ -17,6 +17,8 @@ export const CURRENCIES = {
   AED: { rate: 25, label: "UAE dirham", one: "dirham", many: "dirhams" },
   PKR: { rate: 1, label: "Pakistani rupee", one: "rupee", many: "rupees" },
 };
+/** "1 USD = 100 PKR, 1 GBP = 125 PKR, 1 AED = 25 PKR", for the panel. */
+export const RATES_TEXT = Object.entries(CURRENCIES).filter(([, c]) => c.rate > 1).map(([k, c]) => `1 ${k} = ${c.rate} PKR`).join(", ");
 const code = () => { const c = globalThis.__DEMO_BRAND__?.currency; return CURRENCIES[c] ? c : "PKR"; };
 export const rateNow = () => CURRENCIES[code()].rate;
 const round = (x, most) => x.toLocaleString("en", { maximumFractionDigits: most });
