@@ -33,7 +33,9 @@ export function still(deck, i, D, L = sheet(), foot = false) {
     ${foot ? `<text x="${L.M}" y="${L.H - 40}" font-family="${SANS}" font-size="15" fill="${b.t.mut}">${esc(D.org)} · ${esc(deck.title)}</text><text x="${L.W - L.M}" y="${L.H - 40}" text-anchor="end" font-family="${NUM}" font-size="15" fill="${b.t.mut}">${i + 1} / ${deck.slides.length}</text>` : ""}</svg>`;
 }
 // Over a photo: dark where the words stand, open where the picture speaks.
-const shade = (L, t) => { const id = "sh" + ++uid; return `<defs><linearGradient id="${id}" x1="0" y1="${L.port ? 1 : 0}" x2="${L.port ? 0 : 1}" y2="0"><stop offset="0" stop-color="${t.bg}" stop-opacity=".96"/><stop offset=".3" stop-color="${t.bg}" stop-opacity=".93"/><stop offset=".52" stop-color="${t.bg}" stop-opacity=".74"/><stop offset=".84" stop-color="${t.bg}" stop-opacity=".14"/><stop offset="1" stop-color="${t.bg}" stop-opacity=".06"/></linearGradient></defs><rect width="${L.W}" height="${L.H}" fill="url(#${id})"/>`; };
+const FADE = { land: [[0,0.97],[0.16,0.965],[0.3,0.94],[0.42,0.86],[0.52,0.74],[0.62,0.56],[0.72,0.36],[0.82,0.19],[0.92,0.09],[1,0.05]], port: [[0,0.97],[0.2,0.965],[0.36,0.94],[0.48,0.85],[0.56,0.72],[0.65,0.54],[0.74,0.34],[0.83,0.18],[0.92,0.08],[1,0.04]] };
+const shade = (L, t) => { const id = "sh" + ++uid; return `<defs><linearGradient id="${id}" x1="0" y1="${L.port ? 1 : 0}" x2="${L.port ? 0 : 1}" y2="0">${FADE[L.port ? "port" : "land"].map(([o, a]) => `<stop offset="${o}" stop-color="${t.bg}" stop-opacity="${a}"/>`).join("")}</linearGradient></defs><rect width="${L.W}" height="${L.H}" fill="url(#${id})"/>`; };
+const fadeCss = (dir, a) => `linear-gradient(${dir},${a.map(([o, v]) => `color-mix(in srgb,var(--bg) ${Math.round(v * 100)}%,transparent) ${o * 100}%`).join(",")})`;
 
 export const FONTS = [`400 70px ${SERIF}`, `400 24px ${SANS}`, `600 24px ${SANS}`, `500 92px ${NUM}`, `500 15px ${MONO}`];
 export const fontsReady = (doc) => Promise.race([Promise.all(FONTS.map((x) => doc.fonts.load(x).catch(() => 0))), new Promise((ok) => setTimeout(ok, 2500))]);
@@ -43,8 +45,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0a1827;-webkit-text-s
 body{font-family:${SANS};color:var(--ink);background:var(--bg);transition:background-color .9s ease,color .6s ease;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:pan-y}
 #glow{position:fixed;left:0;top:0;width:120vmax;height:120vmax;margin:-60vmax 0 0 -60vmax;border-radius:50%;background:radial-gradient(closest-side,var(--glow),transparent);opacity:.9;transition:transform 1.4s cubic-bezier(.4,.1,.2,1);pointer-events:none}
 #ph{position:fixed;inset:0;opacity:0;transition:opacity .9s ease;background-size:cover;background-position:center top}
-#ph::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) 0,color-mix(in srgb,var(--bg) 93%,transparent) 30%,color-mix(in srgb,var(--bg) 74%,transparent) 52%,color-mix(in srgb,var(--bg) 14%,transparent) 84%,transparent)}
-.port #ph::after{background:linear-gradient(0deg,var(--bg) 0,color-mix(in srgb,var(--bg) 93%,transparent) 36%,color-mix(in srgb,var(--bg) 74%,transparent) 54%,color-mix(in srgb,var(--bg) 14%,transparent) 82%,transparent)}
+#ph::after{content:"";position:absolute;inset:0;background:${fadeCss("90deg", FADE.land)}}
+.port #ph::after{background:${fadeCss("0deg", FADE.port)}}
 #st{position:fixed;inset:0;width:100%;height:100%}
 #st .ln{transition:stroke .9s ease}
 .in{opacity:0;transform:translateY(18px)}

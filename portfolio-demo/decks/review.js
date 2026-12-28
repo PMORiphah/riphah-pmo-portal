@@ -87,12 +87,13 @@ export const review = {
       }
       const base = 700, X = (d) => L.M + ((d - from) / (to - from)) * (L.W - 2 * L.M), line = [[-20, base]], rows = [], top = e + 46, gap = 66;
       A.forEach((q) => {
-        const x = X(ms(q.end)), h = 50 + (q.df / max) * 120; line.push([x - 11, base], [x, base - h], [x + 11, base]); q.x = x; q.h = h;
-        const label = cut(q.name, 30), note = `${dayShort(q.end)} · ${q.done}% done`, wd = Math.max(block(0, 0, label, { size: 19, weight: 600 }).w, block(0, 0, note, { size: 17 }).w);
+        const x = (q.x = X(ms(q.end)));
+        const label = cut(q.name, 38), note = `${dayShort(q.end)} · ${q.done}% done`, wd = Math.max(block(0, 0, label, { size: 19, weight: 600 }).w, block(0, 0, note, { size: 17 }).w);
         let k = 0, right = false; for (; k < 9; k++) { const free = rows[k] ?? -1e9; if (x + 14 + wd < L.W - 40 && free < x - 6) { right = false; break; } if (free < x - 14 - wd - 24) { right = true; break; } }
         rows[k] = right ? x : x + 14 + wd; Object.assign(q, { k, right, label, note, wd });
       });
-      const used = Math.max(...A.map((q) => q.k)) + 1, rowY = (q) => top + (used - 1 - q.k) * gap + Math.max(0, 3 - used) * 30; p.next(); A.forEach((q) => p.rule(q.x, base - q.h - 8, q.x, rowY(q) - 2, { sw: 1.3 })); A.forEach((q) => { p.next(); const y = rowY(q), tx = q.right ? q.x - 14 : q.x + 14, o = { anchor: q.right ? "end" : "start" }; p.put(`<rect x="${r1(q.right ? tx - q.wd - 8 : tx - 6)}" y="${r1(y - 10)}" width="${r1(q.wd + 14)}" height="56" fill="${t.bg}"/>`); p.text(tx, y, q.label, { size: 19, weight: 600, fill: q.late ? t.bad : t.ink, ...o }); p.small(tx, y + 27, q.note, { size: 17, ...o }); });
+      const used = Math.max(...A.map((q) => q.k)) + 1, room = Math.min(170, base - (top + used * gap + Math.max(0, 3 - used) * 30) - 14);
+      A.forEach((q) => { q.h = room * (0.34 + 0.66 * (q.df / max)); line.push([q.x - 11, base], [q.x, base - q.h], [q.x + 11, base]); }); const rowY = (q) => top + (used - 1 - q.k) * gap + Math.max(0, 3 - used) * 30; p.next(); A.forEach((q) => p.rule(q.x, base - q.h - 8, q.x, rowY(q) - 2, { sw: 1.3 })); A.forEach((q) => { p.next(); const y = rowY(q), tx = q.right ? q.x - 14 : q.x + 14, o = { anchor: q.right ? "end" : "start" }; p.put(`<rect x="${r1(q.right ? tx - q.wd - 8 : tx - 6)}" y="${r1(y - 10)}" width="${r1(q.wd + 14)}" height="56" fill="${t.bg}"/>`); p.text(tx, y, q.label, { size: 19, weight: 600, fill: q.late ? t.bad : t.ink, ...o }); p.small(tx, y + 27, q.note, { size: 17, ...o }); });
       line.push([L.W + 20, base]); const xn = X(D.now); p.next(); p.rule(xn, base + 44, xn, base - 20, { stroke: t.line, dash: "2 8" }); p.label(xn, base + 60, "Today", { fill: t.acc, anchor: "middle" });
       for (let m = 0; m < 5; m++) { const d = Date.UTC(2026, 9 + m, 1), x = X(d); if (x > L.M && x < L.W - L.M && Math.abs(x - xn) > 80) p.put(block(x, base + 26, MONTHS[(9 + m) % 12], { size: 17, fill: t.mut, anchor: "middle" }).svg); }
       return { line };
@@ -101,7 +102,7 @@ export const review = {
       const R = D.risks, top = R.slice(0, 3), high = R.filter((r) => r.p * r.i >= 6).length, e = p.title(`${R.length} open risks. *${cap(count(high, "one", "of them"))}* ${high === 1 ? "needs" : "need"} your attention.`, { w: L.port ? 770 : 1000 }); p.next(2);
       const s = L.port ? 560 : 408, x0 = L.port ? L.M + 60 : L.M + 40, y0 = L.port ? e + 90 : e + 62, c = s / 3, cx = (v) => x0 + (v - 0.5) * c, cy = (v) => y0 + s - (v - 0.5) * c, seen = {};
       const line = [[L.port ? L.M + 60 : -20, y0 + (L.port ? 0 : 0)], [x0 + c, y0], [x0 + c, y0 + c], [x0 + 2 * c, y0 + c], [x0 + 2 * c, y0 + 2 * c], [x0 + 3 * c, y0 + 2 * c], [x0 + 3 * c, y0 + s], [L.port ? x0 + s : x0 + s, y0 + s]];
-      p.put([0, 1, 2, 3].map((k) => `<line x1="${x0}" x2="${x0 + s}" y1="${r1(y0 + k * c)}" y2="${r1(y0 + k * c)}" stroke="${t.faint}" stroke-width="1.5"/><line y1="${y0}" y2="${y0 + s}" x1="${r1(x0 + k * c)}" x2="${r1(x0 + k * c)}" stroke="${t.faint}" stroke-width="1.5"/>`).join(""));
+      p.under([0, 1, 2, 3].map((k) => `<line x1="${x0}" x2="${x0 + s}" y1="${r1(y0 + k * c)}" y2="${r1(y0 + k * c)}" stroke="${t.faint}" stroke-width="1.5"/><line y1="${y0}" y2="${y0 + s}" x1="${r1(x0 + k * c)}" x2="${r1(x0 + k * c)}" stroke="${t.faint}" stroke-width="1.5"/>`).join(""));
       p.next(2); R.forEach((r) => { const k = r.p + "-" + r.i, n = (seen[k] = (seen[k] || 0) + 1) - 1, hot = r.p * r.i >= 6, dx = ((n % 4) - 1.5) * (c / 5), dy = (Math.floor(n / 4) - 0.5) * (c / 4.4); p.put(`<circle cx="${r1(cx(r.p) + dx)}" cy="${r1(cy(r.i) + dy)}" r="${L.port ? 13 : 9}" fill="${hot ? t.line : t.hair}"/>`); });
       p.next(); const ax = { size: L.port ? 26 : 17, fill: t.mut, anchor: "middle" }, my = y0 + s / 2 + c / 2; p.put(block(x0 + s / 2, y0 + s + 26, "How likely  →", ax).svg); p.put(`<g transform="rotate(-90 ${x0 - 40} ${my})">${block(x0 - 40, my, "How serious  →", ax).svg}</g>`);
       let x = L.port ? L.M : x0 + s + 130, y = L.port ? y0 + s + 120 : y0 + 6, w = L.W - L.M - x;

@@ -1,5 +1,5 @@
 // Sample presentation 3: what a project manager does in the portal. Every picture is drawn by the one line.
-import { short, count, cap, keep, dayShort, flat, curve, arc, box, tick, camera, bubble, question, block, NUM, SANS, SERIF, r1, alpha, esc } from "./kit.js";
+import { short, count, cap, keep, dayShort, flat, curve, loop, arc, box, tick, camera, bubble, question, block, NUM, SANS, SERIF, r1, alpha, esc } from "./kit.js";
 
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 /** Title on the left, picture on the right; on a phone the picture stands above the words. */
@@ -24,9 +24,9 @@ export const guide = {
       return { line: [...(L.port ? [[-20, idx[0][1]]] : [[-20, 800], [s.tx + 540, 800], ...curveTo([s.tx + 540, 800], idx[0])]), ...idx, [L.W + 20, idx.at(-1)[1]]], quiet: true };
     } },
     { name: "Something arrived? Tick it", draw(p, L, t, D) {
-      const s = stage(L), A = D.skill?.deliverables || [], got = [...A.filter((q) => q.got).slice(0, 3), ...A.filter((q) => !q.got).slice(0, 2)], w = L.port ? 660 : 600, step = L.port ? 98 : 88, x = s.x - w / 2, y0 = s.y - (step * (got.length - 1)) / 2, line = L.port ? [] : [[-20, 800], [s.tx + 520, 800]];
+      const s = stage(L), A = D.skill?.deliverables || [], got = [...A.filter((q) => q.got).slice(0, 3), ...A.filter((q) => !q.got).slice(0, 2)], w = L.port ? 660 : 600, step = L.port ? 98 : 88, x = s.x - w / 2, y0 = s.y - (step * (got.length - 1)) / 2, line = L.port ? [] : [[-20, 800]];
       got.forEach((q, i) => { const y = y0 + i * step; p.next(); p.under(`<rect x="${r1(x)}" y="${r1(y - 34)}" width="${w}" height="${step - 14}" rx="16" fill="${t.panel}"/><rect x="${r1(x + 22)}" y="${r1(y - 14)}" width="34" height="34" rx="9" fill="none" stroke="${q.got ? t.line : t.hair}" stroke-width="2.5"/>${q.got && i ? `<path d="M${r1(x + 29)} ${r1(y + 3)}l8 9l13 -19" fill="none" stroke="${t.line}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>` : ""}`); p.text(x + 82, y - 7, `${q.qty ? q.qty + " × " : ""}${cut(q.name, 34)}`, { size: L.port ? 28 : 23, weight: q.got ? 600 : 400, fill: q.got ? t.ink : t.mut }); });
-      const y = y0; const a = [x + 27, y + 1]; if (L.port) line.push([-20, y - 40], a); else line.push(...curveTo([s.tx + 520, 800], [x - 46, y + 30]), a); line.push([x + 39, y + 14], [x + 60, y - 30], [x + 84, y - 76], [L.W + 20, y - 76 - (L.W - x) * 1.1]);
+      const y = y0; const a = [x + 27, y + 1]; if (L.port) line.push([-20, y - 40], a); else line.push(...loop([[-20, 800], [s.tx + 420, 800], [x - 146, 762], [x - 78, 590], [x - 48, y + 130], [x - 20, y + 14], a], 18).slice(1)); line.push([x + 39, y + 14], [x + 39 + (y + 34) * 0.55, -20]);
       words(p, L, s, "Something arrived? *Tick it.*", "Open the project, choose Deliverables, tick what has come. The date fills itself in, and the PMO sees it at once."); return { line, quiet: true };
     } },
     { name: "Take a photo", draw(p, L, t, D) {
