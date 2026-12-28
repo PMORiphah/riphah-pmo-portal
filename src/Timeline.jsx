@@ -1,7 +1,9 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { CalendarRange, ChevronRight, ChevronDown, AlertTriangle, Search, X } from "lucide-react";
 import { TYPE, SP, R, MOTION, STAGE_META, BRAND, DATA } from "./theme.js";
 import { Select, Input, CAN_HOVER } from "./ui.jsx";
+import { ChartCard } from "./ds.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PORTFOLIO TIMELINE
@@ -77,6 +79,19 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
     return { scheduled:s, unscheduled:u };
   }, [rows, q, campus, stage]);
 
+  // Legend chips: how many drawable projects sit at each stage, before the
+  // stage filter (so a chip can switch the filter on and off).
+  const stageCounts = useMemo(() => {
+    const needle = q.trim().toLowerCase(), m = {};
+    (rows||[]).forEach(r => {
+      if (campus && r.campus !== campus) return;
+      if (needle && !`${r.code||""} ${r.name||""}`.toLowerCase().includes(needle)) return;
+      m[r.workflow_stage] = (m[r.workflow_stage] || 0) + 1;
+    });
+    return m;
+  }, [rows, q, campus]);
+  const lateN = scheduled.filter(r => r._e < new Date() && r.workflow_stage !== "closed").length;
+
   // The axis spans whatever the data actually covers, snapped to whole months,
   // with a month of air either side so bars never touch the frame.
   const axis = useMemo(() => {
@@ -95,7 +110,17 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
     return { from, to, months, span: (to - from) / DAY };
   }, [scheduled]);
 
-  const COLW = isCompact ? 44 : 58;              // px per month
+  // Months share the width there is (the chart used to stop at a fixed 58 px a
+  // month and leave a dead strip on wide screens); narrow screens scroll.
+  const [boxW, setBoxW] = useState(0);
+  useEffect(() => {
+    const el = scroller.current; if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setBoxW(el.clientWidth)); ro.observe(el); setBoxW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [!!axis]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const NAMEW0 = isCompact ? 132 : 250;
+  const COLW = Math.max(isCompact ? 44 : 58,
+    axis && boxW ? (boxW - NAMEW0 - 2) / axis.months.length : 0);   // px per month
   const chartW = axis ? axis.months.length * COLW : 0;
   const xOf = useCallback((date) => axis ? ((date - axis.from)/DAY) / axis.span * chartW : 0,
     [axis, chartW]);
@@ -113,8 +138,12 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
     return Object.entries(m).sort((a,b) => a[0].localeCompare(b[0]));
   }, [scheduled]);
 
-  const NAMEW = isCompact ? 132 : 250;
-  const ROWH  = isCompact ? 30 : 34;
+  const NAMEW = NAMEW0;
+  const ROWH  = isCompact ? 32 : 36;
+  const BARH  = isCompact ? 14 : 18;
+  const today = new Date();
+  const todayLabel = `Today · ${today.getDate()} ${MONTHS[today.getMonth()]}`;
+  const GOLDC = BRAND.gold;
   const todayX = axis ? xOf(new Date()) : 0;
   const totalRows = scheduled.length;
 
@@ -155,6 +184,42 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
         </div>
       </div>
 
+      {/* Wave 2: the Gantt sits in the shared ChartCard frame (title, insight, legend). */}
+      <ChartCard T={T} data-chart="timeline" icon={CalendarRange} color={BRAND.gold} pad={isCompact ? SP.md : SP.lg}
+        title="Portfolio timeline"
+        insight={axis
+          ? `${scheduled.length} project${scheduled.length === 1 ? "" : "s"} on the chart${lateN ? ` · ${lateN} past their planned end` : ""} · ${groups.length} campus${groups.length === 1 ? "" : "es"} · click a bar to open it`
+          : "Nothing to draw for these filters"}>
+      {/* Stage legend: what each bar colour means, and a quick stage filter. */}
+      <div data-legend="timeline-stages" style={{ display:"flex", flexWrap:"wrap", alignItems:"center", gap:6, marginBottom:SP.md }}>
+        {Object.entries(STAGE_META).filter(([k]) => stageCounts[k]).map(([k, v]) => {
+          const on = stage === k;
+          return (
+            <button key={k} type="button" className="pmo-focusable pmo-btn" aria-pressed={on}
+              title={on ? "Show every stage" : `Show only ${v.label}`}
+              onClick={() => setStage(on ? "" : k)}
+              style={{ display:"inline-flex", alignItems:"center", gap:isCompact ? 4 : 6, padding:isCompact ? "2px 8px 2px 6px" : "3px 10px 3px 8px", borderRadius:R.pill,
+                border:`1px solid ${on ? v.color : T.border}`, background: on ? `${v.color}22` : "transparent",
+                color: on ? T.text : T.muted, cursor:"pointer", ...TYPE.caption, fontFamily:TYPE.body.fontFamily,
+                opacity: stage && !on ? 0.6 : 1, transition:`opacity ${MOTION.fast}, background ${MOTION.fast}` }}>
+              <span style={{ width:14, height:8, borderRadius:2, background:`${v.color}D9` }} />
+              {isCompact ? v.short || v.label : v.label}<span style={{ color:T.dim }}>{stageCounts[k]}</span>
+            </button>
+          );
+        })}
+        {lateN > 0 && (
+          <span title="Planned end has passed and the project is not closed"
+            style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"3px 10px 3px 8px", ...TYPE.caption, color:T.muted }}>
+            <span style={{ width:14, height:8, borderRadius:2, border:`1px solid ${DATA.danger}`,
+              background:`repeating-linear-gradient(135deg, ${DATA.danger}CC 0 2px, ${DATA.danger}33 2px 4px)` }} />
+            {isCompact ? "Late" : "Past planned end"}<span style={{ color:T.dim }}>{lateN}</span>
+          </span>
+        )}
+        <span style={{ display:"inline-flex", alignItems:"center", gap:6, ...TYPE.caption, color:T.muted, marginLeft:4 }}>
+          <span style={{ width:2, height:12, background:`repeating-linear-gradient(to bottom, ${GOLDC} 0 3px, transparent 3px 5px)` }} /> today
+        </span>
+      </div>
+
       {err && <div style={{ fontSize:12.5, color:T.textOf(T.danger), marginBottom:SP.md }}>{err}</div>}
 
       {!axis ? (
@@ -163,8 +228,8 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
           No projects with both a planned start and end date match these filters.
         </div>
       ) : (
-        <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.lg,
-          overflow:"hidden", boxShadow:T.shadow }}>
+        <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.md,
+          overflow:"hidden" }}>
           <div ref={scroller} className="pmo-scroll" style={{ overflowX:"auto", overflowY:"visible" }}>
             <div style={{ minWidth: NAMEW + chartW }}>
 
@@ -174,18 +239,25 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                 <div style={{ width:NAMEW, flexShrink:0, position:"sticky", left:0, zIndex:4,
                   background:T.surfaceRaised, borderRight:`1px solid ${T.borderStrong}`,
                   padding:"8px 12px", ...TYPE.label, color:T.muted }}>Project</div>
-                <div style={{ position:"relative", width:chartW, height:38 }}>
+                <div style={{ position:"relative", width:chartW, height:50 }}>
                   {axis.months.map((m, i) => {
-                    const jan = m.getMonth() === 0;
+                    const jan = m.getMonth() === 0, qtr = m.getMonth() % 3 === 0;
                     return (
-                      <div key={i} style={{ position:"absolute", left:i*COLW, top:0, width:COLW, height:"100%",
-                        borderLeft:`1px solid ${jan ? T.borderStrong : T.border}`,
+                      <div key={i} style={{ position:"absolute", left:i*COLW, top:0, width:COLW, height:30,
+                        borderLeft:`1px solid ${jan ? T.borderStrong : qtr ? T.borderStrong : T.border}`,
                         display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center" }}>
                         <span style={{ fontSize:10.5, color:T.text, fontWeight: jan ? 700 : 500 }}>{MONTHS[m.getMonth()]}</span>
                         {(jan || i === 0) && <span style={{ fontSize:9, color:T.dim }}>{m.getFullYear()}</span>}
                       </div>
                     );
                   })}
+                  {/* Wave 2: the Today rule's pill (gold, so it never reads as "late"). */}
+                  {todayX > 0 && todayX < chartW && (
+                    <span data-today="" style={{ position:"absolute", left: Math.min(Math.max(todayX, 46), chartW - 46), bottom:3, transform:"translateX(-50%)",
+                      padding:"1px 8px", borderRadius:R.pill, whiteSpace:"nowrap", fontSize:10, fontWeight:700, letterSpacing:".02em",
+                      background: T.mode === "light" ? BRAND.navy : GOLDC, color: T.mode === "light" ? "#FFFFFF" : "#0B2740",
+                      boxShadow:`0 0 12px ${GOLDC}66`, zIndex:2 }}>{todayLabel}</span>
+                  )}
                 </div>
               </div>
 
@@ -193,9 +265,10 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
               <div style={{ position:"relative" }}>
                 {/* today marker, drawn once behind every row */}
                 {todayX > 0 && todayX < chartW && (
-                  <div aria-hidden="true" style={{ position:"absolute", top:0, bottom:0,
-                    left: NAMEW + todayX, width:2, background:`${DATA.danger}CC`, zIndex:2,
-                    pointerEvents:"none" }} />
+                  <div aria-hidden="true" className="ds-breathe" style={{ position:"absolute", top:0, bottom:0,
+                    left: NAMEW + todayX - 1, width:2, zIndex:2, pointerEvents:"none",
+                    background:`repeating-linear-gradient(to bottom, ${GOLDC} 0 6px, transparent 6px 10px)`,
+                    boxShadow:`0 0 10px ${GOLDC}55`, animationDuration:"4.5s" }} />
                 )}
 
                 {(() => { let drawn = 0; return groups.map(([name, list]) => {
@@ -248,11 +321,12 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                               background: hover?.id === r.id ? T.surfaceRaised : T.surface,
                               borderRight:`1px solid ${T.border}`, borderBottom:`1px solid ${T.border}`,
                               padding:"4px 12px", height:ROWH, boxSizing:"border-box", overflow:"hidden" }}>
-                              <div style={{ fontSize:9.5, color:T.dim, fontFamily:"monospace", lineHeight:1.1 }}>
+                              {!isCompact && <div style={{ fontSize:9.5, color:T.dim, fontFamily:"monospace", lineHeight:1.1 }}>
                                 {r.code && r.code !== "-" ? r.code : "\u00A0"}
-                              </div>
-                              <div style={{ fontSize:11.5, color:T.text, lineHeight:1.25,
-                                overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
+                              </div>}
+                              {/* Phones: two lines of name instead of code + one cut line. */}
+                              <div title={r.name} style={{ fontSize:11.5, color:T.text, lineHeight:1.25, overflow:"hidden", overflowWrap:"anywhere",
+                                ...(isCompact ? { display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical", fontSize:11 } : { textOverflow:"ellipsis", whiteSpace:"nowrap" }) }}>
                                 {r._tasks && (
                                   <span title={`${r._roll.task_count} tasks`}
                                     style={{ color:BRAND.blueBright, marginRight:4 }}>▤</span>
@@ -269,7 +343,7 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                               borderBottom:`1px solid ${T.border}`, flexShrink:0 }}>
                               {axis.months.map((m, i) => (
                                 <div key={i} style={{ position:"absolute", left:i*COLW, top:0, bottom:0, width:1,
-                                  background: m.getMonth() === 0 ? T.borderStrong : T.border, opacity:.55 }} />
+                                  background: m.getMonth() % 3 === 0 ? T.borderStrong : T.border, opacity: m.getMonth() % 3 === 0 ? .7 : .45 }} />
                               ))}
                               {/* The committed dates, behind. Only drawn when the
                                   project has tasks and the two actually differ —
@@ -277,23 +351,29 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                               {r._tasks && r._pa && r._pb &&
                                (r._pa.getTime() !== r._s.getTime() || r._pb.getTime() !== r._e.getTime()) && (
                                 <div title="Committed plan"
-                                  style={{ position:"absolute", left:xOf(r._pa), top:(ROWH-19)/2,
-                                    width:Math.max(3, xOf(r._pb) - xOf(r._pa)), height:19,
+                                  style={{ position:"absolute", left:xOf(r._pa), top:(ROWH-BARH-4)/2,
+                                    width:Math.max(3, xOf(r._pb) - xOf(r._pa)), height:BARH+4,
                                     borderRadius:4, border:`1px dashed ${T.borderStrong}`,
                                     background:"transparent", pointerEvents:"none" }} />
                               )}
-                              <div style={{ position:"absolute", left:x, top:(ROWH-15)/2, width:w, height:15,
-                                borderRadius:4, background:`${clr}2E`, border:`1px solid ${clr}99`,
-                                overflow:"hidden" }}>
+                              <div style={{ position:"absolute", left:x, top:(ROWH-BARH)/2, width:w, height:BARH,
+                                borderRadius:5, border:`1px solid ${clr}AA`, overflow:"hidden",
+                                boxShadow: hover?.id === r.id ? `0 4px 14px -4px ${clr}AA` : "none", transition:`box-shadow ${MOTION.fast}`,
+                                // Late bars are hatched, so they never read as the
+                                // (also red) "PDD Not Submitted" stage.
+                                background: late
+                                  ? `repeating-linear-gradient(135deg, ${clr}55 0 3px, ${clr}1A 3px 6px)`
+                                  : `${clr}2E` }}>
                                 {pct > 0 && (
-                                  <div style={{ position:"absolute", left:0, top:0, bottom:0,
-                                    width:`${pct}%`, background:`${clr}D9` }} />
+                                  <div className="ds-grow" style={{ position:"absolute", left:0, top:0, bottom:0,
+                                    width:`${pct}%`, background:`linear-gradient(90deg, ${clr}CC, ${clr})` }} />
                                 )}
                               </div>
-                              {hover?.id === r.id && (
+                              {/* On the page itself: the section around the chart keeps an entrance transform, which a fixed card would be placed against. */}
+                              {hover?.id === r.id && createPortal(
                                 <div data-tour="timeline-card" className="pmo-scale" style={{ position:"fixed", zIndex:60,
                                   left: Math.min(hover.x + 16, window.innerWidth - 268),
-                                  top:  Math.min(hover.y + 14, window.innerHeight - 190),
+                                  top:  Math.min(hover.y + 14, window.innerHeight - 206),
                                   width:250,
                                   background:T.surfaceFloat, border:`1px solid ${T.borderStrong}`,
                                   borderRadius:R.md, boxShadow:T.shadowLg, padding:"9px 11px",
@@ -318,8 +398,7 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                                       <span style={{ color:T.text, textAlign:"right" }}>{v}</span>
                                     </div>
                                   ))}
-                                </div>
-                              )}
+                                </div>, document.body)}
                             </div>
                           </div>
                         );
@@ -332,6 +411,8 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
           </div>
         </div>
       )}
+
+      </ChartCard>
 
       {/* ── Everything the chart cannot show ───────────────────────────────── */}
       {unscheduled.length > 0 && (

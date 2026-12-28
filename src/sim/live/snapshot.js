@@ -9,8 +9,10 @@
 // message bodies and report figures to the plan's own rows, checks the invariants, fingerprints
 // the result and validates it exactly as the simulation tab will. Nothing here writes anywhere:
 // `get` is GET /rest/v1/... only, and the module never calls an RPC.
-import { TABLES, MASK, CAPS, columnsOf, tablePath, scrubContacts, isTextColumn } from "./schema.js";
+import { TABLES, MASK, CAPS, columnsOf, tablePath, scrubContacts, scrubDeep, isTextColumn } from "./schema.js";
 import { TEMPLATES, keyOf, fill } from "./requests.js";
+import { packIds } from "../packs/index.js";
+import { deliverablesIds } from "./deliverables.js";
 import { selectPlan, candidatesOf, detectTestAccounts, testAccountCandidatesOf } from "./select.js";
 import { invariants as invariantsOf, validateSnapshot } from "./validate.js";
 import { canon, fingerprintOf } from "./canon.js";
@@ -58,21 +60,8 @@ async function pool(items, limit, fn) {
 export { detectTestAccounts };
 export const testAccountCandidates = testAccountCandidatesOf;
 
-// ── project_has_deliverables, computed locally (supabase/migrations/20261006_project_deliverables.sql:58-67) ──
-/** CAPEX project and (a linked PDD at "PMO Approved"/"All Approved", or any attachment, any kind,
- *  named PDD…, EPDD… or …charter…). Sorted ids. No RPC is called. */
-export function deliverablesIds(tables) {
-  const capex = new Set((tables.projects || []).filter((p) => p.portfolio === "capex").map((p) => p.id));
-  const yes = new Set();
-  for (const e of tables.epdd_pdds || []) {
-    if (e.linked_project_id && (e.epdd_status === "PMO Approved" || e.epdd_status === "All Approved")) yes.add(e.linked_project_id);
-  }
-  for (const a of tables.project_attachments || []) {
-    const n = a.file_name;
-    if (typeof n === "string" && (/^pdd/i.test(n) || /^epdd/i.test(n) || /charter/i.test(n))) yes.add(a.project_id);
-  }
-  return [...yes].filter((id) => capex.has(id)).sort(cmp);
-}
+// ── project_has_deliverables, computed locally: no RPC is called (deliverables.js) ──
+export { deliverablesIds };
 
 // ── media keys (contract §B.2.4) ─────────────────────────────────────────────
 /** Site-visit rows in key order: uploaded_at desc, then id asc. */
@@ -84,6 +73,12 @@ const mediaRowOf = (r) => ({ id: r.id, project_id: r.project_id, file_name: r.fi
   mime_type: r.mime_type, file_size: r.file_size, uploaded_at: r.uploaded_at });
 
 // ── column policies (schema.js) ──────────────────────────────────────────────
+/** A pack's own cut of a row (text that stays in the portal), after the column policies; validate.js applies it again. */
+const cleaned = (table, row) => (TABLES[table]?.clean ? TABLES[table].clean(row) : row);
+
+/** A value without contact details: text, and the texts inside a list or record. The settings read here are the office's own published pages. */
+const clean = (table, c, v) => (isTextColumn(c) ? scrubContacts(v) : c.type === "j" && table !== "settings" ? scrubDeep(v) : v);
+
 /** Base policies for a table row read from the server: unlisted columns dropped, contacts masked,
  *  `null` columns emptied. `path`, `body` and `figures` wait for the plan (trimRow). */
 function baseRow(table, row) {
@@ -95,9 +90,9 @@ function baseRow(table, row) {
     const v = row[name];
     if (c.policy === "mask") out[name] = v == null || v === "" ? v : MASK[name];
     else if (c.policy === "null") out[name] = null;
-    else out[name] = isTextColumn(c) ? scrubContacts(v) : v;
+    else out[name] = clean(table, c, v);
   }
-  return out;
+  return cleaned(table, out);
 }
 
 /** A report's figures without the top risks' mitigation texts (mitigation_plan has the null policy). */
@@ -107,14 +102,14 @@ export function figuresWithoutMitigation(v) {
   return { ...v, risks: { ...v.risks, top: top.map((r) => (r && typeof r === "object" ? { ...r, mitigation: null } : r)) } };
 }
 
-/** The plan-dependent policies. `ctx` = { mediaKey: Map(id → key), threads: { comments: Set, past_project_updates: Set }, reportId }. */
+/** The plan-dependent policies. `ctx` = { mediaKey: Map(id → key), threads: { table: Set(row ids) }, reportId }. */
 function planValue(table, name, policy, row, v, ctx) {
   if (policy === "path") {
     if (row.id == null) return null;
     const key = ctx.mediaKey.get(row.id);
     return key ? "sim-media/" + key : "sim-unavailable/" + row.id;
   }
-  if (policy === "body") return row.id != null && ctx.threads[table]?.has(row.id) ? scrubContacts(v) : null;
+  if (policy === "body") return row.id != null && ctx.threads[table]?.has(row.id) ? v : null;
   if (policy === "figures") return ctx.reportId != null && row.id === ctx.reportId ? figuresWithoutMitigation(v) : null;
   return v;
 }
@@ -147,9 +142,9 @@ export function sanitizeRow(table, row, ctx, embeds = {}, prefix = "") {
     if (!c) continue;
     if (c.policy === "mask") out[k] = v == null || v === "" ? v : MASK[k];
     else if (c.policy === "null") out[k] = null;
-    else out[k] = planValue(table, k, c.policy, row, isTextColumn(c) ? scrubContacts(v) : v, ctx);
+    else out[k] = planValue(table, k, c.policy, row, clean(table, c, v), ctx);
   }
-  return out;
+  return cleaned(table, out);
 }
 
 // PostgREST "a-b/total" after rows were removed from a body.
@@ -177,18 +172,26 @@ export function reviewIds(plan) {
 export const sameReview = (a, b) => canon(reviewIds(a)) === canon(reviewIds(b));
 
 // ── reading ──────────────────────────────────────────────────────────────────
-/** One table's rows as the server sent them (retried once), before any policy. */
+const PAGE = 1000;   // the most rows the server gives in one answer
+
+/** One table's rows as the server sent them, before any policy; a `paged` table in parts of PAGE rows. */
 async function fetchRows(get, table, ids) {
-  const path = tablePath(table, ids);
-  if (path == null) return [];
+  const path = tablePath(table, ids), { paged, rows: cap } = TABLES[table], rows = [];
+  if (path == null) return rows;
+  for (let part; !part || (paged && part.length === PAGE);) {
+    part = await fetchPart(get, table, paged ? `${path}&limit=${PAGE}&offset=${rows.length}` : path);
+    rows.push(...part);
+    if (rows.length > cap) throw new SnapshotError("size", `${table}: ${rows.length} rows`);
+  }
+  return rows;
+}
+
+/** One read of a table (retried once). */
+async function fetchPart(get, table, path) {
   for (let attempt = 0; attempt < 2; attempt++) {
     let r = null;
     try { r = await get(path); } catch (e) { if (e?.fatal) throw e; r = null; }   // fatal: e.g. signed out, no retry
-    if (r && r.status === 200 && Array.isArray(r.body)) {
-      const rows = TABLES[table].synthetic ? r.body.slice(0, 1).map((x) => ({ id: 1, created_at: x?.created_at ?? null })) : r.body;
-      if (rows.length > TABLES[table].rows) throw new SnapshotError("size", `${table}: ${rows.length} rows`);
-      return rows;
-    }
+    if (r && r.status === 200 && Array.isArray(r.body)) return r.body;
   }
   throw new SnapshotError("read", table);
 }
@@ -205,10 +208,11 @@ async function readResponse(get, path) {
 }
 
 const planIds = (pmo, plan) => ({
-  me: pmo.id, storyId: plan?.story?.id ?? null, storyPmId: plan?.story?.pmId ?? null,
+  me: pmo.id, storyId: plan?.story?.id ?? null, storyPmId: plan?.story?.pmId ?? null, wbsId: plan?.wbs?.id ?? null, wbsPmId: plan?.wbs?.pmId ?? null,
   updatesId: plan?.updates?.projectId ?? null, pastId: plan?.past?.id ?? null, reportId: plan?.report?.id ?? null,
+  ...packIds(plan),
 });
-const planTableIds = (plan) => ({ storyId: plan?.story?.id ?? null, pastId: plan?.past?.id ?? null });
+const planTableIds = (plan) => ({ storyId: plan?.story?.id ?? null, wbsId: plan?.wbs?.id ?? null, pastId: plan?.past?.id ?? null });
 
 async function readPlanTables(get, plan, cache) {
   const ids = planTableIds(plan);
@@ -378,6 +382,7 @@ export async function readSnapshot({
       mediaKey,
       threads: {
         comments: new Set(plan?.updates?.projectId != null ? tables.comments.filter((c) => c.project_id === plan.updates.projectId).map((c) => c.id) : []),
+        past_project_summary: new Set([plan?.past?.id]),
         past_project_updates: new Set(plan?.past?.id != null ? tables.past_project_updates.filter((m) => m.past_project_id === plan.past.id).map((m) => m.id) : []),
       },
       reportId: plan?.report?.id ?? null,

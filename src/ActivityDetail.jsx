@@ -39,8 +39,20 @@ export const fieldLabel = (k) => FIELD_LABELS[k]
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONEY = /amount|bac|total|value_pkr|released|approved/;
 
+// Stage keys as people read them (wave 1: the log showed "identified -> df_review").
+const STAGE_NAMES = { pdd_not_submitted: "PDD Not Submitted", identified: "PDD Submitted", df_review: "DF Review",
+  ed_review: "ED Review", mt_review: "MT Review", approved: "Approved", closed: "Closed" };
+const stageName = (w) => STAGE_NAMES[w] || w;
+// A stored summary for display: "a -> b" stage moves and underscore stage keys become names, "->" an arrow.
+// Plain words such as "approved" elsewhere in a sentence are left alone. The stored text is unchanged.
+export const readableSummary = (s) => typeof s !== "string" ? s : s
+  .replace(/\b([a-z_]+)\s*->\s*([a-z_]+)\b/g, (m, a, b) => `${stageName(a)} → ${stageName(b)}`)
+  .replace(/\b(pdd_not_submitted|df_review|ed_review|mt_review)\b/g, (m) => STAGE_NAMES[m])
+  .replace(/\s*->\s*/g, " → ");
+
 export function fmtValue(k, v, names) {
   if (v === null || v === undefined || v === "") return "—";
+  if (k === "workflow_stage" && typeof v === "string" && STAGE_NAMES[v]) return STAGE_NAMES[v];
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "number" || (typeof v === "string" && MONEY.test(k) && /^-?\d+(\.\d+)?$/.test(v))) {
     const n = Number(v);
@@ -81,6 +93,41 @@ export function detailRows(e, names) {
     .map(([k, v]) => ({ k, label: fieldLabel(k), value: fmtValue(k, v, names) }));
 }
 
+// Wave 2: one change as chips, old (struck through) → new; long values are clamped and shown whole on hover.
+function Diff({ T, from, to, compact }) {
+  const chip = (txt, on) => (
+    <span title={typeof txt === "string" ? txt : undefined} style={{ display: "inline-block", maxWidth: compact ? 220 : "100%", padding: "1px 8px",
+      borderRadius: R.pill, fontSize: compact ? 11.5 : 12, lineHeight: 1.6, verticalAlign: "middle", overflow: "hidden", textOverflow: "ellipsis",
+      whiteSpace: compact ? "nowrap" : "normal", overflowWrap: "anywhere",
+      color: on ? T.text : T.muted, fontWeight: on ? 600 : 500,
+      background: on ? `${T.positive}1F` : (T.mode === "dark" ? "rgba(255,255,255,0.05)" : "rgba(16,42,71,0.06)"),
+      border: `1px solid ${on ? `${T.positive}40` : T.border}`,
+      textDecoration: on ? "none" : "line-through", textDecorationColor: `${T.dim}99` }}>{txt}</span>
+  );
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0, maxWidth: "100%" }}>
+      {chip(from, false)}<span aria-label="changed to" style={{ color: T.dim, fontSize: 12 }}>→</span>{chip(to, true)}
+    </span>
+  );
+}
+
+/** The first few changed fields of an entry as "Label: old → new" chips (nothing for adds, deletes and plain notes). */
+export function DiffChips({ T, entry, names, max = 3 }) {
+  const rows = detailRows(entry, names).filter(r => r.from !== undefined);
+  if (!rows.length) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginTop: 7, minWidth: 0 }}>
+      {rows.slice(0, max).map(r => (
+        <span key={r.k} style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0, maxWidth: "100%", flexWrap: "wrap" }}>
+          <span style={{ ...TYPE.caption, color: T.muted, fontWeight: 600 }}>{r.label}</span>
+          <Diff T={T} from={r.from} to={r.to} compact />
+        </span>
+      ))}
+      {rows.length > max && <span style={{ ...TYPE.caption, color: T.dim, alignSelf: "center" }}>+{rows.length - max} more</span>}
+    </div>
+  );
+}
+
 export function ActivityDetails({ T, entry, names }) {
   const rows = detailRows(entry, names);
   if (!rows.length) {
@@ -88,17 +135,13 @@ export function ActivityDetails({ T, entry, names }) {
   }
   const change = rows[0].from !== undefined;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, max-content) 1fr", gap: "6px 14px",
-      fontSize: 12, lineHeight: 1.5 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(110px, max-content) 1fr", gap: "8px 14px",
+      fontSize: 12, lineHeight: 1.5, alignItems: "baseline" }}>
       {rows.map(r => (
         <div key={r.k} style={{ display: "contents" }}>
           <div style={{ color: T.muted, fontWeight: 600 }}>{r.label}</div>
           {change ? (
-            <div style={{ color: T.text, minWidth: 0, overflowWrap: "anywhere" }}>
-              <span style={{ color: T.dim, textDecoration: "line-through", textDecorationColor: `${T.dim}80` }}>{r.from}</span>
-              <span style={{ color: T.muted, margin: "0 6px" }}>→</span>
-              <span style={{ fontWeight: 600 }}>{r.to}</span>
-            </div>
+            <div style={{ color: T.text, minWidth: 0 }}><Diff T={T} from={r.from} to={r.to} /></div>
           ) : (
             <div style={{ color: T.text, minWidth: 0, overflowWrap: "anywhere" }}>{r.value}</div>
           )}
@@ -183,7 +226,7 @@ export function BurstList({ T, entry, fmtTime }) {
       {entry._burst.map(b => (
         <div key={b.id} style={{ display: "flex", gap: 10, fontSize: 12, lineHeight: 1.45 }}>
           <span style={{ color: T.dim, flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>{fmtTime(b.created_at)}</span>
-          <span style={{ color: T.text, minWidth: 0, overflowWrap: "anywhere" }}>{b.summary || "—"}</span>
+          <span style={{ color: T.text, minWidth: 0, overflowWrap: "anywhere" }}>{readableSummary(b.summary) || "—"}</span>
         </div>
       ))}
     </div>

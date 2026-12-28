@@ -5,8 +5,8 @@
      devices per PDD and one email per run listing them, once the code review is
      ready (and the AI reading, or 15 minutes have passed). The link opens that
      PDD in the portal (?review=<id>).
-   · The sync failing 3 runs in a row (15 minutes) → one alert; the first good
-     run afterwards → one "working again" note.
+   · A working day reaches noon and E-PDD has not been read that day → one
+     message. This function's own work fails 3 times in a row → one message.
 
    Recipients are the same as the 9 am deadline digest: active PMO users with
    email notifications on, copied to MAIL_CC. Project managers are never
@@ -14,6 +14,7 @@
    ───────────────────────────────────────────────────────────────────────────── */
 
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
+import { mailSafe, withFixedCc } from "../_shared/mailText.ts";
 
 type Row = Record<string, unknown>;
 export const PORTAL_URL = "https://pmoriphah.github.io/riphah-pmo-portal/";
@@ -42,6 +43,19 @@ export async function pmoRecipients(ctx: Ctx): Promise<Recipient[]> {
     .map((u: Row) => ({ id: String(u.id), email: String(u.email).trim(), name: String(u.full_name || u.username || "there").trim() }));
 }
 
+// People copied on every request for an update or a status sent to a project manager (PMO, 10 Dec 2026:
+// Saad Sharjeel): the PMO-only setting request_cc {"user_ids": [...]}. Active accounts with an email only;
+// the person who asked is never copied on their own request.
+export async function requestCc(ctx: Ctx, exceptId?: string): Promise<Recipient[]> {
+  const s = await ctx.rest("settings?key=eq.request_cc&select=value").then(r => r.json()).catch(() => []);
+  const ids = ((Array.isArray(s) ? s[0]?.value?.user_ids : null) ?? []).map(String).filter((x: string) => /^[0-9a-f-]{36}$/.test(x) && x !== exceptId);
+  if (!ids.length) return [];
+  const r = await ctx.rest(`user_profiles?id=in.(${ids.join(",")})&is_active=eq.true&select=id,email,full_name,username`);
+  const j = await r.json().catch(() => []);
+  return (Array.isArray(j) ? j : []).filter((u: Row) => String(u.email ?? "").trim())
+    .map((u: Row) => ({ id: String(u.id), email: String(u.email).trim(), name: String(u.full_name || u.username || "").trim() }));
+}
+
 export async function push(ctx: Ctx, userIds: string[], n: { title: string; body: string; tag: string; url: string }) {
   if (!userIds.length) return { sent: 0, skipped: "no recipients" };
   try {
@@ -56,20 +70,22 @@ export async function push(ctx: Ctx, userIds: string[], n: { title: string; body
 // `cc: false` sends to the recipients alone (used for the PMO's test message).
 export type Sent = { r: Recipient; ok: boolean; error?: string; cc?: number };
 // `cc` may also be a list of addresses (the welcome email's own CC list, 8 Oct 2026).
-export async function mail(to: Recipient[], subject: string, text: string, html: string, cc: boolean | string[] = true): Promise<Sent[]> {
+export async function mail(to: Recipient[], subject: string, text: string, html: string, cc: boolean | string[] = true,
+                           extraCc: string[] = []): Promise<Sent[]> {
   const user = Deno.env.get("GMAIL_USER"), pass = Deno.env.get("GMAIL_APP_PASSWORD");
   if (!user || !pass) return to.map(r => ({ r, ok: false, error: "GMAIL_USER / GMAIL_APP_PASSWORD not configured" }));
   const fromName = (toAscii(Deno.env.get("MAIL_FROM_NAME") || DEFAULT_FROM_NAME).replace(/["\\]/g, "")) || DEFAULT_FROM_NAME;
   const replyTo = toAscii(Deno.env.get("MAIL_REPLY_TO") || "");
-  const ccList = (Deno.env.get("MAIL_CC") ?? DEFAULT_CC.join(",")).split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  const ccList = withFixedCc((Deno.env.get("MAIL_CC") ?? DEFAULT_CC.join(",")).split(","));
   const client = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: user, password: pass } } });
   const out: Sent[] = [];
   try {
     for (const r of to) {
-      const c = (Array.isArray(cc) ? cc.map(x => x.trim().toLowerCase()) : cc ? ccList : []).filter(a => a && a !== r.email.toLowerCase());
+      const c = [...new Set([...(Array.isArray(cc) ? cc.map(x => x.trim().toLowerCase()) : cc ? ccList : []),
+                             ...extraCc.map(x => x.trim().toLowerCase())])].filter(a => a && a !== r.email.toLowerCase());
       try {
         await client.send({ from: `"${fromName}" <${user}>`, to: r.email, ...(c.length ? { cc: c } : {}),
-          ...(replyTo ? { replyTo } : {}), subject: toAscii(subject), content: text, html });
+          ...(replyTo ? { replyTo } : {}), subject: toAscii(subject), content: mailSafe(text), html: mailSafe(html) });
         out.push({ r, ok: true, cc: c.length });
       } catch (e) { out.push({ r, ok: false, error: String((e as Error)?.message ?? e).slice(0, 300) }); }
     }
@@ -122,7 +138,7 @@ export function newPddEmail(name: string, ps: PddNote[]) {
     `<h1 style="font-size:20px;color:#0D1929;margin:0 0 10px;font-weight:700;line-height:1.35;">${esc(n === 1 ? `A ${ps[0].resubmitted ? "resubmitted" : "new"} PDD is waiting in Manage PMO Form` : `${n} PDDs are waiting in Manage PMO Form`)}</h1>
      <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 22px;">Hello <strong>${esc(name)}</strong>, the portal has copied ${n === 1 ? "it" : "them"} with all files and run the checks. Approve or reject in the E-PDD portal as usual; the review page has a suggested reply you can paste.</p>
      ${ps.map(card).join("")}
-     <p style="font-size:12px;color:#8AA0B5;margin:6px 0 0;line-height:1.6;">The result is set by the code checks. The AI reading is guidance only. Checked every 5 minutes; one email per check that finds something new.</p>`);
+     <p style="font-size:12px;color:#8AA0B5;margin:6px 0 0;line-height:1.6;">The result is set by the code checks. The AI reading is guidance only. E-PDD is read every 30 minutes; one email per reading that finds something new.</p>`);
   const text = `Riphah International University - Project Management Office
 PMO Review
 
@@ -141,15 +157,12 @@ Project Management Office, Riphah International University. Please do not reply.
   return { subject, text: toAscii(text), html };
 }
 
-export function healthEmail(name: string, down: boolean, detail: string, since: string) {
-  const subject = down ? "PMO Review: the E-PDD check is failing" : "PMO Review: the E-PDD check is working again";
-  const body = down
-    ? `The portal has not been able to read the E-PDD portal since ${since} (3 checks in a row). New PDDs will not appear in PMO Review until this is fixed. Last error: ${detail}`
-    : `The portal is reading the E-PDD portal again (since ${since}). Anything that arrived in the meantime has now been copied and checked.`;
-  const html = shell(down ? "#E4576B" : "#2E9E6A", "PMO Review",
-    `<h1 style="font-size:20px;color:#0D1929;margin:0 0 10px;font-weight:700;">${esc(down ? "The E-PDD check is failing" : "The E-PDD check is working again")}</h1>
-     <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 18px;">Hello <strong>${esc(name)}</strong>, ${esc(body)}</p>
-     ${down ? `<p style="font-size:13px;color:#3A5068;line-height:1.7;margin:0 0 18px;">Common causes: the E-PDD password was changed (update the Vault secret <code>epdd_password</code>), or the E-PDD portal is down. Until then, check Manage PMO Form in the E-PDD portal directly.</p>` : ""}
-     <a href="${PORTAL_URL}" style="display:inline-block;background:#185078;color:#ffffff;text-decoration:none;padding:12px 30px;border-radius:8px;font-weight:700;font-size:14px;">Open the PMO Portal</a>`);
-  return { subject, text: toAscii(`${subject}\n\nHello ${name},\n\n${body}\n\n${PORTAL_URL}`), html };
+/** To the PMO only: PDDs do not come in, or are not being checked. */
+export function healthEmail(name: string, subject: string, [body, what]: string[]) {
+  const html = shell("#E2A83D", "PMO Review",
+    `<h1 style="font-size:20px;color:#0D1929;margin:0 0 10px;font-weight:700;">${esc(subject)}</h1>
+     <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 14px;">Hello <strong>${esc(name)}</strong>, ${esc(body)}</p>
+     <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 20px;">${esc(what)}</p>
+     <a href="https://pmo.riphah.edu.pk" style="display:inline-block;background:#185078;color:#ffffff;text-decoration:none;padding:12px 30px;border-radius:8px;font-weight:700;font-size:14px;">Open E-PDD</a>`);
+  return { subject, text: toAscii(`${subject}\n\nHello ${name},\n\n${body}\n\n${what}\n\nhttps://pmo.riphah.edu.pk`), html };
 }

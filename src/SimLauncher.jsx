@@ -165,8 +165,8 @@ function MediaTile({ T, row, url, out, failedWhy, onToggle, disabled }) {
 // ── Shared with senior management (src/simShare.js) ──────────────────────────
 // What a ticked guest receives (plan §A, decision 1): agreed by the PMO each time they share.
 const RECEIVE_TEXT = "Each ticked guest receives this presentation exactly as I see it, including parts only the PMO sees in the portal "
-  + "(past projects with their notes, the monthly reports list with drafts and the opened report's figures, the PMO Review count, "
-  + "the time of the last Activity Log entry, other people's read markers), and the data file behind it while it is shared. "
+  + "(the cash flows, past projects with their notes, monthly reports with their drafts, the proposals in PMO Review, the SAP figures, the inventory, "
+  + "the assistant's suggestions, the PMO's achievements and tasks, the list of users, the Activity Log, other people's read markers), and the data file behind it while it is shared. "
   + "Contact details stay hidden. Stopping a share does not recall a copy a guest has already loaded or saved, and a download link "
   + "a guest made while it was shared keeps working until its files are removed (Stop sharing, Replace and expiry remove them).";
 // The preview site and the live portal use one database; each keeps its own share (sim_shares.site).
@@ -835,7 +835,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
         ) : (
           <>
             <Note T={T}>
-              {narration.totals?.words ?? "—"} words · about {fmtClock(narration.totals?.at135)} at 135 words a minute, {fmtClock(narration.totals?.at150)} at 150 · limit 2:30.
+              {narration.totals?.words ?? "—"} words · about {fmtClock(narration.totals?.at135)} at 135 words a minute, {fmtClock(narration.totals?.at150)} at 150 · limit 4:00.
               {" "}The simulation tab rehearses every scene before Start and may switch a line to a shorter or general one.
             </Note>
             {(narration.notes || []).map((n, i) => <Note key={i} T={T} tone={T.warning}>{n}</Note>)}

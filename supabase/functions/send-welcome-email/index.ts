@@ -13,7 +13,12 @@
 // Nothing is ever sent automatically (rule: PMs are emailed only when the PMO
 // presses Send on a previewed message). Logged in notifications_log as
 // channel "welcome-email" (the password is never logged).
-import { composeWelcome, type WelcomeProject, type PastProject } from "./email.ts";
+//
+// 10 Dec 2026 (PMO, first for Saad Sharjeel): `sign_in: "google"` for someone
+// on the Google sign-in list (active) shows the Google button and never sets
+// or sends a password; a guest with no projects of their own gets the viewer
+// version (what they can see and do, three figures instead of project tables).
+import { composeWelcome, type WelcomeProject, type PastProject, type ViewerInfo } from "./email.ts";
 import { mail, log, PORTAL_URL, type Ctx } from "../epdd-sync/notify.ts";
 
 const CORS = {
@@ -26,7 +31,8 @@ const json = (b: unknown, status = 200) =>
 type Row = Record<string, unknown>;
 // The screenshots in the email, served from the commit that added them (works
 // before and after a site deploy; the same files are in public/email).
-const IMG_BASE = "https://raw.githubusercontent.com/PMORiphah/riphah-pmo-portal/cdbd095a8789ef6b98e5ff0d121dd7a5a1254fc3/public/";
+// b7d851d added the Google sign-in screenshots (the older files are unchanged there).
+const IMG_BASE = "https://raw.githubusercontent.com/PMORiphah/riphah-pmo-portal/b7d851d0481135ed2f6ce4a6cce395e32849412d/public/";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -48,12 +54,13 @@ Deno.serve(async (req: Request) => {
     .then(r => r.json()).catch(() => false);
   if (isPmo !== true) return json({ error: "Forbidden: PMO role required" }, 403);
 
-  const body = await req.json().catch(() => ({})) as { user_id?: string; note?: string; password?: string; mode?: string; cc?: unknown[] };
+  const body = await req.json().catch(() => ({})) as { user_id?: string; note?: string; password?: string; mode?: string; cc?: unknown[]; sign_in?: string };
   const id = String(body.user_id ?? "");
   const mode = body.mode === "send" ? "send" : body.mode === "test" ? "test" : "preview";
   if (!/^[0-9a-f-]{36}$/.test(id)) return json({ error: "user_id required" }, 400);
   const note = String(body.note ?? "").slice(0, 600);
-  const password = body.password ? String(body.password) : "";
+  const wantsGoogle = body.sign_in === "google";
+  const password = body.password && !wantsGoogle ? String(body.password) : "";
   if (password && password.length < 8) return json({ error: "The password must be at least 8 characters." }, 400);
 
   const person = ((await (await rest(`user_profiles?id=eq.${id}&select=id,username,full_name,email,role,is_active`)).json()) as Row[])?.[0];
@@ -73,9 +80,32 @@ Deno.serve(async (req: Request) => {
   const cc = [...new Set((Array.isArray(body.cc) ? body.cc : Array.isArray(setting?.cc) ? setting!.cc as unknown[] : []).map(x => String(x).trim().toLowerCase())
     .filter(x => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)))];
 
+  // Google sign-in only for someone on the list and switched on.
+  let google = false;
+  if (wantsGoogle) {
+    const g = ((await (await rest(`google_allowlist?email=eq.${encodeURIComponent(email.toLowerCase())}&select=active`)).json()) as Row[])?.[0];
+    if (!g?.active) return json({ error: "This person is not on the Google sign-in list (or is switched off). Choose Username instead." }, 400);
+    google = true;
+  }
+  // A guest with no projects of their own: the viewer version.
+  const isViewer = person.role === "guest" && projects.length === 0;
+  let viewer: ViewerInfo | undefined;
+  if (isViewer) {
+    const ids = async (k: string) => {
+      const v = ((await (await rest(`settings?key=eq.${k}&select=value`)).json()) as Row[])?.[0]?.value as Row | undefined;
+      return (Array.isArray(v?.user_ids) ? v!.user_ids as unknown[] : []).map(String);
+    };
+    const pastViewer = (await ids("past_viewers")).includes(id);
+    const all = (await (await rest("projects?select=campus")).json()) as Row[];
+    const allPast = pastViewer ? (await (await rest("past_projects?select=id")).json()) as Row[] : past;
+    viewer = { projects: all.length, sites: new Set(all.map(r => r.campus).filter(Boolean)).size,
+      past: allPast.length, pastViewer, copied: (await ids("request_cc")).includes(id) };
+  }
+
   const name = String(person.full_name || person.username);
   const e = composeWelcome({ name, username: String(person.username), projects, past, password: password || null,
-    note, imgBase: IMG_BASE, portalUrl: PORTAL_URL });
+    note, imgBase: IMG_BASE, portalUrl: PORTAL_URL, signIn: google ? "google" : "password", email,
+    audience: isViewer ? "viewer" : "pm", viewer });
 
   if (mode === "preview") return json({ ok: true, to: email, cc, ...e });
 
@@ -102,7 +132,7 @@ Deno.serve(async (req: Request) => {
   const sent = await mail([{ id, email, name }], e.subject, e.text, e.html, cc);
   await log(ctx, [{ recipient_id: id, recipient_address: email, channel: "welcome-email",
     status: sent[0]?.ok ? "sent" : "failed",
-    detail: `by ${me.id}; ${projects.length}+${past.length} projects; cc ${sent[0]?.cc ?? 0}; password ${password ? "set and included" : "not included"}${sent[0]?.error ? `; ${sent[0].error}` : ""}` }]);
+    detail: `by ${me.id}; ${isViewer ? "viewer; " : ""}${google ? "google; " : ""}${projects.length}+${past.length} projects; cc ${sent[0]?.cc ?? 0}; password ${password ? "set and included" : "not included"}${sent[0]?.error ? `; ${sent[0].error}` : ""}` }]);
   return sent[0]?.ok ? json({ ok: true, sent_to: email, cc: sent[0]?.cc ?? 0, password_set: !!password })
     : json({ error: `${sent[0]?.error ?? "Sending failed"}${password ? " (the new password was already set)" : ""}` }, 502);
 });

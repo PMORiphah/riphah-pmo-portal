@@ -33,7 +33,7 @@ export function projectRun(lines, scenes, wpm, waits = {}) {
  */
 export function projectGoverned(lines, scenes, wpm, waits = {}) {
   const byId = new Map((lines || []).map((l) => [l.id, l]));
-  const list = timingScenes(scenes).sort((a, b) => a.n - b.n);
+  const list = timingScenes(scenes);
   const ls = (sc) => sc.lines.map((id) => byId.get(id)).filter(Boolean);
   const full = list.map((sc) => sceneSeconds(ls(sc), wpm, { waits: waits[sc.n] || 0 }));
   let t = 0;

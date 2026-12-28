@@ -7,9 +7,11 @@
 //  All of them take `T` (the active theme) and read tokens from it, which is
 //  why light and dark both come out right without per-component branching.
 // ─────────────────────────────────────────────────────────────────────────────
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from "react";
 import { createPortal } from "react-dom";
 import { TYPE, SP, R, MOTION, AURORA } from "./theme.js";
+import { useEscape } from "./useEscape.js";
+import { brandSerif } from "./brandSerif.js";
 
 // ─── FONTS + GLOBAL MOTION ───────────────────────────────────────────────────
 export const injectGlobals = () => {
@@ -31,19 +33,6 @@ export const injectGlobals = () => {
     @keyframes pmoDrift   { 0%,100% { transform:translate(0,0) scale(1); } 50% { transform:translate(-1.5%,1%) scale(1.03); } }
     @keyframes pmoSlideR  { from { opacity:0; transform:translateX(14px); } to { opacity:1; transform:none; } }
     @keyframes pmoRise    { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
-    /* A richer entrance for the tour invite card specifically — scale plus
-       rise plus a brief brighter flash on arrival, settling into a slow
-       breathing glow. This is an invitation, not an alert, so the pulse
-       stays gentle and slow rather than urgent. */
-    @keyframes pmoInviteRise {
-      0%   { opacity:0; transform:translateY(18px) scale(.94); }
-      60%  { opacity:1; transform:translateY(-2px) scale(1.01); }
-      100% { opacity:1; transform:none; }
-    }
-    @keyframes pmoInviteGlow {
-      0%,100% { filter: drop-shadow(0 0 0 rgba(216,152,64,0)); }
-      50%     { filter: drop-shadow(0 0 16px rgba(216,152,64,.35)); }
-    }
     /* Icon micro-animations (§6). Each runs once on hover and is deliberately
        tiny — a few pixels, under 400ms. */
     @keyframes pmoNudgeUp { 0%{transform:translateY(0)} 45%{transform:translateY(-2.5px)} 100%{transform:translateY(0)} }
@@ -278,18 +267,6 @@ export const injectGlobals = () => {
     .pmo-hot .pmo-verdict-dot { animation: pmoDotWake .9s ease-out 1; }
     .pmo-hot .pmo-verdict-dot::after { animation-duration: 1.5s; }
 
-    /* Tour: the ring arriving on a settled spotlight (TourGuide.jsx). */
-    @keyframes pmoTourArrive {
-      0%   { opacity:0; transform: scale(1.06); }
-      45%  { opacity:1; transform: scale(1); }
-      100% { opacity:.55; transform: scale(1); }
-    }
-    .pmo-tour-arrive {
-      position:absolute; inset:-3px; border-radius:14px; pointer-events:none; opacity:.55;
-      box-shadow: 0 0 0 2px var(--tour-ring), 0 0 22px 2px var(--tour-ring);
-      animation: pmoTourArrive .7s cubic-bezier(.2,.8,.3,1) forwards;
-    }
-
     /* §5 — after a while without input the room quietens; movement wakes it. */
     html[data-idle="1"] .pmo-aurora i { animation-duration: 78s, 78s; opacity:.72; }
     html[data-idle="1"] .pmo-live-dot { animation-duration: 5.2s; }
@@ -396,6 +373,8 @@ export const injectGlobals = () => {
     .pmo-in      { animation: pmoIn .34s ${MOTION.ease} backwards; }
     .pmo-fade    { animation: pmoFade .28s ease backwards; }
     .pmo-scale   { animation: pmoScaleIn .2s ${MOTION.ease}; }
+    @keyframes pmoSheetIn { from { transform: translateY(100%); } to { transform: none; } }
+    .pmo-dlg-sheet { animation: pmoSheetIn .28s cubic-bezier(.16,1,.3,1); }
     .pmo-slide-r { animation: pmoSlideR .26s ${MOTION.ease} backwards; }
     .pmo-drift   { animation: pmoDrift 20s ease-in-out infinite; }
     .pmo-pulse   { animation: pmoPulse 2.4s ease-in-out infinite; }
@@ -500,31 +479,24 @@ export const injectGlobals = () => {
        covered by a tooltip it just asked for. */
     body.pmo-touring [role="tooltip"] { z-index: 1850 !important; }
 
-    /* Faded inside a spotlight: part of the highlighted area the current step
-       is explicitly not talking about. */
-    .pmo-tour-dim { opacity:.22 !important; filter:grayscale(.7);
-      transition:opacity .3s ease, filter .3s ease; }
-    @media (prefers-reduced-motion: reduce){ .pmo-tour-dim { transition:none; } }
-
     .pmo-card-in { animation: pmoIn .34s ${MOTION.ease} backwards; }
     .pmo-fade-in { animation: pmoFade .28s ease backwards; }
     .pmo-pulse-dot { animation: pmoPulse 2.4s ease-in-out infinite; }
     .pmo-mesh { animation: pmoDrift 20s ease-in-out infinite; }
     .pmo-skeleton { background-repeat:no-repeat; animation: pmoShimmer 1.5s ease-in-out infinite; }
-    .pmo-invite-card { animation: pmoInviteRise .5s cubic-bezier(.2,.8,.3,1), pmoInviteGlow 3.6s ease-in-out .5s infinite; }
 
     @media (prefers-reduced-motion: reduce) {
-      .pmo-in,.pmo-fade,.pmo-scale,.pmo-slide-r,.pmo-drift,.pmo-pulse,.pmo-skeleton,.pmo-rise,
+      .pmo-in,.pmo-fade,.pmo-scale,.pmo-dlg-sheet,.pmo-slide-r,.pmo-drift,.pmo-pulse,.pmo-skeleton,.pmo-rise,
       .pmo-aurora i,.pmo-scan::after,.pmo-breathe,.pmo-grow,.pmo-reveal,
       .pmo-page,.pmo-panel-r,.pmo-panel-l,.pmo-kenburns,
       .pmo-signin-out,.pmo-card-out,.pmo-confirm,
       .pmo-mote,.pmo-lp1,.pmo-lp2,.pmo-lp3,.pmo-li,.pmo-crest-ring,.pmo-sweep::after,.pmo-field-focus,
-      .pmo-live-dot,.pmo-awaiting,.pmo-verdict,.pmo-verdict-dot,.pmo-verdict-dot::after,.pmo-tour-arrive,.pmo-near,.pmo-near::before,.pmo-worldlight,
+      .pmo-live-dot,.pmo-awaiting,.pmo-verdict,.pmo-verdict-dot,.pmo-verdict-dot::after,.pmo-near,.pmo-near::before,.pmo-worldlight,
       .pmo-world,.pmo-aurora,.pmo-tilt > *,.pmo-tilt .pmo-ico-layer,
       .pmo-btn:active,
       .pmo-sheen,.pmo-hot .pmo-sheen::after,.pmo-hot .pmo-ico-up,.pmo-hot .pmo-ico-tick,
       .pmo-hot .pmo-ico-pulse,.pmo-hot .pmo-ico-shift,
-      .pmo-card-in,.pmo-fade-in,.pmo-pulse-dot,.pmo-mesh,.pmo-invite-card { animation:none !important; }
+      .pmo-card-in,.pmo-fade-in,.pmo-pulse-dot,.pmo-mesh { animation:none !important; }
       .pmo-lift:hover { transform:none !important; }
       * { transition-duration:.01ms !important; }
     }
@@ -783,10 +755,12 @@ export function Button({
 
   const variants = {
     primary: { bg: hover ? T.blueBright : T.blue, fg:"#fff", border:"transparent", shadow:`0 2px 10px ${T.blue}44` },
-    accent:  { bg: hover ? `${c}2E` : `${c}1F`,   fg:c,      border:`${c}55`,      shadow:"none" },
+    accent:  { bg: hover ? `${c}2E` : `${c}1F`,   fg:T.textOf ? T.textOf(c) : c,     border:`${c}55`,      shadow:"none" },
     ghost:   { bg: hover ? T.rowHover : "transparent", fg: hover ? T.text : T.muted, border:T.border, shadow:"none" },
     subtle:  { bg: hover ? T.rowHover : "transparent", fg: hover ? T.text : T.muted, border:"transparent", shadow:"none" },
     danger:  { bg: hover ? `${T.danger}2E` : `${T.danger}1A`, fg:T.danger, border:`${T.danger}55`, shadow:"none" },
+    // Wave 2: the gold primary of dialogs and heroes (navy text on gold clears AA in both modes).
+    gold:    { bg: hover ? `linear-gradient(180deg, ${T.gold}, ${T.goldDeep})` : T.gold, fg:"#0B2740", border:"transparent", shadow:`0 2px 12px ${T.gold}44` },
   }[variant];
 
   return (
@@ -857,8 +831,8 @@ export function IconButton({ T, icon:Icon, onClick, title, tone, size = 15, acti
       <Icon size={size} strokeWidth={2} />
       {badge > 0 && (
         <span style={{
-          position:"absolute", top:2, right:2, minWidth:15, height:15, padding:"0 4px",
-          borderRadius:R.pill, background:T.danger, color:"#fff",
+          position:"absolute", top:-3, right:-3, minWidth:15, height:15, padding:"0 4px",
+          borderRadius:R.pill, background:`color-mix(in srgb, ${T.danger} 72%, #5A0018)`, color:"#fff",
           fontSize:9.5, fontWeight:700, fontFamily:TYPE.body.fontFamily,
           display:"flex", alignItems:"center", justifyContent:"center",
           boxShadow:`0 0 0 2px ${T.surface}`,
@@ -1287,70 +1261,120 @@ export function EmptyState({ T, icon:Icon, title, message, action, tone, compact
   );
 }
 
-// ─── MODAL ───────────────────────────────────────────────────────────────────
-// Replaces 11 separately-styled overlays. Handles Escape, scroll lock, backdrop
-// click and focus, so no page has to reimplement them.
-export function Modal({ T, title, sub, onClose, children, footer, width = 560, icon:Icon, isMobile }) {
+// ─── DIALOG / MODAL ──────────────────────────────────────────────────────────
+// Wave 2 (Dec 2026): one Dialog for every window. Portalled to <body> (so a
+// parent's transform/filter/overflow can never clip or blur it), Escape through
+// the shared useEscape stack (only the top window closes), a focus trap that
+// cycles Tab inside the window and gives focus back on close, outside click,
+// scroll lock, a Fraunces title and, on phones, a bottom sheet with a grab bar.
+// `Modal` keeps its old props and now delegates here, so every Modal gains it.
+const FOCUSABLE = 'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+
+export function Dialog({
+  T, open = true, title, sub, icon:Icon, onClose, children, footer, width = 560,
+  isMobile, tone, closeOnOutside = true, escape = true, bodyStyle, headerRight, zIndex = 1000, ...rest
+}) {
+  const vp = useViewport();
+  const sheet = isMobile ?? vp.isMobile;
+  const panel = useRef(null);
+  const titleId = useRef("dlg-" + Math.random().toString(36).slice(2, 9)).current;
+  useEscape(onClose, open && escape);
+
   useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-    document.addEventListener("keydown", onKey);
+    if (!open) return undefined;
+    const back = document.activeElement;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [onClose]);
+    // Leave focus where an autoFocus field put it; otherwise focus the window itself
+    // (not the first field, which would pop the keyboard open on phones).
+    const t = setTimeout(() => {
+      const el = panel.current;
+      if (el && !el.contains(document.activeElement)) el.focus({ preventScroll:true });
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      document.body.style.overflow = prev;
+      try { if (back && back.focus && document.contains(back)) back.focus({ preventScroll:true }); } catch { /* ignore */ }
+    };
+  }, [open]);
 
-  return (
+  if (!open) return null;
+  const c = tone || T.gold;
+  const onKeyDown = (e) => {
+    if (e.key !== "Tab" || !panel.current) return;
+    const f = [...panel.current.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null || el === document.activeElement);
+    if (!f.length) { e.preventDefault(); return; }
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+
+  const node = (
     <div
-      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
+      data-dialog-backdrop=""
+      onMouseDown={(e) => { if (closeOnOutside && e.target === e.currentTarget) onClose?.(); }}
       style={{
-        position:"fixed", inset:0, zIndex:1000,
+        position:"fixed", inset:0, zIndex,
         background: T.mode === "dark" ? "rgba(3,8,16,0.72)" : "rgba(12,30,51,0.42)",
         backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)",
-        display:"flex", alignItems: isMobile ? "flex-end" : "center", justifyContent:"center",
-        padding: isMobile ? 0 : SP.xl,
+        display:"flex", alignItems: sheet ? "flex-end" : "center", justifyContent:"center",
+        padding: sheet ? 0 : SP.xl,
         animation:"pmoFade .18s ease",
       }}
     >
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" style={{
-        width: isMobile ? "100%" : width, maxWidth:"100%",
-        maxHeight: isMobile ? "92vh" : "88vh",
+      <div ref={panel} {...dataProps(rest)} className={`${sheet ? "pmo-dlg-sheet" : "pmo-scale"} pmo-scroll`} role="dialog" aria-modal="true"
+        aria-labelledby={title ? titleId : undefined} aria-label={!title ? rest["aria-label"] : undefined}
+        tabIndex={-1} onKeyDown={onKeyDown} style={{
+        width: sheet ? "100%" : width, maxWidth:"100%",
+        maxHeight: sheet ? "92vh" : "88vh",
         background:T.surface,
         border:`1px solid ${T.border}`,
-        borderRadius: isMobile ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
-        boxShadow:T.shadowLg,
+        borderRadius: sheet ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
+        boxShadow:T.shadowLg, outline:"none",
         display:"flex", flexDirection:"column", overflow:"hidden",
+        paddingBottom: sheet ? "env(safe-area-inset-bottom, 0px)" : 0,
       }}>
+        {sheet && <div aria-hidden="true" style={{ width:38, height:4, borderRadius:R.pill, background:T.borderStrong, margin:"8px auto 0", flexShrink:0 }} />}
         <div style={{
           display:"flex", alignItems:"flex-start", gap:SP.md,
-          padding:`${SP.lg}px ${SP.xl}px`, borderBottom:`1px solid ${T.border}`, flexShrink:0,
+          padding: sheet ? `${SP.md}px ${SP.lg}px` : `${SP.lg}px ${SP.xl}px`, borderBottom:`1px solid ${T.border}`, flexShrink:0,
         }}>
           {Icon && (
-            <div style={{ width:30, height:30, borderRadius:R.sm, background:T.blue+T.badge,
+            <div style={{ width:32, height:32, borderRadius:R.sm, background:c+T.badge,
               display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 }}>
-              <Icon size={15} color={T.blueBright} />
+              <Icon size={16} color={T.textOf ? T.textOf(c) : c} />
             </div>
           )}
           <div style={{ flex:1, minWidth:0 }}>
-            <div style={{ ...TYPE.h2, color:T.text }}>{title}</div>
-            {sub && <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>{sub}</div>}
+            <div id={titleId} style={{ fontFamily:brandSerif(), fontSize: sheet ? 18 : 19, fontWeight:600, lineHeight:1.25,
+              letterSpacing:"-0.005em", color:T.text, overflowWrap:"anywhere" }}>{title}</div>
+            {sub && <div style={{ ...TYPE.caption, color:T.muted, marginTop:3 }}>{sub}</div>}
           </div>
-          <IconButton T={T} icon={XIcon} onClick={onClose} title="Close" />
+          {headerRight}
+          {onClose && <IconButton T={T} icon={XIcon} onClick={onClose} title="Close" aria-label="Close" />}
         </div>
 
-        <div className="pmo-scroll" style={{ padding:`${SP.xl}px`, overflowY:"auto", flex:1 }}>
+        <div className="pmo-scroll" style={{ padding: sheet ? `${SP.lg}px` : `${SP.xl}px`, overflowY:"auto", flex:1, ...bodyStyle }}>
           {children}
         </div>
 
         {footer && (
           <div style={{
-            display:"flex", justifyContent:"flex-end", gap:SP.sm,
-            padding:`${SP.md}px ${SP.xl}px`, borderTop:`1px solid ${T.border}`,
+            display:"flex", justifyContent:"flex-end", flexWrap:"wrap", gap:SP.sm,
+            padding: sheet ? `${SP.md}px ${SP.lg}px` : `${SP.md}px ${SP.xl}px`, borderTop:`1px solid ${T.border}`,
             background:T.pageAlt, flexShrink:0,
           }}>{footer}</div>
         )}
       </div>
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(node, document.body) : node;
+}
+
+// The old Modal: same props as before, now a Dialog.
+export function Modal({ T, title, sub, onClose, children, footer, width = 560, icon, isMobile, ...rest }) {
+  return <Dialog T={T} title={title} sub={sub} onClose={onClose} footer={footer} width={width} icon={icon}
+    isMobile={isMobile} tone={T.blue} {...rest}>{children}</Dialog>;
 }
 
 // ─── TOOLTIP ─────────────────────────────────────────────────────────────────
@@ -1417,6 +1441,16 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
   const wrap = useRef(null);
   const [ind, setInd] = useState({ left:0, width:0 });
   const [hover, setHover] = useState(null);
+  // The insight preview opens only after a short dwell (a pointer passing over the
+  // strip no longer flashes it), closes on click, and stays shut on the tab just
+  // clicked until the pointer leaves it: before, a click left it open over the new
+  // tab's first cards (Wave 1, bug 14). Keyboard focus still opens it at once.
+  const [tip, setTip] = useState(null);
+  const tipTimer = useRef(null);
+  const tipHush = useRef(null);
+  const clearTip = () => { clearTimeout(tipTimer.current); tipTimer.current = null; setTip(null); };
+  useEffect(() => () => clearTimeout(tipTimer.current), []);
+  useEffect(() => { clearTimeout(tipTimer.current); setTip(null); }, [active]);
 
   const measure = useCallback(() => {
     // Each button sits in its own position:relative wrapper, so the button's
@@ -1462,11 +1496,21 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
         const on   = t.id === active;
         const hot  = hover === t.id;
         return (
-          <div key={t.id} style={{ position:"relative", display:"flex",
+          <Fragment key={t.id}>
+          {/* `sep`: a thin divider before the tab, so a long strip reads as groups (project page, Wave 2). */}
+          {t.sep && <span aria-hidden="true" data-tab-sep="" style={{ alignSelf:"center", width:1, height:18, margin:"0 6px",
+            background:T.borderStrong || T.border, flexShrink:0 }} />}
+          <div style={{ position:"relative", display:"flex",
             zIndex: hot ? 20 : undefined }}
-            onMouseEnter={() => setHover(t.id)} onMouseLeave={() => setHover(null)}>
-            <button data-tab={t.id}
+            onMouseEnter={() => {
+              setHover(t.id);
+              clearTimeout(tipTimer.current);
+              if (tipHush.current !== t.id) tipTimer.current = setTimeout(() => setTip(t.id), 600);
+            }}
+            onMouseLeave={() => { setHover(null); tipHush.current = null; clearTip(); }}>
+            <button data-tab={t.id} aria-current={active === t.id ? "true" : undefined}
               onClick={() => {
+                tipHush.current = t.id; clearTip();
                 // §18 — hand the caller the direction of travel so content can
                 // enter from the side the reader moved toward.
                 const from = tabs.findIndex(x => x.id === active);
@@ -1474,7 +1518,11 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
                 onDirection?.(to > from ? "r" : "l");
                 onChange(t.id);
               }}
-              onFocus={() => setHover(t.id)} onBlur={() => setHover(null)}
+              onFocus={(e) => {
+                let kb = false; try { kb = e.currentTarget.matches(":focus-visible"); } catch { /* old browser */ }
+                if (kb) { setHover(t.id); setTip(t.id); }
+              }}
+              onBlur={() => { setHover(null); clearTip(); }}
               className={`pmo-focusable ${hot ? "pmo-hot" : ""}`}
               style={{
                 display:"flex", alignItems:"center", gap: dense ? 6 : 7,
@@ -1501,23 +1549,28 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
               )}
               {t.label}
               {t.count != null && (
-                <span style={{
+                <span title={t.countTitle} style={{
                   ...TYPE.caption, fontWeight:600,
                   padding:"1px 6px", borderRadius:R.pill,
-                  background: on ? T.blue+T.badge : hot ? T.blue+T.wash
+                  background: t.countTone ? t.countTone + T.badge : on ? T.blue+T.badge : hot ? T.blue+T.wash
                     : T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)",
-                  color: on ? T.blueBright : T.dim,
+                  color: t.countTone ? (T.textOf ? T.textOf(t.countTone) : t.countTone) : on ? T.blueBright : T.dim,
+                  fontVariantNumeric:"tabular-nums",
                   transition:`background ${MOTION.fast}`,
                 }}>{t.count}</span>
               )}
+              {/* `dot`: a state dot (e.g. amber when the schedule is delayed); `dotTitle` says why. */}
+              {t.dot && <span role="img" aria-label={t.dotTitle} title={t.dotTitle}
+                style={{ width:7, height:7, borderRadius:"50%", background:t.dot, flexShrink:0, boxShadow:`0 0 0 2px ${t.dot}33` }} />}
             </button>
             {/* Live preview of what the section contains (§8) */}
             {t.insight && (
-              <InsightTip T={T} show={hot} side="bottom" align="left" width={252}
+              <InsightTip T={T} show={tip === t.id} side="bottom" align="left" width={252}
                 tone={on ? T.gold : T.blueBright}
                 title={t.insight.title} line={t.insight.line} stat={t.insight.stat} />
             )}
           </div>
+          </Fragment>
         );
       })}
       <div style={{
@@ -1815,7 +1868,7 @@ export const pageBody = (T, { pad = true, compact = false } = {}) => ({
   flex: 1,
   minHeight: 0,
   overflow: "auto",
-  background: T.page,
+  background: T.pageFill,
   backgroundImage: T.ambient,
   backgroundAttachment: "local",
   padding: pad ? (compact ? `${SP.lg}px ${SP.lg}px ${SP.xxl}px` : `${SP.xl}px ${SP.xxl}px ${SP.xxl}px`) : 0,
@@ -2192,8 +2245,16 @@ export function TargetCard({
 
         {target > 0 && (
           <>
-            <div style={{ marginTop:SP.md }}>
+            {/* The target drawn as a dashed ghost around the whole track with a gold tick at its
+                end, so the section subtitle's "dashed ghost is target" is literally true
+                (Wave 1 bug 16). Solid = approved; the open part of the ghost = still to approve. */}
+            <div style={{ marginTop:SP.md, position:"relative" }}>
               <Progress T={T} value={value} max={target} color={c} height={7} delay={index * 70} />
+              <span aria-hidden="true" style={{ position:"absolute", inset:-3, borderRadius:R.pill,
+                border:`1px dashed ${c}${hot ? "99" : "66"}`, background:`${c}0D`, pointerEvents:"none",
+                transition:`border-color ${MOTION.base}` }} />
+              <span aria-hidden="true" title="Target" style={{ position:"absolute", right:-3, top:-6, bottom:-6,
+                width:2, borderRadius:1, background:T.gold, boxShadow:`0 0 6px ${T.gold}88`, pointerEvents:"none" }} />
             </div>
             <div style={{ display:"flex", justifyContent:"space-between", marginTop:6 }}>
               <span style={{ ...TYPE.caption, color:T.muted }}>{valueLabel}</span>
@@ -2217,7 +2278,7 @@ export function TargetCard({
 // Deliberately calibrated: dark mode reads at roughly 8-14% opacity, light mode
 // at 5-8%. Enough that the screen is never dead; far too faint to compete with
 // a number someone is reading off it.
-export function Aurora({ T, mood = "neutral" }) {
+export function Aurora({ T, mood = "neutral", style }) {
   const blobs = AURORA[T.mode === "dark" ? "dark" : "light"];
   // §9 — portfolio state tints the whole atmosphere. Applied as a hue rotation
   // and saturation shift over the existing fields rather than swapping colours,
@@ -2229,7 +2290,7 @@ export function Aurora({ T, mood = "neutral" }) {
   }[mood] || { filter:"none", extra:null };
   return (
     <div className="pmo-aurora" aria-hidden="true"
-      style={{ filter: MOOD.filter, transition:"filter 3.5s ease" }}>
+      style={{ filter: MOOD.filter, transition:"filter 3.5s ease", ...style }}>
       {MOOD.extra && (
         <i className="pmo-parallax" style={{
           background:`radial-gradient(circle, ${MOOD.extra} 0%, transparent 66%)`,
@@ -2455,26 +2516,27 @@ export function MicroTrend({ T, points, color, height = 26, delay = 0, filled = 
   const uid = `mt${String(c).replace(/[^a-zA-Z0-9]/g, "")}${Math.round(height)}`;
   const last = xy[xy.length - 1];
 
+  // The line is stretched to the card's width, so its thickness must not scale and the
+  // end dot is drawn outside the stretched box (it became a wide ellipse past the card's edge).
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={height} preserveAspectRatio="none"
-      style={{ display:"block", overflow:"visible", opacity: drawn ? 1 : 0,
-        transition:"opacity .5s ease" }} aria-hidden="true">
-      <defs>
-        <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%"   stopColor={c} stopOpacity="0.30" />
-          <stop offset="100%" stopColor={c} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {filled && <path d={area} fill={`url(#${uid})`} />}
-      <path d={path} fill="none" stroke={c} strokeWidth="1.6"
-        strokeLinecap="round" strokeLinejoin="round"
-        pathLength="1"
-        strokeDasharray="1" strokeDashoffset={drawn ? 0 : 1}
-        style={{ transition:`stroke-dashoffset 1200ms ${MOTION.ease}` }} />
+    <div aria-hidden="true" style={{ position:"relative", height, paddingRight:4 }}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={height} preserveAspectRatio="none"
+        style={{ display:"block", clipPath: drawn ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
+          transition:`clip-path 1200ms ${MOTION.ease}` }}>
+        <defs>
+          <linearGradient id={uid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%"   stopColor={c} stopOpacity="0.30" />
+            <stop offset="100%" stopColor={c} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {filled && <path d={area} fill={`url(#${uid})`} />}
+        <path d={path} fill="none" stroke={c} strokeWidth="1.8" vectorEffect="non-scaling-stroke"
+          strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
       {/* The newest point, so the eye lands on where the portfolio is now. */}
-      <circle cx={last[0]} cy={last[1]} r="2.1" fill={c}
-        style={{ opacity: drawn ? 1 : 0, transition:"opacity .4s ease .9s" }} />
-    </svg>
+      <span style={{ position:"absolute", right:1, top:last[1] - 3, width:6, height:6, borderRadius:"50%", background:c,
+        opacity: drawn ? 1 : 0, transition:"opacity .4s ease .9s" }} />
+    </div>
   );
 }
 

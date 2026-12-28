@@ -24,6 +24,9 @@ export const BRAND = {
   gold:      "#E0A94A",   // accent ONLY
   goldDeep:  "#B8842E",
 };
+// Version 2.0 themes may recolour the brand accents too (optional field `brand`; the seven earlier themes have none).
+const __THB = (typeof window !== "undefined" && window.__PMO_THEME__) || null;
+if (__THB && __THB.brand) Object.assign(BRAND, __THB.brand);
 
 // ─── SEMANTIC DATA COLOURS ───────────────────────────────────────────────────
 // One meaning per colour, used identically on every page and every chart.
@@ -36,6 +39,15 @@ export const DATA = {
   violet:    "#8B7FD9",   // categorical distinction only
   cyan:      "#2BD4D4",
 };
+// Optional themes (24 Nov 2026, /preview/ only): src/themeBoot.js puts the chosen theme in window.__PMO_THEME__
+// before this module runs. It may replace the data colours, fonts, type tweaks, radii and the whole token set.
+// Without a theme nothing below changes.
+const __TH = (typeof window !== "undefined" && window.__PMO_THEME__) || null;
+if (__TH && __TH.data) Object.assign(DATA, __TH.data);
+
+// The budget's five steps, one colour each on every page, chart and theme (23 Dec 2026): the dashboard's funnel or living
+// budget sets the language, so Approved is never the colour that means "waiting" somewhere else.
+export const STEP = { su: BRAND.gold, df: BRAND.blueBright, approved: DATA.positive, released: __TH ? DATA.cyan : "#3CC8F5", paid: DATA.violet };
 
 // Text-safe variants. The palette above is tuned for dark surfaces; measured on
 // white, every one of those hues falls below the 4.5:1 WCAG AA floor for text
@@ -47,6 +59,7 @@ export const DATA_TEXT_LIGHT = {
   positive:"#126A5B", info:"#1A5F99", warning:"#82560F", danger:"#B3112F",
   neutral:"#485F77", violet:"#5846C8", cyan:"#166B6B",
 };
+if (__TH && __TH.dataText) Object.assign(DATA_TEXT_LIGHT, __TH.dataText);
 
 // Ordered ramp for categorical series (segments, organisations) so charts pick
 // colours deterministically instead of each chart choosing its own palette.
@@ -68,6 +81,7 @@ export const FONT = {
   body:    "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
   mono:    "'IBM Plex Mono', ui-monospace, monospace",
 };
+if (__TH && __TH.font) Object.assign(FONT, __TH.font);
 
 // Every size/weight/spacing combination the product is allowed to use.
 export const TYPE = {
@@ -127,7 +141,7 @@ const DARK = {
   surfaceOver:   "rgba(20,36,60,0.97)",  // L5 dialogs, palette
   sidebar:       "linear-gradient(180deg, #14395C 0%, #0D2440 52%, #081A2E 100%)",
   sidebarFg:     "rgba(255,255,255,0.66)",
-  sidebarFgSoft: "rgba(255,255,255,0.5)",
+  sidebarFgSoft: "rgba(255,255,255,0.6)",
   sidebarFgOn:   "#FFFFFF",
   sidebarBorder: "rgba(255,255,255,0.08)",
   sidebarHover:  "rgba(255,255,255,0.055)",
@@ -238,11 +252,11 @@ const LIGHT_TEXT_MAP = {
   [DATA.positive]:DATA_TEXT_LIGHT.positive, [DATA.info]:DATA_TEXT_LIGHT.info,
   [DATA.warning]:DATA_TEXT_LIGHT.warning,   [DATA.danger]:DATA_TEXT_LIGHT.danger,
   [DATA.neutral]:DATA_TEXT_LIGHT.neutral,   [DATA.violet]:DATA_TEXT_LIGHT.violet,
-  [DATA.cyan]:DATA_TEXT_LIGHT.cyan,         [BRAND.gold]:"#7E5716",
+  [DATA.cyan]:DATA_TEXT_LIGHT.cyan,         [BRAND.gold]:(BRAND.goldText || "#7E5716"),
   // Hues that appear only in the categorical palettes (SEG_COLORS, STRAT_PAL).
   "#5B9FE8":"#1A5F99", "#F472B6":"#B31E63", "#FBBF24":"#8A6207",
   "#818CF8":"#4A55CE", "#6EE7B7":"#0F7A55",
-  [BRAND.blue]:"#205A8F",
+  [BRAND.blue]:(BRAND.blueText || "#205A8F"),
 };
 
 const LIGHT = {
@@ -276,8 +290,8 @@ const LIGHT = {
 
   text:          "#0C1E33",
   textSoft:      "#41576F",
-  muted:         "#5B6E83",
-  dim:           "#5C6F85",
+  muted:         "#53667B",
+  dim:           "#54677D",
   onAccent:      "#FFFFFF",
 
   inputBg:       "#F7FAFD",
@@ -398,6 +412,35 @@ export function seriesColours(n, dark = true) {
 
 export const DK = { ...DARK,  ...BRAND, ...DATA, ...legacy(DARK),  TYPE, SP, R, MOTION, FONT };
 export const LT = { ...LIGHT, ...BRAND, ...DATA, ...legacy(LIGHT), TYPE, SP, R, MOTION, FONT };
+// A theme replaces both token sets (the sun/moon toggle is hidden while a theme is on).
+if (__TH && __TH.tokens) {
+  const t = { ...(__TH.mode === "light" ? LIGHT : DARK), mode: __TH.mode, ...__TH.tokens };
+  Object.assign(DK, t, legacy(t)); Object.assign(LT, t, legacy(t));
+}
+// Page containers paint `pageFill`. In the Original light mode it is transparent: the ambient field
+// (Aurora, grid, cursor light) then sits UNDER the content (see App: isolation + z-index -1) and shows
+// through the gaps between cards, instead of being painted over them, which tinted white cards and
+// table rows with blue/gold bands (Wave 1, light-mode tokens). Dark mode and every optional theme keep
+// an opaque page, exactly as before.
+DK.pageFill = DK.page;
+LT.pageFill = __TH ? LT.page : "transparent";
+/** True in the Original light mode only (no optional theme): the ambient field goes under the content. */
+export const atmosphereBelow = (T) => !!T && T.pageFill === "transparent";
+
+// The dashboard's executive hero stays a navy band in the Original light mode, like the Workspace and
+// Benefits heroes, instead of turning into a flat white card: navy to indigo with a 2 px gold top rule.
+// Everything inside reads the dark-mode hero tokens; dark mode and optional themes get T unchanged.
+const HERO_NAVY_LIGHT = {
+  hero: `linear-gradient(90deg, rgba(224,169,74,0) 0%, ${BRAND.gold} 22%, ${BRAND.gold} 78%, rgba(224,169,74,0) 100%) top / 100% 2px no-repeat, `
+      + `radial-gradient(700px 260px at 100% 0%, rgba(224,169,74,0.16), transparent 62%), `
+      + `linear-gradient(125deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 52%, #23306B 100%)`,
+  heroBorder: "rgba(11,39,64,0.35)",
+  shadow: "0 2px 6px rgba(16,42,71,0.10), 0 18px 40px -18px rgba(11,39,64,0.55)",
+};
+export const heroTokens = (T) => (T && T.mode === "light" && !__TH) ? { ...DK, ...HERO_NAVY_LIGHT } : T;
+
+if (__TH && __TH.type) for (const k in __TH.type) if (TYPE[k]) Object.assign(TYPE[k], __TH.type[k]);
+if (__TH && __TH.r) Object.assign(R, __TH.r);
 
 export const getTheme = (dark) => (dark ? DK : LT);
 
@@ -477,7 +520,7 @@ export const KPI_INSIGHT = {
   total_projects:(d) => "Every CAPEX project currently tracked in the portfolio.",
   total_capex:   (d) => "Combined value of the portfolio at its current approval stage.",
   released:      (d) => "Funds transferred to projects and available to spend.",
-  remaining:     (d) => "Portfolio value not yet released to projects.",
+  remaining:     (d) => "DF recommended value that is not approved yet.",
   payments_made: (d) => "Payments confirmed by Finance against released funds.",
   payments_pending:(d) => "Approved payments awaiting transfer.",
 
@@ -513,7 +556,7 @@ export const KPI_INSIGHT_PLAIN = {
   total_projects:() => "Every CAPEX project currently tracked in the portfolio.",
   total_capex:   () => "Combined value of the portfolio at its current approval stage.",
   released:      () => "Funds transferred to projects and available to spend.",
-  remaining:     () => "Portfolio value not yet released to projects.",
+  remaining:     () => "DF recommended value that is not approved yet.",
   payments_made: () => "Payments confirmed by Finance against released funds.",
   payments_pending:() => "Approved payments awaiting transfer.",
   pdd_not_submitted:() => "Projects still needing a PDD before they can enter the approval pipeline.",
@@ -550,9 +593,6 @@ export const TAB_INSIGHT = {
   execution:  (d) => ({ title:"Delivery health",
                         line:"Schedule and cost performance across active projects.",
                         stat: d ? `${d.approved_count ?? 0} approved · ${d.delayed_count ?? 0} delayed` : null }),
-  financials: (d) => ({ title:"Financial activity",
-                        line:"Releases, payments and outstanding financial movement.",
-                        stat: d ? `PKR ${((+d.budget_consumed||0)/1e6).toFixed(1)}M released` : null }),
 };
 
 export const NAV_INSIGHT = {

@@ -3,6 +3,7 @@ import { Upload, Trash2, Download, ChevronLeft, ChevronRight, X,
          Play, Pause, Maximize2, Camera, GripVertical, Check } from "lucide-react";
 import { TYPE, SP, R, MOTION } from "./theme.js";
 import { EmptyState, Skeleton } from "./ui.jsx";
+import { brandSerif } from "./brandSerif.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SITE VISIT GALLERY
@@ -25,10 +26,35 @@ const isVideo = (m) => VIDEO_RE.test(m?.mime_type || "") ||
 const isImage = (m) => IMAGE_RE.test(m?.mime_type || "") ||
   /\.(jpe?g|png|gif|webp|heic|avif)$/i.test(m?.file_name || "");
 
+/* Wave 2 polish: a readable caption from the file name ("Site visit 2026-10-13 skills-lab-beds.jpg" →
+   "Skills lab beds"), the visit day of each item, and one-time CSS for the slow Ken Burns + crossfade. */
+const DAY = (iso) => iso ? new Date(iso).toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" }) : "";
+const dayKey = (iso) => iso ? new Date(new Date(iso).getTime() + 5 * 3600e3).toISOString().slice(0, 10) : "";
+export const niceCaption = (name) => {
+  let t = String(name || "").replace(/\.[A-Za-z0-9]{2,5}$/, "")
+    .replace(/^(site[\s_-]*visit)?[\s_-]*\d{4}[-_.]\d{2}[-_.]\d{2}[\s_-]*/i, "")
+    .replace(/^(img|dsc|pxl|vid|wa)[_-]?\d[\d_-]*$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+};
+let svCss = false;
+function injectSvCss() {
+  if (svCss || typeof document === "undefined") return;
+  svCss = true;
+  const st = document.createElement("style");
+  st.setAttribute("data-pmo-sv", "");
+  st.textContent = `
+  @keyframes svFade { from { opacity:0; } to { opacity:1; } }
+  @keyframes svKen { from { transform:scale(1); } to { transform:scale(1.06); } }
+  .sv-fade { animation: svFade .7s ease both; }
+  .sv-ken { animation: svKen ${SLIDE_MS + 1200}ms ease-out both; transform-origin:50% 45%; }
+  @media (prefers-reduced-motion: reduce) { .sv-fade, .sv-ken { animation:none !important; } }`;
+  document.head.appendChild(st);
+}
+
 export function SiteVisitGallery({
   T, items, loading, canManage, err,
   onUpload, onDelete, getUrl, uploading, onReorder, progressLine,
-  storageBar,
+  storageBar, aiCaption,
 }) {
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -45,17 +71,46 @@ export function SiteVisitGallery({
   const startedFor  = useRef(null);  // "<index>:<id>" playback has begun for
   const advancedFor = useRef(null);  // slide index already advanced from
 
+  // Phones get a taller frame (portrait clips and photos are the norm there) and a full-width Upload button.
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < 640);
+  // Wide windows put the thumbnails in a rail beside a stage capped to the window's height, so the
+  // strip is on screen at 1440x900 and 1366x768 instead of below the fold (Wave 1 bug 31).
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1100);
+  useEffect(() => {
+    const on = () => { setNarrow(window.innerWidth < 640); setWide(window.innerWidth >= 1100); };
+    window.addEventListener("resize", on); return () => window.removeEventListener("resize", on);
+  }, []);
+
   const reduced = typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+  const rail = wide && !narrow && items.length > 1;
   const safeIdx = items.length ? Math.min(idx, items.length - 1) : 0;
+  // Keep the current slide's thumbnail visible in the rail as the slideshow moves on (the rail only, never the page).
+  const thumbsRef = useRef(null);
+  useEffect(() => {
+    const box = thumbsRef.current, el = box?.querySelector(`[data-sv-i="${safeIdx}"]`);
+    if (!rail || !box || !el) return;
+    const top = el.offsetTop, bottom = top + el.offsetHeight;
+    if (top < box.scrollTop) box.scrollTop = top - 4;
+    else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight + 4;
+  }, [safeIdx, rail]);
   const current = items[safeIdx];
+  injectSvCss();
+  // Visit days, newest first (from the upload date), for the header and the grouped strip.
+  const visits = useMemo(() => {
+    const m = new Map();
+    items.forEach(x => { const k = dayKey(x.uploaded_at); if (k && !m.has(k)) m.set(k, { k, at:x.uploaded_at }); });
+    return [...m.values()].sort((x, y) => (x.k < y.k ? 1 : -1));
+  }, [items]);
 
   // Signed URLs expire, so they are fetched per item and cached for this
   // mount rather than requested on every render.
   useEffect(() => {
     let alive = true;
-    const need = items.slice(safeIdx, safeIdx + 2).filter(m => m && !urls[m.id]);
+    // Current and next first, then every other item, so the thumbnail strip shows pictures (17 Nov 2026).
+    const first = items.slice(safeIdx, safeIdx + 2).filter(m => m && !urls[m.id]);
+    const need = first.length ? first : items.filter(m => m && !urls[m.id]).slice(0, 40);
     if (!need.length) return;
     Promise.all(need.map(m => getUrl(m).then(u => [m.id, u]).catch(() => null)))
       .then(pairs => {
@@ -257,6 +312,17 @@ export function SiteVisitGallery({
       );
     }
     if (isImage(m)) {
+      if (!big) return (
+        // A blurred copy of the photo fills the letterbox (no hard black bars), the photo itself
+        // eases in and drifts slowly (Ken Burns; still under reduced motion).
+        <div key={m.id} className="sv-fade" style={{ position:"absolute", inset:0, overflow:"hidden", background:"#05080F" }}>
+          <img src={url} alt="" aria-hidden="true"
+            style={{ position:"absolute", inset:"-8%", width:"116%", height:"116%", objectFit:"cover",
+              filter:"blur(28px) saturate(1.1)", opacity:0.5 }} />
+          <img src={url} alt={m.file_name} className={playing ? "sv-ken" : undefined}
+            style={{ position:"relative", width:"100%", height:"100%", objectFit:"contain", display:"block" }} />
+        </div>
+      );
       return (
         <img key={m.id} src={url} alt={m.file_name}
           style={{ width:"100%", height:"100%", objectFit:"contain", display:"block",
@@ -272,12 +338,19 @@ export function SiteVisitGallery({
   };
 
   return (
-    <div>
+    <div style={{ minWidth:0, maxWidth:"100%" }}>
       {/* Header + upload */}
       <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between",
         marginBottom:SP.md, gap:SP.md, flexWrap:"wrap" }}>
-        <div style={{ ...TYPE.label, color:T.muted }}>
-          Site Visit Media{items.length ? ` (${items.length})` : ""}
+        <div style={{ minWidth:0 }}>
+          <div style={{ fontFamily:brandSerif(), fontSize:18, fontWeight:600, lineHeight:1.25, color:T.text }}>
+            Site Visit Media{items.length ? ` (${items.length})` : ""}
+          </div>
+          {visits.length > 0 && (
+            <div style={{ ...TYPE.caption, color:T.muted, marginTop:2 }}>
+              {visits.length} visit day{visits.length === 1 ? "" : "s"} · latest {DAY(visits[0].at)}
+            </div>
+          )}
         </div>
         {canManage && (
           <>
@@ -308,13 +381,14 @@ export function SiteVisitGallery({
             <input ref={fileRef} type="file" multiple accept="image/*,video/*"
               style={{ display:"none" }}
               onChange={e => { onUpload(e.target.files); e.target.value = ""; }} />
-            <button className="pmo-focusable pmo-btn" disabled={uploading}
+            <button className="pmo-focusable pmo-btn" disabled={uploading} data-sv-upload
               onClick={() => fileRef.current?.click()}
-              style={{ display:"flex", alignItems:"center", gap:6, padding:"6px 13px",
-                background: uploading ? T.muted : T.blue, border:"none",
-                borderRadius:R.sm, color:"#fff", ...TYPE.bodySm, fontWeight:600,
+              style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:6,
+                padding: narrow ? "11px 14px" : "6px 13px", ...(narrow ? { width:"100%", order:3 } : {}),
+                background: uploading ? T.muted : T.gold, border:"none",
+                borderRadius:R.sm, color: uploading ? "#fff" : "#0B2740", ...TYPE.bodySm, fontWeight:600,
                 cursor: uploading ? "default" : "pointer" }}>
-              <Upload size={12} /> {uploading ? "Uploading…" : "Upload photos or video"}
+              <Upload size={narrow ? 15 : 12} /> {uploading ? "Uploading…" : "Upload photos or video"}
             </button>
           </>
         )}
@@ -390,14 +464,18 @@ export function SiteVisitGallery({
           </div>
         </div>
       ) : (
-        <>
+        <div data-sv-layout={rail ? "rail" : "strip"} style={rail ? { display:"grid", gridTemplateColumns:"minmax(0, 1fr) 124px",
+          gap:SP.md, height:"clamp(320px, calc(100vh - 450px), 600px)" } : undefined}>
           {/* Stage */}
-          <div style={{
-            position:"relative", width:"100%", aspectRatio:"16 / 9",
+          <div data-sv-stage style={{
+            position:"relative", width:"100%", ...(rail ? { height:"100%" } : { aspectRatio: narrow ? "4 / 5" : "16 / 9" }),
+            maxHeight: narrow ? "62vh" : undefined, minHeight:0,
             background:"#05080F", border:`1px solid ${T.border}`,
             borderRadius:R.lg, overflow:"hidden", boxShadow:T.shadow,
           }}>
-            {stage(current, urls[current?.id])}
+            {/* Absolutely placed: with aspect-ratio alone a tall portrait video's own size stretched the frame
+                to several screens high on phones (PMO, 17 Nov 2026). */}
+            <div style={{ position:"absolute", inset:0 }}>{stage(current, urls[current?.id])}</div>
 
             {/* Click the frame to open full screen. Kept off the video so its
                 own controls stay usable. */}
@@ -445,9 +523,9 @@ export function SiteVisitGallery({
               background:"linear-gradient(0deg, rgba(3,7,15,.92), transparent)",
               pointerEvents:"none",
             }}>
-              <div style={{ ...TYPE.bodySm, color:"#fff", fontWeight:600,
+              <div title={current?.file_name} style={{ fontFamily:brandSerif(), fontSize:17, color:"#fff", fontWeight:600, lineHeight:1.3,
                 overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-                {current?.file_name}
+                {niceCaption(current?.file_name) || current?.file_name}
               </div>
               <div style={{ ...TYPE.caption, color:"rgba(255,255,255,.66)", marginTop:2 }}>
                 {safeIdx + 1} of {items.length}
@@ -480,13 +558,22 @@ export function SiteVisitGallery({
 
           {/* Thumbnails */}
           {items.length > 1 && (
-            <div className="pmo-scroll" style={{
-              display:"flex", gap:SP.sm, marginTop:SP.md, overflowX:"auto", paddingBottom:4 }}>
-              {items.map((m, i) => (
-                <button key={m.id} className="pmo-focusable"
+            <div ref={thumbsRef} className="pmo-scroll" data-sv-thumbs style={rail ? {
+              display:"flex", flexDirection:"column", gap:SP.sm, overflowY:"auto", overflowX:"hidden",
+              minHeight:0, paddingRight:2, position:"relative" } : {
+              display:"flex", gap:SP.sm, marginTop:SP.md, overflowX:"auto", paddingBottom:4,
+              maxWidth:"100%", minWidth:0, WebkitOverflowScrolling:"touch" }}>
+              {items.map((m, i) => [
+                visits.length > 1 && (i === 0 || dayKey(items[i - 1].uploaded_at) !== dayKey(m.uploaded_at)) && (
+                  <div key={"d-" + i} aria-hidden="true" style={{ flexShrink:0, ...TYPE.label, fontSize:9, color:T.dim,
+                    ...(rail ? { padding: i ? "6px 0 0" : 0 } : { writingMode:"vertical-rl", transform:"rotate(180deg)", alignSelf:"center", padding:"0 2px" }) }}>
+                    {DAY(m.uploaded_at).replace(/ \d{4}$/, "")}
+                  </div>
+                ),
+                <button key={m.id} className="pmo-focusable" data-sv-i={i}
                   onClick={() => setIdx(i)} title={m.file_name}
                   style={{
-                    flexShrink:0, width:98, height:60, padding:0, cursor:"pointer",
+                    flexShrink:0, width: rail ? "100%" : 98, height: rail ? 72 : 60, padding:0, cursor:"pointer",
                     borderRadius:R.sm, overflow:"hidden", position:"relative",
                     background:"#05080F",
                     border:`2px solid ${i === safeIdx ? T.blueBright : "transparent"}`,
@@ -497,18 +584,26 @@ export function SiteVisitGallery({
                     <img src={urls[m.id]} alt=""
                       style={{ width:"100%", height:"100%", objectFit:"cover" }} />
                   )}
+                  {isVideo(m) && urls[m.id] && (
+                    <video src={`${urls[m.id]}#t=0.5`} muted playsInline preload="metadata" tabIndex={-1}
+                      style={{ width:"100%", height:"100%", objectFit:"cover", pointerEvents:"none", display:"block" }} />
+                  )}
                   {isVideo(m) && (
                     <span style={{ position:"absolute", inset:0, display:"flex",
-                      alignItems:"center", justifyContent:"center", color:"#fff" }}>
+                      alignItems:"center", justifyContent:"center", color:"#fff",
+                      background:"rgba(3,7,15,.28)" }}>
                       <Play size={16} />
                     </span>
                   )}
                 </button>
-              ))}
+              ])}
             </div>
           )}
-        </>
+        </div>
       )}
+
+      {/* Super AI (preview): what the assistant sees in the current photo. The caller decides who gets it. */}
+      {aiCaption && !loading && !arranging && current && aiCaption(current, "panel")}
 
       {/* Full screen */}
       {lightbox && current && (
@@ -536,6 +631,7 @@ export function SiteVisitGallery({
           </div>
           <div style={{ position:"fixed", left:0, right:0, bottom:16, textAlign:"center",
             ...TYPE.bodySm, color:"rgba(255,255,255,.8)", pointerEvents:"none" }}>
+            {aiCaption && aiCaption(current, "lightbox")}
             {current.file_name} — {safeIdx + 1} of {items.length}
           </div>
         </div>

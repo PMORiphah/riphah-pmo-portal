@@ -23,15 +23,16 @@ H.nodeWindow();
 const { buildScenes, HOOKS } = await import(new URL("sim/scenes.js", SRC));
 const { buildNarration } = await import(new URL("sim/live/build.js", SRC));
 const G = await import(new URL("sim/director/guard.js", SRC));
+const { PACK_GUARD } = await import(new URL("sim/packs/index.js", SRC));
 
 // The guard's lists and the file agree.
-ok(JSON.stringify([...G.NAV_OK].sort()) === JSON.stringify([...ALLOWED.nav].sort()), "guard NAV_OK = allowed nav");
-ok(JSON.stringify([...G.TAB_OK].sort()) === JSON.stringify([...ALLOWED.tab].sort()), "guard TAB_OK = allowed tabs");
+ok(JSON.stringify([...G.NAV_OK].sort()) === JSON.stringify([...ALLOWED.nav, ...PACK_GUARD.nav].sort()), "guard NAV_OK = allowed nav");
+ok(JSON.stringify([...G.TAB_OK].sort()) === JSON.stringify([...ALLOWED.tab, ...PACK_GUARD.tab].sort()), "guard TAB_OK = allowed tabs");
 ok(JSON.stringify([...G.KEY_OK]) === JSON.stringify(ALLOWED.key), "guard KEY_OK = allowed keys");
-ok(JSON.stringify([...G.STORE_OK]) === JSON.stringify(ALLOWED.store), "guard STORE_OK = allowed storage keys");
+ok(JSON.stringify([...G.STORE_OK]) === JSON.stringify([...ALLOWED.store, ...PACK_GUARD.store]), "guard STORE_OK = allowed storage keys");
 ok(JSON.stringify([...G.HELPERS_OK]) === JSON.stringify(ALLOWED.do), "guard HELPERS_OK = allowed helpers");
-ok(!G.TAB_OK.includes("deliverables"), "the Deliverables tab is never allowed");
-for (const t of ["[data-tour=\"pm-select\"]", "td[data-col=\"phone\"]", "[data-tab=\"deliverables\"]", "[data-filter=\"delayed\"]"]) {
+ok(["todos", "pcr-extract", "raci"].every((t) => !G.TAB_OK.includes(t)), "no other project tab is allowed");
+for (const t of ["[data-tour=\"pm-select\"]", "td[data-col=\"phone\"]", "[data-filter=\"delayed\"]"]) {
   ok(G.DENY_INSIDE.includes(t), `guard denies ${t}`);
 }
 ok(G.DENY_WORDS.test("Assign to 2 projects") && G.DENY_WORDS.test("Publish…") && G.DENY_WORDS.test("Save") && G.DENY_WORDS.test("Delete")
@@ -62,8 +63,9 @@ function inventory(scenes) {
   return out;
 }
 
-function checkScenes(scenes, label) {
-  ok(scenes.length === 21 && scenes[0].n === 0 && scenes[20].n === 20 && scenes[20].closing, `${label}: 21 scenes, 0 … 20 closing`);
+function checkScenes(all, label) {
+  const scenes = all.filter((s) => s.n <= 20), last = all[all.length - 1];
+  ok(scenes.length === 21 && all[0].n === 0 && last.n === 20 && last.closing, `${label}: the 21 first scenes are there, 0 opens and 20 closes`);
   ok(scenes[0].critical && scenes[1].critical, `${label}: scenes 0 and 1 are critical`);
   for (const a of inventory(scenes)) {
     const where = `${label} scene ${a.scene} ${a.action} ${typeof a.target === "string" ? a.target : `(${a.label})`}`;
@@ -80,6 +82,9 @@ function checkScenes(scenes, label) {
         `${where}: a function target needs an allowed label`);
     }
   }
+  // The packs' scenes: their own lists too. What they press is checked in the packs' tests and by the guard in every rehearsal.
+  const lists = { nav: G.NAV_OK, tab: G.TAB_OK, key: G.KEY_OK, store: G.STORE_OK, do: G.HELPERS_OK };
+  for (const a of inventory(all.filter((s) => s.n > 20))) if (lists[a.action]) ok(lists[a.action].includes(a.target), `${label} scene ${a.scene}: ${a.action} ${a.target} allowed`);
   // Every scene that acts on a page names it, and the hooks list covers the selectors in use.
   for (const sc of scenes) if (!sc.closing) ok(typeof sc.page === "string", `${label} scene ${sc.n}: has a page`);
   ok(HOOKS.length > 50, `${label}: HOOKS listed`);
@@ -105,7 +110,8 @@ const variants = {
   "gallery empty": (p) => { p.gallery.variant = "empty"; p.gallery.total = 0; },
   "report published": (p) => { p.report.variant = "published"; },
   "report baselines": (p) => { p.report.variant = "baselines"; p.report.id = null; },
-  "story with tasks": (p) => { if (p.story) p.story.tasks = 3; },
+  "story with tasks": (p) => { if (p.story) p.wbs = { id: p.story.id, other: false, sign: p.story.code, searchText: p.story.searchText, name: "Its work", tasks: 3, dated: true }; },
+  "another one's tasks": (p) => { p.wbs = { id: "00000000-0000-4000-8000-0000000000aa", other: true, sign: "IT.1", searchText: "IT.1", name: "Another one", tasks: 3, dated: true }; },
   "fewer campuses": (p) => { p.compare.columns = p.compare.columns.slice(0, 1); },
 };
 for (const [name, f] of Object.entries(variants)) {
@@ -117,9 +123,9 @@ for (const [name, f] of Object.entries(variants)) {
 
 // The test fails on a step outside the list (a KPI card click, a header sort, an unknown helper).
 for (const bad of [{ click: '[data-kpi="budget_released"]' }, { click: 'th[data-col="released"]' }, { do: "openSettings" },
-  { click: () => null, label: "anything" }, { key: "Enter" }, { store: ["pmo_session", "x"] }, { tab: "deliverables" }, { nav: "set" }]) {
+  { click: () => null, label: "anything" }, { key: "Enter" }, { store: ["pmo_session", "x"] }, { tab: "todos" }, { nav: "set" }]) {
   const sc = buildScenes({ plan: syn.plan, lines: N0.lines, meta: meta(syn) });
-  sc[2].beats = [...sc[2].beats, bad];
+  sc.find((s) => s.n === 2).beats.push(bad);
   let threw = false;
   const before = checks;
   try { checkScenes(sc, "negative"); } catch { threw = true; }

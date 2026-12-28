@@ -68,6 +68,30 @@ await test("contact details inside free text are replaced; amounts, dates, codes
   assert.equal(sanitizeRow("projects", { id: "p3", name: "Lab 0300-1234567" }, ctx).name, "Lab 0300-1234567", "only free-text columns");
   assert.equal(sanitizeRow("project_attachments", { id: "a1", file_name: "IMG_03001234567.jpg" }, ctx).file_name, "IMG_03001234567.jpg");
   assert.equal(sanitizeRow("comments", { id: "c1", body: want }, ctx).body, want, "idempotent");
+  assert.equal(sanitizeRow("projects", { id: "p4", notes: "CNIC 12345-1234567-1" }, ctx).notes, "CNIC (ID number hidden)");
+  // Texts inside a list too; an id in it is no number to dial.
+  const id = "90710001-0000-4000-8000-000000000001";
+  assert.deepEqual(sanitizeRow("pmo_achievements", { id, credits: ["call 0300-1234567", id, 7] }, ctx).credits, ["call (phone hidden)", id, 7]);
+  assert.equal(sanitizeRow("notifications_log", { id }, ctx).id, id);
+});
+
+await test("every text column is masked, except ids, codes, dates and names; an ID card without dashes too", () => {
+  const th = { mediaKey: new Map(), threads: { comments: new Set(["c1"]), past_project_updates: new Set(["m1"]), past_project_summary: new Set(["p1"]) }, reportId: null };
+  const told = "Card 1234512345671, call 0300-1234567.", want = "Card (ID number hidden), call (phone hidden).";
+  assert.equal(sanitizeRow("projects", { id: "p", strategic_priority: told }, th).strategic_priority, want, "a column nobody listed as free text");
+  assert.equal(sanitizeRow("project_pcrs", { id: "p", change_name: told }, th).change_name, want, "the name of a change is a sentence");
+  assert.equal(sanitizeRow("projects", { id: "p", code: "IT.271030-02", name: "Lab 1234512345671" }, th).name, "Lab 1234512345671");
+  // The status posts (October 2026): kind, percentage and the manager's words of the threads shown, nothing of the others.
+  const post = { id: "m1", kind: "status", pct_complete: 60, justification: told, body: "Status: 60% completed." };
+  const kept = sanitizeRow("past_project_updates", post, th);
+  assert.deepEqual([kept.kind, kept.pct_complete, kept.justification, kept.body], ["status", 60, want, post.body]);
+  const other = sanitizeRow("past_project_updates", { ...post, id: "m2" }, th);
+  assert.deepEqual([other.kind, other.pct_complete, other.justification, other.body], ["status", 60, null, null]);
+  const upd = { id: "c1", kind: "update", body: "x", data: { overall: "on_track", pct: 48, lines: [{ id: "d1", status: "arrived", comment: told }] } };
+  assert.deepEqual(sanitizeRow("comments", upd, th).data, { overall: "on_track", pct: 48, lines: [{ id: "d1", status: "arrived", comment: want }] });
+  assert.equal(sanitizeRow("comments", { ...upd, id: "c2" }, th).data, null);
+  assert.equal(sanitizeRow("past_project_summary", { id: "p1", status_justification: told }, th).status_justification, want);
+  assert.equal(sanitizeRow("past_project_summary", { id: "p2", status_justification: told }, th).status_justification, null);
 });
 
 await test("report figures leave out the top risks' mitigation texts", () => {
@@ -214,7 +238,7 @@ await test("full read over the fixture: shape, policies, keys, rpc, invariants, 
   // rpc computed locally equals the live function
   assert.deepEqual(snap.rpc.project_has_deliverables, RPC.project_has_deliverables.slice().sort());
   // responses: templates of this plan only, in TEMPLATES order, no table reads
-  const ids = { me: pmo.id, storyId: P.story?.id, storyPmId: P.story?.pmId, updatesId: P.updates?.projectId, pastId: P.past?.id, reportId: P.report?.id };
+  const ids = { me: pmo.id, storyId: P.story?.id, storyPmId: P.story?.pmId, wbsId: P.wbs?.id, wbsPmId: P.wbs?.pmId, updatesId: P.updates?.projectId, pastId: P.past?.id, reportId: P.report?.id };
   const tplOf0 = (id) => keyOf(fill(TEMPLATES.find((t) => t.id === id).path, ids));
   const expectKeys = [...new Set(TEMPLATES.map((t) => fill(t.path, ids)).filter(Boolean).map(keyOf))];
   assert.deepEqual(snap.responses.map((r) => r.key), expectKeys);

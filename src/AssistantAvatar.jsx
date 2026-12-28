@@ -452,6 +452,118 @@ export function launcherLift(compact) {
   return Math.max(0, b - launcherHome(compact));
 }
 
+/* ── CLEARANCE (Wave 1, Dec 2026) ─────────────────────────────────────────────
+   The audit found the full-size robot sitting on right-aligned figures in about
+   25 places (chart values, Top 10 amounts, PCR totals, Documents icons, the
+   Updates composer, the notifications drawer). Two rules:
+
+   · Under an overlay (a drawer, a modal, a full-screen veil) the launcher drops
+     below it and curls up into a small orb, so the overlay's own content is
+     never covered. Overlays are found by what sits at the launcher's spot: any
+     large position:fixed layer that does not contain the launcher. The guided
+     tour is the exception, because one of its steps points at the robot.
+   · On a page, when real content (text, a figure, an icon, a chart, a control)
+     lies under the robot's footprint, it shrinks to the orb and tucks into the
+     corner beside the scrollbar, where pages keep their gutter. Hover or focus
+     wakes it a little in place (never back to its full spot, which would move it
+     away from the pointer); a drag or blank space underneath brings it back.
+
+   Measured in plain DOM (elementsFromPoint + text ranges) on scroll, resize,
+   DOM changes and a slow tick; nothing re-renders unless the answer flips. */
+const ORB = {
+  desk:  { scale: .6, hover: .74, cx: 30, cy: 34 },   // orb centre from the right / bottom edge
+  phone: { scale: .8, hover: .8,  cx: 21, cy: null }, // phones keep their height (above the tab bar)
+};
+// How far in from the right edge the orb reaches (head plus a margin). A control
+// pinned to the bottom right (a composer's Send) keeps this much clear.
+export const orbClearance = (compact) => (compact ? 44 : 62);
+const CONTENT_TAGS = new Set(["IMG", "VIDEO", "CANVAS", "INPUT", "TEXTAREA", "SELECT", "BUTTON", "A", "LABEL", "svg"]);
+
+function hasTextAt(el, x, y) {
+  for (const n of el.childNodes) {
+    if (n.nodeType !== 3 || !n.nodeValue.trim()) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    for (const b of r.getClientRects())
+      if (x >= b.left - 4 && x <= b.right + 4 && y >= b.top - 3 && y <= b.bottom + 3) return true;
+  }
+  return false;
+}
+
+function isContent(el, x, y) {
+  if (!el || el === document.body || el === document.documentElement) return false;
+  if (el instanceof SVGElement) {
+    const svg = el.ownerSVGElement || el;
+    const r = svg.getBoundingClientRect();
+    return r.width * r.height < window.innerWidth * window.innerHeight * 0.5;   // not a page-wide decoration
+  }
+  if (CONTENT_TAGS.has(el.tagName)) {
+    if (el.tagName === "CANVAS") {
+      const r = el.getBoundingClientRect();
+      return r.width * r.height < window.innerWidth * window.innerHeight * 0.5; // theme art layers are page-wide
+    }
+    return true;
+  }
+  return hasTextAt(el, x, y);
+}
+
+export function useLauncherClearance(wrap, isCompact, bottom, size, right, paused) {
+  const [st, setSt] = useState({ orb: false, under: false });
+  const clear = useRef(0);
+  useEffect(() => {
+    if (paused) { clear.current = 0; return undefined; }
+    let raf = 0, t = 0, alive = true;
+    const vw = () => window.innerWidth, vh = () => window.innerHeight;
+    const own = (el) => wrap.current && wrap.current.contains(el);
+    const check = () => {
+      raf = 0;
+      if (!alive || document.hidden || !wrap.current) return;
+      // Geometry of the robot at its full place, whatever it shows right now.
+      const cx = vw() - right - size / 2, cy = vh() - bottom - size / 2;
+      const tour = document.querySelector('[role="dialog"][aria-label="Portal tour"]');
+      if (tour) { setSt((s) => (s.orb || s.under ? { orb: false, under: false } : s)); return; }
+      let under = false;
+      const area = vw() * vh();
+      for (const el of document.elementsFromPoint(cx, cy)) {
+        if (own(el) || el === document.body || el === document.documentElement) continue;
+        const cs = getComputedStyle(el);
+        if (cs.position !== "fixed" || (wrap.current && el.contains(wrap.current))) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width * r.height >= area * 0.18) { under = true; break; }
+      }
+      let hit = under;
+      if (!hit) {
+        const hx = isCompact ? 17 : 38, top = isCompact ? 18 : 42, low = isCompact ? 20 : 46;
+        outer: for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
+          const x = cx - hx + (2 * hx * i) / 4, y = cy - top + ((top + low) * j) / 4;
+          const el = document.elementsFromPoint(x, y).find((e) => !own(e));
+          if (isContent(el, x, y)) { hit = true; break outer; }
+        }
+      }
+      // Shrink at once; come back only after two clear looks in a row, so a
+      // gap between two rows while scrolling does not make it pulse.
+      if (hit) clear.current = 0; else clear.current += 1;
+      const orb = hit || (clear.current < 2 && st.orb);
+      setSt((s) => (s.orb === orb && s.under === under ? s : { orb, under }));
+    };
+    const soon = () => { if (!raf) raf = requestAnimationFrame(check); };
+    const later = () => { clearTimeout(t); t = setTimeout(soon, 140); };
+    const onScroll = () => { soon(); later(); };
+    const mo = new MutationObserver(later);
+    mo.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", later);
+    const tick = setInterval(soon, 900);
+    soon();
+    return () => {
+      alive = false; mo.disconnect(); clearInterval(tick); clearTimeout(t); cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", later);
+    };
+  // st.orb is read for the hysteresis only; the effect re-subscribes when it flips, which is rare.
+  }, [wrap, isCompact, bottom, size, right, paused, st.orb]);
+  return paused ? { orb: false, under: false } : st;
+}
+
 export function AssistantLauncher({ T, onOpen, isCompact, state = "idle" }) {
   const [hover, setHover] = useState(false);
   const [ripple, setRipple] = useState(0);
@@ -537,16 +649,32 @@ export function AssistantLauncher({ T, onOpen, isCompact, state = "idle" }) {
   }, [onOpen]);
 
   const shown = drag.current?.moved ? drag.current.b : bottom;
+  const right = launcherRight(isCompact);
+  const { orb, under } = useLauncherClearance(wrap, isCompact, bottom, size, right, dragging);
+  const o = ORB[isCompact ? "phone" : "desk"];
+  const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  // Into the corner: the button's centre moves to the orb's centre.
+  const dx = orb ? Math.round(right + size / 2 - o.cx) : 0;
+  const dy = orb && o.cy != null && bottom === home ? Math.round(bottom + size / 2 - o.cy) : 0;
+  const scale = pressed ? (orb ? o.scale * .9 : .9)
+    : orb ? ((hover && !under) || dragging ? o.hover : o.scale)
+    : (hover || dragging) ? 1.06 : 1;
+  const glide = still ? "none" : "transform .55s cubic-bezier(.22,.8,.3,1)";
 
   return (
-    <div ref={wrap} style={{ position: "fixed", zIndex: 1200,
-      right: launcherRight(isCompact), bottom: shown,
+    <div ref={wrap} data-assistant-dock={under ? "under" : orb ? "orb" : "full"}
+      style={{ position: "fixed",
+      // Under an overlay the launcher sits below it (drawers start at 1100).
+      zIndex: under ? 5 : 1200,
+      right, bottom: shown,
+      transform: dx || dy ? `translate(${dx}px, ${dy}px)` : "none",
+      transition: drag.current?.moved ? "none" : glide,
       display: "flex", alignItems: "center",
       // the same distance from the robot as before the button lost its aura ring
       gap: Math.round(pad) + 6,
       userSelect: "none", WebkitUserSelect: "none" }}>
 
-      {hover && !dragging && !isCompact && (
+      {hover && !dragging && !isCompact && !under && (
         <div className="av-tip" style={{
           background: T.mode === "light" ? T.surfaceOver : `${T.surfaceFloat}E6`,
           backdropFilter: "blur(14px)",
@@ -584,8 +712,9 @@ export function AssistantLauncher({ T, onOpen, isCompact, state = "idle" }) {
           background: "none", border: "none", padding: 0, lineHeight: 0,
           borderRadius: "50%", overflow: "visible", touchAction: "none",
           cursor: dragging ? "grabbing" : "pointer",
-          transform: pressed ? "scale(.9)" : (hover || dragging) ? "scale(1.06)" : "scale(1)",
-          transition: `transform ${pressed ? "120ms" : MOTION.base} cubic-bezier(.22,.8,.3,1)`,
+          transform: `scale(${scale})`,
+          transition: still ? "none"
+            : `transform ${pressed ? "120ms" : ".45s"} cubic-bezier(.22,.8,.3,1)`,
         }}>
         {/* The avatar overflows the button with pointer-events off, so only the
             robot itself is a target and its glow never blocks the page. */}

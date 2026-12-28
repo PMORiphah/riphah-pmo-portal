@@ -11,7 +11,7 @@ import { launcherClearance } from "./AssistantAvatar.jsx";
    One window for both Payments Made cards, so they look and behave the same:
      · Investments tab (21 Oct 2026): the investment projects' itemised
        payments; the card itself is the total of those payments.
-     · Dashboard → Payments Status → Payments Made (PMO, 21 Oct 2026: "should
+     · Dashboard → CAPEX Overview → Payments Made (PMO, 21 Oct 2026: "should
        also be clickable … project wise payment record similar to
        investments"): the CAPEX projects. That card keeps reading the projects'
        own payments_made (portfolio_dashboard), so the window also lists a CAPEX
@@ -95,7 +95,7 @@ const SCOPES = {
     sub: "CAPEX projects", noun: "project",
     empty: "Payments made on CAPEX projects will be listed here, in full, once they are recorded.",
     failed: "The rest of the dashboard is unaffected. Try again in a moment.",
-    // Largest itemised gross first; the card reads payments_made, so a project
+    // Largest itemised net first (payments_made is the net total since 6 Nov 2026, PMO); the card reads payments_made, so a project
     // with only that figure is listed too.
     byGross: true, recorded: true,
   },
@@ -124,11 +124,26 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
       })
       .filter((g) => g.items.length || (cfg.recorded && paisa(g.p.payments_made) > 0));
     if (cfg.byGross) list.sort((a, b) =>
-      (paisa(b.gross) - paisa(a.gross)) || (paisa(b.p.payments_made) - paisa(a.p.payments_made))
+      (paisa(b.net) - paisa(a.net)) || (paisa(b.p.payments_made) - paisa(a.p.payments_made))
       || String(a.p.name || "").localeCompare(String(b.p.name || "")));
     return list;
   }, [projects, pay, cfg]);
   const recordedOnly = groups.filter((g) => !g.items.length).length;
+  // Wave 2 overview: net paid per project (largest first) and net paid per month.
+  const overview = useMemo(() => {
+    const byProj = groups.map((g) => ({ id: g.p.id, name: (g.p.name || "").trim() || "Untitled project",
+      v: g.items.length ? g.net : paisa(g.p.payments_made) / 100, recorded: !g.items.length }))
+      .filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const m = {};
+    for (const x of pay.list) { const k = String(x.paid_on || "").slice(0, 7); if (k && !missing(x.net)) m[k] = (m[k] || 0) + paisa(x.net) / 100; }
+    const months = Object.keys(m).sort().map((k) => ({ k, v: m[k], label: `${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(2, 4)}` }));
+    return { byProj, months };
+  }, [groups, pay]);
+  const jump = (id) => {
+    const el = topRef.current?.querySelector(`[data-pay-sec="${id}"]`);
+    if (el) el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  };
+  const mShort = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${Math.round(v / 1e3)}K` : String(Math.round(v)));
 
   // PMO only: where the payments come from. When every payment listed comes
   // from one record, it is named once above the list and each payment shows
@@ -164,7 +179,8 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
       if (lift) { setAvatarRoom(0); return; }              // the window is in front of it
       const sc = topRef.current?.parentElement;           // the Modal's scrolling body
       const av = document.querySelector('[data-tour="assistant-launcher"]');
-      if (!sc || !av) { setAvatarRoom(0); return; }
+      // Under an open window the launcher now docks below it (Wave 1), so it no longer covers the list.
+      if (!sc || !av || av.closest('[data-assistant-dock="under"]')) { setAvatarRoom(0); return; }
       const a = av.getBoundingClientRect(), s = sc.getBoundingClientRect();
       const over = a.width > 0 && a.left < s.right && a.right > s.left && a.top < s.bottom && a.bottom > s.top;
       const up = s.bottom - a.top;                         // how far up from the window's bottom it reaches
@@ -252,6 +268,52 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
         )}
       </div>
 
+      {overview.byProj.length > 1 && (
+        <div data-pay="overview" style={{ display:"grid", gap:SP.lg, marginBottom:SP.xl,
+          gridTemplateColumns: isCompact || overview.months.length < 2 ? "1fr" : "minmax(0,1.4fr) minmax(0,1fr)" }}>
+          <div style={{ minWidth:0 }}>
+            <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.sm }}>Net paid by project · click to jump</div>
+            <div style={{ display:"flex", flexDirection:"column", gap:3 }}>
+              {overview.byProj.slice(0, 10).map((x, i) => (
+                <button key={x.id} type="button" className="pmo-focusable pmo-btn" onClick={() => jump(x.id)}
+                  title={`${x.name} · PKR ${fmtPKR(x.v)}${x.recorded ? " (recorded figure)" : " net"}`}
+                  style={{ display:"grid", gridTemplateColumns:"minmax(0,1fr) 64px", alignItems:"center", gap:SP.sm,
+                    background:"none", border:"none", padding:"3px 4px", borderRadius:R.sm, cursor:"pointer", textAlign:"left", color:T.text }}>
+                  <span style={{ minWidth:0, display:"flex", flexDirection:"column", gap:3 }}>
+                    <span style={{ ...TYPE.caption, color:T.textSoft, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{x.name}</span>
+                    <span aria-hidden="true" style={{ height:6, borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.07)" : "rgba(16,42,71,0.07)", overflow:"hidden" }}>
+                      <span className="ds-grow" style={{ display:"block", height:"100%", width:`${Math.max(2, x.v / overview.byProj[0].v * 100)}%`,
+                        borderRadius:R.pill, background: i === 0 ? T.gold : T.cyan, opacity: x.recorded ? 0.5 : 0.9, animationDelay:`${i * 50}ms` }} />
+                    </span>
+                  </span>
+                  <span style={{ ...TYPE.caption, ...num, fontWeight:700, color:T.text, textAlign:"right" }}>{mShort(x.v)}</span>
+                </button>
+              ))}
+              {overview.byProj.length > 10 && <span style={{ ...TYPE.caption, color:T.dim, paddingLeft:4 }}>and {overview.byProj.length - 10} more below</span>}
+            </div>
+          </div>
+          {overview.months.length >= 2 && (() => {
+            const top = Math.max(...overview.months.map((m) => m.v)) || 1;
+            return (
+              <div style={{ minWidth:0 }}>
+                <div style={{ ...TYPE.label, color:T.muted, marginBottom:SP.sm }}>Net paid by month</div>
+                <div role="img" aria-label={overview.months.map((m) => `${m.label} PKR ${fmtPKR(m.v)}`).join(", ")}
+                  style={{ display:"flex", alignItems:"flex-end", gap:6, height:128, paddingTop:16 }}>
+                  {overview.months.map((m, i) => (
+                    <div key={m.k} title={`${m.label} · PKR ${fmtPKR(m.v)} net`} style={{ flex:"1 1 0", minWidth:0, display:"flex", flexDirection:"column", alignItems:"center", gap:4, height:"100%", justifyContent:"flex-end" }}>
+                      <span style={{ ...TYPE.caption, fontSize:10, ...num, color:T.muted, whiteSpace:"nowrap" }}>{mShort(m.v)}</span>
+                      <span style={{ width:"100%", maxWidth:34, height:`${Math.max(3, m.v / top * 78)}%`, borderRadius:"5px 5px 2px 2px",
+                        background:`linear-gradient(180deg, ${T.cyan}, ${T.cyan}88)`, transformOrigin:"bottom", animation:`pmoRise 520ms ${i * 50}ms both` }} />
+                      <span style={{ ...TYPE.caption, fontSize:10, color:T.dim, whiteSpace:"nowrap" }}>{m.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
       {groups.map((g, gi) => {
         const name = (g.p.name || "").trim() || "Untitled project";
         const code = g.p.code && g.p.code !== "-" ? g.p.code : null;
@@ -259,9 +321,9 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
         // match the itemised payments, so the two can be reconciled. Information,
         // not an error, so it is muted and says why it is there. A project with
         // no itemised payments says so to everyone instead (below).
-        const differs = canManage && g.items.length > 0 && paisa(g.p.payments_made) !== Math.round(g.gross * 100);
+        const differs = canManage && g.items.length > 0 && paisa(g.p.payments_made) !== Math.round(g.net * 100);
         return (
-          <section key={g.p.id} data-pay-project={code || g.p.id} style={{ marginTop: gi ? SP.xl : 0 }}>
+          <section key={g.p.id} data-pay-project={code || g.p.id} data-pay-sec={g.p.id} style={{ marginTop: gi ? SP.xl : 0, scrollMarginTop:8 }}>
             <div style={{ display:"flex", alignItems:"baseline", flexWrap:"wrap", gap:`2px ${SP.sm}px`, marginBottom:SP.sm }}>
               {onSelectProject ? (
                 <button className="pmo-focusable pmo-btn" title="Open this project"
@@ -276,7 +338,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
               <div data-pay-note title="Shown to the PMO only, to reconcile the project's Payments Made figure with the payments listed here."
                 style={{ ...TYPE.caption, color:T.muted, marginBottom:SP.sm, lineHeight:1.5 }}>
                 Payments Made on the project record: PKR {fmtPKR(g.p.payments_made ?? 0)}
-                {" · "}differs from the PKR {fmtPKR(g.gross)} listed here
+                {" · "}differs from the PKR {fmtPKR(g.net)} net listed here
               </div>
             )}
 
@@ -299,7 +361,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
                           <span data-pay-src title={x.source} style={{ fontWeight:400, color:T.dim }}> · Row {splitSource(x.source)?.row}</span>
                         )}
                       </span>
-                      {x.dept && <span style={{ ...TYPE.mono, fontSize:11, color:T.muted, overflowWrap:"break-word" }}>{x.dept}</span>}
+                      {x.dept && <span style={{ ...TYPE.caption, fontSize:11, color:T.textSoft, padding:"1px 8px", borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", border:`1px solid ${T.border}`, overflowWrap:"break-word", display:"inline-block" }}>{x.dept}</span>}
                     </div>
                     <div style={{ ...TYPE.bodySm, color:T.text, fontWeight:600, marginTop:6, overflowWrap:"anywhere" }}>
                       {x.payee || "—"}
@@ -351,7 +413,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
                           )}
                         </td>
                         {/* Codes break at their hyphens and spaces, never inside a part. */}
-                        <td style={{ ...payCell(T), ...TYPE.mono, fontSize:11.5, color:T.muted, whiteSpace:"normal", overflowWrap:"break-word" }}>{x.dept || "—"}</td>
+                        <td style={{ ...payCell(T), whiteSpace:"normal" }}>{x.dept ? <span style={{ ...TYPE.caption, fontSize:11, color:T.textSoft, padding:"1px 8px", borderRadius:R.pill, background: T.mode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(16,42,71,0.06)", border:`1px solid ${T.border}`, overflowWrap:"break-word", display:"inline-block" }}>{x.dept}</span> : "—"}</td>
                         <td style={{ ...payCell(T), whiteSpace:"normal", overflowWrap:"anywhere" }}>
                           {x.payee || "—"}
                         </td>
@@ -405,7 +467,7 @@ export function PaymentsWindow({ T, scope = "investment", projects = [], payment
   );
 }
 
-/* The dashboard's CAPEX card (Payments Status tab). Reads when it opens, never
+/* The dashboard's CAPEX card (CAPEX Overview tab). Reads when it opens, never
    with the dashboard itself: every CAPEX project's Payments Made figure plus the
    itemised payments, under the reader's own token (RLS decides what they see). */
 export function CapexPaymentsWindow({ T, session, supa, canManage, isCompact, onClose, onSelectProject }) {

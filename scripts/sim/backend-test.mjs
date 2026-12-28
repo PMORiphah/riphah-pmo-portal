@@ -90,7 +90,7 @@ async function battery(name, snapshot) {
 
   await test(`${name}: the engine alone agrees with the recorded responses (row counts always; content where noted)`, async () => {
     const X = install(snapshot, { responses: [] });
-    const ids = { me, storyId: snapshot.plan.story?.id, storyPmId: snapshot.plan.story?.pmId, updatesId: snapshot.plan.updates?.projectId,
+    const ids = { me, storyId: snapshot.plan.story?.id, storyPmId: snapshot.plan.story?.pmId, wbsId: snapshot.plan.wbs?.id, wbsPmId: snapshot.plan.wbs?.pmId, updatesId: snapshot.plan.updates?.projectId,
       pastId: snapshot.plan.past?.id, reportId: snapshot.plan.report?.id };
     const tplOf = new Map(TEMPLATES.map((t) => [fill(t.path, ids) && keyOf(fill(t.path, ids)), t]));
     const differ = [], orderOnly = [], count = [];
@@ -251,11 +251,11 @@ async function battery(name, snapshot) {
     const X = install(snapshot);
     assert.deepEqual((await X.get("/rest/v1/at_risk_projects?select=*")).b, []);
     assert.deepEqual((await X.get("/rest/v1/pdd_pending_projects?select=*&order=days_until_start.asc")).b, []);
-    assert.deepEqual((await X.get("/rest/v1/notifications_log?select=*")).b, []);
+    assert.deepEqual((await X.get("/rest/v1/session_events?select=*")).b, []);
     assert.deepEqual((await X.get("/rest/v1/user_sessions?select=*")).b, []);
     assert.equal((await X.get("/rest/v1/not_a_table?select=*")).s, 501);
     const st = X.be.stats();
-    assert.deepEqual(Object.keys(st.emptyTables).sort(), ["notifications_log", "user_sessions"]);
+    assert.deepEqual(Object.keys(st.emptyTables).sort(), ["session_events", "user_sessions"]);
   });
 
   await test(`${name}: the tables are frozen and never change; checkpoints are no-ops; reset clears the counters`, async () => {

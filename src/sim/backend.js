@@ -32,6 +32,7 @@
 // never contacted.
 import { authUser, issueTokens, isSimToken, prepareSession as writeSession, sessionUser, TTL_S } from "./session.js";
 import { TABLES, columnsOf } from "./live/schema.js";
+import { PACK_TABLES, PACK_RPC, PACK_FN } from "./packs/index.js";
 
 export const SUPA_ORIGIN = "https://prmxkecomqqngvrmytcj.supabase.co";
 
@@ -60,6 +61,10 @@ const KNOWN = new Set([
   "at_risk_projects", "pdd_pending_projects", "project_task_rollup", "project_risks_scored", "lessons_learned_full",
   "benefits_realized_full", "past_project_summary", "past_project_task_rollup", "session_summary", "tour_progress",
   "project_update_status",   // 20 Oct 2026 (Ask update): not in the snapshot, so it reads as empty
+  // since: left out of the snapshot unless a pack reads them
+  "pmo_tasks", "pmo_achievements", "pmo_pr_documents", "inventory_items", "inventory_readings", "benefit_realization", "benefit_realization_list",
+  "project_briefs", "document_readings", "media_readings", "ai_suggestions", "ai_daily", "ai_usage", "ai_test_runs", "epdd_file_readings",
+  "sap_projects", "sap_syncs", "sap_changes", "sap_breakdowns", "google_allowlist", "super_admins", "sim_shares", "sim_share_recipients", ...Object.keys(PACK_TABLES),
 ]);
 // Always empty in the simulation: these drive the sign-in pop-ups (deadline alerts, PDD reminders),
 // which would block the run. The real pop-up still opens in the PMO's own portal tab.
@@ -708,6 +713,8 @@ export function installBackend({ store, mediaUrls = {}, responses = [], rpc = {}
     tour_demo_project: () => null,
     resolve_login_email: () => null,
     project_has_deliverables: (a) => deliverables.has(String(a?.p ?? a?.project_id ?? a?.pid ?? "")),
+    is_super_admin: () => false, is_head_pmo: () => false, is_review_viewer: () => false, google_access: () => null,
+    ...Object.fromEntries(Object.entries(PACK_RPC).map(([k, f]) => [k, (a) => f(a, tables)])),
   };
 
   // ── storage ──
@@ -751,8 +758,11 @@ export function installBackend({ store, mediaUrls = {}, responses = [], rpc = {}
   }
 
   // ── edge functions: none runs in the presentation ──
-  function fn(name) {
+  // A pack may answer one from rows already in the snapshot (an AI brief written earlier): never from outside.
+  function fn(name, body) {
     st.functions++;
+    const known = Object.prototype.hasOwnProperty.call(PACK_FN, name) ? PACK_FN[name](body || {}, tables) : null;
+    if (known) { seen("POST functions/" + name.slice(0, 60)); return { status: 200, body: known }; }
     const msg = name === "ask" ? MSG.ASK : MSG.READ_ONLY;
     cap(st.blocked, { fn: name.slice(0, 60), at: nowIso() });
     seen("POST functions/" + name.slice(0, 60) + " (blocked)");
@@ -818,7 +828,7 @@ export function installBackend({ store, mediaUrls = {}, responses = [], rpc = {}
     if (path.startsWith("/storage/v1/")) return storage(method, path, body);
     if (path.startsWith("/functions/v1/")) {
       const name = decodeURIComponent(path.slice("/functions/v1/".length).split("/")[0]);
-      return fn(name);
+      return fn(name, body);
     }
     if (path.startsWith("/auth/v1/")) return auth(method, path, url.searchParams);
     if (path.startsWith("/realtime/v1")) throw unsupported("realtime over http");

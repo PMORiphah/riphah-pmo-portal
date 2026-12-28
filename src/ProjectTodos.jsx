@@ -1,7 +1,11 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { ListTodo, Lock, Plus, Check, X, ChevronDown, CalendarClock } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { Button, Skeleton, CAN_HOVER } from "./ui.jsx";
+import { isHeadView } from "./headView.js";
+import { Button, Skeleton, CAN_HOVER, EmptyState } from "./ui.jsx";
+import { DateField, GoldButton } from "./ds.jsx";
+import { useEscape } from "./useEscape.js";
+import { brandSerif } from "./brandSerif.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TO-DO LIST (PMO, 20 Oct 2026)
@@ -86,6 +90,7 @@ const isTemp = (id) => String(id).startsWith("tmp-");
 
 export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
   const isPMO = session?.role === "pmo";
+  const ro = isHeadView(session);   // Head PMO: sees the list, changes nothing
   const [items, setItems]       = useState(null);    // null = loading
   const [loadErr, setLoadErr]   = useState(null);
   const [err, setErr]           = useState(null);
@@ -167,12 +172,13 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
       if (!row?.id) throw new Error("not saved");
       saved.current[row.id] = row;
       if (alive.current) setItems(list => (list || []).map(x => x.id === id ? row : x));
-    } catch {
+    } catch (e) {
       if (!alive.current) return;
       setItems(list => (list || []).filter(x => x.id !== id));
       // Give the text back so nothing typed is lost.
       setDraft(d => d || title); setDraftDue(d => d || due || "");
-      setErr("The to-do could not be added. Check the connection and try again.");
+      // A refusal already has its own toast ("you don't have permission"): no second, contradicting message.
+      if (!e?.refusalShown) setErr("The to-do could not be added. Check the connection and try again.");
     }
   };
 
@@ -195,14 +201,14 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
         saved.current[id] = { ...saved.current[id], ...row, ...(patch.removed ? { removed: true } : null) };
         // Take the server's copy (its done time) only when nothing newer is waiting.
         if (alive.current && q.n === 1 && !patch.removed) setItems(list => (list || []).map(x => x.id === id ? { ...x, ...row } : x));
-      } catch {
+      } catch (e) {
         if (!alive.current) return;
         // Back to what the server last confirmed, not to the value before this change: that value
         // may itself be an earlier change that is still waiting, or that failed too.
         const base = saved.current[id] || before;
         const back = Object.fromEntries(Object.keys(local).map(k => [k, base[k]]));
         setItems(list => (list || []).map(x => x.id === id ? { ...x, ...back } : x));
-        fail(what);
+        if (!e?.refusalShown) fail(what);
       } finally { q.n--; }
     });
   };
@@ -213,7 +219,15 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
   const canAdd = !!cleanTitle(draft);
   const addOff = items === null || !!loadErr;
   const touch  = isCompact || !CAN_HOVER;
-  const dateScheme = T.mode === "dark" ? "dark" : "light";
+  // Groups by due date (Wave 2): Overdue / This week / Later / No date, in the same order as before.
+  const GROUPS = [
+    { key:"overdue", label:"Overdue",   c:DATA.danger,  test:(it) => dueTone(it.due_date, today) === "overdue" },
+    { key:"week",    label:"This week", c:DATA.warning, test:(it) => it.due_date && daysUntil(it.due_date, today) >= 0 && daysUntil(it.due_date, today) <= 7 },
+    { key:"later",   label:"Later",     c:DATA.info,    test:(it) => it.due_date && daysUntil(it.due_date, today) > 7 },
+    { key:"none",    label:"No date",   c:DATA.neutral, test:(it) => !it.due_date },
+  ];
+  const grouped = GROUPS.map(g => ({ ...g, items: open.filter(g.test) })).filter(g => g.items.length);
+  const nextUp = open.find(it => it.due_date) || open[0] || null;
 
   const inp = { background:T.inputBg, border:`1px solid ${T.inputBorder}`, borderRadius:R.sm, padding:"8px 10px",
     fontSize:13, color:T.text, fontFamily:TYPE.body.fontFamily, outline:"none", boxSizing:"border-box", minWidth:0 };
@@ -223,7 +237,7 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
   const box = (it) => {
     const on = !!it.done, temp = isTemp(it.id);
     return (
-      <button type="button" role="checkbox" aria-checked={on} data-todo-toggle disabled={temp}
+      <button type="button" role="checkbox" aria-checked={on} data-todo-toggle disabled={temp || ro}
         aria-label={on ? `Done: ${it.title}. Untick to reopen` : `Mark done: ${it.title}`}
         title={on ? "Untick to reopen" : "Mark done"}
         onClick={() => {
@@ -252,6 +266,7 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
     const hint = tone === "overdue" ? `${-n} day${n === -1 ? "" : "s"} overdue · click to change`
                : tone === "upcoming" ? `In ${n} day${n === 1 ? "" : "s"} · click to change` : "Click to change";
     if (!tone) {
+      if (ro) return null;
       return (
         <button type="button" data-todo-due data-todo-due-tone="none" disabled={isTemp(it.id)}
           onClick={() => setEditing({ id: it.id, field: "due" })} className="pmo-focusable"
@@ -263,7 +278,7 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
       );
     }
     return (
-      <button type="button" data-todo-due data-todo-due-tone={tone} title={hint} disabled={isTemp(it.id)}
+      <button type="button" data-todo-due data-todo-due-tone={tone} title={ro ? undefined : hint} disabled={isTemp(it.id) || ro}
         onClick={() => setEditing({ id: it.id, field: "due" })} className="pmo-focusable"
         style={{ ...plainBtn, display:"inline-flex", alignItems:"center", gap:4, whiteSpace:"nowrap",
           ...TYPE.caption, fontWeight: c ? 700 : 500, padding:"2px 8px", borderRadius:R.pill,
@@ -286,7 +301,7 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
 
   const meta = (it) => {
     if (confirmId === it.id) return removeAsk(it);
-    if (editing?.id === it.id && editing.field === "due") return <DueEditor T={T} value={it.due_date} scheme={dateScheme} inp={inp}
+    if (editing?.id === it.id && editing.field === "due") return <DueEditor T={T} value={it.due_date}
       onDone={(v) => { setEditing(null); if (v !== undefined && (v || null) !== (it.due_date || null))
         mutate(it.id, { due_date: v || null }, "The due date could not be saved."); }} />;
     return chip(it);
@@ -312,7 +327,7 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
           if (t !== it.title) mutate(it.id, { title: t }, "The change to the text could not be saved.");
         }} />
     ) : (
-      <button type="button" data-todo-title disabled={temp} title={temp ? "Saving…" : "Click to edit"}
+      <button type="button" data-todo-title disabled={temp || ro} title={ro ? undefined : temp ? "Saving…" : "Click to edit"}
         onClick={() => setEditing({ id: it.id, field: "title" })} className="pmo-focusable"
         style={{ ...plainBtn, cursor: temp ? "default" : "text", textAlign:"left", display:"block", maxWidth:"100%",
           fontSize:13.5, lineHeight:1.45, fontWeight:500, color:T.text, overflowWrap:"anywhere", whiteSpace:"pre-wrap",
@@ -320,7 +335,7 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
         {it.title}
       </button>
     );
-    const removeBtn = confirmId !== it.id && (
+    const removeBtn = confirmId !== it.id && !ro && (
       <button type="button" data-todo-remove disabled={temp} aria-label={`Remove: ${it.title}`} title="Remove"
         onClick={() => setConfirm(it.id)} className="pmo-focusable pmo-btn"
         style={{ ...plainBtn, width:28, height:28, flexShrink:0, borderRadius:R.sm, color:T.dim,
@@ -366,7 +381,9 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
   const listBox = { border:`1px solid ${T.border}`, borderRadius:R.lg, overflow:"hidden", background:T.surface };
 
   return (
-    <div data-todo-list style={{ maxWidth:860, minWidth:0 }}>
+    <div style={{ display:"grid", gap:SP.lg, alignItems:"start", minWidth:0,
+      gridTemplateColumns: isCompact || !nextUp ? "minmax(0, 1fr)" : "minmax(0, 1fr) 300px" }}>
+    <div data-todo-list style={{ minWidth:0 }}>
       {/* Header */}
       <div style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", marginBottom:2 }}>
         <ListTodo size={16} color={T.textOf(BRAND.gold)} />
@@ -378,25 +395,23 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
         )}
       </div>
       <div style={{ ...TYPE.caption, color:T.dim, display:"flex", alignItems:"center", gap:5, marginBottom:SP.md }}>
-        <Lock size={11} /> Only the PMO sees this list.
+        <Lock size={11} /> {ro ? "The PMO keeps this list. View only." : "Only the PMO sees this list."}
       </div>
 
       {/* Add */}
-      <form data-todo-add-form onSubmit={e => { e.preventDefault(); add(); }}
+      {!ro && <form data-todo-add-form onSubmit={e => { e.preventDefault(); add(); }}
         style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", marginBottom:SP.md }}>
         <input ref={addRef} data-todo-input value={draft} maxLength={TODO_MAX} placeholder="Add a to-do…"
           aria-label="New to-do" disabled={addOff}
           onChange={e => setDraft(e.target.value)}
           onKeyDown={e => { if (e.key === "Escape") { setDraft(""); setDraftDue(""); } }}
           style={{ ...inp, flex:"1 1 240px" }} />
-        <label style={{ display:"inline-flex", alignItems:"center", gap:6, flex: isCompact ? "1 1 150px" : "0 0 auto", minWidth:0 }}>
-          <span style={{ ...TYPE.caption, color:T.muted, whiteSpace:"nowrap" }}>Due</span>
-          <input type="date" data-todo-new-due value={draftDue} aria-label="Due date (optional)" disabled={addOff}
-            onChange={e => setDraftDue(e.target.value)}
-            style={{ ...inp, padding:"7px 8px", colorScheme:dateScheme, flex: isCompact ? 1 : "0 0 auto", width: isCompact ? "auto" : 150 }} />
-        </label>
-        <Button T={T} type="submit" variant="primary" icon={Plus} disabled={!canAdd || addOff} data-todo-add>Add</Button>
-      </form>
+        <span style={{ flex: isCompact ? "1 1 150px" : "0 0 180px", minWidth:0 }}>
+          <DateField T={T} value={draftDue} onChange={setDraftDue} disabled={addOff} placeholder="Due date (optional)"
+            aria-label="Due date (optional)" inputProps={{ "data-todo-new-due": "" }} />
+        </span>
+        <GoldButton T={T} type="submit" icon={Plus} disabled={!canAdd || addOff} data-todo-add style={{ height:38 }}>Add</GoldButton>
+      </form>}
 
       {err && (
         <div data-todo-error role="alert" style={{ display:"flex", alignItems:"flex-start", gap:SP.sm, marginBottom:SP.sm,
@@ -418,14 +433,28 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
           <Button T={T} size="sm" variant="ghost" onClick={() => { setItems(null); load(); }}>Try again</Button>
         </div>
       ) : open.length === 0 && done.length === 0 ? (
-        <div data-todo-empty style={{ padding:SP.xl, textAlign:"center", borderRadius:R.md, border:`1px dashed ${T.borderStrong}`,
-          color:T.muted, fontSize:13, lineHeight:1.6 }}>
-          No to-dos yet. Add the first one above.
+        <div data-todo-empty style={{ borderRadius:R.lg, border:`1px dashed ${T.borderStrong}`, background:T.surfaceRaised }}>
+          <EmptyState T={T} icon={ListTodo} tone={BRAND.gold} compact
+            title={ro ? "No to-dos on this project" : "No to-dos yet"}
+            message="The PMO's own follow-ups on this project: chase a quotation, check a delivery, book a site visit. Give one a due date and the list shows when it is due or overdue."
+            action={ro ? null : (
+              <Button T={T} size="sm" variant="ghost" icon={Plus} disabled={addOff}
+                onClick={() => addRef.current?.focus()}>Write the first to-do</Button>)} />
         </div>
       ) : (
         <>
           {open.length > 0 ? (
-            <div role="list" aria-label="Open to-dos" data-todo-open style={listBox}>{open.map(openRow)}</div>
+            <div role="list" aria-label="Open to-dos" data-todo-open style={listBox}>
+              {grouped.map((g, gi) => [
+                <div key={"g-" + g.key} role="presentation" data-todo-group={g.key} style={{ display:"flex", alignItems:"center", gap:8,
+                  padding:"7px 14px 5px", borderTop: gi ? `1px solid ${T.border}` : "none", background:T.pageAlt || T.card2 }}>
+                  <span aria-hidden="true" style={{ width:7, height:7, borderRadius:R.pill, background:g.c }} />
+                  <span style={{ ...TYPE.label, fontSize:9.5, color: g.key === "overdue" ? T.textOf(DATA.danger) : T.muted }}>{g.label}</span>
+                  <span style={{ ...TYPE.caption, color:T.dim }}>{g.items.length}</span>
+                </div>,
+                ...g.items.map((it, k) => openRow(it, k)),
+              ])}
+            </div>
           ) : (
             <div data-todo-all-done style={{ padding:SP.lg, textAlign:"center", borderRadius:R.md, border:`1px dashed ${T.borderStrong}`,
               color:T.muted, fontSize:13 }}>
@@ -452,6 +481,26 @@ export function ProjectTodos({ T, session, projectId, isCompact, supa }) {
         </>
       )}
     </div>
+    {!isCompact && nextUp && items && !loadErr && (
+      <aside data-todo-next aria-label="Next up" style={{ position:"sticky", top:SP.lg, borderRadius:R.lg, padding:"16px 18px",
+        background:T.surface, border:`1px solid ${T.border}`, boxShadow:`inset 3px 0 0 ${TONE[dueTone(nextUp.due_date, today)] || BRAND.gold}, ${T.shadowSm || "none"}` }}>
+        <div style={{ ...TYPE.label, fontSize:9.5, color:T.textOf(BRAND.gold), marginBottom:8 }}>Next up</div>
+        <div style={{ fontFamily:brandSerif(), fontSize:17, fontWeight:600, lineHeight:1.35, color:T.text, overflowWrap:"anywhere" }}>{nextUp.title}</div>
+        <div style={{ marginTop:10 }}>{nextUp.due_date
+          ? <span style={{ ...TYPE.caption, fontWeight:700, color: TONE[dueTone(nextUp.due_date, today)] ? T.textOf(TONE[dueTone(nextUp.due_date, today)]) : T.muted }}>
+              {dueText(nextUp.due_date, today)}{dueTone(nextUp.due_date, today) === "upcoming" ? ` · in ${daysUntil(nextUp.due_date, today)} day${daysUntil(nextUp.due_date, today) === 1 ? "" : "s"}` : ""}</span>
+          : <span style={{ ...TYPE.caption, color:T.dim }}>No due date</span>}</div>
+        <div style={{ display:"flex", gap:SP.md, marginTop:14, paddingTop:12, borderTop:`1px solid ${T.border}` }}>
+          {grouped.map(g => (
+            <div key={g.key} style={{ minWidth:0 }}>
+              <div style={{ fontFamily:brandSerif(), fontSize:20, fontWeight:600, color: g.key === "overdue" ? T.textOf(DATA.danger) : T.text, lineHeight:1.1 }}>{g.items.length}</div>
+              <div style={{ ...TYPE.caption, color:T.dim }}>{g.label.toLowerCase()}</div>
+            </div>
+          ))}
+        </div>
+      </aside>
+    )}
+    </div>
   );
 }
 
@@ -477,40 +526,41 @@ function TitleEditor({ T, value, inp, onDone }) {
 }
 
 // Inline date editor: opens the browser's calendar where it can. The tick, Enter
-// or leaving the box saves; Escape cancels; Clear removes the due date. Nothing
-// is saved while a date is being typed, so one change is one Activity Log line.
-function DueEditor({ T, value, scheme, inp, onDone }) {
+// or leaving the editor saves; Escape or Cancel leaves it as it was. Nothing is
+// saved while a date is being typed, so one change is one Activity Log line.
+// Wave 2: the shared DateField (dd Mon yyyy); its preset chips and × are single
+// deliberate clicks, so they save at once (onCommit).
+function DueEditor({ T, value, onDone }) {
   const [v, setV] = useState(value || "");
+  const vRef = useRef(v); vRef.current = v;
   const ref = useRef(null);
   const settled = useRef(false);
+  const finish = (out) => { if (settled.current) return; settled.current = true; onDone(out); };
+  useEscape(() => finish(undefined));
   useEffect(() => {
-    const el = ref.current; if (!el) return;
+    const el = ref.current?.querySelector("input[type=date]"); if (!el) return;
     el.focus();
     try { el.showPicker?.(); } catch { /* not allowed without a fresh click on some browsers */ }
   }, []);
-  const finish = (out) => { if (settled.current) return; settled.current = true; onDone(out); };
   const small = { background:"none", border:`1px solid ${T.border}`, borderRadius:R.sm, padding:"4px 9px", cursor:"pointer",
     fontFamily:TYPE.body.fontFamily, fontSize:11.5, fontWeight:600, color:T.muted };
   return (
-    <span style={{ display:"inline-flex", alignItems:"center", gap:SP.xs, flexWrap:"wrap" }}>
-      <input ref={ref} type="date" data-todo-due-edit value={v} aria-label="Due date"
-        onChange={e => setV(e.target.value)}
-        onKeyDown={e => {
-          if (e.key === "Enter") { e.preventDefault(); finish(v); }
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(undefined); }
-        }}
-        onBlur={() => finish(v)}
-        style={{ ...inp, padding:"4px 7px", fontSize:12.5, colorScheme:scheme, border:`1px solid ${T.inputFocus}` }} />
-      {/* mousedown is held back on both buttons so the date box keeps focus and does not save first. */}
-      <button type="button" data-todo-due-save aria-label="Save due date" title="Save" onMouseDown={e => e.preventDefault()}
-        onClick={() => finish(v)} className="pmo-focusable pmo-btn"
-        style={{ ...small, color:T.textOf(DATA.positive), display:"inline-flex", alignItems:"center", padding:"4px 7px" }}>
+    <span ref={ref} style={{ display:"inline-flex", alignItems:"flex-start", gap:SP.xs, flexWrap:"wrap" }}
+      // Clicks on the chips and buttons keep focus in the date box, so it does not save first on blur.
+      onMouseDown={e => { if (e.target?.type !== "date") e.preventDefault(); }}
+      onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(undefined); } }}
+      onBlur={e => { if (!ref.current?.contains(e.relatedTarget)) finish(vRef.current); }}>
+      <span style={{ width:210, maxWidth:"100%" }}>
+        <DateField T={T} size="sm" value={v} aria-label="Due date" presets
+          onChange={(iso) => setV(iso || "")} onCommit={(iso) => finish(iso || "")}
+          inputProps={{ "data-todo-due-edit": "", onKeyDown: e => { if (e.key === "Enter") { e.preventDefault(); finish(vRef.current); } } }}
+          clearProps={{ "data-todo-due-clear": "" }} />
+      </span>
+      <button type="button" data-todo-due-save aria-label="Save due date" title="Save" onClick={() => finish(vRef.current)}
+        className="pmo-focusable pmo-btn" style={{ ...small, height:32, color:T.textOf(DATA.positive), display:"inline-flex", alignItems:"center", padding:"4px 9px" }}>
         <Check size={13} strokeWidth={2.5} />
       </button>
-      {value && (
-        <button type="button" data-todo-due-clear onMouseDown={e => e.preventDefault()} onClick={() => finish("")}
-          className="pmo-focusable pmo-btn" style={small}>Clear</button>
-      )}
+      <button type="button" data-todo-due-cancel onClick={() => finish(undefined)} className="pmo-focusable pmo-btn" style={{ ...small, height:32 }}>Cancel</button>
     </span>
   );
 }

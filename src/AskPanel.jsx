@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { TOURS_ON } from "./pauseFlags.js";
+import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { Sparkles, X, Send, Loader2, AlertTriangle, RotateCcw, Database,
          Wallet, Layers, TrendingUp, CalendarRange, Volume2, Square } from "lucide-react";
@@ -9,6 +10,19 @@ import { useSpeech } from "./speech.js";
 import { track } from "./sessionTrack.js";
 import { AssistantAvatar, AssistantLauncher, launcherLift } from "./AssistantAvatar.jsx";
 import { useTour } from "./TourGuide.jsx";
+import { LENGTH } from "./tour/plan.js";
+import { AI_ON } from "./aiFlags.js";
+import { aiCall } from "./aiApi.js";
+import { openAttachment } from "./ai/aiNav.js";
+import { toast } from "./ds.jsx";
+
+// Assistant 2.0 (Super AI, preview only): Claude answers through the `ai` function's `ask`
+// action. Everything AI is a lazy chunk behind AI_ON, so the production build is unchanged.
+const aiChunk = () => import("./ai/AskAi.jsx");
+const AiAnswer      = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiAnswer })))      : null;
+const AiAskThinking = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiAskThinking }))) : null;
+const AiAskError    = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiAskError })))    : null;
+const AiHeadBadge   = AI_ON ? lazy(() => aiChunk().then((m) => ({ default:m.AiHeadBadge })))   : null;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ASK — the portal assistant
@@ -32,8 +46,17 @@ const PM_STARTERS = [
 ];
 
 // Asking for help using the portal is answered here, without the server: the
-// assistant offers the guided tour (Guest and Project Manager, desktop only).
+// assistant offers the guided tour (senior management and managers; the phone has its own).
 const TOUR_RE = /\b(tour|show me around|walk ?(me )?through|guide me|get(ting)? started|new here|what can i do here|how (does|do) (this|the) portal work|how (do|can|should) i (use|start|update|add|record|post|enter|fill))\b/i;
+
+// Under AI_ON Claude also reads documents and site photos, so the starters show that off.
+const AI_STARTERS = [
+  "Where do we stand overall?",
+  "Which projects need attention this week?",
+  "What do the latest documents say about delays?",
+  "Summarise the recent site photos",
+  "Which projects have budget released but no progress?",
+];
 
 const STARTERS = [
   "How much has been released across the portfolio?",
@@ -79,9 +102,16 @@ function useAskStyles() {
 .ask-veil   { animation: askVeil .3s ease backwards; }
 .ask-veilout{ animation: askVeilOut .3s ease forwards; }
 
+/* Thinking bubble: three gold dots rise in turn, transform/opacity only. */
+@keyframes askDot { 0%,70%,100% { transform:translateY(0); opacity:.45; } 35% { transform:translateY(-4px); opacity:1; } }
+.ask-dots i { display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:4px;
+  animation: askDot 1.2s ease-in-out infinite; }
+.ask-dots i:nth-child(2) { animation-delay:.15s; }
+.ask-dots i:nth-child(3) { animation-delay:.3s; margin-right:0; }
+
 @media (prefers-reduced-motion: reduce) {
   .ask-in, .ask-dot, .ask-grow, .ask-shrink, .ask-sheet, .ask-sheetout,
-  .ask-veil, .ask-veilout { animation: none !important; }
+  .ask-veil, .ask-veilout, .ask-dots i { animation: none !important; }
 }`;
     document.head.appendChild(el);
   }, []);
@@ -234,7 +264,19 @@ function HeadlineCard({ T, headline }) {
   );
 }
 
-function Bubble({ T, msg, speech, id, onStartTour }) {
+function Bubble({ T, msg, speech, id, onStartTour, on, onFollow, last, busy }) {
+  if (AI_ON && msg.ai) {
+    return (
+      <div className="ask-in" style={{ display:"flex", justifyContent:"flex-start" }}>
+        <div data-ai-bubble="" style={{ width:"100%", background:T.surfaceRaised, border:`1px solid ${T.border}`,
+          borderRadius:R.lg, padding:`${SP.md}px ${SP.md}px ${SP.sm}px`, color:T.text, minWidth:0 }}>
+          <Suspense fallback={<Rendered T={T} text={msg.content} />}>
+            <AiAnswer T={T} msg={msg} id={id} speech={speech} on={on} onFollow={onFollow} last={last} busy={busy} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
   const mine = msg.role === "user";
   const talking = speech?.speakingId === id;
   return (
@@ -300,7 +342,39 @@ function Bubble({ T, msg, speech, id, onStartTour }) {
   );
 }
 
-export function AskPanel({ T, session, supa, isCompact }) {
+/* While the answer is on its way: the assistant's own bubble, its face
+   thinking, three gold dots and a live timer, so a slow answer reads as work in
+   progress rather than a stalled panel. */
+function ThinkingBubble({ T }) {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    const t0 = performance.now();
+    const id = setInterval(() => setMs(performance.now() - t0), 100);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="ask-in" role="status" aria-live="polite"
+      style={{ display: "flex", alignItems: "center", gap: 4 }}>
+      <div style={{ width: 54, height: 54, flexShrink: 0, display: "grid", placeItems: "center", overflow: "visible" }}>
+        <AssistantAvatar T={T} size={62} boxScale={1.1} track={false} state="thinking" />
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: SP.sm,
+        background: T.surfaceRaised, border: `1px solid ${BRAND.gold}38`,
+        borderRadius: `${R.lg}px ${R.lg}px ${R.lg}px 4px`, padding: "9px 13px",
+        boxShadow: `0 0 18px -10px ${BRAND.gold}` }}>
+        <span className="ask-dots" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", height: 10 }}>
+          <i style={{ background: BRAND.gold }} /><i style={{ background: BRAND.gold }} /><i style={{ background: BRAND.gold }} />
+        </span>
+        <span style={{ fontSize: 13, color: T.textSoft }}>Reading the portfolio</span>
+        <span style={{ ...TYPE.caption, color: T.dim, fontVariantNumeric: "tabular-nums", minWidth: 34 }}>
+          {(ms / 1000).toFixed(1)} s
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function AskPanel({ T, session, supa, isCompact, nav }) {
   useAskStyles();
   const [open, setOpen]   = useState(false);
   const [closing, setClosing] = useState(false);
@@ -316,7 +390,35 @@ export function AskPanel({ T, session, supa, isCompact }) {
   const endRef  = useRef(null);
   const inputRef = useRef(null);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, busy]);
+  // Assistant 2.0 (AI_ON): the running call, its start, the step shown, the question that failed.
+  const aiCtrl = useRef(null);
+  const [aiStart, setAiStart] = useState(0);
+  const [aiStep, setAiStep] = useState(0);
+  const [failedQ, setFailedQ] = useState(null);
+  useEffect(() => {
+    if (!AI_ON || !busy) return;
+    setAiStep(0);
+    const t1 = setTimeout(() => setAiStep(1), 1500), t2 = setTimeout(() => setAiStep(2), 3600);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [busy]);
+  // Load the answer chunk as the panel opens, so the first answer never waits for it.
+  useEffect(() => { if (AI_ON && open) aiChunk().catch(() => {}); }, [open]);
+
+  const scrollRef = useRef(null);
+  const askedRef = useRef(null);    // the latest question's bubble
+  // A new question or the thinking bubble: follow to the end. A new answer:
+  // bring its question to the top of the thread instead, so the question is
+  // never left half under the header and the answer reads from its start.
+  useEffect(() => {
+    const sc = scrollRef.current, last = msgs[msgs.length - 1];
+    if (sc && last?.role === "assistant" && askedRef.current) {
+      const top = askedRef.current.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      sc.scrollTo({ top: Math.max(0, top - SP.md), behavior: still ? "auto" : "smooth" });
+      return;
+    }
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [msgs, busy]);
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 240); }, [open]);
   // §30: contract, then unmount. 340ms matches the shrink animation.
   const close = useCallback(() => {
@@ -332,20 +434,51 @@ export function AskPanel({ T, session, supa, isCompact }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, busy, close]);
 
-  const send = useCallback(async (text) => {
+  const send = useCallback(async (text, base) => {
     const question = (text ?? q).trim();
     if (!question || busy) return;
     setQ(""); setErr(null); setBusy(true);
-    const next = [...msgs, { role: "user", content: question }];
+    if (AI_ON) setFailedQ(null);
+    const prior = AI_ON && base ? base : msgs;
+    const next = [...prior, { role: "user", content: question }];
     setMsgs(next);
-    if (tourRole && TOUR_RE.test(question)) {
-      const answer = isCompact
-        ? "The guided tour runs on a computer, where there's room to show each part of the portal. Sign in on a desktop or laptop and ask me again, or press **Take the tour** in the sidebar there."
+    if (tourRole && TOUR_RE.test(question) && (TOURS_ON || /\btour\b/i.test(question))) {
+      const answer = !TOURS_ON ? "The guided tour is being updated and will be back soon. Until then, ask me anything about the portal and I will help."
         : isPM
-          ? "Happy to. I'll walk you through your projects, the work breakdown (WBS) where you record progress, how to reach the PMO and your account settings. It takes about two minutes."
-          : "Happy to. I'll walk you through the dashboard, the registers and one project in full. It takes about two minutes.";
-      setMsgs([...next, { role: "assistant", content: answer, tourOffer: !isCompact }]);
+          ? `Happy to. I will show you your projects, the plan where you record progress, how to answer the PMO, and your account. It takes ${isCompact ? LENGTH.phone : LENGTH.manager}.`
+          : `Happy to. I will show you the budget, every project and campus, and one project in full. It takes ${isCompact ? LENGTH.phone : LENGTH.guest}.`;
+      setMsgs([...next, { role: "assistant", content: answer, tourOffer: TOURS_ON }]);
       track("chat", question, { answer, used: { tour_offer: true } });
+      setBusy(false);
+      return;
+    }
+    if (AI_ON) {
+      const ctrl = new AbortController();
+      aiCtrl.current = ctrl;
+      setAiStart(Date.now());
+      try {
+        const r = await aiCall(supa, session.access_token, "ask", {
+          question,
+          // Only the text goes back (the contract's {role, text}), never the sources.
+          history: prior.filter((m) => m.content).slice(-12).map((m) => ({ role: m.role, text: m.content })),
+        }, { signal: ctrl.signal });
+        const answer = String(r.answer || "").trim();
+        if (!answer) throw new Error("The assistant returned an empty answer.");
+        setMsgs([...next, { role: "assistant", content: answer, ai: {
+          sources: r.sources || [], projects: r.projects || [], model: r.model, ms: r.ms, clientMs: r.clientMs,
+          followups: r.followups, isPM } }]);
+        track("chat", question, { answer, used: { ai: true, model: r.model, sources: (r.sources || []).length,
+          projects: (r.projects || []).length } });
+      } catch (e) {
+        if (ctrl.signal.aborted || e?.name === "AbortError") {
+          setMsgs(prior); setQ(question);           // cancelled: the question goes back into the box
+        } else {
+          const m = e?.message || "The assistant could not be reached.";
+          setErr(m); setFailedQ(question); setMsgs(next);
+          track("chat", question, { error: m, used: { ai: true } });
+        }
+      }
+      aiCtrl.current = null;
       setBusy(false);
       return;
     }
@@ -372,11 +505,36 @@ export function AskPanel({ T, session, supa, isCompact }) {
     setBusy(false);
   }, [q, busy, msgs, supa, session, tourRole, isPM, isCompact]);
 
-  // Close the panel first: the tour's spotlight must not sit under the dialog.
+  // AI_ON: Try again re-asks the failed question on the thread as it was before it.
+  const retry = useCallback(() => {
+    if (!failedQ) return;
+    const last = msgs[msgs.length - 1];
+    send(failedQ, last && last.role === "user" ? msgs.slice(0, -1) : msgs);
+  }, [failedQ, msgs, send]);
+  const cancelAsk = useCallback(() => { aiCtrl.current?.abort(); }, []);
+  // Where a source or project chip leads (AI_ON). The panel closes before the page changes.
+  const on = useMemo(() => (!AI_ON ? null : {
+    project: (id) => { close(); nav?.project?.(id); },
+    gallery: () => { close(); nav?.page?.("photowall"); },
+    doc: (id, page) => {
+      openAttachment(supa, session.access_token, id, page)
+        .catch((e) => toast({ tone: "warning", message: e?.message || "Could not open this document." }));
+    },
+  }), [close, nav, supa, session]);
+
+  // Close the panel first: the tour must not start under it.
   const startTour = useCallback(() => {
     close();
     setTimeout(() => tour?.startDefault?.(), 380);
   }, [close, tour]);
+
+  // The tour's last card hands over a question: open, and answer it.
+  const ask = useRef(null); ask.current = (question) => { setOpen(true); send(question); };
+  useEffect(() => {
+    const on = (e) => ask.current(e.detail);
+    window.addEventListener("pmo-ask", on);
+    return () => window.removeEventListener("pmo-ask", on);
+  }, []);
 
   const panelW = isCompact ? "100%" : 460;
 
@@ -437,14 +595,18 @@ export function AskPanel({ T, session, supa, isCompact }) {
                          : err ? "error" : "idle"} />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ ...TYPE.h3, fontSize: 15, color: T.text }}>Portal assistant</div>
+                <div style={{ ...TYPE.h3, fontSize: 15, color: T.text, display: "flex", alignItems: "center", gap: 7 }}>
+                  Portal assistant
+                  {AI_ON && !isCompact && <Suspense fallback={null}><AiHeadBadge T={T} /></Suspense>}
+                </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}>
                   <span style={{ width: 5, height: 5, borderRadius: "50%",
                     background: DATA.positive, boxShadow: `0 0 6px ${DATA.positive}` }} />
                   <span style={{ ...TYPE.caption, color: T.dim }}>
-                    Live portfolio intelligence
+                    {AI_ON ? "Reads projects, documents and photos" : "Live portfolio intelligence"}
                   </span>
                 </div>
+                {AI_ON && isCompact && <div style={{ marginTop: 5 }}><Suspense fallback={null}><AiHeadBadge T={T} /></Suspense></div>}
               </div>
               {msgs.length > 0 && (
                 <button onClick={() => { setMsgs([]); setErr(null); }} disabled={busy}
@@ -461,17 +623,19 @@ export function AskPanel({ T, session, supa, isCompact }) {
             </div>
 
             {/* conversation */}
-            <div className="pmo-scroll" style={{ flex: 1, overflowY: "auto", overflowX: "hidden",
+            <div ref={scrollRef} className="pmo-scroll" style={{ flex: 1, overflowY: "auto", overflowX: "hidden",
               padding: SP.lg, display: "flex", flexDirection: "column", gap: SP.md }}>
               {msgs.length === 0 && (
                 <div className="ask-in">
                   <div style={{ fontSize: 13.5, color: T.textSoft, lineHeight: 1.65, marginBottom: SP.md }}>
-                    Ask about projects, budgets, risks, cashflow or data gaps. Every figure comes
-                    from the database, and each answer shows what it was based on.
+                    {AI_ON
+                      ? "Ask about projects, budgets, documents, site photos or risks. Figures come from the portal's own data, and every answer lists its sources so you can open them."
+                      : <>Ask about projects, budgets, risks, cashflow or data gaps. Every figure comes
+                    from the database, and each answer shows what it was based on.</>}
                   </div>
                   <div style={{ ...TYPE.label, color: T.muted, marginBottom: SP.sm }}>Try</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {(isPM ? PM_STARTERS : STARTERS).map((s) => (
+                    {(isPM ? PM_STARTERS.filter((s) => TOURS_ON || !TOUR_RE.test(s)) : [...(TOURS_ON && tourRole ? PM_STARTERS.slice(0, 1) : []), ...(AI_ON ? AI_STARTERS : STARTERS)]).map((s) => (
                       <button key={s} onClick={() => send(s)} className="pmo-focusable pmo-btn"
                         style={{ textAlign: "left", padding: "8px 11px", borderRadius: R.md,
                           background: T.card2, border: `1px solid ${T.border}`,
@@ -490,22 +654,29 @@ export function AskPanel({ T, session, supa, isCompact }) {
                 </div>
               )}
 
-              {msgs.map((m, i) => <Bubble key={i} T={T} msg={m} speech={speech} id={i}
-                onStartTour={m.tourOffer && tourRole && !isCompact ? startTour : undefined} />)}
+              {msgs.map((m, i) => {
+                const lastQ = m.role === "user" && !msgs.slice(i + 1).some((n) => n.role === "user");
+                return (
+                  <div key={i} ref={lastQ ? askedRef : undefined} style={{ scrollMarginTop: SP.md }}>
+                    <Bubble T={T} msg={m} speech={speech} id={i}
+                      onStartTour={m.tourOffer && tourRole ? startTour : undefined}
+                      {...(AI_ON ? { on, onFollow: send, last: i === msgs.length - 1, busy } : null)} />
+                  </div>
+                );
+              })}
 
-              {busy && (
-                <div style={{ display: "flex", alignItems: "center", gap: 2, color: T.muted }}>
-                  {/* 26px was too small to show the thinking state at all — the gold
-                      sweep, scanline and data streams were sub-pixel. At 78 the
-                      animation actually reads, which is the whole point of it. */}
-                  <AssistantAvatar T={T} size={78} boxScale={1.2} track={false} state="thinking" />
-                  <span className="ask-dot" style={{ ...TYPE.caption, marginLeft: -4 }}>
-                    Reading the portfolio…
-                  </span>
-                </div>
+              {busy && (AI_ON
+                ? <Suspense fallback={<ThinkingBubble T={T} />}>
+                    <AiAskThinking T={T} startedAt={aiStart} step={aiStep} onCancel={cancelAsk} />
+                  </Suspense>
+                : <ThinkingBubble T={T} />)}
+
+              {AI_ON && err && (
+                <Suspense fallback={null}>
+                  <AiAskError T={T} message={err} onRetry={failedQ ? retry : undefined} />
+                </Suspense>
               )}
-
-              {err && (
+              {!AI_ON && err && (
                 <div style={{ display: "flex", gap: 9, padding: `${SP.sm}px ${SP.md}px`,
                   borderRadius: R.md, background: `${DATA.warning}14`,
                   border: `1px solid ${DATA.warning}3D` }}>

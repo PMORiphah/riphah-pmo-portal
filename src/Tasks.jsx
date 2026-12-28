@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Plus, Pencil, Trash2, ChevronRight, ChevronDown, X, Upload, Download,
-         IndentIncrease, IndentDecrease, Diamond, AlertTriangle, CheckCircle2 } from "lucide-react";
+         IndentIncrease, IndentDecrease, Diamond, AlertTriangle, CheckCircle2, ListTree } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
-import { Select, CAN_HOVER } from "./ui.jsx";
+import { Select, CAN_HOVER, EmptyState, Button } from "./ui.jsx";
+import { Dialog, GoldButton, DateField } from "./ds.jsx";
 
 let _xlsx;
 const loadXLSX = () => (_xlsx ||= import("xlsx"));
@@ -23,7 +24,9 @@ const loadXLSX = () => (_xlsx ||= import("xlsx"));
 const DAY = 86400000;
 const d0 = (s) => { if (!s) return null; const d = new Date(s + "T00:00:00"); return isNaN(d) ? null : d; };
 const iso = (d) => d ? d.toISOString().slice(0, 10) : null;
-const fmtD = (s) => { const d = d0(s); return d ? d.toLocaleDateString("en-GB", { day:"numeric", month:"short" }) : "—"; };
+// "1 Sep", never the browser's en-GB "1 Sept" (Wave 1 bug 27): fixed three-letter months.
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const fmtD = (s) => { const d = d0(s); return d ? `${d.getDate()} ${MON[d.getMonth()]}` : "—"; };
 const days = (a, b) => (a && b) ? Math.round((d0(b) - d0(a)) / DAY) : null;
 
 const STATUS = {
@@ -229,22 +232,14 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
     setSaving(false);
   };
 
+  // Wave 2: the shared Dialog (Escape, focus trap, phone sheet) and DateFields (dd Mon yyyy, ISO values as before).
   return (
-    <div onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose(); }}
-      style={{ position:"fixed", inset:0, zIndex:1200, background:"rgba(3,8,16,0.72)",
-        backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)", display:"flex",
-        alignItems: isMobile ? "flex-end" : "center", justifyContent:"center",
-        padding: isMobile ? 0 : SP.xl, animation:"pmoFade .18s ease" }}>
-      <div className="pmo-scale pmo-scroll" role="dialog" aria-modal="true" aria-label="Task"
-        style={{ width:540, maxWidth:"100%", maxHeight:"90vh", overflow:"auto",
-          background:T.surface, border:`1px solid ${T.border}`,
-          borderRadius: isMobile ? `${R.xl}px ${R.xl}px 0 0` : R.xl,
-          boxShadow:T.shadowLg, padding:SP.xxl }}>
-        <div style={{ ...TYPE.display, fontSize:17, color:T.text, marginBottom:SP.lg,
-          paddingBottom:SP.md, borderBottom:`1px solid ${T.border}` }}>
-          {task ? "Edit task" : parentId ? "Add sub-task" : "Add task"}
-        </div>
-
+    <Dialog T={T} title={task ? "Edit task" : parentId ? "Add sub-task" : "Add task"} onClose={onClose}
+      escape={!saving} closeOnOutside={!saving} isMobile={isMobile} width={560} zIndex={1200} aria-label="Task"
+      footer={<>
+        <Button T={T} variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+        <GoldButton T={T} onClick={save} loading={saving} disabled={saving}>{task ? "Save changes" : "Add task"}</GoldButton>
+      </>}>
         <div style={{ marginBottom:SP.md }}>
           <div style={lbl}>Task name *</div>
           <input autoFocus value={f.name} onChange={e => set("name", e.target.value)} style={inp} />
@@ -261,12 +256,12 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
         <div style={{ display:"grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap:SP.sm, marginBottom:SP.md }}>
           <div>
             <div style={lbl}>{f.is_milestone ? "Date" : "Start date"}</div>
-            <input type="date" value={f.start_date || ""} onChange={e => set("start_date", e.target.value)} style={inp} />
+            <DateField T={T} value={f.start_date || ""} onChange={v => set("start_date", v)} aria-label={f.is_milestone ? "Date" : "Start date"} />
           </div>
           {!f.is_milestone && (
             <div>
               <div style={lbl}>End date</div>
-              <input type="date" value={f.end_date || ""} onChange={e => set("end_date", e.target.value)} style={inp} />
+              <DateField T={T} value={f.end_date || ""} onChange={v => set("end_date", v)} min={f.start_date || undefined} aria-label="End date" />
             </div>
           )}
         </div>
@@ -299,8 +294,8 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
               so slippage stays visible instead of being written over.
             </div>
             <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:SP.sm }}>
-              <input type="date" value={f.baseline_start || ""} onChange={e => set("baseline_start", e.target.value)} style={inp} />
-              <input type="date" value={f.baseline_end || ""} onChange={e => set("baseline_end", e.target.value)} style={inp} />
+              <DateField T={T} value={f.baseline_start || ""} onChange={v => set("baseline_start", v)} placeholder="Baseline start" aria-label="Baseline start" />
+              <DateField T={T} value={f.baseline_end || ""} onChange={v => set("baseline_end", v)} placeholder="Baseline end" aria-label="Baseline end" />
             </div>
           </div>
         )}
@@ -312,31 +307,14 @@ function TaskModal({ T, session, supa, src, projectId, task, parentId, isPMO, ne
         </div>
 
         {err && (
-          <div style={{ marginBottom:SP.md, padding:"9px 12px", borderRadius:R.sm,
+          <div style={{ padding:"9px 12px", borderRadius:R.sm,
             background:`${DATA.danger}14`, border:`1px solid ${DATA.danger}3D`,
             fontSize:12.5, color:T.textOf(DATA.danger) }}>{err}</div>
         )}
-
-        <div style={{ display:"flex", justifyContent:"flex-end", gap:SP.sm }}>
-          <button className="pmo-focusable pmo-btn" onClick={onClose} disabled={saving}
-            style={{ padding:"9px 16px", borderRadius:R.md, border:`1px solid ${T.border}`,
-              background:"none", color:T.muted, fontSize:13, cursor:"pointer",
-              fontFamily:TYPE.body.fontFamily }}>Cancel</button>
-          <button className="pmo-focusable pmo-btn" onClick={save} disabled={saving}
-            style={{ padding:"9px 20px", borderRadius:R.md, border:"none",
-              background: saving ? T.muted : "#185078", color:"#fff", fontSize:13,
-              fontWeight:700, cursor: saving ? "default" : "pointer",
-              fontFamily:TYPE.body.fontFamily }}>
-            {saving ? "Saving…" : task ? "Save changes" : "Add task"}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
-
-/* ── Import ─────────────────────────────────────────────────────────────── */
 function ImportModal({ T, session, supa, src, projectId, existingCount, onClose, onDone, isMobile }) {
   const [parsed, setParsed] = useState(null);      // { tasks, errors, fileName }
   const [mode, setMode]     = useState("append");  // append | replace
@@ -782,6 +760,42 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
   const td = { padding:"7px 10px", fontSize:12.5, color:T.text,
     borderBottom:`1px solid ${T.border}`, verticalAlign:"middle" };
 
+  // Row actions, shared by the desktop table and the phone cards (phones get larger touch targets).
+  const actions = (r, i, big) => {
+    const pad = big ? 7 : 3, sz = big ? 15 : 12;
+    return (
+      <div style={{ display:"flex", gap:2 }}>
+        <button className="pmo-focusable pmo-btn" title="Indent under the task above"
+          disabled={busy} onClick={() => indent(r, i)}
+          style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:pad }}>
+          <IndentIncrease size={sz} />
+        </button>
+        <button className="pmo-focusable pmo-btn" title="Move out one level"
+          disabled={busy || !r.parent_id} onClick={() => outdent(r)}
+          style={{ background:"none", border:"none",
+            cursor: r.parent_id ? "pointer" : "default",
+            color: r.parent_id ? T.dim : T.border, padding:pad }}>
+          <IndentDecrease size={sz} />
+        </button>
+        <button className="pmo-focusable pmo-btn" title="Add a sub-task"
+          disabled={busy} onClick={() => setModal({ parentId:r.id })}
+          style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:pad }}>
+          <Plus size={sz} />
+        </button>
+        <button className="pmo-focusable pmo-btn" title="Edit"
+          disabled={busy} onClick={() => setModal({ task:r })}
+          style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:pad }}>
+          <Pencil size={sz} />
+        </button>
+        <button className="pmo-focusable pmo-btn" title="Delete"
+          disabled={busy} onClick={() => setConfirmDel(r)}
+          style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:pad }}>
+          <Trash2 size={sz} />
+        </button>
+      </div>
+    );
+  };
+
   if (rows === null) return <div style={{ color:T.muted, fontSize:13, padding:SP.lg }}>Loading tasks…</div>;
 
   return (
@@ -808,8 +822,8 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
             </button>
             <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
               style={{ display:"flex", alignItems:"center", gap:6,
-                padding:"7px 13px", background:"#185078", border:"none", borderRadius:R.sm,
-                color:"#fff", fontWeight:700, ...TYPE.caption, cursor:"pointer" }}>
+                padding:"7px 13px", background:T.gold, border:"none", borderRadius:R.sm,
+                color:"#0B2740", fontWeight:700, ...TYPE.caption, cursor:"pointer", boxShadow:`0 2px 12px ${T.gold}44` }}>
               <Plus size={13} /> Add task
             </button>
           </div>
@@ -819,14 +833,72 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
       {err && <div style={{ fontSize:12, color:T.textOf(DATA.danger), marginBottom:SP.sm }}>{err}</div>}
 
       {rows.length === 0 ? (
-        <div data-tour="wbs-empty" style={{ padding:SP.xl, textAlign:"center", background:T.surfaceRaised,
-          border:`1px dashed ${T.borderStrong}`, borderRadius:R.md }}>
-          <div style={{ fontSize:13, color:T.muted, marginBottom:6 }}>No tasks yet.</div>
-          <div style={{ fontSize:12, color:T.dim, lineHeight:1.6, maxWidth:460, margin:"0 auto" }}>
-            Break the project into the work that has to happen. Add a task, then use the
-            indent control to nest sub-tasks beneath it — parents take their dates and
-            progress from whatever sits underneath.
-          </div>
+        <div data-tour="wbs-empty" style={{ background:T.surfaceRaised, border:`1px dashed ${T.borderStrong}`, borderRadius:R.lg }}>
+          <EmptyState T={T} icon={ListTree} tone={BRAND.blueBright} compact
+            title="No tasks yet."   // the PMO Simulation checks this text (sim/live/build.js wbsEmpty)
+            message="Break the project into the work that has to happen: phases, tasks and milestones. Parents take their dates and progress from the tasks under them."
+            action={canWrite ? (
+              <button className="pmo-focusable pmo-btn" onClick={() => setModal({})}
+                style={{ display:"inline-flex", alignItems:"center", gap:6, padding:"8px 14px", background:T.gold, border:"none",
+                  borderRadius:R.sm, color:"#0B2740", fontWeight:700, ...TYPE.caption, cursor:"pointer", boxShadow:`0 2px 12px ${T.gold}44` }}>
+                <Plus size={13} /> Add the first task
+              </button>) : null} />
+        </div>
+      ) : isCompact ? (
+        // Phones: one card per task, indented by level, so progress, status and dates are never
+        // hidden in a sideways-scrolling table (Wave 1 bug 27).
+        <div data-tour="wbs-table" data-wbs-cards="" style={{ display:"flex", flexDirection:"column", gap:SP.sm }}>
+          {list.map((r, i) => {
+            const kids = r.children.length > 0;
+            const shut = open[r.id] === false;
+            const st = STATUS[r.status] || STATUS.not_started;
+            const slip = r.baseline_end && r._end ? days(r.baseline_end, r._end) : null;
+            const dur = r.is_milestone ? null : days(r._start, r._end);
+            return (
+              <div key={r.id} data-wbs-row={r.id} style={{ marginLeft: Math.min(r._depth, 4) * 14, padding:"10px 12px",
+                borderRadius:R.md, border:`1px solid ${T.border}`, borderLeft:`3px solid ${st.color}`,
+                background: kids ? T.card2 : T.surface, minWidth:0 }}>
+                <div style={{ display:"flex", alignItems:"flex-start", gap:6 }}>
+                  {kids ? (
+                    <button className="pmo-focusable pmo-btn" data-tour="wbs-toggle" data-task-id={r.id}
+                      aria-label={shut ? "Show sub-tasks" : "Hide sub-tasks"}
+                      onClick={() => setOpen(o => ({ ...o, [r.id]: shut }))}
+                      style={{ background:"none", border:"none", cursor:"pointer", color:T.muted, padding:"2px 0", lineHeight:0 }}>
+                      {shut ? <ChevronRight size={15} /> : <ChevronDown size={15} />}
+                    </button>
+                  ) : null}
+                  {r.is_milestone && <Diamond size={11} color={BRAND.gold} style={{ flexShrink:0, marginTop:4 }} />}
+                  <span style={{ flex:1, minWidth:0, fontSize:13.5, lineHeight:1.4, fontWeight: kids ? 700 : 600, color:T.text,
+                    overflowWrap:"anywhere" }}>{r.name}</span>
+                  <span style={{ fontSize:11, padding:"2px 8px", borderRadius:R.pill, flexShrink:0,
+                    background:`${st.color}1E`, color:T.textOf ? T.textOf(st.color) : st.color, whiteSpace:"nowrap" }}>{st.label}</span>
+                </div>
+                <div style={{ display:"flex", flexWrap:"wrap", alignItems:"center", columnGap:SP.md, rowGap:2, marginTop:6,
+                  ...TYPE.caption, color:T.muted }}>
+                  <span style={{ whiteSpace:"nowrap", color: r._rolled ? T.dim : T.textSoft }}>
+                    {fmtD(r._start)} → {fmtD(r._end)}
+                    {slip > 0 && <span title={`${slip} days later than baseline`}
+                      style={{ marginLeft:5, color:T.textOf(DATA.danger), fontWeight:700 }}>+{slip}d</span>}
+                  </span>
+                  {dur != null && <span style={{ whiteSpace:"nowrap" }}>{dur} days</span>}
+                  {r.owner && <span style={{ minWidth:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{r.owner}</span>}
+                </div>
+                <div style={{ display:"flex", alignItems:"center", gap:8, marginTop:8 }}>
+                  <div style={{ flex:1, height:5, background:T.border, borderRadius:3, overflow:"hidden" }}>
+                    <div style={{ width:`${Math.min(r._pct,100)}%`, height:"100%", borderRadius:3,
+                      background: r._pct >= 100 ? DATA.positive : BRAND.blueBright }} />
+                  </div>
+                  <span style={{ fontSize:11.5, fontWeight:700, color:T.textSoft, fontVariantNumeric:"tabular-nums", minWidth:34, textAlign:"right" }}>
+                    {Math.round(r._pct)}%</span>
+                </div>
+                {canWrite && (
+                  <div style={{ display:"flex", justifyContent:"flex-end", marginTop:4, marginRight:-6, marginBottom:-6 }}>
+                    {actions(r, i, true)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="pmo-scroll" style={{ overflowX:"auto", border:`1px solid ${T.border}`,
@@ -871,8 +943,8 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
                       </div>
                     </td>
                     <td style={{ ...td, color:T.muted }}>{r.owner || "—"}</td>
-                    <td style={{ ...td, color: r._rolled ? T.dim : T.text }}>{fmtD(r._start)}</td>
-                    <td style={{ ...td, color: r._rolled ? T.dim : T.text }}>
+                    <td style={{ ...td, whiteSpace:"nowrap", color: r._rolled ? T.dim : T.text }}>{fmtD(r._start)}</td>
+                    <td style={{ ...td, whiteSpace:"nowrap", color: r._rolled ? T.dim : T.text }}>
                       {fmtD(r._end)}
                       {slip > 0 && (
                         <span title={`${slip} days later than baseline`}
@@ -918,35 +990,7 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
                     )}
                     {canWrite && (
                       <td style={{ ...td, whiteSpace:"nowrap" }}>
-                        <div style={{ display:"flex", gap:2 }}>
-                          <button className="pmo-focusable pmo-btn" title="Indent under the task above"
-                            disabled={busy} onClick={() => indent(r, i)}
-                            style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:3 }}>
-                            <IndentIncrease size={12} />
-                          </button>
-                          <button className="pmo-focusable pmo-btn" title="Move out one level"
-                            disabled={busy || !r.parent_id} onClick={() => outdent(r)}
-                            style={{ background:"none", border:"none",
-                              cursor: r.parent_id ? "pointer" : "default",
-                              color: r.parent_id ? T.dim : T.border, padding:3 }}>
-                            <IndentDecrease size={12} />
-                          </button>
-                          <button className="pmo-focusable pmo-btn" title="Add a sub-task"
-                            disabled={busy} onClick={() => setModal({ parentId:r.id })}
-                            style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:3 }}>
-                            <Plus size={12} />
-                          </button>
-                          <button className="pmo-focusable pmo-btn" title="Edit"
-                            disabled={busy} onClick={() => setModal({ task:r })}
-                            style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:3 }}>
-                            <Pencil size={12} />
-                          </button>
-                          <button className="pmo-focusable pmo-btn" title="Delete"
-                            disabled={busy} onClick={() => setConfirmDel(r)}
-                            style={{ background:"none", border:"none", cursor:"pointer", color:T.dim, padding:3 }}>
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
+                        {actions(r, i)}
                       </td>
                     )}
                   </tr>
@@ -971,32 +1015,22 @@ export function ProjectTasks({ T, session, supa, projectId, canWrite, isPMO, isC
       )}
 
       {confirmDel && (
-        <div style={{ position:"fixed", inset:0, zIndex:1300, background:"rgba(3,8,16,0.72)",
-          backdropFilter:"blur(6px)", display:"flex", alignItems:"center", justifyContent:"center", padding:SP.lg }}>
-          <div style={{ background:T.surface, border:`1px solid ${T.border}`, borderRadius:R.xl,
-            padding:SP.xl, width:400, maxWidth:"100%", boxShadow:T.shadowLg }}>
-            <div style={{ display:"flex", gap:10, marginBottom:SP.md }}>
-              <AlertTriangle size={18} color={T.textOf(DATA.danger)} style={{ flexShrink:0, marginTop:2 }} />
-              <div style={{ fontSize:13, color:T.text, lineHeight:1.6 }}>
-                Delete "<strong>{confirmDel.name}</strong>"?
-                {confirmDel.children?.length > 0 && (
-                  <div style={{ color:T.textOf(DATA.danger), marginTop:6 }}>
-                    Its {confirmDel.children.length} sub-task{confirmDel.children.length === 1 ? "" : "s"} will
-                    go with it.
-                  </div>
-                )}
+        <Dialog T={T} title="Delete this task?" icon={AlertTriangle} tone={DATA.danger} onClose={() => setConfirmDel(null)}
+          escape={!busy} width={420} zIndex={1300}
+          footer={<>
+            <Button T={T} variant="ghost" onClick={() => setConfirmDel(null)}>Cancel</Button>
+            <Button T={T} variant="danger" onClick={() => del(confirmDel)} disabled={busy}>Delete</Button>
+          </>}>
+          <div style={{ fontSize:13, color:T.text, lineHeight:1.6 }}>
+            Delete "<strong>{confirmDel.name}</strong>"?
+            {confirmDel.children?.length > 0 && (
+              <div style={{ color:T.textOf(DATA.danger), marginTop:6 }}>
+                Its {confirmDel.children.length} sub-task{confirmDel.children.length === 1 ? "" : "s"} will
+                go with it.
               </div>
-            </div>
-            <div style={{ display:"flex", gap:SP.sm, justifyContent:"flex-end" }}>
-              <button className="pmo-focusable pmo-btn" onClick={() => setConfirmDel(null)}
-                style={{ padding:"8px 16px", borderRadius:R.md, border:`1px solid ${T.border}`,
-                  background:"none", color:T.muted, fontSize:13, cursor:"pointer" }}>Cancel</button>
-              <button className="pmo-focusable pmo-btn" onClick={() => del(confirmDel)} disabled={busy}
-                style={{ padding:"8px 18px", borderRadius:R.md, border:"none", background:"#DC2626",
-                  color:"#fff", fontSize:13, fontWeight:700, cursor:"pointer" }}>Delete</button>
-            </div>
+            )}
           </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

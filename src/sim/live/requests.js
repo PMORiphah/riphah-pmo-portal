@@ -4,7 +4,7 @@
 //
 // Each template: { id, path, table, embeds?, src, plan? }
 //   path    exactly as the App passes it to supa() (App.jsx:157 prefixes SUPA_URL). Placeholders:
-//           {me} PMO user id · {storyId} plan.story.id · {storyPmId} plan.story.pmId
+//           {me} PMO user id · {storyId} plan.story.id · {storyPmId} plan.story.pmId · {wbsId}, {wbsPmId} the same of plan.wbs (scene 8)
 //           {updatesId} plan.updates.projectId · {pastId} plan.past.id · {reportId} plan.report.id
 //           A template whose placeholder is null in the plan is not recorded.
 //   table   the table/view whose column policies apply to the top-level rows
@@ -13,10 +13,12 @@
 //   src     where the App makes the request (for the replay-miss test)
 // The replay key is keyOf(path) = pathname + search of new URL(SUPA_ORIGIN + path) (WHATWG
 // normalisation, identical in the browser and in Node).
+import { PACK_REQUESTS } from "../packs/index.js";
+
 export const SUPA_ORIGIN = "https://prmxkecomqqngvrmytcj.supabase.co";
 export const keyOf = (path) => { const u = new URL(SUPA_ORIGIN + path); return u.pathname + u.search; };
 
-const PROJ_DASH = "/rest/v1/projects?portfolio=eq.capex&select=id,start_date,code,name,bac,su_requested_amount,df_recommended_amount,amount_released,project_type,payments_pending,fiscal_year,workflow_stage,priority,manual_schedule_flag,manual_budget_flag,is_carry_forward,scope_change,segments(name),sectors(name)&order=code.asc";
+const PROJ_DASH = "/rest/v1/projects?portfolio=eq.capex&select=id,start_date,code,name,bac,su_requested_amount,df_recommended_amount,amount_released,payments_made,project_type,payments_pending,fiscal_year,workflow_stage,priority,manual_schedule_flag,manual_budget_flag,is_carry_forward,scope_change,segments(name),sectors(name)&order=code.asc";
 const PROJ_BREAK = "/rest/v1/projects?portfolio=eq.capex&select=id,code,name,bac,amount_released,payments_made,fiscal_year,start_date,budget_release_date,df_recommended_amount,workflow_stage,priority,segments(name),sectors(name),strategic_priority";
 const PROJ_LIST = "/rest/v1/projects?portfolio=eq.capex&select=id,code,name,fiscal_year,strategic_priority,workflow_stage,priority,bac,df_recommended_amount,amount_released,pct_complete,is_carry_forward,payments_pending,pcr,project_type,campus,sectors(name),regions(name),segments(name),cost_centers(name)&order=code.asc";
 const PERF = "/rest/v1/project_metrics?select=id,code,name,workflow_stage,priority,is_carry_forward,pct_complete,bac,amount_released,earned_value,planned_value,time_elapsed_fraction,cpi,spi,eac,cost_variance,schedule_variance,schedule_flag,budget_flag,start_date,end_date&workflow_stage=in.(approved,closed)&order=code.asc";
@@ -47,7 +49,7 @@ export const TEMPLATES = Object.freeze([
   { id: "dash.breakdown.targets", path: "/rest/v1/settings?key=eq.dashboard_breakdowns&select=value", table: "settings", src: "App.jsx:2293" },
   { id: "inv.rows", path: "/rest/v1/project_metrics?portfolio=eq.investment&select=*&order=su_requested_amount.desc", table: "project_metrics", src: "InvestmentsTab.jsx:63" },
   { id: "inv.totals", path: "/rest/v1/investment_metrics?select=*", table: "investment_metrics", src: "InvestmentsTab.jsx:65" },
-  // Payments Made (Investments card and window; the Payments Status card's View payments window)
+  // Payments Made (Investments card and window; the CAPEX Overview card's View payments window)
   { id: "pay.rows", path: "/rest/v1/project_payments?select=id,project_id,paid_on,dept,payee,particulars,gross,tax,net,source&order=paid_on.asc", table: "project_payments", src: "PaymentsWindow.jsx:26 (PAY_PATH), InvestmentsTab.jsx:76" },
   { id: "pay.capex.projects", path: "/rest/v1/projects?portfolio=eq.capex&select=id,code,name,payments_made", table: "projects", src: "PaymentsWindow.jsx:27" },
   // ── Project Cashflows ──
@@ -72,7 +74,15 @@ export const TEMPLATES = Object.freeze([
   { id: "story.documents", path: "/rest/v1/project_attachments?project_id=eq.{storyId}&kind=eq.document&select=*&order=sort_order.asc,uploaded_at.desc", table: "project_attachments", src: "App.jsx:6821" },
   { id: "story.raci", path: "/rest/v1/project_raci?project_id=eq.{storyId}&select=*&order=raci_role.asc,sort_order.asc", table: "project_raci", src: "RaciCard.jsx:457" },
   { id: "users.active", path: "/rest/v1/user_profiles?is_active=eq.true&select=id,username,full_name,role&order=full_name.asc", table: "user_profiles", src: "RaciCard.jsx:468, PastProjects.jsx:1468" },
-  { id: "story.tasks", path: "/rest/v1/project_tasks?project_id=eq.{storyId}&select=*&order=sort_order.asc,created_at.asc", table: "project_tasks", src: "Tasks.jsx:552" },
+  // ── Project page of scene 8 (the same requests when it is the story project: recorded once) ──
+  { id: "wbs.metrics", path: "/rest/v1/project_metrics?id=eq.{wbsId}&select=*", table: "project_metrics", src: "App.jsx:7323" },
+  { id: "wbs.project", path: "/rest/v1/projects?id=eq.{wbsId}&select=*,sectors(name),regions(name),segments(name),cost_centers(name,code)", table: "projects", embeds: LOOKUP_EMBEDS, src: "App.jsx:7324" },
+  { id: "wbs.assignment", path: "/rest/v1/project_assignments?project_id=eq.{wbsId}&select=user_id&limit=1", table: "project_assignments", src: "App.jsx:7325" },
+  { id: "wbs.comments", path: "/rest/v1/comments?project_id=eq.{wbsId}&select=id", table: "comments", src: "App.jsx:7326" },
+  { id: "wbs.pm", path: "/rest/v1/user_profiles?id=eq.{wbsPmId}&select=id,username,full_name,role,email,phone,whatsapp_opt_in", table: "user_profiles", src: "App.jsx:7331" },
+  { id: "wbs.documents", path: "/rest/v1/project_attachments?project_id=eq.{wbsId}&kind=eq.document&select=*&order=sort_order.asc,uploaded_at.desc", table: "project_attachments", src: "App.jsx:6821" },
+  { id: "wbs.raci", path: "/rest/v1/project_raci?project_id=eq.{wbsId}&select=*&order=raci_role.asc,sort_order.asc", table: "project_raci", src: "RaciCard.jsx:457" },
+  { id: "wbs.tasks", path: "/rest/v1/project_tasks?project_id=eq.{wbsId}&select=*&order=sort_order.asc,created_at.asc", table: "project_tasks", src: "Tasks.jsx:552" },
   // project_attachments?select=file_size (App.jsx:6832, the storage bar) is NOT recorded: its rows
   // carry no id, so left-out media cannot be removed from it; the engine answers it from the table.
   // ── Performance ──
@@ -96,13 +106,14 @@ export const TEMPLATES = Object.freeze([
   { id: "tl.projects", path: TIMELINE, table: "projects", src: "Timeline.jsx:42" },
   { id: "tl.rollup", path: "/rest/v1/project_task_rollup?select=*", table: "project_task_rollup", src: "Timeline.jsx:48" },
   // ── User Management ──
-  { id: "users.rows", path: "/rest/v1/user_profiles?select=id,username,full_name,email,phone,whatsapp_opt_in,role,is_active,created_at&order=role.asc,username.asc", table: "user_profiles", src: "App.jsx:8259" },
+  { id: "users.rows", path: "/rest/v1/user_profiles?select=id,username,full_name,email,phone,whatsapp_opt_in,role,is_active,created_at,designation&order=role.asc,username.asc", table: "user_profiles", src: "App.jsx:8259" },
   { id: "users.assignments", path: "/rest/v1/project_assignments?select=user_id,project_id,projects(code,name)", table: "project_assignments", embeds: { projects: "projects" }, src: "App.jsx:8260" },
   { id: "users.projects", path: "/rest/v1/projects?select=id,code,name,workflow_stage&order=code.asc", table: "projects", src: "App.jsx:8261" },
   // ── Updates ──
   { id: "upd.projects", path: "/rest/v1/projects?select=id,code,name&order=code.asc", table: "projects", src: "App.jsx:9404" },
   { id: "upd.summary", path: "/rest/v1/comments?select=id,project_id,author_id,is_read_by_pmo,created_at,author_role,user_profiles!comments_author_id_fkey(role)&order=created_at.desc", table: "comments", embeds: { user_profiles: "user_profiles" }, src: "App.jsx:9408" },
-  { id: "upd.thread", path: "/rest/v1/comments?project_id=eq.{updatesId}&select=id,body,parent_id,author_id,author_name,author_role,is_read_by_pmo,created_at,user_profiles!comments_author_id_fkey(username,full_name,role)&order=created_at.asc", table: "comments", embeds: { user_profiles: "user_profiles" }, src: "App.jsx:9439" },
+  { id: "upd.status", path: "/rest/v1/project_update_status?select=project_id,pending_since,requested_at,updated_at,overall,pct", table: "project_update_status", src: "App.jsx UpdatesPage" },
+  { id: "upd.thread", path: "/rest/v1/comments?project_id=eq.{updatesId}&select=id,body,parent_id,author_id,author_name,author_role,is_read_by_pmo,created_at,kind,data,user_profiles!comments_author_id_fkey(username,full_name,role)&order=created_at.asc", table: "comments", embeds: { user_profiles: "user_profiles" }, src: "App.jsx:9439" },
   { id: "upd.thread.assign", path: "/rest/v1/project_assignments?project_id=eq.{updatesId}&select=user_id", table: "project_assignments", src: "App.jsx:9446" },
   // user_profiles?id=in.(…)&is_active=eq.true&select=id,full_name,username,phone (App.jsx:9449): engine.
   // ── Past Projects ──
@@ -120,6 +131,7 @@ export const TEMPLATES = Object.freeze([
   { id: "report.open", path: "/rest/v1/board_reports?id=eq.{reportId}&select=*", table: "board_reports", src: "BoardReport.jsx:581" },
   // ── Team & About ──
   { id: "team.settings", path: "/rest/v1/settings?select=key,value&key=in.(about_us,team_config,contact_info)", table: "settings", src: "App.jsx:10009" },
+  ...PACK_REQUESTS,
 ]);
 
 /** Placeholder names used by a template path. */

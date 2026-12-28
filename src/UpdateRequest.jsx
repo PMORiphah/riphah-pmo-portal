@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from "react";
 import {
   BellRing, Send, PackageCheck, Truck, Hourglass, ClipboardCheck, CheckCircle2, AlertTriangle, Clock,
   ChevronDown, ChevronRight, History, MessageSquare,
@@ -6,11 +6,15 @@ import {
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Modal, Spinner } from "./ui.jsx";
 import { useTour } from "./TourGuide.jsx";
-import { launcherClearance } from "./AssistantAvatar.jsx";
+import { orbClearance } from "./AssistantAvatar.jsx";
 import {
   OVERALL, LINE_STATUS, DETAIL_MIN, NOTE_MAX, isItem, requestBody, requestNote, cleanPct, chars, needText, plainError,
   linesDone, missingOf, updateData, tally, tallyText, choiceFromStatus, agoText, agoShort, dayText, daysAgo,
 } from "./updateKinds.js";
+import { canEditPmo } from "./headView.js";
+import { AI_ON } from "./aiFlags.js";
+// Super AI (preview only): "Draft message" for the PMO. Lazy, so production never loads it.
+const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ASK UPDATE (PMO, 20 Oct 2026; plan docs/plans/status-requests.md)
@@ -147,6 +151,8 @@ export function AskUpdateModal({ T, session, supa, project, managers, remind, is
   const need = needText(known && typeof pv.lines === "number" ? pv.lines : null);
   // A viewer's request also goes to the PMO (notify-update returns those names as `also`).
   const also = known && Array.isArray(pv.also) ? pv.also : [];
+  // People always copied on requests (settings.request_cc; PMO, 10 Dec 2026), as notify-update says.
+  const copied = known && Array.isArray(pv.copied) ? pv.copied : [];
   const send = async () => {
     setBusy(true); setErr(null);
     try {
@@ -190,12 +196,21 @@ export function AskUpdateModal({ T, session, supa, project, managers, remind, is
           The request{remind ? " (a reminder)" : ""} and the answer are posted in this thread.
         </>)}
         {also.length > 0 && <span data-also> The PMO ({also.join(", ")}) is copied.</span>}
+        {copied.length > 0 && <span data-copied> {copied.join(", ")} {copied.length === 1 ? "is" : "are"} also copied.</span>}
       </div>
       <div style={{ marginTop:SP.lg }}>
         <Label T={T} sub="Optional. It is added to the email and to the request in this thread.">Note to the manager</Label>
         <textarea value={note} onChange={e => setNote(e.target.value.slice(0, NOTE_MAX))} rows={2}
           placeholder={remind ? "e.g. The board meets on Friday; please update today." : "e.g. Needed for the monthly report."}
           style={{ ...inputStyle(T, isMobile), resize:"vertical" }} />
+        {AI_ON && canEditPmo(session) && (
+          <Suspense fallback={null}>
+            <DraftAI T={T} supa={supa} token={session.access_token} kind="ask_update" label="Draft message" projectId={project.id}
+              style={{ marginTop:8 }} saveHint="Nothing is sent until you press Send."
+              context={() => `Optional note to the manager(s) ${names.join(", ") || "of this project"} on an ${remind ? "update reminder (a request is already waiting)" : "update request"}; at most ${NOTE_MAX} characters.${note.trim() ? ` Current note: ${note.trim()}` : ""}`}
+              onApply={(t) => { const prev = note; setNote(t.slice(0, NOTE_MAX)); return { undo: () => setNote(prev), note: "Draft placed in the note. The email preview updates." }; }} />
+          </Suspense>
+        )}
       </div>
       <div style={{ marginTop:SP.lg }}>
         <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:7 }}>
@@ -327,6 +342,19 @@ export function UpdateCard({ T, comment, titles, latest, isPMO, projectPct, onUs
             <ChevronDown size={13} style={{ transition:`transform ${MOTION.fast}`, transform: open ? "none" : "rotate(-90deg)" }} />
             Deliverables: {tt}
           </button>
+          {/* Wave 3: the same tally as a mini bar (arrived / ordered / not yet), one segment per line. */}
+          {(() => {
+            const t = tally(lines), n = t.arrived + t.ordered + t.not_yet;
+            if (!n) return null;
+            return (
+              <div data-deliv-bar role="img" aria-label={`Deliverables: ${tt}`} style={{ display:"flex", gap:2, height:6, marginTop:5, maxWidth:320 }}>
+                {["arrived", "ordered", "not_yet"].flatMap(k => Array.from({ length:t[k] }, (_, i) => (
+                  <span key={`${k}${i}`} title={LINE_STATUS[k].label} style={{ flex:1, borderRadius:R.pill, background:LINE_STATUS[k].color,
+                    opacity: k === "not_yet" ? 0.45 : 1 }} />
+                )))}
+              </div>
+            );
+          })()}
           {open && (
             <div className="pmo-in" style={{ marginTop:6, display:"flex", flexDirection:"column", gap:6 }}>
               {lines.map((l) => {
@@ -602,11 +630,10 @@ export function UpdateForm({ T, session, supa, project, waiting, lastPct, isComp
       </div>
 
       {/* Stays in view at the bottom of the thread while the list scrolls (-16: over the thread's bottom padding).
-          The assistant's character rests at the bottom right of the window (and can be dragged up that edge), so the
-          bar keeps its width clear on every screen: less the thread's 20 px padding, plus a 16 px gap (the robot grows a
-          little on hover). One row on phones. */}
+          The assistant's character curls into an orb at the right edge whenever content lies under it (Wave 1), so the
+          bar keeps the orb's width clear on every screen, plus a 12 px gap. One row on phones. */}
       <div style={{ position:"sticky", bottom:-16, zIndex:1, display:"flex", alignItems:"center", gap: isCompact ? SP.sm : SP.md,
-        padding:`10px ${launcherClearance(isCompact) - 4}px 10px 14px`, marginTop:SP.md, borderTop:`1px solid ${T.border}`, background:T.surface,
+        padding:`10px ${orbClearance(isCompact) + 12}px 10px 14px`, marginTop:SP.md, borderTop:`1px solid ${T.border}`, background:T.surface,
         borderRadius:`0 0 ${R.lg}px ${R.lg}px`, boxShadow:`0 -8px 16px -12px rgba(0,0,0,0.35)` }}>
         <div style={{ flex:1, minWidth:0 }}>
           {lines && lines.length > 0 && (<>

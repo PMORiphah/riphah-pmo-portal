@@ -1,6 +1,9 @@
+// Optional themes (preview only) must be in place before App and theme.js load.
+import './themeBoot.js'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
+import App, { MaintenancePage } from './App.jsx'
+import { MaintenanceGate } from './Maintenance.jsx'
 
 // simulation.html (written by scripts/sim/make-sim-html.mjs) loads this same bundle. There, the
 // portal itself never starts: the simulation does, and only when public/sim-boot.js has run and
@@ -36,5 +39,16 @@ if (SIM_PAGE) {
     });
   }
 
-  ReactDOM.createRoot(document.getElementById('root')).render(<App />)
+  // A release replaces the page files, so a portal left open may ask for one that is gone; React then takes the whole page away.
+  // Open the portal again instead of leaving it white (at most once a minute).
+  window.addEventListener('vite:preloadError', () => setTimeout(() => {
+    try {
+      if (document.getElementById('root').childElementCount || Date.now() - sessionStorage.getItem('pmo-reopened') < 60000) return;
+      sessionStorage.setItem('pmo-reopened', Date.now());
+    } catch { return; }
+    window.location.reload();
+  }, 400));
+
+  ReactDOM.createRoot(document.getElementById('root')).render(
+    <MaintenanceGate notice={<MaintenancePage />}><App /></MaintenanceGate>)
 }
