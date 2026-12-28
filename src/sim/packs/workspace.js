@@ -36,7 +36,9 @@ export default {
       ...(p.week ? [{ phrase: p.open ? "open task" : "work", frac: 0.5, spot: [WEEK], pad: 10 }] : []),
       { word: "and", frac: 0.35 }, { figures: true },   // the tasks leave the screen with the next step
       { click: SHOW, unless: () => H.selected(H.q(SHOW)), label: "Presentations" },
-      { wait: DECK, min: 1, label: "the presentations" },   // as they are, unlit: the line ends here
+      { wait: DECK, min: 1, label: "the presentations" },
+      { spot: [{ union: () => H.qa(DECK).slice(0, 3) }], pad: 6, view: "whole" },
+      { endLine: true }, { hold: 0.9, short: 0.7 },
     ],
   }),
   guard: { nav: ["goals"] },

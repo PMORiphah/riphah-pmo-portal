@@ -58,6 +58,7 @@ export default {
         { say: "s23" },
         { click: '[data-tour="search-trigger"]', unless: open, label: "Search everything" },
         { wait: INPUT, label: "the search box" },
+        { shows: true },
         { spot: [`${BOX} > div:first-child`], pad: 4, view: { max: 1.5 } },
         { type: INPUT, text: p.word, cps: 11 },
         { wait: hits("project"), min: 1, label: "the projects it finds" },

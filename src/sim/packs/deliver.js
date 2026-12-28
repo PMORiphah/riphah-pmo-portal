@@ -2,7 +2,7 @@
 import { sayInt, sayNumber } from "../live/say.js";
 import { deliverablesIds } from "../live/deliverables.js";
 
-const SUMMARY = '[data-deliv="summary"]', SEARCH = '[data-tour="projects-search"]', MONEY = '[data-pcr-reading="{delivDoc}"] [data-pcr-money]';
+const SUMMARY = '[data-deliv="summary"]', MONEY = '[data-pcr-reading="{delivDoc}"] [data-pcr-money]';
 const PCR_FILE = /(^|[^a-z])pcr([^a-z]|$)|change[\s_-]*request/i;   // ProjectPcr.jsx
 const DONE = new Set(["delivered", "installed", "handed_over"]);     // Deliverables.jsx
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -60,33 +60,24 @@ export default {
       ],
       short: "A change request is kept beside them.", fallbacks: [], bare: "short" },
   ],
-  steps: (H, p) => {
-    const row = `tr${H.attr("data-project-id", p.id)}`, HEAD = '[data-tour="detail-hero"]';
-    const here = () => { const h = H.q(HEAD); return !!h && (p.story ? H.storyOpen() : H.hasText(h, p.search)); };
-    const out = () => !here(), inside = () => !!H.q(HEAD) && !here();
-    return {
-      page: "proj",
-      beats: [
-        { say: "s25" },
-        // From the project before it, or from anywhere: the list, its row, the project.
-        { spot: null, when: out },
-        { click: H.NAV("proj"), when: inside, label: "back to the projects" },
-        { nav: "proj", ready: SEARCH, under: true, when: out },
-        { type: SEARCH, text: p.search, cps: 60, when: out },
-        { click: row, turn: "proj", then: { wait: HEAD }, when: out, label: "the project's row" },
-        { tab: "deliverables", ready: SUMMARY },
-        { spot: [() => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent))], fit: true, pad: 12 },
-        { after: 2.2, figures: true },
-        // The first things on the list, with their ticks.
-        { when: () => !p.doc, word: "each", frac: 0.6, spot: [{ union: () => H.qa(".deliv-row").slice(0, 3) }] },
-        ...(p.doc ? [
-          { say: "s25b" },
-          { tab: "pcr", ready: "[data-pcr-money]" },
-          { spot: [() => H.q(`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`)?.children[1]?.lastElementChild], fit: true, pad: 8 },
-        ] : []),
-      ],
-    };
-  },
+  steps: (H, p) => ({
+    page: "proj",
+    beats: [
+      { say: "s25" },
+      // From the project before it, or from anywhere: the list, its row, the project.
+      ...H.openProject({ id: p.id, sign: p.search, text: p.search }),
+      { tab: "deliverables", ready: SUMMARY },
+      { spot: [() => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent))], fit: true, pad: 12 },
+      { after: 2.2, figures: true },
+      // The first things on the list, with their ticks.
+      { when: () => !p.doc, word: "each", frac: 0.6, spot: [{ union: () => H.qa(".deliv-row").slice(0, 3) }] },
+      ...(p.doc ? [
+        { say: "s25b" },
+        { tab: "pcr", ready: "[data-pcr-money]" },
+        { spot: [() => H.q(`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`)?.children[1]?.lastElementChild], fit: true, pad: 8 },
+      ] : []),
+    ],
+  }),
   guard: { tab: ["deliverables", "pcr"] },
   load: () => import("../../ProjectPcr.jsx"),
 };

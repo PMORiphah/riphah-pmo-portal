@@ -208,11 +208,11 @@ async function readResponse(get, path) {
 }
 
 const planIds = (pmo, plan) => ({
-  me: pmo.id, storyId: plan?.story?.id ?? null, storyPmId: plan?.story?.pmId ?? null,
+  me: pmo.id, storyId: plan?.story?.id ?? null, storyPmId: plan?.story?.pmId ?? null, wbsId: plan?.wbs?.id ?? null, wbsPmId: plan?.wbs?.pmId ?? null,
   updatesId: plan?.updates?.projectId ?? null, pastId: plan?.past?.id ?? null, reportId: plan?.report?.id ?? null,
   ...packIds(plan),
 });
-const planTableIds = (plan) => ({ storyId: plan?.story?.id ?? null, pastId: plan?.past?.id ?? null });
+const planTableIds = (plan) => ({ storyId: plan?.story?.id ?? null, wbsId: plan?.wbs?.id ?? null, pastId: plan?.past?.id ?? null });
 
 async function readPlanTables(get, plan, cache) {
   const ids = planTableIds(plan);

@@ -5,7 +5,7 @@
 // the real clock), breaks every tie as stated and finally by id, and returns plain JSON. Both tabs run
 // it (the portal tab to build the snapshot, the simulation tab to check it), so the two must agree to
 // the byte. The subjects depend on no plan-dependent table (project_raci, project_tasks,
-// past_project_tasks), so they are the same before and after those are read; only the story's task
+// past_project_tasks), so they are the same before and after those are read; only scene 8's task
 // count is taken from its tasks once they are here. Where a screen computes the same thing, the code below is a port of it; the
 // source is named in each section.
 import { STAGE_META, DATA } from "../../theme.js";
@@ -242,9 +242,6 @@ function storyOf(tables, ctx, pktDate, rejected) {
     if (a && sharesWord(a, p.name)) alias = a; else rejected.push("storyAlias");
   }
   const released = num(p.amount_released), bac = num(p.bac);
-  const roll = (tables.project_task_rollup || []).find((r) => r.project_id === p.id);
-  // Counted as the page's header counts them (phases and milestones too); the rollup counts fewer, and stands in until they are read.
-  const tasks = (tables.project_tasks || []).filter((t) => t.project_id === p.id), parents = new Set(tasks.map((t) => t.parent_id));
   const pmRow = (tables.project_assignments || []).find((a) => a.project_id === p.id);
   const pddDoc = d.find((x) => PDD_DOC.test(str(x.file_name)));
   return {
@@ -258,8 +255,26 @@ function storyOf(tables, ctx, pktDate, rejected) {
     pct: num(p.pct_complete), stage: p.workflow_stage ?? null,
     endDate: p.end_date ?? null, endPassed: !!p.end_date && str(p.end_date) < pktDate,
     onTime: met.schedule_flag === "on_time",
-    tasks: tasks.length || num(roll?.task_count),
-    tasksDated: tasks.length > 1 && tasks.every((t) => parents.has(t.id) || (!!t.start_date && (!!t.end_date || !!t.is_milestone))),
+  };
+}
+
+/** Scene 8's project: the followed one when its work is planned in tasks, else the approved or closed one with the most tasks (it is then another
+ *  one, and plays after the followed project's scenes). Null when no project has any. */
+function wbsOf(tables, story) {
+  const count = new Map((tables.project_task_rollup || []).filter((r) => num(r.task_count) > 0).map((r) => [r.project_id, num(r.task_count)]));
+  const capex = (tables.projects || []).filter(isCapex), other = !(story && count.has(story.id));
+  const p = other ? capex.filter((x) => count.has(x.id) && (x.workflow_stage === "approved" || x.workflow_stage === "closed"))
+    .sort((a, b) => count.get(b.id) - count.get(a.id) || cmpStr(a.code, b.code) || cmpStr(a.id, b.id))[0] : capex.find((x) => x.id === story.id);
+  if (!p) return null;
+  // Counted as the page's header counts them (phases and milestones too); the rollup counts fewer, and stands in until they are read.
+  const tasks = (tables.project_tasks || []).filter((t) => t.project_id === p.id), parents = new Set(tasks.map((t) => t.parent_id));
+  const code = p.code && p.code !== "-" ? p.code : null, { alias } = aliasOf(p, tables);
+  return {
+    id: p.id, other, sign: code || str(p.name), searchText: searchOf(p, capex)?.searchText || code || str(p.name),
+    name: alias.charAt(0).toUpperCase() + alias.slice(1),
+    pmId: (tables.project_assignments || []).find((a) => a.project_id === p.id)?.user_id ?? null,
+    tasks: tasks.length || count.get(p.id),
+    dated: tasks.length > 1 && tasks.every((t) => parents.has(t.id) || (!!t.start_date && (!!t.end_date || !!t.is_milestone))),
   };
 }
 
@@ -673,6 +688,7 @@ export function selectPlan(tables, ctx = {}) {
     payments: paymentsOf(pd, capex),
     cashflow: cashflowOf(tables.project_cashflows, asOf.pktDate),
     story,
+    wbs: wbsOf(tables, story),
     timeline: timelineOf(tables, story, now),
     performance: performanceOf(tables, story),
     risks: risksOf(tables, ctx, rejected),

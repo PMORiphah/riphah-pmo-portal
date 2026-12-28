@@ -10,7 +10,7 @@
 // later candidate; caption, speech, words, figures and short always read the candidate in use.
 // buildNarration(snapshot, { shared: true }) (a copy the PMO shared with guests) says the data's date
 // where the live text says "current" (lines.js SHARED_TEXTS); the plan is the same.
-import { LINES, CHAPTERS, CLOSING_SCENE, chapterOfScene, SHARED_TEXTS, inOrder } from "./lines.js";
+import { LINES, CLOSING_SCENE, chapterOfScene, SHARED_TEXTS, chaptersOf, orderOf } from "./lines.js";
 import { PACK_SLOTS, packVars } from "../packs/index.js";
 import { fmtM, fmtFull, fmtP1, fmtMcc, pctRound, fmtDayGB } from "./format.js";
 import { sayText, sayMillions, sayPercent, sayInt, sayDate, sayCampus, countWords } from "./say.js";
@@ -77,7 +77,8 @@ export const SLOTS = {
     return { cap: w, say: w, screen };
   },
   pct: (p) => ({ cap: percentCap(fmtP1(p.story.pct)), say: sayPercent(fmtP1(p.story.pct)), screen: fmtP1(p.story.pct) }),
-  nTasks: (p) => ({ cap: plural(p.story.tasks, "task"), say: countSay(p.story.tasks, "task"), screen: plural(p.story.tasks, "task") }),
+  nTasks: (p) => ({ cap: plural(p.wbs.tasks, "task"), say: countSay(p.wbs.tasks, "task"), screen: plural(p.wbs.tasks, "task") }),
+  wbsName: (p) => ({ cap: p.wbs.name, say: p.wbs.name, screen: null }),
   tag: (p) => ({ cap: p.story.tag, say: p.story.tag, screen: { default: null, pct: p.story.pct > 0 ? fmtP1(p.story.pct) : "—" } }),
   due: (p) => { const w = p.story.endPassed ? "was due" : "is due"; return { cap: w, say: w, screen: null }; },
   endDay: (p) => {
@@ -285,9 +286,9 @@ export function buildNarration(snapshot, { wpm = 135, shared = false } = {}) {
   const env = { campuses: tables.campuses || [], say: snapshot.overrides?.say || {} };
   const F = new Filler(plan, env);
   const vars = varsOf(plan);
-  const lines = LINES.map((L) => buildLine(shared ? sharedLine(L) : L, plan, F, vars));
+  const by = orderOf(plan), lines = LINES.map((L) => buildLine(shared ? sharedLine(L) : L, plan, F, vars)).sort((a, b) => by(a.scene, b.scene));
 
-  const sceneNs = [...new Set(lines.map((l) => l.scene))].sort(inOrder);
+  const sceneNs = [...new Set(lines.map((l) => l.scene))].sort(by);
   const scenes = sceneNs.map((n) => {
     const ls = lines.filter((l) => l.scene === n);
     return { n, chapter: chapterOfScene(n), lines: ls.map((l) => l.id), minHold: ls.reduce((s, l) => s + l.minHold, 0),
@@ -309,7 +310,7 @@ export function buildNarration(snapshot, { wpm = 135, shared = false } = {}) {
   for (const id of compacted) lines.find((l) => l.id === id).compact = true;
   const p135 = project(lines, scenes, 135), p150 = project(lines, scenes, 150), pW = project(lines, scenes, wpm);
   for (const s of scenes) s.start = r3(pW.scenes.find((x) => x.n === s.n).start);
-  const chapters = CHAPTERS.map((c) => ({ n: c.n, title: c.title, scenes: [...c.scenes], start: r3(pW.chapters.find((x) => x.n === c.n).start) }));
+  const chapters = chaptersOf(plan).map((c) => ({ n: c.n, title: c.title, scenes: [...c.scenes], start: r3(pW.chapters.find((x) => x.n === c.n).start) }));
   if (compacted.length) notes.push(`Short lines used to fit: ${compacted.join(", ")}.`);
   if (p135.total > COMPACT_AT) notes.push(`Projected ${fmtClock(p135.total)} at 135 wpm; shorter lines will be used if the voice is slow.`);
 

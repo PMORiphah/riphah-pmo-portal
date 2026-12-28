@@ -301,7 +301,7 @@ export class Director {
       const ctx = { signal, short, rec, line: null, scene: sc };
       try {
         await this._steps(sc.setup || [], ctx, true);
-        if (!(sc.beats || []).some((b) => b.nav)) this.film?.ready();   // else its page is on the way (_nav)
+        if (!(sc.beats || []).some((b) => b.nav || b.shows)) this.film?.ready();   // else its page is on the way (_nav)
         await this._steps(sc.beats || [], ctx, false);
         await this._finishLine(ctx);
         break;
@@ -592,7 +592,7 @@ export class Director {
       const est = START_DELAY + (k >= 0 ? k : frac * line.words) * 60 / line.wpm;
       const elapsed = this.clock.now() - line.spokeAt;
       const events = this.narrator.voiceOn && this.narrator.boundaries && offset != null;
-      if (events ? (line.charIndex >= offset || elapsed >= est * 1.6 + 1) : elapsed >= est) return true;
+      if (events ? (line.charIndex >= offset || elapsed >= est * 1.6 + 1) : elapsed >= est) { if (b.plus) await sleepUntil(this.clock, this.clock.now() + b.plus, ctx.signal); return true; }
       await tick(20);
     }
   }
@@ -625,6 +625,7 @@ export class Director {
     if (b.figures) return this._figures(ctx);
     if (b.presenter) { this._set({ presenter: b.presenter }); if (b.presenter === "dock") this.film?.forward(1500, 200); return; }
     if (b.nav) return this._nav(b, ctx);
+    if (b.shows) { this.film?.ready(); return this.film?.shown(); }   // a scene without a page of its own: now it can be seen
     if (b.travel) return travel(this, b, ctx);
     if ("looks" in b) { const el = b.looks && await this._need(b.looks, ctx, b.label); this.film?.looks(el); return; }
     if (b.tab) return this._tab(b, ctx);
@@ -769,9 +770,9 @@ export class Director {
     await this._wait({ test: () => D.isNavActive(id), label: `page ${id}`, page: true }, ctx);
     if (b.ready) await this._wait({ page: true, wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
     // The page is there but its first part may still be fading in: it is shown once it can be seen.
-    if (b.ready && this.film && !this.rehearsal) await this._wait({ soft: true, timeout: 0.8, test: () => D.all(b.ready).some((e) => D.lightOf(e) > 0.35), label: b.label || `page ${id} faded in` }, ctx);
+    if (b.ready && this.film && !this.rehearsal) await this._wait({ soft: true, timeout: 0.8, test: () => { D.settle(); return D.all(b.ready).some((e) => D.lightOf(e) > 0.35); }, label: b.label || `page ${id} faded in` }, ctx);
     if (b.under) return;                                          // something more happens before the cover opens (a project is opened from its list)
-    if (b.from && this.film) openOn(this.film, b.from);
+    if (b.from && this.film && !this.rehearsal) { await openOn(this.film, b.from); checkAbort(ctx.signal); }
     const at = b.place && this.film && D.one(b.place);            // the page opens where its story is, not on its top
     if (at) await this.film.scroll(at, { block: b.block || "center", instant: true });
     this.film?.ready();
@@ -795,6 +796,7 @@ export class Director {
     const api = this.api(ctx);
     if (b.unless && b.unless(api)) return;
     const el = await this._need(b.click, ctx, b.label);
+    if (this.film?.state.moment) { await this.film.stepping(); checkAbort(ctx.signal); }   // nothing opens in a portal that is still going back
     this._check("click", el, ctx);
     // What a click changes is not lit any more: the light goes out before the page does.
     if (!b.keep && this.film) { const lit = this.spot.lit; this.spot.clear(); if (lit && !this.rehearsal) await sleepRun(this.clock, 0.2, ctx.signal); }

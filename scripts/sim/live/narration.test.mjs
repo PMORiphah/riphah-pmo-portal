@@ -86,8 +86,8 @@ const BASE = {
     "Its papers are filed here. Approved, fully released, sixty percent done.", "Its papers are filed here."],
   s09: ["One calendar for every project. Red is overdue, or no PDD yet. This one is due 30 June.",
     "One calendar for every project. Red is overdue, or no P D D yet. This one is due thirtieth June.", "One calendar for every project. Red is overdue, or no PDD yet."],
-  s10: ["Is it on schedule? Yes. All projects marked delayed have reported no progress yet.",
-    "Is it on schedule? Yes. All projects marked delayed have reported no progress yet.", "Is it on schedule? Yes."],
+  s10: ["Is our project on schedule? Yes. All projects marked delayed have reported no progress yet.",
+    "Is our project on schedule? Yes. All projects marked delayed have reported no progress yet.", "Is our project on schedule? Yes."],
   s11: ["What could go wrong? 4 open risks, none of them critical.",
     "What could go wrong? four open risks, none of them critical.", "What could go wrong?"],
   s12b: ["South Campus leads on approved and released budget; East Campus has released the smallest share. Each site names its managers.",
@@ -109,6 +109,7 @@ for (const [id, [c, s, sh]] of Object.entries(BASE)) {
 }
 
 // Every variant, reached by changing the plan.
+const W = (tasks, dated = false, other = false) => ({ id: "w", other, name: "XYZ campus", tasks, dated });
 const V = [
   ["c1", () => {}, "From proposal to handover, one shared record. Thank you."],
   ["c1", (p) => { p.report.variant = "published"; }, "From proposal to board report, one shared record. Thank you."],
@@ -144,10 +145,11 @@ const V = [
   ["s07", (p) => { p.story.hasPddDoc = false; p.story.docCount = 1; p.story.stage = "closed"; }, "Its papers are filed here. Closed, fully released, 60 percent done."],
   ["s07", (p) => { p.story.docCount = 0; }, "Its papers have a place here; none is filed yet."],
   ["s08", () => {}, "The work is planned task by task."],
-  ["s08", (p) => { p.story.tasks = 4; }, "The work is planned task by task: 4 tasks so far."],
-  ["s08", (p) => { p.story.tasks = 1; }, "The work is planned task by task: 1 task so far."],
-  ["s08", (p) => { p.story.tasks = 26; p.story.tasksDated = true; }, "The work is planned in 26 tasks, each with dates."],
-  ["s08", (p) => { p.story.tasks = 3; p.story.tasksDated = false; }, "The work is planned task by task: 3 tasks so far."],
+  ["s08", (p) => { p.wbs = W(4); }, "The work is planned task by task: 4 tasks so far."],
+  ["s08", (p) => { p.wbs = W(1); }, "The work is planned task by task: 1 task so far."],
+  ["s08", (p) => { p.wbs = W(26, true); }, "The work is planned in 26 tasks, each with dates."],
+  ["s08", (p) => { p.wbs = W(26, true, true); }, "XYZ campus shows how work is planned: 26 tasks, each with dates."],
+  ["s08", (p) => { p.wbs = W(3, false, true); }, "XYZ campus shows how work is planned: 3 tasks so far."],
   ["s09", (p) => { p.timeline.anyPdd = false; }, "One calendar for every project. Red is overdue. This one is due 30 June."],
   ["s09", (p) => { p.timeline.anyLate = false; }, "One calendar for every project. Red means no PDD yet. This one is due 30 June."],
   ["s09", (p) => { p.timeline.anyLate = false; p.timeline.anyPdd = false; }, "One calendar for every project. This one is due 30 June."],
@@ -157,15 +159,15 @@ const V = [
   ["s09", (p) => { p.story = null; p.timeline.anyLate = false; p.timeline.anyPdd = false; }, "One calendar for every project."],
   ["s09", (p) => { p.story = null; p.timeline.anyPdd = false; }, "One calendar for every project. Red is overdue."],
   ["s09", (p) => { p.story = null; p.timeline.anyLate = false; }, "One calendar for every project. Red means no PDD yet."],
-  ["s10", () => {}, "Is it on schedule? Yes. All projects marked delayed have reported no progress yet."],
-  ["s10", (p) => { p.performance.variant = "most"; }, "Is it on schedule? Yes. Most projects marked delayed have reported no progress yet."],
-  ["s10", (p) => { p.performance.variant = "count"; }, "Is it on schedule? Yes. And 3 of 7 report their progress."],
-  ["s10", (p) => { p.performance.variant = "none"; }, "Is it on schedule? Yes. And 3 of 7 report their progress."],
+  ["s10", () => {}, "Is our project on schedule? Yes. All projects marked delayed have reported no progress yet."],
+  ["s10", (p) => { p.performance.variant = "most"; }, "Is our project on schedule? Yes. Most projects marked delayed have reported no progress yet."],
+  ["s10", (p) => { p.performance.variant = "count"; }, "Is our project on schedule? Yes. And 3 of 7 report their progress."],
+  ["s10", (p) => { p.performance.variant = "none"; }, "Is our project on schedule? Yes. And 3 of 7 report their progress."],
   ["s10", (p) => { p.performance.storyShown = false; }, "Which projects are on schedule? All projects marked delayed have reported no progress yet."],
   ["s10", (p) => { p.performance.storyOnTime = false; p.performance.variant = "most"; }, "Which projects are on schedule? Most projects marked delayed have reported no progress yet."],
   ["s10", (p) => { p.story = null; p.performance.variant = "count"; }, "Which projects are on schedule? 3 of 7 report the progress that tells us."],
   ["s10", (p) => { p.story = null; p.performance.variant = "none"; }, "Which projects are on schedule? 3 of 7 report the progress that tells us."],
-  ["s10", (p) => { p.performance.withPct = p.performance.rowsShown; p.performance.variant = "count"; }, "Is it on schedule? Yes. And every one of these projects reports its progress."],
+  ["s10", (p) => { p.performance.withPct = p.performance.rowsShown; p.performance.variant = "count"; }, "Is our project on schedule? Yes. And every one of these projects reports its progress."],
   ["s10", (p) => { p.performance.storyShown = false; p.performance.variant = "none"; p.performance.withPct = 0; }, "Which projects are on schedule, and within budget? One table tells us."],
   ["s11", () => {}, "What could go wrong? 4 open risks, none of them critical."],
   ["s11", (p) => { Object.assign(p.risks, { critical: 1, criticalOpen: 1 }); }, "What could go wrong? 4 open risks, 1 of them critical."],
@@ -237,9 +239,16 @@ assert.equal(lineOf(build((p) => { Object.assign(p.payments, { paidProjects: 5, 
 const Nn = build((p) => { p.story = null; });
 assert.equal(lineOf(Nn, "s07").skip, true); assert.equal(lineOf(Nn, "s08").skip, true);
 assert.equal(sceneOf(Nn, 7).skip, true);
-assert.ok(Nn.notes.some((x) => /Scenes 7 and 8/.test(x)));
+assert.ok(Nn.notes.some((x) => /Scene 7 is left out/.test(x)));
 near(Nn.totals.at135, TM.project(Nn.lines, Nn.scenes, 135).total, "skip total");
 assert.ok(Nn.totals.at135 < N0.totals.at135 - 5);
+
+// Scene 8 on another project comes after the followed one's scenes, in the scenes, the lines and the chapter; its own stays beside its papers.
+for (const other of [false, true]) {
+  const Nw = build((p) => { p.wbs = W(26, true, other); }), two = Nw.chapters.find((c) => c.n === 2).scenes, at = (n) => Nw.scenes.findIndex((s) => s.n === n);
+  assert.deepEqual(two, other ? [23, 6, 24, 7, 25, 8] : [23, 6, 24, 7, 8, 25]); assert.equal(at(8), at(other ? 25 : 7) + 1);
+  assert.deepEqual([...new Set(Nw.lines.map((l) => l.scene))], Nw.scenes.map((s) => s.n), "lines and scenes in one order"); assert.ok(sceneOf(Nw, 8).start >= sceneOf(Nw, other ? 25 : 7).start);
+}
 
 // The launcher's "how to say it" changes the voice only.
 const Ns = build(() => {}, { overrides: { say: { [IDS.user(2)]: "Alfa Purrson" } } });

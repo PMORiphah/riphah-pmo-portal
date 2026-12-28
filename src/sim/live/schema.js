@@ -100,7 +100,7 @@ export const TABLES = Object.freeze({
   project_payments: { cols: "id:u,project_id:u,paid_on:d,dept:t,payee:t,particulars:t,gross:n,tax:n,net:n,source:t", rows: 5000 },
   epdd_pdds: { cols: "id:n,pdd_number:t,epdd_status:t,linked_project_id:u,is_history:b,seen_at:ts,queue:t", rows: 2000 },
   project_raci: { cols: "id:u,project_id:u,raci_role:e,user_id:u,person_name:t,person_title:t,sort_order:n,created_by:u,created_at:ts,updated_at:ts", plan: "project_id=eq.{storyId}", rows: 200 },
-  project_tasks: { cols: TASK.replace("{fk}", "project_id"), plan: "project_id=eq.{storyId}", rows: 2000 },
+  project_tasks: { cols: TASK.replace("{fk}", "project_id"), plan: "project_id=eq.{wbsId}", rows: 2000 },
   project_task_rollup: { cols: ROLLUP.replace("{fk}", "project_id"), rows: 1000 },
   project_attachments: { cols: "id:u,project_id:u,file_name:t,file_path:t:path,file_size:n,mime_type:t,uploaded_by:u,uploaded_by_name:t,uploaded_at:ts,kind:t,sort_order:n", rows: 2000 },
   comments: { cols: "id:u,project_id:u,parent_id:u,author_id:u,author_name:t,author_role:e,body:t:body,is_read_by_pmo:b,created_at:ts,updated_at:ts,kind:t,data:j:body", rows: 5000 },

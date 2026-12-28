@@ -110,7 +110,8 @@ const variants = {
   "gallery empty": (p) => { p.gallery.variant = "empty"; p.gallery.total = 0; },
   "report published": (p) => { p.report.variant = "published"; },
   "report baselines": (p) => { p.report.variant = "baselines"; p.report.id = null; },
-  "story with tasks": (p) => { if (p.story) p.story.tasks = 3; },
+  "story with tasks": (p) => { if (p.story) p.wbs = { id: p.story.id, other: false, sign: p.story.code, searchText: p.story.searchText, name: "Its work", tasks: 3, dated: true }; },
+  "another one's tasks": (p) => { p.wbs = { id: "00000000-0000-4000-8000-0000000000aa", other: true, sign: "IT.1", searchText: "IT.1", name: "Another one", tasks: 3, dated: true }; },
   "fewer campuses": (p) => { p.compare.columns = p.compare.columns.slice(0, 1); },
 };
 for (const [name, f] of Object.entries(variants)) {

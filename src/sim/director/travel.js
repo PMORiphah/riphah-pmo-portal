@@ -40,7 +40,10 @@ export function wayThrough(stops, speed) {
 }
 
 /** The camera goes to a stop while the page is covered. */
-export function openOn(film, stop) { if (film.calm || film.state.moment || !film.inPlace) return; const v = viewOf(film, stop); if (v) { film.camera.travelling = {}; film.camera.go(v, { ms: 460 }); } }
+export async function openOn(film, stop) {
+  if (film.calm || film.state.moment || !film.inPlace) return; await film.part(); const v = viewOf(film, stop); if (!v) return;
+  film.camera.travelling = {}; if (film.apart) film.camera.cut({ o: 1, r: 0, ...v }); else film.camera.go(v, { ms: 460 });
+}
 
 export function travel(d, b, ctx) {
   const film = d.film; if (!film) return; const cam = film.camera, api = d.api(ctx), line = d.line, stops = (typeof b.travel === "function" ? b.travel(api) : b.travel).filter(Boolean);
