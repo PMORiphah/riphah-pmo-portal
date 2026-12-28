@@ -16,8 +16,8 @@ export default {
       { spot: [OPEN], pad: 5, view: "whole" },
       { word: "choose", frac: 0.2, looks: OPEN, label: "Themes" },
       { endLine: true },
-      { looks: null },
-      { hold: 1.2, short: 1.2 },
+      { looks: null, dark: true },   // the pictures go out, and the six gold windows draw together into the arch of the next chapter
+      { hold: 0.35, short: 0.35 },
     ],
   }),
   guard: {},

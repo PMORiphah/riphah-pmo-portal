@@ -627,7 +627,7 @@ export class Director {
     if (b.nav) return this._nav(b, ctx);
     if (b.shows) { this.film?.ready(); return this.film?.shown(); }   // a scene without a page of its own: now it can be seen
     if (b.travel) return travel(this, b, ctx);
-    if ("looks" in b) { const el = b.looks && await this._need(b.looks, ctx, b.label); this.film?.looks(el); return; }
+    if ("looks" in b) { const el = b.looks && await this._need(b.looks, ctx, b.label); this.film?.looks(el, b.dark); return; }
     if (b.tab) return this._tab(b, ctx);
     if (b.click) return this._click(b, ctx);
     if (b.type) return this._type(b, ctx, setup);

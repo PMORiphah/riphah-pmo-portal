@@ -56,7 +56,7 @@ export class Film {
   forward(ms = 1000, wait = 190) { this.set({ moment: false }); this.placed = performance.now() + (this.calm ? 0 : wait + ms * 0.42); this.soon(() => { this.set({ coming: ms }); this.camera.rest({ ms, delay: this.calm ? 0 : wait }); }); }
   /** A scene starts. The first scene of a chapter opens with its moment: the portal steps back beside the chapter's name while the page loads inside it. */
   scene(chapter, first, page, title) {
-    this.camera.travelling = null; this.unlook();
+    this.camera.travelling = null; this.unlook(first && chapter && chapter !== this.state.chapter && !this.calm);
     this.title = title; this.page = page;
     const was = this.state.chapter; this.sizes(); this.set({ top: false }); if (this.state.mode === "opening" && !was) { this.set({ chapter }); return; }
     if (this.state.moment && was === chapter) { this.there = false; return; }   // a jump has opened it
@@ -71,7 +71,7 @@ export class Film {
   }
   /** Previous, Next or a chapter was chosen: the page is out of sight until the new scene stands. opens: the chapter this scene opens. */
   jump(first, page, opens, title) {
-    this.camera.travelling = null; this.unlook();
+    this.camera.travelling = null; this.unlook(opens && !this.calm);
     this.title = title; this.page = page;
     this.ending = null; if (first) { this.open(); return; } this.light.clear(); if (opens && !this.calm) { this.moment(opens); return; }
     this.set({ gone: false, moment: false }); if (this.inPlace) this.camera.rest({ ms: 500 }); this.cover(page); if (this.state.mode !== "run") { this.set({ mode: "run", chapter: this.state.chapter || -1 }); this.forward(900); }
@@ -79,14 +79,15 @@ export class Film {
   /** Resolves when nothing of the portal can be seen (it is covered, or has gone into the dark): then it may be cleared up. */
   async unseen() { if (this.state.moment) await this.stepping(); else await this.coming; }
 
-  /** Scene 22 (SixLooks.jsx): the palette button is pressed, the portal goes back into the dark and six windows stand on the water; without a button it comes forward again. */
-  looks(el) {
+  /** Scene 22 (SixLooks.jsx): the palette button is pressed, the portal goes back into the dark and six windows stand on the water; without a button it comes forward again.
+      dark: it stays there, because a chapter opens next. */
+  looks(el, dark) {
     const t = (this.looking = {}), then = (ms, fn) => setTimeout(() => { if (this.looking === t) fn(); }, this.calm ? 0 : ms); this.light.clear();
-    if (!el) { if (!this.state.looks) return; this.set({ looks: 2 }); this.camera.rest({ ms: 1150, delay: this.calm ? 0 : 160 }); then(1350, () => { this.looking = null; this.set({ looks: 0 }); }); return; }
+    if (!el) { if (!this.state.looks) return; this.set({ looks: 2 }); if (dark && !this.calm) return; this.camera.rest({ ms: 1150, delay: this.calm ? 0 : 160 }); then(1350, () => { this.looking = null; this.set({ looks: 0 }); }); return; }
     this.press(el); then(330, () => { this.camera.away({ ms: 950 }); then(420, () => this.set({ looks: 1 })); });
   }
-  /** Whatever comes next, the windows are gone and the portal is back. */
-  unlook() { const was = this.looking; this.looking = null; if (!was) return; this.set({ looks: 0 }); if (this.state.mode === "run") this.camera.rest({ ms: 700 }); }
+  /** Whatever comes next, the windows are gone and the portal is back; dark: a chapter opens, so it stays where it is. */
+  unlook(dark) { const was = this.looking; this.looking = null; if (!was) return; this.set({ looks: 0 }); if (this.state.mode === "run" && !dark) this.camera.rest({ ms: 700 }); }
 
   // ---- light and camera ----
   /** The light has found its place: the camera frames it. */
