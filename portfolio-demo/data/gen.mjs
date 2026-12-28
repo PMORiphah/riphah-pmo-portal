@@ -436,7 +436,7 @@ const tables = {
   past_project_task_rollup: [],
 };
 Object.assign(tables, extraTables(tables, { NOW, uid, byKey }));
-const world = todayTables(tables, { NOW, uid, storyId: byKey("A1").id, byKey, PMO, PM, GUESTS, prop, pcrs: project_pcrs });
+const world = todayTables(tables, { NOW, uid, keyOf: (code) => projects.find(p => p.code === code)._key, byKey, PMO, PM, GUESTS, SIZES });
 V.recomputeViews(tables, TODAY);   // lessons / benefits views; the others are unchanged
 
 /* ══ Quotable figures, formatted as the screens format them ═════════════ */

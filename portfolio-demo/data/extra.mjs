@@ -3,6 +3,7 @@
 // push log, and the PMO-only inventory setting. Everything is invented and derived from the tables
 // gen.mjs already made, with a fixed random seed, so every run gives the same file.
 import { paymentRows } from "./world/payments.mjs";
+import { PROFIT_CENTRES } from "./world/sapnames.mjs";
 
 export function extraTables(t, { NOW, uid, byKey }) {
   let s = 20261015;
@@ -73,16 +74,7 @@ export function extraTables(t, { NOW, uid, byKey }) {
     addPo(p.code, p.name, p.id, null, "FY 26-27", p.amount_released, (p.pct_complete || 0) / 100, p.budget_release_date || "2026-08-01", p.workflow_stage === "closed");
   for (const p of t.past_projects.filter((x) => x.fiscal_year === "FY 25-26"))
     addPo(p.code, p.name, null, p.id, "FY 25-26", p.released_amount || p.approved_amount || 3e6, 0.85, p.budget_release_date || "2025-08-01", p.status === "closed");
-  const pcs = {}, siteOrder = [...new Set(t.campuses.map((c) => c.name))];
-  for (const r of inventory_items) {
-    const pc = pcOf(r.sap_project_code);
-    if (pc && !pcs[pc]) {
-      const proj = byId(r.project_id) || t.past_projects.find((x) => x.id === r.past_project_id);
-      const cc = proj?.cost_center_id ? t.cost_centers.find((c) => c.id === proj.cost_center_id)?.name.replace(/ \(Code:\d+\)$/, "") : null;
-      pcs[pc] = { name: cc || proj?.campus || "Central Office", site: proj?.campus || "Central Office" };
-    }
-  }
-  t.settings.push({ key: "inventory_profit_centres", value: { sites: siteOrder, profit_centres: pcs, stores: {} } });
+  t.settings.push({ key: "inventory_profit_centres", value: { sites: ["Northbridge", "Lakeside", "Eastgate", "Westfield", "Hostels", "Hillview", "Riverside Hospital", "Central Office"], profit_centres: { ...PROFIT_CENTRES, "0020": { name: "Investments Office", site: "Central Office" } }, stores: {} } });
 
   /* ── PMO to-do lists ── */
   const todo = (p, title, due, done, created) => ({ id: uid("70d00001"), project_id: p.id, title, due_date: due, done, done_at: done ? `${due}T10:00:00Z` : null,
