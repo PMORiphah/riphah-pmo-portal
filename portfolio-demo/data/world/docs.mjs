@@ -33,7 +33,7 @@ export function charter(f, p, items, extra = {}) {
     summary: `${f.description} ${items.length} cost lines add up to PKR ${pk(total(items))}; the largest is ${lower(big.description)}. Planned from ${dm(p.start)} to ${dm(p.end)}.`,
     facts: [fact("Grand total", `PKR ${pk(g)}`), fact("Planned finish", dm(p.end)), fact("Largest item", `${big.description}: ${pk(big.total)}`, 2), fact("Main risk", f.risks[0][0], 2), fact("Success is measured by", f.success.split(/, | and /)[0].replace(/\.$/, ""))] } };
 }
-const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const lower = (s) => /^[A-Z]{2}/.test(s) ? s : (s.charAt(0).toLowerCase() + s.slice(1));
 
 export function deliverables(f, p, items) {
   return { spec: { style: "form", org: OFFICE, dept: "ANNEXURE A", title: "Deliverables", sub: `${f.no}  |  ${p.name}`, pages: [[

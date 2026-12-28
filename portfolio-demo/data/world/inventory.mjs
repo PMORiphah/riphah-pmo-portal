@@ -15,7 +15,7 @@ export const NAME_RULES = [{ class: "consumable", pattern: "\\b(cable ties|conne
 const LINES = `
 @ET.272010-05
 #MED,2026-09-11
-SIMULATOR ADULT HI-FI WRLS|High-fidelity adult patient simulator|Patient simulator|Teaching models|2|NOS|9850|1
+SIMULATOR ADULT HI-FI WRLS|High-fidelity adult patient simulator|Patient simulator|Teaching models|2|NOS|9850|2
 SIMULATOR PAED HI-FI|Paediatric patient simulator|Patient simulator|Teaching models|1|NOS|7400|1
 #MED,2026-08-19
 TRAINER IV/INJ ARM ADLT|IV and injection training arm|Skills trainer|Teaching models|12|NOS|185|
@@ -104,7 +104,7 @@ FAN EXH 12IN DUCT|Extractor fan|Fan|Electrical materials|18|NOS|9.5|
 PART PHENOLIC CUB|Cubicle partition|Partition|Doors and glazing|24|NOS|34|4
 @EU.271050-05
 #HAR,2026-08-14
-DESK EXAM 600X450 FLD|Folding examination desk|Desk|Furniture|240|NOS|17.5|24
+DESK EXAM 600X450 FLD|Folding examination desk|Desk|Furniture|240|NOS|17.5|60
 CHAIR EXAM STACK|Stacking examination chair|Chair|Furniture|240|NOS|6.5|
 PODIUM INVIG|Invigilator's podium|Podium|Furniture|4|NOS|85|
 #KES,2026-09-15
@@ -129,8 +129,8 @@ VINYL FLR LVT 5MM|Vinyl plank floor|Flooring|Finishes|210|SQM|3.4|210
 LED PNL 60X60 40W|Ceiling light panel|Light|Lighting|42|NOS|6.2|42
 @EU.271040-06
 #PIN,2026-08-12
-CAM IP DOME 4MP|Dome camera, indoors|Security camera|Security systems|24|NOS|32|
-CAM IP BULLET 8MP IR|Outdoor camera with night vision|Security camera|Security systems|14|NOS|56|6
+CAM IP DOME 4MP|Dome camera, indoors|Security camera|Security systems|30|NOS|32|
+CAM IP BULLET 8MP IR|Outdoor camera with night vision|Security camera|Security systems|16|NOS|56|
 NVR 64CH 80TB|Video recorder for 64 cameras|Recorder|Security systems|1|NOS|690|
 MAST GI 6M C/W BASE|Camera mast, 6 metres|Mast|Security systems|4|NOS|118|2
 #PIN,2026-09-23
@@ -138,8 +138,8 @@ SW POE 24P OUTDR|Outdoor network switch|Network switch|Network equipment|3|NOS|1
 CBL FO 12C ARMRD|Armoured fibre cable|Cable|Electrical materials|1400|M|0.29|500
 @ET.273010-06
 #CRE,2026-07-27
-LIGHT OT LED 2-DOME|Operating theatre light, two domes|Theatre light|Medical equipment|2|SET|1480|
-LIGHT OT MOBILE BATT|Mobile theatre light with battery|Theatre light|Medical equipment|1|NOS|390|
+LIGHT OT LED 2-DOME|Operating theatre light, two domes|Theatre light|Medical equipment|5|SET|690|1
+LIGHT OT MOBILE BATT|Mobile theatre light with battery|Theatre light|Medical equipment|1|NOS|290|
 #APE,2026-08-25
 PLATE CEIL ANCHOR OT|Ceiling anchor plate|Anchor plate|Civil materials|2|NOS|64|
 SVC INST OT LIGHTS|Installation and light measurement|Installation|Services|1|JOB|240|1
@@ -161,8 +161,8 @@ ROLL THERMAL 80MM|Ticket paper rolls|Paper|Stationery|60|NOS|0.45|
 SVC SW KIOSK CONFIG|Setting up the visitor software|Software set-up|Services|1|JOB|120|
 @EU.271060-05
 #MER,2026-10-13
-HOOD FUME 1500MM VAV|Fume hood, 1.5 metres|Fume hood|Laboratory equipment|4|NOS|1180|4
-FAN EXH PP CORR-RES|Corrosion-proof extractor fan|Fan|Laboratory equipment|4|NOS|215|4
+HOOD FUME 1500MM VAV|Fume hood, 1.5 metres|Fume hood|Laboratory equipment|8|NOS|1090|7
+FAN EXH PP CORR-RES|Corrosion-proof extractor fan|Fan|Laboratory equipment|8|NOS|165|7
 @ET.273010-03
 #CRE,2026-10-14
 CAB DISP AUTO 6-DRWR|Automatic medicine cabinet|Medicine cabinet|Medical equipment|2|NOS|2850|2
@@ -187,11 +187,11 @@ WKS PAINT UNIT 1-6|Painting of six units|Painting|Services|1|JOB|380|1
 #NOR,2025-11-24
 FENCE MESH PVC H=2.4|Fence panel, 2.4 metres high|Fence|Civil materials|96|NOS|19.5|
 POST FENCE GI 3M|Galvanised fence post|Fence post|Civil materials|98|NOS|5.4|
-GATE SLDG 5M|Sliding gate, 5 metres|Gate|Doors and glazing|1|NOS|285|
+GATE SLDG 5M|Sliding gate, 5 metres|Gate|Doors and glazing|1|NOS|285|1
 CLOSER GATE HD|Closer for the pedestrian gate|Gate closer|Doors and glazing|2|NOS|34|2
 @EU.261050-02
 #BLU,2026-01-12
-PC AIO I5 16GB 512SSD|All-in-one computer|Computer|IT hardware|40|NOS|168|
+PC AIO I5 16GB 512SSD|All-in-one computer|Computer|IT hardware|40|NOS|152|
 SW ACCESS 48P 1G|Network switch for the lab|Network switch|Network equipment|2|NOS|225|
 PRJCTR LASER 5000LM|Laser projector|Projector|Audio visual|1|NOS|540|
 #HAR,2026-01-20
@@ -201,21 +201,22 @@ CHAIR STUDENT MESH|Student chair|Chair|Furniture|40|NOS|14.5|
 AC SPLIT 2T INV|Air conditioner, 2 tons|Air conditioner|Air conditioning|4|NOS|265|
 UPS 20KVA 3PH|Battery backup, 20 kVA|Battery backup|Power equipment|1|NOS|940|
 BATT SMF 12V 100AH|Battery for the backup unit|Battery|Power equipment|20|NOS|31|8
+LED PNL 60X60 40W|Ceiling light panel|Light|Lighting|24|NOS|5.1|
 SVC WIRING LAB 2|Power and data wiring|Electrical works|Services|1|JOB|410|
 @EU.261050-05
 #PIN,2026-03-02
-TURNSTILE TRIPOD SS|Entrance turnstile|Turnstile|Security systems|4|NOS|420|
+TURNSTILE TRIPOD SS|Entrance turnstile|Turnstile|Security systems|3|NOS|520|1
 READER RFID WALL|Card reader|Card reader|Security systems|10|NOS|38|2
 CTRL ACCESS 4-DOOR|Door controller|Controller|Security systems|3|NOS|112|
 CARD RFID PRNTBL|Printable access card|Access card|Small supplies|3000|NOS|0.18|
 SVC SW ACCESS LIC 3Y|Access software, three years|Licence|Services|1|JOB|390|
 @EU.261060-01
 #MER,2025-09-18
-BENCH LAB PHENOLIC 3M|Laboratory bench, 3 metres|Lab bench|Laboratory equipment|12|NOS|248|
-SINK LAB PP|Laboratory sink|Sink|Laboratory equipment|8|NOS|36|
-TAP LAB 3-WAY|Three-way laboratory tap|Tap|Laboratory equipment|8|NOS|21|
+BENCH LAB PHENOLIC 3M|Laboratory bench, 3 metres|Lab bench|Laboratory equipment|12|NOS|248|12
+SINK LAB PP|Laboratory sink|Sink|Laboratory equipment|8|NOS|36|8
+TAP LAB 3-WAY|Three-way laboratory tap|Tap|Laboratory equipment|8|NOS|21|8
 STOOL LAB H/ADJ|Laboratory stool|Stool|Furniture|60|NOS|9.8|12
-RACK REAGENT 2-TIER|Reagent shelf|Shelf|Laboratory equipment|12|NOS|27|
+RACK REAGENT 2-TIER|Reagent shelf|Shelf|Laboratory equipment|12|NOS|27|12
 @EU.261070-02
 #APE,2026-05-22
 HOOD KITCHEN SS 4M|Kitchen hood, 4 metres|Kitchen hood|Air conditioning|2|NOS|480|
@@ -241,7 +242,7 @@ GUARD WIRE HIBAY|Protective cage for the lights|Guard|Lighting|28|NOS|4.5|
 SVC LIFT+INST HIBAY|Installation at height|Installation|Services|1|JOB|320|
 @ET.262020-02
 #CRE,2026-06-25
-SENSOR X-RAY INTRAORAL SZ2|Digital X-ray sensor|X-ray sensor|Medical equipment|4|NOS|465|1
+SENSOR X-RAY INTRAORAL SZ2|Digital X-ray sensor|X-ray sensor|Medical equipment|16|NOS|238|8
 PC WKSTN IMAGING|Imaging workstation|Computer|IT hardware|1|NOS|210|
 SLEEVE SENSOR DISP|Disposable sensor sleeves|Sleeves|Lab consumables|20|BOX|3.6|
 =ET.262010-41,Teaching microscopes, second set
@@ -266,6 +267,7 @@ PIPE GI 2IN|Water supply pipe|Pipe|Civil materials|85|M|2.1|
 @=ET.263010-44,Ward beds and lockers, second floor
 #CRE,2025-11-05
 BED HOSP 2-FUNC MAN|Hospital bed, two functions|Hospital bed|Medical equipment|36|NOS|142|
+BED HOSP 3-FUNC ELEC|Electric hospital bed, three functions|Hospital bed|Medical equipment|4|NOS|318|
 LOCKER BEDSIDE ABS|Bedside locker|Locker|Furniture|36|NOS|16.5|
 STAND IV SS 5-HK|Drip stand|Drip stand|Medical equipment|36|NOS|7.8|
 CURTAIN TRACK+FAB|Bed curtain with track|Curtain|Finishes|36|SET|19|
@@ -275,6 +277,7 @@ AP WIFI6E INDOOR|Wi-Fi access point|Access point|Network equipment|86|NOS|64|
 CTRL WLAN VIRT LIC|Licence for the Wi-Fi controller|Licence|Network equipment|86|NOS|11.5|
 CONNECTORS RJ45 CAT6|Network plugs|Connector|Small supplies|500|NOS|0.06|
 BRKT CEIL AP|Ceiling bracket for the access points|Bracket|Small supplies|86|NOS|1.2|
+SW ACCESS 24P POE|Network switch with power for the access points|Network switch|Network equipment|10|NOS|262|
 SVC SURVEY+INST WIFI|Survey and installation|Installation|Services|1|JOB|720|
 @=EU.261050-46,Generator 150 kVA, Eastgate
 #SUM,2026-01-28
@@ -286,12 +289,15 @@ WKS FNDN GENSET|Foundation for the generator|Civil works|Services|1|JOB|240|
 @=EU.261040-47,Meeting room screens, Lakeside
 #CLE,2026-03-16
 DISP 65IN 4K|65-inch display|Display|Audio visual|5|NOS|345|
+DISP 86IN 4K|86-inch wall display|Display|Audio visual|1|NOS|698|
+CHAIR MTG MESH|Mesh meeting chair|Chair|Furniture|20|NOS|19.9|
 CAM CONF USB 4K|Conference camera|Camera|Audio visual|5|NOS|138|
 SPKRPHONE CONF|Conference speaker and microphone|Speakerphone|Audio visual|5|NOS|74|
 @=ET.260010-48,Records room, shelving and fire safety
 #KES,2025-12-17
 SHELV MOBILE 6-BAY|Mobile shelving, six bays|Shelving|Furniture|3|SET|420|
 EXTNG CO2 5KG|Fire extinguisher, CO2|Fire extinguisher|Fire safety|8|NOS|19.5|
+AC SPLIT 2T INV|Air conditioner, 2 tons|Air conditioner|Air conditioning|2|NOS|298|
 DET SMOKE ADDR|Smoke detector|Smoke detector|Fire safety|14|NOS|8.2|
 BOX ARCHIVE A4|Archive box|Archive box|Stationery|600|NOS|0.32|
 `;
@@ -305,7 +311,7 @@ const NOTE = {   // where the assistant's reading differs from the class the rul
   "MNT WALL HD 75IN": ["equipment", "Small part of the screens; count it with them."],
 };
 export function buildInventory(t, { uid }) {
-  const items = [], readings = []; let head = null, sup = null, date = null, po = 4500098300, pos = 0;
+  const items = [], readings = [], mat = new Map(); let head = null, sup = null, date = null, po = 4500098300, pos = 0;
   const known = new Map([...t.projects.map((p) => [p.code, { p }]), ...t.past_projects.map((p) => [p.code, { past: p }])]);
   const body = LINES.trim().split("\n").map((l) => l.replace(/^@=/, "="));
   const orders = []; for (const l of body) { if (/^[@=]/.test(l)) { const [code, ...n] = l.slice(1).split(","); head = { code, name: n.join(",") }; } else if (l[0] === "#") { [sup, date] = l.slice(1).split(","); orders.push({ ...head, sup, date, lines: [] }); } else orders.at(-1).lines.push(l.split("|")); }
@@ -315,11 +321,11 @@ export function buildInventory(t, { uid }) {
     for (const [text, plain, kind, group, q, unit, price, open] of o.lines) { pos += 10; const qty = Number(q), net_price = Math.round(Number(price) * 1000), open_qty = Number(open || 0), svc = group === "Services", total = qty * net_price, id = uid("1a7e0001"), n = items.length;
       const toInv = open_qty || (o.date >= "2026-09-20" ? Math.ceil(qty / 4) : 0);
       items.push({ id, po_number: String(po), po_item: String(pos), fiscal_year: `FY ${yy - 1}-${yy}`, sap_project_code: o.code, sap_project_name: name, sap_network: String(5000300 + orders.findIndex((x) => x.code === o.code) * 3), project_id: k.p?.id || null, past_project_id: k.past?.id || null,
-        po_date: o.date, po_type: svc ? "ZSRV" : "ZPRJ", purchasing_group: svc ? "P05" : "P02", supplier_code: S[0], supplier_name: S[1], material: svc ? null : `MAT-${String(210400 + n * 37)}`, description: text, material_group: group, is_service: svc, plant, profit_center: store,
+        po_date: o.date, po_type: svc ? "ZSRV" : "ZPRJ", purchasing_group: svc ? "P05" : "P02", supplier_code: S[0], supplier_name: S[1], material: svc ? null : mat.get(text) || (mat.set(text, `MAT-${String(210400 + n * 37)}`), mat.get(text)), description: text, material_group: group, is_service: svc, plant, profit_center: store,
         qty, unit, net_price, total, currency: "PKR", open_qty, open_value: open_qty * net_price, to_invoice_qty: toInv, to_invoice_value: toInv * net_price, delivery_status: !open_qty ? "delivered" : open_qty < qty ? "partly" : "not_delivered", sap_deleted: false, not_in_sheet_since: null,
         raw: { "Purchasing Document": String(po), "Short Text": text, "Order Quantity": qty, "Still to be delivered": open_qty, "WBS Element": o.code }, source: `ME2J_15-Oct-2026.xlsx, row ${n + 2}`, imported_at: "2026-10-15T05:25:00Z", updated_at: "2026-10-15T05:25:00Z" });
       const base = svc ? "service" : NAME_RULES.find((r) => r.class !== GROUPS[group] && new RegExp(r.pattern, "i").test(text))?.class || GROUPS[group], [cls, note] = NOTE[text] || [base, null];
       if (!GROUPS[group] && !svc) throw new Error("inventory: group " + group);
-      readings.push({ id: uid("1a7ead01"), inventory_item_id: id, plain_name: plain, item_kind: kind, suggested_class: cls, note }); } });
+      readings.push({ id: uid("1a7ead01"), inventory_item_id: id, plain_name: plain, item_kind: kind, suggested_class: cls, note, created_at: "2026-10-09T03:05:00Z" }); } });
   return { items, readings };
 }

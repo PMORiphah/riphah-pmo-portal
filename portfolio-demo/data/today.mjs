@@ -5,6 +5,7 @@ import { DESIGNATION, TEAM } from "./world/people.mjs";
 import { benefitRows } from "./world/benefits.mjs";
 import { buildSap } from "./world/sap.mjs";
 import { achievementRows } from "./world/achievements.mjs";
+import { aiRows } from "./world/ai.mjs";
 import { buildWorkspace } from "./world/workspace.mjs";
 
 export function todayTables(t, { NOW, uid, keyOf, byKey, PMO, PM, GUESTS, SIZES }) {
@@ -34,5 +35,6 @@ export function todayTables(t, { NOW, uid, keyOf, byKey, PMO, PM, GUESTS, SIZES 
 
   for (const k of ["ai_usage", "ai_daily", "ai_suggestions", "ai_test_runs", "document_readings", "media_readings", "project_briefs", "epdd_file_readings", "inventory_readings"]) t[k] ??= [];
   recomputeViews(t, DAY);
+  Object.assign(t, aiRows(t, { uid, PMO, NOW }));
   return { docs: ws.docs, assets: ws.assets };
 }
