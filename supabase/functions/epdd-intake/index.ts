@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { FILE_GROUPS, normalise, parseView, receivedAt, sanitise, sha256, text, type Row } from "../epdd-sync/pdd.ts";
+import { FILE_GROUPS, FORM, normalise, parseView, receivedAt, sanitise, sha256, text, type Row } from "../epdd-sync/pdd.ts";
 import { corsFor, isBackend, refusal, secret } from "../_shared/intakeKey.ts";
 import { printable } from "../_shared/printable.ts";
 import { fetchStored, putStored } from "../_shared/stored.ts";
@@ -40,7 +40,6 @@ import { fetchStored, putStored } from "../_shared/stored.ts";
 const BASE = "https://pmo.riphah.edu.pk", BUCKET = "epdd-files";
 const MAX_BODY = 48 * 1024 * 1024, MAX_WANT = 40, MAX_TRIES = 3, MAX_TRIES_FILE = 6;
 const VIEW = /^https:\/\/pmo\.riphah\.edu\.pk\/(?:view-approvedpdd|view-pmoform)\/[\w-]+$/;
-const PERSONAL = /cnic|passport|birth|\bdob\b|father|mother|spouse|address|phone|mobile|token|password/i;
 
 type Answer = Record<string, unknown> & { status?: number };
 class Refused extends Error {}
@@ -54,14 +53,10 @@ async function rest(path: string, init: RequestInit = {}) {
 const read = async (path: string) => (await (await rest(path)).json()) as Row[];
 const write = (method: string, path: string, body: unknown, prefer = "return=minimal") => rest(path, { method, headers: { Prefer: prefer }, body: JSON.stringify(body) });
 
-/** The record as it is kept in `raw`: flat fields only, nothing personal. */
+/** The record as it is kept in `raw`: the fields of the form, and of the person who submitted it the name, designation, e-mail and unit. */
 function keepable(row: Row): Row {
   const r = sanitise(row);
-  for (const k of Object.keys(r)) {
-    if (k === "user_min" || k === "approvals" || k === "second_approvals") continue;
-    if (PERSONAL.test(k) || (r[k] !== null && typeof r[k] === "object")) delete r[k];
-  }
-  return r;
+  return Object.fromEntries(Object.entries(r).filter(([k, v]) => k === "user_min" || FORM.has(k) && (v === null || typeof v !== "object")));
 }
 
 const isList = (v: unknown): v is Row[] => Array.isArray(v) && v.every((r) => r && typeof r === "object" && Number.isInteger(Number((r as Row).id)) && Number((r as Row).id) > 0);
@@ -73,7 +68,7 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
   for (const r of status) incoming.set(Number(r.id), { row: r, queue: "status" });
   for (const r of manage) incoming.set(Number(r.id), { row: r, queue: "manage" });
 
-  const existing = new Map((await read("epdd_pdds?select=id,content_hash,source_updated_at,epdd_status,queue")).map((e) => [Number(e.id), e]));
+  const existing = new Map((await read("epdd_pdds?select=id,content_hash,source_updated_at,epdd_status,queue,first_seen_at")).map((e) => [Number(e.id), e]));
   const now = new Date().toISOString(), inserts: Row[] = [], files: Row[] = [], updates: { id: number; patch: Row; changed: boolean }[] = [];
   let odd = 0;
   for (const [id, { row, queue }] of incoming) {
@@ -113,7 +108,9 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
   const many = (n: number) => n > Math.max(5, Math.ceil(known.length / 10));
   const said = { count: incoming.size, waiting: manage.length, fresh: inserts.length, changed: updates.length };
   if (dry) return { ...said, gone: gone.length, odd, want: [] as Row[] };
-  if (many(gone.length)) throw new Refused(`E-PDD showed ${incoming.size} PDDs, but the portal knows ${known.length}. Please sign in to E-PDD with the PMO's own account.`);
+  // One that came in less than two days ago may go again: what a reading with a wrong account added must not shut the right one out.
+  const longKnown = known.filter((e) => !incoming.has(Number(e.id)) && Date.now() - Date.parse(String(e.first_seen_at)) > 2 * 864e5);
+  if (many(longKnown.length)) throw new Refused(`E-PDD showed ${incoming.size} PDDs, but the portal knows ${known.length}. Please sign in to E-PDD with the PMO's own account.`);
   if (many(odd)) throw new Refused("The PDD forms in E-PDD look different from before, so nothing was changed in the portal. Please tell the person who looks after the portal.");
 
   for (const { id, patch, changed } of updates) {

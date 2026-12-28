@@ -5041,7 +5041,7 @@ function PddProjectCreator({ T, session, row, candidates = [], onDone, onClose }
       setState({ lookups, ...pddPrefill(row, lookups, Array.isArray(projects) ? projects : []) });
     }).catch(e => alive && setErr(e.message));
     return () => { alive = false; };
-  }, [row, session]);
+  }, [row.id]);
 
   if (err) return (
     <Modal T={T} onClose={onClose} width={480} icon={FolderKanban} title="New project from PDD"

@@ -24,7 +24,7 @@ function words(site, s) {
   const { state, at } = s[site];
   if (s.running.includes(site)) return "Reading now";
   if (state === "ok") return at ? `Linked \u00b7 ${when(at)}` : "Linked";
-  if (state === "error") return site === "pmo" ? "Did not answer" : "Could not be read";
+  if (state === "error") return site === "pmo" ? "Not ready" : "Could not be read";
   if (state === "key") return at ? "No longer linked" : "Not linked yet";
   return at ? "Signed out" : "Not linked yet";
 }
@@ -90,13 +90,13 @@ function show(s) {
 
 // The line under the key: a quiet hint, until there is an answer. kind: "good" (green), "bad" (orange) or "" (the hint)
 const HINT = "Only if signing in to the PMO Portal does not link it. The key stays in this browser and is never shown again.";
-function answer(kind, text) {
+function answer(kind, text = HINT) {
   const line = $("answer"), words = document.createElement("span");
+  if (line.className === `answer ${kind}` && line.textContent === text) return;
   line.className = `answer ${kind}`;
-  words.textContent = text || HINT;
+  words.textContent = text;
   line.replaceChildren(...(kind === "good" ? [tick()] : kind === "bad" ? [alert()] : []), words);
 }
-
 // ---------- the engine ----------
 async function ask(message) {
   for (let i = 0; i < 12; i++) {
@@ -145,7 +145,7 @@ $("disconnect").addEventListener("click", async () => {
   put($("guide"), "Disconnected. Nothing is read or sent any more.");
 });
 $("keep").addEventListener("click", () => { sure(false); $("disconnect").focus(); });
-$("key").addEventListener("input", () => { if ($("answer").classList.length > 1) answer(""); });
+$("key").addEventListener("input", () => answer(""));
 $("leave").addEventListener("keydown", event => { if (event.key === "Escape" && asking) $("keep").click(); });
 
 answer("");

@@ -16,9 +16,9 @@ export const isBackend = (req: Request) => same(req.headers.get("x-cron-secret")
 
 /** Null lets the sender in; otherwise what to answer. With no key set (or one under 16 characters) everyone is refused. */
 export async function refusal(req: Request): Promise<{ status: number; error: string } | null> {
-  const want = secret("PS_INTAKE_KEY"), url = new URL(req.url);
+  const want = secret("PS_INTAKE_KEY");
   if (want.length < 16) return { status: 503, error: "The intake key is not set yet (or is shorter than 16 characters)." };
-  const given = req.headers.get("x-ps-key") ?? url.searchParams.get("key") ?? (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const given = req.headers.get("x-ps-key") ?? (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   return (await same(given.trim(), want)) ? null : { status: 401, error: "Wrong or missing key." };
 }
 

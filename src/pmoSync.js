@@ -13,12 +13,16 @@ const ask = (action, site, wait) => new Promise((done) => {
   window.postMessage({ pmoSync: "ask", id, action, site }, window.location.origin);
 });
 
-/** Reads "ps" or "epdd" now and answers how it ended, {state: ok | signin | error, message}; null when this browser has no linked PMO Sync. */
+/** Reads "ps" or "epdd" now and answers how it ended, {state: ok | key (not linked) | signin | error, message}; null: this browser has no PMO Sync. */
 export async function readNow(site) {
-  let s = await ask("sync", site, 1500);
-  if (!s?.linked) return null;
-  for (let i = 0; i < 180 && s.running.includes(site); i++) { await nap(1000); s = await ask("status", site, 5000) || s; }
-  return s[site];
+  if (!("pmoSync" in document.documentElement.dataset)) return null;                        // the mark portal.js leaves
+  let s = await ask("sync", site, 8000), silent = 0;
+  if (!s) return { state: "error", message: "PMO Sync does not answer. Load this page again." };
+  if (!s.linked) return { state: "key" };
+  for (let i = 0; i < 180 && silent < 3 && s.running.includes(site); i++) { await nap(1000); const a = await ask("status", site, 5000); silent = a ? 0 : silent + 1; s = a || s; }
+  if (s.running.includes(site)) return { state: "error", message: "It is still being read. What is new appears here by itself." };
+  const own = s[site];      // read well, but it may not have reached the portal
+  return !s.pmo || s.pmo.state === "ok" || ["signin", "error"].includes(own.state) ? own : { state: "error", message: s.pmo.message };
 }
 
 /** Once a minute, while the page is being looked at, asks whether there has been a new reading; then loads anew. */

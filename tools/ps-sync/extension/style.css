@@ -19,18 +19,21 @@ body {
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; }
 button:disabled { cursor: default; }
 [hidden] { display: none !important; }
+::selection { background: rgba(74, 155, 224, .5); color: #FFFFFF; }
 :focus-visible { outline: 2px solid #9AD0FF; outline-offset: 2px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- the window ---------- */
 .popup {
-  width: 400px; height: 560px; overflow: hidden;
+  width: 400px; height: 560px; margin: 0 auto; overflow: hidden;
   display: flex; flex-direction: column;
   padding: 12px 16px 0;
   background:
     radial-gradient(360px 260px at 50% -48px, rgba(104, 172, 226, .34), rgba(66, 134, 190, .13) 52%, rgba(44, 123, 196, 0)),
     linear-gradient(#0D2E47, #0A2338 44%, #071827);
 }
+/* On a low screen Chrome gives the window less than 560: then only the picture gets smaller and nothing scrolls. */
+@media (min-height: 420px) and (max-height: 559px) { .popup { height: 100vh; } }
 .popup main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .top { flex: none; height: 32px; display: flex; align-items: center; padding-left: 4px; }
 .logo { flex: none; width: 20px; height: 19px; margin-right: 8px; }
@@ -44,7 +47,7 @@ button:disabled { cursor: default; }
 
 .say { flex: none; text-align: center; padding: 0 4px; transition: opacity .25s; }
 .say h1 { margin: 0; min-height: 28px; font: 600 22px/28px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
-.say p { margin: 4px 0 0; min-height: 18px; line-height: 18px; color: var(--soft); text-wrap: balance; }
+.say p { margin: 4px 0 0; min-height: 18px; line-height: 18px; color: var(--soft); text-wrap: balance; white-space: pre-line; }
 [data-ready="no"] :is(.say, .last, .mark) { opacity: 0; }
 
 .panel {
@@ -92,7 +95,7 @@ button:disabled { cursor: default; }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(167%); } }
 
 .foot { flex: none; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px; font-size: 12.5px; color: var(--soft); }
-.quiet, .resume { height: 28px; padding: 0 10px; border-radius: 9px; font-weight: 600; transition: background .2s, color .2s; }
+.quiet, .resume { height: 28px; padding: 0 10px; border-radius: 9px; font-weight: 600; }
 .quiet { margin-right: -10px; }
 .quiet:hover { background: rgba(190, 220, 245, .10); color: var(--text); }
 .resume { padding: 0 14px; margin-right: -4px; color: #0B2740; background: linear-gradient(#FFFFFF, #CFE3F4); }
@@ -114,7 +117,7 @@ button:disabled { cursor: default; }
 .card::before { content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: linear-gradient(90deg, rgba(190, 225, 250, 0), rgba(200, 230, 252, .55), rgba(190, 225, 250, 0)); }
 .side { display: flex; flex-direction: column; padding: 28px 0 68px; background: linear-gradient(rgba(6, 24, 40, .22), rgba(6, 24, 40, .5)); border-right: 1px solid rgba(170, 205, 235, .09); }
 .side h1 { margin: 0 32px; display: flex; align-items: center; font: 600 20px/32px "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.005em; }
-.side .logo { width: 24px; height: 23px; margin-right: 12px; }
+.side .logo { width: 22px; height: 21px; margin-right: 14px; }
 .side .stage { margin: 12px 0; min-height: 176px; }
 .guide { display: grid; place-content: center; min-height: 40px; margin: 0 32px 16px; text-align: center; text-wrap: balance; color: #C4D6E6; }
 .links { list-style: none; margin: 0; padding: 0 16px; }
@@ -160,7 +163,7 @@ summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; bo
 
 .facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; color: #C4D6E6; }
 .facts li { display: flex; }
-.facts .glyph { width: 20px; height: 20px; margin-right: 14px; }
+.facts .glyph { margin: -1px 14px -1px 0; }
 .facts p { margin: 0; }
 .facts b { font-weight: 600; color: var(--text); }
 
@@ -169,11 +172,12 @@ summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; bo
 .leave strong { display: block; font-weight: 600; }
 .leave span { display: block; font-size: 13px; line-height: 18px; color: var(--soft); }
 .plain { height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 600; background: rgba(190, 220, 245, .08); box-shadow: inset 0 0 0 1px rgba(170, 205, 235, .2); transition: background .2s; }
-.plain:hover { background: rgba(190, 220, 245, .16); }
+.plain:hover:enabled { background: rgba(190, 220, 245, .16); }
+.plain:disabled { color: var(--soft); background: none; box-shadow: inset 0 0 0 1px rgba(170, 205, 235, .12); }
 .asking #disconnect { color: #241302; background: linear-gradient(#FFB061, #FF9236); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
-.asking #disconnect:hover { background: linear-gradient(#FFBE7C, #FFA04E); }
+.asking #disconnect:hover:enabled { background: linear-gradient(#FFBE7C, #FFA04E); }
 
-@media (max-width: 880px) {
+@media (max-width: 960px) {
   .setup { padding: 16px; align-content: start; }
   .card { max-width: 520px; grid-template-columns: 1fr; }
   .side { padding: 20px 0 16px; border-right: 0; border-bottom: 1px solid rgba(170, 205, 235, .09); }
@@ -194,7 +198,7 @@ summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; bo
 /* ---------- the picture ---------- */
 /* Light is the language: blue light = linked, orange light = needs you, no light = not linked yet. */
 .art g, .art circle, .art path { transition: opacity .5s; }
-.art :is(.ask, .cut, .shut, .dusk, .turn, .keyhole, .stub, .swell) { opacity: 0; }
+.art :is(.ask, .cut, .shut, .dusk, .turn, .keyhole, .stub, .swell, .hot) { opacity: 0; }
 .sign { stroke: #F4FAFF; }
 
 /* a link that is not there */
@@ -223,9 +227,9 @@ summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; bo
 .art[data-paused="yes"] .lit { opacity: .26; }
 .art[data-paused="yes"][data-pmo="ok"] .dusk { opacity: 1; }
 
-/* the light that runs: seven strokes of different length make one soft tail */
-.comet path { stroke: #F1FAFF; stroke-width: 1.9; stroke-opacity: .2; stroke-linecap: round; stroke-dashoffset: calc(var(--o) * 1px + 6px); animation: run 3.6s linear infinite; }
-.comet .g { stroke: #7CC4FF; stroke-width: 5.4; stroke-opacity: .15; }
+/* the light that runs: strokes of different length share one head and make a soft tail */
+.comet path { stroke: #F4FBFF; stroke-width: 2; stroke-opacity: .26; stroke-dashoffset: calc(var(--o) * 1px + 6px); animation: run 3.6s linear infinite; }
+.comet .g { stroke: #7CC4FF; stroke-width: 6; stroke-opacity: .2; }
 .rim .comet path { animation-delay: 2.4s; }
 .rim .comet .g { stroke-width: 4; }
 .d1 { --o: 41; stroke-dasharray: 46 400; }
@@ -233,26 +237,45 @@ summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; bo
 .d3 { --o: 24; stroke-dasharray: 27 400; }
 .d4 { --o: 17; stroke-dasharray: 19 400; }
 .d5 { --o: 10.8; stroke-dasharray: 12 400; }
-.d6 { --o: 6.4; stroke-dasharray: 7 400; }
-.d7 { --o: 3.5; stroke-dasharray: 3.5 400; }
+.d6 { --o: 6.4; stroke-dasharray: 7 400; stroke-linecap: round; }
+.d7 { --o: 3.5; stroke-dasharray: 3.5 400; stroke-linecap: round; }
+@keyframes run { from { stroke-dashoffset: calc(var(--o) * 1px + 6px); } to { stroke-dashoffset: calc(var(--o) * 1px - 149px); } }
+/* when it arrives, the glass of the portal fills with a little more light */
 .art[data-pmo="ok"][data-paused="no"]:is([data-ps="ok"], [data-ps="busy"], [data-epdd="ok"], [data-epdd="busy"]) .swell { animation: swell 3.6s ease-in-out infinite; }
 @keyframes swell { 0%, 12% { opacity: 0; } 40% { opacity: .6; } 100% { opacity: 0; } }
-@keyframes run { from { stroke-dashoffset: calc(var(--o) * 1px + 6px); } to { stroke-dashoffset: calc(var(--o) * 1px - 149px); } }
 
 /* being read: a full stream, brighter and faster, on that line only */
 .art[data-ps="busy"] .ps .comet path, .art[data-epdd="busy"] .epdd .comet path { stroke-opacity: .3; animation-name: stream; animation-duration: .72s; animation-delay: 0s; }
-.art[data-ps="busy"] .ps .comet .g, .art[data-epdd="busy"] .epdd .comet .g { stroke-width: 8; stroke-opacity: .17; }
-.art[data-ps="busy"] .ps.link .d1, .art[data-epdd="busy"] .epdd.link .d1 { stroke-dasharray: 46 14; }
-.art[data-ps="busy"] .ps.link .d2, .art[data-epdd="busy"] .epdd.link .d2 { stroke-dasharray: 36 24; }
-.art[data-ps="busy"] .ps.link .d3, .art[data-epdd="busy"] .epdd.link .d3 { stroke-dasharray: 27 33; }
-.art[data-ps="busy"] .ps.link .d4, .art[data-epdd="busy"] .epdd.link .d4 { stroke-dasharray: 19 41; }
-.art[data-ps="busy"] .ps.link .d5, .art[data-epdd="busy"] .epdd.link .d5 { stroke-dasharray: 12 48; }
-.art[data-ps="busy"] .ps.link .d6, .art[data-epdd="busy"] .epdd.link .d6 { stroke-dasharray: 7 53; }
-.art[data-ps="busy"] .ps.link .d7, .art[data-epdd="busy"] .epdd.link .d7 { stroke-dasharray: 3.5 56.5; }
+.art[data-ps="busy"] .ps .comet .g, .art[data-epdd="busy"] .epdd .comet .g { stroke-width: 8; stroke-opacity: .19; }
+.art[data-ps="busy"] .ps .d1, .art[data-epdd="busy"] .epdd .d1 { stroke-dasharray: 46 14; }
+.art[data-ps="busy"] .ps .d2, .art[data-epdd="busy"] .epdd .d2 { stroke-dasharray: 36 24; }
+.art[data-ps="busy"] .ps .d3, .art[data-epdd="busy"] .epdd .d3 { stroke-dasharray: 27 33; }
+.art[data-ps="busy"] .ps .d4, .art[data-epdd="busy"] .epdd .d4 { stroke-dasharray: 19 41; }
+.art[data-ps="busy"] .ps .d5, .art[data-epdd="busy"] .epdd .d5 { stroke-dasharray: 12 48; }
+.art[data-ps="busy"] .ps .d6, .art[data-epdd="busy"] .epdd .d6 { stroke-dasharray: 7 53; }
+.art[data-ps="busy"] .ps .d7, .art[data-epdd="busy"] .epdd .d7 { stroke-dasharray: 3.5 56.5; }
 @keyframes stream { from { stroke-dashoffset: calc(var(--o) * 1px + 6px); } to { stroke-dashoffset: calc(var(--o) * 1px - 54px); } }
-.art[data-ps="busy"] .ps.node .turn, .art[data-epdd="busy"] .epdd.node .turn { opacity: 1; }
-.art[data-ps="busy"] .ps.node .arc, .art[data-epdd="busy"] .epdd.node .arc { animation: turn 1.3s linear infinite; }
+.art[data-ps="busy"] .ps :is(.turn, .hot), .art[data-epdd="busy"] .epdd :is(.turn, .hot) { opacity: 1; }
+/* its light turns around the lens. --u is one unit of the drawing (400 x 176), so the ring always sits exactly on the glass. */
+.stage { container-type: size; position: relative; }
+.turning {
+  --u: min(100cqw / 400, 100cqh / 176);
+  position: absolute; top: calc(50cqh - 75 * var(--u)); width: calc(50 * var(--u)); height: calc(50 * var(--u)); opacity: 0;
+}
+.turning::before, .turning::after { content: ""; position: absolute; border-radius: 50%; }
+.turning::before {
+  inset: 0; background: conic-gradient(rgba(124, 196, 255, 0) 42%, rgba(124, 196, 255, .4) 64%, #BFE3FF 84%, #FFFFFF 96%, rgba(255, 255, 255, 0) 100%);
+  -webkit-mask: radial-gradient(closest-side, transparent 88%, #000 90%, #000 98.6%, transparent); mask: radial-gradient(closest-side, transparent 88%, #000 90%, #000 98.6%, transparent);
+}
+.turning::after { left: 18%; top: -19%; width: 48%; height: 48%; background: radial-gradient(closest-side, rgba(140, 206, 255, .62), rgba(93, 178, 245, .2) 48%, rgba(93, 178, 245, 0)); }
+.turning.ps { left: calc(50cqw - 169 * var(--u)); }
+.turning.epdd { right: calc(50cqw - 169 * var(--u)); scale: -1 1; }
+.art[data-ps="busy"] ~ .turning.ps, .art[data-epdd="busy"] ~ .turning.epdd { opacity: 1; transition: opacity .5s; animation: turn 1.4s linear infinite; }
 
+/* no motion wanted: the same picture, with the light resting halfway */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  .comet path { stroke-dashoffset: calc(var(--o) * 1px - 60px); }
+  .rim { opacity: 0; }
+  .turning::after { opacity: 0; }
 }

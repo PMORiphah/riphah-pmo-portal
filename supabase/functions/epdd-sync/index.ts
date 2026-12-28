@@ -102,6 +102,7 @@ Deno.serve(async (req: Request) => {
     fetch(`${SUPA}/rest/v1/${path}`, { ...init, headers: { ...svc, ...(init.headers ?? {}) } });
   const getState = async (key: string) => {
     const r = await rest(`epdd_state?key=eq.${key}&select=value,updated_at`);
+    if (!r.ok) throw new Error(`epdd_state ${key}: HTTP ${r.status}`);            // no answer is not "nothing there"
     const j = await r.json().catch(() => []);
     return Array.isArray(j) && j[0] ? j[0] as { value: string; updated_at: string } : null;
   };
@@ -326,7 +327,7 @@ Deno.serve(async (req: Request) => {
     return { notified: notes.length, logs: logs.map(l => `${l.channel}:${l.status}`) };
   };
 
-  const lastReading = async () => ((await (await rest("epdd_sync_runs?select=started_at&ok=is.true&order=started_at.desc&limit=1")).json()) as Row[])[0]?.started_at as string | undefined;
+  const lastReading = async () => { const r = await rest("epdd_sync_runs?select=started_at&ok=is.true&order=started_at.desc&limit=1"); if (!r.ok) throw new Error(`last reading: HTTP ${r.status}`); return ((await r.json()) as Row[])[0]?.started_at as string | undefined; };
   // Pakistan's clock, read with the UTC getters.
   const here = (t: number) => new Date(t + 5 * 3600_000), dayOf = (t: number) => here(t).toISOString().slice(0, 10);
   const runHealth = async () => {
@@ -334,17 +335,18 @@ Deno.serve(async (req: Request) => {
     if (!alert?.value && !late) return;
     const last = await lastReading(), today = !!last && dayOf(Date.parse(last)) === dayOf(Date.now());
     if (today) { if (alert?.value) await setState("alert", null); return; }
-    if (alert?.value || !late) return;
+    if (alert?.value || !late || !(await setState("alert", new Date().toISOString())).ok) return;      // noted before it is sent: at most once
     const to = await pmoRecipients(ctx), since = last ? pkt(last) : "", logs: Row[] = [];
-    const pr = await push(ctx, to.map(r => r.id), { title: "E-PDD has not been read today", body: "Open Chrome on your computer and sign in to E-PDD. The rest happens by itself.", tag: "epdd-health", url: "./" });
+    const bad = ((await (await rest("epdd_sync_runs?select=started_at,error&ok=is.false&order=started_at.desc&limit=1")).json()) as Row[])[0];
+    const why = bad?.error && dayOf(Date.parse(String(bad.started_at))) === dayOf(Date.now()) ? toAscii(String(bad.error)).slice(0, 300) : "";      // it was read today, but not taken over
+    const pr = await push(ctx, to.map(r => r.id), { title: "E-PDD has not been read today", body: why || "Open Chrome on your computer and sign in to E-PDD. The rest happens by itself.", tag: "epdd-health", url: "./" });
     logs.push({ channel: "epdd-health-push", status: (pr as Row)?.sent ? "sent" : "skipped", detail: JSON.stringify(pr).slice(0, 200) });
     for (const r of to) {
-      const m = healthEmail(r.name, since);
+      const m = healthEmail(r.name, since, why);
       const [res] = await mail([r], m.subject, m.text, m.html, false);
       logs.push({ recipient_id: r.id, recipient_address: r.email, channel: "epdd-health-email", status: res.ok ? "sent" : "failed", detail: res.ok ? `no reading since ${since || "the start"}` : res.error });
     }
     await log(ctx, logs);
-    await setState("alert", new Date().toISOString());
   };
 
   // Manual one-offs for the PMO: redo one review, preview/run the AI reading.

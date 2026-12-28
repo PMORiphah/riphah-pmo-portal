@@ -24,7 +24,7 @@ async function note(site,patch){
 }
 
 // ── Opening a page, sending to the portal ──
-// run = {key, off}: the key and the stop signal of the reading it belongs to. After Disconnect nothing of an old reading goes on.
+// run = one reading: its key, its stop signal off (after Disconnect nothing of it goes on), and down (the portal failed in it).
 async function visit({off},site,where,{json=false,wait=120_000,thenElsewhere=false}={}){
   let r;
   try{
@@ -40,16 +40,16 @@ async function visit({off},site,where,{json=false,wait=120_000,thenElsewhere=fal
   if(!r.ok)throw Object.assign(new Trouble(site,'error',`${NAME[site]} has a fault at the moment (${r.status}). It is tried again by itself.`),{status:r.status});
   return r;
 }
-async function send({key,off},to,body,about,type='application/json'){
-  let r;
+async function send(run,to,body,about,type='application/json'){
+  const {key,off}=run, no=(state,why)=>{run.down=true;throw new Trouble('pmo',state,why);}; let r;
   try{
     r=await fetch(PORTAL+to,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.any([off,AbortSignal.timeout(140_000)]),
       headers:{'content-type':type,'x-ps-key':key},body:body instanceof Blob?body:JSON.stringify({...body,extension:version})});
-  }catch(e){if(off.aborted)throw e;throw new Trouble('pmo','error','The PMO Portal did not answer. It is tried again by itself.');}
+  }catch(e){if(off.aborted)throw e;no('error','The PMO Portal did not answer. It is tried again by itself.');}
   const a=await r.json().catch(()=>null);
-  if(r.status===401)throw new Trouble('pmo','key','The PMO Portal no longer knows this Chrome. Open the PMO Portal and sign in.');
-  if(r.status>=500||!a)throw new Trouble('pmo','error','The PMO Portal could not take the data. It is tried again by itself.');
-  await note('pmo',{state:'ok',message:'',at:Date.now()});
+  if(r.status===401)no('key','The PMO Portal no longer knows this Chrome. Open the PMO Portal and sign in.');
+  if(r.status>=500||!a)no('error','The PMO Portal could not take the data. It is tried again by itself.');
+  if(!run.down)await note('pmo',{state:'ok',message:'',at:Date.now()});                 // what one site brought in does not hide that the other's was lost
   if(!r.ok&&!a.unread)throw new Trouble(about,'error',a.error||'The PMO Portal refused what was read.');
   return a;
 }
@@ -62,7 +62,7 @@ async function psReport(run){
   let a=await post(html);
   if(a.unread){const page=await asChromeShowsIt().catch(()=>''); if(page)a=await post(page);}      // should PS one day fill its table by script
   if(a.unread)throw new Trouble('ps','error',a.error);
-  await local.set({rules:{every:a.every||EVERY,fresh:a.fresh??FRESH}});
+  await local.set({rules:{every:a.every||EVERY}});
   return a;
 }
 async function asChromeShowsIt(){
@@ -81,7 +81,8 @@ async function asChromeShowsIt(){
 async function readPs(run){
   const {askFresh}=await local.get('askFresh'); let a=await psReport(run),moved=a.changed||0;
   if(a.mode==='live')await local.set({live:Date.now()});
-  // PS keeps its report for a while and then says "Cached · Clear". When that copy may be old, press its Clear link, as you would.
+  // PS keeps its report for a while and then says "Cached · Clear". When that copy may be old, press its Clear link, as you would. The portal
+  // answers fresh: 0 when any Chrome with PMO Sync had PS load it anew a short while ago.
   const fresh=a.fresh??FRESH, {live=0}=await local.get('live');
   if(a.mode==='cached'&&askFresh!==false&&fresh>0&&Date.now()-live>fresh*MINUTE){
     await local.set({live:Date.now()});                                               // at most once in that time, also if it fails
@@ -112,8 +113,12 @@ async function bringPages(run,want,no){
   for(const {kind,id,url} of want){
     try{
       const r=await visit(run,'epdd',url,{wait:60_000});
-      if(kind==='file')await send(run,`epdd-intake?file=${Number(id)}&run=${Number(no)}`,await r.blob(),'epdd',r.headers.get('content-type')||'application/octet-stream');
-      else{const html=await r.text();pages.push({kind,id,html:kind==='view'?approvalPart(html):bare(html,true)});}
+      if(kind==='file'&&/html/i.test(r.headers.get('content-type')||''))pages.push({kind,id,failed:'E-PDD returned a web page, not the file'});
+      else if(kind==='file')await send(run,`epdd-intake?file=${Number(id)}&run=${Number(no)}`,await r.blob(),'epdd',r.headers.get('content-type')||'application/octet-stream');
+      else{
+        const html=await r.text(), asked=kind==='view'?/su_head_name|Approval History/i:/PROJECT DESCRIPTION DOCUMENT/i;
+        pages.push(asked.test(html)?{kind,id,html:kind==='view'?approvalPart(html):bare(html,true)}:{kind,id,failed:'E-PDD showed another page'});
+      }
     }catch(e){
       if(run.off.aborted)throw e;
       if(e.site==='pmo'||e.state==='signin'&&!e.status)break;
@@ -131,12 +136,13 @@ async function read(sites,{byHand=false,lastTry=false}={}){
   todo.forEach(s=>reading.set(s,off));                                                // before anything is waited for: never twice at once
   const over=s=>{if(reading.get(s)===off)reading.delete(s);}, {key,paused}=await local.get(['key','paused']), failed=new Set();
   if(!key||off.aborted||paused&&!byHand){todo.forEach(over);return changed();}
+  const run={key,off,down:false};
   const awake=setInterval(()=>void chrome.runtime.getPlatformInfo(),20_000);           // Chrome puts a silent worker to sleep after 30 seconds
   try{
     if(todo.length>1)await plan();                                                    // the next one is counted from now
     await changed();
     await Promise.all(todo.map(async site=>{
-      try{await note(site,{tried:Date.now()}); await READ[site]({key,off});}
+      try{await note(site,{tried:Date.now()}); await READ[site](run);}
       catch(e){
         if(off.aborted)return;
         if(!(e instanceof Trouble))console.error(site,e);
@@ -222,7 +228,7 @@ async function save(given){
   catch{throw Error('The PMO Portal did not answer. Check your internet and try again.');}
   if(r.status===401)throw Error('The PMO Portal does not know this key. Copy it again, without spaces.');
   const a=r.ok&&await r.json().catch(()=>null); if(!a)throw Error('The PMO Portal is not ready. Try again in a minute.');
-  await local.set({key,off:false,rules:{every:a.every||EVERY,fresh:a.fresh??FRESH},pmo:{state:'ok',message:'',at:Date.now()}});
+  await local.set({key,off:false,rules:{every:a.every||EVERY},pmo:{state:'ok',message:'',at:Date.now()}});
   if(!(await local.get('paused')).paused)await plan();
   void read(['ps','epdd'],{byHand:true});
 }

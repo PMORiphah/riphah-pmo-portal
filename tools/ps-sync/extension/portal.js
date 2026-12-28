@@ -3,6 +3,7 @@
 // to be copied; and it lets the portal's "Check now" button start a reading here.
 (()=>{
   if(globalThis.pmoSync)return; globalThis.pmoSync=true;
+  document.documentElement.dataset.pmoSync='';                                                  // the page can see that this browser has PMO Sync
   const LINK='https://prmxkecomqqngvrmytcj.supabase.co/functions/v1/epdd-intake?action=link';
   const ask=m=>new Promise(done=>{try{chrome.runtime.sendMessage(m,a=>done(chrome.runtime.lastError?null:a));}catch{done(null);}});    // null: the extension was just replaced
   const nap=ms=>new Promise(r=>setTimeout(r,ms));
@@ -29,6 +30,6 @@
   addEventListener('message',async e=>{
     if(e.source!==window||e.origin!==location.origin||e.data?.pmoSync!=='ask'||!['status','sync'].includes(e.data.action))return;
     const s=await ask({action:e.data.action,site:e.data.site});
-    if(s&&!s.error)postMessage({pmoSync:'answer',id:e.data.id,linked:s.pmo.state!=='key',paused:s.paused,running:s.running,next:s.next,ps:{state:s.ps.state,at:s.ps.at,message:s.ps.message},epdd:{state:s.epdd.state,at:s.epdd.at,message:s.epdd.message}},location.origin);
+    if(s&&!s.error)postMessage({pmoSync:'answer',id:e.data.id,linked:s.pmo.state!=='key',paused:s.paused,running:s.running,next:s.next,ps:{state:s.ps.state,at:s.ps.at,message:s.ps.message},epdd:{state:s.epdd.state,at:s.epdd.at,message:s.epdd.message},pmo:{state:s.pmo.state,message:s.pmo.message}},location.origin);
   });
 })();

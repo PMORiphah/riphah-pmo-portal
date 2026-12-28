@@ -77,6 +77,15 @@ export async function sha256(data: string | Uint8Array) {
 // ── normalise one E-PDD row ──────────────────────────────────────────────────
 export type Row = Record<string, unknown>;
 
+// The fields of the form that are kept (epdd_pdds.raw). The extension sends no others: the same list stands in its sites.js.
+export const FORM = new Set(`id pdd_number serial_number date status pmoform_status computed_status_text created_at updated_at deleted_at initiatedby su_head strategic_unit campus
+  campus_id cost_center project_name project_description project_type project_receiving project_proposed project_impect opportunity proposed_solution
+  related_target objectives description_of_items unit qty_in_req unit_cost total_cost grand_total currency estimated_totalcost estimated_duration
+  start_date finish_date deliverables_documents general_title general_file simpleprocurement_title simpleprocurement_file construction_title
+  construction_file renovation_title renovation_file stakeholders technical_experts technical_expert_emails technical_expert_contacts risks
+  success_criteria strategictheme_title strategictheme_checkbox strategicpriorities_title strategicpriorities_checkbox pmo_done pmo_verify pmodata_save
+  pmopdd_status pmoproject_id pmoproject_status pmoinstruction_pdd pmoinstruction_remarks pmoinstruction_status pro_pln_date sap_checkbox`.split(/\s+/));
+
 export function sanitise(row: Row): Row {
   const r: Row = { ...row };
   const u = (r.user ?? {}) as Row;

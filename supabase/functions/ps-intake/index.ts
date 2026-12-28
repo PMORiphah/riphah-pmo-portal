@@ -3,10 +3,11 @@
 // figures beside the portal's) and sap_breakdowns (PS's own summary tables). Nothing here changes a project.
 //
 // Send:  POST (or PUT) https://<project>.supabase.co/functions/v1/ps-intake   any body: JSON, text, HTML, CSV, a file or a form
-//        with the key PS_INTAKE_KEY (edge secret, entered by the PMO in Supabase) as  x-ps-key: <key>,
-//        Authorization: Bearer <key>,  or, for a sender that can only be given an address,  ?key=<key>.
+//        with the key PS_INTAKE_KEY (edge secret, entered by the PMO in Supabase) as  x-ps-key: <key>  or  Authorization: Bearer <key>,
+//        never in the address (addresses are written to logs).
 //        GET with the key answers "ready", when the last snapshot came, and how the extension should work: every (minutes
-//        between readings) and fresh (after how many minutes it asks PS for new figures when PS shows a stored copy).
+//        between readings) and fresh (after how many minutes it asks PS for new figures when PS shows a stored copy; 0 = not now,
+//        because PS did so a short while ago for this or another Chrome).
 // Read:  only with x-cron-secret (the backend's own secret, from Vault):  ?action=list | outline&id= | read&id=&offset=&limit= | ingest&id= |
 //        reread&id=<page copy, or unread>&with=<report>: how page.ts reads a stored page, and where that differs from a stored report
 //        There is no way to read a snapshot with the sending key.
@@ -30,7 +31,7 @@ const MAX = 40 * 1024 * 1024, KEEP_IN_INDEX = 500;
 const aws = new AwsClient({ accessKeyId: env("R2_ACCESS_KEY_ID"), secretAccessKey: env("R2_SECRET_ACCESS_KEY"), service: "s3", region: "auto" });
 const at = (path: string) => `https://${env("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com/${encodeURIComponent(env("R2_BUCKET"))}/ps-intake/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-type Entry = { id: string; at: string; bytes: number; type: string; sha256: string; parts?: { name: string; file: string | null; type: string; bytes: number; path: string }[]; path: string; from: string | null; test?: boolean; schema?: string; scope?: string | null; count?: number; rounded?: number; snapshot_id?: string; captured_at?: string; mode?: string; seen_at?: string };
+type Entry = { id: string; at: string; bytes: number; type: string; sha256: string; parts?: { name: string; file: string | null; type: string; bytes: number; path: string }[]; path: string; from: string | null; test?: boolean; schema?: string; scope?: string | null; count?: number; rounded?: number; snapshot_id?: string; captured_at?: string; mode?: string; seen_at?: string; live_at?: string };
 
 async function get(path: string): Promise<Response | null> {
   const r = await aws.fetch(at(path));
@@ -113,19 +114,20 @@ async function keep(snap: Snap, bytes: Uint8Array, type: string, list: Entry[], 
   const done = (state: string, id: string) => ({ ok: true, state, accepted_count: snap.record_count, snapshot_id: snap.snapshot_id, id });
   // Compared with the latest of the same kind and scope, so a change there and back is kept as a change.
   const prev = list.find((x) => !x.test && x.schema === snap.schema_version && x.scope === snap.fiscal_year);
+  const live_at = (snap.report as { mode?: string } | undefined)?.mode === "live" ? new Date().toISOString() : prev?.live_at;      // when PS last loaded its report anew
   if (!test && prev?.snapshot_id === snap.snapshot_id) {
-    prev.seen_at = new Date().toISOString(); await put("index.json", JSON.stringify(list), "application/json");
+    Object.assign(prev, { seen_at: new Date().toISOString(), live_at }); await put("index.json", JSON.stringify(list), "application/json");
     // PS has not moved, but the portal may still miss something of this snapshot (sap_seen answers true): lay it out once more.
     // Before the migration of 28 Dec there is only sap_same, which just notes that PS was read again.
     const lay = await rpc("sap_seen", { p_id: prev.id }).catch(() => rpc("sap_same", { p_id: prev.id })).catch(() => false);
-    return { ...done("unchanged", prev.id), ...(lay ? { portal: await toPortal(snap, prev.id) } : {}) };
+    return { ...done("unchanged", prev.id), live_at, ...(lay ? { portal: await toPortal(snap, prev.id) } : {}) };
   }
   const now = new Date(), id = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}-${crypto.randomUUID().slice(0, 8)}`, rep = snap.report as { mode?: string } | undefined;
   const entry: Entry = { id, at: now.toISOString(), bytes: bytes.length, type, sha256: await hex(bytes), path: `${id}/${snap.schema_version}.json`, from: null, schema: snap.schema_version, scope: snap.fiscal_year,
-    count: snap.record_count, rounded: Number(snap.rounded) || 0, snapshot_id: snap.snapshot_id, captured_at: String(snap.captured_at ?? ""), mode: rep?.mode, ...(test ? { test } : {}) };
+    count: snap.record_count, rounded: Number(snap.rounded) || 0, snapshot_id: snap.snapshot_id, captured_at: String(snap.captured_at ?? ""), mode: rep?.mode, live_at, ...(test ? { test } : {}) };
   await put(entry.path, bytes, type);
   await put("index.json", JSON.stringify([entry, ...list].slice(0, KEEP_IN_INDEX)), "application/json");
-  return { ...done("staged", id), ...(test ? {} : { portal: await toPortal(snap, id) }) };
+  return { ...done("staged", id), live_at, ...(test ? {} : { portal: await toPortal(snap, id) }) };
 }
 
 /** The report page itself (extension 2.0 and later): read here, then kept like a snapshot. The time is the portal's own. */
@@ -145,8 +147,8 @@ async function takePage(v: Snap, test: boolean): Promise<Record<string, unknown>
   const snap = { ...head, extension: String(v.extension ?? "").slice(0, 20), captured_at: new Date().toISOString(), report, record_count: projects.length, rounded, unreadable, projects, breakdowns, snapshot_id } as unknown as Snap;
   const kept = await keep(snap, new TextEncoder().encode(JSON.stringify(snap)), "application/json", await index(), test);
   if (!kept.ok) return kept;
-  const portal = kept.portal as Record<string, unknown> | undefined;
-  return { ok: true, state: kept.state, count: projects.length, changed: Number(portal?.changed) || 0, date: report.date_label, mode: report.mode, rounded, every: EVERY, fresh: FRESH, ...(portal ? { portal } : {}) };
+  const portal = kept.portal as Record<string, unknown> | undefined, fresh = Date.now() - Date.parse(String(kept.live_at)) < FRESH * 60_000 ? 0 : FRESH;
+  return { ok: true, state: kept.state, count: projects.length, changed: Number(portal?.changed) || 0, date: report.date_label, mode: report.mode, rounded, every: EVERY, fresh, ...(portal ? { portal } : {}) };
 }
 
 async function store(req: Request, test: boolean): Promise<Record<string, unknown>> {

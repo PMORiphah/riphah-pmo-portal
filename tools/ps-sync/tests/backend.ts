@@ -17,7 +17,7 @@ const BORN: Record<string, () => Row> = {
 let last = 0;
 const T: Record<string, Row[]> = Object.fromEntries(Object.keys(COLS).map((t) => [t, []]));
 const files = new Map<string, { bytes: Uint8Array; type: string }>(), calls: { rpc: string; args: Row }[] = [];
-const said = { rows: 0, down: false, sap: "" };
+const said = { rows: 0, down: false as boolean | string, sap: "" };
 
 function wrong(t: string, r: Row, whole: boolean) {
   const cols = COLS[t].split(" "), names = cols.map((c) => c.replace("!", "")), odd = Object.keys(r).find((k) => !names.includes(k));
@@ -88,7 +88,9 @@ serve({ port: Number(Deno.args[0]), hostname: "127.0.0.1", onListen: () => conso
   const u = new URL(q.url), is = u.pathname;
   if (is === "/_look") return Response.json({ T, calls: calls.map((c) => c.rpc), rows: said.rows, files: [...files].map(([k, v]) => ({ path: k, type: v.type, size: v.bytes.length })) });
   if (is === "/_file") { const f = files.get(u.searchParams.get("path")!); return new Response(f ? new TextDecoder().decode(f.bytes) : "", { status: f ? 200 : 404 }); }
-  if (is === "/_set") { const b = await q.json() as Row; if ("down" in b) said.down = !!b.down; if (b.patch) { const [t, id, v] = b.patch as [string, unknown, Row]; Object.assign(T[t].find((r) => r.id === id)!, v); } return Response.json({ ok: true }); }
-  if (said.down) return new Response("", { status: 502 });
+  if (is === "/_set") { const b = await q.json() as Row; if ("down" in b) said.down = b.down as boolean | string;
+    if (b.unlive) for (const [k, v] of files) if (k.endsWith("index.json")) files.set(k, { ...v, bytes: new TextEncoder().encode(new TextDecoder().decode(v.bytes).replace(/,"live_at":"[^"]*"/g, "")) });      // as if PS had loaded its report long ago
+    if (b.patch) { const [t, id, v] = b.patch as [string, unknown, Row]; Object.assign(T[t].find((r) => r.id === id)!, v); } return Response.json({ ok: true }); }
+  if (said.down === true || said.down && is.endsWith(said.down)) return new Response("", { status: 502 });
   return is === "/functions/v1/ps-intake" ? ps(q) : is === "/functions/v1/epdd-intake" ? epdd(q) : new Response("", { status: 404 });
 });

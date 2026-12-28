@@ -64,6 +64,7 @@ function answer(state,host,q){
       const rows=p==='/Status-Pdd'?s.done:s.waiting, cut=s.cut?rows.slice(0,-1):rows;
       return {status:200,headers:{'content-type':'application/json'},body:JSON.stringify({draw:1,recordsTotal:rows.length,recordsFiltered:rows.length,data:cut})};
     }
+    if(s.other&&/^\/(?:view-|pdd-dataprint|public)/.test(p))return html('<h1>My profile</h1><p>SECRET-PROFILE</p>');      // E-PDD shows another page than the one asked for
     let m; if((m=/^\/view-(?:approvedpdd|pmoform)\/(\d+)$/.exec(p)))return html(viewPage(m[1]));
     if((m=/^\/pdd-dataprint\/(\d+)$/.exec(p)))return html(printPage(m[1]));
     if(/^\/public\/files\//.test(p))return {status:200,headers:{'content-type':'application/pdf'},body:'%PDF-1.4 made up '+p};
