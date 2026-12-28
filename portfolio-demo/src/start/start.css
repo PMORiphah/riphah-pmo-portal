@@ -177,3 +177,8 @@ html[data-slow] .c-line { opacity: 1; }
 }
 @media (max-width: 350px) { .f-looks { gap: 8px } .f-brand small { display: none } }
 @media (prefers-reduced-motion: reduce) { #front *, #front *::before, #front *::after { transition-duration: .01s !important; animation: none !important; } }
+/* Large screens: the cards and buttons grow with the room, the river and the headline already do. */
+@media (min-width: 1720px) and (min-height: 940px) { :is(.f-say p, .f-more, .f-pick, .f-foot, .f-start) { zoom: 1.12 } .f-top { --wide: 1388px } .f-look span.pic { height: 9.2vh } }
+@media (min-width: 2300px) and (min-height: 1200px) { :is(.f-say p, .f-more, .f-pick, .f-foot, .f-start) { zoom: 1.4 } .f-top { --wide: 1736px } .f-look span.pic { height: 8vh } .f-pick { margin-top: 0 } }
+/* A tablet held upright: the river keeps clear of the words, the looks stand in two rows. */
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) { #front, #front > * { --rh: 330px } .f-say p { max-width: 400px; margin-left: auto; margin-right: auto } .f-looks { grid-template-columns: repeat(3, 1fr) } .f-look span.pic { height: auto; aspect-ratio: 8/5 } .f-pick { margin-top: 40px } }

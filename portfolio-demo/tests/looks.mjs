@@ -55,7 +55,7 @@ if (want("cover")) {
   const ctx = await b.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 }), p = await ctx.newPage(); await p.goto(base + "?start&look=dark");
   await p.waitForFunction(() => document.documentElement.dataset.got === "all", null, { timeout: 60000 });
   const pics = Object.fromEntries(Object.keys(LOOKS).filter((id) => existsSync(`${HERE}looks/${id}.webp`)).map((id) => [id, "data:image/webp;base64," + readFileSync(`${HERE}looks/${id}.webp`).toString("base64")]));
-  await p.addStyleTag({ content: `.f-roles,.f-head,.f-foot,.f-more,.f-load,.f-by a,.f-look .f-dot{display:none!important} .f-look span.pic{height:auto!important;aspect-ratio:8/5} .f-look img{object-position:0 0!important} .f-pick{margin-top:14px!important;padding-top:0!important} .f-say{zoom:1.12}` });
+  await p.addStyleTag({ content: `.f-roles,.f-head,.f-foot,.f-more,.f-load,.f-by a,.f-look .f-dot{display:none!important} .f-look span.pic{height:auto!important;aspect-ratio:8/5} .f-look img{object-position:0 0!important} .f-pick{margin-top:14px!important;padding-top:0!important} .f-say{zoom:1.3;margin-top:14px!important} .f-top{zoom:1.1}` });
   await p.evaluate((pics) => { for (const i of document.querySelectorAll("img[data-look-img]")) if (pics[i.dataset.lookImg]) { i.src = pics[i.dataset.lookImg]; i.classList.add("in"); } for (const x of document.querySelectorAll("[data-pick]")) x.setAttribute("aria-checked", "false"); dispatchEvent(new Event("resize")); }, pics);
   await wait(6000);
   const png = await p.screenshot(); if (keep) writeFileSync(`${keep}/cover.png`, png);
