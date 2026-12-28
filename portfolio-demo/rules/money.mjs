@@ -114,4 +114,11 @@ export const MONEY_RULES = [
   ["UpdateRequest: preview", "srcDoc={doc}", "srcDoc={doc && __dmHtml(doc)}"],
   ["WelcomeEmail: preview", "d.write(email.html);", "d.write(__dmHtml(email.html));"],
   ["files: names", /\ba\.download = ("PMO_[^"]+"|"Past_[^"]+"|`Project_Status_[^`]+`);/g, "a.download = __dmFile($1);"],
+
+  // Examples in empty boxes, of a size that suits every currency.
+  ["Benefits: example budget", "e.g. 7,086,831", "e.g. 250,000"], ["Benefits: example revenue", "e.g. 5,000,000", "e.g. 120,000"], ["Achievements: example value", "e.g. 2,500,000", "e.g. 40,000"],
+
+  // ── words ──
+  ["App: sites, heading", 'kicker={sel ? "Campus / Sites · one campus" : "Campus / Sites · all campuses"}', 'kicker="Campus / Sites"'],
+  ["App: actual cost", "money actually spent", "actually spent"],
 ];
