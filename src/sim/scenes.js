@@ -229,8 +229,6 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       ],
       beats: [
         { presenter: "card" },
-        // O1: the brand block and the page title; the hero's health block stays outside the light.
-        { spot: ['[data-tour="brand"]', '[data-tour="page-title"]'], dim: 0.6, view: "whole" },
         { say: "o1" },
         { endLine: true },
         // O2 starts: the card folds into the caption dock (0.5 s), which then holds the caption.

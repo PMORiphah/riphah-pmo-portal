@@ -1,5 +1,5 @@
 // Plays the PMO Simulation on the invented data and photographs it. See README.md.
-//   node scripts/check/sim.cjs <built dir> <base> <out dir> [--scenes=1,4,12-14] [--every=2] [--width=1440] [--height=900] [--share]
+//   node scripts/check/sim.cjs <built dir> <base> <out dir> [--scenes=1,4,12-14] [--every=2] [--width=1440] [--height=900]
 // Without --scenes the whole run plays (about four minutes: run it in the background). Prints one line per scene and the run's report.
 const fs = require("node:fs"), path = require("node:path"), K = require("./kit.cjs");
 const PLACE = "[data-sim-ui='begin']";
