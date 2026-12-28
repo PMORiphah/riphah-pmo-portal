@@ -72,14 +72,14 @@ export function guidedTour({ role, chosen = role, mode, switchRole, setRole, kee
   const open = (begin) => { on = true; due = false; root.render(<Door key={Date.now()} role={role} begin={begin} home={home} out={out} />); };
 
   return {
-    /** From a button: a window to choose from; "highlights" or "tour" begin at once. */
+    /** From a button: a window to choose from. "highlights", "tour" (or "full") begin at once, and so does { mode, id } at that step. */
     start(from) {
       if (on) return;
-      const f = tourFacts(), was = readTour(), direct = from === "highlights" || from === "tour";
+      const f = tourFacts(), was = readTour(), direct = from?.mode ? from : from === "highlights" ? { mode: from } : from === "tour" || from === "full" ? { mode: "tour" } : null;
       const s = !direct && was && !was.done && !was.active && was.id ? stepsFor(was.mode, f).find((x) => x.id === was.id) : null;
       home = { role: chosen, look: lookNow(), keys: keysNow() }; chosen = role;
       writeTour(was && { ...was, look: null });
-      open(direct ? { mode: from } : { ask: true, carry: s && s !== STEPS[0] ? { mode: was.mode, id: s.id, title: sayStep(s, f).title } : null });
+      open(direct || { ask: true, carry: s && s !== STEPS[0] ? { mode: was.mode, id: s.id, title: sayStep(s, f).title } : null });
     },
     /** A tour is running, or about to: the portal's own notices wait. */
     running: () => on || due || !!readTour()?.active,

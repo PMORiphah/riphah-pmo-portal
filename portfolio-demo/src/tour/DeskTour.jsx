@@ -36,7 +36,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   const [keep, setKeep] = useState(false);
   const speech = useSpeech(), talk = useRef(speech); talk.current = speech;
   const layer = useRef(null), veil = useRef(null), guard = useRef(null), halo = useRef(null), card = useRef(null), inner = useRef(null), fill = useRef(null);
-  const walk = useRef(null), gaze = useRef(null), clock = useRef(null), due = useRef(false), over = useRef(false), seen = useRef(new Set(begin.seen || [])), mine = useRef(false), lost = useRef(begin.skipped || []), hinted = useRef(!!begin.resumed);
+  const walk = useRef(null), gaze = useRef(null), clock = useRef(null), due = useRef(false), over = useRef(false), seen = useRef(new Set(begin.seen || [])), mine = useRef(false), turn = useRef(null), lost = useRef(begin.skipped || []), hinted = useRef(!!begin.resumed);
   const now = useRef(phase); now.current = phase;
 
   const step = steps[i] || null, brief = mode === "highlights";
@@ -53,7 +53,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   const barOf = (k) => barsNow.current.findIndex((b) => k >= b.from && k < b.from + b.all);
 
   // ── The clock ────────────────────────────────────────────────────────
-  const halt = () => { clock.current?.cancel(); clock.current = null; due.current = false; };
+  const halt = () => { clock.current?.cancel(); clock.current = null; due.current = false; turn.current = null; };
   const spoken = async () => { for (let n = 0; n < 60 && aloud.current && talk.current.speakingId !== null; n++) await new Promise((r) => setTimeout(r, 200)); };
   const land = (k, busy) => {
     const s = list.current[k], b = barsNow.current[barOf(k)], el = fill.current, a = (k - b.from) / b.all, words = sayStep(s, facts);
@@ -149,7 +149,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   useEffect(() => {
     document.body.classList.add("pmo-touring");
     document.body.style.setProperty("--pmo-tour-page", T.page);
-    window.__DEMO__.tour = { mode, id: null, i: -1, n: list.current.length, busy: true, skipped: lost.current, play, steps: () => list.current.map((s) => s.id) };
+    window.__DEMO__.tour = { mode, id: null, i: -1, n: list.current.length, busy: true, skipped: lost.current, play, steps: () => list.current.map((s) => s.id), go: (id) => { const k = list.current.findIndex((s) => s.id === id); if (k >= 0) go(k, 1); } };
     walk.current = makeWalk({ dom: { layer, veil, guard, halo, card, inner }, steps: () => list.current, facts, role, still, gaze: () => gaze.current, on: {
       get mode() { return modeNow.current; },
       step: (k) => {
@@ -163,6 +163,11 @@ export default function DeskTour({ T, role, begin, small, out }) {
       lost: (s) => { lost.current = [...lost.current, s.id]; window.__DEMO__.tour.skipped = lost.current; keepPlace({ skipped: lost.current }); console.info("tour: nothing to show for", s.id); list.current = list.current.filter((x) => x !== s); setSteps(list.current); },
       role: swap, end: finish, panel: (v) => { mine.current = v; },
       nextLook: () => NEXT_LOOK.find((k) => k !== activeTheme()),
+      // Resolves when the look may be changed: after so many seconds of playing, or when Next is pressed. A stopped tour changes nothing.
+      turn: (ms) => new Promise((ok) => {
+        turn.current = ok;
+        (async () => { for (let past = 0; past < ms && turn.current === ok; await new Promise((r) => setTimeout(r, 100))) if (run.current && !document.hidden) past += 100; ok(); })();
+      }),
       // The look is pressed: the page comes back in it, already as the person of the next step.
       look: (press, key) => {
         const k = at.current + 1, next = list.current[k];
@@ -200,7 +205,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const flip = () => { const v = !voice; aloud.current = v; setVoice(v); keepPlace(); if (v) { if (!run.current) play(true); read(at.current); } else speech.stop(); };
-  const back = () => at.current > 0 && go(at.current - 1, -1), next = () => go(at.current + 1, 1);
+  const back = () => at.current > 0 && go(at.current - 1, -1), next = () => { const f = turn.current; if (!f) return go(at.current + 1, 1); turn.current = null; f(); };
   const jump = (k) => { if (k === at.current) return; track("tour_jump", { chapter: list.current[k].chapter + 1, mode: modeNow.current }); go(k, k > at.current ? 1 : -1); };
   const chapter = (n) => { const s = STEPS.find((x) => x.chapter === n); if (at.current < 0) began("tour", s.id); track("tour_jump", { chapter: n + 1, mode: "tour" }); enter("tour", s.id); };
   const choice = {

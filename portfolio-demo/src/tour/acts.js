@@ -219,9 +219,10 @@ export const ACTS = {
   // One of the six is pressed; the portal comes back in it, and the tour goes on there (DeskTour keeps its place).
   looks: {
     show: async (el, t) => {
-      await wait(4200);
       const key = t.on.nextLook(), one = find(`[data-theme-key="${key}"]`);
-      if (!one || !t.live()) return;
+      if (!one) return;
+      await t.on.turn(4200);
+      if (!t.live()) return;
       await t.tap(one);
       if (!t.live()) return;
       // The new look opens from the tile that was pressed (src/themeApply.js listens for this).

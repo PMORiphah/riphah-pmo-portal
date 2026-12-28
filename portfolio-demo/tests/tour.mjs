@@ -45,17 +45,16 @@ for (const look of list(arg("look", "original-dark"))) for (const size of list(a
       data: Object.fromEntries(Object.entries(t).filter(([k, v]) => Array.isArray(v) && !own.test(k)).map(([k, v]) => [k, `${v.length}:${sum(v)}`])) };
   });
   const before = await state();
-  await ask((m) => window.__DEMO__.startTour(m), mode);
   const only = arg("only") ? list(arg("only")) : null, from = arg("from"), to = arg("to");
-  let ids = null, on = !from, t0 = Date.now(), n = 0; const seen = [], spent = [];
+  await ask(([m, id]) => window.__DEMO__.startTour(id ? { mode: m, id } : m), [mode, only?.[0] || from]);
+  let t0 = Date.now(); const seen = [], spent = [];
   for (let last = null; ;) {
     const st = await until((was) => { const t = window.__DEMO__?.tour; if (document.querySelector("[data-tour-end]")) return { end: true }; return t && t.id && t.id !== was && (!t.busy || t.id === "looks" && performance.now() - t.landed > 900) ? { id: t.id, i: t.i, n: t.n, steps: t.steps(), skipped: t.skipped, playing: t.playing } : null; }, last, 60000);
     if (!st) { ok(false, `${tag}: nothing after ${last}`); await pg.screenshot({ path: `${out}/${look}-${width}-stuck.png` }); break; }
     if (st.end) break;
     if (!play && !seen.length) await ask(() => window.__DEMO__.tour.play(false, true));
-    ids = st.steps; last = st.id; n++;
-    if (last === from) on = true;
-    const want = on && (!only || only.includes(last));
+    last = st.id;
+    const want = !only || only.includes(last);
     if (want) {
       if (!play) await wait(only ? 700 : 380);
       const r = await ask(() => {
@@ -87,7 +86,9 @@ for (const look of list(arg("look", "original-dark"))) for (const size of list(a
       console.log(`${bad.length ? "!!" : "ok"} ${name} | ${r.role} ${r.page}${r.project ? " (project)" : ""} | card ${r.side} ${Math.round(r.c.r - r.c.l)}x${Math.round(r.c.b - r.c.t)} | light ${Math.round(r.l.r - r.l.l)}x${Math.round(r.l.b - r.l.t)} | ${r.secs}s | ${r.h3}`);
     }
     if (to && last === to || only && only.every((x) => seen.includes(x))) { await ask(() => window.__DEMO__.tour?.play(false, true)); break; }
-    if (!play) await ask(() => document.querySelector('[data-tour-ctl="next"]')?.click());
+    const jump = only?.find((x) => !seen.includes(x) && st.steps.includes(x) && x !== "changed");      // "changed" is only reached through "looks"
+    if (jump && st.steps[st.i + 1] !== jump && last !== "looks") await ask((id) => window.__DEMO__.tour.go(id), jump);
+    else if (!play) await ask(() => document.querySelector('[data-tour-ctl="next"]')?.click());
   }
   const took = Math.round((Date.now() - t0) / 1000);
   if (!only && !to) {
