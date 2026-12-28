@@ -4,7 +4,7 @@ export function activityRows(t, { PMO, NOW }) {
   const users = new Map(t.user_profiles.map((u) => [u.id, u])), P = new Map(t.projects.map((p) => [p.id, p])), past = new Map(t.past_projects.map((p) => [p.id, p])), FROM = "2026-09-24", rows = [];
   const add = (at, who, action, entity_type, entity_id, summary, details = {}) => { if (at >= FROM && at <= NOW) rows.push({ actor_id: who?.id ?? null, actor_name: who?.username ?? "System", actor_role: who?.role ?? null, action, entity_type, entity_id: String(entity_id), summary, details, created_at: at }); };
   const cut = (s, n = 90) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s), later = (at, min) => new Date(Date.parse(at) + min * 6e4).toISOString().replace(".000Z", "Z"), take = (l, n, f) => { const s = Math.max(1, Math.floor(l.length / n)); l.filter((_, i) => i % s === 0).slice(0, n).forEach(f); };
-  take(t.comments.filter((c) => c.created_at >= FROM), 20, (c) => add(c.created_at, users.get(c.author_id), "comment", "comments", c.id, `${c.kind === "update_request" ? "Update asked" : c.kind === "update" ? "Update posted" : c.parent_id ? "Reply" : "Comment"} on "${P.get(c.project_id).name}"`, { new: { body: cut(c.body) } }));
+  take(t.comments.filter((c) => c.created_at >= FROM), 20, (c) => add(c.created_at, users.get(c.author_id), "commented", "comments", c.id, `${c.kind === "update_request" ? "Update asked" : c.kind === "update" ? "Update posted" : c.parent_id ? "Reply" : "Comment"} on "${P.get(c.project_id).name}"`, { new: { body: cut(c.body) } }));
   // the PMO enters payments in one sitting each time: a burst the page folds into one row
   const pay = t.project_payments.filter((x) => x.paid_on >= "2026-09-20").sort((a, b) => (a.paid_on < b.paid_on ? -1 : 1));
   pay.forEach((x, i) => { const day = i < pay.length / 2 ? "2026-09-30" : "2026-10-14"; add(later(`${day}T06:12:00Z`, (i % Math.ceil(pay.length / 2)) * 1), PMO, "created", "project_payments", x.id, `Payment to ${x.payee} on "${P.get(x.project_id).name}" created`, { new: { paid_on: x.paid_on, gross: x.gross, tax: x.tax, net: x.net } }); });
@@ -21,6 +21,10 @@ export function activityRows(t, { PMO, NOW }) {
   add("2026-10-15T05:12:00Z", null, "updated", "settings", "inventory_profit_centres", "Setting \"inventory_profit_centres\" updated: sites", { changed: ["sites"] });
   for (const b of t.board_reports.filter((b) => b.created_at >= FROM)) add(b.created_at, PMO, "created", "board_reports", b.id, `Monthly report "${b.title}" created`, { new: { status: b.status } });
   for (const b of t.board_reports.filter((b) => b.published_at >= FROM)) add(b.published_at, PMO, "updated", "board_reports", b.id, `Monthly report "${b.title}" published`, { changed: ["status"], old: { status: "draft" }, new: { status: "published" } });
+  // sign-ins: the PMO every working morning, the others when they posted or had something to read
+  const seen = new Set(), IN = (u, at, device) => { const k = u.id + at.slice(0, 10); if (seen.has(k)) return; seen.add(k); add(at, u, "login", "session", "", `${u.full_name} signed in`, { device }); rows.length && (rows.at(-1).entity_id = null); };
+  for (let d = Date.parse("2026-09-28"), i = 0; d <= Date.parse(NOW.slice(0, 10)); d += 864e5, i++) { const w = new Date(d).getUTCDay(); if (w && w < 6) IN(PMO, `${new Date(d).toISOString().slice(0, 10)}T03:5${i % 9}:00Z`, "Computer"); }
+  for (const c of t.comments.filter((c) => c.created_at >= "2026-10-05" && c.author_role !== "pmo")) IN(users.get(c.author_id), later(c.created_at, -6), c.body.length % 3 ? "Phone" : "Computer");
   const all = [...t.activity_log.map(({ id, ...r }) => r), ...rows].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
   t.activity_log = all.map((r, i) => ({ id: i + 1, ...r })).reverse();
 }
