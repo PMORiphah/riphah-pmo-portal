@@ -105,10 +105,11 @@ export function Customise({ brand, onApply, onClose }) {
     if (e.key === "Escape") { e.stopPropagation(); return onClose(); }
     if (e.key !== "Tab") return;
     const all = [...box.current.querySelectorAll("button:not(:disabled),input:not([hidden]),select")], edge = e.shiftKey ? all[0] : all[all.length - 1];
-    if (document.activeElement === edge || (e.shiftKey && document.activeElement === box.current)) { e.preventDefault(); (e.shiftKey ? all[all.length - 1] : all[0]).focus(); }
+    if (document.activeElement === edge || !box.current.contains(document.activeElement) || (e.shiftKey && document.activeElement === box.current)) { e.preventDefault(); (e.shiftKey ? all[all.length - 1] : all[0]).focus(); }
   };
+  useEffect(() => { document.addEventListener("keydown", keys, true); return () => document.removeEventListener("keydown", keys, true); });
   const set = (k, v) => { setCopied(""); setB((x) => ({ ...x, [k]: v })); };
-  const wear = (id) => { setCopied(""); setLook(id); };
+  const wear = (id) => { setCopied(""); window.__FRONT__?.face?.(id); setLook(id); };
   const L = LOOKS[look], own = !L.theme, day = look === "original-light", pal = paletteOf(b);
   const ink = day ? pal.navy : "#FFFFFF", second = day ? pal.blue : own ? pal.gold : L.river.in[0];
   const bars = own ? [pal.gold, pal.blueBright, L.river.out[2]] : [L.river.out[0], L.river.out[1], L.river.out[2]];
@@ -145,7 +146,7 @@ export function Customise({ brand, onApply, onClose }) {
     <>
       <style>{CSS}</style>
       <div className="mc-back" onClick={onClose} />
-      <div className="mc f-v" role="dialog" aria-modal="true" aria-labelledby="mc-t" data-customise tabIndex={-1} ref={box} onKeyDown={keys} style={{ outline: "none" }}>
+      <div className="mc f-v" role="dialog" aria-modal="true" aria-labelledby="mc-t" data-customise tabIndex={-1} ref={box} style={{ outline: "none" }}>
         <div className="mc-h"><h2 id="mc-t">Make it yours</h2>
           <button type="button" className="mc-x" aria-label="Close" onClick={onClose}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 4.500l11 11M15.500 4.500l-11 11" /></svg></button></div>
 

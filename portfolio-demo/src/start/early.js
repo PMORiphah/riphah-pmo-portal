@@ -7,6 +7,7 @@
 //   file(path)    one of those files as an address; files(folder): all of a folder { path: address }
 //   done()        everything is here: the portal's program can run
 //   choice        promise of { role, look, mode, fresh }: the program's first line waits for it (gate.js)
+//   face(look)    puts a look's headline type on the page
 //   leave(to)     covers the page before it goes ("open": the portal comes back; "start": the start screen)
 //   analytics     the one running copy of demoAnalytics.js (the program uses it too)
 import { lockReason, showLock } from "../demoLock.js";
@@ -94,7 +95,7 @@ function start() {
 
   // all files under one folder, by the rest of their name (the documents and photos)
   const under = (dir) => Object.fromEntries(Object.keys({ ...files, ...made }).filter((k) => k.startsWith(dir)).map((k) => [k, address(k)]));
-  window.__FRONT__ = { part, pack, file: address, files: under, done, choice, leave, analytics, run };
+  window.__FRONT__ = { part, pack, file: address, files: under, done, choice, leave, analytics, run, face };
 
   if (!fresh) { front.remove(); choose({ role, look, mode: "explore", fresh: false }); cover.wait(); return; }
 
