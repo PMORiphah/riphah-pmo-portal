@@ -107,5 +107,5 @@ export function todayTables(t, { NOW, uid, storyId }) {
   t.super_admins = [{ user_id: PMO.id, added_at: iso("2026-08-17") }];
   for (const k of ["ai_usage", "ai_daily", "ai_suggestions", "ai_test_runs", "document_readings", "media_readings", "project_briefs", "epdd_file_readings", "inventory_readings"]) t[k] ??= [];
   recomputeViews(t, DAY);
-  return t;
+  return { docs: {}, assets: [] };
 }

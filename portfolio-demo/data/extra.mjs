@@ -2,7 +2,9 @@
 // itemised payments, inventory (purchase-order lines), to-dos, lessons learned, benefits, the e-mail /
 // push log, and the PMO-only inventory setting. Everything is invented and derived from the tables
 // gen.mjs already made, with a fixed random seed, so every run gives the same file.
-export function extraTables(t, { NOW, uid }) {
+import { paymentRows } from "./world/payments.mjs";
+
+export function extraTables(t, { NOW, uid, byKey }) {
   let s = 20261015;
   const rnd = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let x = Math.imul(s ^ (s >>> 15), 1 | s); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
   const pick = (a) => a[Math.floor(rnd() * a.length)];
@@ -15,32 +17,14 @@ export function extraTables(t, { NOW, uid }) {
   const story = t.projects.find((p) => p.code === "ET.272010-05");
   const pmOf = (pid) => t.user_profiles.find((u) => u.id === t.project_assignments.find((a) => a.project_id === pid)?.user_id);
 
-  for (const p of t.projects) p.pcr = false;
+  // (the PCR tick comes with the projects)
   // The demo has its own guided tour: the portal's tour invite card is not offered at sign-in.
   for (const u of t.user_profiles) { u.tutorial_offered_at ||= "2026-07-05T06:00:00Z"; u.tutorial_dismissed_at ||= "2026-07-05T06:00:10Z"; }
 
-  /* ── Itemised payments: each project's payments_made, split into payments that add up exactly ── */
+  /* ── Itemised payments: world/payments.mjs (payments made = the sum of the net amounts) ── */
   const VENDORS = ["Northwind Builders", "Apex Engineering Services", "Bluegate Technologies", "Crescent Medical Supplies", "Harbour Furniture Co.",
     "Summit Electrical Works", "Clearview AV Solutions", "Greenfield Solar Systems", "Meridian Lab Equipment", "Silverline Networks", "Oakridge Interiors", "Pinnacle Safety Systems"];
-  const project_payments = [];
-  for (const p of t.projects.filter((x) => x.payments_made > 0)) {
-    const n = p.payments_made > 10e6 ? 4 : p.payments_made > 4e6 ? 3 : 2;
-    const parts = Array.from({ length: n }, () => 0.5 + rnd());
-    const tot = parts.reduce((a, b) => a + b, 0);
-    let left = p.payments_made;
-    const from = p.budget_release_date || p.actual_start_date || "2026-08-01";
-    const dates = Array.from({ length: n }, () => between(from, TODAY)).sort();
-    const vendor = pick(VENDORS);
-    parts.forEach((w, i) => {
-      const gross = i === n - 1 ? left : Math.round((p.payments_made * w / tot) / 1000) * 1000;
-      left -= gross;
-      const tax = Math.round(gross * (p.portfolio === "investment" ? 0.03 : 0.055) * 100) / 100;
-      project_payments.push({ id: uid("9a7e0001"), project_id: p.id, paid_on: dates[i], dept: p.campus || "Central Office",
-        payee: i === n - 1 && n > 2 ? pick(VENDORS) : vendor, particulars: `${["Advance", "Running bill", "Running bill", "Final bill"][Math.min(i, 3)]} ${i + 1} against PO, ${p.name}`,
-        gross, tax, net: Math.round((gross - tax) * 100) / 100, source: `FY 2026-27 payment record, row ${120 + project_payments.length}`,
-        created_by: PMO.id, created_at: `${dates[i]}T09:00:00Z`, updated_at: `${dates[i]}T09:00:00Z` });
-    });
-  }
+  const project_payments = paymentRows({ uid, byKey, PMO, deptOf: (p) => p.campus || "Central Office" });
 
   /* ── Inventory: purchase-order lines for projects with money released (this year and last) ── */
   const SUPPLIERS = VENDORS.map((name, i) => [`10${String(4100 + i * 37)}`, name]);
@@ -149,6 +133,6 @@ export function extraTables(t, { NOW, uid }) {
   N("epdd-email", PMO, null, "New proposal PDD-2027-024", "2026-10-14T11:26:30Z");
   notifications_log.sort((a, b) => b.created_at.localeCompare(a.created_at));
 
-  return { project_payments, inventory_items, project_todos, lessons_learned, benefits_realized, notifications_log, project_pcrs: [], snapshots: [], epdd_sync_runs: [
+  return { project_payments, inventory_items, project_todos, lessons_learned, benefits_realized, notifications_log, snapshots: [], epdd_sync_runs: [
     { id: 1, started_at: "2026-10-15T05:25:00Z", finished_at: "2026-10-15T05:25:06Z", trigger: "cron", ok: true, listed: 12, new_count: 0, updated_count: 0, details_read: 0, files_stored: 0, files_failed: 0, error: null }] };
 }

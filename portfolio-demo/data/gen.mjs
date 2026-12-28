@@ -10,6 +10,16 @@ import { scanText } from "../scan/scan.mjs";
 import * as V from "./views.mjs";
 import { extraTables } from "./extra.mjs";
 import { todayTables } from "./today.mjs";
+// The invented world, one file per subject (texts, people, documents); this file puts the tables together and checks them.
+import { UNIT_HEAD, DIRECTOR } from "./world/people.mjs";
+import { paidNet, booked } from "./world/payments.mjs";
+import { RISKS } from "./world/risks.mjs";
+import { PLANS, planRows } from "./world/plans.mjs";
+import { buildProposals, itemsOf, quotedPassages } from "./world/proposals.mjs";
+import { documents, PCRS, PHOTOS, readingRow } from "./world/folder.mjs";
+import { buildPast } from "./world/past.mjs";
+import { buildUpdates, lineState, ASKED } from "./world/updates.mjs";
+import { CARRY } from "./world/carry.mjs";
 
 const NOW = "2026-10-15T05:30:00Z";          // frozen clock: Thu 15 Oct 2026 10:30 PKT
 const TODAY = "2026-10-15";                   // CURRENT_DATE (UTC) == PKT date at 10:30
@@ -27,11 +37,11 @@ const SEGMENTS = [{ id: uid("5e900001"), name: "University", sort_order: 1 }, { 
 const SECTORS = ["Academic", "Healthcare", "Management", "Investment"].map((name, i) => ({ id: uid("5ec00001"), name, sort_order: i + 1 }));
 const REGIONS = ["North Region", "Central Region", "South Region"].map((name, i) => ({ id: uid("4e900001"), name, sort_order: i + 1 }));
 const CC = [
-  ["Facilities Northbridge", "9101000"], ["IT Services", "9102000"], ["University Library", "9103000"],
-  ["Lakeside Campus Administration", "9104000"], ["Eastgate Campus Administration", "9105000"],
-  ["Westfield School of Sciences", "9106000"], ["Student Affairs", "9107000"], ["Hillview Medical College", "9201000"],
-  ["Hillview Dental College", "9202000"], ["Riverside Teaching Hospital", "9301000"], ["Central Office Administration", "9001000"],
-  ["Investments Office", "9002000"],
+  ["Facilities Northbridge", "1010000"], ["IT Services", "1020000"], ["University Library", "1030000"],
+  ["Lakeside Campus Administration", "1040000"], ["Eastgate Campus Administration", "1050000"],
+  ["Westfield School of Sciences", "1060000"], ["Student Affairs", "1070000"], ["Hillview Medical College", "2010000"],
+  ["Hillview Dental College", "2020000"], ["Riverside Teaching Hospital", "3010000"], ["Central Office Administration", "0010000"],
+  ["Investments Office", "0020000"],
 ].map(([n, c], i) => ({ id: uid("cc000001"), code: c, name: `${n} (Code:${c})`, sort_order: i + 1 }));
 const cc = (code) => CC.find(x => x.code === code);
 const sec = (n) => SECTORS.find(s => s.name === n).id;
@@ -71,85 +81,92 @@ const add = (key, name, campus, stage, df, pm, ccode, sector, org, priority, str
 const TL = "Teaching & Learning Excellence", HQ = "Healthcare Quality", OE = "Operational Excellence", FS = "Financial Sustainability";
 const CW = "Civil Works", EQ = "Equipment Procurement", SW = "Software / Licensing";
 // pdd_not_submitted (19)
-add("N1", "Anatomy Museum Display Cabinets", "Hillview", "pdd_not_submitted", 3600000, "nadia", "9201000", "Healthcare", "Trust", "second_priority", TL, "2026-11-15", "2027-02-28", EQ);
-add("N2", "Pathology Lab Microscopes", "Hillview", "pdd_not_submitted", 6425000, "nadia", "9201000", "Healthcare", "Trust", "top_priority", HQ, "2026-12-01", "2027-03-31", EQ);
-add("N3", "Hospital Laundry Machines", "Riverside Hospital", "pdd_not_submitted", 9880000, "hira", "9301000", "Healthcare", "Trust", "top_priority", HQ, "2026-12-01", "2027-04-30", EQ);
-add("N5", "Nursing Hostel Water Filtration", "Hostels", "pdd_not_submitted", 2150000, "faisal", "9107000", "Management", "University", "second_priority", OE, "2026-12-01", "2027-02-28", EQ);
-add("N6", "Hostel Block A Common Room Furniture", "Hostels", "pdd_not_submitted", 1860000, "faisal", "9107000", "Management", "University", "third_priority", OE, "2027-01-01", "2027-03-31", EQ);
-add("N7", "Lakeside Boundary Wall Repair", "Lakeside", "pdd_not_submitted", 7300000, "faisal", "9104000", "Management", "University", "top_priority", OE, "2026-11-15", "2027-03-31", CW);
-add("N8", "Lakeside Cafeteria Kitchen Upgrade", "Lakeside", "pdd_not_submitted", 4475000, "faisal", "9104000", "Management", "University", "third_priority", OE, "2027-01-15", "2027-05-31", CW);
-add("N9", "Eastgate Classroom Smart Boards", "Eastgate", "pdd_not_submitted", 6960000, "zara", "9105000", "Academic", "University", "top_priority", TL, "2026-12-01", "2027-03-31", EQ);
-add("N10", "Eastgate Parking Shade Structures", "Eastgate", "pdd_not_submitted", 3280000, "zara", "9105000", "Management", "University", "third_priority", OE, "2027-02-01", "2027-05-31", CW);
-add("N11", "Westfield Physics Lab Equipment", "Westfield", "pdd_not_submitted", 5615000, "maryam", "9106000", "Academic", "University", "top_priority", TL, "2026-12-01", "2027-04-30", EQ);
-add("N12", "Westfield Chemistry Store Ventilation", "Westfield", "pdd_not_submitted", 2940000, "maryam", "9106000", "Academic", "University", "second_priority", OE, "2027-01-01", "2027-03-31", CW);
-add("N13", "Data Centre UPS Replacement", "Northbridge", "pdd_not_submitted", 12600000, "imran", "9102000", "Management", "University", "top_priority", OE, "2026-12-01", "2027-04-30", EQ);
-add("N14", "Wi-Fi Coverage for Hostels", "Hostels", "pdd_not_submitted", 4820000, "imran", "9102000", "Management", "University", "second_priority", OE, "2027-01-01", "2027-04-30", EQ);
-add("N15", "Northbridge Auditorium Seating", "Northbridge", "pdd_not_submitted", 10450000, "omar", "9101000", "Academic", "University", "second_priority", TL, "2027-01-15", "2027-05-31", CW);
-add("N16", "Northbridge Disabled Access Ramps", "Northbridge", "pdd_not_submitted", 2375000, "omar", "9101000", "Management", "University", "top_priority", OE, "2026-11-15", "2027-01-31", CW);
-add("N17", "Central Office Records Archive", "Central Office", "pdd_not_submitted", 1940000, "imran", "9001000", "Management", "Trust", "third_priority", OE, "2027-02-01", "2027-04-30", CW);
-add("N18", "Fire Alarm System Upgrade, Lakeside", "Lakeside", "pdd_not_submitted", 6180000, null, "9104000", "Management", "University", "top_priority", OE, "2026-12-15", "2027-04-30", EQ);
-add("N19", "Hillview Lecture Hall Air Conditioning", "Hillview", "pdd_not_submitted", 8900000, "nadia", "9201000", "Healthcare", "Trust", "second_priority", TL, "2027-01-01", "2027-05-31", EQ);
-add("N20", "Student Counselling Centre Fit-out", "Northbridge", "pdd_not_submitted", 3150000, null, "9107000", "Academic", "University", "second_priority", TL, "2027-01-15", "2027-04-30", CW);
+add("N1", "Anatomy Museum Display Cabinets", "Hillview", "pdd_not_submitted", 3600000, "nadia", "2010000", "Healthcare", "Trust", "second_priority", TL, "2026-11-15", "2027-02-28", EQ);
+add("N2", "Pathology Lab Microscopes", "Hillview", "pdd_not_submitted", 6425000, "faisal", "2010000", "Healthcare", "Trust", "top_priority", HQ, "2026-12-01", "2027-03-31", EQ);
+add("N3", "Hospital Laundry Machines", "Riverside Hospital", "pdd_not_submitted", 9880000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-12-01", "2027-04-30", EQ);
+add("N5", "Nursing Hostel Water Filtration", "Hostels", "pdd_not_submitted", 2150000, "faisal", "1070000", "Management", "University", "second_priority", OE, "2026-12-01", "2027-02-28", EQ);
+add("N6", "Hostel Block A Common Room Furniture", "Hostels", "pdd_not_submitted", 1860000, "faisal", "1070000", "Management", "University", "third_priority", OE, "2027-01-01", "2027-03-31", EQ);
+add("N7", "Lakeside Boundary Wall Repair", "Lakeside", "pdd_not_submitted", 7300000, "faisal", "1040000", "Management", "University", "top_priority", OE, "2026-11-15", "2027-03-31", CW);
+add("N8", "Lakeside Cafeteria Kitchen Upgrade", "Lakeside", "pdd_not_submitted", 4475000, "faisal", "1040000", "Management", "University", "third_priority", OE, "2027-01-15", "2027-05-31", CW);
+add("N9", "Eastgate Classroom Smart Boards", "Eastgate", "pdd_not_submitted", 6960000, "zara", "1050000", "Academic", "University", "top_priority", TL, "2026-12-01", "2027-03-31", EQ);
+add("N10", "Eastgate Parking Shade Structures", "Eastgate", "pdd_not_submitted", 3280000, "zara", "1050000", "Management", "University", "third_priority", OE, "2027-02-01", "2027-05-31", CW);
+add("N11", "Westfield Physics Lab Equipment", "Westfield", "pdd_not_submitted", 5615000, "maryam", "1060000", "Academic", "University", "top_priority", TL, "2026-12-01", "2027-04-30", EQ);
+add("N12", "Westfield Chemistry Store Ventilation", "Westfield", "pdd_not_submitted", 2940000, "maryam", "1060000", "Academic", "University", "second_priority", OE, "2027-01-01", "2027-03-31", CW);
+add("N13", "Data Centre UPS Replacement", "Northbridge", "pdd_not_submitted", 12600000, "imran", "1020000", "Management", "University", "top_priority", OE, "2026-12-01", "2027-04-30", EQ);
+add("N14", "Wi-Fi Coverage for Hostels", "Hostels", "pdd_not_submitted", 4820000, "imran", "1020000", "Management", "University", "second_priority", OE, "2027-01-01", "2027-04-30", EQ);
+add("N15", "Northbridge Auditorium Seating", "Northbridge", "pdd_not_submitted", 10450000, "omar", "1010000", "Academic", "University", "second_priority", TL, "2027-01-15", "2027-05-31", CW);
+add("N16", "Northbridge Disabled Access Ramps", "Northbridge", "pdd_not_submitted", 2375000, "omar", "1010000", "Management", "University", "top_priority", OE, "2026-11-15", "2027-01-31", CW);
+add("N17", "Central Office Records Archive", "Central Office", "pdd_not_submitted", 1940000, "imran", "0010000", "Management", "Trust", "third_priority", OE, "2027-02-01", "2027-04-30", CW);
+add("N18", "Fire Alarm System Upgrade, Lakeside", "Lakeside", "pdd_not_submitted", 6180000, null, "1040000", "Management", "University", "top_priority", OE, "2026-12-15", "2027-04-30", EQ);
+add("N19", "Hillview Lecture Hall Air Conditioning", "Hillview", "pdd_not_submitted", 8900000, "nadia", "2010000", "Healthcare", "Trust", "second_priority", TL, "2027-01-01", "2027-05-31", EQ);
+add("N20", "Student Counselling Centre Fit-out", "Northbridge", "pdd_not_submitted", 3150000, null, "1070000", "Academic", "University", "second_priority", TL, "2027-01-15", "2027-04-30", CW);
 // identified = "PDD submitted" (2)
-add("S1", "Library E-Book Platform Licences", "Northbridge", "identified", 4600000, "omar", "9103000", "Academic", "University", "second_priority", TL, "2026-12-01", "2027-06-30", SW);
-add("S2", "Dental Radiography Unit", "Hillview", "identified", 7850000, "nadia", "9202000", "Healthcare", "Trust", "top_priority", HQ, "2026-12-15", "2027-04-30", EQ);
+add("S1", "Library E-Book Platform Licences", "Northbridge", "identified", 4600000, "omar", "1030000", "Academic", "University", "second_priority", TL, "2026-12-01", "2027-06-30", SW);
+add("S2", "Dental Radiography Unit", "Hillview", "identified", 7850000, "nadia", "2020000", "Healthcare", "Trust", "top_priority", HQ, "2026-12-15", "2027-04-30", EQ);
 // df_review (4)
-add("D1", "Westfield Sports Complex Floodlights", "Westfield", "df_review", 8750000, "maryam", "9106000", "Academic", "University", "second_priority", OE, "2026-12-01", "2027-03-31", EQ);
-add("D2", "Hospital Generator Overhaul", "Riverside Hospital", "df_review", 11200000, "hira", "9301000", "Healthcare", "Trust", "top_priority", OE, "2026-11-15", "2027-02-28", EQ);
-add("D3", "Eastgate Library Shelving", "Eastgate", "df_review", 2690000, "zara", "9105000", "Academic", "University", "third_priority", TL, "2026-12-01", "2027-02-28", EQ);
-add("D4", "Visitor Management Kiosks", "Central Office", "df_review", 1725000, "imran", "9001000", "Management", "Trust", "third_priority", OE, "2026-12-01", "2027-01-31", EQ);
+add("D1", "Westfield Sports Complex Floodlights", "Westfield", "df_review", 8750000, "maryam", "1060000", "Academic", "University", "second_priority", OE, "2026-12-01", "2027-03-31", EQ);
+add("D2", "Hospital Generator Overhaul", "Riverside Hospital", "df_review", 11200000, "hira", "3010000", "Healthcare", "Trust", "top_priority", OE, "2026-11-15", "2027-02-28", EQ);
+add("D3", "Eastgate Library Shelving", "Eastgate", "df_review", 2690000, "zara", "1050000", "Academic", "University", "third_priority", TL, "2026-12-01", "2027-02-28", EQ);
+add("D4", "Visitor Management Kiosks", "Central Office", "df_review", 1725000, "imran", "0010000", "Management", "Trust", "third_priority", OE, "2026-12-01", "2027-01-31", EQ);
 // ed_review (2); E1 was approved on 29 Sep
-add("E1", "Lakeside Science Block Roof Waterproofing", "Lakeside", "approved", 5960000, "faisal", "9104000", "Management", "University", "top_priority", OE, "2026-11-15", "2027-01-31", CW,
-  { bac: 5960000, released: 0, release: null, pct: 0, paid: 0 });
-add("E2", "ERP Reporting Server", "Northbridge", "ed_review", 9340000, "imran", "9102000", "Management", "University", "second_priority", OE, "2026-12-01", "2027-03-31", EQ);
-add("E3", "Hillview Student Lockers", "Hillview", "ed_review", 1580000, "nadia", "9201000", "Healthcare", "Trust", "third_priority", OE, "2026-12-01", "2027-01-31", EQ);
+add("E1", "Lakeside Science Block Roof Waterproofing", "Lakeside", "approved", 5960000, "faisal", "1040000", "Management", "University", "top_priority", OE, "2026-11-15", "2027-01-31", CW,
+  { bac: 5960000, released: 0, release: null, pct: 0 });
+add("E2", "ERP Reporting Server", "Northbridge", "ed_review", 9340000, "imran", "1020000", "Management", "University", "second_priority", OE, "2026-12-01", "2027-03-31", EQ);
+add("E3", "Hillview Student Lockers", "Hillview", "ed_review", 1580000, "nadia", "2010000", "Healthcare", "Trust", "third_priority", OE, "2026-12-01", "2027-01-31", EQ);
 // mt_review (5)
-add("M1", "Hospital Pharmacy Automation", "Riverside Hospital", "mt_review", 18500000, "hira", "9301000", "Healthcare", "Trust", "top_priority", HQ, "2026-10-06", "2027-04-30", EQ,
-  { released: 3500000, release: "2026-10-06", paid: 0 });
-add("M2", "Westfield Biology Lab Renovation", "Westfield", "mt_review", 7240000, "maryam", "9106000", "Academic", "University", "second_priority", TL, "2026-11-15", "2027-03-31", CW);
-add("M3", "Eastgate Solar Water Heaters", "Eastgate", "mt_review", 3875000, "zara", "9105000", "Management", "University", "third_priority", FS, "2026-11-15", "2027-02-28", EQ);
-add("M4", "Northbridge Gym Equipment", "Northbridge", "mt_review", 4310000, null, "9107000", "Management", "University", "third_priority", OE, "2026-12-01", "2027-02-28", EQ);
-add("M5", "Riverside Ward Block Refurbishment", "Riverside Hospital", "mt_review", 24600000, "hira", "9301000", "Healthcare", "Trust", "top_priority", HQ, "2026-11-01", "2027-06-30", CW);
-// approved (14 incl. E1)
-add("A1", "Clinical Skills Lab Upgrade", "Hillview", "approved", 52400000, "nadia", "9201000", "Healthcare", "Trust", "top_priority", HQ, "2026-08-01", "2026-12-29", EQ,
-  { bac: 52400000, released: 18340000, release: "2026-08-01", pct: 38, paid: 16500000, story: true });
-add("A2", "Main Library Digital Commons", "Northbridge", "approved", 31750000, "omar", "9103000", "Academic", "University", "top_priority", TL, "2026-07-20", "2027-01-31", CW,
-  { bac: 31750000, released: 13500000, release: "2026-07-20", pct: 46, paid: 12800000 });
-add("A3", "Campus Network Core Switch Refresh", "Northbridge", "approved", 18900000, "imran", "9102000", "Management", "University", "top_priority", OE, "2026-07-28", "2026-11-30", EQ,
-  { bac: 18900000, released: 15120000, release: "2026-07-28", pct: 66, paid: 15120000, scope_change: true });
-add("A4", "Accreditation Upgrade: ICU Monitors", "Riverside Hospital", "approved", 28000000, "hira", "9301000", "Healthcare", "Trust", "top_priority", HQ, "2026-08-18", "2027-02-28", EQ,
-  { bac: 27300000, released: 5600000, release: "2026-08-18", pct: 22, paid: 5000000, pmdc: true });
-add("A5", "Solar Rooftop Phase 2", "Lakeside", "approved", 22480000, "faisal", "9104000", "Management", "University", "second_priority", FS, "2026-09-01", "2027-03-31", CW,
-  { bac: 22480000, released: 4500000, release: "2026-09-01", pct: 22, paid: 4500000 });
-add("A6", "Hostel Block C Washroom Renovation", "Hostels", "approved", 9860000, "faisal", "9107000", "Management", "University", "top_priority", OE, "2026-07-15", "2026-10-31", CW,
-  { bac: 9860000, released: 7888000, release: "2026-07-15", pct: 86, paid: 7500000 });
-add("A7", "Examination Hall Furniture", "Eastgate", "approved", 6240000, "zara", "9105000", "Academic", "University", "second_priority", TL, "2026-08-10", "2026-10-10", EQ,
-  { bac: 6240000, released: 5400000, release: "2026-08-10", pct: 90, paid: 5400000 });
-add("A8", "Dental Unit Chairs Replacement", "Hillview", "approved", 14350000, "nadia", "9202000", "Healthcare", "Trust", "top_priority", HQ, "2026-08-25", "2027-01-15", EQ,
-  { bac: 14350000, released: 4900000, release: "2026-08-25", pct: 37, paid: 4900000, pmdc: true });
-add("A9", "Admissions Office Refurbishment", "Central Office", "approved", 4980000, "imran", "9001000", "Management", "Trust", "second_priority", OE, "2026-09-10", "2026-12-10", CW,
-  { bac: 4980000, released: 2000000, release: "2026-09-10", pct: 41, paid: 1800000, type: "Non Budgeted" });
-add("A10", "Science Labs Fume Hoods", "Westfield", "approved", 11600000, "maryam", "9106000", "Academic", "University", "top_priority", OE, "2026-10-09", "2027-02-28", EQ,
-  { bac: 11600000, released: 500000, release: "2026-10-09", pct: 5, paid: 0 });
-add("A11", "CCTV Coverage Extension", "Lakeside", "approved", 7420000, "faisal", "9104000", "Management", "University", "second_priority", OE, "2026-08-05", "2026-12-31", EQ,
-  { bac: 7420000, released: 3300000, release: "2026-08-05", pct: 49, paid: 3300000 });
-add("A12", "Lecture Theatre AV Upgrade", "Eastgate", "approved", 12800000, "zara", "9105000", "Academic", "University", "second_priority", TL, "2026-11-01", "2027-04-30", EQ,
-  { bac: 12800000, released: 0, release: null, pct: 0, paid: 0 });
-add("A13", "Operation Theatre Lights Replacement", "Riverside Hospital", "approved", 5240000, "hira", "9301000", "Healthcare", "Trust", "top_priority", HQ, "2026-07-22", "2026-09-30", EQ,
-  { bac: 5100000, released: 3600000, release: "2026-07-22", pct: 85, paid: 3600000 });
-// closed (2): final vendor payment awaiting transfer (payments_pending, paid 0, released == bac)
-add("C1", "Faculty Lounge Furniture", "Westfield", "closed", 3150000, "maryam", "9106000", "Academic", "University", "third_priority", OE, "2026-07-10", "2026-09-15", EQ,
-  { bac: 3150000, released: 3150000, release: "2026-07-10", pct: 100, paid: 0, pending: true, actual_end: "2026-09-18", pcd: "2026-09-25" });
-add("C2", "Reception Kiosk Installation", "Central Office", "closed", 1180000, "imran", "9001000", "Management", "Trust", "third_priority", OE, "2026-07-05", "2026-08-20", EQ,
-  { bac: 1180000, released: 1180000, release: "2026-07-05", pct: 100, paid: 0, pending: true, actual_end: "2026-08-24", pcd: "2026-08-28", type: "Non Budgeted" });
+add("M1", "Hospital Pharmacy Automation", "Riverside Hospital", "mt_review", 18500000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-10-06", "2027-04-30", EQ,
+  { released: 3500000, release: "2026-10-06" });
+add("M2", "Westfield Biology Lab Renovation", "Westfield", "mt_review", 7240000, "maryam", "1060000", "Academic", "University", "second_priority", TL, "2026-11-15", "2027-03-31", CW);
+add("M3", "Eastgate Solar Water Heaters", "Eastgate", "mt_review", 3875000, "zara", "1050000", "Management", "University", "third_priority", FS, "2026-11-15", "2027-02-28", EQ);
+add("M4", "Northbridge Gym Equipment", "Northbridge", "mt_review", 4310000, null, "1070000", "Management", "University", "third_priority", OE, "2026-12-01", "2027-02-28", EQ);
+add("M5", "Riverside Ward Block Refurbishment", "Riverside Hospital", "mt_review", 24600000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-11-01", "2027-06-30", CW);
+// approved (14 incl. E1). A3 is the one over its budget, A1 the walkthrough project
+add("A1", "Clinical Skills Lab Upgrade", "Hillview", "approved", 52400000, "nadia", "2010000", "Healthcare", "Trust", "top_priority", HQ, "2026-08-01", "2026-12-29", EQ,
+  { bac: 52400000, released: 18340000, release: "2026-08-01", pct: 38, story: true });
+add("A2", "Main Library Digital Commons", "Northbridge", "approved", 31750000, "omar", "1030000", "Academic", "University", "top_priority", TL, "2026-07-20", "2027-01-31", CW,
+  { bac: 31750000, released: 13500000, release: "2026-07-20", pct: 46 });
+add("A3", "Campus Network Core Switch Refresh", "Northbridge", "approved", 18900000, "imran", "1020000", "Management", "University", "top_priority", OE, "2026-07-28", "2026-11-30", EQ,
+  { bac: 18900000, released: 15120000, release: "2026-07-28", pct: 66, scope_change: true });
+add("A4", "Accreditation Upgrade: ICU Monitors", "Riverside Hospital", "approved", 28000000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-08-18", "2027-02-28", EQ,
+  { bac: 27300000, released: 5600000, release: "2026-08-18", pct: 22, pmdc: true });
+add("A5", "Solar Rooftop Phase 2", "Lakeside", "approved", 22480000, "nadia", "1040000", "Management", "University", "second_priority", FS, "2026-09-01", "2027-03-31", CW,
+  { bac: 22480000, released: 4500000, release: "2026-09-01", pct: 22 });
+add("A6", "Hostel Block C Washroom Renovation", "Hostels", "approved", 9860000, "faisal", "1070000", "Management", "University", "top_priority", OE, "2026-07-15", "2026-10-31", CW,
+  { bac: 9860000, released: 7888000, release: "2026-07-15", pct: 86 });
+add("A7", "Examination Hall Furniture", "Eastgate", "approved", 6240000, "zara", "1050000", "Academic", "University", "second_priority", TL, "2026-08-10", "2026-10-10", EQ,
+  { bac: 6240000, released: 5400000, release: "2026-08-10", pct: 90 });
+add("A8", "Dental Unit Chairs Replacement", "Hillview", "approved", 14350000, "nadia", "2020000", "Healthcare", "Trust", "top_priority", HQ, "2026-08-25", "2027-01-15", EQ,
+  { bac: 14350000, released: 4900000, release: "2026-08-25", pct: 37, pmdc: true });
+add("A9", "Admissions Office Refurbishment", "Central Office", "approved", 4980000, "imran", "0010000", "Management", "Trust", "second_priority", OE, "2026-09-10", "2026-12-10", CW,
+  { bac: 4980000, released: 2000000, release: "2026-09-10", pct: 41, type: "Non Budgeted" });
+add("A10", "Science Labs Fume Hoods", "Westfield", "approved", 11600000, "maryam", "1060000", "Academic", "University", "top_priority", OE, "2026-10-09", "2027-02-28", EQ,
+  { bac: 11600000, released: 500000, release: "2026-10-09", pct: 5 });
+add("A11", "CCTV Coverage Extension", "Lakeside", "approved", 7420000, "faisal", "1040000", "Management", "University", "second_priority", OE, "2026-08-05", "2026-12-31", EQ,
+  { bac: 7420000, released: 3300000, release: "2026-08-05", pct: 49 });
+add("A12", "Lecture Theatre AV Upgrade", "Eastgate", "approved", 12800000, "zara", "1050000", "Academic", "University", "second_priority", TL, "2026-11-01", "2027-04-30", EQ,
+  { bac: 12800000, released: 0, release: null, pct: 0 });
+add("A13", "Operation Theatre Lights Replacement", "Riverside Hospital", "approved", 5240000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-07-22", "2026-09-30", EQ,
+  { bac: 5100000, released: 3600000, release: "2026-07-22", pct: 85 });
+// closed (2): the final payment of the lounge furniture is still on its way (payments_pending, nothing paid, released == bac)
+add("C1", "Faculty Lounge Furniture", "Westfield", "closed", 3150000, "maryam", "1060000", "Academic", "University", "third_priority", OE, "2026-07-10", "2026-09-15", EQ,
+  { bac: 3150000, released: 3150000, release: "2026-07-10", pct: 100, pending: true, actual_end: "2026-09-18", pcd: "2026-09-25" });
+add("C2", "Reception Kiosk Installation", "Central Office", "closed", 1180000, "imran", "0010000", "Management", "Trust", "third_priority", OE, "2026-07-05", "2026-08-20", EQ,
+  { bac: 1180000, released: 1180000, release: "2026-07-05", pct: 100, actual_end: "2026-08-24", pcd: "2026-08-28", type: "Non Budgeted" });
 // investment (3) — never CAPEX
-add("I1", "Medical Plaza Basement Fit-out", "Riverside Hospital", "approved", 95000000, null, "9002000", "Investment", "Trust", "top_priority", FS, "2026-07-01", "2027-06-30", CW,
-  { bac: 95000000, released: 27000000, release: "2026-07-01", pct: 30, paid: 27000000, portfolio: "investment", su: 110000000 });
-add("I2", "Endowment Property Units", "Central Office", "approved", 12500000, null, "9002000", "Investment", "Trust", "second_priority", FS, "2026-08-01", "2027-06-30", CW,
-  { bac: 12500000, released: 2700000, release: "2026-08-01", pct: 23, paid: 2700000, portfolio: "investment", su: 15000000 });
-add("I3", "Faculty Housing Rental Block", "Central Office", "ed_review", 40000000, null, "9002000", "Investment", "Trust", "second_priority", FS, "2027-01-01", "2027-06-30", CW,
+add("I1", "Medical Plaza Basement Fit-out", "Riverside Hospital", "approved", 95000000, null, "0020000", "Investment", "Trust", "top_priority", FS, "2026-07-01", "2027-06-30", CW,
+  { bac: 95000000, released: 27000000, release: "2026-07-01", pct: 30, portfolio: "investment", su: 110000000 });
+add("I2", "Endowment Property Units", "Central Office", "approved", 12500000, null, "0020000", "Investment", "Trust", "second_priority", FS, "2026-08-01", "2027-06-30", CW,
+  { bac: 12500000, released: 2700000, release: "2026-08-01", pct: 23, portfolio: "investment", su: 15000000 });
+add("I3", "Faculty Housing Rental Block", "Central Office", "ed_review", 40000000, null, "0020000", "Investment", "Trust", "second_priority", FS, "2027-01-01", "2027-06-30", CW,
   { portfolio: "investment", su: 48000000 });
 
+const NOTES = {   // the PMO's own line on a project
+  S1: "The proposal came on paper with the vendor's offer; it is entered in the proposal portal by 20 October.", M1: "PKR 3.5M released early for the site survey and the power line, as the Managing Trustee asked.",
+  E1: "Approved on 29 September. The release follows with the contract, planned for early November.", A12: "Approved on 8 October. The release follows with the award after the survey of 20 October.",
+  D2: "Second quotation received on 6 October. With Finance since then.", N13: "Proposal promised for 20 October; place kept in the November review.", N18: "No project manager yet: the vacancy at Lakeside is advertised.",
+  N20: "No project manager yet. Student Affairs names a person by the end of October.", M4: "No project manager yet. Trainer hours are clarified with Student Affairs.", A3: "Ten wiring closets were missing on the old plan: see the change request of 12 October.",
+  C1: "Final bill of the supplier is with Finance; the transfer is due this month.",
+};
 const SU_EXTRA = { N1: 4100000, A1: 61800000, A2: 36500000, M5: 31000000, N13: 15800000 };
 const months = (a, b) => Math.round((new Date(b) - new Date(a)) / (864e5 * 30.4375));
 const prefix = (o) => (o === "Trust" ? "ET" : "EU");
@@ -159,17 +176,17 @@ const projects = P.map((p) => {
   const rel = p.released ?? 0;
   const appr = ["approved", "closed"].includes(p.stage);
   return {
-    id: uid("b0000001"), code: `${prefix(p.org)}.27${c.code.slice(1, 5)}-${String(n).padStart(2, "0")}`, name: p.name,
+    id: uid("b0000001"), code: `${prefix(p.org)}.27${c.code.slice(0, 4)}-${String(n).padStart(2, "0")}`, name: p.name,
     sector_id: sec(p.sector), region_id: reg(["Northbridge", "Central Office", "Hostels"].includes(p.campus) ? "North Region" : ["Lakeside", "Eastgate"].includes(p.campus) ? "Central Region" : "South Region"),
     segment_id: seg(p.org), cost_center_id: c.id, project_type: p.type || "Budgeted", priority: p.priority,
     workflow_stage: p.stage, su_requested_amount: p.su ?? SU_EXTRA[p.key] ?? Math.round(p.df * 1.25 / 5000) * 5000,
-    df_recommended_amount: p.df, bac: p.bac ?? 0, amount_released: rel, payments_made: p.paid ?? 0,
+    df_recommended_amount: p.df, bac: p.bac ?? 0, amount_released: rel, payments_made: paidNet(p.key),
     is_carry_forward: false, payments_pending: !!p.pending, start_date: p.start, end_date: p.end,
     duration_months: months(p.start, p.end), pct_complete: p.pct ?? 0, manual_schedule_flag: null, manual_budget_flag: null,
-    notes: null, created_at: "2026-07-03T06:00:00Z", updated_at: "2026-10-01T06:00:00Z", fiscal_year: FY,
+    notes: NOTES[p.key] || null, created_at: "2026-07-03T06:00:00Z", updated_at: "2026-10-01T06:00:00Z", fiscal_year: FY,
     strategic_priority: p.strat, actual_start_date: p.release || null, actual_end_date: p.actual_end || null,
-    budget_release_date: p.release || null, scope_change: !!p.scope_change, campus: p.campus, campus_id: campusId(p.campus),
-    portfolio: p.portfolio || "capex", actual_cost: appr ? rel : 0, pcd_received_date: p.pcd || null,
+    budget_release_date: p.release || null, scope_change: !!p.scope_change, pcr: PCRS.some((c) => c.k === p.key), campus: p.campus, campus_id: campusId(p.campus),
+    portfolio: p.portfolio || "capex", actual_cost: appr ? booked(p.key) : 0, pcd_received_date: p.pcd || null,
     _key: p.key, _pm: p.pm, _pmdc: !!p.pmdc, _plan: p.plan,
   };
 });
@@ -186,141 +203,45 @@ const healthOf = (cpi, spi) => { const has = v => v != null && isFinite(v) && v 
   const w = Math.min(has(cpi) ? cpi : 9, has(spi) ? spi : 9); return w >= 0.95 ? "Healthy" : w >= 0.90 ? "Attention Required" : w >= 0.80 ? "At Risk" : "Critical"; };
 const perfStatus = (v) => v == null || !isFinite(v) || v <= 0 ? "No data" : v >= 0.95 ? "Healthy" : v >= 0.90 ? "Watch" : "At Risk";
 
-/* ── Assignments (site-wise managers), RACI ─────────────────────────────── */
-const project_assignments = projects.filter(p => p._pm).map(p => ({ id: uid("a5510001"), user_id: PM[p._pm].id, project_id: p.id, assigned_by: PMO.id, assigned_at: "2026-07-03T06:30:00Z" }));
-const project_raci = projects.filter(p => p._pm).flatMap(p => [
-  { id: uid("ac100001"), project_id: p.id, raci_role: "responsible", user_id: PM[p._pm].id, person_name: PM[p._pm].full_name, person_title: "Project Manager", sort_order: 0 },
-  { id: uid("ac100001"), project_id: p.id, raci_role: "informed", user_id: PMO.id, person_name: "Project Management Office", person_title: "PMO", sort_order: 0 }]);
+/* ── Assignments (one manager per project, two on the library), RACI ────── */
+const SECOND = [["A2", "imran", "2026-09-28T07:00:00Z", "Project Manager, power and data works"]];   // a second manager since the works began
+const project_assignments = [...projects.filter(p => p._pm).map(p => ({ id: uid("a5510001"), user_id: PM[p._pm].id, project_id: p.id, assigned_by: PMO.id, assigned_at: "2026-07-03T06:30:00Z" })),
+  ...SECOND.map(([k, who, assigned_at]) => ({ id: uid("a5510001"), user_id: PM[who].id, project_id: byKey(k).id, assigned_by: PMO.id, assigned_at }))];
+const headOf = (p) => UNIT_HEAD[P.find((x) => x.key === p._key).ccode];
+const project_raci = projects.filter(p => p._pm).flatMap(p => { const row = (raci_role, person_name, person_title, user_id = null, sort_order = 0) => ({ id: uid("ac100001"), project_id: p.id, raci_role, user_id, person_name, person_title, sort_order });
+  const two = SECOND.find((x) => x[0] === p._key), head = headOf(p), dir = DIRECTOR[p.campus], runs = ["approved", "closed", "mt_review"].includes(p.workflow_stage);
+  return [row("responsible", PM[p._pm].full_name, "Project Manager", PM[p._pm].id), ...(two ? [row("responsible", PM[two[1]].full_name, two[3], PM[two[1]].id, 1)] : []),
+    ...(runs ? [row("accountable", head[0], head[1]), row("consulted", ...(dir[0] === head[0] ? ["Rabia Thornton", "Director Finance", GUESTS.df.id] : [dir[0], dir[1]]))] : []), row("informed", "Project Management Office", "PMO", PMO.id)]; });
 
-/* ── Risks: one per project, spread over all nine matrix cells, one critical ─ */
-// [key, title, category, probability, impact, owner, mitigation, identified, status, tag]
-const RISKS = [
-  ["D2", "Ageing generator could fail before the overhaul is approved", "technical", "high", "high", "Hira Brookes", "Load test every week; a hired standby set is on call for the ICU.", "2026-09-28", "open"],
-  ["A1", "Simulator delivery from the overseas vendor may slip", "vendor", "high", "medium", "Nadia Fairweather", "Weekly call with the vendor; customs agent appointed; installation planned around the new date.", "2026-08-20", "open", "story"],
-  ["A7", "Furniture supplier is behind on the last batch", "vendor", "high", "medium", "Zara Kingsley", "Penalty clause invoked; partial delivery accepted for the exam week.", "2026-09-30", "open"],
-  ["A13", "Theatre schedule leaves few windows to fit the lights", "schedule", "high", "medium", "Hira Brookes", "Night installation agreed with the theatre manager, one theatre at a time.", "2026-08-12", "open"],
-  ["N13", "Current UPS batteries are near end of life", "technical", "high", "medium", "Imran Ashdown", "Battery health checked monthly until replacement.", "2026-07-24", "monitoring"],
-  ["A4", "Monitor integration with the hospital network needs vendor engineers", "technical", "medium", "high", "Hira Brookes", "Integration test booked before installation in each bay.", "2026-08-26", "open"],
-  ["M1", "Pharmacy robot needs a dedicated power line", "technical", "medium", "high", "Hira Brookes", "Electrical survey requested from facilities.", "2026-10-07", "open"],
-  ["A3", "Added access switches may need a further budget request", "financial", "medium", "high", "Imran Ashdown", "Scope change costed; savings sought in the installation line first.", "2026-09-16", "open"],
-  ["E1", "Rain could delay the roof works", "schedule", "high", "low", "Faisal Stonebridge", "Start the works after the monsoon; temporary covers on standby.", "2026-08-04", "monitoring"],
-  ["N7", "Neighbour dispute over the boundary line", "regulatory", "high", "low", "Faisal Stonebridge", "Survey by the land office before the PDD is submitted.", "2026-09-09", "open"],
-  ["A2", "Digital commons furniture colours not yet approved", "resource", "medium", "medium", "Omar Linfield", "Samples sent to the library committee.", "2026-08-03", "open"],
-  ["A5", "Roof load assessment may require reinforcement", "technical", "medium", "medium", "Faisal Stonebridge", "Structural engineer visit scheduled.", "2026-09-05", "open"],
-  ["A8", "Old dental chairs must be removed without stopping clinics", "schedule", "medium", "medium", "Nadia Fairweather", "Replace two chairs at a time.", "2026-08-28", "monitoring"],
-  ["A10", "Fume hood ducting route crosses a lecture hall", "safety", "medium", "medium", "Maryam Holloway", "Work outside teaching hours with a safety officer.", "2026-10-12", "open"],
-  ["A6", "Hostel occupancy limits the hours contractors can work", "schedule", "medium", "medium", "Faisal Stonebridge", "Night and weekend shifts agreed with the warden.", "2026-07-18", "monitoring"],
-  ["A11", "Camera positions need hostel privacy approval", "regulatory", "low", "high", "Faisal Stonebridge", "Positions reviewed with student affairs before fixing.", "2026-08-11", "open"],
-  ["N3", "Steam supply may not support the new machines", "technical", "low", "high", "Hira Brookes", "Boiler capacity check requested.", "2026-09-21", "open"],
-  ["A12", "AV system may not fit the existing ceiling grid", "technical", "medium", "low", "Zara Kingsley", "Site survey with the vendor before order.", "2026-10-09", "open"],
-  ["D1", "Light spill may draw complaints from neighbours", "regulatory", "medium", "low", "Maryam Holloway", "Shielded fittings specified in the PDD.", "2026-09-24", "open"],
-  ["A9", "Office must stay open during admissions week", "schedule", "low", "medium", "Imran Ashdown", "Phased works around the admissions calendar.", "2026-09-11", "monitoring"],
-  ["S2", "Radiation shielding approval may take longer than planned", "regulatory", "low", "medium", "Nadia Fairweather", "Shielding plan sent early to the regulator.", "2026-10-02", "open"],
-  ["M2", "Specimen storage must move during renovation", "resource", "low", "low", "Maryam Holloway", "Temporary store arranged in the old lab.", "2026-09-26", "open"],
-  ["E3", "Locker sizes may not suit lab coats and bags", "resource", "low", "low", "Nadia Fairweather", "Sample locker trial with students.", "2026-10-05", "monitoring"],
-];
+/* ── Risks: world/risks.mjs ─────────────────────────────────────────────── */
 const sevOf = V.sevOf;
 const addDays = (d, n) => new Date(day(d) * 864e5 + n * 864e5).toISOString().slice(0, 10);
-const project_risks = RISKS.map(([k, title, category, probability, impact, owner, mitigation_plan, identified, status, tag]) => {
-  const rev = [addDays(identified, 14), "2026-10-13"].sort()[0] < identified ? identified : [addDays(identified, 14), "2026-10-13"].sort()[0];
-  return { id: uid("e1500001"), project_id: byKey(k).id, title, description: null, category, probability, impact, status, owner, mitigation_plan,
-    date_identified: identified, date_last_reviewed: tag === "story" ? "2026-10-08" : rev, created_by: PMO.id, created_by_name: PMO.username,
-    created_at: `${identified}T07:00:00Z`, updated_at: `${tag === "story" ? "2026-10-08" : rev}T07:00:00Z`, _story: tag === "story" };
-});
+const project_risks = RISKS.map(([k, title, category, probability, impact, owner, mitigation_plan, identified, status, reviewed, description]) => ({
+  id: uid("e1500001"), project_id: byKey(k).id, title, description, category, probability, impact, status, owner, mitigation_plan, date_identified: identified, date_last_reviewed: reviewed,
+  created_by: PMO.id, created_by_name: PMO.username, created_at: `${identified}T07:00:00Z`, updated_at: `${reviewed}T07:00:00Z`, _story: k === "A1" }));
 const scored = (risks) => V.scored(risks, projects);
 
-/* ── e-Proposal PDDs ─────────────────────────────────────────────────────────── */
-const pddItems = {
-  A1: [["High-fidelity adult patient simulator", 2, "No", 9850000], ["Paediatric patient simulator", 1, "No", 7400000], ["IV and injection task trainers", 12, "No", 185000],
-       ["Airway management trainers", 6, "No", 310000], ["AV debriefing and recording system", 1, "Set", 6950000], ["Hospital beds with mattresses", 10, "No", 420000],
-       ["Medical gas and electrical works", 1, "Job", 5600000], ["Skills lab furniture and storage", 1, "Lot", 4220000]],
-  A2: [["Study pods (4-seat)", 12, "No", 1150000], ["Collaboration screens", 6, "No", 640000], ["Self-service book kiosks", 2, "No", 2350000], ["Electrical and data works", 1, "Job", 4900000], ["Furniture and acoustic panels", 1, "Lot", 4510000]],
-  A3: [["Core switches", 2, "No", 5600000], ["Distribution switches", 10, "No", 640000], ["Installation and cut-over", 1, "Job", 1250000]],
-  A4: [["Bedside patient monitors", 12, "No", 1450000], ["Central monitoring station", 1, "Set", 3850000], ["Network integration", 1, "Job", 2600000], ["Installation and staff training", 1, "Job", 1950000]],
-  A5: [["Solar panels 550 W", 300, "No", 42000], ["Inverters 50 kW", 2, "No", 2850000], ["Mounting structure", 1, "Lot", 2330000], ["Installation and net metering", 1, "Job", 1850000]],
-  A6: [["Sanitary fittings (WCs, basins, showers)", 1, "Lot", 3150000], ["Floor and wall tiling", 1, "Job", 2480000], ["Plumbing and drainage works", 1, "Job", 2650000], ["Electric water heaters", 12, "No", 130000]],
-  A7: [["Examination desks", 240, "No", 17500], ["Examination chairs", 240, "No", 6500], ["Invigilation podiums", 4, "No", 85000], ["Delivery and assembly", 1, "Job", 120000]],
-  A8: [["Dental chair units", 8, "No", 1450000], ["Compressor and suction plant", 1, "Set", 1650000], ["Installation and plumbing", 1, "Job", 780000], ["Operator stools", 16, "No", 18000]],
-  A9: [["Counter and workstations", 1, "Lot", 2350000], ["Waiting area seating", 40, "No", 32000], ["Flooring and lighting", 1, "Job", 1350000]],
-  D1: [["LED floodlight fixtures 1000 W", 24, "No", 160000], ["Steel lighting masts", 6, "No", 470000], ["Cabling and control panel", 1, "Job", 1310000], ["Installation", 1, "Job", 780000]],
-  N3: [["Industrial washer-extractors", 3, "No", 1650000], ["Tumble dryers", 3, "No", 950000], ["Flatwork ironer", 1, "No", 1520000], ["Installation", 1, "Job", 560000]],
-};
-const DELIV_KEYS = ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "D1"];
-const items = (k) => pddItems[k].map(([description, qty, unit, unit_cost]) => ({ description, qty, unit, unit_cost, total: qty * unit_cost }));
-const sumItems = (k) => items(k).reduce((s, i) => s + i.total, 0);
-const HIST = [  // id, number, key, status, received, decided
-  [102, "PDD-2027-002", "A6", "All Approved", "2026-07-03T05:30:00Z", "09 Jul 2026 10:40 AM"],
-  [103, "PDD-2027-003", "A7", "All Approved", "2026-07-06T06:15:00Z", "13 Jul 2026 12:05 PM"],
-  [104, "PDD-2027-004", "A1", "All Approved", "2026-07-08T06:20:00Z", "16 Jul 2026 11:05 AM"],
-  [107, "PDD-2027-007", "A2", "All Approved", "2026-07-06T09:10:00Z", "14 Jul 2026 03:40 PM"],
-  [109, "PDD-2027-009", "A3", "All Approved", "2026-07-09T05:00:00Z", "17 Jul 2026 10:15 AM"],
-  [110, "PDD-2027-010", "A4", "All Approved", "2026-07-21T07:40:00Z", "05 Aug 2026 12:20 PM"],
-  [112, "PDD-2027-012", "A8", "All Approved", "2026-08-03T07:30:00Z", "12 Aug 2026 12:30 PM"],
-  [115, "PDD-2027-015", "A5", "All Approved", "2026-08-10T04:45:00Z", "21 Aug 2026 02:10 PM"],
-  [118, "PDD-2027-018", "A9", "All Approved", "2026-08-20T08:00:00Z", "28 Aug 2026 09:50 AM"],
-  [121, "PDD-2027-021", "D1", "PMO Approved", "2026-09-20T06:00:00Z", "09 Oct 2026 11:30 AM"],
-  [119, "PDD-2027-019", "N3", "Not Approved", "2026-09-02T05:30:00Z", "11 Sep 2026 04:20 PM"],
-];
-const pddRow = (id, num, p, status, received, decided, extra = {}) => ({
-  id, pdd_number: num, project_name: p.name, campus: p.campus, initiated_by: PM[p._pm]?.full_name || "Campus Office", initiated_by_designation: "Project Manager",
-  initiated_by_email: PM[p._pm]?.email || null, su_head: "Head of Unit (sample)", project_type: "Budgeted", cost_center: cc(P.find(x => x.key === p._key).ccode).name,
-  grand_total: extra.grand ?? sumItems(p._key), estimated_total: extra.grand ?? sumItems(p._key), currency: "PKR", start_date: p.start_date, finish_date: p.end_date,
-  submitted_on: received.slice(0, 10), received_at: received, epdd_status: status, epdd_status_code: null, queue: extra.queue || "status", epdd_url: null,
-  source_created_at: received, source_updated_at: received, content_hash: `sim-${id}`, raw: {}, is_history: extra.queue !== "manage",
-  detail_needed: false, detail_synced_at: received, linked_project_id: status === "Not Approved" ? null : p.id, link_source: status === "Not Approved" ? null : "auto",
-  first_seen_at: received, last_synced_at: NOW, changed_at: received, seen_at: extra.queue === "manage" ? null : received, seen_by: extra.queue === "manage" ? null : PMO.id,
-  approvals: decided ? [{ kind: "decision", role: "PMO Reviewer", name: "PMO Reviewer (sample)", status: status === "Not Approved" ? "Rejected" : "Recommended", when: decided,
-    reason: status === "Not Approved" ? "Quotations missing; please attach two quotations." : null, recommendation_cost: null, update_reason: null, updated_by: null },
-    ...(status !== "Not Approved" ? [{ kind: "decision", role: "Manager PMO", name: "Manager PMO (sample)", status: "Recommended", when: decided, reason: null, recommendation_cost: null, update_reason: null, updated_by: null }] : [])] : [],
-  pdd: extra.pdd || {},
-});
-const docSlots = (quote) => [
-  { category: "general", group: "General", title: "Deliverables (Annexure A)", file: "Deliverables_AnnexA.pdf" },
-  { category: "general", group: "General", title: "Business Plan (Annexure B)", file: "Business_Plan_AnnexB.pdf" },
-  { category: "simpleprocurement", group: "Simple Procurement", title: "Quotations", file: quote }];
-const epdd_pdds = HIST.map(([id, num, k, st, rec, dec]) => {
-  const p = byKey(k);
-  return pddRow(id, num, p, st, rec, dec, { pdd: pddItems[k] ? { project_name: p.name, items: items(k), grand_total: sumItems(k), estimated_total: sumItems(k), currency: "PKR",
-    doc_types: ["General", "Simple Procurement"], file_slots: docSlots("Quotation_Vendor1.pdf") } : {} });
-});
-// The incoming PDD (PMO Review): Budgeted, linked automatically to N1, PKR 525,000 over DF -> code check fails.
-const N1 = byKey("N1");
-const newItems = [["Glass display cabinets, floor standing", 8, "No", 245000], ["Wall-mounted specimen cases", 6, "No", 140000], ["LED cabinet lighting", 14, "No", 22500], ["Specimen labelling and mounting", 1, "Lot", 860000], ["Installation and transport", 1, "Job", 150000]]
-  .map(([description, qty, unit, unit_cost]) => ({ description, qty, unit, unit_cost, total: qty * unit_cost }));
-const newGrand = newItems.reduce((s, i) => s + i.total, 0);
-const newPdd = {
-  project_name: N1.name, campus: "Hillview Medical College", project_type: "Budgeted", cost_center: cc("9201000").name, currency: "PKR",
-  date: "2026-10-14", start_date: "2026-11-15", finish_date: "2027-02-28", estimated_duration: "3 months 13 days",
-  problem: "The anatomy museum keeps its specimens in old open shelving, so students cannot study them safely and some specimens are deteriorating.",
-  opportunity: "Proper cases would let every first and second year student use the museum for self-study between practical sessions.",
-  proposed_solution: "Install sealed glass display cabinets and wall cases with lighting, then relabel and remount the collection.",
-  objectives: "Display the full specimen collection in sealed cases before the spring term and open the museum for self-study four days a week.",
-  success_criteria: "All 180 specimens displayed in sealed cases; museum open 4 days a week; student feedback score of at least 4 out of 5.",
-  stakeholders: "Anatomy department, first and second year students, facilities office.",
-  related_target: "Teaching & Learning Excellence: better practical teaching spaces.", description: "Display cabinets and lighting for the anatomy museum at Hillview.",
-  risks: [{ risk: "Specimens may be damaged while being moved", impact: "Loss of teaching material" }, { risk: "Cabinet supplier lead time", impact: "Museum opens late" }],
-  experts: [{ name: "Anatomy curator (sample)", email: "curator@university.example" }], strategic_priorities: [TL], strategic_themes: [],
-  items: newItems, grand_total: newGrand, estimated_total: newGrand, doc_types: ["General", "Simple Procurement"],
-  file_slots: docSlots("Quotation_DisplayCases.pdf"),
-};
-const incoming = pddRow(124, "PDD-2027-024", N1, "Campus Director Approved", "2026-10-14T11:20:00Z", null, { queue: "manage", grand: newGrand, pdd: newPdd });
-incoming.campus = "Hillview Medical College"; incoming.initiated_by = "Nadia Fairweather";
-epdd_pdds.push(incoming);
+/* ── Proposals (PMO Review): world/pdds.mjs, checked by the portal's own rules ── */
 const planForReview = projects.filter(p => p.portfolio === "capex").map(p => ({ ...p, cost_centers: { name: CC.find(c => c.id === p.cost_center_id).name } }));
-const files = [ ["general", "Deliverables (Annexure A)", "Deliverables_AnnexA.pdf"], ["general", "Business Plan (Annexure B)", "Business_Plan_AnnexB.pdf"], ["simpleprocurement", "Quotations", "Quotation_DisplayCases.pdf"] ]
-  .map(([category, title, file_name], i) => ({ id: 900 + i, pdd_id: 124, category, title, file_name, status: "done", sha256: `sim${i}`, mime: "application/pdf", size_bytes: 180000 }));
-const rv = reviewPdd({ ...incoming, linked_project_id: null, link_source: null }, files, planForReview);
-incoming.linked_project_id = rv.linked?.id ?? null; incoming.link_source = rv.linkSource;
+const prop = buildProposals({ uid, NOW, byKey, P, cc, PMO, PM, SIZES, reviewPdd, plan: planForReview });
+const { epdd_pdds, epdd_files, epdd_reviews, epdd_file_readings } = prop;
 
-/* ── Deliverables (from approved PDD lines); ticks agree with the WBS ──── */
-const DELIVERED = { A1: { 3: "2026-10-12", 4: "2026-10-12", 6: "2026-09-28", 8: "2026-10-05" }, A2: { 1: "2026-09-15", 2: "2026-09-15", 5: "2026-10-02" },
-  A3: { 1: "2026-08-30", 2: "2026-08-30" }, A6: { 1: "2026-09-12", 2: "2026-10-02", 4: "2026-10-08" }, A7: { 2: "2026-09-25", 3: "2026-09-25" }, A5: { 1: "2026-10-01" }, A8: { 4: "2026-09-20" }, A9: { 2: "2026-10-07" } };
-const project_deliverables = DELIV_KEYS.flatMap(k => items(k).map((it, i) => ({
-  id: uid("de100001"), project_id: byKey(k).id, source: "pdd", pdd_id: epdd_pdds.find(e => e.linked_project_id === byKey(k).id && e.queue === "status").id,
-  line_no: i + 1, title: it.description, qty: it.qty, unit: it.unit, unit_cost: it.unit_cost, total: it.total, currency: "PKR", confirmed: true, superseded: false,
-  prev_unit_cost: null, prev_total: null, price_changed_at: null,
-  status: DELIVERED[k]?.[i + 1] ? "delivered" : "not_started", status_date: DELIVERED[k]?.[i + 1] || null, note: null, sort_order: i + 1,
-  created_at: "2026-10-06T06:00:00Z", updated_at: DELIVERED[k]?.[i + 1] ? `${DELIVERED[k][i + 1]}T09:00:00Z` : "2026-10-06T06:00:00Z" })));
+/* ── Change requests (their documents and readings: world/folder.mjs) ───── */
+const project_pcrs = PCRS.map((c) => { const p = byKey(c.k); return { id: uid("9c40001"), project_id: p.id, attachment_id: null, file_name: c.file, pcr_date: c.date, change_name: c.name, pcr_label: c.label, strategic_unit: headOf(p)[1].replace(/^(Dean|Director|Head of|Campus Director), ?/, ""), form_project_id: p.code, form_project_name: p.name,
+  problem: c.problem, description: c.description, justification: c.justification, impact: c.impact, change_types: c.types, currency: "PKR", baseline_cost: c.baseline, additional_cost: c.additional, revised_cost: c.baseline + c.additional, baseline_duration: null, start_date: c.start, finish_date: c.finish,
+  deliverables: c.deliverables.map((d) => ({ item: d.description, qty: d.qty, unit: d.unit, unit_cost: d.unit_cost, total: d.total })), approvals: c.approvals.map((x) => ({ role: x.label, name: x.name, status: x.date ? "signed" : "pending", date: x.date })),
+  checks: c.approvals.some((x) => !x.date) ? [`Not signed yet: ${c.approvals.filter((x) => !x.date).map((x) => x.label).join(" and ")}.`] : [], model: "claude-opus-5-6", read_at: c.read, confirmed: !!c.confirmed, confirmed_by: c.confirmed ? PMO.id : null, confirmed_at: c.confirmed, created_at: c.read, updated_at: c.confirmed || c.read, _k: c.k, _added: c.added || null }; });
+
+/* ── Deliverables: the lines of the approved proposals, one change request, one line revised by the PMO ─ */
+const DELIV_KEYS = ["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "D1", "D4"];
+const sumItems = (k) => itemsOf(k).reduce((n, i) => n + i.total, 0);
+const NOT_REVISED = { revised_title: null, revised_qty: null, revised_unit: null, revised_unit_cost: null, revised_total: null, revised_reason: null, revised_at: null, revised_by: null, revised_by_name: null };
+const REVISED = { A2: { 3: { revised_title: "Self-service book kiosk", revised_qty: 1, revised_unit: "No", revised_unit_cost: 2350000, revised_total: 2350000, revised_reason: "One kiosk handles twice the busiest hour. The amount of the second one buys five quiet booths (1st PCR, approved on 9 September).", revised_at: "2026-09-10T06:12:00Z", revised_by: PMO.id, revised_by_name: PMO.full_name } } };
+const deliverable = (k, source, line_no, it, sort_order, over) => { const [status, status_date, note] = lineState(k, source === "pcr" ? "pcr" : line_no), made = over.created_at || "2026-10-06T06:00:00Z";
+  return { id: uid("de100001"), project_id: byKey(k).id, source, pdd_id: null, pcr_id: null, line_no, title: it.description, qty: it.qty, unit: it.unit, unit_cost: it.unit_cost, total: it.total, currency: "PKR", confirmed: true, superseded: false, prev_unit_cost: null, prev_total: null, price_changed_at: null,
+    status, status_date, note, sort_order, ...NOT_REVISED, ...(source === "pdd" ? REVISED[k]?.[line_no] : null), created_at: made, updated_at: status_date ? `${status_date}T09:00:00Z` : made, ...over }; };
+const project_deliverables = DELIV_KEYS.flatMap((k) => { const list = itemsOf(k), pdd = epdd_pdds.find((e) => e.linked_project_id === byKey(k).id && /Approved/.test(e.epdd_status) && !/^Not/.test(e.epdd_status));
+  return [...list.map((it, i) => deliverable(k, "pdd", i + 1, it, i + 1, { pdd_id: pdd.id })), ...project_pcrs.filter((c) => c._k === k && c._added).flatMap((c) => PCRS.find((x) => x.k === k).deliverables.map((it, i) => deliverable(k, "pcr", i + 1, it, list.length + i + 1, { pcr_id: c.id, created_at: c._added })))]; });
 
 /* ── Cash-flow plan: hump-shaped phasing, exactly DF per project ─────────── */
 const FYM = []; { let y = 2026, m = 7; for (let i = 0; i < 12; i++) { FYM.push(`${y}-${String(m).padStart(2, "0")}-01`); if (++m > 12) { m = 1; y++; } } }
@@ -346,7 +267,7 @@ const L = []; const log = (at, k, action, oldv, newv, actor = PMO) => { const p 
   L.push({ id: L.length + 1, actor_id: actor.id, actor_name: actor.username, actor_role: actor.role, action, entity_type: "projects", entity_id: p.id,
     summary: action === "stage_changed" ? `Project "${p.name}" moved ${oldv.workflow_stage} -> ${newv.workflow_stage}` : `Project "${p.name}" updated`,
     details: { changed, old: oldv, new: newv, label: p.name }, created_at: at }); };
-const REL = (k, d) => [{ amount_released: 0, budget_release_date: null, actual_start_date: null, actual_cost: 0 }, { amount_released: byKey(k).amount_released, budget_release_date: d, actual_start_date: d, actual_cost: byKey(k).actual_cost }];
+const REL = (k, d) => [{ amount_released: 0, budget_release_date: null, actual_start_date: null }, { amount_released: byKey(k).amount_released, budget_release_date: d, actual_start_date: d }];
 // August (after 21 Aug floor)
 log("2026-08-25T06:10:00Z", "A8", "updated", ...REL("A8", "2026-08-25"));
 log("2026-08-28T09:00:00Z", "C2", "stage_changed", { workflow_stage: "approved", actual_end_date: null, pct_complete: 80, pcd_received_date: null }, { workflow_stage: "closed", actual_end_date: "2026-08-24", pct_complete: 100, pcd_received_date: "2026-08-28" });
@@ -354,7 +275,9 @@ log("2026-08-28T09:00:00Z", "C2", "stage_changed", { workflow_stage: "approved",
 log("2026-09-01T05:20:00Z", "A5", "updated", ...REL("A5", "2026-09-01"));
 log("2026-09-04T07:45:00Z", "A9", "stage_changed", { workflow_stage: "mt_review", bac: 0 }, { workflow_stage: "approved", bac: 4980000 });
 log("2026-09-10T06:30:00Z", "A9", "updated", ...REL("A9", "2026-09-10"));
-log("2026-09-12T08:15:00Z", "A1", "updated", { pct_complete: 25 }, { pct_complete: 38 });
+log("2026-09-02T06:22:00Z", "A4", "updated", { pcr: false }, { pcr: true });
+log("2026-09-04T07:32:00Z", "A2", "updated", { pcr: false }, { pcr: true });
+log("2026-09-11T05:40:00Z", "A4", "updated", { bac: 25800000 }, { bac: 27300000 });
 log("2026-09-15T09:30:00Z", "E1", "stage_changed", { workflow_stage: "df_review" }, { workflow_stage: "ed_review" });
 log("2026-09-18T10:05:00Z", "C1", "stage_changed", { workflow_stage: "approved", actual_end_date: null, pct_complete: 90 }, { workflow_stage: "closed", actual_end_date: "2026-09-18", pct_complete: 100 });
 log("2026-09-23T06:50:00Z", "E1", "stage_changed", { workflow_stage: "ed_review" }, { workflow_stage: "mt_review" });
@@ -367,173 +290,62 @@ log("2026-10-06T06:40:00Z", "M1", "updated", { amount_released: 0, budget_releas
 log("2026-10-08T10:05:00Z", "A12", "stage_changed", { workflow_stage: "mt_review", bac: 0 }, { workflow_stage: "approved", bac: 12800000 });
 log("2026-10-09T07:20:00Z", "A10", "updated", ...REL("A10", "2026-10-09"));
 log("2026-10-12T05:20:00Z", "D1", "stage_changed", { workflow_stage: "identified" }, { workflow_stage: "df_review" });
+log("2026-10-12T09:40:00Z", "S2", "stage_changed", { workflow_stage: "pdd_not_submitted" }, { workflow_stage: "identified" });
+log("2026-10-13T05:10:00Z", "D4", "stage_changed", { workflow_stage: "identified" }, { workflow_stage: "df_review" });
+log("2026-10-13T07:46:00Z", "A3", "updated", { pcr: false }, { pcr: true });
+// progress as the managers reported it, entered by the PMO in one sitting
+for (const [k, was] of [["A1", 31], ["A2", 41], ["A6", 80], ["A8", 34], ["A9", 33], ["A11", 44]]) log(`2026-10-08T05:${String(41 + (L.length % 7)).padStart(2, "0")}:00Z`, k, "updated", { pct_complete: was }, { pct_complete: byKey(k).pct_complete });
+for (const [k, was] of [["A1", 25], ["A3", 52], ["A7", 70], ["A13", 60]]) log(`2026-09-22T06:${String(10 + (L.length % 6)).padStart(2, "0")}:00Z`, k, "updated", { pct_complete: was }, { pct_complete: k === "A1" ? 31 : byKey(k).pct_complete });
+// actual cost as booked in SAP, taken over after the reading of 14 October
+for (const [k, was] of [["A1", 13689000], ["A2", 11075000], ["A4", 4250000], ["A8", 3768000], ["A9", 705000], ["A10", 0]]) log(`2026-10-14T05:${String(20 + (L.length % 8)).padStart(2, "0")}:00Z`, k, "updated", { actual_cost: was }, { actual_cost: byKey(k).actual_cost });
 const activity_log = [...L].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
 /* ── Carry forward, SU list ─────────────────────────────────────────────── */
-const CF_STATUS = ["Work in Progress", "Project Closed", "PCD Received", "Open With Procurement", "Open With Finance"];
-const cfAmts = [12450000, 9875500, 8640000, 7210250, 6300000, 5985000, 4720000, 4310500, 3950000, 3400000, 2865000, 2510000, 2240000, 1980750, 1755000, 1430000, 1215000, 980000, 845500, 620000, 410000, 295000, 168250, -215000];
-const cfNames = ["Hostel Block B Renovation", "Medical Library Journals 2025", "Hospital OT Ventilation", "Northbridge Lift Modernisation", "Lakeside Sports Ground Levelling", "Dental Lab Furnaces",
-  "Campus Shuttle Bus", "Server Room Cooling", "Eastgate Admin Block Paint", "Westfield Greenhouse", "Hillview Skills Lab Phase 1", "Riverside Ward Curtains", "Exam Scanners",
-  "Library RFID Gates", "Central Office Meeting Room AV", "Cafeteria Chillers", "Physiotherapy Equipment", "Student Card Printers", "Signage Replacement", "Hostel Mattresses",
-  "Fire Extinguisher Refill", "Garden Benches", "Security Barriers", "Vendor credit: returned projectors"];
-const carry_forward_projects = cfAmts.map((amount, i) => ({ id: uid("cf500001"), code: `EU.25${String(9100 + i)}-01`, region: REGIONS[i % 3].name, name: cfNames[i], amount,
-  status: i === 23 ? "Open With Finance" : CF_STATUS[[0, 0, 1, 0, 2, 1, 3, 0, 1, 0, 2, 1, 0, 4, 1, 0, 2, 1, 3, 1, 1, 2, 0, 4][i]], created_at: "2026-09-29T06:00:00Z" }));
+const carry_forward_projects = CARRY.map(([code, name, region, status, amount]) => ({ id: uid("cf500001"), code, region: `${region} Region`, name, amount, status, created_at: "2026-09-29T06:00:00Z" }));
 const suUnfunded = [["Northbridge Swimming Pool Covering", 28500000], ["Hillview Cadaver Cold Room", 9800000], ["Riverside MRI Suite", 145000000], ["Eastgate Hostel Block", 62000000],
   ["Westfield Observatory Dome", 18400000], ["Lakeside Mosque Extension", 7600000], ["Campus Electric Shuttle Fleet", 24000000], ["Central Office Car Park", 11250000],
   ["Hostel Gym", 5300000], ["Smart Classroom Pilot (10 rooms)", 15500000], ["Hospital Rooftop Helipad Study", 3900000], ["Faculty Housing Repairs", 13700000],
   ["Data Analytics Platform", 9100000], ["Sports Turf Pitch", 21000000], ["Dental Implant Centre", 17800000], ["Botanical Garden Irrigation", 2950000]];
 const suList = [...projects.filter(p => p.portfolio === "capex").map(p => [p.name, p.su_requested_amount]), ...suUnfunded].map(([name, amount], i) => ({ sr: i + 1, name, amount }));
 const suTotal = suList.reduce((s, x) => s + x.amount, 0);
-const cfTotal = cfAmts.reduce((s, x) => s + x, 0);
+const cfTotal = CARRY.reduce((s, x) => s + x[4], 0);
 
-/* ── Past projects: earlier fiscal years, age spread, follow-up threads ─── */
-// code, name, campus, fy, approved, released, pm, status, reason, release, start, imported last follow-up, notes
-const PAST = [
-  ["EU.239101-02", "Northbridge Library Shelving", "Northbridge", "FY 23-24", 2400000, 2400000, "omar", "closed", "Closed/PCD Received", "2023-11-20", "2023-12-01", "2026-08-30", null],
-  ["ET.239301-05", "Riverside OPD Waiting Area", "Riverside Hospital", "FY 23-24", 14500000, 14500000, "hira", "open", "No progress", "2024-03-18", "2024-04-01", "2026-09-10", "Seating vendor closed down; re-tender needed."],
-  ["EU.239104-03", "Lakeside Hostel Water Tanks", "Lakeside", "FY 23-24", 3850000, 3850000, "faisal", "open", "Snag list with the contractor", "2024-05-06", "2024-05-20", "2026-08-21", null],
-  ["EU.249101-03", "Northbridge Seminar Hall Acoustics", "Northbridge", "FY 24-25", 6850000, 6850000, "omar", "open", "In Progress", "2024-11-12", "2024-12-01", "2026-09-30", null],
-  ["ET.249201-02", "Hillview Histology Microscopes", "Hillview", "FY 24-25", 9200000, 8740000, "nadia", "open", "In Progress", "2025-01-20", "2025-02-05", "2026-09-01", null],
-  ["EU.249102-04", "Campus Firewall Licences", "Northbridge", "FY 24-25", 5250000, 5250000, "imran", "open", "In Progress", "2025-03-03", "2025-03-10", "2026-10-06", null],
-  ["ET.249202-01", "Dental Sterilisation Room", "Hillview", "FY 24-25", 5100000, 5100000, "nadia", "closed", "Closed/PCD Received", "2024-10-07", "2024-10-20", "2026-08-15", null],
-  ["EU.249106-02", "Westfield Lecture Hall Projectors", "Westfield", "FY 24-25", 2650000, 2650000, "maryam", "open", "Awaiting final invoice", "2025-04-14", "2025-04-28", "2026-08-12", null],
-  ["EU.259104-01", "Lakeside Playground Fencing", "Lakeside", "FY 25-26", 3150000, 3150000, "faisal", "open", "In Progress", "2025-11-10", "2025-11-24", "2026-10-05", null],
-  ["EU.259105-02", "Eastgate Computer Lab 2", "Eastgate", "FY 25-26", 11800000, 11800000, "zara", "open", "In Progress", "2025-12-15", "2026-01-10", "2026-09-18", null],
-  ["EU.259106-01", "Westfield Lab Benches", "Westfield", "FY 25-26", 4600000, 4600000, "maryam", "open", "No progress", "2025-09-01", "2025-09-15", "2026-09-18", "Bench design under review by the department."],
-  ["EU.259107-02", "Hostel Kitchen Exhaust", "Hostels", "FY 25-26", 2780000, 2780000, "faisal", "open", "In Progress", "2026-05-11", "2026-05-20", null, null],
-  ["ET.259301-03", "Hospital Nurse Call System", "Riverside Hospital", "FY 25-26", 7900000, 6320000, "hira", "open", "No progress", "2026-04-02", "2026-04-20", "2026-09-05", null],
-  ["ET.259001-01", "Central Office Solar Backup", "Central Office", "FY 25-26", 3600000, 3600000, "imran", "open", "In Progress", "2026-06-02", "2026-06-15", null, null],
-  ["EU.259105-04", "Eastgate Sports Hall Lighting", "Eastgate", "FY 25-26", 1950000, 1950000, "zara", "closed", "Closed/PCD Received", "2025-10-20", "2025-11-03", "2026-07-30", null],
-  ["ET.259202-02", "Hillview Dental X-ray Sensors", "Hillview", "FY 25-26", 4300000, 2150000, "nadia", "open", "In Progress", "2026-06-22", "2026-07-01", "2026-09-28", null],
-];
-const past_projects = PAST.map(([code, name, campus, fiscal_year, approved_amount, released_amount, pm, status, reason_open, budget_release_date, start_date, last_followed_up, notes]) => ({
-  id: uid("9a570001"), code, name, campus, fiscal_year, approved_amount, released_amount, pm_user_id: PM[pm].id, status, reason_open, notes, last_followed_up,
-  budget_release_date, start_date, actual_start_date: budget_release_date, end_date: null, revised_end_date: null, actual_end_date: null, created_by: PMO.id,
-  created_at: "2026-09-15T06:00:00Z", updated_at: "2026-09-15T06:00:00Z" }));
+/* ── Open past projects, their conversations and statuses: world/past.mjs ── */
+const { past_projects, past_project_updates, past_pm_messages, past_chat_reads, past_project_tasks } = buildPast({ uid, PMO, PM, GUESTS });
 const pastBy = (code) => past_projects.find(p => p.code === code);
-const msg = (table, at, author, body, extra) => ({ id: uid(table === "u" ? "0b0a0001" : "0b0b0001"), author_id: author.id, author_name: author.full_name, author_role: author.role, body, created_at: at, ...extra });
-const past_project_updates = [
-  // story: the PMO asked, Nadia answered (unread by the PMO)
-  msg("u", "2026-10-01T05:40:00Z", PMO, "Nadia, two of the histology microscopes are still not installed. What is holding them, and when will they be in use?", { past_project_id: pastBy("ET.249201-02").id }),
-  msg("u", "2026-10-13T10:25:00Z", PM.nadia, "The vendor replaced the faulty stage on both units last week. Installation is booked for 20 October, and the department has agreed to sign the handover the same day.", { past_project_id: pastBy("ET.249201-02").id }),
-  // a past-projects viewer asks; the manager replies (read)
-  msg("u", "2026-09-22T06:00:00Z", PMO, "Hira, the OPD waiting area has shown no progress since March. Is the re-tender out?", { past_project_id: pastBy("ET.239301-05").id }),
-  msg("u", "2026-09-24T08:30:00Z", GUESTS.fac, "Is the original seating contract still valid, or does the re-tender replace it?", { past_project_id: pastBy("ET.239301-05").id }),
-  msg("u", "2026-09-25T07:15:00Z", PM.hira, "The original contract has lapsed. Procurement will publish the re-tender on 20 October; we expect award in November.", { past_project_id: pastBy("ET.239301-05").id }),
-  msg("u", "2026-09-18T05:50:00Z", PMO, "Zara, how many of the 40 workstations in Computer Lab 2 are working?", { past_project_id: pastBy("EU.259105-02").id }),
-  msg("u", "2026-09-18T11:05:00Z", PM.zara, "36 are in use. Four are waiting for replacement power supplies, due this month.", { past_project_id: pastBy("EU.259105-02").id }),
-  msg("u", "2026-10-05T06:20:00Z", PM.faisal, "Fencing is complete on three sides; the gate frame arrives next week.", { past_project_id: pastBy("EU.259104-01").id }),
-  msg("u", "2026-10-06T05:10:00Z", PMO, "Imran, please confirm the firewall licences are renewed to 2027 and close the item once the certificate is uploaded.", { past_project_id: pastBy("EU.249102-04").id }),
-];
-const past_pm_messages = [
-  msg("m", "2026-09-05T06:00:00Z", PMO, "Hira, the nurse call system is marked No progress. What is needed to restart it?", { pm_user_id: PM.hira.id, past_project_id: pastBy("ET.259301-03").id }),
-  msg("m", "2026-09-05T09:40:00Z", PM.hira, "The second release is needed for the ward panels. I have sent the request to Finance again.", { pm_user_id: PM.hira.id, past_project_id: pastBy("ET.259301-03").id }),
-  msg("m", "2026-09-28T06:30:00Z", PMO, "Nadia, please send the delivery note for the dental X-ray sensors when it arrives.", { pm_user_id: PM.nadia.id, past_project_id: pastBy("ET.259202-02").id }),
-  msg("m", "2026-09-30T05:15:00Z", PMO, "Faisal, a quick status on your older items, please: the Lakeside water tanks and the hostel kitchen exhaust.", { pm_user_id: PM.faisal.id, past_project_id: null }),
-  msg("m", "2026-09-30T10:45:00Z", PM.faisal, "Water tanks: the contractor fixes the last two leaks next week. Kitchen exhaust: the fans are installed; the electrical test is pending.", { pm_user_id: PM.faisal.id, past_project_id: null }),
-];
-// last_followed_up = the day of the latest message on the project (thread or tagged chat), as the triggers set it.
-for (const p of past_projects) {
-  const dates = [...past_project_updates.filter(m => m.past_project_id === p.id), ...past_pm_messages.filter(m => m.past_project_id === p.id)].map(m => m.created_at.slice(0, 10)).sort();
-  if (dates.length) p.last_followed_up = dates.at(-1);
-}
-// Read markers: the PMO has read everything except Nadia's 13 Oct reply.
-const past_chat_reads = [
-  { user_id: PMO.id, thread: `project:${pastBy("ET.249201-02").id}`, read_at: "2026-10-01T05:41:00Z" },
-  { user_id: PMO.id, thread: `project:${pastBy("ET.239301-05").id}`, read_at: "2026-09-25T09:00:00Z" },
-  { user_id: PMO.id, thread: `project:${pastBy("EU.259105-02").id}`, read_at: "2026-09-18T12:00:00Z" },
-  { user_id: PMO.id, thread: `project:${pastBy("EU.259104-01").id}`, read_at: "2026-10-05T08:00:00Z" },
-  { user_id: PMO.id, thread: `project:${pastBy("EU.249102-04").id}`, read_at: "2026-10-06T05:11:00Z" },
-  { user_id: PMO.id, thread: `pm:${PM.hira.id}`, read_at: "2026-09-05T10:00:00Z" },
-  { user_id: PMO.id, thread: `pm:${PM.nadia.id}`, read_at: "2026-09-28T06:31:00Z" },
-  { user_id: PMO.id, thread: `pm:${PM.faisal.id}`, read_at: "2026-09-30T11:00:00Z" },
-];
 
-/* ── Updates (comments) on current projects ─────────────────────────────── */
-const comments = [];
-const cmt = (k, at, author, body, parent = null, readByPmo = true) => { const c = { id: uid("c0aa0001"), project_id: byKey(k).id, parent_id: parent, author_id: author.id,
-  author_name: author.full_name, author_role: author.role, body, is_read_by_pmo: author.role === "pmo" ? true : readByPmo, created_at: at, updated_at: at }; comments.push(c); return c; };
-// Story thread (Clinical Skills Lab Upgrade): PMO question of 7 Oct, two unread replies from Nadia.
-{ const q = cmt("A1", "2026-10-07T05:15:00Z", PMO, "Nadia, the schedule shows the simulators past their baseline date. Please confirm the customs date and what is on site now.");
-  cmt("A1", "2026-10-14T11:40:00Z", PM.nadia, "Beds, furniture and all the task trainers are on site (4 of 8 items). The simulators cleared shipping on 9 October; customs clearance is now expected by 30 November, 20 days after the baseline. Installation is re-planned so handover on 29 December still holds.", q.id, false);
-  cmt("A1", "2026-10-14T11:46:00Z", PM.nadia, "Medical gas and electrical works are about 40% done. The contractor adds a second shift from Monday.", q.id, false); }
-{ const q = cmt("M1", "2026-10-06T07:00:00Z", PMO, "Hira, PKR 3.5M was released for the pharmacy robot while the project is still at MT review. What is it covering?");
-  cmt("M1", "2026-10-13T09:20:00Z", PM.hira, "It is the vendor's site survey and the power-line design, which the MT asked for before sanction. No equipment will be ordered until approval.", q.id, false); }
-{ const q = cmt("A7", "2026-10-11T06:10:00Z", PMO, "Zara, the planned finish (10 October) has passed. When does the last batch of furniture arrive?");
-  cmt("A7", "2026-10-14T06:05:00Z", PM.zara, "The supplier delivers the last 60 desks on 22 October. The hall is usable for the exams with the delivered furniture.", q.id, false); }
-{ const q = cmt("A2", "2026-09-29T05:30:00Z", PMO, "Omar, are the study pods on site?");
-  cmt("A2", "2026-09-29T10:10:00Z", PM.omar, "All 12 pods and the collaboration screens are in. Electrical and data works start on 1 October.", q.id); }
-{ const q = cmt("A3", "2026-09-16T06:00:00Z", PM.imran, "The cut-over found ten more closets that need access switches. I have raised a scope change for the extra switches.");
-  cmt("A3", "2026-09-16T08:40:00Z", PMO, "Noted. Please send the costing so we can see whether the installation line can absorb it.", q.id); }
-{ const q = cmt("A5", "2026-10-02T07:20:00Z", PM.faisal, "Panels delivered on 1 October. The structural engineer visits on 8 October before mounting starts.");
-  cmt("A5", "2026-10-02T09:00:00Z", PMO, "Thanks. Please share the engineer's note when you have it.", q.id); }
-{ const q = cmt("A4", "2026-10-05T06:45:00Z", PMO, "Hira, the ICU monitors are behind plan. Is the integration test booked?");
-  cmt("A4", "2026-10-05T10:30:00Z", PM.hira, "Booked for 21 October with the vendor's engineers. Monitors ship after the test passes.", q.id); }
-cmt("A13", "2026-10-03T08:00:00Z", PM.hira, "Four of five theatres have the new lights. Theatre 5 is booked for the night of 18 October.");
-{ const q = cmt("A6", "2026-10-09T05:30:00Z", PMO, "Faisal, is Block C on track for 31 October?");
-  cmt("A6", "2026-10-09T08:15:00Z", PM.faisal, "Yes. Tiling is finished on all floors; fixtures go in this week.", q.id); }
-cmt("A8", "2026-09-21T07:40:00Z", PM.nadia, "Operator stools delivered. Chairs arrive in two batches, the first on 26 October.");
-// comment_reads (the PMO's own; RLS scopes reads to the signed-in user)
-const comment_reads = comments.filter(c => c.author_id !== PMO.id && c.is_read_by_pmo).map(c => ({ user_id: PMO.id, comment_id: c.id, read_at: c.created_at }));
+/* ── Updates on this year's projects: world/updates.mjs ─────────────────── */
+const { comments, comment_reads } = buildUpdates({ uid, byKey, PMO, PM, GUESTS, project_deliverables });
 
-/* ── WBS for the walkthrough project (weighted progress == its 38%) ───── */
+/* ── Work plans: world/plans.mjs (weighted progress == the project's %) ─── */
 const A1 = byKey("A1");
-const phase = (name, so, status) => ({ id: uid("7a5c0001"), project_id: A1.id, parent_id: null, name, owner: "Nadia", start_date: null, end_date: null,
-  baseline_start: null, baseline_end: null, pct_complete: 0, is_milestone: false, status, sort_order: so, notes: null, created_at: "2026-08-02T06:00:00Z", updated_at: "2026-08-02T06:00:00Z" });
-const PH = [phase("Procurement", 1, "done"), phase("Site works", 2, "in_progress"), phase("Equipment", 3, "in_progress"), phase("Commissioning and handover", 4, "not_started")];
-// [phase, name, start, end, pct, baseline end (if slipped), updated, owner]
-const TASKS = [
-  [0, "Agree specifications with the department", "2026-08-01", "2026-08-15", 100, null, "2026-08-15", "Nadia"],
-  [0, "Tender and vendor award", "2026-08-16", "2026-09-10", 100, null, "2026-09-10", "Purchasing"],
-  [1, "Medical gas and electrical works", "2026-09-01", "2026-10-31", 40, null, "2026-10-13", "Contractor"],
-  [1, "Partitions, flooring and ceiling", "2026-09-20", "2026-11-15", 11, null, "2026-10-13", "Contractor"],
-  [2, "Beds and lab furniture delivered", "2026-09-15", "2026-10-10", 100, null, "2026-10-05", "Nadia"],
-  [2, "Task trainers delivered", "2026-10-01", "2026-10-12", 100, null, "2026-10-12", "MedSim"],
-  [2, "AV debriefing system: supply and fit", "2026-10-05", "2026-11-20", 20, null, "2026-10-13", "Brightline"],
-  [2, "Simulators: import and customs", "2026-09-15", "2026-11-30", 25, "2026-11-10", "2026-10-13", "MedSim"],
-  [3, "Installation and commissioning", "2026-11-20", "2026-12-15", 0, null, "2026-08-02", "MedSim"],
-  [3, "Staff training", "2026-12-16", "2026-12-28", 0, null, "2026-08-02", "Lab head"],
-  [3, "Handover to Clinical Skills Lab", "2026-12-29", "2026-12-29", 0, null, "2026-08-02", "Nadia"],
-];
-const project_tasks = [...PH, ...TASKS.map(([ph, name, start_date, end_date, pct, bEnd, upd, owner], i) => ({ id: uid("7a5c0001"), project_id: A1.id, parent_id: PH[ph].id, name, owner,
-  start_date, end_date, baseline_start: start_date, baseline_end: bEnd || end_date, pct_complete: pct, is_milestone: start_date === end_date,
-  status: pct === 100 ? "done" : pct > 0 ? "in_progress" : "not_started", sort_order: i + 1, notes: null, created_at: "2026-08-02T06:00:00Z", updated_at: `${upd}T09:00:00Z` }))];
+const project_tasks = planRows({ uid, byKey });
+const storyTasks = project_tasks.filter(t => t.project_id === A1.id), PH = storyTasks.filter(t => !t.parent_id);
 const taskRollup = V.taskRollup;
 const project_task_rollup = taskRollup(project_tasks, "project_id");
 const wbsPct = project_task_rollup.find(x => x.project_id === A1.id).weighted_pct;
 
 /* ── Files: documents for the walkthrough project + PDD copies + site visits ─ */
-// Generated by assets.mjs into assets/<file_path>; same-origin in the simulation.
+// Drawn by assets.mjs into assets/<file_path>.
+const JPG = "image/jpeg";
 const ATT = [];
 const att = (k, kind, file_name, mime_type, uploaded_at, by, so, asset) => { const p = byKey(k); const id = uid("a77a0001");
   const file_path = `${p.id}/${id}-${file_name.replace(/[^A-Za-z0-9._\-()' ]+/g, "_")}`;
   ATT.push({ id, project_id: p.id, kind, file_name, file_path, file_size: SIZES[file_path] ?? asset.nominal, mime_type, sort_order: so, uploaded_at,
     uploaded_by: by.id, uploaded_by_name: by === PMO ? "Project Management Office" : by.full_name, _asset: { ...asset, project: p.name, campus: p.campus, code: p.code, key: k } }); };
-const PDF = "application/pdf", XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", JPG = "image/jpeg";
-att("A1", "document", "PDD_Clinical Skills Lab Upgrade.pdf", PDF, "2026-07-16T07:10:00Z", PMO, 1, { type: "pdd", pdd: 104, nominal: 182000 });
-att("A1", "document", "Quotation_MedSim Partners_Patient Simulators.pdf", PDF, "2026-08-27T06:30:00Z", PMO, 2, { type: "quotation", vendor: "MedSim Partners (sample)", lines: [1, 2, 3, 4], nominal: 96000 });
-att("A1", "document", "Quotation_Brightline AV_Debriefing System.pdf", PDF, "2026-08-27T06:32:00Z", PMO, 3, { type: "quotation", vendor: "Brightline AV (sample)", lines: [5], nominal: 74000 });
-att("A1", "document", "BOQ_Medical Gas and Electrical Works.xlsx", XLSX, "2026-09-02T09:15:00Z", PMO, 4, { type: "boq", nominal: 21000 });
-att("A1", "document", "Layout_Clinical Skills Lab Floor Plan.jpg", JPG, "2026-09-02T09:20:00Z", PMO, 5, { type: "layout", nominal: 240000 });
-att("A1", "document", "Award Letter_Patient Simulators.pdf", PDF, "2026-09-11T05:45:00Z", PMO, 6, { type: "award", vendor: "MedSim Partners (sample)", nominal: 61000 });
-for (const [k, n] of [["A2", 107], ["A3", 109], ["A4", 110], ["A5", 115], ["A8", 112], ["A9", 118]])
-  att(k, "document", `PDD_${byKey(k).name.replace(/:/g, " -")}.pdf`, PDF, epdd_pdds.find(e => e.id === n).received_at.slice(0, 10) + "T10:00:00Z", PMO, 1, { type: "pdd", pdd: n, nominal: 150000 });
-// Site visits (Gallery): newest first is the walkthrough project.
-const SV = [
-  ["A1", "2026-10-13T09:40:00Z", PM.nadia, "skills-lab-beds", "Clinical Skills Lab: beds and furniture in place"],
-  ["A1", "2026-10-09T08:15:00Z", PMO, "skills-lab-gas", "Clinical Skills Lab: medical gas outlets being fitted"],
-  ["A6", "2026-10-09T06:30:00Z", PM.faisal, "hostel-washroom", "Hostel Block C: new washroom fittings"],
-  ["A5", "2026-10-07T07:05:00Z", PM.faisal, "solar-panels", "Solar Rooftop Phase 2: panels delivered"],
-  ["A13", "2026-10-03T08:10:00Z", PM.hira, "ot-lights", "Operation theatre: new surgical lights"],
-  ["A2", "2026-09-30T06:45:00Z", PM.omar, "library-pods", "Main Library: study pods installed"],
-  ["A7", "2026-09-26T05:50:00Z", PM.zara, "exam-hall", "Examination Hall: first furniture batch"],
-  ["A3", "2026-09-19T10:20:00Z", PM.imran, "network-rack", "Network refresh: new core switch rack"],
-  ["A8", "2026-09-21T07:45:00Z", PM.nadia, "dental-clinic", "Dental clinic: chair bays prepared"],
-  ["A11", "2026-09-14T06:00:00Z", PM.faisal, "cctv-mast", "CCTV extension: new camera mast"],
-  ["A4", "2026-09-08T09:30:00Z", PM.hira, "icu-bay", "ICU: bay prepared for new monitors"],
-  ["A2", "2026-08-24T07:20:00Z", PM.omar, "library-site", "Main Library: site cleared for the digital commons"],
-];
-SV.forEach(([k, at, by, scene, caption], i) => att(k, "site_visit", `Site visit ${at.slice(0, 10)} ${scene}.jpg`, JPG, at, by, i + 1, { type: "photo", scene, caption, nominal: 260000 }));
+const docSpecs = {}, boqs = {}, document_readings = [], media_readings = [], nth = {};
+for (const [k, name, mime, at, by, made] of documents({ byKey, PMO, PM, charters: prop.charters })) {
+  att(k, "document", name, mime, at, by, (nth[k] = (nth[k] || 0) + 1), { type: made.spec ? "doc" : made.type, nominal: 2600 });
+  const a = ATT.at(-1), sure = at < "2026-10-01" && nth[k] < 5;
+  if (made.spec) docSpecs[a.file_path] = made.spec; else if (made.rows) boqs[a.file_path] = { title: made.rows[0], rows: made.rows[1], total: itemsOf(k)[Number(/\d+/.exec(made.rows[2])[0]) - 1].total };
+  if (made.spec) a._asset.doc = a.file_path;
+  document_readings.push(readingRow(uid, a, made.reading, made.spec?.pages.length || 1, sure ? { confirmed: true, confirmed_by: PMO.id, confirmed_at: at.slice(0, 10) + "T10:30:00Z" } : {}));
+  const c = project_pcrs.find((x) => x.project_id === a.project_id && x.file_name === name); if (c) c.attachment_id = a.id;
+}
+// Site visits (Gallery): newest first is the walkthrough project. What is on each picture: world/folder.mjs.
+PHOTOS.forEach(([k, at, by, scene, caption, visible_work, stage_guess, tags], i) => {
+  att(k, "site_visit", `Site visit ${at.slice(0, 10)} ${scene}.jpg`, JPG, at, by === "PMO" ? PMO : PM[by], i + 1, { type: "photo", scene, caption, nominal: 60000 });
+  const a = ATT.at(-1); media_readings.push({ id: uid("3ed10001"), attachment_id: a.id, project_id: a.project_id, file_name: a.file_name, caption, visible_work, stage_guess, tags, status: "read", error: null, model: "claude-opus-5-6", confirmed: i % 3 === 0, created_at: new Date(Date.parse(at) + 12 * 6e4).toISOString().slice(0, 19) + "Z" }); });
 const project_attachments = ATT.map(({ _asset, ...a }) => a);
 
 /* ── Board reports: Aug baseline (reconstructed) + Sep monthly (published) ─ */
@@ -548,15 +360,18 @@ const augId = uid("b4000001"), sepId = uid("b4000001");
 const augRep = { id: augId, ym: "2026-08", period: aug.period, kind: "reconstructed", headline: aug.headline, stages: aug.stages };
 const sep = computeFigures(reportRows(sepB), { ym: "2026-09", asAt: periodOf("2026-09").end, builtAt: sepB, compare: augRep });
 const oct = computeFigures(reportRows(NOW), { ym: "2026-10", asAt: NOW, builtAt: NOW, compare: { id: sepId, ym: "2026-09", period: sep.period, kind: "monthly", headline: sep.headline, stages: sep.stages } });
+const octId = uid("b4000001");
 const fmtMr = (n) => `${(n / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;
 const sepMt = sep.stages.find(x => x.stage === "mt_review");
 const sepNote = `In September PKR ${fmtMr(sep.month.released)} was released to ${sep.month.released_count} projects (${sep.month.released_list.map(x => x.name).join(" and ")}), `
-  + `and ${sep.moved_to_approved.map(x => x.name).join(" and ")} moved to Approved. ${sepMt.count} projects worth PKR ${fmtMr(sepMt.df)} were with the Managing Trustee at month end.`;
+  + `and ${sep.moved_to_approved.map(x => x.name).join(" and ")} moved to Approved. The approved budget of the ICU monitors rose by PKR 1.5M after a change request. ${sepMt.count} projects worth PKR ${fmtMr(sepMt.df)} were with the Managing Trustee at month end.`;
 const board_reports = [
   { id: augId, title: "Baseline: August 2026", period: "2026-08-01", kind: "reconstructed", status: "published", as_at: periodOf("2026-08").end, note: null,
     figures: aug, calc_version: aug.calc_version, published_by: PMO.id, published_at: "2026-10-02T05:55:30Z", created_by: PMO.id, created_at: "2026-10-02T05:55:30Z", updated_at: "2026-10-02T05:55:30Z" },
   { id: sepId, title: "Monthly Board Report: September 2026", period: "2026-09-01", kind: "monthly", status: "published", as_at: periodOf("2026-09").end, note: sepNote,
     figures: sep, calc_version: sep.calc_version, published_by: PMO.id, published_at: "2026-10-02T06:10:00Z", created_by: PMO.id, created_at: "2026-10-02T06:00:00Z", updated_at: "2026-10-02T06:10:00Z" },
+  { id: octId, title: "Monthly Board Report: October 2026", period: "2026-10-01", kind: "monthly", status: "draft", as_at: NOW, note: null,
+    figures: oct, calc_version: oct.calc_version, published_by: null, published_at: null, created_by: PMO.id, created_at: "2026-10-15T05:05:00Z", updated_at: "2026-10-15T05:05:00Z" },
 ];
 const board_report_recipients = [
   { report_id: sepId, user_id: GUESTS.vc.id, added_by: PMO.id, added_at: "2026-10-02T06:10:00Z", removed: false, seen_at: "2026-10-02T09:12:00Z", emailed_at: "2026-10-02T06:12:00Z" },
@@ -571,7 +386,7 @@ const dfBy = (f) => { const m = {}; capexRows.forEach(p => { const k = f(p); m[k
 const toTargets = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { bac: Math.round(v / 1e6 * 0.6 * 10) / 10 }]));
 const settings = [
   { key: "dashboard_kpis", value: {
-    su_requested: { value: (suTotal / 1e6).toFixed(2) + "M", sub: `From ${suList.length} proposals`, list: suList, source: "SU_DF_Project_List (sample).xlsx", imported: "2026-09-29" },
+    su_requested: { value: (suTotal / 1e6).toFixed(2) + "M", sub: `From ${suList.length} proposals`, list: suList, source: "Unit_Proposals_FY_2026-27.xlsx", imported: "2026-09-29" },
     carry_forward: { value: "", sub: "", insight: "Finance's pending payments on projects from the previous fiscal year." },
     budget_reduction: { value: ((suTotal - capexRows.reduce((s, p) => s + p.df_recommended_amount, 0)) / 1e6).toFixed(2) + "M", sub: "SU to DF variance" },
     approved_projects: { value: "", sub: "", insight: `Approved budget (BAC) on projects at the Approved or Closed stage: ${apprRows.length} of ${capexRows.length} projects.` },
@@ -589,16 +404,17 @@ const settings = [
   { key: "past_viewers", value: { user_ids: [GUESTS.fac.id] } },
   { key: "about_us", value: { heading: "About the Project Management Office",
     body: "The Project Management Office (PMO) runs the University's capital programme: every CAPEX project from the first proposal to the handover. "
-      + "We review project documents, track approvals through Finance and senior management, follow progress, risks and money released on each site, "
+      + "We review project documents, track approvals through Finance and senior management, follow progress, risks and the budget released on each site, "
       + "and report the portfolio to the Board every month. Each project has a named project manager on its campus, and the PMO is the single point of contact for the whole portfolio.\n\n"
-      + "This is a simulation: every project, person and figure on these pages is invented." } },
+      + "This is a demo: every project, person and figure on these pages is invented." } },
   { key: "team_config", value: {
     head_pmo: { name: "Dr. Ayesha Hartley", desc: "Leads the PMO and reports the capital programme to the Board and senior management.", photo: "" },
     manager_pmo: { name: "Usman Clarke", desc: "Runs the approval pipeline and the monthly portfolio review with Finance.", photo: "" },
-    deputy_pmo: { name: "Mehwish Calloway", desc: "Oversees delivery on the hospital and medical campuses.", photo: "" },
     exec_pmo: { name: "Haris Penrose", desc: "Keeps the portfolio data, cash-flow plan and board reports up to date.", photo: "" },
     po1: { name: "Sadia Merriman", desc: "Follows up projects at Northbridge, Lakeside and the hostels.", photo: "" },
     po2: { name: "Talha Ainsworth", desc: "Follows up projects at Eastgate, Westfield and Central Office.", photo: "" },
+    mto1: { name: "Mina Ashworth", desc: "Keeps the project folders complete and prepares the weekly status round.", photo: "" },
+    mto2: { name: "Noor Kendall", desc: "Checks deliveries against the orders and photographs the sites.", photo: "" },
   } },
   { key: "contact_info", value: { email: "pmo@university.example", phone: "+00 51 0000 0100", address: "Central Office, 1 University Avenue, Northbridge",
     office: "Central Office, 2nd floor, Room 214", hours: "Monday to Friday, 9:00 am to 5:00 pm", website: "pmo.university.example" } },
@@ -611,17 +427,16 @@ const pastSummary = V.pastSummary(past_projects, past_project_updates, USERS, TO
 const pddPending = capexRows.filter(p => p.workflow_stage === "pdd_not_submitted" && day(p.start_date) - day(TODAY) >= 0 && day(p.start_date) - day(TODAY) <= 19);
 const tables = {
   user_profiles: USERS, campuses: CAMPUSES, segments: SEGMENTS, sectors: SECTORS, regions: REGIONS, cost_centers: CC,
-  projects: projects.map(strip), project_assignments, project_raci, project_risks: project_risks.map(({ _story, ...x }) => x), epdd_pdds, epdd_files: files,
-  epdd_reviews: [{ id: 1, pdd_id: 124, content_hash: "sim", status: "done", verdict: rv.verdict, summary: rv.summary, checks: rv.checks, model: "rules-3", created_at: "2026-10-14T11:24:00Z", finished_at: "2026-10-14T11:24:02Z" }],
+  projects: projects.map(strip), project_assignments, project_raci, project_risks: project_risks.map(({ _story, ...x }) => x), epdd_pdds, epdd_files, epdd_reviews, epdd_file_readings,
   project_deliverables, project_tasks, project_cashflows, activity_log, carry_forward_projects, past_projects, past_project_updates, past_pm_messages, past_chat_reads,
-  past_project_tasks: [], comments, comment_reads, project_attachments, board_reports, board_report_recipients, settings,
+  past_project_tasks, comments, comment_reads, project_attachments, document_readings, media_readings, project_pcrs: project_pcrs.map(({ _k, _added, ...x }) => x), board_reports, board_report_recipients, settings,
   // views
   project_metrics, portfolio_dashboard: [dash], portfolio_metrics: [dash], investment_metrics: [investmentMetrics(projects)], at_risk_projects: atRisk(projects),
   pdd_pending_projects: pddPending, project_risks_scored: scored(project_risks), project_task_rollup, past_project_summary: pastSummary,
   past_project_task_rollup: [],
 };
-Object.assign(tables, extraTables(tables, { NOW, uid }));
-todayTables(tables, { NOW, uid, storyId: tables.projects.find((p) => p.code === "ET.272010-05").id });
+Object.assign(tables, extraTables(tables, { NOW, uid, byKey }));
+const world = todayTables(tables, { NOW, uid, storyId: byKey("A1").id, byKey, PMO, PM, GUESTS, prop, pcrs: project_pcrs });
 V.recomputeViews(tables, TODAY);   // lessons / benefits views; the others are unchanged
 
 /* ══ Quotable figures, formatted as the screens format them ═════════════ */
@@ -726,9 +541,9 @@ out.s12_past = { cards: { "Still open": [pOpen.length, `${pOpen.filter(p => ageK
     Released: `PKR ${fmtMp(sum(pOpen, p => p.released_amount))}`, "No progress": pOpen.filter(p => p.reason_open === "No progress").length,
     "Not chased": pastSummary.filter(p => p.status !== "closed" && (p.days_since_followup ?? 9999) > 30).length },
   ages: Object.fromEntries(["under 6 months", "6 to 12 months", "over a year"].map(k => [k, pOpen.filter(p => ageKey(p) === k).length])),
-  unread: "1 project (Hillview Histology Microscopes): Nadia Fairweather's reply of 13 Oct", total: past_projects.length, closed: past_projects.length - pOpen.length };
+  unread: "1 project (Hillview Histology Microscopes): Nadia Fairweather's status of 13 Oct, 95%", total: past_projects.length, closed: past_projects.length - pOpen.length };
 // 13 Gallery
-out.s13_gallery = { header: `${SV.length} photos and videos across the portfolio`, first: `${story.name} · ${story.campus}`, photos: SV.map(([k, at, by, scene, caption]) => [byKey(k).name, byKey(k).campus, at.slice(0, 10), caption]) };
+out.s13_gallery = { header: `${PHOTOS.length} photos and videos across the portfolio`, first: `${story.name} · ${story.campus}`, photos: PHOTOS.map(([k, at, by, scene, caption]) => [byKey(k).name, byKey(k).campus, at.slice(0, 10), caption]) };
 // 14 Users
 const asg = (u) => project_assignments.filter(a => a.user_id === u.id).length;
 out.s14_users = { header: `${USERS.length} users · only the PMO can create accounts`, rows: USERS.map(u => [u.username, u.full_name, u.role, u.is_active ? "Active" : "Inactive",
@@ -749,7 +564,7 @@ out.s16_team = { about: settings.find(s => s.key === "about_us").value.heading, 
 const docs = ATT.filter(a => a.project_id === story.id && a.kind === "document").sort((a, b) => a.sort_order - b.sort_order);
 out.s17_documents = { header: `Attachments (${docs.length})`, files: docs.map(a => a.file_name), storageBytes: sum(project_attachments, a => a.file_size) };
 // 18 WBS
-out.s18_wbs = { header: `Work Breakdown · ${project_tasks.length} tasks`, weighted: wbsPct, phases: PH.map(ph => { const kids = project_tasks.filter(t => t.parent_id === ph.id); const w = (t) => Math.max(day(t.end_date) - day(t.start_date), 1);
+out.s18_wbs = { header: `Work Breakdown · ${storyTasks.length} tasks`, weighted: wbsPct, phases: PH.map(ph => { const kids = project_tasks.filter(t => t.parent_id === ph.id); const w = (t) => Math.max(day(t.end_date) - day(t.start_date), 1);
   return `${ph.name}: ${Math.round(sum(kids, t => t.pct_complete * w(t)) / sum(kids, w))}% (${ph.status})`; }), slip: "Simulators: import and customs +20d (baseline 10 Nov, now 30 Nov)", milestone: "Handover to Clinical Skills Lab, 29 Dec" };
 out.board = Object.fromEntries([["aug", aug], ["sep", sep], ["oct", oct]].map(([k, f]) => [k, { headline: f.headline, stages: f.stages.map(s => [s.stage, s.count, s.df]), month: { released: f.month.released, n: f.month.released_count } }]));
 out.dash = dash; out.investment = im;
@@ -765,12 +580,13 @@ chk("bac <= DF on every project", projects.every(p => p.bac <= p.df_recommended_
 chk("released <= bac on approved; released only where a release date is set", projects.every(p => (!appr(p) || p.amount_released <= p.bac) && ((p.amount_released > 0) === !!p.budget_release_date)));
 chk("actual_start_date == budget_release_date (trg_sync_actual_start)", projects.every(p => !p.budget_release_date || p.actual_start_date === p.budget_release_date));
 chk("payments_made <= released", projects.every(p => p.payments_made <= p.amount_released));
-chk("actual_cost == amount_released on approved/closed (Performance AC column == CPI basis)", projects.every(p => appr(p) ? p.actual_cost === p.amount_released : p.actual_cost === 0));
+chk("actual cost = invoices booked: never above the release, the same as the payments plus what is still to be paid", projects.every(p => p.actual_cost <= p.amount_released && (appr(p) ? p.actual_cost >= p.payments_made : p.actual_cost === 0)));
+chk("payments made == sum of the NET of the project's payments; gross and tax stay on each row", projects.every(p => { const l = tables.project_payments.filter(x => x.project_id === p.id); return sum(l, x => x.net) === p.payments_made && l.every(x => x.net === x.gross - x.tax && x.gross % 500 === 0 && x.tax % 500 === 0 && x.paid_on >= p.budget_release_date && x.paid_on <= TODAY); }));
 chk("pct > 0 only on approved/closed with release", projects.every(p => p.pct_complete === 0 || (appr(p) && p.amount_released > 0)));
 chk("closed: pct 100, actual_end set, pcd set", capex.filter(p => p.workflow_stage === "closed").every(p => p.pct_complete === 100 && p.actual_end_date && p.pcd_received_date));
 chk("duration_months == calcDurationMonths(start,end)", projects.every(p => p.duration_months === months(p.start_date, p.end_date)));
 chk("no SPI or CPI in [0.95,1.00) on any row (cards say 0.95, thresholds are 1)", M.every(m => !(m.spi >= 0.95 && m.spi < 1) && !(m.cpi >= 0.95 && m.cpi < 1)));
-chk("payments pending: released == bac and paid 0 (so 'awaiting transfer' is true money)", projects.filter(p => p.payments_pending).every(p => p.amount_released === p.bac && p.payments_made === 0));
+chk("payments pending: one closed project, released == bac and nothing paid yet", projects.filter(p => p.payments_pending).map(p => p._key).join() === "C1" && byKey("C1").amount_released === byKey("C1").bac && byKey("C1").payments_made === 0);
 chk("released before approval only at MT review (Hospital Pharmacy Automation)", capex.filter(p => !appr(p) && p.amount_released > 0).map(p => p._key + p.workflow_stage).join() === "M1mt_review");
 // Hero vs Performance strip agree on the verdict band
 chk("hero verdict 'Attention Required' (SPI in [0.90,0.95), CPI >= 0.95)", healthOf(dash.portfolio_cpi, dash.portfolio_spi) === "Attention Required" && perfStatus(dash.portfolio_cpi) === "Healthy");
@@ -792,12 +608,16 @@ chk("every plan month inside FY 26-27", project_cashflows.every(c => FYM.include
 chk("monthly plan has a visible shape (peak month >= 1.5x the FY average)", (peak.capex + peak.pmdc) >= 1.5 * capTot / 12);
 chk("every release date inside FY 26-27 (Cumulative release chart)", capex.filter(p => p.budget_release_date).every(p => p.budget_release_date >= "2026-07-01" && p.budget_release_date <= TODAY));
 // Deliverables, PDDs
-chk("deliverable lines per project == linked PDD grand total and <= DF", DELIV_KEYS.every(k => sum(project_deliverables.filter(d => d.project_id === byKey(k).id), d => d.total) === sumItems(k) && sumItems(k) <= byKey(k).df_recommended_amount));
-chk("deliverables only where project_has_deliverables (approved PDD linked)", new Set(project_deliverables.map(d => d.project_id)).size === epdd_pdds.filter(e => ["PMO Approved", "All Approved"].includes(e.epdd_status) && e.linked_project_id).length);
-chk("incoming PDD: rules-3 verdict needs_changes with exactly one fail (budget)", rv.verdict === "needs_changes" && rv.checks.filter(c => c.status === "fail").map(c => c.id).join() === "budget" && rv.linkSource === "auto");
-chk("PMO Review badge == 1 (is_history=false, seen_at null)", epdd_pdds.filter(e => !e.is_history && !e.seen_at && e.queue !== "removed").length === 1);
+chk("deliverable lines per project == linked proposal's grand total and <= DF", DELIV_KEYS.every(k => sum(project_deliverables.filter(d => d.project_id === byKey(k).id && d.source === "pdd"), d => d.total) === sumItems(k) && sumItems(k) <= byKey(k).df_recommended_amount && epdd_pdds.find(e => e.linked_project_id === byKey(k).id).grand_total === sumItems(k)));
+chk("deliverables only where an approved proposal is linked", (() => { const a = new Set(project_deliverables.map(d => d.project_id)), b = new Set(epdd_pdds.filter(e => ["PMO Approved", "All Approved"].includes(e.epdd_status) && e.linked_project_id).map(e => e.linked_project_id)); return a.size === b.size && [...a].every(x => b.has(x)); })());
+const verdictOf = (id) => epdd_reviews.find(x => x.pdd_id === id && x.model === "rules-3");
+chk("proposals: 15 in all, three waiting (two not opened yet), each with the code checks and the AI reading", epdd_pdds.length === 15 && epdd_pdds.filter(e => e.queue === "manage").length === 3 && epdd_pdds.every(e => epdd_reviews.filter(x => x.pdd_id === e.id).length === 2));
+chk("proposals waiting: S2 ready, N3 (sent again) ready, N1 needs changes: the cost table, the total and the missing quotation", verdictOf(125).verdict === "ready" && verdictOf(119).verdict === "ready" && verdictOf(124).verdict === "needs_changes" && verdictOf(124).checks.filter(c => c.status === "fail").length >= 1);
+chk("proposals: every approved one belongs to its project, found by the checks themselves", epdd_pdds.filter(e => /^(PMO|All) Approved$/.test(e.epdd_status)).every(e => projects.find(p => p.id === e.linked_project_id)?.name === e.project_name));
+chk("proposals: every passage the AI reading quotes stands in the form", quotedPassages().every(([, passage, text]) => text.includes(passage)));
+chk("PMO Review badge == 2 (a new proposal and one that came back)", epdd_pdds.filter(e => !e.is_history && !e.seen_at && e.queue !== "removed").length === 2);
 chk("SU list total == card; budget_reduction == SU list - DF", settings[0].value.su_requested.value === (suTotal / 1e6).toFixed(2) + "M" && settings[0].value.budget_reduction.value === ((suTotal - dash.total_capex) / 1e6).toFixed(2) + "M");
-chk("carry forward card live (value '') == list total", settings[0].value.carry_forward.value === "" && cfTotal === sum(carry_forward_projects, c => c.amount));
+chk("carry forward card live (value '') == list total; every SAP ID is a real pattern of an earlier year", settings[0].value.carry_forward.value === "" && cfTotal === sum(carry_forward_projects, c => c.amount) && carry_forward_projects.every(c => /^(ET|EU)\.2[4-6]\d{4}-\d\d$/.test(c.code)) && new Set(carry_forward_projects.map(c => c.code)).size === carry_forward_projects.length);
 chk("Approved Projects hover text == card (count from the same rule)", settings[0].value.approved_projects.insight.includes(`${apprRows.length} of ${capex.length}`));
 // Board reports
 chk("board replay: Sep headline recomputes identically", JSON.stringify(computeFigures(reportRows(sepB), { ym: "2026-09", asAt: periodOf("2026-09").end, builtAt: sepB, compare: augRep }).headline) === JSON.stringify(sep.headline));
@@ -827,21 +647,25 @@ chk("Compare: deliverables on every campus, ticked rates spread from 0% to >= 70
 chk("Compare: approved rate spread >= 25 points", Math.max(...compareRows.map(x => x.approvedRate)) - Math.min(...compareRows.map(x => x.approvedRate)) >= 0.25);
 chk("every CAPEX project has a campus and fiscal_year FY 26-27", capex.every(p => p.campus && p.fiscal_year === FY));
 // People
-chk("each project has at most one PM; PMs are active project_manager accounts", project_assignments.every(a => { const u = USERS.find(x => x.id === a.user_id); return u.role === "project_manager" && u.is_active; }) && new Set(project_assignments.map(a => a.project_id)).size === project_assignments.length);
-chk("site-wise managers: each campus's PMs are 1-2 people; Hillview, Riverside, Eastgate, Westfield have exactly one", ["Hillview", "Riverside Hospital", "Eastgate", "Westfield"].every(n => !cr(n).pms.includes(" · ") || cr(n).pms.split(" · ").filter(s => !/without/.test(s)).length === 1));
+chk("managers are active project_manager accounts; one project has two, no project more", project_assignments.every(a => { const u = USERS.find(x => x.id === a.user_id); return u.role === "project_manager" && u.is_active; }) && project_assignments.length - new Set(project_assignments.map(a => a.project_id)).size === 1);
+chk("site-wise managers: one or two people per site; Riverside, Eastgate and Westfield have exactly one", CAMPUSES.every(c => cr(c.name).pms.split(" · ").filter(x => !/without/.test(x)).length <= 3) && ["Riverside Hospital", "Eastgate", "Westfield"].every(n => cr(n).pms.split(" · ").length === 1));
 chk("phones on the invalid +00 prefix only; emails on university.example", USERS.every(u => (!u.phone || u.phone.startsWith("+00 ")) && u.email.endsWith("@university.example")));
 chk("Users: one inactive account with no assignments", USERS.filter(u => !u.is_active).length === 1 && !project_assignments.some(a => a.user_id === FORMER.id));
 // Updates
 chk("Updates: 4 unread PM replies on 3 projects (inbox), story thread unread", unreadC.length === 4 && out.s11_updates.inboxProjects.length === 3 && unreadC.some(c => c.project_id === story.id));
+chk("Updates: an answer for every deliverable, and the tab shows the same (arrived = delivered, ordered = ordered)", ASKED.filter(u => u.lines).every(u => { const c = comments.find(x => x.kind === "update" && x.project_id === byKey(u.k).id), l = project_deliverables.filter(d => d.project_id === byKey(u.k).id); return c.data.lines.length === l.length && l.every(d => { const a = c.data.lines.find(x => x.id === d.id); return a && a.comment === d.note && d.status === { arrived: "delivered", ordered: "ordered", not_yet: "not_started" }[a.status]; }); }));
+chk("Updates: one request waits for Nadia Fairweather", (() => { const w = V.updateStatus(comments).filter(x => x.pending_since); return w.length === 1 && w[0].project_id === byKey("A8").id && byKey("A8")._pm === "nadia"; })());
 chk("Updates: every reply's parent is in the same project and earlier", comments.filter(c => c.parent_id).every(c => { const p = comments.find(x => x.id === c.parent_id); return p && p.project_id === c.project_id && p.created_at < c.created_at; }));
 chk("Updates: is_read_by_pmo agrees with the PMO's comment_reads", comments.filter(c => c.author_role !== "pmo").every(c => c.is_read_by_pmo === comment_reads.some(x => x.comment_id === c.id)));
 chk("Updates: story thread agrees with WBS, deliverables and risk (30 Nov customs, 4 of 8 items, +20d)", project_tasks.find(t => t.name.startsWith("Simulators")).end_date === "2026-11-30"
   && project_deliverables.filter(d => d.project_id === story.id && d.status === "delivered").length === 4 && day("2026-11-30") - day(project_tasks.find(t => t.name.startsWith("Simulators")).baseline_end) === 20);
 // Past projects
+chk("codes: two digits after the dot = the year the fiscal year ends, then the cost centre", projects.every(p => p.code.slice(3, 9) === `27${CC.find(c => c.id === p.cost_center_id).code.slice(0, 4)}`) && past_projects.every(p => p.code.slice(3, 5) === p.fiscal_year.slice(-2)));
 chk("past: FY spelled as production ('FY 24-25'), 3 fiscal years", past_projects.every(p => /^FY \d\d-\d\d$/.test(p.fiscal_year)) && new Set(past_projects.map(p => p.fiscal_year)).size === 3);
 chk("past: open projects in all three age bands", Object.values(out.s12_past.ages).every(n => n >= 2));
 chk("past: last_followed_up == day of the latest message where messages exist", past_projects.every(p => { const d = [...past_project_updates.filter(m => m.past_project_id === p.id), ...past_pm_messages.filter(m => m.past_project_id === p.id)].map(m => m.created_at.slice(0, 10)).sort().at(-1); return !d || p.last_followed_up === d; }));
-chk("past: exactly 1 unread project for the PMO (Unread filter) and 1 unread message in total (badge)", (() => { const seen = Object.fromEntries(past_chat_reads.map(x => [x.thread, x.read_at])); let total = 0; const projs = new Set();
+chk("past: 15 open and 3 closed; two with no progress; 6 statuses with % and reason, 3 requests waiting", pOpen.length === 15 && past_projects.length === 18 && out.s12_past.cards["No progress"] === 2 && pastSummary.filter(x => x.status_pct != null).length === 6 && pastSummary.filter(x => x.status_pending_since).length === 3);
+chk("past: exactly 1 unread project for the PMO (Unread filter) and 1 unread message in total (badge)", (() => { const seen = Object.fromEntries(past_chat_reads.filter(x => x.user_id === PMO.id).map(x => [x.thread, x.read_at])); let total = 0; const projs = new Set();
   const add2 = (t, m) => { if (m.author_id === PMO.id) return; if (seen[t] && m.created_at <= seen[t]) return; total++; projs.add(m.past_project_id); };
   past_pm_messages.forEach(m => add2(`pm:${m.pm_user_id}`, m)); past_project_updates.forEach(m => add2(`project:${m.past_project_id}`, m)); return total === 1 && projs.size === 1; })());
 chk("past: tagged PM-chat messages only tag that manager's own projects", past_pm_messages.every(m => !m.past_project_id || past_projects.find(p => p.id === m.past_project_id).pm_user_id === m.pm_user_id));
@@ -851,13 +675,14 @@ chk("past-project age bands agree between the page (182/365 days) and the board 
 // WBS
 chk("WBS weighted progress (project_task_rollup) == the project's % complete (38)", wbsPct === story.pct_complete);
 chk("WBS: phase status reflects its tasks (all done -> done, none started -> not_started)", PH.every(ph => { const k = project_tasks.filter(t => t.parent_id === ph.id); return ph.status === (k.every(t => t.pct_complete === 100) ? "done" : k.every(t => t.pct_complete === 0) ? "not_started" : "in_progress"); }));
-chk("WBS: tasks inside the project dates; one milestone on the planned end", project_tasks.filter(t => t.parent_id).every(t => t.start_date >= story.start_date && t.end_date <= story.end_date) && project_tasks.filter(t => t.is_milestone).map(t => t.end_date).join() === story.end_date);
-chk("WBS: exactly one baseline slip (+20d), rollup committed end == planned end", project_tasks.filter(t => t.baseline_end && t.baseline_end !== t.end_date).length === 1 && roll.baseline_end === story.end_date && roll.tasks_end === story.end_date);
+chk("WBS: every plan's weighted progress is the project's %, tasks inside the project dates, one milestone on the planned end", Object.keys(PLANS).every(k => { const p = byKey(k), l = project_tasks.filter(t => t.project_id === p.id && t.parent_id); return project_task_rollup.find(x => x.project_id === p.id).weighted_pct === p.pct_complete && l.every(t => t.start_date >= p.start_date && t.end_date <= p.end_date) && l.filter(t => t.is_milestone).map(t => t.end_date).join() === p.end_date; }));
+chk("WBS: exactly one baseline slip (+20d) in the walkthrough plan, rollup committed end == planned end", storyTasks.filter(t => t.baseline_end && t.baseline_end !== t.end_date).length === 1 && roll.baseline_end === story.end_date && roll.tasks_end === story.end_date);
 chk("WBS: delivered tasks agree with ticked deliverables (beds, furniture, trainers)", ["Beds and lab furniture delivered", "Task trainers delivered"].every(n => project_tasks.find(t => t.name === n).pct_complete === 100)
   && [3, 4, 6, 8].every(l => project_deliverables.find(d => d.project_id === story.id && d.line_no === l).status === "delivered"));
 // Files
-chk("documents: walkthrough project has 6 files of 3 kinds (PDF, sheet, image), uploaded by the PMO before today", docs.length === 6 && new Set(docs.map(a => a.mime_type)).size === 3 && docs.every(a => a.uploaded_by === PMO.id && a.uploaded_at < NOW));
-chk("gallery: 12 site-visit photos, newest is the walkthrough project, images only", SV.length === 12 && [...ATT].filter(a => a.kind === "site_visit").sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0].project_id === story.id && ATT.filter(a => a.kind === "site_visit").every(a => a.mime_type === JPG));
+chk("documents: walkthrough project has 8 files of 3 kinds (PDF, sheet, image), uploaded by the PMO before today", docs.length === 8 && new Set(docs.map(a => a.mime_type)).size === 3 && ATT.filter(a => a.kind === "document").every(a => a.uploaded_by === PMO.id && a.uploaded_at < NOW));
+chk("documents and photos: a reading for every one, each PCR document has its reading and its tick", ATT.every(a => (a.kind === "document" ? document_readings : media_readings).some(x => x.attachment_id === a.id)) && project_pcrs.every(c => c.attachment_id && projects.find(p => p.id === c.project_id).pcr && c.revised_cost === c.baseline_cost + c.additional_cost && sum(c.deliverables, d => d.total) === (c.additional_cost || 2350000)));
+chk("gallery: 20 site-visit photos on 14 projects, newest is the walkthrough project, images only", PHOTOS.length === 20 && [...ATT].filter(a => a.kind === "site_visit").sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0].project_id === story.id && ATT.filter(a => a.kind === "site_visit").every(a => a.mime_type === JPG));
 chk("file paths are '<project_id>/<id>-<storage-safe name>' and unique", new Set(project_attachments.map(a => a.file_path)).size === project_attachments.length && project_attachments.every(a => a.file_path.startsWith(a.project_id + "/") && !/[\[\]]/.test(a.file_path)));
 chk("file_size == generated bytes (run assets.mjs, then gen.mjs again)", project_attachments.every(a => SIZES[a.file_path] === a.file_size));
 // Clock-dependent views
@@ -871,17 +696,6 @@ for (const [s2, n] of ok) console.log(s2, n);
 console.log(`${ok.filter(x => x[0] === "PASS").length} pass, ${ok.filter(x => x[0] === "FAIL").length} fail`);
 out.checks = ok;
 writeFileSync(new URL("./summary.json", import.meta.url), JSON.stringify(out, null, 1));
-writeFileSync(new URL("./assets-manifest.json", import.meta.url), JSON.stringify(ATT.map(a => ({ file_path: a.file_path, file_name: a.file_name, kind: a.kind, mime_type: a.mime_type, uploaded_at: a.uploaded_at, ...a._asset })), null, 1));
-const PDD_TEXT = {
-  A1: ["The clinical skills lab has two worn-out manikins and no recording equipment, so final-year students get too little simulated practice before their ward rotations.", "Equip the lab with adult and paediatric patient simulators, task trainers, ward beds and an AV debriefing system, with the medical gas and electrical works they need."],
-  A2: ["The main library has no group study space; students book seminar rooms for group work, and the reading hall is overcrowded at exam time.", "Turn the old periodicals floor into a digital commons with study pods, collaboration screens and self-service kiosks."],
-  A3: ["The campus core switches are out of vendor support and have failed twice this year, taking the student portal and Wi-Fi down for hours.", "Replace the two core switches and the distribution switches, and cut over in a planned weekend window."],
-  A4: ["The ICU monitors are eight years old, cannot send alarms to a central station, and were noted at the last accreditation visit.", "Replace the bedside monitors and add a central monitoring station integrated with the hospital network."],
-  A5: ["Electricity costs at Lakeside have risen sharply and the first solar phase covers only the library block.", "Add a 165 kW rooftop solar array with inverters and net metering on the academic blocks."],
-  A8: ["Six of the eight dental chairs in the teaching clinic break down weekly, so clinical sessions are cancelled and students miss required procedures.", "Replace the eight chair units with the compressor and suction plant that serves them."],
-  A9: ["The admissions office cannot handle the queues in admissions week; applicants wait outside and the counters have no privacy.", "Refurbish the office with new counters, workstations, waiting seating, flooring and lighting."],
-};
-const pddForAssets = Object.fromEntries(HIST.map(([id, num, k]) => [id, { number: num, key: k, name: byKey(k).name, campus: byKey(k).campus, code: byKey(k).code, pm: PM[byKey(k)._pm]?.full_name, start: byKey(k).start_date, end: byKey(k).end_date,
-  df: byKey(k).df_recommended_amount, items: pddItems[k] ? items(k) : [], strat: P.find(x => x.key === k).strat, problem: PDD_TEXT[k]?.[0] || "", solution: PDD_TEXT[k]?.[1] || "" }]));
-writeFileSync(new URL("./assets-input.json", import.meta.url), JSON.stringify({ pdds: pddForAssets, story: { name: story.name, code: story.code, campus: story.campus, items: items("A1") }, today: TODAY }, null, 1));
-writeFileSync(new URL("./seed.json", import.meta.url), JSON.stringify({ NOW, pmo: { id: PMO.id, username: PMO.username, full_name: PMO.full_name }, storyId: story.id, tables }, null, 1));
+writeFileSync(new URL("./assets-manifest.json", import.meta.url), JSON.stringify([...ATT.map(a => ({ file_path: a.file_path, file_name: a.file_name, kind: a.kind, mime_type: a.mime_type, uploaded_at: a.uploaded_at, ...a._asset })), ...prop.assets, ...world.assets], null, 1));
+writeFileSync(new URL("./assets-input.json", import.meta.url), JSON.stringify({ docs: { ...prop.docs, ...docSpecs, ...world.docs }, boqs, story: { name: story.name, code: story.code, campus: story.campus }, today: TODAY }));
+writeFileSync(new URL("./seed.json", import.meta.url), JSON.stringify({ NOW, pmo: { id: PMO.id, username: PMO.username, full_name: PMO.full_name }, storyId: story.id, tables }));

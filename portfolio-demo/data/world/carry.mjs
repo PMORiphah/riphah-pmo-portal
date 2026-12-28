@@ -1,0 +1,28 @@
+// The invented world: projects of earlier years with payments still to be made (the Carry Forward card and its list).
+// [SAP ID, name, region, status as Finance writes it, pending payments]
+export const CARRY = [
+  ["EU.251070-03", "Hostel Block B Renovation", "North", "Work in Progress", 12450000],
+  ["ET.252010-04", "Medical Library Journals 2025", "South", "Work in Progress", 9875500],
+  ["ET.253010-04", "Hospital OT Ventilation", "South", "Project Closed", 8640000],
+  ["EU.251010-05", "Northbridge Library Lift", "North", "Work in Progress", 7210000],
+  ["EU.251040-02", "Lakeside Sports Ground Levelling", "Central", "PCD Received", 6300000],
+  ["ET.252020-02", "Dental Lab Furnaces", "South", "Project Closed", 5985000],
+  ["EU.261070-04", "Campus Shuttle Bus", "North", "Open With Procurement", 4720000],
+  ["EU.251020-02", "Server Room Cooling", "North", "Work in Progress", 4310500],
+  ["EU.261050-03", "Eastgate Admin Block Paint", "Central", "Project Closed", 3950000],
+  ["EU.251060-04", "Westfield Greenhouse", "South", "Work in Progress", 3400000],
+  ["ET.262010-02", "Hillview Skills Lab Phase 1", "South", "PCD Received", 2865000],
+  ["ET.253010-06", "Riverside Ward Curtains", "South", "Project Closed", 2510000],
+  ["EU.261050-06", "Exam Scanners", "Central", "Work in Progress", 2240000],
+  ["EU.251030-02", "Library RFID Gates", "North", "Open With Finance", 1980500],
+  ["ET.260010-02", "Central Office Meeting Room AV", "North", "Project Closed", 1755000],
+  ["EU.261040-03", "Lakeside Cafeteria Chillers", "Central", "Work in Progress", 1430000],
+  ["ET.263010-05", "Physiotherapy Equipment", "South", "PCD Received", 1215000],
+  ["EU.261020-02", "Student Card Printers", "North", "Project Closed", 980000],
+  ["EU.261010-05", "Campus Signage Replacement", "North", "Open With Procurement", 845500],
+  ["EU.261070-05", "Hostel Mattresses", "North", "Project Closed", 620000],
+  ["ET.260010-03", "Fire Extinguisher Refill", "North", "Project Closed", 410000],
+  ["EU.251040-05", "Lakeside Garden Benches", "Central", "PCD Received", 295000],
+  ["EU.251060-02", "Westfield Lecture Hall Projectors", "South", "Open With Finance", 265000],
+  ["EU.261020-03", "Security Barriers, Main Gate", "North", "Work in Progress", 168000],
+];
