@@ -66,8 +66,6 @@ export const MONEY_RULES = [
   ["PastProjects: import amounts", String.raw`Number(String(v).replace(/[, ]/g, "").replace(/^PKR/i, "").trim())`, "__dmTyped(v)"],
   ["PastProjects: import help, amounts", `"Rupees, as a number. No commas or 'PKR'."`, '"In PKR, as a number."'],
   ["PastProjects: import help, released", '"Rupees, as a number."', '"In PKR, as a number."'],
-  // The figure is checked again when it is saved; in the visitor's currency it stands for a small range of base amounts.
-  ["SapCheck: take the figure", "`${x.column}=eq.${x.record[x.column]}`", "`${x.column}=gte.${(+x.record[x.column] - 0.5) * __dmRate()}&${x.column}=lte.${(+x.record[x.column] + 0.5) * __dmRate()}`"],
 
   // ── the four living budget pictures: their geometry stays in millions of the base currency, their words are the visitor's ──
   ["living: figures", "const M = (v) => (Number(v) || 0) / 1e6;", "const M = (v) => (Number(v) || 0) / 1e6 * __dmRate();"],
@@ -92,6 +90,12 @@ export const MONEY_RULES = [
   ["tanks: amounts", 'const fx = (v) => (+v || 0).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }), M = (v) => fx(v) + "M", big = (v) => fx(v) + "<i>M</i>";',
     'const M = (v) => __dmB(v), big = (v) => M(v).replace(/[KMB]$/, "<i>$&</i>");'],
   ["tanks: caption", "PKR million, one scale", "PKR, one scale"],
+  // Round marks in every currency: 5M and 10M in dollars, 2M, 4M and 6M in pounds.
+  ["tanks: scale", "const e = Math.pow(10, Math.floor(Math.log10(MAX)) - 1); return [1, 2, 5, 10, 20, 50].map((k) => k * e).find((k) => MAX / k <= 3.9); })();",
+    "const q = __dmRate(), top = MAX / q, e = Math.pow(10, Math.floor(Math.log10(top)) - 1); return [1, 2, 5, 10, 20, 50].map((k) => k * e).find((k) => top / k <= 3.9) * q; })();"],
+  ["tanks: scale figures", 'div("t", num(m), `left:0;', 'div("t", m ? __dmB(m, 0) : "0", `left:0;'],
+  ["rosettes: size of a flower", "step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(s => s * k$ >= (ph ? 17 : 24)) || 5000;",
+    "step = ([.01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000].find(s => s * __dmRate() * k$ >= (ph ? 17 : 24)) || 5000) * __dmRate();"],
 
   // ── files ──
   // The list of projects leaves the portal in whole amounts, with the currency in the heading.

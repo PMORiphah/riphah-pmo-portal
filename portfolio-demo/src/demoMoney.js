@@ -38,10 +38,15 @@ const INSIDE = {
 };
 const KEYS = Object.fromEntries(Object.entries(INSIDE).map(([t, cols]) => [t, Object.fromEntries(Object.entries(cols).map(([c, k]) => [c, new Set(k)]))]));
 const NONE = new Set();
+// Figures that are the difference of others: worked out again from the rounded ones, so that every line on the screen adds up.
+const REST = {
+  project_payments: { tax: ["gross", "net"] }, sap_projects: { available_budget: ["released", "commitment", "expenditure"] },
+  project_metrics: { schedule_variance: ["earned_value", "planned_value"], cost_variance: ["earned_value", "amount_released"] },
+};
 
 // ── numbers ──
-// Whole units on the page (cents only where they are all there is); with amounts kept in steps of 500 nothing is rounded at all.
-const whole = (x) => { const r = Math.round(x); return Math.abs(x) >= 1000 || Math.abs(x - r) < 1e-6 ? r : Math.round(x * 100) / 100; };
+// Whole units on the page, cents only in small prices; with amounts kept in steps of 500 nothing is rounded at all.
+const whole = (x) => { const r = Math.round(x); return Math.abs(x) >= 100 || Math.abs(x - r) < 1e-6 ? r : Math.round(x * 100) / 100; };
 const isAmount = (v) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && isFinite(Number(v));
 
 // ── amounts written in a text ──
@@ -52,9 +57,9 @@ const plain = (n) => parseFloat(n.replace(/,/g, "").replace("−", "-")), times 
 // The same way of writing, in the other currency: digits stay digits, "3.5M" stays short, "3.5 million" keeps its word.
 const write = (n, unit, k) => {
   const v = plain(n) * times(unit) * k;
-  if (!unit) { const w = whole(v); return w.toLocaleString("en", { minimumFractionDigits: w % 1 ? 2 : 0 }); }
-  const s = compact(v);
-  return /^(?:billion|million|thousand)$/.test(unit) ? s.replace(/[BMK]$/, (u) => ({ B: " billion", M: " million", K: " thousand" }[u])) : s;
+  const word = /^(?:billion|million|thousand)$/.test(unit || "");
+  if (!unit || (word && Math.abs(v) < 1e6)) { const w = whole(v); return w.toLocaleString("en", { minimumFractionDigits: w % 1 ? 2 : 0 }); }
+  return word ? compact(v).replace(/[BM]$/, (u) => ({ B: " billion", M: " million" }[u])) : compact(v);
 };
 const inText = (s, find, k, to) => s.replace(find, (m, a, ua, gap, b, ub) => {
   if (b == null) return `${to} ${write(a, ua, k)}`;
@@ -141,6 +146,10 @@ export function convertRow(table, row, f) {
     if (table === "sap_breakdowns" && k === "rows") { set(k, breakdown(row, out ? 1 / rate : rate)); continue; }
     if (typeof v === "string" || typeof v === "object") set(k, deep(v, inside[k] || NONE, num, text));
   }
+  if (out) for (const [k, [from, ...less]] of Object.entries(REST[table] || {})) {
+    const left = (r) => less.reduce((v, x) => v - Number(r[x]), Number(r[from]));
+    if (isAmount(row[k]) && isAmount(row[from]) && less.every((x) => isAmount(row[x])) && Math.abs(left(row) - Number(row[k])) < 1) set(k, left(next));
+  }
   // What SAP changed: every figure in it is an amount, except quantities.
   if (table === "sap_changes" && !/qty|year|status/.test(row.field || "")) for (const k of ["old", "new"]) if (isAmount(row[k])) set(k, num(row[k]));
   if (table === "activity_log" && row.entity_type === "project_cashflows" && typeof next.summary === "string")
@@ -154,6 +163,12 @@ function logged(row, d, f) {
   const one = (r) => (r && typeof r === "object" ? convertRow(t, t === "settings" ? { key: d.label ?? r.key, ...r } : r, f) : r);
   if (d.old || d.new) return { ...d, old: one(d.old), new: one(d.new) };
   return one(d);
+}
+/** The converter for the visitor's currency, as the in-page database uses it. In the base currency rows pass as they are; what the
+ *  visitor types is remembered either way (demoNames.js), so that the swap of words leaves it alone. */
+export function moneyFor(brand) {
+  const rate = (CURRENCIES[brand?.currency] || CURRENCIES.USD).rate;
+  return { out: rate === 1 ? (table, row) => row : (table, row) => convertRow(table, row, 1 / rate), in: (table, row) => convertRow(table, row, rate) };
 }
 /** The amounts in a text (for tests and other parts of the demo). */
 export const convText = (s, f) => { if (typeof s !== "string" || f === 1) return s; const rate = Math.round(f < 1 ? 1 / f : f), code = Object.keys(CURRENCIES).find((c) => CURRENCIES[c].rate === rate) || "USD"; return f < 1 ? textOut(s, { rate, code }) : textIn(s, { rate, code }); };
