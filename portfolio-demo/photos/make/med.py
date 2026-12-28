@@ -66,13 +66,14 @@ def bed(back=0, wrapped=True, rails=("up", "up"), cover=(.035, .10, .20), seed=0
         for x in (-.30, .30):
             if back > 4:
                 bar((x, .50, .47), (x, .155 + .5 * math.cos(rad(back)), .515 + .5 * math.sin(rad(back))), .02, .03, st)
-        mattress(back=back, mat=T.fabric(cover, scale=.8, sheen=.1, rough=.55) if not sheet else T.fabric((.70, .72, .73), scale=.8), z=.54)
         if wrapped:
-            mattress(back=back, mat=T.film(1.0, 1.0, .12), z=.54, grow=.007, rough=.014, seed=seed + 1)
+            mattress(back=back, mat=T.wrapped(cover, 1.0, 1.0, .17), z=.54, grow=.004, rough=.013, seed=seed + 1)
             # the loose end of the bag, folded over and taped at the foot
-            surf(lambda u, v: ((u - .5) * (.80 - .1 * v), -.995 - .022 * math.sin(v * 3) - .016 * mnoise.noise(Vector((u * 6 + seed, v * 3, 1))), .655 - .15 * v - .02 * mnoise.noise(Vector((u * 9, v * 4, seed)))), 40, 14, T.film(1.1, 1.2, .16)); 
+            surf(lambda u, v: ((u - .5) * (.80 - .1 * v), -.997 - .022 * math.sin(v * 3) - .016 * mnoise.noise(Vector((u * 6 + seed, v * 3, 1))), .655 - .15 * v - .02 * mnoise.noise(Vector((u * 9, v * 4, seed)))), 40, 14, T.wrapped(cover, 1.1, 1.2, .30))
             for x in (-.22, .20):
-                box(.05, .003, .10, T.tape(), (x, -1.030, .56), (4, 0, rr(-6, 6)), b=0)
+                box(.05, .003, .10, T.tape(), (x, -1.032, .56), (4, 0, rr(-6, 6)), b=0)
+        else:
+            mattress(back=back, mat=T.fabric(cover, scale=.8, sheen=.1, rough=.55) if not sheet else T.fabric((.70, .72, .73), scale=.8), z=.54)
         if sheet:
             slab(.62, .36, .10, .07, T.fabric((.76, .77, .77), scale=.8), (0, .66 if not back else .60, .67 + (.36 * math.sin(rad(back)))), (back, 0, 0), b=.045)
         # head and foot boards: thick rounded frame, coloured panel, grip opening

@@ -170,6 +170,31 @@ class M:
         return s.m
 
 
+def _wrap(m, col, strength=1.0, scale=1.0, veil=.14, rough=.13, flat=False, veil_c=(.74, .78, .80), blue=False):
+    """Clear film tight over a body: its own gloss with its own creases, and a milky veil over the colour below. Changes material m; col = the colour below."""
+    p = m.map(m.shift(m.obj()), (4.2 * scale,) * 3)
+    if flat:
+        w = m.noise(1.0, 3, .5, dist=.6, vec=m.map(p, (1.2, 1.2, .26))); b = m.mul(m.rng(m.voro(1.7, vec=p), .05, .16, 1, 0), m.rng(m.noise(.45, 2, vec=p), .56, .62)); k = m.mul(m.rng(m.math("ABSOLUTE", m.sub(m.noise(1.0, 3, .5, dist=1.2, vec=m.map(p, (.62, .62, .17))), .5)), 0, .006, 1, 0), m.rng(m.noise(.22, 2, vec=p), .52, .6)); h = m.add(m.mul(w, 1.1), m.add(m.mul(b, .22), m.mul(k, .25))); nrm = m.bump(h, .5 * strength, .012); crease = m.mul(m.mx(b, k), .5)
+    else:
+        warp = m.vadd(p, m.node("VectorMath", {0: m.noise(.9, 4, .6, col=True, vec=p), 1: (2.2, 2.2, 2.2)}, operation="MULTIPLY").outputs[0]); a = m.voro(1.0, "DISTANCE_TO_EDGE", vec=warp); st = m.math("ABSOLUTE", m.sub(m.noise(1.0, 3, .55, vec=m.map(warp, (.45, 2.1, 1))), .5)); fine = m.noise(5.5, 3, .55, dist=.8, vec=p)
+        h = m.add(m.mul(m.math("POWER", m.rng(a, 0, .22), .5), .8), m.add(m.mul(st, 2.0), m.mul(fine, .28))); nrm = m.bump(h, .55 * strength, .03 / scale); crease = m.mx(m.rng(a, 0, .06, 1, 0), m.rng(st, 0, .035, .8, 0))
+    v = m.mn(m.add(m.mul(veil, m.rng(m.noise(1.7, 5, .6, vec=p), .3, .7, .5, 1.5)), m.mul(crease, veil * 1.6)), .92)
+    m.set_b(color=m.mix(v, col, (.09, .28, .60) if blue else veil_c), coat=1.0, coat_rough=rough, coat_normal=nrm); m.set(m.b.inputs["Coat IOR"], 1.5); return m.m
+
+
+@once
+def wrapped(c, strength=1.0, scale=1.0, veil=.16, rough=.14, flat=False, blue=False):
+    """Anything still in its clear plastic wrapping."""
+    m = M("wrapped"); n = m.noise(7, 3); m.set_b(rough=.6, normal=m.bump(n, .1, .002)); return _wrap(m, m.mix(m.rng(n, .3, .7), dk(c, .9), c), strength, scale, veil, rough, flat, blue=blue)
+
+
+@once
+def filmed_wood(c1, c2, axis="Z", grain=.75, veil=.05, blue=False):
+    """Timber-look board with its protective film still on."""
+    sq = {"X": (.7, 9, 9), "Y": (9, .7, 9), "Z": (9, 9, .7)}[axis]; m = M("filmwood"); p = m.map(m.shift(m.obj(), 11), sq); w = m.noise(1.1, 3, .5, dist=1.6, vec=p); f = m.noise(9, 7, .7, vec=m.map(p, tuple(1.0 if x < 5 else 2.4 for x in sq))); t = m.add(m.mul(m.math("PINGPONG", m.mul(w, 5.5), .5), 1.1), m.rng(f, .35, .7, -.18, .30))
+    m.set_b(rough=.5); return _wrap(m, m.mix(m.math("MULTIPLY", t, grain, clamp=True), c1, c2), 1.0, 1.0, veil, .06, True, blue=blue)
+
+
 # ── plain things ──────────────────────────────────────────────────────────────────────────────────────────────
 
 @once
@@ -201,7 +226,7 @@ def steel(rough=0.26, c=(.60, .60, .59), brush=1.0, axis="X"):
     """Brushed stainless steel."""
     sc = {"X": (6, 420, 420), "Y": (420, 6, 420), "Z": (420, 420, 6)}[axis]
     m = M("steel"); st = m.noise(1, 5, .65, vec=m.map(m.shift(m.obj()), sc)); sm = m.noise(9, 5, .6)
-    m.set_b(color=m.mix(m.rng(st, .2, .8), dk(c, .86), c), metal=1.0, rough=m.add(m.rng(st, .2, .8, rough * .7, rough * 1.25), m.rng(sm, .45, .75, 0, .10)), normal=m.bump(st, .10 * brush, .0003))
+    m.set_b(color=m.mix(m.rng(st, .2, .8), dk(c, .86), c), metal=1.0, rough=m.add(m.rng(st, .2, .8, rough * .75, rough * 1.2), m.rng(sm, .45, .8, 0, .05)), normal=m.bump(st, .06 * brush, .0003))
     return m.m
 
 
@@ -272,6 +297,14 @@ def film(strength=1.0, scale=1.0, milky=0.10, c=(.90, .93, .95), rough=0.16, glo
     crease = m.mx(m.rng(a, 0, .06, 1, 0), m.rng(st, 0, .035, .8, 0)); veil = m.mn(m.add(m.mul(milky, m.rng(m.noise(1.7, 5, .6, vec=p), .3, .7, .5, 1.5)), m.mul(crease, milky * 1.8)), .9)
     sh = m.mixsh(veil, t.outputs[0], d.outputs[0])
     return m.surface(m.mixsh(m.mn(m.mul(m.fres(1.5, nrm), .85 * gloss), .55), sh, g.outputs[0]))
+
+
+@once
+def film_flat(c=(.93, .96, .98), veil=.05, blue=False, rough=.07):
+    """Protective film still sticking on a flat panel: gloss, long shallow waves, a few bubbles, seldom a crease."""
+    m = M("filmflat"); p = m.map(m.pos(), (1, 1, 1)); w = m.noise(1.0, 3, .5, dist=.6, vec=m.map(p, (5, 5, 1.1))); b = m.rng(m.voro(7, vec=p), .05, .16, 1, 0); b = m.mul(b, m.rng(m.noise(1.8, 2, vec=p), .56, .62)); k = m.mul(m.rng(m.math("ABSOLUTE", m.sub(m.noise(1.0, 3, .5, dist=1.2, vec=m.map(p, (2.6, 2.6, .7))), .5)), 0, .006, 1, 0), m.rng(m.noise(.9, 2, vec=p), .52, .6))
+    nrm = m.bump(m.add(m.mul(w, 1.1), m.add(m.mul(b, .22), m.mul(k, .25))), .5, .012); t = m.node("BsdfTransparent", {"Color": c}); g = m.node("BsdfGlossy", {"Color": (1, 1, 1), "Roughness": rough, "Normal": nrm}); d = m.node("BsdfDiffuse", {"Color": (.10, .30, .62) if blue else (.82, .85, .87)})
+    return m.surface(m.mixsh(m.mn(m.mul(m.fres(1.5, nrm), 1.0), .6), m.mixsh(m.add(veil, m.mul(m.mx(b, k), .10)), t.outputs[0], d.outputs[0]), g.outputs[0]))
 
 
 @once

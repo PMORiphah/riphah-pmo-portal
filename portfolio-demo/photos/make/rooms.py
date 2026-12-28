@@ -29,31 +29,36 @@ def skirting(axis, at, a0, a1, mat, h=0.10, t=0.012, out=-1, skip=()):
         x = q
 
 
-def outside(kind="trees", w=900, h=600, seed=3, sky=(0.86, 0.93, 1.0), ground=(0.55, 0.6, 0.45)):
-    """What is seen through a window: drawn, soft and too bright, as a phone shows it."""
-    rng = np.random.default_rng(seed); im = np.ones((h, w, 3), np.float32) * np.array(sky, np.float32); yy = np.linspace(0, 1, h)[:, None]; im *= (1 - .10 * yy)[..., None]
+def outside(kind="trees", w=1400, h=560, seed=3, sky=(0.90, 0.95, 1.0), pale=.45, horizon=.62):
+    """What is seen through a window: drawn, soft, pale and much too bright, as a phone shows it. Kinds: trees, campus, sky."""
+    rng = np.random.default_rng(seed); im = np.ones((h, w, 3), np.float32) * np.array(sky, np.float32); yy = np.linspace(0, 1, h)[:, None]; im *= (.86 + .20 * yy / horizon).clip(0, 1.06)[..., None]
+    n1 = np.asarray(Image.fromarray((rng.random((h // 24 + 1, w // 24 + 1)) * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC), np.float32) / 255; im = im * (1 - .10 * (n1[..., None] < .5) * (.5 - n1[..., None]) * 2)
 
-    def blobs(img, cy, spread, n, col, rs, var=.25):
-        d = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)); dr = ImageDraw.Draw(d)
-        for _ in range(n):
-            x, y, r = rng.uniform(-.05, 1.05) * w, (cy + rng.normal(0, spread)) * h, rng.uniform(*rs) * w; k = 1 + rng.uniform(-var, var); dr.ellipse([x - r, y - r * .8, x + r, y + r * .8], fill=tuple(int(255 * min(1, c * k)) for c in col))
-        return np.asarray(d, np.float32) / 255
-    if kind in ("trees", "campus"):
-        im = blobs(im, .52, .05, 160, (.50, .62, .50), (.02, .05)); im[int(h * .62):] = np.array(ground)
+    def draw(img, fn):
+        d = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)); fn(ImageDraw.Draw(d)); return np.asarray(d, np.float32) / 255
+
+    def blobs(cy, spread, n, col, rs, var=.22):
+        def f(dr):
+            for _ in range(n):
+                x, y, r = rng.uniform(-.05, 1.05) * w, (cy + rng.normal(0, spread)) * h, rng.uniform(*rs) * h; k = 1 + rng.uniform(-var, var); dr.ellipse([x - r, y - r * .8, x + r, y + r * .8], fill=tuple(int(255 * min(1, c * k)) for c in col))
+        return f
+    if kind != "sky":
+        im[int(h * horizon):] = (.60, .62, .55)
         if kind == "campus":
-            d = Image.fromarray((im * 255).astype(np.uint8)); dr = ImageDraw.Draw(d)
-            for x0, x1, y0, c in ((.06, .46, .22, (214, 204, 188)), (.60, .98, .34, (224, 220, 212))):
-                dr.rectangle([x0 * w, y0 * h, x1 * w, .66 * h], fill=c)
-                for i in range(9):
-                    for j in range(4):
-                        a, b = x0 + (i + .25) * (x1 - x0) / 9, y0 + .03 + j * .085
-                        if b < .6:
-                            dr.rectangle([a * w, b * h, (a + (x1 - x0) / 18) * w, (b + .045) * h], fill=(146, 162, 176))
-            im = np.asarray(d, np.float32) / 255
-        im = blobs(im, .64, .035, 200, (.33, .47, .28), (.015, .04)); im = blobs(im, .70, .03, 60, (.42, .55, .33), (.01, .03))
-    elif kind == "sky":
-        pass
-    d = Image.fromarray((np.clip(im, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5)); return d
+            def houses(dr):
+                x = -.02
+                while x < 1.02:
+                    bw, top = rng.uniform(.16, .30), horizon - rng.uniform(.12, .34); c = np.array([.80, .76, .69]) * rng.uniform(.92, 1.08); dr.rectangle([x * w, top * h, (x + bw) * w, horizon * h], fill=tuple(int(255 * min(1, v)) for v in c)); nx, z = int(bw * w / 34), top + .035
+                    while z < horizon - .05:
+                        for i in range(nx):
+                            a = x * w + (i + .28) * bw * w / nx; dr.rectangle([a, z * h, a + bw * w / nx * .5, (z + .042) * h], fill=(150, 162, 172))
+                        z += .080
+                    x += bw + rng.uniform(.03, .10)
+            im = draw(im, houses); im = draw(im, blobs(horizon - .02, .025, 170, (.40, .47, .36), (.02, .06)))
+        else:
+            im = draw(im, blobs(horizon - .14, .05, 260, (.52, .58, .50), (.03, .08))); im = draw(im, blobs(horizon - .06, .05, 320, (.40, .48, .35), (.02, .07)))
+        im = draw(im, blobs(horizon + .05, .03, 200, (.44, .52, .37), (.012, .05)))
+    g = im @ np.array([.3, .59, .11], np.float32); im = g[..., None] * .22 + im * .78; im = im * (1 - pale) + np.array(sky, np.float32) * pale; return Image.fromarray((np.clip(im, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3.2))
 
 
 def backdrop(im, w, h, power, at, rot=(90, 0, 0)):
