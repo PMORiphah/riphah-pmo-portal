@@ -56,7 +56,7 @@ export function reasonsFor(v, p) {
   return out.sort((a, b) => b.weight - a.weight);
 }
 /** A title in the middle of a sentence: small first letter, unless it is a name or a code. */
-export const lowerStart = (s) => String(s || "").replace(/^([A-Z])(?=[a-z]+(?:\s|,|$))/, (c) => c.toLowerCase());
+export const lowerStart = (s) => String(s || "").replace(/^([A-Z])(?=[a-z]+(?:-[a-z]+)*(?:\s|,|$))/, (c) => c.toLowerCase());
 
 /** The projects that need attention in a group, worst first: [{ p, reasons, score }]. */
 export const attention = (v, pool) => pool.map((p) => { const reasons = reasonsFor(v, p); return { p, reasons, score: reasons.reduce((s, r) => s + r.weight, 0) }; })
@@ -67,7 +67,7 @@ export function itemsLine(v, p, full) {
   const items = v.items(p.id), here = items.filter(v.arrived), left = items.filter((d) => !v.arrived(d));
   if (!items.length) return "";
   if (!left.length) return items.length === 1 ? "The one item has arrived." : `All ${items.length} items have arrived.`;
-  const names = left.map((d) => clip(d.revised_title || d.title, 60)), shown = full ? names : names.slice(0, 3);
+  const names = left.map((d) => lowerStart(clip(d.revised_title || d.title, 60))), shown = full ? names : names.slice(0, 3);
   return `${here.length} of ${countOf(items.length, "item")} ${here.length === 1 ? "has" : "have"} arrived; still to come: ${listOf([...shown, ...(names.length > shown.length ? [`${names.length - shown.length} more`] : [])])}.`;
 }
 export const budgetLine = (v, p) => {
@@ -97,7 +97,8 @@ export function nextQuestions(v, p, not = []) {
     ["money", `How much has been released on ${n}?`],
     ["story", `Tell me about ${n}`],
   ];
-  return all.filter(([k, q]) => q && !not.includes(k)).slice(0, 3).map(([, q]) => q);
+  const general = v.isManager ? ["Which of my projects need attention?", "What is due in the next 30 days?"] : ["Which projects need attention this week?", "What changed this week?"];
+  return [...all.filter(([k, q]) => q && !not.includes(k)).map(([, q]) => q), ...general].slice(0, 3);
 }
 
 /** Everything about one project in a few lines. */
@@ -111,7 +112,8 @@ export function projectStory(v, p) {
     `**Plan:** ${planLine(v, p)}.`,
     who.length ? `**${capital(who.length > 1 ? w.managers : w.manager)}:** ${listOf(who)}` : `**${capital(w.manager)}:** none assigned yet`,
     items && `**Deliveries:** ${items}`,
-    risks.length && `**Risks:** ${countOf(risks.length, "open risk")}. The most serious is ${risks[0].severity}: ${lowerStart(risks[0].title)}.`,
+    risks.length === 1 && `**Risks:** one open risk, ${risks[0].severity}: ${lowerStart(risks[0].title)}.`,
+    risks.length > 1 && `**Risks:** ${countOf(risks.length, "open risk")}, the most serious ${risks[0].severity}: ${lowerStart(risks[0].title)}.`,
     change?.revised_cost && `**Change request:** the budget goes from ${money(change.baseline_cost)} to ${money(change.revised_cost)}.`,
     post && `**Latest update:** ${post.author_name}, ${when(post.created_at)}: “${said(post)}”`,
     waits && `**Waiting:** ${upperFirst(reasonsFor(v, p).find((r) => r.kind === "waiting").text)}.`,
@@ -230,7 +232,7 @@ export function changesStory(v, { project, past, since, until, label }) {
   const shown = all.slice(0, subject ? 8 : 9), nameOf = (id) => v.project(id)?.name, ids = [...new Set(all.map((x) => x.project_id).filter(Boolean))];
   const kinds = [["post", "post"], ["document", "document"], ["photo", "photo"], ["item", "delivery"], ["payment", "payment"], ["record", "change to the records"]].map(([k, one]) => [all.filter((x) => x.kind === k).length, one]).filter(([n]) => n);
   const count = kinds.slice(0, 3).map(([n, one]) => countOf(n, one, one === "delivery" ? "deliveries" : one === "change to the records" ? "changes to the records" : one + "s"));
-  const lead = subject ? `**${countOf(all.length, "thing")} happened on ${subject.name}** ${label}:` : `**${countOf(all.length, "thing")} happened on ${countOf(ids.length, "project")}** ${label}: ${listOf(count)}${kinds.length > 3 ? " and more" : ""}.`;
+  const lead = subject ? `**${countOf(all.length, "thing")} happened on ${subject.name}** ${label}:` : `**${countOf(all.length, "thing")} happened on ${countOf(ids.length, "project")}** ${label}: ${kinds.length > 3 ? `${count.join(", ")} and more` : listOf(count)}.`;
   const answer = [lead, "", bullets(shown.map((x) => `**${when(x.at)}**${subject ? "" : ` · ${nameOf(x.project_id)}`}: ${x.text}`)), ...(all.length > shown.length ? ["", `${upperFirst(wordFor(all.length - shown.length))} more ${all.length - shown.length === 1 ? "is" : "are"} older.`] : [])].join("\n");
   const doc = shown.find((x) => x.kind === "document"), photo = shown.find((x) => x.kind === "photo"), file = (x) => v.rows("project_attachments").find((a) => a.id === x.attachment_id);
   return { answer, kind: "changes", projects: subject ? [project ? chip(project) : pastChip(past)] : ids.slice(0, 5).map((id) => chip(v.project(id))),
@@ -255,7 +257,7 @@ export function photoStory(v, p) {
   const shots = v.photos(p.id);
   if (!shots.length) return { answer: `There are no site photos of **${p.name}** yet.`, projects: [chip(p)], sources: [page("Gallery", "photowall")], followups: nextQuestions(v, p, ["photos"]), kind: "photos" };
   const line = (a) => { const c = v.caption(a.id); return `**${when(photoDay(a))}:** ${c?.caption ? `${upperFirst(c.caption.replace(/\.$/, ""))}.${c.visible_work ? ` ${upperFirst(String(c.visible_work).replace(/\.$/, ""))}.` : ""}` : `${upperFirst(fileTitle(a.file_name))}.`}`; };
-  return { answer: [`**${p.name}** has ${countOf(shots.length, "site photo")}, the newest from ${when(photoDay(shots[0]))}:`, "", bullets(shots.slice(0, 5).map(line)), "", `The project is ${pct(p)}% complete by its plan.`].join("\n"),
+  return { answer: [`**${p.name}** has ${countOf(shots.length, "site photo")}, the newest from ${when(photoDay(shots[0]))}:`, "", bullets(shots.slice(0, 5).map(line)), "", `The project stands at ${pct(p)}% complete.`].join("\n"),
     projects: [chip(p)], sources: shots.slice(0, 4).map(photoSource), followups: nextQuestions(v, p, ["photos"]), kind: "photos" };
 }
 

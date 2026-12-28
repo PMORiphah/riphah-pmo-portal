@@ -68,6 +68,8 @@ export const countOf = (n, one, many = one + "s") => `${n} ${n === 1 ? one : man
 /** "35%" of two amounts; nothing when there is no whole. */
 export const share = (part, whole) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "");
 export const wordFor = (n) => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] ?? String(n);
+/** The first of a sorted list, and everyone level with it: leaders([["A", 2], ["B", 2], ["C", 1]], (x) => x[1]) → A and B. */
+export const leaders = (sorted, value) => sorted.filter((x) => value(x) === value(sorted[0]));
 /** Lines of a Markdown list, empty ones left out. */
 export const bullets = (lines) => lines.filter(Boolean).map((l) => `- ${l}`).join("\n");
 export const upperFirst = (s) => String(s).replace(/^(\W*)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase());
