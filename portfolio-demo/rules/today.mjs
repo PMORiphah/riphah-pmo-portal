@@ -16,18 +16,18 @@ export const TODAY_RULES = [
   ["AskPanel: tour offer for every role", 'if (tourRole && TOUR_RE.test(question)', 'if (TOUR_RE.test(question)'],
   // The demo's shell drives the portal through this object (guided tour, "back to where I was", statistics).
   ["App: navigation for the demo", "tutorial_last_step: i + 1 }); },\n  };\n",
-    "tutorial_last_step: i + 1 }); },\n  };\n  if (window.__DEMO__) { window.__DEMO__.nav = tourNav; window.__DEMO__.view = { page, projectId: selectedProjectId }; window.__DEMO__.openProject = openProject; window.__DEMO__.onView?.(page, selectedProjectId); }\n"],
+    "tutorial_last_step: i + 1 }); },\n  };\n  if (window.__DEMO__) { window.__DEMO__.nav = { ...tourNav, setPage: navigateToPage, closeProject: () => setSelectedProjectId(null), setTab: (pg, tab) => { if (pg === 'cmd') { setDashTab(null); requestAnimationFrame(() => setDashTab(tab)); } } }; window.__DEMO__.view = { page, projectId: selectedProjectId }; window.__DEMO__.openProject = openProject; window.__DEMO__.onView?.(page, selectedProjectId); }\n"],
   // ── people: the names the portal falls back to when Team & About has none ──
-  ["team: head", /"Mr\. Yahya Khan"/g, '"Prof. Adeel Marlowe"'],
-  ["team: manager", /"Mr\. Owais Javed"/g, '"Rabia Thornton"'],
-  ["team: executive 1", /"Engr\. Usman Ahmed Umar"/g, '"Tomas Ellwood"'],
-  ["team: executive 2", /"Mr\. Abdullah Azhar"/g, '"Leila Hartwell"'],
-  ["team: officer", /"Mr\. Atisham ul Haq"/g, '"Jonas Pemberton"'],
+  ["team: head", /"Mr\. Yahya Khan"/g, '"Dr. Ayesha Hartley"'],
+  ["team: manager", /"Mr\. Owais Javed"/g, '"Usman Clarke"'],
+  ["team: executive 1", /"Engr\. Usman Ahmed Umar"/g, '"Haris Penrose"'],
+  ["team: executive 2", /"Mr\. Abdullah Azhar"/g, '"Sadia Merriman"'],
+  ["team: officer", /"Mr\. Atisham ul Haq"/g, '"Talha Ainsworth"'],
   ["team: trainee", /"Mr\. Minhaj ul Hussain"/g, '"Mina Ashworth"'],
   ["GoogleAccessList: super admin", /only the super admin \(Abdullah Azhar\)/g, "only the super admin"],
   // The deadline e-mail's standing copies: five colleagues of the invented office.
   ["App: deadline copies", /\["owais\.javed@riphah\.edu\.pk","abdullah\.azhar@riphah\.edu\.pk",\s*"usman\.ahmad@riphah\.edu\.pk","atisham\.haq@riphah\.edu\.pk",\s*"minhaj\.hussain@riphah\.edu\.pk"\]/,
-    '["r.thornton@example.org","l.hartwell@example.org","t.ellwood@example.org","j.pemberton@example.org","m.ashworth@example.org"]'],
+    '["u.clarke@example.org","h.penrose@example.org","s.merriman@example.org","t.ainsworth@example.org","m.ashworth@example.org"]'],
   // ── places ──
   ["PDD sites", /const PDD_CAMPUS = \{[^}]*\};/, 'const PDD_CAMPUS = { "northbridge campus":"Northbridge", "lakeside campus":"Lakeside", "hillview college":"Hillview", "riverside teaching hospital":"Riverside Hospital" };'],
   ["PastProjects: sites", /const CAMPUS_FIX = \{[^}]*\};/, 'const CAMPUS_FIX = { "north bridge":"Northbridge", "lake side":"Lakeside", "hill view":"Hillview", "riverside":"Riverside Hospital", "east gate":"Eastgate", "west field":"Westfield" };'],

@@ -195,6 +195,7 @@ window.print = () => { track("feature_used", { feature: "report_print", tab: las
 
 window.__DEMO__ = {
   unhandled: [], role, mode, personas: PERSONAS, switchRole, reset, startTour, tour: null, onView,
+  projectId: (code) => tables.projects.find((p) => p.code === code)?.id || null,   // for the tests
   changedAt: saved && saved.v === SEED_V ? saved.at : null,
 };
 // ── "Make it yours": currency conversion, the assistant's amounts, words on screen ──
