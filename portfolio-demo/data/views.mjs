@@ -29,7 +29,7 @@ export function dashboard(rows, today) {        // portfolio_metrics + portfolio
   const m = rows.filter(p => p.portfolio === "capex").map(p => metrics(p, today));
   const S = (f, w = () => true) => m.filter(w).reduce((s, p) => s + Number(f(p) || 0), 0);
   const C = (w) => m.filter(w).length;
-  const rep = (p) => p.pct_complete > 0, ncf = (p) => !p.is_carry_forward;
+  const ncf = (p) => !p.is_carry_forward;
   // the same projects and the same "released" as the Performance page: approved, under way, budget released
   const run = (p) => p.workflow_stage === "approved" && p.pct_complete > 0 && p.amount_released > 0;
   const ev = S(p => p.earned_value, run), pv = S(p => p.planned_value, run), ac = S(p => p.amount_released, run);
@@ -49,7 +49,7 @@ export function dashboard(rows, today) {        // portfolio_metrics + portfolio
     payments_made_total: S(p => p.payments_made),
     total_ev: r(ev, 2), total_pv: r(pv, 2), total_ac: ac, portfolio_cpi: cpi, portfolio_spi: spi,
     portfolio_health: cpi == null || spi == null ? "Insufficient Data" : cpi >= CPI_T && spi >= SPI_T ? "Good" : cpi < CPI_T - 0.05 && spi < SPI_T - 0.05 ? "Critical" : "At Risk",
-    reporting_progress_count: C(rep),
+    reporting_progress_count: C(run),   // "12 of 48 projects" beside CPI and SPI
   };
 }
 

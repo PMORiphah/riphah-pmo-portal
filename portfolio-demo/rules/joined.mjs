@@ -10,4 +10,6 @@ export const JOINED_RULES = [
   ["All Projects: floor of the river", "floor: strip((R) => R - 7 * U,", "floor: strip((R) => -7 * U + R,"],
   // "SAP" right before a short function name of the finished page reads as another system's name to the privacy check
   ["Inventory import: result line", "{fmt(result.deleted)} marked deleted in SAP · {fmt(result.missing)} marked not in the sheet.", "{fmt(result.deleted)} deleted in SAP (marked) · {fmt(result.missing)} not in the sheet (marked)."],
+  // times stand without the name of a time zone: the demo's day is the same everywhere (src/demoClock.js)
+  ["times: no zone name", / PKT(?=[`"<])/g, ""],
 ];
