@@ -14,13 +14,13 @@
     if(linking)return; linking=true;
     try{
       if(!await needed())return;
-      for(let asked=null;chrome.runtime?.id;await nap(2000)){
+      for(let asked=null,busy=20_000;chrome.runtime?.id;await nap(2000)){
         const pass=signedIn(); if(!pass||pass===asked||document.visibilityState!=='visible')continue;
         if(!await needed())return;
         asked=pass;                                                                             // somebody else than the PMO is asked for once per sign-in
         const r=await fetch(LINK,{headers:{Authorization:'Bearer '+pass},credentials:'omit',cache:'no-store'}).catch(()=>null), a=r?.ok?await r.json().catch(()=>null):null;
-        if(a?.key){await ask({action:'save',key:a.key});return;}
-        if(!r||r.status>=500){await nap(20_000);asked=null;}
+        if(a?.key){const s=await ask({action:'save',key:a.key});if(!s||s.pmo?.state==='ok')return;}
+        if(a?.key||!r||r.status>=500){await nap(busy);busy=Math.min(busy*2,600_000);asked=null;}      // the portal is busy: again in a while
       }
     }finally{linking=false;}
   }

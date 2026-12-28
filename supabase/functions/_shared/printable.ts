@@ -43,7 +43,7 @@ export function printable(html: string, base: string, dropped?: Record<string, n
     if (name === "style") { out.push(`<style>${inside().replaceAll("<", "")}</style>`); continue; }
     if (name === "title") { out.push(`<title>${words(inside())}</title>`); continue; }
     if (name === "textarea") { out.push(`<div style="white-space:pre-wrap">${words(inside())}</div>`); continue; }
-    if (name === "link") { const href = /\bstylesheet\b/i.test(attrs.rel ?? "") ? address(attrs.href ?? "", base, false) : null; if (href) out.push(`<link rel="stylesheet" href="${href}">`); else gone("link"); continue; }
+    if (name === "link") { const href = /\bstylesheet\b/i.test(attrs.rel ?? "") ? address(attrs.href ?? "", base, false) : null; if (href) out.push(`<link rel="stylesheet" href="${href}">`); else gone(`link ${attrs.rel ?? ""}`.toLowerCase()); continue; }
     if (!KEEP.has(name)) { gone(name); continue; }
     if (name === "input" && /^(?:hidden|password|image|submit|button|reset|file)$/i.test(attrs.type ?? "")) { gone("input " + attrs.type.toLowerCase()); continue; }
     let own = "";

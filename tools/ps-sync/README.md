@@ -21,7 +21,7 @@ A newer version: put its files over the old ones in the same folder and press th
 
 | Part | What it does |
 |---|---|
-| `extension/worker.js` | The engine: when to read (alarm every 30 minutes, at the start of Chrome when overdue, right after a sign-in, once more 3 minutes after a fault), sends the pages, badge and messages |
+| `extension/engine.js` | The engine: when to read (alarm every 30 minutes, at the start of Chrome when overdue, right after a sign-in, once more 3 minutes after a fault), sends the pages, badge and messages |
 | `extension/sites.js` | The addresses, the short list of pages it may open (GET only), and what is taken out before anything leaves the browser |
 | `extension/portal.js` | On the PMO Portal's own pages: links this Chrome when a PMO member is signed in; lets **Check now** on PMO Review start a reading |
 | `extension/popup.*`, `setup.*` | The window and the settings |

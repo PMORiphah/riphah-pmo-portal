@@ -6,9 +6,12 @@ importScripts('sites.js');
 //
 // In chrome.storage.local: key (lets data into the PMO Portal, nothing else), off (you pressed Disconnect), paused, askFresh, rules
 // (minutes, from the portal), ps / epdd / pmo (what the window shows), told (day of the last "please sign in" per site).
-const NEXT='read', AGAIN='again', EVERY=30, FRESH=120, MINUTE=60_000;
-const local=chrome.storage.local, version=chrome.runtime.getManifest().version, reading=new Set();
-let stop=new AbortController();
+const BUILD='2.0.0', NEXT='read', AGAIN='again', EVERY=30, FRESH=120, MINUTE=60_000;
+const local=chrome.storage.local, version=chrome.runtime.getManifest().version;
+// After new files were put into the folder, Chrome can go on running this file as it was before. Then the extension loads itself anew, once.
+if(version!==BUILD)void local.get('renewed').then(async s=>{if(s.renewed!==version){await local.set({renewed:version});chrome.runtime.reload();}});
+let stop=new AbortController();                                                       // Disconnect ends everything that carries its signal
+const reading=new Map();                                                              // site → the signal of the reading that is on its way
 void local.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'});       // web pages and scripts in them never see the key
 
 /** What went wrong, for the window: which link (ps, epdd, pmo), its state (signin, key, error) and one plain sentence. */
@@ -21,8 +24,9 @@ async function note(site,patch){
 }
 
 // ── Opening a page, sending to the portal ──
-async function visit(site,where,{json=false,wait=120_000,thenElsewhere=false}={}){
-  const off=stop.signal; let r;
+// run = {key, off}: the key and the stop signal of the reading it belongs to. After Disconnect nothing of an old reading goes on.
+async function visit({off},site,where,{json=false,wait=120_000,thenElsewhere=false}={}){
+  let r;
   try{
     r=await fetch(addressOf(site,where),{method:'GET',credentials:'include',redirect:'manual',cache:'no-store',signal:AbortSignal.any([off,AbortSignal.timeout(wait)]),
       headers:json?{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}:{Accept:'text/html,*/*'}});
@@ -36,8 +40,8 @@ async function visit(site,where,{json=false,wait=120_000,thenElsewhere=false}={}
   if(!r.ok)throw Object.assign(new Trouble(site,'error',`${NAME[site]} has a fault at the moment (${r.status}). It is tried again by itself.`),{status:r.status});
   return r;
 }
-async function send(to,body,key,about,type='application/json'){
-  const off=stop.signal; let r;
+async function send({key,off},to,body,about,type='application/json'){
+  let r;
   try{
     r=await fetch(PORTAL+to,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.any([off,AbortSignal.timeout(140_000)]),
       headers:{'content-type':type,'x-ps-key':key},body:body instanceof Blob?body:JSON.stringify({...body,extension:version})});
@@ -51,10 +55,10 @@ async function send(to,body,key,about,type='application/json'){
 }
 
 // ── PS Dashboard ──
-async function psReport(key){
-  const html=await (await visit('ps',HOME.ps)).text();
+async function psReport(run){
+  const html=await (await visit(run,'ps',HOME.ps)).text();
   if(!html.includes('psDetailTable')&&isSignIn(html))throw signIn('ps');
-  const post=page=>send('ps-intake',{schema_version:'ps-page.v2',html:bare(page)},key,'ps');
+  const post=page=>send(run,'ps-intake',{schema_version:'ps-page.v2',html:bare(page)},'ps');
   let a=await post(html);
   if(a.unread){const page=await asChromeShowsIt().catch(()=>''); if(page)a=await post(page);}      // should PS one day fill its table by script
   if(a.unread)throw new Trouble('ps','error',a.error);
@@ -74,44 +78,45 @@ async function asChromeShowsIt(){
     return '';
   }finally{await chrome.tabs.remove(id).catch(()=>{});}
 }
-async function readPs(key){
-  const off=stop.signal,{ps:before={},askFresh}=await local.get(['ps','askFresh']);
-  let a=await psReport(key),moved=a.changed||0,live=a.mode==='live'?Date.now():before.live||0;
+async function readPs(run){
+  const {askFresh}=await local.get('askFresh'); let a=await psReport(run),moved=a.changed||0;
+  if(a.mode==='live')await local.set({live:Date.now()});
   // PS keeps its report for a while and then says "Cached · Clear". When that copy may be old, press its Clear link, as you would.
-  const fresh=a.fresh??FRESH;
+  const fresh=a.fresh??FRESH, {live=0}=await local.get('live');
   if(a.mode==='cached'&&askFresh!==false&&fresh>0&&Date.now()-live>fresh*MINUTE){
-    live=Date.now(); await note('ps',{live});                                       // at most once in that time, also if it fails
-    try{await visit('ps',PS_FRESH,{thenElsewhere:true}); a=await psReport(key); moved+=a.changed||0;}catch(e){if(off.aborted)throw e;console.warn('PS did not load its report anew:',e.message);}
+    await local.set({live:Date.now()});                                               // at most once in that time, also if it fails
+    try{await visit(run,'ps',PS_FRESH,{thenElsewhere:true}); a=await psReport(run); moved+=a.changed||0;}catch(e){if(run.off.aborted)throw e;console.warn('PS did not load its report anew:',e.message);}
   }
-  await note('ps',{state:'ok',message:'',at:Date.now(),count:a.count,changed:moved,date:a.date??null,live});
+  await note('ps',{state:'ok',message:'',at:Date.now(),count:a.count,changed:moved,date:a.date??null});
 }
 
 // ── E-PDD ──
-async function readEpdd(key){
+async function readEpdd(run){
   const list=async path=>{
-    const r=await visit('epdd',path+'?draw=1&start=0&length=1000',{json:true}), j=/json/i.test(r.headers.get('content-type')||'')?await r.json().catch(()=>null):null;
+    const r=await visit(run,'epdd',path+'?draw=1&start=0&length=1000',{json:true}), j=/json/i.test(r.headers.get('content-type')||'')?await r.json().catch(()=>null):null;
     if(!j)throw signIn('epdd');
     if(!Array.isArray(j.data))throw new Trouble('epdd','error','E-PDD answered in a new way. Please tell the person who looks after the PMO Portal.');
     if(Number(j.recordsFiltered)>j.data.length)throw new Trouble('epdd','error',`E-PDD gave only ${j.data.length} of ${j.recordsFiltered} PDDs. It is tried again by itself.`);
     return j.data.map(cleanPdd);
   };
   const [manage,status]=await Promise.all([list(LISTS.manage),list(LISTS.status)]);
-  const a=await send('epdd-intake',{schema_version:'epdd-lists.v1',manage,status,counts:{manage:manage.length,status:status.length}},key,'epdd');
+  const a=await send(run,'epdd-intake',{schema_version:'epdd-lists.v1',manage,status,counts:{manage:manage.length,status:status.length}},'epdd');
   await note('epdd',{state:'ok',message:'',at:Date.now(),count:a.count,waiting:a.waiting,fresh:a.fresh});
   await changed();
-  await bringPages(a.want||[],a.run,key);
+  await bringPages(run,a.want||[],a.run);
 }
 /** The pages the portal still misses (approval history, the PDD as printed, a file it could not get by itself). What fails is asked for again next time. */
-async function bringPages(want,run,key){
-  const off=stop.signal; let pages=[];
-  const hand=async()=>{if(pages.length){const p=pages;pages=[];await send('epdd-intake',{schema_version:'epdd-pages.v1',run,pages:p},key,'epdd');}};
+async function bringPages(run,want,no){
+  let pages=[];
+  const hand=async()=>{if(pages.length){const p=pages;pages=[];await send(run,'epdd-intake',{schema_version:'epdd-pages.v1',run:no,pages:p},'epdd');}};
   for(const {kind,id,url} of want){
     try{
-      const r=await visit('epdd',url,{wait:60_000});
-      if(kind==='file')await send(`epdd-intake?file=${Number(id)}&run=${Number(run)}`,await r.blob(),key,'epdd',r.headers.get('content-type')||'application/octet-stream');
+      const r=await visit(run,'epdd',url,{wait:60_000});
+      if(kind==='file')await send(run,`epdd-intake?file=${Number(id)}&run=${Number(no)}`,await r.blob(),'epdd',r.headers.get('content-type')||'application/octet-stream');
       else{const html=await r.text();pages.push({kind,id,html:kind==='view'?approvalPart(html):bare(html,true)});}
     }catch(e){
-      if(off.aborted||e.site==='pmo'||e.state==='signin'&&!e.status)break;
+      if(run.off.aborted)throw e;
+      if(e.site==='pmo'||e.state==='signin'&&!e.status)break;
       if(e.status)pages.push({kind,id,failed:`E-PDD answered ${e.status}`});
     }
     if(pages.length>=8)await hand();
@@ -122,23 +127,23 @@ async function bringPages(want,run,key){
 // ── One reading ──
 const READ={ps:readPs,epdd:readEpdd};
 async function read(sites,{byHand=false,lastTry=false}={}){
-  const todo=sites.filter(s=>!reading.has(s)); if(!todo.length)return;
-  todo.forEach(s=>reading.add(s));                                                    // before anything is waited for: never twice at once
-  const {key,paused}=await local.get(['key','paused']), off=stop.signal, failed=new Set();
-  if(!key||paused&&!byHand){todo.forEach(s=>reading.delete(s));return changed();}
+  const off=stop.signal, todo=sites.filter(s=>!reading.has(s)); if(!todo.length)return;
+  todo.forEach(s=>reading.set(s,off));                                                // before anything is waited for: never twice at once
+  const over=s=>{if(reading.get(s)===off)reading.delete(s);}, {key,paused}=await local.get(['key','paused']), failed=new Set();
+  if(!key||off.aborted||paused&&!byHand){todo.forEach(over);return changed();}
   const awake=setInterval(()=>void chrome.runtime.getPlatformInfo(),20_000);           // Chrome puts a silent worker to sleep after 30 seconds
   try{
     if(todo.length>1)await plan();                                                    // the next one is counted from now
     await changed();
     await Promise.all(todo.map(async site=>{
-      try{await note(site,{tried:Date.now()}); await READ[site](key);}
+      try{await note(site,{tried:Date.now()}); await READ[site]({key,off});}
       catch(e){
         if(off.aborted)return;
         if(!(e instanceof Trouble))console.error(site,e);
         const t=e instanceof Trouble?e:new Trouble(site,'error','This reading did not work. It is tried again by itself.');
         await note(t.site,{state:t.state,message:t.message}); if(t.state==='error')failed.add(site);
       }
-      finally{reading.delete(site);await face();await changed();}
+      finally{over(site);await face();await changed();}
     }));
     // Often it is only the internet coming back after the computer slept: once more in three minutes, then at the usual time.
     if(failed.size&&!lastTry&&!off.aborted){await local.set({again:[...failed]});await chrome.alarms.create(AGAIN,{delayInMinutes:3});}
@@ -205,8 +210,9 @@ chrome.notifications.onClicked.addListener(async()=>{
 
 // ── The window, the settings, and the PMO Portal's own page ──
 async function status(){
+  const running=[...reading.keys()];                                                  // looked at first: a reading that is over has stored its result
   const s=await local.get(null), next=await chrome.alarms.get(NEXT), none={state:'new',message:'',at:null,count:null};
-  return {version,every:s.rules?.every||EVERY,paused:!!s.paused,askFresh:s.askFresh!==false,running:[...reading],next:s.key&&!s.paused?next?.scheduledTime??null:null,
+  return {version,every:s.rules?.every||EVERY,paused:!!s.paused,askFresh:s.askFresh!==false,running,next:s.key&&!s.paused?next?.scheduledTime??null:null,
     ps:{...none,changed:null,date:null,...s.ps},epdd:{...none,waiting:null,fresh:null,...s.epdd},pmo:s.key?{state:'ok',message:'',at:null,...s.pmo}:{state:'key',message:'',at:null},off:!!s.off};
 }
 async function save(given){
@@ -217,7 +223,8 @@ async function save(given){
   if(r.status===401)throw Error('The PMO Portal does not know this key. Copy it again, without spaces.');
   const a=r.ok&&await r.json().catch(()=>null); if(!a)throw Error('The PMO Portal is not ready. Try again in a minute.');
   await local.set({key,off:false,rules:{every:a.every||EVERY,fresh:a.fresh??FRESH},pmo:{state:'ok',message:'',at:Date.now()}});
-  void read(['ps','epdd'],{byHand:true});                                            // this also starts the clock
+  if(!(await local.get('paused')).paused)await plan();
+  void read(['ps','epdd'],{byHand:true});
 }
 const DO={
   status(){},
@@ -228,7 +235,11 @@ const DO={
   async resume(){await local.set({paused:false});await plan();await begin();},
   async fresh(m){await local.set({askFresh:!!m.on});},
   save:m=>save(m.key),
-  async disconnect(){stop.abort();stop=new AbortController();await chrome.alarms.clearAll();await local.clear();await local.set({off:true});await face();await changed();},
+  async disconnect(){
+    stop.abort(); stop=new AbortController(); reading.clear();
+    const {live=0}=await local.get('live'); await chrome.alarms.clearAll(); await local.clear(); await local.set({off:true,live});   // live: PS is not asked for fresh figures again just because you link anew
+    await face(); await changed();
+  },
 };
 chrome.runtime.onMessage.addListener((m,from,reply)=>{
   if(from.id!==chrome.runtime.id)return;

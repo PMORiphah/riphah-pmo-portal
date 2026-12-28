@@ -11,6 +11,7 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
 (async()=>{
   const port2=await new Promise(r=>{const s=require('net').createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p));});});
   const back=spawn(process.env.DENO||'deno',['run','-A','--no-lock','--node-modules-dir=none',path.join(__dirname,'backend.ts'),String(port2)],{env:{...process.env,TEST_KEY:KEY},stdio:['ignore','pipe','inherit']});
+  process.on('exit',()=>back.kill()); for(const end of ['SIGTERM','SIGINT'])process.on(end,()=>process.exit(1));     // never leaves its server behind
   await new Promise((ok,no)=>{back.stdout.on('data',d=>/ready/.test(d)&&ok());back.on('exit',c=>no(Error('the functions did not start ('+c+')')));});
   const at='http://127.0.0.1:'+port2, look=async()=>(await fetch(at+'/_look')).json(), set=b=>fetch(at+'/_set',{method:'POST',body:JSON.stringify(b)});
   execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','2','-subj','/CN=test','-keyout',tmp+'/k','-out',tmp+'/c'],{stdio:'ignore'});
@@ -37,6 +38,7 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
     // Installed: nothing is linked, and Settings opens by itself.
     for(let i=0;i<40&&!ctx.pages().some(x=>x.url()===root+'setup.html');i++)await nap(100);
     assert(ctx.pages().some(x=>x.url()===root+'setup.html'),'Settings opens after installing');
+    assert.match(fs.readFileSync(EXT+'/engine.js','utf8'),new RegExp("BUILD='"+JSON.parse(fs.readFileSync(EXT+'/manifest.json','utf8')).version.replaceAll('.','\\.')+"'"),'engine.js carries the version of the manifest');
     const p=await ctx.newPage(); p.on('console',m=>m.type()==='error'&&bad.push(m.text())); await p.goto(root+'setup.html');
     const say=(action,x={})=>p.evaluate(m=>chrome.runtime.sendMessage(m),{action,...x}), badge=()=>p.evaluate(()=>chrome.action.getBadgeText({})), stored=k=>p.evaluate(k=>chrome.storage.local.get(k),k), alarms=()=>p.evaluate(async()=>(await chrome.alarms.getAll()).map(a=>a.name).sort());
     const done=async(ms=30000)=>{for(const end=Date.now()+ms;Date.now()<end;await nap(60)){const s=await say('status');if(!s.running.length)return s;}throw Error('still reading');};
@@ -111,13 +113,17 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
     const opened=ctx.waitForEvent('page'); state.epdd.in=true; await press('epdd'); assert.match((await opened).url(),/^https:\/\/pmo\.riphah\.edu\.pk\/|^about:blank$/); await shows({head:'Everything is up to date',rows:[/tick/,/tick/,/tick/]}); await done();
     await win.locator('#pause').click(); await shows({head:'Paused',next:'Paused',pause:'Resume'}); assert.deepEqual(await alarms(),[]); await win.locator('#pause').click(); await shows({head:'Everything is up to date',pause:'Pause'}); await done(); step('the window: Sync now, Sign in, Pause and Resume');
     s=await say('pause'); assert.deepEqual([s.paused,s.next],[true,null]); assert.deepEqual(await alarms(),[]); s=await say('resume'); assert(!s.paused&&s.next); await done(); step('pause and resume');
-    await p.locator('#fresh').uncheck(); for(let i=0;i<40&&(await say('status')).askFresh;i++)await nap(50); await p.evaluate(async()=>{const {ps}=await chrome.storage.local.get('ps');await chrome.storage.local.set({ps:{...ps,live:0}});}); const c=state.ps.cleared; await sync(); assert.equal(state.ps.cleared,c); await p.locator('#fresh').check(); for(let i=0;i<40&&!(await say('status')).askFresh;i++)await nap(50); assert.equal((await say('status')).askFresh,true); await sync(); assert.equal(state.ps.cleared,c+1); step('"ask PS for fresh figures" can be switched off');
+    await p.locator('#fresh').uncheck(); for(let i=0;i<40&&(await say('status')).askFresh;i++)await nap(50); await p.evaluate(()=>chrome.storage.local.set({live:0})); const c=state.ps.cleared; await sync(); assert.equal(state.ps.cleared,c); await p.locator('#fresh').check(); for(let i=0;i<40&&!(await say('status')).askFresh;i++)await nap(50); assert.equal((await say('status')).askFresh,true); await sync(); assert.equal(state.ps.cleared,c+1); step('"ask PS for fresh figures" can be switched off');
+
+    // Disconnected in the middle of a reading and linked again at once: the old reading sends nothing more, the new one is complete, the clock runs.
+    state.ps.slow=900; await say('sync'); await nap(250); await say('disconnect'); const cut=sent.length; await say('save',{key:KEY}); s=await done(); state.ps.slow=0; assert.deepEqual([s.ps.state,s.epdd.state,s.ps.count,s.epdd.count],['ok','ok',510,16]); assert(s.next>Date.now()+29*60000,'the clock runs');
+    assert.equal(sent.slice(cut).filter(x=>x.method==='POST'&&x.url.includes('ps-intake')).length,1,'one PS report, not two'); assert.equal(state.ps.cleared,c+1,'PS is not asked for fresh figures again'); step('disconnected and linked again within a second');
 
     // The alarm itself, and the start of Chrome.
     const k=posts('epdd-intake','epdd-lists.v1').length; await sw.evaluate(()=>chrome.alarms.create('read',{when:Date.now()+400,periodInMinutes:30})); for(let i=0;i<100&&posts('epdd-intake','epdd-lists.v1').length===k;i++)await nap(150); assert.equal(posts('epdd-intake','epdd-lists.v1').length,k+1); s=await done(); assert(s.next>Date.now()+29*60000); step('every 30 minutes by its own clock');
 
     // Linking through the portal's own sign-in, and its "Check now" button.
-    await p.locator('#disconnect').click(); assert.equal((await say('status')).pmo.state,'ok','Disconnect asks once more'); await p.locator('#disconnect').click(); for(let i=0;i<40&&(await say('status')).pmo.state!=='key';i++)await nap(50); s=await say('status'); assert.deepEqual([s.pmo.state,s.ps.state,s.next],['key','new',null]); await shows({head:'Three links to make'}); assert.deepEqual(Object.keys(await stored(null)),['off']);
+    await p.locator('#disconnect').click(); assert.equal((await say('status')).pmo.state,'ok','Disconnect asks once more'); await p.locator('#disconnect').click(); for(let i=0;i<40&&(await say('status')).pmo.state!=='key';i++)await nap(50); s=await say('status'); assert.deepEqual([s.pmo.state,s.ps.state,s.next],['key','new',null]); await shows({head:'Three links to make'}); assert.deepEqual(Object.keys(await stored(null)).sort(),['live','off']);
     const portal=await tab('https://pmoriphah.github.io/riphah-pmo-portal/'), signedIn=token=>portal.evaluate(token=>localStorage.setItem('pmo_session',JSON.stringify({access_token:token,user_id:'x',expires_at:Date.now()/1000+3000})),token);
     await signedIn(PMO); await nap(2600); assert.equal((await say('status')).pmo.state,'key','Disconnect stays disconnected'); await portal.close();
     await press('pmo'); for(let i=0;i<60&&(await say('status')).pmo.state!=='ok';i++)await nap(150); for(let i=0;i<60&&(await say('status')).ps.state==='new';i++)await nap(100); s=await done(); assert.deepEqual([s.pmo.state,s.ps.state,s.epdd.state],['ok','ok','ok']); step('linked by being signed in to the PMO Portal: no key to copy',tell(s));
