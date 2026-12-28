@@ -81,7 +81,7 @@ await pg.setInputFiles('[data-mc="upload"]', { name: "logo.png", mimeType: "imag
 await pg.locator('[data-mc="apply"]').click(); await pg.waitForTimeout(4500);
 ok(await pg.evaluate(() => [...document.querySelectorAll("img")].some(i => i.src.startsWith("data:image/png"))), "an uploaded logo replaces the mark");
 // 5. reset keeps the look; PKR = raw data
-await pg.locator('[data-demo="reset"]').click(); await pg.locator('[data-demo="reset-confirm"]').click(); await pg.waitForTimeout(4500);
+await pg.locator('[data-demo="more"]').click(); await pg.locator('[data-demo="reset"]').click(); await pg.locator('[data-demo="reset-confirm"]').click(); await pg.waitForTimeout(4500);
 ok((await pg.evaluate(() => window.__DEMO_BRAND__.name)) === "Northfield Health Trust", "Reset demo keeps the look");
 ok((await api("GET", `/rest/v1/projects?id=eq.${STORY}&select=amount_released`)).body[0].amount_released === Math.round(orig / 355 * 100) / 100, "… and puts the figures back");
 await pg.locator('[data-demo="customise"]').click(); await pg.locator('[data-mc-currency="PKR"]').click(); await pg.locator('[data-mc="apply"]').click(); await pg.waitForTimeout(4500);

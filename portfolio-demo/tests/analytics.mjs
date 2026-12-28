@@ -28,7 +28,7 @@ await pg.locator('[data-tour-ctl="play"]').click(); await pg.locator('[data-tour
 await pg.keyboard.press("Escape"); await pg.waitForTimeout(4500);
 await pg.locator('[data-demo="customise"]').click(); await pg.fill('[data-mc="name"]', "Secret Name Ltd"); await pg.locator('[data-mc-currency="GBP"]').click(); await pg.locator('[data-mc="apply"]').click(); await pg.waitForTimeout(4000);
 await pg.locator('[data-demo="role"]').click(); await pg.locator('.dm-menu [data-role="project_manager"]').click(); await pg.waitForTimeout(4000);
-await pg.locator('[data-demo="reset"]').click(); await pg.locator('[data-demo="reset-confirm"]').click(); await pg.waitForTimeout(4000);
+await pg.locator('[data-demo="more"]').click(); await pg.locator('[data-demo="reset"]').click(); await pg.locator('[data-demo="reset-confirm"]').click(); await pg.waitForTimeout(4000);
 await pg.waitForTimeout(31000);   // one heartbeat
 await pg.close({ runBeforeUnload: true }); await new Promise(r => setTimeout(r, 1500));
 const events = batches.flatMap(x => { try { return JSON.parse(x.body).batch; } catch { return []; } });

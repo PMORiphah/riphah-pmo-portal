@@ -23,6 +23,7 @@ import { lockReason, showLock } from "./demoLock.js";
 import { track, setContext, flushThen, ANALYTICS_HOST, analyticsOn } from "./demoAnalytics.js";   // started by the start screen (start/early.js)
 import { Tour, readTour, writeTour } from "./demoTour.jsx";
 import { loadBrand, saveBrand, installText, compact, CURRENCIES, DEFAULTS, KEY as BRAND_KEY } from "./demoBrand.js";
+import { writeLook } from "./start/looks.js";
 import { convertRow } from "./demoMoney.js";
 import { Customise } from "./demoCustomise.jsx";
 import { setMoneyFormat } from "./demoAssistant.js";
@@ -55,9 +56,11 @@ const shellRoot = document.createElement("div");
 shellRoot.id = "demo-shell";
 document.body.appendChild(shellRoot);
 const shell = createRoot(shellRoot);
-const reloadClean = () => flushThen(() => location.replace(location.pathname));
+// Every reload is covered by the page the next one begins with (start/cover.js): no flash in between.
+const go = async (to) => { await window.__FRONT__?.leave?.(to); location.replace(location.pathname); };
+const reloadClean = (to) => flushThen(() => go(to === "start" ? "start" : "open"));
 // Back to the start screen: signing out, or "Start screen" in the demo bar's menu.
-const startScreen = () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean(); };
+const startScreen = () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean("start"); };
 
 const me = tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo");
 const store = { tables, meta: { me: { id: me.id, username: me.username, full_name: me.full_name, role: me.role } } };
@@ -150,12 +153,12 @@ const VIEW_KEY = "cpp-demo-view";
 let customiseOpen = false;
 const customiseRoot = createRoot(Object.assign(document.body.appendChild(document.createElement("div")), { id: "demo-customise" }));
 const closeCustomise = () => { customiseOpen = false; customiseRoot.render(null); };
-const applyLook = (b) => {
+const applyLook = (b, look) => {
   saveBrand(b);
+  if (look) { writeLook(look); document.documentElement.dataset.look = look; }   // the page that covers the reload is already in the new look
   const v = window.__DEMO__.view;
   if (v) safe(() => sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)));
-  document.body.style.transition = "opacity .18s"; document.body.style.opacity = "0.35";
-  setTimeout(reloadClean, 140);
+  reloadClean();
 };
 const openCustomise = () => {
   if (customiseOpen) return;
@@ -178,7 +181,7 @@ const appRoot = document.getElementById("root");
 appRoot.style.marginTop = BAR_H + "px";
 // Choosing a role by hand ends a running tour (it would otherwise take the visitor back to its step).
 const chooseRole = (r) => { const t = readTour(); if (t?.active) writeTour({ ...t, active: false, returnRole: null }); switchRole(r); };
-shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={startTour} onReset={reset} changedAt={window.__DEMO__.changedAt} />);
+shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={() => startTour()} onReset={reset} onStart={startScreen} />);
 // Drop ?role= / ?start from the address so a reload keeps the visitor's own choices.
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
 

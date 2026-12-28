@@ -22,7 +22,7 @@ export const ACCENTS = ["#E0A94A", "#2BD4D4", "#F472B6", "#A3E635", "#FB923C"];
 const safe = (f, d = null) => { try { return f(); } catch { return d; } };
 export const loadBrand = () => ({ ...DEFAULTS, ...(safe(() => JSON.parse(localStorage.getItem(KEY) || "null")) || {}) });
 export const saveBrand = (b) => safe(() => { localStorage.setItem(KEY, JSON.stringify(b)); return true; }, false);
-export const isDefault = (b) => Object.keys(DEFAULTS).every((k) => b[k] === DEFAULTS[k]);
+export const isDefault = (b) => Object.keys(DEFAULTS).every((k) => (b[k] ?? null) === DEFAULTS[k]);
 export const orgName = (b) => (b.name || "").trim() || "Your Organisation";
 
 // ── colours ──
@@ -31,8 +31,11 @@ const toHex = (r, g, b) => "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, 
 export const mix = (a, b, t) => { const x = hex(a), y = hex(b); return toHex(...x.map((v, i) => v + (y[i] - v) * t)); };
 /** How light a colour is, 0..1, as the eye sees it (WCAG). */
 export const light = (h) => { const c = hex(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+// A visitor may choose any colour. The main one carries white words, its bright version is drawn on navy: a very light main
+// colour is deepened, a very dark one brightened, until both can be read.
+const until = (c, to, ok) => { for (let i = 0; i < 12 && !ok(light(c)); i++) c = mix(c, to, 0.12); return c; };
 export function paletteOf(b) {
-  return { blue: b.primary, blueBright: mix(b.primary, "#FFFFFF", 0.22), navy: mix(b.primary, "#0A1420", 0.62), navyDeep: mix(b.primary, "#050B14", 0.78),
+  return { blue: until(b.primary, "#000000", (l) => l <= 0.24), blueBright: until(mix(b.primary, "#FFFFFF", 0.22), "#FFFFFF", (l) => l >= 0.2), navy: mix(b.primary, "#0A1420", 0.62), navyDeep: mix(b.primary, "#050B14", 0.78),
     gold: b.accent, goldDeep: mix(b.accent, "#000000", 0.18) };
 }
 
