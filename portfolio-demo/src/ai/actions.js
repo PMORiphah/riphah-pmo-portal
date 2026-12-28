@@ -24,7 +24,7 @@ export function search(v, body) {
     else if (h.project_id && v.project(h.project_id)) { const p = v.project(h.project_id); put({ type: "project", id: p.id, project_id: p.id, title: p.name, snippet: clip(`${h.title}: ${h.text}`.replace(`${p.name}: `, "").replace(`${p.name}, `, ""), 150), why: { item: "Found in the items", post: "Found in the updates", risk: "Found in the risks", order: "Found in the orders" }[h.type] || "Found in the records" }); }
     if (out.length >= 10) break;
   }
-  return { results: out.slice(0, 10) };
+  return { results: out.slice(0, 10).map((r) => ({ ...r, title: quoted(r.title), snippet: quoted(r.snippet) })) };
 }
 
 // ── the briefing of the day ──

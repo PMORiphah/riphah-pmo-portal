@@ -18,4 +18,5 @@ export const ASSISTANT_RULES = [
   ["Listen: amounts in the visitor's currency", "  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,", "  t = window.__DEMO_SPEAK__?.(t) ?? t;\n  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,"],
   ["Answers: words of a table are not cut", 'minWidth: c === 0 ? 120 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 90, overflowWrap:"anywhere"', 'minWidth: c === 0 ? 110 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 80, overflowWrap:"break-word"'],
   ["Answers: a figure cell stays on one line in every currency", "const NUMERIC = /^[\\s\\d.,:%+\\-–/()PKRMkmbn*_]*$/;", "const NUMERIC = /^(?:[A-Z]{3}[\\s\\u00a0])?[\\s\\d.,:%+\\-–/()PKRMBkmbn*_]*$/;"],
+  ["Search: small words are not marked", "const ws = words(q).filter((w) => w.length > 1)", "const ws = words(q).filter((w) => w.length > 2 && !/^(?:the|and|for|from|with|that|this|are|was|has|have|all|show|find)$/i.test(w))"],
 ];

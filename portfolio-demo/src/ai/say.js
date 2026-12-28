@@ -15,7 +15,10 @@ export const brandNow = () => (typeof window !== "undefined" && window.__DEMO_BR
 /** How many units of the base currency make one unit of the visitor's. */
 export const rateNow = () => Number(brandNow().rate) || 1;
 /** A text of the data (a post, a note) with its amounts in the visitor's currency. */
-export const quoted = (s) => String(convText(String(s ?? ""), 1 / rateNow()) ?? "").replace(/\bPKR\s?(?=[\d-])/g, brandNow().currency + NBSP).replace(/\bPKR\b/g, brandNow().currency);
+/** Figures of a document that stand without a currency ("Largest item: 19,700,000"): from 100,000 on they are amounts. */
+const BARE = /(^|[^\d,.\p{L}\u00a0]|[^\u00a0\dA-Z]\s)(\d{3},\d{3}|\d{1,3}(?:,\d{3}){2,})(?![\d,]*\d)(?! ?(?:%|hours?|km|litres?|units?|pages?|people|visits?))/gu;
+const named = (s) => (rateNow() === 1 ? s : s.replace(BARE, (m, a, n, at) => (/(?:PKR|USD|GBP|AED|EUR|SAR)\s?$/.test(s.slice(0, at) + a) ? m : `${a}PKR ${n}`)));
+export const quoted = (s) => rateNow() === 1 ? String(s ?? "") : String(convText(named(String(s ?? "")), 1 / rateNow()) ?? "").replace(/\bPKR\s?(?=[\d-])/g, brandNow().currency + NBSP).replace(/\bPKR\b/g, brandNow().currency);
 
 // ── the visitor's own words for site, manager and office ──
 const SITE = Brand.SITE_WORDS || {}, MANAGER = Brand.MANAGER_WORDS || {}, OFFICE = Brand.OFFICE_WORDS || {};
