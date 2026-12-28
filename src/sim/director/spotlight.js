@@ -74,9 +74,9 @@ export class Spotlight {
   step(now) {
     const n = this.nodes, dt = Math.min(400, now - this.last); this.last = now; if (!n) return; this.over = this.want || this.lamps.length ? this.dialog() : null; const w = this.want, free = this.film ? this.film.inPlace : true;
     if (w && free) {
-      // A window of the portal that is still fading in has no light on it yet.
+      // What is still fading in (a window, a card) has no light on it yet; never longer than two seconds.
       const boxes = this.measure(w); w.still = boxes.length && same(boxes, w.boxes) ? w.still + 1 : 0; if (!w.still) w.since = now; w.boxes = boxes;
-      if (!w.lit && boxes.length && !(this.over && lightOf(this.over) < 0.6) && (w.still >= SETTLE || (w.still && now - w.since > 90) || now - w.at > PATIENCE)) {
+      if (!w.lit && boxes.length && !(now - w.at < 2000 && lightOf(boxes[0].src[0]) < 0.5) && (w.still >= SETTLE || (w.still && now - w.since > 90) || now - w.at > PATIENCE)) {
         const first = !w.brought; w.brought = true;
         if (first && this.film?.bring(w.list.flatMap((t) => all(t?.union ?? t)))) { w.still = 0; w.since = w.at = now; } else { w.lit = true; this.film?.framed(boxes, w); }
       }
