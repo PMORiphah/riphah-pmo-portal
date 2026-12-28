@@ -33,6 +33,7 @@ Add `?src=` to every link you share, so the report can tell where visitors came 
 
 | Where you post it | Link |
 |---|---|
+| Your portfolio page | `https://capital-projects-portal-demo.vercel.app/?src=portfolio` |
 | Upwork profile / proposals | `https://capital-projects-portal-demo.vercel.app/?src=upwork` |
 | Fiverr gig | `https://capital-projects-portal-demo.vercel.app/?src=fiverr` |
 | LinkedIn | `https://capital-projects-portal-demo.vercel.app/?src=linkedin` |
@@ -40,6 +41,7 @@ Add `?src=` to every link you share, so the report can tell where visitors came 
 
 Tags may use letters, numbers, `-` and `_`, up to 32 characters. You can combine a tag with a role,
 for example `?src=upwork&role=guest`. That skips the start screen and opens the senior-management view.
+A link can also carry the client's name, look and currency (GUIDE.md, section C); the name is never sent.
 
 ## 4. What is recorded
 
@@ -50,28 +52,30 @@ Every event carries:
 - the source tag;
 - the device type (phone / tablet / desktop).
 
-Nothing typed, no names, no uploaded files.
+Nothing typed, no names (not even one from a prepared link), no uploaded files.
 
 | Event | When | Extra properties |
 |---|---|---|
 | `visit_start` | a new visit (per browser tab) | `referrer` (host only), `src`, `device`, `screen`, `viewport`, `language`, `visitor_new` |
-| `mode_chosen` | start screen | `mode` (tour / explore), `role` |
-| `tour_open` | tour started or resumed | `resume` (step) |
-| `tour_step_view` | each tour step shown | `chapter`, `step`, `title` |
+| `mode_chosen` | start screen | `mode` (highlights / tour / explore), `role`, `look` |
+| `look_chosen` | one of the six looks picked | `look`, `where` |
+| `tour_open` | tour started or resumed | `mode` (highlights / tour), `resume` (step) |
+| `tour_step_view` | each tour step shown | `mode`, `chapter`, `step`, `title` |
 | `tour_jump` | a chapter chosen from Contents | `chapter` |
-| `tour_complete` | the last step finished | `steps` |
-| `tour_exit` | tour left early | `chapter`, `step` |
+| `tour_complete` | the last step finished | `mode`, `steps` |
+| `tour_exit` | tour left early | `mode`, `chapter`, `step` |
 | `tab_view` | a page opened | `tab` (see the table below) |
 | `project_opened` | a project opened | `project_code` (fictional) |
 | `role_switch` | role changed in the bar | `from`, `to` |
-| `feature_used` | filter, search, upload, export, report print, assistant question, Make it yours, currency switch, reset | `feature`, plus `control` / `type` / `tab` / `currency`… |
+| `feature_used` | filter, search, upload, export, report print, assistant question, presentation opened, own project list imported, Make it yours, prepared link, currency switch, reset | `feature`, plus `control` / `type` / `tab` / `currency`… |
 | `cta_click` | "Want this for your organisation?" / Upwork link | `where` (bar, bar_menu, entry, tour_end) |
 | `heartbeat` | every 30 s while the tab is visible | `seconds` |
 
 Page ids: `cmd` dashboard · `proj` projects · `camp` sites · `perf` performance · `risks` risks ·
-`cashflow` cash flows · `schedule` timeline · `past` past projects · `review` proposal review ·
-`inventory` inventory · `reports` monthly report · `upd` updates · `photowall` gallery · `team` team ·
-`users` users · `log` activity log · `set` settings.
+`cashflow` cash flows · `schedule` timeline · `past` open past projects · `allprojects` all projects of ten years ·
+`inventory` inventory · `benefits` benefits realization · `reports` monthly report · `upd` updates · `photowall` gallery ·
+`team` team · `achievements` PMO achievements · `goals` PMO workspace (tasks, presentations) · `aistudio` AI studio ·
+`review` proposal review · `sap` SAP check · `users` users · `log` activity log · `set` settings.
 
 ## 5. Your private report
 

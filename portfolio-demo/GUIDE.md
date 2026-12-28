@@ -1,26 +1,42 @@
 # Putting the demo online: step by step
 
-You need two files, both in `portfolio-demo/dist/`:
-- `index.html`: the whole demo in one file, about 6 MB;
-- `vercel.json`: settings that stop other sites from showing the demo inside their own pages.
+You need three files, all in `portfolio-demo/dist/`:
+- `index.html`: the whole demo in one file, about @@SIZE@@ MB (about @@WIRE@@ MB on the way to the visitor);
+- `vercel.json`: settings that stop other sites from showing the demo inside their own pages;
+- `cover.jpg`: the picture that WhatsApp, LinkedIn, Slack and e-mail programs show when you share the link.
 
 The demo opens only at **capital-projects-portal-demo.vercel.app** (and that project's own preview
-addresses). Use exactly that project name, or the demo will show "runs only at its own address".
+addresses). Anywhere else it says "runs only at its own address".
+
+---
+
+## A. The demo is already online: put the new version up (2 minutes)
+
+1. Go to **github.com**, sign in, and open your private repository `capital-projects-portal-demo`.
+2. Press **Add file** → **Upload files**.
+3. Drag `index.html`, `vercel.json` and `cover.jpg` into the box. Files with the same name are replaced.
+4. Press **Commit changes**.
+5. Vercel publishes it by itself within a minute. Open
+   `https://capital-projects-portal-demo.vercel.app/?src=portfolio` and reload once
+   (Windows: **Ctrl + F5**, Mac: **Cmd + Shift + R**).
+
+To go back to the version before: in Vercel open the project → **Deployments** → the one below the
+newest → **⋯** → **Promote to Production** (or **Instant Rollback**).
+
+---
+
+## B. First time only: GitHub + Vercel, nothing to install (about 10 minutes)
 
 > Use your **personal** Vercel account (the "Hobby" scope), not your work team: preview addresses
 > include the team's name.
 
----
-
-## A. Upload to Vercel without installing anything (GitHub + Vercel, about 10 minutes)
-
-**1. Put the two files in a private GitHub repository**
+**1. Put the files in a private GitHub repository**
 1. Go to **github.com** and sign in.
 2. Top right, **+** → **New repository**.
 3. Repository name: `capital-projects-portal-demo`.
 4. Choose **Private**. Leave everything else as it is. Press **Create repository**.
 5. On the next page, click the link **uploading an existing file**.
-6. Drag `index.html` and `vercel.json` from `portfolio-demo/dist/` into the box.
+6. Drag the three files from `portfolio-demo/dist/` into the box.
 7. Press **Commit changes**.
 
 **2. Connect the repository to Vercel**
@@ -34,93 +50,67 @@ addresses). Use exactly that project name, or the demo will show "runs only at i
 5. **Project Name:** `capital-projects-portal-demo` (no organisation name in it).
 6. **Framework Preset:** **Other**. Leave Build and Output Settings empty.
 7. Press **Deploy**. After about 30 seconds you see "Congratulations".
+8. Press **Continue to Dashboard**. Under **Domains** you should see `capital-projects-portal-demo.vercel.app`.
 
-**3. Check the address**
-1. Press **Continue to Dashboard**. Under **Domains** you should see `capital-projects-portal-demo.vercel.app`.
-2. Open it. You should see the start screen ("Run a capital projects portfolio…").
-
-If Vercel gave a different address (for example because the name was taken), tell me the address and
-I will add it to the demo's allowed list.
-
-**4. Updating the demo later**
-Upload the new `index.html` to the same GitHub repository: open the repository, **Add file** →
-**Upload files**, then **Commit changes**. Vercel publishes it by itself within a minute.
+**From a terminal instead** (if Node.js is installed): in `portfolio-demo/dist` run
+`npx vercel@latest login`, then `npx vercel@latest deploy --prod` (scope: your personal account,
+project name `capital-projects-portal-demo`).
 
 ---
 
-## B. Or from a terminal (if Node.js is installed)
+## C. Links to share
 
-```
-cd portfolio-demo/dist
-npx vercel@latest login
-npx vercel@latest deploy --prod
-```
-
-Answer the questions:
-- "Set up and deploy?" **yes**.
-- Scope: your **personal** account.
-- "Link to existing project?" **no**.
-- Project name: `capital-projects-portal-demo`.
-- "In which directory is your code located?" press Enter.
-
-To update later, run `npx vercel@latest deploy --prod` again in the same folder.
-
----
-
-## C. Analytics (who used the demo, and how)
-
-1. Sign up at **https://eu.posthog.com/signup** (EU region, free).
-2. Create a project called `Capital Projects Portal demo`.
-3. **Settings** (the project name at the bottom of the left sidebar, or https://eu.posthog.com/settings/project)
-   → **Project → General → IP data capture configuration:** choose **discard**. EU accounts usually
-   have it off already; just check.
-4. On the same page, copy the **Project token**. It starts with `phc_`.
-5. Send me the key. I build the final `index.html` with it and test that sample events arrive in
-   your PostHog. Then upload that file as in A.4.
-
-Details (what is recorded, why it is anonymous) are in `ANALYTICS.md`.
-
-## D. Opening your stats report
-
-1. Go to **https://eu.posthog.com** and sign in.
-2. The first time: open **SQL** in the left menu. Paste each query from section 5 of `ANALYTICS.md`
-   and press **Run**. Press **Save as insight**, then **Add to dashboard**. Create a dashboard
-   called **Demo visits** the first time, and choose it after that.
-3. After that, open it any day from **Dashboards → Demo visits**. Only people you invite to your
-   PostHog account can see it.
-4. To see one visitor's whole visit, copy a `visit` id from "Recent visits" into the "One visit's
-   full timeline" query.
-
-## E. Links with a source tag
-
-Always share the link with `?src=` at the end, so the report shows where visitors came from:
+Always put `?src=` at the end, so your statistics show where visitors came from:
 
 | Where | Link |
 |---|---|
+| Your portfolio | `https://capital-projects-portal-demo.vercel.app/?src=portfolio` |
 | Upwork | `https://capital-projects-portal-demo.vercel.app/?src=upwork` |
-| Fiverr | `https://capital-projects-portal-demo.vercel.app/?src=fiverr` |
 | LinkedIn | `https://capital-projects-portal-demo.vercel.app/?src=linkedin` |
 | One client | `https://capital-projects-portal-demo.vercel.app/?src=client-name` |
 
-To open the demo straight in a role, add the role too (this skips the start screen):
-- senior management: `&role=guest`;
-- project manager: `&role=pm`;
-- PMO admin: `&role=pmo`.
+**A link in the client's own name.** The demo can open as if it were already theirs:
 
-For example: `https://capital-projects-portal-demo.vercel.app/?src=upwork&role=guest`.
+`https://capital-projects-portal-demo.vercel.app/?src=client-acme&for=Acme+Health&look=aqua&currency=AED`
 
-## F. Screenshots for your portfolio
+| Part | What it does | Values |
+|---|---|---|
+| `for` | the organisation's name, everywhere | any name; write `+` for a space |
+| `look` | the look it opens in | `dark`, `light`, `monsoon`, `aqua`, `prestige`, `imperial` |
+| `currency` | the currency of every amount | `USD`, `GBP`, `AED`, `PKR` |
+| `main`, `accent` | their two colours | six digits, for example `0B5FA5` |
+| `mark` | the drawn mark | `arch`, `shield`, `tower`, `leaf` |
 
-All screenshots are in `portfolio-demo/screenshots/`:
-- `cover-1600x1200.png`: the portfolio cover;
-- `desktop-1-dashboard.png` … `desktop-6-guided-tour.png`: dashboard, project detail, proposal
-  checks, cash flow, monthly report, and the guided tour;
-- `phone-1-dashboard.png`, `phone-2-project-wbs.png`.
+You don't have to type it: open **Make it yours** in the demo, set everything, and press
+**Copy the link**. (A logo that you upload stays in your own browser; it can't travel in a link.)
 
-## G. Good to know
+**Straight into a role**, without the start screen: add `&role=guest` (senior management),
+`&role=pm` (project manager) or `&role=pmo` (PMO admin).
+
+**Straight into a presentation:** `?deck=review` (monthly review), `?deck=guide` (how the portal
+works), `?deck=approval` (from idea to approval), `?deck=skills` (one project), `?deck=story`
+(how the portal came about).
+
+## D. Statistics (who used the demo, and how)
+
+They go to your own PostHog account, as before; nothing to set up again.
+1. Go to **https://eu.posthog.com** and sign in.
+2. **Dashboards → Demo visits**.
+3. To see one visitor's whole visit, copy a `visit` id from "Recent visits" into the "One visit's
+   full timeline" query.
+
+What is recorded, why it is anonymous, and all queries: `ANALYTICS.md`.
+
+## E. Pictures for your portfolio
+
+In `portfolio-demo/screenshots/`:
+- `cover-1600x1200.png`: the cover;
+@@SHOTS@@
+
+## F. Good to know
 
 - Everything a visitor changes stays in their own browser. Every visitor starts from the same
-  fictional data, and **Reset demo** puts it back.
+  invented data, and **Reset demo** (in the ⋯ menu) puts it back.
 - The demo is hidden from search engines (`noindex`). Visitors arrive through your links.
 - It works only at its own address and refuses to run inside another site's page.
 - Copying the file is still technically possible (no web page can prevent that). The copyright
