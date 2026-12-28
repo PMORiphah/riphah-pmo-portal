@@ -578,14 +578,14 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { say: "s17" },
         { do: "revealNav", arg: "photowall" },
         // The newest photo fills the window; then the camera glides along the wall to the one that is named.
-        { nav: "photowall", ready: () => (gal.total ? galleryLoaded() && q("[data-gallery-feature]") : q('[data-tour="gallery-count"]')) || null, ...(gal.total && !far ? { from: { fill: "[data-gallery-feature]", left: true } } : null) },
+        { nav: "photowall", ready: () => (gal.total ? galleryLoaded(named) && q("[data-gallery-feature]") : q('[data-tour="gallery-count"]')) || null, ...(gal.total && !far ? { from: { fill: "[data-gallery-feature]", left: true } } : null) },
         ...(far ? [
           { pick: '[data-tour="gallery-campus"]', option: `[role="listbox"] [role="option"]${attr("data-value", gal.campus)}`,
             unless: () => hasText(q('[data-tour="gallery-campus"]'), gal.campus), label: "gallery campus" },
           { test: () => /\d+ of \d+/.test(textOf(q('[data-tour="gallery-count"]'))), label: "filtered count" },
         ] : []),
         ...(gal.total > 0 ? [
-          { test: () => galleryLoaded(), label: "gallery pictures", timeout: 8 },
+          { test: () => galleryLoaded(named), label: "gallery pictures", timeout: 8 },
           ...(named ? [
             { travel: () => (q(named)?.matches("[data-gallery-feature]") ? [{ fill: "[data-gallery-feature]", left: true, word: "site", plus: 0.6 }, { on: named, zoom: 1.12, word: "here", plus: 1.6 }]
               : [{ fill: "[data-gallery-feature]", left: true, word: "site", plus: 0.2 }, { on: named, fit: 0.8, scroll: named, word: "here", plus: 1 }]) },
@@ -685,9 +685,11 @@ const clause = (word) => (a) => { const t = String(a.text() || ""), i = t.toLowe
 /** The glass of the budget picture and the figures of this year's flow, with the word each is said with. */
 const GLASS = "[data-funnel] canvas", FLOW = [["approved", "approved"], ["budget_released", "released"], ["payments_made", "pa(?:id|yments)"]];
 
-/** The first screenful of the Gallery has drawn: photos decoded, video frames ready. */
-function galleryLoaded() {
-  const w = window.innerWidth, h = window.innerHeight, tiles = qa('[data-tour="gallery-grid"] [data-attachment]').filter((t) => { const r = t.getBoundingClientRect(); return r.width > 1 && r.bottom > 0 && r.top < h && r.right > 0 && r.left < w; });
+/** The Gallery has drawn what will be seen: the first screenful and the pictures around the named one. They load at once, not only when the camera arrives. */
+function galleryLoaded(named) {
+  const w = window.innerWidth, h = window.innerHeight, all = qa('[data-tour="gallery-grid"] [data-attachment]'), at = named ? all.indexOf(q(named)) : -1;
+  const tiles = all.filter((t, i) => { const r = t.getBoundingClientRect(); return (at >= 0 && i >= at - 3 && i <= at + 8) || (r.width > 1 && r.bottom > 0 && r.top < h && r.right > 0 && r.left < w); });
+  for (const t of tiles) t.querySelector('img[loading="lazy"]')?.setAttribute("loading", "eager");
   return tiles.length > 0 && tiles.every((t) => { const img = t.querySelector("img"); return img ? img.complete && img.naturalWidth > 0 : !!t.querySelector("video"); });
 }
 
