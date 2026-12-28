@@ -265,10 +265,11 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
     // ── 2 · Investments ─────────────────────────────────────────────────────────────────────────
     {
       n: 2, chapter: 1, page: "cmd", lines: ["s02"],
-      setup: [{ nav: "cmd", ready: '[data-tour="hero-total"]' }],
+      setup: [{ nav: "cmd", ready: '[data-tour="hero-total"]', under: true }],
       beats: [
         { say: "s02" },
         { tab: "investments", ready: '[data-inv="Investment Projects"]' },
+        { shows: true },   // the page is seen with this tab open, not with the budget first
         { spot: ['[data-inv="Investment Projects"]'] },
         // "never mixed into these totals": the year's total above them, unchanged.
         { word: "mixed", frac: 0.2, spot: ['[data-tour="hero-total"]'] },
@@ -492,7 +493,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { spot: [{ union: '[data-tour="sites-campus"], [data-tour="assign-pm"]' }] },
         { word: "preview", frac: 0.4, click: '[data-tour="assign-pm"]', unless: () => !!q('[data-tour="bulk-preview"]'), label: "Assign PM" },
         { wait: '[data-tour="bulk-preview"]', label: "assign preview" },
-        { spot: [{ union: () => { const p = q('[data-tour="bulk-preview"]'); return p ? Array.from(p.children).slice(1, 3) : []; } }], ring: true },
+        { spot: [{ union: () => { const p = q('[data-tour="bulk-preview"]'); return p ? Array.from(p.children).slice(1, 3) : []; } }], ring: true, pad: 6 },
         { endLine: true },
         { spot: null },
         { click: () => { const box = q('[data-tour="bulk-preview"]')?.closest('[role="dialog"]'); return box ? Array.from(box.querySelectorAll("button")).find((b) => /^\s*Cancel\s*$/.test(b.textContent || "")) : null; }, label: "Cancel" },
