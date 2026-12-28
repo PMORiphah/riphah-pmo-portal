@@ -1,6 +1,8 @@
 # SAP figures from the PS Dashboard (started 23 Dec 2026)
 
-**Path:** PS Dashboard (dashboards.riphah.edu.pk, figures from SAP, cached daily) → Chrome extension Project Sync 1.1 (`tools/ps-sync`,
+**Since 28 Dec 2026: PMO Sync 2.0, one extension for PS, E-PDD and the portal, every 30 minutes by itself (`tools/ps-sync/README.md`).** What follows is the PS side.
+
+**Path:** PS Dashboard (dashboards.riphah.edu.pk, figures from SAP, kept by PS for a while) → Chrome extension PMO Sync (`tools/ps-sync`,
 the PMO's own signed-in Chrome) → edge function `ps-intake` (key `PS_INTAKE_KEY`, verify_jwt off, own check) → private R2 folder `ps-intake/`.
 Nothing in the portal changes from it. Read a snapshot from SQL with `net.http_get(<project_url>/functions/v1/ps-intake?action=list|outline|read&id=…,
 headers x-cron-secret)`, then `(content::jsonb->>'text')::jsonb` in `net._http_response` (kept about 6 hours).
@@ -24,4 +26,6 @@ headers x-cron-secret)`, then `(content::jsonb->>'text')::jsonb` in `net._http_r
 - Screens (preview only, `src/sapFlags.js`): **SAP Check** (Administration; `src/SapCheck.jsx`, comparison in `src/sapData.js`, test `scripts/sap/sapData.test.mjs`)
   and the "In SAP" card on project pages. "Use SAP figure" is the PMO's own PATCH of that project, guarded by the figure it was compared with.
 
-**Next (PMO decides):** production; then released and actual cost filled by themselves after each sync.
+In production since the release of 28 Dec 2026.
+
+**Next (PMO decides):** released and actual cost filled by themselves after each sync.

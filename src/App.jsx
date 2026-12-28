@@ -5041,7 +5041,7 @@ function PddProjectCreator({ T, session, row, candidates = [], onDone, onClose }
       setState({ lookups, ...pddPrefill(row, lookups, Array.isArray(projects) ? projects : []) });
     }).catch(e => alive && setErr(e.message));
     return () => { alive = false; };
-  }, [row, session]);
+  }, [row.id]);
 
   if (err) return (
     <Modal T={T} onClose={onClose} width={480} icon={FolderKanban} title="New project from PDD"
@@ -14804,7 +14804,7 @@ const PAGE_TITLES = {
   photowall: { title:"Gallery",    subtitle:"Site visit photos and videos from every project" },
   reports: { title:"Monthly Report", subtitle:"Monthly Board reports on the CAPEX portfolio" },
   schedule: { title:"Timeline & Schedule", subtitle:"Planned and actual dates of the FY 2026-27 projects" },
-  review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, checked every 5 minutes" },
+  review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, read every 30 minutes" },
   ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle: window.__PMO_SIM__ ? "Suggestions and readings" : "Suggestions, readings and what the assistant costs" } } : {}),
   benefits: { title:"Benefits Realization", subtitle:"Revenue, student experience and patient experience from completed FY 25-26 and FY 26-27 projects" },
   achievements: { title:"PMO Achievements", subtitle:"What the PMO has achieved" },
@@ -15738,8 +15738,8 @@ export default function App() {
   }, [session, restoring]);
 
   // PMO Review badge: PDDs copied from the E-PDD portal since intake began that
-  // the PMO has not opened. The copy runs every 5 minutes; checking every
-  // minute keeps the badge close behind it.
+  // the PMO has not opened. New ones come in every 30 minutes (PMO Sync);
+  // counting every minute keeps the badge close behind.
   useEffect(() => {
     if (!session?.access_token || session.role !== "pmo") { setReviewCount(0); return; }
     let alive = true;

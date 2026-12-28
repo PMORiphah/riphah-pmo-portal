@@ -8,6 +8,8 @@ import { Button, Dialog, EmptyState, Input, useViewport } from "./ui.jsx";
 import { PageHero, HeroSwitch, SectionHead, DataTable, NameCell, hueText, fmtM, fmtPKR, toast } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
 import { sapDifferences, placeAll, totals, available, releasedThisYear } from "./sapData.js";
+import { useFollow } from "./pmoSync.js";
+import { lastReading, reading } from "./allProjects/load.js";
 
 const SPENT = DATA.positive, ORDERED = DATA.warning, LEFT = BRAND.blueBright;
 const num = (v) => Number(v) || 0;
@@ -48,7 +50,9 @@ export function SapCard({ T, session, supa, code, released, onOpenCheck }) {
   useEffect(() => {
     let on = true; setS(null);
     if (c.length < 3) return undefined;
-    supa(`/rest/v1/sap_projects?sap_id=eq.${encodeURIComponent(c)}&removed=is.false&select=${COLS}`, {}, session.access_token).then((r) => { if (on) setS(r?.[0] || null); }).catch(() => {});
+    const get = (q) => supa(`/rest/v1/${q}`, {}, session.access_token);
+    Promise.all([get(`sap_projects?sap_id=eq.${encodeURIComponent(c)}&removed=is.false&select=${COLS}`), get("sap_syncs?select=captured_at,last_same_at&order=captured_at.desc&limit=1")])
+      .then(([r, y]) => { if (on) setS(r?.[0] ? { ...r[0], read_at: y?.[0]?.last_same_at || y?.[0]?.captured_at || r[0].seen_at } : null); }).catch(() => {});
     return () => { on = false; };
   }, [c]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return null;
@@ -57,7 +61,7 @@ export function SapCard({ T, session, supa, code, released, onOpenCheck }) {
     <section data-sap-card="" aria-label="SAP figures" style={{ gridColumn: "1 / -1", minWidth: 0, background: T.surface, border: `1px solid ${T.border}`, borderRadius: R.lg, boxShadow: T.shadow, padding: SP.lg }}>
       <div style={{ display: "flex", alignItems: "center", gap: "6px 12px", flexWrap: "wrap", marginBottom: 14 }}>
         <span style={{ fontSize: 15, fontWeight: 650, color: T.text }}>In SAP</span>
-        <span style={{ fontSize: 12, color: T.muted }}>read {when(s.seen_at)}</span>
+        <span style={{ fontSize: 12, color: T.muted }}>read {when(s.read_at)}</span>
         <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 13, color: agrees ? hueText(T, DATA.positive) : hueText(T, DATA.warning) }}>
           {agrees ? <><Check size={14} aria-hidden="true" />Released here matches SAP</> : <><span>SAP's released is PKR {full(Math.abs(gap))} {gap > 0 ? "higher" : "lower"} than here</span>
             {onOpenCheck && <Button T={T} size="sm" variant="ghost" onClick={onOpenCheck}>Open SAP check</Button>}</>}
@@ -90,6 +94,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast, onOp
     } catch (e) { setErr(e?.message || "The SAP figures could not be loaded."); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); const f = () => { if (!document.hidden) load(); }; document.addEventListener("visibilitychange", f); return () => document.removeEventListener("visibilitychange", f); }, [load]);
+  useFollow(async () => !busy && !ask && (await lastReading(supa, session.access_token)) !== reading(d?.syncs[0]), load);
 
   const m = useMemo(() => {
     if (!d) return null;
@@ -114,10 +119,10 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast, onOp
     on ? { tone: "info", message: `Left as it is. It comes back if SAP's figure changes.` } : { tone: "info", message: "Back on the list." });
 
   const shell = (kids) => <div className="pmo-scroll" data-sap-scroll="" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}><div data-page="sap" style={{ position: "relative", zIndex: 1, padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: compact ? SP.xl : 28 }}>{kids}</div></div>;
-  if (err) return shell(<EmptyState T={T} icon={Database} tone={T.warning} title="The SAP figures could not be loaded" message={err} action={<Button T={T} variant="ghost" icon={RefreshCw} onClick={load}>Try again</Button>} />);
+  if (err && !d) return shell(<EmptyState T={T} icon={Database} tone={T.warning} title="The SAP figures could not be loaded" message={err} action={<Button T={T} variant="ghost" icon={RefreshCw} onClick={load}>Try again</Button>} />);
   if (!m) return shell(<div className="pmo-skeleton" style={{ height: 220, borderRadius: R.xl, background: T.card2 }} />);
   const sync = d.syncs[0];
-  if (!sync) return shell(<EmptyState T={T} icon={Database} title="No SAP figures yet" message="Open the PS Dashboard in Chrome, sign in, and press Sync now in the Project Sync extension. The figures appear here within a minute." />);
+  if (!sync) return shell(<EmptyState T={T} icon={Database} title="No SAP figures yet" message="Sign in to the PS Dashboard in the Chrome that has PMO Sync. The figures appear here within a minute, and every 30 minutes after that." />);
 
   const moved = d.changes.filter((c) => c.field === "new" || c.field === "gone" || num(c.old) !== num(c.new));
   const t = totals(m.current), n = m.open.length, checked = m.current.length + m.all.filter((s) => s.past && !s.project).length;

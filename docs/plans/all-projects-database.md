@@ -1,6 +1,9 @@
 # All Projects: the database change (for the morning of 28 Dec 2026)
 
-**Written and tested on invented data. Not applied anywhere.** It is the database side of `all-years-projects.md`.
+**Applied on 28 Dec 2026, 13:26 PKT, after the PMO's yes: steps 1 to 7 are done.** It is the database side of `all-years-projects.md`.
+Copies from before: `backup_20261228_sap_projects` (510 rows), `backup_20261228_sap_syncs`. The stored report of 23 Dec filled the new columns of all 510 projects and the
+five tables; every year agrees with PS's own By Year table (13 years) and no figure moved. `sap_all_years` = `{"guests": false}`: senior management does not see it yet.
+Step 8 is now PMO Sync 2.0 (`tools/ps-sync/README.md`), which reads PS every 30 minutes by itself; steps 9 to 11 and the second release (`release-28-dec.md`) are still to do.
 Files: `supabase/migrations/20261228_sap_all_projects.sql` and `supabase/functions/ps-intake/index.ts`.
 
 ## What changes, in ten lines
