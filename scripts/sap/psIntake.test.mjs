@@ -29,7 +29,9 @@ await ok("before the database change a sync works as it does today", async () =>
 await ok("what is kept is the report that version 1.1 sent: same rows, same order, same fingerprint", async () => {
   const s = it.kept(), ids = s.projects.map((p) => p.project_id); same([s.schema_version, s.record_count, s.breakdowns.length, s.currency, s.fiscal_year], ["ps-table.v2", 510, 5, "PKR", null]); same(ids, [...ids].sort());
   const hex = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(["ps-table.v2", null, "PKR", s.projects, s.breakdowns])))).toString("hex"); same(s.snapshot_id, hex);
-  same(Object.keys(s.projects[0]), ["project_id", "description", "launch_year", "budget_year", "total_budget", "released_budget", "commitment", "expenditure", "available_budget", "planned_qty", "actual_qty", "utilization_display", "status"]);
+  // Chrome hands an object over with its fields in the order of the alphabet, so that is what version 1.1 sent and fingerprinted.
+  same(Object.keys(s.projects[0]), ["actual_qty", "available_budget", "budget_year", "commitment", "description", "expenditure", "launch_year", "planned_qty", "project_id", "released_budget", "status", "total_budget", "utilization_display"]);
+  same(Object.keys(s.breakdowns[0]), ["columns", "rows", "view"]);
 });
 
 await ok("the first reading after it: PS has not moved, and the new columns and tables are filled all the same", async () => {

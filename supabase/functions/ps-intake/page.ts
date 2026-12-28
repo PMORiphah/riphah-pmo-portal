@@ -96,6 +96,9 @@ function summaryTables(doc: HTMLDocument): Table[] {
   return out;
 }
 
+/** Fields in the order of the alphabet, as Chrome handed them over in version 1.1: an unchanged report keeps its fingerprint. */
+const inOrder = <T>(v: T): T => (Array.isArray(v) ? v.map(inOrder) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, inOrder(x)])) : v) as T;
+
 /** Throws with a plain sentence when the page is not the complete report. */
 export function readPage(html: string): Report {
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -121,5 +124,5 @@ export function readPage(html: string): Report {
   // The summary tables are extra: if one cannot be read, the projects still count and the reason is noted.
   let breakdowns: Table[] = [];
   try { breakdowns = summaryTables(doc); } catch (e) { report.tables_note = e instanceof Error ? e.message : String(e); }
-  return { projects, breakdowns, report, ...count };
+  return { projects: inOrder(projects), breakdowns: inOrder(breakdowns), report, ...count };
 }
