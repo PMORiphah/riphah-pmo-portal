@@ -23,7 +23,7 @@ export const DIRECTOR = {
 };
 // Titles shown under the name (user_profiles.designation and the Google sign-in list).
 export const DESIGNATION = {
-  "pmo.admin": "Administrator", nfairweather: "Manager Projects, Hillview", olinfield: "Manager Projects, Northbridge", hbrookes: "Manager Projects, Riverside Hospital",
+  "pmo.admin": "PMO Lead", nfairweather: "Manager Projects, Hillview", olinfield: "Manager Projects, Northbridge", hbrookes: "Manager Projects, Riverside Hospital",
   fstonebridge: "Manager Projects, Lakeside and Hostels", zkingsley: "Manager Projects, Eastgate", iashdown: "Manager Projects, IT and Central Office", mholloway: "Manager Projects, Westfield",
   bwestbrook: "Former Projects Officer", amarlowe: "Vice Chancellor", rthornton: "Director Finance", kellery: "Executive Director", swhitcombe: "Director, Planning and Development",
 };
