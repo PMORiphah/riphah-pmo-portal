@@ -12,6 +12,7 @@ import { TODAY_RULES } from "./rules/today.mjs";
 import { LOOK_RULES } from "./rules/looks.mjs";
 import { MONEY_RULES } from "./rules/money.mjs";
 import { PAGE_RULES } from "./rules/pages.mjs";
+import { DECK_RULES } from "./rules/decks.mjs";
 import { LIVE_RULES } from "./rules/live.mjs";
 import { ASSISTANT_RULES } from "./rules/assistant.mjs";
 import { SHELL_RULES } from "./rules/shell.mjs";
@@ -41,7 +42,7 @@ export const DEMO_CREST = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBo
 // [name, pattern (string = literal, all occurrences), replacement]
 export const RULES = [
   // What is new in the portal since 3 November 2026: first, because these name the portal's exact text (rules/*.mjs).
-  ...LIVE_RULES, ...ASSISTANT_RULES, ...SHELL_RULES, ...TOUR_RULES, ...TODAY_RULES, ...LOOK_RULES, ...MONEY_RULES, ...PAGE_RULES,
+  ...LIVE_RULES, ...ASSISTANT_RULES, ...SHELL_RULES, ...TOUR_RULES, ...TODAY_RULES, ...LOOK_RULES, ...MONEY_RULES, ...PAGE_RULES, ...DECK_RULES,
   // The organisation's logo and crest (embedded images) → the neutral marks above.
   // ("Make it yours" can replace both at run time.)
   ["App: logo", /const LOGO = "data:image\/png;base64,[A-Za-z0-9+\/=]+"/, `const LOGO = (window.__DEMO_BRAND__ && window.__DEMO_BRAND__.logo) || "${DEMO_LOGO}"`],
