@@ -7,7 +7,7 @@ const FLAG = "pmo-maintenance";   // sessionStorage: "1" this tab shows the noti
 
 // true = a known outage: everyone gets the notice at once, whatever their network makes of the missing address, until
 // the database really answers. Set it back to false after the restore; the check below then works on its own.
-export const KNOWN_OUTAGE = true;
+export const KNOWN_OUTAGE = false;   // since the restore (28 Dec 2026)
 
 export const maintenanceOn = () => { try { const f = sessionStorage.getItem(FLAG); return KNOWN_OUTAGE ? f !== "0" : f === "1"; } catch { return KNOWN_OUTAGE; } };
 export const setMaintenance = (on) => { try { sessionStorage.setItem(FLAG, on ? "1" : "0"); } catch {} };
