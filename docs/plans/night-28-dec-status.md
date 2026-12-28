@@ -35,6 +35,9 @@ nothing to production before the PMO says the portal is back.
 3. `node scripts/sim/columns.mjs` prints one query for the Simulation's columns; it must come back empty once the All Projects change is applied.
 4. The PMO watches the Simulation and the tours on /preview/; only then `TOURS_ON` and `SIMULATION_ON` in `src/pauseFlags.js`.
 
+**Done since then (28 Dec):** 1 (12:28 PKT, main `fb4f28b`); of 2: approved and applied (13:26), site and wording on /preview/ (12:50); 3: nothing is missing (14:06, 595 columns). Open: the
+PMO looks at All Projects on /preview/, then the second release; 4. New the same day, at the PMO's request: **one extension for PS, E-PDD and the portal** (`tools/ps-sync/README.md`).
+
 ## To ask or tell the PMO then
 
 - QIE Campus is the only running project with planned tasks, and its planned finish (about 22 Dec 2026) has passed. With a new planned finish the Simulation follows it and shows its tasks; without, the

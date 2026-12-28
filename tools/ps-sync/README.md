@@ -1,18 +1,46 @@
-# Project Sync: PS Dashboard → PMO Portal
+# PMO Sync: one Chrome extension for the PS Dashboard, E-PDD and the PMO Portal
 
-A Chrome extension that reads the project report on the PS Dashboard (dashboards.riphah.edu.pk) in the user's own signed-in
-Chrome and sends it to the PMO Portal's inbox (`supabase/functions/ps-intake`). It changes nothing in PS or in the portal.
-First version by the PMO with ChatGPT (Dec 2026); 1.1.0 was fitted to the portal.
+Every 30 minutes, while Chrome is open, it reads the PS Dashboard (SAP figures) and E-PDD (project proposals) in the PMO's own sign-in and
+sends both to the PMO Portal. Nobody has to press anything. It only opens pages: nothing is changed in PS or E-PDD, nothing is approved.
 
-**Install:** unzip, open `chrome://extensions`, switch on Developer mode, remove the old "Project Sync", press Load unpacked and
-choose the `extension` folder. Open its Settings, paste the intake key, tick the box, Save. Sign in to PS, press **Sync now**.
+Why in Chrome: E-PDD lets people in only through Google and a "not a robot" check, and PS only from a person's own account. No server can sign in
+there, and nobody should try to work around such a check. The PMO's Chrome is signed in anyway.
 
-- The key is checked with the portal when saved, sent as a header (never in an address), and kept in that Chrome profile only.
-- Amounts are exact decimal text. An amount PS shows shortened (2.73B) is sent as null with the shown text, unless PS carries
-  the full figure in the cell; it is never guessed.
-- Sync now also sends a copy of the report page (sign-in details removed) so the PMO can find where PS keeps full figures; the
-  automatic sync sends it only when the table could not be read.
-- Automatic sync: every 30 min / 1 h / 4 h while Chrome is open, and right after signing in to PS. It survives a restart.
+## Install (once)
 
-Test (real extension in Chromium, fictional PS page, the real ps-intake code):
-`NODE_PATH=/opt/node22/lib/node_modules node tools/ps-sync/tests/run.cjs`
+1. Unzip the file. In Chrome open `chrome://extensions` and switch on **Developer mode** (top right).
+2. Remove the old **Project Sync**, if it is there. Press **Load unpacked** and choose the unzipped folder.
+3. Pin it: the puzzle piece beside the address bar, then the pin next to **PMO Sync**.
+4. Open its window. It shows what is still missing: open the PMO Portal (being signed in there as a PMO member links it, there is no key to copy),
+   sign in to the PS Dashboard, sign in to E-PDD with the PMO's own account. Each is read the moment you are in.
+
+After that: keep Chrome open, and sign in to PS and E-PDD again when they have signed you out (an orange **!** on the icon and one message a day say so).
+A newer version: put its files over the old ones in the same folder and press the round arrow on the extension's card.
+
+## How it works
+
+| Part | What it does |
+|---|---|
+| `extension/worker.js` | The engine: when to read (alarm every 30 minutes, at the start of Chrome when overdue, right after a sign-in, once more 3 minutes after a fault), sends the pages, badge and messages |
+| `extension/sites.js` | The addresses, the short list of pages it may open (GET only), and what is taken out before anything leaves the browser |
+| `extension/portal.js` | On the PMO Portal's own pages: links this Chrome when a PMO member is signed in; lets **Check now** on PMO Review start a reading |
+| `extension/popup.*`, `setup.*` | The window and the settings |
+| `supabase/functions/ps-intake` | Takes the PS page (`page.ts` reads it), keeps each new report, lays it out for SAP Check and All Projects |
+| `supabase/functions/epdd-intake` | Takes the two E-PDD lists and the pages it asks for, writes `epdd_pdds` and `epdd_files`, one row per reading in `epdd_sync_runs` |
+| `supabase/functions/epdd-sync` | Every 5 minutes: fetches attachments, checks new PDDs, AI reading, tells the PMO. It no longer signs in to E-PDD |
+
+- **The pages are read on the server**, so when PS or E-PDD changes its page, the reader is repaired there and nothing has to be installed again. A PS page that
+  cannot be read is kept (`unread.html`); `ps-intake?action=reread&id=unread` tries the repaired reader on it (backend only).
+- **Private things stay in the browser.** An E-PDD record carries the submitter's HR profile (national ID, birth date, family, address) and approval tokens: `cleanPdd()`
+  takes them out before sending and `epdd-intake` takes them out once more. From PS go neither scripts nor sign-in details.
+- **The key** (edge secret `PS_INTAKE_KEY`) only lets data in. It is kept in this Chrome profile only; no web page sees it.
+- **Nothing is guessed.** A report that is not complete, half a list, or the lists of another E-PDD account are refused as a whole, with the reason in the window.
+- **PS keeps its report for a while** ("Cached · Clear"). When that copy may be over two hours old the extension presses PS's own Clear link, as a person would. This can be
+  switched off in the settings.
+- The minutes (30, and 120 for PS's copy) come from `ps-intake` (`EVERY`, `FRESH`), so they can be changed without a new installation.
+
+## Test
+
+`NODE_PATH=/opt/node22/lib/node_modules DENO=<deno 2> node tools/ps-sync/tests/run.cjs` (about 25 s; `SLOW=1` adds a PS page that takes 45 seconds, `SHOTS=<folder>` pictures)
+loads the real extension in Chromium against invented PS, E-PDD and portal sites, with the real functions running in Deno. Everything in it is made up.
+The database side: `scripts/sap/*.test.mjs`. The portal's pages: `node scripts/check/sync.cjs`.

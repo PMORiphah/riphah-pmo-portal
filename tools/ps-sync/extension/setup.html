@@ -1,21 +1,287 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Project Sync · Connection</title><link rel="stylesheet" href="style.css"></head>
-<body class="setup">
-<article>
-<header><img alt="" width="32" height="32" src="icons/48.png"><strong>Project Sync</strong><small>PS &nbsp; → &nbsp; PMO</small></header>
-<main>
-<h1>Connect your PMO Portal</h1>
-<p>The destination is fixed to your Supabase function. Your key is checked with the PMO Portal when you save.</p>
-<form id="form">
-<label for="url">PMO destination</label><input id="url" type="url" required readonly autocomplete="off" spellcheck="false">
-<label for="token">Intake link or key</label><input id="token" type="password" required minlength="24" maxlength="2048" autocomplete="new-password" placeholder="Paste your intake link or key">
-<small>The key stays in this Chrome only. Never enter your PS password here.</small>
-<div class="fields"><div><label for="scope">Project report</label><select id="scope"><option value="26-27">FY 2026–27</option><option value="all">All fiscal years</option></select></div><div><label for="interval">Sync interval</label><select id="interval"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option></select></div></div>
-<label class="accept"><input id="includeTables" type="checkbox"><span>Include the year, plant, functional area and pivot tables.</span></label>
-<div class="note"><b>What goes to PMO</b><p>Project IDs, descriptions, years, five PKR financial fields, quantities, utilization and status. Each run reads the selected PS report in a separate tab. Amounts PS shows shortened (like 2.73B) are sent marked as rounded. Pressing Sync now also sends a copy of the report page, without any sign-in details.</p></div>
-<label class="accept"><input id="confirm" required type="checkbox"><span>I have permission to send these records to the PMO Portal.</span></label>
-<div class="buttons"><button id="save" class="primary" type="submit">Save connection</button><button id="forget" class="secondary" type="button">Disconnect</button></div>
-<p id="result" role="status"></p>
-</form>
-</main></article>
-<script src="settings.js"></script><script src="setup.js"></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PMO Sync</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="icons/32.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="setup" data-ready="no">
+
+<main class="card">
+<section class="side">
+  <h1>
+<!-- mark -->
+<svg class="logo" viewBox="0 0 128 122" aria-hidden="true">
+  <defs>
+    <mask id="m-under-1" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0H128V128H0Z"/><circle cx="64" cy="81.58" r="32" fill="none" stroke="#000" stroke-width="18.8"/></mask>
+    <mask id="m-under-2" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0H128V128H0Z"/><circle cx="40" cy="40.02" r="32" fill="none" stroke="#000" stroke-width="18.8"/></mask>
+    <mask id="m-under-3" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128"><path fill="#fff" d="M0 0H128V128H0Z"/><circle cx="88" cy="40.02" r="32" fill="none" stroke="#000" stroke-width="18.8"/></mask>
+    <linearGradient id="m-ps" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0.02" y2="80.02"><stop stop-color="#5AAEF2"/><stop offset="1" stop-color="#2E83D4"/></linearGradient>
+    <linearGradient id="m-epdd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0.02" y2="80.02"><stop stop-color="#3385D4"/><stop offset="1" stop-color="#2067AE"/></linearGradient>
+    <linearGradient id="m-portal" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="41.58" y2="121.58"><stop stop-color="#F0BC4A"/><stop offset="1" stop-color="#C98316"/></linearGradient>
+  </defs>
+  <g fill="none">
+    <g mask="url(#m-under-1)"><circle cx="40" cy="40.02" r="32" stroke="url(#m-ps)" stroke-width="16"/></g>
+    <g mask="url(#m-under-2)"><circle cx="88" cy="40.02" r="32" stroke="url(#m-epdd)" stroke-width="16"/></g>
+    <g mask="url(#m-under-3)"><circle cx="64" cy="81.58" r="32" stroke="url(#m-portal)" stroke-width="16"/></g>
+  </g>
+</svg>
+<!-- /mark -->
+    PMO Sync</h1>
+  <div class="stage">
+<!-- picture -->
+<svg id="art" class="art" viewBox="0 0 400 176" role="img" aria-label="The three sites and their links" data-ps="new" data-epdd="new" data-pmo="off">
+<defs>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF6DC"/><stop offset="0.1" stop-color="#F8DA9C"/><stop offset="0.3" stop-color="#D09A41"/><stop offset="0.47" stop-color="#8E6220"/><stop offset="0.52" stop-color="#C08F3C"/><stop offset="0.6" stop-color="#6B4815"/><stop offset="0.8" stop-color="#B07C2A"/><stop offset="0.93" stop-color="#F0CB82"/><stop offset="1" stop-color="#FFE9B8"/></linearGradient>
+<linearGradient id="goldIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4F340C"/><stop offset="0.4" stop-color="#8E6421"/><stop offset="0.75" stop-color="#E9BF6E"/><stop offset="1" stop-color="#FFF2CF"/></linearGradient>
+<linearGradient id="goldCap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F9DDA3"/><stop offset="0.3" stop-color="#D6A24B"/><stop offset="0.62" stop-color="#8A5E1C"/><stop offset="1" stop-color="#D9AA58"/></linearGradient>
+<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBFDFF"/><stop offset="0.14" stop-color="#C5DCEF"/><stop offset="0.4" stop-color="#5F88A9"/><stop offset="0.52" stop-color="#8FB4D0"/><stop offset="0.6" stop-color="#28475F"/><stop offset="0.84" stop-color="#6F98B9"/><stop offset="1" stop-color="#DCEDFA"/></linearGradient>
+<linearGradient id="steelIn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0D2236"/><stop offset="0.6" stop-color="#5D87A8"/><stop offset="1" stop-color="#DFF0FF"/></linearGradient>
+<linearGradient id="steelCap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E3F0FB"/><stop offset="0.3" stop-color="#A2C2DC"/><stop offset="0.62" stop-color="#45688A"/><stop offset="1" stop-color="#9BBEDA"/></linearGradient>
+<radialGradient id="deepM" gradientUnits="userSpaceOnUse" cx="0" cy="22" r="82"><stop offset="0" stop-color="#1C5C93"/><stop offset="0.4" stop-color="#103F66"/><stop offset="0.75" stop-color="#0A2742"/><stop offset="1" stop-color="#061A2D"/></radialGradient>
+<radialGradient id="deepN" gradientUnits="userSpaceOnUse" cx="0" cy="11" r="34"><stop offset="0" stop-color="#2470B0"/><stop offset="0.5" stop-color="#114268"/><stop offset="1" stop-color="#071F35"/></radialGradient>
+<radialGradient id="poolM" gradientUnits="userSpaceOnUse" cx="0" cy="-20" r="74.6"><stop offset="0.72" stop-color="#3E9BEA" stop-opacity="0"/><stop offset="0.86" stop-color="#4AA6F0" stop-opacity="0.36"/><stop offset="0.96" stop-color="#79C6FF" stop-opacity="0.85"/><stop offset="1" stop-color="#E6F6FF" stop-opacity="1"/></radialGradient>
+<radialGradient id="poolN" gradientUnits="userSpaceOnUse" cx="0" cy="-9" r="31"><stop offset="0.66" stop-color="#4AA6F0" stop-opacity="0"/><stop offset="0.86" stop-color="#5DB4F7" stop-opacity="0.5"/><stop offset="1" stop-color="#E0F3FF" stop-opacity="0.95"/></radialGradient>
+<radialGradient id="needM" gradientUnits="userSpaceOnUse" cx="0" cy="-20" r="74.6"><stop offset="0.72" stop-color="#FF8A2B" stop-opacity="0"/><stop offset="0.86" stop-color="#FF8F33" stop-opacity="0.36"/><stop offset="0.96" stop-color="#FFB061" stop-opacity="0.85"/><stop offset="1" stop-color="#FFEBD3" stop-opacity="1"/></radialGradient>
+<radialGradient id="needN" gradientUnits="userSpaceOnUse" cx="0" cy="-9" r="31"><stop offset="0.56" stop-color="#FF8A2B" stop-opacity="0"/><stop offset="0.82" stop-color="#FF9A3D" stop-opacity="0.6"/><stop offset="1" stop-color="#FFE6C8" stop-opacity="1"/></radialGradient>
+<radialGradient id="skyM" gradientUnits="userSpaceOnUse" cx="0" cy="26" r="80.6"><stop offset="0.84" stop-color="#9FD0FA" stop-opacity="0"/><stop offset="0.95" stop-color="#B5DBFB" stop-opacity="0.16"/><stop offset="1" stop-color="#F2FAFF" stop-opacity="0.62"/></radialGradient>
+<radialGradient id="skyN" gradientUnits="userSpaceOnUse" cx="0" cy="10" r="31.6"><stop offset="0.76" stop-color="#9FD0FA" stop-opacity="0"/><stop offset="1" stop-color="#E8F5FF" stop-opacity="0.52"/></radialGradient>
+<linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFDF6" stop-opacity="0.15"/><stop offset="0.5" stop-color="#EAF5FF" stop-opacity="0.055"/><stop offset="1" stop-color="#D5EBFF" stop-opacity="0"/></linearGradient>
+<radialGradient id="halo" gradientUnits="userSpaceOnUse" cx="0" cy="6" r="132"><stop offset="0.4" stop-color="#4A9BE0" stop-opacity="0.4"/><stop offset="0.5" stop-color="#4391D7" stop-opacity="0.25"/><stop offset="0.62" stop-color="#3C8AD0" stop-opacity="0.135"/><stop offset="0.76" stop-color="#3583CB" stop-opacity="0.052"/><stop offset="0.89" stop-color="#2C7BC4" stop-opacity="0.013"/><stop offset="1" stop-color="#2C7BC4" stop-opacity="0"/></radialGradient>
+<radialGradient id="haloN" gradientUnits="userSpaceOnUse" cx="0" cy="2" r="54"><stop offset="0.4" stop-color="#4A9BE0" stop-opacity="0.34"/><stop offset="0.55" stop-color="#4391D7" stop-opacity="0.19"/><stop offset="0.7" stop-color="#3C8AD0" stop-opacity="0.09"/><stop offset="0.86" stop-color="#2C7BC4" stop-opacity="0.022"/><stop offset="1" stop-color="#2C7BC4" stop-opacity="0"/></radialGradient>
+<radialGradient id="haloA" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="54"><stop offset="0.44" stop-color="#FF8F2E" stop-opacity="0.62"/><stop offset="0.54" stop-color="#F07A1A" stop-opacity="0.26"/><stop offset="0.72" stop-color="#D9660C" stop-opacity="0.08"/><stop offset="1" stop-color="#D9660C" stop-opacity="0"/></radialGradient>
+<radialGradient id="haloAM" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="132"><stop offset="0.46" stop-color="#FF8F2E" stop-opacity="0.5"/><stop offset="0.53" stop-color="#F07A1A" stop-opacity="0.2"/><stop offset="0.68" stop-color="#D9660C" stop-opacity="0.06"/><stop offset="1" stop-color="#D9660C" stop-opacity="0"/></radialGradient>
+<radialGradient id="shade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="60"><stop offset="0" stop-color="#01070D" stop-opacity="0.62"/><stop offset="0.55" stop-color="#01070D" stop-opacity="0.3"/><stop offset="1" stop-color="#01070D" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="60"><stop offset="0" stop-color="#8FD0FF" stop-opacity="0.55"/><stop offset="0.45" stop-color="#4A9BE0" stop-opacity="0.24"/><stop offset="1" stop-color="#2C7BC4" stop-opacity="0"/></radialGradient>
+<radialGradient id="leak" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="24"><stop offset="0" stop-color="#9AD6FF" stop-opacity="0.55"/><stop offset="0.4" stop-color="#4AA6F0" stop-opacity="0.24"/><stop offset="1" stop-color="#2C7BC4" stop-opacity="0"/></radialGradient>
+<radialGradient id="warm" gradientUnits="userSpaceOnUse" cx="0" cy="10" r="48"><stop offset="0" stop-color="#FFF6E0" stop-opacity="0.7"/><stop offset="0.28" stop-color="#FFEFCF" stop-opacity="0.42"/><stop offset="0.52" stop-color="#BFE0FB" stop-opacity="0.17"/><stop offset="1" stop-color="#4A9BE0" stop-opacity="0"/></radialGradient>
+<radialGradient id="wall" gradientUnits="userSpaceOnUse" cx="0" cy="12" r="46"><stop offset="0" stop-color="#A8D8FB"/><stop offset="0.26" stop-color="#4797DA"/><stop offset="0.58" stop-color="#1A5688"/><stop offset="1" stop-color="#0B2F4E"/></radialGradient>
+<radialGradient id="wallOff" gradientUnits="userSpaceOnUse" cx="0" cy="12" r="46"><stop offset="0" stop-color="#1B3E58"/><stop offset="1" stop-color="#0A2337"/></radialGradient>
+<linearGradient id="door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFDF9C"/><stop offset="0.42" stop-color="#FFF1CE"/><stop offset="1" stop-color="#FFFEFA"/></linearGradient>
+<linearGradient id="doorDusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5C88AB"/><stop offset="1" stop-color="#A9C9E2"/></linearGradient>
+<linearGradient id="doorOff" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#163449"/><stop offset="1" stop-color="#0A1F31"/></linearGradient>
+<linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF9EA" stop-opacity="0.95"/><stop offset="0.45" stop-color="#DCEBF7" stop-opacity="0.5"/><stop offset="1" stop-color="#8FC4F0" stop-opacity="0.3"/></linearGradient>
+<linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE7B2"/><stop offset="0.5" stop-color="#DFA850"/><stop offset="1" stop-color="#FFE3A6"/></linearGradient>
+<linearGradient id="stubNeed" gradientUnits="userSpaceOnUse" x1="81" y1="0" x2="138" y2="0"><stop offset="0" stop-color="#FFB061" stop-opacity="0.95"/><stop offset="0.42" stop-color="#FF8F2E" stop-opacity="0"/></linearGradient>
+<linearGradient id="stubWait" gradientUnits="userSpaceOnUse" x1="81" y1="0" x2="138" y2="0"><stop offset="0" stop-color="#8CCBFF" stop-opacity="0.9"/><stop offset="0.42" stop-color="#4A9BE0" stop-opacity="0"/></linearGradient>
+<linearGradient id="gap" gradientUnits="userSpaceOnUse" x1="81" y1="38" x2="138" y2="98"><stop offset="0" stop-color="#fff"/><stop offset="0.12" stop-color="#fff"/><stop offset="0.4" stop-color="#fff" stop-opacity="0"/><stop offset="0.6" stop-color="#fff" stop-opacity="0"/><stop offset="0.88" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></linearGradient>
+<mask id="broken" maskUnits="userSpaceOnUse" x="73" y="22" width="73" height="94"><rect x="73" y="22" width="73" height="94" fill="url(#gap)"/></mask>
+<clipPath id="lens"><circle r="54.6"/></clipPath>
+</defs>
+<g class="node ps" transform="translate(56 38)"><circle class="lit" r="54" fill="url(#haloN)"/><circle class="ask" r="54" fill="url(#haloA)"/></g>
+<g class="node epdd" transform="translate(344 38)"><circle class="lit" r="54" fill="url(#haloN)"/><circle class="ask" r="54" fill="url(#haloA)"/></g>
+<g class="medal" transform="translate(200 98)"><circle class="lit" r="132" fill="url(#halo)"/><circle class="ask" r="132" fill="url(#haloAM)"/></g>
+<g fill="none">
+<g class="link ps">
+  <g class="whole">
+    <g transform="translate(0 6)"><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="1.5"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="3.75"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="6"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="8.25"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="10.5"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="12.75"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="15"/></g>
+    <g class="lit"><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="7.6"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="9.65"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="11.7"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="13.75"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="15.8"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="17.85"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="19.9"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="21.95"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="24"/></g>
+    <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#B9DDFA" stroke-opacity="0.55" stroke-width="7"/>
+    <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#0B2B47" stroke-width="5.7"/>
+    <g class="lit">
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#3E93DC" stroke-opacity="0.4" stroke-width="5.7"/>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#5DB2F5" stroke-opacity="0.5" stroke-width="2.8"/>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#CFEAFF" stroke-opacity="0.8" stroke-width="1.1"/>
+    </g>
+    <g class="comet"><path class="g d2" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="g d4" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="g d6" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d1" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d2" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d3" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d4" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d5" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d6" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d7" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/></g>
+    <path class="shine" d="M81 38C118.62 38 100.38 98 138 98" transform="translate(0 -2)" stroke="#fff" stroke-opacity="0.5" stroke-width="0.7"/>
+  </g>
+  <g class="cut">
+    <g mask="url(#broken)">
+      <g transform="translate(0 6)"><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="1.5"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="3.8"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="6.1"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="8.4"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="10.7"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="13"/></g>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#A9C6DE" stroke-opacity="0.5" stroke-width="7"/>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#10324C" stroke-width="5.7"/>
+      <path class="stub need" d="M81 38C118.62 38 100.38 98 138 98" stroke="url(#stubNeed)" stroke-width="5.7"/>
+      <path class="stub wait" d="M81 38C118.62 38 100.38 98 138 98" stroke="url(#stubWait)" stroke-width="5.7"/>
+      <path class="shine" d="M81 38C118.62 38 100.38 98 138 98" transform="translate(0 -1.9)" stroke="#fff" stroke-opacity="0.34" stroke-width="0.7"/>
+    </g>
+    <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#9DB6CC" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="1.6 3.6" stroke-linecap="round"/>
+  </g>
+  <g class="cap" stroke="none">
+    <rect x="80" y="33" width="8" height="10" rx="1.6" fill="url(#steelCap)"/>
+    <rect x="80" y="31.5" width="4" height="13" rx="1.6" fill="url(#steelCap)"/>
+    <rect x="130" y="93" width="10" height="10" rx="1.6" fill="url(#goldCap)"/>
+    <rect x="134" y="91" width="6" height="14" rx="1.8" fill="url(#goldCap)"/>
+  </g>
+</g>
+<g class="link epdd" transform="matrix(-1 0 0 1 400 0)">
+  <g class="whole">
+    <g transform="translate(0 6)"><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="1.5"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="3.75"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="6"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="8.25"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="10.5"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="12.75"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.055" stroke-width="15"/></g>
+    <g class="lit"><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="7.6"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="9.65"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="11.7"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="13.75"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="15.8"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="17.85"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="19.9"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="21.95"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#4A9BE0" stroke-opacity="0.03" stroke-width="24"/></g>
+    <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#B9DDFA" stroke-opacity="0.55" stroke-width="7"/>
+    <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#0B2B47" stroke-width="5.7"/>
+    <g class="lit">
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#3E93DC" stroke-opacity="0.4" stroke-width="5.7"/>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#5DB2F5" stroke-opacity="0.5" stroke-width="2.8"/>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#CFEAFF" stroke-opacity="0.8" stroke-width="1.1"/>
+    </g>
+    <g class="comet"><path class="g d2" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="g d4" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="g d6" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d1" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d2" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d3" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d4" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d5" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d6" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/><path class="d7" d="M81 38C118.62 38 100.38 98 138 98" pathLength="100"/></g>
+    <path class="shine" d="M81 38C118.62 38 100.38 98 138 98" transform="translate(0 -2)" stroke="#fff" stroke-opacity="0.5" stroke-width="0.7"/>
+  </g>
+  <g class="cut">
+    <g mask="url(#broken)">
+      <g transform="translate(0 6)"><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="1.5"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="3.8"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="6.1"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="8.4"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="10.7"/><path d="M81 38C118.62 38 100.38 98 138 98" stroke="#01070D" stroke-opacity="0.05" stroke-width="13"/></g>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#A9C6DE" stroke-opacity="0.5" stroke-width="7"/>
+      <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#10324C" stroke-width="5.7"/>
+      <path class="stub need" d="M81 38C118.62 38 100.38 98 138 98" stroke="url(#stubNeed)" stroke-width="5.7"/>
+      <path class="stub wait" d="M81 38C118.62 38 100.38 98 138 98" stroke="url(#stubWait)" stroke-width="5.7"/>
+      <path class="shine" d="M81 38C118.62 38 100.38 98 138 98" transform="translate(0 -1.9)" stroke="#fff" stroke-opacity="0.34" stroke-width="0.7"/>
+    </g>
+    <path d="M81 38C118.62 38 100.38 98 138 98" stroke="#9DB6CC" stroke-opacity="0.55" stroke-width="1.1" stroke-dasharray="1.6 3.6" stroke-linecap="round"/>
+  </g>
+  <g class="cap" stroke="none">
+    <rect x="80" y="33" width="8" height="10" rx="1.6" fill="url(#steelCap)"/>
+    <rect x="80" y="31.5" width="4" height="13" rx="1.6" fill="url(#steelCap)"/>
+    <rect x="130" y="93" width="10" height="10" rx="1.6" fill="url(#goldCap)"/>
+    <rect x="134" y="91" width="6" height="14" rx="1.8" fill="url(#goldCap)"/>
+  </g>
+</g>
+</g>
+<g class="node ps" transform="translate(56 38)"><title>PS Dashboard</title>
+  <g transform="translate(0 34) scale(.5 .13)"><circle r="60" fill="url(#shade)"/></g>
+  <g class="lit" transform="translate(0 33) scale(.36 .08)"><circle r="60" fill="url(#glow)"/></g>
+  <g class="body">
+    <circle r="23.7" fill="#0A2238" stroke="url(#steel)" stroke-width="2.6"/>
+    <circle r="21.9" fill="url(#deepN)" stroke="url(#steelIn)" stroke-width="1"/>
+  </g>
+  <circle class="lit" r="21.4" fill="url(#poolN)"/>
+  <circle class="ask" r="21.4" fill="url(#needN)"/>
+  <circle r="21.4" fill="url(#skyN)"/>
+  <g class="turn" fill="none" stroke-linecap="round">
+    <circle r="23.7" stroke="#0E3350" stroke-width="2.8"/>
+    <g class="arc">
+      <circle r="23.7" stroke="#7CC4FF" stroke-opacity=".3" stroke-width="6" pathLength="100" stroke-dasharray="26 74"/>
+      <circle r="23.7" stroke="#7CC4FF" stroke-width="2.6" pathLength="100" stroke-dasharray="30 70" stroke-dashoffset="4"/>
+      <circle r="23.7" stroke="#F1FAFF" stroke-width="2.6" pathLength="100" stroke-dasharray="14 86" stroke-dashoffset="-12"/>
+    </g>
+  </g>
+  <g class="sign" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-7 6.5V1.5M0 6.5V-6.5M7 6.5V-2" stroke-width="2.8"/></g>
+</g>
+<g class="node epdd" transform="translate(344 38)"><title>E-PDD</title>
+  <g transform="translate(0 34) scale(.5 .13)"><circle r="60" fill="url(#shade)"/></g>
+  <g class="lit" transform="translate(0 33) scale(.36 .08)"><circle r="60" fill="url(#glow)"/></g>
+  <g class="body">
+    <circle r="23.7" fill="#0A2238" stroke="url(#steel)" stroke-width="2.6"/>
+    <circle r="21.9" fill="url(#deepN)" stroke="url(#steelIn)" stroke-width="1"/>
+  </g>
+  <circle class="lit" r="21.4" fill="url(#poolN)"/>
+  <circle class="ask" r="21.4" fill="url(#needN)"/>
+  <circle r="21.4" fill="url(#skyN)"/>
+  <g class="turn" fill="none" stroke-linecap="round" transform="scale(-1 1)">
+    <circle r="23.7" stroke="#0E3350" stroke-width="2.8"/>
+    <g class="arc">
+      <circle r="23.7" stroke="#7CC4FF" stroke-opacity=".3" stroke-width="6" pathLength="100" stroke-dasharray="26 74"/>
+      <circle r="23.7" stroke="#7CC4FF" stroke-width="2.6" pathLength="100" stroke-dasharray="30 70" stroke-dashoffset="4"/>
+      <circle r="23.7" stroke="#F1FAFF" stroke-width="2.6" pathLength="100" stroke-dasharray="14 86" stroke-dashoffset="-12"/>
+    </g>
+  </g>
+  <g class="sign" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-6 -8.5H2.2L6.5 -4.2V8.5H-6ZM2.2 -8.5V-4.2H6.5M-2.6 1H3M-2.6 4.8H3" stroke-width="1.5"/></g>
+</g>
+<g class="medal" transform="translate(200 98)"><title>PMO Portal</title>
+  <g transform="translate(0 72) scale(1.12 .16)"><circle r="60" fill="url(#shade)"/></g>
+  <g class="lit" transform="translate(0 71) scale(.86 .11)"><circle r="60" fill="url(#glow)"/></g>
+  <circle r="60.3" fill="#1A1206" stroke="url(#gold)" stroke-width="3.4"/>
+  <circle r="61.7" fill="none" stroke="#FFF6DC" stroke-opacity=".4" stroke-width=".6"/>
+  <circle r="58.1" fill="none" stroke="#2A1A04" stroke-width=".8"/>
+  <circle r="57" fill="none" stroke="url(#gold)" stroke-width="1.5"/>
+  <circle r="55.5" fill="url(#deepM)" stroke="url(#goldIn)" stroke-width="1.7"/>
+  <circle class="ticks" r="51" fill="none" stroke="#BFE0FF" stroke-opacity=".34" stroke-width="2.4" stroke-dasharray=".7 4.64" stroke-dashoffset=".35"/>
+  <g class="shut">
+    <path d="M-31 31V-5C-31 -23.72 -15.5 -30.2 0 -41C15.5 -30.2 31 -23.72 31 -5V31Z" fill="url(#wallOff)" fill-opacity="0.5" stroke="#8FB3CF" stroke-opacity="0.42" stroke-width=".8"/>
+    <path d="M-24 29V-0.25C-24 -15.46 -12 -20.73 0 -29.5C12 -20.73 24 -15.46 24 -0.25V29Z" fill="url(#wallOff)" fill-opacity="0.7" stroke="#8FB3CF" stroke-opacity="0.52" stroke-width=".8"/>
+    <path d="M-18 27.3V4.05C-18 -8.04 -9 -12.22 0 -19.2C9 -12.22 18 -8.04 18 4.05V27.3Z" fill="url(#wallOff)" fill-opacity="1" stroke="#8FB3CF" stroke-opacity="0.62" stroke-width=".8"/>
+    <path d="M-12.5 26V8.5C-12.5 -0.6 -6.25 -3.75 0 -9C6.25 -3.75 12.5 -0.6 12.5 8.5V26Z" fill="url(#doorOff)" stroke="#8FB3CF" stroke-opacity=".7" stroke-width=".8"/>
+    <path class="keyhole" d="M0 5.2A3.4 3.4 0 0 1 1.9 11.4L3 18.5H-3L-1.9 11.4A3.4 3.4 0 0 1 0 5.2Z" fill="#FFB061"/>
+  </g>
+  <g class="dusk">
+    <path d="M-31 31V-5C-31 -23.72 -15.5 -30.2 0 -41C15.5 -30.2 31 -23.72 31 -5V31Z" fill="url(#wallOff)" fill-opacity="0.5" stroke="#A9C9E2" stroke-opacity="0.5" stroke-width=".8"/>
+    <path d="M-24 29V-0.25C-24 -15.46 -12 -20.73 0 -29.5C12 -20.73 24 -15.46 24 -0.25V29Z" fill="url(#wallOff)" fill-opacity="0.7" stroke="#A9C9E2" stroke-opacity="0.6" stroke-width=".8"/>
+    <path d="M-18 27.3V4.05C-18 -8.04 -9 -12.22 0 -19.2C9 -12.22 18 -8.04 18 4.05V27.3Z" fill="url(#wallOff)" fill-opacity="1" stroke="#A9C9E2" stroke-opacity="0.72" stroke-width=".8"/>
+    <path d="M-12.5 26V8.5C-12.5 -0.6 -6.25 -3.75 0 -9C6.25 -3.75 12.5 -0.6 12.5 8.5V26Z" fill="url(#doorDusk)"/>
+  </g>
+  <g class="open">
+    <path d="M-31 31V-5C-31 -23.72 -15.5 -30.2 0 -41C15.5 -30.2 31 -23.72 31 -5V31Z" fill="url(#wall)" fill-opacity="0.4" stroke="url(#edge)" stroke-opacity="0.75" stroke-width=".8"/>
+    <path d="M-24 29V-0.25C-24 -15.46 -12 -20.73 0 -29.5C12 -20.73 24 -15.46 24 -0.25V29Z" fill="url(#wall)" fill-opacity="0.62" stroke="url(#edge)" stroke-opacity="0.9" stroke-width=".8"/>
+    <path d="M-18 27.3V4.05C-18 -8.04 -9 -12.22 0 -19.2C9 -12.22 18 -8.04 18 4.05V27.3Z" fill="url(#wall)" fill-opacity="1" stroke="url(#edge)" stroke-opacity="1" stroke-width=".8"/>
+    <path class="door" d="M-31 31L-12.5 26H12.5L31 31Z" fill="url(#floor)"/>
+    <circle class="warm" r="48" fill="url(#warm)"/>
+    <circle class="warm swell" r="48" fill="url(#warm)"/>
+    <path d="M-11.5 31.4H11.5L15 48.6H-15Z" fill="url(#beam)"/><path d="M-12.5 31.4H12.5L17 48.6H-17Z" fill="url(#beam)"/><path d="M-13.5 31.4H13.5L19 48.6H-19Z" fill="url(#beam)"/><path d="M-14.5 31.4H14.5L21 48.6H-21Z" fill="url(#beam)"/><path d="M-15.5 31.4H15.5L23 48.6H-23Z" fill="url(#beam)"/><path d="M-16.5 31.4H16.5L25 48.6H-25Z" fill="url(#beam)"/><path d="M-17.5 31.4H17.5L27 48.6H-27Z" fill="url(#beam)"/>
+    <path class="door" d="M-12.5 26V8.5C-12.5 -0.6 -6.25 -3.75 0 -9C6.25 -3.75 12.5 -0.6 12.5 8.5V26Z" fill="url(#door)"/>
+  </g>
+  <g clip-path="url(#lens)">
+    <g class="ps leak" transform="translate(-54.6 0)"><circle r="24" fill="url(#leak)"/></g>
+    <g class="epdd leak" transform="translate(54.6 0)"><circle r="24" fill="url(#leak)"/></g>
+  </g>
+  <circle class="lit pool" r="54.6" fill="url(#poolM)"/>
+  <circle class="lit swell" r="54.6" fill="url(#poolM)"/>
+  <circle class="ask" r="54.6" fill="url(#needM)"/>
+  <g class="rim" fill="none"><g class="ps"><g class="comet"><path class="g d2" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="g d4" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="g d6" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d1" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d2" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d3" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d4" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d5" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d6" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d7" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/></g></g><g class="epdd" transform="scale(-1 1)"><g class="comet"><path class="g d2" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="g d4" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="g d6" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d1" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d2" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d3" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d4" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d5" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d6" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/><path class="d7" d="M-53.2 0A53.2 53.2 0 0 0 0 53.2" pathLength="100"/></g></g></g>
+  <circle r="54.6" fill="url(#skyM)"/>
+</g>
+</svg>
+<!-- /picture -->
+  </div>
+  <p id="guide" class="guide" role="status"></p>
+  <ul class="links">
+    <li class="row" data-site="pmo">
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 20.5V12.6C4.5 7.6 8.4 5.6 12 2.6C15.6 5.6 19.5 7.6 19.5 12.6V20.5Z"/><path d="M9 20.5V14.8C9 12.5 10.5 11.6 12 10.2C13.5 11.6 15 12.5 15 14.8V20.5"/></svg>
+      <strong>PMO Portal</strong><span class="last"></span><div class="mark"></div>
+    </li>
+    <li class="row" data-site="ps">
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M5 19V13.5M12 19V5M19 19V9.8"/></svg>
+      <strong>PS Dashboard</strong><span class="last"></span><div class="mark"></div>
+    </li>
+    <li class="row" data-site="epdd">
+      <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 3H14.3L18.8 7.5V21H5.2ZM14.3 3V7.5H18.8M8.8 13H15.2M8.8 17H15.2"/></svg>
+      <strong>E-PDD</strong><span class="last"></span><div class="mark"></div>
+    </li>
+  </ul>
+</section>
+
+<section class="main">
+  <div class="choice">
+    <label for="fresh"><strong>Fresh figures from PS</strong><span>PS keeps its report for a while. When that copy may be over two hours old, PMO Sync presses PS's own Clear link, as you would.</span></label>
+    <input id="fresh" type="checkbox" role="switch" checked>
+  </div>
+
+  <div>
+  <h2>What PMO Sync sends</h2>
+  <ul class="facts">
+    <li><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M5 19V13.5M12 19V5M19 19V9.8"/></svg>
+      <p><b>PS Dashboard:</b> the project report, all fiscal years.</p></li>
+    <li><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 3H14.3L18.8 7.5V21H5.2ZM14.3 3V7.5H18.8M8.8 13H15.2M8.8 17H15.2"/></svg>
+      <p><b>E-PDD:</b> the PDD lists and forms. Personal details of the people who submitted them (CNIC, birth date, family, address) are removed on this computer before anything is sent.</p></li>
+    <li><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.8H19V20.5H5ZM8 10.8V7.6A4 4 0 0 1 16 7.6V10.8M12 14.6V16.8"/></svg>
+      <p>Your passwords and sign-ins never leave this browser.</p></li>
+    <li><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 12C5 7.9 8.2 5.8 12 5.8C15.8 5.8 19 7.9 21.4 12C19 16.1 15.8 18.2 12 18.2C8.2 18.2 5 16.1 2.6 12Z"/><circle cx="12" cy="12" r="2.9"/></svg>
+      <p>Nothing is changed in PS or E-PDD. Approving and rejecting stay with you, in E-PDD.</p></li>
+  </ul>
+  </div>
+
+  <details id="hand" hidden>
+    <summary>Link the PMO Portal with a key instead</summary>
+    <form id="form">
+      <div class="field">
+        <input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Key for the PMO Portal" aria-describedby="answer" placeholder="Paste the key here">
+        <button id="save" class="save" type="submit"><span id="save-text">Save</span></button>
+      </div>
+      <p id="answer" class="answer" role="status"></p>
+    </form>
+  </details>
+
+  <div id="leave" class="leave" hidden>
+    <div role="status"><strong id="leave-title"></strong><span id="leave-text"></span></div>
+    <button id="keep" class="plain" type="button" hidden>Keep it linked</button>
+    <button id="disconnect" class="plain" type="button">Disconnect</button>
+  </div>
+</section>
+<p id="version" class="version"></p>
+</main>
+
+<script src="setup.js"></script>
+</body>
+</html>
