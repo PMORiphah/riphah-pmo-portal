@@ -46,6 +46,9 @@ const safe = (f, d = null) => { try { return f(); } catch { return d; } };
 const params = new URLSearchParams(location.search);
 const fromUrl = ALIAS[String(params.get("role") || "").toLowerCase()];
 if (fromUrl) safe(() => localStorage.setItem(ROLE_KEY, fromUrl));
+// ?deck=review opens that sample presentation (the copied link of PMO Workspace > Presentations): the office's own page, so as the PMO.
+const deckLink = window.__DEMO_DECKS__.find((d) => d.id === params.get("deck"))?.id;
+if (deckLink) { window.__DEMO_DECK__.first = deckLink; safe(() => { localStorage.setItem(ROLE_KEY, "pmo"); localStorage.setItem("pmo-workspace-view", "presentations"); sessionStorage.setItem("cpp-demo-entered", "explore"); }); }
 const ENTERED_KEY = "cpp-demo-entered";      // this tab has been past the start screen
 // A link with ?role=… opens that role directly (for sharing); ?start shows the start screen again.
 if (fromUrl) safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
@@ -222,5 +225,6 @@ if (lastView && !resuming?.active) whenNav(() => {
   if (lastView.page) window.__DEMO__.nav.setPage(lastView.page);
   if (lastView.projectId) setTimeout(() => window.__DEMO__.openProject?.(lastView.projectId), 150);
 });
-if (resuming?.active) whenNav(() => openTour({ ...resuming, playing: resuming.playing !== false }));
+if (deckLink) whenNav(() => window.__DEMO__.nav.setPage("goals"));
+else if (resuming?.active) whenNav(() => openTour({ ...resuming, playing: resuming.playing !== false }));
 else if (mode === "tour") whenNav(() => setTimeout(startTour, 600));
