@@ -117,7 +117,7 @@ export function CaptionBar({ state, film, view, director, clock, limit, chapters
       <div className="film-face" aria-hidden="true"><AssistantAvatar size={px} boxScale={1} track={false} state={state.paused ? "idle" : state.speaking ? "speaking" : "answering"} /></div>
       <div className="film-text">
         <div className="film-top"><b>{state.paused ? `Paused · ${state.kicker}` : state.kicker}</b><span data-sim-ui="badge" role="note" className="film-data">{badge}</span></div>
-        <p ref={words} aria-live="polite" className="film-words" style={{ "--fit": fit }}><span key={state.lineId} style={{ color: "inherit", animation: "filmWords .22s ease both" }}>{list.map(({ w }, i) => <span key={i}>{w}{i < list.length - 1 ? " " : ""}</span>)}</span></p>
+        <p ref={words} aria-live="polite" className="film-words" style={{ "--fit": fit }}><span key={state.lineId} style={{ color: "inherit", animation: "filmWords .22s ease both" }}>{list.map(({ w }, i) => <span key={i}>{w}{i === list.length - 1 ? "" : /(\d|^a)$/i.test(w) ? "\u00a0" : " "}</span>)}</span></p>
       </div>
       <Progress clock={clock} on={!state.paused} limit={limit} chapters={chapters} />
     </div>

@@ -41,7 +41,7 @@ export default {
     // Its card opens at the chart's end, where the other bars are short.
     const end = (chart) => { const r = name().getBoundingClientRect(); return { x: chart.getBoundingClientRect().right - 250, y: r.top + r.height / 2 }; };
     // The row and its card; the names beside the card belong to the picture too, so none is cut.
-    const lit = () => { const tip = H.q(TIP), low = tip?.getBoundingClientRect().bottom ?? 0, side = bars()[0]?.getBoundingClientRect().left ?? 0; return [name(), ...bars(), tip, ...H.qa(`${SITES} .recharts-surface text`).filter((e) => { const r = e.getBoundingClientRect(); return r.right <= side + 2 && r.bottom < low; })]; };
+    const lit = () => { const tip = H.q(TIP), low = tip?.getBoundingClientRect().bottom ?? 0, side = bars()[0]?.getBoundingClientRect().left ?? 0; return [name(), ...bars(), tip, ...H.qa(`${SITES} .recharts-surface text`).filter((e) => { const r = e.getBoundingClientRect(); return r.right <= side + 2 && r.top < low; })]; };
     return {
       page: "inventory",
       beats: [

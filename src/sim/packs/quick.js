@@ -29,9 +29,9 @@ export default {
         { after: 0.7, hover: bolt },
         { after: 1.2, click: bolt, label: "the lightning button" },
         { wait: `${WINDOW} [data-qu="bac"]`, label: "the small window" },
-        // The window as it is, then each field as it is named.
+        // The stage first, then the fields below it, named so quickly that they share one light.
         { word: "one", frac: 0.35, spot: [{ union: () => [H.q(`${WINDOW} [role="radiogroup"]`)?.parentElement].filter(Boolean) }], pad: 10 },
-        { word: "budget", frac: 0.75, spot: [{ union: () => [H.q(`${WINDOW} input[type="range"]`)?.closest("[role=group]")?.parentElement].filter(Boolean) }], pad: 10 },
+        { word: "stage", frac: 0.62, plus: 0.35, spot: [{ union: () => ["budget_release_date", "actual_start_date"].map((k) => H.q(`${WINDOW} [data-qu="${k}"]`)?.parentElement).filter(Boolean) }], pad: 10 },
         { endLine: true },
         // Closed as it was opened: nothing is changed.
         { unhover: true },
