@@ -22,6 +22,8 @@ export const PATTERNS = [
   ["cloud storage", /r2\.cloudflarestorage|r2\.dev\b/i],
   ["AI key", /AIza[0-9A-Za-z_-]{30,}|gsk_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{24,}/],
   ["real site code", /\bG-7\b|\bI-14\b/],
+  ["real project code", /\b(?:IT|RU)\.[12]\d{5}-\d{2}\b/],                 // the demo's own codes start with ET. and EU.
+  ["real presentations site", /pmo-presentations\.vercel/i],
   ["real proposal-system name", /\bE-?PDD(?![a-z])/],          // also EPDD_ file names; not the lower-case table names
   ["real portal's own image files", /campus-bg(-mobile)?\.jpg|icon-192\.png|\bemail\/(login|after-signin)/],   // photos / screenshots of the real portal
 ];
