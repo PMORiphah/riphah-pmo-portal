@@ -4,7 +4,7 @@ The PMO approved the whole plan on 27 Dec ("start building tonight … super vis
 continue after every 30 mins"). Plans: `all-years-projects.md`, `tours-and-simulation-update.md`. Fictional data only; no Supabase until the invoice is paid;
 nothing to production before the PMO says the portal is back.
 
-## Where it stands (28 Dec, 04:30 PKT)
+## Where it stands (28 Dec, 06:15 PKT)
 The 5-hour usage limit stopped every builder at 22:45 PKT; work went on at 01:12 PKT. All their unfinished work is saved on this branch.
 A window lasts five hours (next reset about 06:00 PKT) and holds roughly 6 million tokens of helpers' work, so: few helpers at once, most important first.
 
@@ -22,5 +22,7 @@ A window lasts five hours (next reset about 06:00 PKT) and holds roughly 6 milli
 - Saving: `save.sh` in the scratchpad commits everyone's unfinished work, joins it in `wt/merge` and pushes this branch. The main folder pulls it afterwards.
 - [x] All Projects and the tours are joined with the Simulation's folder; the main folder is up to date. Suites of All Projects green on the joined source; release rehearsed on a copy of it
   (28 old theme files and pictures removed by itself), six walks through the production version: all clean, no tour and no Simulation button, the menu says Past Projects.
+- [x] The second release (All Projects on the live portal, end of `all-projects-database.md`) rehearsed on a copy right after the first: both build and stage cleanly; in it the PMO and the Head PMO see
+  All Projects, senior management only once the setting is open, a project manager never; the menu says Open Past Projects; computer and phone, no console errors.
 - [ ] When the Simulation is done: one whole run by the lead, all suites, pictures and film to the PMO, then /preview/.
 - [ ] Final check of the production build with the finished Simulation merged (the same six walks).
