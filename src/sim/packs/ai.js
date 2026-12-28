@@ -64,7 +64,7 @@ export default {
         { nav: "aistudio", ready: OPEN },
         // The count, then the first suggestion with its two buttons: the decision is the PMO's.
         { spot: [p.open ? OPEN : '[data-ai-kpi="docs"]'] },
-        ...(p.risks ? [{ word: "wait", frac: 0.9, plus: 0.25, scroll: () => H.q(RISK), block: "center" }, { spot: [{ union: () => Array.from(H.q(RISK)?.querySelectorAll("button") || []).slice(-2) }], pad: 10, view: { near: 1.5, max: 1.5 } }] : []),
+        ...(p.risks ? [{ word: "wait", frac: 0.9, plus: 0.25, scroll: () => H.q(RISK), block: "center" }, { spot: [() => H.q(RISK)], pad: 4, view: { max: 1.3 } }] : []),
       ] : []),
     ],
   }),

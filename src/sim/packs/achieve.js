@@ -2,7 +2,7 @@
 import { sayInt, sayNumber } from "../live/say.js";
 import { pktDateOf } from "../live/format.js";
 
-const COUNT = '[data-tour="achieve-count"]', VALUE = "[data-pa-value]", RIBBON = "[data-pa-ribbon]", READING = "[data-pa-reading]";
+const COUNT = '[data-tour="achieve-count"]', VALUE = "[data-pa-value]", RIBBON = "[data-pa-ribbon]";
 // A fiscal year is named by the year it starts in (July).
 const yearOf = (iso) => Number(iso.slice(0, 4)) - (iso.slice(5, 7) < "07" ? 1 : 0);
 // An amount in the page's own rounding: [figure, letter on screen, word].
@@ -42,22 +42,13 @@ export default {
         { do: "revealNav", arg: "achievements" },
         { nav: "achievements", ready: COUNT },
         { spot: [COUNT], pad: 10, fit: true, view: { max: 1.35 } },   // with the value under it, whole
-        ...(p.value ? [{ word: "worth", frac: 0.7, spot: [VALUE], pad: 10 }, { word: amount(p.value)[2], ifWord: true }, { figures: true, when: open }] : []),
-        { after: 3, scroll: p.id ? RIBBON : "[data-pa-latest]", block: "center" },
-        { spot: [p.id ? RIBBON : "[data-pa-latest]"] },
-        { hover: medal, label: "a medal" },
-        { after: 4.4, figures: true, when: (a) => !p.value || !open(a) },
-        { click: medal, label: "a medal", when: open },
-        { wait: READING, label: "the achievement", when: open },
-        // Its title, date and details, not the buttons below them.
-        { when: open, spot: [{ union: () => Array.from(H.q(READING)?.closest('[role="dialog"]')?.children || []).slice(0, 2) }] },
-        { endLine: true },
-        { spot: null },
-        { key: "Escape", when: open },
-        { wait: READING, gone: true, label: "the achievement closed" },
+        ...(p.value ? [{ word: "worth", frac: 0.7, ifWord: true, when: open, spot: [VALUE], pad: 10 }] : []),
+        // Without a worth: the year's ribbon of medals, the newest one read out by its hover card.
+        ...[{ after: 3, scroll: p.id ? RIBBON : "[data-pa-latest]", block: "center" }, { spot: [p.id ? RIBBON : "[data-pa-latest]"] }, { hover: medal, label: "a medal" }]
+          .map((b) => ({ ...b, when: (a) => !p.value || !open(a) })),
       ],
     };
   },
-  guard: { nav: ["achievements"], click: [{ name: "achievement", sel: "[data-ribbon-medal], [data-pa-latest]", row: true }] },
+  guard: { nav: ["achievements"], click: [] },
   load: () => import("../../PmoAchievements.jsx"),
 };

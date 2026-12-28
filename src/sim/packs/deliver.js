@@ -67,14 +67,14 @@ export default {
       // From the project before it, or from anywhere: the list, its row, the project.
       ...H.openProject({ id: p.id, sign: p.search, text: p.search }),
       { tab: "deliverables", ready: SUMMARY },
-      { spot: [() => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent))], fit: true, pad: 12 },
+      { spot: [() => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent))], fit: true, pad: 6 },
       { after: 2.2, figures: true },
       // The first things on the list, with their ticks.
       { when: () => !p.doc, word: "each", frac: 0.6, spot: [{ union: () => H.qa(".deliv-row").slice(0, 3) }] },
       ...(p.doc ? [
         { say: "s25b" },
         { tab: "pcr", ready: "[data-pcr-money]" },
-        { spot: [() => H.q(`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`)?.children[1]?.lastElementChild], fit: true, pad: 8 },
+        { spot: [() => H.q(`${H.attr("data-pcr-reading", p.doc)} [data-pcr-money]`)?.children[1]?.lastElementChild], fit: true, pad: 8, view: { max: 1.3 } },
       ] : []),
     ],
   }),

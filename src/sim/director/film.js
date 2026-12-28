@@ -66,7 +66,7 @@ export class Film {
   }
   /** The portal steps back and out of sight; the arch and the chapter's name stand alone until the page is there. */
   moment(chapter) {
-    this.light.clear(); this.placed = 0; this.stepped = false; this.there = false; this.t0 = performance.now(); this.set({ mode: "chapter", moment: true, coming: 0, chapter, top: false, gone: false });
+    this.light.clear(); this.placed = 0; this.stepped = false; this.there = false; this.t0 = performance.now(); this.set({ mode: "chapter", moment: true, named: false, coming: 0, chapter, top: false, gone: false });
     this.soon(() => { this.stepped = true; this.camera.back({ ms: DARK, dark: true }); if (this.covered) setTimeout(() => this.uncover(0), DARK * 0.6); });
   }
   /** Previous, Next or a chapter was chosen: the page is out of sight until the new scene stands. opens: the chapter this scene opens. */
@@ -98,7 +98,8 @@ export class Film {
   }
   /** Before something in the menu or in a tab strip is pressed: it is seen being pressed. */
   press(el) {
-    const n = this.nodes.press, r = el?.getBoundingClientRect(); if (!n || !r || r.width < 2 || this.calm || !this.inPlace) return; this.pressing?.cancel();
+    const n = this.nodes.press, r = el?.getBoundingClientRect(); if (!n || !r || r.width < 2 || this.calm || !this.inPlace) return; this.pressing?.cancel(); const seen = this.light.see(el); if (!seen || seen.h < r.height * 0.6) return;   // under the page's fixed head, say: nothing to show
+   
     n.style.borderRadius = (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 8) + "px"; this.pressed = el; this.hold();
     this.pressing = n.animate([{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "scale(1)", offset: 0.22 }, { opacity: 1, transform: "scale(1)", offset: 0.55 }, { opacity: 0, transform: `scale(${1 + 14 / Math.max(40, r.width)},${1 + 12 / Math.max(24, r.height)})` }], { duration: 760, easing: "ease-out" });
   }
@@ -197,6 +198,7 @@ export class Film {
   step(now) {
     this.hold(); const s = this.rolling; if (s) { const u = clamp((now - s.t0) / s.ms, 0, 1); for (const m of s.moves) m.p.scrollTop = m.from + (m.to - m.from) * soft(u); if (u >= 1) { this.rolling = null; this.rolled(s.moves); s.ok(); } }
     if (this.state.moment) {
+      if (this.stepped && !this.state.named && (this.camera.gone > 0.3 || now - this.t0 > 900)) this.set({ named: true });   // never over a page that still stands
       if (this.stepped && this.there && this.camera.dark && this.camera.gone === 1) { this.camera.back({ ms: 420 }); }   // the page stands: it appears on the water beside its name
       if (this.stepped && now - this.t0 > MOMENT && (this.there || now - this.t0 > LONGEST)) this.forward();
     }

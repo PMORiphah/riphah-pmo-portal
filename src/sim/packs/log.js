@@ -92,12 +92,9 @@ export default {
         { nav: "log", ready: LINE },
         { spot: [TITLE], pad: 10, fit: true },
         { word: "here", frac: 0.5, scroll: row || LINE, block: "center" },
-        { spot: [{ union: () => (row ? H.texts(H.q(row), 300) : H.qa(LINE).slice(0, 3)) }], fit: true, pad: 12 },
-        ...(row ? [
-          { when: open, hold: 0.5 }, { when: open, keep: true, click: `${row} > [role="button"]`, label: "a change" },
-          { wait: OPENED, when: open, label: "its old and new value" },
-          { spot: [{ union: () => H.texts(H.q(row), 300) }], fit: true, pad: 12, when: open },
-        ] : []),
+        // The change is opened first: the light then takes the whole of it, once.
+        ...(row ? [{ when: open, click: `${row} > [role="button"]`, label: "a change" }, { wait: OPENED, when: open, label: "its old and new value" }] : []),
+        { spot: [{ union: () => (row ? H.texts(H.q(row), 300).filter((e) => e.offsetWidth < 460) : H.qa(LINE).slice(0, 3)) }], pad: 16, view: { near: 1.6 } },
       ],
     };
   },

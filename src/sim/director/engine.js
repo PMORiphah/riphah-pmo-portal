@@ -664,8 +664,10 @@ export class Director {
     if ("mini" in b) { this._set({ mini: !!b.mini }); return; }
     if (b.key) {
       this.guard.check("key", null, { scene: ctx.scene.n, key: b.key });
+      const was = this.spot.dialog();
       D.pressKey(b.key);
       await nextFrame();
+      this._shut(was);
       return;
     }
     if (b.store) {
@@ -784,13 +786,18 @@ export class Director {
     const el = await this._need(sel, ctx, `tab ${b.tab}`);
     if (!D.isTabActive(el)) {
       this._check("click", el, ctx);
+      const near = this.film && !this.rehearsal && this.film.camera.zoom > 1.1;
       this.film?.tab(el);
+      if (near) await sleepRun(this.clock, 0.25, ctx.signal);   // seen from close by, the old tab stays until the picture has opened up
       el.click();
     }
     // The tab's own content is the proof it opened (its bold label eases in over a few hundred ms).
     if (b.ready) await this._wait({ wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `tab ${b.tab} ready` }, ctx);
     else await this._wait({ test: () => D.isTabActive(document.querySelector(sel)), label: `tab ${b.tab} selected` }, ctx);
   }
+
+  /** A window of the portal has closed: the picture opens up again, instead of staying close on what lay behind it. */
+  _shut(was) { if (was && !this.rehearsal && this.film?.inPlace && !this.spot.dialog() && this.film.camera.zoom > 1.1) this.film.camera.rest({ ms: 620 }); }
 
   async _click(b, ctx) {
     const api = this.api(ctx);
@@ -801,9 +808,11 @@ export class Director {
     // What a click changes is not lit any more: the light goes out before the page does.
     if (!b.keep && this.film) { const lit = this.spot.lit; this.spot.clear(); if (lit && !this.rehearsal) await sleepRun(this.clock, 0.2, ctx.signal); }
     // turn: this press opens another page (a project from its list), so it changes the way pages do.
-    if (b.turn && this.film && !this.rehearsal) { await this.film.turn(el, () => el.click(), b.turn); if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx); this.film.ready(); return this.film.shown(); }
+    if (b.turn && this.film && !this.rehearsal) { await this.film.turn(el, () => el.click(), b.turn); if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx); if (b.under) return; this.film.ready(); return this.film.shown(); }
     this.film?.press(el);
+    const was = this.spot.dialog();
     el.click();
+    if (was) { await nextFrame(); this._shut(was); }
     if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx);
   }
 

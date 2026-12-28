@@ -52,7 +52,7 @@ export default {
         ...(p.key ? [
           // One of them: both figures side by side, then the button that settles it. Nobody has to say what it is for.
           { word: "compared", frac: 0.6, scroll: row, block: "center" },
-          { spot: [{ union: `${row} [data-tour="sap-pair"] > span` }, `${row} [data-tour="sap-use"]`], pad: 10 },
+          { spot: [row], pad: 4 },
         ] : [{ word: "compared", frac: 0.6, spot: ['[data-tour="sap-released"]', '[data-tour="sap-spent"]'] }]),
       ],
     };
