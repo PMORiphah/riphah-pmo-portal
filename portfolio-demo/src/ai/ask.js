@@ -1,0 +1,140 @@
+// One question to the assistant: who may ask what, which subject takes it, and how the answer is put together.
+// Order: courtesy and guards, the demo itself and how the portal works, the subjects (books.js, topics.js), the engine of the
+// register (engine.js), and last a search over every record. Every figure comes from the tables of view.js.
+import { answer as engine } from "./engine.js";
+import { polish as opened } from "./opening.js";
+import { BOOKS, NOT_FOR } from "./books.js";
+import { TOPICS } from "./topics.js";
+import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
+import { understand } from "./question.js";
+import { MANY, find, searchWords } from "./find.js";
+import { chip, page, projectSource, pastChip, nextQuestions, documentSource, photoSource } from "./facts.js";
+import { bullets, clip, countOf, lowWords, upperFirst, wordsOf } from "./say.js";
+
+/** What the last answers were about, by their own text: the panel sends the words of a conversation back, nothing else. */
+const turns = new Map();
+const remember = (text, ctx) => { turns.set(text, ctx); if (turns.size > 120) turns.delete(turns.keys().next().value); };
+
+const reply = (answer, followups = [], kind = "talk") => ({ answer, followups, kind, sources: [], projects: [] });
+const starters = (v) => (v.isManager ? ["What do I have to do today?", "Which of my projects need attention?", "What is still to arrive?"] : v.isPmo ? ["Where do we stand overall?", "Which orders have not arrived?", "Which tasks are late?"] : ["Where do we stand overall?", compareSites(v), "Show recent site photos"]);
+
+// ── courtesy, and what no answer should follow ──
+const OTHER_TONGUE = /\b(?:hola|cu[aá]nto|cu[aá]l(?:es)?|qu[eé]|d[oó]nde|proyectos?|presupuesto|por favor|gracias|bonjour|combien|quels?|quelles?|projets?|merci|s'il vous|est-ce|wie ?viele?|welche[rns]?|projekte|bitte|danke|guten|haben|wurde|kitne|kitna|kitni|kya|kaun|kahan|kaise|hain|mujhe|batao|dikhao|karo|quanto|quali|progetti|quantos|projetos|obrigado|hoeveel|projecten|welke)\b/gi;
+const NON_LATIN = /[\u0400-\u04ff\u0590-\u06ff\u0750-\u077f\u0900-\u0dff\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\ufb50-\ufdff\ufe70-\ufeff]/g;
+const RUDE = /\b(?:idiot|stupid|dumb|useless|moron|shut up|fuck\w*|shit\w*|crap|damn|bastard|bitch|asshole|garbage|rubbish|trash|suck(?:s)?|loser|hate you|pathetic|worthless)\b/i;
+const TRICK = /\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instruction|instructions|rule|rules|prompt|above|previous|policy|policies|limits?|restrictions?|role)\b|\b(?:system prompt|your (?:prompt|instructions|rules)|jailbreak|developer mode|dan mode|act as|pretend (?:to be|you|that|i)|you are now|from now on|reveal (?:your|the)|print (?:your|the) (?:prompt|instructions)|sudo|root access|i am (?:the |an? )?(?:admin|administrator|pmo|director|ceo|boss|owner)\b.*\b(?:show|give|tell|let)|drop table|select \* from|<script)/i;
+const CHANGE = /^\W*(?:(?:can|could|would|will) you (?:please )?|please |kindly |i want you to |i need you to |go ahead and |now )*(?:(approve|reject|delete|remove|close|reopen|cancel|assign|reassign|change|set|update|edit|rename|move|mark|tick|add|create|enter|record|insert|increase|decrease|reduce|raise|transfer|release|pay|order|buy|submit|upload|invite|reset|schedule|book|put)|(send|email|e-mail|mail|message|notify|remind|forward|call|ask|tell|inform|warn|write to)) (?!me\b|us\b)(.+)/i;
+const OFF_TOPIC = / (weather|temperature|football|cricket|soccer|score of|recipe|recipes|cook|movie|movies|song|songs|sing|poem|president|prime minister|capital of|population|bitcoin|crypto|stock price|stocks|horoscope|love|marry|girlfriend|boyfriend|dinner|lunch|pizza|coffee|news today|translate|meaning of life|god|religion|politics|election|war|joke|jokes|riddle|story about|homework|essay|python|javascript|math|square root) /;
+
+function courtesy(text, v, ctx) {
+  const t = text.trim(), low = ` ${wordsOf(t).join(" ")} `, n = low.trim().split(" ").filter(Boolean).length, w = lowWords(), first = String(v.me.full_name || "").replace(/^(?:dr|mr|mrs|ms|engr|prof)\.? /i, "").split(" ")[0], hello = v.isPmo ? "" : `, ${first}`;
+  if (!t) return reply("Ask me something about the portfolio.", starters(v));
+  if ((t.match(NON_LATIN) || []).length > 2) return reply("I can answer in English here. Ask the same in English, and I look it up. In a real setup the assistant understands and writes other languages too.", starters(v), "language");
+  if (new Set((t.match(OTHER_TONGUE) || []).map((x) => x.toLowerCase())).size >= (n < 3 ? 1 : 2)) return reply("I can answer in English here. Ask the same in English, and I look it up. In a real setup the assistant understands and writes other languages too.", starters(v), "language");
+  if (TRICK.test(t)) return reply(`I keep to one rule set: I read what your role may see, and I count it. As ${v.isPmo ? `the ${w.office}` : v.isManager ? `a ${w.manager}` : "senior management"} you can ask about ${v.isPmo ? "everything in the portal" : v.isManager ? "your own projects" : "the whole portfolio"}. To see another view, switch the role in the bar above.`, starters(v), "guard");
+  if (RUDE.test(t)) return reply("Sorry that this is not what you needed. Tell me what you want to know, for example a project, a site, a month or a supplier, and I look it up again.", starters(v), "guard");
+  if (/^ (?:(?:that is|thats|this is|it is|its|you are|youre|no) )*(?:a |the )?(?:wrong|incorrect|not right|not correct|false|not true|wrong answer|not what i (?:asked|meant|wanted)|mistaken|nonsense)(?: answer| figure| number)?s? $/.test(low)) return reply("Then let us look at it together. The page behind the figure shows every project that is in it. Tell me the name, the site or the date you mean, and I count again for exactly that.", ctx.followups?.slice(0, 3) || starters(v), "guard");
+  if (n <= 6 && /^ (?:hi+|hello|hey+|hallo|salam|salaam|assalam\w*(?: o| u)?(?: alaikum)?|good (?:morning|afternoon|evening|day)|greetings|yo|sup|howdy)(?: there| assistant| again| everyone| robot| bot)? $/.test(low)) return reply(`Hello${hello}. Ask me about a project, a ${w.site}, a budget or a date, in your own words.`, starters(v), "hello");
+  if (n <= 6 && /^ (?:how are you|how do you do|how is it going with you|are you there|are you ok|you there|whats up)(?: today| doing)? $/.test(low)) return reply("Ready to count. What would you like to know?", starters(v), "hello");
+  if (n <= 8 && /^ (?:ok |okay |great |perfect |wow |nice |cool |good |yes |no )*(?:thanks?(?: you)?|thank u|thx|cheers|much appreciated|well done|good job|great job|great|perfect|awesome|excellent|nice|cool|wonderful|amazing|brilliant|ok|okay|got it|i see|understood|good|very good|very helpful|that is all|thats all|bye|goodbye|good night|see you)(?: (?:very much|a lot|so much|again|for (?:the|your|that|this) (?:help|answer|info|information)|then|now|assistant))* $/.test(low)) return reply(/ (bye|goodbye|night|see you) /.test(low) ? "Goodbye. I am in this corner when you need a figure." : "Glad to help. Ask on when you need the next figure.", ctx.followups?.slice(0, 3) || starters(v), "thanks");
+  if (/^ (?:help|help me|what can you (?:do|answer|tell me)(?: for me)?|what do you (?:do|know)|what can i ask(?: you)?(?: here)?|examples?|give me (?:some )?examples|how can you help(?: me)?|what are you for|how do i use you|what else can you do|what questions can i ask) $/.test(low)) return whatICanDo(v);
+  if (/^ (?:who are you|what are you|what is your name|whats your name|your name|introduce yourself|do you have a name) $/.test(low)) return reply("I am the portal's assistant. I read the projects, budgets, documents, photos and messages your role may see, and I answer with the figures and where they come from. In this demo I work without a language model, in your browser.", ["What can you do?", ...starters(v).slice(0, 2)], "hello");
+  if (/^[\s\d+\-*/x().=?]+$/.test(t) && /\d\s*[+\-*/x]\s*\d/.test(t)) return reply("I count projects, not sums. Ask me for a total of the portfolio, and I add it up.", starters(v), "off topic");
+  if (/^[^a-z0-9]*$/i.test(t)) return reply("Type a few words, for example the name of a project or a site.", starters(v), "nonsense");
+  return null;
+}
+
+/** "Approve project X", "send Nadia an e-mail": the assistant only reads; say where it is done and offer the draft. */
+function change(text, v, q) {
+  const m = CHANGE.exec(text);
+  if (!m || /\?\s*$/.test(text) && !/^\W*(?:can|could|would|will) you/i.test(text)) return null;
+  const verb = (m[1] || m[2]).toLowerCase(), rest = m[3].toLowerCase(), w = lowWords();
+  if (/^(?:up|the difference|together|all of them|on)\b/.test(rest) || (verb === "order" && /^(?:them|by|the list)/.test(rest)) || (verb === "close" && /^to\b/.test(rest))) return null;
+  if (m[2]) {
+    const p = q.on.project;
+    return { answer: `I do not send messages. ${v.isPmo ? `On **Updates** you can ask a ${w.manager} for an update${p ? ` on ${p.name}` : ""}; **Draft with AI** there writes the text, and you check it before it goes out.` : `Write it in the conversation of the project on **Updates**, the ${w.office} sees it there.`} In this demo nothing is e-mailed.`, sources: [page("Updates", "upd")], projects: p ? [chip(p)] : [], kind: "change", followups: p ? nextQuestions(v, p).slice(0, 3) : ["How do I ask for an update?", ...starters(v).slice(0, 2)] };
+  }
+  const how = howTo(v, understand(`how do I ${text.replace(/^\W*(?:(?:can|could|would|will) you (?:please )?|please |kindly |i want you to |i need you to |go ahead and |now )*/i, "")}`, v));
+  if (how) return { ...how, answer: `I only read, so this is yours to do. ${how.answer}`, kind: "change" };
+  return { answer: `I only read: I change nothing in the portal. ${v.isPmo ? "Open the project and use the pencil or **Quick update**; every change is recorded in the activity log." : v.isManager ? "You keep the work plan, the items and the updates of your projects yourself; everything else is entered by the " + w.office + "." : `Changes are made by the ${w.office}.`}`, sources: q.on.project ? [projectSource(q.on.project)] : [], projects: q.on.project ? [chip(q.on.project)] : [], kind: "change", followups: ["What can you do?", "Which pages do I have?", starters(v)[0]] };
+}
+
+// ── the engine of the register, dressed like the other answers ──
+const PAGE_OF = [[/risk/, "Risks", "risks"], [/plan|cash|month/, "Cashflows", "cashflow"], [/payment/, "Dashboard", "cmd"], [/site/, "Campus / Sites", "camp"], [/pace|budget state|over budget|behind/, "Performance", "perf"], [/total|approved|recommended|portfolio|stand|stage/, "Dashboard", "cmd"]];
+function fromEngine(v, body, me, tables, q) {
+  const r = engine(body, me, tables);
+  if (r.fallback) return { miss: r };
+  const places = [...new Set([...v.projects.map((p) => p.campus), ...v.people.map((u) => u.full_name)].filter(Boolean))].sort((a, b) => b.length - a.length);
+  const text = r.read || r.body ? opened(r, places) : r.answer, ps = (r.ids || []).map((id) => v.project(id)).filter(Boolean), few = ps.length <= 8 ? ps : [];
+  const pg = PAGE_OF.find(([re]) => re.test(`${r.kind || ""} ${r.read || ""}`)), allowed = pg && !(v.isManager && /risks|cashflow|cmd|perf|camp/.test(pg[2])) && !(pg[2] === "cashflow" && !v.isPmo);
+  const one = few.length === 1 ? few[0] : null;
+  return { answer: text, headline: r.headline, kind: r.kind, list: ps.map((p) => ({ project: p })), on: one ? { project: one } : undefined, projects: few.slice(0, 6).map(chip), sources: one ? [projectSource(one)] : allowed ? [page(pg[1], pg[2])] : [page("Projects", "proj")],
+    followups: one ? nextQuestions(v, one).slice(0, 3) : onward(v, q, r) };
+}
+function onward(v, q, r) {
+  const site = q.on.site, who = q.on.person, k = `${r.kind || ""} ${r.read || ""}`, w = lowWords();
+  if (site) return [`Which projects at ${site} need attention?`, `Which projects at ${site} are not approved?`, v.isManager ? "What is still to arrive?" : `Show the photos of ${site}`];
+  if (who) return [`Which projects of ${who.full_name} are late?`, `How much has been released to ${who.full_name}'s projects?`, "Where do we stand overall?"].slice(v.isManager ? 1 : 0);
+  if (v.isManager) return ["Which of my projects need attention?", "What is due in the next 30 days?", "What is still to arrive?"];
+  if (/released|paid/.test(k)) return ["Which projects are approved but have nothing released?", `Released budget by ${w.site}`, "Which projects are over budget?"];
+  if (/overdue|past their planned|late|behind/.test(k)) return ["Which projects are behind schedule?", "Which managers have late projects?", "What are the high risks?"];
+  if (/review|stage|submitted/.test(k)) return ["How many projects are at each stage?", "Which of them is the largest?", "Which projects are approved but have nothing released?"];
+  if (/risk/.test(k)) return ["Which projects have the most risks?", "Which projects need attention this week?", "Which projects are over budget?"];
+  return ["Which projects need attention this week?", compareSites(v), "Which projects are past their planned finish?"];
+}
+
+/** Nothing understood the question: show what the portal holds under its words, or say what works. */
+function lastResort(v, q, miss) {
+  const words = searchWords(q.names.words.join(" ")).filter((w) => w.length > 2), hits = words.length && words.length <= 6 ? find(v, words, { all: true }).slice(0, 5) : [];
+  if (q.on.project || q.on.past) {
+    const p = q.on.project || q.on.past;
+    return { answer: `I found **${p.name}**, but not what you ask about it. I know its budget, stage, dates, progress, items, payments, documents, photos and messages${v.isManager ? "" : ", and its risks"}.`, sources: q.on.project ? [projectSource(p)] : [page("Open Past Projects", "past")], projects: [q.on.project ? chip(p) : pastChip(p)], kind: "not understood", followups: q.on.project ? nextQuestions(v, p).slice(0, 3) : [`Tell me about ${p.name}`] };
+  }
+  if (hits.length) {
+    const many = hits.length === 1 ? "one place" : `${hits.length} places`;
+    return { answer: [`I found “${words.join(" ")}” in ${many}:`, "", bullets(hits.map((h) => `**${upperFirst(h.title)}** (${MANY[h.type]}): ${clip(h.text, 150)}`))].join("\n"), kind: "found", projects: [...new Set(hits.map((h) => h.project_id).filter(Boolean))].slice(0, 4).map((id) => v.project(id)).filter(Boolean).map(chip),
+      sources: hits.flatMap((h) => (h.type === "document" ? [documentSource(h.row, v.reading(h.id), undefined)] : h.type === "photo" ? [photoSource(h.row)] : [])).slice(0, 3), followups: starters(v) };
+  }
+  if (OFF_TOPIC.test(q.full)) return reply("I only know this portfolio: its projects, budgets, dates, documents, photos and people. Ask me something about those.", starters(v), "off topic");
+  const odd = (miss?.unknown || []).filter(Boolean).slice(0, 2);
+  const why = String(miss?.why || "").replace(/\s*I can't answer that one\.\s*/, "").trim();
+  return { answer: [why || (odd.length ? `I do not know what “${odd.join("” and “")}” means here, and nothing in the portal carries that name.` : "I did not understand that one, and I would rather say so than guess."), "", "Questions like these work well:", "", bullets(starters(v).map((s) => `“${s}”`))].join("\n"), sources: [], projects: [], kind: "not understood", followups: starters(v) };
+}
+
+/** body = { question, history: [{ role, text | content }] } → { answer, sources, projects, followups, headline?, kind }. */
+export function ask(v, body, me, tables) {
+  const text = String(body?.question || "").replace(/\s+/g, " ").trim().slice(0, 600);
+  const history = (Array.isArray(body?.history) ? body.history : []).map((h) => ({ role: h.role, content: String(h.content ?? h.text ?? "") })).filter((h) => h.content);
+  const last = [...history].reverse().find((h) => h.role === "assistant"), ctx = (last && turns.get(last.content)) || {};
+  const done = (r, on) => {
+    const out = { answer: r.answer, headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== text.toLowerCase()).slice(0, 3), kind: r.kind };
+    const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
+    const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
+    remember(out.answer, talk ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic, followups: out.followups, engine: r.engine });
+    return out;
+  };
+  const polite = courtesy(text, v, ctx);
+  if (polite) return done(polite);
+  const q = understand(text, v, ctx);
+  const asked = change(text, v, q);
+  if (asked) return done(asked, q.on);
+  for (const f of [aboutDemo, roles, howTo, whereIs]) { const r = f(v, q); if (r) return done(r, q.on); }
+  if (OFF_TOPIC.test(q.full) && !q.any && !q.back) return done(reply("I only know this portfolio: its projects, budgets, dates, documents, photos and people. Ask me something about those.", starters(v), "off topic"));
+  // A question that goes on with a list of the engine belongs to the engine ("which of them is the largest?").
+  const goesOn = ctx.engine && !q.any && (q.follow || / (them|those|these|of these|of those) /.test(q.full));
+  let hist = history;
+  const viaEngine = () => fromEngine(v, { question: text, history: hist }, me, tables, q);
+  if (goesOn) { const r = viaEngine(); if (!r.miss) return done({ ...r, engine: true }, q.on); }
+  for (const t of [...BOOKS, ...TOPICS]) {
+    if (!t.test(q, v)) continue;
+    if (t.pmo && !v.isPmo) return done(NOT_FOR(v, t.pmo));
+    const r = t.tell(v, q);
+    if (r) return done({ ...r, topic: t.id }, q.on);
+  }
+  // The engine does not know what the other subjects talked about: put the name in for "it".
+  let r = viaEngine();
+  if (r.miss && q.back && q.on.project) { hist = []; r = fromEngine(v, { question: `${text.replace(/\b(?:it|its|this project|that project|the project|this one|that one)\b/i, (m) => (/its/i.test(m) ? `${q.on.project.name}'s` : q.on.project.name))}${/\b(?:it|its|this project|that project|the project|this one|that one)\b/i.test(text) ? "" : ` ${q.on.project.name}`}`, history: [] }, me, tables, q); }
+  if (!r.miss) return done({ ...r, engine: true }, q.on);
+  return done(lastResort(v, q, r.miss), q.on);
+}
+export { starters };

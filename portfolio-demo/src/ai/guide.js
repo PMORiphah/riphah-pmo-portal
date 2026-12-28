@@ -114,7 +114,7 @@ const HOW = [
   { id: "compare", obj: / (sites|campuses|site|campus|regions|branches|plants) /, act: / (compare|comparison|side by side|versus|vs|rank) /, n: 1.1, page: "camp",
     pmo: () => `On **${ownWords().sites}**, switch to **Compare**: every ${lowWords().site} in one table, and two or three of them head to head when you tick them. It can be saved as Excel.`,
     sm: () => `On **${ownWords().sites}**, switch to **Compare**: every ${lowWords().site} in one table, and two or three of them head to head when you tick them. It can be saved as Excel.`,
-    else: () => "You see your own projects only, so there is nothing to compare.", next: [compareSites] },
+    else: () => "You see your own projects only, so there is nothing to compare.", next: [(v) => compareSites(v)] },
   { id: "pr", obj: / (pr|prs|purchase request|purchase requests|purchase requisition) /, act: / (add|create|make|clear|close|tick|finish|complete|new|raise) /, n: 1.2, page: "goals",
     pmo: () => "On **PMO Workspace**, **Add PR** notes which project still needs its purchase request. When it is made, tick it and say who made it. The comparative statement and the release e-mail then go into the project, tab **PRs**, where they are read and checked.",
     else: (w) => `Purchase requests are handled by the ${w.office}.`, next: ["Which PRs are still pending?", "Who made the most PRs?"] },
