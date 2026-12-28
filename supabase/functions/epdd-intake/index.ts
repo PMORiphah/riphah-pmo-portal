@@ -1,7 +1,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { FILE_GROUPS, normalise, parseView, receivedAt, sanitise, sha256, text, type Row } from "../epdd-sync/pdd.ts";
 import { corsFor, isBackend, refusal, secret } from "../_shared/intakeKey.ts";
-import { putStored } from "../_shared/stored.ts";
+import { printable } from "../_shared/printable.ts";
+import { fetchStored, putStored } from "../_shared/stored.ts";
 
 /* ─────────────────────────────────────────────────────────────────────────────
    E-PDD INTAKE (28 Dec 2026, PMO): takes what the PMO's own Chrome extension (PMO Sync, tools/ps-sync) reads in the E-PDD
@@ -22,11 +23,13 @@ import { putStored } from "../_shared/stored.ts";
      POST ?file=<id>                         the attachment itself, with its content type   → {ok, saved}
    Linking (no key yet): GET ?action=link with the portal sign-in of a PMO member → {ok, key}. The extension's portal.js asks for it on
    the PMO Portal's page, so nobody has to copy the key. Anybody else gets 403.
-   Backend only (x-cron-secret): POST ?action=check reads the PDDs the portal already has as if they had just come in and answers
-   what would change (nothing is written; everything must be 0).
+   Backend only (x-cron-secret), nothing is written: POST ?action=check reads the PDDs the portal already has as if they had just come
+   in and answers what would change (everything must be 0). POST ?action=prints cleans the stored print pages again and answers in how
+   many the words stay the same, and the names (never the content) of what is left out.
 
    PRIVACY. An E-PDD record carries the submitter's HR profile (CNIC, birth date, family, address) and approval tokens. The
-   extension takes them out before sending; here they are taken out once more. Pages are read and not kept, except the print page.
+   extension takes them out before sending; here they are taken out once more. Pages are read and not kept, except the print page,
+   which is built anew without anything that could run (_shared/printable.ts).
 
    SAFETY. A reading that is not complete, that misses many of the known PDDs (another account), or in which many forms look
    different although E-PDD did not change them, is refused as a whole.
@@ -156,7 +159,7 @@ async function takePages(pages: Row[]) {
       await write("PATCH", `epdd_pdds?id=eq.${id}&detail_needed=is.true`, patch); views++;
     } else if (p.kind === "print") {
       const f = await fileRow(id, "category=eq.charter_html"); if (!f) continue;
-      const page = html.replace(/<script[\s\S]*?<\/script>/gi, "");                    // the print page prints itself on load: keep the page, drop its scripts
+      const page = printable(html, BASE);                                              // only what can be read and printed, nothing that runs
       if (/PROJECT DESCRIPTION DOCUMENT/i.test(page)) { await keepFile(f, new TextEncoder().encode(page), "text/html"); prints++; }
       else { await notKept(f, String(p.failed ?? "the print page did not contain the PDD")); failed++; }
     } else if (p.kind === "file" && p.failed) {
@@ -209,13 +212,26 @@ async function file(id: number, req: Request): Promise<Answer> {
   return { ok: true, saved: 1 };
 }
 
+/** The stored print pages, cleaned once more, only to look: do all their words stay, and what is left out? */
+async function prints(): Promise<Answer> {
+  const said = (h: string) => h.replace(/<(script|style|title)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ").replace(/&lt;/g, "<").replace(/\s+/g, " ").trim();
+  const left_out: Record<string, number> = {}, differ: Row[] = []; let pages = 0, same = 0, missing = 0;
+  for (const f of await read("epdd_files?category=eq.charter_html&status=eq.stored&select=id,storage_path&order=id")) {
+    const r = await fetchStored(BUCKET, String(f.storage_path)); if (!r) { missing++; continue; }
+    const before = await r.text(), a = said(before), b = said(printable(before, BASE, left_out)); pages++;
+    if (a === b) same++; else differ.push({ id: f.id, before: a.length, after: b.length });
+  }
+  return { ok: true, pages, same, missing, differ, left_out };
+}
+
 Deno.serve(async (req) => {
   const reply = (b: Answer) => { const { status = 200, ...rest } = b; return new Response(JSON.stringify(rest), { status, headers: { ...corsFor(req), "content-type": "application/json", "cache-control": "no-store" } }); };
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsFor(req) });
   try {
     const url = new URL(req.url);
-    if (url.searchParams.get("action") === "check") {
+    if (["check", "prints"].includes(url.searchParams.get("action") ?? "")) {
       if (!(await isBackend(req))) return reply({ status: 401, error: "Unauthorized" });
+      if (url.searchParams.get("action") === "prints") return reply(await prints());
       const rows = await read("epdd_pdds?select=queue,raw&queue=neq.removed"), of = (q: string) => rows.filter((r) => r.queue === q).map((r) => r.raw as Row);
       return reply({ ok: true, would: await takeLists(of("manage"), of("status"), true) });
     }

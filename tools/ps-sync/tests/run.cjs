@@ -27,6 +27,8 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
       const a=answer(state,host,q); if(a.wait)await nap(a.wait); res.writeHead(a.status,a.headers); res.end(a.body||'');
     });});
   await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const port=srv.address().port;
+  // The strictest setting a person can choose: third-party cookies blocked. The two sites must be read all the same.
+  fs.mkdirSync(tmp+'/profile/Default',{recursive:true}); fs.writeFileSync(tmp+'/profile/Default/Preferences',JSON.stringify({profile:{cookie_controls_mode:1,block_third_party_cookies:true}}));
   const ctx=await chromium.launchPersistentContext(tmp+'/profile',{executablePath:process.env.CHROMIUM||'/opt/pw-browsers/chromium',headless:true,ignoreHTTPSErrors:true,ignoreDefaultArgs:['--disable-extensions'],
     args:['--no-sandbox','--no-proxy-server','--ignore-certificate-errors',`--disable-extensions-except=${EXT}`,`--load-extension=${EXT}`,'--host-resolver-rules='+HOSTS.map(h=>`MAP ${h}:443 127.0.0.1:${port}`).join(', ')]});
   try{
@@ -41,6 +43,8 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
     const sync=async(ms)=>{const s=await say('sync');assert(s.running.length,'it says at once that it reads');return done(ms);}, tell=s=>`PS ${s.ps.state} · E-PDD ${s.epdd.state} · portal ${s.pmo.state}`;
     const tab=async(url,see)=>{const t=await ctx.newPage();if(see)t.on('console',m=>m.type()==='error'&&bad.push(m.text()));await t.goto(url);return t;}, posts=(fn,kind)=>sent.filter(x=>x.method==='POST'&&x.url.startsWith('/functions/v1/'+fn)&&(!kind||x.text.includes(`"schema_version":"${kind}"`)));
     let s=await say('status'); assert.deepEqual([s.ps.state,s.epdd.state,s.pmo.state,s.next,s.paused],['new','new','key',null,false]); assert.equal(await badge(),''); step('installed: three links to make');
+    const other=await tab('https://pmoriphah.github.io/another-page'), cross=()=>other.evaluate(()=>fetch('https://pmo.riphah.edu.pk/favicon.ico',{credentials:'include',mode:'no-cors'}).then(()=>1));
+    await ctx.addCookies([{name:'anywhere',value:'1',domain:'pmo.riphah.edu.pk',path:'/',secure:true,sameSite:'None'}]); await cross(); assert(!/anywhere/.test(state.log.filter(x=>x.path==='/favicon.ico').pop().cookie||''),'this Chrome blocks third-party cookies'); await ctx.clearCookies(); await other.close();
     // The small window itself, open from here on. shows({…}) waits until it says what is asked; a text is exact, a pattern may match a part.
     const win=await tab(root+'popup.html',true); await win.setViewportSize({width:400,height:560});
     const like=(x,v)=>x instanceof RegExp?x.test(v):Array.isArray(x)?x.every((y,i)=>like(y,v[i])):x===v;

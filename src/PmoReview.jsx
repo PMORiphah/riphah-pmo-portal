@@ -609,9 +609,12 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
     );
   };
 
+  // The printed PDD holds what many people typed into E-PDD, and this window belongs to the portal: nothing in it may run.
+  const NOTHING_RUNS = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src https: 'unsafe-inline'; font-src https: data:; form-action 'none'">`;
   const printCharter = async (f) => {
     setFileErr(null);
     const w = window.open("", "_blank");
+    if (w) w.opener = null;
     try {
       let url = await fileLink("epdd-files", f.storage_path, session.access_token);
       if (!url) {
@@ -624,7 +627,7 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
       if (!w) throw new Error("Allow pop-ups to print the charter");
       // Its images and styles live on the E-PDD portal; the base tag points them there.
       w.document.open();
-      w.document.write(html.replace(/<head([^>]*)>/i, `<head$1><base href="https://pmo.riphah.edu.pk/">`));
+      w.document.write(`<!doctype html><html><head>${NOTHING_RUNS}<base href="https://pmo.riphah.edu.pk/">${html.replace(/^\s*<!doctype[^>]*>/i, "")}`);
       w.document.close();
       w.onload = () => { w.focus(); w.print(); };
       setTimeout(() => { try { w.focus(); w.print(); } catch { /* closed */ } }, 1500);
