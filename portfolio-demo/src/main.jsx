@@ -20,7 +20,7 @@ import { EntryScreen, DemoBar, BAR_H } from "./demoShell.jsx";
 import { guardLinks } from "./demoLinks.js";
 import { lockReason, showLock } from "./demoLock.js";
 import { track, startAnalytics, setContext, flushNow, flushThen, ANALYTICS_HOST, analyticsOn } from "./demoAnalytics.js";
-import { Tour, readTour, writeTour } from "./demoTour.jsx";
+import { guidedTour, roleFor } from "./demoTour.jsx";
 import { totalMinutes } from "./tourChapters.js";
 import { loadBrand, saveBrand, installText, compact, CURRENCIES, KEY as BRAND_KEY } from "./demoBrand.js";
 import { convertRow } from "./demoMoney.js";
@@ -86,6 +86,9 @@ if (!entered) {
   safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));   // a reload explores; the tour starts once
   track("mode_chosen", { role, mode });
 }
+// The guided tour begins in the office's own view, and comes back to the role that was chosen.
+const chosen = role;
+if (mode !== "explore") { role = roleFor(mode, role); safe(() => localStorage.setItem(ROLE_KEY, role)); }
 
 const me = tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo");
 const store = { tables, meta: { me: { id: me.id, username: me.username, full_name: me.full_name, role: me.role } } };
@@ -113,27 +116,10 @@ const switchRole = (r) => {
   safe(() => localStorage.setItem(ROLE_KEY, x)); safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
   reloadClean();
 };
-// ── the guided tour, in its own root; its place survives a reload (steps that run as another role) ──
-const tourEl = Object.assign(document.createElement("div"), { id: "demo-tour" });
-document.body.appendChild(tourEl);
-const tourRoot = createRoot(tourEl);
-let touring = false;
-const closeTour = (backTo) => {
-  touring = false;
-  tourRoot.render(null);
-  if (backTo) switchRole(backTo);
-};
-const openTour = (state) => {
-  touring = true;
-  tourRoot.render(<Tour key={Date.now()} role={role} switchRole={switchRole} startState={state} onClose={closeTour} />);
-};
-const startTour = () => {
-  if (touring) return;
-  const saved = readTour();
-  const resume = saved && !saved.done && saved.idx > 0 ? saved.idx : 0;
-  track("tour_open", { role, resume: resume + 1 });
-  openTour({ idx: resume, voice: !!saved?.voice, playing: true, returnRole: saved?.returnRole || role });
-};
+// ── the guided tour, in its own root; its place survives a reload (a step as another person, or in another look) ──
+const tour = guidedTour({ role, chosen, mode, switchRole, customise: () => openCustomise(), keepView: () => keepView(),
+  setRole: (r) => safe(() => localStorage.setItem(ROLE_KEY, r)) });
+const startTour = (from) => tour.start(from);
 setContext({ role });
 // Pages and projects the visitor opens (the portal reports each render; only changes count).
 let lastPage = null, lastProject = null;
@@ -178,10 +164,10 @@ const VIEW_KEY = "cpp-demo-view";
 let customiseOpen = false;
 const customiseRoot = createRoot(Object.assign(document.body.appendChild(document.createElement("div")), { id: "demo-customise" }));
 const closeCustomise = () => { customiseOpen = false; customiseRoot.render(null); };
+const keepView = () => { const v = window.__DEMO__.view; if (v) safe(() => sessionStorage.setItem(VIEW_KEY, JSON.stringify(v))); };
 const applyLook = (b) => {
   saveBrand(b);
-  const v = window.__DEMO__.view;
-  if (v) safe(() => sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)));
+  keepView();
   document.body.style.transition = "opacity .18s"; document.body.style.opacity = "0.35";
   setTimeout(reloadClean, 140);
 };
@@ -192,6 +178,7 @@ const openCustomise = () => {
   customiseRoot.render(<Customise brand={brand} onApply={applyLook} onClose={closeCustomise} />);
 };
 window.__DEMO__.customise = openCustomise;
+window.__DEMO__.touring = tour.running;
 
 installBackend({
   store, media, money, allowOrigins: analyticsOn() ? [ANALYTICS_HOST] : [], policy, today: () => DAY, onWrite: save, onUpload: saveFile, ownFiles: Object.keys(own), serverFeature, assistant: aiFunction, notify,
@@ -205,7 +192,7 @@ document.documentElement.style.setProperty("--demo-bar", BAR_H + "px");
 const appRoot = document.getElementById("root");
 appRoot.style.marginTop = BAR_H + "px";
 // Choosing a role by hand ends a running tour (it would otherwise take the visitor back to its step).
-const chooseRole = (r) => { const t = readTour(); if (t?.active) writeTour({ ...t, active: false, returnRole: null }); switchRole(r); };
+const chooseRole = (r) => { tour.forget(); switchRole(r); };
 shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={startTour} onReset={reset} changedAt={window.__DEMO__.changedAt} />);
 // Drop ?role= / ?start from the address so a reload keeps the visitor's own choices.
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
@@ -214,13 +201,11 @@ const { default: App } = await import("../../src/App.jsx");
 createRoot(appRoot).render(<App />);
 // Wait for the portal to finish its first render (its navigation object), then start or resume the tour.
 const whenNav = (f, n = 0) => (window.__DEMO__.nav || n > 60 ? f() : setTimeout(() => whenNav(f, n + 1), 100));
-const resuming = readTour();
+const resuming = tour.arrive(whenNav);
 // After "Apply": back to the page and project the visitor was on.
 const lastView = safe(() => JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"));
 safe(() => sessionStorage.removeItem(VIEW_KEY));
-if (lastView && !resuming?.active) whenNav(() => {
+if (lastView && !resuming) whenNav(() => {
   if (lastView.page) window.__DEMO__.nav.setPage(lastView.page);
   if (lastView.projectId) setTimeout(() => window.__DEMO__.openProject?.(lastView.projectId), 150);
 });
-if (resuming?.active) whenNav(() => openTour({ ...resuming, playing: resuming.playing !== false }));
-else if (mode === "tour") whenNav(() => setTimeout(startTour, 600));

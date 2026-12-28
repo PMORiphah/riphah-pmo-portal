@@ -1,150 +1,201 @@
-// Portfolio demo: the guided tour's content. Nine chapters; every step says what the part is, who
-// uses it, the problem it solves and how it is fitted to a client's organisation.
-// A step: { page, tab?, project?, detail?, reveal?, sel, role?, title, what, who, problem, custom }
-//   page    the portal page (sidebar id), tab: the dashboard tab, project: open the sample project,
-//   detail  the project tab to open, reveal(): anything else to click first, sel: what to spotlight
-//   ("content" = the page's main area), role: who the step runs as (default PMO admin).
-const q = (sel) => document.querySelector(sel);
-const click = (el) => { if (el) el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window })); };
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const byText = (root, sel, re) => [...(root || document).querySelectorAll(sel)].find((el) => re.test((el.textContent || "").trim()));
+// Portfolio demo: what the guided tour says, and where it stands while it says it. Content only: what the assistant does
+// at a step is in tour/acts.js, how the light and the card move in tour/DeskTour.jsx.
+//
+// A step: { id, title, body, you } with title and texts as a string or a function of the facts (tour/facts.js), and
+//   hl       part of the two-minute highlights                 role    who the page is opened as (default: the PMO admin)
+//   page     the portal page (sidebar id)                      tab     a tab of the dashboard or of the project
+//   project  a project: "sample", "changed" (it has a change request) or "bought" (it has purchase requests)
+//   at       what the light stands on (a selector, or several, best first)
+//   with     what belongs to it and is lit with it             until   where the light stops
+//   via      what is pressed on the way: { at, unless }        top     a long thing, shown from its top
+//   up       above the portal's own windows                    fit     such a window is made to stand above the card
+//   seat     "foot" of the window or "right" under the thing   deep    how dark the page around it is
+//   live     the page can be used through the light            home    the assistant flies to its own corner
+//   act      seconds the assistant is busy there
+// `you` is the one line for the client: the problem it solves, or how it would be fitted to their organisation.
 
-export const CHAPTERS = [
-  "The portfolio at a glance", "Every project in one register", "Inside one project", "Sites, performance and risks",
-  "Money, time and stock", "Proposals, reports and history", "Working with project managers", "Roles, users and the audit trail", "Make it yours",
+export const PARTS = [
+  { name: "The portfolio", line: "Health, briefing and budget" },
+  { name: "Find and update", line: "The register and the search" },
+  { name: "One project", line: "From head to foot" },
+  { name: "Sites, risks, time", line: "What needs attention, and when" },
+  { name: "The assistant", line: "Ask, suggest, decide" },
+  { name: "Approve and buy", line: "Proposals, finance system, stock" },
+  { name: "Every year", line: "History, benefits, reports" },
+  { name: "The team", line: "Tasks, slides and updates" },
+  { name: "Who sees what", line: "Manager, management, records" },
+  { name: "Make it yours", line: "The look, the name, the logo" },
 ];
+export const CHAPTERS = PARTS.map((p) => p.name);
+
+// The budget is drawn differently in every look (the portal's src/living/views.js).
+const BUDGET = {
+  funnel: ["The budget, flowing", "From what was requested to what has been paid. The wider the stream, the larger the amount, and every step opens its own list."],
+  river: ["The budget as a river", "From what was requested to what has been paid. The wider the river, the larger the amount, and every step opens its own list."],
+  vessels: ["The budget in glass", "Five tanks, from what was requested to what has been paid. The water shows the amount, and every tank opens its own list."],
+  dial: ["The budget on a dial", "A full turn is everything requested. Each ring turns only as far as that budget has come, and every ring opens its own list."],
+  projects: ["Every project, in gold", "The bars run from requested to paid. Below, each flower is one project, and a larger flower is a larger budget."],
+};
+const budget = (c) => BUDGET[c.budget] || BUDGET.funnel;
+const HEAD = { at: ':has(> [data-tour="detail-hero"])', with: ['[data-tour="tab-strip"]'], rad: 16 };
 
 const S = (chapter, step) => ({ chapter, ...step });
 export const STEPS = [
-  // 1 · The portfolio at a glance
-  S(0, { page: "cmd", tab: "budgeting", sel: '[data-tour="hero"]', title: "Portfolio health in one look",
-    what: "One verdict for the whole capital portfolio, worked out live from cost and schedule performance (CPI and SPI).",
-    who: "PMO, finance and senior management.", problem: "No more building a status deck from spreadsheets every month.",
-    custom: "Your thresholds, health wording and which measures count." }),
-  S(0, { page: "cmd", tab: "budgeting", sel: '[data-tour="kpi-strip"]', title: "The money, from request to payment",
-    what: "Requested, recommended, approved, released and paid: each card opens the list behind its figure.",
-    who: "Finance and the PMO.", problem: "Everyone quotes the same number, and can see where it comes from.",
-    custom: "Card names, live or published figures, your currency and fiscal year." }),
-  S(0, { page: "cmd", tab: "pipeline", sel: '[data-tour="pipeline-stages"]', title: "Where every proposal sits",
-    what: "Every project's place in the approval chain, from proposal not submitted to approved and closed.",
-    who: "PMO and approvers.", problem: "Projects waiting for a signature are visible, not lost in e-mail.",
-    custom: "Your own stages and approval chain, e.g. Finance → Executive → Board." }),
-  S(0, { page: "cmd", tab: "execution", sel: '[data-tour="health-cards"]', title: "Which approved projects need help",
-    what: "On time, delayed and over budget, from each project's progress against its plan.",
-    who: "PMO and senior management.", problem: "Trouble shows up weeks earlier than in a quarterly review.",
-    custom: "Your tolerance rules, or flags the PMO sets by hand." }),
-  // 2 · Every project in one register
-  S(1, { page: "proj", sel: '[data-tour="projects-table"]', title: "The project register",
-    what: "Every capital project with its stage, budget, priority and site. Sort, filter, group, choose columns.",
-    who: "Everyone; each role sees only what it should.", problem: "One list replaces the spreadsheets kept by each office.",
-    custom: "Your fields and labels: “campus” can be “site”, “region” or “plant”." }),
-  S(1, { page: "proj", sel: '[data-tour="projects-filters"]', title: "Find, export, import",
-    what: "Search by name or code, filter any column, export to Excel, or import a whole sheet at once.",
-    who: "PMO.", problem: "Year-start loading and finance reconciliations take minutes, not days.",
-    custom: "Import mapped to your own Excel or SAP export, column by column." }),
-  // 3 · Inside one project
-  S(2, { page: "proj", project: true, sel: '[data-tour="detail-hero"]', title: "One page per project",
-    what: "Stage, budget, money released, manager and markers such as change requests, on one header.",
-    who: "PMO, the project manager, management.", problem: "No hunting through folders for a project's real status.",
-    custom: "Which facts lead, and the markers your process uses." }),
-  S(2, { page: "proj", project: true, detail: "wbs", sel: '[data-tour="detail-wbs"]', title: "The work plan (WBS)",
-    what: "Phases, tasks and milestones with planned and actual dates; progress rolls up by duration.",
-    who: "Project managers update it; the PMO sets the baseline.", problem: "Progress comes from the plan, not from a guess.",
-    custom: "Templates per project type, baseline rules, who may edit what." }),
-  S(2, { page: "proj", project: true, detail: "deliverables", sel: "content", title: "Deliverables, line by line",
-    what: "The proposal's cost lines become a checklist; managers tick what has arrived.",
-    who: "Project managers and the PMO.", problem: "You know what was bought, what arrived and what is missing.",
-    custom: "Read from your proposal form; your statuses and units." }),
-  S(2, { page: "proj", project: true, detail: "documents", sel: '[data-tour="detail-documents"]', title: "Documents and site visits",
-    what: "Proposals, quotations, layouts and site photos stay with the project, in order.",
-    who: "PMO, managers, auditors.", problem: "The file is complete at handover, not rebuilt afterwards.",
-    custom: "Your document types, storage location and size limits." }),
-  // 4 · Sites, performance and risks
-  S(3, { page: "camp", sel: '[data-tour="campus-filter"]', title: "Every site, side by side",
-    what: "Projects and money by site, and a Compare view that ranks sites head to head.",
-    who: "Senior management and site heads.", problem: "Shows which sites deliver and which stall.",
-    custom: "Your sites, regions or plants, and the measures you compare." }),
-  S(3, { page: "perf", sel: '[data-tour="performance-page"]', title: "Earned value, per project",
-    what: "Planned value, earned value, CPI and SPI for each approved project.",
-    who: "PMO and finance.", problem: "Spend is judged against progress, not just against budget.",
-    custom: "Your formulas and the thresholds that turn a project amber or red." }),
-  S(3, { page: "risks", sel: '[data-tour="risk-register"]', title: "The risk register",
-    what: "Every risk with likelihood, impact, owner and mitigation, on a heat map.",
-    who: "PMO and senior management.", problem: "Risks are owned and reviewed, not forgotten in minutes.",
-    custom: "Your risk categories, scoring scale and review cycle." }),
-  // 5 · Money, time and stock
-  S(4, { page: "cashflow", sel: '[data-tour="cf-monthly"]', title: "Cash-flow plan, month by month",
-    what: "When the money will be needed, by project, site and type, across the fiscal year.",
-    who: "Finance and the PMO.", problem: "Finance sees next quarter's demand before it lands.",
-    custom: "Your months, buckets (e.g. capital, accreditation) and fiscal year." }),
-  S(4, { page: "schedule", sel: '[data-tour="schedule-page"]', title: "Timeline of the whole portfolio",
-    what: "Every project on one Gantt chart, grouped by site, with today's line.",
-    who: "Senior management and the PMO.", problem: "Clashes and bunching are obvious at a glance.",
-    custom: "Grouping, colours and which dates count as the plan." }),
-  S(4, { page: "inventory", sel: "content", title: "What was bought, and what arrived",
-    what: "Purchase-order lines imported from the ERP: items, suppliers, delivery status, by site and project.",
-    who: "PMO, procurement and finance.", problem: "Shows money spent on items that never arrived.",
-    custom: "Imports your ERP report (SAP ME2J here) with your plants and profit centres." }),
-  // 6 · Proposals, reports and history
-  S(5, { page: "review", sel: "content", title: "New proposals, checked for you",
-    what: "Proposals arrive from the proposal system; the portal checks totals, dates, documents and budget fit.",
-    who: "PMO.", problem: "Arithmetic and missing quotations are caught before anyone signs.",
-    custom: "Connected to your proposal form; your checks and approval rules." }),
-  S(5, { page: "reports", sel: "content", title: "The monthly board report",
-    what: "Built from the portal's figures, compared with last month, checked, then shared and saved as PDF.",
-    who: "PMO, for the board and senior management.", problem: "The board pack takes an hour, not a week.",
-    custom: "Your sections, wording, recipients and branding." }),
-  S(5, { page: "past", sel: '[data-tour="past-cards"]', title: "Last year's projects, still followed up",
-    what: "Open projects from earlier years, with money still to spend and a chat with each manager.",
-    who: "PMO and senior management.", problem: "Old projects don't silently stay open for years.",
-    custom: "Your fiscal years, follow-up rules and who may ask for status." }),
-  // 7 · Working with project managers
-  S(6, { page: "upd", sel: '[data-tour="updates-page"]', title: "Updates instead of e-mail chains",
-    what: "Each project has its own conversation; the PMO can ask for a structured update in one click.",
-    who: "PMO and project managers.", problem: "Status lives with the project, not in twenty inboxes.",
-    custom: "E-mail, push or WhatsApp notifications, in your wording." }),
-  S(6, { page: "photowall", sel: '[data-tour="gallery-grid"]', title: "Site photos from every project",
-    what: "Every site-visit photo and video, newest first, linked to its project.",
-    who: "Everyone.", problem: "Management sees progress on site without travelling.",
-    custom: "Who may upload, and how long files are kept." }),
-  S(6, { page: "cmd", tab: "budgeting", sel: '[data-tour="assistant-launcher"]', title: "Ask the assistant",
-    what: "Ask in plain words, e.g. “Which projects are overdue?”. The answer is computed from the data, never guessed.",
-    who: "Everyone, within what their role may see.", problem: "Quick answers without building a report.",
-    custom: "Your terms, your languages, and the questions your board asks." }),
-  // 8 · Roles, users and the audit trail
-  S(7, { page: "users", sel: '[data-tour="users-table"]', title: "Users and what they may see",
-    what: "Add people, give them a role and assign their projects. The database enforces it, not just the screen.",
-    who: "PMO.", problem: "The right people see the right projects, and nothing else.",
-    custom: "Your roles and permissions, single sign-on with your accounts." }),
-  S(7, { role: "project_manager", page: "proj", sel: '[data-tour="projects-table"]', title: "As a project manager",
-    what: "Nadia sees only her 7 projects: no portfolio totals, cash flows or risks.",
-    who: "Project managers.", problem: "Managers focus on their own work and can't see others' budgets.",
-    custom: "What each role sees is decided per page and per record." }),
-  S(7, { role: "project_manager", page: "proj", project: true, detail: "wbs", sel: '[data-tour="detail-wbs"]', title: "Managers keep their plan current",
-    what: "They update tasks and progress, tick deliverables and post updates; budgets stay with the PMO.",
-    who: "Project managers.", problem: "Progress is reported where the work is planned.",
-    custom: "Which fields managers may edit." }),
-  S(7, { role: "guest", page: "cmd", tab: "budgeting", sel: '[data-tour="hero"]', title: "As senior management",
-    what: "Sana reads the whole portfolio, its timeline and risks, and changes nothing.",
-    who: "Directors, the board, auditors.", problem: "Leaders get the live picture without asking the PMO.",
-    custom: "Read-only roles for boards, auditors or donors." }),
-  S(7, { page: "log", sel: "content", title: "Every change on record",
-    what: "Who changed what and when, with the old and new value, plus every e-mail and push sent.",
-    who: "PMO and auditors.", problem: "Questions about a figure are answered in seconds.",
-    custom: "What is recorded and how long it is kept." }),
-  // 9 · Make it yours
-  S(8, { page: "set", sel: "content", title: "Settings the PMO controls",
-    what: "Thresholds, dashboard cards, team page and contacts are set here, without a developer.",
-    who: "PMO.", problem: "Day-to-day changes don't need a programmer.",
-    custom: "Anything your PMO wants to change itself." }),
-  S(8, { page: "cmd", tab: "budgeting", sel: '[data-demo="customise"]', title: "Yours, with your name on it",
-    what: "Press 🎨 Make it yours to see your name, logo, colours, currency and words in this demo now. A real setup also fits stages, roles, reports and imports.",
-    who: "Your PMO, finance and leadership.", problem: "A portal that matches your process, not the other way round.",
-    custom: "Set up for you, then run on your own accounts and hosting." }),
+  // 1 · The portfolio
+  S(0, { id: "hero", hl: true, page: "cmd", tab: "budgeting", at: '[data-tour="hero"]', live: true, act: 3,
+    title: "The whole portfolio, at a glance", body: (c) => `${c.n} projects in one banner: are they healthy, are they on time, and how much budget is planned.`,
+    you: "The answer is on the screen before anyone asks the question." }),
+  S(0, { id: "briefing", page: "cmd", tab: "budgeting", at: "[data-ai-briefing]", act: 7,
+    title: "A briefing every morning", body: "I read what has changed and write the day's briefing: what moved, what is late, and what needs a decision.",
+    you: "You start the day informed, without opening ten files." }),
+  S(0, { id: "budget", hl: true, page: "cmd", tab: "budgeting", at: ["[data-funnel]", '[data-tour="kpi-strip"] [data-living]', '[data-tour="kpi-strip"]'], until: "[data-money-row]", live: true, act: 6,
+    title: (c) => budget(c)[0], body: (c) => budget(c)[1],
+    you: "Your own approval steps take these places." }),
+  S(0, { id: "payments", page: "cmd", tab: "budgeting", at: '[data-pay="window"]', via: { at: '[data-kpi="payments_made"]', unless: '[data-pay="window"]' }, up: true, fit: true, deep: 0.7, act: 3,
+    title: "Every payment behind the total", body: "I press Payments made, and there they are: date, payee, tax and net amount, project by project.",
+    you: "Finance and the project office read the same figure." }),
+  S(0, { id: "stages", page: "cmd", tab: "pipeline", at: '[data-tour="pipeline-stages"]', grow: 10, rad: 14, act: 6.5,
+    title: "Where each project is waiting", body: "Proposal, reviews, approval, closing. I press one stage, and its projects are listed below.",
+    you: "Your stages, with your names for them, in your order." }),
+  S(0, { id: "health", page: "cmd", tab: "execution", at: '[data-tour="health-cards"]',
+    title: "On time and on budget?", body: "Cost and schedule of every running project, worked out from its own plan and records, never from somebody's opinion.",
+    you: "Trouble shows while there is still time to act." }),
+
+  // 2 · Find and update
+  S(1, { id: "register", hl: true, page: "proj", at: '[data-tour="projects-table"]', with: ["[data-projects-toolbar]"], top: true, act: 5,
+    title: "Every project in one list", body: (c) => `Filter by site, manager or stage, and the list follows at once. I type “${c.word}”, and only those projects stay.`,
+    you: "One list for everybody, instead of a spreadsheet per office." }),
+  S(1, { id: "quick", page: "proj", at: "[data-quick-update]", via: { at: "@quick", unless: "[data-quick-update]" }, up: true, fit: true, deep: 0.7, act: 3,
+    title: "Updated in seconds", body: "Stage, dates, progress and budget, changed right from the list. Only what you change is saved, and every change is logged.",
+    you: "Records stay current when it is this easy." }),
+  S(1, { id: "search", page: "proj", at: "[data-smart-search]", via: { at: '[data-tour="search-trigger"]', unless: "[data-smart-search]" }, up: true, deep: 0.6, seat: "foot", act: 6,
+    title: (c) => `Find anything with ${c.keys}`, body: (c) => `On any page: projects, documents, proposals and past years in one search. Here I type “${c.find}”.`,
+    you: "Nobody has to ask who has that file." }),
+
+  // 3 · One project
+  S(2, { id: "project", hl: true, project: "sample", tab: "overview", ...HEAD, act: 4,
+    title: "One project, head to foot", body: "Stage, progress and budget across the top. Behind the tabs: the plan, the papers, the site photos, the risks.",
+    you: "Open it in a meeting, and every question has its answer." }),
+  S(2, { id: "brief", hl: true, project: "sample", tab: "overview", at: "[data-ai-project-brief]",
+    title: "The short version, written for you", body: "I have read its records and its papers. Where it stands, what needs attention, and what to ask next.",
+    you: "One paragraph instead of a folder." }),
+  S(2, { id: "plan", project: "sample", tab: "wbs", at: '[data-tour="detail-wbs"]', top: true,
+    title: "A plan that adds itself up", body: "Phases, tasks and milestones, planned against actual. Progress adds up from the bottom by itself.",
+    you: "Bring your plans from Excel, or start from a template." }),
+  S(2, { id: "items", project: "sample", tab: "deliverables", at: '[data-tour="detail-deliverables"]', top: true,
+    title: "Ticked off as it arrives", body: "The items and their prices come from the approved proposal. A tick says that one has arrived.",
+    you: "What was promised, what came, and what is still missing." }),
+  S(2, { id: "change", project: "changed", tab: "pcr", at: ["[data-pcr-reading]", '[data-tour="detail-pcr"]'], top: true,
+    title: "Change requests, read for you", body: "The signed form is uploaded as it is. I read the new budget, the reason and the items, and a person confirms.",
+    you: "No change of scope stays hidden in an attachment." }),
+  S(2, { id: "bought", project: "bought", tab: "prs", at: "[data-prs-tab]", top: true,
+    title: "Quotes, side by side", body: "A purchase request from its first day to its release, with each vendor's price and the approved one marked.",
+    you: "When an auditor asks why, the answer is one press away." }),
+  S(2, { id: "site", hl: true, project: "sample", tab: "sitevisit", at: '[data-tour="detail-sitevisit"]', top: true, act: 5,
+    title: "See the site from your desk", body: "Photos and videos from every visit, dated and in order, from the empty room to the finished work.",
+    you: "Taken on a phone, kept with the right project." }),
+
+  // 4 · Sites, risks, time
+  S(3, { id: "sites", page: "camp", at: '[data-tour="compare-table"]', via: [{ at: '[data-view="compare"]', unless: '[data-tour="compare-mode"]' }, { at: '[data-mode="all"]', unless: '[data-tour="compare-table"]' }], act: 4,
+    title: (c) => `${c.sites} sites, side by side`, body: "Budget, progress, risks and late projects of every site in one table. I press a heading, and they rank themselves.",
+    you: "Your branches, regions or departments take their place." }),
+  S(3, { id: "risks", page: "risks", at: '[data-tour="risk-header"]', seat: "foot", act: 5,
+    title: "What could go wrong", body: "Further right is more likely, higher up hurts more. I press a square, and its risks are listed.",
+    you: "You talk about the few that matter, not about a long list." }),
+  S(3, { id: "cashflow", page: "cashflow", at: '[data-tour="cf-monthly"]', act: 4,
+    title: "When the budget is needed", body: "Month by month, what the projects will need, and where the peak is.",
+    you: "Finance prepares for the expensive months before they come." }),
+  S(3, { id: "calendar", page: "schedule", at: '[data-tour="schedule-page"]', top: true,
+    title: "The year on one page", body: "Every project against the calendar, with a line for today: what overlaps, what comes next, what has slipped.",
+    you: "Clashes show before people and rooms are booked." }),
+
+  // 5 · The assistant
+  S(4, { id: "ask", hl: true, page: "cmd", at: '[data-tour="assistant-launcher"]', round: true, grow: 6, home: true, act: 9,
+    title: "Ask me in plain words", body: "This corner is where I live. I answer with the portal's own figures, and say how I understood the question.",
+    you: "Here I work inside the page. In your portal, a live AI model answers." }),
+  S(4, { id: "studio", page: "aistudio", at: ['[data-ai-inbox] [data-ai-kind="risk"]', "[data-ai-inbox]", "[data-ai-studio] [data-page-hero]"], top: true, act: 4,
+    title: "I suggest, people decide", body: "In the background I read documents, photos and records. What I notice waits here for somebody's yes or no.",
+    you: "Nothing changes until a person you trust accepts it." }),
+  S(4, { id: "enhance", page: "goals", at: '[role="dialog"]:has([data-field="title"])', via: [{ at: '[data-view="goals"]', unless: '[data-page="pmo-tasks"]' }, { at: "@addtask", unless: '[role="dialog"]:has([data-field="title"])' }], up: true, fit: true, deep: 0.7, act: 11,
+    title: "A rough note, made clear", body: "Write it quickly and press Enhance. Figures, dates and codes are checked, and stay as they were.",
+    you: "Clear writing from everybody in the team." }),
+
+  // 6 · Approve and buy
+  S(5, { id: "review", hl: true, page: "review", at: ["[data-rev-hero]"], act: 9,
+    title: "Proposals, checked before you read", body: "Sums, dates, missing papers, the right budget: a new proposal is checked at once, and I add a second reading.",
+    you: "Reviewers judge the idea, not the arithmetic." }),
+  S(5, { id: "sap", page: "sap", at: '[data-page="sap"] [data-page-hero]', act: 5,
+    title: "Compared with your finance system", body: "The portal's figures next to SAP's, project by project. Where they differ, a person decides which one holds.",
+    you: "Fitted to the system you have, or to the sheet it exports." }),
+  S(5, { id: "stock", page: "inventory", at: '[data-chart="sites"]', act: 3,
+    title: "What was bought, and where it is", body: "Every purchase order line: which project, which supplier, what has arrived, and what is still to come.",
+    you: "One sheet from your finance system fills all of it." }),
+
+  // 7 · Every year
+  S(6, { id: "years", hl: true, page: "allprojects", at: ["[data-years-picture]", '[data-tour="all-hero"]'], live: true, act: 6,
+    title: (c) => `${c.years} years as one river`, body: (c) => `All ${c.all} projects of every year. Each stream is one year, and its width is the budget released. I press one, and its projects follow.`,
+    you: "Old files become something you can ask." }),
+  S(6, { id: "past", page: "past", at: ["[data-past-hero]", "[data-past]"], act: 4,
+    title: "Old projects, not forgotten", body: "What is still open from earlier years: since when, why, and the last word from its manager.",
+    you: "Nothing stays open only because nobody asked." }),
+  S(6, { id: "benefits", page: "benefits", at: '[data-br="hero"]', act: 3,
+    title: "What it was all for", body: "Finished projects, and the benefit expected from each: revenue, a better place to study, better care for patients.",
+    you: "What was promised for the budget is followed up, too." }),
+  S(6, { id: "report", hl: true, page: "reports", at: '[data-tour="report-summary"]', via: { at: "[data-report-card]", unless: '[data-tour="report-viewer"]' }, with: ['[data-tour="report-head"]'], up: true, deep: 0.8, act: 3,
+    title: "The monthly report, ready to read", body: "The portal works out the month, compares it with the last one, and sets the pages. A person reads and publishes it.",
+    you: "No more collecting figures the night before the meeting." }),
+
+  // 8 · The team
+  S(7, { id: "tasks", page: "goals", at: ["[data-team-strip]", '[data-pt="hero"]'], with: ['[data-pt="hero"]'], via: { at: '[data-view="goals"]', unless: '[data-page="pmo-tasks"]' },
+    title: "Who does what this week", body: "The team's own tasks and purchase requests on one board: what is open, what is late, and what was finished.",
+    you: "The weekly meeting starts with the facts on the screen." }),
+  S(7, { id: "slides", page: "goals", at: '[data-pp="grid"]', via: { at: '[data-view="presentations"]', unless: '[data-page="pmo-presentations"]' }, top: true, act: 3,
+    title: "Presentations that play themselves", body: "Board reviews, trainings and showcases live here, and play full screen in the browser.",
+    you: "Nobody searches for the latest version of the slides." }),
+  S(7, { id: "medals", page: "achievements", at: ['[data-pa="hero"]', '[data-tour="achieve-count"]'], act: 3,
+    title: "Good work, on record", body: "What the team delivered, saved or improved, with the date, the value and the people behind it.",
+    you: "At the end of the year the list is already written." }),
+  S(7, { id: "updates", page: "upd", at: '[data-tour="updates-page"]', top: true, act: 3,
+    title: "An update, without chasing", body: "The office presses Ask for an update. The manager gets a short form, and the answer stays with the project.",
+    you: "No reminders, no lost mails, no notes from a phone call." }),
+
+  // 9 · Who sees what
+  S(8, { id: "people", page: "users", at: ['[data-tour="users-table"]', '[data-tour="users-header"]'], top: true,
+    title: "Who may come in", body: "Everybody has a role. A person who is not on the list does not get in, even with a company account.",
+    you: "Works with your company sign-in, Google or Microsoft." }),
+  S(8, { id: "log", page: "log", at: "[data-log-id]", act: 4,
+    title: "Every change, remembered", body: "Who changed what, and when, with the old value next to the new one.",
+    you: "When a figure is questioned, its history answers." }),
+  S(8, { id: "manager", hl: true, role: "project_manager", page: "proj", at: '[data-tour="projects-table"]', top: true,
+    title: "Now as a project manager", body: (c) => `${c.manager} sees only their own projects: the plan to keep up to date, and the questions to answer. Nothing else is shown.`,
+    you: "Rights are kept in the database, not only on the screen." }),
+  S(8, { id: "answer", role: "project_manager", page: "upd", at: ["[data-update-form]", '[data-tour="updates-thread"]', '[data-tour="updates-page"]'], top: true, act: 3,
+    title: "Answered in two minutes", body: "This is the form behind the question: how it goes, how far the work is, and what has arrived. Then Send.",
+    you: "Managers spend their time on the site, not on reports." }),
+  S(8, { id: "leader", role: "guest", page: "cmd", tab: "budgeting", at: '[data-tour="hero"]', act: 3,
+    title: "And as senior management", body: (c) => `${c.leader} reads the whole portfolio, on any day, and cannot change a figure by accident.`,
+    you: "The board looks for itself, without waiting for a report." }),
+
+  // 10 · Make it yours
+  S(9, { id: "looks", hl: true, at: "[data-theme-chooser-panel]", via: { at: '[data-tour="theme-chooser"]', unless: "[data-theme-chooser-panel]" }, up: true, fit: true, deep: 0.7, any: true, act: 5,
+    title: "Six looks, the same figures", body: "Each look draws the budget in its own way. I press one, and the whole portal changes.",
+    you: "Your own brand can be the seventh." }),
+  S(9, { id: "yours", hl: true, page: "cmd", at: '[data-demo="customise"]', grow: 4, act: 6,
+    title: "Now put your name on it", body: "Your name, your logo, your colours, your currency. Press Apply, and this demo looks like your own portal.",
+    you: "It takes a minute, and stays in this browser." }),
 ];
 
-/** Reading time of a step, in seconds (about 190 words a minute, 7 s at least). */
-export const stepSeconds = (s) => Math.max(7, Math.round([s.title, s.what, s.who, s.problem, s.custom].join(" ").split(/\s+/).length / 3.2));
-export const totalMinutes = () => Math.round(STEPS.reduce((n, s) => n + stepSeconds(s) + 1.2, 0) / 60);
-
-export const helpers = { q, click, wait, byText };
+// ── How long it takes ────────────────────────────────────────────────────
+// Stands in for the facts where only the number of words counts.
+const LEAN = { n: 1, sites: "Eight", years: "Ten", all: 1, word: "library", find: "library", keys: "Ctrl and K", manager: "Nadia", leader: "Sana", budget: "funnel" };
+/** A step's text, for these facts. */
+export const said = (s, key, facts = LEAN) => { const v = s[key]; return typeof v === "function" ? v(facts) : v || ""; };
+const words = (s, facts) => ["title", "body", "you"].reduce((n, k) => n + said(s, k, facts).split(/\s+/).length, 0);
+/** Seconds a step stays: a relaxed reading pace, and never less than the assistant needs there. */
+export const stepSeconds = (s, facts) => Math.max(6.5, words(s, facts) / 4.1 + 1.2, (s.act || 0) + 2.4);
+const WALK = 1.5;       // the light's way from one step to the next
+const minutes = (list) => Math.max(1, Math.round(list.reduce((n, s) => n + stepSeconds(s) + WALK, 0) / 60));
+export const HIGHLIGHTS = STEPS.filter((s) => s.hl);
+export const totalMinutes = () => minutes(STEPS);
+export const highlightMinutes = () => minutes(HIGHLIGHTS);
+export const chapterMinutes = (k) => minutes(STEPS.filter((s) => s.chapter === k));
