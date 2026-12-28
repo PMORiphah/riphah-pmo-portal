@@ -11,7 +11,7 @@ import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./gu
 import { understand } from "./question.js";
 import { MANY, find, searchWords } from "./find.js";
 import { chip, page, projectSource, pastChip, nextQuestions, documentSource, photoSource } from "./facts.js";
-import { STAGE, bullets, clip, countOf, lowWords, upperFirst, wordsOf } from "./say.js";
+import { STAGE, bullets, quoted, clip, countOf, lowWords, upperFirst, wordsOf } from "./say.js";
 
 /** What the last answers were about, by their own text: the panel sends the words of a conversation back, nothing else. */
 const turns = new Map();
@@ -89,14 +89,16 @@ function onward(v, q, r) {
 
 /** Nothing understood the question: show what the portal holds under its words, or say what works. */
 function lastResort(v, q, miss) {
-  const words = searchWords(q.names.words.join(" ")).filter((w) => w.length > 2), hits = words.length && words.length <= 6 ? find(v, words, { all: true }).slice(0, 5) : [];
+  const words = searchWords(q.names.words.join(" ")).filter((w) => w.length > 2), strange = (miss?.unknown || []).flatMap((x) => searchWords(x)).filter((w) => w.length > 3), near = (h) => words.length > 1 || !h || new RegExp(`\\b${words[0]?.replace(/(?:es|s)$/, "")}`, "i").test(`${h.title} ${h.text}`);
+  let hits = words.length && words.length <= 6 ? find(v, words, { all: true }).filter(near).slice(0, 5) : [];
+  if (!hits.length && strange.length && strange.length <= 4) hits = find(v, strange, { all: true }).filter((h) => strange.some((x) => `${h.title} ${h.text}`.toLowerCase().includes(x.replace(/(?:es|s)$/, "")))).slice(0, 5);
   if (q.on.project || q.on.past) {
     const p = q.on.project || q.on.past;
     return { answer: `I found **${p.name}**, but not what you ask about it. I know its budget, stage, dates, progress, items, payments, documents, photos and messages${v.isManager ? "" : ", and its risks"}.`, sources: q.on.project ? [projectSource(p)] : [page("Open Past Projects", "past")], projects: [q.on.project ? chip(p) : pastChip(p)], kind: "not understood", followups: q.on.project ? nextQuestions(v, p).slice(0, 3) : [`Tell me about ${p.name}`] };
   }
   if (hits.length) {
     const many = hits.length === 1 ? "one place" : `${hits.length} places`;
-    return { answer: [`I found “${words.join(" ")}” in ${many}:`, "", bullets(hits.map((h) => `**${upperFirst(h.title)}** (${MANY[h.type]}): ${clip(h.text, 150)}`))].join("\n"), kind: "found", projects: [...new Set(hits.map((h) => h.project_id).filter(Boolean))].slice(0, 4).map((id) => v.project(id)).filter(Boolean).map(chip),
+    return { answer: [`I found “${(hits.length && find(v, words, { all: true }).length ? words : strange).join(" ")}” in ${many}:`, "", bullets(hits.map((h) => `**${upperFirst(h.title)}** (${MANY[h.type]}): ${clip(h.text, 150)}`))].join("\n"), kind: "found", projects: [...new Set(hits.map((h) => h.project_id).filter(Boolean))].slice(0, 4).map((id) => v.project(id)).filter(Boolean).map(chip),
       sources: hits.flatMap((h) => (h.type === "document" ? [documentSource(h.row, v.reading(h.id), undefined)] : h.type === "photo" ? [photoSource(h.row)] : [])).slice(0, 3), followups: starters(v) };
   }
   if (OFF_TOPIC.test(q.full)) return reply("I only know this portfolio: its projects, budgets, dates, documents, photos and people. Ask me something about those.", starters(v), "off topic");
@@ -113,7 +115,10 @@ const SAID = [
   [/\bhow much (?:was|is|has been|have we) paid to (?:the |our )?(?:suppliers|vendors|contractors)\b/i, "list the payments"],
   [/^\W*how (?:can|do|could) i (?:comment|reply|post|answer a message|write a message)\b.*/i, "how do I write a comment"],
 ];
-SAID.push([/\bprojekt(s?)\b/gi, "project$1"], [/\bw[ih]+c?h\b/i, "which"], [/\boverd(?:eu|ue)\b/i, "overdue"], [/\bwhat (?:happens|is happening|comes|is coming)(?: up)?\b(?= (?:in|next|this|on|over|until))/i, "what is due"], [/(\b(?:largest|biggest|smallest)\b.*?) (?:ever|of all time|in history)\b/i, "$1"],
+SAID.push([/\b(?:show|tell|give) me (?:everything|all|anything)(?: you (?:know|have))?(?: about| on)(?= (?!my\b|our\b|the portfolio))/i, "tell me about"], [/^\W*(?:whom?|which (?:managers?|people)) (?:should|do|must|can) (?:i|we) (?:chase|remind|call|write to|ask).*/i, "which update requests are not answered yet"],
+  [/^\W*(?:who|which managers?) (?:has|have|did)(?: not|n't)(?: yet)? (?:answered|replied|answer|reply|responded|respond).*/i, "which update requests are not answered yet"], [/^\W*(?:tell|show) me something (?:interesting|new|surprising|useful).*/i, "what is new this week"],
+  [/\bwhich (supplier|vendor)s? (?:is|are) (?:the )?(?:slowest|latest|always late|most late)\b/i, "which $1 has the most open orders"], [/^\W*unpaid\W*$/i, "projects with nothing paid yet"],
+  [/\bprojekt(s?)\b/gi, "project$1"], [/\bw[ih]+c?h\b/i, "which"], [/\boverd(?:eu|ue)\b/i, "overdue"], [/\bwhat (?:happens|is happening|comes|is coming)(?: up)?\b(?= (?:in|next|this|on|over|until))/i, "what is due"], [/(\b(?:largest|biggest|smallest)\b.*?) (?:ever|of all time|in history)\b/i, "$1"],
   [/\bwhat(?: is|'s)? the inventory worth\b/i, "total value of the inventory"], [/^\W*(?:does|will|can) (?:it|this|the portal|the demo)\b.*\b(?:phone|mobile|tablet|iphone|android)s?\b.*/i, "can I use the portal on a phone or tablet"],
   [/\bcontact(?: details| number)? (?:of|for) the manager of\b/i, "who manages"], [/\bhow mcuh\b/i, "how much"], [/\brelased\b/i, "released"]);
 const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }, NTH_ONE = /\b(?:the )?(first|second|third|fourth|fifth|sixth|last) (?:one|supplier|vendor|person|manager|task|item|site|project|year)\b/i;
@@ -153,7 +158,7 @@ export function ask(v, body, me, tables) {
   const text = SAID.reduce((s, [re, to]) => s.replace(re, to), there ? (/^\W*(?:and |so )?(?:what|how) about\b/i.test(raw) ? `Tell me about ${there}` : raw.replace(NTH_ONE, there)) : raw);
   const done = (r0, on) => {
     const about = r0.kind === "overview" && r0.projects?.length === 1 ? v.project(r0.projects[0].id) : null, r = about && !r0.answer.includes(about.name) ? { ...r0, answer: `**${about.name}**${about.campus ? `, ${about.campus}` : ""}\n\n${r0.answer}` } : r0;
-    const out = { answer: r.answer, headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
+    const out = { answer: quoted(r.answer).replace(/ (?:are|is) with “([^”]+)” in the name/, (m, x) => `${/ is /.test(m) ? " has" : " have"} “${x}” in the name`), headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
     const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
     remember(out.answer, talk ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic, followups: out.followups, engine: r.engine });

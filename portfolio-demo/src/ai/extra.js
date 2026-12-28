@@ -91,4 +91,25 @@ const approvedCount = {
     return { answer: [`**${all.length} of ${countOf(v.capex.length, "project")}** are approved, with a budget of ${money(sumOf(all, (p) => p.bac))}. ${closed ? `${upperFirst(countOf(closed, "").trim())} of them ${closed === 1 ? "is" : "are"} finished and closed. ` : ""}${money(sumOf(all, (p) => p.amount_released))} has been released to them.`, "", "The largest:", "", tableOf(["Project", "Approved", "Released"], top.map((p) => [p.name, money(p.bac), money(p.amount_released)]))].join("\n"), kind: "approved count", projects: top.map(chip), sources: [page("Projects", "proj")], followups: ["Which approved projects have nothing released yet?", "Which projects are in management review?"] };
   },
 };
-export const EXTRA = [approvedCount, years, missing, daysLeft, months, loads, worth, approval];
+const waiting = {
+  id: "waiting", test: (q) => / update requests? (?:is |are )?not answered/.test(q.full) || q.hasAny(/ (?:unanswered|open|pending|outstanding) (?:update )?requests? | updates? (?:is |are )?(?:still )?(?:missing|outstanding|not sent) /),
+  tell(v) {
+    const list = v.capex.map((p) => [p, v.waiting(p.id)]).filter(([, w]) => w), day = (w) => w.requested_at || w.created_at || w;
+    if (!list.length) return { answer: "Every update request has been answered.", kind: "waiting", sources: [page("Updates", "upd")], projects: [], followups: ["What changed this week?"] };
+    return { answer: [`**${countOf(list.length, "update request")}** ${list.length === 1 ? "is" : "are"} not answered yet.`, "", tableOf(["Project", upperFirst(lowWords().manager), "Asked on"], list.map(([p, w]) => [p.name, listOf(v.managers(p.id)), when(day(w))]))].join("\n"), kind: "waiting", projects: list.slice(0, 4).map(([p]) => chip(p)), sources: [page("Updates", "upd")], followups: v.isPmo ? [`Draft a reminder for ${list[0][0].name}`, "Which projects need attention this week?"] : ["Which projects need attention this week?"] };
+  },
+};
+const lastWord = {
+  id: "last update", test: (q) => !!q.on.project && q.hasAny(/ (?:days?|long|weeks?) (?:since|ago|was)\b.*\b(?:update|message|post|heard|news|visit|photo) | when (?:was|did) .*\b(?:last|latest)\b.*(?:update|message|post|heard|write|answer) /),
+  tell(v, q) { const p = q.on.project, c = v.posts(p.id).find((x) => x.kind !== "update_request"); if (!c) return { answer: `Nobody has written on **${p.name}** yet.`, kind: "last update", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) }; const n = daysBetween(String(c.created_at).slice(0, 10), v.today); return { answer: `The last word on **${p.name}** is from ${when(c.created_at)}, ${n === 0 ? "today" : n === 1 ? "yesterday" : `${countOf(n, "day")} ago`}, by ${c.author_name || "the project manager"}:\n\n${c.body}`, kind: "last update", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) }; },
+};
+const enough = {
+  id: "enough", test: (q) => !!q.on.project && q.hasAny(/ (?:enough|sufficient) (?:budget|money|funds?) | (?:budget|money|funds?) (?:is |be )?(?:enough|sufficient) | will the (?:budget|money) last /),
+  tell(v, q) { const p = q.on.project, left = Number(p.bac) - Number(p.actual_cost || 0), e = Number(v.metrics(p.id).earned_value) || 0, c = Number(p.actual_cost) || 0; if (!v.approved(p)) return { answer: `**${p.name}** has no approved budget yet; finance recommends ${money(p.df_recommended_amount)}.`, kind: "enough", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) };
+    const need = e > 0 && c > 0 ? Number(p.bac) * c / e : 0; return { answer: `Of the approved ${money(p.bac)}, **${money(left)}** is not spent yet. ${need ? `At today's cost for the work done, the whole project would take ${money(need)}, which is ${need <= p.bac ? "inside" : "above"} the budget.` : "No cost is recorded yet, so there is no outlook."} ${money(Math.max(0, p.bac - p.amount_released))} is still to be released.`, kind: "enough", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) }; },
+};
+const priorities = {
+  id: "priorities", test: (q) => !q.on.project && q.has(/ (strategic|strategy) /),
+  tell(v) { const by = {}; for (const p of v.capex) (by[p.strategic_priority || p.strategic_alignment || "Not set"] ??= []).push(p); const list = Object.entries(by).sort((a, b) => sumOf(b[1], (p) => p.df_recommended_amount) - sumOf(a[1], (p) => p.df_recommended_amount)); if (list.length < 2) return null; return { answer: [`Most of the budget goes to **${list[0][0]}**: ${money(sumOf(list[0][1], (p) => p.df_recommended_amount))} on ${countOf(list[0][1].length, "project")}.`, "", tableOf(["Priority", "Projects", "Recommended"], list.map(([k, ps]) => [k, String(ps.length), money(sumOf(ps, (p) => p.df_recommended_amount))]))].join("\n"), kind: "priorities", projects: [], sources: [page("Projects", "proj")], followups: ["Where do we stand overall?"] }; },
+};
+export const EXTRA = [waiting, lastWord, enough, priorities, approvedCount, years, missing, daysLeft, months, loads, worth, approval];

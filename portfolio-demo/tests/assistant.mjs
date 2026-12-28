@@ -73,6 +73,8 @@ const Q = [
   ["pmo", "How do I add a project?", /New project/i], ["pm", "how do I tick an item", /Deliverables/], ["pmo", "how do I import projects from excel", /Import/], ["pmo", "where can I see the cash flow", /Cashflows/], ["pmo pm guest", "how do I change the logo", /Make it yours/], ["pmo pm guest", "how can I comment", /Updates/], ["pmo", "how do I ask for an update", /update/i],
   ["pmo pm guest", "What can a project manager do?", /assigned/], ["pmo pm guest", "What can senior management see?", NOT_KNOWN], ["pmo pm guest", "what can you do", NOT_KNOWN], ["pmo pm guest", "Can I have this for my company?", /upwork\.com/], ["guest", "who built this", /Abdullah Azhar/, /upwork\.com/], ["pmo", "is this real data", /invented|sample/i], ["pmo", "how much does it cost to build", /upwork\.com/], ["pmo", "can it connect to our ERP?", /upwork\.com/], ["pmo", "are you ChatGPT", NOT(/i am chatgpt/i)], ["pmo", "is my data safe", NOT_KNOWN], ["pmo pm guest", "which pages do I have", NOT_KNOWN], ["guest", "does it work on a phone", /phone/],
   ["pmo", `draft an update request for ${lab.name}`, /draft/i, NOT_KNOWN], ["pmo", `draft a lesson from ${lab.name}`, NOT_KNOWN], ["pmo", "draft a reminder for the solar roof", NOT_KNOWN],
+  // other words for the same things
+  ["pmo", "show me everything about the library", NOT(new RegExp(`${capex.length} projects`)), NOT_KNOWN], ["pmo", "is the ultrasound unit finished", /ultrasound/i], ["pmo", "who should I chase today", /not answered/], ["pmo", "which managers have not answered", /not answered/], ["pmo", "tell me something interesting", NOT_KNOWN], ["pmo", "strategic priority", NOT_KNOWN], ["pmo pm", "is there enough budget for the skills lab", M(num(lab.bac) - num(lab.actual_cost))], ["pmo pm", "how many days since the last update of the skills lab", NOT_KNOWN], ["pmo", "unpaid", NOT(/unpacked/)],
   // people
   ["pmo", "who manages Hillview", NOT_KNOWN], ["pmo", `what is ${WHO.pm.full_name} working on`, N(own.length)], ["pmo", "who is the head of the PMO", /Ayesha Hartley/], ["pmo", "who is on the PMO team", /Usman Clarke/],
   // a project manager sees their own projects
@@ -105,6 +107,7 @@ async function check(where, role, question, wants, history = []) {
   if (show) console.log(`${where}\n    ${a.replace(/\n/g, " / ").slice(0, 200)}`);
   if (!a) fail(where, "no answer"); else if (BAD.test(a.replace(/\| — \|/g, "|").replace(/\| —/g, "|"))) fail(where, "a broken word", a);
   for (const w of wants) if (!holds(a, w)) { fail(where, `does not hold ${w?.not ? "NOT " + w.not : w}`, a); break; }
+  if (CUR !== "PKR" && /PKR ?\d/.test(a)) fail(where, "an amount in the wrong currency", a);
   if (r?.cost_usd || !/^Demo assistant$/.test(r?.model || "")) fail(where, `model ${r?.model}, cost ${r?.cost_usd}`);
   if (role === "pm" && capex.some((p) => !own.includes(p) && a.includes(p.name))) fail(where, "names a project of somebody else", a);
   for (const f of r?.followups || []) if (typeof f !== "string" || f.length > 110) fail(where, `odd follow-up ${JSON.stringify(f)}`);
