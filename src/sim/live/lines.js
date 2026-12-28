@@ -16,7 +16,7 @@ import { PACKS, PACK_LINES } from "../packs/index.js";
 
 // The running order. A scene's number is only its name: 0 to 20 are the first Simulation's, 21 to 33 came on 28 Dec 2026 (packs/).
 export const CHAPTERS = Object.freeze([
-  { n: 1, title: "Budget", scenes: [0, 1, 4, 2, 3, 5, 21, 22] },
+  { n: 1, title: "Budget", scenes: [0, 1, 4, 5, 2, 3, 21, 22] },
   { n: 2, title: "Projects", scenes: [23, 6, 24, 7, 8, 25] },
   { n: 3, title: "Control", scenes: [9, 10, 11, 26, 27] },
   { n: 4, title: "Sites and people", scenes: [12, 13, 14, 28] },
@@ -25,9 +25,10 @@ export const CHAPTERS = Object.freeze([
 ]);   // scene 20 = closing (counted in chapter 6's time)
 
 export const CLOSING_SCENE = 20;
-const PLACE = new Map([...CHAPTERS.flatMap((c) => c.scenes), CLOSING_SCENE].map((n, i) => [n, i]));
+/** The chapters of this run: when scene 8 shows another project than the one followed, it comes after that one's scenes. */
+export const chaptersOf = (plan) => (plan?.wbs?.other ? CHAPTERS.map((c) => (c.scenes.includes(8) ? { ...c, scenes: [...c.scenes.filter((n) => n !== 8), 8] } : c)) : CHAPTERS);
 /** Sorts scene numbers as they play. */
-export const inOrder = (a, b) => (PLACE.get(a) ?? 99) - (PLACE.get(b) ?? 99);
+export function orderOf(plan) { const at = new Map([...chaptersOf(plan).flatMap((c) => c.scenes), CLOSING_SCENE].map((n, i) => [n, i])); return (a, b) => (at.get(a) ?? 99) - (at.get(b) ?? 99); }
 
 /** The page each scene shows, as the gold line over the sentence names it ("3/6 · Control · Risk Register"). */
 export const TITLES = Object.freeze({ portal: "Riphah PMO Portal", 0: "Opening", 1: "Capex Dashboard", 2: "Investments", 3: "PDD Status", 4: "From approved to paid",
@@ -46,7 +47,7 @@ const H2H = (c, metric) => `[data-tour="compare-h2h-grid"] [data-campus="{${c}}"
 const CALENDAR = "One calendar for every project.";
 const RED = { both: " Red is overdue, or no PDD yet.", late: " Red is overdue.", pdd: " Red means no PDD yet.", neither: "" };
 const redOf = (p) => (p.timeline.anyLate && p.timeline.anyPdd ? "both" : p.timeline.anyLate ? "late" : p.timeline.anyPdd ? "pdd" : "neither");
-const NO_STORY = "Scenes 7 and 8 are left out: no project qualifies as the story project.";
+const NO_STORY = "Scene 7 is left out: no project qualifies as the story project.";
 const FEW_CAMPUSES = "Scenes 12 and 13 are left out: fewer than two campuses to compare.";
 const MANAGERS = "each site names its managers.";
 const onSchedule = (p) => !!p.story && p.performance.storyShown && p.performance.storyOnTime;
@@ -139,11 +140,12 @@ const OWN = [
     ],
     short: "Its papers are filed here.", fallbacks: [], bare: "short" },
 
-  // ── 8 WBS (inside the story project); without tasks there is only an empty page, so it is left out ──
-  { id: "s08", scene: 8, minHold: 4.6, skipWhen: (p) => !p.story || !p.story.tasks,
-    skipNote: (p) => (p.story ? "Scene 8 is left out: the story project has no work breakdown yet." : NO_STORY),
+  // ── 8 WBS: the story project's, else another one's (plan.wbs); without tasks there is only an empty page, so it is left out ──
+  { id: "s08", scene: 8, minHold: 4.6, skipWhen: (p) => !p.wbs, skipNote: "Scene 8 is left out: no project has a work breakdown yet.",
     main: [
-      { name: "dated", when: (p) => p.story.tasksDated, caption: "The work is planned in {nTasks}, each with dates.", figures: ['nTasks@[data-tour="wbs-header"]'] },
+      { name: "otherDated", when: (p) => p.wbs.other && p.wbs.dated, caption: "{wbsName} shows how work is planned: {nTasks}, each with dates.", short: "{wbsName} is planned in {nTasks}.", figures: ['nTasks@[data-tour="wbs-header"]'] },
+      { name: "other", when: (p) => p.wbs.other, caption: "{wbsName} shows how work is planned: {nTasks} so far.", short: "{wbsName} is planned in {nTasks}.", figures: ['nTasks@[data-tour="wbs-header"]'] },
+      { name: "dated", when: (p) => p.wbs.dated, caption: "The work is planned in {nTasks}, each with dates.", figures: ['nTasks@[data-tour="wbs-header"]'] },
       { name: "tasks", caption: "The work is planned task by task: {nTasks} so far.", figures: ['nTasks@[data-tour="wbs-header"]'] },
     ],
     short: "The work is planned in {nTasks}.", fallbacks: [], bare: "The work is planned task by task." },
@@ -161,11 +163,11 @@ const OWN = [
   { id: "s10", scene: 10, minHold: 5.6,
     main: [
       { name: "late", when: (p) => onSchedule(p) && ["most", "all"].includes(p.performance.variant),
-        caption: "Is it on schedule? Yes. {lateMost} projects marked delayed have reported no progress yet.", short: "Is it on schedule? Yes.", figures: [PCT] },
+        caption: "Is our project on schedule? Yes. {lateMost} projects marked delayed have reported no progress yet.", short: "Is our project on schedule? Yes.", figures: [PCT] },
       { name: "all", when: (p) => onSchedule(p) && p.performance.withPct === p.performance.rowsShown,
-        caption: "Is it on schedule? Yes. And every one of these projects reports its progress.", short: "Is it on schedule? Yes.", figures: [PCT] },
-      { name: "count", when: (p) => onSchedule(p), caption: "Is it on schedule? Yes. And {withPct} of {rowsShown} report their progress.",
-        short: "Is it on schedule? Yes.", figures: [PCT] },
+        caption: "Is our project on schedule? Yes. And every one of these projects reports its progress.", short: "Is our project on schedule? Yes.", figures: [PCT] },
+      { name: "count", when: (p) => onSchedule(p), caption: "Is our project on schedule? Yes. And {withPct} of {rowsShown} report their progress.",
+        short: "Is our project on schedule? Yes.", figures: [PCT] },
       { name: "lateNoStory", when: (p) => ["most", "all"].includes(p.performance.variant),
         caption: "Which projects are on schedule? {lateMost} projects marked delayed have reported no progress yet." },
       { name: "countNoStory", when: (p) => p.performance.withPct > 0,
@@ -302,9 +304,9 @@ const OWN = [
       { name: "report", when: (p) => p.report.variant === "published", caption: "From proposal to board report, one shared record. Thank you." },
       { name: "main", caption: "From proposal to handover, one shared record. Thank you." },
     ],
-    short: "Thank you.", fallbacks: [], bare: null },
+    short: null, fallbacks: [], bare: null },   // always said whole: the governor shortens and leaves out what comes before it
 ];
-export const LINES = Object.freeze([...OWN, ...PACK_LINES].sort((a, b) => inOrder(a.scene, b.scene)));
+export const LINES = Object.freeze([...OWN, ...PACK_LINES].sort((a, b) => orderOf()(a.scene, b.scene)));
 
 /**
  * A copy the PMO shared with guests plays the same plan on data that may be days old: the texts that

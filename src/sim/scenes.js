@@ -26,13 +26,14 @@
 //                                    soft: a cosmetic condition, only noted when it does not hold)
 //     { spot: [t…] | null, ring?, dim?, fit? (around the words only), view? }  { mini: bool }  { hold: s, short?: s }  { store: [k, v] }
 //     { do: "revealNav", arg }       a registered helper (guard.js HELPERS_OK)
+//     { shows: true }                a scene without a page of its own: now it can be seen (a chapter's name goes)
 //     { when: fn(api) } on any step skips it when fn() is false.
 //   Targets (t) are selectors, or functions returning elements, evaluated when used (spotlights:
 //   every frame). Every click, type, pick, key, storage write and helper goes through guard.js.
 import { PACKS } from "./packs/index.js";
-import { inOrder } from "./live/lines.js";
+import { orderOf } from "./live/lines.js";
 import { attr, one, hasText, textOf, widen, visibleRect } from "./director/dom.js";
-import { sayText, sayInt, sayPercent, sayCampus } from "./live/say.js";
+import { sayText, sayInt, sayCampus } from "./live/say.js";
 
 const q = (s) => document.querySelector(s);
 const qa = (s) => Array.from(document.querySelectorAll(s));
@@ -157,7 +158,6 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
   const perf = P.performance || {};
   const tl = P.timeline || {};
   const cf = P.cashflow || {};
-  const pay = P.payments || {};
 
   // The matrix draws its active cell with a white border (RiskRegister MatrixCell), which is the cell filter's own state.
   const cellOn = () => {
@@ -172,6 +172,19 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
     { click: storyTr, turn: "proj", then: { wait: '[data-tab="documents"]' }, when: () => !storyOpen(), label: "story project row" },
     { wait: '[data-tab="documents"]', label: "story project open" },
   ] : [];
+
+  // Any other project, from wherever the screen is: back to the list, its search, its row. sign: its code (or name), as its page shows it.
+  const HEAD = '[data-tour="detail-hero"]', openProject = ({ id, sign, text }) => {
+    const row = `tr${attr("data-project-id", id)}`, here = () => (id === SID ? storyOpen() : hasText(q(HEAD), sign)), out = () => !here();
+    return [
+      { spot: null, when: out },
+      { click: NAV("proj"), when: () => !!q(HEAD) && out(), label: "back to the projects" },
+      { nav: "proj", ready: '[data-tour="projects-search"]', under: true, when: out },
+      { type: '[data-tour="projects-search"]', text, cps: 60, when: out },
+      { click: row, turn: "proj", then: { wait: HEAD }, when: out, label: "the project's row" },
+    ];
+  };
+  const wbs = P.wbs || null;
 
   // Compare › head to head with the plan's columns (scene 12's route, as an ensure for scene 13).
   const compareSetup = [
@@ -192,7 +205,6 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
   // ── the words the beats wait for (from the plan, in their spoken form) ──────────────────────────
   const aliasSay = story ? sayName(story.alias) : null;
   const tagSay = story ? sayName(story.tag) : null;
-  const pctWord = pay.relPctText ? sayPercent(pay.relPctText) : null;
   const stageSay = story ? (story.stage === "closed" ? "closed" : "approved") : null;
   const pmSay = row ? sayName((meta.say && meta.say[row.userId]) || row.fullName) : null;
   const noProgSay = past.noProgress > 0 ? `${sayInt(past.noProgress)} without` : null;
@@ -265,7 +277,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { tab: "investments", ready: '[data-inv="Investment Projects"]' },
         { spot: ['[data-inv="Investment Projects"]'] },
         // "never mixed into these totals": the year's total above them, unchanged.
-        { phrase: "project", frac: 0.45, spot: ['[data-tour="hero-total"]'] },
+        { word: "mixed", frac: 0.2, spot: ['[data-tour="hero-total"]'] },
       ],
     },
 
@@ -356,21 +368,17 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
       ] : [],
     },
 
-    // ── 8 · WBS (inside the story project) ──────────────────────────────────────────────────────
+    // ── 8 · WBS: the story project's, or another one's when that has no tasks ───────────────────
     {
       n: 8, chapter: 2, page: "proj", lines: ["s08"],
-      setup: openStory,
-      beats: SID ? [
+      setup: wbs && !wbs.other ? openStory : [],
+      beats: wbs ? [
         { say: "s08" },
+        ...openProject({ id: wbs.id, sign: wbs.sign, text: wbs.searchText }),
         { tab: "wbs", ready: '[data-tour="wbs-header"]' },
-        ...(story.tasks > 0 ? [
-          { wait: "[data-wbs-row]", min: 1, label: "WBS rows" },
-          { spot: [{ union: () => Array.from(q('[data-tour="wbs-header"]')?.children || []).slice(0, 2) }] },
-          { word: "tasks", frac: 0.55, spot: [{ union: () => qa("[data-wbs-row]").slice(0, 5) }] },
-        ] : [
-          { wait: '[data-tour="wbs-empty"]', label: "the empty breakdown" },
-          { spot: ['[data-tour="wbs-empty"]'] },
-        ]),
+        { wait: "[data-wbs-row]", min: 1, label: "WBS rows" },
+        { spot: [{ union: () => Array.from(q('[data-tour="wbs-header"]')?.children || []).slice(0, 2) }] },
+        { word: "tasks", frac: 0.55, spot: [{ union: () => qa("[data-wbs-row]").slice(0, 5) }] },
       ] : [],
     },
 
@@ -386,7 +394,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         ...(SID && tl.campus ? [
           { phrase: "this one", frac: 0.7, when: (a) => !a.plain("s09") && !!q(tlRow), hover: tlRow, at: barPoint },
           { when: (a) => !a.plain("s09") && !!q(tlRow), wait: '[data-tour="timeline-card"]', label: "timeline hover card" },
-          { when: (a) => !a.plain("s09") && !!q(tlRow), spot: [{ union: () => [barOf(q(tlRow)), ...Array.from(q('[data-tour="timeline-card"]')?.children || []).slice(0, 2)].filter(Boolean) }], pad: 10 },   // its bar, its name and its dates
+          { when: (a) => !a.plain("s09") && !!q(tlRow), spot: [{ union: () => [barOf(q(tlRow)), ...Array.from(q('[data-tour="timeline-card"]')?.children || []).slice(0, 2)].filter(Boolean) }], pad: 5 },   // its bar, its name and its dates
           { endLine: true },
           { unhover: true },
         ] : []),
@@ -402,14 +410,14 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         ...(SID && perf.storyShown ? [
           { wait: `tr${attr("data-project-id", SID)} td[data-col="pct"]`, label: "story row" },
           { scroll: `tr${attr("data-project-id", SID)}`, block: "center" },
-          // Its row, then its answer.
-          { spot: [`tr${attr("data-project-id", SID)}`] },
-          { word: "yes", ifWord: true, spot: [`tr${attr("data-project-id", SID)} td[data-col="schedule"]`], pad: 4 },
+          // Its row, then its name with the answer at the row's end: both in one picture.
+          { spot: [`tr${attr("data-project-id", SID)}`], view: "whole" },
+          { word: "yes", ifWord: true, spot: [`tr${attr("data-project-id", SID)} > :first-child`, `tr${attr("data-project-id", SID)} td[data-col="schedule"]`], pad: 3, view: "whole" },
           { figures: true },
         ] : []),
-        // Who reports: the first projects with what is done, dashes included.
-        { phrase: (a) => (/\sof\s(?!these)/.test(a.text()) ? "of" : "report"), frac: 0.55, scroll: '[data-tour="perf-table"]', block: "start" },
-        { spot: [{ union: () => qa('td[data-col="pct"]').slice(0, 5).flatMap((e) => [e.parentElement.children[0], e]) }], pad: 4 },
+        // Who reports, in the next sentence: the first projects with what is done, dashes included.
+        { word: "yes", frac: 0.9, plus: 0.6, when: (a) => !(SID && perf.storyShown) || !a.plain("s10"), scroll: '[data-tour="perf-table"]', block: "start" },
+        { when: (a) => !(SID && perf.storyShown) || !a.plain("s10"), spot: [{ union: () => qa('td[data-col="pct"]').slice(0, 5).flatMap((e) => [e.parentElement.children[0], e]) }], pad: 4, view: { near: 1.7 } },
       ],
     },
 
@@ -442,11 +450,11 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { wait: '[data-tour="compare-table"] tr[data-campus]', min: Math.min(2, compare.campusCount || 2), label: "compare rows" },
         { wait: '[data-tour="compare-summary"]', label: "compare summary" },
         { spot: ['[data-tour="compare-summary"]'], fit: true, view: { max: 1.35 } },
-        // "Let's take three": the light goes to each box as it is ticked.
-        { phrase: "let's", frac: 0.5 },
-        { scroll: '[data-tour="compare-table"]', block: "nearest" },
+        // "Let's take three": the light is on the three at once, then each box is ticked.
+        { phrase: "let's", frac: 0.2, scroll: '[data-tour="compare-table"]', block: "nearest" },
+        { spot: cols.map((c) => ({ union: () => qa(`[data-tour="compare-table"] tr${attr("data-campus", c)} > td`).slice(0, 2) })), pad: 3, view: { max: 1.35 } },
+        { hold: 0.5, short: 0.4 },
         ...(compare.tickOps || []).flatMap((op) => [
-          { spot: [{ union: () => qa(`[data-tour="compare-table"] tr${attr("data-campus", op.campus)} > td`).slice(0, 2) }], view: { max: 1.35 } },
           { click: tickBox(op.campus), keep: true, unless: () => !!tickBox(op.campus)() && tickBox(op.campus)().checked === (op.op === "tick"), label: `${op.op} a campus` },
           { hold: 0.4, short: 0.3 },
         ]),
@@ -609,8 +617,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
           { mini: true },
           // Its status and the month it stands for (with the day its figures were taken: today's dashboard may say something newer).
           { spot: ['[data-tour="report-chip"]'], pad: 6 },
-          { word: rep.variant === "nothing" ? "shows" : "flags", frac: 0.65, scroll: '[data-tour="report-attention-head"]', block: "start", force: true },
-          { spot: [{ union: () => attention() }], fit: true, pad: 12 },
+          { word: rep.variant === "nothing" ? "shows" : "flags", frac: 0.65, scroll: '[data-tour="report-attention-head"]', block: "center", force: true },
+          { spot: [{ union: () => attention() }], fit: true, pad: 12, view: { near: 1.7 } },
           { after: 7.0, when: (a) => !a.plain("s18") },
           { hold: 1.0, short: 1.0, when: (a) => a.plain("s18") },
           { endLine: true },
@@ -641,12 +649,12 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
   ];
 
   // The packs' scenes, then everything in playing order.
-  const H = { q, qa, one, attr, NAV, hasText, textOf, texts, selected, widen, navInView, sayText, sayInt, sayC, sayName, plan: P, meta, story, storyOpen, openStory };
+  const H = { q, qa, one, attr, NAV, hasText, textOf, texts, selected, widen, navInView, sayText, sayInt, sayC, sayName, plan: P, meta, story, storyOpen, openStory, openProject };
   for (const p of PACKS) {
     const mine = P[p.key];
     if (mine && p.steps && byId.has(p.lines[0].id)) scenes.push({ n: p.scene, lines: p.lines.map((l) => l.id), ...(mine.skip ? { page: null, beats: [] } : p.steps(H, mine)) });
   }
-  scenes.sort((a, b) => inOrder(a.n, b.n));
+  const by = orderOf(P); scenes.sort((a, b) => by(a.n, b.n));
 
   for (const sc of scenes) {
     if (!sc.closing && skipOf(sc.lines)) { sc.skip = true; sc.skipReason = "the data has nothing for it to show"; }

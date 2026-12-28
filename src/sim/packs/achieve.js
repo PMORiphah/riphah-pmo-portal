@@ -41,7 +41,7 @@ export default {
         { say: "s31" },
         { do: "revealNav", arg: "achievements" },
         { nav: "achievements", ready: COUNT },
-        { spot: [COUNT], pad: 10, fit: true },
+        { spot: [COUNT], pad: 10, fit: true, view: { max: 1.35 } },   // with the value under it, whole
         ...(p.value ? [{ word: "worth", frac: 0.7, spot: [VALUE], pad: 10 }, { word: amount(p.value)[2], ifWord: true }, { figures: true, when: open }] : []),
         { after: 3, scroll: p.id ? RIBBON : "[data-pa-latest]", block: "center" },
         { spot: [p.id ? RIBBON : "[data-pa-latest]"] },

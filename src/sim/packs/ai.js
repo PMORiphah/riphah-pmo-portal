@@ -54,9 +54,9 @@ export default {
         { nav: "cmd", ready: TOGGLE },
         { click: TOGGLE, unless: () => !!H.q(ITEM), label: "Today's briefing" },
         { wait: ITEM, min: 1, label: "the briefing" },
-        // Its heading and its first lines: what it is, and how it reads.
+        // The whole of it: what it is, and how it reads.
         { scroll: BRIEF, block: "start", force: true },
-        { spot: [{ union: () => [H.q("[data-ai-briefing-line] > div"), ...H.qa(ITEM).slice(0, 1)].filter(Boolean) }], fit: true, pad: 12 },
+        { spot: [BRIEF], pad: 4 },
         { hold: 0.9, short: 0.7 }, { after: 2.9 },   // AI Studio opens before its suggestions are said
       ] : []),
       ...(p.open || p.read ? [
@@ -64,7 +64,7 @@ export default {
         { nav: "aistudio", ready: OPEN },
         // The count, then the first suggestion with its two buttons: the decision is the PMO's.
         { spot: [p.open ? OPEN : '[data-ai-kpi="docs"]'] },
-        ...(p.risks ? [{ word: "wait", frac: 0.7, scroll: () => H.q(RISK), block: "center" }, { spot: [{ union: () => Array.from(H.q(RISK)?.querySelectorAll("button") || []).slice(-2) }], pad: 10, view: { near: 1.5, max: 1.5 } }] : []),
+        ...(p.risks ? [{ word: "wait", frac: 0.9, plus: 0.25, scroll: () => H.q(RISK), block: "center" }, { spot: [{ union: () => Array.from(H.q(RISK)?.querySelectorAll("button") || []).slice(-2) }], pad: 10, view: { near: 1.5, max: 1.5 } }] : []),
       ] : []),
     ],
   }),

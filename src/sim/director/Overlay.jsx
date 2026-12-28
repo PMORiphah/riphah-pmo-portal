@@ -14,6 +14,7 @@ const FILM_CSS = `
 .film-lamp>i{opacity:0;position:absolute;left:calc(-75px/var(--k,1));top:calc(-1.6px/var(--k,1));width:calc(150px/var(--k,1));height:calc(3.2px/var(--k,1));border-radius:9px;background:linear-gradient(90deg,transparent,rgba(255,240,206,.9) 38%,#fff 50%,rgba(255,240,206,.9) 62%,transparent);will-change:transform,opacity}
 .film-lamp>i::after{content:"";position:absolute;inset:calc(-11px/var(--k,1)) 8%;background:radial-gradient(closest-side,rgba(255,206,120,.55),transparent)}
 .film-wipe{position:absolute;top:0;bottom:0;left:var(--page-l,0);right:0;overflow:clip}
+.film-side{position:absolute;left:0;top:0;bottom:0;width:calc(var(--page-l,0px) + 1px);opacity:0;background:linear-gradient(180deg,#0D2038,#081528)}
 .film-wipe>div{position:absolute;top:0;bottom:0;left:0;right:0;transform:translateX(calc(-100% - 160px));will-change:transform;background:
   radial-gradient(60% 90% at 50% 0%,rgba(38,92,160,.34),transparent 70%),linear-gradient(180deg,#0D2038,#081528)}
 .film-wipe>div::before,.film-wipe>div::after{content:"";position:absolute;top:0;bottom:0;width:150px;left:-150px;background:linear-gradient(90deg,transparent,rgba(12,29,52,.75) 78%,#0B1B31),linear-gradient(90deg,transparent 62%,rgba(255,206,120,.55) 97%,rgba(255,246,220,.95))}
@@ -41,7 +42,7 @@ html[data-sim-calm] [data-ai-briefing]{display:none!important}
 .film-top>b{font-weight:700;color:#FFC876;overflow:hidden;text-overflow:ellipsis}
 .film-data{color:rgba(226,238,255,.80);font-weight:500;overflow:hidden;text-overflow:ellipsis;transition:color .4s ease,text-shadow .4s ease}
 .film-data[data-lit]{color:#FFE3AE;text-shadow:0 0 14px rgba(255,190,90,.75)}
-.film-words{margin:0;font:600 calc(var(--fs)*var(--fit,1))/1.29 ${SANS};letter-spacing:-.012em;height:calc(var(--fs)*2.58);display:flex;align-items:center;text-wrap:pretty}
+.film-words{margin:0;font:600 calc(var(--fs)*var(--fit,1))/1.29 ${SANS};letter-spacing:-.012em;height:calc(var(--fs)*2.58);display:flex;align-items:center;text-wrap:balance}
 .film-words span{color:rgba(214,230,252,.66);transition:color .16s linear}
 .film-words span[data-on]{color:#fff}
 .film-words span[data-now]{color:#FFDFA2}
@@ -54,16 +55,16 @@ html[data-sim-calm] [data-ai-briefing]{display:none!important}
 
 /** Two layers the camera carries along with the portal: the light, and the wipe that covers a page change. */
 export function FilmLayers({ film }) {
-  const dim = useRef(null), room = useRef(null), lamps = useRef(null), light = useRef(null), over = useRef(null), wipe = useRef(null), name = useRef(null), press = useRef(null);
+  const dim = useRef(null), room = useRef(null), lamps = useRef(null), light = useRef(null), over = useRef(null), wipe = useRef(null), name = useRef(null), press = useRef(null), side = useRef(null);
   useLayoutEffect(() => {
-    film.light.attach({ dim: dim.current, room: room.current, lamps: lamps.current }); film.nodes = { wipe: wipe.current, name: name.current, press: press.current };
+    film.light.attach({ dim: dim.current, room: room.current, lamps: lamps.current }); film.nodes = { wipe: wipe.current, name: name.current, press: press.current, over: over.current, side: side.current };
     const off = [film.camera.add(light.current), film.camera.add(over.current)]; return () => { for (const f of off) f(); film.light.attach(null); film.nodes = {}; };
   }, [film]);
   return (
     <>
       <style>{FILM_CSS}</style>
       <div ref={over} data-sim-ui="wipe" data-ride="pane" aria-hidden="true" className="film-rider" style={{ zIndex: Z.spot + 1 }}>
-        <div className="film-wipe"><div ref={wipe}><div className="film-cover"><div ref={name} className="film-page" /></div></div></div>
+        <div ref={side} className="film-side" /><div className="film-wipe"><div ref={wipe}><div className="film-cover"><div ref={name} className="film-page" /></div></div></div>
       </div>
       <div ref={light} data-sim-ui="light" aria-hidden="true" className="film-rider" style={{ zIndex: Z.spot }}>
         <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, overflow: "visible" }}><path ref={dim} fill="#040B18" fillRule="evenodd" style={{ opacity: 0 }} /><g ref={room} fill="#040B18" /></svg>

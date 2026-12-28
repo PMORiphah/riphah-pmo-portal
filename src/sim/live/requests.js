@@ -4,7 +4,7 @@
 //
 // Each template: { id, path, table, embeds?, src, plan? }
 //   path    exactly as the App passes it to supa() (App.jsx:157 prefixes SUPA_URL). Placeholders:
-//           {me} PMO user id · {storyId} plan.story.id · {storyPmId} plan.story.pmId
+//           {me} PMO user id · {storyId} plan.story.id · {storyPmId} plan.story.pmId · {wbsId}, {wbsPmId} the same of plan.wbs (scene 8)
 //           {updatesId} plan.updates.projectId · {pastId} plan.past.id · {reportId} plan.report.id
 //           A template whose placeholder is null in the plan is not recorded.
 //   table   the table/view whose column policies apply to the top-level rows
@@ -74,7 +74,15 @@ export const TEMPLATES = Object.freeze([
   { id: "story.documents", path: "/rest/v1/project_attachments?project_id=eq.{storyId}&kind=eq.document&select=*&order=sort_order.asc,uploaded_at.desc", table: "project_attachments", src: "App.jsx:6821" },
   { id: "story.raci", path: "/rest/v1/project_raci?project_id=eq.{storyId}&select=*&order=raci_role.asc,sort_order.asc", table: "project_raci", src: "RaciCard.jsx:457" },
   { id: "users.active", path: "/rest/v1/user_profiles?is_active=eq.true&select=id,username,full_name,role&order=full_name.asc", table: "user_profiles", src: "RaciCard.jsx:468, PastProjects.jsx:1468" },
-  { id: "story.tasks", path: "/rest/v1/project_tasks?project_id=eq.{storyId}&select=*&order=sort_order.asc,created_at.asc", table: "project_tasks", src: "Tasks.jsx:552" },
+  // ── Project page of scene 8 (the same requests when it is the story project: recorded once) ──
+  { id: "wbs.metrics", path: "/rest/v1/project_metrics?id=eq.{wbsId}&select=*", table: "project_metrics", src: "App.jsx:7323" },
+  { id: "wbs.project", path: "/rest/v1/projects?id=eq.{wbsId}&select=*,sectors(name),regions(name),segments(name),cost_centers(name,code)", table: "projects", embeds: LOOKUP_EMBEDS, src: "App.jsx:7324" },
+  { id: "wbs.assignment", path: "/rest/v1/project_assignments?project_id=eq.{wbsId}&select=user_id&limit=1", table: "project_assignments", src: "App.jsx:7325" },
+  { id: "wbs.comments", path: "/rest/v1/comments?project_id=eq.{wbsId}&select=id", table: "comments", src: "App.jsx:7326" },
+  { id: "wbs.pm", path: "/rest/v1/user_profiles?id=eq.{wbsPmId}&select=id,username,full_name,role,email,phone,whatsapp_opt_in", table: "user_profiles", src: "App.jsx:7331" },
+  { id: "wbs.documents", path: "/rest/v1/project_attachments?project_id=eq.{wbsId}&kind=eq.document&select=*&order=sort_order.asc,uploaded_at.desc", table: "project_attachments", src: "App.jsx:6821" },
+  { id: "wbs.raci", path: "/rest/v1/project_raci?project_id=eq.{wbsId}&select=*&order=raci_role.asc,sort_order.asc", table: "project_raci", src: "RaciCard.jsx:457" },
+  { id: "wbs.tasks", path: "/rest/v1/project_tasks?project_id=eq.{wbsId}&select=*&order=sort_order.asc,created_at.asc", table: "project_tasks", src: "Tasks.jsx:552" },
   // project_attachments?select=file_size (App.jsx:6832, the storage bar) is NOT recorded: its rows
   // carry no id, so left-out media cannot be removed from it; the engine answers it from the table.
   // ── Performance ──

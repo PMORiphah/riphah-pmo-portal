@@ -36,7 +36,7 @@ ok("baseline", () => {
   assert.equal(s.alias, "XQZ renovation"); assert.equal(s.tag, "XQZ"); assert.equal(s.aliasScreen, "XQZ");
   assert.equal(s.pmId, IDS.user(2)); assert.equal(s.docCount, 2); assert.equal(s.hasPddDoc, true); assert.equal(s.pddFile, "PDD XQZ Hall.pdf");
   assert.equal(s.releasedState, "full"); assert.equal(s.pct, 60); assert.equal(s.endDate, "2031-06-30"); assert.equal(s.endPassed, false);
-  assert.equal(s.tasks, 0); assert.equal(s.tasksDated, false); assert.equal(s.campus, "North Campus");
+  assert.equal(p.wbs, null, "no project has tasks"); assert.equal(s.campus, "North Campus");
   assert.deepEqual(p.timeline, { campus: "North Campus", anyLate: true, anyPdd: true, scheduled: 13 });
   assert.deepEqual(p.performance, { rowsShown: 7, delayed: 3, delayedNoPct: 3, withPct: 3, variant: "all", storyShown: true, storyOnTime: true });
   assert.deepEqual(p.risks, { total: 5, open: 4, critical: 0, criticalOpen: 0, cell: "medium-high", cellN: 3, cellShown: 3, prob: "medium", impact: "high", rowId: IDS.risk(2) });
@@ -75,12 +75,24 @@ ok("pure, JSON-only, deterministic, no real clock, no plan tables", () => {
   t2.project_raci = [{ id: "r1", project_id: IDS.project(1), raci_role: "R" }];
   t2.past_project_tasks = [{ id: "pt1", past_project_id: IDS.past(1) }];
   assert.equal(canon(plan(t2)), canon(a), "the plan does not read plan-dependent tables");
-  // Only the story's own tasks are counted from their rows, as the tab's header does; story and past thread stay the same ones.
+  // Only scene 8's tasks are counted from their rows, as the tab's header does; who it shows was settled before they were read.
+  t2.project_task_rollup = [{ project_id: IDS.project(1), task_count: 1 }]; const before = plan(t2); assert.equal(before.wbs.tasks, 1);
   t2.project_tasks = [{ id: "t1", project_id: IDS.project(1), name: "x", start_date: "2031-01-05", end_date: "2031-02-05" }, { id: "t3", project_id: IDS.project(1), name: "z", start_date: "2031-02-06", is_milestone: true }, { id: "t2", project_id: IDS.project(2), name: "y" }];
   const b = plan(t2);
-  assert.equal(b.story.tasks, 2); assert.equal(b.story.tasksDated, true);
-  assert.equal(canon({ ...b, story: { ...b.story, tasks: 0, tasksDated: false } }), canon(a));
+  assert.equal(b.wbs.tasks, 2); assert.equal(b.wbs.dated, true);
+  assert.equal(canon({ ...b, wbs: before.wbs }), canon(before));
   assert.throws(() => selectPlan(T(), { overrides: {} }), /ctx.now/);
+});
+
+ok("scene 8's project: the followed one, another one, none", () => {
+  const roll = (...l) => { const t = T(); t.project_task_rollup = l.map(([n, c]) => ({ project_id: IDS.project(n), task_count: c })); return t; };
+  let w = plan(roll([1, 3], [2, 40])).wbs; assert.equal(w.id, IDS.project(1)); assert.equal(w.other, false, "its own tasks come first");
+  // Another approved or closed one with the most; never one that has not been approved, nor an investment.
+  const late = T().projects.filter((p) => p.portfolio === "capex" && ["approved", "closed"].includes(p.workflow_stage) && p.id !== IDS.project(1)).map((p) => p.id), early = T().projects.find((p) => p.portfolio === "capex" && !["approved", "closed"].includes(p.workflow_stage)).id, inv = T().projects.find((p) => p.portfolio !== "capex")?.id;
+  const t = T(); t.project_task_rollup = [{ project_id: early, task_count: 90 }, ...(inv ? [{ project_id: inv, task_count: 80 }] : []), { project_id: late[0], task_count: 5 }, { project_id: late[1], task_count: 9 }]; w = plan(t).wbs;
+  assert.equal(w.id, late[1]); assert.equal(w.other, true); assert.equal(w.tasks, 9); assert.equal(w.dated, false); assert.ok(w.searchText && w.sign && /^[A-Z0-9]/.test(w.name));
+  t.project_task_rollup.reverse(); assert.equal(canon(plan(t).wbs), canon(w), "in any order of rows"); assert.equal(plan(t).story.id, IDS.project(1), "the followed project stays");
+  assert.equal(plan(roll([1, 0])).wbs, null);
 });
 
 ok("dashboard, investments, PDD, payments variants", () => {
@@ -123,7 +135,7 @@ ok("story candidates, fallbacks and overrides", () => {
   s = plan(t).story; assert.equal(s.searchText, "NX-01"); assert.equal(s.searchRows, 1);
   t = T(); proj(t, 1).bac = 30e6; assert.equal(plan(t).story.releasedState, "partly");
   t = T(); t.project_task_rollup = [{ project_id: IDS.project(1), task_count: 3 }, { project_id: IDS.project(2), task_count: 1 }];
-  s = plan(t).story; assert.equal(s.tasks, 3, "the roll-up counts until the rows are read");
+  assert.equal(plan(t).wbs.tasks, 3, "the roll-up counts until the rows are read");
   t = T(); t.project_task_rollup = [{ project_id: IDS.project(13), task_count: 5 }]; assert.equal(plan(t).story.id, IDS.project(13), "a project with planned tasks is preferred");
   let p = plan(T(), { overrides: { storyId: IDS.project(13) } }); assert.equal(p.story.id, IDS.project(13)); assert.deepEqual(p.flags.overrideRejected, []);
   p = plan(T(), { overrides: { storyId: IDS.project(5) } }); assert.equal(p.story.kind, "closed", "a closed candidate may be chosen");

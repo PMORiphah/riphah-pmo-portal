@@ -90,7 +90,7 @@ async function battery(name, snapshot) {
 
   await test(`${name}: the engine alone agrees with the recorded responses (row counts always; content where noted)`, async () => {
     const X = install(snapshot, { responses: [] });
-    const ids = { me, storyId: snapshot.plan.story?.id, storyPmId: snapshot.plan.story?.pmId, updatesId: snapshot.plan.updates?.projectId,
+    const ids = { me, storyId: snapshot.plan.story?.id, storyPmId: snapshot.plan.story?.pmId, wbsId: snapshot.plan.wbs?.id, wbsPmId: snapshot.plan.wbs?.pmId, updatesId: snapshot.plan.updates?.projectId,
       pastId: snapshot.plan.past?.id, reportId: snapshot.plan.report?.id };
     const tplOf = new Map(TEMPLATES.map((t) => [fill(t.path, ids) && keyOf(fill(t.path, ids)), t]));
     const differ = [], orderOnly = [], count = [];

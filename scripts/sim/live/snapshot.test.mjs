@@ -238,7 +238,7 @@ await test("full read over the fixture: shape, policies, keys, rpc, invariants, 
   // rpc computed locally equals the live function
   assert.deepEqual(snap.rpc.project_has_deliverables, RPC.project_has_deliverables.slice().sort());
   // responses: templates of this plan only, in TEMPLATES order, no table reads
-  const ids = { me: pmo.id, storyId: P.story?.id, storyPmId: P.story?.pmId, updatesId: P.updates?.projectId, pastId: P.past?.id, reportId: P.report?.id };
+  const ids = { me: pmo.id, storyId: P.story?.id, storyPmId: P.story?.pmId, wbsId: P.wbs?.id, wbsPmId: P.wbs?.pmId, updatesId: P.updates?.projectId, pastId: P.past?.id, reportId: P.report?.id };
   const tplOf0 = (id) => keyOf(fill(TEMPLATES.find((t) => t.id === id).path, ids));
   const expectKeys = [...new Set(TEMPLATES.map((t) => fill(t.path, ids)).filter(Boolean).map(keyOf))];
   assert.deepEqual(snap.responses.map((r) => r.key), expectKeys);

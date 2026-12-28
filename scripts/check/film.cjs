@@ -67,7 +67,7 @@ if (require.main === module) (async () => {
   const sim = require("./sim.cjs"), t0 = Date.now(), at = () => ((Date.now() - t0) / 1000).toFixed(0) + " s";
   const { sim: page } = await sim.open({ dir, base, width: +opt.width || 1440, height: +opt.height || 900, init: slowTime, initArg: slow });
   const rec = await record(page, path.resolve(out), { slow, fps: +opt.fps || 30 });
-  const r = await sim.play(page, { scenes: opt.scenes ? opt.scenes.split(",").map(Number) : null, every: 1e6, slow, shot: async () => {} });
+  const r = await sim.play(page, { scenes: sim.spans(opt.scenes), every: 1e6, slow, shot: async () => {} });
   console.log("filmed", JSON.stringify(await rec.stop()), "after", at(), "scenes", (r?.scenes || []).map((s) => `${s.n}:${s.dur}`).join(" "), "errors", r?.errors, JSON.stringify(page.kit));
   await sim.close();
 })().catch(async (e) => { console.error(String(e.stack || e)); await require("./sim.cjs").close(); process.exit(1); });
