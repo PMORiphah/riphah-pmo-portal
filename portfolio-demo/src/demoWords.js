@@ -100,10 +100,14 @@ export function textRules(b) {
     // The portal often says both ("Campus / Sites", "campus or site"): one word is enough.
     rules.push([/\bcampus(es)?(?:\s*\/\s*|\s+or\s+)site(s)?\b/gi, (m, p1, p2) => like(m.split(/[\s/]/)[0], p1 || p2 ? many : one)],
       [/\bCampuses (?:&|and) hospitals\b/g, many],
+      // Works on "the campus network": the word adds nothing, whatever a place is called.
+      [/\bCampus (?=(?:Network|Firewall)\b)/g, ""],
+      // On a campus, on a site; in a region; at a branch.
+      ...(b.site === "site" ? [] : [[/\bon (its|their|each|every|this|that|the|a|one|any|all) campus(es)?\b/gi, (m, w, pl) => `${like(m.split(" ")[0], b.site === "region" ? "In" : "At")} ${w} ${(pl ? many : one).toLowerCase()}`]]),
       ...(b.site === "region" ? [] : [[/\bin (this|that|the|each|every|one|a|any) campus\b/gi, (m, w) => `${m[0] === "I" ? "At" : "at"} ${w} ${one.toLowerCase()}`]]),
       [new RegExp(ART + String.raw`\bcampus(es)?\b`, "gi"), (m, a, gap, pl) => withArticle(a, gap, like(a ? m.slice(a.length + gap.length) : m, pl ? many : one))]);
     // … and plain "site" where it means the same; not a visit to one, photos of one, or work on one.
-    if (b.site !== "site") rules.push([/(\bon[ -]|\bbuilding |\bweb)?\b(sites?)\b(?!(?: |-)(?:visits?|photos?|work|works|survey|office|plan|manager|engineer|team|meeting|inspection|possession|preparation|clearance|handover)\b| in your browser|\. Allow)/gi,
+    if (b.site !== "site") rules.push([/(\bon[ -]|\bbuilding |\bweb)?\b(sites?)\b(?!\.[a-z]{3,4}\b)(?!(?: |-)(?:visits?|photos?|work|works|survey|office|plan|manager|engineer|team|meeting|inspection|possession|preparation|clearance|handover)\b| in your browser|\. Allow)/gi,
       (m, before, w) => (before ? m : like(w, /s$/i.test(w) ? many : one))]);
   }
   if (b.manager !== "pm" && MANAGER_WORDS[b.manager]) {
