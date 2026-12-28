@@ -126,7 +126,7 @@ html[data-slow] .c-line { opacity: 1; }
 .c-page::after { content: ""; position: absolute; inset: 40px 0 0; width: 50%; background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--ink) 5%, transparent), transparent); transform: translateX(-100%); animation: c-sheen 1.5s ease-in-out .5s infinite; }
 @keyframes c-sheen { to { transform: translateX(260%); } }
 .c-ring { display: none; position: absolute; width: 200px; height: 200px; margin: -100px 0 0 -100px; border-radius: 50%; will-change: transform, opacity;
-  background: radial-gradient(closest-side, transparent 84%, color-mix(in srgb, var(--i1) 55%, transparent) 93%, #fff 98.4%, transparent 100%); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--i0) 70%, transparent); }
+  background: radial-gradient(closest-side, transparent 88%, color-mix(in srgb, var(--i1) 34%, transparent) 94.5%, #fff 98.8%, transparent 100%); box-shadow: 0 0 10px 2px color-mix(in srgb, var(--i0) 70%, transparent); }
 @media (max-width: 1023px) {
   .c-side { display: none !important; } .c-tabs { display: block !important; } .c-top { left: 0; } .c-hero { left: 16px; right: 16px; top: 118px; height: 300px; } .c-row { left: 16px; right: 16px; top: 440px; }
 }

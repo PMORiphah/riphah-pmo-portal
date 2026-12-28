@@ -54,7 +54,7 @@ function start() {
   };
   const pack = () => {
     for (const s of $$("script[data-pack]")) { Object.assign(files, safe(() => JSON.parse(s.textContent), {})); s.remove(); }
-    for (const i of $$("img[data-look-img]", front || document)) {
+    if (fresh) for (const i of $$("img[data-look-img]", front)) {
       const p = `themes/looks/${i.dataset.lookImg}.webp`;
       if (!i.src && files[p]) { i.onload = () => i.classList.add("in"); i.src = address(p); }
     }
@@ -88,7 +88,7 @@ function start() {
   const under = (dir) => Object.fromEntries(Object.keys({ ...files, ...made }).filter((k) => k.startsWith(dir)).map((k) => [k, address(k)]));
   window.__FRONT__ = { part, pack, file: address, files: under, done, choice, analytics, run };
 
-  if (!fresh) { choose({ role, look, mode: "explore", fresh: false }); cover.wait(); return; }
+  if (!fresh) { front.remove(); choose({ role, look, mode: "explore", fresh: false }); cover.wait(); return; }
 
   // ── the start screen ──
   const river = startRiver($(".f-river"), { look, role });
