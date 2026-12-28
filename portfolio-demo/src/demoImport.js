@@ -6,7 +6,7 @@
 export { DemoImport } from "./live/ImportWindow.jsx";
 export { RestoreSnapshot } from "./live/RestoreSnapshot.jsx";
 export { isOwnList, isEven, standIn } from "./live/ownData.js";
-
+export { SampleMark } from "./live/SampleMark.jsx";
 export { isBudgeted } from "./live/budgeted.js";
 export { costOf, costName, earnedOf, budgetFlag, executingTitle, budgetLine, cashLine, releaseLine } from "./live/performance.js";
 

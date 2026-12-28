@@ -1,7 +1,7 @@
 // Portfolio demo build rules: the visitor's own project list, and repairs of the portal's own source that the live demo of November had. [name, pattern, replacement], see brand.mjs.
 export const LIVE_RULES = [
   // ── the visitor's own list (src/demoImport.js, src/live/) ──
-  ["App: demo import module", 'import { OriginalBudget } from "./OriginalBudget.jsx";', 'import { OriginalBudget } from "./OriginalBudget.jsx";\nimport { DemoImport, RestoreSnapshot, isBudgeted, takeImportWish, costOf, costName, earnedOf, budgetFlag, executingTitle, budgetLine } from "../portfolio-demo/src/demoImport.js";'],
+  ["App: demo import module", 'import { OriginalBudget } from "./OriginalBudget.jsx";', 'import { OriginalBudget } from "./OriginalBudget.jsx";\nimport { DemoImport, RestoreSnapshot, isBudgeted, takeImportWish, costOf, costName, earnedOf, budgetFlag, executingTitle, budgetLine, SampleMark } from "../portfolio-demo/src/demoImport.js";'],
   ["App: import window", "function ImportExcelModal({ T, session, lookups, onImported, onClose }) {", `function ImportExcelModal(props) { return <DemoImport {...props} kit={{ supa, loadXLSX, EXCEL_COLS, EXCEL_COL_LOOKUP, calcDurationMonths }} />; }
 function PortalImportModal({ T, session, lookups, onImported, onClose }) {`],
   ["App: import opens on request", "  const [showImport,   setShowImport]   = useState(false);", `  const [showImport,   setShowImport]   = useState(() => isPMO && takeImportWish());
@@ -31,12 +31,21 @@ function PortalImportModal({ T, session, lookups, onImported, onClose }) {`],
   ["Performance: cost in the table", "<td style={tdn}>{fmtM(r.amount_released)}</td>", "<td style={tdn}>{fmtM(costOf(r))}</td>"],
   ["Performance: budget words", '    over:        { label:"Over Budget", c:T.textOf(ROSE) },\n', '    over:        { label:"Over Budget", c:T.textOf(ROSE) },\n    no_cost:     { label:"No cost yet", c:T.dim },\n    no_budget:   { label:"No budget", c:T.dim },\n'],
   ["Performance: budget flag", /<(FlagBadge|Chip) flag=\{r\.budget_flag\} \/>/g, "<$1 flag={budgetFlag(r)} />"],
+  // ── pages that a list does not fill ──
+  ["App: sample mark in the top bar", "function TopBar({ T, title, subtitle,", "function TopBar({ T, title, subtitle, page,"],
+  ["App: sample mark beside the title", 'overflow:"hidden", textOverflow:"ellipsis" }}>{title}</h1>', 'overflow:"hidden", textOverflow:"ellipsis" }}>{title}<SampleMark T={T} page={page} /></h1>'],
+  ["App: the top bar knows its page", "T={T} title={pageInfo.title} subtitle={pageInfo.subtitle}", "T={T} title={pageInfo.title} subtitle={pageInfo.subtitle} page={page}"],
+  ["PMO Review: no proposals at all", ') : view === "waiting" ? (', `) : !q && !campus && !rows?.length ? (
+                  <EmptyState T={T} icon={Inbox} tone={T.info} title="No proposals yet" message="New proposals for your projects arrive here by themselves, with their figures checked and their files beside them." />
+                ) : view === "waiting" ? (`],
   // ── amounts that a list does not have ──
   ["dashboard: line under the budget picture", /const insight = `\$\{pc\(df, su\)\}[^\n]*\n/, "const insight = budgetLine(pc, su, df, ap, rl, pd);\n"],
   ["Cash flow: demo helpers", 'import {\n  Wallet, TrendingUp, Layers, Building2, CalendarRange,', 'import { cashLine, releaseLine, isEven } from "../portfolio-demo/src/demoImport.js";\nimport {\n  Wallet, TrendingUp, Layers, Building2, CalendarRange,'],
   ["Cash flow: line over the profile", 'insight={totals.peak\n            ? `', 'insight={cashLine(totals.peak\n            ? `'],
   ["Cash flow: end of that line", ': "Planned spend by month, with the running cumulative across the fiscal year"}', ': "Planned spend by month, with the running cumulative across the fiscal year", totals.peak, isEven(rows), fmtM)}'],
   ["Cash flow: release dates", 'footer={`Release dates are recorded against ${rel.length} project${rel.length===1?"":"s"}, so the actual line reflects only those.`}', "footer={releaseLine(rel)}"],
+  // ── links in the e-mail shown in its own frame ──
+  ["WelcomeEmail: links in the preview", "    if (d.scrollingElement) d.scrollingElement.scrollTop = y;", "    if (d.scrollingElement) d.scrollingElement.scrollTop = y;\n    window.__guardLinks?.(d);"],
   // ── the finished page never spells a real site code by chance ──
   // The minifier names variables G and I: "x - 7" can end up as those two characters and a 7, which the privacy scan rightly stops. Same sums, written so that it cannot.
   ["minus seven, minus fourteen", /([\w\])]) - (7|14)\b(?![.\w])/g, "$1 + -$2"],

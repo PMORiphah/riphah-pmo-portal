@@ -13,7 +13,7 @@ import { planImport } from "./planImport.js";
 import { saveImport } from "./saveImport.js";
 import { importLines, asTyped, FIELD_NAMES, PRIORITY_NAMES } from "./importText.js";
 import { sampleList, templateList, SAMPLE_NAME } from "./sampleFiles.js";
-import { lateByImport, hangingOn } from "./ownData.js";
+import { lateByImport, hangingOn, isSample } from "./ownData.js";
 import { CHOICES } from "./projectValues.js";
 
 const BIGGEST_FILE = 20 * 1048576, FIRST_ROWS = 5, MOST_ROWS = 60, NOTE = "A snapshot of today’s portfolio is saved first. The Activity Log can bring it back.";
@@ -79,7 +79,7 @@ export function DemoImport({ T, session, onImported, onClose, kit }) {
     const columns = columnReader({ portalColumns: kit.EXCEL_COLS, portalNames: kit.EXCEL_COL_LOOKUP, currency, mine: wordsOf(brand) });
     const found = readList(list.buffer, { XLSX, columns, currency, rates: CURRENCIES, ...fixes });
     if (found.error) return found;
-    return planImport(found, portal.current, { today: new Date().toISOString().slice(0, 10), stageLabel, months: kit.calcDurationMonths, setByHand: (p) => !portal.current.late.has(p.id) });
+    return planImport(found, portal.current, { isSample, today: new Date().toISOString().slice(0, 10), stageLabel, months: kit.calcDurationMonths, setByHand: (p) => !portal.current.late.has(p.id) });
   };
   const open = async (name, getBuffer, sample = false) => {
     setError(""); setHow({}); setFile({ name, sample }); setStep("reading");

@@ -49,10 +49,10 @@ function viewNames() {
 
 // ── what belongs to a project ──
 /** Rows that hang on another row: [table, its column, the other table]. */
-const HANGS_ON = [["comments", "parent_id", "comments"], ["comment_reads", "comment_id", "comments"], ["epdd_files", "pdd_id", "epdd_pdds"], ["epdd_reviews", "pdd_id", "epdd_pdds"], ["epdd_file_readings", "pdd_id", "epdd_pdds"],
+const HANGS_ON = [["board_report_recipients", "report_id", "board_reports"], ["comments", "parent_id", "comments"], ["comment_reads", "comment_id", "comments"], ["epdd_files", "pdd_id", "epdd_pdds"], ["epdd_reviews", "pdd_id", "epdd_pdds"], ["epdd_file_readings", "pdd_id", "epdd_pdds"],
   ["inventory_readings", "inventory_item_id", "inventory_items"], ["pmo_pr_documents", "task_id", "pmo_tasks"], ["document_readings", "attachment_id", "project_attachments"], ["media_readings", "attachment_id", "project_attachments"]];
-/** Free texts of the portal's own team and of the assistant: a row that names a removed project goes, linked or not. */
-const TEXTS = ["pmo_tasks", "pmo_achievements", "ai_suggestions", "ai_test_runs"];
+/** Free texts of the portal's own team, of the assistant and of the logs: a row that names a removed project goes, linked or not. */
+const TEXTS = ["pmo_tasks", "pmo_achievements", "ai_suggestions", "ai_test_runs", "activity_log", "notifications_log"];
 
 /** { table: [rows] } of everything that belongs to these projects. noneLeft: no project of the sample stays. */
 function belongings(projects, noneLeft) {
@@ -63,9 +63,9 @@ function belongings(projects, noneLeft) {
   for (const t of TEXTS) take(t, (r) => !r.project_id && !r.past_project_id && ((text) => names.some((n) => text.includes(n)))(JSON.stringify(r)));
   take("benefit_realization", (r) => r.fiscal_year === "FY 26-27" && codes.has(r.project_code));
   take("ai_daily", () => true);                                                                     // today's briefing was written about the old portfolio
-  if (noneLeft) {                                                                                   // lists that only speak of the sample's year
+  if (noneLeft) {                                                                                   // lists that only speak of the sample's year: proposals, carry forward, monthly reports
     const sample = (t) => new Set((seed.tables[t] || []).map((r) => r.id));
-    for (const t of ["epdd_pdds", "carry_forward_projects"]) { const s = sample(t); take(t, (r) => s.has(r.id)); }
+    for (const t of ["epdd_pdds", "carry_forward_projects", "board_reports"]) { const s = sample(t); take(t, (r) => s.has(r.id)); }
   }
   for (const [t, col, parent] of HANGS_ON) if (out[parent]) { const gone = new Set(out[parent].map((r) => r.id)); take(t, (r) => gone.has(r[col])); }
   const assigned = new Set((tables.project_assignments || []).filter((a) => !(out.project_assignments || []).includes(a)).map((a) => a.user_id));
