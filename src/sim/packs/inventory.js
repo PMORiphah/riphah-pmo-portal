@@ -47,9 +47,8 @@ export default {
       beats: [
         { say: "s28" },
         { do: "revealNav", arg: "inventory" },
-        { nav: "inventory", ready: `${SITES} .recharts-surface` },
+        { nav: "inventory", ready: `${SITES} .recharts-surface`, place: "[data-inv-kpis]", block: "start" },
         // The bars draw in once, in the page's first second and a half: go straight to them.
-        { scroll: "[data-inv-kpis]", block: "start", instant: true, force: true },
         { spot: [TOTAL] },
         // Then the largest site, with its card.
         { word: "largest", frac: 0.6 }, { scroll: `${SITES} .recharts-surface`, block: "center", force: true, when: () => !!p.site },

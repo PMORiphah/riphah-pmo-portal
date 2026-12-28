@@ -36,8 +36,7 @@ export default {
       ...(p.week ? [{ phrase: p.open ? "open task" : "work", frac: 0.5, spot: [WEEK], pad: 10 }] : []),
       { word: "and", frac: 0.35 }, { figures: true },   // the tasks leave the screen with the next step
       { click: SHOW, unless: () => H.selected(H.q(SHOW)), label: "Presentations" },
-      { wait: DECK, min: 1, label: "the presentations" },
-      { spot: [{ union: () => { const c = H.qa(DECK), top = c[0]?.offsetTop; return c.filter((e) => e.offsetTop === top); } }] },   // the first row
+      { wait: DECK, min: 1, label: "the presentations" },   // as they are, unlit: the line ends here
     ],
   }),
   guard: { nav: ["goals"] },

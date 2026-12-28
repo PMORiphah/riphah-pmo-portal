@@ -57,7 +57,7 @@ export default {
         // Its heading and its first lines: what it is, and how it reads.
         { scroll: BRIEF, block: "start", force: true },
         { spot: [{ union: () => [H.q("[data-ai-briefing-line] > div"), ...H.qa(ITEM).slice(0, 1)].filter(Boolean) }], fit: true, pad: 12 },
-        { after: 2.9 },   // AI Studio opens before its suggestions are said
+        { hold: 0.9, short: 0.7 }, { after: 2.9 },   // AI Studio opens before its suggestions are said
       ] : []),
       ...(p.open || p.read ? [
         { do: "revealNav", arg: "aistudio" },

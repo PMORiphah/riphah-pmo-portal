@@ -770,7 +770,10 @@ export class Director {
     if (b.ready) await this._wait({ page: true, wait: b.ready, text: b.text, count: b.count, min: b.min, label: b.label || `page ${id} ready` }, ctx);
     // The page is there but its first part may still be fading in: it is shown once it can be seen.
     if (b.ready && this.film && !this.rehearsal) await this._wait({ soft: true, timeout: 0.8, test: () => D.all(b.ready).some((e) => D.lightOf(e) > 0.35), label: b.label || `page ${id} faded in` }, ctx);
+    if (b.under) return;                                          // something more happens before the cover opens (a project is opened from its list)
     if (b.from && this.film) openOn(this.film, b.from);
+    const at = b.place && this.film && D.one(b.place);            // the page opens where its story is, not on its top
+    if (at) await this.film.scroll(at, { block: b.block || "center", instant: true });
     this.film?.ready();
     await this.film?.shown();
   }
@@ -795,6 +798,8 @@ export class Director {
     this._check("click", el, ctx);
     // What a click changes is not lit any more: the light goes out before the page does.
     if (!b.keep && this.film) { const lit = this.spot.lit; this.spot.clear(); if (lit && !this.rehearsal) await sleepRun(this.clock, 0.2, ctx.signal); }
+    // turn: this press opens another page (a project from its list), so it changes the way pages do.
+    if (b.turn && this.film && !this.rehearsal) { await this.film.turn(el, () => el.click(), b.turn); if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx); this.film.ready(); return this.film.shown(); }
     this.film?.press(el);
     el.click();
     if (b.then) await this._wait({ ...b.then, label: b.then.label || b.label }, ctx);
