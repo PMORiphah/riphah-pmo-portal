@@ -27,7 +27,10 @@ def main():
             names.append(a)
     names = names or sorted(f[:-4] for f in os.listdir(src) if f.endswith(".npz")); total = 0
     for n in names:
-        im = develop(np.load(f"{src}/{n}.npz")["rgb"].astype(np.float32), **recipe(n)); f = f"{OUT}/{n}.jpg"; r = save(im, f, kb); total += os.path.getsize(f); print(f"{n:22} {im.size[0]}x{im.size[1]}  {os.path.getsize(f) / 1000:5.1f} kB  q{r[0]}", flush=True)
+        im = develop(np.load(f"{src}/{n}.npz")["rgb"].astype(np.float32), **recipe(n)); f = f"{OUT}/{n}.jpg"; r = save(im, f, kb, lo=52)
+        if len(r[1]) > kb * 1000:      # very busy picture (hundreds of cables): a little smaller rather than blocky
+            im = im.resize((round(im.width * .84), round(im.height * .84)), 1); r = save(im, f, kb, lo=44)
+        total += os.path.getsize(f); print(f"{n:22} {im.size[0]}x{im.size[1]}  {os.path.getsize(f) / 1000:5.1f} kB  q{r[0]}", flush=True)
     print(f"{len(names)} pictures, {total / 1e6:.2f} MB")
 
 

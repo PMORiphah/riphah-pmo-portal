@@ -4,7 +4,7 @@ from .. import mats as T, rooms as B, site as S, props as P
 
 SIZE = (960, 1200)
 SEED = 51
-DEVELOP = dict(temp=.02, ev=-.22, contrast=1.55, sat=1.36, glow=.22)
+DEVELOP = dict(temp=.02, ev=-.22, contrast=1.55, sat=1.36, glow=.22, grain=.002, sharp=.25, soft=.7)
 
 
 def build():
