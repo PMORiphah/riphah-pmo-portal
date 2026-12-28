@@ -6,7 +6,7 @@ import { chromium } from "./pw.mjs"; import { build } from "esbuild"; import htt
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]?.startsWith("--") || process.argv[i + 1] === undefined ? true : process.argv[i + 1]; };
 const HERE = new URL("./", import.meta.url).pathname, ROOT = path.join(HERE, "../../"), out = arg("out", HERE + "out/decks"); fs.mkdirSync(out, { recursive: true });
 const entry = `import { ALL } from "./decks/index.js"; import { deckData } from "./decks/data.js"; import { still, sheet, fontsReady, ready } from "./decks/player.js"; import { paletteOf, DEFAULTS } from "./src/demoBrand.js"; Object.assign(window, { ALL0: ALL, ready, deckData, still, sheet, fontsReady, paletteOf, DEFAULTS });`;
-const js = (await build({ stdin: { contents: entry, resolveDir: path.join(HERE, "..") }, bundle: true, write: false, format: "iife", logLevel: "error" })).outputFiles[0].text;
+const js = (await build({ stdin: { contents: entry, resolveDir: path.join(HERE, "..") }, bundle: true, write: false, format: "iife", logLevel: "error", banner: { js: '"use strict";' } })).outputFiles[0].text;
 const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split("?")[0]); if (u === "/") { r.writeHead(200, { "content-type": "text/html" }); return r.end(`<!doctype html><meta charset=utf-8><link rel=stylesheet href=/public/sim/fonts/fonts.css><style>body{margin:0;background:#888}</style><div id=x></div><script>${js.replace(/<\/script/g, "<\\/script")}</script>`); }
   const f = path.join(ROOT, u); if (f.startsWith(ROOT) && fs.existsSync(f) && fs.statSync(f).isFile()) { r.writeHead(200, { "content-type": /css$/.test(f) ? "text/css" : /json$/.test(f) ? "application/json" : "application/octet-stream" }); return r.end(fs.readFileSync(f)); } r.writeHead(404); r.end(); });
 await new Promise((ok) => srv.listen(0, ok)); const base = `http://localhost:${srv.address().port}/`, b = await chromium.launch(); let bad = 0;
@@ -23,6 +23,7 @@ for (const size of String(arg("size", "land")).split(",")) {
       for (const k of Object.keys(T)) T[k] = keepT[k] || []; T.projects = P; }
     window.DD = deckData(seed.tables, { brand, media, today: "2026-10-15", words: { site: "site", sites: "sites", Site: "Site", Sites: "Sites", manager: "project manager", managers: "project managers", office: "PMO" } });
     window.ALL = ALL0.map((d) => ready(d, DD)).filter((d) => d.slides.length > 3 && (!d.ok || d.ok(DD)));
+    if (!kind) for (const d of ALL0) { const r = ALL.find((x) => x.id === d.id); if (r?.slides.length !== d.slides.length) throw new Error(`${d.id}: ${d.slides.filter((s) => !r?.slides.includes(s)).map((s) => s.name)} cannot be drawn`); }
     return ALL.map((d) => [d.id, d.slides.length]);
   }, [typeof arg("brand") === "string" ? arg("brand") : "", arg("data", "")]);
   const only = arg("deck") ? String(arg("deck")).split(",") : null, some = arg("slide") ? String(arg("slide")).split(",").map(Number) : null;

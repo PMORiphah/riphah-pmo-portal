@@ -22,7 +22,7 @@ export function build(deck, i, D, L) {
 /** The deck with only the slides that the data can fill: a visitor may delete a project, or bring a list without risks or dates. */
 export function ready(deck, D) {
   const L = sheet(), T = tones(D.colors), keep = [];
-  deck.slides.forEach((s, i) => { try { const p = pen(L, T[s.tone || deck.tone]), r = s.draw(p, L, T[s.tone || deck.tone], D) || {}; if (!/NaN|Infinity|undefined/.test(p.svg + p.lowSvg) && (r.line || []).every((q) => Number.isFinite(q[0]) && Number.isFinite(q[1]))) keep.push(i); } catch { /* left out */ } });
+  deck.slides.forEach((s, i) => { try { const p = pen(L, T[s.tone || deck.tone]), r = s.draw(p, L, T[s.tone || deck.tone], D) || {}; if (!/\bNaN\b|\bInfinity\b|\bundefined\b/.test((p.svg + p.lowSvg).replace(/href="[^"]*"/g, "")) && (r.line || []).every((q) => Number.isFinite(q[0]) && Number.isFinite(q[1]))) keep.push(i); } catch { /* left out */ } });
   const cards = deck.cards.map((i) => keep.indexOf(i)).filter((i) => i >= 0); for (let i = 0; cards.length < 4 && i < keep.length; i++) if (!cards.includes(i)) cards.push(i);
   return { ...deck, slides: keep.map((i) => deck.slides[i]), cards };
 }

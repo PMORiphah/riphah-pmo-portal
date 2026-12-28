@@ -4,6 +4,7 @@
 const STILL = (n, extra) => `<div dangerouslySetInnerHTML={{ __html: window.__DEMO_DECK__.still(d.id, ${n}) }} ${extra} />`;
 export const DECK_RULES = [
   ["Presentations: decks", /export const DECKS = \[[\s\S]*?\n\];\nconst FRAMES = 4;/, "export const DECKS = window.__DEMO_DECKS__;\nconst FRAMES = 4;"],
+  ["Presentations: order of the list", /const byDate = \[\.\.\.DECKS\][\s\S]*?, byDate\);/, "const sorted = DECKS;   // kept in order, and up to date, by src/demoDecks.js"],
   ["Presentations: site", 'export const SITE = "https://pmo-presentations.vercel.app/";', 'export const SITE = "";'],
   ["Presentations: link of a deck", /const deckUrl = \(id\) => `[^`]*`;/, "const deckUrl = (id) => window.__DEMO_DECK__.link(id);"],
   ["Presentations: address for the viewer", /const viewUrl = \(id\) => `[^`]*`;/, "const viewUrl = (id) => window.__DEMO_DECK__.url(id);"],
