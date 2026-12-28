@@ -13,7 +13,7 @@
 //     { say: id }                    start a line (the screen acts in the next frame)
 //     { endLine: true }              wait for the line to end and its minimum hold to pass
 //     { after: s }                   wait until the line has run s seconds (70 % in a short scene)
-//     { word: w, nth?, frac?, ifWord? } / { phrase: text|fn, frac?, ifWord? }
+//     { word: w, nth?, frac?, plus?, ifWord? } / { phrase: text|fn, frac?, plus?, ifWord? }   (plus: so many seconds later)
 //                                    wait until the line reaches that word (ifWord: skip the step when
 //                                    the spoken text does not have it); may carry an action too
 //     { presenter: "card"|"dock" }   the opening's presenter card, or the caption dock

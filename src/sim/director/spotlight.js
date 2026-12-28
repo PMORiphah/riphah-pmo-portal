@@ -74,10 +74,10 @@ export class Spotlight {
   step(now) {
     const n = this.nodes, dt = Math.min(400, now - this.last); this.last = now; if (!n) return; this.over = this.want || this.lamps.length ? this.dialog() : null; const w = this.want, free = this.film ? this.film.inPlace : true;
     if (w && free) {
-      const boxes = this.measure(w); w.still = boxes.length && same(boxes, w.boxes) ? w.still + 1 : 0; w.boxes = boxes;
-      if (!w.lit && boxes.length && (w.still >= SETTLE || now - w.at > PATIENCE)) {
+      const boxes = this.measure(w); w.still = boxes.length && same(boxes, w.boxes) ? w.still + 1 : 0; if (!w.still) w.since = now; w.boxes = boxes;
+      if (!w.lit && boxes.length && (w.still >= SETTLE || (w.still && now - w.since > 90) || now - w.at > PATIENCE)) {
         const first = !w.brought; w.brought = true;
-        if (first && this.film?.bring(w.list.flatMap((t) => all(t?.union ?? t)))) { w.still = 0; w.at = now; } else { w.lit = true; this.film?.framed(boxes, w); }
+        if (first && this.film?.bring(w.list.flatMap((t) => all(t?.union ?? t)))) { w.still = 0; w.since = w.at = now; } else { w.lit = true; this.film?.framed(boxes, w); }
       }
       if (w.lit) {
         const live = this.lamps.filter((l) => !l.out); boxes.map((b) => this.above(b)).forEach((b, i) => { if (live[i]) live[i].b = b; else this.lamps.push({ b, a: 0, wait: this.lamps.some((l) => l.out && l.a > 0.05) }); }); live.slice(boxes.length).forEach((l) => { l.out = true; });

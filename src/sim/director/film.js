@@ -170,6 +170,7 @@ export class Film {
   /** What is about to be lit lies under the caption bar or outside the window: its page moves first. True while it does. */
   bring(els) {
     const rs = els.filter((e) => document.body.contains(e)).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1), f = this.free; if (!rs.length) return false;
+    if (rs.every((r) => r.right <= (this.menuEdge || 0) + 4) && els.every((e) => (this.light.see(e)?.h || 0) > e.getBoundingClientRect().height * 0.9)) return false;   // the menu stands beside the bar: what can be seen of it stays where it is
     const top = Math.min(...rs.map((r) => r.top)), low = Math.max(...rs.map((r) => r.bottom)), room = f.bottom - f.top, tall = low - top > room - 24;
     if (tall ? top < f.top + room * 0.3 : top >= f.top && low <= f.bottom) return false; const moves = this.plan(els.find((e) => document.body.contains(e)), top, low - top, tall ? "start" : "nearest"); this.roll(moves); return moves.length > 0;
   }
