@@ -71,6 +71,7 @@ function answer(state,host,q){
     let m; if((m=/^\/view-(?:approvedpdd|pmoform)\/(\d+)$/.exec(p)))return html(viewPage(m[1]));
     if((m=/^\/pdd-dataprint\/(\d+)$/.exec(p)))return html(printPage(m[1]));
     if(s.big&&decodeURIComponent(p).endsWith('/'+s.big))return {status:200,headers:{'content-type':'application/pdf','content-length':String(49*1024*1024)},body:'%PDF'};
+    if(s.broken&&decodeURIComponent(p).endsWith('/'+s.broken))return {status:200,headers:{'content-type':'application/pdf','content-length':'5000'},body:'%PDF-1.4 the first part',cut:true};      // the line breaks in the middle
     if(/^\/public\/files\//.test(p))return {status:200,headers:{'content-type':'application/pdf'},body:'%PDF-1.4 made up '+p};
   }
   return {status:404,headers:{'content-type':'text/html'},body:'Not here'};

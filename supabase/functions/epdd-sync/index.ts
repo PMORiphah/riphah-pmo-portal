@@ -352,7 +352,7 @@ Deno.serve(async (req: Request) => {
     await tell("E-PDD has not been read today", why || "Open Chrome on your computer and sign in to E-PDD. The rest happens by itself.", [
       `New PDDs reach PMO Review through the PMO Sync extension in Chrome on your computer. It has not been able to read E-PDD today${last ? ` (last time: ${pkt(last)})` : ""}.`,
       why ? `The last try ended like this: ${why} Until it is solved, look at Manage PMO Form in E-PDD.`
-        : "Open Chrome, sign in to E-PDD, and leave Chrome open. The rest happens by itself; anything that arrived in the meantime comes in with the next reading. If you are signed in already, click the PMO Sync icon at the top of Chrome: it says what it needs. Until then, look at Manage PMO Form in E-PDD.",
+        : "Open Chrome, sign in to E-PDD, and leave Chrome open. The rest happens by itself; anything that arrived in the meantime comes in with the next reading. If you are signed in already, click the PMO Sync icon at the top of Chrome: it says what it needs. If there is no such icon, open chrome://extensions, switch on Developer mode and load PMO Sync again from its folder. Until then, look at Manage PMO Form in E-PDD.",
     ], `no reading since ${last ? pkt(last) : "the start"}`);
   };
   /** This work itself failed: noted for PMO Review, and the PMO is told when it is the third time in a row. */

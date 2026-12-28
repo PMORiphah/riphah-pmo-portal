@@ -25,7 +25,7 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
         const r=await fetch(at+q.url,{method:q.method,headers:Object.fromEntries(Object.entries(q.headers).filter(([k])=>!['host','connection','content-length'].includes(k))),body:body.length?body:undefined});
         res.writeHead(r.status,Object.fromEntries([...r.headers].filter(([k])=>!['content-encoding','content-length','transfer-encoding'].includes(k)))); return res.end(Buffer.from(await r.arrayBuffer()));
       }
-      const a=answer(state,host,q); if(a.wait)await nap(a.wait); res.writeHead(a.status,a.headers); res.end(a.body||'');
+      const a=answer(state,host,q); if(a.wait)await nap(a.wait); res.writeHead(a.status,a.headers); if(a.cut){res.write(a.body);return setTimeout(()=>res.destroy(),40);} res.end(a.body||'');
     });});
   await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const port=srv.address().port;
   // The strictest setting a person can choose: third-party cookies blocked. The two sites must be read all the same.
@@ -128,14 +128,18 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
       const got=()=>[95,96,97].map(i=>!db.T.epdd_pdds.find(x=>x.id===i).detail_needed+' '+db.T.epdd_files.find(f=>f.pdd_id===i&&f.category==='charter_html').status).join(); assert.equal(got(),'true stored,false stored,true stored'); state.epdd.away=''; await sync(); db=await look(); assert.equal(got(),'true stored,true stored,true stored');
       const two=db.T.epdd_files.filter(f=>f.pdd_id===95&&!/charter/.test(f.category)), n=sent.length; for(const f of two)await set({patch:['epdd_files',f.id,{status:'failed',attempts:3}]}); state.epdd.big=two[1].file_name; await sync(); db=await look();
       assert.deepEqual(two.map(f=>db.T.epdd_files.find(x=>x.id===f.id)).map(f=>[f.status,f.attempts,f.error]),[['stored',4,null],['failed',4,'The file is over 48 MB']]); assert.deepEqual(sent.slice(n).filter(x=>x.url.includes('file=')).map(x=>/file=(\d+)/.exec(x.url)[1]),[String(two[0].id)],'the big one was not sent');
-      state.epdd.waiting=[...waiting,pdd(92,{waiting:true})]; await sync(); step('a PDD page that sends you elsewhere, or a file that is too big, does not hold up the others');
+      const file=async()=>{const f=(await look()).T.epdd_files.find(x=>x.id===two[0].id);return [f.status,f.attempts,f.error];}; await set({patch:['epdd_files',two[0].id,{status:'failed',attempts:3}]}); state.epdd.broken=two[0].file_name;
+      s=await sync(); assert.equal(s.epdd.state,'ok'); assert.deepEqual(await file(),['failed',4,'E-PDD did not send the whole file'],'counted, so that it is given up one day'); state.epdd.broken=''; await sync(); assert.deepEqual(await file(),['stored',5,null]);
+      state.epdd.waiting=[...waiting,pdd(92,{waiting:true})]; await sync(); step('a PDD page that sends you elsewhere, a file that is too big or breaks off, does not hold up the others');
     }
 
     // Signed out after weeks of work: one message, one badge.
     await sw.evaluate(async()=>{for(const k of Object.keys(await chrome.notifications.getAll()))await chrome.notifications.clear(k);await chrome.storage.local.remove('told');}); state.epdd.in=false; s=await sync(); assert.deepEqual([s.epdd.state,s.ps.state],['signin','ok']); assert(s.epdd.at); assert.equal(await badge(),'!');
-    const seen=()=>sw.evaluate(async()=>Object.keys(await chrome.notifications.getAll()).length); for(let i=0;i<60&&!await seen();i++)await nap(50); assert.equal(await seen(),1); await sw.evaluate(()=>chrome.notifications.clear('signin')); await sync(); await nap(400); assert.equal(await seen(),0,'once a day'); state.epdd.in=true; s=await sync(); assert.equal(s.epdd.state,'ok'); step('signed out of E-PDD: one message a day');
+    const seen=()=>sw.evaluate(async()=>Object.keys(await chrome.notifications.getAll()).length); for(let i=0;i<60&&!await seen();i++)await nap(50); assert.equal(await seen(),1); await sw.evaluate(()=>chrome.notifications.clear('signin')); await sync(); await nap(400); assert.equal(await seen(),0,'once a day'); state.epdd.in=true; s=await sync(); assert.equal(s.epdd.state,'ok');
+    state.epdd.in=false; await sync(); await nap(300); assert.equal(await seen(),0,'not twice in an hour'); await sw.evaluate(()=>chrome.storage.local.set({told:{epdd:Date.now()-61*60000}})); await sync(); for(let i=0;i<60&&!await seen();i++)await nap(50); assert.equal(await seen(),1,'signed in, read, and signed out again');
+    await sw.evaluate(()=>chrome.notifications.clear('signin')); await sync(); await nap(300); assert.equal(await seen(),0); state.epdd.in=true; s=await sync(); assert.equal(s.epdd.state,'ok'); step('signed out of E-PDD: one message a day, and one more when you had signed in since');
     // The same in the window, and its buttons.
-    state.epdd.in=false; await win.locator('#sync').click(); await shows({head:'Reading PS and E-PDD',sync:'off'}); await done(); await shows({head:'Sign in to E-PDD again',line:/^Nothing new from E-PDD since /,rows:[/tick/,/tick/,/^Last read .*\[Sign in\]$/]});
+    state.epdd.in=false; state.ps.slow=600; await win.locator('#sync').click(); await shows({head:'Reading PS and E-PDD',sync:'off'}); await done(); state.ps.slow=0; await shows({head:'Sign in to E-PDD again',line:/^Nothing new from E-PDD since /,rows:[/tick/,/tick/,/^Last read .*\[Sign in\]$/]});
     const opened=ctx.waitForEvent('page'); state.epdd.in=true; await press('epdd'); assert.match((await opened).url(),/^https:\/\/pmo\.riphah\.edu\.pk\/|^about:blank$/); await shows({head:'Everything is up to date',rows:[/tick/,/tick/,/tick/]}); await done();
     await win.locator('#pause').click(); await shows({head:'Paused',next:'Every 30 minutes when you resume',pause:'Resume'}); assert.deepEqual(await alarms(),[]); await win.locator('#pause').click(); await shows({head:'Everything is up to date',pause:'Pause'}); await done(); step('the window: Sync now, Sign in, Pause and Resume');
     s=await say('pause'); assert.deepEqual([s.paused,s.next],[true,null]); assert.deepEqual(await alarms(),[]); s=await say('resume'); assert(!s.paused&&s.next); await done(); step('pause and resume');

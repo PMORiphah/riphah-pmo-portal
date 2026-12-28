@@ -8,7 +8,8 @@ there, and nobody should try to work around such a check. The PMO's Chrome is si
 
 ## Install (once)
 
-1. Unzip the file. In Chrome open `chrome://extensions` and switch on **Developer mode** (top right).
+1. Unzip the file into a folder that stays, for example `Documents`, not `Downloads`: Chrome loads PMO Sync from it at every start, and without the folder it is gone without a word.
+   In Chrome open `chrome://extensions` and switch on **Developer mode** (top right).
 2. Remove the old **Project Sync**, if it is there. Press **Load unpacked** and choose the unzipped folder.
 3. Pin it: the puzzle piece beside the address bar, then the pin next to **PMO Sync**.
 4. Open its window. It shows what is still missing: open the PMO Portal (being signed in there as a PMO member links it, there is no key to copy),
@@ -16,7 +17,9 @@ there, and nobody should try to work around such a check. The PMO's Chrome is si
 
 After that: keep Chrome open, and sign in to PS and E-PDD again when they have signed you out (an orange **!** on the icon and a message say so).
 Leave **Developer mode** on: without it Chrome switches the extension off at its next start, and nothing can tell you.
-A newer version: put its files over the old ones in the same folder and press the round arrow on the extension's card.
+A newer version: unzip it and press **Load unpacked** again. It takes the old one's place and keeps the link, from whichever folder it comes (the `key` in the manifest
+gives every version the same identity; it is a public key, its private half was never kept). Never take that `key` out or change it: Chrome would then drop the extension at every start.
+Only the folder of version 1.1 ("Project Sync") must not be used again while 1.1 is still installed.
 
 ## How it works
 
