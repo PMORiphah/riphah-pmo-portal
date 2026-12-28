@@ -13,6 +13,7 @@
 //   {reportId} {galleryCampus} {firstPhotoId}, filled from the plan by build.js.
 
 import { PACKS, PACK_LINES } from "../packs/index.js";
+import { PAST_LABEL } from "../../allProjects/flags.js";
 
 // The running order. A scene's number is only its name: 0 to 20 are the first Simulation's, 21 to 33 came on 28 Dec 2026 (packs/).
 export const CHAPTERS = Object.freeze([
@@ -33,7 +34,7 @@ export function orderOf(plan) { const at = new Map([...chaptersOf(plan).flatMap(
 /** The page each scene shows, as the gold line over the sentence names it ("3/6 · Control · Risk Register"). */
 export const TITLES = Object.freeze({ portal: "Riphah PMO Portal", 0: "Opening", 1: "Capex Dashboard", 2: "Investments", 3: "PDD Status", 4: "From approved to paid",
   5: "Project Cashflows", 6: "Projects", 7: "Documents", 8: "Work breakdown", 9: "Timeline & Schedule", 10: "Performance", 11: "Risk Register", 12: "Campus Compare",
-  13: "Assign PM", 14: "User Management", 15: "Updates", 16: "Past Projects", 17: "Gallery", 18: "Monthly Report", 19: "Team & About", 20: "Closing",
+  13: "Assign PM", 14: "User Management", 15: "Updates", 16: PAST_LABEL, 17: "Gallery", 18: "Monthly Report", 19: "Team & About", 20: "Closing",
   ...Object.fromEntries(PACKS.map((p) => [p.scene, p.title])) });
 
 const HERO = '[data-tour="hero-total"]';

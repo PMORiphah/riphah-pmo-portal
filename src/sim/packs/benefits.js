@@ -34,7 +34,8 @@ export default {
       { say: "s30" },
       { do: "revealNav", arg: "benefits" },
       { nav: "benefits", ready: COUNT },
-      { spot: [COUNT], pad: 5 },
+      // The headline and the line under it, as the page prints them.
+      { spot: [{ union: `${COUNT}, [data-tour="benefits-sub"]` }], pad: 10, fit: true },
       ...(p.done ? [
         // The headline counts up, then the ring: each slice steps out as its benefit is named.
         { word: "expected", frac: 0.45, scroll: MIX, block: "center" },
