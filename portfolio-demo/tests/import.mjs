@@ -88,7 +88,7 @@ async function run(list, phone, last) {
   if (last) {
     const restored = async () => (await pg.evaluate(() => JSON.stringify(window.__DEMO__.tables.projects))) === before;
     await go("log");
-    await pg.getByRole("button", { name: /Bring back the \d+ projects/ }).first().click(); await pg.waitForTimeout(400);
+    await pg.getByRole("button", { name: /^Bring back the \d+ projects/ }).first().click(); await pg.waitForTimeout(400);
     const yes = pg.getByRole("button", { name: /^(Bring (them|it) back|Restore|Yes)/ }); if (await yes.count()) await yes.first().click();
     await pg.waitForTimeout(3500);
     check(await restored(), "the snapshot does not bring the same projects back");

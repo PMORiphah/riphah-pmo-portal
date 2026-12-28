@@ -54,18 +54,19 @@ const HANGS_ON = [["board_report_recipients", "report_id", "board_reports"], ["c
 /** Free texts of the portal's own team, of the assistant and of the logs: a row that names a removed project goes, linked or not. */
 const TEXTS = ["pmo_tasks", "pmo_achievements", "ai_suggestions", "ai_test_runs", "activity_log", "notifications_log"];
 
-/** { table: [rows] } of everything that belongs to these projects. noneLeft: no project of the sample stays. */
-function belongings(projects, noneLeft) {
+/** { table: [rows] } of everything that belongs to these projects. noneLeft: no project of the sample stays; another: no project of before stays. */
+function belongings(projects, noneLeft, another) {
   const ids = new Set(projects.map((p) => p.id)), codes = new Set(projects.filter((p) => sampleIds.has(p.id)).map((p) => p.code)), views = viewNames(), out = {};
   const take = (t, test) => { const rows = Array.isArray(tables[t]) ? tables[t].filter(test) : []; if (rows.length) out[t] = [...new Set([...(out[t] || []), ...rows])]; };
   for (const t of Object.keys(tables)) if (t !== "projects" && !views.has(t)) take(t, (r) => ids.has(t === "epdd_pdds" ? r.linked_project_id : t === "carry_forward_projects" ? r.id : r.project_id));
   const names = projects.filter((p) => sampleIds.has(p.id)).map((p) => p.name);
   for (const t of TEXTS) take(t, (r) => !r.project_id && !r.past_project_id && ((text) => names.some((n) => text.includes(n)))(JSON.stringify(r)));
   take("benefit_realization", (r) => r.fiscal_year === "FY 26-27" && codes.has(r.project_code));
+  if (another) take("board_reports", () => true);                                                    // a monthly report speaks of the portfolio it was built from
   take("ai_daily", () => true);                                                                     // today's briefing was written about the old portfolio
-  if (noneLeft) {                                                                                   // lists that only speak of the sample's year: proposals, carry forward, monthly reports
+  if (noneLeft) {                                                                                   // lists that only speak of the sample's year: proposals, carry forward
     const sample = (t) => new Set((seed.tables[t] || []).map((r) => r.id));
-    for (const t of ["epdd_pdds", "carry_forward_projects", "board_reports"]) { const s = sample(t); take(t, (r) => s.has(r.id)); }
+    for (const t of ["epdd_pdds", "carry_forward_projects"]) { const s = sample(t); take(t, (r) => s.has(r.id)); }
   }
   for (const [t, col, parent] of HANGS_ON) if (out[parent]) { const gone = new Set(out[parent].map((r) => r.id)); take(t, (r) => gone.has(r[col])); }
   const assigned = new Set((tables.project_assignments || []).filter((a) => !(out.project_assignments || []).includes(a)).map((a) => a.user_id));
@@ -144,7 +145,7 @@ export const portfolioNow = () => ({ currency: "PKR", project_count: tables.proj
  *  monthly plan; the snapshot keeps what was. */
 export function leave(goneIds, snapshotId, imported = []) {
   const snapshot = tables.snapshots.find((s) => s.id === snapshotId), before = snapshot ? unpack("projects", snapshot.data.projects) : tables.projects, ids = new Set(goneIds);
-  const gone = tables.projects.filter((p) => ids.has(p.id)), noneLeft = !tables.projects.some((p) => isCapex(p) && sampleIds.has(p.id) && !ids.has(p.id)), away = belongings(gone, noneLeft);
+  const gone = tables.projects.filter((p) => ids.has(p.id)), noneLeft = !tables.projects.some((p) => isCapex(p) && sampleIds.has(p.id) && !ids.has(p.id)), away = belongings(gone, noneLeft, before.filter(isCapex).every((p) => ids.has(p.id)));
   takeOut("projects", gone);
   for (const [t, rows] of Object.entries(away)) takeOut(t, rows);
   const oldPlan = evenPlan(imported);

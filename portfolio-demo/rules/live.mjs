@@ -44,6 +44,14 @@ function PortalImportModal({ T, session, lookups, onImported, onClose }) {`],
   ["Cash flow: line over the profile", 'insight={totals.peak\n            ? `', 'insight={cashLine(totals.peak\n            ? `'],
   ["Cash flow: end of that line", ': "Planned spend by month, with the running cumulative across the fiscal year"}', ': "Planned spend by month, with the running cumulative across the fiscal year", totals.peak, isEven(rows), fmtM)}'],
   ["Cash flow: release dates", 'footer={`Release dates are recorded against ${rel.length} project${rel.length===1?"":"s"}, so the actual line reflects only those.`}', "footer={releaseLine(rel)}"],
+  // ── Monthly Report: a visitor's list came in this month, there is nothing to report before it ──
+  ["BoardReport: demo helpers", 'import { canEditPmo } from "./headView.js";\nimport { PageHero, GoldButton, KpiGrid, KCard, SectionHead, PhoneCards, NameCell, StageDots', 'import { isOwnList } from "../portfolio-demo/src/demoImport.js";\nimport { canEditPmo } from "./headView.js";\nimport { PageHero, GoldButton, KpiGrid, KCard, SectionHead, PhoneCards, NameCell, StageDots'],
+  ["BoardReport: months of an own list", "while (ym >= FIRST_YM) {", "while (ym >= firstYm()) {"], ["BoardReport: months that can be built", "!future && m >= FIRST_YM;", "!future && m >= firstYm();"],
+  ["BoardReport: first month", "const monthsUpToNow = () =>", "const firstYm = () => (isOwnList() ? ymNow() : FIRST_YM);\nconst monthsUpToNow = () =>"],
+  ["reportCalc: demo helpers", "/* ── The projects as they stood at a moment", 'import { isOwnList } from "../portfolio-demo/src/live/ownData.js";\n/* ── The projects as they stood at a moment'],
+  ["reportCalc: a list that was brought in", '} else if (e.action === "created") {\n      state.delete(id);', '} else if (e.action === "created") {\n      if (!isOwnList()) state.delete(id);      // brought in, not begun: nothing "moved to Approved" that day'],
+  // ── the robot in the corner never stands on "Next" ──
+  ["Projects: page buttons beside the robot", "padding:`${SP.sm}px ${vpP.isCompact ? SP.md : SP.xl}px`,\n          borderTop:`1px solid ${T.border}`, background:T.surface,", "padding:`${SP.sm}px ${vpP.isCompact ? 76 : 92}px ${SP.sm}px ${vpP.isCompact ? SP.md : SP.xl}px`,\n          borderTop:`1px solid ${T.border}`, background:T.surface,"],
   // ── links in the e-mail shown in its own frame ──
   ["WelcomeEmail: links in the preview", "    if (d.scrollingElement) d.scrollingElement.scrollTop = y;", "    if (d.scrollingElement) d.scrollingElement.scrollTop = y;\n    window.__guardLinks?.(d);"],
   // ── the finished page never spells a real site code by chance ──
