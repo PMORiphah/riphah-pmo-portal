@@ -501,7 +501,8 @@
           // A reload started by code (the portal reloads once when a page chunk is missing) would
           // drop the data: refused while the simulation holds it.
           if (holdReload && e.cancelable) { e.preventDefault(); toast(NA); return; }
-          reloading = true; return;
+          if (!holdReload) reloading = true;     // while the film holds its data the leave-page question stays (beforeunload)
+          return;
         }
         var dest = e.destination ? e.destination.url : '';
         if (e.hashChange || (e.destination && e.destination.sameDocument)) {

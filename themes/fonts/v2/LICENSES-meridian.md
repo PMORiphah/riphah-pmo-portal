@@ -1,4 +1,4 @@
-# Fonts used by the Noon theme (Version 2.0; schema key `meridian`)
+# Fonts used by the Aqua theme (Version 2.0; schema key `meridian`)
 
 All three are SIL Open Font License 1.1 (OFL-1.1), latin subset, variable weight, from Fontsource 5.3.0.
 
