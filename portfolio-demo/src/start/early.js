@@ -7,6 +7,7 @@
 //   file(path)    one of those files as an address; files(folder): all of a folder { path: address }
 //   done()        everything is here: the portal's program can run
 //   choice        promise of { role, look, mode, fresh }: the program's first line waits for it (gate.js)
+//   leave(to)     covers the page before it goes ("open": the portal comes back; "start": the start screen)
 //   analytics     the one running copy of demoAnalytics.js (the program uses it too)
 import { lockReason, showLock } from "../demoLock.js";
 import * as analytics from "../demoAnalytics.js";
@@ -14,7 +15,8 @@ import { LOOKS, LOOK_IDS, writeLook } from "./looks.js";
 import { roleTitle } from "./texts.js";
 import { ROLE_KEY, ENTERED_KEY, roleOf } from "./who.js";
 import { startRiver } from "./stage.js";
-import { makeCover } from "./cover.js";
+import { makeCover, leave } from "./cover.js";
+import { ORG_KEY, fromLink } from "./link.js";
 
 const html = document.documentElement, $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const safe = (f, d = null) => { try { return f(); } catch { return d; } };
@@ -26,10 +28,16 @@ function start() {
   const fresh = html.dataset.front !== "open", calm = matchMedia("(prefers-reduced-motion: reduce)");
   let role = roleOf(safe(() => localStorage.getItem(ROLE_KEY))) || "pmo", look = LOOKS[html.dataset.look] ? html.dataset.look : "original-dark";
   let ready, choose; const all = new Promise((r) => { ready = r; }), choice = new Promise((r) => { choose = r; });
-  const cover = makeCover({ fresh });
+  const cover = makeCover();
+
+  // The Original can turn light or dark while the portal is open (rules/looks.mjs): what stands around it follows.
+  window.__DEMO_MODE__ = (m) => { if (!LOOKS[html.dataset.look].theme) html.dataset.look = m === "light" ? "original-light" : "original-dark"; };
+  keepChange();
 
   setContext({ role: fresh ? null : role });
   startAnalytics();
+  const prepared = fromLink();
+  if (prepared) track("feature_used", { feature: "prepared_link" });
 
   // ── what has arrived ──
   const born = performance.now();
@@ -86,11 +94,14 @@ function start() {
 
   // all files under one folder, by the rest of their name (the documents and photos)
   const under = (dir) => Object.fromEntries(Object.keys({ ...files, ...made }).filter((k) => k.startsWith(dir)).map((k) => [k, address(k)]));
-  window.__FRONT__ = { part, pack, file: address, files: under, done, choice, analytics, run };
+  window.__FRONT__ = { part, pack, file: address, files: under, done, choice, leave, analytics, run };
 
   if (!fresh) { front.remove(); choose({ role, look, mode: "explore", fresh: false }); cover.wait(); return; }
 
   // ── the start screen ──
+  // A visitor who has put their own name on the portal ("Make it yours", or a link prepared for them) is greeted by it.
+  const org = safe(() => String(JSON.parse(localStorage.getItem(ORG_KEY) || "{}").name || "").trim());
+  if (org) { const b = $(".f-brand b", front), s = $(".f-brand small", front); b.textContent = org; s.textContent = prepared ? "Capital Projects Portal, prepared for you" : "Capital Projects Portal, interactive demo"; }
   const river = startRiver($(".f-river"), { look, role });
   const radios = (sel, value) => { for (const b of $$(sel, front)) { const on = value(b); b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; } };
   const setRole = (id) => { role = id; front.dataset.role = id; radios(".dm-role", (b) => b.dataset.role === id); $("[data-as]", front).textContent = roleTitle(id); river.role(id); };
@@ -153,5 +164,17 @@ function start() {
   }
 }
 
+// The portal's own change of look ("Applying …") reloads the page: its screen is kept as it is, and put back by boot.js.
+function keepChange() {
+  addEventListener("pagehide", () => {
+    const a = document.getElementById("pmo-apply"); if (!a || "kept" in a.dataset) return;
+    const c = a.cloneNode(true); c.className = "resumed now"; c.querySelector("canvas")?.remove();
+    safe(() => sessionStorage.setItem("cpp-demo-apply", JSON.stringify({ at: Date.now(), html: c.outerHTML })));
+  });
+  const old = $("#pmo-apply[data-kept]"); if (!old) return;
+  const o = new MutationObserver(() => { if ($$("#pmo-apply").length > 1) gone(); }), gone = () => { o.disconnect(); old.remove(); };
+  o.observe(html, { childList: true }); setTimeout(gone, 15000);
+}
+
 const reason = lockReason();
-if (reason) { showLock(reason); window.__FRONT__ = { part() {}, pack() {}, done() {}, file: () => "data:,", files: () => ({}), run() {}, choice: new Promise(() => {}), analytics }; } else start();
+if (reason) { showLock(reason); window.__FRONT__ = { part() {}, pack() {}, done() {}, file: () => "data:,", files: () => ({}), run() {}, choice: new Promise(() => {}), leave: async () => {}, analytics }; } else start();

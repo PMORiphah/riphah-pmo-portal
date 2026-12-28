@@ -4,8 +4,21 @@
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const frames = (n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); });
 
-export function makeCover({ fresh }) {
+let frame = "";                    // the cover as the page brought it, for the way out
+/** Covers the page before it is loaded again, with what the next page begins with: no flash between the two. */
+export async function leave(to = "open") {
+  if (document.getElementById("demo-curtain") || document.getElementById("pmo-apply") || !frame) return;
+  document.getElementById("f-cover")?.remove();
+  document.body.insertAdjacentHTML("beforeend", frame);
+  const el = document.getElementById("f-cover");
+  if (to === "start") el.firstElementChild.replaceChildren();
+  el.lastElementChild.remove(); el.style.cssText = "display:block;z-index:2147483000";
+  await el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 60 : 200, easing: "ease-out" }).finished.catch(() => {});
+}
+
+export function makeCover() {
   const el = document.getElementById("f-cover"), html = document.documentElement;
+  frame = el?.outerHTML || "";
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const end = () => { el?.remove(); html.dataset.front = "in"; html.style.removeProperty("--got"); delete html.dataset.got; delete html.dataset.slow; };
   return {
