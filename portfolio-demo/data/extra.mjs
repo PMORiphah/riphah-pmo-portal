@@ -71,14 +71,7 @@ export function extraTables(t, { NOW, uid, byKey }) {
   ].filter((x) => x.project_id);
 
   /* ── E-mail and push log (what the portal sent) ── */
-  const notifications_log = [];
-  const N = (channel, to, code, detail, at) => notifications_log.push({ id: 7000 + notifications_log.length, channel, status: "sent", recipient_id: to?.id ?? null,
-    recipient_address: to ? `${to.username}@university.example` : null, project_code: code, detail, created_at: at });
-  for (const d of ["2026-10-09", "2026-10-12", "2026-10-13", "2026-10-14", "2026-10-15"]) N("email-digest", PMO, null, "Weekday deadline digest", `${d}T04:00:00Z`);
-  for (const c of t.comments.filter((x) => x.author_role === "pmo").slice(0, 6)) { const p = byId(c.project_id), m = pmOf(c.project_id); if (m) N("email", m, p?.code, `Update on ${p?.name}`, c.created_at); }
-  N("epdd-push", PMO, null, "New proposal PDD-2027-024", "2026-10-14T11:26:00Z");
-  N("epdd-email", PMO, null, "New proposal PDD-2027-024", "2026-10-14T11:26:30Z");
-  notifications_log.sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const notifications_log = [];   // filled by world/activity.mjs
 
   return { project_payments, inventory_items, inventory_readings, project_todos, lessons_learned, benefits_realized, notifications_log, snapshots: [], epdd_sync_runs: [
     { id: 1, started_at: "2026-10-15T05:25:00Z", finished_at: "2026-10-15T05:25:06Z", trigger: "cron", ok: true, listed: 12, new_count: 0, updated_count: 0, details_read: 0, files_stored: 0, files_failed: 0, error: null }] };
