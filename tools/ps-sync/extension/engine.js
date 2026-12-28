@@ -108,11 +108,11 @@ async function readEpdd(run){
 }
 /** The pages the portal still misses (approval history, the PDD as printed, a file it could not get by itself). What fails is asked for again next time. */
 async function bringPages(run,want,no){
-  const LIMIT=48*1024*1024; let pages=[],away=null;                                    // away: the page before this one, when E-PDD sent us elsewhere
+  const LIMIT=48*1024*1024; let pages=[],away=null,silent=0;                           // away: the page before this one, when E-PDD sent us elsewhere
   const hand=async()=>{if(pages.length){const p=pages;pages=[];await send(run,'epdd-intake',{schema_version:'epdd-pages.v1',run:no,pages:p},'epdd');}};
   for(const {kind,id,of,url} of want){
     try{
-      const r=await visit(run,'epdd',url,{wait:60_000}), type=r.headers.get('content-type')||'';
+      const r=await visit(run,'epdd',url,{wait:kind==='file'?120_000:60_000}), type=r.headers.get('content-type')||'';
       if(away){pages.push({...away,failed:'E-PDD sent us to another page'});away=null;}      // it was that page only: you are still signed in
       if(kind==='file'){
         const file=/html/i.test(type)?null:Number(r.headers.get('content-length'))>LIMIT?{size:Infinity}:await r.blob();
@@ -122,11 +122,16 @@ async function bringPages(run,want,no){
         const html=await r.text(), asked=kind==='view'?/su_head_name|Approval History/i:/PROJECT DESCRIPTION DOCUMENT/i;
         pages.push(asked.test(html)?{kind,id,of,html:kind==='view'?approvalPart(html):bare(html,true)}:{kind,id,failed:'E-PDD showed another page'});
       }
+      silent=0;
     }catch(e){
       if(run.off.aborted)throw e;
       if(e.site==='pmo'||away&&e.state==='signin'&&!e.status)break;                      // twice in a row: E-PDD has signed you out
       if(e.status)pages.push({kind,id,failed:`E-PDD answered ${e.status}`});
       else if(e.state==='signin')away={kind,id};
+      else{
+        if(kind==='file')pages.push({kind,id,failed:e instanceof Trouble?e.message:'E-PDD did not send the whole file'});      // counted: a file that nobody can bring is given up one day
+        if(++silent>2)break;                                                          // three in a row: E-PDD does not answer any more
+      }
     }
     if(pages.length>=8)await hand();
   }
@@ -184,8 +189,9 @@ void(async()=>{
   await begin();
 })();
 chrome.runtime.onInstalled.addListener(async({reason})=>{
-  // A PMO Portal that is open already does not have portal.js yet. If you are signed in there, it links this Chrome by itself.
-  for(const t of await chrome.tabs.query({url:HOME.pmo+'*'}).catch(()=>[]))await chrome.scripting.executeScript({target:{tabId:t.id},files:['portal.js']}).catch(()=>{});
+  // A PMO Portal that is open already does not have portal.js yet. If you are signed in there, it links this Chrome by itself. Not waited for: Chrome
+  // may have put that tab to sleep.
+  for(const t of await chrome.tabs.query({url:HOME.pmo+'*'}).catch(()=>[]))void chrome.scripting.executeScript({target:{tabId:t.id},files:['portal.js']}).catch(()=>{});
   await begin();
   if(reason==='install'&&!(await local.get('key')).key)await chrome.runtime.openOptionsPage().catch(()=>{});
 });
@@ -209,13 +215,14 @@ async function face(s){
   await chrome.action.setBadgeBackgroundColor({color:'#E8833A'}); await chrome.action.setBadgeText({text:needsYou||fault?'!':''});
   await chrome.action.setTitle({title:'PMO Sync'+(needsYou?': please sign in':fault?': something did not work':s.paused?': paused':'')});
 }
-/** One quiet message when a site you have used before has signed you out: once a day, and again when you had been in for an hour since. */
+/** One quiet message when a site you have used before has signed you out: once a day, and again when it had been read since; never twice in an hour. */
 async function askToSignIn(){
   const s=await local.get(null),now=Date.now(),day=t=>new Date(t).toDateString(),told={...s.told};
   if(!s.key||s.paused)return;
-  for(const x in told)if(s[x]?.state==='ok'&&now-told[x]>60*MINUTE)delete told[x];
-  const out=['ps','epdd'].filter(x=>s[x]?.state==='signin'&&s[x].at&&!(told[x]&&day(told[x])===day(now)));
+  const may=x=>!told[x]||day(told[x])!==day(now)||s[x].at>told[x]&&now-told[x]>60*MINUTE;
+  const out=['ps','epdd'].filter(x=>s[x]?.state==='signin'&&s[x].at&&may(x));
   out.forEach(x=>told[x]=now); await local.set({told}); if(!out.length)return;
+  await chrome.notifications.clear('signin').catch(()=>{});                            // Windows may keep quiet about a second one while the first is still in its list
   await chrome.notifications.create('signin',{type:'basic',iconUrl:'icons/128.png',title:'Sign in to '+out.map(x=>x==='ps'?'the PS Dashboard':'E-PDD').join(' and '),
     message:'Then the PMO Portal is kept up to date by itself. Click here to open '+(out.length>1?'both.':'it.')}).catch(()=>{});
 }

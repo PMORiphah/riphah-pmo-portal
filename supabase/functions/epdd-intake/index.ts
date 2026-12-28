@@ -210,6 +210,7 @@ async function link(req: Request): Promise<Answer> {
   const pass = req.headers.get("authorization") ?? "", key = secret("PS_INTAKE_KEY");
   if (!/^Bearer \S{20,}$/.test(pass)) return { status: 401, error: "Sign in to the PMO Portal first." };
   const r = await fetch(`${secret("SUPABASE_URL")}/rest/v1/rpc/is_pmo`, { method: "POST", body: "{}", headers: { apikey: secret("SUPABASE_ANON_KEY"), Authorization: pass, "Content-Type": "application/json" } });
+  if (r.status >= 500) { void r.body?.cancel(); return { status: 503, error: "The PMO Portal could not check your sign-in just now." }; }      // the extension asks again in a while
   if (!r.ok || (await r.json().catch(() => null)) !== true) return { status: 403, error: "Only the PMO can link this extension." };
   return key.length < 16 ? { status: 503, error: "The intake key is not set yet." } : { ok: true, key };
 }

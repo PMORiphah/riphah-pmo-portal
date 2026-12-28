@@ -3,6 +3,7 @@
   "manifest_version": 3,
   "version": "2.0.0",
   "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt0OHdk2hmU5kM7bEd3KMtLWEAtYsL3NVgDofTVwRbs5x1zpPuBxx+equ1Sn9wcCmpzRZr2bHlO1uanLjbvzINvIYu9aKjhfYBnY4ZWnwFWSMLwqlkZ0sv9/BYCvEFDi9RrrX+jsdJgLmM1iugEH/lnoSrtvAHTlTn9yCzSBRPRfCugXJqPNMGQDlpILbJf3kAKB60X8QfOX2dZreF83bKYKDcgiFvGq3yg4t++H3HgDIJrpQnGlleyZYAfqsMh21Kz3ZrhvWRhwfPDFIi0dzARnMbladFMXx3NMoztv/D0WoFKvvWmwindv63WM7Cxn57lLhjtTPBJ3vd6iBMNwsYQIDAQAB",
   "description": "Links the PS Dashboard, E-PDD and the PMO Portal: reads both every 30 minutes in your own sign-in and keeps the PMO Portal up to date.",
   "permissions": ["storage", "alarms", "scripting", "notifications"],
   "host_permissions": [

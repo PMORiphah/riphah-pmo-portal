@@ -89,7 +89,7 @@ function show(s) {
   $("fresh").checked = s.askFresh;
   $("hand").hidden = !noKey;
   $("leave").hidden = noKey && !s.pmo.at;
-  put($("version"), `Version ${s.version} · Leave Chrome's Developer mode on`);
+  put($("version"), `Version ${s.version} · Leave Chrome's Developer mode on and this extension's folder where it is.`);
   document.body.dataset.ready = "yes";
 }
 
