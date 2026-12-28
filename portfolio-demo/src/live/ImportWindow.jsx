@@ -13,7 +13,8 @@ import { planImport } from "./planImport.js";
 import { saveImport } from "./saveImport.js";
 import { importLines, asTyped, FIELD_NAMES, PRIORITY_NAMES } from "./importText.js";
 import { sampleList, templateList, SAMPLE_NAME } from "./sampleFiles.js";
-import { lateByImport } from "./ownData.js";
+import { lateByImport, hangingOn } from "./ownData.js";
+import { CHOICES } from "./projectValues.js";
 
 const BIGGEST_FILE = 20 * 1048576, FIRST_ROWS = 5, MOST_ROWS = 60;
 const num = (n) => Number(n || 0).toLocaleString("en"), count = (n, one, many = one + "s") => `${num(n)} ${n === 1 ? one : many}`;
@@ -43,12 +44,11 @@ const CSS = `
 `;
 
 /** What the portal holds now: the plan compares the list with it. */
-async function readPortal(supa, token, lookups) {
-  const get = (path) => supa("/rest/v1/" + path, {}, token), many = (path) => get(path).then((x) => x || []).catch(() => []);
-  const [projects, users, assignments, comments, files, todos, imports] = await Promise.all([get("projects?select=*"), many("user_profiles?select=id,full_name,role&role=eq.project_manager"),
-    many("project_assignments?select=project_id,user_id"), many("comments?select=id,project_id"), many("project_attachments?select=id,project_id"), many("project_todos?select=id,project_id&removed=eq.false"),
-    many("activity_log?select=details&action=eq.import&entity_type=eq.projects")]);
-  return { projects, managers: users, assignments, comments, files, todos, lookups, late: lateByImport(imports) };
+async function readPortal(supa, token) {
+  const get = (path) => supa("/rest/v1/" + path, {}, token), tables = CHOICES.map(([table]) => table);
+  const [projects, managers, assignments, imports, ...lists] = await Promise.all([get("projects?select=*"), get("user_profiles?select=id,full_name,role&role=eq.project_manager"), get("project_assignments?select=project_id,user_id"),
+    get("activity_log?select=details&action=eq.import&entity_type=eq.projects"), ...tables.map((t) => get(`${t}?select=id,name&order=name`))]);
+  return { projects, managers, assignments, lookups: Object.fromEntries(tables.map((t, i) => [t, lists[i]])), late: lateByImport(imports) };
 }
 
 /** The visitor's own words for a place and a manager ("Make it yours") are headings the reader knows. */
@@ -58,7 +58,7 @@ function wordsOf(brand) {
   return mine;
 }
 
-export function DemoImport({ T, session, lookups, onImported, onClose, kit }) {
+export function DemoImport({ T, session, onImported, onClose, kit }) {
   const vp = useViewport(), phone = vp.isMobile;
   const [step, setStep] = useState("pick");                    // pick → reading → preview → saving → done
   const [error, setError] = useState("");
@@ -75,7 +75,7 @@ export function DemoImport({ T, session, lookups, onImported, onClose, kit }) {
 
   const read = async (list, fixes) => {
     const XLSX = await kit.loadXLSX();
-    portal.current ||= await readPortal(kit.supa, session.access_token, lookups);
+    portal.current ||= await readPortal(kit.supa, session.access_token);
     const columns = columnReader({ portalColumns: kit.EXCEL_COLS, portalNames: kit.EXCEL_COL_LOOKUP, currency, mine: wordsOf(brand) });
     const found = readList(list.buffer, { XLSX, columns, currency, rates: CURRENCIES, ...fixes });
     if (found.error) return found;
@@ -108,7 +108,7 @@ export function DemoImport({ T, session, lookups, onImported, onClose, kit }) {
   const save = async () => {
     setError(""); setStep("saving"); setProgress({ text: "", percent: 1 });
     try {
-      const done = await saveImport(plan, { supa: kit.supa, session, lookups, currency, fileName: file.name, keepOthers: keep, onStep: (text, percent) => alive.current && setProgress({ text, percent }) });
+      const done = await saveImport(plan, { supa: kit.supa, session, lookups: portal.current.lookups, fileName: file.name, keepOthers: keep, onStep: (text, percent) => alive.current && setProgress({ text, percent }) });
       if (alive.current) { setResult(done); setStep("done"); }
     } catch (e) {
       console.warn("import:", e);
@@ -140,7 +140,7 @@ export function DemoImport({ T, session, lookups, onImported, onClose, kit }) {
         {error && <Notice T={T} color={DATA.danger} icon={AlertTriangle} role="alert">{error}</Notice>}
         {(step === "pick" || step === "reading") && <PickStep {...shared} busy={step === "reading"} file={file} input={input} pick={pick} onSample={() => open(SAMPLE_NAME, sampleList, true)} />}
         {(step === "preview" || step === "saving") && plan && (
-          <Preview {...shared} plan={plan} file={file} keep={keep} setKeep={setKeep} how={how} correct={correct} portal={portal.current} saving={step === "saving" ? progress : null} />
+          <Preview {...shared} plan={plan} file={file} keep={keep} setKeep={setKeep} correct={correct} saving={step === "saving" ? progress : null} />
         )}
         {step === "done" && <DoneStep {...shared} plan={plan} keep={keep} result={result} />}
       </div>
@@ -202,10 +202,9 @@ function PickStep({ T, phone, currency, busy, file, input, pick, onSample }) {
 }
 
 // ── step 2: what will happen ──
-function Preview({ T, phone, currency, plan, file, keep, setKeep, how, correct, portal, saving }) {
+function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, saving }) {
   const lines = importLines(plan, { currency: asTyped(currency), stageLabel }), { facts } = plan, gone = plan.gone.length;
-  const goneIds = new Set(plan.gone.map((p) => p.id)), belongs = (list) => list.filter((x) => goneIds.has(x.project_id)).length;
-  const lost = [[belongs(portal.files), "file"], [belongs(portal.comments), "message"], [belongs(portal.todos), "to-do", "to-dos"]].filter(([n]) => n).map((x) => count(...x));
+  const h = hangingOn(plan.gone.map((p) => p.id)), lost = [[h.files, "file"], [h.updates, "update"], [h.todos, "to-do"]].filter(([n]) => n).map((x) => count(...x));
   const tiles = [["Added", plan.added, DATA.positive, Plus], ["Updated", plan.updated, BRAND.blueBright, RefreshCw], [keep ? "Kept" : "Removed", keep ? gone + plan.unchanged : gone, keep ? DATA.info : DATA.danger, keep ? Check : Trash2], ["To check", lines.check.length, DATA.warning, AlertTriangle]];
   if (saving) return (
     <div className="di-in" style={{ padding: phone ? "28px 4px" : "44px 40px", display: "flex", flexDirection: "column", gap: 14 }}>

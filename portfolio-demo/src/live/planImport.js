@@ -42,7 +42,8 @@ function isInvestment(row, projects) {
 /**
  * read: from readList(); portal: { projects, managers: [{ id, full_name }], assignments: [{ project_id, user_id }],
  * lookups: { sectors, regions, segments, cost_centers, campuses } }; ctx: { today, stageLabel(stage), months(start, end), setByHand(project) }.
- * → rows with { was (the known project or null), values (projectValues.js), changes, managers }, and what the preview needs to say.
+ * → rows with { was (the known project or null), values (projectValues.js), changes, managers (to assign), leads (all of its managers) },
+ * and what the preview needs to say.
  */
 export function planImport(read, portal, ctx) {
   const { today, stageLabel } = ctx, notes = read.notes.slice(), facts = read.facts;
@@ -53,8 +54,8 @@ export function planImport(read, portal, ctx) {
   });
   const { hits, gone } = matchProjects(rows, portal.projects);
   const says = { approvedByBudget: 0, heldBack: 0, begun: 0, begunToday: 0, ended: 0, typed: 0, fullByStage: 0, worked: 0, workedDone: 0, workedBudget: 0, noStage: 0,
-    budgetForRecommended: false, noProgress: false, newManagers: 0, managers: 0, otherManager: 0 };
-  const stageWords = new Map(), priorityWords = new Map(), odd = new Map(), people = new Set();
+    budgetForRecommended: false, noProgress: false, otherManager: 0 };
+  const stageWords = new Map(), priorityWords = new Map(), odd = new Map(), people = new Map();
   const nameOfUser = new Map(portal.managers.map((u) => [u.id, u.full_name])), knownPeople = new Set(portal.managers.map((u) => key(u.full_name)));
 
   for (const row of rows) {
@@ -126,17 +127,17 @@ export function planImport(read, portal, ctx) {
     // A "delayed" that an earlier import set goes when the list says the work goes on or is finished; one set by hand stays.
     if (was && !row.stage?.late && (row.stage?.underWay || (stage === "closed" && was.workflow_stage !== "closed")) && f.manual_schedule_flag === undefined && was.manual_schedule_flag === "delayed" && !ctx.setByHand?.(was)) f.manual_schedule_flag = null;
 
-    row.managers = peopleIn(f.manager);
+    row.leads = row.managers = peopleIn(f.manager);
     if (row.managers.length) {
       const before = was ? portal.assignments.filter((a) => a.project_id === was.id).map((a) => key(nameOfUser.get(a.user_id))) : [];
       const same = was && row.managers.length === before.length && row.managers.every((m) => before.includes(key(m)));
       if (same) row.managers = [];
-      else { for (const m of row.managers) people.add(key(m)); if (was) says.otherManager++; }
-    }
+      else { for (const m of row.managers) people.set(key(m), m); if (was) says.otherManager++; }
+    } else if (was) row.leads = portal.assignments.filter((a) => a.project_id === was.id).map((a) => nameOfUser.get(a.user_id)).filter(Boolean);
     if (!was && stage === "approved" && !facts.hasProgress && startPassed) says.noProgress = true;
     if (!was && !row.oddStage && !f.workflow_stage) says.noStage++;
   }
-  says.managers = people.size; says.newManagers = [...people].filter((p) => !knownPeople.has(p)).length;
+  const newManagers = [...people].filter(([k]) => !knownPeople.has(k)).map(([, name]) => name);
 
   // A stage the portal does not know: one line for each word, with what becomes of the projects.
   for (const list of odd.values()) list.forEach((row, i) => {
@@ -160,6 +161,6 @@ export function planImport(read, portal, ctx) {
     row.changes = p ? changesOf(row.values, row.was, row.tol, tolerance) : {};
   }
   const known = rows.filter((row) => row.was), changed = known.filter((row) => Object.keys(row.changes).length || row.managers.length);
-  return { rows, gone, newValues, facts, says, notes: notes.filter(Boolean), stageWords: [...stageWords.values()], priorityWords: [...priorityWords.values()],
+  return { rows, gone, newValues, newManagers, facts, says, notes: notes.filter(Boolean), stageWords: [...stageWords.values()], priorityWords: [...priorityWords.values()],
     added: rows.length - known.length, updated: changed.length, unchanged: known.length - changed.length };
 }

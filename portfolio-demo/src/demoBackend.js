@@ -456,8 +456,8 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
   const byId = new Map();          // table -> Map(id -> row); dropped for a table when it changes
   const index = (t) => {
     let m = byId.get(t);
-    if (!m) {
-      m = new Map();
+    if (!m || m.of !== tables[t]) {          // an import or a restore puts a new list in the table's place (src/live/ownData.js)
+      m = Object.assign(new Map(), { of: tables[t] });
       for (const r of (Array.isArray(tables[t]) ? tables[t] : [])) if (r && r.id != null) m.set(String(r.id), r);
       byId.set(t, m);
     }

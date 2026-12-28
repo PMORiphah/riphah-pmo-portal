@@ -13,6 +13,8 @@ import { projectTables, short } from "./sheets.js";
 export const UNREADABLE = "This file could not be read. Please use an .xlsx, .xls or .csv file.";
 export const NO_HEADINGS = "No projects were found in this file. It needs a row of headings with Project ID or Project Name.";
 export const NO_ROWS = "This file has headings but no projects.";
+/** A browser keeps a few megabytes for a page: enough for this many projects. */
+export const MOST_PROJECTS = 1500;
 
 const IS_ERROR = /^#(N\/A|REF!|DIV\/0!|VALUE!|NAME\?|NUM!|NULL!)$/i;
 const shown = (cell) => String(cell.w ?? cell.v).replace(/\s+/g, " ").trim();
@@ -269,6 +271,8 @@ export function readList(buffer, ctx) {
     if (!f.name) row.noName = true;
     rows.push(row);
   }
+  const found = rows.length;
+  if (found > MOST_PROJECTS) rows.length = MOST_PROJECTS;
 
   /** The first filled cell of a column, as an example of what it holds. */
   const example = (t, i) => { const r = t.rows.find(([, row]) => row[i] && shown(row[i])); return r ? shown(r[1][i]).slice(0, 60) : ""; };
@@ -283,7 +287,7 @@ export function readList(buffer, ctx) {
     converted: [...converted], adopted, leftOut: [...leftOut], unitLines: [...unitLines.values()], shares: [...shares], roughDates: [...rough],
     // amounts without a unit anywhere, and dates that could be read both ways: the visitor can correct how they are read
     free: { heads: distinct(free.map((x) => x.head)), scale: plain }, dates: order.open && { example: order.open, dayFirst },
-    noAmounts: rows.length > 0 && !leftOut.size && !rows.some((r) => [...MONEY].some((m) => r.f[m] != null)),
+    found, noAmounts: rows.length > 0 && !leftOut.size && !rows.some((r) => [...MONEY].some((m) => r.f[m] != null)),
   } };
 }
 

@@ -1,7 +1,7 @@
 // The words of the preview: how the list was read, what follows from it, what to check. Plain sentences for somebody who has never seen
 // the portal. Words of the portal ("campus", "project manager") follow "Make it yours" on screen; what the visitor wrote is wrapped by
 // asTyped(), so it stays as they wrote it.
-import { noteLines } from "./readFile.js";
+import { noteLines, MOST_PROJECTS } from "./readFile.js";
 
 const SWAPPED = /\b(campus(?:es)?|sites?|project managers?|managers?|pms?|pmo|pkr|rupees?|project management office|your organisation)\b/gi;
 /** The visitor's own text: an invisible joiner after the first letter keeps "Campus Wi-Fi" from being changed by the word swap. */
@@ -35,6 +35,7 @@ export function importLines(plan, { currency, stageLabel }) {
   if (facts.free.heads.length) read.push(`No unit is given for ${quoted(facts.free.heads.slice(0, 3))}: read as ${unitName(facts.free.scale, mine)}.`);
   if (facts.adopted) check.push(`Amounts are in ${asTyped(facts.adopted)}, a currency the demo has no rate for. They are kept as they stand and shown as ${mine}.`);
   if (facts.leftOut.length) check.push(`Amounts in ${both(facts.leftOut.map(asTyped))} are left out: the demo has no rate for ${says_(facts.leftOut.length, "it", "them")}.`);
+  if (facts.found > plan.rows.length && facts.found > MOST_PROJECTS) check.push(`The list has ${num(facts.found)} projects. The demo keeps the first ${num(MOST_PROJECTS)} in your browser.`);
   if (facts.noAmounts) check.push("No amounts were found in this list, so every budget reads 0.");
 
   // ── budget and approval ──
