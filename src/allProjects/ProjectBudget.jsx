@@ -74,7 +74,7 @@ export default function ProjectBudget({ T, row, compact, sync }) {
             <div style={{ font: `500 12.5px/1.4 ${FONT.body}`, color: T.muted }}>Budget in SAP</div>
             <div data-all-figure="budget" style={{ ...figure(19), color: T.textSoft || T.text }}><Rolling value={row.budget} /></div>
           </div>}
-          {!compact && sync && <div style={{ marginLeft: "auto", alignSelf: "flex-start", font: `500 12px/1.5 ${FONT.body}`, color: T.muted }}>As SAP had it on {sync.report_date}</div>}
+          {!compact && sync && <div style={{ marginLeft: "auto", alignSelf: "flex-start", font: `500 12px/1.5 ${FONT.body}`, color: T.muted }}>Read from SAP on {sync.read_on}</div>}
         </div>
 
         {S && parts.v.prior < 1 && (compact
@@ -99,7 +99,7 @@ export default function ProjectBudget({ T, row, compact, sync }) {
             <div style={{ font: `500 11.5px/1.45 ${FONT.body}`, color: T.muted, whiteSpace: "pre-line" }}>{s.share}</div>
           </button>)}
         </div>
-        <div aria-live="polite" style={{ textAlign: "center", padding: `2px ${SP.lg}px 0`, minHeight: 18, font: `500 12px/1.45 ${FONT.body}`, color: T.muted }}>{hot != null ? <><b style={{ color: T.textSoft || T.text }}>{said[hot].k}:</b> {said[hot].say.toLowerCase().replace("sap", "SAP")}</> : sync ? `As SAP had it on ${sync.report_date}` : ""}</div>
+        <div aria-live="polite" style={{ textAlign: "center", padding: `2px ${SP.lg}px 0`, minHeight: 18, font: `500 12px/1.45 ${FONT.body}`, color: T.muted }}>{hot != null ? <><b style={{ color: T.textSoft || T.text }}>{said[hot].k}:</b> {said[hot].say.toLowerCase().replace("sap", "SAP")}</> : sync ? `Read from SAP on ${sync.read_on}` : ""}</div>
       </div>}
     </section>
   );

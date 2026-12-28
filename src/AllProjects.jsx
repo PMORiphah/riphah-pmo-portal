@@ -52,7 +52,7 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
   const other = useMemo(() => filterRows(rows, { ...g, year: null }), [rows, g]), match = useMemo(() => (other.length === rows.length ? null : new Set(other.map((r) => r.id))), [other, rows]);
   const list = useMemo(() => sortRows(filterRows(other, { year: g.year }), sort.by, sort.dir), [other, g.year, sort]);
   const shown = useMemo(() => totals(list), [list]), offers = useMemo(() => facets(rows, g), [rows, g]), pastSeen = !!d?.past.length;
-  const sync = useMemo(() => { const s = d?.syncs[0]; return s && { ...s, report_date: s.report_date || day(s.captured_at) }; }, [d]);   // the reader sends no date when PS shows none
+  const sync = useMemo(() => { const s = d?.syncs[0]; return s && { ...s, read_on: day(s.last_same_at || s.captured_at) }; }, [d]);   // figures that did not move since keep their first report's date
   const asked = useMemo(() => chips({ ...g, year: null }, pastSeen), [g, pastSeen]);
 
   const set = useCallback((part) => { setF((o) => ({ ...o, ...part })); setLimit(STEP_ROWS); }, []);
@@ -65,7 +65,7 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
   const look = useCallback((v) => { setView(v); if (v === "all") requestAnimationFrame(() => glide(card.current)); }, []);
   const excel = async () => {
     setBusy(true);
-    try { await (await import("./allProjects/excel.js")).downloadAllProjects({ list, breakdowns: d.breakdowns, sapDate: sync?.report_date, filters: chips(g, pastSeen).map((c) => c.label).join(", "), pastSeen }); }
+    try { await (await import("./allProjects/excel.js")).downloadAllProjects({ list, breakdowns: d.breakdowns, sapDate: sync?.read_on, filters: chips(g, pastSeen).map((c) => c.label).join(", "), pastSeen }); }
     catch { toast({ tone: "danger", title: "The Excel file could not be made", message: "Please try again." }); }
     setBusy(false);
   };
@@ -108,7 +108,7 @@ export function AllProjectsPage({ T, session, supa, isCompact: compact, initialO
             action={<div style={{ display: "flex", flexWrap: "wrap", gap: SP.sm, justifyContent: "center" }}>{wider > 0 && <Button T={T} variant="gold" onClick={() => set({ ...NONE, q: f.q })} data-all-wider="">Show {wider === 1 ? "it" : `all ${wider}`}</Button>}<Button T={T} variant="ghost" onClick={() => set(NONE)} data-all-clear="">Clear filters</Button></div>} /></div>}
       </section>
       {compact && <Button T={T} variant="ghost" full loading={busy} disabled={busy || !list.length} onClick={excel} data-all-excel="">{busy ? "Preparing…" : "Download as Excel"}</Button>}
-      <PsTables T={T} phone={phone} breakdowns={d.breakdowns} sapDate={sync?.report_date} left={all.left} />
+      <PsTables T={T} phone={phone} breakdowns={d.breakdowns} sapDate={sync?.read_on} left={all.left} />
   </>);
 }
 

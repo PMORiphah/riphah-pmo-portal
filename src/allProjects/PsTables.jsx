@@ -99,7 +99,7 @@ export const PsTables = memo(function PsTables({ T, phone, breakdowns, sapDate, 
       <SectionHead T={T} icon={Table2} title="SAP's own summary"
         right={views.length > 1 && !phone && <HeroSwitch T={T} onDark={false} value={view} onChange={setPick} data-all-ps-view="" items={views.map((v) => [v, VIEWS[v]])} />} />
       {views.length > 1 && phone && <div style={{ marginBottom: SP.md }}><Reports T={T} value={view} onChange={setPick} items={views.map((v) => [v, VIEWS[v]])} /></div>}
-      <p style={{ ...f(T, 13.5, 400, T.textSoft), margin: `0 0 ${SP.md}px` }}>{views.length ? `The tables of SAP's own report, as they stood on ${sapDate || "the last sync"}. They cover every project, whatever is chosen above.` : "SAP's own tables arrive with the next sync."}</p>
+      <p style={{ ...f(T, 13.5, 400, T.textSoft), margin: `0 0 ${SP.md}px` }}>{views.length ? `The tables of SAP's own report, read ${sapDate ? `on ${sapDate}` : "at the last sync"}. They cover every project, whatever is chosen above.` : "SAP's own tables arrive with the next sync."}</p>
       {views.length > 0 && <>
         {measures.length > 1 && <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: SP.md }}><span style={f(T, 13, 500, T.textSoft)}>Show</span><HeroSwitch T={T} onDark={false} size="sm" value={measure} onChange={setWant} data-all-ps-measure="" items={measures.map((m) => [m.label, m.label])} /></div>}
         <div style={{ display: "flex", flexDirection: "column", gap: SP.lg }}>{tables.map(({ n, t, g }) => { const m = g?.measures.find((k) => k.label === measure); return (
