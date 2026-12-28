@@ -25,7 +25,7 @@ import { totalMinutes } from "./tourChapters.js";
 import { loadBrand, saveBrand, installText, compact, CURRENCIES, KEY as BRAND_KEY } from "./demoBrand.js";
 import { convertRow } from "./demoMoney.js";
 import { Customise } from "./demoCustomise.jsx";
-import { setMoneyFormat } from "./demoAssistant.js";
+import { setMoneyFormat } from "./ai/say.js";
 
 // Where the demo may run (domain lock, no framing): anywhere else, a notice and nothing more.
 const locked = lockReason();

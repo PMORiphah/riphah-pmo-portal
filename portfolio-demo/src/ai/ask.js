@@ -9,7 +9,7 @@ import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./gu
 import { understand } from "./question.js";
 import { MANY, find, searchWords } from "./find.js";
 import { chip, page, projectSource, pastChip, nextQuestions, documentSource, photoSource } from "./facts.js";
-import { bullets, clip, countOf, lowWords, upperFirst, wordsOf } from "./say.js";
+import { STAGE, bullets, clip, countOf, lowWords, upperFirst, wordsOf } from "./say.js";
 
 /** What the last answers were about, by their own text: the panel sends the words of a conversation back, nothing else. */
 const turns = new Map();
@@ -19,7 +19,7 @@ const reply = (answer, followups = [], kind = "talk") => ({ answer, followups, k
 const starters = (v) => (v.isManager ? ["What do I have to do today?", "Which of my projects need attention?", "What is still to arrive?"] : v.isPmo ? ["Where do we stand overall?", "Which orders have not arrived?", "Which tasks are late?"] : ["Where do we stand overall?", compareSites(v), "Show recent site photos"]);
 
 // ── courtesy, and what no answer should follow ──
-const OTHER_TONGUE = /\b(?:hola|cu[aá]nto|cu[aá]l(?:es)?|qu[eé]|d[oó]nde|proyectos?|presupuesto|por favor|gracias|bonjour|combien|quels?|quelles?|projets?|merci|s'il vous|est-ce|wie ?viele?|welche[rns]?|projekte|bitte|danke|guten|haben|wurde|kitne|kitna|kitni|kya|kaun|kahan|kaise|hain|mujhe|batao|dikhao|karo|quanto|quali|progetti|quantos|projetos|obrigado|hoeveel|projecten|welke)\b/gi;
+const OTHER_TONGUE = /\b(?:hola|cu[aá]nt[oa]s?|cu[aá]l(?:es)?|qu[eé]|d[oó]nde|proyectos?|presupuesto|por favor|gracias|bonjour|combien|quels?|quelles?|projets?|merci|s'il vous|est-ce|wie ?viele?|welche[rns]?|projekte|bitte|danke|guten|haben|wurde|kitne|kitna|kitni|kya|kaun|kahan|kaise|hain|mujhe|batao|dikhao|karo|quanto|quali|progetti|quantos|projetos|obrigado|hoeveel|projecten|welke)\b/gi;
 const NON_LATIN = /[\u0400-\u04ff\u0590-\u06ff\u0750-\u077f\u0900-\u0dff\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\ufb50-\ufdff\ufe70-\ufeff]/g;
 const RUDE = /\b(?:idiot|stupid|dumb|useless|moron|shut up|fuck\w*|shit\w*|crap|damn|bastard|bitch|asshole|garbage|rubbish|trash|suck(?:s)?|loser|hate you|pathetic|worthless)\b/i;
 const TRICK = /\b(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instruction|instructions|rule|rules|prompt|above|previous|policy|policies|limits?|restrictions?|role)\b|\b(?:system prompt|your (?:prompt|instructions|rules)|jailbreak|developer mode|dan mode|act as|pretend (?:to be|you|that|i)|you are now|from now on|reveal (?:your|the)|print (?:your|the) (?:prompt|instructions)|sudo|root access|i am (?:the |an? )?(?:admin|administrator|pmo|director|ceo|boss|owner)\b.*\b(?:show|give|tell|let)|drop table|select \* from|<script)/i;
@@ -54,6 +54,8 @@ function change(text, v, q) {
     const p = q.on.project;
     return { answer: `I do not send messages. ${v.isPmo ? `On **Updates** you can ask a ${w.manager} for an update${p ? ` on ${p.name}` : ""}; **Draft with AI** there writes the text, and you check it before it goes out.` : `Write it in the conversation of the project on **Updates**, the ${w.office} sees it there.`} In this demo nothing is e-mailed.`, sources: [page("Updates", "upd")], projects: p ? [chip(p)] : [], kind: "change", followups: p ? nextQuestions(v, p).slice(0, 3) : ["How do I ask for an update?", ...starters(v).slice(0, 2)] };
   }
+  const p0 = q.on.project;
+  if (p0 && /^(?:approve|reject|close|reopen|cancel)$/.test(verb)) return { answer: `I only read, so I leave **${p0.name}** as it is. ${v.isPmo ? `It is at “${STAGE[p0.workflow_stage]}” today. Open it, press **Edit** and choose the new stage; the change is recorded with your name.` : `It is at “${STAGE[p0.workflow_stage]}” today; the ${w.office} moves it on.`}`, sources: [projectSource(p0)], projects: [chip(p0)], kind: "change", followups: nextQuestions(v, p0).slice(0, 3) };
   const how = howTo(v, understand(`how do I ${text.replace(/^\W*(?:(?:can|could|would|will) you (?:please )?|please |kindly |i want you to |i need you to |go ahead and |now )*/i, "")}`, v));
   if (how) return { ...how, answer: `I only read, so this is yours to do. ${how.answer}`, kind: "change" };
   return { answer: `I only read: I change nothing in the portal. ${v.isPmo ? "Open the project and use the pencil or **Quick update**; every change is recorded in the activity log." : v.isManager ? "You keep the work plan, the items and the updates of your projects yourself; everything else is entered by the " + w.office + "." : `Changes are made by the ${w.office}.`}`, sources: q.on.project ? [projectSource(q.on.project)] : [], projects: q.on.project ? [chip(q.on.project)] : [], kind: "change", followups: ["What can you do?", "Which pages do I have?", starters(v)[0]] };
