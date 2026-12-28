@@ -1,16 +1,20 @@
 // Portfolio demo: "Make it yours". The visitor's organisation name, logo, colours, currency and words,
 // saved in this browser. They are applied when the page starts (applyBrand, before the portal loads):
-//   colours   → the portal's brand palette (theme.js reads window.__DEMO_BRAND__.colors, build rule);
-//   logo      → the portal's logo and crest (build rule), a generated wordmark unless one is uploaded;
+//   colours   → the portal's brand palette in the Original look (theme.js reads window.__DEMO_BRAND__.colors, build rule);
+//               the four living looks keep their own colours;
+//   logo      → drawn in the side menu by window.__dmMark (rules/shell.mjs): one of four marks with the organisation's name in
+//               the look's own headline type, or the visitor's upload, shown so that it reads on every ground (demoLogo.js);
 //   currency  → figures converted by the demo backend at fixed demo rates (demoMoney.js) and the
 //               currency code swapped on screen; amounts shown in K / M / B (window.__dmM, build rules);
 //   name and words → swapped in the page's text as it renders (demoWords.js).
 import { CURRENCIES, compact } from "./demoWords.js";
+import { ORG_KEY } from "./start/link.js";
+import { LOOKS, readLook } from "./start/looks.js";
 export { CURRENCIES, compact, installText, SITE_WORDS, MANAGER_WORDS, OFFICE_WORDS } from "./demoWords.js";
 
-export const KEY = "cpp-demo-brand";
+export const KEY = ORG_KEY;
 export const DEFAULTS = Object.freeze({ name: "", logo: null, logoStyle: "arch", primary: "#2C7BC4", accent: "#E0A94A", currency: "USD",
-  site: "campus", manager: "pm", office: "pmo" });
+  site: "site", manager: "pm", office: "pmo" });
 
 export const PRIMARIES = ["#2C7BC4", "#1F8A70", "#6A4FB6", "#C2410C", "#0E7490", "#334155"];
 export const ACCENTS = ["#E0A94A", "#2BD4D4", "#F472B6", "#A3E635", "#FB923C"];
@@ -18,52 +22,80 @@ export const ACCENTS = ["#E0A94A", "#2BD4D4", "#F472B6", "#A3E635", "#FB923C"];
 const safe = (f, d = null) => { try { return f(); } catch { return d; } };
 export const loadBrand = () => ({ ...DEFAULTS, ...(safe(() => JSON.parse(localStorage.getItem(KEY) || "null")) || {}) });
 export const saveBrand = (b) => safe(() => { localStorage.setItem(KEY, JSON.stringify(b)); return true; }, false);
-export const isDefault = (b) => Object.keys(DEFAULTS).every((k) => b[k] === DEFAULTS[k]);
+export const isDefault = (b) => Object.keys(DEFAULTS).every((k) => (b[k] ?? null) === DEFAULTS[k]);
 export const orgName = (b) => (b.name || "").trim() || "Your Organisation";
 
 // ── colours ──
 const hex = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); const n = m ? parseInt(m[1], 16) : 0x2c7bc4; return [n >> 16, (n >> 8) & 255, n & 255]; };
 const toHex = (r, g, b) => "#" + [r, g, b].map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("").toUpperCase();
 export const mix = (a, b, t) => { const x = hex(a), y = hex(b); return toHex(...x.map((v, i) => v + (y[i] - v) * t)); };
+/** How light a colour is, 0..1, as the eye sees it (WCAG). */
+export const light = (h) => { const c = hex(h).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+// A visitor may choose any colour. The main one carries white words, its bright version is drawn on navy: a very light main
+// colour is deepened, a very dark one brightened, until both can be read.
+const until = (c, to, ok) => { for (let i = 0; i < 12 && !ok(light(c)); i++) c = mix(c, to, 0.12); return c; };
 export function paletteOf(b) {
-  return { blue: b.primary, blueBright: mix(b.primary, "#FFFFFF", 0.22), navy: mix(b.primary, "#0A1420", 0.62), navyDeep: mix(b.primary, "#050B14", 0.78),
+  return { blue: until(b.primary, "#000000", (l) => l <= 0.24), blueBright: until(mix(b.primary, "#FFFFFF", 0.22), "#FFFFFF", (l) => l >= 0.2), navy: mix(b.primary, "#0A1420", 0.62), navyDeep: mix(b.primary, "#050B14", 0.78),
     gold: b.accent, goldDeep: mix(b.accent, "#000000", 0.18) };
 }
 
-// ── logo: a wordmark with the organisation's name (fits any length), or the visitor's upload ──
+// ── the mark ──
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const EMBLEMS = {
-  arch: (c1, c2) => `<path d="M14 54 V30 a18 18 0 0 1 36 0 V54 Z" fill="none" stroke="${c1}" stroke-width="4"/><rect x="21" y="34" width="5" height="16" rx="1" fill="${c2}"/><rect x="29.5" y="30" width="5" height="20" rx="1" fill="${c2}"/><rect x="38" y="34" width="5" height="16" rx="1" fill="${c2}"/><rect x="10" y="54" width="44" height="4" rx="2" fill="${c1}"/>`,
-  shield: (c1, c2) => `<path d="M32 8 L54 16 V32 C54 46 44 54 32 58 C20 54 10 46 10 32 V16 Z" fill="none" stroke="${c1}" stroke-width="4"/><path d="M22 34 L30 42 L44 24" fill="none" stroke="${c2}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,
-  tower: (c1, c2) => `<rect x="14" y="22" width="14" height="34" rx="2" fill="none" stroke="${c1}" stroke-width="4"/><rect x="32" y="10" width="18" height="46" rx="2" fill="none" stroke="${c1}" stroke-width="4"/><rect x="37" y="18" width="8" height="5" fill="${c2}"/><rect x="37" y="28" width="8" height="5" fill="${c2}"/><rect x="37" y="38" width="8" height="5" fill="${c2}"/><rect x="18" y="30" width="6" height="5" fill="${c2}"/>`,
-  leaf: (c1, c2) => `<path d="M12 52 C12 26 30 10 54 10 C54 36 38 52 12 52 Z" fill="none" stroke="${c1}" stroke-width="4"/><path d="M14 50 L42 22" stroke="${c2}" stroke-width="4" stroke-linecap="round"/>`,
+  arch: (c1, c2) => `<path d="M14 54V30a18 18 0 0 1 36 0v24" fill="none" stroke="${c1}" stroke-width="4.5"/><path d="M8 56h48" stroke="${c1}" stroke-width="5" stroke-linecap="round"/><g fill="${c2}"><rect x="21" y="35" width="5.4" height="16" rx="1.4"/><rect x="29.3" y="29" width="5.4" height="22" rx="1.4"/><rect x="37.6" y="35" width="5.4" height="16" rx="1.4"/></g>`,
+  shield: (c1, c2) => `<path d="M32 7 54 15.5V32c0 14-10 22.4-22 26.500C20 54.400 10 46 10 32V15.500Z" fill="none" stroke="${c1}" stroke-width="4.5" stroke-linejoin="round"/><path d="m22 33.500 8 8 14-17.500" fill="none" stroke="${c2}" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/>`,
+  tower: (c1, c2) => `<path d="M12 56V27a3 3 0 0 1 3-3h13" fill="none" stroke="${c1}" stroke-width="4.5" stroke-linejoin="round"/><path d="M28 56V12a3 3 0 0 1 3-3h18a3 3 0 0 1 3 3v44M7 56h50" fill="none" stroke="${c1}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><g fill="${c2}"><rect x="35.500" y="17" width="9" height="5.500" rx="1.400"/><rect x="35.500" y="28" width="9" height="5.500" rx="1.400"/><rect x="35.500" y="39" width="9" height="5.500" rx="1.400"/><rect x="17.500" y="32" width="6" height="5.500" rx="1.400"/><rect x="17.500" y="43" width="6" height="5.500" rx="1.400"/></g>`,
+  leaf: (c1, c2) => `<path d="M12 52C10 26 28 9 55 9c0 27-16 45-43 43Z" fill="none" stroke="${c1}" stroke-width="4.5" stroke-linejoin="round"/><path d="M9 56 40 24" stroke="${c2}" stroke-width="4.800" stroke-linecap="round"/><path d="M24 40V27M31 33h11" stroke="${c2}" stroke-width="3.600" stroke-linecap="round"/>`,
 };
 export const LOGO_STYLES = Object.keys(EMBLEMS);
-const svgUri = (svg) => "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
-export function wordmark(b, { dark = false } = {}) {
-  const pal = paletteOf(b), c1 = dark ? "#FFFFFF" : pal.navy, c2 = pal.blue;
-  const name = orgName(b).toUpperCase(), fit = 270;
-  const size = Math.max(14, Math.min(27, Math.floor(fit / (name.length * 0.66))));
-  const squeeze = name.length * size * 0.66 > fit ? ` textLength="${fit}" lengthAdjust="spacingAndGlyphs"` : "";
-  return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 112" width="384" height="112">` +
-    `<g transform="translate(6 18) scale(1.15)">${(EMBLEMS[b.logoStyle] || EMBLEMS.arch)(c1, c2)}</g>` +
-    `<text x="96" y="58" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="${size}" font-weight="700" fill="${c1}" letter-spacing="0.5"${squeeze}>${esc(name)}</text>` +
-    `<text x="97" y="84" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="14" fill="${c2}" letter-spacing="2.4">CAPITAL PROJECTS PORTAL</text></svg>`);
-}
-export function crest(b) {
-  const pal = paletteOf(b), words = orgName(b).toUpperCase().split(/\s+/);
-  const lines = words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")] : [words[0]];
-  const t = lines.map((l, i) => `<text x="130" y="${262 + i * 30}" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="${i ? 20 : 24}" font-weight="${i ? 500 : 700}" fill="#fff" letter-spacing="2"${l.length * 15 > 230 ? ' textLength="230" lengthAdjust="spacingAndGlyphs"' : ""}>${esc(l)}</text>`).join("");
-  return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 317" width="260" height="317"><rect width="260" height="317" fill="${pal.navy}"/>` +
-    `<g transform="translate(34 40) scale(3)">${(EMBLEMS[b.logoStyle] || EMBLEMS.arch)("#ffffff", mix(pal.blue, "#FFFFFF", 0.4))}</g>${t}</svg>`);
+export const LOGO_NAMES = { arch: "Arch", shield: "Shield", tower: "Towers", leaf: "Leaf" };
+export const emblem = (style, c1, c2, attrs = "") => `<svg viewBox="0 0 64 64" aria-hidden="true" ${attrs}>${(EMBLEMS[style] || EMBLEMS.arch)(c1, c2)}</svg>`;
+
+const FACE = { "original-dark": ["Inter", 640, "-.012em", 1], "original-light": ["Inter", 640, "-.012em", 1], signal: ["Geist", 620, "-.015em", 1.04], meridian: ["Schibsted Grotesk", 660, "-.015em", 1.04],
+  nero: ["Bodoni Moda", 640, "0", 1.12], hashiya: ["Markazi Text", 640, "0", 1.36] };
+/** The organisation's mark for a ground: emblem and name, or the uploaded logo.
+ *  o = { look, ink (the name), second (the emblem's second colour), dark (is the ground dark), h (height), w (most width) } */
+export function markHtml(b, { look, ink, second, dark, h = 36, w = 196, small = false }) {
+  if (b.logo) {
+    const how = b.logoHow?.[dark ? "dark" : "light"] || (dark ? "white" : "own"), H = Math.round(h * 1.16);
+    const filter = how === "white" ? "brightness(0) invert(1)" : how === "ink" ? "brightness(0) opacity(.86)" : "none";
+    const plate = how === "plate" ? `background:${dark ? "#FFFFFF" : "#10233A"};padding:${Math.round(h * .13)}px ${Math.round(h * .2)}px;border-radius:${Math.round(h * .2)}px;` : how === "tile" ? `border-radius:${Math.round(h * .2)}px;` : "";
+    return `<img src="${esc(b.logo)}" alt="${esc(orgName(b))}" style="display:block;box-sizing:border-box;max-height:${H}px;max-width:${w}px;width:auto;height:auto;object-fit:contain;${plate}filter:${filter}">`;
+  }
+  const [face, weight, space, k] = FACE[look] || FACE["original-dark"], name = orgName(b), long = name.length > 30 ? .8 : name.length > 19 ? .88 : 1;
+  const size = (h * .43 * k * long).toFixed(1);
+  return `<span style="display:flex;align-items:center;gap:${Math.round(h * .3)}px;max-width:${w}px">${emblem(b.logoStyle, ink, second, `width="${h}" height="${h}" style="flex:none;display:block"`)}` +
+    (small ? "" : `<span style="min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance;font:${weight} ${size}px/1.16 '${face}',Inter,sans-serif;letter-spacing:${space};color:${ink}">${esc(name)}</span>`) + `</span>`;
 }
 
+const svgUri = (svg) => "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+/** The same as one picture, where the portal asks for an image (its print pages, the install prompt). */
+export function wordmark(b, { dark = false } = {}) {
+  const pal = paletteOf(b), c1 = dark ? "#FFFFFF" : pal.navy, c2 = dark ? pal.gold : pal.blue;
+  const name = orgName(b), fit = 270, size = Math.max(14, Math.min(34, Math.floor(fit / (name.length * 0.56))));
+  const squeeze = name.length * size * 0.56 > fit ? ` textLength="${fit}" lengthAdjust="spacingAndGlyphs"` : "";
+  return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 112" width="384" height="112"><g transform="translate(6 18) scale(1.15)">${(EMBLEMS[b.logoStyle] || EMBLEMS.arch)(c1, c2)}</g>` +
+    `<text x="96" y="66" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="${size}" font-weight="650" fill="${c1}"${squeeze}>${esc(name)}</text></svg>`);
+}
+export function crest(b) {
+  const pal = paletteOf(b);
+  return svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="192" height="192"><rect width="96" height="96" rx="22" fill="${pal.navy}"/><g transform="translate(16 15)">${(EMBLEMS[b.logoStyle] || EMBLEMS.arch)("#ffffff", pal.gold)}</g></svg>`);
+}
 
 /** Before the portal loads: colours, logo, money helper; returns the active settings. */
 export function applyBrand() {
-  const b = loadBrand();
+  const b = loadBrand(), theme = LOOKS[readLook()].theme;
   window.__dmM = compact;
-  // The portal draws its logo in brand colours and turns it white itself on the dark sidebar.
-  window.__DEMO_BRAND__ = { ...b, colors: paletteOf(b), logo: b.logo || wordmark(b), crest: crest(b), rate: CURRENCIES[b.currency]?.rate || 280 };
+  // The colours belong to the Original; the living looks have their own (they recolour the brand palette after this).
+  window.__DEMO_BRAND__ = { ...b, colors: theme ? null : paletteOf(b), logo: b.logo || wordmark(b), crest: crest(b), rate: (CURRENCIES[b.currency] || CURRENCIES[DEFAULTS.currency]).rate };
+  // The portal draws its brand block with this (rules/shell.mjs). T = the colours of the look in use.
+  window.__dmMark = (T, kind) => {
+    const look = document.documentElement.dataset.look || readLook(), ink = T.sidebarName, dark = light(ink) > .5;
+    const o = { look, ink, second: kind === "ghost" ? ink : dark ? T.gold || b.accent : T.blue || b.primary, dark };
+    if (kind === "mini") return b.logo && b.logoRatio < 1.5 ? markHtml(b, { ...o, h: 32, w: 40 }) : emblem(b.logoStyle, ink, o.second, `width="34" height="34" style="display:block"`);
+    if (kind === "ghost") return emblem(b.logoStyle, "#fff", "#fff", `width="100%" style="display:block"`);
+    if (kind === "tiny") return markHtml(b, { ...o, h: 20, w: 62, small: !b.logo });
+    return markHtml(b, { ...o, h: kind === "short" ? 32 : 36, w: 186 });
+  };
   return b;
 }

@@ -21,7 +21,7 @@ async function open(url, { frame = false } = {}) {
   pg.on("pageerror", (e) => errs.push(String(e)));
   await pg.goto(frame ? "https://host.example/frame" : url); await pg.waitForTimeout(2500);
   const target = frame ? pg.frames().find((f) => f !== pg.mainFrame()) : pg.mainFrame();
-  const r = await target.evaluate(() => ({ entry: !!document.querySelector(".dm-entry"), locked: /runs only at its own address|can't be shown inside another page/.test(document.body.innerText),
+  const r = await target.evaluate(() => ({ entry: !!(document.querySelector("#front .f-start") && document.documentElement.dataset.front === "start"), locked: /runs only at its own address|can't be shown inside another page/.test(document.body.innerText),
     app: !!document.querySelector("#demo-shell"), upwork: !!document.querySelector('a[href*="upwork.com/freelancers/~015400e3035d103eb3"]') }));
   await ctx.close();
   return { ...r, errs, outside };

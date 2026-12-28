@@ -30,7 +30,9 @@ export function dashboard(rows, today) {        // portfolio_metrics + portfolio
   const S = (f, w = () => true) => m.filter(w).reduce((s, p) => s + Number(f(p) || 0), 0);
   const C = (w) => m.filter(w).length;
   const rep = (p) => p.pct_complete > 0, ncf = (p) => !p.is_carry_forward;
-  const ev = S(p => p.earned_value), pv = S(p => p.planned_value, rep), ac = S(p => p.actual_cost, rep);
+  // the same projects and the same "released" as the Performance page: approved, under way, budget released
+  const run = (p) => p.workflow_stage === "approved" && p.pct_complete > 0 && p.amount_released > 0;
+  const ev = S(p => p.earned_value, run), pv = S(p => p.planned_value, run), ac = S(p => p.amount_released, run);
   const cpi = ac > 0 ? r(ev / ac, 3) : null, spi = pv > 0 ? r(ev / pv, 3) : null;
   return {
     total_projects: m.length, pdd_not_submitted_count: C(p => p.workflow_stage === "pdd_not_submitted" && ncf(p)),
