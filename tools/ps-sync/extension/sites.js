@@ -57,9 +57,9 @@ const wordsOnly=html=>html.replace(/<style\b[\s\S]*?<\/style\s*>/gi,'')
 /** Of the page that shows one PDD: its unit head, its project type, and the table with the approval history. */
 function approvalPart(html){
   const field=n=>{const m=html.match(new RegExp('name="'+n+'"[^>]*?value="[^"]*"','i'));return m?'<input '+m[0]+'>':'';};
-  const start=html.indexOf('Approval History'), tag=/<(\/?)table\b/gi; let m,depth=0,from=-1,to=-1; tag.lastIndex=Math.max(start,0);
-  while(start>=0&&(m=tag.exec(html))){if(m[1]&&!depth)continue; if(from<0)from=m.index; depth+=m[1]?-1:1; if(!depth){to=m.index;break;}}
-  if(from>=0&&to<0){const n=html.slice(from).search(/<\/table|<form\b|<h[1-6]\b/i);to=from+(n>0?n:400_000);}       // never closed: up to the next form or heading
-  return field('su_head_name')+field('project_type_name')+(start<0?'':'Approval History'+(from<0?'':wordsOnly(bare(html.slice(from,to),true))+'</table>'));
+  const page=bare(html,true), start=page.indexOf('Approval History'), tag=/<(\/?)table\b/gi; let m,depth=0,from=-1,to=-1; tag.lastIndex=Math.max(start,0);
+  while(start>=0&&(m=tag.exec(page))){if(m[1]&&!depth)continue; if(from<0)from=m.index; depth+=m[1]?-1:1; if(!depth){to=m.index;break;}}
+  if(from>=0&&to<0){const n=page.slice(from).search(/<\/table|<form\b|<h[1-6]\b/i);to=from+(n>0?n:400_000);}       // never closed: up to the next form or heading
+  return field('su_head_name')+field('project_type_name')+(start<0?'':'Approval History'+(from<0?'':wordsOnly(page.slice(from,to))+'</table>'));
 }
 const isSignIn=html=>/type\s*=\s*["']?password\b|g-recaptcha|accounts\.google\.com|\/auth\/google/i.test(html);

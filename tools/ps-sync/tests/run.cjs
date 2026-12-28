@@ -107,8 +107,25 @@ let n=0; const step=(name,more='')=>console.log(`${String(++n).padStart(2)}  ${n
     const {waiting,done:fine}=state.epdd; state.epdd.waiting=[]; state.epdd.done=[pdd(400)]; s=await sync(); assert.equal(s.epdd.state,'error'); assert.match(s.epdd.message,/PMO's own account/); assert.equal((await look()).T.epdd_pdds.filter(x=>x.queue==='removed').length,0); 
     state.epdd.done=[...fine,...Array.from({length:20},(_,i)=>pdd(500+i))]; state.epdd.waiting=waiting; s=await sync(); assert.deepEqual([s.epdd.state,s.epdd.count],['ok',36]); state.epdd.done=fine; s=await sync(); assert.deepEqual([s.epdd.state,s.epdd.count],['ok',16],'an account that sees more does not shut the right one out');
     state.epdd.forbidden=true; s=await sync(); assert.equal(s.epdd.state,'signin'); assert.match(s.epdd.message,/PMO account/); state.epdd.forbidden=false; s=await sync(); assert.equal(s.epdd.state,'ok'); step('another E-PDD account, or half a list, changes nothing in the portal');
+    { const pdds=async()=>JSON.stringify((await look()).T.epdd_pdds.map(x=>[x.id,x.queue,x.seen_at,x.first_seen_at])), was=await pdds();
+      for(const how of ['error','page']){state.epdd.trouble=how;s=await sync();assert.equal(s.epdd.state,'error',how);assert.match(s.epdd.message,/did not give its list/);assert.equal(await pdds(),was,how);}
+      state.epdd.trouble=''; s=await sync(); assert.equal(s.epdd.state,'ok'); assert.equal(await pdds(),was); step('E-PDD in trouble (an empty list with an error, a page of its own) is not taken for "no PDDs", nor for signed out'); }
     state.epdd.other=true; state.epdd.waiting=[...waiting,pdd(92,{waiting:true})]; s=await sync(); assert.equal(s.epdd.state,'ok'); db=await look(); const f92=()=>db.T.epdd_files.find(f=>f.pdd_id===92&&f.category==='charter_html'); assert.deepEqual([f92().status,f92().error,db.T.epdd_pdds.find(x=>x.id===92).detail_needed],['failed','E-PDD showed another page',true]);
     state.epdd.other=false; s=await sync(); db=await look(); assert.deepEqual([f92().status,db.T.epdd_pdds.find(x=>x.id===92).approvals.length],['stored',1]); step('E-PDD shows another page than the one asked for: it stays here, and is asked for again');
+    { // The account of another approver sees every decided PDD, but nothing waiting for the PMO.
+      const q=async(...ids)=>{const P=(await look()).T.epdd_pdds;return ids.map(i=>P.find(x=>x.id===i)).map(x=>x.queue+(x.seen_at?' seen':'')).join();};
+      state.epdd.waiting=[...waiting,pdd(93,{waiting:true}),pdd(94,{waiting:true})]; await sync(); for(const id of [91,93,94])await set({patch:['epdd_pdds',id,{seen_at:'2026-12-28T00:00:00Z'}]});
+      state.epdd.waiting=[]; s=await sync(); assert.equal(s.epdd.state,'error'); assert.match(s.epdd.message,/3 PDDs were waiting.*own account/); assert.equal(await q(91,93,94),'manage seen,manage seen,manage seen');
+      state.epdd.waiting=waiting; s=await sync(); assert.equal(s.epdd.state,'ok'); assert.equal(await q(91,93,94),'manage seen,removed seen,removed seen','two were withdrawn, one still waits');
+      state.epdd.waiting=[]; s=await sync(); assert.equal(s.epdd.state,'ok'); assert.equal(await q(91),'removed seen'); state.epdd.waiting=waiting; s=await sync(); assert.equal(await q(91),'manage seen'); step('nothing waiting where several PDDs waited is not believed; a PDD that comes back as it was is not new');
+    }
+    { // One page, or one file, does not hold up the others.
+      state.epdd.away='96'; state.epdd.waiting=[...waiting,...[95,96,97].map(i=>pdd(i,{waiting:true}))]; await sync(); db=await look();
+      const got=()=>[95,96,97].map(i=>!db.T.epdd_pdds.find(x=>x.id===i).detail_needed+' '+db.T.epdd_files.find(f=>f.pdd_id===i&&f.category==='charter_html').status).join(); assert.equal(got(),'true stored,false stored,true stored'); state.epdd.away=''; await sync(); db=await look(); assert.equal(got(),'true stored,true stored,true stored');
+      const two=db.T.epdd_files.filter(f=>f.pdd_id===95&&!/charter/.test(f.category)), n=sent.length; for(const f of two)await set({patch:['epdd_files',f.id,{status:'failed',attempts:3}]}); state.epdd.big=two[1].file_name; await sync(); db=await look();
+      assert.deepEqual(two.map(f=>db.T.epdd_files.find(x=>x.id===f.id)).map(f=>[f.status,f.attempts,f.error]),[['stored',4,null],['failed',4,'The file is over 48 MB']]); assert.deepEqual(sent.slice(n).filter(x=>x.url.includes('file=')).map(x=>/file=(\d+)/.exec(x.url)[1]),[String(two[0].id)],'the big one was not sent');
+      state.epdd.waiting=[...waiting,pdd(92,{waiting:true})]; await sync(); step('a PDD page that sends you elsewhere, or a file that is too big, does not hold up the others');
+    }
 
     // Signed out after weeks of work: one message, one badge.
     await sw.evaluate(async()=>{for(const k of Object.keys(await chrome.notifications.getAll()))await chrome.notifications.clear(k);await chrome.storage.local.remove('told');}); state.epdd.in=false; s=await sync(); assert.deepEqual([s.epdd.state,s.ps.state],['signin','ok']); assert(s.epdd.at); assert.equal(await badge(),'!');

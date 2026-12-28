@@ -25,6 +25,7 @@ function wrong(t: string, r: Row, whole: boolean) {
   const none = cols.filter((c) => c.endsWith("!")).map((c) => c.slice(0, -1)).find((c) => (whole || c in r) && (r[c] === null || r[c] === undefined));
   return none ? `null value in column "${none}" of relation "${t}"` : null;
 }
+const size = (v: unknown) => { const n = Number(v); return Number.isNaN(n) ? Date.parse(String(v)) : n; };
 /** The small part of PostgREST these functions use. */
 function table(t: string, u: URL, method: string, prefer: string, body: unknown): Response {
   if (!T[t]) return Response.json({ message: `no table ${t}` }, { status: 404 });
@@ -35,7 +36,7 @@ function table(t: string, u: URL, method: string, prefer: string, body: unknown)
     const m = /^(not\.)?(eq|neq|is|in|like|lt|gt|gte|lte)\.(.*)$/s.exec(v)!, [, not, op, x] = m, list = x.replace(/^\(|\)$/g, "").split(",");
     const like = new RegExp("^" + x.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$", "s");
     const is = (r: Row) => { const a = r[k], s = String(a); if (op === "is") return x === "null" ? a == null : a === (x === "true"); if (a == null) return false;
-      return op === "eq" ? s === x : op === "neq" ? s !== x : op === "in" ? list.includes(s) : op === "like" ? like.test(s) : op === "lt" ? Number(a) < Number(x) : op === "gt" ? Number(a) > Number(x) : op === "gte" ? Number(a) >= Number(x) : Number(a) <= Number(x); };
+      return op === "eq" ? s === x : op === "neq" ? s !== x : op === "in" ? list.includes(s) : op === "like" ? like.test(s) : op === "lt" ? size(a) < size(x) : op === "gt" ? size(a) > size(x) : op === "gte" ? size(a) >= size(x) : size(a) <= size(x); };
     tests.push((r) => is(r) !== !!not);
   }
   let hit = T[t].filter((r) => tests.every((f) => f(r)));

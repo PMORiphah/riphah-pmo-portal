@@ -157,11 +157,8 @@ Project Management Office, Riphah International University. Please do not reply.
   return { subject, text: toAscii(text), html };
 }
 
-/** To the PMO only, once, when a working day reaches noon and E-PDD has not been read that day. */
-export function healthEmail(name: string, since: string, why = "") {
-  const subject = "E-PDD has not been read today";
-  const body = `New PDDs reach PMO Review through the PMO Sync extension in Chrome on your computer. It has not been able to read E-PDD today${since ? ` (last time: ${since})` : ""}.`;
-  const what = why ? `The last try ended like this: ${why} Until it is solved, look at Manage PMO Form in E-PDD.` : "Open Chrome, sign in to E-PDD, and leave Chrome open. The rest happens by itself; anything that arrived in the meantime comes in with the next reading. Until then, look at Manage PMO Form in E-PDD.";
+/** To the PMO only: PDDs do not come in, or are not being checked. */
+export function healthEmail(name: string, subject: string, [body, what]: string[]) {
   const html = shell("#E2A83D", "PMO Review",
     `<h1 style="font-size:20px;color:#0D1929;margin:0 0 10px;font-weight:700;">${esc(subject)}</h1>
      <p style="font-size:14px;color:#3A5068;line-height:1.7;margin:0 0 14px;">Hello <strong>${esc(name)}</strong>, ${esc(body)}</p>

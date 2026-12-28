@@ -61,12 +61,16 @@ function answer(state,host,q){
     if(p==='/manage-pmoform'||p==='/Status-Pdd'){
       if(!q.headers['x-requested-with'])return html('<h1>List</h1>');
       if(s.forbidden)return {status:403,headers:{'content-type':'application/json'},body:'{}'};
+      if(s.trouble==='page')return html('<h1>We are updating E-PDD. Back in ten minutes.</h1>');
+      if(s.trouble==='error'&&p==='/manage-pmoform')return {status:200,headers:{'content-type':'application/json'},body:'{"draw":1,"recordsTotal":0,"recordsFiltered":0,"data":[],"error":"Too many connections"}'};
       const rows=p==='/Status-Pdd'?s.done:s.waiting, cut=s.cut?rows.slice(0,-1):rows;
       return {status:200,headers:{'content-type':'application/json'},body:JSON.stringify({draw:1,recordsTotal:rows.length,recordsFiltered:rows.length,data:cut})};
     }
     if(s.other&&/^\/(?:view-|pdd-dataprint|public)/.test(p))return html('<h1>My profile</h1><p>SECRET-PROFILE</p>');      // E-PDD shows another page than the one asked for
+    if(s.away&&p.startsWith('/view-')&&p.endsWith('/'+s.away))return to('/manage-pmoform');                              // one PDD's page sends you back to the list
     let m; if((m=/^\/view-(?:approvedpdd|pmoform)\/(\d+)$/.exec(p)))return html(viewPage(m[1]));
     if((m=/^\/pdd-dataprint\/(\d+)$/.exec(p)))return html(printPage(m[1]));
+    if(s.big&&decodeURIComponent(p).endsWith('/'+s.big))return {status:200,headers:{'content-type':'application/pdf','content-length':String(49*1024*1024)},body:'%PDF'};
     if(/^\/public\/files\//.test(p))return {status:200,headers:{'content-type':'application/pdf'},body:'%PDF-1.4 made up '+p};
   }
   return {status:404,headers:{'content-type':'text/html'},body:'Not here'};

@@ -330,23 +330,39 @@ Deno.serve(async (req: Request) => {
   const lastReading = async () => { const r = await rest("epdd_sync_runs?select=started_at&ok=is.true&order=started_at.desc&limit=1"); if (!r.ok) throw new Error(`last reading: HTTP ${r.status}`); return ((await r.json()) as Row[])[0]?.started_at as string | undefined; };
   // Pakistan's clock, read with the UTC getters.
   const here = (t: number) => new Date(t + 5 * 3600_000), dayOf = (t: number) => here(t).toISOString().slice(0, 10);
+  /** One push and one e-mail to the PMO (never to PMs, no copies). */
+  const tell = async (title: string, short: string, lines: string[], detail: string) => {
+    const to = await pmoRecipients(ctx), pr = await push(ctx, to.map(r => r.id), { title, body: short, tag: "epdd-health", url: "./" });
+    const logs: Row[] = [{ channel: "epdd-health-push", status: (pr as Row)?.sent ? "sent" : "skipped", detail: JSON.stringify(pr).slice(0, 200) }];
+    for (const r of to) {
+      const m = healthEmail(r.name, title, lines), [res] = await mail([r], m.subject, m.text, m.html, false);
+      logs.push({ recipient_id: r.id, recipient_address: r.email, channel: "epdd-health-email", status: res.ok ? "sent" : "failed", detail: res.ok ? detail : res.error });
+    }
+    await log(ctx, logs);
+  };
+  /** Once, when a working day reaches noon and E-PDD has not been read that day. */
   const runHealth = async () => {
     const alert = await getState("alert"), now = here(Date.now()), late = now.getUTCDay() % 6 !== 0 && now.getUTCHours() >= 12 && now.getUTCHours() < 18;
     if (!alert?.value && !late) return;
     const last = await lastReading(), today = !!last && dayOf(Date.parse(last)) === dayOf(Date.now());
     if (today) { if (alert?.value) await setState("alert", null); return; }
     if (alert?.value || !late || !(await setState("alert", new Date().toISOString())).ok) return;      // noted before it is sent: at most once
-    const to = await pmoRecipients(ctx), since = last ? pkt(last) : "", logs: Row[] = [];
-    const bad = ((await (await rest("epdd_sync_runs?select=started_at,error&ok=is.false&order=started_at.desc&limit=1")).json()) as Row[])[0];
+    const bad = ((await (await rest("epdd_sync_runs?select=started_at,error&ok=is.false&trigger=eq.extension&order=started_at.desc&limit=1")).json()) as Row[])[0];
     const why = bad?.error && dayOf(Date.parse(String(bad.started_at))) === dayOf(Date.now()) ? toAscii(String(bad.error)).slice(0, 300) : "";      // it was read today, but not taken over
-    const pr = await push(ctx, to.map(r => r.id), { title: "E-PDD has not been read today", body: why || "Open Chrome on your computer and sign in to E-PDD. The rest happens by itself.", tag: "epdd-health", url: "./" });
-    logs.push({ channel: "epdd-health-push", status: (pr as Row)?.sent ? "sent" : "skipped", detail: JSON.stringify(pr).slice(0, 200) });
-    for (const r of to) {
-      const m = healthEmail(r.name, since, why);
-      const [res] = await mail([r], m.subject, m.text, m.html, false);
-      logs.push({ recipient_id: r.id, recipient_address: r.email, channel: "epdd-health-email", status: res.ok ? "sent" : "failed", detail: res.ok ? `no reading since ${since || "the start"}` : res.error });
-    }
-    await log(ctx, logs);
+    await tell("E-PDD has not been read today", why || "Open Chrome on your computer and sign in to E-PDD. The rest happens by itself.", [
+      `New PDDs reach PMO Review through the PMO Sync extension in Chrome on your computer. It has not been able to read E-PDD today${last ? ` (last time: ${pkt(last)})` : ""}.`,
+      why ? `The last try ended like this: ${why} Until it is solved, look at Manage PMO Form in E-PDD.`
+        : "Open Chrome, sign in to E-PDD, and leave Chrome open. The rest happens by itself; anything that arrived in the meantime comes in with the next reading. Until then, look at Manage PMO Form in E-PDD.",
+    ], `no reading since ${last ? pkt(last) : "the start"}`);
+  };
+  /** This work itself failed: noted for PMO Review, and the PMO is told when it is the third time in a row. */
+  const noteFailure = async (msg: string) => {
+    await rest("epdd_sync_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ trigger: "checks", ok: false, error: msg, finished_at: new Date().toISOString() }) });
+    const n = Number((await getState("fails"))?.value || 0) + 1; await setState("fails", String(n));
+    if (n === 3) await tell("New PDDs are not being checked", "They come in from E-PDD, but the portal's checks do not work at the moment.", [
+      "New PDDs come in from E-PDD, but the portal cannot fetch their files and check them at the moment. Please tell the person who looks after the portal.",
+      `The fault: ${toAscii(msg)} Until it is solved, look at Manage PMO Form in E-PDD.`,
+    ], msg.slice(0, 200));
   };
 
   // Manual one-offs for the PMO: redo one review, preview/run the AI reading.
@@ -439,6 +455,7 @@ Deno.serve(async (req: Request) => {
     const note = await runNotify().catch(e => ({ error: String((e as Error)?.message ?? e).slice(0, 200) }));
 
     await finish();
+    if ((await getState("fails"))?.value) await setState("fails", null);
     await runHealth().catch((e) => console.error("epdd-sync health", e));
     const done = { trigger, ...stats, ...gate, reviewed, ai: ai.length, notify: note, ms: Date.now() - t0 };
     if (trigger === "cron") return json({ ok: true, ...done });
@@ -451,6 +468,7 @@ Deno.serve(async (req: Request) => {
     const msg = String((e as Error)?.message ?? e).slice(0, 500);
     console.error("epdd-sync", msg);
     await finish();
+    await noteFailure(msg).catch((e) => console.error("epdd-sync failure", e));
     return json({ ok: false, error: msg, ...stats }, 500);
   }
 });

@@ -31,16 +31,20 @@ A newer version: put its files over the old ones in the same folder and press th
 
 - **The pages are read on the server**, so when PS or E-PDD changes its page, the reader is repaired there and nothing has to be installed again. A PS page that
   cannot be read is kept (`unread.html`); `ps-intake?action=reread&id=unread` tries the repaired reader on it (backend only).
-- **Private things stay in the browser.** An E-PDD record carries the submitter's HR profile (national ID, birth date, family, address) and approval tokens: `cleanPdd()`
-  takes them out before sending and `epdd-intake` takes them out once more. From PS go neither scripts nor sign-in details.
-- **The key** (edge secret `PS_INTAKE_KEY`) only lets data in. It is kept in this Chrome profile only; no web page sees it.
+- **Private things stay in the browser.** An E-PDD record carries the submitter's HR profile (national ID, birth date, family, address) and approval tokens. Only the fields of
+  the PDD form named in `FORM` (`sites.js`) are sent and only those are kept (the same list in `epdd-sync/pdd.ts`); of the page of a PDD only what its approval table says;
+  of a page other than the one asked for, nothing. From PS go neither scripts nor sign-in details. The printed PDD is built anew on arrival without anything that could run
+  (`_shared/printable.ts`).
+- **The key** (edge secret `PS_INTAKE_KEY`) only lets data in, and is never accepted in an address. It is kept in this Chrome profile only; no web page sees it. When somebody
+  who had it leaves, change the secret: every other Chrome links itself again the next time the PMO Portal is open in it.
 - **Nothing is guessed.** A report that is not complete, half a list, or the lists of another E-PDD account are refused as a whole, with the reason in the window.
-- **PS keeps its report for a while** ("Cached · Clear"). When that copy may be over two hours old the extension presses PS's own Clear link, as a person would. This can be
-  switched off in the settings.
+- **PS keeps its report for a while** ("Cached · Clear"). When that copy may be over two hours old the extension presses PS's own Clear link, as a person would, at most once in
+  two hours for all Chromes together (`ps-intake` remembers when). This can be switched off in the settings.
 - The minutes (30, and 120 for PS's copy) come from `ps-intake` (`EVERY`, `FRESH`), so they can be changed without a new installation.
 
 ## Test
 
-`NODE_PATH=/opt/node22/lib/node_modules DENO=<deno 2> node tools/ps-sync/tests/run.cjs` (about 25 s; `SLOW=1` adds a PS page that takes 45 seconds, `SHOTS=<folder>` pictures)
+`NODE_PATH=/opt/node22/lib/node_modules DENO=<deno 2> node tools/ps-sync/tests/run.cjs` (about a minute; `SLOW=1` adds a PS page that takes 45 seconds, `SHOTS=<folder>` pictures)
 loads the real extension in Chromium against invented PS, E-PDD and portal sites, with the real functions running in Deno. Everything in it is made up.
-The database side: `scripts/sap/*.test.mjs`. The portal's pages: `node scripts/check/sync.cjs`.
+`tests/leaves.ts` (a second, Deno) checks what leaves the browser against what the portal reads; `tests/printable.cjs` tries 51 ways to hide something that runs in a
+printed PDD. The database side: `scripts/sap/*.test.mjs`. The portal's pages: `node scripts/check/sync.cjs`.

@@ -26,7 +26,7 @@ const EpddAttachmentsSay = AI_ON ? lazy(() => epddFileAi().then(m => ({ default:
 const EPDD_READING_COLS = "id,epdd_file_id,pdd_id,file_name,category,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at";
 
 // epdd-sync runs in Singapore, like its 5-minute pg_cron run (called from the browser it would run in the region nearest the PMO).
-const LAST_RUN = "/rest/v1/epdd_sync_runs?select=started_at,finished_at,ok,error&finished_at=not.is.null&order=started_at.desc&limit=1";
+const LAST_RUN = "/rest/v1/epdd_sync_runs?select=started_at,finished_at,ok,error,trigger&finished_at=not.is.null&order=started_at.desc&limit=1";
 const EPDD_SYNC = "/functions/v1/epdd-sync?forceFunctionRegion=ap-southeast-1";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1161,7 +1161,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
   // Every 30 minutes while the PMO's Chrome is open and signed in to E-PDD; longer than 75 minutes means it is not.
   const readAt = lastRun?.finished_at || lastRun?.started_at, HOW = "PMO Sync reads E-PDD every 30 minutes while the PMO's Chrome is open and signed in to E-PDD.";
   const health = !lastRun ? { c:T.muted, t:"E-PDD has not been read yet", tip:HOW }
-    : lastRun.ok === false ? { c:DATA.danger, t:`E-PDD could not be read ${ago(readAt)}`, tip:lastRun.error || HOW }
+    : lastRun.ok === false ? { c:DATA.danger, t:`${lastRun.trigger === "checks" ? "New PDDs could not be checked" : "E-PDD could not be read"} ${ago(readAt)}`, tip:lastRun.error || HOW }
     : { c:Date.now() - Date.parse(readAt) > 75 * 60_000 ? DATA.warning : DATA.positive, t:`E-PDD read ${ago(readAt)}`, tip:HOW };
 
   return (

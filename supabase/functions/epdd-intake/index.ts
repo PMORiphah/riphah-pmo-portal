@@ -19,7 +19,7 @@ import { fetchStored, putStored } from "../_shared/stored.ts";
           manage = Manage PMO Form (waiting for the PMO), status = E-PDD Status (everything already processed). Both complete.
           want = the pages still missing: "view" (approval history), "print" (the PDD as E-PDD prints it), "file" (an attachment the
           portal could not fetch by itself).
-     POST {schema_version: "epdd-pages.v1", run, pages: [{kind: "view" | "print", id, html} | {kind, id, failed}]}   → {ok, saved}
+     POST {schema_version: "epdd-pages.v1", run, pages: [{kind: "view" | "print", id, of, html} | {kind, id, failed}]}   → {ok, saved}
      POST ?file=<id>                         the attachment itself, with its content type   → {ok, saved}
    Linking (no key yet): GET ?action=link with the portal sign-in of a PMO member → {ok, key}. The extension's portal.js asks for it on
    the PMO Portal's page, so nobody has to copy the key. Anybody else gets 403.
@@ -31,8 +31,9 @@ import { fetchStored, putStored } from "../_shared/stored.ts";
    extension takes them out before sending; here they are taken out once more. Pages are read and not kept, except the print page,
    which is built anew without anything that could run (_shared/printable.ts).
 
-   SAFETY. A reading that is not complete, that misses many of the known PDDs (another account), or in which many forms look
-   different although E-PDD did not change them, is refused as a whole.
+   SAFETY. A reading that is not complete, that misses many of the known PDDs or shows nothing waiting where several PDDs waited
+   (another account), or in which many forms look different although E-PDD did not change them, is refused as a whole. What an older
+   reading of a slower computer says of a PDD does not undo a newer one.
 
    What follows (attachments, checks, AI reading, telling the PMO) is done by epdd-sync, every 5 minutes.
    ───────────────────────────────────────────────────────────────────────────── */
@@ -72,6 +73,8 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
   const now = new Date().toISOString(), inserts: Row[] = [], files: Row[] = [], updates: { id: number; patch: Row; changed: boolean }[] = [];
   let odd = 0;
   for (const [id, { row, queue }] of incoming) {
+    const ex = existing.get(id), was = Date.parse(String(ex?.source_updated_at ?? "")), is = Date.parse(String(row.updated_at ?? ""));
+    if (is < was) continue;                                                             // read before the last change: another computer was quicker
     const clean = keepable(row), pdd = normalise(row), hash = await sha256(JSON.stringify(pdd)), who = clean.user_min as Row;
     const link = String(row.action ?? "").match(/href=\\?"([^"\\]+)/)?.[1]?.trim() ?? "";
     const base: Row = {
@@ -90,17 +93,16 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
     // A PDD waiting for the PMO also gets its print page, so the portal can always print it.
     if (queue === "manage") files.push({ pdd_id: id, category: "charter_html", title: "PDD print page", file_name: `${base.pdd_number || id}.html`, source_url: `${BASE}/pdd-dataprint/${id}` });
 
-    const ex = existing.get(id);
     if (!ex) { inserts.push({ id, ...base, is_history: existing.size === 0, detail_needed: true, first_seen_at: now }); continue; }
-    const changed = ex.content_hash !== hash;
-    const sameTime = ex.source_updated_at != null && base.source_updated_at != null && Date.parse(String(ex.source_updated_at)) === Date.parse(String(base.source_updated_at));
+    const changed = ex.content_hash !== hash, sameTime = was === is;
     if (changed && sameTime) odd++;
     if (!changed && sameTime && ex.epdd_status === base.epdd_status && ex.queue === queue) continue;     // nothing new: the row is left alone
     const patch: Row = { ...base, detail_needed: true };
     if (changed) patch.changed_at = now;
-    // Back in Manage PMO Form with new content (a resubmission), or returned there from another list: it is new work for the PMO,
-    // so it counts as unread again (badge, push and email), even if it was one of the PDDs present at launch.
-    if (queue === "manage" && (changed || ex.queue !== "manage")) Object.assign(patch, { seen_at: null, seen_by: null, is_history: false, changed_at: now });
+    // Back in Manage PMO Form with new content (a resubmission), or returned there from the status list: it is new work for the PMO,
+    // so it counts as unread again (badge, push and email), even if it was one of the PDDs present at launch. One that was only out of
+    // sight (another account had read) and is back as it was is not new.
+    if (queue === "manage" && (changed || ex.queue !== "manage" && !(ex.queue === "removed" && sameTime))) Object.assign(patch, { seen_at: null, seen_by: null, is_history: false, changed_at: now });
     updates.push({ id, patch, changed });
   }
 
@@ -111,13 +113,17 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
   // One that came in less than two days ago may go again: what a reading with a wrong account added must not shut the right one out.
   const longKnown = known.filter((e) => !incoming.has(Number(e.id)) && Date.now() - Date.parse(String(e.first_seen_at)) > 2 * 864e5);
   if (many(longKnown.length)) throw new Refused(`E-PDD showed ${incoming.size} PDDs, but the portal knows ${known.length}. Please sign in to E-PDD with the PMO's own account.`);
+  // The account of somebody else may see the whole status list and an empty Manage PMO Form. After two days without a good reading it is believed.
+  const lost = known.filter((e) => e.queue === "manage" && !incoming.has(Number(e.id))).length;
+  if (!manage.length && lost > 1 && (await read(`epdd_sync_runs?ok=is.true&started_at=gt.${new Date(Date.now() - 2 * 864e5).toISOString()}&select=id&limit=1`)).length)
+    throw new Refused(`E-PDD showed nothing waiting for the PMO, but ${lost} PDDs were waiting. Please sign in to E-PDD with the PMO's own account.`);
   if (many(odd)) throw new Refused("The PDD forms in E-PDD look different from before, so nothing was changed in the portal. Please tell the person who looks after the portal.");
 
   for (const { id, patch, changed } of updates) {
     if (changed) {
       // A resubmission changes the printed PDD: fetch the print page again, and label a PDF printed from the old version as such.
       await write("PATCH", `epdd_files?pdd_id=eq.${id}&category=eq.charter_html`, { status: "pending", attempts: 0 });
-      await write("PATCH", `epdd_files?pdd_id=eq.${id}&category=eq.charter&source_url=like.*pdd-dataprint*`, { title: "PDD charter (PDF, earlier version)" });
+      await write("PATCH", `epdd_files?pdd_id=eq.${id}&category=eq.charter`, { title: "PDD charter (PDF, earlier version)" });
     }
     await write("PATCH", `epdd_pdds?id=eq.${id}`, patch);
   }
@@ -130,10 +136,10 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
 
 /** What the extension should open next, the PDDs waiting for the PMO first. */
 async function wanted(): Promise<Row[]> {
-  const views = await read(`epdd_pdds?detail_needed=is.true&queue=neq.removed&select=id,epdd_url&order=is_history.asc,first_seen_at.desc&limit=${MAX_WANT}`);
+  const views = await read(`epdd_pdds?detail_needed=is.true&queue=neq.removed&select=id,epdd_url,source_updated_at&order=is_history.asc,first_seen_at.desc&limit=${MAX_WANT}`);
   const prints = await read(`epdd_files?category=eq.charter_html&status=neq.stored&attempts=lt.${MAX_TRIES}&select=id,source_url&order=id.desc&limit=${MAX_WANT}`);
   const files = await read(`epdd_files?category=not.in.(charter,charter_html)&status=eq.failed&attempts=lt.${MAX_TRIES_FILE}&select=id,source_url&order=id.desc&limit=10`);
-  return [...views.map((v) => ({ kind: "view", id: v.id, url: v.epdd_url })), ...prints.map((f) => ({ kind: "print", id: f.id, url: f.source_url })), ...files.map((f) => ({ kind: "file", id: f.id, url: f.source_url }))];
+  return [...views.map((v) => ({ kind: "view", id: v.id, of: v.source_updated_at, url: v.epdd_url })), ...prints.map((f) => ({ kind: "print", id: f.id, url: f.source_url })), ...files.map((f) => ({ kind: "file", id: f.id, url: f.source_url }))];
 }
 
 const fileRow = async (id: number, only: string) => (await read(`epdd_files?id=eq.${id}&${only}&status=neq.stored&select=id,pdd_id,category,file_name,attempts`))[0];
@@ -153,7 +159,8 @@ async function takePages(pages: Row[]) {
       const v = parseView(html), patch: Row = { approvals: v.approvals, detail_needed: false, detail_synced_at: new Date().toISOString() };
       if (v.su_head) patch.su_head = v.su_head;
       if (v.project_type) patch.project_type = v.project_type;
-      await write("PATCH", `epdd_pdds?id=eq.${id}&detail_needed=is.true`, patch); views++;
+      // of: the version the page was asked for. When E-PDD changed the PDD since, the page is asked for again.
+      await write("PATCH", `epdd_pdds?id=eq.${id}&detail_needed=is.true${typeof p.of === "string" ? `&source_updated_at=eq.${encodeURIComponent(p.of)}` : ""}`, patch); views++;
     } else if (p.kind === "print") {
       const f = await fileRow(id, "category=eq.charter_html"); if (!f) continue;
       const page = printable(html, BASE);                                              // only what can be read and printed, nothing that runs

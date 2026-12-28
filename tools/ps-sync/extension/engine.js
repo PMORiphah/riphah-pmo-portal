@@ -5,11 +5,9 @@ importScripts('sites.js');
 // ps-intake and epdd-intake), so a change in PS or E-PDD is followed there and this extension can stay as it is.
 //
 // In chrome.storage.local: key (lets data into the PMO Portal, nothing else), off (you pressed Disconnect), paused, askFresh, rules
-// (minutes, from the portal), ps / epdd / pmo (what the window shows), told (day of the last "please sign in" per site).
+// (minutes, from the portal), ps / epdd / pmo (what the window shows), told (when "please sign in" was last said, per site).
 const BUILD='2.0.0', NEXT='read', AGAIN='again', EVERY=30, FRESH=120, MINUTE=60_000;
 const local=chrome.storage.local, version=chrome.runtime.getManifest().version;
-// After new files were put into the folder, Chrome can go on running this file as it was before. Then the extension loads itself anew, once.
-if(version!==BUILD)void local.get('renewed').then(async s=>{if(s.renewed!==version){await local.set({renewed:version});chrome.runtime.reload();}});
 let stop=new AbortController();                                                       // Disconnect ends everything that carries its signal
 const reading=new Map();                                                              // site → the signal of the reading that is on its way
 void local.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'});       // web pages and scripts in them never see the key
@@ -94,8 +92,10 @@ async function readPs(run){
 // ── E-PDD ──
 async function readEpdd(run){
   const list=async path=>{
-    const r=await visit(run,'epdd',path+'?draw=1&start=0&length=1000',{json:true}), j=/json/i.test(r.headers.get('content-type')||'')?await r.json().catch(()=>null):null;
-    if(!j)throw signIn('epdd');
+    const text=await (await visit(run,'epdd',path+'?draw=1&start=0&length=1000',{json:true})).text().catch(()=>''); let j=null; try{j=JSON.parse(text);}catch{ /* see below */ }
+    if(!j&&isSignIn(text))throw signIn('epdd');
+    // When E-PDD is in trouble it answers with a page of its own, half an answer, or an empty list and an error beside it. That is not "no PDDs".
+    if(!j||j.error)throw new Trouble('epdd','error','E-PDD did not give its list. It is tried again by itself.');
     if(!Array.isArray(j.data))throw new Trouble('epdd','error','E-PDD answered in a new way. Please tell the person who looks after the PMO Portal.');
     if(Number(j.recordsFiltered)>j.data.length)throw new Trouble('epdd','error',`E-PDD gave only ${j.data.length} of ${j.recordsFiltered} PDDs. It is tried again by itself.`);
     return j.data.map(cleanPdd);
@@ -108,21 +108,25 @@ async function readEpdd(run){
 }
 /** The pages the portal still misses (approval history, the PDD as printed, a file it could not get by itself). What fails is asked for again next time. */
 async function bringPages(run,want,no){
-  let pages=[];
+  const LIMIT=48*1024*1024; let pages=[],away=null;                                    // away: the page before this one, when E-PDD sent us elsewhere
   const hand=async()=>{if(pages.length){const p=pages;pages=[];await send(run,'epdd-intake',{schema_version:'epdd-pages.v1',run:no,pages:p},'epdd');}};
-  for(const {kind,id,url} of want){
+  for(const {kind,id,of,url} of want){
     try{
-      const r=await visit(run,'epdd',url,{wait:60_000});
-      if(kind==='file'&&/html/i.test(r.headers.get('content-type')||''))pages.push({kind,id,failed:'E-PDD returned a web page, not the file'});
-      else if(kind==='file')await send(run,`epdd-intake?file=${Number(id)}&run=${Number(no)}`,await r.blob(),'epdd',r.headers.get('content-type')||'application/octet-stream');
-      else{
+      const r=await visit(run,'epdd',url,{wait:60_000}), type=r.headers.get('content-type')||'';
+      if(away){pages.push({...away,failed:'E-PDD sent us to another page'});away=null;}      // it was that page only: you are still signed in
+      if(kind==='file'){
+        const file=/html/i.test(type)?null:Number(r.headers.get('content-length'))>LIMIT?{size:Infinity}:await r.blob();
+        if(!file||file.size>LIMIT){void r.body?.cancel().catch(()=>{});pages.push({kind,id,failed:file?'The file is over 48 MB':'E-PDD returned a web page, not the file'});}
+        else await send(run,`epdd-intake?file=${Number(id)}&run=${Number(no)}`,file,'epdd',type||'application/octet-stream');
+      }else{
         const html=await r.text(), asked=kind==='view'?/su_head_name|Approval History/i:/PROJECT DESCRIPTION DOCUMENT/i;
-        pages.push(asked.test(html)?{kind,id,html:kind==='view'?approvalPart(html):bare(html,true)}:{kind,id,failed:'E-PDD showed another page'});
+        pages.push(asked.test(html)?{kind,id,of,html:kind==='view'?approvalPart(html):bare(html,true)}:{kind,id,failed:'E-PDD showed another page'});
       }
     }catch(e){
       if(run.off.aborted)throw e;
-      if(e.site==='pmo'||e.state==='signin'&&!e.status)break;
+      if(e.site==='pmo'||away&&e.state==='signin'&&!e.status)break;                      // twice in a row: E-PDD has signed you out
       if(e.status)pages.push({kind,id,failed:`E-PDD answered ${e.status}`});
+      else if(e.state==='signin')away={kind,id};
     }
     if(pages.length>=8)await hand();
   }
@@ -160,10 +164,9 @@ async function read(sites,{byHand=false,lastTry=false}={}){
 // ── When ──
 const plan=async()=>{const {rules}=await local.get('rules'),every=rules?.every||EVERY;await chrome.alarms.create(NEXT,{delayInMinutes:every,periodInMinutes:every});};
 const dueAfter=async()=>((await local.get('rules')).rules?.every||EVERY)*MINUTE;
-/** At the start of Chrome or of this worker: the clock runs, and what is overdue is read now. */
+/** The clock runs, and what is overdue is read now. */
 async function begin(){
-  const s=await local.get(null); await face(s);
-  if(!s.key||s.paused){await chrome.alarms.clear(NEXT);return;}
+  const s=await local.get(null); await face(s); if(!s.key||s.paused)return;
   if(!await chrome.alarms.get(NEXT))await plan();
   const late=['ps','epdd'].filter(x=>Date.now()-(s[x]?.tried||0)>(s.rules?.every||EVERY)*MINUTE);
   if(late.length)await read(late);
@@ -172,10 +175,15 @@ chrome.alarms.onAlarm.addListener(async a=>{
   if(a.name===NEXT)await read(['ps','epdd']);
   if(a.name===AGAIN)await read((await local.get('again')).again||[],{lastTry:true});
 });
-chrome.runtime.onStartup.addListener(()=>void begin());
+chrome.runtime.onStartup.addListener(()=>{});                                          // the start of Chrome also starts this worker:
+// Chrome puts it to sleep between two readings and wakes it for the next one, or when you open any page. Each time it looks after its clock.
+void(async()=>{
+  // After new files were put into the folder, Chrome can go on running this file as it was before. Then the extension loads itself anew, once.
+  if(version!==BUILD&&(await local.get('renewed')).renewed!==version){await local.set({renewed:version});return chrome.runtime.reload();}
+  await local.remove(['prefs','automatic','receipt']); await chrome.alarms.clear('ps-periodic');      // of version 1
+  await begin();
+})();
 chrome.runtime.onInstalled.addListener(async({reason})=>{
-  await local.remove(['prefs','automatic','receipt']);                                // of version 1
-  await chrome.alarms.clear('ps-periodic');
   // A PMO Portal that is open already does not have portal.js yet. If you are signed in there, it links this Chrome by itself.
   for(const t of await chrome.tabs.query({url:HOME.pmo+'*'}).catch(()=>[]))await chrome.scripting.executeScript({target:{tabId:t.id},files:['portal.js']}).catch(()=>{});
   await begin();
@@ -201,11 +209,13 @@ async function face(s){
   await chrome.action.setBadgeBackgroundColor({color:'#E8833A'}); await chrome.action.setBadgeText({text:needsYou||fault?'!':''});
   await chrome.action.setTitle({title:'PMO Sync'+(needsYou?': please sign in':fault?': something did not work':s.paused?': paused':'')});
 }
-/** One quiet message a day, and only when a site you have used before has signed you out. */
+/** One quiet message when a site you have used before has signed you out: once a day, and again when you had been in for an hour since. */
 async function askToSignIn(){
-  const s=await local.get(null),day=new Date().toDateString(),told={...s.told}, out=['ps','epdd'].filter(x=>s[x]?.state==='signin'&&s[x].at&&told[x]!==day);
-  if(!s.key||s.paused||!out.length)return;
-  out.forEach(x=>told[x]=day); await local.set({told});
+  const s=await local.get(null),now=Date.now(),day=t=>new Date(t).toDateString(),told={...s.told};
+  if(!s.key||s.paused)return;
+  for(const x in told)if(s[x]?.state==='ok'&&now-told[x]>60*MINUTE)delete told[x];
+  const out=['ps','epdd'].filter(x=>s[x]?.state==='signin'&&s[x].at&&!(told[x]&&day(told[x])===day(now)));
+  out.forEach(x=>told[x]=now); await local.set({told}); if(!out.length)return;
   await chrome.notifications.create('signin',{type:'basic',iconUrl:'icons/128.png',title:'Sign in to '+out.map(x=>x==='ps'?'the PS Dashboard':'E-PDD').join(' and '),
     message:'Then the PMO Portal is kept up to date by itself. Click here to open '+(out.length>1?'both.':'it.')}).catch(()=>{});
 }
@@ -238,7 +248,7 @@ const DO={
   // Opening the PMO Portal is also how this Chrome is linked with it (portal.js).
   async open(m){if(!Object.hasOwn(HOME,m.site))throw Error('Unknown site.');if(m.site==='pmo')await local.set({off:false});await chrome.tabs.create({url:HOME[m.site]});},
   async pause(){await local.set({paused:true});await chrome.alarms.clear(NEXT);await chrome.alarms.clear(AGAIN);await face();},
-  async resume(){await local.set({paused:false});await plan();await begin();},
+  async resume(){await local.set({paused:false});await plan();void begin();},
   async fresh(m){await local.set({askFresh:!!m.on});},
   save:m=>save(m.key),
   async disconnect(){

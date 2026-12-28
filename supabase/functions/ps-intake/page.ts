@@ -2,7 +2,7 @@
 // Until version 1.1 the PMO's Chrome extension did this reading itself (tools/ps-sync). It moved here on 28 Dec 2026, so that a
 // change of PS's page can be followed without installing anything on the PMO's computer. The rules are the same: nothing is
 // guessed, amounts are exact decimal text, and a page that does not look as expected is refused with the reason.
-import { DOMParser, type Element, type HTMLDocument } from "jsr:@b-fuze/deno-dom";
+import { DOMParser, type Element, type HTMLDocument, type Node } from "jsr:@b-fuze/deno-dom";
 
 export type Project = Record<string, unknown> & { project_id: string; shown?: Record<string, string> };
 export type Table = { view: string; columns: string[]; rows: string[][] };
@@ -15,7 +15,16 @@ const TABLE_COLS = ["#", "FUNCTIONAL AREA", "YEAR", "PLANT", "FISCAL YEAR", "PRO
 const NONE = /^(?:[-–—]|N\/A)?$/i;
 
 const clean = (s?: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
-const text = (e?: Element | null) => clean(e?.textContent);
+// As the browser shows it: what is hidden does not count, and a new line or a new block is a space.
+const hidden = (e: Element) => e.hasAttribute("hidden") || /display\s*:\s*none|visibility\s*:\s*hidden/i.test(e.getAttribute("style") ?? "");
+const shownOf = (n: Node): string => {
+  if (n.nodeType !== 1) return n.nodeType === 3 ? n.textContent ?? "" : "";
+  const e = n as Element; if (hidden(e) || /^(?:SCRIPT|STYLE|TEMPLATE|TEXTAREA|NOSCRIPT)$/.test(e.tagName)) return "";
+  const t = [...e.childNodes].map(shownOf).join(""); return /^(?:BR|DIV|P|LI|H[1-6]|TR|TD|OPTION)$/.test(e.tagName) ? ` ${t} ` : t;
+};
+const text = (e?: Element | null) => clean(e ? [...e.childNodes].map(shownOf).join("") : "");
+/** The visible rows of a table itself: not those of a table inside a cell. */
+const rowsOf = (t: Element, parts: RegExp) => [...t.children].filter((p) => parts.test(p.tagName)).flatMap((p) => [...p.children].filter((r) => r.tagName === "TR" && !hidden(r)));
 const heading = (e: Element) => text(e).toUpperCase().replace(/[^A-Z#% ]/g, "").trim();
 const num = (s: string) => Number(s.replaceAll(",", ""));
 function need(ok: unknown, why: string): asserts ok { if (!ok) throw new Error(why); }
@@ -39,10 +48,10 @@ function short(raw: string) {
   const unit = m && UNIT[m[4].toLowerCase()];
   return unit ? { value: num(m![2]) * unit * (m![1] ? -1 : 1), slack: unit * 10 ** -(m![3] ?? "").length * 0.51 } : null;
 }
-function keptInRow(row: Element, key: string, cell: Element, shown: { value: number; slack: number }): string | null {
+function keptInRow(row: Element | null, key: string, cell: Element, shown: { value: number; slack: number }): string | null {
   const fits = (v: string | null) => v !== null && Math.abs(Number(v) - shown.value) <= shown.slack;
   const own = /[{,]\s*"([a-z_]+)"\s*:\s*"?(-?[\d.]+)"?/g;
-  for (const m of (row.getAttribute("onclick") ?? "").matchAll(own)) if (m[1] === key && fits(decimal(m[2]))) return decimal(m[2]);
+  for (const m of (row?.getAttribute("onclick") ?? "").matchAll(own)) if (m[1] === key && fits(decimal(m[2]))) return decimal(m[2]);
   for (const e of [cell, ...all(cell, "*")]) for (const a of e.getAttributeNames()) {
     if (/^(?:class|style|id|colspan|rowspan|href|src)$/i.test(a)) continue;
     const v = e.getAttribute(a) ?? "";
@@ -74,21 +83,24 @@ function project(row: Element, cells: Element[], count: { rounded: number; unrea
 function summaryTables(doc: HTMLDocument): Table[] {
   const out: Table[] = [];
   for (const [view, name] of [["category", "By Functional Area"], ["plant", "By Plant"], ["year", "By Year"], ["pivots", "Cross-Tab Pivots"]]) {
-    const tables = all(doc, `#psTab-${view} table`);
+    const pane = `psTab-${view}`, away = (e: Element | null): boolean => !!e && e.id !== pane && (hidden(e) || away(e.parentElement));      // the tab itself may be a hidden one
+    const tables = all(doc, `#${pane} table`).filter((t) => !away(t));
     need(tables.length >= (view === "pivots" ? 2 : 1), `The table "${name}" is missing.`);
     for (const t of tables) {
-      const [head, ...body] = all(t, "tr").map(cellsOf).filter((c) => c.length);
+      const [head, ...body] = rowsOf(t, /^T(?:HEAD|BODY|FOOT)$/).map(cellsOf).filter((c) => c.length);
       need(head && body.length, `The table "${name}" is empty.`);
       const names = head.map(heading);
       need(names.includes("PROJECTS") && names.includes("EXPENDITURE") && names.every((n) => TABLE_COLS.includes(n)), `The columns of "${name}" have changed.`);
       const keep = names.map((n, i) => [n, i] as [string, number]).filter(([n]) => !["#", "BAR", "BUDGET BAR"].includes(n));
       out.push({ view, columns: keep.map(([n]) => n), rows: body.map((r) => {
-        const v = r.flatMap((c) => [text(c), ...Array(spanOf(c) - 1).fill("")]);
+        const wide = r.flatMap((c) => [c, ...Array<null>(spanOf(c) - 1).fill(null)]), v = wide.map(text);
         need(v.length === names.length, `A row of "${name}" is incomplete.`);
         return keep.map(([n, i]) => {
           need(v[i].length <= 200, `A value in "${name}" is too long.`);
           if (n === "PROJECTS") need(/^[\d,]+$/.test(v[i]), `A number of projects is missing in "${name}".`);
-          return MONEY_COLS.includes(n) ? decimal(v[i]) ?? v[i] : v[i];
+          if (!MONEY_COLS.includes(n)) return v[i];
+          const cell = wide[i], s = cell && short(v[i]);
+          return decimal(v[i]) ?? (s ? keptInRow(null, "", cell, s) : null) ?? v[i];
         });
       }) });
     }
@@ -107,8 +119,9 @@ export function readPage(html: string): Report {
   need(whole, said ? `PS shows only a part of the projects ("${said.slice(0, 80)}").` : "PS did not show how many projects there are.");
   const expected = num(whole[1]); need(expected > 0 && expected <= 10_000, "PS shows no projects.");
   const table = doc.querySelector("#psDetailTable"); need(table, "PS did not show its table of projects.");
-  const rows = all(table, "tr").map((r) => ({ r, cells: cellsOf(r) })).filter((x) => x.cells.length > 1), head = rows.shift();
-  need(head && head.cells.map(heading).join("|") === COLS.join("|"), "The column names of the project table have changed.");
+  const inBody = rowsOf(table, /^TBODY$/), head = rowsOf(table, /^THEAD$/)[0] ?? inBody[0];
+  need(head && cellsOf(head).map(heading).join("|") === COLS.join("|"), "The column names of the project table have changed.");
+  const rows = inBody.filter((r) => r !== head).map((r) => ({ r, cells: cellsOf(r) })).filter((x) => x.cells.length > 1);
   need(rows.length === expected, `PS counts ${expected} projects but its table has ${rows.length}.`);
   const count = { rounded: 0, unreadable: 0 }, seen = new Set<string>();
   const projects = rows.map(({ r, cells }, i) => {
@@ -118,7 +131,7 @@ export function readPage(html: string): Report {
     need(!seen.has(id), `${p.project_id} is in the table twice.`); seen.add(id);
     return p;
   }).sort((a, b) => (a.project_id < b.project_id ? -1 : a.project_id > b.project_id ? 1 : 0));
-  const marks = all(doc, ".ps-factive").map(text);
+  const marks = all(doc, ".ps-factive").filter((e) => !hidden(e)).map(text);
   const report: Report["report"] = { date_label: marks.find((s) => /^\d{1,2} [A-Za-z]{3} \d{4}$/.test(s)) ?? null,
     mode: marks.some((s) => /Cached/i.test(s)) ? "cached" : marks.some((s) => /Live Data/i.test(s)) ? "live" : "unknown" };
   // The summary tables are extra: if one cannot be read, the projects still count and the reason is noted.
