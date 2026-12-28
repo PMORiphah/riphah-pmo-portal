@@ -301,7 +301,7 @@ AC SPLIT 2T INV|Air conditioner, 2 tons|Air conditioner|Air conditioning|2|NOS|2
 DET SMOKE ADDR|Smoke detector|Smoke detector|Fire safety|14|NOS|8.2|
 BOX ARCHIVE A4|Archive box|Archive box|Stationery|600|NOS|0.32|
 `;
-const PLANT = { 1: "2100", 2: "1100", 3: "1200", 0: "1100" };
+const PLANT = { 1: "2100", 2: "1100", 3: "1100", 0: "1200" };
 const NOTE = {   // where the assistant's reading differs from the class the rules give
   "FAN EXH 12IN DUCT": ["equipment", "A fan is a movable asset; the rules put the whole group under building works."],
   "GATE SLDG 5M": ["equipment", "A motorised gate is usually tagged as an asset."],

@@ -74,5 +74,5 @@ export function extraTables(t, { NOW, uid, byKey }) {
   const notifications_log = [];   // filled by world/activity.mjs
 
   return { project_payments, inventory_items, inventory_readings, project_todos, lessons_learned, benefits_realized, notifications_log, snapshots: [], epdd_sync_runs: [
-    { id: 1, started_at: "2026-10-15T05:25:00Z", finished_at: "2026-10-15T05:25:06Z", trigger: "cron", ok: true, listed: 12, new_count: 0, updated_count: 0, details_read: 0, files_stored: 0, files_failed: 0, error: null }] };
+    { id: 1, started_at: "2026-10-15T07:50:00Z", finished_at: "2026-10-15T07:50:06Z", trigger: "cron", ok: true, listed: 12, new_count: 0, updated_count: 0, details_read: 0, files_stored: 0, files_failed: 0, error: null }] };
 }
