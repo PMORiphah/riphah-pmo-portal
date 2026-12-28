@@ -4,7 +4,7 @@
 // A light never flies and never waits on an empty place: it stays off until its element is there, has stopped moving and the page is in place; then it
 // comes up where it belongs and holds on to the element in every frame while the page scrolls. When the subject changes, the old light goes out first.
 // It is drawn in portal coordinates on a layer the camera carries along (camera.js), so it cannot lag behind a camera movement.
-import { all } from "./dom.js";
+import { all, lightOf } from "./dom.js";
 import { stuck } from "./stage.js";
 
 const DIM = 0.22, OUT = 150, IN = 260, SETTLE = 3, PATIENCE = 800, MAX = 2, EDGE = 8;
@@ -74,8 +74,9 @@ export class Spotlight {
   step(now) {
     const n = this.nodes, dt = Math.min(400, now - this.last); this.last = now; if (!n) return; this.over = this.want || this.lamps.length ? this.dialog() : null; const w = this.want, free = this.film ? this.film.inPlace : true;
     if (w && free) {
+      // A window of the portal that is still fading in has no light on it yet.
       const boxes = this.measure(w); w.still = boxes.length && same(boxes, w.boxes) ? w.still + 1 : 0; if (!w.still) w.since = now; w.boxes = boxes;
-      if (!w.lit && boxes.length && (w.still >= SETTLE || (w.still && now - w.since > 90) || now - w.at > PATIENCE)) {
+      if (!w.lit && boxes.length && !(this.over && lightOf(this.over) < 0.6) && (w.still >= SETTLE || (w.still && now - w.since > 90) || now - w.at > PATIENCE)) {
         const first = !w.brought; w.brought = true;
         if (first && this.film?.bring(w.list.flatMap((t) => all(t?.union ?? t)))) { w.still = 0; w.since = w.at = now; } else { w.lit = true; this.film?.framed(boxes, w); }
       }
