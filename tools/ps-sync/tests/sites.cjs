@@ -19,7 +19,7 @@ function psPage({how='ok',count=510,cached=true,date='28 Dec 2026',shift=0}={}){
     <form><input type="hidden" name="_token" value="SECRET-HIDDEN"></form><script>window.psToken="SECRET-SCRIPT";</script>
     <span class="ps-alert-note">Based on ${how==='partial'?'the 40 projects matching your filters':`all ${count} projects in the portfolio`}</span>
     <span class="ps-factive">${date}</span><span class="ps-factive">${cached?'Cached · <a href="/ps-clear-cache" onclick="return confirm(\'Clear the PS dashboard cache?\')">Clear</a>':'Live Data'}</span>
-    ${how==='byScript'?`<div id="room"></div><script>setTimeout(()=>{room.innerHTML=${JSON.stringify(table)}},300)</script>`:table}${sums}</body></html>`;
+    ${how==='byScript'?`<div id="room"></div><script>setTimeout(()=>{room.innerHTML=${JSON.stringify(table)};document.querySelectorAll('#psDetailTable tbody tr').forEach((r,i)=>{if(i>=25)r.style.display='none'})},300)</script>`:table}${sums}</body></html>`;
 }
 
 const FILES={general:'general',simple:'simpleprocurement'};

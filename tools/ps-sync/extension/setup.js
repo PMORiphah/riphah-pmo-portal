@@ -53,7 +53,7 @@ function mark(site, s) {
   if (box.dataset.kind === kind) return;
   const focused = box.contains(document.activeElement);
   box.dataset.kind = kind;
-  if (kind === "busy") { const ring = document.createElement("span"); ring.className = "spin"; box.replaceChildren(ring); }
+  if (kind === "busy") { const ring = document.createElement("span"); ring.className = "spin"; box.replaceChildren(ring); if (focused) nextButton()?.focus(); }
   else if (kind === "tick") box.replaceChildren(tick());
   else if (kind === "alert") box.replaceChildren(alert());
   else {
@@ -66,8 +66,10 @@ function mark(site, s) {
   }
 }
 
+// The next thing to press, when the button that had the keyboard is gone.
+const nextButton = () => document.querySelector(".links button") || [$("disconnect"), $("fresh")].find(e => e.offsetParent);
+
 // ---------- show it ----------
-let asking = false; // Disconnect was pressed once
 function put(el, text) { if (el.textContent !== text) el.textContent = text; }
 
 function show(s) {
@@ -75,6 +77,9 @@ function show(s) {
   for (const site of ["pmo", "ps", "epdd"]) {
     const { state } = s[site];
     put(rows[site].querySelector(".last"), words(site, s));
+    const { message = "" } = s[site], reason = rows[site].querySelector(".more"); // why, in whole sentences: here is room for it
+    put(reason, state === "ok" || s.running.includes(site) || /^sign in\b/i.test(message) ? "" : message);
+    reason.hidden = !reason.textContent;
     mark(site, s);
     art.dataset[site] = s.running.includes(site) ? "busy" : state === "signin" || state === "error" ? "need" : state;
   }
@@ -98,55 +103,64 @@ function answer(kind, text = HINT) {
   line.replaceChildren(...(kind === "good" ? [tick()] : kind === "bad" ? [alert()] : []), words);
 }
 // ---------- the engine ----------
+// Asking for the state is repeated while the engine wakes up. Anything else only when it surely did not arrive, so nothing is done twice.
 async function ask(message) {
+  const again = message.action === "status";
   for (let i = 0; i < 12; i++) {
-    try { const a = await chrome.runtime.sendMessage(message); if (a) return a; } catch { /* the engine is still waking up */ }
+    try { const a = await chrome.runtime.sendMessage(message); if (a) return a; if (!again) break; }
+    catch (error) { if (!again && !/receiving end does not exist/i.test(error?.message)) break; }
     await new Promise(done => setTimeout(done, 250));
   }
-  return { error: "PMO Sync is still starting. Load this page again in a moment." };
+  return { error: "PMO Sync did not answer. Please try again." };
 }
 async function refresh() {
   const s = await ask({ action: "status" });
-  if (s.error) { put($("guide"), s.error); document.body.dataset.ready = "yes"; } else show(s);
+  if (s.error) { put($("guide"), "PMO Sync does not answer. Load this page again."); document.body.dataset.ready = "yes"; } else show(s);
 }
 
 $("form").addEventListener("submit", async event => {
   event.preventDefault();
+  if ($("save").getAttribute("aria-disabled") === "true") return;
   const field = $("key"), key = field.value.trim();
   if (!key) { answer("bad", "Paste the key first."); field.focus(); return; }
   answer("");
-  $("save").disabled = true; $("save").classList.add("busy"); put($("save-text"), "Checking");
+  $("save").setAttribute("aria-disabled", "true"); $("save").classList.add("busy"); put($("save-text"), "Checking");
   const s = await ask({ action: "save", key });
-  $("save").disabled = false; $("save").classList.remove("busy"); put($("save-text"), "Save");
+  $("save").setAttribute("aria-disabled", "false"); $("save").classList.remove("busy"); put($("save-text"), "Save");
   if (s.error) { answer("bad", s.error); field.focus(); field.select(); return; }
   field.value = "";
   answer("");
   show(s);
+  nextButton()?.focus();
 });
 $("fresh").addEventListener("change", async event => {
   const s = await ask({ action: "fresh", on: event.target.checked });
   s.error ? put($("guide"), s.error) : show(s);
 });
 
-// Disconnect asks once more before it does it.
+// Disconnect asks once more. "Keep it linked" then lies where the pointer is, and the second half of a double-click does nothing.
+let asked = 0; // when Disconnect was pressed; 0 = it was not
 function sure(on) {
-  asking = on;
-  $("leave").classList.toggle("asking", on);
-  $("keep").hidden = !on;
+  asked = on ? performance.now() : 0;
+  $("disconnect").hidden = on;
+  $("yes").hidden = $("keep").hidden = !on;
   put($("leave-title"), on ? "Disconnect now?" : "Disconnect from the PMO Portal");
   put($("leave-text"), on ? "Nothing is read or sent after that." : "Stops the reading and unlinks this Chrome.");
 }
-$("disconnect").addEventListener("click", async () => {
-  if (!asking) { sure(true); $("keep").focus(); return; }
+const tooSoon = event => event.detail > 1 || performance.now() - asked < 600;
+const keep = () => { sure(false); $("disconnect").focus(); };
+$("disconnect").addEventListener("click", () => { sure(true); $("keep").focus(); });
+$("yes").addEventListener("click", async event => {
+  if (tooSoon(event)) return;
   const s = await ask({ action: "disconnect" });
   sure(false);
   if (s.error) return put($("guide"), s.error);
   show(s);
   put($("guide"), "Disconnected. Nothing is read or sent any more.");
 });
-$("keep").addEventListener("click", () => { sure(false); $("disconnect").focus(); });
+$("keep").addEventListener("click", event => { if (!tooSoon(event)) keep(); });
 $("key").addEventListener("input", () => answer(""));
-$("leave").addEventListener("keydown", event => { if (event.key === "Escape" && asking) $("keep").click(); });
+$("leave").addEventListener("keydown", event => { if (event.key === "Escape" && asked) keep(); });
 
 answer("");
 sure(false);
