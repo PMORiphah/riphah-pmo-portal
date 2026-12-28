@@ -1,13 +1,14 @@
 // Portfolio demo entry: fictional data in the in-page backend, the visitor's chosen role, the real
 // portal's App. Nothing leaves the page: the backend answers every request to the demo address and
 // refuses everything else. Changes are saved in this browser only; "Reset demo" puts the data back.
-import "./brandBoot.js";   // first: colours and logo before the portal's theme loads
+import { choice } from "./start/gate.js";   // first: everything below waits here until the start screen has its answer
+import "./brandBoot.js";   // then colours and logo, before the portal's theme loads
 import "./demoLooks.js";   // the looks' fonts and pictures, as part of the page
 import "./demoDecks.js";   // the sample presentations
 import "../../src/themeBoot.js";   // the look chosen on this device, before the portal's colours are read
 import React from "react";
 import { createRoot } from "react-dom/client";
-import mediaFiles from "../data/media.json";
+import { ROLE_KEY, ENTERED_KEY, roleOf } from "./start/who.js";
 import { installBackend, prepareSession } from "./demoBackend.js";
 import { policy, setToday } from "./demoPolicy.js";
 import { serverFeature } from "./demoServer.js";
@@ -16,14 +17,14 @@ import { notify } from "./demoNotify.js";
 import { setDemoDay } from "./demoClock.js";
 import { DAY, tables, save, changedAt } from "./demoStore.js";
 import { loadFiles, saveFile, clearFiles } from "./demoFiles.js";
-import { EntryScreen, DemoBar, BAR_H } from "./demoShell.jsx";
+import { DemoBar, BAR_H } from "./demoShell.jsx";
 import { guardLinks } from "./demoLinks.js";
 import { lockReason, showLock } from "./demoLock.js";
-import { track, startAnalytics, setContext, flushNow, flushThen, ANALYTICS_HOST, analyticsOn } from "./demoAnalytics.js";
+import { track, setContext, flushThen, ANALYTICS_HOST, analyticsOn } from "./demoAnalytics.js";   // started by the start screen (start/early.js)
 import { Tour, readTour, writeTour } from "./demoTour.jsx";
-import { totalMinutes } from "./tourChapters.js";
-import { loadBrand, saveBrand, installText, compact, CURRENCIES, KEY as BRAND_KEY } from "./demoBrand.js";
-import { convertRow } from "./demoMoney.js";
+import { loadBrand, saveBrand, installText, compact, CURRENCIES, DEFAULTS, KEY as BRAND_KEY } from "./demoBrand.js";
+import { writeLook } from "./start/looks.js";
+import { moneyFor } from "./demoMoney.js";
 import { Customise } from "./demoCustomise.jsx";
 import { setMoneyFormat } from "./demoAssistant.js";
 
@@ -40,55 +41,30 @@ export const PERSONAS = {
   project_manager: { username: "nfairweather", label: "Project manager" },
   guest: { username: "swhitcombe", label: "Senior management" },
 };
-const ROLE_KEY = "cpp-demo-role";
-const ALIAS = { pmo: "pmo", admin: "pmo", pm: "project_manager", project_manager: "project_manager", guest: "guest", management: "guest", senior: "guest" };
 const safe = (f, d = null) => { try { return f(); } catch { return d; } };
-const params = new URLSearchParams(location.search);
-const fromUrl = ALIAS[String(params.get("role") || "").toLowerCase()];
-if (fromUrl) safe(() => localStorage.setItem(ROLE_KEY, fromUrl));
-// ?deck=review opens that sample presentation (the copied link of PMO Workspace > Presentations): the office's own page, so as the PMO.
-const deckLink = window.__DEMO_DECKS__.find((d) => d.id === params.get("deck"))?.id;
-if (deckLink) { window.__DEMO_DECK__.first = deckLink; safe(() => { localStorage.setItem(ROLE_KEY, "pmo"); localStorage.setItem("pmo-workspace-view", "presentations"); sessionStorage.setItem("cpp-demo-entered", "explore"); }); }
-const ENTERED_KEY = "cpp-demo-entered";      // this tab has been past the start screen
-// A link with ?role=… opens that role directly (for sharing); ?start shows the start screen again.
-if (fromUrl) safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
-if (params.has("start")) safe(() => sessionStorage.removeItem(ENTERED_KEY));
+// ?deck=review opens that sample presentation (the copied link of PMO Workspace > Presentations): the office's own page, so
+// start/boot.js has already made the visitor the PMO.
+const deckLink = window.__DEMO_DECKS__.find((d) => d.id === new URLSearchParams(location.search).get("deck"))?.id;
+if (deckLink) { window.__DEMO_DECK__.first = deckLink; safe(() => localStorage.setItem("pmo-workspace-view", "presentations")); }
 
 // ── the generated documents and photos, as blob: links ──
-const media = {};
-for (const [key, uri] of Object.entries(mediaFiles)) {
-  const [head, b64] = uri.split(",");
-  const bin = atob(b64), bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  media[key] = URL.createObjectURL(new Blob([bytes], { type: head.slice(5, -7) }));
-}
+const media = window.__FRONT__?.files("project-attachments/") || {};
 
 // … and the visitor's own uploads, kept in this browser.
 const own = changedAt ? await loadFiles() : {};
 for (const [key, blob] of Object.entries(own)) media[key] = URL.createObjectURL(blob);
 
-// ── the start screen, then the portal for the chosen role ──
+// ── the portal for the role chosen on the start screen (src/start/*), or on an earlier visit in this tab ──
+const { role, mode } = choice;
 const shellRoot = document.createElement("div");
 shellRoot.id = "demo-shell";
 document.body.appendChild(shellRoot);
 const shell = createRoot(shellRoot);
-const reloadClean = () => flushThen(() => location.replace(location.pathname));
-
-let entered = safe(() => sessionStorage.getItem(ENTERED_KEY));
-let role = ALIAS[safe(() => localStorage.getItem(ROLE_KEY))] || "pmo";
-setContext({ role: entered ? role : null });
-startAnalytics();
-let mode = "explore";
-if (!entered) {
-  const capex = tables.projects.filter((p) => p.portfolio === "capex");
-  const facts = [["capital projects", capex.length], ["sites", new Set(capex.map((p) => p.campus)).size],
-    ["project managers", tables.user_profiles.filter((u) => u.role === "project_manager" && u.is_active).length],
-    ["purchase-order lines", (tables.inventory_items || []).length], ["roles to try", 3]];
-  ({ role, mode } = await new Promise((resolve) => shell.render(<EntryScreen initialRole={role} facts={facts} tourMinutes={totalMinutes()} onStart={resolve} />)));
-  safe(() => localStorage.setItem(ROLE_KEY, role));
-  safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));   // a reload explores; the tour starts once
-  track("mode_chosen", { role, mode });
-}
+// Every reload is covered by the page the next one begins with (start/cover.js): no flash in between.
+const go = async (to) => { await window.__FRONT__?.leave?.(to); location.replace(location.pathname); };
+const reloadClean = (to) => flushThen(() => go(to === "start" ? "start" : "open"));
+// Back to the start screen: signing out, or "Start screen" in the demo bar's menu.
+const startScreen = () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean("start"); };
 
 const me = tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo");
 const store = { tables, meta: { me: { id: me.id, username: me.username, full_name: me.full_name, role: me.role } } };
@@ -111,7 +87,7 @@ const reset = async () => {
   reloadClean();
 };
 const switchRole = (r) => {
-  const x = ALIAS[r] || "pmo";
+  const x = roleOf(r) || "pmo";
   track("role_switch", { from: role, to: x });
   safe(() => localStorage.setItem(ROLE_KEY, x)); safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
   reloadClean();
@@ -173,20 +149,20 @@ window.__DEMO__ = {
 };
 // ── "Make it yours": currency conversion, the assistant's amounts, words on screen ──
 const brand = loadBrand();
-const rate = CURRENCIES[brand.currency]?.rate || 280;
-const money = rate === 1 ? null : { out: (t, r) => convertRow(t, r, 1 / rate), in: (t, r) => convertRow(t, r, rate) };
+const rate = (CURRENCIES[brand.currency] || CURRENCIES[DEFAULTS.currency]).rate;
+const money = moneyFor(brand);
 setMoneyFormat((v) => `${brand.currency} ${compact((Number(v) || 0) / rate)}`);
 installText(brand);
 const VIEW_KEY = "cpp-demo-view";
 let customiseOpen = false;
 const customiseRoot = createRoot(Object.assign(document.body.appendChild(document.createElement("div")), { id: "demo-customise" }));
 const closeCustomise = () => { customiseOpen = false; customiseRoot.render(null); };
-const applyLook = (b) => {
+const applyLook = (b, look) => {
   saveBrand(b);
+  if (look) { writeLook(look); document.documentElement.dataset.look = look; }   // the page that covers the reload is already in the new look
   const v = window.__DEMO__.view;
   if (v) safe(() => sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)));
-  document.body.style.transition = "opacity .18s"; document.body.style.opacity = "0.35";
-  setTimeout(reloadClean, 140);
+  reloadClean();
 };
 const openCustomise = () => {
   if (customiseOpen) return;
@@ -199,7 +175,7 @@ window.__DEMO__.customise = openCustomise;
 installBackend({
   store, media, money, allowOrigins: analyticsOn() ? [ANALYTICS_HOST] : [], policy, today: () => DAY, onWrite: save, onUpload: saveFile, ownFiles: Object.keys(own), serverFeature, assistant: aiFunction, notify,
   onUnhandled: (info) => { window.__DEMO__.unhandled.push(info); },
-  onSignOut: () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean(); },
+  onSignOut: startScreen,
 });
 guardLinks(notify);
 prepareSession(store);
@@ -209,7 +185,7 @@ const appRoot = document.getElementById("root");
 appRoot.style.marginTop = BAR_H + "px";
 // Choosing a role by hand ends a running tour (it would otherwise take the visitor back to its step).
 const chooseRole = (r) => { const t = readTour(); if (t?.active) writeTour({ ...t, active: false, returnRole: null }); switchRole(r); };
-shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={startTour} onReset={reset} changedAt={window.__DEMO__.changedAt} />);
+shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={() => startTour()} onReset={reset} onStart={startScreen} />);
 // Drop ?role= / ?start from the address so a reload keeps the visitor's own choices.
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
 
@@ -227,4 +203,4 @@ if (lastView && !resuming?.active) whenNav(() => {
 });
 if (deckLink) whenNav(() => window.__DEMO__.nav.setPage("goals"));
 else if (resuming?.active) whenNav(() => openTour({ ...resuming, playing: resuming.playing !== false }));
-else if (mode === "tour") whenNav(() => setTimeout(startTour, 600));
+else if (mode === "tour" || mode === "highlights") whenNav(() => setTimeout(() => startTour(mode === "tour" ? "full" : "highlights"), 600));
