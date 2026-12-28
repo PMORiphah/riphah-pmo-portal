@@ -13,7 +13,7 @@ await ctx.route("**/*", async (rt) => {
   return rt.abort();
 });
 const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", e => errs.push(String(e)));
-await pg.goto(base + "?src=upwork"); await pg.waitForTimeout(1200);
+await pg.goto(base + "?src=upwork"); await pg.waitForFunction(() => document.documentElement.dataset.got === "all"); await pg.waitForTimeout(600);
 await pg.locator('.dm-role[data-role="guest"]').click(); await pg.locator('[data-start="explore"]').click(); await pg.waitForTimeout(3500);
 const nav = async (t) => { await pg.locator("nav, aside").getByText(t, { exact: true }).first().click(); await pg.waitForTimeout(1200); };
 await nav("Projects");
