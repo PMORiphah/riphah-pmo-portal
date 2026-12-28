@@ -5,9 +5,10 @@
 //   isBudgeted(project)        a visitor's own project types ("Refit", "New store") count as budgeted unless they say otherwise.
 export { DemoImport } from "./live/ImportWindow.jsx";
 export { RestoreSnapshot } from "./live/RestoreSnapshot.jsx";
-export { isOwnList, standIn } from "./live/ownData.js";
+export { isOwnList, isEven, standIn } from "./live/ownData.js";
 
 export { isBudgeted } from "./live/budgeted.js";
+export { costOf, costName, earnedOf, budgetFlag, executingTitle, budgetLine, cashLine, releaseLine } from "./live/performance.js";
 
 /** Opens the import window on the Projects page. The page listens for the event; when it is not there yet it finds the wish waiting. */
 export function openImport() {

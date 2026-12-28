@@ -16,7 +16,7 @@ import { sampleList, templateList, SAMPLE_NAME } from "./sampleFiles.js";
 import { lateByImport, hangingOn } from "./ownData.js";
 import { CHOICES } from "./projectValues.js";
 
-const BIGGEST_FILE = 20 * 1048576, FIRST_ROWS = 5, MOST_ROWS = 60;
+const BIGGEST_FILE = 20 * 1048576, FIRST_ROWS = 5, MOST_ROWS = 60, NOTE = "A snapshot of today’s portfolio is saved first. The Activity Log can bring it back.";
 const num = (n) => Number(n || 0).toLocaleString("en"), count = (n, one, many = one + "s") => `${num(n)} ${n === 1 ? one : many}`;
 const stageLabel = (stage) => STAGE_META[stage]?.label || stage;
 const plain = (field, v) => v == null || v === "" ? "empty" : typeof v === "boolean" ? (v ? "Yes" : "No") : field === "workflow_stage" ? stageLabel(v) : field === "priority" ? PRIORITY_NAMES[v] || v
@@ -120,7 +120,7 @@ export function DemoImport({ T, session, onImported, onClose, kit }) {
   const shared = { T, phone, currency }, total = plan ? plan.rows.length : 0, act = plan ? plan.added + plan.updated + (keep ? 0 : plan.gone.length) : 0;
   const footer = step === "preview" ? (
     <>
-      {!phone && <span style={{ ...TYPE.caption, color: T.muted, marginRight: "auto", alignSelf: "center", maxWidth: 420 }}>A snapshot of today’s portfolio is saved first. The Activity Log can restore it at any time.</span>}
+      {!phone && <span style={{ ...TYPE.caption, color: T.muted, marginRight: "auto", alignSelf: "center", minWidth: 0 }}>{NOTE}</span>}
       <Button T={T} variant="ghost" onClick={back}>Choose another list</Button>
       <Button T={T} variant="primary" icon={Upload} disabled={!act} onClick={save}>{act ? `Import ${count(total, "project")}` : "Nothing to import"}</Button>
     </>
@@ -132,7 +132,7 @@ export function DemoImport({ T, session, onImported, onClose, kit }) {
   ) : <Button T={T} variant="ghost" onClick={onClose} disabled={step === "saving"}>Cancel</Button>;
 
   return (
-    <Modal T={T} title={step === "done" ? "Your list is in the portal" : "Import projects"} sub={step === "pick" || step === "reading" ? "Bring your own list and see the whole portal work on it" : step === "done" ? null : <>{asTyped(file?.name)}{file?.sample ? " · a sample made for this demo" : ""}</>}
+    <Modal T={T} title={step === "done" ? "Your list is in the portal" : "Import projects"} sub={step === "pick" || step === "reading" ? "Bring your own list and see the whole portal work on it" : step === "done" ? null : <>{asTyped(file?.name)} · {count(total, "project")} found{file?.sample ? " · a sample made for this demo" : ""}</>}
       icon={FileSpreadsheet} isMobile={phone} width={step === "preview" || step === "saving" ? 900 : 640} footer={footer} closeOnOutside={step === "pick"}
       onClose={step === "saving" ? undefined : step === "done" ? () => leave() : onClose} data-demo-import={step}>
       <style>{CSS}</style>
@@ -204,8 +204,11 @@ function PickStep({ T, phone, currency, busy, file, input, pick, onSample }) {
 // ── step 2: what will happen ──
 function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, saving }) {
   const lines = importLines(plan, { currency: asTyped(currency), stageLabel }), { facts } = plan, gone = plan.gone.length;
-  const h = hangingOn(plan.gone.map((p) => p.id)), lost = [[h.files, "file"], [h.updates, "update"], [h.todos, "to-do"]].filter(([n]) => n).map((x) => count(...x));
-  const tiles = [["Added", plan.added, DATA.positive, Plus], ["Updated", plan.updated, BRAND.blueBright, RefreshCw], [keep ? "Kept" : "Removed", keep ? gone + plan.unchanged : gone, keep ? DATA.info : DATA.danger, keep ? Check : Trash2], ["To check", lines.check.length, DATA.warning, AlertTriangle]];
+  const h = hangingOn(plan.gone.map((p) => p.id)), lost = [[h.files, "file"], [h.updates, "update"], [h.todos, "to-do"]].filter(([n]) => n).map((x) => count(...x)), others = gone - plan.investments;
+  const goes = plan.sampleGoes
+    ? <>The sample’s {count(others, "project")}{plan.investments ? ` and ${count(plan.investments, "investment")}` : ""} go, with their files, updates and to-dos. “Reset demo” brings them back.</>
+    : <>The {count(others, "project")} that {others === 1 ? "is" : "are"} not in it {others === 1 ? "goes" : "go"}{plan.investments ? `, the sample’s ${count(plan.investments, "investment")} too` : ""}{lost.length ? `, with ${lost.join(", ").replace(/, ([^,]*)$/, " and $1")}` : ""}.</>;
+  const tiles = [["Added", plan.added, DATA.positive, Plus], ["Updated", plan.updated, BRAND.blueBright, RefreshCw], [keep ? "Kept" : "Removed", keep ? gone + plan.unchanged : gone, keep || plan.sampleGoes ? DATA.neutral : DATA.danger, keep ? Check : Trash2], ["To check", lines.check.length, DATA.warning, AlertTriangle]];
   if (saving) return (
     <div className="di-in" style={{ padding: phone ? "28px 4px" : "44px 40px", display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14, fontWeight: 600, color: T.text }} aria-live="polite"><span>{saving.text ? saving.text + "…" : "Starting…"}</span><span style={{ fontVariantNumeric: "tabular-nums", color: T.muted }}>{saving.percent}%</span></div>
@@ -227,8 +230,7 @@ function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, savin
 
       {gone > 0 && (
         <div role="radiogroup" aria-label="What happens to the projects that are not in your list" style={{ display: "grid", gridTemplateColumns: phone ? "1fr" : "1fr 1fr", gap: SP.sm }}>
-          {[[false, "Only my list", <>The {count(gone, "project")} that {gone === 1 ? "is" : "are"} not in it {gone === 1 ? "goes" : "go"}{lost.length ? `, with ${lost.join(", ").replace(/, ([^,]*)$/, " and $1")}` : ""}. “Reset demo” brings the sample back.</>],
-            [true, "Add it to what is here", <>The other {count(gone, "project")} stay{gone === 1 ? "s" : ""} beside yours.</>]].map(([value, title, text]) => {
+          {[[false, "Only my list", goes], [true, "Add it to what is here", <>The other {count(gone, "project")} stay{gone === 1 ? "s" : ""} beside yours.</>]].map(([value, title, text]) => {
             const on = keep === value;
             return (
               <button key={title} type="button" role="radio" aria-checked={on} data-import-keep={String(value)} className="pmo-focusable" onClick={() => setKeep(value)}
@@ -271,7 +273,7 @@ function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, savin
         </div>
       </div>
       {file.sample && <button type="button" className="pmo-focusable" onClick={() => giveFile(file.buffer, SAMPLE_NAME)} style={{ ...more(T), alignSelf: "flex-start" }}><Download size={14} />Download this sample list and open it in Excel</button>}
-      {phone && <p style={{ margin: 0, fontSize: 12.5, color: T.muted, lineHeight: 1.5 }}>A snapshot of today’s portfolio is saved first. The Activity Log can restore it at any time.</p>}
+      {phone && <p style={{ margin: 0, fontSize: 12.5, color: T.muted, lineHeight: 1.5 }}>{NOTE}</p>}
     </>
   );
 }
@@ -309,7 +311,7 @@ function Choice({ T, name, label, value, onChange, items }) {
 // ── the projects as the portal will show them ──
 const budgetOf = (v) => v.df_recommended_amount || v.bac || v.su_requested_amount || 0;
 function Projects({ T, phone, currency, plan }) {
-  const [all, setAll] = useState(false), rows = plan.rows.slice(0, all ? MOST_ROWS : FIRST_ROWS), rest = plan.rows.length - rows.length;
+  const [all, setAll] = useState(plan.rows.length <= FIRST_ROWS + 3), rows = plan.rows.slice(0, all ? MOST_ROWS : FIRST_ROWS), rest = plan.rows.length - rows.length;
   const item = (row) => {
     const v = { ...(row.was || { workflow_stage: "identified", pct_complete: 0 }), ...row.values }, changes = Object.entries(row.changes).filter(([f]) => f !== "duration_months" && f !== "actual_start_date");
     return { row, v, tag: row.was ? (changes.length || row.managers.length ? "Updated" : "No change") : null, leads: row.leads.join(", "), changes,
@@ -431,8 +433,8 @@ function NewValues({ T, plan }) {
 
 // ── step 3: done ──
 function DoneStep({ T, phone, currency, plan, keep, result }) {
-  const all = [...plan.rows.map((row) => ({ ...(row.was || {}), ...row.values, leads: row.leads })), ...(keep ? plan.gone : [])], places = new Set(all.map((p) => key(p.campus)).filter(Boolean)), people = new Set(plan.rows.flatMap((row) => row.leads.map(key)));
-  const figures = [[count(all.length, "project").split(" ")[0], all.length === 1 ? "project" : "projects"], [`${currency} ${compact(all.reduce((s, p) => s + (Number(p.df_recommended_amount) || 0), 0))}`, "total budget"], [num(places.size), places.size === 1 ? "campus" : "campuses"], [num(people.size), people.size === 1 ? "manager in your list" : "managers in your list"]];
+  const all = [...plan.rows.map((row) => ({ ...(row.was || {}), ...row.values, leads: row.leads })), ...(keep ? plan.gone.filter((p) => (p.portfolio || "capex") === "capex") : [])], places = new Set(all.map((p) => key(p.campus)).filter(Boolean)), people = new Set(plan.rows.flatMap((row) => row.leads.map(key)));
+  const figures = [[num(all.length), all.length === 1 ? "project" : "projects"], [`${currency} ${compact(all.reduce((s, p) => s + (Number(p.df_recommended_amount) || 0), 0))}`, "total budget"], [num(places.size), places.size === 1 ? "campus" : "campuses"], [num(people.size), people.size === 1 ? "project manager" : "project managers"]];
   const did = [result.added && `${num(result.added)} added`, result.updated && `${num(result.updated)} updated`, result.removed && `${num(result.removed)} removed`].filter(Boolean).join(", ");
   return (
     <div data-import-done="" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: SP.lg, padding: phone ? "10px 0 4px" : "14px 8px 6px", textAlign: "center" }}>
@@ -440,7 +442,7 @@ function DoneStep({ T, phone, currency, plan, keep, result }) {
         <span className="di-ring" aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 99, border: `2px solid ${DATA.positive}` }} />
         <span className="di-pop" style={{ width: 68, height: 68, borderRadius: 99, display: "grid", placeItems: "center", background: `${DATA.positive}22`, border: `1px solid ${DATA.positive}77` }}><CheckCircle2 size={34} color={T.textOf(DATA.positive)} /></span>
       </span>
-      <p style={{ margin: 0, fontSize: 14, color: T.textSoft, lineHeight: 1.6, maxWidth: 470 }}>{did ? `${did[0].toUpperCase()}${did.slice(1)}. ` : ""}The dashboard, the maps of stages and risks, the monthly report and the assistant now work on {keep ? "your projects and the sample together" : "your list"}.</p>
+      <p style={{ margin: 0, fontSize: 14, color: T.textSoft, lineHeight: 1.6, maxWidth: 470 }}>{did ? `${did[0].toUpperCase()}${did.slice(1)}. ` : ""}The dashboard, the timeline, the cash flow, the monthly report and the assistant now work on {keep ? "your projects and the sample together" : "your list"}.</p>
       <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${phone ? 2 : 4}, minmax(0, 1fr))`, gap: SP.sm }}>
         {figures.map(([value, label], i) => (
           <div key={i} className="di-in" style={{ ...card(T), padding: "12px 10px", animationDelay: `${120 + i * 60}ms` }}>
@@ -448,7 +450,7 @@ function DoneStep({ T, phone, currency, plan, keep, result }) {
           </div>
         ))}
       </div>
-      <p style={{ margin: 0, fontSize: 12.5, color: T.muted, lineHeight: 1.55, maxWidth: 470 }}>Your list is kept in this browser only. “Reset demo” brings the sample portfolio back.</p>
+      <p style={{ margin: 0, fontSize: 12.5, color: T.muted, lineHeight: 1.55, maxWidth: 470 }}>Your list stays in this browser. “Reset demo” brings the sample back.</p>
     </div>
   );
 }

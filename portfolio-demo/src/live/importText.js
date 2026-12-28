@@ -54,6 +54,7 @@ export function importLines(plan, { currency, stageLabel }) {
   if (facts.roughDates.length) read.push(`Months and quarters under ${quoted(facts.roughDates)} count from their first day for a start, to their last day for a finish.`);
   if (facts.dates) read.push(`“${facts.dates.example}” could be read both ways: read with the ${facts.dates.dayFirst ? "day" : "month"} first.`);
   if (says.noProgress) read.push("The list does not say how much work is done, so approved projects show 0%.");
+  if (says.evenPlan) read.push(`No monthly plan in the list: ${says.evenPlan === 1 ? "the budget of 1 project is" : `the budgets of ${num(says.evenPlan)} projects are`} spread evenly from planned start to planned finish.`);
   if (says.otherManager) read.push(`${count(says.otherManager, "known project")} ${says_(says.otherManager, "gets", "get")} another project manager.`);
   if (says.typed) read.push(`${count(says.typed, "project")} without a project type ${says_(says.typed, "counts", "count")} as Budgeted.`);
   if (facts.unusedSheets.length) read.push(`Not read: the ${says_(facts.unusedSheets.length, "sheet", "sheets")} ${quoted(facts.unusedSheets)}.`);

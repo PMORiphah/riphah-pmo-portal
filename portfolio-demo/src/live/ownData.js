@@ -8,10 +8,15 @@ import { tables, save, DAY } from "../demoStore.js";
 import { key } from "./vocabulary.js";
 
 const isCapex = (p) => (p.portfolio || "capex") === "capex", num = (v) => Number(v) || 0, copy = (x) => structuredClone(x);
-const sampleIds = new Set(seed.tables.projects.filter(isCapex).map((p) => p.id));
+const sampleIds = new Set(seed.tables.projects.map((p) => p.id));
+/** true for the projects that the demo came with. */
+export const isSample = (p) => sampleIds.has(p.id);
 /** Managers that an import created: their ids start like this, so they can go when none of their projects is left. */
 export const OWN_MANAGER = "f11e0000";
 const isOwnManager = (user) => String(user.id).startsWith(OWN_MANAGER);
+/** Rows of a monthly plan that an import worked out (evenPlan below). */
+const EVEN = "cf0e0000";
+export const isEven = (rows) => rows.length > 0 && rows.every((r) => r.bucket === "investment" || String(r.id).startsWith(EVEN));
 
 // ── rows on their way out and back: a row of the sample is kept as its place in the sample (small), any other as it is ──
 const places = new Map();        // table → Map(row as text → its place in the sample)
@@ -97,6 +102,34 @@ function typedFigures(before) {
   return out;
 }
 
+// ── a first monthly plan ──
+const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, 6 + i, 1)).toISOString().slice(0, 10));                    // the demo's fiscal year
+const dayNo = (iso) => Date.parse(iso + "T00:00:00Z") / 864e5, PRIORITY = { top_priority: "1st Priority", second_priority: "2nd Priority", third_priority: "3rd Priority" };
+/** Project lists hardly ever have a month-by-month plan. The recommended budget of each project is spread evenly over its planned days in
+ *  this fiscal year, the first plan a project office would draw up; the preview and the page say so. Projects without a budget or dates get none. */
+function evenPlan(ids) {
+  const wanted = new Set(ids), named = new Set(tables.project_cashflows.filter((r) => wanted.has(r.project_id) && !String(r.id).startsWith(EVEN)).map((r) => r.project_id));
+  const name = (t, id) => tables[t].find((x) => x.id === id)?.name || null, first = dayNo(MONTHS[0]), last = dayNo("2027-07-01"), rows = [];
+  for (const p of tables.projects) {
+    const amount = Math.round(num(p.df_recommended_amount));
+    if (!wanted.has(p.id) || named.has(p.id) || !isCapex(p) || !amount || !p.start_date || !p.end_date) continue;
+    const from = Math.max(first, dayNo(p.start_date)), to = Math.min(last, Math.max(dayNo(p.end_date), dayNo(p.start_date)) + 1);
+    if (to <= from) continue;
+    let given = 0;
+    MONTHS.forEach((month, i) => {
+      const upTo = Math.min(to, i < 11 ? dayNo(MONTHS[i + 1]) : last), sum = upTo > from ? Math.round(amount * (upTo - from) / (to - from)) : 0;
+      if (sum <= given) return;
+      rows.push({ id: `${EVEN}-0000-4000-8000-${String(p.id).replace(/[^0-9a-f]/gi, "").slice(-10)}${String(i).padStart(2, "0")}`, project_id: p.id, project_name: p.name, campus: p.campus || null, sector: name("sectors", p.sector_id), organization: name("segments", p.segment_id),
+        cost_centre: name("cost_centers", p.cost_center_id), project_type: p.project_type || null, priority: PRIORITY[p.priority] || null, month, amount: sum - given, bucket: "capex", planned_start: p.start_date, planned_end: p.end_date, created_at: new Date().toISOString() });
+      given = sum;
+    });
+  }
+  const old = tables.project_cashflows.filter((r) => wanted.has(r.project_id) && !named.has(r.project_id));
+  takeOut("project_cashflows", old);
+  tables.project_cashflows = [...tables.project_cashflows, ...rows];
+  return old;
+}
+
 function settle() {
   recomputeViews(tables, DAY);
   save(tables);
@@ -107,12 +140,15 @@ function settle() {
 /** What a snapshot keeps of the portfolio as it stands: the projects, and (once they have gone) what left with them. */
 export const portfolioNow = () => ({ currency: "PKR", project_count: tables.projects.length, captured_at: new Date().toISOString(), projects: pack("projects", tables.projects) });
 
-/** After an import: the projects with these ids go with all that belongs to them, typed figures give way; the snapshot keeps both. */
-export function leave(goneIds, snapshotId) {
+/** After an import: the projects with these ids go with all that belongs to them, typed figures give way, the imported projects get a first
+ *  monthly plan; the snapshot keeps what was. */
+export function leave(goneIds, snapshotId, imported = []) {
   const snapshot = tables.snapshots.find((s) => s.id === snapshotId), before = snapshot ? unpack("projects", snapshot.data.projects) : tables.projects, ids = new Set(goneIds);
-  const gone = tables.projects.filter((p) => ids.has(p.id)), noneLeft = !tables.projects.some((p) => isCapex(p) && sampleIds.has(p.id) && !ids.has(p.id)), away = belongings(gone, noneLeft && gone.length > 0);
+  const gone = tables.projects.filter((p) => ids.has(p.id)), noneLeft = !tables.projects.some((p) => isCapex(p) && sampleIds.has(p.id) && !ids.has(p.id)), away = belongings(gone, noneLeft);
   takeOut("projects", gone);
   for (const [t, rows] of Object.entries(away)) takeOut(t, rows);
+  const oldPlan = evenPlan(imported);
+  if (oldPlan.length) away.project_cashflows = [...(away.project_cashflows || []), ...oldPlan];
   if (noneLeft && tables.carry_forward_projects) for (const p of tables.projects) {
     if (p.is_carry_forward && !tables.carry_forward_projects.some((c) => c.id === p.id)) tables.carry_forward_projects.push({ id: p.id, code: p.code, region: null, name: p.name, amount: num(p.bac) || num(p.df_recommended_amount), status: null, created_at: p.created_at || null });
   }
@@ -134,7 +170,11 @@ export function comeBack(snapshotId, nextId) {
   leave(tables.projects.filter((p) => !ids.has(p.id)).map((p) => p.id), nextId);
   tables.projects = tables.projects.filter((p) => !ids.has(p.id));
   putIn("projects", wanted);
-  for (const [t, x] of Object.entries(data.away || {})) putIn(t, unpack(t, x));
+  for (const [t, x] of Object.entries(data.away || {})) {
+    const rows = unpack(t, x), planned = new Set(t === "project_cashflows" ? rows.map((r) => r.project_id) : []);
+    if (planned.size) takeOut(t, tables[t].filter((r) => planned.has(r.project_id)));                  // a plan comes back whole, not beside the newer one
+    putIn(t, rows);
+  }
   for (const { key: k, was } of data.settings || []) tables.settings = tables.settings.map((s) => (s.key === k ? { ...s, value: copy(was) } : s));
   settle();
   return wanted.length;
@@ -156,7 +196,7 @@ export function hangingOn(ids) {
 /** The ids of the projects whose "delayed" came from a status word of an import, not from a person. */
 export const lateByImport = (log) => new Set((log || []).flatMap((e) => e.details?.late || []));
 /** true once a visitor's list has replaced the sample's projects. */
-export const isOwnList = (t = tables) => { const capex = (t.projects || []).filter(isCapex); return capex.length > 0 && !capex.some((p) => sampleIds.has(p.id)); };
+export const isOwnList = (t = tables) => { const all = t.projects || []; return all.length > 0 && !all.some((p) => sampleIds.has(p.id)); };
 
 /** Who "Project manager" is after an import: the sample's manager has no project any more, so the visitor's manager with the most projects steps in. */
 export function standIn(role, usual, t = tables) {

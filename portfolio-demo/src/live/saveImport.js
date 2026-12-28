@@ -42,9 +42,10 @@ export async function saveImport(plan, { supa, session, lookups, fileName, keepO
     for (const [table, id, field] of CHOICES) if (field in values) { delete out[field]; out[id] = values[field] ? ids[table].get(values[field].toLowerCase()) || null : null; if (field === "campus" && !out[id]) out.campus = null; }
     return out;
   };
-  const updates = [], additions = [], starts = [], leads = [], late = [];
+  const updates = [], additions = [], starts = [], leads = [], late = [], imported = [];
   for (const row of plan.rows) {
     const id = row.was?.id || newId(), sent = columns(row.was ? Object.fromEntries(Object.entries(row.changes).map(([field, [, now]]) => [field, now])) : row.values);
+    imported.push(id);
     if (!row.was) additions.push({ ...BLANK, ...sent, id });
     else if (Object.keys(sent).length) updates.push({ ...sent, id });
     // The release date of the budget sets the actual start (a rule of the database); the list's own actual start is written after it.
@@ -85,7 +86,7 @@ export async function saveImport(plan, { supa, session, lookups, fileName, keepO
   }
 
   onStep(gone.length ? "Taking out the projects that are not in the list" : "Bringing the figures up to date", 92);
-  leave(gone.map((p) => p.id), snapshotId);
+  leave(gone.map((p) => p.id), snapshotId, imported);
   onStep("Writing the activity log", 97);
   await send("activity_log", { actor_id: session.user_id, actor_name: session.full_name || session.username, actor_role: session.role, action: "import", entity_type: "projects", entity_id: String(snapshotId),
     summary: `Imported ${count(plan.rows.length, "project")} from ${fileName} (${plan.updated} updated, ${plan.added} added, ${gone.length} removed)`,

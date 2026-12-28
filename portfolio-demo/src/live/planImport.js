@@ -52,7 +52,9 @@ export function planImport(read, portal, ctx) {
     notes.push({ at: row.at, one: `${row.at}: ${row.f.name || row.f.code} is an investment project, so the row was left out` });
     return false;
   });
-  const { hits, gone } = matchProjects(rows, portal.projects);
+  const { hits, gone } = matchProjects(rows, portal.projects), isSample = ctx.isSample || (() => false);
+  // The sample's investment projects are part of the sample: they go when none of its projects is in the list.
+  const investments = [...hits.values()].some(isSample) ? [] : portal.projects.filter((p) => !isCapex(p) && isSample(p));
   const says = { approvedByBudget: 0, heldBack: 0, begun: 0, begunToday: 0, ended: 0, typed: 0, fullByStage: 0, worked: 0, workedDone: 0, workedBudget: 0, noStage: 0,
     budgetForRecommended: false, noProgress: false, otherManager: 0 };
   const stageWords = new Map(), priorityWords = new Map(), odd = new Map(), people = new Map();
@@ -161,6 +163,8 @@ export function planImport(read, portal, ctx) {
     row.changes = p ? changesOf(row.values, row.was, row.tol, tolerance) : {};
   }
   const known = rows.filter((row) => row.was), changed = known.filter((row) => Object.keys(row.changes).length || row.managers.length);
-  return { rows, gone, newValues, newManagers, facts, says, notes: notes.filter(Boolean), stageWords: [...stageWords.values()], priorityWords: [...priorityWords.values()],
+  // Lists hardly ever have a month-by-month plan: a new project with a budget and dates gets an even one (ownData.js).
+  says.evenPlan = rows.filter((row) => !row.was && row.values.df_recommended_amount > 0 && row.values.start_date && row.values.end_date).length;
+  return { rows, gone: [...gone, ...investments], investments: investments.length, sampleGoes: gone.length > 0 && gone.every(isSample), newValues, newManagers, facts, says, notes: notes.filter(Boolean), stageWords: [...stageWords.values()], priorityWords: [...priorityWords.values()],
     added: rows.length - known.length, updated: changed.length, unchanged: known.length - changed.length };
 }
