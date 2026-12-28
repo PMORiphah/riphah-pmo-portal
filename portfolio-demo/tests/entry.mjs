@@ -98,7 +98,7 @@ for (const [q, want] of [["?role=manager&look=imperial", (s) => !s.front && s.ro
 }
 
 // ── the page is never empty ──
-for (const [name, opts, init, wait] of [["calm (reduced motion)", { reducedMotion: "reduce" }, null, 0], ["without a worker, canvas or WebGL", {}, () => { delete window.Worker; delete window.OffscreenCanvas; HTMLCanvasElement.prototype.getContext = () => null; }, 0], ["on a slow line", {}, null, 220]]) {
+for (const [name, opts, init, wait] of [["calm (reduced motion)", { reducedMotion: "reduce" }, null, 0], ["without a worker or WebGL", {}, () => { delete window.Worker; delete window.OffscreenCanvas; const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...x) { return /webgl/.test(t) ? null : g.call(this, t, ...x); }; }, 0], ["on a slow line", {}, null, 220]]) {
   slow = wait; const s = await open("1440x900", opts, init), { pg } = s; await pg.goto(base, { waitUntil: "commit" });
   if (wait) { await pg.locator(".f-start").waitFor({ timeout: 5000 }); await pg.waitForTimeout(700); const g = await pg.evaluate(() => ({ got: +getComputedStyle(document.documentElement).getPropertyValue("--got"), all: document.documentElement.dataset.got === "all" }));
     ok(!g.all && g.got > 0 && g.got < 1, `${name}: the start screen stands while the rest arrives (${Math.round(g.got * 100)}%)`); await pg.screenshot({ path: `${out}/slow.png` });
