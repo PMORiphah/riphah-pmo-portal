@@ -18,6 +18,8 @@ const stand = () => { window.__asked = []; window.addEventListener("message", (e
       assert.match(await press(p), /1 new PDD found\./); assert.deepEqual((await p.evaluate(() => __asked)).slice(0, 2), ["sync epdd", "status epdd"]);
       await p.evaluate(() => { window.__ext = { end: { state: "ok", message: "" } }; }); assert.match(await press(p), /Up to date\. No new PDDs\./);
       await p.evaluate(() => { window.__ext = { end: { state: "signin", message: "" } }; }); assert.match(await press(p), /You are signed out of E-PDD\. Sign in to it/); if (out) await p.screenshot({ path: `${out}/review-with.png` });
+      await p.evaluate(() => { const at = new Date().toISOString(); __store.epdd_sync_runs.unshift({ id: 10, started_at: at, finished_at: at, ok: true, error: null }); __refresh(); }); await p.waitForFunction(() => !/You are signed out of E-PDD/.test(document.body.innerText) && /E-PDD read just now/.test(document.body.innerText), null, { timeout: 8000 });     // read again: the message goes
+     
       await p.evaluate(() => { window.__ext = { end: { state: "error", message: "E-PDD did not answer. It is tried again by itself." } }; }); assert.match(await press(p), /E-PDD did not answer\. It is tried again/); return [p, "Check now with the extension reads E-PDD and says what came"]; },
     async () => { const p = await review({ edit: run(5, { ok: false, error: "Sample reason" }) }); assert.match(await head(p), /E-PDD could not be read 5 min ago/); return [p, "a reading that was refused is said"]; },
     async () => { // The printed PDD holds what people typed into E-PDD; it opens in a window of the portal, and nothing in it may run.

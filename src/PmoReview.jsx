@@ -1023,7 +1023,8 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
   const [openId, setOpenId] = useState(null);
   const [hover, setHover] = useState(null);
   const [syncing, setSyncing] = useState(false);
-  const [syncMsg, setSyncMsg] = useState(null);
+  const [syncMsg, setSyncMsg] = useState(null), runSeen = useRef(null);
+  const saySync = (text) => setSyncMsg({ text, run: runSeen.current });     // what "Check now" said holds until the next reading
   const pageRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -1048,7 +1049,8 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       setAiReviews(latestAi);
       setRows(Array.isArray(r) ? r : []);
       setFiles(Array.isArray(f) ? f : []);
-      setLastRun(Array.isArray(runs) ? runs[0] || null : null);
+      const run = Array.isArray(runs) ? runs[0] || null : null;
+      runSeen.current = run?.started_at ?? null; setLastRun(run);
       setErr(null);
       return r;
     } catch (e) { setErr(e.message); setRows(x => x || []); }
@@ -1097,12 +1099,12 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       const had = new Set((rows || []).map(r => r.id)), here = await readNow("epdd");
       const sync = await supa(EPDD_SYNC, { method:"POST", body:"{}" }, session.access_token).catch(() => null);
       const now = await load() || [], fresh = now.filter(r => !had.has(r.id)).length;
-      setSyncMsg(!here ? `${fresh ? `${fresh} new PDD${fresh === 1 ? "" : "s"}. ` : ""}E-PDD is read every 30 minutes by PMO Sync in the PMO's own Chrome, and this browser does not have it${sync?.last_reading ? `. Last read ${ago(sync.last_reading)}` : ""}.`
+      saySync(!here ? `${fresh ? `${fresh} new PDD${fresh === 1 ? "" : "s"}. ` : ""}E-PDD is read every 30 minutes by PMO Sync in the PMO's own Chrome, and this browser does not have it${sync?.last_reading ? `. Last read ${ago(sync.last_reading)}` : ""}.`
         : here.state === "ok" ? (fresh ? `${fresh} new PDD${fresh === 1 ? "" : "s"} found.` : "Up to date. No new PDDs.")
         : here.state === "signin" ? "You are signed out of E-PDD. Sign in to it, and the rest happens by itself."
         : here.message || "E-PDD could not be read. It is tried again by itself.");
       onSeenChange?.();
-    } catch (e) { setSyncMsg(e.message); }
+    } catch (e) { saySync(e.message); }
     setSyncing(false);
   };
 
@@ -1208,7 +1210,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
               </Select>
               <span style={{ marginLeft:"auto", ...TYPE.caption, color:T.muted }}>{list.length} PDD{list.length === 1 ? "" : "s"} shown</span>
             </div>
-            {syncMsg && <div style={{ ...TYPE.caption, color:T.muted, marginBottom:SP.md }}>{syncMsg}</div>}
+            {syncMsg?.run === (lastRun?.started_at ?? null) && <div style={{ ...TYPE.caption, color:T.muted, marginBottom:SP.md }}>{syncMsg.text}</div>}
             {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginBottom:SP.md }}>{err}</div>}
 
             {list.length === 0 ? (
