@@ -9,6 +9,8 @@ nothing to production before the PMO says the portal is back.
 - [x] The database runs since 12:18; steps 1b to 1f of `release-28-dec.md` are all right: nothing missing, no table smaller, only the three expected typed figures, all server functions there.
 - [x] Release 1 is live since 12:28: main `fb4f28b`, production `index-lID1T-q9.js`, preview `index-BM21etbk.js`.
 - [ ] E-PDD: its sign-in page now has only Google and a reCAPTCHA, so `epdd-sync` cannot sign in. The automatic alert went to the PMO at 12:30. Needs MIS.
+- [x] 12:50: /preview/ again (main `0e23b1d`, `index-XzWLbd1s.js`; production unchanged): All Projects looked at with the real yearly shape. "Site not known" from 175 to 33 of 510 (read from SAP's names, cost centres and
+  regions); "Above released" instead of "over-spent"; the filter bar on one row at 1280. For Tuesday: 11 projects show "Over by" because SAP has more spent and ordered than released; 6 of them have nothing released at all.
 - [ ] All Projects: step 1 of `all-projects-database.md` done (510 projects, last sync 23 Dec 11:36). The PMO reads the ten lines and approves; nothing is applied before that.
 
 ## Where it stands (28 Dec, 10:00 PKT)
