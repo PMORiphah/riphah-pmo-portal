@@ -19,7 +19,7 @@ export function search(v, body) {
   const put = (r) => { const k = `${r.type}/${r.id}`; if (!seen.has(k)) { seen.add(k); out.push(r); } };
   const person = names.people[0], site = names.sites[0], rest = names.words.filter((w) => !/^(projects?|of|at|the|in|all|show|find)$/.test(w));
   if ((person || site) && !rest.length) for (const p of v.projects.filter((x) => (person ? v.managerIds(x.id).includes(person.id) : x.campus === site)).slice(0, 6)) put({ type: "project", id: p.id, project_id: p.id, title: p.name, snippet: `${p.campus || "No site"} · ${budgetLine(v, p)}`, why: person ? `Managed by ${person.full_name}` : `At ${site}` });
-  for (const h of find(v, words, { all: words.length > 1 }).concat(words.length > 1 ? find(v, words) : []).slice(0, 40)) {
+  for (const h of find(v, words, { all: words.length > 1 }).concat(words.length > 1 ? find(v, words) : []).filter((h) => h.type !== "achievement").slice(0, 40)) {
     if (WHY[h.type]) put({ type: h.type, id: h.type === "past_project" ? h.past_project_id : h.id, project_id: h.project_id, title: h.title, snippet: clip(String(h.text || ""), 150), why: h.where ? `Found in the ${h.where}` : WHY[h.type] });
     else if (h.project_id && v.project(h.project_id)) { const p = v.project(h.project_id); put({ type: "project", id: p.id, project_id: p.id, title: p.name, snippet: clip(`${h.title}: ${h.text}`.replace(`${p.name}: `, "").replace(`${p.name}, `, ""), 150), why: { item: "Found in the items", post: "Found in the updates", risk: "Found in the risks", order: "Found in the orders" }[h.type] || "Found in the records" }); }
     if (out.length >= 10) break;

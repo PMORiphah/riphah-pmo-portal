@@ -113,7 +113,7 @@ const achievements = {
 // ── tasks and purchase requests ──
 const PR = / (pr|prs|purchase request|purchase requests|purchase requisition|purchase requisitions) /;
 const tasks = {
-  id: "tasks", pmo: "Tasks and purchase requests", test: (q) => (q.has(/ (task|tasks|to do|todo|todos|to dos|goal|goals|workload|working on|busy) /) && !q.has(/ (what (?:should|do) i|have to do|how do|add|create|draft|write) /)) || (q.has(PR) && !q.has(/ (what is a|how do|add|clear a) /)) || (/\bPRs?\b/.test(q.text) && !q.has(/ how do /)),
+  id: "tasks", pmo: "Tasks and purchase requests", test: (q, v) => (!(q.on.person && !teamOf(v).some((m) => m.name === q.on.person.name)) && q.has(/ (task|tasks|to do|todo|todos|to dos|goal|goals|workload|working on|busy) /) && !q.has(/ (what (?:should|do) i|have to do|how do|add|create|draft|write) /)) || (q.has(PR) && !q.has(/ (what is a|how do|add|clear a) /)) || (/\bPRs?\b/.test(q.text) && !q.has(/ how do /)),
   tell(v, q) {
     const team = teamOf(v), who = q.on.person && team.find((m) => m.name === q.on.person.name), src = [page("PMO Workspace", "goals")], live = v.rows("pmo_tasks").filter((t) => !t.removed), age = (t) => daysBetween(t.created_at, v.today);
     if (q.has(PR) || /\bPRs?\b/.test(q.text)) {

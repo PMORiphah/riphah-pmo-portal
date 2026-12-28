@@ -84,4 +84,11 @@ const approval = {
   id: "approval", test: (q) => !!q.on.project && (/ (?:who|when|what date).* approv/.test(q.full)) && !q.has(/ (change|request|not) /),
   tell(v, q) { const p = q.on.project, log = v.rows("activity_log").find((l) => l.entity_id === p.id && l.details?.new?.workflow_stage === "approved"); return { answer: !v.approved(p) ? `**${p.name}** is not approved yet. It stands at ${(STAGE[p.workflow_stage] || "review").toLowerCase()}.` : `**${p.name}** is approved with a budget of ${money(p.bac)}. ${log ? `The stage was set to approved on ${when(log.created_at)} by ${log.actor_name}.` : `The portal keeps the stage, not the day of the approval${p.budget_release_date ? `; the budget was released on ${when(p.budget_release_date)}` : ""}.`}`, kind: "approval", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) }; },
 };
-export const EXTRA = [years, missing, daysLeft, months, loads, worth, approval];
+const approvedCount = {
+  id: "approved count", test: (q) => q.hasAny(/ (?:how many|number of|count of) (?:projects (?:are|have been|were|got) |of (?:them|our projects|the projects) are )?approved(?: projects)?(?: do we have| are there| so far| now)? $/),
+  tell(v) {
+    const all = v.capex.filter(v.approved), closed = all.filter((p) => p.workflow_stage === "closed").length, top = [...all].sort((a, b) => b.bac - a.bac).slice(0, 5);
+    return { answer: [`**${all.length} of ${countOf(v.capex.length, "project")}** are approved, with a budget of ${money(sumOf(all, (p) => p.bac))}. ${closed ? `${upperFirst(countOf(closed, "").trim())} of them ${closed === 1 ? "is" : "are"} finished and closed. ` : ""}${money(sumOf(all, (p) => p.amount_released))} has been released to them.`, "", "The largest:", "", tableOf(["Project", "Approved", "Released"], top.map((p) => [p.name, money(p.bac), money(p.amount_released)]))].join("\n"), kind: "approved count", projects: top.map(chip), sources: [page("Projects", "proj")], followups: ["Which approved projects have nothing released yet?", "Which projects are in management review?"] };
+  },
+};
+export const EXTRA = [approvedCount, years, missing, daysLeft, months, loads, worth, approval];

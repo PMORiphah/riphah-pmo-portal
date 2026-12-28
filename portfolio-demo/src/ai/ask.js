@@ -4,6 +4,7 @@
 import { answer as engine } from "./engine.js";
 import { polish as opened } from "./opening.js";
 import { BOOKS, NOT_FOR } from "./books.js";
+import { draft } from "./drafts.js";
 import { TOPICS } from "./topics.js";
 import { EXTRA } from "./extra.js";
 import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
@@ -48,7 +49,7 @@ function courtesy(text, v, ctx) {
 /** "Approve project X", "send Nadia an e-mail": the assistant only reads; say where it is done and offer the draft. */
 function change(text, v, q) {
   const m = CHANGE.exec(text);
-  if (!m || /\?\s*$/.test(text) && !/^\W*(?:can|could|would|will) you/i.test(text)) return null;
+  if (!m || q.on.po || /\?\s*$/.test(text) && !/^\W*(?:can|could|would|will) you/i.test(text)) return null;
   const verb = (m[1] || m[2]).toLowerCase(), rest = m[3].toLowerCase(), w = lowWords();
   if (/^(?:up|the difference|together|all of them|on)\b/.test(rest) || (verb === "order" && /^(?:them|by|the list)/.test(rest)) || (verb === "close" && /^to\b/.test(rest))) return null;
   if (m[2]) {
@@ -112,7 +113,9 @@ const SAID = [
   [/\bhow much (?:was|is|has been|have we) paid to (?:the |our )?(?:suppliers|vendors|contractors)\b/i, "list the payments"],
   [/^\W*how (?:can|do|could) i (?:comment|reply|post|answer a message|write a message)\b.*/i, "how do I write a comment"],
 ];
-SAID.push([/\bhow mcuh\b/i, "how much"], [/\brelased\b/i, "released"]);
+SAID.push([/\bprojekt(s?)\b/gi, "project$1"], [/\bw[ih]+c?h\b/i, "which"], [/\boverd(?:eu|ue)\b/i, "overdue"], [/\bwhat (?:happens|is happening|comes|is coming)(?: up)?\b(?= (?:in|next|this|on|over|until))/i, "what is due"], [/(\b(?:largest|biggest|smallest)\b.*?) (?:ever|of all time|in history)\b/i, "$1"],
+  [/\bwhat(?: is|'s)? the inventory worth\b/i, "total value of the inventory"], [/^\W*(?:does|will|can) (?:it|this|the portal|the demo)\b.*\b(?:phone|mobile|tablet|iphone|android)s?\b.*/i, "can I use the portal on a phone or tablet"],
+  [/\bcontact(?: details| number)? (?:of|for) the manager of\b/i, "who manages"], [/\bhow mcuh\b/i, "how much"], [/\brelased\b/i, "released"]);
 const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }, NTH_ONE = /\b(?:the )?(first|second|third|fourth|fifth|sixth|last) (?:one|supplier|vendor|person|manager|task|item|site|project|year)\b/i;
 /** The first column of the table in an answer: what "the second one" points to. */
 const firstColumn = (answer) => String(answer).split("\n").filter((l) => /^\|/.test(l)).slice(2).map((l) => l.split("|")[1].replace(/\*\*/g, "").trim()).filter(Boolean);
@@ -131,6 +134,16 @@ function ownBar(v, text) {
   return null;
 }
 
+/** "Draft a lesson from X", "draft an update request for X": the text of the portal's own draft buttons. */
+const DRAFT = /^\W*(?:please )?(?:draft|write|compose|prepare)\b.*?\b(update request|request for an update|reminder|update|reply|answer|lesson|risk|summary|monthly report|report|status request|purchase request|pr note|note)\b/i;
+function drafted(v, text, q) {
+  const m = DRAFT.exec(text); if (!m || !v.isPmo) return null;
+  const word = m[1].toLowerCase(), p = q.on.project, past = q.on.past, kind = /summary|report/.test(word) ? "monthly_summary" : /status/.test(word) || (/update|reminder/.test(word) && past) ? "ask_status" : /update|reminder/.test(word) ? "ask_update" : /reply|answer/.test(word) ? "reply" : /lesson/.test(word) ? "lesson" : /risk/.test(word) ? "risk" : "pr_note";
+  const r = draft(v, { action: "draft", kind, project_id: p?.id, past_project_id: past?.id, context: /reminder/.test(word) ? "reminder" : "" }), t = r?.text || (r?.title ? [`**${r.title}**`, r.body || r.lesson || r.description || r.mitigation].filter(Boolean).join("\n\n") : typeof r?.draft === "string" ? r.draft : "");
+  if (!t) return kind === "monthly_summary" || p || past ? null : reply(`Name the project, and I draft it. For example: “${text.replace(/[.?!]+$/, "")} for ${v.projects[0]?.name || "a project"}”.`, starters(v), "help");
+  return { answer: [t, "", "This is a draft. Nothing has been sent or saved; the same draft waits behind the button on the page itself."].join("\n"), kind: "draft", projects: p ? [chip(p)] : [], sources: p ? [projectSource(p)] : [], followups: p ? nextQuestions(v, p) : starters(v).slice(0, 2) };
+}
+
 /** body = { question, history: [{ role, text | content }] } → { answer, sources, projects, followups, headline?, kind }. */
 export function ask(v, body, me, tables) {
   const raw = String(body?.question || "").replace(/\s+/g, " ").trim().slice(0, 600);
@@ -138,7 +151,8 @@ export function ask(v, body, me, tables) {
   const last = [...history].reverse().find((h) => h.role === "assistant"), ctx = (last && turns.get(last.content)) || {};
   const nth = NTH_ONE.exec(raw), rows = nth && last ? firstColumn(last.content) : [], there = nth && (/last/i.test(nth[1]) ? rows[rows.length - 1] : rows[NTH[nth[1].toLowerCase()] - 1]);
   const text = SAID.reduce((s, [re, to]) => s.replace(re, to), there ? (/^\W*(?:and |so )?(?:what|how) about\b/i.test(raw) ? `Tell me about ${there}` : raw.replace(NTH_ONE, there)) : raw);
-  const done = (r, on) => {
+  const done = (r0, on) => {
+    const about = r0.kind === "overview" && r0.projects?.length === 1 ? v.project(r0.projects[0].id) : null, r = about && !r0.answer.includes(about.name) ? { ...r0, answer: `**${about.name}**${about.campus ? `, ${about.campus}` : ""}\n\n${r0.answer}` } : r0;
     const out = { answer: r.answer, headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
     const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
@@ -152,6 +166,8 @@ export function ask(v, body, me, tables) {
   const bar = ownBar(v, raw);
   if (bar) return done(bar);
   const q = understand(text, v, ctx);
+  const sketch = drafted(v, raw, q);
+  if (sketch) return done(sketch, q.on);
   const asked = change(text, v, q);
   if (asked) return done(asked, q.on);
   for (const f of [aboutDemo, roles, howTo, whereIs]) {
