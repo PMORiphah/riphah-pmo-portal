@@ -23,8 +23,8 @@ const shownOf = (n: Node): string => {
   const t = [...e.childNodes].map(shownOf).join(""); return /^(?:BR|DIV|P|LI|H[1-6]|TR|TD|OPTION)$/.test(e.tagName) ? ` ${t} ` : t;
 };
 const text = (e?: Element | null) => clean(e ? [...e.childNodes].map(shownOf).join("") : "");
-/** The visible rows of a table itself: not those of a table inside a cell. */
-const rowsOf = (t: Element, parts: RegExp) => [...t.children].filter((p) => parts.test(p.tagName)).flatMap((p) => [...p.children].filter((r) => r.tagName === "TR" && !hidden(r)));
+/** The rows of a table itself: not those of a table inside a cell. */
+const rowsOf = (t: Element, parts: RegExp) => [...t.children].filter((p) => parts.test(p.tagName)).flatMap((p) => [...p.children].filter((r) => r.tagName === "TR"));
 const heading = (e: Element) => text(e).toUpperCase().replace(/[^A-Z#% ]/g, "").trim();
 const num = (s: string) => Number(s.replaceAll(",", ""));
 function need(ok: unknown, why: string): asserts ok { if (!ok) throw new Error(why); }
@@ -87,7 +87,7 @@ function summaryTables(doc: HTMLDocument): Table[] {
     const tables = all(doc, `#${pane} table`).filter((t) => !away(t));
     need(tables.length >= (view === "pivots" ? 2 : 1), `The table "${name}" is missing.`);
     for (const t of tables) {
-      const [head, ...body] = rowsOf(t, /^T(?:HEAD|BODY|FOOT)$/).map(cellsOf).filter((c) => c.length);
+      const [head, ...body] = rowsOf(t, /^T(?:HEAD|BODY|FOOT)$/).filter((r) => !hidden(r)).map(cellsOf).filter((c) => c.length);
       need(head && body.length, `The table "${name}" is empty.`);
       const names = head.map(heading);
       need(names.includes("PROJECTS") && names.includes("EXPENDITURE") && names.every((n) => TABLE_COLS.includes(n)), `The columns of "${name}" have changed.`);
@@ -119,10 +119,12 @@ export function readPage(html: string): Report {
   need(whole, said ? `PS shows only a part of the projects ("${said.slice(0, 80)}").` : "PS did not show how many projects there are.");
   const expected = num(whole[1]); need(expected > 0 && expected <= 10_000, "PS shows no projects.");
   const table = doc.querySelector("#psDetailTable"); need(table, "PS did not show its table of projects.");
-  const inBody = rowsOf(table, /^TBODY$/), head = rowsOf(table, /^THEAD$/)[0] ?? inBody[0];
+  const inBody = rowsOf(table, /^TBODY$/), head = rowsOf(table, /^THEAD$/).find((r) => !hidden(r)) ?? inBody[0];
   need(head && cellsOf(head).map(heading).join("|") === COLS.join("|"), "The column names of the project table have changed.");
-  const rows = inBody.filter((r) => r !== head).map((r) => ({ r, cells: cellsOf(r) })).filter((x) => x.cells.length > 1);
-  need(rows.length === expected, `PS counts ${expected} projects but its table has ${rows.length}.`);
+  // PS shows ten rows at a time and its pager hides the others: they count. Hidden rows are left out only where PS counts fewer projects.
+  const every = inBody.filter((r) => r !== head).map((r) => ({ r, cells: cellsOf(r) })).filter((x) => x.cells.length > 1);
+  const rows = every.length === expected ? every : every.filter(({ r }) => !hidden(r));
+  need(rows.length === expected, `PS counts ${expected} projects but its table has ${every.length}.`);
   const count = { rounded: 0, unreadable: 0 }, seen = new Set<string>();
   const projects = rows.map(({ r, cells }, i) => {
     need(cells.length === COLS.length, `Row ${i + 1} of the project table is incomplete.`);

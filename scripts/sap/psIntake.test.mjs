@@ -48,6 +48,14 @@ await ok("after that an unchanged PS is only noted, not laid out again", async (
 
 const one = T.sap_projects[40], two = T.sap_projects[41], more = one.released + 250000.5;
 const next = moved({ [one.sap_id]: { released: more }, [two.sap_id]: { planned_qty: "12", utilization_display: "33.3%" } });
+await ok("PS's pager hides the rows after the tenth: they count all the same; a hidden row beside the 510 does not, one more row that is shown is refused", async () => {
+  const page = psPage(T), at = page.indexOf('id="psDetailTable"'), end = page.indexOf("</table>", at), row = /<tr><td>510<\/td>.*?<\/tr>/s.exec(page)[0];
+  const paged = page.slice(0, at) + page.slice(at, end).replace(/<tr><td>(\d+)<\/td>/g, (m, n) => +n > 10 ? `<tr style="display: none;"><td>${n}</td>` : m) + page.slice(end);
+  same((paged.match(/display: none/g) ?? []).length, 500); same(said(await it.press(paged)), [200, "unchanged", 510, 0, undefined]);
+  same(said(await it.press(page.replace(row, `${row}<tr hidden>${row.slice(4)}`))), [200, "unchanged", 510, 0, undefined]);
+  const r = await it.press(page.replace(row, row + row)); same([r.status, /510 projects but its table has 511/.test(r.error)], [422, true]);
+});
+
 await ok("PS moved: the one new amount is written as a change, everything else follows", async () => {
   const r = await it.press(psPage(next, { date: "28 Dec 2026" })); second = it.index()[0].id;
   same(said(r), [200, "staged", 510, 1, { projects: 510, changed: 1, added: 0, gone: 0, tables: 5 }]);
