@@ -21,7 +21,7 @@ function useVisible() {
   return visible;
 }
 
-export function SharedStart({ leaving, data: d, voice: v, onStart, onExit }) {
+export function SharedStart({ leaving, again, data: d, voice: v, onStart, onExit }) {
   useArtCss(); useSetOff(leaving); const at = useSet("start"), { u } = at, ready = !!d.startable || leaving, visible = useVisible(), [cancelled, setCancelled] = useState(false), [left, setLeft] = useState(null), start = useRef(null), onStartRef = useRef(onStart); onStartRef.current = onStart;
   const reh = d.steps.find((s) => s.key === "rehearsal"), share = far(reh);
   useEffect(() => { progress(share); }, [share]);
@@ -39,7 +39,7 @@ export function SharedStart({ leaving, data: d, voice: v, onStart, onExit }) {
   }, [counting]);
   const bad = !ready && d.startReasonTone === "bad", on = left != null && left > 0, status = d.probing ? "Starting…" : ready && on ? `Starting in ${left} s` : ready && cancelled ? "Press Start now when you are ready." : ready && !visible ? "Starts when this tab is in view." : ready ? "Ready." : d.startReason;
   return (
-    <div className="sa" data-sim-ui="begin" data-sim-shared="" onKeyDown={(e) => e.stopPropagation()} style={{ zIndex: Z.veil, "--u": u, opacity: leaving ? 0 : 1, transition: "opacity .24s ease-out", pointerEvents: leaving ? "none" : "auto" }}>
+    <div className="sa" data-sim-ui="begin" data-sim-shared="" onKeyDown={(e) => e.stopPropagation()} style={{ zIndex: Z.veil, "--u": u, opacity: leaving ? 0 : 1, transition: "opacity .24s ease-out", animation: again && !leaving ? "saIn .4s ease-out .85s backwards" : undefined, pointerEvents: leaving ? "none" : "auto" }}>
       <div data-stage-slot="1" className="sa-pane" data-veil={ready ? undefined : ""} style={{ position: "absolute", left: at.pane.x, top: at.pane.y, width: at.pane.w, height: at.pane.h }} />
       <Dome at={at} share={share} ready={ready} text={reh?.detail} />
 

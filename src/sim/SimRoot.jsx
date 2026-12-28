@@ -668,9 +668,10 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
         onChapter={(n) => director.chapter(n)} onRestart={restart} onExit={askExit}
         voice={shared && voices.list.length > 0 ? { on: voiceOn && !narrator.blocked, toggle: toggleVoice } : null} />
 
+      {/* again: after a Restart the screen waits until the portal has stepped back into its place. */}
       {(phase === "rehearsing" || st.phase === "begin" || leaving) && (shared
-        ? <SharedStart leaving={leaving} data={sharedView} voice={voice} onStart={startRun} onExit={exit} />
-        : <BeginScreen leaving={leaving} data={begin} voice={voice} onStart={startRun} onRefresh={doRefresh} />
+        ? <SharedStart leaving={leaving} again={appKey > 0} data={sharedView} voice={voice} onStart={startRun} onExit={exit} />
+        : <BeginScreen leaving={leaving} again={appKey > 0} data={begin} voice={voice} onStart={startRun} onRefresh={doRefresh} />
       )}
       {st.phase === "closing" && view.gone && (
         <ClosingCard caption={st.caption} hhmm={hhmm} asOfText={asOfText} chapters={meta.chapters} report={director.report} notice={closingNotice}

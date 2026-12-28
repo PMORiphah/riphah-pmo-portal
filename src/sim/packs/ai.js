@@ -52,6 +52,7 @@ export default {
       { say: "s21" },
       ...(p.brief ? [
         { nav: "cmd", ready: TOGGLE },
+        { scroll: BRIEF, block: "start", force: true },   // the dashboard may still stand further down, on another tab
         { click: TOGGLE, unless: () => !!H.q(ITEM), label: "Today's briefing" },
         { wait: ITEM, min: 1, label: "the briefing" },
         // The whole of it: what it is, and how it reads.
