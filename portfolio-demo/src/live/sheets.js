@@ -5,7 +5,8 @@ import { key } from "./vocabulary.js";
 import { unitLine, totalsLine } from "./amounts.js";
 
 const textOf = (cell) => cell?.w ?? cell?.v;
-const short = (v) => String(v).replace(/\s+/g, " ").trim().slice(0, 40);
+/** A text from the file, short enough for a remark. */
+export const short = (v) => { const t = String(v).replace(/\s+/g, " ").trim(); return t.length > 48 ? t.slice(0, 46).trim() + "…" : t; };
 const SAYS_NOTHING = /^(0([.,]0+)?%?|-|–|no|n|false)$/i;
 
 /**

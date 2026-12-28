@@ -41,10 +41,13 @@ export function readDate(value, { dayFirst = true, from1904 = false, finish = fa
   return finish ? lastDay(year < 100 ? year + 2000 : year, to) : make(year, from, 1);
 }
 
-/** Does the file write the day first? Yes unless it holds a date that can only be month first, and none that can only be day first. */
-export function writesDayFirst(texts) {
-  const parts = texts.map((t) => /^\s*(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/.exec(t)).filter(Boolean);
-  return parts.some((p) => +p[1] > 12) || !parts.some((p) => +p[2] > 12);
+/**
+ * Does the file write the day first? Yes unless it holds a date that can only be month first, and none that can only be day first.
+ * open: an example that could be read both ways, when nothing in the file settles it ("03/04/2026").
+ */
+export function dateOrder(texts) {
+  const parts = texts.map((t) => /^\s*(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/.exec(t)).filter(Boolean), day = parts.some((p) => +p[1] > 12), month = parts.some((p) => +p[2] > 12);
+  return { dayFirst: day || !month, open: day || month ? null : parts.find((p) => p[1] !== p[2])?.[0].trim() || null };
 }
 /** "2026-27", "FY2026/27", "FY 2026-2027" → "FY 26-27", as the portal writes a fiscal year; anything else stays as it is. */
 export function fiscalYear(text) {

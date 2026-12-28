@@ -6,9 +6,9 @@
 // the portal's and still be the same.
 import { key, readStage, OWN_STAGE_WORDS, PRIORITIES, OWN_PRIORITY_WORDS, SCHEDULE_WORDS, BUDGET_WORDS, YES_NO, YES_NO_FIELDS, DATE_FIELDS, FINISH_DATES, BUDGET, PATTERN_RANK } from "./vocabulary.js";
 import { amountCell, readNumber, writesDecimalComma, totalsLine } from "./amounts.js";
-import { readDate, writesDayFirst, fiscalYear } from "./dates.js";
+import { readDate, dateOrder, fiscalYear } from "./dates.js";
 import { MONEY } from "./columns.js";
-import { projectTables } from "./sheets.js";
+import { projectTables, short } from "./sheets.js";
 
 export const UNREADABLE = "This file could not be read. Please use an .xlsx, .xls or .csv file.";
 export const NO_HEADINGS = "No projects were found in this file. It needs a row of headings with Project ID or Project Name.";
@@ -103,11 +103,12 @@ function fits(field, cell, isDate) {
  */
 export function readList(buffer, ctx) {
   const { XLSX, columns, currency, rates } = ctx;
-  let tables, unusedSheets, from1904, semicolons;
+  let tables, unusedSheets, sheetCount, from1904, semicolons;
   try {
     const { workbook, ...how } = openWorkbook(buffer, XLSX, columns);
     semicolons = how.semicolons;
     from1904 = !!workbook.Workbook?.WBProps?.date1904;
+    sheetCount = workbook.SheetNames.length;
     ({ tables, unused: unusedSheets } = chooseTables(workbook, XLSX, columns));
   } catch { return { error: UNREADABLE }; }
   if (!tables.length) return { error: NO_HEADINGS };
@@ -125,7 +126,7 @@ export function readList(buffer, ctx) {
 
   // ── how the whole file writes dates and decimals ──
   const texts = (want) => tables.flatMap((t) => t.cols.flatMap((c, i) => (c.field && want(c.field) ? t.rows.map(([, row]) => row[i]?.v).filter((v) => typeof v === "string") : [])));
-  const dayFirst = writesDayFirst(texts((f) => DATE_FIELDS.has(f)));
+  const order = dateOrder(texts((f) => DATE_FIELDS.has(f))), dayFirst = ctx.dayFirst ?? order.dayFirst;
   const numbers = texts((f) => MONEY.has(f) || f === "pct_complete").map((v) => amountCell({ v }).text).filter((v) => /^[-+]?\d[\d.,]*$/.test(v));
   const decimalComma = writesDecimalComma(numbers) || (semicolons && numbers.some((n) => n.includes(".")) && numbers.every((n) => /^[-+]?(\d+|[1-9]\d{0,2}(\.\d{3})+)$/.test(n)));
 
@@ -156,7 +157,7 @@ export function readList(buffer, ctx) {
 
   const allBare = tables.flatMap(bareAmounts), free = allBare.filter((x) => !x.currency && !x.scale), perUsd = (rates.USD?.rate || rates[currency].rate) / rates[currency].rate;
   const bySign = allBare.some((x) => x.currency && !x.scale), tooBig = free.some((x) => Math.abs(x.n) > 1000 * perUsd), large = free.some((x) => Math.abs(x.n) >= 10000);
-  const whole = bySign || tooBig || large;
+  const whole = ctx.scale ? ctx.scale === 1 : bySign || tooBig || large, plain = ctx.scale || (whole ? 1 : 1e6);
 
   // ── "0.35" in a column of shares means 35% ──
   const shares = new Set();
@@ -171,7 +172,8 @@ export function readList(buffer, ctx) {
   const place = (t, r) => (several ? `${t.sheet}, row ${r}` : `Row ${r}`);
   /** A remark for the visitor; more than three of the same kind become one line. */
   const note = (at, one, group, many) => { notes.push({ at, one, group, many }); return notes.length - 1; };
-  for (const t of tables) for (const [r, why, text, sheet] of t.skipped) note(place(t, r), `${place(t, r)}: ${why === "twice" ? `${text} is already on the sheet ${sheet}` : `“${text}” is a ${why}`}, so the row was left out`,
+  const leftRow = (...n) => { notes[note(...n)].left = true; };                                  // titles, totals, repeated rows: said, but nothing to check
+  for (const t of tables) for (const [r, why, text, sheet] of t.skipped) leftRow(place(t, r), `${place(t, r)}: ${why === "twice" ? `${text} is already on the sheet ${sheet}` : `“${text}” is a ${why}`}, so the row was left out`,
     `${why}\n${sheet || ""}`, (n, a, b) => why === "twice" ? `${n} projects are already on the sheet ${sheet}, so these rows were left out (${a} to ${b})` : `${n} rows hold only a ${why} and were left out (${a} to ${b})`);
 
   const rows = [];
@@ -182,7 +184,7 @@ export function readList(buffer, ctx) {
       if (!field || (f[field] !== undefined && f[field] !== null)) return;                          // the first filled of two equal columns
       if (!cell) { f[field] ??= null; return; }
       const v = cell.v, number = typeof v === "number", date = isDate(cell), text = shown(cell);
-      const leave = (why, many) => { note(row.at, `${row.at}: “${text.slice(0, 40)}” under ${head} ${why} and was left out`, `${head}\n${why}`, many || ((n, a, b) => `${n} cells under ${head}: ${why.replace(/^is not/, "not").replace(/^is /, "")}, left out (${a} to ${b})`)); unread.add(field); };
+      const leave = (why, many) => { note(row.at, `${row.at}: “${short(text)}” under ${head} ${why} and was left out`, `${head}\n${why}`, many || ((n, a, b) => `${n} cells under ${head}: ${why.replace(/^is not/, "not").replace(/^is /, "")}, left out (${a} to ${b})`)); unread.add(field); };
       if (cell.t === "e" || IS_ERROR.test(String(v).trim())) return leave("is an error in the file");
 
       if (DATE_FIELDS.has(field)) {
@@ -196,7 +198,7 @@ export function readList(buffer, ctx) {
         const rate = rateOf(cur);
         if (rate === null) { leftOut.add(cur); return leave(`is in ${cur}, which the demo has no rate for`); }
         const bareCol = isBare(col);
-        let scale = said.scale ?? col.scale ?? (col.currency || (bareCol && (said.currency || whole)) ? 1 : 1e6);
+        let scale = said.scale ?? col.scale ?? (col.currency ? 1 : !bareCol ? 1e6 : ctx.scale ? plain : said.currency || whole ? 1 : 1e6);
         if (said.down > 1 && scale > 1) scale /= said.down;
         let n = number ? v : readNumber(said.text, decimalComma, scale === 1);
         if (n === null) return leave("is not a readable amount");
@@ -204,7 +206,7 @@ export function readList(buffer, ctx) {
         // In a column of millions nobody means ten thousand million: the amount was typed in full.
         if (!said.scale && scale === 1e6 && Math.abs(n) > 10000 * perUsd / (cur === currency ? 1 : rate)) {
           scale = 1;
-          note(row.at, `${row.at}: “${text.slice(0, 40)}” under ${head} is read as a whole amount, not as millions`, `${head}\nwhole`, (k, a, b) => `${k} amounts under ${head} are read as whole amounts, not as millions (${a} to ${b})`);
+          note(row.at, `${row.at}: “${short(text)}” under ${head} is read as a whole amount, not as millions`, `${head}\nwhole`, (k, a, b) => `${k} amounts under ${head} are read as whole amounts, not as millions (${a} to ${b})`);
         }
         if (cur !== currency && cur !== adopted && n) converted.set(cur, rate);
         f[field] = round2(n * scale * rate);
@@ -227,17 +229,17 @@ export function readList(buffer, ctx) {
         if (!s) {
           // no stage of the portal: the plan decides, and says so in place of this note
           leave("is not a known value");
-          row.oddStage = { said: text.slice(0, 40), head, note: notes.length - 1 };
+          row.oddStage = { said: short(text), head, note: notes.length - 1 };
           return;
         }
         f[field] = s.stage;
-        row.stage = { ...s, said: text.replace(/^(?:stage |phase )?\d{1,2} ?[-–.:)] ?/i, "").slice(0, 40), own: OWN_STAGE_WORDS.has(s.word) };
+        row.stage = { ...s, said: short(text.replace(/^(?:stage |phase )?\d{1,2} ?[-–.:)] ?/i, "")), own: OWN_STAGE_WORDS.has(s.word) };
       } else if (field === "priority" || field === "manual_schedule_flag" || field === "manual_budget_flag") {
         const words = field === "priority" ? PRIORITIES : field === "manual_schedule_flag" ? SCHEDULE_WORDS : BUDGET_WORDS, w = key(text);
         if (!w) { f[field] ??= null; return; }
         if (!words.has(w)) return leave("is not a known value");
         f[field] = words.get(w) || null;
-        if (field === "priority" && !OWN_PRIORITY_WORDS.has(w)) row.prioritySaid = text.slice(0, 40);
+        if (field === "priority" && !OWN_PRIORITY_WORDS.has(w)) row.prioritySaid = short(text);
       } else {
         // text: a number keeps the look it has in the file (001), a date becomes yyyy-mm-dd
         const plain = !number ? String(v) : date ? readDate(v, { from1904 }) ?? cell.w : /^general$/i.test(String(cell.z ?? "General")) ? String(v) : cell.w ?? String(v);
@@ -263,20 +265,24 @@ export function readList(buffer, ctx) {
     row.noRecommended = !budget && !t.cols.some((c) => c.field === "df_recommended_amount");
     if (!f.code && !f.name) { note(row.at, `${row.at}: no Project ID and no Project Name, so the row was left out`, "nameless", (n, a, b) => `${n} rows have no Project ID and no Project Name and were left out (${a} to ${b})`); continue; }
     const total = totalsLine(f.code, f.name, Object.entries(f).every(([field, v]) => v == null || v === "" || field === "code" || field === "name" || field === "pct_complete" || MONEY.has(field)));
-    if (total) { note(row.at, `${row.at}: “${total.slice(0, 40)}” is a line with totals, so the row was left out`, "totals", (n, a, b) => `${n} lines with totals were left out (${a} to ${b})`); continue; }
+    if (total) { leftRow(row.at, `${row.at}: “${short(total)}” is a line with totals, so the row was left out`, "totals", (n, a, b) => `${n} lines with totals were left out (${a} to ${b})`); continue; }
     if (!f.name) row.noName = true;
     rows.push(row);
   }
 
+  /** The first filled cell of a column, as an example of what it holds. */
+  const example = (t, i) => { const r = t.rows.find(([, row]) => row[i] && shown(row[i])); return r ? shown(r[1][i]).slice(0, 60) : ""; };
+  const map = tables.flatMap((t) => t.cols.map((c, i) => c.head && { head: c.head, field: c.field, fills: c.fills, beside: c.beside, own: c.own, guessed: c.guessed || (c.field === "name" && c.rank >= PATTERN_RANK), example: example(t, i) }).filter(Boolean));
   const cols = tables.flatMap((t) => t.cols), headOf = (field) => cols.find((c) => c.field === field)?.head || "";
   const distinct = (list, by = (x) => x) => [...new Map(list.map((x) => [by(x), x])).values()];
   return { rows, notes, facts: {
-    unusedSheets, unusedColumns: distinct(cols.filter((c) => c.head && !c.field).map((c) => c.head)).filter((h) => !/^(sr|s|ser|no|nr)?\.? ?(#|no\.?|\/n)?$/i.test(h)),
+    sheets: [...new Set(tables.map((t) => t.sheet))], sheetCount, columns: distinct(map, (c) => key(c.head) + "\n" + (c.field || "")), unusedSheets, unusedColumns: distinct(cols.filter((c) => c.head && !c.field).map((c) => c.head)).filter((h) => !/^(sr|s|ser|no|nr)?\.? ?(#|no\.?|\/n)?$/i.test(h)),
     budgets: distinct(cols.filter((c) => c.field === BUDGET), (c) => c.head).map(({ head, fills, beside }) => ({ head, fills, beside })),
     guessedNames: distinct(cols.filter((c) => c.guessed || (c.field === "name" && c.rank >= PATTERN_RANK)).map((c) => c.head)),
     managerHead: headOf("manager"), approvedHead: headOf("bac"), hasProgress: cols.some((c) => c.field === "pct_complete"),
     converted: [...converted], adopted, leftOut: [...leftOut], unitLines: [...unitLines.values()], shares: [...shares], roughDates: [...rough],
-    free: { heads: distinct(free.map((x) => x.head)), whole, why: bySign ? "sign" : tooBig && !large ? "big" : "" },
+    // amounts without a unit anywhere, and dates that could be read both ways: the visitor can correct how they are read
+    free: { heads: distinct(free.map((x) => x.head)), scale: plain }, dates: order.open && { example: order.open, dayFirst },
     noAmounts: rows.length > 0 && !leftOut.size && !rows.some((r) => [...MONEY].some((m) => r.f[m] != null)),
   } };
 }

@@ -2,6 +2,7 @@
 // project from the little that most lists say. Nothing is saved here; the preview shows the result, saveImport.js carries it out.
 import { key, peopleIn } from "./vocabulary.js";
 import { tolerance } from "./readFile.js";
+import { CHOICES, valuesOf, changesOf } from "./projectValues.js";
 
 const isCapex = (p) => (p.portfolio || "capex") === "capex";
 const decided = (stage) => stage === "approved" || stage === "closed";
@@ -39,8 +40,9 @@ function isInvestment(row, projects) {
 }
 
 /**
- * read: from readList(); portal: { projects, comments: [{ project_id }], managers: [{ id, full_name }], assignments: [{ project_id, user_id }],
- * lookups: { sectors, regions, segments, cost_centers, campuses } }; ctx: { today, stageLabel(stage), setByHand(project) }.
+ * read: from readList(); portal: { projects, managers: [{ id, full_name }], assignments: [{ project_id, user_id }],
+ * lookups: { sectors, regions, segments, cost_centers, campuses } }; ctx: { today, stageLabel(stage), months(start, end), setByHand(project) }.
+ * → rows with { was (the known project or null), values (projectValues.js), changes, managers }, and what the preview needs to say.
  */
 export function planImport(read, portal, ctx) {
   const { today, stageLabel } = ctx, notes = read.notes.slice(), facts = read.facts;
@@ -144,13 +146,20 @@ export function planImport(read, portal, ctx) {
       : `${one ? "this project starts" : `these ${n} projects start`} at “${stageLabel("identified")}”`) };
   });
 
-  const LOOKUPS = { sectors: "sector_name", regions: "region_name", segments: "segment_name", cost_centers: "cost_center_name", campuses: "campus" }, newValues = {};
-  for (const [table, field] of Object.entries(LOOKUPS)) {
+  const newValues = {};
+  for (const [table, , field] of CHOICES) {
     const known = new Set((portal.lookups[table] || []).map((x) => x.name.toLowerCase())), add = new Map();
     for (const { f } of rows) if (f[field] && !known.has(f[field].toLowerCase()) && !add.has(f[field].toLowerCase())) add.set(f[field].toLowerCase(), f[field]);
     newValues[table] = [...add.values()];
   }
-  const goneIds = new Set(gone.map((p) => p.id));
-  return { rows, hits, gone, notes: notes.filter(Boolean), newValues, facts, says, stageWords: [...stageWords.values()], priorityWords: [...priorityWords.values()],
-    updated: hits.size, added: rows.length - hits.size, goneComments: portal.comments.filter((c) => goneIds.has(c.project_id)).length };
+  const nameIn = Object.fromEntries(CHOICES.map(([table]) => [table, new Map((portal.lookups[table] || []).map((x) => [x.id, x.name]))]));
+  for (const row of rows) {
+    const p = hits.get(row);
+    row.was = p ? { ...p, ...Object.fromEntries(CHOICES.map(([table, id, field]) => [field, nameIn[table].get(p[id]) || (field === "campus" ? p.campus : null)])) } : null;
+    row.values = valuesOf(row, row.was, ctx.months);
+    row.changes = p ? changesOf(row.values, row.was, row.tol, tolerance) : {};
+  }
+  const known = rows.filter((row) => row.was), changed = known.filter((row) => Object.keys(row.changes).length || row.managers.length);
+  return { rows, gone, newValues, facts, says, notes: notes.filter(Boolean), stageWords: [...stageWords.values()], priorityWords: [...priorityWords.values()],
+    added: rows.length - known.length, updated: changed.length, unchanged: known.length - changed.length };
 }
