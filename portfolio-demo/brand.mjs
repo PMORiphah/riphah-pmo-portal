@@ -8,6 +8,11 @@
 // Every rule is literal text or an anchored pattern; a rule that stops matching is reported, so a
 // change to the portal that moves a string cannot slip through silently (see unusedRules()).
 
+import { TODAY_RULES } from "./rules/today.mjs";
+import { LOOK_RULES } from "./rules/looks.mjs";
+import { MONEY_RULES } from "./rules/money.mjs";
+import { PAGE_RULES } from "./rules/pages.mjs";
+
 export const DEMO_ORIGIN = "https://api.demo.invalid";      // never resolves; the demo backend answers it in the page
 export const DEMO_SITE = "https://capital-projects-portal-demo.vercel.app/";
 export const OWNER = "Abdullah Azhar";
@@ -31,6 +36,8 @@ export const DEMO_CREST = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBo
 
 // [name, pattern (string = literal, all occurrences), replacement]
 export const RULES = [
+  // What is new in the portal since 3 November 2026: first, because these name the portal's exact text (rules/*.mjs).
+  ...TODAY_RULES, ...LOOK_RULES, ...MONEY_RULES, ...PAGE_RULES,
   // The organisation's logo and crest (embedded images) → the neutral marks above.
   // ("Make it yours" can replace both at run time.)
   ["App: logo", /const LOGO = "data:image\/png;base64,[A-Za-z0-9+\/=]+"/, `const LOGO = (window.__DEMO_BRAND__ && window.__DEMO_BRAND__.logo) || "${DEMO_LOGO}"`],
@@ -65,7 +72,6 @@ export const RULES = [
   // The fonts are embedded in the page (build.mjs); the portal's Google Fonts link is not added at all.
   ["ui: web fonts", /const f = document\.createElement\("link"\);\s*f\.rel = "stylesheet";\s*f\.href = "https:\/\/fonts\.googleapis\.com\/[^"]*";\s*document\.head\.appendChild\(f\);/,
     "/* web fonts: embedded in the demo page */"],
-  ["App: PMO simulation button", "const SIM_ENABLED = true;", "const SIM_ENABLED = false;"],
   // The demo's guided tour drives the portal through the same navigation object as the portal's own tour,
   // and the portal's "Take the tour" buttons (sidebar, invite, assistant) open the demo's tour.
   // "Make it yours": the visitor's colours replace the brand palette when the page starts.
@@ -83,17 +89,12 @@ export const RULES = [
   ["App: SU total", '(suTotal / 1e6).toFixed(2) + "M"', '__dmM(suTotal, 2)'],
   ["nav stats", /PKR \$\{\(\(\+v \|\| 0\) \/ 1e6\)\.toFixed\(1\)\}M/g, "PKR ${__dmM(+v || 0)}"],
   ["theme: capex stat", "PKR ${((+d.total_capex||0)/1e6).toFixed(1)}M", "PKR ${__dmM(+d.total_capex||0)}"],
-  ["theme: released stat", "PKR ${((+d.budget_consumed||0)/1e6).toFixed(1)}M", "PKR ${__dmM(+d.budget_consumed||0)}"],
   ["CampusCompare: fmtM", 'const fmtM = (n) => `${(num(n) / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;', "const fmtM = (n) => __dmM(num(n));"],
   ["Cashflows: fmtM", ': (Number(n) / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";', ": __dmM(Number(n));"],
   ["Timeline: fmtM", ': (parseFloat(n)/1e6).toLocaleString("en", { minimumFractionDigits:1, maximumFractionDigits:1 }) + "M";', ": __dmM(parseFloat(n));"],
   ["reportCalc: fmtM", 'export const fmtM = (n, d = 1) => `${(num(n) / 1e6).toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d })}M`;',
     "export const fmtM = (n, d = 1) => __dmM(num(n), d);"],
   ["BoardReport: axis", "{(t / 1e6).toFixed(0)}M</text>", "{__dmM(t, 0)}</text>"],
-  ["App: tour navigation for the demo", "    onAbandon: markTourAbandon,\n  };\n",
-    "    onAbandon: markTourAbandon,\n  };\n  if (window.__DEMO__) { window.__DEMO__.nav = tourNav; window.__DEMO__.view = { page, projectId: selectedProjectId }; window.__DEMO__.openProject = openProject; window.__DEMO__.onView?.(page, selectedProjectId); }\n"],
-  ["TourGuide: demo tour", "  const startDefault = useCallback(() => {\n    const list = nav?.buildSteps?.();",
-    "  const startDefault = useCallback(() => {\n    if (window.__DEMO__?.startTour) { window.__DEMO__.startTour(); return; }\n    const list = nav?.buildSteps?.();"],
   // The sign-in screen's photo of the real campus is not part of the demo: a plain background instead.
   ["App: sign-in photo", 'backgroundImage:"url(" + import.meta.env.BASE_URL + (vpL.width < 900 ? "campus-bg-mobile.jpg" : "campus-bg.jpg") + ")",',
     'backgroundImage:"none",'],

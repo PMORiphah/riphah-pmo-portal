@@ -91,7 +91,9 @@ const idle = unusedRules();
 if (idle.length) console.log(`brand rules that matched nothing: ${idle.join(", ")}`);
 
 // The only images allowed in the file: the demo's own generated marks and the generated placeholder photos. The scan fails on any other embedded image, such as a real logo or photo.
-const approved = [...[DEMO_LOGO, DEMO_CREST].map(u => sha(u.split(",")[1])), ...photoHashes];
+// (and the drawn art of the looks: public/themes/art, rendered 3D scenes, and the demo's own pictures of its looks)
+const lookArt = [HERE + "../public/themes/art/", HERE + "looks/"].flatMap((d) => (existsSync(d) ? readdirSync(d).filter((f) => f.endsWith(".webp")).map((f) => sha(readFileSync(d + f).toString("base64"))) : []));
+const approved = [...[DEMO_LOGO, DEMO_CREST].map(u => sha(u.split(",")[1])), ...photoHashes, ...lookArt];
 writeFileSync(HERE + "scan/.approved-images.json", JSON.stringify(approved));
 try {
   execFileSync("node", [HERE + "scan/scan.mjs", OUT + "index.html"], { stdio: "inherit", env: { ...process.env, DEMO_APPROVED_IMAGES: HERE + "scan/.approved-images.json" } });

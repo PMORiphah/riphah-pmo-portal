@@ -2,6 +2,9 @@
 // portal's App. Nothing leaves the page: the backend answers every request to the demo address and
 // refuses everything else. Changes are saved in this browser only; "Reset demo" puts the data back.
 import "./brandBoot.js";   // first: colours and logo before the portal's theme loads
+import "./demoLooks.js";   // the looks' fonts and pictures, as part of the page
+import "./demoDecks.js";   // the sample presentations
+import "../../src/themeBoot.js";   // the look chosen on this device, before the portal's colours are read
 import React from "react";
 import { createRoot } from "react-dom/client";
 import seed from "../data/seed.json";
