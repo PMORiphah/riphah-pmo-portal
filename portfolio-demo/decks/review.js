@@ -7,6 +7,7 @@ const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
 export const review = {
   id: "review", title: "Portfolio Review", sub: "Monthly review for senior management", date: "October 2026", sort: "2026-10-15", cat: "Portfolio reviews", tone: "night",
+  cards: [0, 3, 4, 5],
   slides: [
     { name: "Portfolio Review", draw(p, L, t, D) {
       const y = L.port ? L.H * 0.7 : 640;

@@ -4,6 +4,12 @@ const D = (s) => Date.parse(String(s).slice(0, 10) + "T00:00:00Z"), DAY = 864e5;
 const sum = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
 const by = (a, f) => { const m = new Map(); for (const x of a) { const k = f(x); (m.get(k) || m.set(k, []).get(k)).push(x); } return m; };
 
+/** How many proposals were checked, and how many had nothing to correct at the first look. */
+function checks(pdds, reviews) {
+  const first = new Map(); for (const r of [...reviews].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) if (r.verdict && !first.has(r.pdd_id)) first.set(r.pdd_id, r.verdict);
+  return { n: pdds.length, ready: [...first.values()].filter((v) => /ready/i.test(v)).length };
+}
+
 export function deckData(tables, { brand, words, media, today }) {
   const t = (n) => tables[n] || [], rate = brand.rate || 1, c = (v) => (Number(v) || 0) / rate, now = D(today);
   const users = new Map(t("user_profiles").map((u) => [u.id, u.full_name])), pm = new Map(); for (const a of t("project_assignments")) if (!pm.has(a.project_id)) pm.set(a.project_id, users.get(a.user_id));
@@ -34,6 +40,6 @@ export function deckData(tables, { brand, words, media, today }) {
     waiting: running.filter((p) => !p.rel), managers: new Set(P.map((p) => p.pm).filter(Boolean)).size, sapCount: past, inventory: inv,
     skill: skill && { ...skill, pdd, lines, tasks: tasks.filter((x) => x.start_date).map((x) => ({ name: x.name, s: x.start_date, e: x.end_date, bs: x.baseline_start, be: x.baseline_end, pct: Number(x.pct_complete) || 0, owner: x.owner, mile: !!x.is_milestone, group: x.parent_id })),
       risk: risks.find((r) => r.project === skill.name), deliverables: t("project_deliverables").filter((x) => x.project_id === sid && !x.superseded).map((x) => ({ name: x.title, qty: x.qty, unit: x.unit, got: x.status === "delivered" })) },
-    photo,
+    checks: checks(t("epdd_pdds"), t("epdd_reviews")), photo,
   };
 }

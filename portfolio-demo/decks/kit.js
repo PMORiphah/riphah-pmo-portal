@@ -41,17 +41,22 @@ const MON = ["January", "February", "March", "April", "May", "June", "July", "Au
 export const day = (iso, year = false) => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${d} ${MON[m - 1]}${year ? " " + y : ""}`; };
 export const dayShort = (iso) => { const [, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${d} ${MON[m - 1].slice(0, 3)}`; };
 export const count = (n, one, many = one + "s") => `${["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"][n] ?? n} ${n === 1 ? one : many}`;
+/** Words that must stay on one line. */
+export const keep = (s) => String(s).replace(/ /g, "\u00a0");
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ── text inside SVG ──
+let say = (s) => s;
+/** The visitor's own words ("region" for "site", "Project Lead" for "project manager"). */
+export const setWords = (fn) => { say = fn || ((s) => s); };
 let ctx = null;
 function width(str, size, font, weight, track) { ctx ||= document.createElement("canvas").getContext("2d"); ctx.font = `${weight} ${size}px ${font}`; return ctx.measureText(str).width + track * str.length; }
 /** Wrapped text. y = top of the capital letters of the first line; words between *stars* take the accent colour.
  *  Returns { svg, bottom (last baseline), w }. */
 export function block(x, y, str, { size, font = SANS, weight = 400, fill, accent = fill, w = Infinity, lh = 1.35, anchor = "start", track = 0, num = false } = {}) {
   const words = []; let on = false;
-  for (const part of String(str).split(/(\*)/)) { if (part === "*") { on = !on; continue; } for (const t of part.split(/(\s+)/)) { if (!t) continue; if (/^\s+$/.test(t)) words.push({ sp: true, nl: t.includes("\n") }); else words.push({ t, on, glue: words.length > 0 && !words[words.length - 1].sp }); } }
+  for (const part of say(String(str)).split(/(\*)/)) { if (part === "*") { on = !on; continue; } for (const t of part.split(/([ \n]+)/)) { if (!t) continue; if (/^[ \n]+$/.test(t)) words.push({ sp: true, nl: t.includes("\n") }); else words.push({ t, on, glue: words.length > 0 && !words[words.length - 1].sp }); } }
   const lines = [[]]; let cur = 0, widest = 0;
   for (let i = 0; i < words.length; i++) {
     const k = words[i];
@@ -74,11 +79,12 @@ export const r1 = (v) => Math.round(v * 10) / 10;
 
 /** Collects the parts of one slide; `i` counts the order in which they come in. */
 export function pen(L, t) {
-  const out = []; let i = 0;
+  const out = [], low = []; let i = 0;
   const p = {
     next(n = 1) { i += n; return p; }, at(n) { i = n; return p; },
     put(svg, cls = "in") { out.push(`<g class="${cls}" style="--i:${i}">${svg}</g>`); return p; },
-    raw(svg) { out.push(svg); return p; },
+    /** The same, but beneath the line of light. */
+    under(svg) { low.push(`<g class="in" style="--i:${i}">${svg}</g>`); return p; },
     text(x, y, str, o = {}) { const b = block(x, y, str, { fill: t.ink, accent: t.acc, ...o }); p.put(b.svg); return b.bottom; },
     title(str, o = {}) { const s = o.size ?? (L.port ? 84 : 70); return p.text(o.x ?? L.M, o.y ?? L.top, str, { font: SERIF, size: s, lh: 1.1, w: o.w ?? (L.port ? L.W - 2 * L.M : 1060), track: -0.4, ...o }); },
     small(x, y, str, o = {}) { return p.text(x, y, str, { size: L.port ? 29 : 20, fill: t.mut, lh: 1.42, ...o }); },
@@ -87,7 +93,7 @@ export function pen(L, t) {
     figure(x, y, str, o = {}) { return p.text(x, y, str, { font: NUM, weight: 500, size: L.port ? 104 : 92, track: -2.5, num: true, ...o }); },
     dot(x, y, r = 6, fill = t.line, ring = true) { return p.put(`${ring ? `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r * 2.4}" fill="${alpha(hexOf(fill), 0.18)}"/>` : ""}<circle cx="${r1(x)}" cy="${r1(y)}" r="${r}" fill="${fill}"/>`); },
     rule(x0, y0, x1, y1, o = {}) { return p.put(`<line x1="${r1(x0)}" y1="${r1(y0)}" x2="${r1(x1)}" y2="${r1(y1)}" stroke="${o.stroke ?? t.hair}" stroke-width="${o.sw ?? 1.5}"${o.dash ? ` stroke-dasharray="${o.dash}"` : ""} stroke-linecap="round"/>`); },
-    get svg() { return out.join(""); },
+    get svg() { return out.join(""); }, get lowSvg() { return low.join(""); },
   };
   return p;
 }
@@ -110,7 +116,8 @@ export function curve(pts, per = 22) {
 export function loop(pts, per = 18, k = 0.5) {
   const out = [pts[0]], g = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
   for (let i = 0; i < pts.length - 1; i++) { const [a, b, c, d] = [g(i - 1), g(i), g(i + 1), g(i + 2)];
-    for (let j = 1; j <= per; j++) { const t = j / per, t2 = t * t, t3 = t2 * t; out.push([0, 1].map((q) => { const m1 = (c[q] - a[q]) * k, m2 = (d[q] - b[q]) * k; return (2 * t3 - 3 * t2 + 1) * b[q] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * c[q] + (t3 - t2) * m2; })); } }
+    const h = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) || 1, d0 = i ? h(a, b) : h(b, c), d1 = h(b, c), d2 = i < pts.length - 2 ? h(c, d) : d1, g1 = (2 * k * d1) / (d0 + d1), g2 = (2 * k * d1) / (d1 + d2);
+    for (let j = 1; j <= per; j++) { const t = j / per, t2 = t * t, t3 = t2 * t; out.push([0, 1].map((q) => { const m1 = (c[q] - a[q]) * g1, m2 = (d[q] - b[q]) * g2; return (2 * t3 - 3 * t2 + 1) * b[q] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * c[q] + (t3 - t2) * m2; })); } }
   return out;
 }
 export const arc = (cx, cy, r, a0, a1, n = 40) => Array.from({ length: n + 1 }, (_, i) => { const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
@@ -118,6 +125,13 @@ export const arc = (cx, cy, r, a0, a1, n = 40) => Array.from({ length: n + 1 }, 
 export const arch = (cx, base, w, h) => [[cx - w / 2, base], ...arc(cx, base - h + w / 2, w / 2, 180, 360), [cx + w / 2, base]];
 /** A box with round corners, drawn from the middle of its lower edge all the way round. */
 export function box(x, y, w, h, r = 14) { const m = x + w / 2; return [[m, y + h], [x + r, y + h], ...arc(x + r, y + h - r, r, 90, 180, 8), ...arc(x + r, y + r, r, 180, 270, 8), ...arc(x + w - r, y + r, r, 270, 360, 8), ...arc(x + w - r, y + h - r, r, 0, 90, 8), [m, y + h]]; }
+// Small things drawn without lifting the pen: each comes in from the left on its base line and leaves to the right.
+export const tick = (x, y, s) => [[x, y], [x + s * 0.36, y + s * 0.4], [x + s, y - s * 0.62]];
+export function camera(cx, base, w, h) { const l = cx - w / 2, r = cx + w / 2, t = base - h, b = w * 0.17, k = 16; return [[cx, base], [l + k, base], ...arc(l + k, base - k, k, 90, 180, 8), ...arc(l + k, t + k, k, 180, 270, 8), [cx - b, t], [cx - b * 0.66, t - h * 0.17], [cx + b * 0.66, t - h * 0.17], [cx + b, t], ...arc(r - k, t + k, k, 270, 360, 8), ...arc(r - k, base - k, k, 0, 90, 8), [cx, base]]; }
+export function bubble(x, base, w, h, r = 30) { const t = base - h - 46, b = base - 46; return [[x + 26, base], [x + 60, b], ...arc(x + r, b - r, r, 90, 180, 10), ...arc(x + r, t + r, r, 180, 270, 10), ...arc(x + w - r, t + r, r, 270, 360, 10), ...arc(x + w - r, b - r, r, 0, 90, 10), [x + 118, b], [x + 26, base]]; }
+export function sheetOf(cx, base, w, h, fold = 54) { const l = cx - w / 2, r = cx + w / 2, t = base - h; return [[cx, base], [l + 10, base], ...arc(l + 10, base - 10, 10, 90, 180, 6), ...arc(l + 10, t + 10, 10, 180, 270, 6), [r - fold, t], [r - fold, t + fold], [r, t + fold], [r - fold, t], [r, t + fold], ...arc(r - 10, base - 10, 10, 0, 90, 6), [cx, base]]; }
+export function question(cx, top, h) { const r = h * 0.27, y = top + r; return [[cx - r, y], ...arc(cx, y, r, 180, 395, 50), [cx + r * 0.26, top + h * 0.62], [cx, top + h * 0.72], [cx, top + h]]; }
+export function plane(x, y, s) { return [[x, y], [x - s * 0.3, y - s * 0.62], [x + s, y - s * 0.12], [x - s * 0.52, y + s * 0.3], [x, y], [x + s, y - s * 0.12]]; }
 export const toPath = (pts) => "M" + pts.map((p) => `${r1(p[0])} ${r1(p[1])}`).join("L");
 /** The same shape in n evenly spaced points, so that one line can turn into another. */
 export function even(pts, n = 520) {
