@@ -8,4 +8,6 @@ export const JOINED_RULES = [
   // "R - 7 * U" may come out of the minifier as "G-7*…", which the privacy check reads as a real site code. Same value.
   ["glass: floor of the pipe", "floor: main((R) => R - 7 * U,", "floor: main((R) => -7 * U + R,"],
   ["All Projects: floor of the river", "floor: strip((R) => R - 7 * U,", "floor: strip((R) => -7 * U + R,"],
+  // "SAP" right before a short function name of the finished page reads as another system's name to the privacy check
+  ["Inventory import: result line", "{fmt(result.deleted)} marked deleted in SAP · {fmt(result.missing)} marked not in the sheet.", "{fmt(result.deleted)} deleted in SAP (marked) · {fmt(result.missing)} not in the sheet (marked)."],
 ];

@@ -29,7 +29,6 @@ function fresh() {
 /** The portal keeps this list and reads it again each time the page is drawn. */
 const list = (window.__DEMO_DECKS__ = []);
 function offer() { list.splice(0, list.length, ...[...decks].sort((a, b) => b.sort.localeCompare(a.sort)).map((d) => ({ id: d.id, title: d.title, sub: d.sub, date: d.date, sort: d.sort, slides: d.slides.length, cat: d.cat, pdf: true }))); }
-function blobOf(uri) { const [head, b64] = uri.split(","), bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([bytes], { type: head.slice(5, -7) })); }
 /** The page's own font rules for the four typefaces of the slides, with the font inside each rule. */
 function fontRules() {
   if (faces) return faces; const out = [];

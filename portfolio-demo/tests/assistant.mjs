@@ -2,6 +2,9 @@
 // foreign questions, and every action (brief, catch-up, drafts, search, briefing, Enhance) for five projects.
 // The expected figures are worked out here from data/seed.json, never typed.   node tests/assistant.mjs [--show]   SEED=<file>
 import fs from "node:fs";
+import { registerHooks } from "node:module";
+// Node reads the page's data files as the build does
+registerHooks({ load: (url, ctx, next) => (url.endsWith(".json") ? { format: "module", shortCircuit: true, source: "export default " + fs.readFileSync(new URL(url), "utf8") } : next(url, ctx)) });
 const HERE = new URL("../", import.meta.url), show = process.argv.includes("--show");
 globalThis.window = globalThis; globalThis.matchMedia ??= () => ({ matches: true });
 const { CURRENCIES, compact } = await import(new URL("src/demoWords.js", HERE));
