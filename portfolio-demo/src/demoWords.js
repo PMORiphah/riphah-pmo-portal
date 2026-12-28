@@ -82,7 +82,7 @@ const like = (found, title) => {
 };
 // "a project manager" → "an engineer in charge", "a PKR 5M order" → "an AED 200K order" (and "a USD …": it is said "you").
 const withArticle = (a, gap, word) => (a ? (/^[aeio]/i.test(word) ? a[0] + "n" : a[0]) + gap : "") + word;
-const ART = String.raw`(?:\b(an?)(\s+))?`;
+const ART = String.raw`(?:\b([Aa]n?)(\s+))?`;
 // Job titles stay job titles: "Procurement Manager", "site manager", "Manager PMO".
 const TITLES = /^(?:site|facilit(?:y|ies)|stores?|finance|procurement|line|shift|general|deputy|assistant|senior|warehouse|property|account|bank|plant|contracts?|commercial|branch|regional|area|it|hr|operations|product|quality|safety|construction|works|estates?|security|catering|hostel)\s+$/i;
 const LEADS_IN = /^(?:the|no|by|all|each|every|per|any|your|new|our|one|its|their|this|that|a|an|and|or|to|for|from|of|with|ask|email|remind|assign|change)\s+$/i;
@@ -113,14 +113,14 @@ export function textRules(b) {
   if (b.manager !== "pm" && MANAGER_WORDS[b.manager]) {
     const [one, many] = MANAGER_WORDS[b.manager], [s1, sN] = SHORT_MANAGER[b.manager];
     rules.push([new RegExp(ART + String.raw`\b(project manager(s)?)\b`, "gi"), (m, a, gap, w, pl) => withArticle(a, gap, like(w, pl ? many : one))],
-      [/(\b[A-Za-z’']+\s+)?\b(manager(s)?)\b(?! PMO\b|, (?:Projects Office|Capital Projects Team)\b)/gi, (m, before, w, pl) => {
+      [/(\b[A-Za-z’']+\s+)?\b(manager(s)?)\b(?! (?:PMO|Projects)\b|, (?:Projects Office|Capital Projects Team)\b)/gi, (m, before, w, pl) => {
         const title = before && (TITLES.test(before) || (/^[A-Z]/.test(before) && /^[A-Z]/.test(w) && !LEADS_IN.test(before)));
         if (title) return m;
         const word = like(w, pl ? sN : s1), a = /^(an?)(\s+)$/i.exec(before || "");
         return a ? withArticle(a[1], a[2], word) : (before || "") + word;
       }],
       // "PM" for short, never the afternoon: 3 PM.
-      [/(\d\s?)?\bPM(s)?\b/g, (m, digit, pl, at, all) => (digit ? m : like(/[A-Za-z0-9’'")]\s*$/.test(all.slice(0, at)) ? "p" : "P", pl ? sN : s1))]);
+      [new RegExp(String.raw`(\d\s?)?${ART}\bPM(s)?\b`, "g"), (m, digit, a, gap, pl, at, all) => (digit ? m : withArticle(a, gap, like(a || /[A-Za-z0-9’'")]\s*$/.test(all.slice(0, at)) ? "p" : "P", pl ? sN : s1)))]);
   }
   if (b.office !== "pmo" && OFFICE_WORDS[b.office]) {
     const o = OFFICE_WORDS[b.office];
