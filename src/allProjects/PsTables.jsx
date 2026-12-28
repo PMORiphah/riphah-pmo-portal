@@ -106,7 +106,7 @@ export const PsTables = memo(function PsTables({ T, phone, breakdowns, sapDate, 
           <div key={n} className="pmo-scroll" data-all-ps-table={`${view}:${n}`} style={{ ...dsTableVars(T), overflowX: "auto", background: T.surface, border: line(T), borderRadius: R.lg, boxShadow: T.shadowSm }}>
             {phone ? (m ? <PhoneCross T={T} g={g} m={m} /> : [...t.lines, t.total].map((l, i) => <Block key={i} T={T} t={t} cells={l} i={i} last={i === t.lines.length} />)) : m ? <Cross T={T} g={g} m={m} /> : <Plain T={T} t={t} />}
           </div>); })}</div>
-        {left != null && Math.abs(left - ours) > 1 && <p style={{ ...f(T, 13, 400, T.textSoft), margin: `${SP.md}px 0 0` }}>SAP counts an over-spent project as 0 left, so its total left is {M(left)}. At the top of this page the over-spending is taken off: {M(ours)}.</p>}
+        {left != null && Math.abs(left - ours) > 1 && <p style={{ ...f(T, 13, 400, T.textSoft), margin: `${SP.md}px 0 0` }}>SAP counts a project above its release as 0 left, so its total left is {M(left)}. At the top of this page what is above is taken off: {M(ours)}.</p>}
       </>}
     </section>
   );

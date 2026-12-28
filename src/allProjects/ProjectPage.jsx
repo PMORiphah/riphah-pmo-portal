@@ -5,7 +5,7 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, Database, LibraryBig
 import { DATA, FONT, R, SP } from "../theme";
 import { PageHero, SectionHead, hueText, useHeroInk } from "../ds.jsx";
 import { Button, Skeleton } from "../ui.jsx";
-import { full, yearLabel } from "./data.js";
+import { full, usage, yearLabel } from "./data.js";
 import { HUE, TONE } from "./look.js";
 import { otherName } from "./view.js";
 import ProjectBudget from "./ProjectBudget.jsx";
@@ -32,7 +32,7 @@ function CopyId({ id }) {
 }
 function Status({ row }) {
   const ink = useHeroInk() || {}; if (!row.status) return null;
-  return <span data-all-status="" style={{ display: "inline-flex", alignItems: "center", gap: 9, padding: "7px 14px", borderRadius: R.pill, background: ink.panel || "rgba(255,255,255,.06)", border: `1px solid ${ink.panelBorder || "rgba(255,255,255,.16)"}`, color: ink.fg || "#fff", font: `600 13.5px/1.3 ${FONT.body}` }}><i aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: TONE[row.tone], boxShadow: `0 0 0 4px ${TONE[row.tone]}33` }} />{row.status}</span>;
+  return <span data-all-status="" title={usage(row)} style={{ display: "inline-flex", alignItems: "center", gap: 9, padding: "7px 14px", borderRadius: R.pill, background: ink.panel || "rgba(255,255,255,.06)", border: `1px solid ${ink.panelBorder || "rgba(255,255,255,.16)"}`, color: ink.fg || "#fff", font: `600 13.5px/1.3 ${FONT.body}` }}><i aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: TONE[row.tone], boxShadow: `0 0 0 4px ${TONE[row.tone]}33` }} />{row.status}</span>;
 }
 
 function Stepper({ T, compact, near, onStep }) {
@@ -107,7 +107,7 @@ export function ProjectPage({ T, session, supa, compact, row, list, sync, onBack
         <button type="button" data-all-back="" onClick={onBack} className="pmo-focusable pmo-btn" style={{ display: "inline-flex", alignItems: "center", gap: 7, minHeight: compact ? 44 : 36, padding: "0 6px 0 0", background: "none", border: 0, cursor: "pointer", color: T.textSoft || T.text, font: `600 13.5px/1.3 ${FONT.body}` }}><ArrowLeft size={16} />All Projects</button>
         <Stepper T={T} compact={compact} near={near} onStep={onStep} />
       </div>
-      <PageHero T={T} compact={compact} data-all-hero="" icon={LibraryBig} kicker={[yearLabel(row.year), row.org, row.site || "Site not known"].filter(Boolean).join(" · ")} title={<span style={{ display: "block", fontSize: row.name.length > 150 ? (compact ? 16 : 20) : row.name.length > 90 ? (compact ? 18 : 24) : undefined, lineHeight: row.name.length > 90 ? 1.28 : undefined, textWrap: "balance" }}>{row.name}</span>} actions={<Status row={row} />}
+      <PageHero T={T} compact={compact} data-all-hero="" icon={LibraryBig} kicker={[yearLabel(row.year), row.org, row.site || row.centreName || "Site not known"].filter(Boolean).join(" · ")} title={<span style={{ display: "block", fontSize: row.name.length > 150 ? (compact ? 16 : 20) : row.name.length > 90 ? (compact ? 18 : 24) : undefined, lineHeight: row.name.length > 90 ? 1.28 : undefined, textWrap: "balance" }}>{row.name}</span>} actions={<Status row={row} />}
         sub={<span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "4px 12px" }}><CopyId id={row.id} />{other && <span style={{ overflowWrap: "anywhere" }}>In SAP: {other}</span>}</span>} />
       <ProjectBudget T={T} row={row} compact={compact} sync={sync} />
       <Sap T={T} compact={compact} row={row} changes={data?.changes} missing={data?.failed.changes} onAgain={again} />

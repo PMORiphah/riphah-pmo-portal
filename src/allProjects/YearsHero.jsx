@@ -25,7 +25,7 @@ const say = (r) => lines(r).map(([a, v]) => `${a} ${M(v)}`).join(", ");
 // The headline names what was asked for: one filter in plain words, several only counted (the line below lists them).
 function headline(n, inYear, asked) {
   const N = n ? n.toLocaleString("en") : "No", p = n > 1 ? "projects" : "project", { key, label } = asked.length === 1 ? asked[0] : {};
-  if (key === "over") return `${N} over-spent ${p}${inYear}`; if (key === "org") return `${N} ${label} ${p}${inYear}`; if (key === "site" && label !== "Site not known") return `${N} ${p} at ${label}${inYear}`;
+  if (key === "over") return `${N} ${p} above the released budget${inYear}`; if (key === "org") return `${N} ${label} ${p}${inYear}`; if (key === "site" && label !== "Site not known") return `${N} ${p} at ${label}${inYear}`;
   return `${N} ${p}${inYear} ${n > 1 ? "match" : "matches"}${key === "q" ? ` ${label}` : ""}`;
 }
 const CSS = `@keyframes yearsIn{from{opacity:0;transform:translateY(9px)}}@keyframes yearsCard{from{opacity:0}}

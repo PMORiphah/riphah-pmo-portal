@@ -4,7 +4,7 @@ import { ArrowDown, ArrowRight, ArrowUp, ChevronRight } from "lucide-react";
 import { BRAND, FONT, R, SP, TYPE } from "../theme.js";
 import { Badge, Button } from "../ui.jsx";
 import { DataTable, dsTh, goldText, hueText } from "../ds.jsx";
-import { PORTAL_YEAR, full, pct, yearLabel } from "./data.js";
+import { PORTAL_YEAR, full, nothing, pct, usage, yearLabel } from "./data.js";
 import { otherName, split } from "./view.js";
 import { HUE, M, NUM, TONE, heightVar, hovered } from "./look.js";
 
@@ -63,7 +63,7 @@ function Project({ T, r, q, size = 14, tag = true }) {
     </div>
   );
 }
-const Status = ({ T, r, style }) => <Badge T={T} color={TONE[r.tone]} dot style={style} title={/critical/i.test(r.status) && !r.over ? "SAP says this when almost all of the budget is used." : undefined}>{r.status}</Badge>;
+const Status = ({ T, r, style }) => <Badge T={T} color={TONE[r.tone]} dot style={style} title={usage(r)}>{r.status}</Badge>;
 const Site = ({ T, r, q }) => (r.site || r.centreName ? <span title={r.centreName || undefined}><Hi T={T} text={r.site || r.centreName} q={q} /></span> : <span style={{ color: T.muted }}>Site not known</span>);
 const Year = ({ T, r }) => <span style={{ whiteSpace: "nowrap", fontVariantNumeric: "lining-nums", color: r.year ? T.text : T.muted }}>{yearLabel(r.year)}</span>;
 
@@ -73,7 +73,7 @@ function Three({ T, r, named, size = 13 }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.12fr", gap: 6, marginTop: named ? 8 : 6 }}>
       {[["Spent", r.spent, HUE.spent], ["Ordered", r.ordered, HUE.ordered], last].map(([l, v, c]) => (
-        <span key={l} title={`${l} PKR ${full(v)}`} style={{ ...NUM, minWidth: 0, font: `600 ${size}px/1.4 ${FONT.body}`, color: l === "Over by" ? hueText(T, c) : v ? T.text : T.muted }}>
+        <span key={l} title={l === "Over by" ? `Spent and ordered are PKR ${full(v)} above what was released${r.inBudget ? ", still inside the budget in SAP" : ""}` : `${l} PKR ${full(v)}`} style={{ ...NUM, minWidth: 0, font: `600 ${size}px/1.4 ${FONT.body}`, color: l === "Over by" ? hueText(T, c) : v ? T.text : T.muted }}>
           {(named || l === "Over by") && <span style={{ display: named ? "block" : "inline", fontWeight: 400, fontSize: 12, color: l === "Over by" ? "inherit" : T.muted }}>{named && <i aria-hidden="true" style={{ display: "inline-block", width: 8, height: 8, borderRadius: 3, background: c, marginRight: 5 }} />}{l}{named ? "" : " "}</span>}
           {M(v)}
         </span>))}
@@ -106,21 +106,21 @@ function Summary({ T, rows, q, sort, onSort, onOpen }) {
         <th scope="col" aria-sort={sorted(sort, "released")} style={th({ width: "clamp(94px, 7.2vw, 106px)", align: "right" })}><Sort {...s} by="released" right>Released</Sort></th>
         <th scope="col" aria-sort={sorted(sort, ["spent", "ordered", "left"].find((k) => k === sort.by))} style={{ ...th({ width: "clamp(268px, 21.2vw, 320px)" }), paddingLeft: SP.xl }}><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1.12fr", gap: 6 }}>
           <span><Sort {...s} by="spent" dot={HUE.spent}>Spent</Sort></span><span><Sort {...s} by="ordered" dot={HUE.ordered}>Ordered</Sort></span><span><Sort {...s} by="left" dot={HUE.left}>Left</Sort></span></div></th>
-        <th scope="col" aria-sort={sorted(sort, "status")} style={th({ width: "clamp(134px, 9.8vw, 146px)" })}><Sort {...s} by="status" first="asc">SAP status</Sort></th>
+        <th scope="col" aria-sort={sorted(sort, "status")} style={th({ width: "clamp(152px, 11.2vw, 162px)" })}><Sort {...s} by="status" first="asc">SAP status</Sort></th>
       </tr></thead>}
       columns={[
         { key: "p", td: EDGE, width: "auto", render: (r) => <Project T={T} r={r} q={q} /> },
         { key: "y", render: (r) => <Year T={T} r={r} /> },
         { key: "s", render: (r) => <><div style={{ fontSize: 13, color: T.text }}><Site T={T} r={r} q={q} /></div>{r.org && <div style={{ color: T.muted }}>{r.org}</div>}</> },
         { key: "r", align: "right", render: (r) => <span title={`PKR ${full(r.released)}`} style={{ ...NUM, font: `700 15.5px/1.3 ${FONT.body}`, color: r.released ? T.text : T.muted }}>{M(r.released)}</span> },
-        { key: "b", td: { paddingLeft: SP.xl }, render: (r) => <><Tube T={T} r={r} />{r.released || r.spent || r.ordered ? <Three T={T} r={r} /> : <div style={{ fontSize: 13, color: T.muted, marginTop: 6 }}>Nothing released yet</div>}</> },
+        { key: "b", td: { paddingLeft: SP.xl }, render: (r) => <><Tube T={T} r={r} />{r.released || r.spent || r.ordered ? <Three T={T} r={r} /> : <div style={{ fontSize: 13, color: T.muted, marginTop: 6 }}>{nothing("released", r)}</div>}</> },
         { key: "t", td: { position: "relative" }, render: (r) => <>{r.status ? <Status T={T} r={r} /> : <span style={{ color: T.muted }}>No status</span>}<ChevronRight className="all-go" size={16} color={T.muted} aria-hidden="true" /></> },
       ]} />
   );
 }
 
 /** Every column SAP has, in plain words, what matters most first; SAP's own word stands beneath where it is another one. */
-const WIDE = [["year", "Year", "launch year", 102, "text"], ["status", "SAP status", "status", 134, "text"], ["budget", "Budget in SAP", "total budget", 124], ["released", "Released", "released", 124], ["ordered", "Ordered", "commitment", 118], ["spent", "Spent", "expenditure", 124],
+const WIDE = [["year", "Year", "launch year", 102, "text"], ["status", "SAP status", "status", 154, "text"], ["budget", "Budget in SAP", "total budget", 124], ["released", "Released", "released", 124], ["ordered", "Ordered", "commitment", 118], ["spent", "Spent", "expenditure", 124],
   ["left", "Left", "available", 144], ["utilization", "Used", "utilization %", 92, "qty"], ["budgetYear", "Budget year", "budget year", 108, "text"], ["plannedQty", "Planned quantity", "planned qty", 128, "qty"], ["actualQty", "Actual quantity", "actual qty", 124, "qty"]];
 const LATER = ["budgetYear", "plannedQty", "actualQty", "utilization"];
 
@@ -168,7 +168,7 @@ function Cards({ T, rows, q, onOpen }) {
             {pct(r.spent, r.released) && <span style={{ font: `400 13px/1.3 ${FONT.body}`, color: T.muted }}><b style={{ ...NUM, color: T.text, fontWeight: 650 }}>{pct(r.spent, r.released)}</b> spent</span>}
           </div>
           <Tube T={T} r={r} height={14} />
-          {r.released || r.spent || r.ordered ? <Three T={T} r={r} named size={14} /> : <div style={{ font: `400 13px/1.4 ${FONT.body}`, color: T.muted, marginTop: 8 }}>Nothing released yet</div>}
+          {r.released || r.spent || r.ordered ? <Three T={T} r={r} named size={14} /> : <div style={{ font: `400 13px/1.4 ${FONT.body}`, color: T.muted, marginTop: 8 }}>{nothing("released", r)}</div>}
         </button>); })}
     </div>
   );

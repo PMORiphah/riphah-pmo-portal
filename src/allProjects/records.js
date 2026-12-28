@@ -1,7 +1,7 @@
 // Everything the portal holds under one SAP ID, and what SAP itself says about it. The reads are each on their own: one the
 // database refuses, or answers with nothing, is simply left out, so what a guest may not read never shows as an error; one that got no answer says so.
 // The shaping is pure (scripts/sap/projectPage.test.mjs).
-import { full, key, yearLabel } from "./data.js";
+import { full, key, usage, yearLabel } from "./data.js";
 
 const n = (v) => Number(v) || 0, PAGE = 1000;
 export const signed = (v) => (n(v) > 0 ? "+" : n(v) < 0 ? "−" : "") + full(Math.abs(n(v)));
@@ -31,7 +31,7 @@ export function sapFields(row) {
       { k: "Budget year", sap: "BUDGET YEAR", v: t(row.budgetYear) },
       { k: "Planned quantity", sap: "PLANNED QTY", v: t(row.plannedQty) },
       { k: "Actual quantity", sap: "ACTUAL QTY", v: t(row.actualQty) },
-      { k: "Status", sap: "STATUS", v: t(row.status) },
+      { k: "Status", sap: "STATUS", v: t(row.status), note: usage(row) },
     ]),
   };
 }

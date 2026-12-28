@@ -28,14 +28,14 @@ export function facets(rows, f) {
 /** What is chosen, one chip each: [{ key, label }]. */
 export function chips(f, pastSeen) {
   return [f.year != null && ["year", yearLabel(f.year === "none" ? null : +f.year)], f.org && ["org", f.org], f.site && ["site", siteName(f.site)], f.status && ["status", f.status], f.place && ["place", placeName(f.place, pastSeen)],
-    f.over && ["over", "Over-spent"], f.q.trim() && ["q", `“${f.q.trim()}”`]].filter(Boolean).map(([key, label]) => ({ key, label }));
+    f.over && ["over", "Above released"], f.q.trim() && ["q", `“${f.q.trim()}”`]].filter(Boolean).map(([key, label]) => ({ key, label }));
 }
 
 /** "138 projects · released 1,256.3M · 70% spent · 268.9M left" as [before, figure, after]; M writes an amount. */
 export function sentence(t, M) {
   const say = [["", t.count.toLocaleString("en"), t.count === 1 ? "project" : "projects"]];
   if (!t.count) return say;
-  if (t.released > 0) say.push(["released", M(t.released), ""], ["", pct(t.spent, t.released), "spent"]); else say.push(["nothing released yet", "", ""]);
+  if (t.released > 0) say.push(["released", M(t.released), ""], ["", pct(t.spent, t.released), "spent"]); else say.push(["nothing released", "", ""]);
   if (t.released > 0 || t.left < -0.5) say.push(t.left < -0.5 ? ["over by", M(-t.left), ""] : ["", M(t.left), "left"]);
   return say;
 }

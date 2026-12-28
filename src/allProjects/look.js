@@ -4,7 +4,7 @@ import { BRAND, DATA, MOTION, STEP } from "../theme.js";
 import { fmtM, goldText } from "../ds.jsx";
 
 export const HUE = { budget: STEP.df, released: STEP.released, spent: DATA.positive, ordered: DATA.warning, left: BRAND.blueBright, over: DATA.danger };
-export const TONE = { good: DATA.positive, warn: DATA.warning, bad: DATA.danger, done: DATA.info, none: DATA.neutral };
+export const TONE = { good: DATA.positive, warn: DATA.warning, bad: DATA.danger, low: DATA.info, done: DATA.info, none: DATA.neutral };
 export const M = (v) => (v ? fmtM(v) : "0");
 /** Figures stand in line, in every look: Imperial's face writes them old-style unless it is told. */
 export const LINING = "lining-nums tabular-nums", NUM = { fontVariantNumeric: LINING, whiteSpace: "nowrap" };
