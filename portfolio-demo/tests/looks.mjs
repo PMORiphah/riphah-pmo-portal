@@ -26,16 +26,21 @@ const shrink = (png, w, h, type, most) => lab.evaluate(async ([src, w, h, type, 
 const HIDE = `.dm-bar,[data-ai-today],#pmo-assistant,[data-assistant-launcher]{display:none!important} #root{margin-top:0!important} :root{--demo-bar:0px!important}`;
 for (const [id, L] of Object.entries(LOOKS)) {
   if (!want(id)) continue;
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   await ctx.addInitScript(([theme, mode]) => { try { theme && localStorage.setItem("pmo-theme", theme); !theme && mode === "light" && localStorage.setItem("pmo-mode", "light"); } catch { /* a frame of its own */ } }, [L.theme, L.mode]);
   const p = await ctx.newPage(); await p.goto(base + "?role=pmo");
   await p.waitForFunction(() => window.__DEMO__?.nav && document.documentElement.dataset.front === "in", null, { timeout: 60000 });
   await p.addStyleTag({ content: HIDE }); await wait(1500);
   // what lies between the heading and the budget steps aside, so that both are in the picture; the assistant too
   await p.evaluate(() => {
-    const root = document.getElementById("root"), find = (re) => [...root.querySelectorAll("*")].filter((e) => !e.children.length && re.test(e.textContent)).pop();
-    const main = root.querySelector('[data-kpi="df_recommended"],[data-kpi]')?.closest(".pmo-scroll") || root;
-    let e = find(/^today.s briefing$/i); while (e && e.getBoundingClientRect().width < innerWidth * 0.6) e = e.parentElement; if (e) e.style.display = "none";
+    const root = document.getElementById("root"), main = root.querySelector("[data-kpi]")?.closest(".pmo-scroll") || root;
+    const row = (re) => {   // the full-width row of the page that holds these words
+      let e = [...root.querySelectorAll("*")].filter((x) => !x.children.length && re.test(x.textContent.trim()) && x.getBoundingClientRect().width).pop();
+      while (e && e.parentElement && e.getBoundingClientRect().width < innerWidth * 0.6) e = e.parentElement;
+      while (e?.parentElement && Math.abs(e.parentElement.getBoundingClientRect().height - e.getBoundingClientRect().height) < 24) e = e.parentElement;
+      return e;
+    };
+    for (const e of [root.querySelector("[data-ai-briefing]"), row(/^capex overview$/i)]) if (e && e.getBoundingClientRect().height < 200) e.style.setProperty("display", "none", "important");
     for (const x of document.querySelectorAll("body *")) { const s = getComputedStyle(x); if (s.position === "fixed" && x.getBoundingClientRect().left > innerWidth * 0.8 && x.getBoundingClientRect().top > innerHeight * 0.6) x.style.display = "none"; }
     main.scrollTop = 0; dispatchEvent(new Event("resize"));
   });
@@ -50,7 +55,7 @@ if (want("cover")) {
   const ctx = await b.newContext({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 2 }), p = await ctx.newPage(); await p.goto(base + "?start&look=dark");
   await p.waitForFunction(() => document.documentElement.dataset.got === "all", null, { timeout: 60000 });
   const pics = Object.fromEntries(Object.keys(LOOKS).filter((id) => existsSync(`${HERE}looks/${id}.webp`)).map((id) => [id, "data:image/webp;base64," + readFileSync(`${HERE}looks/${id}.webp`).toString("base64")]));
-  await p.addStyleTag({ content: `.f-roles,.f-head,.f-foot,.f-more,.f-load,.f-by a,.f-look .f-dot{display:none!important}` });
+  await p.addStyleTag({ content: `.f-roles,.f-head,.f-foot,.f-more,.f-load,.f-by a,.f-look .f-dot{display:none!important} .f-look span.pic{height:auto!important;aspect-ratio:8/5} .f-look img{object-position:0 0!important} .f-pick{margin-top:14px!important;padding-top:0!important} .f-say{zoom:1.12}` });
   await p.evaluate((pics) => { for (const i of document.querySelectorAll("img[data-look-img]")) if (pics[i.dataset.lookImg]) { i.src = pics[i.dataset.lookImg]; i.classList.add("in"); } for (const x of document.querySelectorAll("[data-pick]")) x.setAttribute("aria-checked", "false"); dispatchEvent(new Event("resize")); }, pics);
   await wait(6000);
   const png = await p.screenshot(); if (keep) writeFileSync(`${keep}/cover.png`, png);
