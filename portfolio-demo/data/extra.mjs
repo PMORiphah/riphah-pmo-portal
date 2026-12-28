@@ -3,6 +3,7 @@
 // push log, and the PMO-only inventory setting. Everything is invented and derived from the tables
 // gen.mjs already made, with a fixed random seed, so every run gives the same file.
 import { paymentRows } from "./world/payments.mjs";
+import { buildInventory, GROUPS, NAME_RULES } from "./world/inventory.mjs";
 import { PROFIT_CENTRES } from "./world/sapnames.mjs";
 
 export function extraTables(t, { NOW, uid, byKey }) {
@@ -23,57 +24,11 @@ export function extraTables(t, { NOW, uid, byKey }) {
   for (const u of t.user_profiles) { u.tutorial_offered_at ||= "2026-07-05T06:00:00Z"; u.tutorial_dismissed_at ||= "2026-07-05T06:00:10Z"; }
 
   /* ── Itemised payments: world/payments.mjs (payments made = the sum of the net amounts) ── */
-  const VENDORS = ["Northwind Builders", "Apex Engineering Services", "Bluegate Technologies", "Crescent Medical Supplies", "Harbour Furniture Co.",
-    "Summit Electrical Works", "Clearview AV Solutions", "Greenfield Solar Systems", "Meridian Lab Equipment", "Silverline Networks", "Oakridge Interiors", "Pinnacle Safety Systems"];
   const project_payments = paymentRows({ uid, byKey, PMO, deptOf: (p) => p.campus || "Central Office" });
 
-  /* ── Inventory: purchase-order lines for projects with money released (this year and last) ── */
-  const SUPPLIERS = VENDORS.map((name, i) => [`10${String(4100 + i * 37)}`, name]);
-  const GOODS = [["Workstation desk, 1400 mm", "NOS", 38000, "Furniture"], ["Ergonomic task chair", "NOS", 21500, "Furniture"], ["LED panel light 60x60", "NOS", 6200, "Electrical"],
-    ["Split air conditioner 2 ton", "NOS", 265000, "HVAC"], ["Network switch 48-port", "NOS", 410000, "IT Hardware"], ["Laptop, 16 GB / 512 GB", "NOS", 285000, "IT Hardware"],
-    ["Interactive display 75 inch", "NOS", 690000, "AV Equipment"], ["Ceiling speaker set", "SET", 54000, "AV Equipment"], ["Fire extinguisher 6 kg", "NOS", 14500, "Safety"],
-    ["CCTV dome camera", "NOS", 32000, "Security"], ["Steel storage rack", "NOS", 46000, "Furniture"], ["UPS 10 kVA", "NOS", 520000, "Electrical"],
-    ["Patient monitor, 5-parameter", "NOS", 980000, "Medical Equipment"], ["Examination couch", "NOS", 88000, "Medical Equipment"], ["Solar panel 550 W", "NOS", 41000, "Electrical"]];
-  const SERVICES = [["Installation and commissioning", "JOB", 0.06], ["Civil works, first running bill", "JOB", 0.22], ["Electrical wiring and conduits", "JOB", 0.09], ["Painting and finishing", "JOB", 0.05]];
-  const pcOf = (code) => (/^[A-Z]+\.\d{2}(\d{4})-/.exec(code) || [])[1];
-  const inventory_items = [];
-  let po = 4500102000;
-  const addPo = (code, name, projectId, pastId, fy, budget, progress, from, delivered) => {
-    const lines = 3 + Math.floor(rnd() * 6);
-    let spent = 0;
-    for (let l = 0; l < lines && spent < budget * 0.85; l += 1) {
-      po += 1 + Math.floor(rnd() * 40);
-      const date = between(from, fy === "FY 25-26" ? "2026-06-20" : TODAY);
-      const sup = pick(SUPPLIERS);
-      const items = 1 + Math.floor(rnd() * 3);
-      for (let k = 0; k < items; k++) {
-        const svc = rnd() < 0.18;
-        let desc, unit, price, qty, group;
-        if (svc) { const [d, u, f] = pick(SERVICES); desc = d; unit = u; qty = 1; price = Math.max(150000, Math.round(budget * f / 1000) * 1000); group = "Services"; }
-        else { const [d, u, pr, g] = pick(GOODS); desc = d; unit = u; price = pr; qty = Math.max(1, Math.min(60, Math.round((budget * 0.12) / pr))); group = g; }
-        const total = qty * price;
-        spent += total;
-        const state = delivered ? "d" : rnd() < progress ? "d" : rnd() < 0.35 ? "p" : "n";
-        const openQty = state === "d" ? 0 : state === "p" ? Math.max(1, Math.floor(qty / 2)) : qty;
-        const plant = pick(["1100", "1200", "2100"]);
-        const store = `${plant.slice(0, 2)}0${1 + Math.floor(rnd() * 4)}`;
-        inventory_items.push({ id: uid("1a7e0001"), po_number: String(po), po_item: String((k + 1) * 10), fiscal_year: fy, sap_project_code: code, sap_project_name: name,
-          sap_network: `50${String(10000 + inventory_items.length * 7).slice(-5)}`, project_id: projectId, past_project_id: pastId, po_date: date,
-          po_type: svc ? "ZSRV" : pick(["ZPRJ", "ZLOC"]), purchasing_group: pick(["P01", "P02", "P05"]), supplier_code: sup[0], supplier_name: sup[1],
-          material: svc ? null : `MAT-${String(100000 + Math.floor(rnd() * 899999))}`, description: desc, material_group: group, is_service: svc, plant,
-          profit_center: store, qty, unit, net_price: price, total, currency: "PKR", open_qty: openQty, open_value: openQty * price,
-          to_invoice_qty: state === "d" ? 0 : openQty, to_invoice_value: state === "d" ? 0 : openQty * price,
-          delivery_status: openQty <= 0 ? "delivered" : openQty < qty ? "partly" : "not_delivered", sap_deleted: false, not_in_sheet_since: null,
-          raw: { "Purchasing Document": String(po), Item: String((k + 1) * 10), "Document Date": date, Supplier: `${sup[0]} ${sup[1]}`, "Short Text": desc,
-            "PO Quantity": qty, "Order Unit": unit, "Net Price": price, Plant: plant, "Storage location": store, "WBS Element": code },
-          source: `ME2J_demo.xlsx, row ${inventory_items.length + 2}`, imported_at: "2026-10-12T08:00:00Z", updated_at: "2026-10-12T08:00:00Z" });
-      }
-    }
-  };
-  for (const p of t.projects.filter((x) => x.portfolio === "capex" && x.amount_released > 0))
-    addPo(p.code, p.name, p.id, null, "FY 26-27", p.amount_released, (p.pct_complete || 0) / 100, p.budget_release_date || "2026-08-01", p.workflow_stage === "closed");
-  for (const p of t.past_projects.filter((x) => x.fiscal_year === "FY 25-26"))
-    addPo(p.code, p.name, null, p.id, "FY 25-26", p.released_amount || p.approved_amount || 3e6, 0.85, p.budget_release_date || "2025-08-01", p.status === "closed");
+  /* ── Inventory: world/inventory.mjs ── */
+  const { items: inventory_items, readings: inventory_readings } = buildInventory(t, { uid });
+  t.settings.push({ key: "inventory_asset_classes", value: { groups: GROUPS, default: "building", names: NAME_RULES, lines: {} } });
   t.settings.push({ key: "inventory_profit_centres", value: { sites: ["Northbridge", "Lakeside", "Eastgate", "Westfield", "Hostels", "Hillview", "Riverside Hospital", "Central Office"], profit_centres: { ...PROFIT_CENTRES, "0020": { name: "Investments Office", site: "Central Office" } }, stores: {} } });
 
   /* ── PMO to-do lists ── */
@@ -125,6 +80,6 @@ export function extraTables(t, { NOW, uid, byKey }) {
   N("epdd-email", PMO, null, "New proposal PDD-2027-024", "2026-10-14T11:26:30Z");
   notifications_log.sort((a, b) => b.created_at.localeCompare(a.created_at));
 
-  return { project_payments, inventory_items, project_todos, lessons_learned, benefits_realized, notifications_log, snapshots: [], epdd_sync_runs: [
+  return { project_payments, inventory_items, inventory_readings, project_todos, lessons_learned, benefits_realized, notifications_log, snapshots: [], epdd_sync_runs: [
     { id: 1, started_at: "2026-10-15T05:25:00Z", finished_at: "2026-10-15T05:25:06Z", trigger: "cron", ok: true, listed: 12, new_count: 0, updated_count: 0, details_read: 0, files_stored: 0, files_failed: 0, error: null }] };
 }
