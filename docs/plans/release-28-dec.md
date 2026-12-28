@@ -99,9 +99,10 @@ switches: the standing outage notice off, SAP Check on in production.
   scripts/release/prod.sh check )
 ```
 
-**b. A last look at exactly this source.** The pages were checked on commit `89347e0` with three small fixes, and again with the Simulation work merged up to
-`01ab69c`. What is merged later is switched off in production but travels in the same source, so look once more, on invented data. Six times `All clean`, and
-a glance at the pictures:
+**b. A last look at exactly this source.** Done on commit `8f347d5` (28 Dec, 10:01 PKT) with the switches of step a: 24 test suites, both releases built and laid
+out on a copy, six walks `All clean`, six people see the right menu, every picture looked at. If only notes changed since then
+(`git diff --stat 8f347d5 HEAD -- src public scripts supabase`), go on with c. If source changed, look once more, on invented data: six times `All clean`, and a
+glance at the pictures:
 
 ```bash
 ( set -e; cd /home/user/riphah-pmo-portal; OUT=<scratchpad>/last-look; scripts/check/build.sh $OUT/site production

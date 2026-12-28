@@ -16,7 +16,7 @@ nothing to production before the PMO says the portal is back.
   processor, reduced motion, a shared copy, no photos, and all the keys. The way from the six looks into chapter 2 is new (one movement instead of the portal flashing up in between).
 - [x] One whole run of the joined version (226 s, 34 scenes, nothing cut, no errors, SAP Check shows its figures), then /preview/ at 09:53: main `b8c1498`, bundle `index-DFmEJLYE.js`. It shows the
   maintenance notice until the database is back. Production is untouched (`index-bREJIVlF.js`).
-- [ ] Final check of both releases on the joined source: `finish.sh final` in the scratchpad (24 suites, both releases, six walks, six people; nothing is pushed).
+- [x] Final check of both releases on the joined source `8f347d5` (10:01 PKT): 24 suites, both releases, six walks, six people, all clean, every picture looked at. Nothing was pushed by it.
 
 ## When the PMO says the invoice is paid
 
