@@ -23,6 +23,11 @@ export function ownWords() {
   const b = brandNow(), [site, sites] = SITE[b.site] || ["Site", "Sites"], [manager, managers] = MANAGER[b.manager] || ["Project Manager", "Project Managers"];
   return { site, sites, manager, managers, office: OFFICE[b.office] || "PMO", org: (b.name || "").trim() || "your organisation" };
 }
+/** The same words inside a sentence: "site", "project managers". The office keeps its capitals. */
+export function lowWords() {
+  const w = ownWords(), low = (x) => x[0].toLowerCase() + x.slice(1).toLowerCase();
+  return { site: low(w.site), sites: low(w.sites), manager: low(w.manager), managers: low(w.managers), office: w.office, org: w.org };
+}
 /** The portal's own words in a text, exchanged for the visitor's ("Campus" → "Site"). */
 export function inVisitorWords(text) {
   const w = ownWords(), low = (x) => x.toLowerCase();
@@ -48,12 +53,24 @@ export const capital = (s) => String(s)[0].toUpperCase() + String(s).slice(1);
 export const dayText = (iso) => (iso ? `${+iso.slice(8, 10)} ${capital(MONTHS[iso.slice(5, 7) - 1].slice(0, 3))} ${iso.slice(0, 4)}` : "—");
 /** "October 2026" of "2026-10…" */
 export const monthText = (ym) => `${capital(MONTHS[+String(ym).slice(5, 7) - 1])} ${String(ym).slice(0, 4)}`;
+/** A day inside a sentence: "9 October", and with the year when it is not this financial year's. */
+export const when = (iso) => {
+  if (!iso) return "";
+  const d = String(iso).slice(0, 10), t = todayIso(), start = (m) => (+m.slice(5, 7) >= 7 ? +m.slice(0, 4) : +m.slice(0, 4) - 1);
+  return `${+d.slice(8, 10)} ${capital(MONTHS[d.slice(5, 7) - 1])}${start(d) === start(t) ? "" : " " + d.slice(0, 4)}`;
+};
 export const todayIso = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 export const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
 export const daysBetween = (a, b) => Math.round((Date.parse(String(b).slice(0, 10)) - Date.parse(String(a).slice(0, 10))) / 864e5);
 export const listOf = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
 export const sumOf = (rows, f) => rows.reduce((s, r) => s + (Number(f(r)) || 0), 0);
 export const countOf = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+/** "35%" of two amounts; nothing when there is no whole. */
+export const share = (part, whole) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "");
+export const wordFor = (n) => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] ?? String(n);
+/** Lines of a Markdown list, empty ones left out. */
+export const bullets = (lines) => lines.filter(Boolean).map((l) => `- ${l}`).join("\n");
+export const upperFirst = (s) => String(s).replace(/^(\W*)(\p{Ll})/u, (_, a, b) => a + b.toUpperCase());
 /** A Markdown table; a "|" inside a cell would break it. */
 export const tableOf = (head, rows) => `| ${head.join(" | ")} |\n| ${head.map(() => "---").join(" | ")} |\n${rows.map((r) => `| ${r.map((c) => String(c ?? "—").replace(/\|/g, "/").replace(/\s*\n\s*/g, " ")).join(" | ")} |`).join("\n")}`;
 /** One line of at most `n` characters, cut between two words. */

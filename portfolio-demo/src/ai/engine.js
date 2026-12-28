@@ -125,6 +125,8 @@ const ANSWERS_ASPECT = Object.fromEntries(Object.entries({
   "projects by priority": "prioq money rec stage",
   "share": "share rel paid rec req money"
 }).map(([words, t]) => [words, t.split(" ")]));
+/** What a payment counts as in every total: the amount paid out, after the tax that is kept back. */
+const paidOut = (y) => Number(y.net ?? y.gross) || 0;
 /** The one figure an answer is about, for the card above it. */
 const saidFigure = (label, value, scope) => value == null ? null : {
   value: String(value),
@@ -236,8 +238,16 @@ export function answer(body, me, tables, replay) {
     sortedBy = {},
     tagBox = {},
     tagsNow = () => (tagBox.t || []).filter(Boolean),
+    // h = how the question was read, b = the answer, y = its one figure, k = the kind of answer, w = the scope in words, z = 0: no scope
+    readAs = (h, w, z) => h + (z || w === 0 || w === void 0 && !isManager && tagsNow().some(v => /^(?:not )?managed by /.test(v) || /^(?:not )?at /.test(v) && visible.some(x => x.campus && v.includes(x.campus))) ? "" : ", " + (w || scopeText)),
     say = (h, b, y, k, w, z) => z === void 0 && ANSWERS_ASPECT[k] && ASPECTS.some(v => asks[v] && !(v === "stage" && asks[v] === true) && !(v === "where" && found.site.size) && !(v === "who" && found.man.size) && !ANSWERS_ASPECT[k].includes(v)) ? cant("I can't answer that one.") : (note(k), {
-      answer: `*Read as: ${h}${z || w === 0 || w === void 0 && !isManager && tagsNow().some(v => /^(?:not )?managed by /.test(v) || /^(?:not )?at /.test(v) && visible.some(x => x.campus && v.includes(x.campus))) ? "" : ", " + (w || scopeText)}.*
+      kind: k,
+      read: readAs(h, w, z),
+      body: b,
+      ids: (tagBox.picked?.() || []).map(v => v.id),
+      tags: tagsNow(),
+      onward: goesOn,
+      answer: `*Read as: ${readAs(h, w, z)}.*
 ${b}${goesOn ? "\n\n*This goes on with the question before. For all projects, add “overall”.*" : ""}`,
       headline: y == null ? null : ((v, x) => saidFigure(v, y, x.length && !z && (w === void 0 || asks.inv) ? v === h || !tagsNow().length ? "from " + (asks.inv ? "the investment projects" : scopeText) : (asks.inv ? "investment " : "") + "projects " + tagsNow().join(" ") : w || scopeText))(h.length < 58 && !z ? h : k === "share" && !z ? h.split(", ")[0] : k, found.full.length > 1 && !tagsNow().length ? ["x"] : tagsNow()),
       used: basis
@@ -257,6 +267,9 @@ ${exampleLine("Solar Rooftop Phase 2", h10 => assignments.some(b => b.project_id
 ${exampleLine("the Clinical Skills Lab", h10 => (tables.project_risks_scored || []).some(b => b.project_id === h10.id && b.status !== "closed"), "What are the risks on ")}- Top 5 projects
 `) + `
 In your deployment the assistant understands free questions in plain English (or another language) and still computes every figure in code, never by the AI.`,
+      why: h || "",
+      unknown: tagBox.odd?.() || [],
+      ids: (tagBox.picked && tagBox.named?.() ? tagBox.picked() : []).map(v => v.id),
       headline: null,
       used: null,
       fallback: true,
@@ -1148,6 +1161,8 @@ ${term.t || term}${b == null || b === false || b === void 0 ? "" : ` ${isManager
   }
   const nameHasAll = (h, b) => b.every(y => nameKeys("project", h, h.name).some(v => v.k.some(x => sameWord(x, y) || y.length > 3 && !NO_PREFIX.has(y) && x.startsWith(y))));
   let picked = context ? context.P : asks.inv ? visible.filter(h => h.portfolio === "investment") : capex;
+  tagBox.odd = () => found.odd;
+  tagBox.named = () => found.full.length > 0;
   const named = found.full.length || found.part.length,
     pool = named ? visible : picked;
   if (found.full.length) picked = found.full;
@@ -1174,6 +1189,7 @@ ${term.t || term}${b == null || b === false || b === void 0 ? "" : ` ${isManager
       tags.includes(b) || tags.push(b);
     };
   tagBox.t = tags;
+  tagBox.picked = () => picked;
   if (onlyApproved && picked.some(h => !isApproved(h))) keep(isApproved, "with an approved budget");
   if (found.man.size && !named && asks.who && !/ who /.test(asked)) asks.who = null;
   if (/^ who am i $/.test(asked)) return cant("I can't answer that one.");
@@ -1291,7 +1307,7 @@ ${tableOf(["Month", "Planned"], v10.map(S5 => [`${capital(MONTHS[+String(S5.mont
     if (!unknown.length && !howMany && !limited && !y.length && (asks.paid || asks.rel) && !asks.left && !asks.unpaid && isPastPeriod()) {
       if (asks.paid) {
         const v10 = paymentsOf([h]),
-          x = sumOf(v10, S5 => S5.gross);
+          x = sumOf(v10, S5 => paidOut(S5));
         add("payments made", v10.length ? `**${money(x)}** paid on ${nm2} ${periodText()}, in ${v10.length} payment${v10.length === 1 ? "" : "s"}.` : `Nothing was paid on ${nm2} ${periodText()}.`, money(x));
       }
       if (asks.rel) add("budget released", releasedIn([h]).length ? `**${money(h.amount_released)}** released on ${nm2} on ${dayText(h.budget_release_date)}.` : `Nothing was released on ${nm2} ${periodText()}${h.budget_release_date ? `; the release was on ${dayText(h.budget_release_date)}` : ""}.`, releasedIn([h]).length ? money(h.amount_released) : money(0));
@@ -1534,13 +1550,13 @@ ${tableOf(["Project", inVisitorWords("Campus"), "Planned finish", "Finished", ..
       P: null,
       other: true
     });
-    const h = paymentsOf(picked).filter(y10 => limits.every(v => withinLimit(v, +y10.gross))).sort((b10, y10) => asks.small ? b10.gross - y10.gross : y10.gross - b10.gross),
+    const h = paymentsOf(picked).filter(y10 => limits.every(v => withinLimit(v, paidOut(y10)))).sort((b10, y10) => asks.small ? paidOut(b10) - paidOut(y10) : paidOut(y10) - paidOut(b10)),
       top1 = !limited && !/ payments /.test(asked),
       b = limited ? h : h.slice(0, howMany || (top1 ? 1 : 5)),
       y = v => visible.find(x => x.id === v.project_id)?.name || "—";
-    return say(`${limited ? `payments of ${limits.map(limitText).join(" and ")}` : top1 ? `the ${asks.small ? "smallest" : "largest"} payment` : `the ${b.length} ${asks.small ? "smallest" : "largest"} payments`}${span ? " " + periodText() : ""}${tags.length || asks.inv ? " on " + labelText() : ""}`, !b.length ? "_None._" : top1 ? `**${money(b[0].gross)}** was paid on **${y(b[0])}** on ${dayText(b[0].paid_on)}.` : `**${b.length} payment${b.length === 1 ? "" : "s"}** on ${countOf(new Set(b.map(v => v.project_id)).size)}, ${money(sumOf(b, v => v.gross))} in all.
+    return say(`${limited ? `payments of ${limits.map(limitText).join(" and ")}` : top1 ? `the ${asks.small ? "smallest" : "largest"} payment` : `the ${b.length} ${asks.small ? "smallest" : "largest"} payments`}${span ? " " + periodText() : ""}${tags.length || asks.inv ? " on " + labelText() : ""}`, !b.length ? "_None._" : top1 ? `**${money(paidOut(b[0]))}** was paid on **${y(b[0])}** on ${dayText(b[0].paid_on)}.` : `**${b.length} payment${b.length === 1 ? "" : "s"}** on ${countOf(new Set(b.map(v => v.project_id)).size)}, ${money(sumOf(b, v => paidOut(v)))} in all.
 
-${tableOf(["Project", "Paid on", "Paid"], b.slice(0, 20).map(v => [y(v), dayText(v.paid_on), money(v.gross)]))}${b.length > 20 ? "\n\nThese are the 20 largest." : ""}`, top1 && b.length ? money(b[0].gross) : `${b.length} payment${b.length === 1 ? "" : "s"}`, "payments made", scopeNote, false);
+${tableOf(["Project", "Paid on", "Paid"], b.slice(0, 20).map(v => [y(v), dayText(v.paid_on), money(paidOut(v))]))}${b.length > 20 ? "\n\nThese are the 20 largest." : ""}`, top1 && b.length ? money(paidOut(b[0])) : `${b.length} payment${b.length === 1 ? "" : "s"}`, "payments made", scopeNote, false);
   }
   if (replay && (!asks.big && !asks.small || asks.risk || asks.news || asks.cash || asks.health || groupBy) && !(span && (asks.begin || asks.end || asks.when || asks.closed))) return remember({
     news: !!asks.news && !span,
@@ -1551,7 +1567,7 @@ ${tableOf(["Project", "Paid on", "Paid"], b.slice(0, 20).map(v => [y(v), dayText
   if (asks.paid && asks.count && !span && / how many payments? /.test(asked)) {
     if (limited || howMany || asks.rel || asks.left || asks.unpaid || asksAny("big", "small", "who", "req", "news", "risk", "share", "prog", "stage", "health", "care", "long", "begin", "end", "when", "cash") || asks.where && !found.site.size) return cant("I can't answer that one.");
     const h = paymentsOf(picked);
-    return say(`number of payments made${tags.length || asks.inv ? " on " + labelText() : ""}`, `**${h.length} payment${h.length === 1 ? "" : "s"}** on ${countOf(new Set(h.map(y => y.project_id)).size)}, ${money(sumOf(h, y => y.gross))} in all.`, `${h.length} payment${h.length === 1 ? "" : "s"}`, "payments made", scopeNote);
+    return say(`number of payments made${tags.length || asks.inv ? " on " + labelText() : ""}`, `**${h.length} payment${h.length === 1 ? "" : "s"}** on ${countOf(new Set(h.map(y => y.project_id)).size)}, ${money(sumOf(h, y => paidOut(y)))} in all.`, `${h.length} payment${h.length === 1 ? "" : "s"}`, "payments made", scopeNote);
   }
   if ((asks.paid || asks.rel) && !asks.left && !asks.unpaid && (isPastPeriod() || asks.paid && !span && !asks.cash && / (?:monthly|(?:per|by|each|every) month) /.test(asked) && !/ (?:planned|plan|plans) /.test(asked))) {
     if (asks.paid && asks.rel || limited || asksAny("big", "small", "who", "req", "news", "risk", "share", "prog", "stage", "health", "care", "long") || asks.where && !found.site.size) return cant("I can't answer that one.");
@@ -1559,13 +1575,13 @@ ${tableOf(["Project", "Paid on", "Paid"], b.slice(0, 20).map(v => [y(v), dayText
     if (!span) {
       const h10 = paymentsOf(picked),
         b10 = [...new Set(h10.map(y => y.paid_on.slice(0, 7)))].sort();
-      return say(`payments made by month${on0}`, `**${money(sumOf(h10, y => y.gross))}** paid in all.
-${tableOf(["Month", "Paid"], b10.map(y => [`${capital(MONTHS[+y.slice(5, 7) - 1])} ${y.slice(0, 4)}`, money(sumOf(h10.filter(v => v.paid_on.startsWith(y)), v => v.gross))]))}`, money(sumOf(h10, y => y.gross)), "payments made", scopeNote, false);
+      return say(`payments made by month${on0}`, `**${money(sumOf(h10, y => paidOut(y)))}** paid in all.
+${tableOf(["Month", "Paid"], b10.map(y => [`${capital(MONTHS[+y.slice(5, 7) - 1])} ${y.slice(0, 4)}`, money(sumOf(h10.filter(v => v.paid_on.startsWith(y)), v => paidOut(v)))]))}`, money(sumOf(h10, y => paidOut(y))), "payments made", scopeNote, false);
     }
     if (asks.paid) {
       const h10 = paymentsOf(picked),
-        b10 = sumOf(h10, y10 => y10.gross),
-        y = [...new Set(h10.map(v => v.project_id))].map(v => [visible.find(x => x.id === v)?.name || "—", sumOf(h10.filter(x => x.project_id === v), x => x.gross)]).sort((v, x) => x[1] - v[1]);
+        b10 = sumOf(h10, y10 => paidOut(y10)),
+        y = [...new Set(h10.map(v => v.project_id))].map(v => [visible.find(x => x.id === v)?.name || "—", sumOf(h10.filter(x => x.project_id === v), x => paidOut(x))]).sort((v, x) => x[1] - v[1]);
       return say(`payments made ${periodText()}${on0}`, h10.length ? `**${money(b10)}** paid on ${countOf(y.length)}, in ${h10.length} payment${h10.length === 1 ? "" : "s"}.
 ${tableOf(["Project", "Paid"], y.map(v => [v[0], money(v[1])]))}` : `Nothing was paid ${periodText()}${on0}.`, asks.count || / which projects? /.test(asked) ? / projects? /.test(asked) && !/ how many payments? /.test(asked) ? countOf(y.length) : `${h10.length} payment${h10.length === 1 ? "" : "s"}` : money(b10), "payments made", scopeNote, false);
     }
