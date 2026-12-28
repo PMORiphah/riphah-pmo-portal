@@ -4,7 +4,7 @@ The PMO approved the whole plan on 27 Dec ("start building tonight … super vis
 continue after every 30 mins"). Plans: `all-years-projects.md`, `tours-and-simulation-update.md`. Fictional data only; no Supabase until the invoice is paid;
 nothing to production before the PMO says the portal is back.
 
-## Where it stands (28 Dec, 07:50 PKT)
+## Where it stands (28 Dec, 08:20 PKT)
 The 5-hour usage limit stopped every builder at 22:45 PKT; work went on at 01:12 PKT. All their unfinished work is saved on this branch.
 A window lasts five hours (next reset about 06:00 PKT) and holds roughly 6 million tokens of helpers' work, so: few helpers at once, most important first.
 
@@ -25,7 +25,9 @@ A window lasts five hours (next reset about 06:00 PKT) and holds roughly 6 milli
 - [x] The second release (All Projects on the live portal, end of `all-projects-database.md`) rehearsed on a copy right after the first: both build and stage cleanly; in it the PMO and the Head PMO see
   All Projects, senior management only once the setting is open, a project manager never; the menu says Open Past Projects; computer and phone, no console errors.
 - The Simulation's last helper has repaired every scene and played it whole at laptop size (107 pictures looked at by the lead: it reads like a film; left are one light that lies on an empty place in the
-  Assign PM scene and the Gallery's pictures, both in repair). It then plays the large screen, the worst cases, and makes the film.
+  Assign PM scene and the Gallery's pictures, both repaired). Large screen and worst cases played too; the lead has watched the whole film at true speed. Now: its last whole run, the 18 suites (pass), privacy scan, then the pictures and the film.
+- The lead's own small change (branch `sim-lead`, worktree `wt/lead` in the scratchpad): after the six looks the six windows draw together into the arch of chapter 2; before, the portal came back for half
+  a second in between. All 24 suites pass; to be filmed (`lead1.sh`), looked at and merged into `sim-join` when the helper has finished.
 - [ ] When the Simulation is done: one whole run by the lead, all suites, pictures and film to the PMO, then /preview/.
 - [ ] Final check of the production build with the finished Simulation merged: `finish.sh final` in the scratchpad (24 suites, both releases, six walks, six people; nothing is pushed).
 - [ ] After the restore, besides the release steps: `node scripts/sim/columns.mjs` prints one query for the Simulation's columns; it must come back empty once the All Projects change is applied.
