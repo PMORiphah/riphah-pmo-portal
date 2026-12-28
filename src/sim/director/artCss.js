@@ -92,7 +92,7 @@ const CSS = `
 .sa-report th,.sa-report td{padding:4px 8px;text-align:left;border-bottom:1px solid rgba(150,196,255,.12)}
 .sa-report th{font-weight:650;color:#FFD99A}
 .sa-spin{animation:saTurn .9s linear infinite}@keyframes saTurn{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.sa *{animation-duration:.25s!important;animation-delay:0s!important;animation-name:saIn!important}.sa-out[data-gone]{transform:none}}
+@media (prefers-reduced-motion:reduce){.sa *{animation-duration:.25s!important;animation-delay:0s!important;animation-name:saIn!important}.sa-out[data-gone]{transform:none}.sa[data-sim-ui=begin]{transition:none!important}}
 `;
 let there = false;
 export function useArtCss() {

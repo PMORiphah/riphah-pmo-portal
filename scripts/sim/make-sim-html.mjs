@@ -82,5 +82,9 @@ if (/fonts\.(googleapis|gstatic)\.com|rel="manifest"|apple-touch|apple-mobile-we
 if (/<script\b[^>]*type="module"/i.test(html)) fail("the module script must not be in simulation.html");
 if ((html.match(/<script\b/gi) || []).length !== 1) fail("simulation.html must contain exactly one script (sim-boot.js)");
 
+// The six tall pictures of the looks (scene 22) belong to the Simulation alone: they are left out where it is switched off.
+const flags = fs.readFileSync(new URL("../../src/pauseFlags.js", import.meta.url), "utf8");
+if (!/\/preview\/assets\//.test(entry) && !/SIMULATION_ON = true\b/.test(flags)) fs.rmSync(path.join(outDir, "themes", "looks", "tall"), { recursive: true, force: true });
+
 fs.writeFileSync(path.join(outDir, "simulation.html"), html);
 console.log(`make-sim-html: ${path.join(outDir, "simulation.html")} (entry ${entry})`);
