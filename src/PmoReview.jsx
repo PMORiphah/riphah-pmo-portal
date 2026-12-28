@@ -26,7 +26,10 @@ const EpddAttachmentsSay = AI_ON ? lazy(() => epddFileAi().then(m => ({ default:
 const EPDD_READING_COLS = "id,epdd_file_id,pdd_id,file_name,category,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at";
 
 // epdd-sync runs in Singapore, like its 5-minute pg_cron run (called from the browser it would run in the region nearest the PMO).
-const LAST_RUN = "/rest/v1/epdd_sync_runs?select=started_at,finished_at,ok,error,trigger&finished_at=not.is.null&trigger=neq.checks-over&order=started_at.desc&limit=1";
+// The last reading that came to an end; its counts grow while the pages of new PDDs arrive.
+const LAST_RUN = "/rest/v1/epdd_sync_runs?select=started_at,finished_at,ok,error,trigger,details_read,files_stored,files_failed&finished_at=not.is.null&trigger=neq.checks-over&order=started_at.desc&limit=1";
+const NEWS = [LAST_RUN, "/rest/v1/epdd_reviews?select=created_at&status=in.(done,failed)&order=created_at.desc&limit=1", "/rest/v1/epdd_files?select=fetched_at&order=fetched_at.desc.nullslast&limit=1"];
+const newsKey = (run, review, file) => JSON.stringify([run?.started_at, run?.details_read, run?.files_stored, run?.files_failed, review, file].map((x) => x ?? null));
 const EPDD_SYNC = "/functions/v1/epdd-sync?forceFunctionRegion=ap-southeast-1";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1033,7 +1036,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
     try {
       const [r, f, runs, rv] = await Promise.all([
         supa(`/rest/v1/epdd_pdds?select=${LIST_COLS}&queue=neq.removed&order=received_at.desc.nullslast`, {}, session.access_token),
-        supa("/rest/v1/epdd_files?select=id,pdd_id,category,title,file_name,storage_path,size_bytes,mime,status,error",
+        supa("/rest/v1/epdd_files?select=id,pdd_id,category,title,file_name,storage_path,size_bytes,mime,status,error,fetched_at",
              {}, session.access_token),
         supa(LAST_RUN, {}, session.access_token),
         supa("/rest/v1/epdd_reviews?select=pdd_id,status,verdict,summary,checks,created_at,model&status=in.(done,failed)&order=created_at.desc",
@@ -1052,19 +1055,19 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       setFiles(Array.isArray(f) ? f : []);
       const run = Array.isArray(runs) ? runs[0] || null : null;
       runSeen.current = run?.started_at ?? null; setLastRun(run);
-      had.current = `${run?.started_at} ${rv?.[0]?.created_at}`;
+      had.current = newsKey(run, rv?.[0]?.created_at, (Array.isArray(f) ? f : []).reduce((m, x) => (x.fetched_at > (m || "") ? x.fetched_at : m), null));
       setErr(null);
       return Array.isArray(r) ? r : [];
     } catch (e) { setErr(e.message); setRows(x => x || []); return null; }
   }, [supa, session]);
 
   useEffect(() => { load(); }, [load]);
-  // The page follows what comes in without a reload: once a minute two small questions (the last reading, the newest check), and
-  // everything else, some 2 MB, only when one of them has moved.
+  // The page follows what comes in without a reload: once a minute three small questions (the last reading, the newest check, the
+  // newest file), and everything else, some 2 MB, only when one of them has moved.
   useFollow(async () => {
-    const get = (p) => supa(p, {}, session.access_token), [[run], [rv]] = await Promise.all([get(LAST_RUN), get("/rest/v1/epdd_reviews?select=created_at&status=in.(done,failed)&order=created_at.desc&limit=1")]);
-    setLastRun(run || null);                          // "read 12 min ago" goes on counting
-    return !!err || had.current !== `${run?.started_at} ${rv?.created_at}`;
+    const [run, rv, f] = await Promise.all(NEWS.map((p) => supa(p, {}, session.access_token).then((r) => r?.[0] || null)));
+    setLastRun(run);                                  // "read 12 min ago" goes on counting
+    return !!err || had.current !== newsKey(run, rv?.created_at, f?.fetched_at);
   }, load);
 
   // First visit: open on the PDDs waiting for the PMO if there are any.
@@ -1105,13 +1108,13 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       // (attachments, checks), instead of within 5 minutes.
       const before = rows && !err ? new Map(rows.map(r => [r.id, isNew(r)])) : null, here = await readNow("epdd");
       const sync = await supa(EPDD_SYNC, { method:"POST", body:"{}" }, session.access_token).catch(() => null);
-      const now = await load(), fresh = before && now ? now.filter(r => isNew(r) && !before.get(r.id)).length : 0;
-      saySync(!now ? null
-        : here?.state === "key" ? "PMO Sync is in this browser, but it is not linked with the PMO Portal. Click its icon at the top of Chrome and press Sign in."
-        : !here ? `${fresh ? `${fresh} new PDD${fresh === 1 ? "" : "s"}. ` : ""}E-PDD is read every 30 minutes by PMO Sync in the PMO's own Chrome, and this browser does not have it${sync?.last_reading ? `. Last read ${ago(sync.last_reading)}` : ""}.`
-        : here.state === "ok" ? (fresh ? `${fresh} new PDD${fresh === 1 ? "" : "s"} found.` : "Up to date. No new PDDs.")
+      const now = await load(), n = before && now ? now.filter(r => isNew(r) && !before.get(r.id)).length : 0, found = n ? `${n} new PDD${n === 1 ? "" : "s"}` : "";
+      const said = !here || here.state === "key" && !canEditPmo(session) ? `${found && `${found}. `}E-PDD is read every 30 minutes by PMO Sync in the PMO's own Chrome, and this browser does not have it${sync?.last_reading ? `. Last read ${ago(sync.last_reading)}` : ""}.`
+        : here.state === "key" ? "PMO Sync is in this browser, but it is not linked with the PMO Portal. Click its icon at the top of Chrome and press Sign in."
+        : here.state === "ok" ? (found ? `${found} found.` : before ? "Up to date. No new PDDs." : "E-PDD was read.")
         : here.state === "signin" ? `${here.message || "You are signed out of E-PDD. Sign in to it."} The rest happens by itself.`
-        : here.message || "E-PDD could not be read. It is tried again by itself.");
+        : here.message || "E-PDD could not be read. It is tried again by itself.";
+      saySync(now && `${said}${sync ? "" : " Its checks could not run just now; they are tried again every 5 minutes."}`);
       onSeenChange?.();
     } catch (e) { saySync(e.message); }
     setSyncing(false);

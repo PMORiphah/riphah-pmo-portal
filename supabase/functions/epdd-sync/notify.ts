@@ -5,8 +5,8 @@
      devices per PDD and one email per run listing them, once the code review is
      ready (and the AI reading, or 15 minutes have passed). The link opens that
      PDD in the portal (?review=<id>).
-   · The sync failing 3 runs in a row (15 minutes) → one alert; the first good
-     run afterwards → one "working again" note.
+   · A working day reaches noon and E-PDD has not been read that day → one
+     message. This function's own work fails 3 times in a row → one message.
 
    Recipients are the same as the 9 am deadline digest: active PMO users with
    email notifications on, copied to MAIL_CC. Project managers are never

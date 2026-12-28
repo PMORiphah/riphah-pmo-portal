@@ -106,10 +106,18 @@ await ok("version 1.1 may still send; the report of one fiscal year and a copy o
 
 await ok("the database is away during a reading: the snapshot is kept, and the next reading lays it out although PS has not moved", async () => {
   const page = () => psPage(moved({ [one.sap_id]: { released: more, commitment: one.commitment + 7 } })); away = true;
-  same(said(await it.press(page())), [200, "staged", 510, 0, { error: "The figures are kept, but could not be laid out in the portal yet." }]);
-  same(said(await it.press(page())), [200, "unchanged", 510, 0, undefined]); away = false;
+  same(said(await it.press(page())), [503, "staged", 510, 0, { error: "The figures are kept, but could not be laid out in the portal yet." }]);
+  same(said(await it.press(page())), [503, "unchanged", 510, 0, { error: "The portal's database did not answer." }]); away = false;
   same([said(await it.press(page())), await changes()], [[200, "unchanged", 510, 1, { projects: 510, changed: 1, added: 0, gone: 0, tables: 5 }], 2]);
   same(said(await it.press(page())), [200, "unchanged", 510, 0, undefined]);
+});
+
+await ok("what the database refuses (a part of the projects, an amount without its exact figure) is said each time, and changes nothing", async () => {
+  const was = await everyRow(), now = moved({ [one.sap_id]: { released: more, commitment: one.commitment + 7 }, [two.sap_id]: { released: two.released + 9 } }), few = psPage({ ...now, sap_projects: now.sap_projects.slice(0, 45) });
+  for (let i = 0; i < 2; i++) { const r = await it.press(few); same([r.status, r.error], [422, "PS showed only 45 projects, not the whole portfolio. Sign in to PS with the account that sees them all."]); }
+  const page = psPage(now), cells = page.split(one.sap_id)[1].split("</td>"), short = page.replace(cells.slice(0, 7).join("</td>"), cells.slice(0, 7).map((c, i) => (i === 5 ? "<td>1.3M" : c)).join("</td>")); assert.notEqual(short, page);
+  for (let i = 0; i < 2; i++) { const r = await it.press(short); same(r.status, 422); assert.match(r.error, /^PS shows an amount shortened or left out, so nothing was taken over\./); }
+  same(await everyRow(), was); same((await it.press(page)).portal.changed, 1);
 });
 
 await ok("a wrong or missing key is refused by the function itself", async () => {

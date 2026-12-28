@@ -10,11 +10,11 @@ const share = (a, b) => (b > 0 ? a / b : null), number = (v) => (v == null || v 
 const letter = (n) => { let s = ""; for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 const pakistan = (d, o) => d.toLocaleString("en-GB", { timeZone: "Asia/Karachi", ...o });
 
-/** list: the projects shown, in the order shown · filters: what was chosen, in words · sapDate: the day of the SAP figures. */
+/** list: the projects shown, in the order shown · filters: what was chosen, in words · sapDate: the day SAP was read. */
 export function buildWorkbook(ExcelJS, { list, breakdowns = [], sapDate, filters, pastSeen = true, at = new Date() }) {
   const wb = new ExcelJS.Workbook(); wb.creator = "Riphah PMO Portal"; wb.created = at;
   const made = pakistan(at, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  const of = `SAP figures of ${sapDate || "the last sync"}, in PKR`;
+  const of = `SAP figures read ${sapDate ? `on ${sapDate}` : "at the last sync"}, in PKR`;
 
   /** title, then notes, a total, the headings, and one row each. A column is { h, w, v(row), f, wrap, sum }. The total row follows
    *  Excel's own filters, its count too: `counted` is [one, more] of what a row is. */

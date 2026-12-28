@@ -69,12 +69,13 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
   for (const r of status) incoming.set(Number(r.id), { row: r, queue: "status" });
   for (const r of manage) incoming.set(Number(r.id), { row: r, queue: "manage" });
 
-  const existing = new Map((await read("epdd_pdds?select=id,content_hash,source_updated_at,epdd_status,queue,first_seen_at")).map((e) => [Number(e.id), e]));
+  const existing = new Map((await read("epdd_pdds?select=id,content_hash,source_updated_at,epdd_status,queue,first_seen_at,last_synced_at")).map((e) => [Number(e.id), e]));
   const now = new Date().toISOString(), inserts: Row[] = [], files: Row[] = [], updates: { id: number; patch: Row; changed: boolean }[] = [];
   let odd = 0;
   for (const [id, { row, queue }] of incoming) {
     const ex = existing.get(id), was = Date.parse(String(ex?.source_updated_at ?? "")), is = Date.parse(String(row.updated_at ?? ""));
-    if (is < was) continue;                                                             // read before the last change: another computer was quicker
+    // Read before the change that is in the portal already: another computer was quicker. Later on, an earlier time is E-PDD's own (a restore).
+    if (is < was && Date.now() - Date.parse(String(ex!.last_synced_at)) < 10 * 60_000) continue;
     const clean = keepable(row), pdd = normalise(row), hash = await sha256(JSON.stringify(pdd)), who = clean.user_min as Row;
     const link = String(row.action ?? "").match(/href=\\?"([^"\\]+)/)?.[1]?.trim() ?? "";
     const base: Row = {
@@ -113,9 +114,9 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
   // One that came in less than two days ago may go again: what a reading with a wrong account added must not shut the right one out.
   const longKnown = known.filter((e) => !incoming.has(Number(e.id)) && Date.now() - Date.parse(String(e.first_seen_at)) > 2 * 864e5);
   if (many(longKnown.length)) throw new Refused(`E-PDD showed ${incoming.size} PDDs, but the portal knows ${known.length}. Please sign in to E-PDD with the PMO's own account.`);
-  // The account of somebody else may see the whole status list and an empty Manage PMO Form. After two days without a good reading it is believed.
+  // The account of somebody else may see the whole status list and an empty Manage PMO Form. When it says so for two days, it is believed.
   const lost = known.filter((e) => e.queue === "manage" && !incoming.has(Number(e.id))).length;
-  if (!manage.length && lost > 1 && (await read(`epdd_sync_runs?ok=is.true&started_at=gt.${new Date(Date.now() - 2 * 864e5).toISOString()}&select=id&limit=1`)).length)
+  if (!manage.length && lost > 1 && !(await saidForTwoDays()))
     throw new Refused(`E-PDD showed nothing waiting for the PMO, but ${lost} PDDs were waiting. Please sign in to E-PDD with the PMO's own account.`);
   if (many(odd)) throw new Refused("The PDD forms in E-PDD look different from before, so nothing was changed in the portal. Please tell the person who looks after the portal.");
 
@@ -132,6 +133,13 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
   if (gone.length) await write("PATCH", `epdd_pdds?id=in.(${gone.join(",")})`, { queue: "removed", last_synced_at: now });
   if (files.length) await write("POST", "epdd_files?on_conflict=pdd_id,category,title,file_name", files, "resolution=ignore-duplicates,return=minimal");
   return { ...said, gone: gone.length, odd, want: await wanted() };
+}
+
+/** Has an empty Manage PMO Form been refused for two days, without a good reading in between? */
+async function saidForTwoDays() {
+  const good = (await read("epdd_sync_runs?ok=is.true&select=started_at&order=started_at.desc&limit=1"))[0]?.started_at;
+  const first = (await read(`epdd_sync_runs?ok=is.false&error=like.E-PDD%20showed%20nothing%20waiting*${good ? `&started_at=gt.${encodeURIComponent(String(good))}` : ""}&select=started_at&order=started_at.asc&limit=1`))[0]?.started_at;
+  return !!first && Date.now() - Date.parse(String(first)) > 2 * 864e5;
 }
 
 /** What the extension should open next, the PDDs waiting for the PMO first. */

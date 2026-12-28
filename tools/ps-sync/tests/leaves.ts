@@ -30,6 +30,8 @@ const pages: Record<string, string> = {
   "a table inside a cell, a script, a style": table(step("Head A", '<table><tr><td>inner</td></tr></table><script>var t="S-SCRIPT"</script><style>.x{content:"S-STYLE"}</style>') + step("Head B")),
   "a button and a picture in a cell": table(step("Head A", '<button value="S-BUTTON">Open</button><img src="/S-IMG.png" alt="S-ALT">') + step("Head B")),
   "no table yet": `${top}<p>No steps</p>${below}`,
+  "no table yet, and another one below the next form": `${top}<p>No steps</p>${below}<table><tr><td>Submitted by</td><td>S-PERSON</td></tr></table>`,
+  "the words also in a menu, a search form before the table": `<ul><li>Approval History</li></ul><p>S-MENU</p>` + table(step("Head A")).replace("<h5>Approval History</h5>", '<h5>Approval History</h5><form><input name="q" value="S-SEARCH"></form>'),
 };
 for (const [name, html] of Object.entries(pages)) { const part = mine.approvalPart(html); stays(part); same(parseView(part), parseView(html), name); }
 same(parseView(mine.approvalPart(pages["two steps"])).approvals.map((a) => [a.name, a.role, a.status, a.recommendation_cost, a.reason]), ["Head A", "Head B"].map((n) => [n, "SU Head", "Approved", 1500000, "Good & needed, cost < 5"]));

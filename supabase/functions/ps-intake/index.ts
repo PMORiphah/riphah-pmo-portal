@@ -87,7 +87,13 @@ async function toPortal(s: Snap, id: string): Promise<Record<string, unknown>> {
   if (s.schema_version !== "ps-table.v2" || s.fiscal_year !== null) return { skipped: "only the full report is laid out" };
   const rep = s.report as { mode?: string; date_label?: string } | undefined;
   try { return await rpc("sap_ingest", { p: { id, captured_at: s.captured_at, report_date: rep?.date_label ?? null, report_mode: rep?.mode ?? null, projects: s.projects, breakdowns: s.breakdowns ?? [] } }); }
-  catch (e) { console.error("sap_ingest", e instanceof Error ? e.message : e); return { error: "The figures are kept, but could not be laid out in the portal yet." }; }
+  catch (e) {
+    const why = e instanceof Error ? e.message : String(e), few = /only (\d+) projects/.exec(why)?.[1]; console.error("sap_ingest", why);
+    // What the database refuses for good (sap_ingest's own guards) is told as such; anything else is tried again.
+    if (few) return { refused: `PS showed only ${few} projects, not the whole portfolio. Sign in to PS with the account that sees them all.` };
+    if (/rounded or missing/.test(why)) return { refused: "PS shows an amount shortened or left out, so nothing was taken over. Please tell the person who looks after the PMO Portal." };
+    return { error: "The figures are kept, but could not be laid out in the portal yet." };
+  }
 }
 
 // Shape of a JSON value without its contents: keys, types, how many rows.
@@ -119,8 +125,8 @@ async function keep(snap: Snap, bytes: Uint8Array, type: string, list: Entry[], 
     Object.assign(prev, { seen_at: new Date().toISOString(), live_at }); await put("index.json", JSON.stringify(list), "application/json");
     // PS has not moved, but the portal may still miss something of this snapshot (sap_seen answers true): lay it out once more.
     // Before the migration of 28 Dec there is only sap_same, which just notes that PS was read again.
-    const lay = await rpc("sap_seen", { p_id: prev.id }).catch(() => rpc("sap_same", { p_id: prev.id })).catch(() => false);
-    return { ...done("unchanged", prev.id), live_at, ...(lay ? { portal: await toPortal(snap, prev.id) } : {}) };
+    const lay = await rpc("sap_seen", { p_id: prev.id }).catch(() => rpc("sap_same", { p_id: prev.id })).catch(() => "away");
+    return { ...done("unchanged", prev.id), live_at, ...(lay === "away" ? { portal: { error: "The portal's database did not answer." } } : lay ? { portal: await toPortal(snap, prev.id) } : {}) };
   }
   const now = new Date(), id = `${now.toISOString().replace(/[-:]/g, "").slice(0, 15)}-${crypto.randomUUID().slice(0, 8)}`, rep = snap.report as { mode?: string } | undefined;
   const entry: Entry = { id, at: now.toISOString(), bytes: bytes.length, type, sha256: await hex(bytes), path: `${id}/${snap.schema_version}.json`, from: null, schema: snap.schema_version, scope: snap.fiscal_year,
@@ -148,7 +154,10 @@ async function takePage(v: Snap, test: boolean): Promise<Record<string, unknown>
   const kept = await keep(snap, new TextEncoder().encode(JSON.stringify(snap)), "application/json", await index(), test);
   if (!kept.ok) return kept;
   const portal = kept.portal as Record<string, unknown> | undefined, fresh = Date.now() - Date.parse(String(kept.live_at)) < FRESH * 60_000 ? 0 : FRESH;
-  return { ok: true, state: kept.state, count: projects.length, changed: Number(portal?.changed) || 0, date: report.date_label, mode: report.mode, rounded, every: EVERY, fresh, ...(portal ? { portal } : {}) };
+  const said = { ok: true, state: kept.state, count: projects.length, changed: Number(portal?.changed) || 0, date: report.date_label, mode: report.mode, rounded, every: EVERY, fresh, ...(portal ? { portal } : {}) };
+  if (portal?.refused) return { ...said, ok: false, status: 422, error: portal.refused };       // the window says why; the portal keeps its figures
+  if (portal?.error) return { ...said, ok: false, status: 503, error: portal.error };           // tried again in a few minutes
+  return said;
 }
 
 async function store(req: Request, test: boolean): Promise<Record<string, unknown>> {
