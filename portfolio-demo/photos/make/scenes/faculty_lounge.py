@@ -5,7 +5,7 @@ from .library_pods import carpet
 
 SIZE = (1200, 800)
 SEED = 43
-DEVELOP = dict(temp=.20, ev=.02, sat=1.28, contrast=1.56)
+DEVELOP = dict(temp=.20, ev=.0, sat=1.16, contrast=1.62)
 
 
 def pad(w, d, h, mat, at=(0, 0, 0), rot=(0, 0, 0), puff=.035, r=.07):

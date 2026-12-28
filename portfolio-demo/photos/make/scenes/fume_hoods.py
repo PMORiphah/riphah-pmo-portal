@@ -4,7 +4,7 @@ from .. import mats as T, rooms as B, site as S, props as P, med as H
 
 SIZE = (1200, 800)
 SEED = 91
-DEVELOP = dict(temp=.10, ev=.0, sat=1.26, contrast=1.6)
+DEVELOP = dict(temp=.19, ev=.03, sat=1.26, contrast=1.6)
 
 
 def hood(w=1.5, film=True, sash=.52, lit=True):
