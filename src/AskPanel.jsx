@@ -10,6 +10,7 @@ import { useSpeech } from "./speech.js";
 import { track } from "./sessionTrack.js";
 import { AssistantAvatar, AssistantLauncher, launcherLift } from "./AssistantAvatar.jsx";
 import { useTour } from "./TourGuide.jsx";
+import { LENGTH } from "./tour/plan.js";
 import { AI_ON } from "./aiFlags.js";
 import { aiCall } from "./aiApi.js";
 import { openAttachment } from "./ai/aiNav.js";
@@ -45,7 +46,7 @@ const PM_STARTERS = [
 ];
 
 // Asking for help using the portal is answered here, without the server: the
-// assistant offers the guided tour (Guest and Project Manager, desktop only).
+// assistant offers the guided tour (senior management and managers; the phone has its own).
 const TOUR_RE = /\b(tour|show me around|walk ?(me )?through|guide me|get(ting)? started|new here|what can i do here|how (does|do) (this|the) portal work|how (do|can|should) i (use|start|update|add|record|post|enter|fill))\b/i;
 
 // Under AI_ON Claude also reads documents and site photos, so the starters show that off.
@@ -443,12 +444,10 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
     setMsgs(next);
     if (tourRole && TOUR_RE.test(question) && (TOURS_ON || /\btour\b/i.test(question))) {
       const answer = !TOURS_ON ? "The guided tour is being updated and will be back soon. Until then, ask me anything about the portal and I will help."
-        : isCompact
-        ? "The guided tour runs on a computer, where there's room to show each part of the portal. Sign in on a desktop or laptop and ask me again, or press **Take the tour** in the sidebar there."
         : isPM
-          ? "Happy to. I'll walk you through your projects, the work breakdown (WBS) where you record progress, how to reach the PMO and your account settings. It takes about two minutes."
-          : "Happy to. I'll walk you through the dashboard, the registers and one project in full. It takes about two minutes.";
-      setMsgs([...next, { role: "assistant", content: answer, tourOffer: TOURS_ON && !isCompact }]);
+          ? `Happy to. I will show you your projects, the plan where you record progress, how to answer the PMO, and your account. It takes ${isCompact ? LENGTH.phone : LENGTH.manager}.`
+          : `Happy to. I will show you the budget, every project and campus, and one project in full. It takes ${isCompact ? LENGTH.phone : LENGTH.guest}.`;
+      setMsgs([...next, { role: "assistant", content: answer, tourOffer: TOURS_ON }]);
       track("chat", question, { answer, used: { tour_offer: true } });
       setBusy(false);
       return;
@@ -523,11 +522,19 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
     },
   }), [close, nav, supa, session]);
 
-  // Close the panel first: the tour's spotlight must not sit under the dialog.
+  // Close the panel first: the tour must not start under it.
   const startTour = useCallback(() => {
     close();
     setTimeout(() => tour?.startDefault?.(), 380);
   }, [close, tour]);
+
+  // The tour's last card hands over a question: open, and answer it.
+  const ask = useRef(null); ask.current = (question) => { setOpen(true); send(question); };
+  useEffect(() => {
+    const on = (e) => ask.current(e.detail);
+    window.addEventListener("pmo-ask", on);
+    return () => window.removeEventListener("pmo-ask", on);
+  }, []);
 
   const panelW = isCompact ? "100%" : 460;
 
@@ -628,7 +635,7 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
                   </div>
                   <div style={{ ...TYPE.label, color: T.muted, marginBottom: SP.sm }}>Try</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {(isPM ? PM_STARTERS.filter((s) => TOURS_ON || !TOUR_RE.test(s)) : AI_ON ? AI_STARTERS : STARTERS).map((s) => (
+                    {(isPM ? PM_STARTERS.filter((s) => TOURS_ON || !TOUR_RE.test(s)) : [...(TOURS_ON && tourRole ? PM_STARTERS.slice(0, 1) : []), ...(AI_ON ? AI_STARTERS : STARTERS)]).map((s) => (
                       <button key={s} onClick={() => send(s)} className="pmo-focusable pmo-btn"
                         style={{ textAlign: "left", padding: "8px 11px", borderRadius: R.md,
                           background: T.card2, border: `1px solid ${T.border}`,
@@ -652,7 +659,7 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
                 return (
                   <div key={i} ref={lastQ ? askedRef : undefined} style={{ scrollMarginTop: SP.md }}>
                     <Bubble T={T} msg={m} speech={speech} id={i}
-                      onStartTour={m.tourOffer && tourRole && !isCompact ? startTour : undefined}
+                      onStartTour={m.tourOffer && tourRole ? startTour : undefined}
                       {...(AI_ON ? { on, onFollow: send, last: i === msgs.length - 1, busy } : null)} />
                   </div>
                 );

@@ -4,10 +4,11 @@ import { fileLink } from "../fileLinks.js";
 import { storageUrl } from "../storageUrl.js";
 
 /** Today's date in Pakistan (YYYY-MM-DD): ai_daily is keyed by the PKT day. */
-export function pktToday() {
-  const d = new Date(Date.now() + 5 * 3600 * 1000);
+export function pktDay(at) {
+  const d = new Date((Date.parse(at) || Date.now()) + 5 * 3600 * 1000);
   return d.toISOString().slice(0, 10);
 }
+export const pktToday = () => pktDay();
 
 /** ai_daily scope for this session: 'pmo' (PMO + Head PMO), 'guest', or 'u:<id>' for a project manager. */
 export function briefingScope(session) {

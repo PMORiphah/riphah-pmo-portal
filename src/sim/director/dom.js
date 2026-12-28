@@ -33,6 +33,10 @@ export const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim().toLowerCa
 export const textOf = (el) => (el ? norm(el.innerText ?? el.textContent) : "");
 export const hasText = (el, text) => !text || textOf(el).includes(norm(text));
 
+/** How much of an element can be seen through its own and its parents' opacity (0 to 1). */
+export function lightOf(el) { let o = 1; for (let e = el; e && e !== document.body && o > 0.01; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; }
+/** The page's own entrances (fades, steps up) are at their end at once: they play behind the cover, where nobody sees them. */
+export function settle() { for (const a of document.body.getAnimations({ subtree: true })) { const e = a.effect; if (e?.target === document.body || !Number.isFinite(e?.getComputedTiming().endTime)) continue; try { a.finish(); } catch { /* not one that can end */ } } }
 /** The part of an element inside the viewport, or null when none of it is. */
 export function visibleRect(el) {
   if (!el || !el.isConnected) return null;

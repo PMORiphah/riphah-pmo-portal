@@ -3,7 +3,7 @@
 // Reads today's cached row directly (PostgREST, RLS), else asks the `ai` function (action briefing).
 // The PMO can Refresh. Always starts closed (PMO, 22 Dec 2026): a click on the line opens it, and it closes
 // again on a tab switch (closeKey), on leaving the page and at the next sign-in. Nothing is remembered.
-// Never touches the hero figures or any data-kpi element; not shown in the Simulation tab.
+// Never touches the hero figures or any data-kpi element. The Simulation shows it only once a stored answer is there.
 import { useState, useEffect, useCallback, useRef } from "react";
 import { ChevronDown, RefreshCw, ArrowUpRight, FolderOpen, FileText, Sun, BarChart3, Camera } from "lucide-react";
 import { TYPE, SP, R, FONT } from "../theme.js";
@@ -12,7 +12,7 @@ import { brandSerif } from "../brandSerif.js";
 import { canEditPmo } from "../headView.js";
 import { aiCall } from "../aiApi.js";
 import { AiBadge, AiStatePill, AiThinking, SourceChip, aiTokens, aiStamp, fmtAiMs, aiModelLabel } from "../aikit.jsx";
-import { pktToday, briefingScope, toneColor, normSource, loadAttachments, openAttachment } from "./aiData.js";
+import { pktToday, pktDay, briefingScope, toneColor, normSource, loadAttachments, openAttachment } from "./aiData.js";
 
 let cssDone = false;
 function injectCss() {
@@ -91,7 +91,7 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, c
     loadAttachments(supa, session.access_token, ids).then(m => { if (alive.current) setAtts(m); });
   }, [state.row]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!scope) return null;
+  if (!scope || (window.__PMO_SIM__ && state.phase !== "ready")) return null;
   const toggle = () => setOpen(v => !v);
   const onLine = (e) => {
     if (e.target.closest("button, a")) return;                                  // Refresh, Try again, the chevron
@@ -136,7 +136,7 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, c
             <AiBadge T={T} />
             <span style={{ ...TYPE.label, color:T.goldText || a.goldInk }}>Today's briefing</span>
             <span style={{ ...TYPE.caption, color:T.muted }}>
-              {new Date(pktToday() + "T00:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" })}
+              {new Date(pktDay(asOf) + "T00:00:00").toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" })}
               {asOf && state.phase === "ready" ? ` · as of ${aiStamp(asOf).split(", ")[1] || aiStamp(asOf)}` : ""}
             </span>
           </div>

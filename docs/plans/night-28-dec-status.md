@@ -1,0 +1,32 @@
+# Night of 27-28 Dec 2026: status
+
+The PMO approved the whole plan on 27 Dec ("start building tonight … super visually stunning 10/10 … if you hit the 5 hour usage limit automatically check and
+continue after every 30 mins"). Plans: `all-years-projects.md`, `tours-and-simulation-update.md`. Fictional data only; no Supabase until the invoice is paid;
+nothing to production before the PMO says the portal is back.
+
+## Where it stands (28 Dec, 09:50 PKT)
+
+**All three jobs are built, tested on invented data and joined on this branch.** Films and pictures are with the PMO: All Projects 02:56, tours 04:07, Simulation 09:44.
+
+- [x] Release: `release-28-dec.md` and `scripts/release/prod.sh`, rehearsed on copies.
+- [x] All Projects: page, database change (34 checks on an invented database), Excel, print, phone, six looks. Morning steps: `all-projects-database.md`.
+- [x] Open Past Projects: the new name is in the pages and in the texts of `ask`, `ai` and `send-welcome-email` (source only, deployed when All Projects goes live).
+- [x] Tours: 27-29 steps for senior management, 21 for managers, 13 and 11 phone cards.
+- [x] Simulation: all 19 scenes stay, 13 added, about 3:50, limit 4:00. Every scene repaired by the last helper and played whole at laptop size: 224-227 s, nothing cut, no errors; also with a slow
+  processor, reduced motion, a shared copy, no photos, and all the keys. The way from the six looks into chapter 2 is new (one movement instead of the portal flashing up in between).
+- [ ] One whole run of the joined version, then /preview/ (all three jobs in one deploy).
+- [ ] Final check of both releases on the joined source: `finish.sh final` in the scratchpad (24 suites, both releases, six walks, six people; nothing is pushed).
+
+## When the PMO says the invoice is paid
+
+1. `release-28-dec.md`, step 1 (restore and check), then step 2 (the finished preview work goes live).
+2. `all-projects-database.md`: show the ten lines, the PMO approves, apply; **Sync now**; compare the totals with PS; look at it on /preview/; then the second release.
+3. `node scripts/sim/columns.mjs` prints one query for the Simulation's columns; it must come back empty once the All Projects change is applied.
+4. The PMO watches the Simulation and the tours on /preview/; only then `TOURS_ON` and `SIMULATION_ON` in `src/pauseFlags.js`.
+
+## To ask or tell the PMO then
+
+- QIE Campus is the only running project with planned tasks, and its planned finish (about 22 Dec 2026) has passed. With a new planned finish the Simulation follows it and shows its tasks; without, the
+  scene "Work breakdown" is left out.
+- On the presenting laptop, once: F5 in the Simulation must ask before leaving; the voice; scene "SAP Check". None of this can be tested on this machine.
+- The Timeline counts a project's tasks its own way (hover card 51% and 20 tasks, elsewhere 46% and 26 on the same invented project). The film lights only what agrees; the portal itself is unchanged.

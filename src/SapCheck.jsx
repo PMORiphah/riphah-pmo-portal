@@ -75,7 +75,7 @@ export function SapCard({ T, session, supa, code, released, onOpenCheck }) {
   );
 }
 
-export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
+export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast, onOpenSap }) {
   const vp = useViewport(), compact = vp.isMobile, edit = canEditPmo(session);
   const [d, setD] = useState(null), [err, setErr] = useState(null), [ask, setAsk] = useState(null), [busy, setBusy] = useState(null);
   const [q, setQ] = useState(""), [where, setWhere] = useState("current"), [limit, setLimit] = useState(60), [showKept, setShowKept] = useState(false);
@@ -103,17 +103,17 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
       .sort((a, b) => num(b.released) - num(a.released));
   }, [m, q, where]);
 
-  const open = (s) => (s.project ? onOpenProject?.(s.project.id) : s.past ? onOpenPast?.(s.past.id) : null);
+  const open = (s) => (s.project ? onOpenProject?.(s.project.id) : s.past ? onOpenPast?.(s.past.id) : onOpenSap?.(s.sap_id));
   const table = (x) => (x.kind === "past" ? "past_projects" : "projects");
   const patch = async (path, body) => { const r = await supa(`/rest/v1/${path}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(body) }, session.access_token); if (!r?.length) throw new Error("Nothing was saved."); };
   const act = async (x, fn, done) => { setBusy(x.key); try { await fn(); toast(done); await load(); setAsk(null); } catch (e) { if (!e?.refusalShown) toast({ tone: "danger", title: "Not saved", message: e?.message || "Check the connection and try again." }); } setBusy(null); };
-  // The portal's figure is checked again on the server: if someone changed it meanwhile, nothing is overwritten.
-  const take = (x) => act(x, () => patch(`${table(x)}?id=eq.${x.record.id}&${x.column}=${x.portal === 0 ? `in.(0)` : `eq.${x.record[x.column]}`}`, { [x.column]: x.value }),
+  // The portal's figure is checked again on the server: if someone changed it meanwhile, nothing is overwritten. No figure yet = 0.
+  const take = (x) => act(x, () => patch(`${table(x)}?id=eq.${x.record.id}&${x.portal === 0 ? `or=(${x.column}.is.null,${x.column}.eq.0)` : `${x.column}=eq.${x.record[x.column]}`}`, { [x.column]: x.value }),
     { tone: "success", title: "SAP figure used", message: `${x.record.name}: ${FIELD[x.field].toLowerCase()} is now PKR ${full(x.value)}.` });
   const keep = (x, on) => act(x, () => { const kept = { ...(x.sap.kept || {}) }, k = `${x.kind}.${x.field}`; if (on) kept[k] = { sap: x.value, at: new Date().toISOString() }; else delete kept[k]; return patch(`sap_projects?sap_id=eq.${encodeURIComponent(x.sap.sap_id)}`, { kept }); },
     on ? { tone: "info", message: `Left as it is. It comes back if SAP's figure changes.` } : { tone: "info", message: "Back on the list." });
 
-  const shell = (kids) => <div className="pmo-scroll" data-sap-scroll="" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}><div data-page="sap" style={{ padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: compact ? SP.xl : 28 }}>{kids}</div></div>;
+  const shell = (kids) => <div className="pmo-scroll" data-sap-scroll="" style={{ flex: 1, minHeight: 0, overflow: "auto", background: T.pageFill }}><div data-page="sap" style={{ position: "relative", zIndex: 1, padding: compact ? SP.md : SP.xl, display: "flex", flexDirection: "column", gap: compact ? SP.xl : 28 }}>{kids}</div></div>;
   if (err) return shell(<EmptyState T={T} icon={Database} tone={T.warning} title="The SAP figures could not be loaded" message={err} action={<Button T={T} variant="ghost" icon={RefreshCw} onClick={load}>Try again</Button>} />);
   if (!m) return shell(<div className="pmo-skeleton" style={{ height: 220, borderRadius: R.xl, background: T.card2 }} />);
   const sync = d.syncs[0];
@@ -129,7 +129,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
         <NameCell T={T} name={x.record.name} code={x.sap.sap_id} onClick={() => open({ project: x.kind === "project" ? x.record : null, past: x.kind === "past" ? x.record : null })} />
         {why(x) && <div style={{ fontSize: 12.5, color: T.muted, lineHeight: 1.45, marginTop: 4 }}>{why(x)}</div>}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flexWrap: "wrap" }}>
+      <div data-tour="sap-pair" style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flexWrap: "wrap" }}>
         {[["Portal", x.portal, T.textSoft], ["SAP", x.value, T.text]].map(([l, v, c], i) => <span key={l} style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>{i ? <ArrowRight size={14} aria-hidden="true" color={T.muted} /> : null}
           <span><span style={{ display: "block", fontSize: 12, color: T.muted }}>{l} {FIELD[x.field].toLowerCase()}</span><b style={{ fontSize: 15, fontWeight: 650, color: c, fontVariantNumeric: "tabular-nums" }}>{full(v)}</b></span></span>)}
         <span style={{ fontSize: 13, fontWeight: 600, fontVariantNumeric: "tabular-nums", color: hueText(T, x.diff > 0 ? DATA.positive : DATA.warning) }}>{x.diff > 0 ? "+" : "−"}{full(Math.abs(x.diff))}</span>
@@ -137,7 +137,7 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
       {edit && <div style={{ display: "flex", gap: 8, justifyContent: compact ? "flex-start" : "flex-end", flexWrap: "wrap" }}>
         {x.kept ? <Button T={T} size="sm" variant="ghost" disabled={busy === x.key} onClick={() => keep(x, false)}>Put back</Button> : <>
           <Button T={T} size="sm" variant="ghost" disabled={busy === x.key} onClick={() => keep(x, true)}>Leave as is</Button>
-          <Button T={T} size="sm" variant="accent" tone={T.positive} disabled={busy === x.key} onClick={() => setAsk(x)}>Use SAP figure</Button></>}
+          <Button T={T} size="sm" variant="accent" tone={T.positive} disabled={busy === x.key} data-tour="sap-use" onClick={() => setAsk(x)}>Use SAP figure</Button></>}
       </div>}
     </li>
   );
@@ -146,9 +146,9 @@ export function SapCheckPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   return shell(<>
     <PageHero T={T} kicker="SAP · PS Dashboard" icon={Database}
-      title={n ? `${n} figure${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""} between SAP and the portal` : "SAP and the portal agree"}
+      title={<span data-tour="sap-count">{n ? `${n} figure${n === 1 ? "" : "s"} differ${n === 1 ? "s" : ""} between SAP and the portal` : "SAP and the portal agree"}</span>}
       sub={`${checked} projects compared · PS read ${when(sync.last_same_at || sync.captured_at)}${sync.report_date ? ` · SAP figures of ${sync.report_date}` : ""}`}
-      kpis={[["Released", t.released, "FY 2026-27 projects, all years", STEP.released], ["Spent", t.spent, "delivered or invoiced", SPENT], ["Ordered", t.ordered, "not delivered yet", ORDERED], ["Left", t.left, "released, not spent or ordered", LEFT]].map(([label, v, sub, color]) => ({ label, value: M(v), sub, color }))} />
+      kpis={[["Released", t.released, "FY 2026-27 projects, all years", STEP.released], ["Spent", t.spent, "delivered or invoiced", SPENT], ["Ordered", t.ordered, "not delivered yet", ORDERED], ["Left", t.left, "released, not spent or ordered", LEFT]].map(([label, v, sub, color]) => ({ label, value: M(v), sub, color, "data-tour": `sap-${label.toLowerCase()}` }))} />
 
     <section>
       <SectionHead T={T} icon={ListChecks} title="To decide" insight={n ? "Nothing changes until you choose. Each choice is written to the Activity Log." : "Every released and spent figure matches SAP."}

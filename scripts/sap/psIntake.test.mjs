@@ -1,0 +1,87 @@
+// A sync from end to end on this machine: a made-up PS page, the real extension, the real ps-intake and the real database functions.
+//   PGLITE=<folder with @electric-sql/pglite@0.4.6> node scripts/sap/psIntake.test.mjs      (how to get it: localDb.mjs)
+import assert from "node:assert/strict";
+import { build } from "../check/data.mjs";
+import { open, checks, DEC23, DEC28 } from "./localDb.mjs";
+import { psPage, intake, extension } from "./psSync.mjs";
+
+const { ok, done } = checks(), T = build().tables, same = assert.deepEqual;
+const NEW = "The PMO Portal received all 510 projects.", SAME = "The PMO Portal already has exactly these figures.", FIVE = ["category0", "pivots0", "pivots1", "plant0", "year0"];
+const d = await open(); await d.migrate(DEC23);
+let away = false;
+const it = await intake((name, args) => { if (away) throw Error("the database is away"); return d.rpc(name, args); }), ext = await extension(it.serve);
+
+const filled = () => d.one("select count(*)::int from sap_projects where budget_year is not null and available_budget is not null");
+const changes = () => d.one("select count(*)::int from sap_changes"), everyRow = () => d.q("select * from sap_projects order by sap_id");
+const tables = async () => (await d.as("pmo", () => d.q("select view, n from sap_breakdowns order by view, n"))).map((b) => `${b.view}${b.n}`);
+const said = (r) => [r.state, r.message, r.answer.state, r.answer.portal];
+/** The same PS page with some projects changed. */
+const moved = (edit) => ({ ...T, sap_projects: T.sap_projects.map((s) => ({ ...s, ...edit[s.sap_id] })) });
+
+let first, second;
+await ok("before the database change a sync works as it does today", async () => {
+  const r = await ext.press(psPage(T)); first = r.answer.id;
+  same(said(r), ["sent", NEW, "staged", { projects: 510, changed: 0, added: 510, gone: 0 }]);
+  same(said(await ext.press(psPage(T))), ["sent", SAME, "unchanged", undefined]); assert.ok(await d.one("select last_same_at from sap_syncs"));
+});
+
+await ok("the first Sync now after it: PS has not moved, and the new columns and tables are filled all the same", async () => {
+  await d.migrate(DEC28); same([await filled(), await tables()], [0, []]);
+  const times = () => d.q("select sap_id, first_seen, changed_at, seen_at from sap_projects order by 1"), was = await times();
+  const r = await ext.press(psPage(T)); same(said(r), ["sent", SAME, "unchanged", { again: true, projects: 510, filled: 510, tables: 5 }]); same(r.answer.id, first);
+  same([await filled(), await tables(), await changes(), it.index().length], [510, FIVE, 0, 1]); same(await times(), was);
+});
+
+await ok("after that an unchanged PS is only noted, not laid out again", async () => {
+  const noted = () => d.one("select last_same_at from sap_syncs"), was = await noted(), r = await ext.press(psPage(T));
+  same(r.answer, { ok: true, state: "unchanged", accepted_count: 510, snapshot_id: r.body.snapshot_id, id: first });
+  assert.ok(await noted() > was); same(await d.one("select count(*)::int from sap_syncs"), 1);
+});
+
+const one = T.sap_projects[40], two = T.sap_projects[41], more = one.released + 250000.5;
+const next = moved({ [one.sap_id]: { released: more }, [two.sap_id]: { planned_qty: "12", utilization_display: "33.3%" } });
+await ok("PS moved: the one new amount is written as a change, everything else follows", async () => {
+  const r = await ext.press(psPage(next, { date: "28 Dec 2026" })); second = r.answer.id;
+  same(said(r), ["sent", NEW, "staged", { projects: 510, changed: 1, added: 0, gone: 0, tables: 5 }]);
+  same(await d.q("select sap_id, field, old::float8, new::float8 from sap_changes"), [{ sap_id: one.sap_id, field: "released", old: one.released, new: more }]);
+  same(await d.q("select planned_qty, utilization_display from sap_projects where sap_id = $1", [two.sap_id]), [{ planned_qty: "12", utilization_display: "33.3%" }]);
+  same(await d.one("select report_date from sap_syncs order by captured_at desc limit 1"), "28 Dec 2026");
+});
+
+await ok("?action=ingest lays the stored latest snapshot out again; an earlier one is skipped; the sending key cannot do it", async () => {
+  await d.run("update sap_projects set budget_year = null, available_budget = null; update sap_breakdowns set current = false; update sap_syncs set complete = false");
+  const ask = (path) => it.call(path, {}, true), again = (n) => ({ status: 200, ok: true, id: second, portal: { again: true, projects: 510, filled: n, tables: 5 } });
+  same(await ask(`?action=ingest&id=${first}`), { status: 200, ok: true, id: first, portal: { skipped: true } }); same(await filled(), 0);
+  same(await ask(`?action=ingest&id=${second}`), again(510)); same(await ask("?action=ingest"), again(0));
+  same([await filled(), await tables(), await changes()], [510, FIVE, 1]);
+  const s = await it.call(`?action=ingest&id=${second}`); same([s.ready, s.portal], [true, undefined]);
+});
+
+await ok("a sync without PS's summary tables hides them, the next one with them brings them back", async () => {
+  const r = await ext.press(psPage(next, { noTables: true })); same(said(r), ["sent", NEW, "staged", { projects: 510, changed: 0, added: 0, gone: 0, tables: 0 }]);
+  same([r.body.report.tables_note, await tables()], ["A requested breakdown tab is missing.", []]);
+  same((await ext.press(psPage(next))).answer.portal.tables, 5); same(await tables(), FIVE);
+});
+
+await ok("the report of one fiscal year and a copy of the page are kept, never laid out", async () => {
+  const { body } = await ext.press(psPage(next)), was = await everyRow(), kept = it.index().length, no = { skipped: "only the full report is laid out" };
+  const send = (b) => it.call("", { method: "POST", body: JSON.stringify(b) }), copy = { schema_version: "ps-page.v1", source: "riphah-ps", fiscal_year: null, record_count: 1, snapshot_id: "b".repeat(64), page: { html: "<p>sample</p>" } };
+  same((await send({ ...body, fiscal_year: "2026-27", projects: body.projects.slice(0, 3), record_count: 3, snapshot_id: "a".repeat(64) })).portal, no);
+  same((await send(copy)).portal, no); same((await send(copy)).state, "unchanged");
+  same([it.index().length, await d.one("select count(*)::int from sap_syncs")], [kept + 2, 4]); same(await everyRow(), was);
+});
+
+await ok("the database is away during a sync: the snapshot is kept, and the next sync lays it out although PS has not moved", async () => {
+  const page = () => psPage(moved({ [one.sap_id]: { released: more, commitment: one.commitment + 7 } })); away = true;
+  same(said(await ext.press(page())).slice(2), ["staged", { error: "The figures are kept, but could not be laid out in the portal yet." }]);
+  same(said(await ext.press(page())), ["sent", SAME, "unchanged", undefined]); away = false;
+  same([said(await ext.press(page())), await changes()], [["sent", SAME, "unchanged", { projects: 510, changed: 1, added: 0, gone: 0, tables: 5 }], 2]);
+  same(said(await ext.press(page())), ["sent", SAME, "unchanged", undefined]);
+});
+
+await ok("a wrong or missing key is refused by the function itself, and so is a snapshot that does not add up", async () => {
+  for (const key of ["wrong-key-".repeat(4), ""]) same(await it.call("", { method: "POST", body: "{}", headers: { "x-ps-key": key } }), { status: 401, error: "Wrong or missing key." });
+  const { body } = await ext.press(psPage(next)); same(await it.call("", { method: "POST", body: JSON.stringify({ ...body, record_count: 9 }) }), { status: 422, error: "The number of projects does not match." });
+});
+
+await d.close(); done();

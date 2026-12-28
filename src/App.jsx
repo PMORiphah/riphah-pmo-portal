@@ -12,6 +12,7 @@ const PhotoWallPage = lazyPage(() => import("./PhotoWall.jsx"), "PhotoWallPage")
 // Super AI (preview only, AI_ON): every AI surface is its own lazy chunk, so the production build drops them.
 import { AI_ON } from "./aiFlags.js";
 import { SAP_ON } from "./sapFlags.js";
+import { ALL_PROJECTS_ON, PAST_LABEL } from "./allProjects/flags.js";
 const TodaysBriefing = AI_ON ? lazyPage(() => import("./ai/TodaysBriefing.jsx"), "TodaysBriefing") : null;
 const AiStudioPage = AI_ON ? lazyPage(() => import("./ai/AiStudio.jsx"), "AiStudioPage") : null;
 import { RiskRegisterPage, ProjectRisksPanel } from "./RiskRegister.jsx";
@@ -47,7 +48,7 @@ import { saveSession, loadSession, clearSession, renewSession, revokeSession,
 import { SessionDetail } from "./SessionDetail.jsx";
 import { PddAlertPMO, PddAlertPM } from "./PddAlerts.jsx";
 import { TourProvider, useTour } from "./TourGuide.jsx";
-import { guestSteps, pmSteps } from "./tourSteps.js";
+import { staying } from "./tour/plan.js";
 import { InvestmentsTab } from "./InvestmentsTab.jsx";
 import { CapexPaymentsWindow, focusVisible } from "./PaymentsWindow.jsx";
 import { orbClearance } from "./AssistantAvatar.jsx";
@@ -69,10 +70,10 @@ import { StageDots as CStageDots, ChartCard as CChartCard, LegendRow as CLegendR
 import {
   LayoutDashboard, FolderKanban, TrendingUp, MessageSquare,
   Users, Activity, Settings, LogOut, Search, Eye, EyeOff,
-  RefreshCw, CheckCircle2, AlertCircle, Clock, ChevronRight,
+  RefreshCw, CheckCircle2, CloudOff, AlertCircle, Clock, ChevronRight,
   ArrowUpRight, Minus, Bell, Edit2, X, Trash2, Plus, Upload, Download, PenLine,
   Shield, BarChart3, Building2, Lock, Fingerprint, Globe,
-  FileText, Wallet, PiggyBank, Layers, TrendingDown, AlertTriangle,
+  FileText, Wallet, PiggyBank, Layers, LibraryBig, TrendingDown, AlertTriangle,
   CheckCircle, ClipboardList, Landmark, ArrowDownRight, PauseCircle,
   Sparkles, Sun, Moon, Camera, Copy, ShieldAlert, Lightbulb, Ellipsis, SlidersHorizontal,
   Award, Target, Trophy, CalendarCheck, Mail, Phone, MessageCircle, ListTree, Info, CalendarRange, History, ClipboardCheck,
@@ -401,7 +402,9 @@ const NAV = [
   { id:"cashflow", Icon:Wallet,      label:"Project Cashflows", pmoOnly:true },
   { id:"schedule", Icon:CalendarRange, label:"Timeline & Schedule" },
   // PMO, and anyone who manages a past project (they see only their own).
-  { id:"past",     Icon:History,       label:"Past Projects", pastOnly:true },
+  { id:"past",     Icon:History,       label:PAST_LABEL, pastOnly:true },
+  // Every SAP project of every year (PMO, 27 Dec 2026). PMO and Head PMO; senior management once the PMO opens it.
+  ...(ALL_PROJECTS_ON ? [{ id:"allprojects", Icon:LibraryBig, label:"All Projects", allOnly:true }] : []),
   // Items procured on FY 25-26 and FY 26-27 projects, from SAP ME2J (PMO, 26 Oct 2026).
   { id:"inventory", Icon:Boxes,       label:"Inventory",    pmoOnly:true },
   // Benefits of completed FY 25-26 / FY 26-27 projects, Revenue and Student Experience (PMO, 5 Nov 2026):
@@ -429,89 +432,21 @@ const PMO_NAV = [
   { id:"set",   Icon:Settings, label:"Settings" },
 ];
 
-// Offered once per account (see tutorial_offered_at above), never for PMO.
-// Builds its own step list by role and calls the tour directly — nothing
-// upstream needs to know what a "tour" is beyond rendering this card.
-// Guests and, since 6 Oct 2026, Project Managers (their own tour, pmSteps).
-// The tour itself comes from TourProvider's startDefault, which picks by role.
-function TourInviteCard({ T, show, role, name, projectCount, onDismiss, onAccept }) {
+// Never the PMO's. On a computer a small icon beside the name; in the phone's More sheet a line of its own (onGo closes the sheet).
+function SidebarTourButton({ T, icon, onGo }) {
   const tour = useTour();
-  const vpTC = useViewport();
-  const near = useNear();   // must be called before any early return — hooks can't be conditional
-  const [startHover, setStartHover] = useState(false);
-  const [dismissHover, setDismissHover] = useState(false);
-  if (!show || (role !== "guest" && role !== "project_manager") || vpTC.isCompact) return null;
-  const isPM = role === "project_manager";
+  const go = () => { onGo?.(); tour.startDefault(); };
+  if (icon) return <FootIcon T={T} icon={Sparkles} label="Take the tour" data-tour="take-tour" tone={T.goldText || BRAND.gold} onClick={go} />;
   return (
-    <div ref={near} className="pmo-near pmo-invite-card" style={{
-      "--near-light": `${BRAND.gold}20`,
-      position: "fixed",
-      right: vpTC.isCompact ? 16 : 26, left: vpTC.isCompact ? 16 : "auto",
-      bottom: vpTC.isCompact ? 84 : 26, zIndex: 1500, width: vpTC.isCompact ? "auto" : 450,
-      background: T.surfaceOver, border: `1px solid ${T.borderStrong}`,
-      borderRadius: R.lg, padding: "20px 24px", boxShadow: T.shadowLg,
-      backdropFilter: "blur(16px) saturate(150%)", WebkitBackdropFilter: "blur(16px) saturate(150%)",
-      borderLeft: `3px solid ${BRAND.gold}`,
+    <button data-tour="take-tour" onClick={go} className="pmo-focusable" style={{
+      width:"100%", minHeight:52, padding:"9px 14px", borderRadius:R.lg, cursor:"pointer", textAlign:"left",
+      background:`linear-gradient(120deg, ${BRAND.gold}30, ${BRAND.gold}0C 70%)`, border:`1px solid ${BRAND.gold}66`,
+      color:T.sidebarFgOn, fontFamily:TYPE.body.fontFamily, display:"flex", alignItems:"center", gap:12,
     }}>
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 14, marginBottom: 14 }}>
-        {/* The assistant introduces itself rather than showing the guest their
-            own initial — it is the thing that hosts the tour. */}
-        <div style={{ marginLeft: -12, marginTop: -14, marginBottom: -14, flexShrink: 0 }}>
-          <AssistantAvatar T={T} size={72} boxScale={1.12} track={false} state="idle" />
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {/* name.split(" ")[0] took only the first space-separated token, which
-              for a full_name stored as "Mr. Yahya Khan" is just "Mr." — the
-              honorific, not the name. Using the whole string fixes it for every
-              account, not just ones without a title prefix. */}
-          <div style={{ ...TYPE.h3, fontSize: 20, color: T.text, display: "flex", alignItems: "center", gap: 7 }}>
-            Hello{name ? `, ${name}` : ""}
-            <Sparkles size={15} color={BRAND.gold} className="pmo-live-dot" />
-          </div>
-        </div>
-      </div>
-      <div style={{ ...TYPE.bodySm, fontSize: 17, color: T.textSoft, lineHeight: 1.55, marginBottom: 18 }}>
-        {isPM
-          ? <>I'm the portal assistant. {projectCount
-              ? <>You manage <b style={{ color: T.text }}>{projectCount} project{projectCount === 1 ? "" : "s"}</b> here.</>
-              : <>You're set up as a Project Manager.</>} Shall I show you how to keep them up to date? It takes about two minutes.</>
-          : <>I'm the portal assistant. You're set up as a Guest — shall I show you around? It takes about two minutes.</>}
-      </div>
-      <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
-        <button className="pmo-focusable pmo-btn" onClick={onDismiss}
-          onMouseEnter={() => setDismissHover(true)} onMouseLeave={() => setDismissHover(false)}
-          style={{ background: dismissHover ? T.surfaceRaised : "transparent",
-            border: "none", borderRadius: R.sm, color: dismissHover ? T.text : T.muted,
-            cursor: "pointer", padding: "10px 15px", ...TYPE.bodySm, fontSize: 16,
-            transition: `all ${MOTION.fast}` }}>Not now</button>
-        <button className="pmo-focusable pmo-btn"
-          onClick={() => { onAccept(); tour.startDefault(); }}
-          onMouseEnter={() => setStartHover(true)} onMouseLeave={() => setStartHover(false)}
-          style={{ padding: "10px 24px",
-            background: startHover
-              ? `linear-gradient(135deg, #E8B458, ${BRAND.gold})`
-              : `linear-gradient(135deg, ${BRAND.gold}, #C47818)`,
-            border: "none", borderRadius: R.sm, color: "#1A1206", fontWeight: 700,
-            ...TYPE.bodySm, fontSize: 16, cursor: "pointer",
-            transform: startHover ? "translateY(-2px)" : "translateY(0)",
-            boxShadow: startHover ? `0 8px 22px -6px ${BRAND.gold}99` : `0 2px 8px -2px ${BRAND.gold}55`,
-            transition: `all ${MOTION.base}` }}>Start tour</button>
-      </div>
-    </div>
-  );
-}
-
-function SidebarTourButton({ T, icon }) {
-  const tour = useTour();
-  // Footer row (Wave 1): a small gold icon; its label stays in the DOM for screen readers.
-  if (icon) return <FootIcon T={T} icon={Sparkles} label="Take the tour" tone={T.goldText || BRAND.gold} onClick={() => tour.startDefault()} />;
-  return (
-    <button onClick={() => tour.startDefault()} className="pmo-focusable" style={{
-      width:"100%", marginTop:7, padding:"8px 12px", borderRadius:R.sm, cursor:"pointer",
-      background:"transparent", border:`1px solid ${T.sidebarBorder}`,
-      color:T.sidebarFg, fontSize:11.5, fontWeight:600, fontFamily:TYPE.body.fontFamily,
-      display:"flex", alignItems:"center", justifyContent:"center", gap:7,
-    }}><Sparkles size={12} /> Take the tour</button>
+      <Sparkles size={19} color={sideGold(T)} aria-hidden="true" style={{ flexShrink:0 }} />
+      <span style={{ flex:1, fontSize:14, fontWeight:650 }}>Take the tour</span>
+      <ChevronRight size={17} color={T.sidebarFgSoft} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -521,6 +456,9 @@ function SidebarTourButton({ T, icon }) {
 // published copies at the repo root too (git rm simulation.html sim-boot.js; git rm -r sim): copying
 // dist/ over the root never deletes them. Or git revert the deploy commit, which does.
 const SIM_ENABLED = SIMULATION_ON;
+
+// The guided tours were made new on this day: an answer to the earlier invitation does not count any more (PMO).
+const NEW_TOUR = Date.parse("2026-12-28T00:00:00+05:00");
 
 // PMO Simulation (PMO, desktop only): the launcher window, loaded only when opened. After a
 // deploy an open tab may ask for a file that no longer exists: reload once, like CampusCompare.
@@ -582,7 +520,7 @@ function SidebarSharedSimButton({ T, sim, mini, icon }) {
   const title = status === "updating" ? "The portal was updated after the PMO shared this simulation. The PMO will share it again."
     : status === "reload" ? "Reload the portal, then press Simulation."
       : status === "loading" ? "Loading the simulation…"
-        : busy ? "Preparing the simulation…" : "Play the 2-minute simulation the PMO shared with you. It opens in a new tab and starts by itself.";
+        : busy ? "Preparing the simulation…" : "Play the simulation the PMO shared with you (under four minutes). It opens in a new tab and starts by itself.";
   const disabled = busy || status === "loading" || status === "updating";
   const click = () => { if (status === "reload") { window.location.reload(); return; } if (!disabled) onPlay(); };
   const dot = fresh && status === "ok" && !busy ? (
@@ -674,7 +612,7 @@ function SimShareNotice({ T, sim, kind, status, isMobile, onPlay, onClose }) {
             <Button T={T} variant="primary" icon={MonitorPlay} onClick={onPlay} disabled={status !== "ok"} loading={status === "loading"}>Play now</Button></>
         : <Button T={T} variant="primary" onClick={onClose}>OK</Button>}>
       <div style={{ ...TYPE.body, color:T.text, lineHeight:1.6 }}>
-        The PMO has shared a 2-minute simulation of the portal with you (data as of {asOf}). {where}
+        The PMO has shared a simulation of the portal with you, under four minutes long (data as of {asOf}). {where}
       </div>
     </Modal>
   );
@@ -711,7 +649,7 @@ function SidebarSimButton({ T, session, getSession, icon }) {
 // small panel above it. On phones the same list opens as a bottom sheet above the tab bar.
 const NAV_GROUPS = [
   { key:"portfolio", label:"Portfolio", ids:["cmd", "proj", "camp", "perf", "risks", "cashflow", "schedule"] },
-  { key:"records",   label:"Delivery & records", ids:["past", "inventory", "benefits", "reports", "upd", "photowall", "team"] },
+  { key:"records",   label:"Delivery & records", ids:["past", "allprojects", "inventory", "benefits", "reports", "upd", "photowall", "team"] },
 ];
 const SR_ONLY = { position:"absolute", width:1, height:1, padding:0, margin:-1, overflow:"hidden", clip:"rect(0 0 0 0)", whiteSpace:"nowrap", border:0 };
 const TAB_BAR_H = "calc(58px + env(safe-area-inset-bottom, 0px))";
@@ -766,12 +704,13 @@ function FootIcon({ T, icon: Icon, label, title, onClick, tone, dot, active, ...
 // Gold lettering on the sidebar and the phone tab bar: only the Original light mode has a pale one (every theme's is dark).
 const sideGold = (T) => (T.mode === "light" && !activeTheme() ? T.goldText : BRAND.gold);
 
-function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
+function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, allAllowed = false, reportsAllowed = false, reviewAllowed = false, reportsNew = 0, onChangePassword, simShared = null,
                   T, collapsed, setCollapsed, mobileOpen, setMobileOpen, isCompact,
                   fyLabel = "FY 2026-27", navStats = null, dark, setDark, onLogout }) {
   const roleFiltered = NAV.filter(n => {
     if (n.pmoOnly && session?.role !== "pmo") return false;
     if (n.pastOnly && !(session?.role === "pmo" || pastAllowed)) return false;
+    if (n.allOnly && !(session?.role === "pmo" || allAllowed)) return false;
     if (n.reportsOnly && !(session?.role === "pmo" || reportsAllowed)) return false;
     if (session?.role === "project_manager" && (n.id === "cmd" || n.id === "camp" || n.id === "perf" || n.id === "risks" || n.id === "lessons" || n.id === "benefits")) return false;
     return true;
@@ -1095,6 +1034,8 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
     </>
   );
 
+  const touring = TOURS_ON && (session?.role === "guest" || session?.role === "project_manager");
+
   // ── Phone: the More sheet ──────────────────────────────────────────────────
   if (isCompact) {
     if (!sheetShown && !mobileOpen) return null;
@@ -1145,6 +1086,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
             <nav className="pmo-scroll" style={{ flex:1, minHeight:0, overflowY:"auto", overflowX:"hidden", padding:"2px 0 14px",
               overscrollBehavior:"contain" }}>
               {tileList}
+              {touring && <div style={{ padding:"14px 14px 0" }}><SidebarTourButton T={T} onGo={() => setMobileOpen(false)} /></div>}
               <div style={{ padding:"12px 18px 0" }}>{accountControls}</div>
             </nav>
           </div>
@@ -1154,7 +1096,7 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
   }
 
   const primaryIcons = [];
-  if (TOURS_ON && (session?.role === "guest" || session?.role === "project_manager") && !mini) primaryIcons.push("tour");
+  if (touring && !mini) primaryIcons.push("tour");
   if (SIM_ENABLED && canEditPmo(session) && !mini) primaryIcons.push("sim");
   if (SIM_ENABLED && session?.role === "guest" && simShared) primaryIcons.push("shared");
 
@@ -1253,7 +1195,6 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
                   <BellOff size={13} /><span style={SR_ONLY}>Notifications blocked</span>
                 </span>
               )}
-              {/* Desktop only, gated the same way as the tour invite card. */}
               {primaryIcons.includes("tour") && <SidebarTourButton T={T} icon />}
               {primaryIcons.includes("sim") && <SidebarSimButton T={T} session={session} getSession={getSession} icon />}
               {primaryIcons.includes("shared") && <SidebarSharedSimButton T={T} sim={simShared} mini icon />}
@@ -1299,10 +1240,11 @@ function Sidebar({ page, setPage, session, getSession, unreadCount = 0, reviewCo
 // to change with it.
 const MOBILE_TAB_PRIORITY = ["cmd", "proj", "upd", "photowall", "camp", "perf", "risks", "cashflow", "team"];
 
-function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, reportsAllowed = false }) {
+function BottomTabBar({ page, setPage, session, T, onMore, moreOpen = false, unreadCount = 0, reviewCount = 0, aiCount = 0, pastCount = 0, pastAllowed = false, allAllowed = false, reportsAllowed = false }) {
   const filtered = NAV.filter(n => {
     if (n.pmoOnly && session?.role !== "pmo") return false;
     if (n.pastOnly && !(session?.role === "pmo" || pastAllowed)) return false;
+    if (n.allOnly && !(session?.role === "pmo" || allAllowed)) return false;
     if (n.reportsOnly && !(session?.role === "pmo" || reportsAllowed)) return false;
     if (session?.role === "project_manager" && (n.id === "cmd" || n.id === "camp" || n.id === "perf" || n.id === "risks" || n.id === "lessons" || n.id === "benefits")) return false;
     return true;
@@ -1430,7 +1372,7 @@ function TopBar({ T, title, subtitle, dark, setDark, onLogout, isCompact, onMenu
       {onSearch && (isCompact ? (
         <IconButton T={T} icon={Search} onClick={onSearch} title={AI_ON ? "Search everything" : "Search projects"} />
       ) : (
-        <button onClick={onSearch} className="pmo-focusable" title="Search projects"
+        <button onClick={onSearch} data-tour="search-open" className="pmo-focusable" title={AI_ON ? "Search everything" : "Search projects"}
           onMouseEnter={() => setSearchHot(true)} onMouseLeave={() => setSearchHot(false)}
           style={{
             display:"flex", alignItems:"center", gap:SP.sm, padding:"7px 10px 7px 11px",
@@ -4355,8 +4297,8 @@ function CommandCenter({ T, session, supa: supaFn, onSelectProject, fyLabel = "F
       })()}
 
       {/* Today's briefing, below the hero and above the tabs: PMO and Head PMO only (PMO, 22 Dec 2026; a Head
-          PMO's session reads role "pmo"). Not in the Simulation. */}
-      {AI_ON && supaFn && session?.role === "pmo" && typeof window !== "undefined" && !window.__PMO_SIM__ && (
+          PMO's session reads role "pmo"). In the Simulation: the briefing stored last, if there is one. */}
+      {AI_ON && supaFn && session?.role === "pmo" && (
         <Suspense fallback={null}>
           <TodaysBriefing T={T} session={session} supa={supaFn} onSelectProject={onSelectProject} isCompact={vp.isCompact} closeKey={activeTab} />
         </Suspense>
@@ -9928,7 +9870,7 @@ function ProjectDetailPage({ T, session, projectId, onBack, returnLabel, onGoToD
           they need it on the projects they own. Editing is gated on assignment
           and re-checked by RLS on every write. */}
       {tab === "deliverables" && hasDeliv && (
-        <div style={{ padding: vpD.isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px` }}>
+        <div data-tour="detail-deliverables" style={{ padding: vpD.isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px` }}>
           <ProjectDeliverables T={T} session={session} supa={supa} projectId={projectId}
             canUpdate={canEditPmo(session) || isAssignedPM} isCompact={vpD.isCompact} />
         </div>
@@ -10783,9 +10725,9 @@ const PmoPresentationsPage = WORKSPACE_ON ? lazy(() => import("./PmoPresentation
   return { PmoPresentations: () => null };
 }).then(m => ({ default: m.PmoPresentations }))) : null;
 // PMO Workspace: a switch Goals & Tasks | Presentations above the page (same look as Campus Sites | Compare).
-// Last view kept in localStorage "pmo-workspace-view".
+// Last view kept in localStorage "pmo-workspace-view" (the Simulation always starts on Goals & Tasks).
 function PmoWorkspace({ T, goals }) {
-  const [view, setViewRaw] = useState(() => { try { return localStorage.getItem("pmo-workspace-view") === "presentations" ? "presentations" : "goals"; } catch (_) { return "goals"; } });
+  const [view, setViewRaw] = useState(() => { try { return !window.__PMO_SIM__ && localStorage.getItem("pmo-workspace-view") === "presentations" ? "presentations" : "goals"; } catch (_) { return "goals"; } });
   const setView = (v) => { setViewRaw(v); try { localStorage.setItem("pmo-workspace-view", v); } catch (_) { /* ignore */ } };
   const vp = useViewport();
   return (
@@ -10818,6 +10760,23 @@ const sapModule = () => import("./SapCheck.jsx").catch(() => {
 });
 const SapCheckPage = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCheckPage }))) : null;
 const SapCard = SAP_ON ? lazy(() => sapModule().then(m => ({ default: m.SapCard }))) : null;
+// All Projects (every SAP project of every year): its own chunk, never in a build without ALL_PROJECTS_ON.
+// Without a connection nothing is loaded again: the page says so instead of leaving the whole window blank.
+function NotLoaded({ T }) {
+  const [on, setOn] = useState(() => navigator.onLine !== false);
+  useEffect(() => { const see = () => setOn(navigator.onLine !== false); window.addEventListener("online", see); window.addEventListener("offline", see); return () => { window.removeEventListener("online", see); window.removeEventListener("offline", see); }; }, []);
+  return (
+    <div style={{ flex:1, display:"flex", alignItems:"center", justifyContent:"center" }}>
+      <EmptyState T={T} icon={CloudOff} tone={T.warning} title={on ? "This page could not be loaded" : "This device is offline"}
+        message={on ? "Please try again." : "Connect it, then try again."}
+        action={<Button T={T} variant="ghost" icon={RefreshCw} disabled={!on} onClick={() => window.location.reload()}>Try again</Button>} />
+    </div>
+  );
+}
+const AllProjectsPage = ALL_PROJECTS_ON ? lazy(() => import("./AllProjects.jsx").catch(() => {
+  try { if (navigator.onLine !== false && sessionStorage.getItem("pmo-chunk-reload") !== "1") { sessionStorage.setItem("pmo-chunk-reload", "1"); window.location.reload(); } } catch (_) { /* ignore */ }
+  return { AllProjectsPage: NotLoaded };
+}).then(m => ({ default: m.AllProjectsPage }))) : null;
 
 // The PMO's To-Do List on a project (PMO, 20 Oct 2026): loaded only when its tab is opened, so the
 // project page sends no project_todos request until then. Reload once on a missing chunk, as above.
@@ -11722,8 +11681,8 @@ function ActivityLogPage({ T, session, supa }) {
   const [entityFilter, setEntityFilter] = useState("");
   const [dateFrom,     setDateFrom]     = useState("");
   const [dateTo,       setDateTo]       = useState("");
-  // Pages of 500, newest first; "Load older" asks for the next 500.
-  const PAGE = 500;
+  // Pages of 500, newest first; "Load older" asks for the next 500. The Simulation holds the newest 200 (sim/packs/log.js).
+  const PAGE = window.__PMO_SIM__ ? 200 : 500;
   const [limit,        setLimit]        = useState(PAGE);
   const [more,         setMore]         = useState(false);
   const [openRow,      setOpenRow]      = useState(null);
@@ -11947,7 +11906,7 @@ function ActivityLogPage({ T, session, supa }) {
     { value:"project_payments",    label:"Payments" },
     { value:"lessons_learned",     label:"Lessons Learned" },
     { value:"benefits_realized",   label:"Benefits" },
-    { value:"past_projects",       label:"Past Projects" },
+    { value:"past_projects",       label:PAST_LABEL },
     { value:"past_project_updates",label:"Past Follow-ups" },
     { value:"past_pm_messages",    label:"PM Chats" },
     { value:"past_project_tasks",  label:"Past WBS Tasks" },
@@ -12057,10 +12016,10 @@ function ActivityLogPage({ T, session, supa }) {
       <div className="pmo-scroll" style={{ ...pageBody(T, { pad:false }), background:T.page }}>
         <div style={{ padding: vpL.isMobile ? `${SP.md}px ${SP.md}px 0` : `${SP.lg}px ${SP.xl}px 0` }}>
           <AdmPageHero T={T} data-log-hero kicker="Administration · Audit trail" icon={Activity}
-            title={loading && !entries.length ? "Reading the activity log…"
+            title={<span data-tour="log-title">{loading && !entries.length ? "Reading the activity log…"
               : !entries.length ? (hasFilters ? "No entries match these filters" : "Nothing has been recorded yet")
               : changes7 ? `${full7 ? "" : "At least "}${changes7.toLocaleString("en-US")} change${changes7 === 1 ? "" : "s"}${hasFilters ? " matching the filters" : ""} in the last 7 days by ${people7} ${people7 === 1 ? "person" : "people"}`
-              : `A quiet week: the latest entry is from ${fmtDT(entries[0].created_at).date}`}
+              : `A quiet week: the latest entry is from ${fmtDT(entries[0].created_at).date}`}</span>}
             sub={`Every change, sign-in, email and push in one feed, newest first · nothing here can be edited${oldest ? ` · ${entries.length.toLocaleString("en-US")} entries back to ${oldest}` : ""}`}
             kpis={spark14.some(Boolean) ? [
               { label:"Entries (14 days)", value:String(spark14.reduce((a, b) => a + b, 0)) + plus14, sub: full14 ? "per day, oldest to today" : `latest loaded only · back to ${oldest}`, icon:Activity, color:GOLD, spark:spark14 },
@@ -12150,7 +12109,7 @@ function ActivityLogPage({ T, session, supa }) {
                   const openIt = sid ? () => setOpenSession(sid) : tourUser ? () => setOpenTour({ userId: tourUser, name: e.actor_name }) : toggleRow;
                   const burst = e._burst;
                   return (
-                    <div key={e.id} data-log-entry={e.action} className="ds-tr" style={{ position:"relative", display:"flex", gap: vpL.isMobile ? 10 : 14,
+                    <div key={e.id} data-log-entry={e.action} data-log-id={e.id} className="ds-tr" style={{ position:"relative", display:"flex", gap: vpL.isMobile ? 10 : 14,
                       alignItems:"flex-start", padding: vpL.isMobile ? "10px 10px 10px 0" : "10px 14px 10px 0", borderRadius:R.md,
                       background: isOpen ? T.card2 : "transparent" }}>
                       <div style={{ position:"relative", zIndex:1, paddingLeft: vpL.isMobile ? 0 : 0, display:"flex" }}>
@@ -12187,7 +12146,7 @@ function ActivityLogPage({ T, session, supa }) {
                         {!burst && !isOpen && <AdmDiffChips T={T} entry={e} names={names} max={vpL.isMobile ? 2 : 3} />}
                         {e.action === "import" && e.details?.snapshot_id && <div onClick={ev => ev.stopPropagation()}><RestoreSnapshotButton T={T} session={session} entry={e} /></div>}
                         {isOpen && (
-                          <div className="pmo-in" onClick={ev => ev.stopPropagation()} style={{ marginTop:SP.sm, padding:"10px 14px", borderRadius:R.md, cursor:"auto",
+                          <div data-log-open="" className="pmo-in" onClick={ev => ev.stopPropagation()} style={{ marginTop:SP.sm, padding:"10px 14px", borderRadius:R.md, cursor:"auto",
                             background:T.surface, border:`1px solid ${T.border}`, boxSizing:"border-box", maxWidth:900 }}>
                             {burst
                               ? <BurstList T={T} entry={e} fmtTime={d => { const f = fmtDT(d); return `${f.date} ${f.time}`; }} />
@@ -14840,12 +14799,13 @@ const PAGE_TITLES = {
   camp: { title:"Campus / Sites",  subtitle:"Projects and approvals by campus" },
   perf: { title:"Performance",     subtitle:"EVM analysis and schedule tracking" },
   risks: { title:"Risk Register",  subtitle:"Project risks across the portfolio, by probability and impact" },
-  past: { title:"Past Projects",   subtitle:"Earlier fiscal years' projects still open, and their follow-ups" },
+  past: { title:PAST_LABEL,        subtitle:"Earlier fiscal years' projects still open, and their follow-ups" },
+  ...(ALL_PROJECTS_ON ? { allprojects: { title:"All Projects", subtitle:"Every project in SAP, of every fiscal year" } } : {}),
   photowall: { title:"Gallery",    subtitle:"Site visit photos and videos from every project" },
   reports: { title:"Monthly Report", subtitle:"Monthly Board reports on the CAPEX portfolio" },
   schedule: { title:"Timeline & Schedule", subtitle:"Planned and actual dates of the FY 2026-27 projects" },
   review: { title:"PMO Review", subtitle:"New PDDs from the E-PDD portal, checked every 5 minutes" },
-  ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle:"Suggestions, readings and what the assistant costs" } } : {}),
+  ...(AI_ON ? { aistudio: { title:"AI Studio", subtitle: window.__PMO_SIM__ ? "Suggestions and readings" : "Suggestions, readings and what the assistant costs" } } : {}),
   benefits: { title:"Benefits Realization", subtitle:"Revenue, student experience and patient experience from completed FY 25-26 and FY 26-27 projects" },
   achievements: { title:"PMO Achievements", subtitle:"What the PMO has achieved" },
   goals: WORKSPACE_ON
@@ -15557,12 +15517,14 @@ export default function App() {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [discussionProjectId, setDiscussionProjectId] = useState(() => deepUpd.current); // the Updates thread to open
   const [pastLink, setPastLink] = useState(null);       // a past project to open (the managers' sign-in notice)
+  const [sapLink, setSapLink] = useState(null);         // an SAP project to open on All Projects (from search)
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadTick, setUnreadTick] = useState(0); // bump to force an immediate refresh
   const [reviewCount, setReviewCount] = useState(0); // PDDs from the E-PDD portal not yet opened (PMO)
   const [aiCount, setAiCount] = useState(0);         // Super AI: open suggestions (PMO, preview only)
   const [aiTick, setAiTick] = useState(0);
   const [pastAllowed, setPastAllowed] = useState(false); // PMO, or manages at least one past project
+  const [allAllowed, setAllAllowed] = useState(false);   // All Projects for a guest: only once the PMO opens it (rpc can_view_sap)
   const reviewAllowed = reviewWork;   // a PMO Review worker who is not (also) a Head PMO still gets the page
   const [pastCount, setPastCount] = useState(0);         // unread past-project follow-up messages
   const [reportsAllowed, setReportsAllowed] = useState(false); // PMO, or a board report was shared with them
@@ -15572,77 +15534,46 @@ export default function App() {
   useEffect(() => { if (page !== "reports") setReportsPinned(false); }, [page]);
   const [reviewTick, setReviewTick] = useState(0);
 
-  // ─── ONBOARDING TOUR (Guest, Project Manager only — never PMO) ──────────
-  // tutorial_offered_at gates the invite card, not the tour itself: "Take the
-  // tour" in the sidebar always works, regardless of whether the card was
-  // ever shown. A user PMO deletes and re-adds gets a fresh auth.users row,
-  // so tutorial_offered_at is NULL again with no extra logic — the offer
-  // reappears on its own.
-  const [showTourInvite, setShowTourInvite] = useState(false);
-  const [tourProjectCount, setTourProjectCount] = useState(0);   // shown on a PM's invite
-  const vpTourGuard = useViewport();
+  // ─── THE GUIDED TOUR (senior management and project managers, never the PMO) ───
+  // The invitation is separate from the tour: "Take the tour" and the assistant always work. tourInvite: null, or { again, count } while
+  // the invitation is due. tourRunning keeps every other notice back; choosing a look reloads the page in the middle of a tour.
+  const [tourInvite, setTourInvite] = useState(null);
+  const [tourRunning, setTourRunning] = useState(() => !!staying());
+  const tourBusy = !!tourInvite || tourRunning;
   // DeadlineAlertPopups and the newer PDD-reminder popups both fire ~5s
   // after login as full-screen modals — without coordination, both can be
   // in the DOM at once, and the higher z-index one silently buries the
   // other with no way to reach it. This flag lets whichever claims it first
   // hold the floor; the other waits until it's released before showing.
   const [blockingAlertActive, setBlockingAlertActive] = useState(false);
-  // The old guard read session.tutorial_offered_at, which sign-in never loads
-  // — so it was always undefined, the invite reappeared on EVERY desktop
-  // sign-in, and each appearance rewrote the timestamp (which is what filled
-  // the audit log with "User X updated"). The state is now read from the
-  // profile, and anyone who has finished, declined or closed the invite is
-  // never asked again. "Take the tour" in the sidebar still works any time.
+  // Everyone is invited once more: an answer given before the new tour existed no longer counts (PMO, 27 Dec 2026). After that senior
+  // management is asked once, and a manager at every sign-in until they press "Not now", because the PMO checks each manager's tour
+  // from that account first. The state is read from the profile, once per sign-in, and never from the session.
+  const invited = useRef(null);
   useEffect(() => {
-    if (!TOURS_ON || !session?.access_token || (session.role !== "guest" && session.role !== "project_manager")) return;
-    let cancelled = false;
-    // Desktop-only: skip entirely on mobile, including the write below —
-    // if we marked it offered here, a guest whose first login happens to
-    // be on a phone would never see the invite later on desktop either,
-    // since the one-time offer would already be spent.
-    if (vpTourGuard.isCompact) return;
-    let t = null;
+    const id = session?.user_id, manager = session?.role === "project_manager";
+    if (!id) { invited.current = null; setTourInvite(null); }
+    if (!TOURS_ON || !id || (session.role !== "guest" && !manager) || invited.current === id || staying()) return;
+    let on = true, t = null;
     (async () => {
-      let st = null;
-      try {
-        const rows = await supa(
-          `/rest/v1/user_profiles?select=tutorial_offered_at,tutorial_completed_at,tutorial_dismissed_at&id=eq.${session.user_id}`,
-          {}, session.access_token);
-        st = Array.isArray(rows) ? rows[0] : null;
-      } catch (_) { return; }        // can't tell: say nothing rather than nag
-      if (cancelled || !st) return;
-      // Project Managers (PMO, 6 Oct 2026): the invite comes back at every
-      // sign-in until they press "Not now". Finishing the tour does not stop
-      // it, because the PMO checks each PM's tour from that PM's account first.
-      if (session.role === "project_manager"
-        ? st.tutorial_dismissed_at
-        : (st.tutorial_offered_at || st.tutorial_completed_at || st.tutorial_dismissed_at)) return;
-      if (session.role === "project_manager") {
-        // RLS returns only the PM's assigned projects, so this is their count.
-        try {
-          const mine = await supa("/rest/v1/projects?select=id", {}, session.access_token);
-          if (!cancelled && Array.isArray(mine)) setTourProjectCount(mine.length);
-        } catch (_) { /* the invite reads fine without a count */ }
-      }
+      const rows = await supa(`/rest/v1/user_profiles?select=tutorial_offered_at,tutorial_completed_at,tutorial_dismissed_at&id=eq.${id}`, {}, session.access_token).catch(() => null);
+      const st = Array.isArray(rows) && rows[0];
+      if (!on || !st) return;                      // can't tell: say nothing rather than nag
+      const all = [st.tutorial_dismissed_at, st.tutorial_offered_at, st.tutorial_completed_at], since = (d) => d && Date.parse(d) >= NEW_TOUR;
+      if (manager ? since(all[0]) : all.some(since)) { invited.current = id; return; }
+      // The database returns only the projects this manager may see, so this is their count.
+      const mine = manager ? await supa("/rest/v1/projects?select=id", {}, session.access_token).catch(() => null) : null;
       t = setTimeout(() => {
-        if (cancelled) return;
-        setShowTourInvite(true);
+        if (!on) return;
+        invited.current = id;
+        setTourInvite({ again: all.some((d) => d && !since(d)), count: Array.isArray(mine) ? mine.length : 0 });
         tourEvent("offered", { sessionId: getSessionId() });
-        supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-          method: "PATCH", headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({ tutorial_offered_at: new Date().toISOString() }),
-        }, session.access_token).catch(() => {});
-      }, 1400); // after the page's own entrance stagger settles
+        supa(`/rest/v1/user_profiles?id=eq.${id}`, { method: "PATCH", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ tutorial_offered_at: new Date().toISOString() }) }, session.access_token).catch(() => {});
+      }, 1400);                                    // after the page has settled
     })();
-    return () => { cancelled = true; if (t) clearTimeout(t); };
+    return () => { on = false; if (t) clearTimeout(t); };
   }, [session]);
-
-  // openSampleProject and tourNav were declared here, before openProject and
-  // setDashTab exist as const bindings later in this same function. Both are
-  // referenced only inside callbacks (never called at declare-time), so
-  // esbuild's static checks passed — the TDZ only fires when a step actually
-  // runs. Deleted from here; the real declarations are below, once
-  // openProject and setDashTab genuinely exist.
 
   // Past Projects: who may open it (PMO, or a manager of at least one past
   // project — the database returns only their own) and the unread follow-ups.
@@ -15669,6 +15600,15 @@ export default function App() {
     const onVisible = () => { if (document.visibilityState === "visible") run(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", onVisible); };
+  }, [session?.access_token, session?.role]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // All Projects for senior management: only when the PMO has opened it to them (settings.sap_all_years, read by the
+  // database function; never for project managers). The PMO and the Head PMO always have it and never ask.
+  useEffect(() => {
+    if (!ALL_PROJECTS_ON || !session?.access_token || session.role !== "guest") { setAllAllowed(false); return; }
+    let alive = true;
+    supa("/rest/v1/rpc/can_view_sap", { method: "POST", body: "{}" }, session.access_token).then(r => { if (alive) setAllAllowed(r === true); }).catch(() => {});
+    return () => { alive = false; };
   }, [session?.access_token, session?.role]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Board reports: who sees the page, and reports shared but not yet opened.
@@ -16033,94 +15973,17 @@ export default function App() {
   const [navStats, setNavStats] = useState(null);
   const [dashTab, setDashTab] = useState(null);   // §18 — set by quick actions
 
-  // Placed here deliberately: this is the first point in App() where both
-  // openProject and setDashTab exist as real bindings. The previous location
-  // — earlier in this function, alongside the other tour state — referenced
-  // both before they were declared. esbuild's static checks don't catch a
-  // temporal-dead-zone read inside a callback body, since the callback isn't
-  // invoked at parse time; it only threw once a tour step actually ran,
-  // which is how this reached production before being caught.
-  const openSampleProject = useCallback(async () => {
-    if (selectedProjectId) return;
-    // A specific project (a campus renovation; its code is below) — chosen
-    // because it genuinely has both documents and a video in Site Visit, so
-    // the tour's Documents and Site Visit steps show real content instead of
-    // landing on whatever happened to be edited most recently.
-    //
-    // Looked up by `code`, not a stored id: this portal's re-import path
-    // deletes and recreates every project row (confirmed cascading through
-    // project_attachments earlier this session), which changes ids but not
-    // codes. Falls back to most-recently-updated if the project is ever
-    // renamed, removed, or its code changes, so the tour can never fail to
-    // open something.
-    const TOUR_SAMPLE_CODE = "IT.261297-04";
-    // A Project Manager is shown one of their own projects (RLS returns only
-    // those), preferring one that has documents so that step isn't empty.
-    if (session?.role === "project_manager") {
-      try {
-        const mine = await supa("/rest/v1/projects?select=id,project_attachments(count)&order=name.asc",
-          {}, session.access_token);
-        if (Array.isArray(mine) && mine.length) {
-          const withDocs = mine.find(p => (p.project_attachments?.[0]?.count || 0) > 0);
-          openProject((withDocs || mine[0]).id);
-        }
-      } catch (_) { /* the step still shows; there is simply nothing open */ }
-      return;
-    }
-    try {
-      const byCode = await supa(
-        `/rest/v1/projects?code=eq.${TOUR_SAMPLE_CODE}&select=id&limit=1`,
-        {}, session.access_token);
-      let id = Array.isArray(byCode) && byCode[0]?.id;
-      if (!id) {
-        const rows = await supa(
-          "/rest/v1/projects?select=id&order=updated_at.desc&limit=1",
-          {}, session.access_token);
-        id = Array.isArray(rows) && rows[0]?.id;
-      }
-      if (id) openProject(id);
-    } catch (_) { /* the step still shows; the demo simply has nothing to open */ }
-  }, [session, selectedProjectId, openProject]);
-
-  const markTourComplete = useCallback(async () => {
-    if (!session?.access_token) return;
-    tourEvent("completed", { sessionId: getSessionId() });
-    await supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ tutorial_completed_at: new Date().toISOString() }),
-    }, session.access_token).catch(() => {});
-  }, [session]);
-
-  // Where someone stopped is the whole point of tracking this, so the step is
-  // recorded on the profile too — it is what the old tutorial_last_step column
-  // was always meant to hold.
-  const markTourStep = useCallback((i, total, step) => {
-    tourEvent("step", { sessionId: getSessionId(), stepIndex: i, stepTotal: total,
-                        section: step?.section, stepTitle: step?.title });
-  }, []);
-  const markTourStart = useCallback((total) => {
-    tourEvent("started", { sessionId: getSessionId(), stepTotal: total });
-  }, []);
-  const markTourAbandon = useCallback((i, total, step) => {
-    if (!session?.access_token) return;
-    tourEvent("abandoned", { sessionId: getSessionId(), stepIndex: i, stepTotal: total,
-                             section: step?.section, stepTitle: step?.title });
-    supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-      method: "PATCH", headers: { Prefer: "return=minimal" },
-      body: JSON.stringify({ tutorial_last_step: i + 1 }),
-    }, session.access_token).catch(() => {});
-  }, [session]);
-
+  // What the tour does to the portal, and what it tells about itself (TourGuide.jsx).
+  const profileTour = (body) => session?.access_token && supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
+    method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify(body) }, session.access_token).catch(() => {});
+  const tourAt = (i, total, step) => ({ sessionId: getSessionId(), stepIndex: i, stepTotal: total, section: step?.section, stepTitle: step?.title });
   const tourNav = {
-    setPage,
-    closeProject: () => setSelectedProjectId(null),
-    buildSteps: () => session?.role === "project_manager" ? pmSteps({ hasPast: pastAllowed }) : guestSteps(),
-    setTab: (pg, tab) => { if (pg === "cmd") setDashTab(tab); },
-    openSampleProject,
-    onFinish: markTourComplete,
-    onStart: markTourStart,
-    onStep: markTourStep,
-    onAbandon: markTourAbandon,
+    supa, session, projectId: selectedProjectId, goTo: navigateToPage, openProject, onRunning: setTourRunning,
+    onStart: (total) => tourEvent("started", { sessionId: getSessionId(), stepTotal: total }),
+    onStep: (i, total, step) => tourEvent("step", tourAt(i, total, step)),
+    onFinish: () => { tourEvent("completed", { sessionId: getSessionId() }); profileTour({ tutorial_completed_at: new Date().toISOString() }); },
+    onDecline: () => { setTourInvite(null); tourEvent("declined", { sessionId: getSessionId() }); profileTour({ tutorial_dismissed_at: new Date().toISOString() }); },
+    onAbandon: (i, total, step) => { tourEvent("abandoned", tourAt(i, total, step)); profileTour({ tutorial_last_step: i + 1 }); },
   };
 
   // Data freshness, read from the newest activity-log entry rather than the
@@ -16257,6 +16120,7 @@ export default function App() {
     (page === "sap" && (!SAP_ON || session?.role !== "pmo")) ? "proj" :
     (AI_ON && page === "aistudio" && session?.role !== "pmo") ? "proj" :   // AI Studio exists only in the preview build
     (page === "past" && session?.role !== "pmo" && !pastAllowed) ? "proj" :
+    (page === "allprojects" && (!ALL_PROJECTS_ON || (session?.role !== "pmo" && !allAllowed))) ? "proj" :
     (page === "reports" && session?.role !== "pmo" && !reportsAllowed && !reportsPinned) ? "proj" :
     page;
 
@@ -16275,7 +16139,7 @@ export default function App() {
   if (!session) return <><Login T={T} dark={dark} onLogin={setSession} /><InstallPrompt T={T} /></>;
 
   // The board report notice (also holds back the shared-simulation notice below).
-  const reportPopupShowing = !!session && !reportPopupDone && !blockingAlertActive && reportsUnseen.length > 0 && effectivePage !== "reports";
+  const reportPopupShowing = !!session && !reportPopupDone && !blockingAlertActive && !tourBusy && reportsUnseen.length > 0 && effectivePage !== "reports";
   // A shared simulation: a guest with an active share. The button only on a computer that can play
   // it; the notice once per share (on a phone it says where it plays).
   const simGuest = SIM_ENABLED && session?.role === "guest" && !!simShare;
@@ -16285,7 +16149,7 @@ export default function App() {
   } : null;
   const simKind = !simDevice.fine ? "phone" : !simDevice.screen ? "screen" : simDevice.computer && !vp.isCompact ? "computer" : "small";
   const simNoticeOpen = simGuest && simPopupReady && !simShare.recipient.seen_at && simPopupDoneId !== simShare.share.id
-    && !blockingAlertActive && !showTourInvite && !reportPopupShowing;
+    && !blockingAlertActive && !tourBusy && !reportPopupShowing;
   const closeSimNotice = () => {
     const cur = simShare;
     if (!cur) return;
@@ -16297,7 +16161,7 @@ export default function App() {
     }, session.access_token).catch(() => {});
   };
   // Requests waiting on a manager: after the deadline/PDD alerts, the tour invite, a shared report and a shared simulation.
-  const asksOpen = asks.length > 0 && !asksDone && !blockingAlertActive && !showTourInvite && !reportPopupShowing && !simNoticeOpen;
+  const asksOpen = asks.length > 0 && !asksDone && !blockingAlertActive && !tourBusy && !reportPopupShowing && !simNoticeOpen;
 
   // Contextual quick actions for the header. Deliberately small: two per page
   // at most, and only actions the current role can actually perform (§24).
@@ -16327,26 +16191,15 @@ export default function App() {
 
   return (
     <FocusProvider>
-    <TourProvider T={T} nav={tourNav}>
-      <TourInviteCard T={T} show={showTourInvite}
-        role={session?.role} name={session?.full_name} projectCount={tourProjectCount}
-        onAccept={() => setShowTourInvite(false)}
-        onDismiss={() => {
-          setShowTourInvite(false);
-          tourEvent("declined", { sessionId: getSessionId() });
-          if (session?.access_token) {
-            supa(`/rest/v1/user_profiles?id=eq.${session.user_id}`, {
-              method: "PATCH", headers: { Prefer: "return=minimal" },
-              body: JSON.stringify({ tutorial_dismissed_at: new Date().toISOString() }),
-            }, session.access_token).catch(() => {});
-          }
-        }} />
+    <TourProvider T={T} nav={{ ...tourNav, page: effectivePage }} small={vp.isCompact} invite={tourInvite && !blockingAlertActive ? { ...tourInvite,
+      onAccept: () => setTourInvite(null),
+    } : null}>
       <DeadlineAlertPopups T={T} session={session}
         blockingAlertActive={blockingAlertActive} setBlockingAlertActive={setBlockingAlertActive} />
       <PddAlertPMO T={T} session={session} supa={supa}
         blockingAlertActive={blockingAlertActive} setBlockingAlertActive={setBlockingAlertActive} />
       <PddAlertPM T={T} session={session} supa={supa}
-        blockingAlertActive={blockingAlertActive} setBlockingAlertActive={setBlockingAlertActive} />
+        blockingAlertActive={blockingAlertActive || tourBusy} setBlockingAlertActive={setBlockingAlertActive} />
       {/* Quick actions are computed per page and per role, then handed to the
           header — see QUICK_ACTIONS below. */}
       <NotificationsDrawer
@@ -16361,11 +16214,13 @@ export default function App() {
             onClose={() => setSearchOpen(false)}
             pages={[...NAV, ...(session?.role === "pmo" ? PMO_NAV : reviewAllowed ? PMO_NAV.filter(n => n.id === "review") : [])]
               .filter(n => !(n.pmoOnly && session?.role !== "pmo") && !(n.pastOnly && !(session?.role === "pmo" || pastAllowed))
+                && !(n.allOnly && !(session?.role === "pmo" || allAllowed))
                 && !(n.reportsOnly && !(session?.role === "pmo" || reportsAllowed))
                 && !(session?.role === "project_manager" && PM_HIDDEN.includes(n.id)))}
             go={{
               project: (id) => openProject(id),
               past: (id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); },
+              sap: (id) => { setSapLink(id); navigateToPage("allprojects"); },
               page: (id) => navigateToPage(id),
               photo: () => navigateToPage("photowall"),
               pdd: (id) => {
@@ -16430,7 +16285,7 @@ export default function App() {
       }} />
       <Sidebar
         T={T} page={effectivePage} setPage={navigateToPage} session={session} getSession={getSession}
-        unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed} reviewAllowed={reviewAllowed} reportsNew={reportsUnseen.length} onChangePassword={() => setShowChangePassword(true)}
+        unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} allAllowed={allAllowed} reportsAllowed={reportsAllowed} reviewAllowed={reviewAllowed} reportsNew={reportsUnseen.length} onChangePassword={() => setShowChangePassword(true)}
         simShared={simShareButton}
         collapsed={navCollapsed} setCollapsed={setNavCollapsed}
         mobileOpen={navMobileOpen} setMobileOpen={setNavMobileOpen}
@@ -16439,7 +16294,7 @@ export default function App() {
       />
       {vp.isCompact && (
         <BottomTabBar T={T} page={effectivePage} setPage={(id) => { setNavMobileOpen(false); navigateToPage(id); }} session={session}
-          unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} reportsAllowed={reportsAllowed}
+          unreadCount={unreadCount} reviewCount={reviewCount} aiCount={aiCount} pastCount={pastCount} pastAllowed={pastAllowed} allAllowed={allAllowed} reportsAllowed={reportsAllowed}
           moreOpen={navMobileOpen} onMore={() => setNavMobileOpen(o => !o)} />
       )}
       <ToastHost T={T} />
@@ -16499,6 +16354,13 @@ export default function App() {
             const u = new URL(window.location.href); u.searchParams.delete("past"); u.searchParams.delete("pastpm");
             window.history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
           }} /></Suspense>}
+        {ALL_PROJECTS_ON && effectivePage === "allprojects" && (
+          <Suspense fallback={<div style={{ flex:1 }} />}>
+            <AllProjectsPage T={T} session={session} supa={supa} isCompact={vp.isCompact} initialOpen={sapLink}
+              onInitialOpened={() => setSapLink(null)} onOpenProject={openProject}
+              onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
+          </Suspense>
+        )}
         {effectivePage === "reports" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <BoardReportsPage T={T} session={session} supa={supa} isCompact={vp.isCompact}
@@ -16538,6 +16400,7 @@ export default function App() {
         {SAP_ON && effectivePage === "sap" && (
           <Suspense fallback={<div style={{ flex:1 }} />}>
             <SapCheckPage T={T} session={session} supa={supa} onOpenProject={openProject}
+              onOpenSap={ALL_PROJECTS_ON ? (id) => { setSapLink(id); navigateToPage("allprojects"); } : null}
               onOpenPast={(id) => { setPastLink({ kind:"project", id }); navigateToPage("past"); }} />
           </Suspense>
         )}

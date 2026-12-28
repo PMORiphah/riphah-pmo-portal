@@ -2,7 +2,7 @@
 //
 // The run clock counts seconds since Start with pauses left out. It reads performance.now() (a
 // monotonic clock), never Date. Every wait the director makes is measured on this clock, so a pause
-// never makes a step time out and the 2:30 budget only counts time the audience actually watched.
+// never makes a step time out and the time limit only counts time the audience actually watched.
 
 export class RunClock {
   constructor() { this.base = 0; this.since = 0; this.running = false; }

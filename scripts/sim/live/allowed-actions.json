@@ -8,6 +8,7 @@
     "^\\[data-cell=\"(low|medium|high)-(low|medium|high)\"\\]$",
     "^\\[data-view=\"(compare|sites)\"\\]$",
     "^\\[data-mode=\"(all|h2h)\"\\]$",
+    "^\\[data-nav=\"proj\"\\]$",
     "^tr\\[data-project-id=\"[^\"]+\"\\]$",
     "^\\[data-tour=\"updates-tab-all\"\\]$",
     "^\\[data-tour=\"updates-list\"\\] \\[data-project-id=\"[^\"]+\"\\]$",
@@ -29,7 +30,7 @@
   "store": ["pmo-campus-view"],
   "do": ["revealNav"],
   "never": [
-    "[data-tour=\"pm-select\"]", "td[data-col=\"phone\"]", "[data-tab=\"deliverables\"]", "[data-filter=\"delayed\"]",
+    "[data-tour=\"pm-select\"]", "td[data-col=\"phone\"]", "[data-filter=\"delayed\"]",
     "[data-kpi]", "[data-attachment]", "[data-tour=\"lightbox\"]", "th[data-col]", "textarea", "[contenteditable]"
   ]
 }

@@ -37,48 +37,50 @@ function hook(n, file, attr, near, { count = 1, within = 3 } = {}) {
 
 // ── §I hooks ─────────────────────────────────────────────────────────────────
 const A = "src/App.jsx";
-hook(1, A, 'data-tour="brand"', 'padding: mini ? "18px 10px 14px"');
+hook(1, A, 'data-tour="brand"', "height:brandH", { within: 1 });
 hook(2, A, 'data-tour="page-title"', "<h1 ");
 hook(4, A, "data-tour={`hero-${label.toLowerCase()}-hint`}", "{hint}</div>", { within: 0 });
-hook(5, A, 'data-tour="hero-total"', "Total CAPEX portfolio</div>");
-hook(6, A, 'data-tour="projects-hero"', "ref={summaryNear}", { within: 0 });
+hook(5, A, 'data-tour="hero-total"', "Total CAPEX portfolio</div>", { within: 5 });
+hook(6, A, 'data-tour="projects-hero"', "ref={summaryNear}", { within: 2 });
 hook(7, A, 'data-tour="sites-campus"', "value={sel} active={!!sel}", { within: 1 });
 hook("8-9", A, 'data-col="pct"', ['label="% Done"', "{/* % complete */}"], { count: 2, within: 1 });
-hook(10, A, 'data-col="schedule"', "r.schedule_flag", { within: 0 });
+hook(10, A, 'data-col="schedule"', "r.schedule_flag", { within: 1 });
 hook(11, A, 'data-tour="detail-badges"', "{evm.name}</h2>", { within: 1 });
 hook(12, A, 'data-tour="detail-approved"', "Approved budget</div>", { within: 1 });
 hook(13, A, "data-strip={label.toLowerCase()}", "<div key={label}", { within: 0 });
-hook(14, A, 'data-tour="users-header"', "{users.length} user", { within: 1 });
-hook(15, A, 'data-col="username"', "data-user={u.username}", { within: 1 });
-hook(16, A, 'data-col="email"', "{u.email ||", { within: 0 });
-hook(17, A, 'data-col="phone"', "editPhoneId === u.id", { within: 1 });
-hook(18, A, 'data-col="fullname"', "{u.full_name ||", { within: 0 });
-hook("18,20", A, 'data-col="role"', ["{rc.label}", 'label="Role"'], { count: 2, within: 1 });
-hook("19,20", A, 'data-col="assigned"', ['u.role === "pmo"', "Assigned Projects</th>"], { count: 2, within: 1 });
+hook(14, A, 'data-tour="users-header"', "{users.length} user", { within: 2 });
+// User Management as cards (the portal's own view) and as the table (the Simulation's): each figure twice, the headings once more.
+hook(15, A, 'data-col="username"', ["data-user={u.username}", "{u.username}{u.designation"], { count: 2, within: 1 });
+hook(16, A, 'data-col="email"', "{u.email ||", { count: 2, within: 0 });
+hook(17, A, 'data-col="phone"', ["{phoneEl}", "{P.phoneEl}"], { count: 2, within: 1 });
+hook(18, A, 'data-col="fullname"', ["{u.full_name ||", "{nameOf(u)}"], { count: 2, within: 1 });
+hook("18,20", A, 'data-col="role"', ["{roleEl}", "{P.roleEl}", 'label="Role"'], { count: 3, within: 1 });
+hook("19,20", A, 'data-col="assigned"', ["{assignedEl}", "{P.assignedEl}", "Assigned Projects</th>"], { count: 3, within: 1 });
 hook(21, A, 'data-author-role={role || ""}', "data-comment={comment.id}", { within: 0 });
 hook(22, A, "data-tour={`updates-tab-${tab.id}`}", "key={tab.id}", { within: 0 });
 hook(23, A, 'title="Present the portal on its live data, read-only"', 'data-tour="sim-launch"', { within: 1 });
 
-hook(24, "src/CampusCompare.jsx", "data-metric={m.label}", "key={m.label}", { within: 0 });
+hook(24, "src/CampusCompare.jsx", "data-metric={m.label}", "key={m.label}", { count: 2, within: 0 });   // phone cards, head to head
 hook(25, "src/CampusCompare.jsx", 'data-tour="compare-summary"', "totals.projects} CAPEX projects", { within: 1 });
 hook(26, "src/Timeline.jsx", 'data-tour="timeline-campus"', "value={campus}", { within: 0 });
 hook(27, "src/Timeline.jsx", 'data-tour="timeline-caption"', "{scheduled.length} scheduled", { within: 1 });
-hook("28a", "src/PhotoWall.jsx", "data-tour={hook}", "function FilterSelect({ T, value, onChange, label, options, hook })");
-hook("28b", "src/PhotoWall.jsx", 'hook="gallery-campus"', 'label="All Campuses"', { within: 0 });
+hook("28a", "src/PhotoWall.jsx", "data-tour={hook}", "function ChipSelect({ T, value, onChange, label, options, hook,", { within: 4 });
+hook("28b", "src/PhotoWall.jsx", 'hook="gallery-campus"', 'label="All campuses"', { within: 0 });
 hook(29, "src/PhotoWall.jsx", 'data-tour="gallery-count"', "activeFilterCount > 0", { within: 1 });
-hook(30, "src/PhotoWall.jsx", 'data-kind={isVideo(item) ? "video" : "photo"}', "data-attachment={item.id}", { within: 0 });
-hook(31, "src/PastProjects.jsx", 'data-card={k.toLowerCase().replace(/\\s+/g, "-")}', 'key={k} className="past-row"', { within: 0 });
+hook(30, "src/PhotoWall.jsx", 'data-kind={vid ? "video" : "photo"}', "data-attachment={item.id}", { within: 0 });
+hook("30b", "src/PhotoWall.jsx", 'data-kind={isVideo(fItem) ? "video" : "photo"}', "data-attachment={fItem.id}", { within: 0 });   // the large first tile
+hook(31, "src/PastProjects.jsx", 'data-card={c.label.toLowerCase().replace(/\\s+/g, "-")}', "key={c.label}", { within: 1 });
 hook(32, "src/PastProjects.jsx", 'data-tour="past-search"', "Search name, ID, campus or manager", { within: 1 });
 hook(34, "src/PastProjects.jsx", 'data-tour="past-thread-head"', "Follow-up {msgs", { within: 1 });
 hook(35, "src/PastProjects.jsx", "data-msg={m.id} data-author-role={m.author_role}", "m.author_id !== row.pm_user_id", { within: 2 });
-hook(36, "src/RiskRegister.jsx", 'data-tour="risk-header"', 'risks === null ? "Loading…"', { within: 1 });
-hook(37, "src/RiskRegister.jsx", 'data-tour="risk-count"', "filtered.length} of", { within: 1 });
+hook(36, "src/RiskRegister.jsx", 'data-tour="risk-header"', 'risks === null ? "Loading the register…"', { within: 1 });
+hook(37, "src/RiskRegister.jsx", 'data-tour="risk-count"', "shown.length} of", { within: 1 });
 hook("38a", "src/BoardReport.jsx", "data-tile={hook}", "const Tile = ({ label, value, sub, delta, hook })", { within: 1 });
 hook("38b", "src/BoardReport.jsx", 'hook="capex"', 'label="Total CAPEX portfolio"', { within: 0 });
 hook("38c", "src/BoardReport.jsx", 'hook="approved"', 'label="Approved" value=', { within: 0 });
 hook("38d", "src/BoardReport.jsx", 'hook="released"', 'label="Released" value=', { within: 0 });
 hook("39a", "src/BoardReport.jsx", 'data-tour="report-attention-head"', ">Needs attention</H>", { within: 0 });
-hook("39b", "src/BoardReport.jsx", 'data-tour="report-attention"', "approved_nothing_released", { within: 1 });
+hook("39b", "src/BoardReport.jsx", 'data-tour="report-attention"', "<AttentionItems att={att} />", { within: 1 });
 hook(40, "src/BoardReport.jsx", 'data-tour="report-chip"', "{chip[0]}</span>", { within: 0 });
 hook("40b", "src/BoardReport.jsx", 'data-tour="report-head"', "background:C.navy, color:\"#fff\", margin:\"-36px -44px 0\"", { within: 0 });
 hook("41a", "src/Cashflows.jsx", 'hook="cf-peak"', 'label="Peak month"', { within: 0 });
@@ -112,7 +114,7 @@ check("#7/#26 Select and #32 Input spread ...rest on their control", () => {
 const PORTAL_FILES = ["src/App.jsx", "src/ui.jsx", "src/CampusCompare.jsx", "src/Timeline.jsx", "src/PhotoWall.jsx",
   "src/PastProjects.jsx", "src/RiskRegister.jsx", "src/BoardReport.jsx", "src/Cashflows.jsx", "src/InvestmentsTab.jsx", "src/Tasks.jsx"];
 const ALL = PORTAL_FILES.map(src).join("\n");
-const EXISTING_TOUR = ["hero", "kpi-strip", "investments-panel", "pipeline-stages", "payments-flow", "projects-search",
+const EXISTING_TOUR = ["hero", "kpi-strip", "investments-panel", "pipeline-stages", "projects-search",
   "projects-table", "detail-hero", "detail-documents", "doc-card", "detail-wbs", "wbs-table", "perf-filters", "perf-table",
   "risk-matrix", "risk-table", "campus-view", "compare-table", "compare-mode", "compare-h2h-grid", "h2h-open", "h2h-pms",
   "assign-pm", "pm-select", "bulk-preview", "users-table", "updates-list", "updates-thread", "past-cards", "past-thread",
@@ -124,6 +126,36 @@ const EXISTING_ATTR = ["data-kpi", "data-stage", "data-cell", "data-risk", "data
   "data-filter", "data-wbs-row", "data-value"];
 for (const a of EXISTING_ATTR) check(`existing ${a}`, () => assert.ok(ALL.includes(`${a}=`)));
 
+// ── every selector the scenes use ────────────────────────────────────────────
+// Read from the scenes themselves (scenes.js with its HOOKS, lines.js, and one file per added scene): each [data-…] must be in
+// today's pages, with its value when it names one. A value a page puts together is listed with the code that makes it.
+const files = (d) => fs.readdirSync(path.join(REPO, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}/${e.name}`) : /\.jsx?$/.test(e.name) ? [`${d}/${e.name}`] : []));
+const PAGES = files("src").filter((f) => !/^src\/sim\/(packs|live|scenes)/.test(f)).map(src).join("\n");   // with the presentation's own overlay
+const HINT = "data-tour={`hero-${label.toLowerCase()}-hint`}", CARD = 'data-card={c.label.toLowerCase().replace(/\\s+/g, "-")}';
+const SAP = '"data-tour": `sap-${label.toLowerCase()}`';
+const MADE = { "hero-cpi-hint": [HINT, 'label="CPI"'], "hero-spi-hint": [HINT, 'label="SPI"'], "updates-tab-all": ["data-tour={`updates-tab-${tab.id}`}", '{ id:"all",   label:"All Projects" }'],
+  "sap-released": [SAP, '["Released", t.released'], "sap-spent": [SAP, '["Spent", t.spent'],
+  "still-open": [CARD, 'label:"Still open"'], "no-progress": [CARD, 'label:"No progress"'] };
+const SELECTOR = /(\b(?:t[rdh]|button|input|div|span|a)\b)?\[(data-[a-z0-9-]+)(?:([*^$~|])?="([^"]*)")?\]/g;
+const wrong = (tag, attr, op, value) => {
+  const open = tag ? `<${tag}\\b[^\\n]*\\s` : "\\s";
+  if (!new RegExp(`${open}${attr}(?=[=\\s/>])`).test(PAGES) && (tag || !PAGES.includes(`"${attr}"`))) return "no page has it";
+  if (value == null || /[{$]/.test(value)) return null;                                     // the value comes from the data
+  if (new RegExp(`${attr}"?(=|: )"${value}${op === "^" ? "" : '"'}`).test(PAGES)) return null;
+  if (MADE[value]) return MADE[value].every((s) => PAGES.includes(s)) ? null : "the page no longer makes this value";
+  return PAGES.includes(`${attr}={`) && PAGES.includes(`"${value}"`) ? null : "no page gives it this value";   // given through a prop or a list
+};
+const USED = new Map();
+for (const f of ["src/sim/scenes.js", "src/sim/live/lines.js", ...files("src/sim/packs")])
+  for (const [raw, tag, attr, op, value] of src(f).replace(/\\"/g, '"').matchAll(SELECTOR)) USED.set(`${f} ${raw}`, [tag, attr, op, value]);
+for (const [where, parts] of USED) check(where, () => { const w = wrong(...parts); assert.ok(!w, w); });
+for (const [f, attr] of files("src/sim/packs").flatMap((f) => [...src(f).matchAll(/H\.attr\("(data-[a-z0-9-]+)"/g)].map((m) => [f, m[1]])))
+  check(`${f} ${attr}`, () => assert.equal(wrong(null, attr), null));
+check("the check notices a hook that is gone", () => {
+  assert.ok(USED.size > 100);
+  assert.ok(wrong(null, "data-tour", undefined, "payments-flow") && wrong("tr", "data-kpi") && wrong(null, "data-no-such-hook"));
+});
+
 // ── Simulation button and removals (contract §A, B4) ─────────────────────────
 check("Simulation button: live tooltip, getSession passed, no 'fictional'", () => {
   const s = src(A);
@@ -134,7 +166,7 @@ check("Simulation button: live tooltip, getSession passed, no 'fictional'", () =
   assert.ok(body.includes("getSession={getSession}"), "SimLauncher gets getSession");
   assert.ok(!body.includes("supa={supa}"), "SimLauncher no longer gets supa");
   assert.ok(s.includes("const getSession = useCallback(() => sessionRef.current, []);"));
-  assert.ok(s.includes("<SidebarSimButton T={T} session={session} getSession={getSession} />"));
+  assert.ok(s.includes('{primaryIcons.includes("sim") && <SidebarSimButton T={T} session={session} getSession={getSession} icon />}'));
 });
 check("stopAll on sign-out: guarded, lazy, never in production", () => {
   const s = src(A);
@@ -160,8 +192,8 @@ check("shared: index.js gives SimRoot the share and Refresh only when live", () 
 check("shared: SimRoot drops Test voice and Refresh, renders SharedStart, keeps every other Start rule", () => {
   const s = src("src/sim/SimRoot.jsx");
   assert.ok(s.includes("const voiceNeedsTest = !shared && narrator.voiceOn && !testResult;"), "no Test-voice rule when shared");
-  assert.ok(s.includes("? <SharedStart leaving={leaving} data={sharedView} voice={voice} onStart={startRun} onExit={exit} />"), "SharedStart");
-  assert.ok(s.includes(": <BeginScreen leaving={leaving} data={begin} voice={voice} onStart={startRun} onRefresh={doRefresh} />"), "the PMO's Begin screen");
+  assert.ok(s.includes("? <SharedStart leaving={leaving} again={appKey > 0} data={sharedView} voice={voice} onStart={startRun} onExit={exit} />"), "SharedStart");
+  assert.ok(s.includes(": <BeginScreen leaving={leaving} again={appKey > 0} data={begin} voice={voice} onStart={startRun} onRefresh={doRefresh} />"), "the PMO's Begin screen");
   assert.ok(s.includes('{(phase === "rehearsing" || st.phase === "begin" || leaving) && (shared'), "Restart (phase begin) returns to SharedStart");
   assert.ok(s.includes("onRefresh={onRefresh ? doRefresh : null}"), "no Refresh on the closing card without onRefresh");
   assert.ok(s.includes("const fresh = freshnessFor(snapshot.takenAt, now, share);"), "the share's freshness rule");
@@ -227,7 +259,9 @@ check("AskPanel.jsx: portal starters only", () => {
   const s = src("src/AskPanel.jsx");
   assert.ok(!s.includes("__PMO_SIM__"));
   assert.ok(!s.includes("starters()"));
-  assert.ok(s.includes("(isPM ? PM_STARTERS : STARTERS).map("));
+  // The tour's own question leads the list for guests and managers only; the Simulation is always the PMO.
+  assert.match(s, /\{\(isPM \? PM_STARTERS\.filter\([^\n]*\) : \[\.\.\.\(TOURS_ON && tourRole \? PM_STARTERS\.slice\(0, 1\) : \[\]\), \.\.\.\(AI_ON \? AI_STARTERS : STARTERS\)\]\)\.map\(/);
+  assert.match(s, /const tourRole = [^;\n]*(guest|project_manager)[^;\n]*;/);
 });
 check("fictional assets removed, fonts kept", () => {
   for (const p of ["src/sim/data", "public/sim/files", "scripts/sim/gen.mjs", "scripts/sim/assets.mjs"])

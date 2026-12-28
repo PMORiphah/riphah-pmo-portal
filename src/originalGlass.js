@@ -106,8 +106,8 @@ export function shape(S) {
 }
 
 export function mountGlass(host, { onBeat, onReach, onStart, onFail } = {}) {
-  const hq = HQ(), still = !!window.__PMO_SIM__ || window.matchMedia("(prefers-reduced-motion: reduce)").matches, SPEED = 40;
-  let cv = null, G = null, S = null, M = null, buf = null, dead = false, raf = 0, seen = false, scale = 1, gear = 0, slow = 0, nslow = 0, tick = 0, last = 0, acc = 0, clock = 37, run = 0, filled = false, nextBeat = 0, started = false, settled = false, was = 0, capped = false, fence = null, sent = 0, cost = [];
+  const hq = HQ(), still = window.matchMedia("(prefers-reduced-motion: reduce)").matches, SPEED = 40;
+  let cv = null, G = null, S = null, M = null, buf = null, dead = false, raf = 0, seen = false, scale = 1, gear = 0, slow = 0, nslow = 0, tick = 0, last = 0, acc = 0, clock = 37, run = 0, filled = !!window.__PMO_SIM__ /* the Simulation shows it full from the start */, nextBeat = 0, started = false, settled = false, was = 0, capped = false, fence = null, sent = 0, cost = [];
   const off = [], on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); off.push(() => el.removeEventListener(ev, fn, o)); };
   const hotS = { want: null, amt: 0, a: 0, b: 1, i: -1 }, cards = {}, ptr = { x: 0, y: 0, on: 0, to: 0 }, groups = [];
   const fail = (lost) => { if (!dead) { cancelAnimationFrame(raf); raf = 0; if (cv) { cv.remove(); cv = null; } G = null; onFail && onFail(lost === true); } };
@@ -121,8 +121,8 @@ export function mountGlass(host, { onBeat, onReach, onStart, onFail } = {}) {
   const lite = () => G.soft && !hq;          // no graphics chip
 
   function fit(full) {
-    if (!G || !S) return; const dpr = Math.min(2, window.devicePixelRatio || 1); let q = dpr;
-    if (!hq) { q = Math.min(q, Math.sqrt(3.6e6 / (S.w * S.H))); if (lite() && !still) q = full ? Math.min(q, S.vertical ? 1.5 : 1) : Math.min(q, S.vertical ? 0.9 : 0.58); else q *= [1, 0.8, 0.64, 0.64][gear]; }
+    if (!G || !S) return; const near = window.__PMO_SIM__ ? 2 : 1, dpr = Math.min(2, (window.devicePixelRatio || 1) * near); let q = dpr;   // the Simulation's camera comes close
+    if (!hq) { q = Math.min(q, Math.sqrt(3.6e6 / (S.w * S.H))); if (lite() && !still) q = full ? Math.min(q, S.vertical ? 1.5 : near) : Math.min(q, S.vertical ? 0.9 : 0.58); else q *= [1, 0.8, 0.64, 0.64][gear]; }
     scale = q; const w = Math.max(2, Math.round(S.w * q)), h = Math.max(2, Math.round(S.H * q)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } cv.style.width = S.w + "px"; cv.style.height = S.H + "px";
   }
   const set = (p, n, v) => { const gl = G.gl, l = p.u(n); if (l) typeof v === "number" ? gl.uniform1f(l, v) : v.length === 2 ? gl.uniform2fv(l, v) : v.length === 3 ? gl.uniform3fv(l, v) : gl.uniform4fv(l, v); };

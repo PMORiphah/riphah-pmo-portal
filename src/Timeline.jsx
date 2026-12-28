@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { CalendarRange, ChevronRight, ChevronDown, AlertTriangle, Search, X } from "lucide-react";
 import { TYPE, SP, R, MOTION, STAGE_META, BRAND, DATA } from "./theme.js";
 import { Select, Input, CAN_HOVER } from "./ui.jsx";
@@ -368,10 +369,11 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                                     width:`${pct}%`, background:`linear-gradient(90deg, ${clr}CC, ${clr})` }} />
                                 )}
                               </div>
-                              {hover?.id === r.id && (
+                              {/* On the page itself: the section around the chart keeps an entrance transform, which a fixed card would be placed against. */}
+                              {hover?.id === r.id && createPortal(
                                 <div data-tour="timeline-card" className="pmo-scale" style={{ position:"fixed", zIndex:60,
                                   left: Math.min(hover.x + 16, window.innerWidth - 268),
-                                  top:  Math.min(hover.y + 14, window.innerHeight - 190),
+                                  top:  Math.min(hover.y + 14, window.innerHeight - 206),
                                   width:250,
                                   background:T.surfaceFloat, border:`1px solid ${T.borderStrong}`,
                                   borderRadius:R.md, boxShadow:T.shadowLg, padding:"9px 11px",
@@ -396,8 +398,7 @@ export function PortfolioTimeline({ T, session, supa, onSelectProject, isCompact
                                       <span style={{ color:T.text, textAlign:"right" }}>{v}</span>
                                     </div>
                                   ))}
-                                </div>
-                              )}
+                                </div>, document.body)}
                             </div>
                           </div>
                         );

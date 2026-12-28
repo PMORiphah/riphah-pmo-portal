@@ -28,7 +28,7 @@ const T = await import(new URL("sim/live/timing.js", SRC));
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 
-ok(E.LIMIT === 150 && E.GOVERN_AT === 146 && E.CUT_AT === 149.5 && E.WAIT_LIMIT === 5 && E.SHORT_HOLD === 0.7, "constants 150 / 146 / 149.5 / 5 / 0.7");
+ok(E.LIMIT === 240 && E.GOVERN_AT === 236 && E.CUT_AT === 239.5 && E.WAIT_LIMIT === 5 && E.SHORT_HOLD === 0.7, "constants 240 / 236 / 239.5 / 5 / 0.7");
 ok(E.LIMIT === T.LIMIT && E.GOVERN_AT === T.GOVERN_AT && E.CUT_AT === T.CUT_AT, "engine and timing.js agree");
 
 const fakeNarrator = (wpm = 135) => ({
@@ -74,6 +74,7 @@ async function suite(snapshot, label, opts = {}) {
       const line = { text: cur.speech, toks: [] };
       let at = 0;
       for (const m of cur.speech.matchAll(/\S+/g)) line.toks.push({ t: toks[at++].t, at: m.index });
+      d.line = line;   // a step may look at the line being said
       const api = d.api({ short: false, rec: { notes: [] }, scene: sc });
       if (b.when && !b.when(api)) continue;
       const k = d._wordIndex(b, line, api);
@@ -85,22 +86,21 @@ async function suite(snapshot, label, opts = {}) {
     }
   }
 
-  // With every line in its main form, an anchor may be missing only where the scene says so: the
-  // short-line anchors ("side", "critical" in s11, "draft", "payments" #2 with a percent said).
+  d.line = null;
+  // With every line in its main form, every anchor is said.
   // A shared copy says the data's date, not "current": its badge step (ifWord) does not fire.
-  const optional = opts.shared ? /^(12:s12a:side|11:s11:critical|18:s18:draft|4:s04:payments|3:s03:await|0:o2:current)$/
-    : /^(12:s12a:side|11:s11:critical|18:s18:draft|4:s04:payments|3:s03:await)$/;
+  const optional = opts.shared ? /^(0:o2:current)$/ : /^$/;
   ok(missing.every((m) => optional.test(m)), `${label}: every main anchor is said (${missing.join(", ")})`);
   // Phrase and nth.
-  const L = { text: "We'll see current portal data: money, projects, sites, people, reports. Money first.", toks: [] };
+  const L = { text: "We'll see current portal data: budget, projects, sites, people, reports. Budget first.", toks: [] };
   for (const m of L.text.matchAll(/\S+/g)) L.toks.push({ t: m[0].toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""), at: m.index });
-  ok(d._wordIndex({ word: "money" }, L, {}) === 5 && d._wordIndex({ word: "Money", nth: 2 }, L, {}) === 10, `${label}: word and nth`);
+  ok(d._wordIndex({ word: "budget" }, L, {}) === 5 && d._wordIndex({ word: "Budget", nth: 2 }, L, {}) === 10, `${label}: word and nth`);
   ok(d._wordIndex({ phrase: "sites, people" }, L, {}) === 7 && d._wordIndex({ word: "absent" }, L, {}) === -1, `${label}: phrase and missing word`);
 
-  // The governor: at 100 wpm the run would pass 146 s → the first scene is short; at 150 it is not.
-  const slow = director({ lines, scenes, plan: snapshot.plan, wpm: 100 });
+  // The governor: with a very slow voice the run would pass the limit → the first scene is short; at 150 it is not.
+  const slow = director({ lines, scenes, plan: snapshot.plan, wpm: 55 });
   slow._newReport();
-  ok(slow._govern(0) === true, `${label}: governor shortens at 100 wpm`);
+  ok(slow._govern(0) === true, `${label}: governor shortens for a slow voice`);
   const fast = director({ lines, scenes, plan: snapshot.plan, wpm: 150 });
   fast._newReport();
   ok(fast._govern(0) === false, `${label}: no governor at 150 wpm`);
@@ -108,11 +108,11 @@ async function suite(snapshot, label, opts = {}) {
   // Rehearsal fallback: a line whose figures are not on screen moves to the next candidate that passes.
   const s04 = lines.find((l) => l.id === "s04");
   const use0 = s04.use;
-  r._pollFigures = async (figs) => figs.map((f) => ({ slot: f.slot, where: f.where, screen: f.screen, ok: !/^releasedM|^relPct/.test(f.slot) }));
+  r._pollFigures = async (figs) => figs.map((f) => ({ slot: f.slot, where: f.where, screen: f.screen, ok: !/^approvedM/.test(f.slot) }));
   const rec = { notes: [], failed: [], figureChecks: [], checkMs: 0 };
   await r._figures({ line: { L: s04, short: false, checked: false, text: s04.speech }, rec, signal: null });
   const used = s04.candidates[s04.use].name;
-  ok(s04.use > use0 && s04.candidates[s04.use].figures.every((f) => !/^releasedM|^relPct/.test(f.slot)), `${label}: s04 falls back to ${used}`);
+  ok(s04.use > use0 && s04.candidates[s04.use].figures.every((f) => !/^approvedM/.test(f.slot)), `${label}: s04 falls back to ${used}`);
   ok(rec.failed.length >= 1 && rec.notes.some((t) => / line is used$/.test(t)), `${label}: the fallback is noted`);
   s04.use = use0;
   // A critical line with no candidate left fails the rehearsal.
@@ -125,9 +125,10 @@ async function suite(snapshot, label, opts = {}) {
 
   // Scenes left out are passed over by Next and Chapters.
   const sc2 = scenes.map((s) => ({ ...s }));
-  sc2[7].skip = true; sc2[8].skip = true;
+  const at = sc2.findIndex((s, i) => i > 0 && [0, 1, 2, 3].every((k) => sc2[i + k] && !sc2[i + k].skip));   // four that play, one after another
+  sc2[at + 1].skip = true; sc2[at + 2].skip = true;
   const j = director({ lines, scenes: sc2, plan: snapshot.plan });
-  ok(j._playable(7, 1) === 9 && j._playable(8, -1) === 6, `${label}: left-out scenes are skipped`);
+  ok(j._playable(at + 1, 1) === at + 3 && j._playable(at + 2, -1) === at, `${label}: left-out scenes are skipped`);
 
   // The run waits for a word at its estimated time when the voice reports no boundaries.
   const t0 = performance.now();

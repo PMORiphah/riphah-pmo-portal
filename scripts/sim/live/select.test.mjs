@@ -26,20 +26,20 @@ ok("baseline", () => {
   const p = plan();
   assert.equal(p.v, 1);
   assert.deepEqual(p.asOf, { takenAt: NOW, pktDate: "2031-03-10", utcDate: "2031-03-10", hhmm: "10:30", dateText: "10 Mar 2031", fyLabel: "FY 2030-31" });
-  assert.deepEqual(p.dashboard, { capexTotal: 162e6, capexCount: 14, dfTotal: 162e6, dfLive: true, progN: 3, progClause: "caveat", closedN: 1, closedLive: true });
-  assert.deepEqual(p.investments, { invN: 1, invFull: true });
+  assert.deepEqual(p.dashboard, { capexTotal: 162e6, capexCount: 14, dfTotal: 162e6, dfLive: true, closedN: 1, closedLive: true });
+  assert.deepEqual(p.investments, { invN: 1 });
   assert.deepEqual(p.pdd, { notSubmitted: 4, reviewer: "in_ed", reviewerN: 2 });
-  assert.deepEqual(p.payments, { released: 68e6, relPctText: "42.0%", relPct: 42, paidProjects: 1, paidTotal: 500000, variant: "one" });
+  assert.deepEqual(p.payments, { approved: 101e6, released: 68e6, paidProjects: 1, paidTotal: 500000, variant: "one" });
   assert.deepEqual(p.cashflow, { hasRows: true, peakMonth: "2031-04-01", peakLabel: "Apr 31", monthName: "April", peakTotal: 15e6, peaked: false });
   const s = p.story;
   assert.equal(s.id, IDS.project(1)); assert.equal(s.kind, "progress"); assert.equal(s.searchText, "XQZ"); assert.equal(s.searchRows, 1);
   assert.equal(s.alias, "XQZ renovation"); assert.equal(s.tag, "XQZ"); assert.equal(s.aliasScreen, "XQZ");
   assert.equal(s.pmId, IDS.user(2)); assert.equal(s.docCount, 2); assert.equal(s.hasPddDoc, true); assert.equal(s.pddFile, "PDD XQZ Hall.pdf");
   assert.equal(s.releasedState, "full"); assert.equal(s.pct, 60); assert.equal(s.endDate, "2031-06-30"); assert.equal(s.endPassed, false);
-  assert.equal(s.tasks, 0); assert.equal(s.wbsWide, false); assert.equal(s.campus, "North Campus");
+  assert.equal(p.wbs, null, "no project has tasks"); assert.equal(s.campus, "North Campus");
   assert.deepEqual(p.timeline, { campus: "North Campus", anyLate: true, anyPdd: true, scheduled: 13 });
   assert.deepEqual(p.performance, { rowsShown: 7, delayed: 3, delayedNoPct: 3, withPct: 3, variant: "all", storyShown: true, storyOnTime: true });
-  assert.deepEqual(p.risks, { total: 5, open: 4, critical: 0, cell: "medium-high", cellN: 3, cellShown: 3, prob: "medium", impact: "high", rowId: IDS.risk(2) });
+  assert.deepEqual(p.risks, { total: 5, open: 4, critical: 0, criticalOpen: 0, cell: "medium-high", cellN: 3, cellShown: 3, prob: "medium", impact: "high", rowId: IDS.risk(2) });
   const c = p.compare;
   assert.equal(c.campusCount, 4);
   assert.deepEqual(c.defaults, ["South Campus", "North Campus"]);
@@ -50,7 +50,7 @@ ok("baseline", () => {
   assert.equal(c.leaderVariant, "AR_T"); assert.equal(c.tie, false);
   assert.deepEqual(c.trailer, { campus: "East Campus", releasedRate: 0.05, pddNot: 1, projects: 3 });
   assert.deepEqual(p.assign, { campus: "East Campus", variant: "trio", total: 3, skippedClosed: 0, toAssign: 2, leftAlone: 1 });
-  assert.deepEqual(p.users, { count: 7, testIds: [IDS.user(5)], testClause: "one", row: { userId: IDS.user(2), username: "pm.alpha", fullName: "Alpha Person", assigned: 4 } });
+  assert.deepEqual(p.users, { signIn: 7, testIds: [IDS.user(5)], row: { userId: IDS.user(2), username: "pm.alpha", fullName: "Alpha Person", assigned: 4 } });
   assert.deepEqual(p.updates, { projectId: IDS.project(6), code: "SX-01", lastCommentId: IDS.comment(2), count: 2, threads: 2, variant: "pm" });
   assert.deepEqual(p.past, { open: 2, noProgress: 1, id: IDS.past(1), code: "PX-01", messages: 4, lastMessageId: IDS.pastMsg(4), searchText: "Studio", variant: "thread" });
   const g = p.gallery;
@@ -58,7 +58,7 @@ ok("baseline", () => {
   assert.equal(g.filteredCount, 3); assert.equal(g.onlyProject, true); assert.equal(g.variant, "subject"); assert.equal(g.alias, "Sports Court");
   assert.equal(g.firstPhotoId, IDS.att(11));
   assert.deepEqual(p.report, { id: IDS.report(2), kind: "draft", month: "February", year: 2031, asAtText: "5 Mar 2031", attentionNone: false,
-    kicker: "February 2031 · draft · figures as at 5 Mar 2031", variant: "draft", monthly: 1, stale: false, staleTiles: [] });
+    variant: "draft", monthly: 1, stale: false, staleTiles: [] });
   assert.deepEqual(p.flags.typedTexts.map((x) => `${x.key}.${x.field}`), ["approved_projects.insight", "remaining_capex.sub"]);
   assert.deepEqual(p.flags.overrideRejected, []);
 });
@@ -72,19 +72,32 @@ ok("pure, JSON-only, deterministic, no real clock, no plan tables", () => {
   Date.now = () => { throw new Error("selectPlan read the real clock"); };
   try { plan(T()); } finally { Date.now = realNow; }
   const t2 = T();
-  t2.project_tasks = [{ id: "t1", project_id: IDS.project(1), name: "x" }];
   t2.project_raci = [{ id: "r1", project_id: IDS.project(1), raci_role: "R" }];
   t2.past_project_tasks = [{ id: "pt1", past_project_id: IDS.past(1) }];
   assert.equal(canon(plan(t2)), canon(a), "the plan does not read plan-dependent tables");
+  // Only scene 8's tasks are counted from their rows, as the tab's header does; who it shows was settled before they were read.
+  t2.project_task_rollup = [{ project_id: IDS.project(1), task_count: 1 }]; const before = plan(t2); assert.equal(before.wbs.tasks, 1);
+  t2.project_tasks = [{ id: "t1", project_id: IDS.project(1), name: "x", start_date: "2031-01-05", end_date: "2031-02-05" }, { id: "t3", project_id: IDS.project(1), name: "z", start_date: "2031-02-06", is_milestone: true }, { id: "t2", project_id: IDS.project(2), name: "y" }];
+  const b = plan(t2);
+  assert.equal(b.wbs.tasks, 2); assert.equal(b.wbs.dated, true);
+  assert.equal(canon({ ...b, wbs: before.wbs }), canon(before));
   assert.throws(() => selectPlan(T(), { overrides: {} }), /ctx.now/);
 });
 
+ok("scene 8's project: the followed one, another one, none", () => {
+  const roll = (...l) => { const t = T(); t.project_task_rollup = l.map(([n, c]) => ({ project_id: IDS.project(n), task_count: c })); return t; };
+  let w = plan(roll([1, 3], [2, 40])).wbs; assert.equal(w.id, IDS.project(1)); assert.equal(w.other, false, "its own tasks come first");
+  // Another approved or closed one with the most; never one that has not been approved, nor an investment.
+  const late = T().projects.filter((p) => p.portfolio === "capex" && ["approved", "closed"].includes(p.workflow_stage) && p.id !== IDS.project(1)).map((p) => p.id), early = T().projects.find((p) => p.portfolio === "capex" && !["approved", "closed"].includes(p.workflow_stage)).id, inv = T().projects.find((p) => p.portfolio !== "capex")?.id;
+  const t = T(); t.project_task_rollup = [{ project_id: early, task_count: 90 }, ...(inv ? [{ project_id: inv, task_count: 80 }] : []), { project_id: late[0], task_count: 5 }, { project_id: late[1], task_count: 9 }]; w = plan(t).wbs;
+  assert.equal(w.id, late[1]); assert.equal(w.other, true); assert.equal(w.tasks, 9); assert.equal(w.dated, false); assert.ok(w.searchText && w.sign && /^[A-Z0-9]/.test(w.name));
+  t.project_task_rollup.reverse(); assert.equal(canon(plan(t).wbs), canon(w), "in any order of rows"); assert.equal(plan(t).story.id, IDS.project(1), "the followed project stays");
+  assert.equal(plan(roll([1, 0])).wbs, null);
+});
+
 ok("dashboard, investments, PDD, payments variants", () => {
-  let t = T(); t.portfolio_dashboard[0].reporting_progress_count = 0; assert.equal(plan(t).dashboard.progClause, "await");
-  t = T(); t.portfolio_dashboard[0].reporting_progress_count = 7; assert.equal(plan(t).dashboard.progClause, "none");
-  t = T(); t.settings[1].value.df_recommended.value = "170.0M"; assert.equal(plan(t).dashboard.dfLive, false);
+  let t = T(); t.settings[1].value.df_recommended.value = "170.0M"; assert.equal(plan(t).dashboard.dfLive, false);
   t = T(); t.investment_metrics[0].total_projects = 0; assert.equal(plan(t).investments.invN, 0);
-  t = T(); t.investment_metrics[0].released_total = 10e6; assert.equal(plan(t).investments.invFull, false);
   t = T(); Object.assign(t.portfolio_dashboard[0], { in_df: 2, in_ed: 2, in_mt: 1 }); assert.deepEqual(plan(t).pdd, { notSubmitted: 4, reviewer: "in_ed", reviewerN: 2 });
   t = T(); Object.assign(t.portfolio_dashboard[0], { in_df: 2, in_ed: 2, in_mt: 2 }); assert.equal(plan(t).pdd.reviewer, "in_mt", "a tie goes to the later stage");
   t = T(); Object.assign(t.portfolio_dashboard[0], { in_df: 0, in_ed: 0, in_mt: 0 }); assert.deepEqual(plan(t).pdd, { notSubmitted: 4, reviewer: null, reviewerN: 0 });
@@ -92,9 +105,6 @@ ok("dashboard, investments, PDD, payments variants", () => {
   t = T(); t.projects.forEach((p) => { p.payments_made = 0; }); assert.equal(plan(t).payments.variant, "none");
   t = T(); [6, 10].forEach((k) => { proj(t, k).payments_made = 1000; }); assert.equal(plan(t).payments.variant, "few");
   t = T(); [1, 6, 10, 13].forEach((k) => { proj(t, k).payments_made = 1000; }); assert.equal(plan(t).payments.variant, "paid");
-  t = T(); t.settings[1].value.budget_released = { value: "", sub: "typed note" };
-  assert.equal(plan(t).payments.relPctText, null); assert.equal(plan(t).payments.relPct, null);
-  t = T(); t.portfolio_dashboard[0].total_capex = 0; assert.equal(plan(t).payments.relPctText, null, "no NaN in the plan");
 });
 
 ok("cashflow", () => {
@@ -125,8 +135,8 @@ ok("story candidates, fallbacks and overrides", () => {
   s = plan(t).story; assert.equal(s.searchText, "NX-01"); assert.equal(s.searchRows, 1);
   t = T(); proj(t, 1).bac = 30e6; assert.equal(plan(t).story.releasedState, "partly");
   t = T(); t.project_task_rollup = [{ project_id: IDS.project(1), task_count: 3 }, { project_id: IDS.project(2), task_count: 1 }];
-  s = plan(t).story; assert.equal(s.tasks, 3); assert.equal(s.wbsWide, true, "2 of 14 CAPEX projects have tasks");
-  t = T(); t.project_task_rollup = [{ project_id: IDS.project(2), task_count: 1 }]; assert.equal(plan(t).story.wbsWide, false);
+  assert.equal(plan(t).wbs.tasks, 3, "the roll-up counts until the rows are read");
+  t = T(); t.project_task_rollup = [{ project_id: IDS.project(13), task_count: 5 }]; assert.equal(plan(t).story.id, IDS.project(13), "a project with planned tasks is preferred");
   let p = plan(T(), { overrides: { storyId: IDS.project(13) } }); assert.equal(p.story.id, IDS.project(13)); assert.deepEqual(p.flags.overrideRejected, []);
   p = plan(T(), { overrides: { storyId: IDS.project(5) } }); assert.equal(p.story.kind, "closed", "a closed candidate may be chosen");
   p = plan(T(), { overrides: { storyId: IDS.project(2) } }); assert.equal(p.story.id, IDS.project(1)); assert.deepEqual(p.flags.overrideRejected, ["storyId"]);
@@ -161,7 +171,7 @@ ok("performance variants", () => {
 
 ok("risks", () => {
   let t = T(); t.project_risks_scored.push({ id: "zz", project_id: IDS.project(6), probability: "high", impact: "high", status: "open", title: "Big one", severity: "critical" });
-  let r = plan(t).risks; assert.equal(r.critical, 1); assert.equal(r.cell, "high-high"); assert.equal(r.cellN, 1); assert.equal(r.rowId, "zz");
+  let r = plan(t).risks; assert.equal(r.critical, 1); assert.equal(r.criticalOpen, 1); assert.equal(r.cell, "high-high"); assert.equal(r.cellN, 1); assert.equal(r.rowId, "zz");
   t = T(); t.project_risks_scored[1].status = "closed"; t.project_risks_scored[2].status = "closed";
   r = plan(t).risks; assert.equal(r.cell, "medium-high"); assert.equal(r.cellN, 3); assert.equal(r.cellShown, 1, "closed risks are not counted in the cell");
   assert.equal(r.rowId, IDS.risk(1), "no row qualifies: the cell's first row");
@@ -203,14 +213,14 @@ ok("assign", () => {
 });
 
 ok("users", () => {
-  let p = plan(T(), { testAccounts: [] }); assert.equal(p.users.testClause, "none"); assert.deepEqual(p.users.testIds, []);
+  let p = plan(T(), { testAccounts: [] }); assert.deepEqual(p.users.testIds, []);
   assert.equal(p.users.row.username, "pm.alpha");
-  p = plan(T(), { testAccounts: [IDS.user(5), IDS.user(7)] }); assert.equal(p.users.testClause, "some");
   p = plan(T(), { testAccounts: [IDS.user(2)] }); assert.deepEqual(p.users.testIds, [IDS.user(2)], "a ticked account with assignments counts as a test account");
-  assert.equal(p.users.testClause, "one"); assert.notEqual(p.users.row?.username, "pm.alpha", "a test account is never the named row");
+  assert.notEqual(p.users.row?.username, "pm.alpha", "a test account is never the named row");
   p = plan(T(), { overrides: { usersUserId: IDS.user(4) } }); assert.equal(p.users.row.username, "pm.alpha"); assert.deepEqual(p.flags.overrideRejected, ["usersUserId"]);
   p = plan(T(), { overrides: { usersUserId: IDS.user(3) } }); assert.equal(p.users.row.username, "pm.bravo");
-  let t = T(); t.user_profiles[1].full_name = ""; assert.equal(plan(t).users.row.username, "pm.bravo", "a row without a full name is not named");
+  let t = T(); t.user_profiles.find((u) => u.id === IDS.user(4)).is_active = false; assert.equal(plan(t).users.signIn, 6, "a switched-off account cannot sign in");
+  t = T(); t.user_profiles[1].full_name = ""; assert.equal(plan(t).users.row.username, "pm.bravo", "a row without a full name is not named");
   t = T(); t.project_assignments = t.project_assignments.filter((x) => ![IDS.user(2), IDS.user(3)].includes(x.user_id));
   assert.equal(plan(t).users.row, null);
   const pt = T(); pt.user_profiles[4].email = "someone@example.org"; pt.user_profiles[4].username = "pm.echo"; pt.user_profiles[4].full_name = "Echo";
@@ -226,6 +236,12 @@ ok("updates", () => {
   t = T(); t.comments = []; assert.equal(plan(t).updates.variant, "none");
   t = T(); t.comments.push({ id: "c9", project_id: IDS.project(13), author_role: "project_manager", created_at: "2031-03-09T11:00:00Z" });
   u = plan(t).updates; assert.equal(u.projectId, IDS.project(13), "newest PM thread first");
+  // The manager's own words come first: a status update before a comment, and never an auto-made or masked text.
+  const say = (id, project, at, more) => ({ id, project_id: IDS.project(project), user_id: IDS.user(2), author_role: "project_manager", created_at: at, body: "The shelving is in place and the lighting is tested.", ...more });
+  t = T(); t.comments = [say("u1", 13, "2031-03-08T09:00:00Z", { kind: "update" }), say("u2", 6, "2031-03-09T09:00:00Z", {})];
+  assert.equal(plan(t).updates.projectId, IDS.project(13), "an update before a newer comment");
+  t.comments[0].body = "Call me on (phone hidden) about the shelving please."; assert.equal(plan(t).updates.projectId, IDS.project(6), "not one with a hidden contact");
+  t = T(); t.comments.push({ id: "c9", project_id: IDS.project(13), author_role: "project_manager", created_at: "2031-03-09T11:00:00Z" });
   let p = plan(t, { overrides: { updatesProjectId: IDS.project(6) } }); assert.equal(p.updates.projectId, IDS.project(6));
   p = plan(t, { overrides: { updatesProjectId: IDS.project(10) } }); assert.deepEqual(p.flags.overrideRejected, ["updatesProjectId"]);
 });
@@ -285,7 +301,10 @@ ok("gallery", () => {
   assert.equal(plan(t, { leftOut: 3 }).gallery.variant, "leftout");
   assert.equal(plan(t, { failed: 1 }).gallery.variant, "leftout");
   t = T(); t.project_attachments.push({ id: "g1", project_id: IDS.project(7), kind: "site_visit", file_name: "panel.jpg", mime_type: "image/jpeg", uploaded_at: "2031-03-09T09:00:00Z" });
-  let g = plan(t).gallery; assert.equal(g.variant, "campus"); assert.equal(g.filteredCount, 4); assert.equal(g.firstPhotoId, "g1");
+  let g = plan(t).gallery; assert.equal(g.variant, "subject"); assert.equal(g.near, true, "a photo in the first rows: no campus is chosen"); assert.equal(g.filteredCount, 4); assert.equal(t.project_attachments.find((a) => a.id === g.firstPhotoId).project_id, g.projectId, "the subject's own photo");
+  // Another choice may lie further down the wall: then its campus is chosen first, and said.
+  t = T(); for (let i = 0; i < 9; i++) t.project_attachments.push({ id: `n${i}`, project_id: IDS.project(7), kind: "site_visit", file_name: `new-${i}.jpg`, mime_type: "image/jpeg", uploaded_at: `2031-05-0${i + 1}T09:00:00Z` });
+  g = plan(t, { overrides: { galleryProjectId: IDS.project(1) } }).gallery; assert.equal(g.near, false); assert.equal(plan(t).gallery.projectId, IDS.project(7));
   t = T(); t.project_attachments = t.project_attachments.filter((a) => a.kind !== "site_visit" || a.project_id === IDS.project(15));
   g = plan(t).gallery; assert.equal(g.variant, "all"); assert.equal(g.projectId, null); assert.equal(g.firstPhotoId, IDS.att(15));
   t = T(); t.project_attachments.push({ id: "g2", project_id: IDS.project(1), kind: "site_visit", file_name: "hall-2.jpg", mime_type: "image/jpeg", uploaded_at: "2031-03-01T07:00:00Z" });
@@ -332,16 +351,17 @@ const FX = JSON.parse(fs.readFileSync(path.join(dir, "fixture-tables.json"), "ut
 const EX = JSON.parse(fs.readFileSync(path.join(dir, "fixture-expect.json"), "utf8"));
 const fctx = (over = {}) => ({ now: FX.meta.takenAt, me: FX.meta.me, testAccounts: FX.meta.testAccountsDetected, overrides: {}, leftOut: 0, failed: 0, ...over });
 const P = selectPlan(FX.tables, fctx());
-const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]));
+// Facts the plan no longer holds (their lines were rewritten on 27 Dec 2026) may still stand in an older expect file.
+const GONE = new Set(["progN", "progClause", "invFull", "relPctText", "relPct", "wbsWide", "testClause", "kicker"]);
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => !GONE.has(k)).map((k) => [k, o[k]]));
 const same = (got, exp, what) => assert.deepEqual(got, exp, `${what} differs from fixture-expect.json`);
 same(P.asOf.takenAt, EX.takenAt, "takenAt"); same(P.asOf.pktDate, EX.pktDay, "pktDay");
 same(pick(P.dashboard, Object.keys(EX.dashboard).filter((k) => k !== "screen")), pick(EX.dashboard, Object.keys(EX.dashboard).filter((k) => k !== "screen")), "dashboard");
 same(fmtM(P.dashboard.capexTotal), EX.dashboard.screen.capexM, "dashboard screen capexM");
 same(`${P.dashboard.capexCount} projects`, EX.dashboard.screen.capexN, "dashboard screen capexN");
-same(`${P.dashboard.progN} of ${P.dashboard.capexCount} projects`, EX.dashboard.screen.progN, "dashboard screen progN");
-same(P.investments, EX.investments, "investments");
+same(P.investments, pick(EX.investments, Object.keys(EX.investments)), "investments");
 same(P.pdd, EX.pdd, "pdd");
-same(pick(P.payments, ["released", "relPctText", "paidProjects"]), pick(EX.payments, ["released", "relPctText", "paidProjects"]), "payments");
+same(pick(P.payments, ["released", "paidProjects"]), pick(EX.payments, ["released", "paidProjects"]), "payments");
 same(fmtM(P.payments.released), EX.payments.screen.releasedM, "payments screen");
 same(pick(P.cashflow, ["hasRows", "peakMonth", "peakLabel", "monthName", "peaked"]), pick(EX.cashflow, ["hasRows", "peakMonth", "peakLabel", "monthName", "peaked"]), "cashflow");
 same(fmtM(P.cashflow.peakTotal), EX.cashflow.screen.peakM, "cashflow screen");
@@ -351,7 +371,7 @@ same(pick(P.performance, Object.keys(EX.performance)), EX.performance, "performa
 same(pick(P.risks, Object.keys(EX.risks)), EX.risks, "risks");
 same(pick(P.compare, ["campusCount", "defaults", "trio", "tickOps", "columns", "leaders", "leaderVariant"]), EX.compare, "compare");
 same(pick(P.assign, Object.keys(EX.assign)), EX.assign, "assign");
-same({ count: P.users.count, testIds: P.users.testIds, testClause: P.users.testClause, rowUsername: P.users.row?.username, rowAssigned: P.users.row?.assigned }, EX.users, "users");
+same({ testIds: P.users.testIds, rowUsername: P.users.row?.username, rowAssigned: P.users.row?.assigned }, pick(EX.users, ["testIds", "rowUsername", "rowAssigned"]), "users");
 same(pick(P.updates, Object.keys(EX.updates)), EX.updates, "updates");
 same(pick(P.past, Object.keys(EX.past)), EX.past, "past");
 same({ ...pick(P.gallery, ["total", "campus", "onlyProject", "filteredCount", "variant"]), projectCode: P.gallery.code }, EX.gallery, "gallery");

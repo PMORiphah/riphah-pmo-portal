@@ -375,7 +375,6 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
   // PCR lines already in the Deliverables tab, by reading.
   const [delivBy, setDelivBy] = useState({});
   const loadDeliv = useCallback(async () => {
-    if (inSim()) return;
     const rows = await supa(`/rest/v1/project_deliverables?project_id=eq.${projectId}&source=eq.pcr&superseded=eq.false&select=pcr_id`, {},
                             session.access_token).catch(() => []);
     const m = {}; (Array.isArray(rows) ? rows : []).forEach((x) => { if (x.pcr_id) m[x.pcr_id] = (m[x.pcr_id] || 0) + 1; });

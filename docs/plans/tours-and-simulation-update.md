@@ -12,9 +12,21 @@ Checked on sample data on 23 Dec: guest tour (Original, Hashiya), PM tour (Origi
   (dashboard, head to head, Updates message); the monthly cash-flow bars were missing in the captures. The hooks test has 22 stale expectations.
 - The last shared copy expired on 29 Oct 2026.
 
-**Proposed**
-1. Guest tour ~15 steps, PM tour ~14 steps, captions that fit every look; Past Projects steps for past viewers.
-2. Simulation: out Assign PM, User Management, Performance; in PMO Review, Inventory, Benefits Realization, SAP Check; stays under 2:30.
-3. A short phone tour (about 6 cards).
+**Plan, second version, approved by the PMO on 27 Dec.** PMO: "Don't remove anything from the simulation and
+tours that is still working good in the portal, show everything and make sure it looks visually stunning." Order: after All Projects.
 
-Open: the Simulation line-up; what a shared copy may show of Inventory and SAP; whether people who finished or dismissed the tour are invited again.
+**Simulation: all 19 scenes stay, 13 are added** (32 + opening and closing; about 3:45 at today's pace, limit raised from 2:30 to 4:00; chapters can be skipped).
+1. Budget: total CAPEX, budget funnel released/paid (was the Payments Status tab), investments, PDD Status, Cashflows · new: AI briefing + AI Studio, six looks
+2. Projects: list, documents, WBS · new: Ctrl+K search, Quick update, Deliverables + PCR
+3. Control: Timeline, Performance, Risk Register · new: PMO Review, SAP Check
+4. Sites and people: Campus Compare, head to head, Assign PM, User Management · new: Inventory
+5. Records: Updates, Open Past Projects, Gallery · new: All Projects, Benefits Realization
+6. PMO: Monthly Report, Team & About · new: PMO Achievements, PMO Workspace, Activity Log
+Look: Original; living glass funnel moves (it is still today), charts draw as they are spoken, smooth moves between pages, exact rings, redesigned opening and
+closing, text always readable. AI answers are recorded, never live. A shared copy shows what the PMO sees (20 Oct).
+
+**Guest tour: all 20 steps stay, 6 added** (living budget, Campus Compare, Benefits Realization, Gallery, search, project AI brief); "Light or dark" also covers the
+six looks. Monthly Report and Open Past Projects steps only for those who have them.
+**PM tour: all 15 steps stay, 5 added** (Timeline, Deliverables ticks, answering Ask update / Ask status, Gallery, six looks).
+**Phone tour, new:** about 10 swipe cards per role. All tours take the look of the chosen theme. The faults above are fixed.
+Everyone is invited once more; "Not now" stops it. /preview/ first; off in production until the PMO has watched them.

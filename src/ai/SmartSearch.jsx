@@ -1,19 +1,21 @@
 // Smart search (Super AI, preview only): the ⌘K / Ctrl+K palette over the whole
-// portal. Instant local results (projects by name / ID / campus, pages this user
-// can open), then, after 400 ms idle with 3+ characters, Claude's results from the
-// `ai` function's `search` action (documents, site photos, PDDs, past projects).
+// portal. Instant local results (projects by name / ID / campus, SAP projects of
+// every other year, pages this user can open), then, after 400 ms idle with 3+
+// characters, Claude's results from the `ai` function's `search` action (documents,
+// site photos, PDDs, past projects).
 // Everything the reply holds is already scoped by RLS under the user's own token.
 // Lazy chunk, loaded only when AI_ON; the production build keeps GlobalSearch.
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Search, X, FolderOpen, FileText, Image as ImageIcon, ClipboardCheck, History, Clock,
-         ArrowUpRight, CornerDownLeft, RotateCcw, Sparkles, LayoutGrid } from "lucide-react";
-import { TYPE, SP, R, MOTION, STAGE_META } from "../theme.js";
+         ArrowUpRight, CornerDownLeft, RotateCcw, Sparkles, LayoutGrid, LibraryBig } from "lucide-react";
+import { TYPE, SP, R, MOTION, STAGE_META, STEP } from "../theme.js";
 import { Badge } from "../ui.jsx";
 import { AiBadge, AiThinking, AiEmpty, aiTokens, aiModelLabel } from "../aikit.jsx";
 import { goldText, fmtM } from "../ds.jsx";
 import { useEscape } from "../useEscape.js";
 import { aiCall } from "../aiApi.js";
+import { key as idKey, startYear, yearLabel, yearShort } from "../allProjects/data.js";
 
 const TYPES = {
   project:      { label:"Project",      icon:FolderOpen,     tone:(T) => T.blueBright },
@@ -25,6 +27,8 @@ const TYPES = {
 };
 
 const words = (q) => q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+/** How well a project's ID and name answer what was typed: the ID first, then the start of the name. */
+const fit = (code, name, t) => (code === t ? 100 : code.startsWith(t) ? 60 : 0) + (name.startsWith(t) ? 40 : name.includes(t) ? 20 : 0);
 
 /** Gold-marked matches of the query words inside `text` (React nodes, never HTML). */
 function Hi({ T, text, q }) {
@@ -50,12 +54,13 @@ function remember(p) {
 
 /**
  * props: T, session, supa, open, onClose, isCompact, pages=[{id,label,Icon}],
- *        go: { project(id), past(id), page(id), doc(result), photo(result), pdd(id) }
+ *        go: { project(id), past(id), sap(sapId), page(id), doc(result), photo(result), pdd(id) }
  */
 export default function SmartSearch({ T, session, supa, open, onClose, isCompact, pages = [], go }) {
   const a = aiTokens(T);
   const [q, setQ] = useState("");
   const [rows, setRows] = useState(null);
+  const [sap, setSap] = useState(null), askedSap = useRef(false);
   const [cursor, setCursor] = useState(0);
   const [recent, setRecent] = useState([]);
   const [ai, setAi] = useState({ state:"idle", q:"", results:[], error:null, at:0, ms:null });
@@ -93,14 +98,30 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
       const code = String(p.code || "").toLowerCase(), name = String(p.name || "").toLowerCase();
       const hay = `${code} ${name} ${String(p.campus || "").toLowerCase()} ${(STAGE_META[p.workflow_stage]?.label || "").toLowerCase()}`;
       if (!ws.every((w) => hay.includes(w))) continue;
-      let s = 0;
-      if (code === t) s += 100; else if (code.startsWith(t)) s += 60;
-      if (name.startsWith(t)) s += 40; else if (name.includes(t)) s += 20;
-      out.push({ p, s });
+      out.push({ p, s: fit(code, name, t) });
     }
     out.sort((x, y) => y.s - x.s || String(x.p.code || "").localeCompare(String(y.p.code || "")));
     return out.slice(0, 8).map((x) => x.p);
   }, [rows, term]);
+
+  // The other years, for whoever has the All Projects page: read once, with the first letter typed.
+  const allYears = pages.some((pg) => pg.id === "allprojects");
+  useEffect(() => {
+    if (!open || !allYears || !term || askedSap.current) return;
+    askedSap.current = true;
+    supa("/rest/v1/sap_projects?select=sap_id,description,launch_year,released&removed=is.false&order=released.desc", {}, token)
+      .then((r) => setSap(Array.isArray(r) ? r : [])).catch(() => setSap([]));
+  }, [open, allYears, term, supa, token]);
+  const earlier = useMemo(() => {
+    if (!sap || !rows || !term) return { list:[], of:0 };
+    const ours = new Set(rows.map((p) => idKey(p.code))), ws = words(term), t = term.toLowerCase(), out = [];
+    for (const p of sap) {
+      if (ours.has(idKey(p.sap_id))) continue;
+      const code = String(p.sap_id).toLowerCase(), name = String(p.description || "").toLowerCase(), y = startYear(p.launch_year);
+      if (ws.every((w) => `${code} ${name} ${y ? `${yearLabel(y)} ${yearShort(y)}` : ""}`.toLowerCase().includes(w))) out.push({ p, y, s: fit(code, name, t) });
+    }
+    return { list: out.sort((a, b) => b.s - a.s).slice(0, 6), of: out.length };   // equal matches stay in the order they came: largest release first
+  }, [sap, rows, term]);
 
   const pageHits = useMemo(() => {
     if (!term) return pages.slice(0, 6);
@@ -148,10 +169,11 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
     const f = [];
     if (!term) recent.forEach((r) => f.push({ kind:"recent", r }));
     projects.forEach((p) => f.push({ kind:"project", p }));
+    earlier.list.forEach(({ p }) => f.push({ kind:"sap", p }));
     pageHits.forEach((pg) => f.push({ kind:"page", pg }));
     aiResults.forEach((r) => f.push({ kind:"ai", r }));
     return f;
-  }, [term, recent, projects, pageHits, aiResults]);
+  }, [term, recent, projects, earlier, pageHits, aiResults]);
 
   useEffect(() => { setCursor(0); }, [term]);
   useEffect(() => { if (cursor >= flat.length) setCursor(Math.max(0, flat.length - 1)); }, [flat.length, cursor]);
@@ -161,6 +183,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
     if (!it) return;
     if (it.kind === "recent") { remember(it.r); go.project(it.r.id); }
     else if (it.kind === "project") { remember(it.p); go.project(it.p.id); }
+    else if (it.kind === "sap") go.sap(it.p.sap_id);
     else if (it.kind === "page") go.page(it.pg.id);
     else {
       const r = it.r;
@@ -250,7 +273,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
     <span style={{ ...TYPE.bodySm, fontWeight:700, minWidth:58, textAlign:"right", whiteSpace:"nowrap", flexShrink:0, marginTop:5,
       color: +p.bac > 0 ? goldText(T) : T.dim, fontVariantNumeric:"tabular-nums" }}>{fmtM(p.bac || p.df_recommended_amount)}</span>);
 
-  const nothingLocal = term && !projects.length && !pageHits.length;
+  const nothingLocal = term && !projects.length && !earlier.list.length && !pageHits.length;
   const aiActive = term.length >= 3;
 
   const panel = (
@@ -266,7 +289,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
         padding: isCompact ? `calc(env(safe-area-inset-top, 0px) + ${SP.sm}px) ${SP.sm}px ${SP.sm}px ${SP.md}px` : `${SP.md}px ${SP.lg}px`,
         borderBottom:`1px solid ${T.border}` }}>
         <Search size={17} color={a.goldInk} style={{ flexShrink:0 }} aria-hidden="true" />
-        <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
+        <input ref={inputRef} data-tour="search-input" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey}
           aria-label="Search the portal" role="combobox" aria-expanded="true" aria-controls="pmo-ss-list"
           placeholder={isCompact ? "Projects, documents, photos…" : "Search projects, documents, site photos, PDDs, pages…"}
           enterKeyHint="go"
@@ -287,12 +310,16 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
           code: r.code && r.code !== "-" ? r.code : null, typeLabel:"recent" }))}
 
         {term && rows === null && <div style={{ padding:SP.lg, ...TYPE.caption, color:T.dim }}>Loading projects…</div>}
-        {projects.length > 0 && <Head extra={<span style={{ ...TYPE.caption, color:T.dim }}>· instant</span>}>Projects</Head>}
+        {projects.length > 0 && <Head extra={<span style={{ ...TYPE.caption, color:T.dim }}>· instant</span>}>{allYears ? "FY 2026-27 projects" : "Projects"}</Head>}
         {projects.map((p) => Row({ k:`p-${p.id}`, item:{ kind:"project", p }, icon:FolderOpen, tone:T.blueBright, title:p.name,
           code: p.code && p.code !== "-" ? p.code : null, typeLabel:"project",
           meta: [p.campus, p.portfolio === "investment" ? "Investment" : null].filter(Boolean).join(" · ") || null,
           right: <div style={{ display:"flex", alignItems:"center", gap:SP.sm, flexShrink:0 }}>
             {!isCompact && stageBadge(p)}{amount(p)}</div> }))}
+
+        {earlier.list.length > 0 && <Head extra={<span style={{ ...TYPE.caption, color:T.dim }}>· budget released{earlier.of > earlier.list.length ? `, first ${earlier.list.length} of ${earlier.of}` : ""}</span>}>All years</Head>}
+        {earlier.list.map(({ p, y }) => Row({ k:`s-${p.sap_id}`, item:{ kind:"sap", p }, icon:LibraryBig, tone:STEP.released, title:p.description || p.sap_id,
+          code:p.sap_id, typeLabel:"sap", meta:yearLabel(y), right:amount({ bac:p.released }) }))}
 
         {pageHits.length > 0 && <Head>{term ? "Pages" : "Go to"}</Head>}
         {pageHits.map((pg) => Row({ k:`g-${pg.id}`, item:{ kind:"page", pg }, icon:pg.Icon || LayoutGrid, tone:T.info || T.blueBright,

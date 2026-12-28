@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { X, Monitor, Smartphone, Tablet, Clock, MousePointerClick,
          FolderOpen, MessageSquare, Filter, Download, Activity } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
+import { PAST_LABEL } from "./allProjects/flags.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    SESSION DETAIL
@@ -22,7 +23,7 @@ import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 const PAGE_NAMES = {
   cmd: "Capex Dashboard", proj: "Projects", camp: "Campus / Sites",
   perf: "Performance", risks: "Risk Register", cashflow: "Project Cashflows",
-  schedule: "Timeline & Schedule", past: "Past Projects", upd: "Updates",
+  schedule: "Timeline & Schedule", past: PAST_LABEL, allprojects: "All Projects", upd: "Updates",
   photowall: "Gallery", team: "Team & About", users: "User Management",
   log: "Activity Log", set: "Settings",
 };

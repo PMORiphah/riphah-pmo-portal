@@ -39,6 +39,16 @@ if (SIM_PAGE) {
     });
   }
 
+  // A release replaces the page files, so a portal left open may ask for one that is gone; React then takes the whole page away.
+  // Open the portal again instead of leaving it white (at most once a minute).
+  window.addEventListener('vite:preloadError', () => setTimeout(() => {
+    try {
+      if (document.getElementById('root').childElementCount || Date.now() - sessionStorage.getItem('pmo-reopened') < 60000) return;
+      sessionStorage.setItem('pmo-reopened', Date.now());
+    } catch { return; }
+    window.location.reload();
+  }, 400));
+
   ReactDOM.createRoot(document.getElementById('root')).render(
     <MaintenanceGate notice={<MaintenancePage />}><App /></MaintenanceGate>)
 }

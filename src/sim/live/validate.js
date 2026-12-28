@@ -15,8 +15,9 @@
 //
 // Codes: protocol, build, schema, type, size, key, secret, mask, response, media, invariant,
 // fingerprint, plan, stale.
-import { TABLES, MASK, SETTINGS_KEYS, CAPS, columnsOf, keysOf, hasContact, isTextColumn } from "./schema.js";
+import { TABLES, MASK, SETTINGS_KEYS, CAPS, columnsOf, keysOf, hasContact, scrubDeep, isTextColumn } from "./schema.js";
 import { TEMPLATES, keyOf, fill } from "./requests.js";
+import { packIds } from "../packs/index.js";
 import { canon, fingerprintOf, sha256Hex } from "./canon.js";
 import { selectPlan } from "./select.js";
 
@@ -130,9 +131,12 @@ const planIds = (s) => ({
   me: s?.pmo?.id ?? null,
   storyId: s?.plan?.story?.id ?? null,
   storyPmId: s?.plan?.story?.pmId ?? null,
+  wbsId: s?.plan?.wbs?.id ?? null,
+  wbsPmId: s?.plan?.wbs?.pmId ?? null,
   updatesId: s?.plan?.updates?.projectId ?? null,
   pastId: s?.plan?.past?.id ?? null,
   reportId: s?.plan?.report?.id ?? null,
+  ...packIds(s?.plan),
 });
 /** key → template, for every template whose placeholders the plan fills (first template wins). */
 export function allowedResponses(s) {
@@ -387,6 +391,7 @@ function policyContext(s) {
     reportId: s.plan?.report?.id ?? null,
     bodyIds: {
       comments: new Set(updatesId == null ? [] : (T.comments || []).filter((c) => c.project_id === updatesId).map((c) => c.id)),
+      past_project_summary: new Set([pastId]),
       past_project_updates: new Set(pastId == null ? [] : (T.past_project_updates || []).filter((m) => m.past_project_id === pastId).map((m) => m.id)),
     },
     attById,
@@ -414,8 +419,8 @@ function checkRow(table, row, pc, { embeds = null, prefix = "", full = false, wh
     const v = row[k];
     if (v === undefined) bad("type", `${table}.${k}`);
     if (v !== null) checkType(table, c, v);
-    // Free text never carries an email address or a phone number (snapshot.js replaces them).
-    if (isTextColumn(c) && hasContact(v)) bad("mask", `${table}.${k} holds a contact detail`);
+    // No text carries an email address, a phone or an identity number, alone or inside a record (snapshot.js replaces them).
+    if (isTextColumn(c) ? hasContact(v) : c.type === "j" && table !== "settings" && v !== null && canon(scrubDeep(v)) !== canon(v)) bad("mask", `${table}.${k} holds a contact detail`);
     switch (c.policy) {
       case "mask":
         if (v !== null && v !== "" && v !== MASK[k]) bad("mask", `${table}.${k} is not hidden`);
@@ -446,6 +451,8 @@ function checkRow(table, row, pc, { embeds = null, prefix = "", full = false, wh
       default:
     }
   }
+  const { clean } = TABLES[table];
+  if (clean && canon(clean(row)) !== canon(row)) bad("schema", `${table}: a row holds text that stays in the portal`);
   if (full) for (const k of cols.keys()) if (!own(row, k)) bad("schema", `${table}: column ${k} missing`);
 }
 

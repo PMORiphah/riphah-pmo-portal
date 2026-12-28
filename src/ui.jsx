@@ -33,19 +33,6 @@ export const injectGlobals = () => {
     @keyframes pmoDrift   { 0%,100% { transform:translate(0,0) scale(1); } 50% { transform:translate(-1.5%,1%) scale(1.03); } }
     @keyframes pmoSlideR  { from { opacity:0; transform:translateX(14px); } to { opacity:1; transform:none; } }
     @keyframes pmoRise    { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
-    /* A richer entrance for the tour invite card specifically — scale plus
-       rise plus a brief brighter flash on arrival, settling into a slow
-       breathing glow. This is an invitation, not an alert, so the pulse
-       stays gentle and slow rather than urgent. */
-    @keyframes pmoInviteRise {
-      0%   { opacity:0; transform:translateY(18px) scale(.94); }
-      60%  { opacity:1; transform:translateY(-2px) scale(1.01); }
-      100% { opacity:1; transform:none; }
-    }
-    @keyframes pmoInviteGlow {
-      0%,100% { filter: drop-shadow(0 0 0 rgba(216,152,64,0)); }
-      50%     { filter: drop-shadow(0 0 16px rgba(216,152,64,.35)); }
-    }
     /* Icon micro-animations (§6). Each runs once on hover and is deliberately
        tiny — a few pixels, under 400ms. */
     @keyframes pmoNudgeUp { 0%{transform:translateY(0)} 45%{transform:translateY(-2.5px)} 100%{transform:translateY(0)} }
@@ -280,18 +267,6 @@ export const injectGlobals = () => {
     .pmo-hot .pmo-verdict-dot { animation: pmoDotWake .9s ease-out 1; }
     .pmo-hot .pmo-verdict-dot::after { animation-duration: 1.5s; }
 
-    /* Tour: the ring arriving on a settled spotlight (TourGuide.jsx). */
-    @keyframes pmoTourArrive {
-      0%   { opacity:0; transform: scale(1.06); }
-      45%  { opacity:1; transform: scale(1); }
-      100% { opacity:.55; transform: scale(1); }
-    }
-    .pmo-tour-arrive {
-      position:absolute; inset:-3px; border-radius:14px; pointer-events:none; opacity:.55;
-      box-shadow: 0 0 0 2px var(--tour-ring), 0 0 22px 2px var(--tour-ring);
-      animation: pmoTourArrive .7s cubic-bezier(.2,.8,.3,1) forwards;
-    }
-
     /* §5 — after a while without input the room quietens; movement wakes it. */
     html[data-idle="1"] .pmo-aurora i { animation-duration: 78s, 78s; opacity:.72; }
     html[data-idle="1"] .pmo-live-dot { animation-duration: 5.2s; }
@@ -504,18 +479,11 @@ export const injectGlobals = () => {
        covered by a tooltip it just asked for. */
     body.pmo-touring [role="tooltip"] { z-index: 1850 !important; }
 
-    /* Faded inside a spotlight: part of the highlighted area the current step
-       is explicitly not talking about. */
-    .pmo-tour-dim { opacity:.22 !important; filter:grayscale(.7);
-      transition:opacity .3s ease, filter .3s ease; }
-    @media (prefers-reduced-motion: reduce){ .pmo-tour-dim { transition:none; } }
-
     .pmo-card-in { animation: pmoIn .34s ${MOTION.ease} backwards; }
     .pmo-fade-in { animation: pmoFade .28s ease backwards; }
     .pmo-pulse-dot { animation: pmoPulse 2.4s ease-in-out infinite; }
     .pmo-mesh { animation: pmoDrift 20s ease-in-out infinite; }
     .pmo-skeleton { background-repeat:no-repeat; animation: pmoShimmer 1.5s ease-in-out infinite; }
-    .pmo-invite-card { animation: pmoInviteRise .5s cubic-bezier(.2,.8,.3,1), pmoInviteGlow 3.6s ease-in-out .5s infinite; }
 
     @media (prefers-reduced-motion: reduce) {
       .pmo-in,.pmo-fade,.pmo-scale,.pmo-dlg-sheet,.pmo-slide-r,.pmo-drift,.pmo-pulse,.pmo-skeleton,.pmo-rise,
@@ -523,12 +491,12 @@ export const injectGlobals = () => {
       .pmo-page,.pmo-panel-r,.pmo-panel-l,.pmo-kenburns,
       .pmo-signin-out,.pmo-card-out,.pmo-confirm,
       .pmo-mote,.pmo-lp1,.pmo-lp2,.pmo-lp3,.pmo-li,.pmo-crest-ring,.pmo-sweep::after,.pmo-field-focus,
-      .pmo-live-dot,.pmo-awaiting,.pmo-verdict,.pmo-verdict-dot,.pmo-verdict-dot::after,.pmo-tour-arrive,.pmo-near,.pmo-near::before,.pmo-worldlight,
+      .pmo-live-dot,.pmo-awaiting,.pmo-verdict,.pmo-verdict-dot,.pmo-verdict-dot::after,.pmo-near,.pmo-near::before,.pmo-worldlight,
       .pmo-world,.pmo-aurora,.pmo-tilt > *,.pmo-tilt .pmo-ico-layer,
       .pmo-btn:active,
       .pmo-sheen,.pmo-hot .pmo-sheen::after,.pmo-hot .pmo-ico-up,.pmo-hot .pmo-ico-tick,
       .pmo-hot .pmo-ico-pulse,.pmo-hot .pmo-ico-shift,
-      .pmo-card-in,.pmo-fade-in,.pmo-pulse-dot,.pmo-mesh,.pmo-invite-card { animation:none !important; }
+      .pmo-card-in,.pmo-fade-in,.pmo-pulse-dot,.pmo-mesh { animation:none !important; }
       .pmo-lift:hover { transform:none !important; }
       * { transition-duration:.01ms !important; }
     }
@@ -1540,7 +1508,7 @@ export function Tabs({ T, tabs, active, onChange, isMobile, onDirection, dense }
               if (tipHush.current !== t.id) tipTimer.current = setTimeout(() => setTip(t.id), 600);
             }}
             onMouseLeave={() => { setHover(null); tipHush.current = null; clearTip(); }}>
-            <button data-tab={t.id}
+            <button data-tab={t.id} aria-current={active === t.id ? "true" : undefined}
               onClick={() => {
                 tipHush.current = t.id; clearTip();
                 // §18 — hand the caller the direction of travel so content can

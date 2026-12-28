@@ -10,6 +10,7 @@ import { TYPE, SP, R, MOTION, BRAND, DATA, DK } from "./theme.js";
 import { Button, Input, Select, Modal, Section, SectionTitle, EmptyState, useViewport } from "./ui.jsx";
 import { ChartCard, yAxisWidth } from "./ds.jsx";
 import { canEditPmo } from "./headView.js";
+import { PAST_LABEL } from "./allProjects/flags.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    BENEFITS REALIZATION (PMO, 5 Nov 2026; asked for by the Chancellor and senior management)
@@ -99,7 +100,7 @@ function BenefitBanner({ T, cat, title, sub, stats, onAdd, compact }) {
 const FYS = ["FY 25-26", "FY 26-27"];
 const STAGE = { pdd_not_submitted: "PDD not submitted", identified: "PDD submitted", mt_review: "MT Review", ed_review: "ED Review",
   df_review: "DF Review", approved: "Approved", closed: "Closed" };
-const reason = (s) => s === "open_past" ? "Still open on Past Projects"
+const reason = (s) => s === "open_past" ? `Not closed yet on ${PAST_LABEL}`
   : s === "not_in_portal" ? "Not found among FY 26-27 projects"
   : String(s || "").startsWith("stage:") ? `FY 26-27 stage: ${STAGE[s.slice(6)] || s.slice(6)} (shown once Closed)` : "Waiting";
 
@@ -358,9 +359,9 @@ export function BenefitsRealizationPage({ T, session, supa }) {
               <Sparkles size={13} /> Benefits realization · {yearWord}
             </div>
             <div style={{ ...TYPE.display, fontSize: compact ? 24 : 32, marginTop: 6, lineHeight: 1.15 }}>
-              <CountUp value={view.length} ms={900} format={(v) => Math.round(v)} /> completed project{view.length === 1 ? "" : "s"} expected to deliver benefits
+              <span data-tour="benefits-count"><CountUp value={view.length} ms={900} format={(v) => Math.round(v)} /> completed project{view.length === 1 ? "" : "s"} expected to deliver benefits</span>
             </div>
-            <div style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
+            <div data-tour="benefits-sub" style={{ ...TYPE.bodySm, color: "rgba(255,255,255,0.75)", marginTop: 4 }}>
               {rev.length ? `Revenue reported for ${k.withRev} of ${rev.length} revenue project${rev.length === 1 ? "" : "s"}` : "No revenue projects"} · {se.length} aimed at the student experience · {pe.length} at the patient experience{isPMO && waiting.length ? ` · ${waiting.length} more on the list once they close` : ""}
             </div>
           </div>
@@ -412,13 +413,13 @@ export function BenefitsRealizationPage({ T, session, supa }) {
                 </ResponsiveContainer>
                 <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", pointerEvents: "none", textAlign: "center" }}>
                   <div style={{ ...TYPE.metric, fontSize: 28, lineHeight: 1, color: hs ? T.textOf(hs.color) : T.text }}>{hs ? hs.value : view.length}</div>
-                  <div style={{ ...TYPE.label, color: T.muted, marginTop: 4 }}>{hs ? hs.name : "projects"}</div>
+                  <div style={{ ...TYPE.label, color: T.muted, marginTop: 4, maxWidth: 96, lineHeight: 1.25 }}>{hs ? hs.name : "projects"}</div>
                 </div>
               </div>
               {/* Wave 1: a vertical legend beside the donut (the three tiles under it cut every label) */}
               <div data-br-mix-legend style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
                 {split.map((s, i) => (
-                  <button key={s.key} type="button" onClick={() => setCat(c => c === s.key ? "" : s.key)} onMouseEnter={() => setHoverSlice(i)} onMouseLeave={() => setHoverSlice(null)}
+                  <button key={s.key} type="button" data-cat={s.key} onClick={() => setCat(c => c === s.key ? "" : s.key)} onMouseEnter={() => setHoverSlice(i)} onMouseLeave={() => setHoverSlice(null)}
                     className="pmo-focusable" style={{ textAlign: "left", cursor: "pointer", minWidth: 0, padding: "7px 10px", borderRadius: R.md,
                       background: `${s.color}14`, border: `1px solid ${cat === s.key ? s.color : `${s.color}40`}`, color: T.text, fontFamily: "inherit" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, ...TYPE.caption, fontWeight: 700, color: T.textOf(s.color), lineHeight: 1.25 }}>
@@ -802,7 +803,7 @@ function EditBenefit({ T, compact, row, supa, session, onClose, onSaved }) {
           </select>
         </L>
         <L T={T} label="Project name" wide><input value={f.project_name} onChange={e => set("project_name", e.target.value)} style={box} /></L>
-        <L T={T} label="Project ID" hint={isNew ? "Shown once this project is finished (FY 26-27: Closed; FY 25-26: not open on Past Projects)." : null}>
+        <L T={T} label="Project ID" hint={isNew ? `Shown once this project is finished (FY 26-27: Closed; FY 25-26: closed on ${PAST_LABEL}, or not listed there).` : null}>
           <input value={f.project_code} onChange={e => set("project_code", e.target.value)} style={{ ...box, fontFamily: "ui-monospace,Consolas,monospace" }} placeholder="IT.271107-01" />
         </L>
         <L T={T} label="Campus / site"><input value={f.campus} onChange={e => set("campus", e.target.value)} style={box} /></L>

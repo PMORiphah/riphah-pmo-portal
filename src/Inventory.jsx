@@ -7,6 +7,7 @@ import { PageHero, KpiGrid, KCard, HeroSwitch, DataTable, NameCell, DateField, S
 import { AI_ON } from "./aiFlags.js";
 import { AiBadge } from "./aikit.jsx";
 import { canEditPmo } from "./headView.js";
+import { PAST_LABEL } from "./allProjects/flags.js";
 import { makeClassifier, CLASS_SETTING, CLASS_LABEL, CLASS_ORDER, lineKey } from "./inventoryClass.js";
 const InventoryImport = lazy(() => import("./InventoryImport.jsx").then(m => ({ default: m.InventoryImport })));
 
@@ -543,11 +544,11 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       {err && <div style={{ fontSize: 12.5, color: T.textOf(DATA.danger) }}>{err}</div>}
 
       {/* Figures for what is shown */}
-      <KpiGrid min={170} data-inv-kpis>
+      <KpiGrid min={170} data-inv-kpis style={{ scrollMarginTop: 114 }}>
         <KCard T={T} index={0} icon={Boxes} label="Items" value={fmt(kpi.lines)} color={BRAND.blueBright}
           sub={f.type === "equipment" ? "equipment & asset lines" : f.type === "goods" ? "goods lines" : f.type === "all" ? "PO lines" : `${(CLASS_LABEL[f.type] || "").toLowerCase()} lines`}
           meter={kpi.lines ? (kpi.lines - kpi.openLines) / kpi.lines : 0} />
-        <KCard T={T} index={1} icon={PackageCheck} label="Total value" value={`PKR ${fmtM(kpi.value)}`} color={DATA.positive}
+        <KCard T={T} index={1} icon={PackageCheck} label="Total value" value={`PKR ${fmtM(kpi.value)}`} color={DATA.positive} data-tour="inv-total"
           sub={kpi.other.length ? `+ ${kpi.other.map(r => `${r.currency} ${fmtQ(r.total)}`).join(", ")}` : "ordered"}
           meter={kpi.value ? delivValue / kpi.value : 0} />
         <KCard T={T} index={2} icon={Truck} label="Still to be delivered" value={`PKR ${fmtM(kpi.openValue)}`} color={DATA.warning}
@@ -597,7 +598,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
                       <div style={{ fontSize: 13.5, fontWeight: 700, color: T.text, lineHeight: 1.35, overflowWrap: "anywhere" }}>
                         {g.label}
                         {(g.projectId || g.pastId) && (
-                          <button className="pmo-focusable pmo-btn" title={g.projectId ? "Open the project" : "Open on Past Projects"}
+                          <button className="pmo-focusable pmo-btn" title={g.projectId ? "Open the project" : `See it on ${PAST_LABEL}`}
                             onClick={e => { e.stopPropagation(); g.projectId ? onOpenProject?.(g.projectId) : onOpenPast?.(g.pastId); }}
                             style={{ background: "none", border: "none", cursor: "pointer", color: T.textOf(BRAND.blueBright), padding: "0 0 0 6px", verticalAlign: "middle" }}>
                             <ExternalLink size={12} />
@@ -718,7 +719,7 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
           {(r.project_id || r.past_project_id) && (
             <button className="pmo-focusable pmo-btn" onClick={() => r.project_id ? onOpenProject(r.project_id) : onOpenPast(r.past_project_id)}
               style={{ background: "none", border: "none", color: T.textOf(BRAND.blueBright), cursor: "pointer", padding: "0 0 0 6px", fontSize: 12.5 }}>
-              Open {r.project_id ? "project" : "on Past Projects"} <ExternalLink size={11} style={{ verticalAlign: "-1px" }} />
+              {r.project_id ? "Open project" : `See it on ${PAST_LABEL}`} <ExternalLink size={11} style={{ verticalAlign: "-1px" }} />
             </button>
           )}</span>)}
         {line("Campus / site", r.site)}

@@ -456,7 +456,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
                   tickFormatter={fmtM} width={mYc + (isCompact ? 0 : 14)}
                   label={isCompact ? undefined : axisTitle(T, "Cumulative (PKR)", { side:"right" })} />
                 <Tooltip cursor={{ fill:`${BRAND.blue}12` }}
-                  content={(p) => <ChartTooltip {...p} T={T} fmt={fmtM} />} />
+                  content={(p) => <ChartTooltip {...p} payload={p.payload?.filter((x) => x.type !== "none")} T={T} fmt={fmtM} />} />
                 <Area yAxisId="c" type="monotone" dataKey="cumulative" name="Cumulative" legendType="none"
                   stroke="none" fill="url(#cfCum)" tooltipType="none" activeDot={false} animationDuration={1100} />
                 <Bar dataKey="capex" name="CAPEX" stackId="a" fill="url(#cfCap)" animationDuration={850}>
