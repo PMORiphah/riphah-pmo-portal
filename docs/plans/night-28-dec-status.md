@@ -4,9 +4,9 @@ The PMO approved the whole plan on 27 Dec ("start building tonight … super vis
 continue after every 30 mins"). Plans: `all-years-projects.md`, `tours-and-simulation-update.md`. Fictional data only; no Supabase until the invoice is paid;
 nothing to production before the PMO says the portal is back.
 
-## Where it stands (28 Dec, 09:50 PKT)
+## Where it stands (28 Dec, 10:00 PKT)
 
-**All three jobs are built, tested on invented data and joined on this branch.** Films and pictures are with the PMO: All Projects 02:56, tours 04:07, Simulation 09:44.
+**All three jobs are built, tested on invented data, joined, and on /preview/.** Films and pictures are with the PMO: All Projects 02:56, tours 04:07, Simulation 09:44.
 
 - [x] Release: `release-28-dec.md` and `scripts/release/prod.sh`, rehearsed on copies.
 - [x] All Projects: page, database change (34 checks on an invented database), Excel, print, phone, six looks. Morning steps: `all-projects-database.md`.
@@ -14,8 +14,9 @@ nothing to production before the PMO says the portal is back.
 - [x] Tours: 27-29 steps for senior management, 21 for managers, 13 and 11 phone cards.
 - [x] Simulation: all 19 scenes stay, 13 added, about 3:50, limit 4:00. Every scene repaired by the last helper and played whole at laptop size: 224-227 s, nothing cut, no errors; also with a slow
   processor, reduced motion, a shared copy, no photos, and all the keys. The way from the six looks into chapter 2 is new (one movement instead of the portal flashing up in between).
-- [ ] One whole run of the joined version, then /preview/ (all three jobs in one deploy).
-- [ ] Final check of both releases on the joined source: `finish.sh final` in the scratchpad (24 suites, both releases, six walks, six people; nothing is pushed).
+- [x] One whole run of the joined version (226 s, 34 scenes, nothing cut, no errors, SAP Check shows its figures), then /preview/ at 09:53: main `b8c1498`, bundle `index-DFmEJLYE.js`. It shows the
+  maintenance notice until the database is back. Production is untouched (`index-bREJIVlF.js`).
+- [x] Final check of both releases on the joined source `8f347d5` (10:01 PKT): 24 suites, both releases, six walks, six people, all clean, every picture looked at. Nothing was pushed by it.
 
 ## When the PMO says the invoice is paid
 

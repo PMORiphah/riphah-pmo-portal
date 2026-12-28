@@ -1,4 +1,4 @@
-# Fonts used by the Hashiya theme (Version 2.0)
+# Fonts used by the Imperial theme (Version 2.0)
 
 SIL Open Font License 1.1 (OFL-1.1), latin subset, unmodified Fontsource files.
 
