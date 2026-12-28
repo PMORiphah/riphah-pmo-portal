@@ -238,7 +238,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { say: "o2" },
         // O2: the parts are named one by one; one calm light holds the menu they are in, from its first line to the last one in view.
         { word: "current", ifWord: true, spot: ['[data-sim-ui="badge"]'], dim: 0.6 },
-        { word: "budget", ifWord: true, spot: [{ union: () => ["cmd", "proj", "camp", "reports", "users"].map(navInView).filter(Boolean) }], dim: 0.6, view: "whole" },
+        { word: "budget", ifWord: true, spot: [{ union: () => ["cmd", "proj", "camp", "reports", "users"].map(navInView).filter(Boolean) }], pad: 2, dim: 0.6, view: "whole" },
         // "Budget first": the light settles on the Total CAPEX block, and scene 1 continues there.
         { word: "budget", nth: 2, frac: 0.85, spot: ['[data-tour="hero-total"]'] },
       ],
@@ -376,7 +376,8 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         { spot: [{ union: () => Array.from(q('[data-tour="wbs-header"]')?.children || []).slice(0, 2) }] },
         // The two columns of dates, as far down as the caption leaves free.
         { word: "each", ifWord: true, spot: [{ union: () => [...(q('[data-tour="wbs-table"] thead')?.querySelectorAll("th") || [])].slice(2, 4)
-          .concat([...document.querySelectorAll('[data-tour="wbs-table"] tbody tr')].slice(0, 5).flatMap((r) => [...r.children].slice(2, 4))) }], pad: 2, view: "stay" },
+          .concat([...document.querySelectorAll('[data-tour="wbs-table"] tbody tr')].slice(0, 4).flatMap((r) => [...r.children].slice(2, 4))) }], pad: 2, view: "stay" },
+        { hold: 0.5, short: 0.25 },
       ] : [],
     },
 
@@ -392,7 +393,7 @@ export function buildScenes({ plan, lines, meta = {} } = {}) {
         ...(SID && tl.campus ? [
           { phrase: "this one", frac: 0.7, when: (a) => !a.plain("s09") && !!q(tlRow), hover: tlRow, at: barPoint },
           { when: (a) => !a.plain("s09") && !!q(tlRow), wait: '[data-tour="timeline-card"]', label: "timeline hover card" },
-          { when: (a) => !a.plain("s09") && !!q(tlRow), spot: [{ union: () => Array.from(q('[data-tour="timeline-card"]')?.children || []).slice(0, 2) }], pad: 5 },   // its name and its dates, in the card that hangs on its bar
+          { when: (a) => !a.plain("s09") && !!q(tlRow), spot: [{ union: () => Array.from(q('[data-tour="timeline-card"]')?.children || []).slice(0, 2) }], pad: 2 },   // its name and its dates, in the card that hangs on its bar
           { endLine: true },
           { unhover: true },
         ] : []),
@@ -673,9 +674,10 @@ function roleColumn(testNames) {
 function attention() { return [q('[data-tour="report-attention-head"]'), ...qa('[data-tour="report-attention"] > li').slice(0, 5)].filter(Boolean); }
 /** A timeline row's bar. */
 function barOf(row) { const chart = row?.children[1]; return chart ? Array.from(chart.children).find((c) => c.offsetHeight >= 10 && c.offsetHeight <= 22 && c.offsetWidth > 3) || null : null; }
-/** The first red bar in view: overdue, or no PDD yet. */
+/** A red bar in view: an overdue one (hatched) when there is one, else the first without a PDD. */
 function redBar() {
-  return qa('[data-tour="timeline"] [data-project-id]').map(barOf).find((b) => { if (!b) return false; const r = b.getBoundingClientRect(), [x, y, z] = (getComputedStyle(b).backgroundColor.match(/[\d.]+/g) || []).map(Number); return r.top > 90 && r.bottom < window.innerHeight * 0.72 && r.width > 40 && x > 150 && y < x * 0.62 && z < x * 0.7; }) || null;
+  const reds = qa('[data-tour="timeline"] [data-project-id]').map(barOf).filter((b) => { if (!b) return false; const r = b.getBoundingClientRect(), [x, y, z] = (getComputedStyle(b).borderTopColor.match(/[\d.]+/g) || []).map(Number); return r.top > 90 && r.bottom < window.innerHeight * 0.72 && r.width > 40 && x > 150 && y < x * 0.62 && z < x * 0.7; });
+  return reds.find((b) => /repeating/.test(getComputedStyle(b).backgroundImage)) || reds[0] || null;
 }
 
 /** The parts of an element that carry its text on the left: its name and what stands under it, without the empty rest of the row. */

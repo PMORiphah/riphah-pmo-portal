@@ -22,7 +22,7 @@ export class Spotlight {
   attach(nodes) { this.nodes = nodes; if (!nodes) { this.lamps = []; this.drawnPath = ""; } }
 
   /** targets: selectors, elements or functions (looked up in every frame), or { union: target } for one area around everything it finds.
-   *  fit: around the words only, not the empty rest of their line. mode "ring": the edge without the dark (a dialog brings its own). dim: 0 to 1 of the usual depth. */
+   *  fit: around the words only, not the empty rest of their line ("roomy": with air above and below too). mode "ring": the edge without the dark (a dialog brings its own). dim: 0 to 1 of the usual depth. */
   set(targets, { mode = "dim", pad = 8, dim = 1, hint = null, fit = false } = {}) {
     const list = Array.isArray(targets) ? targets : targets ? [targets] : [];
     this.want = list.length ? { list, mode, pad, hint, fit, at: performance.now(), still: 0, boxes: [], lit: false } : null;
@@ -52,7 +52,7 @@ export class Spotlight {
   dialog() { const l = document.querySelectorAll('body [role="dialog"][aria-modal="true"]'); for (let i = l.length - 1; i >= 0; i--) if (l[i].offsetWidth > 60) return l[i]; return null; }
   /** One area around some elements, with air around it; it remembers whose it is. */
   box(src, pad, fit) {
-    const rs = src.map((e) => this.see(e, fit)).filter(Boolean); if (!rs.length) return null; const b = rs.reduce(join), edge = this.film?.menuEdge || 0, left = edge && b.x >= edge - 1 ? edge + EDGE : EDGE, x = Math.max(b.x - pad, left), up = fit ? Math.min(pad, 3) : pad, y = Math.max(b.y - up, EDGE);
+    const rs = src.map((e) => this.see(e, fit)).filter(Boolean); if (!rs.length) return null; const b = rs.reduce(join), edge = this.film?.menuEdge || 0, left = edge && b.x >= edge - 1 ? edge + EDGE : EDGE, x = Math.max(b.x - pad, left), up = fit === true ? Math.min(pad, 3) : pad, y = Math.max(b.y - up, EDGE);
     const w = Math.min(b.x + b.w + pad, W() - EDGE) - x, h = Math.min(b.y + b.h + up, H() - EDGE) - y; return w > 2 && h > 2 ? { x, y, w, h, r: Math.max(8, Math.min(22, (b.r || 6) + pad * 0.75)), src, pad, fit } : null;
   }
   measure({ list, pad, fit }) {

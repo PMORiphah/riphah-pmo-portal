@@ -94,7 +94,7 @@ export default {
         { word: "here", frac: 0.5, scroll: row || LINE, block: "center" },
         // The change is opened first: the light then takes the whole of it, once.
         ...(row ? [{ when: open, click: `${row} > [role="button"]`, label: "a change" }, { wait: OPENED, when: open, label: "its old and new value" }] : []),
-        { spot: [{ union: () => (row ? H.texts(H.q(row), 300).filter((e) => e.offsetWidth < 460) : H.qa(LINE).slice(0, 3)) }], pad: 16, view: { near: 1.6 } },
+        { spot: [{ union: () => (row ? H.texts(H.q(row), 300) : H.qa(LINE).slice(0, 3)) }], pad: 16, fit: "roomy", view: { near: 1.6 } },
       ],
     };
   },

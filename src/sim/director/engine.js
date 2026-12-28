@@ -653,7 +653,7 @@ export class Director {
     if ("spot" in b) {
       const targets = typeof b.spot === "function" ? b.spot(this.api(ctx)) : b.spot;
       if (!targets || (Array.isArray(targets) && !targets.length && !b.ring)) this.spot.clear();
-      else this.spot.set(targets, { mode: b.ring ? "ring" : "dim", pad: b.pad ?? 8, radius: b.radius ?? 12, dim: b.dim ?? 1, hint: b.view ?? null, fit: !!b.fit });
+      else this.spot.set(targets, { mode: b.ring ? "ring" : "dim", pad: b.pad ?? 8, radius: b.radius ?? 12, dim: b.dim ?? 1, hint: b.view ?? null, fit: b.fit || false });
       return;
     }
     if (b.scroll) return this._scroll(b, ctx);

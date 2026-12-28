@@ -192,8 +192,8 @@ check("shared: index.js gives SimRoot the share and Refresh only when live", () 
 check("shared: SimRoot drops Test voice and Refresh, renders SharedStart, keeps every other Start rule", () => {
   const s = src("src/sim/SimRoot.jsx");
   assert.ok(s.includes("const voiceNeedsTest = !shared && narrator.voiceOn && !testResult;"), "no Test-voice rule when shared");
-  assert.ok(s.includes("? <SharedStart leaving={leaving} data={sharedView} voice={voice} onStart={startRun} onExit={exit} />"), "SharedStart");
-  assert.ok(s.includes(": <BeginScreen leaving={leaving} data={begin} voice={voice} onStart={startRun} onRefresh={doRefresh} />"), "the PMO's Begin screen");
+  assert.ok(s.includes("? <SharedStart leaving={leaving} again={appKey > 0} data={sharedView} voice={voice} onStart={startRun} onExit={exit} />"), "SharedStart");
+  assert.ok(s.includes(": <BeginScreen leaving={leaving} again={appKey > 0} data={begin} voice={voice} onStart={startRun} onRefresh={doRefresh} />"), "the PMO's Begin screen");
   assert.ok(s.includes('{(phase === "rehearsing" || st.phase === "begin" || leaving) && (shared'), "Restart (phase begin) returns to SharedStart");
   assert.ok(s.includes("onRefresh={onRefresh ? doRefresh : null}"), "no Refresh on the closing card without onRefresh");
   assert.ok(s.includes("const fresh = freshnessFor(snapshot.takenAt, now, share);"), "the share's freshness rule");
