@@ -1,10 +1,10 @@
-// The invented world: SAP's project report. 510 projects of ten years, three readings, what changed between them, and the report's
+// The invented world: SAP's project report. 486 projects of ten years, three readings, what changed between them, and the report's
 // own summary tables. For this year's projects the figures are the portal's, except where DIFF says so: those are the ones the PMO
 // has to decide on in SAP Check. All amounts are multiples of 500.
 import { NAMES, CENTRES } from "./sapnames.mjs";
 import { CARRY } from "./carry.mjs";
 
-const COUNT = { 18: 8, 19: 11, 20: 16, 21: 22, 22: 34, 23: 52, 24: 84, 25: 104, 26: 122, 27: 57 };
+const COUNT = { 18: 8, 19: 11, 20: 16, 21: 22, 22: 34, 23: 52, 24: 78, 25: 96, 26: 112, 27: 57 };
 const READS = ["2026-10-08T05:10:00Z", "2026-10-14T05:05:00Z", "2026-10-15T05:10:00Z"];
 /** Ordered in SAP (commitment) on this year's projects. A3 and A7 have ordered more than was released. */
 const ORDERED = { A1: 780000, A2: 610000, A3: 2560000, A5: 640000, A7: 600000, A8: 90000, A9: 420000, M1: 1900000, I1: 2900000 };
@@ -75,7 +75,7 @@ export function buildSap({ uid, projects, past, benefits, seed = 20261015 }) {
       put(id, d, yy, { released, spent: half(released * use), ordered, budget: over && use > 1 ? amount(budget * 1.12) : budget, years: age > 0 && R() < 0.24 ? [String(1999 + yy), String(2000 + yy)] : undefined, qty: R() < 0.08 ? ((q) => [q, age === 1 ? Math.round(q * R()) : q])(2 + Math.floor(R() * 58)) : null });
     }
   }
-  if (S.size !== 510) throw new Error(`SAP: ${S.size} projects`);
+  if (S.size !== 486) throw new Error(`SAP: ${S.size} projects`);
 
   /* what changed: the reading of 14 October against 8 October, and today's against 14 October */
   const sync = READS.map(() => uid("5a900001")), changes = [], code = (k) => projects.find((p) => p._key === k).code;
@@ -98,7 +98,7 @@ export function buildSap({ uid, projects, past, benefits, seed = 20261015 }) {
     rows.push(...list.sort((a, b) => a._p - b._p || order[a.field] - order[b.field] || Math.abs(b.new - (b.old || 0)) - Math.abs(a.new - (a.old || 0)))); }
   const sap_changes = rows.map(({ _p, ...c }, i) => ({ id: rows.length - i, ...c }));
   const changed = (at) => new Set(sap_changes.filter((c) => c.at === at && c.field !== "new").map((c) => c.sap_id)).size;
-  const sap_syncs = READS.map((at, i) => ({ id: sync[i], captured_at: at, received_at: at, report_date: at.slice(0, 10), report_mode: "cached", projects: i === 2 ? 510 : 508, changed: i ? changed(at) : 0, added: i === 0 ? 508 : i === 2 ? 2 : 0, last_same_at: null }));
+  const sap_syncs = READS.map((at, i) => ({ id: sync[i], captured_at: at, received_at: at, report_date: at.slice(0, 10), report_mode: "cached", projects: i === 2 ? 486 : 484, changed: i ? changed(at) : 0, added: i === 0 ? 484 : i === 2 ? 2 : 0, last_same_at: null }));
 
   /* the report's own summary tables */
   const all = [...S.values()].sort((a, b) => (a.sap_id < b.sap_id ? -1 : 1)), F = ["total_budget", "released", "commitment", "expenditure", "available_budget"], H = ["TOTAL BUDGET", "RELEASED", "COMMITMENT", "EXPENDITURE", "AVAILABLE"];
