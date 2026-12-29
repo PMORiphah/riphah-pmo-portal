@@ -87,7 +87,7 @@ const yearIs = (y) => { const short = `${String(y).slice(2)}-${String(y + 1).sli
 const partIs = (up, eq, n) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${n}% complete`; return { kind: "part", id: `part ${up}${eq}${n}`, post: say, test: () => (p) => (up ? (eq ? percentDone(p) >= n : percentDone(p) > n) : eq ? percentDone(p) <= n : percentDone(p) < n), one: `is ${say}`, many: `are ${say}`, no: (p) => `is ${percentDone(p)}% complete, not ${say.replace(" complete", "")}` }; };
 const dayIs = (verb, real, span) => { const key = `${real ? "actual_" : ""}${verb === "start" ? "start_date" : "end_date"}`, one = real ? `${verb}ed ${span.label}` : `${verb === "start" ? "starts" : "finishes"} ${span.label}`; return { kind: "day", id: `day ${key} ${span.from} ${span.to}`, verb, real, key, span, post: `that ${real ? one : one.replace(/^(start|finish)e?s/, "$1")}`, test: () => (p) => !!p[key] && p[key] >= span.from && p[key] <= span.to, one, many: real ? one : one.replace(/^(start|finish)e?s/, "$1") }; };
 /** The projects of an answer whose conditions could not be named: they are remembered as they are. */
-const theseOf = (ids, words = "") => ({ kind: "these", id: "these", ids, these: true, words, test: () => { const set = new Set(ids); return (p) => set.has(p.id); }, one: "is one of these", many: "are among these" });
+export const theseOf = (ids, words = "") => ({ kind: "these", id: "these", ids, these: true, words, test: () => { const set = new Set(ids); return (p) => set.has(p.id); }, one: "is one of these", many: "are among these" });
 
 // ── one question ──
 /** q = understand(); prev = the talk so far (its ask decides whether "approved" is a budget or a stage). */

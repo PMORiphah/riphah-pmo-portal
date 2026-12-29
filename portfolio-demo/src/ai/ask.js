@@ -10,7 +10,7 @@ import { EXTRA, FIRST } from "./extra.js";
 import { CARDS } from "./cards.js";
 import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
 import { understand } from "./question.js";
-import { PLAIN, markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
+import { theseOf, PLAIN, markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
 import { groupProjects, groupTurn, groupsBehind, notKept, readGroup } from "./groups.js";
 import { viewOf } from "./view.js";
 import { findPeriod } from "./period.js";
@@ -117,6 +117,8 @@ function lastResort(v, q, miss) {
 
 /** Turns of phrase the subjects do not know, in the words they do. */
 const SAID = [
+  [/^\W*(?:and |so )?(?:which|what|whose) (managers?|sites?|stages?|suppliers?) (?:does|do|are|is) (?:that|this|it|they|those|these)(?: \w+)?(?: to)?\W*$/i, "by $1"],
+  [/^\W*(?:and |so )?what (?:would|should|do|can|could) (?:you|i|we) (?:tell|say to|report to|show) (?:the |my )?(?:board|directors?|boss|management|seniors?|chair\w*)\W*$/i, "where do we stand overall"],
   [/^\W*(?:who is |which is |and |show |the )*(?:the )?most (?:delayed|overdue|late) ((?:project )?managers?|sites?|campus(?:es)?|branch(?:es)?|locations?|regions?|suppliers?)\W*$/i, "which $1 has the most late projects"],
   [/\bwats\b/i, "whats"], [/^\W*(?:k|kk|okey|oki)\W*$/i, "ok"],
   [/\b(?:which|what|who are the) (?:suppliers?|supplers?|vendors?|contractors?|compan(?:y|ies)) (?:did we|have we|do we|was|were|got|has been|have been)? ?(?:pay|paid|payed) (?:the )?most (?=(?:in|during|since|last|this) )/i, "who received the most payments "], [/\bsupplers?\b/i, "suppliers"], [/\bpayed\b/i, "paid"],
@@ -305,13 +307,19 @@ export function ask(v, body, me, tables) {
     .replace(/^\W*(?:and |so )?(?:paid )?to whom\b/i, (m) => (noun === "payment" ? "Who received the largest payments" : m)).replace(/\bwhen was the (last|latest|first) one\b/i, (m, x) => (noun ? `when was the ${x} ${noun}` : m)).replace(/^\W*(?:please )?(?:sort|order|rank) (?:them|these|those|the list)(?: all)? by (?:budget|size|amount|cost|value)\b/i, "the 15 largest of them").replace(/^(\W*(?:and |so )?)which project has the (most|least)\W*$/i, (m, x, y) => (ctx.talk?.conds?.length ? `${x}which of them has the ${y}` : m))
     .replace(/^\W*(?:and |but |so )?(?:just |only |show )?(?:me )?(?:the )?(critical|high|medium|low)(?: ones| risks)?\W*$/i, (m, x) => (/ risks? /.test(` ${wordsOf(ctx.asked || "").join(" ")} `) && !ctx.talk?.conds?.some((c) => c.kind !== "risk") && !ctx.on?.project ? `Show me the ${x.toLowerCase()} risks` : m));
   const lost = /^(?:not understood|found)$/;
+  // An answer that names all its projects can be gone on with: "and by site?", "per manager?".
+  const behind = (answer) => {
+    const m = /^\*\*(\d+) (?:[\w-]+ ){0,3}?projects?( needs? attention)?\b/.exec(String(answer).replace(/\u00a0/g, " ")); if (!m || !q || q.on.project) return null;
+    if (m[2]) { const c = PLAIN.attention(); return v.projects.filter(c.test(v)).length === Number(m[1]) ? { conds: [c], fresh: [], ask: "list", field: "" } : null; }
+    const ids = v.projects.filter((p) => answer.includes(p.name)).map((p) => p.id); return ids.length === Number(m[1]) && ids.length < v.projects.length ? { conds: [theseOf(ids)], fresh: [], ask: "list", field: "" } : null;
+  };
   const done = (r1, on) => {
     const r0 = q?.back || goes ? scoped(v, r1, r1.on?.project ? null : q?.back ? on : ctx.on, q) : r1;
     const about = r0.kind === "overview" && r0.projects?.length === 1 ? v.project(r0.projects[0].id) : null, r = about && !r0.answer.includes(about.name) ? { ...r0, answer: `**${about.name}**${about.campus ? `, ${about.campus}` : ""}\n\n${r0.answer}` } : r0;
     const out = { answer: quoted(r.answer).replace(/ (?:are|is) with “([^”]+)” in the name/, (m, x) => `${/ is /.test(m) ? " has" : " have"} “${x}” in the name`), headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
     const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
-    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) : null, whole: r.whole, groups: r.groups || (!talk && q && !lost.test(r.kind || "") ? groupsBehind(v, q) : null) });
+    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) || behind(out.answer) : null, whole: r.whole, groups: r.groups || (!talk && q && !lost.test(r.kind || "") ? groupsBehind(v, q) : null) });
     return out;
   };
   // "Which projects?" after an answer about their budget: that answer, with its list.
