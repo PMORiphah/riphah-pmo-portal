@@ -67,7 +67,7 @@ Nothing typed, no names (not even one from a prepared link), no uploaded files.
 | `tab_view` | a page opened | `tab` (see the table below) |
 | `project_opened` | a project opened | `project_code` (fictional) |
 | `role_switch` | role changed in the bar | `from`, `to` |
-| `feature_used` | filter, search, upload, export, report print, assistant question, presentation opened, own project list imported, Make it yours, prepared link, currency switch, reset | `feature`, plus `control` / `type` / `tab` / `currency`… |
+| `feature_used` | filter, search, upload, export, report print, assistant question, presentation opened, own project list (`own_list_open` = its window opened, `own_list_imported` = brought in; only the kind of file, never its content or its name), Make it yours, prepared link, currency switch, reset | `feature`, plus `control` / `type` / `tab` / `currency`… |
 | `cta_click` | "Want this for your organisation?" / Upwork link | `where` (bar, bar_menu, entry, tour_end) |
 | `heartbeat` | every 30 s while the tab is visible | `seconds` |
 

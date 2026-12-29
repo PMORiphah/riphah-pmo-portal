@@ -15,6 +15,7 @@ import { importLines, asTyped, FIELD_NAMES, PRIORITY_NAMES } from "./importText.
 import { sampleList, templateList, SAMPLE_NAME } from "./sampleFiles.js";
 import { lateByImport, hangingOn, isSample } from "./ownData.js";
 import { CHOICES } from "./projectValues.js";
+import { track } from "../demoAnalytics.js";
 
 const BIGGEST_FILE = 20 * 1048576, FIRST_ROWS = 5, MOST_ROWS = 60, NOTE = "A snapshot of today’s portfolio is saved first. The Activity Log can bring it back.";
 const num = (n) => Number(n || 0).toLocaleString("en"), count = (n, one, many = one + "s") => `${num(n)} ${n === 1 ? one : many}`;
@@ -109,6 +110,7 @@ export function DemoImport({ T, session, onImported, onClose, kit }) {
     setError(""); setStep("saving"); setProgress({ text: "", percent: 1 });
     try {
       const done = await saveImport(plan, { supa: kit.supa, session, lookups: portal.current.lookups, fileName: file.name, keepOthers: keep, onStep: (text, percent) => alive.current && setProgress({ text, percent }) });
+      track("feature_used", { feature: "own_list_imported", type: file?.sample ? "example" : /\.csv$/i.test(file?.name || "") ? "csv" : "xlsx" });      // never its content, nor its name
       if (alive.current) { setResult(done); setStep("done"); }
     } catch (e) {
       console.warn("import:", e);

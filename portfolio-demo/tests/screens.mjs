@@ -4,12 +4,14 @@
 //   looks-1600x1200          the six looks, each with its own picture of the budget
 //   phones-1600x1200         three phones
 //   desktop-1 … desktop-9    single screens, 1440 × 900 at 2×        phone-1 … phone-3   390 × 844 at 3×
-// Fictional data only, like everything in the demo. The demo bar is hidden on the product shots; the guided tour keeps it.
+// Fictional data only, like everything in the demo. The demo bar and the robot in the corner are hidden on the product shots; the
+// guided tour keeps them. A full run takes the pictures of earlier versions away.
 import { chromium } from "./pw.mjs"; import http from "node:http"; import fs from "node:fs";
 const ROOT = new URL("../", import.meta.url), plain = process.argv.slice(2).filter((a, i, all) => !a.startsWith("--") && !(all[i - 1] || "").startsWith("--"));
 const file = plain[0] || new URL("dist/index.html", ROOT).pathname, OUT = new URL("screenshots/", ROOT).pathname;
 const at = process.argv.indexOf("--only"), only = at < 0 ? null : process.argv[at + 1].split(","), want = (k) => !only || only.includes(k);
 fs.mkdirSync(OUT, { recursive: true });
+if (!only) for (const f of fs.readdirSync(OUT)) fs.rmSync(OUT + f, { force: true });
 const html = fs.readFileSync(file), srv = http.createServer((q, r) => { const y = /^\/(\?|$)/.test(q.url); r.writeHead(y ? 200 : 404, { "content-type": "text/html" }); r.end(y ? html : ""); });
 await new Promise((ok) => srv.listen(0, ok));
 const base = `http://localhost:${srv.address().port}/`;
@@ -17,9 +19,9 @@ const b = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftsha
 const errs = [], STORY = "ET.272010-05";
 const shotOf = async (name, pg, o = {}) => { await pg.screenshot({ path: `${OUT}${name}.png`, timeout: 90000, ...o }); console.log(`  ${name}.png`); };
 const wait = (pg, ms) => pg.waitForTimeout(ms);
-const noBar = (pg) => pg.addStyleTag({ content: "#demo-shell{display:none!important} :root{--demo-bar:0px!important} #root{margin-top:0!important} [data-demo-notice]{display:none!important}" });
+const noBar = (pg, robot) => pg.addStyleTag({ content: (robot ? "" : '[data-tour="assistant-launcher"]{display:none!important} ') + "#demo-shell{display:none!important} :root{--demo-bar:0px!important} #root{margin-top:0!important} [data-demo-notice]{display:none!important}" });
 
-async function open({ width, height, scale, phone = false, look = "original-dark", role = "pmo", bar = false }) {
+async function open({ width, height, scale, phone = false, look = "original-dark", role = "pmo", bar = false, robot = false }) {
   const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, isMobile: phone, hasTouch: phone, colorScheme: "dark" });
   await ctx.route("**/*", (rt) => { const u = rt.request().url(); return u.startsWith(base) || /^(data|blob):/.test(u) ? rt.continue() : rt.abort(); });
   await ctx.addInitScript((k) => { try { if (localStorage.getItem("shots")) return; localStorage.setItem("shots", "1"); sessionStorage.setItem("cpp-demo-notice", "pmo,project_manager,guest");
@@ -28,7 +30,7 @@ async function open({ width, height, scale, phone = false, look = "original-dark
   await pg.goto(`${base}?role=${role}`);
   const ready = () => pg.waitForFunction((k) => window.__DEMO__?.nav && document.documentElement.dataset.front === "in" && !document.getElementById("pmo-apply") && (/^original/.test(k) || document.documentElement.getAttribute("data-theme") === k), look, { timeout: 60000 });
   await ready(); await wait(pg, 800); await ready();
-  if (!bar) await noBar(pg);
+  if (!bar) await noBar(pg, robot);
   if (!phone) await pg.mouse.move(2, height - 2);
   await wait(pg, 3500);   // figures have counted up, charts are drawn
   return { ctx, pg };
@@ -51,7 +53,7 @@ if (want("desktop") || want("cover")) {
   await ctx.close();
 }
 if (want("desktop")) {
-  const { ctx, pg } = await open({ width: 1440, height: 900, scale: 2 });
+  const { ctx, pg } = await open({ width: 1440, height: 900, scale: 2, robot: true });
   await pg.locator('[aria-label*="ssistant"]').first().click(); await wait(pg, 1500);
   const box = pg.locator("textarea").last(); await box.fill("Which projects are behind schedule?"); await box.press("Enter"); await wait(pg, 7000);
   await shotOf("desktop-8-assistant", pg); await ctx.close();

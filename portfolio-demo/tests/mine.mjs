@@ -79,7 +79,7 @@ t = await text(); ok((await pg.evaluate(() => window.__DEMO_BRAND__.currency)) =
 const ph = await page({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 ok(await ph.evaluate(() => document.scrollingElement.scrollWidth) <= 390, "phone: no sideways scrolling");
 if (!(await ph.locator('[data-demo="customise"]').first().isVisible())) await ph.locator('[data-demo="more"]').first().click();
-await ph.locator('[data-demo="customise"]:visible, [data-demo="customise-s"]:visible').first().click(); await ph.locator("[data-customise]").waitFor(); await ph.waitForTimeout(1600);
+await ph.locator('[data-demo="customise"]:visible, [data-demo="customise-s"]:visible').first().click(); await ph.locator("[data-customise]").waitFor(); await ph.waitForFunction(() => document.querySelector("[data-customise]").getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 15000 }).catch(() => {}); await ph.waitForTimeout(600);   // it has slid in
 const w = await ph.evaluate(() => { const r = document.querySelector("[data-customise]").getBoundingClientRect(); return [r.left, r.right, r.bottom].map(Math.round); });
 ok(w[0] >= 0 && w[1] <= 390 && w[2] <= 845, `phone: the panel is on the screen (${w})`); await ph.screenshot({ path: `${out}/phone-panel.png` });
 ok(!errs.length, `no errors ${[...new Set(errs)].slice(0, 3)}`); ok(!outside.length, `nothing asked outside ${outside[0] || ""}`);

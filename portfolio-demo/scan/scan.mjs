@@ -24,6 +24,7 @@ export const PATTERNS = [
   ["real site code", /\bG-7\b|\bI-14\b/],
   ["real project code", /\b(?:IT|RU)\.[12]\d{5}-\d{2}\b/],                 // the demo's own codes start with ET. and EU.
   ["real presentations site", /pmo-presentations\.vercel/i],
+  ["the real sign-in's captcha", /hcaptcha/i],
   ["real proposal-system name", /\bE-?PDD(?![a-z])/],          // also EPDD_ file names; not the lower-case table names
   ["real portal's own image files", /campus-bg(-mobile)?\.jpg|icon-192\.png|\bemail\/(login|after-signin)/],   // photos / screenshots of the real portal
 ];

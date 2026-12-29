@@ -21,4 +21,6 @@ export const JOINED_RULES = [
   ["BoardReport: six figures", "The five figures the Board follows each month", "The figures the Board follows each month"],
   // Wide answer tables fit the panel: no heading breaks inside a word (the columns: rules/assistant.mjs)
   ["Markdown: headings stay whole", 'whiteSpace: b.head.length > 3 ? "normal" : "nowrap",\n                    borderBottom', 'whiteSpace: b.head.length > 3 ? "normal" : "nowrap", overflowWrap: "normal", paddingInline: b.head.length > 4 ? 7 : 10,\n                    borderBottom'],
+  // The demo has no sign-in, so the portal's "I am human" check (an outside service) stays out of the page
+  ["App: no captcha", 'import { CaptchaBox, CAPTCHA_ON, captchaBody } from "./Captcha.jsx";', "const CaptchaBox = () => null, CAPTCHA_ON = false, captchaBody = () => ({});"],
 ];

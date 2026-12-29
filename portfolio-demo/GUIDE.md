@@ -110,7 +110,10 @@ In `portfolio-demo/screenshots/`:
 ## F. Good to know
 
 - Everything a visitor changes stays in their own browser. Every visitor starts from the same
-  invented data, and **Reset demo** (in the ⋯ menu) puts it back.
+  invented data, and **Reset the demo** (in the ⋯ menu) puts it back.
+- A visitor can bring their **own project list** (Excel or CSV): ⋯ menu → **Bring your project list**, or
+  at the end of **Make it yours**. The whole portal then works on their projects. The file is read in
+  their browser and never sent anywhere.
 - The demo is hidden from search engines (`noindex`). Visitors arrive through your links.
 - It works only at its own address and refuses to run inside another site's page.
 - Copying the file is still technically possible (no web page can prevent that). The copyright
