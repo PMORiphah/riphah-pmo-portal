@@ -1803,6 +1803,9 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
   const [hover,   setHover]   = useState(false);
   // Keyboard focus on the pencil shows it as a hover does (it is hidden at rest).
   const [penFocus, setPenFocus] = useState(false);
+  // The edit window belongs to the card for React, so the pointer never "left" the card: without this its
+  // hover text stayed open over the page after saving (29 Dec 2026).
+  useEffect(() => { setHover(false); }, [editing]);
   const displayVal = useCountUp(editing ? null : value);
 
   const startEdit = () => {

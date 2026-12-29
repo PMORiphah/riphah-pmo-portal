@@ -291,7 +291,7 @@ export function PageHero({ T, kicker, icon:Icon, title, sub, switches, actions, 
           {kicker && <div style={{ display:"flex", alignItems:"center", gap:7, ...TYPE.label, letterSpacing:"0.12em", color:accent }}>
             {Icon && <Icon size={13} strokeWidth={2.2} />}<span>{kicker}</span></div>}
           {title && <h2 style={{ margin:`${kicker ? 6 : 0}px 0 0`, fontFamily:brandSerif(), fontWeight:600,
-            fontSize: compact ? 21 : 28, lineHeight:1.18, letterSpacing:"-0.01em", color:fg, overflowWrap:"anywhere" }}>{title}</h2>}
+            fontSize: compact ? 21 : 28, lineHeight:1.18, letterSpacing:"-0.01em", color:fg, overflowWrap:"anywhere" }}>{typeof title === "string" ? title.replace(/PKR (?=[-−]?\d)/g, "PKR\u00a0") : title}</h2>}
           {sub && <div style={{ ...TYPE.bodySm, color:fgSoft, marginTop:5, lineHeight:1.5 }}>{sub}</div>}
         </div>
         {(switches || actions) && !splitRow && <div style={{ display:"flex", flexWrap:"wrap", gap:SP.sm, alignItems:"center",
