@@ -2,7 +2,7 @@
 // Each one is put together from what the portal holds about the project; nothing is sent or saved here. "Try again" gives
 // another version: the same facts in other words, or the next risk or lesson that fits.
 import { STAGE, addDays, clip, countOf, daysBetween, listOf, lowWords, money, quoted, sumOf, upperFirst, when, wordFor } from "./say.js";
-import { attention, firstName, lowerStart, monthName, percentDone } from "./facts.js";
+import { attention, firstName, holdUp, lowerStart, monthName, percentDone } from "./facts.js";
 import { newest } from "./view.js";
 import { polish } from "./writer.js";
 
@@ -24,8 +24,8 @@ const pick = (list, n) => { const some = list.filter(Boolean); return some[n % s
 
 // ── to the project manager ──
 /** "Please send an update": what the office needs to know next, by where the project stands. */
-function askUpdate(v, p, { remind, note, n }) {
-  const w = lowWords(), who = v.managers(p.id).map(callName), end = when(p.end_date), done = percentDone(p), left = v.items(p.id).filter((d) => !v.arrived(d)), day = workday(v, 3), asked = v.waiting(p.id);
+function askUpdate(v, p, { remind, note, n, to }) {
+  const w = lowWords(), who = (to ? [to] : v.managers(p.id)).map(callName), end = when(p.end_date), done = percentDone(p), left = v.items(p.id).filter((d) => !v.arrived(d)), day = workday(v, 3), asked = v.waiting(p.id);
   const names = listOf(left.slice(0, 5).map(itemName)), more = left.length > 5 ? ` and ${wordFor(left.length - 5)} more` : "", soon = p.end_date ? daysBetween(v.today, p.end_date) : null;
   const open = remind
     ? pick([`this is a short reminder: ${asked ? `on ${when(asked)} ` : ""}we asked for an update on ${p.name} and have not had it yet. Please send it by ${day}.`, `we are still waiting for the update on ${p.name}${asked ? ` that we asked for on ${when(asked)}` : ""}. Please send it by ${day}, even if some points are still open.`], n)
@@ -41,6 +41,21 @@ function askUpdate(v, p, { remind, note, n }) {
   const items = left.length && v.running(p) ? pick([`For ${left.length === 1 ? "the item" : `the ${wordFor(left.length)} items`} still to come (${names}${more}), please say whether ${left.length === 1 ? "it is" : "they are"} ordered and when ${left.length === 1 ? "it arrives" : "they arrive"}.`, `Please add the delivery ${left.length === 1 ? "date" : "dates"} for ${names}${more}.`], n) : "";
   const facts = !items && v.approved(p) && Number(p.amount_released) > Number(p.payments_made || 0) && p.workflow_stage !== "closed" ? `${money(Number(p.amount_released) - Number(p.payments_made || 0))} of the released budget has not been paid out yet; please say what it is for and when the next invoice is due.` : "";
   return { text: [`Dear ${listOf(who) || w.manager},`, "", [open, note && polish(note, { field: "note" })].filter(Boolean).join(" "), "", [now, items, facts].filter(Boolean).join(" "), "", "Thank you,", w.office].join("\n") };
+}
+/** One message to a project manager about several projects: those that are late, else what needs a look. → { text, list } */
+export function askPerson(v, person, late) {
+  const w = lowWords(), mine = v.capex.filter((p) => v.managerIds(p.id).includes(person.id) && p.workflow_stage !== "closed"), slow = mine.filter((p) => v.running(p) && (v.late(p) || v.behind(p))), hot = attention(v, mine).map((x) => x.p);
+  const list = (slow.length ? slow : late ? [] : hot.length ? hot : mine.filter((p) => v.running(p))).slice(0, 5), n = turnOf(`person/${person.id}`);
+  if (list.length < 2) return { list, text: list.length ? askUpdate(v, list[0], { remind: false, n, to: person.name }).text : "" };
+  const line = (p) => { const done = percentDone(p), end = when(p.end_date); return `- ${p.name}: ${v.late(p) ? `the planned finish of ${end} has passed and the portal shows ${done}%. When will it be finished, and what is holding it up?` : v.behind(p) ? `${done}% complete with ${v.timeGone(p)}% of the time gone. What is behind, and how do you plan to catch up?` : v.running(p) ? `${done}% complete, planned to finish on ${end}. Does that date still hold?` : `at ${(STAGE[p.workflow_stage] || "review").toLowerCase()} at the moment. Is anything still missing from your side?`}`; };
+  return { list, text: [`Dear ${callName(person.name)},`, "", pick([`please send us a short update on these ${wordFor(list.length)} projects by ${workday(v, 3)}:`, `we are putting the latest figures together and need a word from you on ${wordFor(list.length)} projects by ${workday(v, 3)}:`], n), "", ...list.map(line), "", "Thank you,", w.office].join("\n") };
+}
+/** A manager's own update: what the portal holds about the project, in the manager's words. Only what is new on site is missing. */
+export function ownUpdate(v, p) {
+  const done = percentDone(p), items = v.items(p.id), here = items.filter(v.arrived), left = items.filter((d) => !v.arrived(d)), end = when(p.end_date), released = Number(p.amount_released) || 0, paid = Number(p.payments_made) || 0;
+  const some = (list) => listOf([...list.slice(0, 4).map(itemName), ...(list.length > 4 ? [`${wordFor(list.length - 4)} more`] : [])]), up = v.running(p) && left.length ? holdUp(v, p) : "";
+  const state = p.workflow_stage === "closed" ? "The project is closed." : v.late(p) ? `We are at ${done}%. The planned finish of ${end} has passed.` : v.behind(p) ? `We are at ${done}% with ${v.timeGone(p)}% of the time gone, so we are behind the plan. The planned finish is ${end}.` : v.running(p) && done ? `We are at ${done}%, in line with the plan. The planned finish is ${end}.` : v.running(p) ? `The project is approved; the work has not started yet. The planned finish is ${end}.` : `The project is at ${(STAGE[p.workflow_stage] || "review").toLowerCase()}.`;
+  return [state, items.length && v.running(p) && (here.length ? `Arrived so far: ${some(here)} (${here.length} of ${countOf(items.length, "item")}).` : `None of the ${countOf(items.length, "item")} has arrived yet.`), left.length && v.running(p) && (/^still to come:/.test(up) ? upperFirst(up) : `Still to come: ${some(left)}.`), released > 0 && `${money(released)} of the budget is released and ${paid ? `${money(paid)} is paid` : "nothing is paid yet"}.`, "New since the last update: [please add what happened on site]."].filter(Boolean).join("\n\n");
 }
 /** "Please send the status" of a project of an earlier year. */
 function askStatus(v, p, { n }) {

@@ -4,7 +4,8 @@
 import { answer as engine } from "./engine.js";
 import { polish as opened } from "./opening.js";
 import { BOOKS, NOT_FOR } from "./books.js";
-import { draft } from "./drafts.js";
+import { askPerson, draft, ownUpdate } from "./drafts.js";
+import { approvedIn, behindFigures, forDecision, monthProjects } from "./why.js";
 import { TOPICS } from "./topics.js";
 import { EXTRA, FIRST } from "./extra.js";
 import { CARDS } from "./cards.js";
@@ -17,7 +18,7 @@ import { findPeriod } from "./period.js";
 import { CURRENCIES, compact } from "../demoWords.js";
 import { MANY, find, searchWords } from "./find.js";
 import { chip, page, projectSource, pastChip, nextQuestions, documentSource, photoSource } from "./facts.js";
-import { STAGE, brandNow, bullets, quoted, clip, countOf, listOf, lowWords, money, rateNow, upperFirst, wordsOf } from "./say.js";
+import { STAGE, brandNow, bullets, quoted, clip, countOf, listOf, lowWords, money, rateNow, upperFirst, when, wordsOf } from "./say.js";
 
 /** What the last answers were about, by their own text: the panel sends the words of a conversation back, nothing else. */
 const turns = new Map();
@@ -117,6 +118,8 @@ function lastResort(v, q, miss) {
 
 /** Turns of phrase the subjects do not know, in the words they do. */
 const SAID = [
+  [/\b(?:which|what) (?:approvals?|decisions?) (?:are|is) (?:still )?(?:waiting|pending|open|stuck|outstanding|due)(?: (?:at|with|in|for|from))? (?:the )?(finance|executive|management)(?: (?:review|director))?\b/i, "which projects are at $1 review"],
+  [/\b(?:summari[sz]e|sum up|recap)(?: me| for me)?(?: the)? (last|past|previous|this) (month|week)\b/i, (m, x, y) => `what happened ${/this/i.test(x) ? "this" : "last"} ${y}`],
   [/^\W*(?:and |so )?(?:which|what|whose) (managers?|sites?|stages?|suppliers?) (?:does|do|are|is) (?:that|this|it|they|those|these)(?: \w+)?(?: to)?\W*$/i, "by $1"],
   [/^\W*(?:and |so )?what (?:would|should|do|can|could) (?:you|i|we) (?:tell|say to|report to|show) (?:the |my )?(?:board|directors?|boss|management|seniors?|chair\w*)\W*$/i, "where do we stand overall"],
   [/^\W*(?:who is |which is |and |show |the )*(?:the )?most (?:delayed|overdue|late) ((?:project )?managers?|sites?|campus(?:es)?|branch(?:es)?|locations?|regions?|suppliers?)\W*$/i, "which $1 has the most late projects"],
@@ -169,13 +172,43 @@ function ownBar(v, text) {
 }
 
 /** "Draft a lesson from X", "draft an update request for X": the text of the portal's own draft buttons. */
-const DRAFT = /^\W*(?:please )?(?:draft|write|compose|prepare)\b.*?\b(update request|request for an update|reminder|update|reply|answer|lesson|risk|summary|monthly report|report|status request|purchase request|pr note|note)\b/i;
+const DRAFT = /^\W*(?:(?:can|could|would|will) you (?:please )?|please |kindly )?(?:draft|write|compose|prepare)\b.*?\b(update request|request for an update|reminder|update|reply|answer|lesson|risk|summary|monthly report|report|status request|purchase request|pr note|note|status|e-?mails?|mails?|messages?|letters?)\b/i;
+const LETTER = /^(?:update|reminder|status|e-?mail|mail|message|letter|request for)/, SLOW = /\b(?:late|delayed|behind|overdue|slow|slipping|past (?:their|the) (?:planned )?finish)\b/i;
 function drafted(v, text, q) {
-  const m = DRAFT.exec(text); if (!m || !v.isPmo) return null;
-  const word = m[1].toLowerCase(), p = q.on.project, past = q.on.past, kind = /summary|report/.test(word) ? "monthly_summary" : /status/.test(word) || (/update|reminder/.test(word) && past) ? "ask_status" : /update|reminder/.test(word) ? "ask_update" : /reply|answer/.test(word) ? "reply" : /lesson/.test(word) ? "lesson" : /risk/.test(word) ? "risk" : "pr_note";
+  const m = DRAFT.exec(text) || (v.isPmo && q.names.people.length && /^\W*(?:please )?(?:draft|write|compose)\b()/i.exec(text)); if (!m) return null;
+  const word = (m[1] || "message").toLowerCase();
+  if (v.isManager) return ownDraft(v, word, q, text);
+  if (!v.isPmo) return LETTER.test(word) ? reply(`I write drafts for the ${lowWords().office} and the ${lowWords().managers}. You can put a question on **Updates**, in the project's thread; the ${lowWords().manager} and the ${lowWords().office} see it there.`, ["Which projects need attention this week?", ...starters(v)], "how-to") : null;
+  if (LETTER.test(word) && !q.on.project && !q.on.past) return letter(v, text, q);
+  const p = q.on.project, past = q.on.past, kind = /summary|report/.test(word) ? "monthly_summary" : (/status/.test(word) && !p) || (LETTER.test(word) && past) ? "ask_status" : LETTER.test(word) ? "ask_update" : /reply|answer/.test(word) ? "reply" : /lesson/.test(word) ? "lesson" : /risk/.test(word) ? "risk" : "pr_note";
   const r = draft(v, { action: "draft", kind, project_id: p?.id, past_project_id: past?.id, context: /reminder/.test(word) ? "reminder" : "" }), t = r?.text || (r?.title ? [`**${r.title}**`, r.body || r.lesson || r.description || r.mitigation].filter(Boolean).join("\n\n") : typeof r?.draft === "string" ? r.draft : "");
   if (!t) return kind === "monthly_summary" || p || past ? null : reply(`Name the project, and I draft it. For example: “${text.replace(/[.?!]+$/, "")} for ${v.projects[0]?.name || "a project"}”.`, starters(v), "help");
-  return { answer: [t, "", "This is a draft. Nothing has been sent or saved; the same draft waits behind the button on the page itself."].join("\n"), kind: "draft", projects: p ? [chip(p)] : [], sources: p ? [projectSource(p)] : [], followups: p ? nextQuestions(v, p) : starters(v).slice(0, 2) };
+  const other = p && q.names.people[0] && !v.managerIds(p.id).includes(q.names.people[0].id) && v.managers(p.id).length ? `${p.name} is managed by ${listOf(v.managers(p.id))}, so the draft goes there. ` : "";
+  return { answer: [t, "", `${other}This is a draft. Nothing has been sent or saved; the same draft waits behind the button on the page itself.`].join("\n"), kind: "draft", projects: p ? [chip(p)] : [], sources: p ? [projectSource(p)] : [], followups: p ? nextQuestions(v, p) : starters(v).slice(0, 2) };
+}
+
+/** A message to one manager about the projects that are late, or, without a name, who would get one. */
+function letter(v, text, q) {
+  const who = [q.on.person, ...q.names.people].find((x) => x && v.capex.some((p) => v.managerIds(p.id).includes(x.id))), late = SLOW.test(text), w = lowWords();
+  if (who) {
+    const { text: t, list } = askPerson(v, who, late);
+    if (!t) return reply(`${who.name} has no ${late ? "late project" : "project under way"} at the moment, so there is nothing to ask for.`, [`How are the projects of ${who.name} doing?`, "Which projects are late?"], "draft");
+    return { answer: [t, "", `This is a draft. Nothing has been sent; on **Updates** you ask for each update by itself, and the ${w.manager} answers there.`].join("\n"), kind: "draft", projects: list.map(chip), sources: [page("Project register", "proj"), page("Updates", "upd")], followups: [`Why is ${list[0].name} late?`, `How is ${list[0].name} doing?`].slice(late || v.late(list[0]) || v.behind(list[0]) ? 0 : 1) };
+  }
+  const some = v.capex.filter((p) => v.running(p) && (v.late(p) || v.behind(p)))[0] || v.capex.find((p) => v.running(p)) || v.capex[0], ex = some ? [`Draft an update request for ${some.name}`, ...v.managers(some.id).slice(0, 1).map((name) => `Draft an email to ${name}`)] : starters(v);
+  if (q.names.people[0]) return reply(`**${q.names.people[0].name}** manages no project of this year. I write messages to ${w.managers} about their projects.`, ex, "draft");
+  if (!late && !/\b(?:managers?|everyone|everybody|all of them|them)\b/i.test(text)) return reply(`I write messages to ${w.managers} about their projects. Name the project or the ${w.manager}, for example: “${ex[0]}”.`, ex, "help");
+  const by = new Map(); for (const p of v.capex.filter((x) => v.running(x) && (v.late(x) || v.behind(x)))) for (const name of v.managers(p.id)) by.set(name, [...(by.get(name) || []), p.name]);
+  if (!by.size) return reply("No project is late at the moment, so there is nobody to write to.", ["What is due in the next 30 days?", "Where do we stand overall?"], "draft");
+  return { answer: [`${upperFirst(countOf(by.size, w.manager, w.managers))} ${by.size === 1 ? "has" : "have"} a late project. Name one, and I write the message:`, "", bullets([...by].map(([name, list]) => `**${name}:** ${listOf(list)}`))].join("\n"), kind: "draft", projects: [], sources: [page("Performance", "perf")], followups: [...by.keys()].slice(0, 3).map((name) => `Draft an email to ${name} about the late projects`) };
+}
+/** A project manager asks for a draft: the own update, from what the portal holds. */
+function ownDraft(v, word, q, text) {
+  if (!/^(?:update|status|report|summary|reply|answer|e-?mail|mail|message|letter|note)/.test(word) || q.on.past) return null;
+  const w = lowWords(), asked = v.capex.find((p) => v.waiting(p.id)), p = q.on.project || (q.any ? null : asked);
+  if (!p) return q.any ? null : reply(`Name the project, and I draft it. For example: “${text.replace(/[.?!]+$/, "")} for ${v.capex.find((x) => v.running(x))?.name || v.capex[0]?.name || "a project"}”.`, starters(v), "help");
+  const day = v.waiting(p.id);
+  return { answer: [`**${p.name}**`, "", ownUpdate(v, p), "", `This is a draft from what the portal holds; nothing has been posted. ${day ? `The ${w.office} asked for this update on ${when(day)}: the form is on **Updates**, in the project's thread.` : "Add what is new, then post it on **Updates**, in the project's thread."}`].join("\n"), kind: "draft", projects: [chip(p)], sources: [projectSource(p), page("Updates", "upd")], followups: nextQuestions(v, p) };
 }
 
 // ── what an answer is about, when the question did not say it ──
@@ -206,13 +239,13 @@ const SIGNS = { "€": "euro", "£": "pound", "$": "dollar" }, SIZE = { k: 1e3, 
 /** A sum in another of the demo's currencies, counted over into the one of the page. → { text, note } or null */
 function inHomeCurrency(raw) {
   const words = Object.keys(CODE_OF).sort((a, b) => b.length - a.length).join("|"), num = "(\\d[\\d,.]*)\\s*(k|thousand|mn|mio|m|millions?|bn|billion)?";
-  const m = new RegExp(`(?:([€£$])\\s?|\\b(${words})\\s)${num}(?![\\w%])`, "i").exec(raw), n = m ? null : new RegExp(`(?<![\\w.,])${num}\\s*(?:([€£$])|(${words})\\b)`, "i").exec(raw), hit = m || n;
+  const m = new RegExp(`(?:([€£$])\\s?|\\b(${words})\\s)${num}(?![\\w%])`, "i").exec(raw), n = m ? null : new RegExp(`(^|[^\\w.,])${num}\\s*(?:([€£$])|(${words})\\b)`, "i").exec(raw), hit = m || n;
   if (!hit) return null;
-  const [sign, word, digits, size] = m ? [m[1], m[2], m[3], m[4]] : [n[3], n[4], n[1], n[2]], code = CODE_OF[SIGNS[sign] || word.toLowerCase()], home = brandNow().currency;
+  const [sign, word, digits, size] = m ? [m[1], m[2], m[3], m[4]] : [n[4], n[5], n[2], n[3]], from = hit.index + (n ? n[1].length : 0), to = hit.index + hit[0].length, code = CODE_OF[SIGNS[sign] || word.toLowerCase()], home = brandNow().currency;
   if (!code || code === home || !CURRENCIES[home]) return null;
   const amount = Number(digits.replace(/,(?=\d{3})/g, "").replace(/[.,]$/, "")) * (SIZE[(size || "").toLowerCase()] || 1), here = (amount * CURRENCIES[code].rate) / rateNow(); if (!Number.isFinite(here)) return null;
   const label = (x, c) => `${compact(x)} ${CURRENCIES[c].many}`;
-  return { text: `${raw.slice(0, hit.index)}${Math.round(here)} ${CURRENCIES[home].many}${raw.slice(hit.index + hit[0].length)}`, note: `${upperFirst(label(amount, code))} ${here === amount ? "are" : "are about"} ${label(here, home)} at the demo's sample rate.` };
+  return { text: `${raw.slice(0, from)}${Math.round(here)} ${CURRENCIES[home].many}${raw.slice(to)}`, note: `${upperFirst(label(amount, code))} ${here === amount ? "are" : "are about"} ${label(here, home)} at the demo's sample rate.` };
 }
 
 // ── going on with the talk (talk.js keeps its conditions) ──
@@ -321,7 +354,7 @@ export function ask(v, body, me, tables) {
     const out = { answer: quoted(r.answer).replace(/ (?:are|is) with “([^”]+)” in the name/, (m, x) => `${/ is /.test(m) ? " has" : " have"} “${x}” in the name`), headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
     const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
-    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) || behind(out.answer) : null, whole: r.whole, groups: r.groups || (!talk && q && !lost.test(r.kind || "") ? groupsBehind(v, q) : null) });
+    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, kind: r.kind, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) || behind(out.answer) : null, whole: r.whole, groups: r.groups || (!talk && q && !lost.test(r.kind || "") ? groupsBehind(v, q) : null) });
     return out;
   };
   // "Which projects?" after an answer about their budget: that answer, with its list.
@@ -350,6 +383,16 @@ export function ask(v, body, me, tables) {
   q = understand(text, v, ctx);
   const sketch = drafted(v, raw, q);
   if (sketch) return done(sketch, q.on);
+  // "Why?" behind the overview, the two indexes or the released budget; "which projects are those?" behind a month.
+  const cause = !body?.half && behindFigures(v, raw, ctx, q, !!last);
+  if (cause?.of) { const r = ask(v, { question: `Why is ${cause.of.name} late?`, history: [], half: true }, me, tables), more = r.kind === "why" ? `\n\n${r.answer.split("\n").slice(1).join("\n").trim()}` : ""; return done({ ...r, answer: `${cause.line}${more}`, kind: "why" }, { project: cause.of }); }
+  if (cause) return done(cause, {});
+  const passed = !body?.half && approvedIn(v, text, q);
+  if (passed) return done(passed, {});
+  const those = last && !body?.half && monthProjects(ctx, raw);
+  if (those) return ask(v, { question: those, history: [] }, me, tables);
+  const top = !body?.half && !q.any && forDecision(v, raw);
+  if (top) { const r = ask(v, { question: top, history: [], half: true }, me, tables), known = turns.get(r.answer) || {}; return done({ ...r, answer: `This is what waits for senior management.\n\n${r.answer}`, list: known.list, talk: known.talk, engine: known.engine }, {}); }
   const asked = change(text, v, q);
   if (asked) return done(asked, q.on);
   // "What does finance review mean?" in the middle of a talk asks for the word, not for the projects of the talk.

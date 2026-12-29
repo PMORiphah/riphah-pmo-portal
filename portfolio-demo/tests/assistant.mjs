@@ -343,6 +343,44 @@ for (const [what, change] of [["nothing approved", { workflow_stage: "df_review"
   for (const [code, c] of Object.entries(CURRENCIES)) if (code !== CUR) { const x = 1e5, set = capex.filter((p) => num(p.df_recommended_amount) > x * c.rate), a = await turn("pmo", [], `projects over 100 thousand ${c.many}`); if (!N(set.length).test(first(a)) || !/sample rate/.test(a)) fail(`projects over 100 thousand ${c.many}`, `are ${set.length}`, a); }
 }
 
+// ── what stands behind the figures, the projects of a month, approvals by date, and the drafts ──
+{
+  const met = new Map(rows("project_metrics").map((m) => [m.id, m])), run = capex.filter((p) => p.workflow_stage === "approved"), slow = run.filter((p) => late.includes(p) || met.get(p.id)?.schedule_flag === "delayed"), way = run.filter((p) => num(p.pct_complete) > 0).map((p) => met.get(p.id));
+  const plan = way.filter((m) => num(m.planned_value) > 0), cost = (m) => num(m.actual_cost) || num(m.amount_released), over = run.filter((p) => met.get(p.id)?.budget_flag === "over"), dash = rows("portfolio_dashboard")[0], gap = (p) => num(met.get(p.id).planned_value) - num(met.get(p.id).earned_value), worst = [...slow].sort((a, b) => gap(b) - gap(a))[0];
+  const spi = [String(dash.portfolio_spi), M(sum(plan, "planned_value")), M(sum(plan, "earned_value")), M(gap(worst)), ...slow.map((p) => p.name)], cpi = [String(dash.portfolio_cpi), M(sum(way.filter((m) => cost(m) > 0), "earned_value")), M(sum(way, cost)), ...over.map((p) => p.name)];
+  for (const role of ["pmo", "guest"]) {
+    for (const x of ["Why is the SPI below 1?", "Which project pulls the SPI down?", "How is the SPI calculated?"]) await check(`${role} “${x}”`, role, x, spi);
+    for (const x of ["How is the CPI calculated?", "Why is the CPI above 1?"]) await check(`${role} “${x}”`, role, x, cpi);
+    for (const x of ["Where do we stand overall?", "What is our CPI and SPI?", "Is the portfolio on track?"]) for (const y of ["why?", "why not?", "what is the reason?"]) { const a = await check(`${role} “${x}”`, role, x, []); await check(`${role}, in a talk “${x}” > “${y}”`, role, y, [N(slow.length), worst.name, ...over.map((p) => p.name), /^\*\*Largest|stands behind these figures/, NOT(/did not understand|do not know/)], [{ role: "user", content: x }, { role: "assistant", content: a }]); }
+    for (const x of ["What should senior management decide this week?", "Which decisions are waiting for the board?"]) await check(`${role} “${x}”`, role, x, [N(stage("mt_review").length), M(sum(stage("mt_review"), "df_recommended_amount"))]);
+  }
+  for (const x of ["What do we have to decide?", "What needs our approval?", "Which decisions are pending?"]) await check(`guest “${x}”`, "guest", x, [N(stage("mt_review").length), ...stage("mt_review").map((p) => p.name)]);
+  await check("pmo “What do I have to decide?”", "pmo", "What do I have to decide?", [/proposals?/]);
+  { const x = "How much has been released?", a = await check(`pmo “${x}”`, "pmo", x, []); await check("pmo, released > why so little?", "pmo", "why so little?", [M(sum(appr, (p) => Math.max(0, num(p.bac) - num(p.amount_released)))), [...appr].sort((p, q) => num(q.bac) - num(q.amount_released) - (num(p.bac) - num(p.amount_released)))[0].name], [{ role: "user", content: x }, { role: "assistant", content: a }]); }
+  { const m = met.get(lab.id); await check("pmo “Why is the SPI of the skills lab so low?”", "pmo", `Why is the SPI of ${lab.name} so low?`, [String(m.spi), String(m.cpi), /holds it up/]); }
+  // the month with the most, then its projects
+  const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"], by = (l, f) => { const m = new Map(); for (const r of l) { const k = String(f(r) || "").slice(0, 7); if (k) m.set(k, [...(m.get(k) || []), r]); } return m; };
+  for (const [x, groups, value] of [["Which month finishes the most projects?", by(capex.filter((p) => p.workflow_stage !== "closed"), (p) => p.end_date), (l) => l.length], ["Which month starts the most projects?", by(capex, (p) => p.start_date), (l) => l.length], ["Which month had the most payments?", by(rows("project_payments").filter((r) => capex.some((p) => p.id === r.project_id)), (r) => r.paid_on), (l) => sum(l, "net")]]) {
+    const [key, list] = [...groups].sort((a, b) => value(b[1]) - value(a[1]))[0], label = `${MON[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`;
+    for (const y of ["which projects are those?", "show them", "which ones?"]) { const a = await check(`pmo “${x}”`, "pmo", x, [label]); await check(`pmo, in a talk “${x}” > “${y}”`, "pmo", y, [label, N(list.length), ...(list[0].net !== undefined ? [M(sum(list, "net"))] : list.slice(0, 6).map((p) => p.name))], [{ role: "user", content: x }, { role: "assistant", content: a }]); }
+  }
+  // approvals by date come from the activity log, never for days before it begins
+  const moves = rows("activity_log").filter((l) => l.details?.new?.workflow_stage === "approved"), begins = rows("activity_log").map((l) => l.created_at).sort()[0].slice(0, 7), last = `${DAY.slice(0, 5)}${String(Number(DAY.slice(5, 7)) - 1).padStart(2, "0")}`, inLast = moves.filter((l) => l.created_at.startsWith(last));
+  if (last > begins) for (const x of ["Which projects were approved last month?", "What did the board decide last month?"]) await check(`pmo “${x}”`, "pmo", x, inLast.length ? [N(inLast.length), ...inLast.map((l) => capex.find((p) => p.id === l.entity_id).name)] : [/No project was approved/]);
+  await check("pmo “How many projects were approved this year?”", "pmo", "How many projects were approved this year?", [N(appr.length)]);
+  await check("pmo “What was approved in January 2026?”", "pmo", "What was approved in January 2026?", [NOT(/No project was approved/)]);
+  // drafts: a manager's own update, a message about several projects, nobody to write to
+  const mine = own.find((p) => p.workflow_stage === "approved"), left = items(mine.id).filter((d) => d.status !== "delivered").length;
+  for (const x of [`Draft an update for ${mine.name}`, `write a reply to the PMO on ${mine.name}`]) await check(`pm “${x}”`, "pm", x, [`${Math.round(num(mine.pct_complete))}%`, M(mine.amount_released), ...(left ? [/Still to come/] : []), /nothing has been posted/, /please add/]);
+  await check("pm “Write a status update”", "pm", "Write a status update", [/draft/i]);
+  const busy = [...new Set(slow.flatMap((p) => managers(p.id)))], two = busy.find((name) => slow.filter((p) => managers(p.id).includes(name)).length > 1);
+  if (two) await check("pmo, a message about two late projects", "pmo", `Draft an email to ${two} about the late projects`, [/^Dear /, ...slow.filter((p) => managers(p.id).includes(two)).map((p) => p.name), /Nothing has been sent/]);
+  await check("pmo, all managers of late projects", "pmo", "draft an email to the managers of the late projects", [N(busy.length), ...busy]);
+  for (const x of ["Draft an email", "Draft a message to Adrian Whitlock"]) await check(`pmo “${x}”`, "pmo", x, [/Draft an update request for/, NOT(/did not understand/)]);
+  for (const x of ["Write an email to the managers", `Draft an update for ${lab.name}`]) await check(`guest “${x}”`, "guest", x, [/Updates/]);
+  for (const [x, y] of [["Summarise last month", "What happened last month?"], ["Recap this week for me", "What happened this week?"]]) { const a = await check(`pmo “${y}”`, "pmo", y, []); await check(`pmo “${x}”`, "pmo", x, [a.split("\n")[0]]); }
+}
+
 // ── every action for five projects ──
 const five = [lab, solar, hall, stage("pdd_not_submitted")[0] || capex[3], stage("closed")[0]].filter(Boolean);
 const flat = (x) => JSON.stringify(x, (k, v) => (v === null ? "" : v));

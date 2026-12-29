@@ -272,6 +272,8 @@ export function monthSpan(iso, n = 0) {
 export { addDays, first as firstName, pct as percentDone };
 
 // ── what holds a project up ──
+/** The sentences of a text, each with its full stop. */
+export const sentences = (text) => String(text).replace(/([.!?])\s+/g, "$1\u0001").split("\u0001").filter(Boolean);
 const SIGNAL = /\b(?:wait\w*|until|book\w*|expect\w*|come|comes|follow\w*|after|need\w*|delay\w*|late|clear\w*|customs|test|ship\w*|only|\d+% done|not yet|by \d|on \d)\b/i;
 const lastPart = (note) => { const parts = quoted(note).split(/;\s*/).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean); return [...parts].reverse().find((x) => SIGNAL.test(x)) || ""; };
 /** What holds a project up, in one line and in the words of its own records: the items it waits for, the manager's last word, a serious risk. */
@@ -280,7 +282,7 @@ export function holdUp(v, p) {
   const two = [left[0], left.slice(1).find((x) => /\d/.test(x.why))].filter(Boolean);
   if (two.length) return `still to come: ${listOf(two.map((x) => `${lowerStart(clip(x.d.revised_title || x.d.title, 60))} (${lowerStart(clip(x.why, 90))})`))}.`;
   const post = v.posts(p.id).find((c) => c.author_role === "project_manager" && c.kind !== "update_request");
-  if (post) { const all = quoted(post.body).split(/(?<=[.!?])\s+/), use = all.filter((s) => SIGNAL.test(s)).slice(-1)[0] || all[all.length - 1]; return `${post.author_name} wrote on ${when(post.created_at)}: “${clip(use, 170)}”`; }
+  if (post) { const all = sentences(quoted(post.body)), use = all.filter((s) => SIGNAL.test(s)).slice(-1)[0] || all[all.length - 1]; return `${post.author_name} wrote on ${when(post.created_at)}: “${clip(use, 170)}”`; }
   const risk = v.risks(p.id)[0];
   if (risk) return `a ${risk.severity} risk is open: ${lowerStart(risk.title)}.`;
   const asked = v.waiting(p.id);

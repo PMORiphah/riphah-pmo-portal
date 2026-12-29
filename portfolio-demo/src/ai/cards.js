@@ -1,7 +1,7 @@
 // The dashboard's own figures, asked by the name on their card, and the questions a director asks next: which projects are late and
 // why, who was paid what, a site's share, one person's risks. They come first in ask.js, so a card and its answer never differ.
 import { STAGE, bullets, capital, countOf, dayText, lowWords, money, quoted, share, sumOf, tableOf, upperFirst } from "./say.js";
-import { chip, holdUp, nextQuestions, page, percentDone, projectSource } from "./facts.js";
+import { chip, holdUp, nextQuestions, page, percentDone, projectSource, sentences } from "./facts.js";
 import { personStory, poolOf } from "./topics.js";
 
 const n0 = (x) => Number(x) || 0;
@@ -151,7 +151,7 @@ const inTexts = {
     if (words.length !== 1 || (p0 && String(p0.name).toLowerCase().split(/\W+/).includes(words[0]))) return null;
     const root = words[0].replace(/s$/, ""), fits = (s) => new RegExp(`\\b${root}`, "i").test(s) && verb[1].test(s) && DAY_WORD.test(s);
     for (const p of p0 ? [p0] : v.capex) {
-      const texts = [...(v.brief(p.id)?.attention || []).map((a) => a.text), ...v.posts(p.id).map((c) => c.body), ...v.items(p.id).map((d) => d.note)].filter(Boolean).flatMap((t) => quoted(t).split(/(?<=[.!?])\s+/)), hit = texts.find(fits);
+      const texts = [...(v.brief(p.id)?.attention || []).map((a) => a.text), ...v.posts(p.id).map((c) => c.body), ...v.items(p.id).map((d) => d.note)].filter(Boolean).flatMap((t) => sentences(quoted(t))), hit = texts.find(fits);
       if (hit) return { answer: `${hit.replace(/([^.])$/, "$1.")}\n\nThat is written in the records of **${p.name}**${p.end_date && v.running(p) ? `, which is ${percentDone(p)}% complete` : ""}.`, kind: "a date in a text", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) };
     }
     return null;
