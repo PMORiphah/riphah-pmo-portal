@@ -24,7 +24,7 @@ export function todayTables(t, { NOW, uid, keyOf, byKey, PMO, PM, GUESTS, SIZES 
   t.pmo_tasks = ws.pmo_tasks; t.pmo_pr_documents = ws.pmo_pr_documents;
   t.pmo_achievements = achievementRows({ uid, PMO, byKey });
   t.benefit_realization = benefitRows({ uid, PMO });
-  Object.assign(t, buildSap({ uid, projects: P.map((p) => ({ ...p, _key: keyOf(p.code) })), past: t.past_projects, benefits: t.benefit_realization }));
+  Object.assign(t, buildSap({ uid, projects: P.map((p) => ({ ...p, _key: keyOf(p.code) })), past: t.past_projects, benefits: t.benefit_realization, inventory: t.inventory_items }));
 
   // Settings only the PMO sees, and who may sign in
   set("head_pmo", { user_ids: [] }); set("review_viewers", { user_ids: [GUESTS.ed.id] }); set("request_cc", { user_ids: [GUESTS.fac.id] }); set("sap_all_years", { guests: true });

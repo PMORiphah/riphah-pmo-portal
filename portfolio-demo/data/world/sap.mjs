@@ -6,8 +6,6 @@ import { CARRY } from "./carry.mjs";
 
 const COUNT = { 18: 8, 19: 11, 20: 16, 21: 22, 22: 34, 23: 52, 24: 78, 25: 96, 26: 112, 27: 57 };
 const READS = ["2026-10-08T05:10:00Z", "2026-10-14T05:05:00Z", "2026-10-15T05:10:00Z"];
-/** Ordered in SAP (commitment) on this year's projects. A3 and A7 have ordered more than was released. */
-const ORDERED = { A1: 780000, A2: 610000, A3: 2560000, A5: 640000, A7: 600000, A8: 90000, A9: 420000, M1: 1900000, I1: 2900000 };
 /** Where SAP and the portal differ today: [released, spent] in SAP. */
 export const DIFF = { A5: { released: 5500000 }, A9: { released: 2600000 }, I1: { released: 30000000 }, A11: { spent: 3270000 }, A13: { spent: 3540000 }, A6: { spent: 7862000, kept: "2026-10-14T06:10:00Z" } };
 const PAST_DIFF = { "ET.252010-02": 9200000 };
@@ -23,7 +21,9 @@ const PLANTS = { 11: "1100", 12: "1200", 21: "2100" };
 const plantOf = (id) => (id.startsWith("EU") ? "2100" : /^ET\.\d{2}(20|30|40)/.test(id) ? "1100" : /^ET/.test(id) ? "1200" : "Not assigned");
 void PLANTS;
 
-export function buildSap({ uid, projects, past, benefits, seed = 20261015 }) {
+export function buildSap({ uid, projects, past, benefits, inventory, seed = 20261015 }) {
+  // what the purchase orders say: delivered = spent, still open = ordered (A3 and A7 have ordered more than was released)
+  const orders = new Map(); for (const i of inventory) { const o = orders.get(i.sap_project_code) || orders.set(i.sap_project_code, { name: i.sap_project_name, own: !i.project_id && !i.past_project_id, spent: 0, ordered: 0 }).get(i.sap_project_code); o.ordered += i.open_value; o.spent += i.total - i.open_value; }
   let s = seed; const R = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let x = Math.imul(s ^ (s >>> 15), 1 | s); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
   const step = (v, k) => Math.round(v / k) * k, amount = (v) => step(v, v > 2e7 ? 100000 : v > 4e6 ? 50000 : v > 1e6 ? 10000 : 500), half = (v) => step(v, 500);
   const S = new Map(), org = (c) => (c.startsWith("1") ? "EU" : "ET");
@@ -41,14 +41,17 @@ export function buildSap({ uid, projects, past, benefits, seed = 20261015 }) {
 
   /* this year's projects, as the portal knows them */
   for (const p of projects) { const k = p._key, d = DIFF[k] || {}, released = d.released ?? p.amount_released, spent = d.spent ?? p.actual_cost;
-    put(p.code, k.length === 3 && Number(k.slice(1)) % 3 === 0 ? terse(p.name) : p.name, 27, { released, spent, ordered: ORDERED[k] || 0, budget: p.bac || p.df_recommended_amount, ...(d.kept ? { kept: { "project.spent": { sap: d.spent, at: d.kept } } } : {}) }); }
+    put(p.code, k.length === 3 && Number(k.slice(1)) % 3 === 0 ? terse(p.name) : p.name, 27, { released, spent, ordered: orders.get(p.code)?.ordered || 0, budget: p.bac || p.df_recommended_amount, ...(d.kept ? { kept: { "project.spent": { sap: d.spent, at: d.kept } } } : {}) }); }
   /* open and closed past projects */
-  for (const p of past) { const pct = { "EU.241040-03": 0.85, "EU.251010-03": 0.7, "ET.252010-02": 0.93, "EU.251020-04": 1, "ET.250010-02": 0.6, "EU.261050-02": 0.88, "ET.243010-05": 0.42, "EU.261060-01": 0, "ET.263010-03": 0.35, "ET.262020-02": 0.55, "EU.261040-01": 0.8, "EU.261050-05": 0.75, "EU.261070-02": 0.3, "ET.260010-01": 0.25, "EU.251060-02": 0.9 }[p.code];
-    const yy = Number(p.code.slice(3, 5)), released = PAST_DIFF[p.code] ?? p.released_amount, spent = p.status === "closed" ? released : half(released * (pct ?? 0.7));
-    put(p.code, p.name, yy, { released, spent, ordered: p.status === "closed" || !pct ? 0 : half((released - spent) * 0.6), budget: p.approved_amount > released ? p.approved_amount : released, years: yy < 26 ? [String(1999 + yy), String(2000 + yy)] : undefined }); }
+  for (const p of past) { const pct = { "EU.241040-03": 0.85, "EU.251010-03": 0.7, "ET.252010-02": 0.93, "EU.251020-04": 1, "ET.250010-02": 0.6, "ET.243010-05": 0.42, "EU.251060-02": 0.9 }[p.code];
+    const yy = Number(p.code.slice(3, 5)), released = PAST_DIFF[p.code] ?? p.released_amount, o = orders.get(p.code), spent = p.status === "closed" ? released : o ? o.spent : half(released * (pct ?? 0.7));
+    put(p.code, p.name, yy, { released, spent, ordered: o ? o.ordered : p.status === "closed" || !pct ? 0 : half((released - spent) * 0.6), budget: p.approved_amount > released ? p.approved_amount : released, years: yy < 26 ? [String(1999 + yy), String(2000 + yy)] : undefined }); }
   /* finished projects with a benefit, and projects with payments still to be made */
   for (const b of benefits) if (!S.has(b.project_code)) put(b.project_code, b.project_name, Number(b.project_code.slice(3, 5)), { released: b.budget, spent: half(b.budget * (0.965 + R() * 0.035)) });
   for (const [code, name, , , amt] of CARRY) if (!S.has(code)) { const yy = Number(code.slice(3, 5)), released = amount(amt * (1.7 + R() * 2.2)); put(code, name, yy, { released, spent: released - half(amt * (1 + R() * 0.04)), ordered: amt, years: yy < 26 && R() < 0.5 ? [String(1999 + yy), String(2000 + yy)] : undefined }); }
+
+  /* finished projects that only the inventory still knows */
+  for (const [code, o] of orders) if (o.own && !S.has(code)) put(code, o.name, Number(code.slice(3, 5)), { released: half(o.spent), spent: half(o.spent) });
 
   /* the other years, from sapnames.mjs */
   const pool = [...NAMES]; for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
@@ -82,8 +85,8 @@ export function buildSap({ uid, projects, past, benefits, seed = 20261015 }) {
   const back = (sap_id, at, field, delta) => { const row = S.get(sap_id); changes.push({ sap_id, at, field, delta, row }); };
   const T = READS[2], M = READS[1];
   // today, on projects everybody knows
-  for (const [k, field, delta] of [["A9", "released", 600000], ["A5", "released", 1000000], ["A11", "expenditure", 235000], ["A13", "expenditure", 180000], ["A3", "commitment", 610000], ["A7", "commitment", 600000], ["A1", "commitment", -460000], ["A5", "commitment", 640000], ["A9", "commitment", 420000], ["M1", "commitment", 1900000], ["I1", "commitment", -350000]]) back(code(k), T, field, delta);
-  for (const [k, field, delta] of [["A1", "expenditure", 3630000], ["A2", "expenditure", 1470000], ["A4", "expenditure", 1300000], ["A8", "expenditure", 990000], ["A9", "expenditure", 1280000], ["A10", "released", 500000], ["A10", "expenditure", 460000], ["A6", "expenditure", 75000], ["I1", "released", 3000000]]) back(code(k), M, field, delta);
+  for (const [k, field, delta] of [["A9", "released", 600000], ["A5", "released", 1000000], ["A11", "expenditure", 235000], ["A13", "expenditure", 180000], ["A5", "commitment", 640000], ["A9", "commitment", 420000], ["A8", "commitment", 90000], ["I1", "commitment", 1960000]]) back(code(k), T, field, delta);
+  for (const [k, field, delta] of [["A1", "expenditure", 7294000], ["A1", "commitment", -7294000], ["A2", "expenditure", 1470000], ["A2", "commitment", -1470000], ["A4", "expenditure", 1300000], ["A8", "expenditure", 990000], ["A9", "expenditure", 1280000], ["A10", "released", 500000], ["A10", "expenditure", 460000], ["A6", "expenditure", 75000], ["I1", "released", 3000000]]) back(code(k), M, field, delta);
   back("ET.252010-02", M, "released", 460000); back("EU.251010-03", T, "expenditure", 385000); back("ET.250010-02", M, "expenditure", 520000); back("EU.241040-03", T, "commitment", -95000);
   // and on others that are still running
   const live = [...S.values()].filter((x) => !projects.some((p) => p.code === x.sap_id) && !changes.some((c) => c.sap_id === x.sap_id) && /^2[4-5]-/.test(x.launch_year) && x.released > 9e5 && x.expenditure > 4e5 && x.expenditure <= x.released).sort((a, b) => (a.sap_id < b.sap_id ? -1 : 1));
