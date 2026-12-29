@@ -12,8 +12,11 @@ there, and nobody should try to work around such a check. The PMO's Chrome is si
    In Chrome open `chrome://extensions` and switch on **Developer mode** (top right).
 2. Remove the old **Project Sync**, if it is there. Press **Load unpacked** and choose the unzipped folder.
 3. Pin it: the puzzle piece beside the address bar, then the pin next to **PMO Sync**.
-4. Open its window. It shows what is still missing: open the PMO Portal (being signed in there as a PMO member links it, there is no key to copy),
-   sign in to the PS Dashboard, sign in to E-PDD with the PMO's own account. Each is read the moment you are in.
+4. Be signed in to the PS Dashboard and to E-PDD (with the PMO's own account) in the same Chrome. Both are read at once; the settings page opens and shows it.
+   There is nothing to link with the PMO Portal: its address is fixed and the key comes with the copy.
+
+**Making a copy for somebody:** `node tools/ps-sync/pack.mjs <zip to write, outside this repository> "<name of the copy>"`. It puts a key of its own into the zip (`portal.json`) and
+prints the key's digest, which goes into the portal's list (table `epdd_state`, row `intake_keys`). The zip is for that person only: whoever has it can send data to the portal.
 
 After that: keep Chrome open, and sign in to PS and E-PDD again when they have signed you out (an orange **!** on the icon and a message say so).
 Leave **Developer mode** on: without it Chrome switches the extension off at its next start, and nothing can tell you.
@@ -27,7 +30,7 @@ Only the folder of version 1.1 ("Project Sync") must not be used again while 1.1
 |---|---|
 | `extension/engine.js` | The engine: when to read (alarm every 30 minutes, at the start of Chrome when overdue, right after a sign-in, once more 3 minutes after a fault), sends the pages, badge and messages |
 | `extension/sites.js` | The addresses, the short list of pages it may open (GET only), and what is taken out before anything leaves the browser |
-| `extension/portal.js` | On the PMO Portal's own pages: links this Chrome when a PMO member is signed in; lets **Check now** on PMO Review start a reading |
+| `extension/portal.js` | On the PMO Portal's own pages: lets **Check now** on PMO Review start a reading; brings the portal's key by itself when this copy has none, or its key was withdrawn |
 | `extension/popup.*`, `setup.*` | The window and the settings |
 | `supabase/functions/ps-intake` | Takes the PS page (`page.ts` reads it), keeps each new report, lays it out for SAP Check and All Projects |
 | `supabase/functions/epdd-intake` | Takes the two E-PDD lists and the pages it asks for, writes `epdd_pdds` and `epdd_files`, one row per reading in `epdd_sync_runs` |
@@ -39,8 +42,15 @@ Only the folder of version 1.1 ("Project Sync") must not be used again while 1.1
   the PDD form named in `FORM` (`sites.js`) are sent and only those are kept (the same list in `epdd-sync/pdd.ts`); of the page of a PDD only what its approval table says;
   of a page other than the one asked for, nothing. From PS go neither scripts nor sign-in details. The printed PDD is built anew on arrival without anything that could run
   (`_shared/printable.ts`).
-- **The key** (edge secret `PS_INTAKE_KEY`) only lets data in, and is never accepted in an address. It is kept in this Chrome profile only; no web page sees it. When somebody
-  who had it leaves, change the secret: every other Chrome links itself again the next time the PMO Portal is open in it.
+- **The key** only lets data in, and is never accepted in an address. No web page sees it. Two kinds count: the edge secret `PS_INTAKE_KEY`, and the keys of the copies, of which the
+  portal knows only the digests (`epdd_state`, row `intake_keys`). When somebody who had a copy leaves, take its line out of that list: that copy ends, the others go on. A key can also be
+  pasted in the settings, alone or as the link `…/ps-intake?key=…`.
+- **Where a PDD stands is told by its own status, not by the list it is in.** An E-PDD administrator's account sees every PDD in Manage PMO Form, drafts included. Waiting for the PMO is
+  "PMO Reviewer Approval Pending", or, where the list shows only what waits, everything in it. Drafts are left out; a PDD that was decided long ago and comes into sight only now is history,
+  not news. One of the two lists may be missing (an account that is not shown it).
+- **Every reading tells how it went** (`epdd_state`, rows `pmo_sync` and `epdd_lists`: states, counts per status, page names; nothing of a PDD), so a fault can be found, and often repaired,
+  without looking at the PMO's computer. When E-PDD moves its lists, their new addresses go into the row `epdd_lists_at` (`{"manage": "/…", "status": "/…"}`); the extension takes only plain
+  page names that do not sound like doing something.
 - **Nothing is guessed.** A report that is not complete, half a list, or the lists of another E-PDD account are refused as a whole, with the reason in the window.
 - **PS keeps its report for a while** ("Cached · Clear"). When that copy may be over two hours old the extension presses PS's own Clear link, as a person would, at most once in
   two hours for all Chromes together (`ps-intake` remembers when). This can be switched off in the settings.
