@@ -28,7 +28,7 @@ export const DECKS = [
   { id: "pmreview", title: "Performance Review", sub: "One Month · September 2025", date: "September 2025", sort: "2025-09", slides: 15, cat: "Portfolio reviews", pdf: "pdf/Performance-Review.pdf" },
   { id: "mkswat", title: "Campus Shifting Malakand to Swat", sub: "Project Budget Status · PMO", date: "18 Nov 2026", sort: "2026-11-18", slides: 7, cat: "Projects", pdf: "pdf/Campus-Shifting-Malakand-to-Swat.pdf" },
   { id: "rhs", title: "PMO Operational Processes & Documentation Briefing", sub: "PMO Presentation for RHS Session", date: "March 2026", sort: "2026-03", slides: 23, cat: "Training", pdf: "pdf/PMO-Operational-Processes-Documentation-Briefing.pdf" },
-  { id: "hds", title: "From Paper to Portal", sub: "HDS Smarter Workflows · Innovation Showcase · Session 2", date: "18 Dec 2026", sort: "2026-12-18", slides: 10, cat: "Showcases", pdf: "pdf/From-Paper-to-Portal.pdf" },
+  { id: "hds", title: "From Paper to Portal", sub: "HDS Smarter Workflows · Innovation Showcase", date: "30 Dec 2026", sort: "2026-12-30", slides: 12, cat: "Showcases", pdf: "pdf/From-Paper-to-Portal.pdf" },
   { id: "habits7-v1", title: "The 7 Habits: Training Summary", sub: "Signature Edition 4.0 · earlier 25-slide version", date: "", sort: null, pos: 10, slides: 25, cat: "Training", pdf: "pdf/The-7-Habits-Training-Summary.pdf" },
 ];
 const FRAMES = 4;
