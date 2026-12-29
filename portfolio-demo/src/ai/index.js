@@ -11,9 +11,18 @@ import { lowWords } from "./say.js";
 /** No language model answers here, and no page may say that one did. */
 export const MODEL = "Demo assistant";
 /** The four questions an empty panel offers (rules/assistant.mjs). */
-if (typeof window !== "undefined") window.__DEMO_STARTERS__ = (role) => (role === "pm" || role === "project_manager" ? ["What do I have to do today?", "Tell me about the Clinical Skills Lab", "What is still to arrive?", "How do I answer an update request?"]
-  : role === "pmo" ? ["Which projects need attention this week?", "Tell me about the Clinical Skills Lab", "Which orders have not arrived?", "What do the latest documents say?"]
-    : ["Where do we stand overall?", `Show the budget by ${lowWords().site}`, "Show recent site photos", "Which year had the largest release?"]);
+if (typeof window !== "undefined") window.__DEMO_STARTERS__ = (role) => {
+  const own = window.__DEMO_OWN_LIST__?.(role), manager = role === "pm" || role === "project_manager";      // set by main.jsx: the visitor's own project list is in the portal
+  if (own) {
+    const about = own.name ? `Tell me about ${own.name}` : "What can you do?";
+    return manager ? ["What do I have to do today?", about, "Which projects are overdue?", "How do I answer an update request?"]
+      : role === "pmo" ? ["Which projects need attention this week?", about, `Show the budget by ${lowWords().site}`, "Which projects have no project manager?"]
+        : ["Where do we stand overall?", `Show the budget by ${lowWords().site}`, "Which projects are overdue?", "Top 5 projects"];
+  }
+  return manager ? ["What do I have to do today?", "Tell me about the Clinical Skills Lab", "What is still to arrive?", "How do I answer an update request?"]
+    : role === "pmo" ? ["Which projects need attention this week?", "Tell me about the Clinical Skills Lab", "Which orders have not arrived?", "What do the latest documents say?"]
+      : ["Where do we stand overall?", `Show the budget by ${lowWords().site}`, "Show recent site photos", "Which year had the largest release?"];
+};
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const still = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return true; } };
 /** How long an answer takes: long enough to see the assistant at work, the longer the text the longer. */

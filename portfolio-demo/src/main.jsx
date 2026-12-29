@@ -7,7 +7,7 @@ import "./demoLooks.js";   // the looks' fonts and pictures, as part of the page
 import "./demoDecks.js";   // the sample presentations
 import "../../src/themeBoot.js";   // the look chosen on this device, before the portal's colours are read
 import React from "react";
-import { standIn } from "./live/ownData.js";
+import { standIn, isOwnList, storyProject } from "./live/ownData.js";
 import { createRoot } from "react-dom/client";
 import { ROLE_KEY, ENTERED_KEY, roleOf } from "./start/who.js";
 import { installBackend, prepareSession } from "./demoBackend.js";
@@ -58,7 +58,8 @@ for (const [key, blob] of Object.entries(own)) media[key] = URL.createObjectURL(
 // ── the portal for the role chosen on the start screen (src/start/*), or on an earlier visit in this tab ──
 const { role: chosen, mode } = choice;
 // The guided tour begins in the office's own view, and comes back to the role that was chosen.
-const role = mode === "explore" || deckLink ? chosen : roleFor(mode, chosen);
+const ownTour = isOwnList() && (mode === "tour" || mode === "highlights");      // asked for a tour, but the visitor's own list is in the portal
+const role = mode === "explore" || deckLink || ownTour ? chosen : roleFor(mode, chosen);
 if (role !== chosen) safe(() => localStorage.setItem(ROLE_KEY, role));
 const shellRoot = document.createElement("div");
 shellRoot.id = "demo-shell";
@@ -71,9 +72,17 @@ const reloadClean = (to) => flushThen(() => go(to === "start" ? "start" : "open"
 const startScreen = () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean("start"); };
 
 const me = standIn(role, tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo"));   // the visitor's own manager after an import
+// With a visitor's own list in the portal the assistant's first questions speak of one of its projects.
+window.__DEMO_OWN_LIST__ = () => {
+  if (!isOwnList()) return null;
+  const mine = new Set(tables.project_assignments.filter((a) => a.user_id === me.id).map((a) => a.project_id));
+  return { name: storyProject(undefined, role === "project_manager" ? { projects: tables.projects.filter((p) => mine.has(p.id)) } : tables)?.name || "" };
+};
 const store = { tables, meta: { me: { id: me.id, username: me.username, full_name: me.full_name, role: me.role } } };
 
-const reset = async () => {
+const TOUR_NEXT = "cpp-demo-tour-next";
+/** then.tour: the tour begins once the sample is back. */
+const reset = async (then) => {
   track("feature_used", { feature: "reset" });
   await new Promise((r) => flushThen(r));
   await clearFiles();
@@ -88,6 +97,7 @@ const reset = async () => {
   if (keep) safe(() => localStorage.setItem(ROLE_KEY, keep));
   for (const [k, v] of looks) if (v != null) safe(() => localStorage.setItem(k, v));
   if (was) safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
+  if (then?.tour) safe(() => sessionStorage.setItem(TOUR_NEXT, then.tour));
   reloadClean();
 };
 const switchRole = (r) => {
@@ -97,9 +107,10 @@ const switchRole = (r) => {
   reloadClean();
 };
 // ── the guided tour, in its own root; its place survives a reload (a step as another person, or in another look) ──
-const tour = guidedTour({ role, chosen, mode: deckLink ? "explore" : mode, switchRole, customise: () => openCustomise(), keepView: () => keepView(),
+const tour = guidedTour({ role, chosen, mode: deckLink || ownTour ? "explore" : mode, switchRole, customise: () => openCustomise(), keepView: () => keepView(),
   setRole: (r) => safe(() => localStorage.setItem(ROLE_KEY, r)) });
-const startTour = (from) => tour.start(from);
+// It tells the story of the sample's projects. With a visitor's own list in their place the bar asks first whether they may come back.
+const startTour = (from) => (isOwnList() ? dispatchEvent(new CustomEvent("demo-tour-sample", { detail: typeof from === "string" ? from : "pick" })) : tour.start(from));
 setContext({ role });
 // Pages and projects the visitor opens (the portal reports each render; only changes count).
 let lastPage = null, lastProject = null;
@@ -181,7 +192,7 @@ const appRoot = document.getElementById("root");
 appRoot.style.marginTop = BAR_H + "px";
 // Choosing a role by hand ends a running tour (it would otherwise take the visitor back to its step).
 const chooseRole = (r) => { tour.forget(); switchRole(r); };
-shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={(from) => startTour(from)} onReset={reset} onStart={startScreen} />);
+shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={(from) => startTour(from)} onReset={reset} onStart={startScreen} onList={bringList} />);
 // Drop ?role= / ?start from the address so a reload keeps the visitor's own choices.
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
 
@@ -190,6 +201,9 @@ createRoot(appRoot).render(<App />);
 // Wait for the portal to finish its first render (its navigation object), then start or resume the tour.
 const whenNav = (f, n = 0) => (window.__DEMO__.nav || n > 60 ? f() : setTimeout(() => whenNav(f, n + 1), 100));
 const resuming = tour.arrive(whenNav);
+const next = ownTour ? mode : safe(() => sessionStorage.getItem(TOUR_NEXT));
+safe(() => sessionStorage.removeItem(TOUR_NEXT));
+if (next) whenNav(() => setTimeout(() => startTour(next === "pick" ? undefined : next), 600));
 // After "Apply": back to the page and project the visitor was on.
 const lastView = safe(() => JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"));
 safe(() => sessionStorage.removeItem(VIEW_KEY));

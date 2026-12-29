@@ -15,6 +15,5 @@ export const TOUR_RULES = [
   ["PhoneTour: two ways on, end", '<ArrowLeft size={22} aria-hidden="true" /></button>', '<ArrowLeft size={22} aria-hidden="true" /></button>}'],
   ["Phone scenes: goods", '[["Computers", "info"]', '[["Monitors", "info"]'],
   // Two sums that, once the page is made small, can read like the code of a real site and stop the build ("I-14*r").
-  ["Glass: sums the other way round", /\(R\) => R - 7 \* U/g, "(R) => -7 * U + R"],
   ["PhoneTour: last button", '"Open the portal"', '"Explore"'],
 ];

@@ -82,9 +82,9 @@ const PLAY = "M7 4.600v10.800l8.500-5.400z", BRUSH = "M13.800 3.200a1.900 1.900 
   DOWN = "M4 7.500l6 6 6-6", DOTS = "M4.500 10h.01M10 10h.01M15.500 10h.01";
 
 /** The bar above the portal. onTour(kind): "highlights" | "full"; nothing = carry on where the tour was left. */
-export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart }) {
+export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart, onList }) {
   const [menu, setMenu] = useState(null);           // { is: "role" | "more", left, from }
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(null);     // null | { tour: null | "pick" | "highlights" | "tour" }
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const opener = useRef(null), box = useRef(null);
@@ -109,7 +109,8 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart })
     if (e.detail === 0) setTimeout(() => box.current?.querySelector('[aria-checked="true"],button,a')?.focus(), 30);   // opened with the keyboard
   };
   const then = (f) => () => { shut(); f?.(); };
-  const cancel = () => { setConfirm(false); opener.current?.focus(); };
+  const cancel = () => { setConfirm(null); opener.current?.focus(); };
+  useEffect(() => { const ask = (e) => { shut(); setConfirm({ tour: e.detail || "pick" }); }; addEventListener("demo-tour-sample", ask); return () => removeEventListener("demo-tour-sample", ask); }, []);
   const place = menu && { left: menu.left, "--from": menu.from };
   return (
     <div className="dm">
@@ -138,7 +139,8 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart })
           <button type="button" role="menuitem" className="only-s" data-demo="tour-s" onClick={then(onTour)}><span>Take the tour</span></button>
           <button type="button" role="menuitem" className="only-s" data-demo="customise-s" onClick={then(onCustomise)}><span>Make it yours</span><small>Your name, logo, colours, currency and words.</small></button>
           <button type="button" role="menuitem" data-demo="start" onClick={then(onStart)}><span>Start screen</span><small>Choose a role, a look and a tour again.</small></button>
-          <button type="button" role="menuitem" data-demo="reset" onClick={then(() => setConfirm(true))}><span>Reset the demo</span><small>Take back everything you changed.</small></button>
+          <button type="button" role="menuitem" data-demo="own-list" onClick={then(onList)}><span>Bring your project list</span><small>An Excel or CSV file. It stays in this browser.</small></button>
+          <button type="button" role="menuitem" data-demo="reset" onClick={then(() => setConfirm({ tour: null }))}><span>Reset the demo</span><small>Take back everything you changed.</small></button>
           <button type="button" role="menuitem" aria-expanded={terms} data-demo="terms" onClick={() => setTerms(!terms)}><span>Terms of use</span></button>
           {terms && <p>{TERMS}</p>}
           <hr />
@@ -150,11 +152,12 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart })
       {confirm && (
         <div className="dm-modal f-v" role="dialog" aria-modal="true" aria-labelledby="dm-reset-t" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); cancel(); } }} onClick={(e) => e.target === e.currentTarget && cancel()}>
           <div className="card">
-            <h2 id="dm-reset-t">Reset the demo?</h2>
-            <p>Every figure, update, task and file goes back to how the demo began. Your role, your look and “Make it yours” stay.</p>
+            <h2 id="dm-reset-t">{confirm.tour ? "The tour shows the sample projects" : "Reset the demo?"}</h2>
+            <p>{confirm.tour ? "Your own list is in the portal now. For the tour the sample comes back. You can bring your list again at any time, under “Make it yours”."
+              : "Every figure, update, task and file goes back to how the demo began. Your role, your look and “Make it yours” stay."}</p>
             <div className="row">
-              <button type="button" className="dm-btn" autoFocus onClick={cancel}>Keep my changes</button>
-              <button type="button" className="dm-btn pri" data-demo="reset-confirm" disabled={busy} onClick={() => { setBusy(true); onReset(); }}>{busy ? "Resetting" : "Reset"}</button>
+              <button type="button" className="dm-btn" autoFocus onClick={cancel}>{confirm.tour ? "Keep my list" : "Keep my changes"}</button>
+              <button type="button" className="dm-btn pri" data-demo="reset-confirm" disabled={busy} onClick={() => { setBusy(true); onReset(confirm); }}>{busy ? "One moment" : confirm.tour ? "Start the tour" : "Reset"}</button>
             </div>
           </div>
         </div>

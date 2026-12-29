@@ -6,6 +6,7 @@ import { chromium } from "./pw.mjs"; import http from "node:http"; import fs fro
 const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]; };
 const HERE = new URL("./", import.meta.url).pathname, html = fs.readFileSync(arg("file", HERE + "../dist/index.html")), out = arg("out", "");
 const seed = JSON.parse(fs.readFileSync(HERE + "../data/seed.json", "utf8")).tables;
+const USD = +/USD: \{ rate: (\d+)/.exec(fs.readFileSync(HERE + "../src/demoWords.js", "utf8"))[1];   // the demo's own rate
 if (out) fs.mkdirSync(out, { recursive: true });
 
 // What the lists hold (US dollars, the demo's own currency): projects, places, requested budget in millions, a name to look for.
@@ -56,7 +57,7 @@ async function run(list, phone, last) {
   const { n, budget, sites, managers } = await pg.evaluate(() => { const t = window.__DEMO__.tables; return { n: t.projects.length, budget: t.projects.reduce((s, p) => s + (+p.df_recommended_amount || 0), 0), sites: new Set(t.projects.map((p) => p.campus).filter(Boolean)).size, managers: new Set(t.project_assignments.map((a) => a.user_id)).size }; });
   if (list.projects) check(n === list.projects, `${n} projects, expected ${list.projects}`);
   if (list.places) check(sites === list.places, `${sites} places, expected ${list.places}`);
-  if (list.budget) { const usd = budget / 280 / 1e6; check(Math.abs(usd - list.budget) < 0.002, `budget ${usd.toFixed(4)}M, expected ${list.budget}M`); }
+  if (list.budget) { const usd = budget / USD / 1e6; check(Math.abs(usd - list.budget) < 0.002, `budget ${usd.toFixed(4)}M, expected ${list.budget}M`); }
   for (const t of ["project_risks", "comments", "epdd_pdds", "board_reports", "project_attachments", "carry_forward_projects"]) check(await count(t) === 0 || t === "carry_forward_projects", `rows left in ${t}`);
   check(await count("project_metrics") === n, "metrics do not match the projects");
 
