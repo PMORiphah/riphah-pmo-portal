@@ -3,20 +3,21 @@
 // preview can say what happens to it.
 
 const KNOWN = [["PKR", /pkr|₨|\brs\b|\brupees?\b/i], ["USD", /usd|us\$|\bdollars?\b|(^|[^a-z])\$/i], ["GBP", /gbp|£|\bpounds?\b|\bsterling\b/i],
-  ["AED", /aed|د\.إ|\bdirhams?\b/i], ["EUR", /eur|€/i]];
-const OTHER = /(?:^|[^a-z])(chf|cad|aud|nzd|sek|nok|dkk|pln|czk|huf|ron|try|inr|sar|qar|omr|kwd|bhd|egp|zar|ngn|kes|bdt|lkr|sgd|hkd|myr|thb|idr|php|jpy|cny|rmb|krw|ils|mxn|brl|rub|zł|kr|(?:a|au|c|ca|nz|hk|s|r)\$)(?![a-z])|([₺₹¥₩₪₽])/i;
+  ["AED", /aed|د\.إ|\bdirhams?\b/i], ["EUR", /eur|€/i],
+  ["SAR", /(^|[^a-z])sar(?![a-z])|\briyals?\b|﷼/i]];
+const OTHER = /(?:^|[^a-z])(chf|cad|aud|nzd|sek|nok|dkk|pln|czk|huf|ron|try|inr|qar|omr|kwd|bhd|egp|zar|ngn|kes|bdt|lkr|sgd|hkd|myr|thb|idr|php|jpy|cny|rmb|krw|ils|mxn|brl|rub|zł|kr|(?:a|au|c|ca|nz|hk|s|r)\$)(?![a-z])|([₺₹¥₩₪₽])/i;
 const SIGNS = { "₺": "TRY", "₹": "INR", "¥": "JPY", "₩": "KRW", "₪": "ILS", "₽": "RUB", "zł": "PLN", kr: "kr", "a$": "AUD", "au$": "AUD", "c$": "CAD", "ca$": "CAD",
-  "nz$": "NZD", "hk$": "HKD", "s$": "SGD", "r$": "BRL", "€": "EUR", "£": "GBP", "$": "USD", "us$": "USD", "₨": "PKR" };
+  "nz$": "NZD", "hk$": "HKD", "s$": "SGD", "r$": "BRL", "€": "EUR", "£": "GBP", "$": "USD", "us$": "USD", "₨": "PKR", "﷼": "SAR" };
 /** The three-letter code of a currency sign or word. */
 export function currencyCode(sign) {
   const s = String(sign).toLowerCase().replace(/\s/g, "").replace(/\.$/, "");
-  return SIGNS[s] || (/^(eur|euro)/.test(s) ? "EUR" : /^(gbp|pound)/.test(s) ? "GBP" : /^(aed|dirham)/.test(s) ? "AED" : /^(pkr|rs|rupee)/.test(s) ? "PKR"
+  return SIGNS[s] || (/^(eur|euro)/.test(s) ? "EUR" : /^(gbp|pound)/.test(s) ? "GBP" : /^(aed|dirham)/.test(s) ? "AED" : /^(sar|riyal|saudi)/.test(s) ? "SAR" : /^(pkr|rs|rupee)/.test(s) ? "PKR"
     : /^(usd|usdollar|dollar|u\.s\.)/.test(s) ? "USD" : s.toUpperCase());
 }
 
 const scaleOf = (word) => /^(b|mrd)/i.test(word) ? 1e9 : /^m/i.test(word) ? 1e6 : /^cr/i.test(word) ? 1e7 : /^la/i.test(word) ? 1e5 : 1e3;
 /** An amount without its currency words and signs, percent sign and spaces. */
-const bare = (v) => String(v).replace(/pkr|usd|gbp|aed|us(?=\$)|\brs\b\.?|\b(?:dollars?|pounds?|sterling|dirhams?|rupees?)\b|د\.إ\.?|[$£₨%\s'’]/gi, "");
+const bare = (v) => String(v).replace(/pkr|usd|gbp|aed|eur(?:os?)?|sar(?![a-z])|us(?=\$)|\brs\b\.?|\b(?:dollars?|pounds?|sterling|dirhams?|rupees?|riyals?)\b|د\.إ\.?|[$£₨€﷼%\s'’]/gi, "");
 
 /**
  * What a cell says about its amount beside the number itself: { currency, scale, down, text }.
@@ -28,12 +29,12 @@ export function amountCell(cell) {
     const format = String(cell.z ?? ""), plain = format.replace(/\[\$([^\]-]*)[^\]]*\]/g, "$1");
     const locale = /\[\$([^\]-]+)/.exec(format)?.[1].trim(), other = OTHER.exec(locale || plain);
     const known = KNOWN.find(([, re]) => re.test(locale || plain))?.[0];
-    const tail = /[0#?](,*)(k|m|mm|mn|mln|mio|bn|mrd)?\.?$/i.exec(plain.split(";")[0].replace(/[_*]./g, "").replace(/["\\\s]|usd|gbp|aed|pkr|us(?=\$)|[$£₨€]/gi, ""));
+    const tail = /[0#?](,*)(k|m|mm|mn|mln|mio|bn|mrd)?\.?$/i.exec(plain.split(";")[0].replace(/[_*]./g, "").replace(/["\\\s]|usd|gbp|aed|pkr|eur|sar|us(?=\$)|[$£₨€﷼]/gi, ""));
     return { currency: known || (other ? currencyCode(other[1] || other[2]) : locale ? currencyCode(locale) : null),
       scale: tail?.[2] ? scaleOf(tail[2]) / 1e3 ** tail[1].length : null, down: tail && !tail[2] ? 1e3 ** tail[1].length : 1 };
   }
   const said = String(cell.v), other = OTHER.exec(said);
-  let text = bare((other ? said.replace(other[1] || other[2], "") : said).replace(/€|eur(os?)?/gi, "")).replace(/\/-$/, "");
+  let text = bare(other ? said.replace(other[1] || other[2], "") : said).replace(/\/-$/, "");
   const minus = /^\((.*)\)$/.exec(text);                          // accountants write a minus as (1,250)
   if (minus) text = "-" + minus[1];
   const scaled = /^([-+]?[\d.,]*\d)(k|thousands?|tsd|m|mm|mn|mln|mio|mill|millions?|mrd|bn|billions?|lakhs?|lacs?|crores?|cr)\.?$/i.exec(text);
@@ -70,7 +71,7 @@ export const writesDecimalComma = (texts) =>
   !texts.some((t) => /^[-+]?(\d+\.(\d{1,2}|\d{4,})|0\.\d+|\d{1,3}(,\d{2,3})+\.\d+|\d{1,3}(,\d{2,3}){2,})$/.test(t));
 
 // ── units in headings and in lines above the table ──
-const CUR = "(usd|us ?\\$|us dollars?|dollars?|\\$|gbp|£|aed|pkr|rs\\.?|₨|eur|euros?|€)?", MUL = "(millions?|mln|mio|mn|mill?|mm?|thousands?|k|lakhs?|lacs?|crores?|['’‘]?000['’‘]?s?)?";
+const CUR = "(usd|us ?\\$|us dollars?|dollars?|\\$|gbp|£|aed|pkr|rs\\.?|₨|euros?|eur|€|sar|riyals?|﷼)?", MUL = "(millions?|mln|mio|mn|mill?|mm?|thousands?|k|lakhs?|lacs?|crores?|['’‘]?000['’‘]?s?)?";
 const UNIT = new RegExp(`^(?:all )?(?:amounts? )?(?:in )?${CUR}[ ,./-]*(?:in )?${MUL}(?: of)?[ ,./-]*${CUR}$`, "i");
 /** "USD thousands", "$m", "'000", "in millions" → { currency, scale } or null. */
 function unitWords(text) {
@@ -98,7 +99,7 @@ export function foreignUnit(heading) {
 }
 
 const LINE = (() => {
-  const cur = "(usd|us ?\\$|u\\.s\\. dollars?|us dollars?|dollars?|\\$|gbp|£|pounds? sterling|pounds?|aed|dirhams?|pkr|rs\\.?|₨|rupees?|eur|euros?|€|chf)";
+  const cur = "(usd|us ?\\$|u\\.s\\. dollars?|us dollars?|dollars?|\\$|gbp|£|pounds? sterling|pounds?|aed|dirhams?|pkr|rs\\.?|₨|rupees?|euros?|eur|€|sar|(?:saudi )?riyals?|chf)";
   const mul = "(millions?|mln|mio|thousands?|['’‘]?000['’‘]?s?)", start = "(?:^|[\\s([:,;–-])", end = "(?=$|[\\s)\\].,;:])";
   const what = "(?:amounts?|figures?|values?|numbers?|budgets?|costs?|sums?|prices?|money|currency|units?|all)";
   return [

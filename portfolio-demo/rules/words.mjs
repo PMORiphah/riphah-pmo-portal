@@ -9,4 +9,9 @@ export const WORD_RULES = [
   ["quick update: what finance recommends", '[{ label: "DF", value: toNumber(f.df_recommended_amount) }]', '[{ label: __dmTerm("DF", "Recommended"), value: toNumber(f.df_recommended_amount) }]'],
   ["report: largest projects", 'value={p.df} label="DF" />', 'value={p.df} label={__dmTerm("DF", "Recommended")} />'],
   ["glasses on a phone", 'const nm = ["SU", "DF", "Approved",', 'const nm = [__dmTerm("SU", "Asked"), __dmTerm("DF", "Finance"), "Approved",'],
+  // ── room for the plain words ──
+  ["Projects table: the stage in full", '{ key:"stage",       label:"Stage",       sort:"stage",       min:176 }', '{ key:"stage",       label:"Stage",       sort:"stage",       min:206 }'],
+  ["Compare: the site's name in full on the four cards", '>released of DF</span>', '>released</span>'],
+  // ── a visitor's own word for the office is longer than three letters ──
+  ["role: the office's own people", '({ pmo:"PMO", project_manager:"Project Manager",', '({ pmo:__dmAdmin(), project_manager:"Project Manager",'],
 ];

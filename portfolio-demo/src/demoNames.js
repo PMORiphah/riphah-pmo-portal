@@ -18,7 +18,7 @@ const TYPED = {
   settings: ["value"],
 };
 // Any word that "Make it yours" may swap, whatever the visitor chose.
-export const SWAP = /\bcampus(?:es)?\b|\bsites?\b|\bmanagers?\b|\bPMs?\b|\bPMO\b|\bPKR\b|\brupees?\b|Project Management Office|Your Organisation|\b(?:DF|SU|PDDs?|PCDs?|PCRs?|PRs?|WBS|CS)\b|\b(?:ED|MT) review\b/i;
+export const SWAP = /\bcampus(?:es)?\b|\bsites?\b|\bmanagers?\b|\bPMs?\b|\bPMO\b|\bPKR\b|\brupees?\b|Project Management Office|Your Organisation|\b(?:DF|SU|e-Proposal|PDDs?|PCDs?|PCRs?|PRs?|WBS|CS|BAC|RACI)\b|\b(?:ED|MT) review\b/i;
 const ALL = new RegExp(SWAP.source, "gi");
 
 const strings = (v, f) => {

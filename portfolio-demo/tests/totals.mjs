@@ -1,4 +1,4 @@
-// Amounts: node tests/totals.mjs <dist/index.html> [USD,GBP,AED,PKR] [--figures | --pages]
+// Amounts: node tests/totals.mjs <dist/index.html> [USD,EUR,GBP,AED,SAR,PKR] [--figures | --pages]
 // 1. Figures: every headline figure is worked out here from data/seed.json with plain sums (not the demo's own code), in each of the
 //    visitor's currencies, and compared with what the in-page database serves and what the screens show. Totals of rows = totals shown.
 // 2. The September board report, by walking the Activity Log back to 30 September.
@@ -6,8 +6,8 @@
 //    a canvas too) with a wrong currency, "0.0M", cents on a large amount, "1,234M" or a broken figure fails.
 import { chromium } from "./pw.mjs"; import http from "node:http"; import fs from "node:fs";
 import { makeClassifier } from "../../src/inventoryClass.js";
-const args = process.argv.slice(2), file = args[0], only = (n) => args.includes(n), LIST = (args.find((a) => /^[A-Z]{3}(,[A-Z]{3})*$/.test(a)) || "USD,GBP,AED,PKR").split(",");
-const RATE = { USD: 100, GBP: 125, AED: 25, PKR: 1 };
+const args = process.argv.slice(2), file = args[0], only = (n) => args.includes(n), LIST = (args.find((a) => /^[A-Z]{3}(,[A-Z]{3})*$/.test(a)) || "USD,EUR,GBP,AED,SAR,PKR").split(",");
+const RATE = { USD: 100, EUR: 100, GBP: 125, AED: 25, SAR: 25, PKR: 1 };
 const T = JSON.parse(fs.readFileSync(new URL("../data/seed.json", import.meta.url), "utf8")).tables;
 const page0 = fs.readFileSync(file), srv = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html" }); r.end(page0); });
 await new Promise((done) => srv.listen(0, done));
@@ -107,7 +107,7 @@ ok(same(H.released_total, sum(then, (p) => p.amount_released)), `report: release
 // ── 3. pages ──
 if (!only("--figures")) for (const cur of LIST) {
   const { ctx, pg, go } = await open(cur), bad = new Map(); let seen = 0;
-  const words = { PKR: "PKR|Rs\\.?|rupees?", USD: "USD|dollars?", GBP: "GBP|sterling", AED: "AED|dirhams?" };
+  const words = { PKR: "PKR|Rs\\.?|rupees?", USD: "USD|dollars?", GBP: "GBP|sterling", AED: "AED|dirhams?", EUR: "EUR|euros?", SAR: "SAR|riyals?" };
   const wrong = new RegExp(`\\b(${Object.keys(words).filter((c) => c !== cur).map((c) => words[c]).join("|")})\\b`, "i");
   const look = async (name) => {
     const texts = await pg.evaluate(async () => {
@@ -126,7 +126,7 @@ if (!only("--figures")) for (const cur of LIST) {
       for (const s of window.__painted) out.add("[painted] " + s); window.__painted.clear();
       return [...out];
     });
-    seen += texts.filter((t) => /\d[KMB]\b|\b(USD|GBP|AED|PKR)/.test(t)).length;
+    seen += texts.filter((t) => /\d[KMB]\b|\b(USD|EUR|GBP|AED|SAR|PKR)/.test(t)).length;
     for (const t of texts) {
       const why = wrong.test(t) ? "another currency" : /(^|[^\d.,])0(\.0+)?\s?[KMB]\b/.test(t) ? "zero with a unit" : /\d,\d{3}\.\d{1,2}(?!\d)(?!\s?[KMB]\b)/.test(t) ? "cents on a large amount"
         : /\b\d{1,3}(,\d{3})+(\.\d+)?\s?[KMB]\b/.test(t) ? "thousands of millions" : /NaN|undefined|Infinity|\[object/.test(t) ? "broken" : /\bcampus(es)?\b/i.test(t) ? "campus, not site" : "";

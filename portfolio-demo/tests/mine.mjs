@@ -39,7 +39,8 @@ await panel(async () => {
   await pg.locator('[data-mc-currency="GBP"]').click();
   for (const [k, v] of [["site", "region"], ["manager", "lead"], ["office", "office"]]) await pg.selectOption(`[data-mc="${k}"]`, v);
   const p = await pg.locator("[data-customise]").innerText();
-  ok(p.includes("1 USD = 100 PKR"), "the panel says the demo rates it uses");
+  ok(p.includes("round demo rates, not exchange rates") && !/1 USD =/.test(p), "the panel says that the rates are the demo's own");
+  ok((await pg.locator("[data-mc-currency]").evaluateAll((l) => l.map((x) => x.dataset.mcCurrency).join())) === "USD,EUR,GBP,AED,SAR,PKR", "six currencies to choose from");
   const v = await pg.locator('[data-mc-preview="total"]').innerText(); ok(v.replace(/\s/g, "").startsWith("GBP" + short(total / RATE.GBP)), `the preview follows: ${v}`);
   await pg.screenshot({ path: `${out}/panel.png` });
 });
@@ -48,10 +49,13 @@ await go("cmd"); t = await text();
 ok(t.includes(short(total / RATE.GBP)) && /GBP/.test(t) && !/\b(PKR|USD)\b/.test(t), `in pounds: GBP ${short(total / RATE.GBP)}`);
 ok(!/Your Organisation/.test(t), "no “Your Organisation” left");
 const nav = await pg.locator("nav, aside").first().innerText(); ok(/Regions/.test(nav) && !/Campus|Sites/.test(nav), "the menu says Regions");
+ok(/\nAchievements/.test(nav) && /\nWorkspace/.test(nav) && /\nProposal Review/.test(nav) && !/PMO|Capital Projects Office\w/.test(nav), "menu entries that carry the office in their name are short: Achievements, Workspace, Proposal Review");
+ok(/^admin$/im.test(await pg.locator("[data-acct-avatar]").first().locator("xpath=../..").innerText()), "the badge under the name says Admin");
 await pg.screenshot({ path: `${out}/gbp-dashboard.png` });
 const left = [];
 for (const p of ["cmd", "proj", "camp", "past", "inventory", "benefits", "team", "goals", "review", "users"]) { await go(p, 1100); t = (await text()).replaceAll("Northfield Campus Trust", "").replace(/\bon-?site\b/gi, "");
   for (const re of [/\bPMO\b/, /campus/i, /[Pp]roject [Mm]anager/, /(Region)s?s?\s*\/\s*\1/, /\ba Engineer|\ban Region|\ba office/i]) if (re.test(t)) left.push(`${p}: ${around(t, re)}`); }
+await go("team"); t = await text(); ok(t.includes("runs the capital programme of Northfield Campus Trust") && !/universit/i.test(t.replace(/University Library/g, "")), "Team & About names the visitor's organisation, no university");
 ok(!left.length, `the visitor's words on ten pages${left.map((x) => "\n       " + x).join("")}`);
 
 // ── what the visitor types ──
@@ -82,5 +86,24 @@ if (!(await ph.locator('[data-demo="customise"]').first().isVisible())) await ph
 await ph.locator('[data-demo="customise"]:visible, [data-demo="customise-s"]:visible').first().click(); await ph.locator("[data-customise]").waitFor(); await ph.waitForFunction(() => document.querySelector("[data-customise]").getBoundingClientRect().bottom <= innerHeight + 1, null, { timeout: 15000 }).catch(() => {}); await ph.waitForTimeout(600);   // it has slid in
 const w = await ph.evaluate(() => { const r = document.querySelector("[data-customise]").getBoundingClientRect(); return [r.left, r.right, r.bottom].map(Math.round); });
 ok(w[0] >= 0 && w[1] <= 390 && w[2] <= 845, `phone: the panel is on the screen (${w})`); await ph.screenshot({ path: `${out}/phone-panel.png` });
+
+// ── the longest office word, in a browser on another clock (UTC; the demo's day runs in UTC+5) ──
+const lg = await page({ viewport: { width: 1366, height: 768 }, timezoneId: "UTC" });
+await lg.evaluate(() => localStorage.setItem("cpp-demo-brand", JSON.stringify({ name: "Al Noor Hospitals Group", office: "team", currency: "SAR" }))); await lg.reload({ waitUntil: "commit" }); await ready(lg);
+const faults = [];
+for (const p of ["cmd", "achievements", "goals", "review", "users", "team", "log", "set", "aistudio"]) {
+  await lg.evaluate((p) => window.__DEMO__.nav.setPage(p), p); await lg.waitForTimeout(1300);
+  faults.push(...await lg.evaluate((p) => {
+    const bad = [], root = document.getElementById("root"), t = root.innerText;
+    for (const re of [/\bteam team\b/i, /\bPMO\b(?!\/)/, /university\.example|university av/i, /\bthe The\b/]) { const m = re.exec(t); if (m) bad.push(`${p}: ${t.slice(Math.max(0, m.index - 30), m.index + 40)}`); }
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const v = w.currentNode.data; if (!/Projects? (?:Team|Executive)|With the office|Portal Admin|\bCPT\b/i.test(v)) continue;
+      for (let e = w.currentNode.parentElement, i = 0; e && i < 2; e = e.parentElement, i++) { const c = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && c.overflowX !== "visible" && c.overflowX !== "auto") bad.push(`${p}: cut "${v}"`); } }
+    return bad; }, p));
+}
+ok(!faults.length, `"Capital Projects Team": never "Team team", nothing left of PMO, nothing cut on nine pages ${[...new Set(faults)].slice(0, 6).join(" | ")}`);
+await lg.evaluate(() => window.__DEMO__.nav.setPage("cmd")); await lg.waitForTimeout(1200);
+const brief = /as of (\d\d:\d\d)/.exec(await lg.evaluate(() => document.getElementById("root").innerText))?.[1], here = await lg.evaluate(() => new Date().toTimeString().slice(0, 5));
+const min = (s) => +s?.slice(0, 2) * 60 + +s?.slice(3); ok(brief && min(brief) <= min(here) && min(here) - min(brief) < 24 * 60, `one clock: the briefing is as of ${brief}, the portal's clock says ${here} (browser in UTC)`);
 ok(!errs.length, `no errors ${[...new Set(errs)].slice(0, 3)}`); ok(!outside.length, `nothing asked outside ${outside[0] || ""}`);
 console.log(`\n${pass} pass, ${fail} fail`); await b.close(); srv.close(); process.exit(fail ? 1 : 0);

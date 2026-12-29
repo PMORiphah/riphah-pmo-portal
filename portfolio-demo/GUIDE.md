@@ -77,7 +77,7 @@ Always put `?src=` at the end, so your statistics show where visitors came from:
 |---|---|---|
 | `for` | the organisation's name, everywhere | any name; write `+` for a space |
 | `look` | the look it opens in | `dark`, `light`, `monsoon`, `aqua`, `prestige`, `imperial` |
-| `currency` | the currency of every amount | `USD`, `GBP`, `AED`, `PKR` |
+| `currency` | the currency of every amount | `USD`, `EUR`, `GBP`, `AED`, `SAR`, `PKR` |
 | `main`, `accent` | their two colours | six digits, for example `0B5FA5` |
 | `mark` | the drawn mark | `arch`, `shield`, `tower`, `leaf` |
 

@@ -4,7 +4,7 @@
 //   numbers in their own columns (COLUMNS), numbers inside a JSON column (INSIDE), and amounts written in a text ("PKR 4,125,000",
 //   "PKR 3.5M"), wherever the text stands: a comment, a check, a daily briefing, a line of the activity log.
 // Counts, percentages, ratios and the cost of the AI readings (US dollars) are never touched.
-import { CURRENCIES, compact } from "./demoWords.js";
+import { CURRENCIES, codeOfRate, compact } from "./demoWords.js";
 import { noteTyped } from "./demoNames.js";
 
 const PROJECT = ["su_requested_amount", "df_recommended_amount", "bac", "amount_released", "payments_made", "actual_cost"];
@@ -135,7 +135,7 @@ export function convertRow(table, row, f) {
   const out = f < 1;
   if (!out) noteTyped(table, row);
   if (f === 1) return row;
-  const rate = Math.round(out ? 1 / f : f), code = Object.keys(CURRENCIES).find((c) => CURRENCIES[c].rate === rate) || "USD", c = { rate, code };
+  const rate = Math.round(out ? 1 / f : f), code = codeOfRate(rate), c = { rate, code };
   const num = (x) => (out ? whole(Number(x) / rate) : Math.round(Number(x) * rate * 100) / 100);
   const ours = table === "activity_log" || table === "notifications_log";
   const text = (s) => (out ? (BARE[table] ? textBare(s, c, BARE[table]) : textOut(s, c)) : textIn(s, c, ours));
@@ -176,5 +176,5 @@ export function moneyFor(brand) {
   return { out: rate === 1 ? (table, row) => row : (table, row) => convertRow(table, row, 1 / rate), in: (table, row) => convertRow(table, row, rate) };
 }
 /** The amounts in a text (for tests and other parts of the demo). */
-export const convText = (s, f) => { if (typeof s !== "string" || f === 1) return s; const rate = Math.round(f < 1 ? 1 / f : f), code = Object.keys(CURRENCIES).find((c) => CURRENCIES[c].rate === rate) || "USD"; return f < 1 ? textOut(s, { rate, code }) : textIn(s, { rate, code }); };
+export const convText = (s, f) => { if (typeof s !== "string" || f === 1) return s; const rate = Math.round(f < 1 ? 1 / f : f), code = codeOfRate(rate); return f < 1 ? textOut(s, { rate, code }) : textIn(s, { rate, code }); };
 export const MONEY = COLUMNS;

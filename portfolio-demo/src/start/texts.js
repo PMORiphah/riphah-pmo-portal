@@ -9,7 +9,7 @@ export const PRODUCT = "Capital Projects Portal";
 // line = the same in a few words (the start screen; {n} = that manager's number of projects, {all} = this year's).
 export const ROLES = [
   { id: "pmo", title: "PMO admin", who: "PMO Admin",
-    line: "Runs all {all} projects, budgets and approvals.",
+    line: "Project management office: runs all {all} projects.",
     text: "Runs the portfolio: every page, every edit, budgets, cash flows, proposals, users and settings." },
   { id: "project_manager", title: "Project manager", who: "Nadia Fairweather",
     line: "Sees and updates only the {n} projects assigned.",

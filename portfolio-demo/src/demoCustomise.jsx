@@ -5,7 +5,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULTS, CURRENCIES, SITE_WORDS, MANAGER_WORDS, OFFICE_WORDS, PRIMARIES, ACCENTS, LOGO_STYLES, LOGO_NAMES, emblem, markHtml, paletteOf, compact, orgName, isDefault } from "./demoBrand.js";
 import { LOOKS, readLook } from "./start/looks.js";
 import { linkFor } from "./start/link.js";
-import { RATES_TEXT } from "./demoWords.js";
 import { readLogo, LOGO_TYPES, LOGO_LIMIT } from "./demoLogo.js";
 import { track } from "./demoAnalytics.js";
 
@@ -70,7 +69,7 @@ const CSS = `
 .mc-dot[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
 .mc-any{position:relative;overflow:hidden;background:conic-gradient(#e5484d,#f5a524,#30a46c,#0091ff,#8e4ec6,#e5484d)}
 .mc-any input{position:absolute;inset:-8px;width:60px;height:60px;opacity:0;cursor:pointer}
-.mc-seg{display:grid;grid-template-columns:repeat(4,1fr);padding:3px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
+.mc-seg{display:grid;grid-template-columns:repeat(6,1fr);padding:3px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 .mc-seg button{height:38px;border:0;border-radius:9px;background:none;font-weight:600;color:var(--soft)}
 .mc-seg button[aria-pressed="true"]{background:var(--accent);color:var(--on)}
 .mc-note{color:var(--muted);font-size:12.5px;margin:9px 0 0}
@@ -197,7 +196,7 @@ export function Customise({ brand, onApply, onClose, onList }) {
             <div className="mc-seg" role="group" aria-label="Currency">
               {Object.keys(CURRENCIES).map((c) => <button key={c} type="button" aria-pressed={b.currency === c} title={CURRENCIES[c].label} data-mc-currency={c} onClick={() => set("currency", c)}>{c}</button>)}
             </div>
-            <p className="mc-note">Converted at fixed demo rates: {RATES_TEXT}.</p>
+            <p className="mc-note">Sample amounts at round demo rates, not exchange rates.</p>
           </div>
           <div className="mc-sec">
             <span className="mc-lab">Your words</span>

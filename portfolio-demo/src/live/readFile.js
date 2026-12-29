@@ -4,8 +4,8 @@
 // A row is { at, f, tol, … }: f[field] is undefined when the file has no such column, null when the cell is empty, else the value
 // (amounts in whole units of the currency on screen, dates as yyyy-mm-dd); tol[field] says how far a converted amount may lie from
 // the portal's and still be the same.
-import { key, readStage, OWN_STAGE_WORDS, PRIORITIES, OWN_PRIORITY_WORDS, SCHEDULE_WORDS, BUDGET_WORDS, YES_NO, YES_NO_FIELDS, DATE_FIELDS, FINISH_DATES, BUDGET, PATTERN_RANK } from "./vocabulary.js";
-import { amountCell, readNumber, writesDecimalComma, totalsLine } from "./amounts.js";
+import { key, readStage, OWN_STAGE_WORDS, PRIORITIES, OWN_PRIORITY_WORDS, SCHEDULE_WORDS, BUDGET_WORDS, YES_NO, YES_NO_FIELDS, DATE_FIELDS, FINISH_DATES, BUDGET, PATTERN_RANK, MONEY_WORD } from "./vocabulary.js";
+import { amountCell, readNumber, writesDecimalComma, totalsLine, splitUnit, foreignUnit } from "./amounts.js";
 import { readDate, dateOrder, fiscalYear } from "./dates.js";
 import { MONEY } from "./columns.js";
 import { projectTables, short } from "./sheets.js";
@@ -122,8 +122,24 @@ export function readList(buffer, ctx) {
   for (const t of tables) for (const [i, c] of t.cols.entries()) {
     if (!c.field || !c.rank) continue;
     const filled = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && key(x.v)), good = (f) => filled.filter((x) => fits(f, x, isDate)).length;
-    if (!filled.length || good(c.field) >= 0.5 * filled.length) continue;
+    if (!filled.length) continue;
+    // "Approved" with yes and no (or a tick) says the stage; with amounts it is the approved budget.
+    if (c.second === "workflow_stage" && filled.every((x) => YES_NO.has(key(x.v))) && filled.some((x) => key(x.v) !== "0")) {
+      if (t.cols.some((x) => x !== c && x.field === "workflow_stage")) c.field = undefined; else { c.field = "workflow_stage"; c.yesNo = true; }
+      continue;
+    }
+    if (good(c.field) >= 0.5 * filled.length) continue;
     c.field = c.second && !t.cols.some((x) => x.field === c.second) && good(c.second) >= 0.5 * filled.length ? c.second : undefined;
+  }
+
+  // ── amounts that the portal has no column for: worth a word, unlike a serial number or a remark ──
+  const unusedAmounts = [];
+  for (const t of tables) for (const [i, c] of t.cols.entries()) {
+    if (!c.head || c.field || /%|percent/i.test(c.head)) continue;
+    const filled = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && key(x.v)), said = filled.map((x) => (isDate(x) || /%/.test(String(x.z ?? "") + x.v) ? {} : { n: typeof x.v === "number" ? x.v : readNumber(amountCell(x).text), currency: amountCell(x).currency }));
+    if (!filled.length || said.filter((x) => typeof x.n === "number").length < 0.5 * filled.length) continue;
+    const unit = splitUnit(c.head) || foreignUnit(c.head);
+    if (unit?.currency || said.some((x) => x.currency) || MONEY_WORD.test(c.head)) { c.idleAmount = true; c.idleCurrency = unit?.currency; if (!unusedAmounts.includes(c.head)) unusedAmounts.push(c.head); }
   }
 
   // ── how the whole file writes dates and decimals ──
@@ -154,11 +170,14 @@ export function readList(buffer, ctx) {
     if (has && c.currency && !c.soft) named.add(c.currency);
     if (!c.currency || c.soft) for (const [, row] of t.rows) { const cur = row[i] && numberIn(row[i]) ? amountCell(row[i]).currency : null; if (cur) named.add(cur); }
   });
+  for (const t of tables) { if (t.unit?.currency) named.add(t.unit.currency); for (const c of t.cols) if (c.idleCurrency) named.add(c.idleCurrency); }
   const unknown = [...named].filter((c) => !rates[c]), adopted = unknown.length === 1 && named.size === 1 ? unknown[0] : null;
+  // One currency is named in the whole file: amounts that name none are in it too, not in the one on screen.
+  const assumed = !adopted && named.size === 1 && rates[[...named][0]] && [...named][0] !== currency ? [...named][0] : null, assumedHeads = new Set();
   const rateOf = (cur) => cur === adopted ? 1 : rates[cur] ? rates[cur].rate / rates[currency].rate : null;
 
-  const allBare = tables.flatMap(bareAmounts), free = allBare.filter((x) => !x.currency && !x.scale), perUsd = (rates.USD?.rate || rates[currency].rate) / rates[currency].rate;
-  const bySign = allBare.some((x) => x.currency && !x.scale), tooBig = free.some((x) => Math.abs(x.n) > 1000 * perUsd), large = free.some((x) => Math.abs(x.n) >= 10000);
+  const allBare = tables.flatMap(bareAmounts), free = allBare.filter((x) => !x.currency && !x.scale), perUsd = (rates.USD?.rate || rates[currency].rate) / rates[currency].rate, perFree = perUsd / (assumed ? rateOf(assumed) : 1);
+  const bySign = allBare.some((x) => x.currency && !x.scale), tooBig = free.some((x) => Math.abs(x.n) > 1000 * perFree), large = free.some((x) => Math.abs(x.n) >= 10000);
   const whole = ctx.scale ? ctx.scale === 1 : bySign || tooBig || large, plain = ctx.scale || (whole ? 1 : 1e6);
 
   // ── "0.35" in a column of shares means 35% ──
@@ -195,7 +214,7 @@ export function readList(buffer, ctx) {
         f[field] = d || null;
       } else if (MONEY.has(field)) {
         if (date) return leave("is a date, not an amount");
-        const said = amountCell(cell), fixed = col.soft ? null : col.currency, cur = fixed || said.currency || adopted || currency;
+        const said = amountCell(cell), fixed = col.soft ? null : col.currency, cur = fixed || said.currency || adopted || assumed || currency;
         if (said.currency && fixed && said.currency !== fixed) return leave(`is not in ${fixed}`);
         const rate = rateOf(cur);
         if (rate === null) { leftOut.add(cur); return leave(`is in ${cur}, which the demo has no rate for`); }
@@ -211,6 +230,8 @@ export function readList(buffer, ctx) {
           note(row.at, `${row.at}: “${short(text)}” under ${head} is read as a whole amount, not as millions`, `${head}\nwhole`, (k, a, b) => `${k} amounts under ${head} are read as whole amounts, not as millions (${a} to ${b})`);
         }
         if (cur !== currency && cur !== adopted && n) converted.set(cur, rate);
+        if (assumed && !fixed && !said.currency && n) assumedHeads.add(head);
+        if (n < 0) { note(row.at, `${row.at}: “${short(text)}” under ${head} is below zero and is read as 0`, `${head}\nnegative`, (k, a, b) => `${k} amounts under ${head} are below zero and are read as 0 (${a} to ${b})`); n = 0; }
         f[field] = round2(n * scale * rate);
         row.tol[field] = cur === currency || cur === adopted ? tolerance() : tolerance(rate);
       } else if (field === "pct_complete") {
@@ -227,7 +248,7 @@ export function readList(buffer, ctx) {
         f[field] = y === "yes";
       } else if (field === "workflow_stage") {
         if (!key(text)) { f[field] ??= null; return; }
-        const s = readStage(text);
+        const yes = col.yesNo && YES_NO.get(key(v)), s = yes ? { stage: yes === "yes" ? "approved" : "identified", word: "" } : readStage(text);
         if (!s) {
           // no stage of the portal: the plan decides, and says so in place of this note
           leave("is not a known value");
@@ -280,13 +301,13 @@ export function readList(buffer, ctx) {
   const cols = tables.flatMap((t) => t.cols), headOf = (field) => cols.find((c) => c.field === field)?.head || "";
   const distinct = (list, by = (x) => x) => [...new Map(list.map((x) => [by(x), x])).values()];
   return { rows, notes, facts: {
-    sheets: [...new Set(tables.map((t) => t.sheet))], sheetCount, columns: distinct(map, (c) => key(c.head) + "\n" + (c.field || "")), unusedSheets, unusedColumns: distinct(cols.filter((c) => c.head && !c.field).map((c) => c.head)).filter((h) => !/^(sr|s|ser|no|nr)?\.? ?(#|no\.?|\/n)?$/i.test(h)),
+    sheets: [...new Set(tables.map((t) => t.sheet))], sheetCount, columns: distinct(map, (c) => key(c.head) + "\n" + (c.field || "")), unusedSheets, unusedAmounts, unusedColumns: distinct(cols.filter((c) => c.head && !c.field && !unusedAmounts.includes(c.head)).map((c) => c.head)).filter((h) => !/^(sr|s|ser|no|nr)?\.? ?(#|no\.?|\/n)?$/i.test(h)),
     budgets: distinct(cols.filter((c) => c.field === BUDGET), (c) => c.head).map(({ head, fills, beside }) => ({ head, fills, beside })),
     guessedNames: distinct(cols.filter((c) => c.guessed || (c.field === "name" && c.rank >= PATTERN_RANK)).map((c) => c.head)),
     managerHead: headOf("manager"), approvedHead: headOf("bac"), hasProgress: cols.some((c) => c.field === "pct_complete"),
-    converted: [...converted], adopted, leftOut: [...leftOut], unitLines: [...unitLines.values()], shares: [...shares], roughDates: [...rough],
+    converted: [...converted], adopted, assumed: assumedHeads.size ? { currency: assumed, heads: [...assumedHeads], like: cols.find((c) => (c.currency === assumed && !c.soft && !c.byLine) || c.idleCurrency === assumed)?.head } : null, leftOut: [...leftOut], unitLines: [...unitLines.values()], shares: [...shares], roughDates: [...rough],
     // amounts without a unit anywhere, and dates that could be read both ways: the visitor can correct how they are read
-    free: { heads: distinct(free.map((x) => x.head)), scale: plain }, dates: order.open && { example: order.open, dayFirst },
+    free: { heads: distinct(free.map((x) => x.head)), scale: plain, currency: assumed || currency }, dates: order.open && { example: order.open, dayFirst },
     found, noAmounts: rows.length > 0 && !leftOut.size && !rows.some((r) => [...MONEY].some((m) => r.f[m] != null)),
   } };
 }

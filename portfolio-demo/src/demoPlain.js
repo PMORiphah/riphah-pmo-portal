@@ -23,8 +23,11 @@ export const PLAIN = [
   [/\bDF Rec\.? [Pp]rojects\b/g, "recommended projects"], [/\b([Ww])hat DF recommended\b/g, "$1hat Finance recommended"], [/\bDF recommended (?=[^.·]{1,30} for \d+ projects?\b)/g, "Finance recommended "],
   [/\bthat DF did not recommend\b/g, "that Finance did not recommend"], [/\bDF [Rr]ec(?:ommended|\b\.?)/g, say("recommended")], [/\bDF recommendation(s?)\b/g, say((m, s) => "finance recommendation" + s)],
   [/\bof DF approved\b/g, "of that approved"], [/\bof(\s)DF\b/g, "of$1recommended"], [/\bDF not yet approved\b/g, say("recommended, not yet approved")], [/\bby(\s)DF\b/g, "by$1Finance"],
-  [/\bvs\.? DF\b/g, "against recommended"], [/\bDF total\b/g, say("recommended total")], [/\bDF (?=(?:USD|GBP|AED|PKR|Rs|\d))/g, say("recommended ")],
-  // the papers
+  [/\bvs\.? DF\b/g, "against recommended"], [/\bDF total\b/g, say("recommended total")], [/\bDF (?=(?:USD|EUR|GBP|AED|SAR|PKR|Rs|\d))/g, say("recommended ")],
+  [/\btick one when its PR is made\b/g, "tick one when its request is made"],
+  // the papers; "e-Proposal" is the site where they are handed in
+  [/\be-Proposal (?:could not be|has not been|is|was)\b/g, (m) => "The proposal portal" + m.slice(10)], [/\be-Proposal read\b/g, "Read"], [/\be-Proposal PDD\b/g, "proposal"],
+  [/\b(from|on|of|in|to) (?:the )?e-Proposal(?: portal)?\b(?! (?:file|attach))/g, "$1 the proposal portal"], [/\be-Proposal (?=(?:intake|status|queue|attachments?|files?|file readings?|sync|portal)\b)/g, say("proposal ")], [/\be-Proposal\b/g, say("the proposal portal")],
   [/\bPDD Status\b/g, "Proposals"], [/\b([Aa]n? )?PDD(s?)\b(?!-\d)/g, noun("proposal")],
   [/\bPCD stands for Project Closing Document — submitted when a project is completed and handed over\./g, "A project counts as handed over once its closing papers are in."],
   [/\bPCD (?:Receiving|Received) Date\b/g, "Handed over on"], [/\bPCDs? are received for\b/g, "The closing papers are in for"], [/\bPCDs? [Rr]eceived\b/g, say("handed over")], [/\b([Aa]n? )?PCD(s?)\b/g, noun("closing paper")],
@@ -34,13 +37,23 @@ export const PLAIN = [
   [/\bPR released email\b/g, say("release email")], [/^(\s*)PR (added|made|released)(\s*)$/, "$1Request $2$3"], [/^(\s*)PRs(\s*\d*\s*)$/, "$1Purchases$2"], [/\bPending PR\b(?!s)/g, "Purchase pending"],
   [/\bPR history\b/g, say("purchase history")], [/\bAdd PR document \(CS\)/g, "Add vendor comparison"], [/\bAdd PR\b/g, "Add purchase"], [/\b([Pp])ending PR(s?)\b/g, "$1ending purchase$2"], [/\bPR(s?) (made|cleared|waiting|added)\b/g, say((m, s, w) => `purchase${s} ${w}`)],
   [/\b([Aa]n? )?PR(s?)\b(?!-)/g, noun("purchase request")],
-  [/\bComparative Statement \(CS\)/g, "Vendor comparison"], [/\bTotal CS value\b/g, "Total order value"], [/\bAdd CS\b/g, "Add comparison"], [/\bCS (?=checked|documents?|value|total|file|read)/g, say("comparison ")], [/\b(the|a|no|\d+) CS\b/g, "$1 comparison"],
+  [/\bComparative Statement \(CS\)/g, "Vendor comparison"], [/\bTotal CS value\b/g, "Total order value"], [/\bAdd CS\b/g, "Add comparison"], [/\bCS (?=checked|documents?|value|total|file|read)/g, say("comparison ")], [/\b(\d+) CS\b/g, (m, n) => `${n} comparison${n === "1" ? "" : "s"}`], [/\b(the|a|no) CS\b/g, "$1 comparison"],
   // the plan and the finance system
-  [/\bWBS\b(?! [Ee]lement)/g, say("work plan")], [/\bSAP ME2J \(purchase orders by project\)/g, "SAP purchase orders by project"], [/\bSAP ME2J\b(?! export)/g, "SAP purchase orders"], [/\bBAC \(Sanctioned\)/g, "Approved budget (BAC)"],
+  [/\bunder PRs, the work itself under WBS\b/g, "under Purchases, the work itself under Work plan"], [/\bWBS\b(?! [Ee]lement)/g, say("work plan")], [/\bSAP ME2J \(purchase orders by project\)/g, "SAP purchase orders by project"], [/\bSAP ME2J export \(purchase orders by project\)/g, "SAP export of the purchase orders by project"],
+  [/\bSAP ME2J export\b/g, "SAP export of purchase orders"], [/\bExport ME2J from SAP as an Excel file\b/g, "Export the purchase orders from SAP as an Excel file"], [/\bSAP ME2J\b/g, "SAP purchase orders"], [/\bME2J\b/g, say("purchase order")],
+  // cost against plan: EV, PV, AC, CPI and SPI are the trade's own words and stay
+  [/\b(?:BAC \((?:sanctioned|approved)\)|Approved budget \(BAC\))/gi, "Approved budget"], [/\bEAC \(BAC ÷ CPI\)/g, "Forecast (budget ÷ CPI)"], [/\bVAC \(BAC − EAC\)/g, "Left at the end (budget − forecast)"], [/\bfrom BAC\b/g, "from the approved budget"],
+  [/\bBAC\b/g, say("budget")], [/\bEAC\b/g, say("forecast")], [/\bVAC\b/g, say("left at the end")],
+  [/\bRACI details\b/g, say("details")], [/\bRACI\b/g, say("responsibilities")],
+  // people
+  [/\bMTO PMO\b/g, "Trainee PMO"], [/\bMTO(s?)\b/g, "Trainee$1"],
+  [/\bOrganization\b/g, "Organisation"],
+  // numbers and files of the papers
+  [/\bPDD-(?=\d{4}-\d)/g, say("Proposal ")], [/\bPDD_(?=[A-Z])/g, "Proposal_"], [/\bPCR_(?=\d)/g, "Change_request_"],
   // what is left of them inside a sentence; two letters alone are somebody's initials
   [/\bDF\b/g, (m, at, all) => (all.trim() === m ? m : "Finance")], [/\bSU\b/g, (m, at, all) => (all.trim() === m ? m : begins(all, at) ? "Department" : "department")],
 ];
 /** Whether a text may hold a short form at all: asked first, for every text on the page. */
-export const SHORT = /\b(?:DF|SU|PDDs?|PCDs?|PCRs?|PRs?|WBS|ME2J|CS)\b|\b(?:ED|MT) [Rr]eview\b|\bBAC \(S/;
+export const SHORT = /\b(?:Organization|e-Proposal|BAC|EAC|VAC|RACI|DF|SU|PDDs?|PCDs?|PCRs?|PRs?|WBS|ME2J|CS|MTOs?)\b|\bPDD_|\bPCR_\d|\b(?:ED|MT) [Rr]eview\b/;
 /** All of them in plain words. */
 export const plain = (s) => { let o = s; for (const [re, to] of PLAIN) o = o.replace(re, to); return o; };

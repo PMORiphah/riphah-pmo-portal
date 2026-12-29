@@ -127,11 +127,36 @@ book("6-large.xlsx", [["Plan", sheet([
   }),
 ], { widths: [6, 12, 34, 16, 14, 22, 9, 14, 14, 14, 14, 12] })]]);
 
-// 7. Euro only, German headings: the demo has no rate for it and takes the amounts as they stand.
+// 7. Euro only, German headings.
 text("7-euro.csv", `Projektnummer;Projektname;Standort;Projektleiter;Status;Kosten (EUR);Ist-Kosten (EUR);Beginn;Ende;Fortschritt
 H-11;Neue Werkhalle;Nordhafen;Jana Vogt;Im Bau;2.450.000;1.120.000;01.07.2026;30.04.2027;42
 H-12;Photovoltaik Dach;Nordhafen;Jana Vogt;Geplant;380.000;;01.02.2027;28.05.2027;0
 H-13;Kantine Umbau;Talstadt;Emil Brandt;Abgeschlossen;215.000;209.500;06.07.2026;18.09.2026;100
 Summe;;;;;3.045.000;1.329.500;;;
 `);
-console.log("tests/files: 7 lists written");
+// 8. One column names its currency, the other does not: both are US dollars, whatever currency the portal shows.
+text("8-one-currency.csv", `Project ID,Project Name,Site,Project Manager,Status,Budget (USD),Paid to date,Start,Finish,% done
+CP-1,Car park,Millfield,Ida Brook,Completed,95000,95000,2026-07-06,2026-09-18,100
+CP-2,Boiler room,Millfield,Ida Brook,In progress,240000,110000,2026-07-13,2026-12-18,50
+CP-3,Canteen kitchen,Overton,Ravi Stone,In progress,410000,180000,2026-08-03,2027-01-29,45
+`);
+
+// 9. "Approved" with amounts, no managers, and the faults that real lists have: an ID twice, an amount below zero, a finish before its start.
+text("9-faults.csv", `Project ID,Project Name,Site,Budget,Approved,Contingency,Start,Finish,% done
+NB-001,North platform canopy,Northgate,2450000,2400000,50000,2026-07-06,2027-03-26,30
+NB-002,Ticket hall lighting,Northgate,310000,,10000,2026-12-07,2027-02-26,0
+NB-003,Signal box roof,Southend,185000,180000,5000,2026-08-03,2026-11-27,55
+W-04,Footbridge repair,Southend,96000,96000,,2026-09-07,2026-12-11,20
+NB-005,Depot wash plant,Eastfield,640000,600000,20000,2026-07-20,2027-01-29,40
+W-04,Waiting room heating,Eastfield,58000,,,2027-01-11,2027-02-26,0
+NB-007,Refund from the old lift contract,Eastfield,"(12,000)",,,2027-02-01,2027-03-26,0
+NB-008,Cycle stands,Northgate,42000,,,2027-05-28,2027-03-01,0
+`);
+
+// 10. "Approved" with yes and no, amounts in a currency the demo has no rate for.
+text("10-yes-no.csv", `Project ID,Project Name,Site,Project Manager,Budget (CHF),Approved
+A-1,Library shelves,Seeblick,Mara Keller,120000,Yes
+A-2,Gym floor,Seeblick,Mara Keller,85000,No
+A-3,Lift control,Bergtal,Jon Frei,230000,yes
+`);
+console.log("tests/files: 10 lists written");

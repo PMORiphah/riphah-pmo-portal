@@ -77,7 +77,7 @@ const SAME = {
   actual_end_date: ["actual finish", "actual finish date"],
   su_requested_amount: ["requested", "requested amount", "requested budget", "amount requested"],
   df_recommended_amount: ["recommended", "recommended amount", "recommended budget", "finance recommended", "finance recommended (m)"],
-  bac: ["approved budget", "approved amount", "sanctioned budget"],
+  bac: ["approved budget", "approved amount", "approved value", "approved sum", "amount approved", "budget approved", "sanctioned budget", "sanctioned amount"],
   amount_released: ["budget released", "funds released", "released to date"],
   actual_cost: ["actual cost", "actual cost (m)", "actual costs"],
   pcr: ["change request", "change requests"],
@@ -108,7 +108,7 @@ fertigstellung %:pct_complete | fortschritt:pct_complete | spent to date:actual_
 actual spend to date:actual_cost | actual cost to date:actual_cost | cost to date:actual_cost | costs to date:actual_cost
 expenditure to date:actual_cost | expenditure:actual_cost | actuals:actual_cost | spent:actual_cost | spend:actual_cost | ist-kosten:actual_cost
 paid to date:actual_cost:payments_made | invoiced to date:actual_cost:payments_made | paid:payments_made | payments:payments_made
-disbursed:amount_released | project manager:manager | project lead:manager | project leader:manager | pm:manager | pm name:manager
+disbursed:amount_released | approved:bac:workflow_stage | sanctioned:bac:workflow_stage | project manager:manager | project lead:manager | project leader:manager | pm:manager | pm name:manager
 engineer in charge:manager | responsible engineer:manager | project engineer:manager | project owner:manager | manager:manager
 delivery manager:manager | responsible:manager | responsible person:manager | person responsible:manager | assigned to:manager | owner:manager
 lead:manager | contact:manager | projektleiter:manager | projektleitung:manager | project status:workflow_stage | current status:workflow_stage
@@ -131,6 +131,9 @@ export function columnNames(portalColumns, portalNames) {
   LOOSE.forEach(([n, field, second], i) => { if (!names.has(n) || field === BUDGET) names.set(n, { field, own: false, rank: i + 1, second }); });
   return names;
 }
+
+/** A heading of amounts that the portal has no column for ("Committed", "Contingency"): said in amber, so nobody misses it. */
+export const MONEY_WORD = /\b(?:budgets?|costs?|amounts?|values?|prices?|sums?|funds?|funding|fees?|spen[dt]|spending|paid|payments?|invoiced?|committed|commitments?|contingency|forecast|remaining|balance|variance|approved|sanctioned|released?|requested|grants?|vat|tax)\b(?!.*\b(?:date|by|no\.?|number|ref|code|status)\b)/i;
 
 /** Names that follow a pattern: "Works No.", "Road scheme", "Area manager". The rank puts them behind every known name. */
 export const NAME_PATTERNS = [
