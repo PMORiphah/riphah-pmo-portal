@@ -23,6 +23,11 @@ export const OWN2_RULES = [
   ["dashboard: line under the chart", '<div style={{ display:"flex", alignItems:"flex-start", gap:8, marginTop:SP.md,\n              padding:`${SP.sm}px ${SP.md}px`, borderRadius:R.sm,\n              background: pct < 25', '<div style={{ display:noDates ? "none" : "flex", alignItems:"flex-start", gap:8, marginTop:SP.md,\n              padding:`${SP.sm}px ${SP.md}px`, borderRadius:R.sm,\n              background: pct < 25'],
   ["dashboard: no organisations, no targets", "<Reveal><Section T={T} tone={T.info} pad={SP.lg}>\n        <SectionTitle T={T} icon={Landmark}", '<Reveal style={noUnits(Object.keys(byOrg), segmentRows.map((r) => r.label)) ? { display:"none" } : undefined}><Section T={T} tone={T.info} pad={SP.lg}>\n        <SectionTitle T={T} icon={Landmark}'],
 
+  // ── Performance: a cost without an approved budget is shown in its row, it does not pull the portfolio's CPI down ──
+  ["Performance: cost of projects with a budget", "const totalAC = executing.reduce((s, r) => s + costOf(r), 0), acName", "const judged = (r) => (+r.bac > 0 ? costOf(r) : 0), totalAC = executing.reduce((s, r) => s + judged(r), 0), acName"],
+  ["Performance: earned beside that cost", "evCost = earnedOf(executing, costOf)", "evCost = earnedOf(executing, judged)"],
+  ["Performance: the same in the curve", "ac:costOf(r) }))", "ac:+r.bac > 0 ? costOf(r) : 0 }))"],
+
   // ── Project Cashflows ──
   ["Cash flow: helpers for own lists", 'import { cashLine, releaseLine, isEven } from', "import { cashLine, releaseLine, isEven, planOnly, isOwnList } from"],
   ["Cash flow: share of the plan", "const pctPlan  = totals.capexTotal ?", "const noDates = planOnly(rel), nothing = noDates && !totals.drawn;\n  const pctPlan  = totals.capexTotal ?"],

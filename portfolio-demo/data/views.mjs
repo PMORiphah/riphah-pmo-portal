@@ -28,9 +28,9 @@ export function metrics(p, today) {             // project_metrics
   const schedule_flag = p.manual_schedule_flag ?? (!appr && !(pct > 0) ? "not_started" : !appr || rel == 0 || el == null || (bac == 0 && pct > 0) ? bySchedule(p, today, eff, el, pct) : ev >= bac * el * SPI_T ? "on_time" : "delayed");
   const budget_flag = p.manual_budget_flag ?? (!appr || ac == 0 || pct == 0 || bac == 0 ? "not_started" : ev >= ac * CPI_T ? "within" : "over");
   return { ...p, effective_start: eff, earned_value: r(ev, 2), time_elapsed_fraction: r(el ?? 0, 4), planned_value: r(bac * (el ?? 0), 2),
-    cpi: ac > 0 ? r(ev / ac, 3) : null, spi: bac * (el ?? 0) > 0 ? r(ev / (bac * el), 3) : null,
+    cpi: ac > 0 && bac > 0 ? r(ev / ac, 3) : null, spi: bac * (el ?? 0) > 0 ? r(ev / (bac * el), 3) : null,
     eac: ac > 0 && ev > 0 ? r(bac / (ev / ac), 2) : null,
-    cost_variance: ac > 0 ? r(ev - ac, 2) : null, schedule_variance: el == null && pct > 0 ? null : r(ev - bac * (el ?? 0), 2),
+    cost_variance: ac > 0 && bac > 0 ? r(ev - ac, 2) : null, schedule_variance: (el == null || bac == 0) && pct > 0 ? null : r(ev - bac * (el ?? 0), 2),
     schedule_flag, budget_flag };
 }
 
@@ -41,7 +41,7 @@ export function dashboard(rows, today) {        // portfolio_metrics + portfolio
   const ncf = (p) => !p.is_carry_forward;
   // The same projects and the same cost as the Performance page (src/live/performance.js): approved and under way; what a project
   // has cost, or the budget released where no cost is recorded. Each index compares only projects that have both sides.
-  const run = (p) => p.workflow_stage === "approved" && p.pct_complete > 0, cost = (p) => Number(p.actual_cost) || Number(p.amount_released) || 0;
+  const run = (p) => p.workflow_stage === "approved" && p.pct_complete > 0, cost = (p) => (Number(p.bac) > 0 ? Number(p.actual_cost) || Number(p.amount_released) || 0 : 0);   // without a budget there is nothing to judge a cost by
   const ev = S(p => p.earned_value, run), pv = S(p => p.planned_value, run), ac = S(cost, run);
   const cpi = ac > 0 ? r(S(p => p.earned_value, p => run(p) && cost(p) > 0) / ac, 3) : null, spi = pv > 0 ? r(S(p => p.earned_value, p => run(p) && p.planned_value > 0) / pv, 3) : null;
   return {
