@@ -9,4 +9,8 @@ export const JOINED_RULES = [
   ["Inventory import: result line", "{fmt(result.deleted)} marked deleted in SAP · {fmt(result.missing)} marked not in the sheet.", "{fmt(result.deleted)} deleted in SAP (marked) · {fmt(result.missing)} not in the sheet (marked)."],
   // times stand without the name of a time zone: the demo's day is the same everywhere (src/demoClock.js)
   ["times: no zone name", / PKT(?=[`"<])/g, ""],
+  // The PMO's Simulation is switched off here (the guided tour does its job): its files stay out of the page.
+  ["Simulation: launcher left out", 'import("./SimLauncher.jsx")', "Promise.resolve({ SimLauncher: () => null })"],
+  ["Simulation: bridge left out", 'import("./simBridge.js")', "Promise.resolve({})"],
+  ["Simulation: sharing left out", 'import("./simShare.js")', "Promise.resolve({})"],
 ];

@@ -146,5 +146,5 @@ for (const text of typed) for (const style of ["", "shorter", "formal", "detail"
 for (const [text, versions] of Object.entries(PREPARED)) for (const v of Object.values(versions)) { n++; const f = checkFacts(text, v); if (f.added.some((x) => !text.includes(x.slice(2).split(".").pop()))) fail(`prepared “${text.slice(0, 40)}”`, "a fact that is not in the text", flat(f)); }
 for (const text of ["asdf qwrt zxcv", "bitte die Rechnung an das Büro senden"]) { n++; if (enhance({ text, field: "note" }).text) fail(`Enhance “${text}”`, "should say that it cannot"); }
 
-console.log(`${n} checks, ${n - bad.length} right, ${bad.length} not`); for (const b of bad) console.log(`  ✗ ${b}`);
+console.log(`${n - bad.length} pass, ${bad.length} fail`); for (const b of bad) console.log(`  ✗ ${b}`);
 process.exit(bad.length ? 1 : 0);
