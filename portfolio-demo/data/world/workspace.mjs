@@ -85,7 +85,7 @@ const MADE = [
   ["Cameras and recorder", "2026-08-18", "2026-08-27", "exec_pmo", "A11"],
   ["240 desks, chairs and podiums", "2026-08-24", "2026-08-31", "po2", "A7"],
   ["Ward beds and lab furniture", "2026-09-01", "2026-09-09", "po1", "A1", "beds"],
-  ["Patient simulators and trainers", "2026-09-02", "2026-09-12", "exec_pmo", "A1", "simulators"],
+  ["Patient simulators and trainers", "2026-09-02", "2026-09-11", "exec_pmo", "A1", "simulators"],
   ["Ten distribution switches", "2026-09-07", "2026-09-10", "po1", "A3"],
   ["Sliding gate for the playground", "2026-09-24", "2026-10-07", "po1", "EU.261040-01"],
 ];

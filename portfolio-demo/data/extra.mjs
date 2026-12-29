@@ -49,6 +49,7 @@ export function extraTables(t, { NOW, uid, byKey }) {
   const done = [...closed, ...approved.filter((p) => p.pct_complete >= 60)].slice(0, 6);
   const L = (p, title, category, phase, happened, well, wrong, rec, at) => ({ id: uid("1e550001"), project_id: p.id, title, category, phase, what_happened: happened,
     what_went_well: well, what_went_wrong: wrong, recommendation: rec, logged_by_name: PMO.username, created_at: `${at}T07:30:00Z`, updated_at: `${at}T07:30:00Z` });
+  const byCode = (c) => t.projects.find((p) => p.code === c);
   const lessons_learned = [
     L(done[0], "Order long-lead items at approval, not at site handover", "schedule", "planning", "Imported equipment took 11 weeks to arrive; civil works finished first and the room sat empty.",
       "Civil works finished on time.", "Equipment was ordered only after the room was ready.", "Raise purchase orders for long-lead items in the week the budget is released.", "2026-09-22"),
@@ -60,11 +61,14 @@ export function extraTables(t, { NOW, uid, byKey }) {
       "The contractor moved to night shifts at short notice.", "The exam calendar was not checked when planning.", "Check the academic calendar before fixing site dates.", "2026-08-28"),
     L(closed[0] || done[0], "Close the project file within a month of handover", "process", "closing", "The completion documents were collected four months after handover.",
       "All documents were eventually found.", "Vendor contacts had changed by then.", "Collect the completion certificate and warranties at handover.", "2026-09-05"),
+    L(byCode("ET.272010-05"), "Put the customs papers into the order", "vendor", "execution", "The simulators were awarded on 11 September. The agent needed three certificates for the customs, and the maker sent them only when he was asked, so the clearance moved to the end of November.",
+      "The trainers came by another way and were not held up.", "The list of papers was agreed after the award, not in it.", "Attach the list of customs papers to every order from abroad and pay the advance when they are here.", "2026-10-08"),
+    L(byCode("ET.272010-05"), "Count and test on the day of delivery", "quality", "execution", "The 12 arms and six airway heads were counted, labelled and tried on the day they came. Beds and furniture had been checked in the same way a week before.",
+      "One bent trolley wheel was found while the driver was still there, and the supplier replaces it at his cost.", "Two tutors had to leave a class, because the date of the delivery was only known the evening before.", "Ask the supplier for the date a week ahead and book two people of the department for the count.", "2026-10-13"),
   ];
   const B = (p, title, category, status, description, measure, value, on, at) => ({ id: uid("be7e0001"), project_id: p.id, title, category, status, description, measure,
     value_pkr: value, realized_on: on, logged_by_name: PMO.username, created_at: `${at}T08:00:00Z`, updated_at: `${at}T08:00:00Z` });
-  const byCode = (c) => t.projects.find((p) => p.code === c);
-  const benefits_realized = [
+    const benefits_realized = [
     B(closed[0] || done[0], "Faster student queries at the kiosk", "time_saving", "realized", "Average wait at the help desk fell after the kiosks opened.", "Average wait: 18 min → 6 min", null, "2026-09-01", "2026-09-15"),
     B(byCode("EU.271050-05") || done[0], "The whole year sits its exam at once", "capacity", "partial", "180 of the 240 new desks are in use. The September tests ran in one sitting instead of two.", "Seats in one sitting: 120 → 180, 240 with the last delivery", null, "2026-09-28", "2026-10-05"),
     B(byCode("EU.271040-05") || done[0], "Lower electricity bills", "cost_saving", "expected", "The panels carry the day load of two blocks once the inverters run.", "Units from the grid: a fifth less a month", null, null, "2026-10-05"),
