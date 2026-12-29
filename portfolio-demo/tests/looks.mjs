@@ -27,7 +27,7 @@ const HIDE = `.dm-bar,[data-ai-today],#pmo-assistant,[data-assistant-launcher]{d
 for (const [id, L] of Object.entries(LOOKS)) {
   if (!want(id)) continue;
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  await ctx.addInitScript(([theme, mode]) => { try { theme && localStorage.setItem("pmo-theme", theme); !theme && mode === "light" && localStorage.setItem("pmo-mode", "light"); } catch { /* a frame of its own */ } }, [L.theme, L.mode]);
+  await ctx.addInitScript(([theme, mode]) => { try { sessionStorage.setItem("cpp-demo-notice", "off"); theme && localStorage.setItem("pmo-theme", theme); !theme && mode === "light" && localStorage.setItem("pmo-mode", "light"); } catch { /* a frame of its own */ } }, [L.theme, L.mode]);
   const p = await ctx.newPage(); await p.goto(base + "?role=pmo");
   await p.waitForFunction(() => window.__DEMO__?.nav && document.documentElement.dataset.front === "in", null, { timeout: 60000 });
   await p.addStyleTag({ content: HIDE }); await wait(1500);

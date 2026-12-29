@@ -11,7 +11,7 @@ const seen = () => (safe(() => sessionStorage.getItem(SEEN)) || "").split(",");
 // The look's own panel, ink and accent, like the demo bar and its menus; it follows a change of look while it stands there.
 const COLOURS = Object.entries(LOOKS).map(([id, { v }]) => `html[data-look="${id}"] [data-demo-notice]{--n-1:${v.card2};--n-2:${v.card};--n-ink:${v.ink};--n-soft:${v.soft};--n-line:${v.line};--n-key:${v.accent};--n-on:${v.on}}`).join("\n");
 const CSS = `${COLOURS}
-[data-demo-notice]{position:fixed;z-index:1200;bottom:18px;right:18px;max-width:min(460px,calc(100vw - 36px));box-sizing:border-box;padding:9px 46px 9px 12px;border-radius:14px;display:flex;align-items:center;gap:14px;
+[data-demo-notice]{position:fixed;z-index:1200;bottom:18px;right:18px;max-width:min(520px,calc(100vw - 36px));box-sizing:border-box;padding:9px 46px 9px 12px;border-radius:14px;display:flex;align-items:center;gap:14px;
   color:var(--n-ink);background:linear-gradient(160deg,var(--n-1),var(--n-2));border:1px solid var(--n-line);box-shadow:0 22px 50px -8px rgba(3,10,20,.38),0 2px 8px rgba(3,10,20,.14);
   font:500 13px/1.4 Inter,"Segoe UI",Arial,sans-serif;opacity:0;transform:translateY(12px);transition:opacity .28s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
 [data-demo-notice].in{opacity:1;transform:none}

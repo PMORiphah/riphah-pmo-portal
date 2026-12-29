@@ -10,6 +10,10 @@ export const WORD_RULES = [
   ["report: largest projects", 'value={p.df} label="DF" />', 'value={p.df} label={__dmTerm("DF", "Recommended")} />'],
   ["glasses on a phone", 'const nm = ["SU", "DF", "Approved",', 'const nm = [__dmTerm("SU", "Asked"), __dmTerm("DF", "Finance"), "Approved",'],
   // ── room for the plain words ──
+  ["Aqua: the first glass's label keeps inside the glass", '`Not recommended<br>by DF, <b>${pc(D.suCut, D.su)}</b> of SU`', '`Not recommended<br>by DF<br><b>${pc(D.suCut, D.su)}</b> of SU`'],
+  ["Imperial: share of the approved", '`${pl(D.approvedN)}<br>${pc(D.approved, D.df)} of DF`', '`${pl(D.approvedN)}<br>${pc(D.approved, D.df)} of ${F(D.df)}`'],
+  ["Imperial: share of the released", '`${pl(D.releasedN)}<br>${pc(D.released, D.df)} of DF`', '`${pl(D.releasedN)}<br>${pc(D.released, D.df)} of ${F(D.df)}`'],
+  ["Imperial: share of the recommended", '`${pl(D.dfN)}<br>${pc(D.df, D.su)} of SU`', '`${pl(D.dfN)}<br>${pc(D.df, D.su)} of ${F(D.su)}`'],
   ["Compare: the site's name in full on the four cards", '>released of DF</span>', '>released</span>'],
   // ── a visitor's own word for the office is longer than three letters ──
   ["role: the office's own people", '({ pmo:"PMO", project_manager:"Project Manager",', '({ pmo:__dmAdmin(), project_manager:"Project Manager",'],
