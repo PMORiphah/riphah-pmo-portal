@@ -19,4 +19,6 @@ export const JOINED_RULES = [
   // The cover of the monthly report carries the visitor's own mark
   ["BoardReport: mark on the cover", /<path d="M230 140 L230 70 Q230 30[\s\S]*?fillOpacity="\.2" \/>\s*<\/svg>/, '</svg>\n          <span aria-hidden="true" style={{ position:"absolute", right:40, top:"50%", transform:"translateY(-50%)", pointerEvents:"none" }} dangerouslySetInnerHTML={{ __html: window.__dmMark ? window.__dmMark(null, "cover") : "" }} />'],
   ["BoardReport: six figures", "The five figures the Board follows each month", "The figures the Board follows each month"],
+  // Wide answer tables fit the panel: no heading breaks inside a word (the columns: rules/assistant.mjs)
+  ["Markdown: headings stay whole", 'whiteSpace: b.head.length > 3 ? "normal" : "nowrap",\n                    borderBottom', 'whiteSpace: b.head.length > 3 ? "normal" : "nowrap", overflowWrap: "normal", paddingInline: b.head.length > 4 ? 7 : 10,\n                    borderBottom'],
 ];
