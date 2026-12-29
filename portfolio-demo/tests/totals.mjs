@@ -83,7 +83,7 @@ if (!only("--pages")) for (const cur of LIST) {
   await go("reports", 1500);
   await pg.getByText(/Monthly Board Report: September/).first().click(); await pg.waitForTimeout(2000);
   const rt = await pg.evaluate(() => document.querySelector('[data-tour="report-viewer"]')?.textContent || "");   // the viewer is drawn over the page, outside #root
-  const H = T.board_reports.find((x) => x.status === "published").figures.headline;
+  const H = T.board_reports.find((x) => x.status === "published" && x.kind === "monthly").figures.headline;
   ok(rt.includes(S(H.df_total / r)) && rt.includes(S(H.released_total / r)), `${cur} report on screen: DF ${S(H.df_total / r)}, released ${S(H.released_total / r)}`);
   if (cur === LIST[0]) {
     const lines = () => pg.evaluate(() => document.getElementById("root").innerText.replace(/\s*\n\s*/g, "|"));
@@ -98,13 +98,18 @@ if (!only("--pages")) for (const cur of LIST) {
     await go("perf", 1800); has("Performance", await lines(), `${going} projects executing`, `Active ${A.length}`, `On Schedule ${on}`, `Delayed ${late}`, `Not started ${rest}`, `Over Budget ${over}`, `Closed ${closed}`, `All ${A.length + closed}`);
     // The report made from today's rows says the same as the dashboard.
     const L = JSON.stringify(T.board_reports); ok(!/in execution/i.test(L), 'reports: no project "in execution" that has not begun');
+    // Every project can be deleted, also one with a to-do, a change request, a purchase request and payments; the dashboard follows.
+    const gone = await pg.evaluate(async () => { const s = JSON.parse(sessionStorage.getItem("pmo_session") || localStorage.getItem("pmo_session")), H = { apikey: "x", Authorization: `Bearer ${s.access_token}`, "Content-Type": "application/json" }, bad = [];
+      for (const p of [...window.__DEMO__.tables.projects]) { const r = await fetch(`https://api.demo.invalid/rest/v1/projects?id=eq.${p.id}`, { method: "DELETE", headers: H }); if (!r.ok) bad.push(p.name); } return { bad, left: window.__DEMO__.tables.projects.length }; });
+    ok(!gone.bad.length && !gone.left, `every project can be deleted${gone.bad.length ? ": not " + gone.bad.join(", ") : ""}`);
+    for (const p of ["cmd", "proj", "camp", "perf", "cashflow", "schedule", "risks"]) { await go(p, 900); const t = await lines(); if (/NaN|Infinity|undefined/.test(t)) ok(false, `${p} without projects: a broken figure`); }
   }
   await ctx.close();
 }
 
 const same = (a, v) => Math.abs(a - v) < 0.01;
 // ── 2. the September board report: walk today's projects back to 30 Sep through the Activity Log ──
-const rep = T.board_reports.find((r) => r.status === "published");
+const rep = T.board_reports.find((r) => r.status === "published" && r.kind === "monthly");
 const asAt = rep.as_at;
 const state = new Map(capex.map((p) => [p.id, { ...p }]));
 for (const e of [...T.activity_log].filter((e) => e.entity_type === "projects" && e.created_at > asAt + "T23:59:59Z").sort((x, y) => y.created_at.localeCompare(x.created_at))) {
