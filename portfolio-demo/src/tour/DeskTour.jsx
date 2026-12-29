@@ -149,7 +149,7 @@ export default function DeskTour({ T, role, begin, small, out }) {
   useEffect(() => {
     document.body.classList.add("pmo-touring");
     document.body.style.setProperty("--pmo-tour-page", T.page);
-    window.__DEMO__.tour = { mode, id: null, i: -1, n: list.current.length, busy: true, skipped: lost.current, play, steps: () => list.current.map((s) => s.id), go: (id) => { const k = list.current.findIndex((s) => s.id === id); if (k >= 0) go(k, 1); } };
+    window.__DEMO__.tour = { mode, id: null, i: -1, n: list.current.length, busy: true, skipped: lost.current, get playing() { return run.current; }, play, steps: () => list.current.map((s) => s.id), go: (id) => { const k = list.current.findIndex((s) => s.id === id); if (k >= 0) go(k, 1); } };
     walk.current = makeWalk({ dom: { layer, veil, guard, halo, card, inner }, steps: () => list.current, facts, role, still, gaze: () => gaze.current, on: {
       get mode() { return modeNow.current; },
       step: (k) => {

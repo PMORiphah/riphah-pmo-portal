@@ -10,7 +10,7 @@ const visit = async (role, calm) => {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: calm ? "reduce" : "no-preference" }), pg = await ctx.newPage(), errs = [];
   pg.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
   const ask = async (f, a) => { for (let n = 0; ; n++) { try { return await pg.evaluate(f, a); } catch (e) { if (n > 80) throw e; await wait(250); } } }, until = async (f, a, ms = 45000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await wait(70)) { const v = await ask(f, a); if (v) return v; } return null; };
-  const press = (ctl) => ask((c) => document.querySelector(c)?.click(), ctl), at = (id) => until((id) => { const t = window.__DEMO__?.tour; return t?.id === id && !t.busy; }, id);
+  const press = (ctl) => ask((c) => document.querySelector(c)?.click(), ctl), at = (id) => until((id) => { const t = window.__DEMO__?.tour; return t?.id === id && (!t.busy || id === "looks" && performance.now() - t.landed > 900); }, id);
   const home = async () => { await until(() => window.__DEMO__?.nav && !document.getElementById("f-cover") && !document.getElementById("demo-curtain") && !document.getElementById("demo-tour")?.childElementCount); return ask(() => ({ role: window.__DEMO__.role, look: localStorage.getItem("pmo-theme"), dialog: !!document.querySelector('[role="dialog"]') })); };
   await pg.goto(`${base}?role=${role}`); await until(() => window.__DEMO__?.nav && !document.getElementById("f-cover")); await wait(900);
   return { ctx, pg, errs, ask, until, press, at, home, shot: (n) => pg.screenshot({ path: `${out}/${n}.png` }) };
@@ -26,7 +26,7 @@ const visit = async (role, calm) => {
   await v.pg.keyboard.press("ArrowRight"); ok(await v.at("risks"), "the right arrow goes on"); await wait(1500); await v.pg.keyboard.press("ArrowLeft"); ok(await v.at("sites"), "the left arrow goes back");
   await v.pg.keyboard.press("Escape"); const h = await v.home(); ok(h.role === "guest" && !h.dialog, `leaving brings the visitor's role back (${JSON.stringify(h)})`);
   await v.press('[data-demo="tour"]'); await v.until(() => document.querySelector('[data-tour-go="carry"]')); await wait(500); await v.shot("2-carry"); await v.press('[data-tour-go="carry"]'); ok(await v.at("sites"), "it carries on where it was left");
-  await v.press('[data-tour-ctl="contents"],[data-tour-ctl="chapters"]'); ok(await v.until(() => document.querySelector("[data-tour-choice]")), "the chapters open from the card"); await v.press('[data-chapter="9"]'); ok(await v.at("looks") || await v.at("changed"), "the last chapter");
+  await v.press('[data-tour-ctl="contents"],[data-tour-ctl="chapters"]'); ok(await v.until(() => document.querySelector("[data-tour-choice]")), "the chapters open from the card"); await v.press('[data-chapter="9"]'); ok(await v.at("looks"), "the last chapter");
   await v.ask(() => window.__DEMO__.tour.play(false, true)); await v.press('[data-tour-ctl="next"]'); ok(await v.at("changed"), "the new look"); await v.pg.keyboard.press("Escape"); const g = await v.home(); ok(g.role === "guest" && !g.look, `leaving in the new look brings both back (${JSON.stringify(g)})`);
   ok(!v.errs.length, `no errors ${v.errs[0] || ""}`); await v.ctx.close(); }
 { // calm movement, to the end, then "Make it yours"
