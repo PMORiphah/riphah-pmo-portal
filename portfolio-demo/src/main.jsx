@@ -7,6 +7,7 @@ import "./demoLooks.js";   // the looks' fonts and pictures, as part of the page
 import "./demoDecks.js";   // the sample presentations
 import "../../src/themeBoot.js";   // the look chosen on this device, before the portal's colours are read
 import React from "react";
+import { standIn } from "./live/ownData.js";
 import { createRoot } from "react-dom/client";
 import { ROLE_KEY, ENTERED_KEY, roleOf } from "./start/who.js";
 import { installBackend, prepareSession } from "./demoBackend.js";
@@ -66,7 +67,7 @@ const reloadClean = (to) => flushThen(() => go(to === "start" ? "start" : "open"
 // Back to the start screen: signing out, or "Start screen" in the demo bar's menu.
 const startScreen = () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean("start"); };
 
-const me = tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo");
+const me = standIn(role, tables.user_profiles.find((u) => u.username === PERSONAS[role]?.username) || tables.user_profiles.find((u) => u.role === "pmo"));   // the visitor's own manager after an import
 const store = { tables, meta: { me: { id: me.id, username: me.username, full_name: me.full_name, role: me.role } } };
 
 const reset = async () => {

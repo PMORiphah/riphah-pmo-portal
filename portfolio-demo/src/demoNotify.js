@@ -1,4 +1,4 @@
-// Portfolio demo: a short message at the bottom of the screen ("In your deployment this would…").
+// Portfolio demo: a short message at the bottom of the screen ("In your own portal this would…").
 let box = null, timer = null;
 export function notify(text, { ms = 5200 } = {}) {
   if (typeof document === "undefined" || !text) return;

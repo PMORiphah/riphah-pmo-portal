@@ -1,0 +1,137 @@
+// Makes the project lists that tests/import.mjs brings into the demo, written the way visitors keep them. Everything is invented.
+//   node tests/files/make.mjs        (writes the files beside this script)
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { writeFileSync } from "node:fs";
+
+const here = dirname(fileURLToPath(import.meta.url)), XLSX = createRequire(join(here, "../../package.json"))("xlsx");
+const day = (s) => { const [y, m, d] = s.split("-").map(Number); return { t: "n", v: Math.round(Date.UTC(y, m - 1, d) / 864e5) + 25569, z: "dd mmm yyyy" }; };
+const amount = (v, z = "#,##0") => ({ t: "n", v, z }), pct = (v) => ({ t: "n", v, z: "0%" });
+const sheet = (rows, { merges = [], widths } = {}) => {
+  const ws = XLSX.utils.aoa_to_sheet(rows.map((r) => r.map((c) => (c && typeof c === "object" ? null : c))));
+  rows.forEach((r, i) => r.forEach((c, j) => { if (c && typeof c === "object") ws[XLSX.utils.encode_cell({ r: i, c: j })] = c; }));
+  ws["!ref"] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: Math.max(...rows.map((r) => r.length)) - 1 } });
+  if (merges.length) ws["!merges"] = merges.map(XLSX.utils.decode_range);
+  if (widths) ws["!cols"] = widths.map((wch) => ({ wch }));
+  return ws;
+};
+const book = (name, sheets) => {
+  const wb = XLSX.utils.book_new();
+  for (const [title, ws] of sheets) XLSX.utils.book_append_sheet(wb, ws, title);
+  writeFileSync(join(here, name), XLSX.write(wb, { type: "buffer", bookType: "xlsx", compression: true }));
+};
+const text = (name, body) => writeFileSync(join(here, name), body);
+
+// 1. A tidy list: one row of clear headings, whole amounts, real dates.
+book("1-tidy.xlsx", [["Projects", sheet([
+  ["Project ID", "Project Name", "Site", "Department", "Project Manager", "Stage", "Priority", "Budget (USD)", "Approved Budget (USD)", "Actual Cost (USD)", "Start Date", "End Date", "% Complete", "Notes"],
+  ["BK-101", "Bakery Line 2 Oven", "Ashford", "Production", "Lena Hollis", "Approved", "High", amount(420000), amount(410000), amount(180000), day("2026-07-06"), day("2026-12-18"), 45, "Oven on site, gas work next"],
+  ["BK-102", "Cold Store Extension", "Ashford", "Logistics", "Omar Reid", "Approved", "High", amount(860000), amount(850000), amount(310000), day("2026-07-20"), day("2027-03-31"), 30, ""],
+  ["BK-103", "Flour Silo Replacement", "Ashford", "Production", "Lena Hollis", "Finance review", "Medium", amount(275000), null, null, day("2026-11-02"), day("2027-02-26"), 0, "Two quotations received"],
+  ["BK-104", "Loading Bay Doors", "Dunmore", "Logistics", "Omar Reid", "Closed", "Medium", amount(96000), amount(92000), amount(90500), day("2026-07-01"), day("2026-09-11"), 100, "Handed over 10 September"],
+  ["BK-105", "Packing Robots", "Dunmore", "Production", "Grace Tindall", "Management review", "High", amount(1250000), null, null, day("2027-01-11"), day("2027-06-25"), 0, ""],
+  ["BK-106", "Staff Canteen Refit", "Dunmore", "Facilities", "Grace Tindall", "Approved", "Low", amount(140000), amount(135000), amount(20000), day("2026-09-14"), day("2026-11-27"), 15, ""],
+  ["BK-107", "Roof Solar Panels", "Kelbrook", "Facilities", "Tomas Weir", "Approved", "Medium", amount(530000), amount(520000), null, day("2026-10-26"), day("2027-04-30"), 0, "Starts after the harvest peak"],
+  ["BK-108", "Water Treatment Upgrade", "Kelbrook", "Facilities", "Tomas Weir", "Not submitted", "Low", amount(310000), null, null, day("2027-02-01"), day("2027-06-18"), 0, ""],
+  ["BK-109", "Forklift Charging Points", "Kelbrook", "Logistics", "Omar Reid", "Submitted", "Medium", amount(74000), null, null, day("2026-12-01"), day("2027-01-29"), 0, ""],
+  ["BK-110", "Quality Laboratory", "Ashford", "Quality", "Lena Hollis", "Approved", "High", amount(390000), amount(390000), amount(350000), day("2026-07-01"), day("2026-10-09"), 85, "One inspection left"],
+  ["BK-111", "Warehouse Racking", "Dunmore", "Logistics", "Grace Tindall", "Closed", "Low", amount(118000), amount(118000), amount(121500), day("2026-07-08"), day("2026-08-28"), 100, ""],
+  ["BK-112", "Site Security Cameras", "Kelbrook", "Facilities", "Tomas Weir", "Executive review", "Medium", amount(66000), null, null, day("2026-12-07"), day("2027-02-12"), 0, ""],
+], { widths: [12, 28, 12, 14, 18, 18, 10, 14, 20, 18, 14, 14, 12, 34] })]]);
+
+// 2. A working file: cover sheet, title lines, headings in two rows, areas with sub-totals, a grand total, footnotes, own words for the status.
+book("2-messy.xlsx", [
+  ["Cover", sheet([["Estates capital works"], ["Prepared for the September review"], [], ["Contents"], ["1", "Works programme"], ["2", "Rates used"]])],
+  ["Works", sheet([
+    ["Estates capital works programme"],
+    ["Status at 30 September 2026", null, null, null, null, "All amounts in USD thousands"],
+    [],
+    ["Ref", "Works", "Building", "Lead", "Status", "Budget", null, null, "Programme", null, "Done", "Comments"],
+    [null, null, null, null, null, "Requested", "Approved", "Spent", "Start", "Finish", null, null],
+    ["North area"],
+    ["N1", "Boiler house renewal", "Harbour Hall", "Sam Carter / Priya Shah", "In progress (60%)", 640, 600, 355, day("2026-07-13"), day("2026-12-11"), pct(0.6), "Second boiler arrives in October"],
+    ["N2", "Lift modernisation", "Harbour Hall", "Sam Carter", "3. Tender", 210, 205, null, day("2026-11-16"), day("2027-03-26"), pct(0), ""],
+    ["N3", "Fire doors", "Mill House", "TBC", "Planned", 88, null, null, day("2027-01-18"), day("2027-03-05"), pct(0), "*"],
+    ["Sub-total North", null, null, null, null, 938, 805, 355],
+    ["South area"],
+    ["S1", "Lecture room seating", "Orchard Court", "Priya Shah", "Complete", 130, 126, 124.5, day("2026-07-06"), day("2026-08-21"), pct(1), "Finished before term"],
+    ["S2", "Data centre cooling", "Orchard Court", "Joel Marsh", "Delayed", 475, 470, 290, day("2026-07-01"), day("2026-10-02"), pct(0.55), "Chiller delivered late"],
+    ["S3", "Car park lighting", "Orchard Court", "Joel Marsh", "On hold", 54, null, null, null, null, null, "Waiting for the survey"],
+    ["S4", "Roof insulation", "Mill House", "Priya Shah", "Under review", 162, null, null, day("2027-02-08"), day("2027-05-28"), pct(0), ""],
+    ["Sub-total South", null, null, null, null, 821, 596, 414.5],
+    [],
+    ["Total programme", null, null, null, null, 1759, 1401, 769.5],
+    [],
+    ["* subject to the listed building consent"],
+    ["Contact the estates office with questions about this list"],
+  ], { merges: ["F4:H4", "I4:J4", "A4:A5", "B4:B5", "C4:C5", "D4:D5", "E4:E5", "K4:K5", "L4:L5", "A1:F1"], widths: [16, 26, 16, 24, 18, 12, 12, 12, 14, 14, 8, 34] })],
+  ["Rates", sheet([["Currency", "Rate"], ["USD", 1], ["GBP", 0.8]])],
+]);
+
+// 3. A road programme from a European system: semicolons, decimal commas, thousands, a totals row.
+text("3-thousands.csv", "\ufeff" + `Works No.;Road scheme;District;Budget (USD '000);Spent to date (USD '000);Start;Finish;% done;Status
+R-201;Mill Road resurfacing;Easton;1.250,5;812,4;01.07.2026;30.11.2026;65;In progress
+R-202;Canal Bridge bearings;Easton;3.400,0;0,0;02.11.2026;28.05.2027;0;Contract awarded
+R-203;Station Square paving;Westbrook;985,0;985,0;06.07.2026;25.09.2026;100;Completed
+R-204;Hill Lane drainage;Westbrook;640,75;120,0;14.09.2026;18.12.2026;20;In progress
+R-205;School Street crossings;Northgate;215,0;0,0;11.01.2027;26.02.2027;0;Proposed
+R-206;Ring Road signals;Northgate;2.075,0;1.310,0;01.07.2026;02.10.2026;70;Behind schedule
+R-207;Market Place lighting;Easton;158,25;0,0;18.01.2027;12.03.2027;0;Pending approval
+TOTAL;;;8.724,5;3.227,4;;;;
+`);
+
+// 4. Another currency on two sheets, day-first dates as text, amounts typed as £1.2m, a health column with colours.
+const ward = (rows) => sheet([["Scheme Ref", "Scheme Name", "Hospital", "Scheme Manager", "Phase", "Capital Cost", "Paid to date", "Start on site", "Planned completion", "Progress %", "RAG"], ...rows], { widths: [12, 30, 18, 20, 16, 14, 14, 14, 18, 12, 8] });
+const gbp = (v) => amount(v, "[$£-809]#,##0");
+book("4-pounds.xlsx", [
+  ["Schemes", ward([
+    ["W-01", "Ward 4 refurbishment", "St Brannock", "Nina Aldous", "On site", gbp(780000), gbp(402000), "13/07/2026", "18/12/2026", 0.52, "Green"],
+    ["W-02", "MRI suite", "St Brannock", "Nina Aldous", "Design", "£2.4m", null, "11/01/2027", "25/06/2027", 0, "Green"],
+    ["W-03", "Pharmacy robot", "Queensmead", "Peter Lusk", "Procurement", gbp(365000), null, "02/11/2026", "26/03/2027", 0, "Amber"],
+    ["W-04", "Chapel roof repair", "Queensmead", "Peter Lusk", "Handed over", gbp(91500), gbp(91500), "06/07/2026", "28/08/2026", 1, "Green"],
+  ])],
+  ["Schemes later", ward([
+    ["W-05", "Theatre ventilation", "Queensmead", "Ada Finch", "Construction", gbp(1140000), gbp(610000), "01/07/2026", "30/09/2026", 0.61, "Red"],
+    ["W-06", "Car park deck", "St Brannock", "Ada Finch", "Feasibility", "£1.05m", null, "01/03/2027", "30/06/2027", 0, "Amber"],
+  ])],
+  ["Lists", sheet([["Phase", "RAG"], ["On site", "Green"], ["Design", "Amber"]])],
+]);
+
+// 5. No IDs, dates in American order, months and quarters, percent signs, amounts with a dollar sign, a line break in a cell.
+text("5-dates-as-text.csv", `Store Name,Project Type,Contract Value,Kick-off,Start Date,Opening Date,Progress,Status,Owner,Comments
+Fairmount 12,Refit,"$185,000",yes,07/15/2026,10/30/2026,75%,Under way,Dana Whitlock,"Shelving next week
+then signage"
+Fairmount 18,New store,"$1,250,000",no,Nov 2026,Jun 2027,0%,Planned,Dana Whitlock,
+Cedar Mall 3,Refit,"$240,000",yes,08/03/2026,09/25/2026,100%,Done,Marcus Yee,"Opened on time, small snags"
+Cedar Mall 9,Relocation,"$610,000",yes,Q3 2026,Q1 2027,40%,Under way,Marcus Yee,
+Lakeview 2,New store,"$980,000",no,,,0%,Idea,,"Lease not signed"
+Lakeview 5,Refit,"$132,500",yes,July 20 2026,"October 9, 2026",60%,Delayed,Rosa Klein,
+`);
+
+// 6. A long list: 300 projects, 12 plants, 18 managers, no stage column (progress and cost say what has begun), amounts without a unit.
+const PLANTS = ["Alderton", "Brackley Dock", "Coldwater", "Denholm", "Eastmoor", "Fenwick", "Glenrothay", "Highmarsh", "Inverleigh", "Jarrow Point", "Kingsferry", "Lowbridge"];
+const WORK = ["Pump replacement", "Control room upgrade", "Tank inspection", "Switchgear renewal", "Pipeline section", "Filter house", "Access road", "Gas detection", "Office refit", "Cooling tower", "Laboratory bench", "Workshop crane", "Fire main",
+  "Storm drain", "Conveyor drive", "Compressor overhaul", "Battery room", "Weighbridge", "Lighting renewal", "Storage racks", "Pressure vessel", "Network cabinet", "Boiler tubes", "Roof repair", "Fence line"];
+const PEOPLE = ["Ada Finch", "Ben Orrell", "Carla Nunn", "Dev Malik", "Edie Rowan", "Finn Castell", "Greta Holm", "Hugo Lind", "Isla Marr", "Jonas Peel", "Kira Voss", "Liam Tarn", "Mona Frey", "Nils Aker", "Orla Dunn", "Pavel Ruck", "Rhea Stone", "Seth Bright"];
+let seed = 20261015;
+const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648), pick = (list) => list[Math.floor(rnd() * list.length)];
+const monthDay = (n) => { const d = new Date(Date.UTC(2026, 6, 1) + n * 864e5); return d.toISOString().slice(0, 10); };
+book("6-large.xlsx", [["Plan", sheet([
+  ["No.", "Project No", "Project Title", "Plant", "Division", "Responsible Engineer", "Priority", "Total Budget", "Cost to date", "Planned Start", "Planned Finish", "% Completed"],
+  ...Array.from({ length: 300 }, (_, i) => {
+    const plant = PLANTS[i % 12], budget = Math.round((20 + rnd() * rnd() * 2400)) * 1000, from = Math.floor(rnd() * 300), last = from + 40 + Math.floor(rnd() * 160), passed = from < 100;
+    const done = !passed ? 0 : last < 106 ? (rnd() < 0.8 ? 100 : 90) : Math.min(95, Math.round((106 - from) / (last - from) * 100 * (0.6 + rnd() * 0.6)));
+    return [i + 1, `P${1001 + i}`, `${pick(WORK)} ${plant} ${1 + Math.floor(i / 12)}`, plant, pick(["Operations", "Maintenance", "Safety", "Energy"]), pick(PEOPLE), 1 + Math.floor(rnd() * 3), amount(budget),
+      done ? amount(Math.round(budget * done / 100 * (0.85 + rnd() * 0.3) / 100) * 100) : null, day(monthDay(from)), day(monthDay(last)), done];
+  }),
+], { widths: [6, 12, 34, 16, 14, 22, 9, 14, 14, 14, 14, 12] })]]);
+
+// 7. Euro only, German headings: the demo has no rate for it and takes the amounts as they stand.
+text("7-euro.csv", `Projektnummer;Projektname;Standort;Projektleiter;Status;Kosten (EUR);Ist-Kosten (EUR);Beginn;Ende;Fortschritt
+H-11;Neue Werkhalle;Nordhafen;Jana Vogt;Im Bau;2.450.000;1.120.000;01.07.2026;30.04.2027;42
+H-12;Photovoltaik Dach;Nordhafen;Jana Vogt;Geplant;380.000;;01.02.2027;28.05.2027;0
+H-13;Kantine Umbau;Talstadt;Emil Brandt;Abgeschlossen;215.000;209.500;06.07.2026;18.09.2026;100
+Summe;;;;;3.045.000;1.329.500;;;
+`);
+console.log("tests/files: 7 lists written");
