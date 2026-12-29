@@ -10,7 +10,7 @@ void comparative;
 
 /* ── Change requests ───────────────────────────────────────────────────── */
 export const PCRS = [
-  { k: "A4", label: "1st PCR", date: "2026-09-01", name: "Two transfer monitors", types: ["budget", "deliverable"], typesText: "Budget, deliverable", file: "PCR_1_ICU Monitors.pdf", uploaded: "2026-09-02T06:10:00Z", read: "2026-09-02T06:14:00Z", confirmed: "2026-09-11T05:35:00Z",
+  { k: "A4", label: "1st PCR", date: "2026-09-01", name: "Two transfer monitors", types: ["budget", "deliverable"], typesText: "Budget, deliverable", file: "Change request 1_ICU Monitors.pdf", uploaded: "2026-09-02T06:10:00Z", read: "2026-09-02T06:14:00Z", confirmed: "2026-09-11T05:35:00Z",
     problem: "Patients who are moved from the ICU to the scanner or the theatre are without monitoring for ten to fifteen minutes. The accreditation adviser noted this as a second finding on 24 August.",
     description: "Add two portable transfer monitors that dock at the bed and hand their readings over to the central station.",
     justification: "Both findings are then closed with one installation. Buying the monitors a year later would mean a second visit by the vendor's engineers for about PKR 240,000.",
@@ -18,7 +18,7 @@ export const PCRS = [
     baseline: 25800000, additional: 1500000, start: "2026-09-14", finish: "2027-02-28", finishNote: "28 February 2027, unchanged", deliverables: [{ description: "Portable transfer monitor with docking station", qty: 2, unit: "No", unit_cost: 750000 }],
     approvals: [{ label: "Requested by", name: "Hira Brookes", date: "2026-09-01" }, { label: "Hospital Director", name: "Dr. Basil Fenwick", date: "2026-09-02" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: "2026-09-08" }, { label: "Finance Director", name: "Rabia Thornton", date: "2026-09-10" }],
     summary: "Two portable transfer monitors are added for PKR 1,500,000, so that moved patients stay monitored. The budget rises from PKR 25,800,000 to PKR 27,300,000; the finish does not change." },
-  { k: "A2", label: "1st PCR", date: "2026-09-03", name: "Quiet booths instead of the second kiosk", types: ["scope", "deliverable"], typesText: "Scope, deliverable", file: "PCR_1_Main Library Digital Commons.pdf", uploaded: "2026-09-04T07:25:00Z", read: "2026-09-04T07:29:00Z", confirmed: "2026-09-10T06:05:00Z", added: "2026-09-10T06:07:00Z",
+  { k: "A2", label: "1st PCR", date: "2026-09-03", name: "Quiet booths instead of the second kiosk", types: ["scope", "deliverable"], typesText: "Scope, deliverable", file: "Change request 1_Main Library Digital Commons.pdf", uploaded: "2026-09-04T07:25:00Z", read: "2026-09-04T07:29:00Z", confirmed: "2026-09-10T06:05:00Z", added: "2026-09-10T06:07:00Z",
     problem: "A trial on 20 August showed that one self-service kiosk handles 60 loans an hour, twice the busiest hour of the library. The second kiosk would stand idle, while students ask for single seats where they can join online interviews and tests.",
     description: "Buy one kiosk instead of two and use the amount for five single-person quiet booths next to the quiet zone.",
     justification: "Five booths serve about 45 students a day. The cost stays the same to the rupee.",
@@ -26,7 +26,7 @@ export const PCRS = [
     baseline: 31750000, additional: 0, start: "2026-09-14", finish: "2026-12-10", finishNote: "31 January 2027, unchanged", deliverables: [{ description: "Quiet booth, single person", qty: 5, unit: "No", unit_cost: 470000 }],
     approvals: [{ label: "Requested by", name: "Omar Linfield", date: "2026-09-03" }, { label: "University Librarian", name: "Amina Holbrook", date: "2026-09-04" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: "2026-09-08" }, { label: "Finance Director", name: "Rabia Thornton", date: "2026-09-09" }],
     summary: "Five quiet booths replace the second self-service kiosk. The budget stays at PKR 31,750,000 and the opening at 31 January 2027." },
-  { k: "A3", label: "1st PCR", date: "2026-10-12", name: "Ten more wiring closets", types: ["budget", "scope", "deliverable"], typesText: "Budget, scope, deliverable", file: "PCR_1_Campus Network Core Switch Refresh.pdf", uploaded: "2026-10-13T07:40:00Z", read: "2026-10-13T07:44:00Z", confirmed: null,
+  { k: "A3", label: "1st PCR", date: "2026-10-12", name: "Ten more wiring closets", types: ["budget", "scope", "deliverable"], typesText: "Budget, scope, deliverable", file: "Change request 1_Network Core Switch Refresh.pdf", uploaded: "2026-10-13T07:40:00Z", read: "2026-10-13T07:44:00Z", confirmed: null,
     problem: "The survey for the cut-over found ten wiring closets that still run on switches from 2012. They are missing on the old network plan and cannot talk to the new core.",
     description: "Replace the access switches in these ten closets during the same cut-over weekend.",
     justification: "A second weekend would cost PKR 300,000 for the engineers alone, and four blocks would stay slow until then.",

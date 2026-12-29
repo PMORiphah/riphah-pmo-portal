@@ -2,6 +2,8 @@
 // words and polish.mjs.
 const WHO = "window.__DEMO__?.role";
 export const VISITOR_RULES = [
+  // who takes the last decision, in neutral words
+  ["last approval: who decides", 'sub="With Managing Trustee"', 'sub="With senior management"'], ["last approval: who decides, dashboard", 'note:"Managing Trustee"', 'note:"Senior management"'],
   // ── signing out goes straight to the start screen: no other sign-in page in between ──
   ["sign out: straight to the start screen", "const handleLogout = async () => {\n    stopSimBridge();", "const handleLogout = async () => {\n    if (window.__DEMO__?.signOut) return window.__DEMO__.signOut();\n    stopSimBridge();"],
 

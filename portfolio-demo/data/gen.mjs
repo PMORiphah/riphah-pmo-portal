@@ -393,7 +393,7 @@ const settings = [
     approved: { value: "", sub: "", insight: "Projects at the Approved stage, in execution. Closed projects are counted separately." },
     remaining_capex: { value: "", sub: "", insight: "DF Recommended value not yet approved: DF Recommended less approved budget." },
     in_df: { value: "", sub: "With Finance Director", insight: "Under review by the Finance Director." },
-    in_mt: { value: "", sub: "With Managing Trustee", insight: "With the Managing Trustee for final sanction." },
+    in_mt: { value: "", sub: "With senior management", insight: "With senior management for the final decision." },
   } },
   { key: "dashboard_title", value: "PMO CAPEX Dashboard" },
   { key: "fiscal_year", value: "FY 2026-27" },
