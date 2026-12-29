@@ -64,7 +64,7 @@ export const STEPS = [
     you: "Trouble shows while there is still time to act." }),
 
   // 2 · Find and update
-  S(1, { id: "register", hl: true, page: "proj", at: '[data-tour="projects-table"]', with: ["[data-projects-toolbar]"], top: true, act: 5,
+  S(1, { id: "register", page: "proj", at: '[data-tour="projects-table"]', with: ["[data-projects-toolbar]"], top: true, act: 5,
     title: "Every project in one list", body: (c) => `Filter by site, manager or stage, and the list follows at once. I type “${c.word}”, and only those projects stay.`,
     you: "One list for everybody, instead of a spreadsheet per office." }),
   S(1, { id: "quick", page: "proj", at: "[data-quick-update]", via: { at: "@quick", unless: "[data-quick-update]" }, up: true, fit: true, deep: 0.7, act: 3,
@@ -114,7 +114,7 @@ export const STEPS = [
 
   // 5 · The assistant
   S(4, { id: "ask", hl: true, page: "cmd", at: '[data-tour="assistant-launcher"]', round: true, grow: 6, home: true, act: 9,
-    title: "Ask me in plain words", body: "This corner is where I live. I answer with the portal's own figures, and say how I understood the question.",
+    title: "Ask me in plain words", body: "This corner is where I live. I answer with the portal's own figures, and name the projects behind them.",
     you: "Here I work inside the page. In your portal, a live AI model answers." }),
   S(4, { id: "studio", page: "aistudio", at: ['[data-ai-inbox] [data-ai-kind="risk"]', "[data-ai-inbox]", "[data-ai-studio] [data-page-hero]"], top: true, act: 4,
     title: "I suggest, people decide", body: "In the background I read documents, photos and records. What I notice waits here for somebody's yes or no.",
@@ -199,7 +199,7 @@ export const said = (s, key, facts = LEAN) => { const v = s[key]; return typeof 
 const words = (s, facts) => ["title", "body", "you"].reduce((n, k) => n + said(s, k, facts).split(/\s+/).length, 0);
 /** Seconds a step stays: a relaxed reading pace, and never less than the assistant needs there. */
 export const stepSeconds = (s, facts) => Math.max(6.5, words(s, facts) / 4.1 + 1.2, (s.act || 0) + 2.4);
-const WALK = 1.5;       // the light's way from one step to the next
+const WALK = 2.2;       // the light's way from one step to the next, with the pages that open in between (measured: tests/tour.mjs --play)
 const minutes = (list) => Math.max(1, Math.round(list.reduce((n, s) => n + stepSeconds(s) + WALK, 0) / 60));
 export const HIGHLIGHTS = STEPS.filter((s) => s.hl);
 export const totalMinutes = () => minutes(STEPS);

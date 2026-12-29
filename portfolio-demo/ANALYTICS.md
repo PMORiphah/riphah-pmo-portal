@@ -59,7 +59,7 @@ Nothing typed, no names (not even one from a prepared link), no uploaded files.
 | `visit_start` | a new visit (per browser tab) | `referrer` (host only), `src`, `device`, `screen`, `viewport`, `language`, `visitor_new` |
 | `mode_chosen` | start screen | `mode` (highlights / tour / explore), `role`, `look` |
 | `look_chosen` | one of the six looks picked | `look`, `where` |
-| `tour_open` | tour started or resumed | `mode` (highlights / tour), `resume` (step) |
+| `tour_open` | tour started or resumed | `mode` (highlights / tour; phone = the swipe cards), `resume` (step) |
 | `tour_step_view` | each tour step shown | `mode`, `chapter`, `step`, `title` |
 | `tour_jump` | a chapter chosen from Contents | `chapter` |
 | `tour_complete` | the last step finished | `mode`, `steps` |

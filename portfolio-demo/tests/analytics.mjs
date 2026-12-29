@@ -23,7 +23,7 @@ await pg.getByText("Clinical Skills Lab Upgrade").first().click(); await pg.wait
 await nav("Risk Register");
 await pg.evaluate(async () => { const s = JSON.parse(sessionStorage.getItem("pmo_session")); await fetch("https://api.demo.invalid/functions/v1/ask", { method: "POST", headers: { apikey: "x", Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ question: "Which projects are overdue?", history: [] }) }); });
 await pg.locator('[data-demo="cta"]').first().click().catch(() => {}); await pg.waitForTimeout(500);
-await pg.locator('[data-demo="tour"]').click(); await pg.locator("[data-tour-card]").waitFor({ timeout: 15000 }); await pg.waitForTimeout(3000);
+await pg.locator('[data-demo="tour"]').click(); await pg.locator('[data-tour-go="highlights"]').click(); await pg.locator("[data-tour-card]").waitFor({ timeout: 15000 }); await pg.waitForTimeout(3000);
 await pg.locator('[data-tour-ctl="play"]').click(); await pg.locator('[data-tour-ctl="next"]').click(); await pg.waitForTimeout(2000);
 await pg.keyboard.press("Escape"); await pg.waitForTimeout(4500);
 await pg.locator('[data-demo="customise"]').click(); await pg.fill('[data-mc="name"]', "Secret Name Ltd"); await pg.locator('[data-mc-currency="GBP"]').click(); await pg.locator('[data-mc="apply"]').click(); await pg.waitForTimeout(4000);
