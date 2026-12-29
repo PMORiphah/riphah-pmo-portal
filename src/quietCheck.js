@@ -32,12 +32,12 @@ export async function askNewest(supa, session, path, stamp) {
 
 let owner = null; const kept = new Map();                           // what this person's lists held; the next person to sign in starts afresh
 /** A whole list, loaded only when the question says that it moved. stamp: the column that tells when a row came. grows: rows are only ever added
- *  or taken away, so what is new can be fetched alone. fresh: load it now (after a change made here). */
-export async function quietList(supa, session, path, stamp, { grows = false, fresh = false } = {}) {
+ *  or taken away, so what is new can be fetched alone. fresh: load it now (after a change made here). net: loaded whole again after this long. */
+export async function quietList(supa, session, path, stamp, { grows = false, fresh = false, net = NET } = {}) {
   const me = `${session.user_id} ${session.role}`, load = async (p) => { const r = await supa(p, {}, session.access_token); return Array.isArray(r) ? r : []; };
   if (owner !== me) { kept.clear(); owner = me; }
   if (frozen()) return load(path);
-  const q = await askNewest(supa, session, path, stamp), had = kept.get(path), good = had && !fresh && q.count != null && Date.now() - had.at < NET;
+  const q = await askNewest(supa, session, path, stamp), had = kept.get(path), good = had && !fresh && q.count != null && Date.now() - had.at < net;
   if (good && q.count === had.count && q.newest === had.newest) return had.rows;
   let at = Date.now(), rows = null;
   if (good && grows && had.newest && q.count > had.count) {

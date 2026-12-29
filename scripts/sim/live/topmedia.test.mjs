@@ -111,5 +111,21 @@ await test("snapshot: all of them as before, and no 'of' with fifty or fewer", a
   const few = (await H.syntheticSnapshot({ edit: many(40), top: 50 })).snapshot; assert.equal(few.media.length, 40); assert.equal(few.mediaOf, null); assert.equal(few.plan.gallery.of, null);
   const none = (await H.syntheticSnapshot({ edit: many(260), top: 50, wrap: () => async () => { throw Error("no network"); } })).snapshot; assert.equal(none.media.length, 0); assert.equal(none.failed, 50);
 });
+await test("snapshot: one fails, and with its replacement another one left out by hand drops out of the fifty: still accepted", async () => {
+  const WORK = ["structure", "finishing", "complete", "masonry", "equipment_installed"], THING = ["tiles", "wall", "hall", "door", "pipe", "roof", "glass"];
+  const mixed = (t) => {
+    let seed = 1; const any = (list) => list[Math.floor((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 * list.length)];
+    const own = t.project_attachments.find((a) => a.kind === "site_visit"), days = Array.from({ length: 40 }, (_, i) => new Date(Date.UTC(2030, 0, 1 + i)).toISOString());
+    for (let i = 0; i < 250; i++) t.project_attachments.push({ ...own, id: uuid(i), project_id: any(t.projects).id, file_name: `m${i}.jpg`, file_path: `x/m${i}.jpg`, uploaded_at: any(days) });
+    t.media_readings = t.project_attachments.filter((a) => a.kind === "site_visit").map((a, i) => ({ id: uuid(5000 + i), attachment_id: a.id, status: "read", created_at: "2031-01-01T00:00:00Z",
+      caption: Array.from({ length: 6 }, () => any(THING)).join(" "), visible_work: "x", stage_guess: any(WORK), tags: [any(THING), any(THING), any(THING)] }));
+  };
+  const ids = async (o) => (await H.syntheticSnapshot({ edit: mixed, top: 50, ...o })).snapshot, lose = (id) => ({ wrap: (media) => async (rows) => (await media(rows)).set(id, null) });
+  const base = (await ids()).media.map((m) => m.attachmentId); let hit = null;
+  for (const lost of base) { const now = (await ids(lose(lost))).media.map((m) => m.attachmentId), gone = base.find((id) => id !== lost && !now.includes(id)); if (gone) { hit = { lost, gone }; break; } }
+  assert.ok(hit, "the data still makes this case");
+  const { snapshot: s, NOW } = await H.syntheticSnapshot({ edit: mixed, top: 50, leftOut: [hit.gone], ...lose(hit.lost) });
+  assert.equal(s.media.length, 50); assert.equal(s.failed, 0); await validateSnapshot(s, { build: s.build, now: NOW });
+});
 console.log(`PASS topmedia.test.mjs: ${passed} checks`);
 process.exit(0);

@@ -465,11 +465,11 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
 
   const load = useCallback(async () => {
     try {
-      stamp.current = await ask().catch(() => null);      // asked before the messages, so one that comes in between is not missed
+      const news = await ask().catch(() => null);         // asked before the messages, so one that comes in between is not missed
       const r = await supa(`/rest/v1/past_pm_messages?pm_user_id=eq.${pm.id}&select=*&order=created_at.asc`,
                            {}, session.access_token);
-      setMsgs(Array.isArray(r) ? r : []);
-    } catch (e) { setErr(e.message); setMsgs([]); }
+      setMsgs(Array.isArray(r) ? r : []); stamp.current = news;
+    } catch (e) { setErr(e.message); setMsgs((m) => m || []); stamp.current = null; return; }      // what is shown stays, nothing counts as read, and the next round asks for all of it
     await markPastRead(supa, session, `pm:${pm.id}`); onRead?.();
   }, [pm.id, supa, session]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);

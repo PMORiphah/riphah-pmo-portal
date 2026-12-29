@@ -10,7 +10,7 @@ export async function loadPastUnread(supa, session, { readHere = false } = {}) {
   // conversation, so only the ones they opened or wrote in count as unread.
   const viewer = session.role !== "pmo" && await isPastViewer(supa, session);
   const [reads, pmMsgs, projMsgs] = await Promise.all([
-    quietList(supa, session, "/rest/v1/past_chat_reads?select=thread,read_at", "read_at", { fresh: readHere }),
+    quietList(supa, session, "/rest/v1/past_chat_reads?select=thread,read_at", "read_at", { fresh: readHere, net: 5 * 60_000 }),      // short, and stamped by each device's own clock: "the newest" may miss one
     quietList(supa, session, "/rest/v1/past_pm_messages?select=pm_user_id,past_project_id,author_id,created_at", "created_at", { grows: true }),
     quietList(supa, session, "/rest/v1/past_project_updates?select=past_project_id,author_id,created_at", "created_at", { grows: true }),
   ]);

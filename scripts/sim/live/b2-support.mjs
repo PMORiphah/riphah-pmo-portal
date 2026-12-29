@@ -89,7 +89,7 @@ const synthetic = new Map();
 /** { snapshot, blobs, tables (as served), pmo, NOW } from invented data, read at `now` (default: the
  *  synthetic data's own day). Built once per `now` and process. */
 /** edit(tables): change the invented data first; top, and wrap(media): as readSnapshot's own (none of these is cached). */
-export async function syntheticSnapshot({ now = null, build = "test-build", edit = null, top = 0, wrap = (m) => m } = {}) {
+export async function syntheticSnapshot({ now = null, build = "test-build", edit = null, top = 0, leftOut = [], wrap = (m) => m } = {}) {
   const ck = edit || top ? null : `${now}|${build}`;
   if (ck && synthetic.has(ck)) return synthetic.get(ck);
   nodeWindow();
@@ -110,7 +110,7 @@ export async function syntheticSnapshot({ now = null, build = "test-build", edit
   const { readSnapshot } = await import(new URL("sim/live/snapshot.js", SRC));
   const { media, blobs } = await fakeMedia();
   const t = now ?? S.NOW;
-  const snapshot = await readSnapshot({ get, pmo, build, now: () => t, testAccounts, top, media: wrap(media) });
+  const snapshot = await readSnapshot({ get, pmo, build, now: () => t, testAccounts, leftOut, top, media: wrap(media) });
   server.uninstall();
   const out = { snapshot, blobs, tables, pmo, NOW: S.NOW };
   if (ck) synthetic.set(ck, out);

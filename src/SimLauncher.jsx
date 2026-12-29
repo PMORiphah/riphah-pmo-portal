@@ -826,7 +826,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
           </div>
         )}
         <Note T={T}>{top && allRows.length > TOP_N
-          ? `${shownCount} of ${allRows.length} photos and videos, the ones that show the most: whole rooms, buildings and events first, every project at least once, ${VIDEO_COUNT} short videos at most.`
+          ? `${shownCount} of ${allRows.length} photos and videos, the ones that show the most: whole rooms, buildings and events first, as many projects as possible, ${VIDEO_COUNT} short videos at most.`
           : shownCount > COUNT_MAX
             ? `The newest site-visit photos and videos appear in the Gallery, each on its own project: the simulation holds ${COUNT_MAX} items and ${mb(TOTAL_MAX)} at most.`
             : `Every site-visit photo and video in the portal appears in the Gallery, on its own project (${shownCount} of ${allRows.length}).`}

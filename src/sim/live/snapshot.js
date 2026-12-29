@@ -370,7 +370,7 @@ export async function readSnapshot({
     const { tables: t4, leftOut: nLeft, removed: leftOutIds } = cut, { mediaOf } = shown;
     const tables = { ...t4, project_attachments: t4.project_attachments.filter((a) => !failedIds.has(a.id)) };
     const removedIds = new Set([...failedIds, ...leftOutIds]);
-    const failed = places - sv.filter((r) => ready.has(r.id)).length;
+    const failed = Math.max(0, places - sv.filter((r) => ready.has(r.id)).length);      // one left out by hand can drop out of the top meanwhile
 
     // Step 6: the plan on the masked tables; step 7: the plan tables, then the plan again over
     // the full set (a story's WBS count needs its tasks). The subjects must not move.
