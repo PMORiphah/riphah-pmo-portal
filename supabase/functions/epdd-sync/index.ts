@@ -281,17 +281,21 @@ Deno.serve(async (req: Request) => {
 
   // test: send to the PMO only (no copies), never touches what was announced.
   const runNotify = async (test?: { id: number; send: boolean }) => {
-    const notified = JSON.parse((await getState("notified"))?.value || "{}") as Record<string, string>;
+    // What was announced: the form, and when it had come ("<hash>@<time>"), so that a PDD handed in again is announced also when its form is the same. Entries
+    // of before 29 Dec 2026 hold the form only: they stand for all that had come until this list was last written.
+    const nt = await getState("notified"), arrival = (p: Row) => String(p.changed_at ?? p.first_seen_at);
+    const notified = Object.fromEntries(Object.entries(JSON.parse(nt?.value || "{}") as Record<string, string>).map(([id, x]) => [id, x.includes("@") ? x : `${x}@${nt?.updated_at}`]));
+    const announced = (p: Row) => { const [hash, at] = (notified[String(p.id)] ?? "").split("@"); return hash === p.content_hash && Date.parse(arrival(p)) <= Date.parse(at); };
     const rows = await (await rest(test ? `epdd_pdds?select=${PDD_COLS}&id=eq.${test.id}`
       : `epdd_pdds?select=${PDD_COLS}&queue=eq.manage&is_history=eq.false`)).json() as Row[];
     const aiOn = (await getState("ai_enabled"))?.value === "on";
     const due: Row[] = [];
     for (const p of rows) {
-      if (!test && notified[String(p.id)] === p.content_hash) continue;
+      if (!test && announced(p)) continue;
       const fs = await (await rest(`epdd_files?select=status,attempts,category&pdd_id=eq.${p.id}`)).json() as Row[];
       const copying = fs.some(f => !CHARTER.has(String(f.category)) && (f.status === "pending" || (f.status === "failed" && Number(f.attempts) < MAX_FILE_ATTEMPTS)));
       if (!test && copying) continue;                                     // files still coming: the review isn't final
-      const arrived = Date.parse(String(p.changed_at ?? p.first_seen_at));
+      const arrived = Date.parse(arrival(p));
       if (!test && aiOn && Date.now() - arrived < NOTIFY_AI_WAIT_MS) {
         const ai = await (await rest(`epdd_reviews?select=created_at&pdd_id=eq.${p.id}&model=like.ai-*&status=eq.done&order=created_at.desc&limit=1`)).json() as Row[];
         if (!ai[0] || Date.parse(String(ai[0].created_at)) < arrived) continue;   // wait for the AI reading
@@ -321,7 +325,7 @@ Deno.serve(async (req: Request) => {
     if (!to.length) logs.push({ channel: "epdd-email", status: "skipped", detail: "no active PMO users with email notifications on" });
     await log(ctx, logs);
     if (!test) {
-      for (const p of due) notified[String(p.id)] = String(p.content_hash);
+      for (const p of due) notified[String(p.id)] = `${p.content_hash}@${arrival(p)}`;
       await setState("notified", JSON.stringify(notified));
     }
     return { notified: notes.length, logs: logs.map(l => `${l.channel}:${l.status}`) };

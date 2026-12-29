@@ -1,11 +1,14 @@
 // The real ps-intake and epdd-intake on this machine, for the tests of the extension. Only what surrounds them is stood in for: the
 // tables (in memory, with the real column names), the file store and the portal's sign-in. Everything in it is invented and
-// nothing is contacted. run.cjs starts it:   deno run -A --node-modules-dir=none tools/ps-sync/tests/backend.ts <port>
+// nothing is contacted. run.cjs and lists.mjs start it:   deno run -A --node-modules-dir=none tools/ps-sync/tests/backend.ts <port> [checks]
+// checks: with epdd-sync too, the function that announces the PDDs; what it would have sent to the PMO's devices is written down instead.
 type Row = Record<string, unknown>;
 const COLS: Record<string, string> = {                      // name! = must have a value
   epdd_pdds: "id! pdd_number project_name campus initiated_by initiated_by_designation initiated_by_email su_head project_type cost_center grand_total estimated_total currency start_date finish_date submitted_on received_at epdd_status epdd_status_code queue epdd_url source_created_at source_updated_at content_hash pdd! approvals! raw! is_history! detail_needed! detail_synced_at linked_project_id link_source first_seen_at! last_synced_at changed_at seen_at seen_by",
   epdd_files: "id! pdd_id! category! title file_name! source_url storage_path size_bytes mime sha256 status! error attempts! fetched_at created_at!",
   epdd_sync_runs: "id! started_at! finished_at trigger ok listed new_count updated_count details_read files_stored files_failed error",
+  epdd_reviews: "id! pdd_id! content_hash status verdict summary checks model requests_used error created_at! finished_at", projects: "id! code name",
+  user_profiles: "id! email full_name username role is_active notify_email", notifications_log: "id! project_id project_code recipient_id recipient_address channel status detail",
   r2_objects: "bucket! path! size_bytes etag origin copied_at", epdd_state: "key! value updated_at",
 };
 const now = () => new Date().toISOString();
@@ -13,8 +16,9 @@ const BORN: Record<string, () => Row> = {
   epdd_pdds: () => ({ pdd: {}, approvals: [], raw: {}, is_history: false, detail_needed: true, first_seen_at: now() }),
   epdd_files: () => ({ id: ++last, status: "pending", attempts: 0, created_at: now() }),
   epdd_sync_runs: () => ({ id: ++last, started_at: now() }), r2_objects: () => ({}), epdd_state: () => ({}),
+  epdd_reviews: () => ({ id: ++last, created_at: now() }), projects: () => ({}), user_profiles: () => ({}), notifications_log: () => ({ id: ++last }),
 };
-let last = 0;
+let last = 0; const pushes: string[] = [];
 const T: Record<string, Row[]> = Object.fromEntries(Object.keys(COLS).map((t) => [t, []]));
 const files = new Map<string, { bytes: Uint8Array; type: string }>(), calls: { rpc: string; args: Row }[] = [];
 const said = { rows: 0, down: false as boolean | string, sap: "" };
@@ -69,6 +73,8 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     if (q.method === "PUT") { files.set(u.pathname, { bytes: new Uint8Array(await q.arrayBuffer()), type: q.headers.get("content-type") ?? "" }); return new Response("", { headers: { etag: "e" } }); }
     const f = files.get(u.pathname); return f ? new Response(f.bytes as unknown as BodyInit) : new Response("", { status: 404 });
   }
+  if (u.hostname === "pmo.riphah.edu.pk" && syncf) return new Response("%PDF", { headers: { "content-type": "application/pdf" } });      // an attachment
+  if (u.pathname === "/functions/v1/send-push") { const n = (await q.json() as { notification: { title: string } }).notification; pushes.push(n.title); return Response.json({ sent: 1 }); }
   if (u.origin !== DB) throw new Error(`Outside address: ${u.href}`);
   const rpc = /^\/rest\/v1\/rpc\/(\w+)$/.exec(u.pathname)?.[1];
   if (rpc === "is_pmo") return Response.json(q.headers.get("authorization") === "Bearer sample-sign-in-of-the-pmo");
@@ -84,10 +90,11 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   return table(u.pathname.replace("/rest/v1/", ""), u, q.method, q.headers.get("prefer") ?? "", text ? JSON.parse(text) : null);
 };
 
-const serve = Deno.serve; let caught: (r: Request) => Promise<Response>;
+const serve = Deno.serve; let caught: (r: Request) => Promise<Response>, syncf: typeof caught | null = null;
 Object.defineProperty(Deno, "serve", { configurable: true, value: (h: typeof caught) => { caught = h; } });
 await import("../../../supabase/functions/ps-intake/index.ts"); const ps = caught!;
 await import("../../../supabase/functions/epdd-intake/index.ts"); const epdd = caught!;
+if (Deno.args[1] === "checks") { await import("../../../supabase/functions/epdd-sync/index.ts"); syncf = caught!; }
 serve({ port: Number(Deno.args[0]), hostname: "127.0.0.1", onListen: () => console.log("ready") }, async (q) => {
   const u = new URL(q.url), is = u.pathname;
   if (is === "/_look") return Response.json({ T, calls: calls.map((c) => c.rpc), rows: said.rows, files: [...files].map(([k, v]) => ({ path: k, type: v.type, size: v.bytes.length })) });
@@ -96,6 +103,9 @@ serve({ port: Number(Deno.args[0]), hostname: "127.0.0.1", onListen: () => conso
     if (b.unlive) for (const [k, v] of files) if (k.endsWith("index.json")) files.set(k, { ...v, bytes: new TextEncoder().encode(new TextDecoder().decode(v.bytes).replace(/,"live_at":"[^"]*"/g, "")) });      // as if PS had loaded its report long ago
     if (b.state) { const [k, v] = b.state as [string, unknown], r = T.epdd_state.find((x) => x.key === k), value = v === null ? null : JSON.stringify(v); if (r) r.value = value; else T.epdd_state.push({ key: k, value, updated_at: now() }); }
     if (b.patch) { const [t, id, v] = b.patch as [string, unknown, Row]; Object.assign(T[t].find((r) => r.id === id)!, v); } return Response.json({ ok: true }); }
+  if (is === "/_sync") { const n = pushes.length, r = await syncf!(new Request("https://x/", { method: "POST", headers: { "x-cron-secret": "sample-cron-secret-of-the-tests" }, body: "{}" }));
+    return Response.json({ said: await r.json(), pushes: pushes.slice(n) }); }
+  if (is === "/_reset") { for (const t in T) T[t].length = 0; T.user_profiles.push({ id: "u1", email: "pmo@example.org", full_name: "PMO", role: "pmo", is_active: true, notify_email: true }); return Response.json({ ok: true }); }
   if (said.down === true || said.down && is.endsWith(said.down)) return new Response("", { status: 502 });
   return is === "/functions/v1/ps-intake" ? ps(q) : is === "/functions/v1/epdd-intake" ? epdd(q) : new Response("", { status: 404 });
 });
