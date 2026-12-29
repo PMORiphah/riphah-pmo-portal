@@ -117,6 +117,10 @@ function lastResort(v, q, miss) {
 
 /** Turns of phrase the subjects do not know, in the words they do. */
 const SAID = [
+  [/^\W*(?:who is |which is |and |show |the )*(?:the )?most (?:delayed|overdue|late) ((?:project )?managers?|sites?|campus(?:es)?|branch(?:es)?|locations?|regions?|suppliers?)\W*$/i, "which $1 has the most late projects"],
+  [/\bwats\b/i, "whats"], [/^\W*(?:k|kk|okey|oki)\W*$/i, "ok"],
+  [/\b(?:which|what|who are the) (?:suppliers?|supplers?|vendors?|contractors?|compan(?:y|ies)) (?:did we|have we|do we|was|were|got|has been|have been)? ?(?:pay|paid|payed) (?:the )?most (?=(?:in|during|since|last|this) )/i, "who received the most payments "], [/\bsupplers?\b/i, "suppliers"], [/\bpayed\b/i, "paid"],
+  [/^\W*(?:is|are) ([\w' ]+?) (?:better|worse|further|bigger|slower|faster|ahead)(?: than| of) ([\w' ]+?)\W*$/i, "compare $1 and $2"],
   [/^\W*(?:(?:and|now|please|can (?:i|you)|could (?:i|you)|give|get|export|download|save|show|have|me|it|this|that|them|to|as|in|into|for|an?) )+(?:excel|spreadsheet|xlsx)(?: (?:file|sheet|table|please|too))*\W*$/i, "how do I export to excel"],
   [/\b(?:do|does) (?:we|you|the portal|it) (?:serve|cover|support)\b/i, "are there"],
   [/\bwho owns the (critical|high|medium|low) (?:one|risk)s?\b/i, "show the $1 risks"], [/^\W*(?:(?:hi|hello|hey)[\s,.!]+)?(?:i\s?'?m|i am) new(?: here| to this)?[\s,.!:;-]+(?=\w+\W+\w)/i, ""], [/\b(?:the )?big(?:gest)? spenders?\b/i, "who has paid the most"], [/\bcosts? us\b/i, "costs"], [/\bwhat happens (?:at|in|during) (?:the )?((?:finance|executive|management) review)\b/i, "what is $1"],
@@ -297,6 +301,7 @@ export function ask(v, body, me, tables) {
   // What only the turn before can explain: "what else does he manage?", "who owns it?", "to whom?", "when was the last one?"
   const text = said0.replace(/^(\W*(?:and |so )?)(?:what|which) (?:else|other projects?|others?) (?:does|do) (?:he|she|they) (?:manage|run|lead|have|handle|look after)\b/i, (m, x) => (runs.length ? `Which projects does ${listOf(runs)} manage` : m)).replace(/^(\W*(?:and |so )?)who owns (?:it|this|that)\b/i, (m, x) => (runs.length ? `${x}who manages it` : m))
     .replace(/^\W*(?:and |so )?who(?:m)? (?:should|do|can|must|would) (?:i|we) (?:call|ask|contact|phone|write to|talk to|speak to|speak with)\W*$/i, (m) => (ctx.talk?.conds?.length ? "who manages them" : ctx.on?.site ? `who manages the projects at ${ctx.on.site}` : m))
+    .replace(/^\W*(?:and |so |but )?(?:what about |how about |just |only )?((?:in|during|since|last|this) [a-z]+)\W*$/i, (m, x) => (ctx.groups?.kind === "supplier" && ctx.groups.measure === "paid" ? `who received the most payments ${x}` : m))
     .replace(/^\W*(?:and |so )?(?:paid )?to whom\b/i, (m) => (noun === "payment" ? "Who received the largest payments" : m)).replace(/\bwhen was the (last|latest|first) one\b/i, (m, x) => (noun ? `when was the ${x} ${noun}` : m)).replace(/^\W*(?:please )?(?:sort|order|rank) (?:them|these|those|the list)(?: all)? by (?:budget|size|amount|cost|value)\b/i, "the 15 largest of them").replace(/^(\W*(?:and |so )?)which project has the (most|least)\W*$/i, (m, x, y) => (ctx.talk?.conds?.length ? `${x}which of them has the ${y}` : m))
     .replace(/^\W*(?:and |but |so )?(?:just |only |show )?(?:me )?(?:the )?(critical|high|medium|low)(?: ones| risks)?\W*$/i, (m, x) => (/ risks? /.test(` ${wordsOf(ctx.asked || "").join(" ")} `) && !ctx.talk?.conds?.some((c) => c.kind !== "risk") && !ctx.on?.project ? `Show me the ${x.toLowerCase()} risks` : m));
   const lost = /^(?:not understood|found)$/;
