@@ -23,7 +23,7 @@ const stageLabel = (stage) => STAGE_META[stage]?.label || stage;
 const plain = (field, v) => v == null || v === "" ? "empty" : typeof v === "boolean" ? (v ? "Yes" : "No") : field === "workflow_stage" ? stageLabel(v) : field === "priority" ? PRIORITY_NAMES[v] || v
   : field === "pct_complete" ? `${v}%` : typeof v === "number" ? compact(v) : /^\d{4}-\d\d-\d\d$/.test(v) ? new Date(v + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : asTyped(String(v).length > 40 ? String(v).slice(0, 38) + "…" : v);
 const giveFile = (buffer, name) => {
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })), download: name });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet" })), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 };
@@ -110,7 +110,7 @@ export function DemoImport({ T, session, onImported, onClose, kit }) {
     setError(""); setStep("saving"); setProgress({ text: "", percent: 1 });
     try {
       const done = await saveImport(plan, { supa: kit.supa, session, lookups: portal.current.lookups, fileName: file.name, keepOthers: keep, onStep: (text, percent) => alive.current && setProgress({ text, percent }) });
-      track("feature_used", { feature: "own_list_imported", type: file?.sample ? "example" : /\.csv$/i.test(file?.name || "") ? "csv" : "xlsx" });      // never its content, nor its name
+      track("feature_used", { feature: "own_list_imported", type: file?.sample ? "example" : /\.(csv|tsv|txt)$/i.test(file?.name || "") ? "csv" : "xlsx" });      // never its content, nor its name
       if (alive.current) { setResult(done); setStep("done"); }
     } catch (e) {
       console.warn("import:", e);
@@ -175,7 +175,7 @@ function PickStep({ T, phone, currency, busy, file, input, pick, onSample }) {
   const brand = loadBrand();
   return (
     <>
-      <input ref={input} type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.tsv,.txt,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Project list"
+      <input ref={input} type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="Project list"
         style={{ display: "none" }} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
       <button type="button" data-import-drop className="di-drop pmo-focusable" disabled={busy} onClick={() => input.current?.click()} {...drop}
         style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: phone ? "26px 16px" : "34px 20px", borderRadius: R.lg, cursor: busy ? "progress" : "pointer", textAlign: "center",

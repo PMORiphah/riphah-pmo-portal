@@ -37,7 +37,8 @@ export function importLines(plan, { currency, stageLabel, keep = false, manager 
   if (facts.adopted) check.push(`Amounts are in ${asTyped(facts.adopted)}, a currency the demo has no rate for. They are kept as they stand and shown as ${mine}.`);
   if (facts.leftOut.length) check.push(`Amounts in ${both(facts.leftOut.map(asTyped))} are left out: the demo has no rate for ${says_(facts.leftOut.length, "it", "them")}.`);
   if (facts.found > plan.rows.length && facts.found > MOST_PROJECTS) check.push(`The list has ${num(facts.found)} projects. The demo keeps the first ${num(MOST_PROJECTS)} in your browser.`);
-  if (facts.noAmounts) check.push("No amounts were found in this list, so every budget reads 0.");
+  const known = plan.rows.length - plan.added;
+  if (facts.noAmounts) check.push(!known ? "No amounts were found in this list, so every budget reads 0." : `No amounts were found in this list: ${count(known, "known project")} ${says_(known, "keeps its", "keep their")} budget${plan.added ? `, ${count(plan.added, "new project")} ${says_(plan.added, "reads", "read")} 0` : ""}.`);
 
   if (facts.unusedAmounts.length) check.push(`Not used: the amounts under ${quoted(facts.unusedAmounts.slice(0, 5))}. The portal has no column for ${says_(facts.unusedAmounts.length, "it", "them")}.`);
   if (!keep && manager && plan.rows.length && !plan.rows.some((row) => row.leads.length)) read.unshift(`Your list names no project managers. ${manager} from the sample ${plan.rows.length === 1 ? "gets the project" : "gets every second project"}, so that the project manager’s view has something to show.`);

@@ -2,13 +2,13 @@
 // headings, merged cells, lines that set a unit, and what is no project: titles between the blocks, notes under the table, rows
 // that only number the columns.
 import { key, MONEY_FIELDS, DATE_FIELDS, BUDGET } from "./vocabulary.js";
-import { unitLine, totalsLine, splitUnit } from "./amounts.js";
+import { unitLine, totalsLine, splitUnit, foreignUnit } from "./amounts.js";
 
 const textOf = (cell) => cell?.w ?? cell?.v;
 /** A text from the file, short enough for a remark. */
 export const short = (v) => { const t = String(v).replace(/\s+/g, " ").trim(); return t.length > 48 ? t.slice(0, 46).trim() + "…" : t; };
 /** "dd/mm/yyyy", "USD thousands", "(M)": how the column is written, not what it is. */
-const isFormat = (v) => /^[([]?[dmy]{1,4}[-/. ][dmy]{1,4}([-/. ][dmy]{2,4})?[)\]]?$/i.test(String(v).trim()) || !!splitUnit("x " + String(v).trim());
+const isFormat = (v) => /^[([]?[dmy]{1,4}[-/. ][dmy]{1,4}([-/. ][dmy]{2,4})?[)\]]?$/i.test(String(v).trim()) || !!(splitUnit("x " + String(v).trim()) || foreignUnit("x " + String(v).trim()));
 /** Lines that people put under or above a list: who made it, where it comes from. */
 const ABOUT_THE_LIST = /^(\*|(foot)?notes? ?\d{0,2} ?([:.*–-]|$)|n\.?b\.?[: ]|sources? ?(:|[–-] |$|of (data|figures|information))|((last|date) )?(prepared|compiled|created|updated|issued|printed|exported|generated|reviewed|checked|approved|authori[sz]ed|signed|submitted|downloaded|revised|maintained)( and \w+)? (by|on|from|at)\b|((date )?(prepared|compiled|updated)|author|contact|disclaimer|legend|key|version|report date|date) ?:|(as at|as of|correct at) \d|page \d+( of \d+)?$|(strictly )?confidential\b|end of (the )?(list|report|table|sheet|document)\b|status (as )?(at|of|on) \d|(the|all) (amounts?|figures?|budgets?|costs?) )/i;
 const SAYS_NOTHING = /^(0([.,]0+)?%?|-|–|no|n|false)$/i;
@@ -62,7 +62,9 @@ export function projectTables(sheet, utils, columns) {
         const a = textOf(above[c]), b = textOf(own[c]);
         if (b == null) return columns.read(a);
         const alone = columns.read(b), joined = a == null ? null : [`${a} ${b}`, `${b} ${a}`].map(columns.read).find((x) => x.field);
-        if (a != null && !alone.field && isFormat(b)) return columns.read(a);
+        if (a != null && !alone.field && isFormat(b)) {                       // "Budget" over "USD K" is the budget in thousands of dollars
+          const unit = `${a} (${b.replace(/^[([ ]+|[)\] ]+$/g, "")})`, inUnit = columns.read(unit); return inUnit.field ? { ...inUnit, head: unit } : columns.read(a);
+        }
         return joined && (!alone.field || joined.rank < alone.rank) ? { ...joined, head: `${a}: ${b}` } : alone;
       }));
       if (fieldsOf(both).length > fieldsOf(cols).length) cols = both;

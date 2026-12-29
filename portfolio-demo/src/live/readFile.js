@@ -42,9 +42,9 @@ function formatsFromLook(workbook) {
     const cell = sheet[ref];
     if (ref[0] === "!" || cell?.t !== "n" || cell.z || !cell.w) continue;
     const m = /^(\D*?)(\d[\d.,\s]*\d|\d)(\D*)$/.exec(String(cell.w).trim());
-    if (!m) continue;
+    if (!m) { if (cell.w !== String(cell.v)) cell.z = "@"; continue; }                                // "2026-0001"
     const seen = readNumber(m[2], /,\d{1,2}$/.test(m[2])) || 0, times = seen && !m[3].includes("%") ? Math.round(Math.log10(Math.abs(cell.v) / seen) / 3) : 0;
-    const share = !m[3].startsWith("%") || Math.abs(seen - cell.v * 100) <= 0.51;                   // 0.55 shown as "55%", not 55 with a % behind it
+    const share = !m[3].trim().startsWith("%") || Math.abs(seen - cell.v * 100) <= 0.51;                   // 0.55 shown as "55%", not 55 with a % behind it
     const said = (t) => t.replace(share ? /[^%\s]+/g : /\S+/g, (w) => `"${w.replace(/"/g, "")}"`);                      // in quotes, or "USD" reads like seconds and days
     cell.z = said(m[1]) + (/^0\d+$/.test(m[2]) ? "0".repeat(m[2].length) : "0") + ",".repeat(times > 0 && times < 4 ? times : 0) + said(m[3]);
     if (cell.z === "0" && cell.w === String(cell.v)) delete cell.z;
@@ -167,7 +167,9 @@ export function readList(buffer, ctx) {
   const texts = (want) => tables.flatMap((t) => t.cols.flatMap((c, i) => (c.field && want(c.field) ? t.rows.map(([, row]) => row[i]?.v).filter((v) => typeof v === "string") : [])));
   const order = dateOrder(texts((f) => DATE_FIELDS.has(f))), dayFirst = ctx.dayFirst ?? order.dayFirst;
   const numbers = texts((f) => MONEY.has(f) || f === "pct_complete").map((v) => amountCell({ v }).text).filter((v) => /^[-+]?\d[\d.,]*$/.test(v));
-  const decimalComma = writesDecimalComma(numbers) || (semicolons && numbers.some((n) => n.includes(".")) && numbers.every((n) => /^[-+]?(\d+|[1-9]\d{0,2}(\.\d{3})+)$/.test(n)));
+  // "1.125" in a column of millions is one and an eighth; in whole amounts between semicolons it is a thousand and more.
+  const inMillions = (c) => c.scale === 1e6 || /\(m\)$/i.test(c.head), wholes = tables.flatMap((t) => t.cols.flatMap((c, i) => (MONEY.has(c.field) && !inMillions(c) ? t.rows.map(([, row]) => row[i]?.v).filter((v) => typeof v === "string") : []))).map((v) => amountCell({ v }).text).filter((v) => /^[-+]?\d[\d.,]*$/.test(v));
+  const decimalComma = writesDecimalComma(numbers) || (semicolons && wholes.some((n) => n.includes(".")) && numbers.every((n) => /^[-+]?(\d+|[1-9]\d{0,2}(\.\d{3})+)$/.test(n)));
 
   // ── the unit of the amounts ──
   // In the portal's own columns, "(M)", amounts are millions. Elsewhere the heading, a line above the table, the number format or the
@@ -195,6 +197,9 @@ export function readList(buffer, ctx) {
   const unknown = [...named].filter((c) => !rates[c]), adopted = unknown.length === 1 && named.size === 1 ? unknown[0] : null;
   // One currency is named in the whole file: amounts that name none are in it too, not in the one on screen.
   const assumed = !adopted && named.size === 1 && rates[[...named][0]] && [...named][0] !== currency ? [...named][0] : null, assumedHeads = new Set();
+  // The portal's own columns ("Approved Budget (M)") hold the currency on screen, unless most of their cells carry the sign of another one.
+  const mine = tables.flatMap((t) => t.cols.flatMap((c, i) => (c.own && MONEY.has(c.field) && /\(m\)$/i.test(c.head) ? t.rows.filter(([, row]) => row[i] && numberIn(row[i])).map(([, row]) => !!amountCell(row[i]).currency) : [])));
+  const ofScreen = mine.length > 0 && mine.filter(Boolean).length < 0.5 * mine.length;
   const rateOf = (cur) => cur === adopted ? 1 : rates[cur] ? rates[cur].rate / rates[currency].rate : null;
 
   const allBare = tables.flatMap(bareAmounts), free = allBare.filter((x) => !x.currency && !x.scale), perUsd = (rates.USD?.rate || rates[currency].rate) / rates[currency].rate, perFree = perUsd / (assumed ? rateOf(assumed) : 1);
@@ -243,7 +248,7 @@ export function readList(buffer, ctx) {
         f[field] = d || null;
       } else if (MONEY.has(field)) {
         if (date) return leave("is a date, not an amount");
-        const said = amountCell(cell), fixed = col.soft ? null : col.currency, own = col.own && /\(m\)$/i.test(head), cur = fixed || said.currency || adopted || (own ? null : assumed) || currency;   // the portal's own columns hold the currency on screen
+        const said = amountCell(cell), fixed = col.soft ? null : col.currency, own = ofScreen && /\(m\)$/i.test(head), cur = fixed || said.currency || adopted || (own ? null : assumed) || currency;
         if (said.currency && fixed && said.currency !== fixed) return leave(`is not in ${fixed}`);
         const rate = rateOf(cur);
         if (rate === null) { leftOut.add(cur); return leave(`is in ${cur}, which the demo has no rate for`); }

@@ -65,6 +65,7 @@ export function planImport(read, portal, ctx) {
     const { f, tol } = row, was = hits.get(row);
     const now = (field) => (f[field] === undefined ? was?.[field] : f[field]);
     const did = () => f.pct_complete > 0 || (!!f.actual_start_date && f.actual_start_date <= today) || ["actual_cost", "payments_made", "amount_released"].some((x) => f[x] > 0);
+    if (was && row.serial && key(was.code)) delete f.code;                                        // "13" in a column "No." counts the rows, it is no new ID
     const sameAs = (field, amount) => Math.abs(f[field] - (Number(amount) || 0)) <= (tol[field] ?? tolerance());
 
     if (row.oddStage && f.workflow_stage === undefined && !was) {
@@ -83,9 +84,11 @@ export function planImport(read, portal, ctx) {
       says.budgetForRecommended = true;
     }
     // No stage, but work was done: it must have been approved.
-    if (!was && !f.workflow_stage && !row.oddStage && did()) {
+    // So does a word the portal does not know ("Snagging"), unless it says that the project was given up.
+    if (!was && !f.workflow_stage && did() && !/cancel|reject|declin|refus|withdr|abandon|dropped/i.test(row.oddStage?.said || "")) {
       f.workflow_stage = stage = f.pct_complete >= 100 ? "closed" : "approved";
-      row.worked = true; says.worked++; if (stage === "closed") says.workedDone++;
+      row.worked = true;
+      if (row.oddStage) row.oddStage.worked = stage; else { says.worked++; if (stage === "closed") says.workedDone++; }
       const from = f.bac > 0 ? null : ["df_recommended_amount", "su_requested_amount"].find((x) => f[x] > 0);
       if (from) { f.bac = f[from]; tol.bac = tol[from]; says.workedBudget++; }
     }
@@ -112,7 +115,7 @@ export function planImport(read, portal, ctx) {
 
     // ── the actual dates that follow ──
     const start = now("start_date"), end = now("end_date"), works = f.pct_complete > 0 || stage === "closed", startPassed = !!start && start <= today, done = stage === "closed" || f.pct_complete >= 100;
-    if (was?.actual_start_date && f.actual_start_date === null && (works || did())) delete f.actual_start_date;
+    if (was?.actual_start_date && f.actual_start_date === null && (works || did() || was.pct_complete > 0)) delete f.actual_start_date;
     if (was?.actual_end_date && f.actual_end_date === null && done) delete f.actual_end_date;
     if (row.stage?.underWay && !row.keepStart && !f.actual_start_date) {
       if (was?.actual_start_date) delete f.actual_start_date;
@@ -151,8 +154,10 @@ export function planImport(read, portal, ctx) {
 
   // A stage the portal does not know: one line for each word, with what becomes of the projects.
   for (const list of odd.values()) list.forEach((row, i) => {
-    const { said, head, note } = row.oddStage, n = list.length, one = n === 1, budget = row.f.bac > 0;
-    notes[note] = i ? null : { at: row.at, one: `${one ? row.at + ": " : ""}“${said}” under ${head} is not a known value; ` + (budget
+    const { said, head, note } = row.oddStage, n = list.length, one = n === 1, worked = list.filter((x) => x.oddStage.worked), closed = worked.filter((x) => x.oddStage.worked === "closed").length, budget = row.f.bac > 0 && !worked.length;
+    notes[note] = i ? null : { at: row.at, one: `${one ? row.at + ": " : ""}“${said}” under ${head} is not a known value; ` + (worked.length
+      ? `${one ? "this project has" : worked.length === n ? `these ${n} projects have` : `${worked.length} of these ${n} projects ${worked.length === 1 ? "has" : "have"}`} work done and count${worked.length === 1 ? "s" : ""} as “${stageLabel(closed === worked.length ? "closed" : "approved")}”${closed && closed < worked.length ? ` (${closed} at 100% as “${stageLabel("closed")}”)` : ""}${worked.length < n ? `, the others start at “${stageLabel("identified")}”` : ""}`
+      : budget
       ? `${one ? "this project has" : `these ${n} projects have`} an approved budget and count${one ? "s" : ""} as “${stageLabel("approved")}”`
       : `${one ? "this project starts" : `these ${n} projects start`} at “${stageLabel("identified")}”`) };
   });

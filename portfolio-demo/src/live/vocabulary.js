@@ -121,7 +121,7 @@ strategic objective:strategic_priority | strategic theme:strategic_priority | ko
 priorität:priority | kategorie:sector_name | verantwortlich:manager | gestartet:actual_start_date | item:name | line item:name
 item description:name:notes | asset:name | asset name:name | task:name
 name of project:name | name of the project:name | name of work:name | name of works:name | name of scheme:name | task name:name | projects:name | schemes:name | capital project:name
-project/task:name | project name/description:name | project title/description:name | initiative name:name | work:name | project location:campus | project site:campus | site location:campus
+project/task:name | project name/description:name | project title/description:name | initiative name:name | work:name | project location:campus | sites:campus | locations:campus | campuses:campus | place:campus | places:campus | place of work:campus | project site:campus | site location:campus
 campus name:campus | premises:campus | office:campus | address:campus | area:region_name | zone:region_name | state:region_name
 allocated budget:budget | budget allocated:budget | budget allocation:budget | allocation:budget | allocated:budget | allocated amount:budget | revised budget:budget | current budget:budget
 latest budget:budget | original budget:budget | initial budget:budget | baseline budget:budget | annual budget:budget | capital budget:budget | funding:budget | total funding:budget | grant:budget
@@ -168,7 +168,8 @@ export const MONEY_WORD = /\b(?:budgets?|costs?|amounts?|values?|prices?|sums?|f
 /** Names that follow a pattern: "Works No.", "Road scheme", "Area manager". The rank puts them behind every known name. */
 export const NAME_PATTERNS = [
   [/^(?:project|proj\.?|scheme|job|works?|request|capex) ?#$/, "code"],
-  [/^(?:(?:project|proj\.?|scheme|store|shop|job|works?|programme|program|road|building|capital|capex|request|wbs|asset|item|sap|projekt) ?-?)?(?:nos?\.?|nr\.?|num(?:ber)?|ref\.?|ref(?:erence)? (?:no\.?|number)|id|code)$/, "code"],
+  [/^(?:n[°º]\.?|num[ée]ro|n[úu]mero|numero) ?(?:du |de |del |do |di )?(?:projet|proyecto|progetto|projeto)$/, "code"],
+  [/^(?:(?:project|proj\.?|scheme|store|shop|job|works?|programme|program|road|building|capital|capex|request|wbs|asset|item|sap|projekt) ?-?)?(?:nos?\.?|n[°º]\.?|nr\.?|num(?:ber)?|ref\.?|ref(?:erence)? (?:no\.?|number)|id|code)$/, "code"],
   [/^(?!.* of )[a-z][a-z &-]* (?:scheme|project)$/, "name"],
   [/^[a-z][a-z &-]* (?:manager|lead|engineer)$/, "manager"],
   [/^wbs(?: (?:element|code))?$/, "code"],

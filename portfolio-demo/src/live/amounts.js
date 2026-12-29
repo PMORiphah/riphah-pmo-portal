@@ -25,6 +25,8 @@ const scaleOf = (word) => /^(b|mrd)/i.test(word) ? 1e9 : /^m/i.test(word) ? 1e6 
 /** An amount without its currency words and signs, percent sign and spaces. */
 const bare = (v) => String(v).replace(/pkr|usd|gbp|aed|eur(?:os?)?|sar(?![a-z])|us(?=\$)|\brs\b\.?|\b(?:dollars?|pounds?|sterling|dirhams?|rupees?|riyals?)\b|د\.إ\.?|[$£₨€﷼%\s'’]/gi, "");
 
+/** A code of three capital letters beside a number that the lists above do not know ("MMK 1,250") is a currency too, never the one on screen. */
+const strange = (text) => /(?:^|[\s\d"(])(?!VAT|NET|TAX|INC|EXC|TB[ACD]|MIO|MLN|MRD|TSD|EST|MAX|MIN|AVG|QTY)([A-Z]{3})(?=$|[\s\d").])/.exec(text)?.[1];
 /**
  * What a cell says about its amount beside the number itself: { currency, scale, down, text }.
  * scale: 1e6 for "1.2m"; down: a number format that hides thousands (#,##0,) shows a number 1,000 times smaller than it is.
@@ -36,15 +38,16 @@ export function amountCell(cell) {
     const locale = /\[\$([^\]-]+)/.exec(format)?.[1].trim(), other = OTHER.exec(locale || plain);
     const known = KNOWN.find(([, re]) => re.test(locale || plain))?.[0];
     const tail = /[0#?](,*)(k|m|mm|mn|mln|mio|bn|mrd)?\.?$/i.exec(plain.split(";")[0].replace(/[_*]./g, "").replace(/["\\\s]|usd|gbp|aed|pkr|eur|sar|us(?=\$)|[$£₨€﷼]/gi, ""));
-    return { currency: known || (other ? currencyCode(other[1] || other[2]) : locale ? currencyCode(locale) : null),
+    return { currency: known || (other ? currencyCode(other[1] || other[2]) : locale ? currencyCode(locale) : strange(plain.replace(/\[[^\]]*\]/g, "")) || null),
       scale: tail?.[2] ? scaleOf(tail[2]) / 1e3 ** tail[1].length : null, down: tail && !tail[2] ? 1e3 ** tail[1].length : 1 };
   }
   const said = withCodes(cell.v), other = OTHER.exec(said);
-  let text = bare(other ? said.replace(other[1] || other[2], "") : said).replace(/\/-$/, "");
+  const odd = !other && /\d/.test(said) && !KNOWN.some(([, re]) => re.test(said)) && /^\s*\(?[A-Z]{3}\s*[-\d.,\s]+\)?\s*$|^\s*[-\d.,\s]+[A-Z]{3}\s*$/.test(said) ? strange(said.replace(/(\d)([A-Z])/, "$1 $2").replace(/([A-Z])(\d)/, "$1 $2")) : null;
+  let text = bare(other ? said.replace(other[1] || other[2], "") : odd ? said.replace(odd, "") : said).replace(/\/-$/, "");
   const minus = /^\((.*)\)$/.exec(text);                          // accountants write a minus as (1,250)
   if (minus) text = "-" + minus[1];
   const scaled = /^([-+]?[\d.,]*\d)(k|thousands?|tsd|m|mm|mn|mln|mio|mill|millions?|mrd|bn|billions?|lakhs?|lacs?|crores?|cr)\.?$/i.exec(text);
-  return { currency: KNOWN.find(([, re]) => re.test(said))?.[0] || (other ? currencyCode(other[1] || other[2]) : null), scale: scaled ? scaleOf(scaled[2]) : null, text: scaled ? scaled[1] : text };
+  return { currency: KNOWN.find(([, re]) => re.test(said))?.[0] || (other ? currencyCode(other[1] || other[2]) : odd || null), scale: scaled ? scaleOf(scaled[2]) : null, text: scaled ? scaled[1] : text };
 }
 
 /**
