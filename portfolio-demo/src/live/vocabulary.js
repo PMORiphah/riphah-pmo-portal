@@ -76,10 +76,12 @@ const SAME = {
   end_date: ["planned finish", "planned finish date"],
   actual_end_date: ["actual finish", "actual finish date"],
   su_requested_amount: ["requested", "requested amount", "requested budget", "amount requested"],
-  df_recommended_amount: ["recommended amount", "recommended budget", "finance recommended", "finance recommended (m)"],
+  df_recommended_amount: ["recommended", "recommended amount", "recommended budget", "finance recommended", "finance recommended (m)"],
   bac: ["approved budget", "approved amount", "sanctioned budget"],
   amount_released: ["budget released", "funds released", "released to date"],
   actual_cost: ["actual cost", "actual cost (m)", "actual costs"],
+  pcr: ["change request", "change requests"],
+  pcd_received_date: ["handed over on"],
 };
 // … and looser ones, strongest first: when two columns could be the same field, the earlier name wins and the other falls back to its
 // second field ("store name" is the project where the list has no other name for it, else the site).

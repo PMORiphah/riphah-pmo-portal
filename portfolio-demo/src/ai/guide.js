@@ -51,7 +51,7 @@ const HOW = [
     else: (w) => `New projects are added by the ${w.office}, usually from an approved proposal.`, next: ["Which proposals are waiting for a decision?", "How do I import projects from Excel?"] },
   { id: "editproject", obj: / (stage|stages|progress|percentage|percent|complete|figures|amount|amounts|budget|released|dates|date|details|name|project|projects) /, act: / (change|changes|edit|update|updates|move|set|correct|fix|adjust|modify|raise|increase|reduce) /, n: 0.7, page: "proj",
     pmo: () => "On **Projects**, press the lightning sign in the project's row: **Quick update** holds the stage, the progress, the approved and released amounts and the payments. The pencil beside it opens everything else. Every change is kept in the Activity Log, with the value before.",
-    pm: (w) => `Your progress goes in through the project: tab **WBS** for the tasks, tab **Deliverables** for what has arrived, and **Updates** to tell the ${w.office} how it stands. Budget, dates and stage are changed by the ${w.office}.`,
+    pm: (w) => `Your progress goes in through the project: tab **Work plan** for the tasks, tab **Deliverables** for what has arrived, and **Updates** to tell the ${w.office} how it stands. Budget, dates and stage are changed by the ${w.office}.`,
     else: (w) => `Your view is for reading: figures, dates and stages are changed by the ${w.office}. You can ask or comment on **Updates**.`, next: ["What changed this week?", "What can a project manager do here?"] },
   { id: "manager", obj: / (manager|managers|lead|leads|engineer|engineers|pm|pms) /, act: / (assign|add|change|replace|set|give|appoint|choose|put|swap|new) /, page: "camp",
     pmo: (w) => `Open the project and look at **People Responsible**: **Change PM** replaces the ${w.manager}, **Add another PM** puts a second one beside them. For a whole ${w.site} at once, use **Assign PM** on the page ${ownWords().sites}.`,
@@ -116,11 +116,11 @@ const HOW = [
     sm: () => `On **${ownWords().sites}**, switch to **Compare**: every ${lowWords().site} in one table, and two or three of them head to head when you tick them. It can be saved as Excel.`,
     else: () => "You see your own projects only, so there is nothing to compare.", next: [(v) => compareSites(v)] },
   { id: "pr", obj: / (pr|prs|purchase request|purchase requests|purchase requisition) /, act: / (add|create|make|clear|close|tick|finish|complete|new|raise) /, n: 1.2, page: "goals",
-    pmo: () => "On **PMO Workspace**, **Add PR** notes which project still needs its purchase request. When it is made, tick it and say who made it. The comparative statement and the release e-mail then go into the project, tab **PRs**, where they are read and checked.",
-    else: (w) => `Purchase requests are handled by the ${w.office}.`, next: ["Which PRs are still pending?", "Who made the most PRs?"] },
+    pmo: () => "On **PMO Workspace**, **Add purchase** notes which project still needs its purchase request. When it is made, tick it and say who made it. The vendor comparison and the release e-mail then go into the project, tab **Purchases**, where they are read and checked.",
+    else: (w) => `Purchase requests are handled by the ${w.office}.`, next: ["Which purchase requests are still pending?", "Who made the most purchase requests?"] },
   { id: "task", obj: / (task|tasks|to do|todo|goal|goals) /, act: / (add|create|new|give|assign|write|set|make|tick) /, page: "goals",
     pmo: () => "On **PMO Workspace**, press **Add task** in the column of the person, with a date and a priority. **Enhance** beside the title puts your wording right. A tick finishes the task.",
-    pm: () => "The tasks of a project are in its tab **WBS**: **Add task**, then the dates and how far it is. **Template** and **Import** save typing.",
+    pm: () => "The tasks of a project are in its tab **Work plan**: **Add task**, then the dates and how far it is. **Template** and **Import** save typing.",
     else: (w) => `Tasks of the team are kept by the ${w.office}.`, next: ["Which tasks are late?"] },
   { id: "achievement", obj: / (achievement|achievements|success|successes) /, act: / (add|create|write|enter|record|new|register) /, page: "achievements",
     pmo: () => "On **PMO Achievements**, press **Add achievement**: a title, the day, what was reached, who it is credited to and its value, if it has one. **Enhance** improves the wording and keeps every figure and date.",
@@ -133,10 +133,10 @@ const HOW = [
     pm: () => "Open the project, tab **Deliverables**, and tick the item when it has arrived. A short note can stand beside it, for example why it is late.",
     else: () => "The items of a project are in its tab **Deliverables**, ticked off by the project manager as they arrive.", next: ["What is still to arrive?"] },
   { id: "wbs", obj: / (wbs|work plan|work breakdown|milestone|milestones|schedule|plan) /, act: / (add|create|enter|edit|update|import|make|build|change) /, page: "proj",
-    all: (w, v) => (v.isSenior ? "The work plan of a project is in its tab **WBS**, kept by the project manager." : "Open the project, tab **WBS**: phases and tasks with planned and actual dates and how far each one is. **Template** gives an Excel sheet to fill in, **Import** reads it back."), next: ["Which projects are behind schedule?"] },
+    all: (w, v) => (v.isSenior ? "The work plan of a project is in its tab **Work plan**, kept by the project manager." : "Open the project, tab **Work plan**: phases and tasks with planned and actual dates and how far each one is. **Template** gives an Excel sheet to fill in, **Import** reads it back."), next: ["Which projects are behind schedule?"] },
   { id: "change", obj: / (change request|change requests|pcr|scope change|extra budget) /, act: / (add|enter|record|make|submit|create|register|ask|request|raise|handle) /, n: 1.3, page: "proj",
-    pmo: () => "Tick **PCR** when you edit the project and put the signed change request into its Documents. The tab **PCR** then reads the old and the new budget, the reasons and the items; you check the reading and confirm it, and can take the new items over into Deliverables.",
-    else: (w) => `A change of scope or budget goes to the ${w.office} as a change request. Once it is confirmed, the project shows it in the tab **PCR**.`, next: ["Which projects have a change request?"] },
+    pmo: () => "Tick **Change request** when you edit the project and put the signed change request into its Documents. The tab **Change request** then reads the old and the new budget, the reasons and the items; you check the reading and confirm it, and can take the new items over into Deliverables.",
+    else: (w) => `A change of scope or budget goes to the ${w.office} as a change request. Once it is confirmed, the project shows it in the tab **Change request**.`, next: ["Which projects have a change request?"] },
   { id: "search", obj: / (search|find|look for|lookup|look up) /, n: 0.9, page: "",
     all: () => "Press **Ctrl K** (on a Mac: Cmd K), or the search field at the top. It looks through projects, earlier years, documents, site photos and pages at once. You can also simply ask me.", next: ["What do the latest documents say?", "Show recent site photos"] },
   { id: "undo", obj: / (undo|restore|reset|start over|go back|put back|original data) /, n: 1, page: "",
@@ -171,7 +171,7 @@ export function howTo(v, q) {
   const { h } = best, w = lowWords(), key = v.isPmo ? "pmo" : v.isManager ? "pm" : "sm", tell = h.all || h[key] || h.else, answer = tell(w, v);
   if (!answer) return null;
   const has = h.page && pagesFor(v).find((p) => p.id === h.page);
-  return { answer, sources: has ? [page(has.name(), has.id)] : [], projects: [], kind: "how-to", followups: h.next.map((x) => (typeof x === "function" ? x(v) : x)).filter((x) => v.isPmo || !/PRs|orders|tasks|achieve|proposals|SAP and/.test(x)).slice(0, 3) };
+  return { answer, sources: has ? [page(has.name(), has.id)] : [], projects: [], kind: "how-to", followups: h.next.map((x) => (typeof x === "function" ? x(v) : x)).filter((x) => v.isPmo || !/PRs|purchase requests|orders|tasks|achieve|proposals|SAP and/.test(x)).slice(0, 3) };
 }
 
 /** "Where do I find the cash flow?", "What is on the Performance page?" */

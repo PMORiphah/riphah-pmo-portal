@@ -64,29 +64,29 @@ const PRIO = { "Publish the September board report": "high", "Review the risk re
 
 // waiting: [title, added on, priority, project key or past ID or null, note]
 const WAITING = [
-  ["PR for the medical gas works, second bill", "2026-10-14", "normal", "A1", "Contractor asks for the second 30% once the first floor ring is tested."],
-  ["PR for two inverters, 82.5 kW each", "2026-10-13", "high", "A5", "Price is valid until 31 October."],
-  ["PR for the last 60 desks", "2026-10-09", "normal", "A7", "Can go out once the delay clause is settled."],
-  ["PR for the PMO's scanner and shelves", "2026-10-08", "low", null, "Small order for our own office. No project."],
-  ["PR for camera brackets on the hostel side", "2026-10-05", "normal", "A11", "Waits for the letter of Student Affairs."],
-  ["PR for the second lift cabin", "2026-10-02", "normal", "ET.250010-02", "The remaining PKR 1,300,000 must be released first."],
-  ["PR for six dental chair units, second payment", "2026-09-29", "high", "A8", "Finance asks for the release plan until January."],
-  ["PR for two more gate readers", "2026-09-22", "normal", "EU.261050-05", "Vendor changed the model; a new quotation has been asked for."],
+  ["Medical gas works, second bill", "2026-10-14", "normal", "A1", "Contractor asks for the second 30% once the first floor ring is tested."],
+  ["Two inverters, 82.5 kW each", "2026-10-13", "high", "A5", "Price is valid until 31 October."],
+  ["Last 60 desks", "2026-10-09", "normal", "A7", "Can go out once the delay clause is settled."],
+  ["PMO's scanner and shelves", "2026-10-08", "low", null, "Small order for our own office. No project."],
+  ["Camera brackets on the hostel side", "2026-10-05", "normal", "A11", "Waits for the letter of Student Affairs."],
+  ["Second lift cabin", "2026-10-02", "normal", "ET.250010-02", "The remaining PKR 1,300,000 must be released first."],
+  ["Six dental chair units, second payment", "2026-09-29", "high", "A8", "Finance asks for the release plan until January."],
+  ["Two more gate readers", "2026-09-22", "normal", "EU.261050-05", "Vendor changed the model; a new quotation has been asked for."],
 ];
 // made: [title, added on, made on, by, project key or past ID, documents]
 const MADE = [
-  ["PR for two reception kiosks", "2026-07-06", "2026-07-08", "po2", "C2"],
-  ["PR for two core switches", "2026-07-29", "2026-08-03", "exec_pmo", "A3"],
-  ["PR for surgical lights, theatres 1 to 4", "2026-07-30", "2026-08-06", "exec_pmo", "A13"],
-  ["PR for sanitary fittings, Block C", "2026-08-10", "2026-08-13", "po1", "A6", "fittings"],
-  ["PR for the lounge furniture", "2026-08-05", "2026-08-10", "po2", "C1"],
-  ["PR for 12 study pods", "2026-08-11", "2026-08-20", "exec_pmo", "A2", "pods"],
-  ["PR for cameras and recorder", "2026-08-18", "2026-08-27", "exec_pmo", "A11"],
-  ["PR for 240 desks, chairs and podiums", "2026-08-24", "2026-08-31", "po2", "A7"],
-  ["PR for ward beds and lab furniture", "2026-09-01", "2026-09-09", "po1", "A1", "beds"],
-  ["PR for the patient simulators and trainers", "2026-09-02", "2026-09-12", "exec_pmo", "A1"],
-  ["PR for ten distribution switches", "2026-09-07", "2026-09-10", "po1", "A3"],
-  ["PR for the fence at the playground", "2026-09-24", "2026-10-07", "po1", "EU.261040-01"],
+  ["Two reception kiosks", "2026-07-06", "2026-07-08", "po2", "C2"],
+  ["Two core switches", "2026-07-29", "2026-08-03", "exec_pmo", "A3"],
+  ["Surgical lights, theatres 1 to 4", "2026-07-30", "2026-08-06", "exec_pmo", "A13"],
+  ["Sanitary fittings, Block C", "2026-08-10", "2026-08-13", "po1", "A6", "fittings"],
+  ["Lounge furniture", "2026-08-05", "2026-08-10", "po2", "C1"],
+  ["12 study pods", "2026-08-11", "2026-08-20", "exec_pmo", "A2", "pods"],
+  ["Cameras and recorder", "2026-08-18", "2026-08-27", "exec_pmo", "A11"],
+  ["240 desks, chairs and podiums", "2026-08-24", "2026-08-31", "po2", "A7"],
+  ["Ward beds and lab furniture", "2026-09-01", "2026-09-09", "po1", "A1", "beds"],
+  ["Patient simulators and trainers", "2026-09-02", "2026-09-12", "exec_pmo", "A1"],
+  ["Ten distribution switches", "2026-09-07", "2026-09-10", "po1", "A3"],
+  ["Fence at the playground", "2026-09-24", "2026-10-07", "po1", "EU.261040-01"],
 ];
 // Comparative statements and the e-mails that released the request. Prices of the chosen offer = the lines of the proposal.
 const PAPERS = {

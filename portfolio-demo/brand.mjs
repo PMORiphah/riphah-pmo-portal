@@ -18,6 +18,7 @@ import { ASSISTANT_RULES } from "./rules/assistant.mjs";
 import { SHELL_RULES } from "./rules/shell.mjs";
 import { TOUR_RULES } from "./rules/tour.mjs";
 import { JOINED_RULES } from "./rules/joined.mjs";
+import { WORD_RULES } from "./rules/words.mjs";
 
 export const DEMO_ORIGIN = "https://api.demo.invalid";      // never resolves; the demo backend answers it in the page
 export const DEMO_SITE = "https://capital-projects-portal-demo.vercel.app/";
@@ -43,7 +44,7 @@ export const DEMO_CREST = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBo
 // [name, pattern (string = literal, all occurrences), replacement]
 export const RULES = [
   // What is new in the portal since 3 November 2026: first, because these name the portal's exact text (rules/*.mjs).
-  ...LIVE_RULES, ...ASSISTANT_RULES, ...SHELL_RULES, ...TOUR_RULES, ...JOINED_RULES, ...TODAY_RULES, ...LOOK_RULES, ...MONEY_RULES, ...PAGE_RULES, ...DECK_RULES,
+  ...LIVE_RULES, ...ASSISTANT_RULES, ...SHELL_RULES, ...TOUR_RULES, ...JOINED_RULES, ...WORD_RULES, ...TODAY_RULES, ...LOOK_RULES, ...MONEY_RULES, ...PAGE_RULES, ...DECK_RULES,
   // The organisation's logo and crest (embedded images) → the neutral marks above.
   // ("Make it yours" can replace both at run time.)
   ["App: logo", /const LOGO = "data:image\/png;base64,[A-Za-z0-9+\/=]+"/, `const LOGO = (window.__DEMO_BRAND__ && window.__DEMO_BRAND__.logo) || "${DEMO_LOGO}"`],

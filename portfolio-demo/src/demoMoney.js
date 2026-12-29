@@ -74,9 +74,9 @@ const sent = new Map();
 const remember = (shown, stored) => { if (shown !== stored) { if (sent.size > 20000) sent.clear(); sent.set(shown, stored); } return shown; };
 const textOut = (s, c) => (s.includes("PKR") ? remember(inText(s, PKR, 1 / c.rate, c.code), s) : s);
 // Texts that name an amount without its currency: the arithmetic of a cost line, the largest item of a document that was read.
-const BIG = String.raw`-?\d{1,3}(?:,\d{3})+`, LINE = [new RegExp(String.raw`(?<=\d × | = )${BIG}|(?<=, entered |add up to |total says |\(difference )${BIG}`, "g")], LARGEST = [new RegExp(String.raw`(?<=^[^:]+: )${BIG}$`)];
+const BIG = String.raw`-?\d{1,3}(?:,\d{3})+`, LINE = new RegExp(String.raw`(\d × | = |, entered |add up to |total says |\(difference )(${BIG})`, "g"), LARGEST = new RegExp(String.raw`(^[^:]+: )(${BIG})$`);
 const BARE = { epdd_reviews: LINE, epdd_file_readings: LARGEST, document_readings: LARGEST };
-const textBare = (s, c, find) => remember(textOut(find.reduce((t, re) => t.replace(re, (n) => write(n, "", 1 / c.rate)), s), c), s);
+const textBare = (s, c, find) => remember(textOut(s.replace(find, (m, before, n) => before + write(n, "", 1 / c.rate)), c), s);
 const textIn = (s, c, ours) => {
   if (sent.has(s)) return sent.get(s);
   if (ours) return s.includes("PKR") ? inText(s, PKR, c.rate, "PKR") : s;             // written by the portal itself: it always says PKR

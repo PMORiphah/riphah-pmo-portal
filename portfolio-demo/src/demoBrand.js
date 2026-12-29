@@ -14,7 +14,7 @@ export { CURRENCIES, compact, installText, SITE_WORDS, MANAGER_WORDS, OFFICE_WOR
 
 export const KEY = ORG_KEY;
 export const DEFAULTS = Object.freeze({ name: "", logo: null, logoStyle: "arch", primary: "#2C7BC4", accent: "#E0A94A", currency: "USD",
-  site: "site", manager: "pm", office: "pmo" });
+  site: "site", manager: "pm", office: "pmo", terms: "plain" });
 
 export const PRIMARIES = ["#2C7BC4", "#1F8A70", "#6A4FB6", "#C2410C", "#0E7490", "#334155"];
 export const ACCENTS = ["#E0A94A", "#2BD4D4", "#F472B6", "#A3E635", "#FB923C"];

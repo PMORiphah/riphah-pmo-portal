@@ -9,3 +9,5 @@ dist/
 data/media.json
 .posthog-key
 tests/out/
+
+__pycache__/

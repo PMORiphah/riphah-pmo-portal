@@ -1,0 +1,12 @@
+// Portfolio demo build rules: short forms of the first office that stand alone in the portal, two letters that could as well be
+// somebody's initials. They ask for the plain word where they are written; all others are swapped as they render (src/demoPlain.js).
+export const WORD_RULES = [
+  ["stages: one word each", /(key:"in_df",[^\n]*?|df_review:\s+\{ label:"DF Review",[^\n]*?)short:"DF"/g, '$1short:__dmTerm("DF", "Finance")'],
+  ["stages: executive", /(key:"in_ed",[^\n]*?|ed_review:\s+\{ label:"ED Review",[^\n]*?)short:"ED"/g, '$1short:__dmTerm("ED", "Executive")'],
+  ["stages: management", /(key:"in_mt",[^\n]*?|mt_review:\s+\{ label:"MT Review",[^\n]*?)short:"MT"/g, '$1short:__dmTerm("MT", "Management")'],
+  ["project form: what was asked for", '[{ label:"SU", value:toNumber(form.su_requested_amount) }]', '[{ label:__dmTerm("SU", "Requested"), value:toNumber(form.su_requested_amount) }]'],
+  ["project form: what finance recommends", '[{ label:"DF", value:toNumber(form.df_recommended_amount) }]', '[{ label:__dmTerm("DF", "Recommended"), value:toNumber(form.df_recommended_amount) }]'],
+  ["quick update: what finance recommends", '[{ label: "DF", value: toNumber(f.df_recommended_amount) }]', '[{ label: __dmTerm("DF", "Recommended"), value: toNumber(f.df_recommended_amount) }]'],
+  ["report: largest projects", 'value={p.df} label="DF" />', 'value={p.df} label={__dmTerm("DF", "Recommended")} />'],
+  ["glasses on a phone", 'const nm = ["SU", "DF", "Approved",', 'const nm = [__dmTerm("SU", "Asked"), __dmTerm("DF", "Finance"), "Approved",'],
+];

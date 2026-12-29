@@ -45,7 +45,7 @@ export function personStory(v, person) {
   if (member) {
     const open = v.isPmo ? v.rows("pmo_tasks").filter((t) => t.list === member.key && !t.done && !t.removed).sort((a, b) => String(a.due_date || "9").localeCompare(String(b.due_date || "9"))) : [], late = open.filter((t) => t.due_date && t.due_date < v.today);
     return { answer: [`**${member.name}** is ${member.title}.${member.desc ? ` ${member.desc}` : ""}`, ...(open.length ? ["", `${upperFirst(wordFor(open.length))} open ${open.length === 1 ? "task" : "tasks"}${late.length ? `, ${late.length} of them late` : ""}:`, bullets(open.slice(0, 5).map((t) => `${t.title}${t.due_date ? `, due ${when(t.due_date)}` : ""}`))] : [])].join("\n"),
-      kind: "person", sources: [page("Team & About", "team"), ...(open.length ? [page("PMO Workspace", "goals")] : [])], followups: [...(v.isPmo ? ["Which tasks are late?", "Which PRs are still pending?"] : []), "Who is in the team?", "How do I contact the PMO?"].slice(0, 3) };
+      kind: "person", sources: [page("Team & About", "team"), ...(open.length ? [page("PMO Workspace", "goals")] : [])], followups: [...(v.isPmo ? ["Which tasks are late?", "Which purchase requests are still pending?"] : []), "Who is in the team?", "How do I contact the PMO?"].slice(0, 3) };
   }
   if (!all.length && !past.length) {
     if (v.isManager && person.id !== v.me.id) return { answer: `You see your own projects only, so there is nothing here about **${person.name}**.`, kind: "person", followups: ["Which of my projects need attention?", "Who is in the team?"], sources: [] };
@@ -249,7 +249,7 @@ const myDay = {
       if (waiting.length) { lines.push(`**${countOf(waiting.length, "proposal")} for your decision:** ${listOf(waiting.slice(0, 3).map((d) => d.project_name))}.`); src.push(page("PMO Review", "review")); next.push("Which proposals are waiting for a decision?"); }
       if (due.length) { lines.push(`**${countOf(due.length, "task")} due now:** ${listOf(due.slice(0, 3).map((t) => `${lowerStart(t.title)}${t.due_date < v.today ? ` (since ${when(t.due_date)})` : ""}`))}.`); src.push(page("PMO Workspace", "goals")); }
       if (hot.length) { lines.push(`**${countOf(hot.length, "project")} to look at,** first ${hot[0].p.name}: ${hot[0].reasons[0].text}.`); src.push(page("Project register", "proj")); next.push(`Tell me about ${hot[0].p.name}`); chips.push(...hot.slice(0, 3).map((x) => chip(x.p))); }
-      if (prs.length) { lines.push(`**${countOf(prs.length, "pending PR")},** the oldest for ${countOf(daysBetween(prs[0].created_at, v.today), "day")}: ${prs[0].title}.`); next.push("Which PRs are still pending?"); }
+      if (prs.length) { lines.push(`**${countOf(prs.length, "pending purchase")},** the oldest for ${countOf(daysBetween(prs[0].created_at, v.today), "day")}: ${prs[0].title}.`); next.push("Which purchase requests are still pending?"); }
       if (asked.length) lines.push(`**${countOf(asked.length, "update")} asked for and not sent yet:** ${listOf(asked.map((p) => p.name))}.`);
     } else if (v.isManager) {
       const asked = v.capex.filter((p) => v.waiting(p.id)), soon = v.capex.filter((p) => v.running(p) && p.end_date && p.end_date >= v.today && daysBetween(v.today, p.end_date) <= 45), pastAsked = v.past.filter((p) => p.status !== "closed" && p.status_pending_since), left = v.capex.filter((p) => v.running(p)).map((p) => ({ p, n: v.items(p.id).filter((d) => !v.arrived(d)).length })).filter((x) => x.n);

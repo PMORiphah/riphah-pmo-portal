@@ -6,6 +6,7 @@
 //          What a visitor typed themselves is never touched (demoNames.js).
 import { orgName } from "./demoBrand.js";
 import { SWAP, ownPattern, noteName } from "./demoNames.js";
+import { SHORT, plain } from "./demoPlain.js";
 
 // ── money ──
 // How many units of the data's base currency (PKR) make one unit of each currency. Every amount in the demo is invented, so these are
@@ -63,6 +64,7 @@ const HELPERS = {
   __dmRead: readShort,
   __dmTyped: readTyped,
   __dmCoin: (many) => CURRENCIES[code()][many ? "many" : "one"],
+  __dmTerm: (short, word) => (globalThis.__DEMO_BRAND__?.terms === "short" ? short : word),      // demoPlain.js, rules/words.mjs
   // Replaced by installText below when there is something to swap.
   __dmSay: (s) => s, __dmHtml: (s) => s, __dmBook: (wb) => wb, __dmFile: (s) => s,
 };
@@ -135,19 +137,21 @@ export function textRules(b) {
   return rules;
 }
 
-/** One function that swaps everything in a text, or null when the visitor's choices change nothing. */
+const MID = "\u2060";
+/** One function that swaps everything in a text (mid: it goes on from a text before it), or null when there is nothing to swap. */
 export function makeSwap(b) {
-  const rules = textRules(b);
-  if (!rules.length) return null;
+  const rules = textRules(b), short = b.terms === "short";
+  if (!rules.length && short) return null;
   noteName(orgName(b));
-  const any = new RegExp(rules.map(([re]) => re.source).join("|"), "i");
-  const swap = (s) => { let out = s; for (const [re, to] of rules) out = out.replace(re, to); return out; };
-  return (s) => {
+  const any = new RegExp([...(short ? [] : [SHORT.source]), ...rules.map(([re]) => re.source)].join("|"), "i");
+  // MID goes before a text that stands inside a sentence, so that no new word takes a capital there.
+  const swap = (s, mid) => { let out = mid ? MID + s : s; if (!short && SHORT.test(s)) out = plain(out); for (const [re, to] of rules) out = out.replace(re, to); return mid ? out.slice(1) : out; };
+  return (s, mid) => {
     if (typeof s !== "string" || !s || !any.test(s)) return s;
     // A plain amount needs no look at the visitor's own names.
     const own = SWAP.test(s.replace(/\bPKR\s?(?=[\d.,])/g, "")) ? ownPattern() : null;
-    if (!own || !own.test(s)) return swap(s);
-    return s.split(own).map((part, i) => (i % 2 || !part ? part : swap(part))).join("");
+    if (!own || !own.test(s)) return swap(s, mid);
+    return s.split(own).map((part, i) => (i % 2 || !part ? part : swap(part, mid || i > 0))).join("");
   };
 }
 
@@ -158,13 +162,23 @@ const ATTRS = ["placeholder", "title", "aria-label", "aria-description", "aria-v
 // The text of a choice in a browser's own list may change only when the choice carries its value beside it.
 const mayChange = (el) => !el || !el.closest(SKIP) || (el.tagName === "OPTION" && el.hasAttribute("value") && !el.closest(OURS));
 
+// React writes "3 PDDs waiting" as three texts side by side: does this one go on from the one before it?
+const ENDS = /[.!?·:→|•–—>“"(\n]\s*$/, INLINE = /^(?:B|STRONG|EM|I|A|U|MARK)$/;
+function goesOn(n) {
+  let p = n.previousSibling;
+  if (!p && INLINE.test(n.parentElement?.tagName || "")) p = n.parentElement.previousSibling;
+  while (p && !p.textContent.trim()) p = p.previousSibling;
+  if (!p || (p.nodeType !== 3 && !INLINE.test(p.tagName) && !/^\s*[\d.,]+\s*%?\s*$/.test(p.textContent))) return false;
+  return !ENDS.test(p.textContent);
+}
+
 export function installText(b) {
   const fix = makeSwap(b);
   if (!fix) return () => {};
   const doText = (n) => {
     const v = n.nodeValue;
     if (!v) return;
-    const w = fix(v);
+    const w = fix(v, goesOn(n));
     if (w !== v && mayChange(n.parentElement)) n.nodeValue = w;
   };
   const doAttrs = (el) => {

@@ -14,16 +14,16 @@ import { read as visibleRows } from "../demoPolicy.js";
 import { STAGE, MONTHS, NUMBERS, STOP_WORDS, QUESTION_WORDS, GENERIC_WORDS, NO_PREFIX, isApproved, notBudgeted, sumOf, tableOf, wordsOf, sameWord, corrected,
   money, dayText, capital, listOf, clip, quoted, brandNow, rateNow, inVisitorWords, todayIso } from "./say.js";
 
-/** What the portal's words mean ("What does DF recommended mean?"). A name with ~ is only answered when the meaning is asked. */
+/** What the portal's words mean ("What does recommended mean?"), the first office's short forms too. A name with ~ is only answered when the meaning is asked. */
 export const TERMS = (() => {
   const words = {
-    "su requested": "**SU requested** is the amount a site asked for, before finance has looked at it.",
-    "df recommended": "**DF recommended** is the amount the Director Finance (DF) recommends after checking the request.",
-    "df": "**DF** is the Director Finance. At DF review, finance checks what a site asked for; **DF recommended** is the amount that comes out of it.",
-    "ed": "**ED** is the Executive Director. ED review comes after the finance review.",
-    "mt": "**MT** is the Managing Trustee. MT review is the last step before a project is approved.",
-    "pdd": "A **PDD** is the document in which a project is proposed. Without it, a project can't enter the approval.",
-    "pcd": "**PCD** stands for Project Closing Document. It is handed in when a project is completed and handed over.",
+    "su requested": "**Requested** is the amount a site asked for, before finance has looked at it.",
+    "df recommended": "**Recommended** is the amount the finance director recommends after checking the request.",
+    "df": "**Finance review** is the first step of the approval: the finance director checks what a site asked for. The amount that comes out of it is **recommended**.",
+    "ed": "**Executive review** is the Executive Director's decision. It comes after the finance review.",
+    "mt": "**Management review** is the Managing Trustee's decision, the last step before a project is approved.",
+    "pdd": "A **proposal** is the document in which a project is proposed. Without it, a project can't enter the approval.",
+    "pcd": "**Handed over** means that a project is finished and its closing papers are in.",
     "bac": "**BAC** is the approved (sanctioned) budget of a project.",
     "eac": "**EAC** is the expected cost at the end: the approved budget (BAC) divided by the CPI.",
     "vac": "**VAC** is the approved budget less the expected cost at the end (BAC − EAC).",
@@ -259,7 +259,7 @@ ${b}${goesOn ? "\n\n*This goes on with the question before. For all projects, ad
 - How much has been released?
 - Which projects are overdue?
 - Which projects are at management review?
-- What does DF recommended mean?
+- What does recommended mean?
 ` + (isManager ? `- What stage are my projects at?
 ` : `- Which projects are over budget?
 ${exampleLine("Solar Rooftop Phase 2", h10 => assignments.some(b => b.project_id === h10.id), "Who manages ")}${(tables.project_cashflows || []).some(h10 => +h10.amount && String(h10.month).startsWith("2026-11") && capex.some(b => b.id === h10.project_id)) ? `- What is planned for November?
