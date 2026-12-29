@@ -61,6 +61,9 @@ const HELPERS = {
   __dmCode: code,
   __dmRate: rateNow,
   __dmUnit: unit,
+  __dmSteps: () => [1e8, 5e7, 2e7, 1e7, 5e6, 2e6, 1e6, 5e5, 2e5, 1e5, 5e4, 2e4, 1e4].map((v) => v * rateNow() / 1e6),      // round amounts for a scale
+  // days of the calendar between a moment and now, in the portal's own time zone: a picture of the day before yesterday is not from "yesterday"
+  __dmDays: (iso) => { const day = (t) => Math.floor((t + 5 * 36e5) / 864e5); return Math.max(0, day(Date.now()) - day(Date.parse(iso))); },
   __dmRead: readShort,
   __dmTyped: readTyped,
   __dmCoin: (many) => CURRENCIES[code()][many ? "many" : "one"],

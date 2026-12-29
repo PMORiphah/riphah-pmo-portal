@@ -6,7 +6,7 @@ import { tourFacts } from "./facts.js";
 export const cardsFor = () => {
   const f = tourFacts();
   return [
-    { id: "welcome", chapter: 0, picture: "welcome", icon: "door", title: ["One portal for", "every project"], text: "Swipe, and I show you the best of it in a minute. All data in here is invented.", alt: "The assistant waves in front of a tall golden doorway as its doors open." },
+    { id: "welcome", chapter: 0, picture: "welcome", icon: "door", title: ["One portal for", "every project"], text: `${matchMedia("(pointer: coarse)").matches ? "Swipe" : "Press the arrow"}, and I show you the best of it in a minute. All data in here is invented.`, alt: "The assistant waves in front of a tall golden doorway as its doors open." },
     { id: "budget", chapter: 0, picture: "budget", icon: "budget", title: "Follow the budget", text: "From what was requested to what has been paid. Tap any step, and its projects are listed.", alt: "Coloured glass bowls stand one under the other, and the budget pours from Requested down to Paid." },
     { id: "stages", chapter: 0, picture: "stages", icon: "stages", title: "See where work waits", text: "Proposal, reviews, approval, closing: how many projects stand at each stage. Yours can be named differently.", alt: "Glass marbles roll down a golden track, change colour at each gate and gather in the bowl of approved projects." },
     { id: "project", chapter: 2, picture: "project", icon: "project", title: "One page per project", text: "Dates, budget, plan, papers and site photos. And a short summary, written by the assistant.", alt: "The page of a project comes apart into layers of glass: progress, dates, documents, site photos and an AI brief." },

@@ -45,7 +45,8 @@ html[data-got="all"] .f-load i { opacity: 0; }
 /* the river and the button it runs through */
 .f-gate { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: clamp(26px, 5.4vh, 58px); }
 .f-river { position: absolute; left: 50%; top: 50%; width: 100vw; height: var(--rh); margin-left: -50vw; margin-top: calc(var(--rh) * var(--axis) * -1); z-index: -1; pointer-events: none; }
-.f-river svg, .f-river canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* its own box fades out above and below, so the glow never ends in a line */
+.f-river svg, .f-river canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 60px, #000 calc(100% - 60px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 60px, #000 calc(100% - 60px), transparent 100%); }
 /* one simple selector on purpose: it also has to match inside the <use> copies that make the glow */
 path[style^="--w"] { fill: none; vector-effect: non-scaling-stroke; stroke-width: calc(var(--w) * var(--k, 1) * 1px + var(--p, 0px)); transition: opacity .5s; }
 path[style^="--w"]:not(.m) { opacity: var(--others, 1); }
@@ -177,8 +178,10 @@ html[data-slow] .c-line { opacity: 1; }
 }
 @media (max-width: 350px) { .f-looks { gap: 8px } .f-brand small { display: none } }
 @media (prefers-reduced-motion: reduce) { #front *, #front *::before, #front *::after { transition-duration: .01s !important; animation: none !important; } }
+/* Windows high contrast: what is chosen stays visible. */
+@media (forced-colors: active) { .f-card { border: 1px solid } .f-card[aria-checked="true"] { outline: 3px solid Highlight; outline-offset: 1px } }
 /* Large screens: the cards and buttons grow with the room, the river and the headline already do. */
-@media (min-width: 1720px) and (min-height: 940px) { :is(.f-say p, .f-more, .f-pick, .f-foot, .f-start) { zoom: 1.12 } .f-top { --wide: 1388px } .f-look span.pic { height: 9.2vh } }
-@media (min-width: 2300px) and (min-height: 1200px) { :is(.f-say p, .f-more, .f-pick, .f-foot, .f-start) { zoom: 1.4 } .f-top { --wide: 1736px } .f-look span.pic { height: 8vh } .f-pick { margin-top: 0 } }
+@media (min-width: 1720px) and (min-height: 940px) { :is(.f-say p, .f-more, .f-pick, .f-foot, .f-start) { zoom: 1.12 } .f-top { padding-inline: max(24px, calc((100vw - 1388px) / 2)) } .f-look span.pic { height: 9.2vh } }
+@media (min-width: 2300px) and (min-height: 1200px) { :is(.f-say p, .f-more, .f-pick, .f-foot, .f-start) { zoom: 1.4 } .f-top { padding-inline: max(24px, calc((100vw - 1736px) / 2)) } .f-look span.pic { height: 8vh } .f-pick { margin-top: 0 } }
 /* A tablet held upright: the river keeps clear of the words, the looks stand in two rows. */
 @media (min-width: 761px) and (max-aspect-ratio: 1/1) { #front, #front > * { --rh: 330px } .f-say p { max-width: 400px; margin-left: auto; margin-right: auto } .f-looks { grid-template-columns: repeat(3, 1fr) } .f-look span.pic { height: auto; aspect-ratio: 8/5 } .f-pick { margin-top: 40px } }

@@ -33,7 +33,7 @@ const OPEN = {
     ["Update the purchasing calendar", "2026-10-12", "low", "The furniture for Eastgate moved by eleven days.", "2026-10-02"],
   ],
   po1: [
-    ["Walk through Block C with the warden", "2026-10-17", "high", "Fourteen points on the snag list. Bring the list of 12 October.", "2026-10-13"],
+    ["Walk through Block C with the warden", "2026-10-17", "high", "Nine points on the snag list, four still open. Bring the list of 12 October.", "2026-10-13"],
     ["Ask for fabric samples before the library committee meets", "2026-10-19", "normal", "The committee meets on 21 October.", "2026-10-07"],
     ["Check the drawing for the two steel beams", "2026-10-20", "normal", null, "2026-10-12"],
     ["Photograph the solar roof after the next delivery", "2026-10-23", "low", null, "2026-10-08"],
@@ -65,12 +65,12 @@ const PRIO = { "Publish the September board report": "high", "Review the risk re
 // waiting: [title, added on, priority, project key or past ID or null, note]
 const WAITING = [
   ["Medical gas works, second bill", "2026-10-14", "normal", "A1", "Contractor asks for the second 30% once the first floor ring is tested."],
-  ["Two inverters, 82.5 kW each", "2026-10-13", "high", "A5", "Price is valid until 31 October."],
+  ["Two inverters, 50 kW each", "2026-10-13", "high", "A5", "Price is valid until 31 October."],
   ["Last 60 desks", "2026-10-09", "normal", "A7", "Can go out once the delay clause is settled."],
   ["PMO's scanner and shelves", "2026-10-08", "low", null, "Small order for our own office. No project."],
   ["Camera brackets on the hostel side", "2026-10-05", "normal", "A11", "Waits for the letter of Student Affairs."],
   ["Second lift cabin", "2026-10-02", "normal", "ET.250010-02", "The remaining PKR 1,300,000 must be released first."],
-  ["Six dental chair units, second payment", "2026-09-29", "high", "A8", "Finance asks for the release plan until January."],
+  ["Eight dental chair units, second payment", "2026-09-29", "high", "A8", "Finance asks for the release plan until January."],
   ["Two more gate readers", "2026-09-22", "normal", "EU.261050-05", "Vendor changed the model; a new quotation has been asked for."],
 ];
 // made: [title, added on, made on, by, project key or past ID, documents]

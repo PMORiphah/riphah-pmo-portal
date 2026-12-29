@@ -100,12 +100,12 @@ export function buildProposals({ uid, NOW, byKey, P, cc, PMO, PM, SIZES, reviewP
     const pm = PM[pr._pm], head = UNIT_HEAD[ccode], dir = DIRECTOR[pr.campus], officer = ["Northbridge", "Lakeside", "Hostels", "Hillview"].includes(pr.campus) ? TEAM.po1 : TEAM.po2;
     const p = { name: pr.name, code: pr.code, pm: pm?.full_name, cc: C.name, start: pr.start_date, end: pr.end_date, head };
     const steps = timeline(k, f, head, dir, officer, grand), slots = [], quotes = [];
-    const file = (category, group, title, name, made) => { const id = ++fid, path = `${f.id}/${category}/${name}`, day = (f.again || f.received).slice(0, 10);
+    const file = (category, group, title, name, made) => { const id = ++fid, path = `${f.id}/${category}/${name}`;
       docs[path] = made.spec; assets.push({ file_path: path, file_name: name, kind: "proposal", mime_type: PDF, uploaded_at: f.again || f.received, type: "doc", doc: path, bucket: "epdd-files", key: k });
       files.push({ id, pdd_id: f.id, category, title, file_name: name, storage_path: path, size_bytes: SIZES[path] ?? 2600, mime: PDF, status: "stored", error: null, sha256: `demo-${id}`, first_seen_at: f.again || f.received, fetched_at: f.again || f.received });
       if (category !== "charter") slots.push({ group, category, title, file: name });
       const rd = made.reading;
-      readings.push({ id: uid("ef1e0001"), epdd_file_id: id, pdd_id: f.id, file_name: name, category, doc_type: rd.doc_type, title: rd.title, summary: rd.summary, facts: rd.facts, pages: made.spec.pages.length, status: "read", error: null, model: "claude-opus-5-6", confirmed: false, created_at: `${day}T${String(9 + (id % 8)).padStart(2, "0")}:12:00Z` });
+      readings.push({ id: uid("ef1e0001"), epdd_file_id: id, pdd_id: f.id, file_name: name, category, doc_type: rd.doc_type, title: rd.title, summary: rd.summary, facts: rd.facts, pages: made.spec.pages.length, status: "read", error: null, model: "claude-opus-5-6", confirmed: false, created_at: new Date(Date.parse(f.again || f.received) + (11 + (id % 8)) * 6e4).toISOString().slice(0, 19) + "Z" });
       return made; };
     file("general", "General", "Deliverables (Annexure A)", "Deliverables_Annexure_A.pdf", deliverables(f, p, items));
     file("general", "General", "Business Plan (Annexure B)", "Business_Plan_Annexure_B.pdf", businessPlan(f, p, items));

@@ -410,6 +410,7 @@ const settings = [
   { key: "team_config", value: {
     head_pmo: { name: "Dr. Ayesha Hartley", desc: "Leads the PMO and reports the capital programme to the Board and senior management.", photo: "" },
     manager_pmo: { name: "Usman Clarke", desc: "Runs the approval pipeline and the monthly portfolio review with Finance.", photo: "" },
+    deputy_pmo: { name: "Rania Colbourne", desc: "Signs the purchase requests with the Purchase Office and closes the past projects.", photo: "" },
     exec_pmo: { name: "Haris Penrose", desc: "Keeps the portfolio data, cash-flow plan and board reports up to date.", photo: "" },
     po1: { name: "Sadia Merriman", desc: "Follows up projects at Northbridge, Lakeside and the hostels.", photo: "" },
     po2: { name: "Talha Ainsworth", desc: "Follows up projects at Eastgate, Westfield and Central Office.", photo: "" },

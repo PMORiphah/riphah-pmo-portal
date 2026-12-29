@@ -26,7 +26,9 @@ const CSS = `${BAR}
 .dm-bar{position:fixed;inset:0 0 auto;height:${BAR_H}px;z-index:700;opacity:.999;display:flex;align-items:stretch;gap:2px;padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));
   background:var(--b-bg);color:var(--b-ink);font-size:12.5px;white-space:nowrap;user-select:none;-webkit-user-select:none}
 .dm-bar::after{content:"";position:absolute;inset:auto 0 0;height:1px;background:var(--b-line);pointer-events:none}
-.dm-bar :focus-visible{outline-color:var(--b-key);outline-offset:-4px;border-radius:10px}
+.dm-bar :focus-visible{outline:2px solid var(--b-ink);outline-offset:-4px;border-radius:10px}
+.dm-skip{position:fixed;left:12px;top:-60px;z-index:701;padding:10px 16px;border-radius:10px;background:var(--b-key);color:var(--b-on);font-weight:650;font-size:13.5px;text-decoration:none;transition:top .16s}
+.dm-skip:focus{top:5px;outline:2px solid var(--b-ink);outline-offset:-4px}
 .dm-is{display:flex;align-items:center;gap:8px;color:var(--b-soft);padding-right:12px}
 .dm-is::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--b-dot)}
 .dm-sp{flex:1}
@@ -115,6 +117,7 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart, o
   return (
     <div className="dm">
       <style>{CSS}</style>
+      <a className="dm-skip" href="#dm-page" onClick={(e) => { e.preventDefault(); document.getElementById("dm-page")?.focus(); }}>Skip to the page</a>
       <div className="dm-bar" role="region" aria-label="Demo controls">
         <span className="dm-is" data-demo="banner"><span>Demo<span className="long hide-s"> · fictional data</span></span></span>
         <button type="button" className="dm-b" aria-haspopup="menu" aria-expanded={menu?.is === "role"} data-demo="role" onClick={open("role")}>

@@ -41,7 +41,7 @@ export function extraTables(t, { NOW, uid, byKey }) {
     todo(story, "Site visit after medical gas works", "2026-10-09", true, "2026-09-30"),
     todo(story, "Share revised floor plan with Facilities", "2026-09-25", true, "2026-09-18"),
     ...approved.filter((p) => p.id !== story.id).slice(0, 5).flatMap((p, i) => [
-      todo(p, pick(["Chase the second running bill", "Ask the manager for an updated WBS", "Check the delivery note against the PO", "Book the handover inspection"]), between("2026-10-10", "2026-11-20"), i % 3 === 0, "2026-10-01")]),
+      todo(p, pick(["Chase the second running bill", "Ask the manager for an updated WBS", "Check the delivery note against the PO", "Book the handover inspection"]), i % 3 ? between("2026-10-16", "2026-11-20") : between("2026-10-05", "2026-10-14"), i % 3 === 0, "2026-10-01")]),
   ];
 
   /* ── Lessons learned and benefits realised (closed and well-advanced projects) ── */
@@ -63,11 +63,13 @@ export function extraTables(t, { NOW, uid, byKey }) {
   ];
   const B = (p, title, category, status, description, measure, value, on, at) => ({ id: uid("be7e0001"), project_id: p.id, title, category, status, description, measure,
     value_pkr: value, realized_on: on, logged_by_name: PMO.username, created_at: `${at}T08:00:00Z`, updated_at: `${at}T08:00:00Z` });
+  const byCode = (c) => t.projects.find((p) => p.code === c);
   const benefits_realized = [
     B(closed[0] || done[0], "Faster student queries at the kiosk", "time_saving", "realized", "Average wait at the help desk fell after the kiosks opened.", "Average wait: 18 min → 6 min", null, "2026-09-01", "2026-09-15"),
-    B(t.projects.find((p) => /Solar/.test(p.name)) || done[0], "Lower electricity bills", "cost_saving", "partial", "The first half of the panels is producing.", "Grid units down 21% in September", 640000, "2026-09-30", "2026-10-05"),
+    B(byCode("EU.271050-05") || done[0], "The whole year sits its exam at once", "capacity", "partial", "180 of the 240 new desks are in use. The September tests ran in one sitting instead of two.", "Seats in one sitting: 120 → 180, 240 with the last delivery", null, "2026-09-28", "2026-10-05"),
+    B(byCode("EU.271040-05") || done[0], "Lower electricity bills", "cost_saving", "expected", "The panels carry the day load of two blocks once the inverters run.", "Units from the grid: a fifth less a month", null, null, "2026-10-05"),
     B(story, "More practice hours for students", "capacity", "expected", "Two more simulator bays once the lab opens.", "Practice slots per week: 40 → 72", null, null, "2026-10-08"),
-    B(t.projects.find((p) => /Network/.test(p.name)) || done[0], "Fewer network outages", "quality", "realized", "The new core switches removed the main single point of failure.", "Outages per month: 5 → 0", null, "2026-10-01", "2026-10-06"),
+    B(byCode("EU.271020-04") || done[0], "Fewer network outages", "quality", "expected", "After the cut-over in November two core switches carry the network. One can fail and nobody notices.", "Outages per month: 5 → 0", null, null, "2026-10-06"),
   ].filter((x) => x.project_id);
 
   /* ── E-mail and push log (what the portal sent) ── */

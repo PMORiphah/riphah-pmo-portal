@@ -3,6 +3,7 @@ import { short, pct, count, needs, cap, day, dayShort, flat, curve, arch, box, b
 
 const DAY = 864e5, ms = (s) => Date.parse(String(s).slice(0, 10) + "T00:00:00Z");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
 export const review = {
@@ -45,7 +46,7 @@ export const review = {
       let cum = 0; const plan = D.months.map((m) => (cum += m.v)), max = cum, end = ms("2027-07-01"), start = ms("2026-07-01"), x0 = L.M, x1 = L.W - L.M, base = L.port ? L.H - 330 : 742, h = L.port ? 660 : 420;
       const X = (d) => x0 + ((d - start) / (end - start)) * (x1 - x0), Y = (v) => base - (v / max) * h;
       const upTo = D.months.filter((m) => ms(m.m + "-28") < D.now - 12 * DAY).length, planned = plan[upTo - 1] || 0;
-      const diff = D.released / (planned || 1), e = p.title(diff >= 0.98 ? `Budget reaches the projects *as planned*.` : `*${pct(diff)}* of the budget planned by now has reached the projects.`, { w: L.port ? 770 : 1180 }); p.next(2);
+      const diff = D.released / (planned || 1), e = p.title(diff >= 0.98 ? `Budget reaches the projects *as planned*.` : `*${pct(diff)}* of the budget planned to the end of ${LONG[+D.months[Math.max(0, upTo - 1)].m.slice(5) - 1]} has reached the projects.`, { w: L.port ? 770 : 1180 }); p.next(2);
       D.months.forEach((m, i) => { if (L.port && i % 2) return; p.put(block(x0 + ((i + 0.5) / 12) * (x1 - x0), base + 26, MONTHS[+m.m.slice(5) - 1], { size: L.port ? 25 : 17, fill: t.mut, anchor: "middle" }).svg); });
       const line = [[x0, base], ...plan.map((v, i) => [X(Date.UTC(2026, 7 + i, 1)), Y(v)])], got = [[x0, base]]; let r = 0; for (const q of D.releases) { r += q.v; const x = X(Math.min(ms(q.d), D.now)); if (x > got.at(-1)[0] + 1) got.push([x, Y(r)]); else got.at(-1)[1] = Y(r); } const nowX = X(D.now); if (got.at(-1)[0] < nowX - 1) got.push([nowX, Y(r)]);
       p.next(3).put(`<path d="M${curve(got).map((a) => r1(a[0]) + " " + r1(a[1])).join("L")}" fill="none" stroke="${t.two}" stroke-width="5" stroke-linecap="round"/>`); p.rule(nowX, base, nowX, base - h * 0.62, { dash: "2 8" });

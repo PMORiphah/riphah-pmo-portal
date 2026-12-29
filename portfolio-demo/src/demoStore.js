@@ -33,10 +33,10 @@ function difference(t, rows) {
   const d = [...was.keys()].filter((k) => !here.has(k));
   return c.length || a.length || d.length ? { ...(c.length && { c }), ...(a.length && { a }), ...(d.length && { d }) } : null;
 }
-function withChanges(t, x) {
+function withChanges(t, x, from = tables[t] || []) {
   if (x.w) return x.w;
   const gone = new Set(x.d), changed = new Map((x.c || []).map((r) => [keyOf(t, r), r]));
-  const rows = (tables[t] || []).filter((r) => !gone.has(keyOf(t, r))).map((r) => changed.get(keyOf(t, r)) || r);
+  const rows = from.filter((r) => !gone.has(keyOf(t, r))).map((r) => changed.get(keyOf(t, r)) || r);
   for (const [i, r] of x.a || []) rows.splice(i, 0, r);
   return rows;
 }
@@ -53,16 +53,46 @@ if (ours) {
 export const changedAt = ours ? ours.at : null;
 
 // ── after a change ──
-let timer = null, warned = false, over = false;
+let timer = null, warned = false, over = false, lastText = ours && safe(() => localStorage.getItem(DATA_KEY));
 const waiting = new Set();
+
+// Two tabs side by side (two people, or two screens): what the other one saved comes in row by row. Only a row that changed here since
+// this tab last saved stays as it is here.
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const parts = (t, x) => new Map([...(x?.c || []).map((r) => [keyOf(t, r), { r }]), ...(x?.a || []).map(([i, r]) => [keyOf(t, r), { r, i }]), ...(x?.d || []).map((k) => [k, {}])]);
+function takeIn(theirs) {
+  let news = false;
+  for (const t of new Set([...Object.keys(kept), ...Object.keys(theirs)])) {
+    if (VIEWS.has(t) || NOT_SAVED.has(t) || same(kept[t], theirs[t])) continue;
+    const open = waiting.has(t), now = open ? difference(t, tables[t] || []) : kept[t]; let out = open ? now : theirs[t];
+    if (open && !now?.w && !kept[t]?.w && !theirs[t]?.w) {
+      const was = parts(t, kept[t]), mine = parts(t, now), other = parts(t, theirs[t]); out = { c: [], a: [], d: [] };
+      for (const k of new Set([...was.keys(), ...mine.keys(), ...other.keys()])) { const x = same(mine.get(k), was.get(k)) ? other.get(k) : mine.get(k); if (x) x.r ? (x.i == null ? out.c.push(x.r) : out.a.push([x.i, x.r])) : out.d.push(k); }
+      out.a.sort((p, q) => p[0] - q[0]);
+    }
+    const rows = structuredClone(out ? withChanges(t, out, seed.tables[t] || []) : seed.tables[t] || []);
+    (tables[t] ||= []).splice(0, Infinity, ...rows);           // the same array: the pages' own references stay good
+    if (theirs[t]) kept[t] = theirs[t]; else delete kept[t];
+    news = true;
+  }
+  if (news) { recomputeViews(tables, DAY); window.dispatchEvent(new CustomEvent("demo-taken-in")); }
+}
+const read = (text) => { const x = safe(() => JSON.parse(text)); return x?.f === FORMAT && x.v === EDITION && x.t && typeof x.t === "object" ? x.t : null; };
+addEventListener("storage", (e) => {
+  if (over || (e.key !== DATA_KEY && e.key !== null) || e.newValue === lastText) return;
+  const t = e.newValue ? read(e.newValue) : {}; lastText = e.newValue; if (t) takeIn(t);
+});
+
 function flush() {
   clearTimeout(timer); timer = null;
   if (over || !waiting.size) return;
+  const text = safe(() => localStorage.getItem(DATA_KEY)); if (text && text !== lastText) { const t = read(text); lastText = text; if (t) takeIn(t); }
   for (const t of waiting) { const x = difference(t, tables[t] || []); if (x) kept[t] = x; else delete kept[t]; }
   waiting.clear();
   const at = new Date().toISOString(), changed = Object.keys(kept).length > 0;
   try {
-    if (changed) localStorage.setItem(DATA_KEY, JSON.stringify({ f: FORMAT, v: EDITION, at, t: kept })); else localStorage.removeItem(DATA_KEY);
+    lastText = changed ? JSON.stringify({ f: FORMAT, v: EDITION, at, t: kept }) : null;
+    if (changed) localStorage.setItem(DATA_KEY, lastText); else localStorage.removeItem(DATA_KEY);
     if (window.__DEMO__) window.__DEMO__.changedAt = changed ? at : null;
     window.dispatchEvent(new CustomEvent("demo-saved", { detail: { at: changed ? at : null } }));
   } catch {

@@ -51,7 +51,7 @@ const whole = (x) => { const r = Math.round(x); return Math.abs(x) >= 100 || Mat
 const isAmount = (v) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && isFinite(Number(v));
 
 // ── amounts written in a text ──
-const NUM = String.raw`[-−]?\d[\d,]*(?:\.\d+)?`, UNIT = String.raw`(?:\s?(billion|million|thousand|bn|mn|[BMKk])\b)?`;
+const NUM = String.raw`[-−]?\d(?:[\d,]*\d)?(?:\.\d+)?`, UNIT = String.raw`(?:\s?(billion|million|thousand|bn|mn|[BMKk])\b)?`;
 const finder = (codes) => new RegExp(String.raw`\b(?:${codes})\s?(${NUM})${UNIT}(?:(\s?(?:to|and|–|—|-)\s?)(${NUM})${UNIT})?`, "g");
 const PKR = finder("PKR"), OWN = Object.fromEntries(Object.keys(CURRENCIES).map((c) => [c, finder(c)]));
 const plain = (n) => parseFloat(n.replace(/,/g, "").replace("−", "-")), times = (u) => (!u ? 1 : /^b/i.test(u) ? 1e9 : /^m/i.test(u) ? 1e6 : 1e3);

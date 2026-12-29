@@ -9,7 +9,7 @@ import "../../src/themeBoot.js";   // the look chosen on this device, before the
 import React from "react";
 import { standIn, isOwnList, storyProject } from "./live/ownData.js";
 import { createRoot } from "react-dom/client";
-import { ROLE_KEY, ENTERED_KEY, roleOf } from "./start/who.js";
+import { ENTERED_KEY, roleOf, readRole, keepRole } from "./start/who.js";
 import { installBackend, prepareSession } from "./demoBackend.js";
 import { policy, setToday } from "./demoPolicy.js";
 import { serverFeature } from "./demoServer.js";
@@ -19,6 +19,8 @@ import { setDemoDay } from "./demoClock.js";
 import { DAY, tables, save, changedAt } from "./demoStore.js";
 import { loadFiles, saveFile, clearFiles } from "./demoFiles.js";
 import { DemoBar, BAR_H } from "./demoShell.jsx";
+import { makePlaces } from "./demoPlaces.js";
+import "./demoKeys.js";
 import { guardLinks } from "./demoLinks.js";
 import { lockReason, showLock } from "./demoLock.js";
 import { track, setContext, flushThen, ANALYTICS_HOST, analyticsOn } from "./demoAnalytics.js";   // started by the start screen (start/early.js)
@@ -60,13 +62,14 @@ const { role: chosen, mode } = choice;
 // The guided tour begins in the office's own view, and comes back to the role that was chosen.
 const ownTour = isOwnList() && (mode === "tour" || mode === "highlights");      // asked for a tour, but the visitor's own list is in the portal
 const role = mode === "explore" || deckLink || ownTour ? chosen : roleFor(mode, chosen);
-if (role !== chosen) safe(() => localStorage.setItem(ROLE_KEY, role));
+if (role !== chosen) keepRole(role);
 const shellRoot = document.createElement("div");
 shellRoot.id = "demo-shell";
-document.body.appendChild(shellRoot);
+document.body.insertBefore(shellRoot, document.getElementById("root"));      // first in the page, as it stands first on the screen
 const shell = createRoot(shellRoot);
 // Every reload is covered by the page the next one begins with (start/cover.js): no flash in between.
-const go = async (to) => { await window.__FRONT__?.leave?.(to); location.replace(location.pathname); };
+let leaving = false;               // reloaded on purpose: what is kept for the next page has been decided
+const go = async (to) => { leaving = true; await window.__FRONT__?.leave?.(to); location.replace(location.pathname); };
 const reloadClean = (to) => flushThen(() => go(to === "start" ? "start" : "open"));
 // Back to the start screen: signing out, or "Start screen" in the demo bar's menu.
 const startScreen = () => { safe(() => sessionStorage.removeItem(ENTERED_KEY)); reloadClean("start"); };
@@ -86,7 +89,7 @@ const reset = async (then) => {
   track("feature_used", { feature: "reset" });
   await new Promise((r) => flushThen(r));
   await clearFiles();
-  const keep = safe(() => localStorage.getItem(ROLE_KEY)), was = safe(() => sessionStorage.getItem(ENTERED_KEY));
+  const keep = readRole(), was = safe(() => sessionStorage.getItem(ENTERED_KEY));
   // The visitor's own look stays: "Make it yours", the chosen look and light or dark.
   const looks = [BRAND_KEY, "pmo-theme", "pmo-theme-cache", "pmo-mode"].map((k) => [k, safe(() => localStorage.getItem(k))]);
   const ids = ["cpp-demo-vid", "cpp-demo-vid-seen"].map((k) => [k, safe(() => localStorage.getItem(k))]);       // one visitor stays one visitor
@@ -94,7 +97,7 @@ const reset = async (then) => {
   safe(() => localStorage.clear()); safe(() => sessionStorage.clear());
   for (const [k, v] of ids) if (v != null) safe(() => localStorage.setItem(k, v));
   for (const [k, v] of visit) if (v != null) safe(() => sessionStorage.setItem(k, v));
-  if (keep) safe(() => localStorage.setItem(ROLE_KEY, keep));
+  if (keep) keepRole(keep);
   for (const [k, v] of looks) if (v != null) safe(() => localStorage.setItem(k, v));
   if (was) safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
   if (then?.tour) safe(() => sessionStorage.setItem(TOUR_NEXT, then.tour));
@@ -103,17 +106,18 @@ const reset = async (then) => {
 const switchRole = (r) => {
   const x = roleOf(r) || "pmo";
   track("role_switch", { from: role, to: x });
-  safe(() => localStorage.setItem(ROLE_KEY, x)); safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
+  keepRole(x); safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
   reloadClean();
 };
 // ── the guided tour, in its own root; its place survives a reload (a step as another person, or in another look) ──
 const tour = guidedTour({ role, chosen, mode: deckLink || ownTour ? "explore" : mode, switchRole, customise: () => openCustomise(), keepView: () => keepView(),
-  setRole: (r) => safe(() => localStorage.setItem(ROLE_KEY, r)) });
+  setRole: keepRole });
 // It tells the story of the sample's projects. With a visitor's own list in their place the bar asks first whether they may come back.
 const startTour = (from) => (isOwnList() ? dispatchEvent(new CustomEvent("demo-tour-sample", { detail: typeof from === "string" ? from : "pick" })) : tour.start(from));
 setContext({ role });
 // Pages and projects the visitor opens (the portal reports each render; only changes count).
 let lastPage = null, lastProject = null;
+const places = makePlaces({ nameOf: (id) => tables.projects.find((p) => p.id === id)?.name, touring: () => tour.running() });
 const onView = (page, projectId) => {
   if (page !== lastPage) { lastPage = page; track("tab_view", { tab: page }); }
   if (projectId && projectId !== lastProject) {
@@ -121,6 +125,7 @@ const onView = (page, projectId) => {
     track("project_opened", { project_code: p?.code || null });   // fictional codes only
   }
   lastProject = projectId || null;
+  places.went(page, projectId || null);
 };
 // Features used: filters and searches (which control, never what was typed), printing, downloads.
 const label = (el) => (el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.name || el.closest("label")?.textContent || el.tagName).trim().slice(0, 40);
@@ -164,6 +169,8 @@ const bringList = async () => {
   safe(() => sessionStorage.setItem(LIST_KEY, "1")); switchRole("pmo");
 };
 const keepView = () => { const v = window.__DEMO__.view; if (v) safe(() => sessionStorage.setItem(VIEW_KEY, JSON.stringify(v))); };
+// A reload (F5, or a phone that let the tab go) comes back to the same page and project.
+addEventListener("pagehide", () => { if (!leaving && !tour.running()) keepView(); });
 const applyLook = (b, look) => {
   saveBrand(b);
   if (look) { writeLook(look); document.documentElement.dataset.look = look; }   // the page that covers the reload is already in the new look

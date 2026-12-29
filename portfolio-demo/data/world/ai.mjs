@@ -86,7 +86,8 @@ export function aiRows(t, { uid, PMO, NOW }) {
     [121, "Approved and complete. One thing to keep in mind for the site.", [["ok", "Quotation and cost table agree.", null], ["note", "Evening matches need a switch-off time agreed with the neighbours.", null]], "accepted"],
     [118, "Approved. The budget is a little above the plan figure and the reason is given.", [["note", "The works run while the office is open. The order of the two halves matters more than the price.", null], ["ok", "Seats, counters and floor are all measured.", null]], "accepted"]]) {
     const e = t.epdd_pdds.find((x) => x.id === id), text = JSON.stringify(e.pdd).replace(/\\"/g, '"'); for (const c of checks) if (c[2] && !text.toLowerCase().includes(c[2].toLowerCase())) throw new Error(`ai: quote not in ${e.pdd_number}: ${c[2]}`);
-    add("pdd_review", null, `${e.pdd_number} · ${e.project_name}`, { summary, checks: checks.map(([status, finding, quote]) => ({ status, finding, quote })) }, st, String(id)); }
+    add("pdd_review", null, `${e.pdd_number} · ${e.project_name}`, { summary, checks: checks.map(([status, finding, quote]) => ({ status, finding, quote })) }, st, String(id));
+    const x = ai_suggestions.at(-1), read = new Date(Date.parse(e.changed_at || e.received_at) + 26 * 6e4).toISOString().slice(0, 19) + "Z"; if (x.created_at < read) x.created_at = read; }
   { const a = by("ET.273010-03"), b = by("EU.271020-04"), c = by("EU.271060-05"), d = by("ET.273010-05"), e = by("EU.271060-06"), f = by("EU.271050-05");
     for (const [p, severity, title, evidence, question, st] of [
       [a, "high", "Budget released before the approval", `${full(a.amount_released)} is released while the project is at MT review and no budget is approved.`, "Is every payment held to the survey and the design until the decision is made?"],

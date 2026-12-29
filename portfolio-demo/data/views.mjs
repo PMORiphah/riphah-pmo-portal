@@ -2,7 +2,7 @@
 // Used by the generator (gen.mjs) to build the seed and by the demo backend in the page to work them
 // out again after every change, so a figure edited on one page is the same on every other page.
 // Plain JavaScript, no Node or browser APIs.
-export const SPI_T = 1, CPI_T = 1;              // settings.spi_threshold / cpi_threshold
+export const SPI_T = 0.95, CPI_T = 0.95;        // settings.spi_threshold / cpi_threshold
 export const day = (s) => Math.round(new Date(String(s).slice(0, 10) + "T00:00:00Z").getTime() / 864e5);
 const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
 const num = (v) => Number(v) || 0;

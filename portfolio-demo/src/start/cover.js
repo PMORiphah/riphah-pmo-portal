@@ -4,6 +4,18 @@
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const frames = (n) => new Promise((r) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : r()); f(); });
 
+/** After the click on the start screen the mouse rests where the portal's tabs appear, and the page behind it would open whatever lies
+ *  under it. Nothing opens until the mouse really moves (the browser's own "the page changed under you" events do not count). */
+export function restMouse(from) {
+  let at = from; const kinds = ["pointerover", "mouseover"];
+  const hush = (e) => { if (e.pointerType !== "touch" && e.pointerType !== "pen") e.stopImmediatePropagation(); };
+  const moved = (e) => { if (!at) at = [e.screenX, e.screenY]; else if (Math.hypot(e.screenX - at[0], e.screenY - at[1]) > 4) off(); };
+  const off = () => { for (const k of kinds) removeEventListener(k, hush, true); for (const k of ["pointermove", "mousemove"]) removeEventListener(k, moved, true); for (const k of ["pointerdown", "touchstart"]) removeEventListener(k, off, true); };
+  for (const k of kinds) addEventListener(k, hush, true);
+  for (const k of ["pointermove", "mousemove"]) addEventListener(k, moved, true);
+  for (const k of ["pointerdown", "touchstart"]) addEventListener(k, off, true);
+}
+
 let frame = "";                    // the cover as the page brought it, for the way out
 /** Covers the page before it is loaded again, with what the next page begins with: no flash between the two. */
 export async function leave(to = "open") {

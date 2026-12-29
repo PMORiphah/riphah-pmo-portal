@@ -14,9 +14,9 @@ import { lockReason, showLock } from "../demoLock.js";
 import * as analytics from "../demoAnalytics.js";
 import { LOOKS, LOOK_IDS, writeLook } from "./looks.js";
 import { roleTitle } from "./texts.js";
-import { ROLE_KEY, ENTERED_KEY, roleOf } from "./who.js";
+import { ENTERED_KEY, readRole, keepRole } from "./who.js";
 import { startRiver } from "./stage.js";
-import { makeCover, leave } from "./cover.js";
+import { makeCover, leave, restMouse } from "./cover.js";
 import { ORG_KEY, fromLink } from "./link.js";
 
 const html = document.documentElement, $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
@@ -27,7 +27,7 @@ const { track, setContext, startAnalytics } = analytics;
 function start() {
   const front = $("#front"), files = {}, made = {};
   const fresh = html.dataset.front !== "open", calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let role = roleOf(safe(() => localStorage.getItem(ROLE_KEY))) || "pmo", look = LOOKS[html.dataset.look] ? html.dataset.look : "original-dark";
+  let role = readRole() || "pmo", look = LOOKS[html.dataset.look] ? html.dataset.look : "original-dark";
   let ready, choose; const all = new Promise((r) => { ready = r; }), choice = new Promise((r) => { choose = r; });
   const cover = makeCover();
 
@@ -138,7 +138,7 @@ function start() {
   for (const b of roles) { b.addEventListener("click", () => setRole(b.dataset.role)); b.addEventListener("pointerenter", mouse(() => river.tryRole(b.dataset.role))); b.addEventListener("pointerleave", mouse(() => river.tryRole(null))); }
   for (const b of looks) { b.addEventListener("click", () => setLook(b.dataset.pick, b)); b.addEventListener("pointerenter", mouse(() => { face(b.dataset.pick); river.tryLook(b.dataset.pick); })); b.addEventListener("pointerleave", mouse(() => river.tryLook(null))); }
   for (const b of $$("[data-start]", front)) {
-    b.addEventListener("click", () => enter(b.dataset.start));
+    b.addEventListener("click", (e) => enter(b.dataset.start, e.detail ? [e.screenX, e.screenY] : null));
     for (const [on, v] of [["pointerenter", 1], ["focus", 1], ["pointerleave", 0], ["blur", 0]]) b.addEventListener(on, () => !going && river.hot(v));
   }
   $("[data-cta]", front).addEventListener("click", () => track("cta_click", { where: "entry" }));
@@ -146,9 +146,9 @@ function start() {
   more.addEventListener("click", () => { terms.hidden = !terms.hidden; more.setAttribute("aria-expanded", !terms.hidden); if (!terms.hidden) terms.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }); });
 
   // ── one movement: the threads draw together in the button, light opens from it, the portal is there ──
-  async function enter(mode) {
-    if (going) return; going = true;
-    safe(() => localStorage.setItem(ROLE_KEY, role)); safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));   // a reload explores; the tour starts once
+  async function enter(mode, at) {
+    if (going) return; going = true; restMouse(at);
+    keepRole(role); safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));   // a reload explores; the tour starts once
     writeLook(look); setContext({ role });
     track("mode_chosen", { role, mode, look });
     turning?.skipTransition?.();
