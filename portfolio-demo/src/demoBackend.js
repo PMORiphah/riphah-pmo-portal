@@ -3,29 +3,36 @@
 //   reads    the same small PostgREST over the in-memory tables, filtered by the visitor's role
 //            (demoPolicy.js mirrors the real access rules: project managers see their own projects,
 //            senior management reads the portfolio, PMO-only pages stay PMO-only);
-//   writes   insert / update / delete / upsert, checked against the role, saved in this browser
-//            (options.onWrite) and written to the Activity Log like the real database triggers;
+//   writes   insert / update / delete / upsert: checked against the role, with everything the real database
+//            does by itself (demoTriggers.js), its line in the Activity Log (demoLog.js), and saved in this
+//            browser (options.onWrite); one request is one change: it happens as a whole or not at all;
 //   rpc      the helper functions the portal calls, answered for the current role;
-//   storage  the generated documents and photos (options.media); uploads are kept in memory;
-//   functions e-mail, push, AI readers, the proposal reader: options.serverFeature() shows what would
-//            happen in a real deployment; the assistant is answered by options.assistant();
+//   storage  the generated documents and photos (options.media); uploads stay in this browser;
+//   functions e-mail, push, AI readers, the proposal reader: options.serverFeature() answers them and says
+//            in plain words what would have been sent; the assistant is answered by options.assistant();
 //   auth     the demo person's session; passwords and sign-in are not real.
 // Nothing leaves the page: requests to any other address are refused.
 import { authUser, issueTokens, isSimToken, prepareSession as writeSession, sessionUser, TTL_S } from "./demoSession.js";
 import { TABLES, columnsOf } from "../../src/sim/live/schema.js";
 import { recomputeViews } from "../data/views.mjs";
-import { TODAY_KEYS, TODAY_TABLES, TODAY_VIEWS, todayBefore, todayRpc, todaySummary } from "./demoToday.js";
+import { FILE_HOST, KEYS, NOT_SAVED, TODAY_TABLES, VIEWS, helperFunctions } from "./demoToday.js";
+import { makeTriggers } from "./demoTriggers.js";
+import { logLine } from "./demoLog.js";
+import { startNotice } from "./demoNotice.js";
+import { freshRun } from "./demoSync.js";
 
 export const SUPA_ORIGIN = "https://api.demo.invalid";
 
 export const MSG = Object.freeze({
   NA: "Not available in the demo",
   NO_SIGNIN: "Sign-in is not needed in the demo: pick a role on the start screen.",
-  NO_PASSWORD: "Passwords are not real in the demo. In your deployment this would change the password.",
-  NO_FILE: "This file is not part of the demo",
+  NO_PASSWORD: "There are no real passwords in this demo. In your own portal this would change yours.",
+  NO_FILE: "This file is not part of the demo.",
+  READ_ONLY: "This can't be changed in the demo.",
 });
+const MAX_FILE = 25 * 1048576;            // the largest upload kept in the browser
 
-// ── tables the real database has (37 tables + views); a known one the snapshot leaves out reads as empty ──
+// ── tables the real database has, and its views; a known one without data reads as empty ──
 const KNOWN = new Set([
   "projects", "project_assignments", "project_cashflows", "project_risks", "project_raci", "project_tasks",
   "project_attachments", "project_deliverables", "comments", "comment_reads", "lessons_learned", "benefits_realized",
@@ -34,14 +41,8 @@ const KNOWN = new Set([
   "activity_log", "user_sessions", "session_events", "tour_events", "notifications_log", "user_webauthn_credentials",
   "webauthn_challenges", "push_subscriptions", "pmo_active_session", "milestones", "epdd_pdds", "epdd_files",
   "epdd_reviews", "epdd_sync_runs", "epdd_state", "board_reports", "board_report_recipients",
-  "project_todos", "project_pcrs",   // 20 Oct 2026: not in the snapshot, so they read as empty
-  "project_payments",                // 22 Oct 2026: in the snapshot (both Payments Made cards and windows)
-  ...TODAY_TABLES, ...TODAY_VIEWS,   // November and December 2026 (demoToday.js)
-  // views
-  "portfolio_metrics", "portfolio_dashboard", "project_metrics", "investment_metrics", "cashflow_monthly",
-  "at_risk_projects", "pdd_pending_projects", "project_task_rollup", "project_risks_scored", "lessons_learned_full",
-  "benefits_realized_full", "past_project_summary", "past_project_task_rollup", "session_summary", "tour_progress",
-  "project_update_status",   // 20 Oct 2026 (Ask update): not in the snapshot, so it reads as empty
+  "project_todos", "project_pcrs", "project_payments",
+  ...TODAY_TABLES, ...VIEWS,         // November and December 2026 (demoToday.js)
 ]);
 // Always empty in the demo: these drive the sign-in pop-ups (deadline alerts, PDD reminders), which would
 // cover the screen on every role switch and during the guided tour.
@@ -89,6 +90,14 @@ const FK = {
   notifications_log: { recipient_id: "user_profiles" },
   user_sessions: { user_id: "user_profiles" }, session_events: { session_id: "user_sessions" },
   tour_events: { user_id: "user_profiles" },
+  project_todos: { project_id: "projects", created_by: "user_profiles" }, project_pcrs: { project_id: "projects", attachment_id: "project_attachments" },
+  pmo_tasks: { project_id: "projects", past_project_id: "past_projects", created_by: "user_profiles", done_by: "user_profiles" },
+  pmo_achievements: { project_id: "projects", past_project_id: "past_projects", created_by: "user_profiles" },
+  pmo_pr_documents: { task_id: "pmo_tasks" },
+  inventory_items: { project_id: "projects", past_project_id: "past_projects" }, inventory_readings: { inventory_item_id: "inventory_items" },
+  document_readings: { project_id: "projects", attachment_id: "project_attachments" }, media_readings: { project_id: "projects", attachment_id: "project_attachments" },
+  project_briefs: { project_id: "projects", past_project_id: "past_projects" }, ai_suggestions: { project_id: "projects", past_project_id: "past_projects" },
+  epdd_file_readings: { epdd_file_id: "epdd_files", pdd_id: "epdd_pdds" },
 };
 const SINGULAR = { campuses: "campus", user_profiles: "user", past_projects: "past_project", board_reports: "report",
   epdd_pdds: "pdd", cost_centers: "cost_center", user_sessions: "session", comments: "comment" };
@@ -340,16 +349,16 @@ function testOp(v, expr) {
 }
 
 // or=(a.eq.1,and(b.gt.2,c.is.null),d.not.like.*x*)  ->  predicate(row)
-function parseLogic(kind, body, negate) {
+function parseLogic(kind, body, negate, valueOf = readPath) {
   const inner = /^\(([\s\S]*)\)$/.exec(body.trim());
   if (!inner) throw badRequest("logic tree needs (…)");
   const parts = splitTop(inner[1]).map((el) => {
     const nest = /^(not\.)?(and|or)(\([\s\S]*\))$/.exec(el);
-    if (nest) return parseLogic(nest[2], nest[3], !!nest[1]);
+    if (nest) return parseLogic(nest[2], nest[3], !!nest[1], valueOf);
     const i = el.indexOf(".");
     if (i < 1) throw badRequest("bad logic element " + el.slice(0, 40));
     const col = el.slice(0, i), op = el.slice(i + 1);
-    return (row) => testOp(readPath(row, col), op);
+    return (row) => testOp(valueOf(row, col), op);
   });
   return (row) => {
     const r = kind === "or" ? parts.some((p) => p(row)) : parts.every((p) => p(row));
@@ -401,12 +410,12 @@ let nativeFetch = null;            // the browser's own fetch, captured once (a 
  * media:   { "<bucket>/<path>": "blob:…" } for the generated documents and photos.
  * policy:  { read(table, rows, tables, me), write(table, op, row, old, me, tables), canViewProject, canViewPast, isPastViewer }.
  * today(): the date the views are worked out for (YYYY-MM-DD).
- * onWrite(tables, table): after every change (the page saves it).
+ * onWrite(tables, names): after every change, with the names of the changed tables (the page saves them).
  * allowOrigins: outside addresses passed through untouched (only the analytics endpoint).
  * money: { out(table, row), in(table, row) }: currency conversion (page ↔ stored).
  * onSignOut(): the visitor pressed Sign out (the page goes back to the start screen).
  * onUpload(key, blob | null): a file the visitor uploaded or removed; ownFiles: the keys of those already saved.
- * serverFeature(name, body, me, tables) → { status, body } | null: what an edge function would do.
+ * serverFeature(name, body, db) → { status, body, note } | null: what a server function does; note = a line for the visitor.
  * assistant(body, me, tables) → the assistant's answer.  notify(text): a short message on screen.
  * onUnhandled(info): every request the backend does not recognise, with { kind, method, path, detail }.
  */
@@ -453,6 +462,8 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     if (KNOWN.has(t)) { st.emptyTables[t] = (st.emptyTables[t] || 0) + 1; return []; }
     return null;
   };
+  let readable = new Map();        // for embedded rows: table -> the rows this person may read, kept for one request
+  const readableRows = (t) => { if (!readable.has(t)) readable.set(t, rowsOf(t)); return readable.get(t); };
   const byId = new Map();          // table -> Map(id -> row); dropped for a table when it changes
   const index = (t) => {
     let m = byId.get(t);
@@ -504,17 +515,19 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
   }
 
   // Applies filters (entries [[key, value]]) to rows; returns the kept rows.
-  function applyFilters(rows, entries) {
+  // Amounts are compared as the visitor sees them: a page asks for "released is still 183,400" in the chosen currency.
+  function applyFilters(rows, entries, table) {
+    const valueOf = !money ? readPath : (row, expr) => { const v = readPath(row, expr); return typeof v === "number" && v ? readPath(money.out(table, row), expr) : v; };
     const preds = [];
     for (const [k, v] of entries) {
       if (k === "select" || k === "order" || k === "limit" || k === "offset" || k === "on_conflict" || k === "columns") continue;
       if (k === "or" || k === "and" || k === "not.or" || k === "not.and") {
         const neg = k.startsWith("not.");
-        preds.push(parseLogic(neg ? k.slice(4) : k, v, neg));
+        preds.push(parseLogic(neg ? k.slice(4) : k, v, neg, valueOf));
         continue;
       }
       if (k.includes(".")) continue;        // an embedded resource's filter, applied while embedding
-      preds.push((row) => testOp(readPath(row, k), v));
+      preds.push((row) => testOp(valueOf(row, k), v));
     }
     if (!preds.length) return rows;
     return rows.filter((r) => preds.every((p) => p(r)));
@@ -563,18 +576,18 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
       const relInfo = relationship(table, it.rel, it.hint, row);
       if (!relInfo) throw unsupported(`embed ${table} -> ${it.rel}`);
       const sub = embedParams(params, it.alias);
-      const target = rowsOf(it.rel);
+      const target = readableRows(it.rel);
       if (target === null) throw unsupported(`embed of unknown table ${it.rel}`);
       let kids;
       if (relInfo.one) {
         const key = row[relInfo.col];
         const t = key == null ? null : (Array.isArray(tables[it.rel]) ? index(it.rel).get(String(key)) : null);
-        kids = t && (!OWN_ROWS.has(it.rel) || t.user_id === me.id) ? [t] : [];
+        kids = t && target.includes(t) ? [t] : [];
       } else {
         const id = row.id;
         kids = id == null ? [] : target.filter((k) => k[relInfo.col] != null && String(k[relInfo.col]) === String(id));
       }
-      kids = applyFilters(kids, sub.filter(([k]) => !k.includes(".")));
+      kids = applyFilters(kids, sub.filter(([k]) => !k.includes(".")), it.rel);
       const isCount = it.children.length === 1 && it.children[0].kind === "col" && it.children[0].expr === "count" && !("count" in (kids[0] || {}));
       if (isCount) {
         if (it.inner && !kids.length) return null;
@@ -613,10 +626,11 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     const r = replayed(key, headers, method);
     if (r) return r;
     if (misses.size < 200 || misses.has(key)) misses.set(key, (misses.get(key) || 0) + 1);
+    if (table === "epdd_sync_runs") freshRun(tables);
     const src = rowsOf(table);
     if (src === null) throw unsupported(`table ${table}`);
     st.reads++;
-    let rows = applyFilters(src, [...params]);
+    let rows = applyFilters(src, [...params], table);
     rows = applyOrder(rows, params.get("order"), table);
     let offset = intParam(params.get("offset"), "offset") || 0;
     let limit = intParam(params.get("limit"), "limit");
@@ -647,97 +661,88 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     return { status: 200, body: method === "HEAD" ? null : out, headers: extra };
   }
 
-  // ── writes: insert / upsert / update / delete over the in-memory tables ──
-  const VIEWS = new Set(["portfolio_metrics", "portfolio_dashboard", "project_metrics", "investment_metrics", "cashflow_monthly",
-    "at_risk_projects", "pdd_pending_projects", "project_task_rollup", "project_risks_scored", "lessons_learned_full",
-    "benefits_realized_full", "past_project_summary", "past_project_task_rollup", "session_summary", "tour_progress", "project_update_status", ...TODAY_VIEWS]);
-  // Primary keys that are not "id".
-  const PKEY = { settings: ["key"], comment_reads: ["user_id", "comment_id"], past_chat_reads: ["user_id", "thread"],
-    board_report_recipients: ["report_id", "user_id"], push_subscriptions: ["endpoint"], ...TODAY_KEYS };
+  // ── changes: insert / upsert / update / delete over the in-memory tables ──
   // Tables whose id is a growing number in the real database.
-  const SERIAL = new Set(["activity_log", "epdd_pdds", "epdd_files", "epdd_reviews", "epdd_sync_runs", "notifications_log", "session_events", "tour_events"]);
-  // Bookkeeping tables: kept in memory, never logged, never saved (they would only grow).
-  const EPHEMERAL = new Set(["user_sessions", "session_events", "tour_events", "push_subscriptions", "user_webauthn_credentials"]);
-  const STAMP_INSERT = ["created_at", "uploaded_at", "assigned_at", "added_at", "read_at", "first_seen_at"];
+  const SERIAL = new Set(["activity_log", "epdd_pdds", "epdd_files", "epdd_reviews", "epdd_sync_runs", "notifications_log", "session_events", "tour_events", "ai_usage", "sap_syncs", "sap_changes"]);
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
     (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
   const nextSerial = (t) => (tables[t] || []).reduce((m, r) => Math.max(m, Number(r.id) || 0), 0) + 1;
   const sameKey = (keys, a, b) => keys.every((k) => a[k] != null && String(a[k]) === String(b[k]));
   const RLS = (t) => new SimError(403, `new row violates row-level security policy for table "${t}"`, { code: "42501", details: `${me.role} ${t}`, refused: true });
 
-  // The database's own triggers that the pages rely on (the copy of the row is changed in place).
-  function beforeWrite(t, row, old) {
-    if (t === "projects") {
-      if (row.budget_release_date && (!old || row.budget_release_date !== old.budget_release_date)) row.actual_start_date = row.budget_release_date;
-      if (row.campus_id && (!old || row.campus_id !== old.campus_id)) {
-        const c = (tables.campuses || []).find((x) => x.id === row.campus_id);
-        if (c) row.campus = c.name;
-      }
+  // One request is one change: everything it does (the row, what follows from it, the log lines) is noted here with the way
+  // back, so a refusal halfway leaves nothing behind; the views are worked out and the page saves once, at the end.
+  let undo = null, touched = null;
+  const touch = (t, back) => { touched.add(t); undo.push(back); };
+  function run(work) {
+    if (undo) return work();                       // already inside a change
+    undo = []; touched = new Set();
+    try {
+      const out = work();
+      const names = [...touched];
+      undo = touched = null;
+      if (names.length) written(names);
+      return out;
+    } catch (e) {
+      for (const back of (undo || []).reverse()) back();
+      undo = touched = null;
+      throw e;
     }
-    if (t === "past_projects" && row.budget_release_date && (!old || row.budget_release_date !== old.budget_release_date)) row.actual_start_date = row.budget_release_date;
-    todayBefore(t, row, old, me, tables, nowIso);
   }
-  const SKIP_DIFF = new Set(["updated_at", "tutorial_offered_at", "tutorial_last_step", "tutorial_completed_at", "tutorial_dismissed_at", "last_followed_up", "last_used_at"]);
-  const NOT_LOGGED = new Set(["activity_log", "comment_reads", "past_chat_reads", "notifications_log", "board_report_recipients", ...EPHEMERAL]);
-  const projName = (id) => (tables.projects || []).find((p) => p.id === id)?.name || "—";
-  const userName = (id) => { const u = (tables.user_profiles || []).find((x) => x.id === id); return u ? (u.full_name || u.username) : "Someone"; };
-  // log_activity(): one Activity Log line per changed row, worded like the database trigger.
+  const rowsIn = (t) => (Array.isArray(tables[t]) ? tables[t] : (tables[t] = []));
+  function insertRow(t, sent, check = false) {
+    const rows = rowsIn(t), row = { ...sent };
+    if (row.id == null && !KEYS[t]) row.id = SERIAL.has(t) ? nextSerial(t) : uuid();
+    triggers.fill(t, row);
+    triggers.before(t, row, null);
+    if (check && !policy.write(t, "INSERT", row, null, me, tables)) throw RLS(t);
+    rows.push(row);
+    touch(t, () => { const i = rows.indexOf(row); if (i >= 0) rows.splice(i, 1); });
+    logRow(t, "INSERT", row, null);
+    triggers.after(t, "INSERT", row, null);
+    return row;
+  }
+  function updateRow(t, r, patch) {
+    const old = { ...r }, next = { ...r, ...patch };
+    triggers.before(t, next, old);
+    Object.assign(r, next);
+    touch(t, () => { for (const k of Object.keys(r)) if (!(k in old)) delete r[k]; Object.assign(r, old); });
+    logRow(t, "UPDATE", r, old);
+    triggers.after(t, "UPDATE", r, old);
+    return r;
+  }
+  function removeRow(t, r) {
+    const rows = rowsIn(t);
+    triggers.cascade(t, r);                        // first what belongs to it
+    const i = rows.indexOf(r);
+    if (i < 0) return r;
+    rows.splice(i, 1);
+    touch(t, () => rows.splice(i, 0, r));
+    logRow(t, "DELETE", null, r);
+    triggers.after(t, "DELETE", null, r);
+    return r;
+  }
+  const db = { me, tables, policy, today, nowIso, uuid, run, insert: insertRow, update: updateRow, remove: removeRow,
+    fail: (message, code = "P0001") => { throw new SimError({ 42501: 403, 23505: 409 }[code] || 400, message, { code, refused: code === "42501" }); },
+    // The visitor's own files: { "<bucket>/<path>" } kept by storage() below.
+    files: { put: (key, blob) => keepFile(key, blob), remove: (key) => dropFile(key), size: (key) => sizes.get(key) ?? null, has: (key) => !!media[key] } };
+  const triggers = makeTriggers(db);
+
+  // One Activity Log line per changed row, with the words of the database's own log (demoLog.js).
   function logRow(t, op, row, old) {
-    if (NOT_LOGGED.has(t)) return;
-    let details, changed = [];
-    if (op === "UPDATE") {
-      const o = {}, n = {};
-      for (const k of Object.keys(row)) {
-        if (SKIP_DIFF.has(k) || JSON.stringify(row[k]) === JSON.stringify(old[k])) continue;
-        changed.push(k); o[k] = old[k] ?? null; n[k] = row[k] ?? null;
-      }
-      if (!changed.length) return;
-      changed.sort();
-      details = { changed, old: o, new: n };
-    } else details = { ...(op === "INSERT" ? row : old) };
-    const r = op === "DELETE" ? old : row;
-    const verb = op === "INSERT" ? "added" : op === "UPDATE" ? "updated" : "deleted";
-    let action = op === "INSERT" ? "created" : op === "UPDATE" ? "updated" : "deleted", summary = null, label = r.name || r.title || r.file_name || null;
-    if (t === "projects") {
-      if (op === "UPDATE" && changed.includes("workflow_stage")) { action = "stage_changed"; summary = `Project "${r.name}" moved ${old.workflow_stage} -> ${row.workflow_stage}`; }
-      else summary = `Project "${r.name}" ${op === "INSERT" ? "created" : verb}`;
-    } else if (t === "comments") {
-      action = op === "INSERT" ? "commented" : op === "UPDATE" ? "comment_edited" : "comment_deleted";
-      summary = `Update ${op === "INSERT" ? "posted" : op === "UPDATE" ? "edited" : "deleted"} on ${projName(r.project_id)}`;
-    } else if (t === "project_assignments") {
-      action = op === "INSERT" ? "assigned" : op === "DELETE" ? "unassigned" : "updated";
-      summary = `${userName(r.user_id)} ${op === "INSERT" ? "assigned to" : op === "DELETE" ? "removed from" : "updated on"} ${projName(r.project_id)}`;
-    } else if (t === "project_tasks" || t === "past_project_tasks") {
-      if (op === "UPDATE" && changed.includes("pct_complete")) { action = "task_progress"; summary = `Task "${r.name}" progress ${old.pct_complete}% -> ${row.pct_complete}%`; }
-      else if (op === "UPDATE" && (changed.includes("start_date") || changed.includes("end_date"))) { action = "task_date_changed"; summary = `Task "${r.name}" moved ${old.start_date}..${old.end_date} -> ${row.start_date}..${row.end_date}`; }
-      else summary = `Task "${r.name}" ${verb}`;
-    } else if (t === "project_risks") summary = `Risk "${r.title}" ${verb} on ${projName(r.project_id)}`;
-    else if (t === "project_attachments") { if (op === "INSERT") action = "uploaded"; summary = `File "${r.file_name}" ${op === "INSERT" ? "uploaded to" : op === "UPDATE" ? "updated on" : "removed from"} ${projName(r.project_id)}`; }
-    else if (t === "project_raci") summary = `RACI ${r.raci_role}: ${r.person_name || userName(r.user_id)} ${verb} on ${projName(r.project_id)}`;
-    else if (t === "project_cashflows") summary = `Cash flow ${verb}: ${r.project_name || projName(r.project_id)} ${String(r.month || "").slice(0, 7)}, ${Math.round(Number(r.amount) || 0).toLocaleString("en")} (${r.bucket || "capex"})`;
-    else if (t === "settings") { label = r.key; summary = op === "UPDATE" ? `Setting "${r.key}" updated` : `Setting "${r.key}" ${verb}`; }
-    else if (t === "lessons_learned" || t === "benefits_realized") summary = `${t === "lessons_learned" ? "Lesson learned" : "Benefit"} "${r.title}" ${verb} on ${projName(r.project_id)}`;
-    else if (t === "past_projects") summary = `Past project "${r.name}" (${r.fiscal_year || "—"}) ${verb}`;
-    else if (t === "past_project_updates") { action = op === "INSERT" ? "commented" : "comment_edited"; summary = `Follow-up ${op === "INSERT" ? "posted" : verb} on past project "${(tables.past_projects || []).find((p) => p.id === r.past_project_id)?.name || "—"}": ${String(r.body || "").slice(0, 80)}`; }
-    else if (t === "past_pm_messages") { action = op === "INSERT" ? "commented" : "comment_edited"; summary = `${r.author_name || "Someone"} wrote to ${userName(r.pm_user_id)}: ${String(r.body || "").slice(0, 80)}`; }
-    else if (t === "project_todos") summary = `To-do ${op === "INSERT" ? "added" : row?.removed && !old?.removed ? "removed" : row?.done && !old?.done ? "done" : verb} on ${projName(r.project_id)}: ${r.title || ""}`;
-    else if (t === "project_deliverables") summary = `Deliverable "${r.title}" ${verb} on ${projName(r.project_id)}`;
-    else if (t === "carry_forward_projects") summary = `Carry-forward "${r.name}" ${verb}`;
-    else if (["campuses", "cost_centers", "sectors", "segments", "regions"].includes(t)) summary = `${{ campuses: "Campus", cost_centers: "Cost centre", sectors: "Sector", segments: "Organisation", regions: "Region" }[t]} "${r.name}" ${verb}`;
-    else if (t === "user_profiles") summary = `User "${r.username}" ${op === "INSERT" ? "created" : verb}`;
-    else summary = todaySummary(t, op, row, old, { changed, verb, projName, userName, tables }) || `${t.replace(/_/g, " ")} ${verb}`;
-    if (label) details.label = label;
-    const log = tables.activity_log || (tables.activity_log = []);
-    log.unshift({ id: nextSerial("activity_log"), actor_id: me.id, actor_name: me.username, actor_role: me.role, action, entity_type: t,
-      entity_id: r.id != null ? String(r.id) : null, summary, details, created_at: nowIso() });
+    const line = logLine(t, op, row, old, tables);
+    if (!line) return;
+    const log = rowsIn("activity_log"), entry = { id: nextSerial("activity_log"), actor_id: me.id, actor_name: me.username, actor_role: me.role, entity_type: t, ...clone(line), created_at: nowIso() };
+    log.unshift(entry);
+    touch("activity_log", () => { const i = log.indexOf(entry); if (i >= 0) log.splice(i, 1); });
   }
 
-  function written(t) {
-    byId.delete(t);
+  function written(names) {
+    for (const t of names) byId.delete(t);
     recomputeViews(tables, today());
     for (const v of VIEWS) byId.delete(v);
-    byId.delete("activity_log");
-    if (!EPHEMERAL.has(t)) { try { onWrite?.(tables, t); } catch { /* saving must never break the page */ } }
+    const keep = names.filter((t) => !NOT_SAVED.has(t));
+    if (keep.length) { try { onWrite?.(tables, keep); } catch { /* saving must never break the page */ } }
   }
 
   function liveWrite(method, table, params, headers, body) {
@@ -745,76 +750,60 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     const wantRows = /return=representation/.test(prefer);
     if (VIEWS.has(table)) throw refused(`${method} ${table}`, `cannot change view "${table}"`);
     if (NO_ACCESS.has(table) || (!KNOWN.has(table) && !Array.isArray(tables[table]))) throw RLS(table);
-    const rows = Array.isArray(tables[table]) ? tables[table] : (tables[table] = []);
-    const out = [];
+    const rows = rowsIn(table);
     st.writes++;
     if (method === "POST" || method === "PUT") {
       const list = Array.isArray(body) ? body : [body];
       if (!list.every(isObj)) throw badRequest("Empty or invalid json", "PGRST102");
-      const keys = params.get("on_conflict") ? params.get("on_conflict").split(",").map((s) => s.trim()) : (PKEY[table] || ["id"]);
+      const keys = params.get("on_conflict") ? params.get("on_conflict").split(",").map((s) => s.trim()) : (KEYS[table] || ["id"]);
       const merge = /resolution=merge-duplicates/.test(prefer) || method === "PUT", ignore = /resolution=ignore-duplicates/.test(prefer);
-      for (const sent of list) {
-        const raw = money ? money.in(table, sent) : sent;
-        const found = rows.find((x) => sameKey(keys, raw, x));
-        if (found && (merge || ignore)) {
-          if (ignore) continue;
-          const next = { ...found, ...raw };
-          if ("updated_at" in found) next.updated_at = nowIso();
-          beforeWrite(table, next, found);
-          if (!policy.write(table, "UPDATE", next, found, me, tables)) throw RLS(table);
-          const old = { ...found };
-          Object.assign(found, next);
-          logRow(table, "UPDATE", found, old);
-          out.push(found);
-          continue;
+      const out = run(() => {
+        const done = [];
+        for (const sent of list) {
+          const raw = money ? money.in(table, sent) : sent;
+          const found = rows.find((x) => sameKey(keys, raw, x));
+          if (found && ignore) continue;
+          if (found && merge) {
+            if (!policy.write(table, "UPDATE", { ...found, ...raw }, found, me, tables)) throw RLS(table);
+            done.push(updateRow(table, found, raw));
+            continue;
+          }
+          if (found) throw new SimError(409, `duplicate key value violates unique constraint "${table}_pkey"`, { code: "23505" });
+          if (table === "activity_log") done.push(insertRow(table, { actor_id: me.id, actor_role: me.role, ...raw }, true));
+          else done.push(insertRow(table, raw, true));
         }
-        if (found) throw new SimError(409, `duplicate key value violates unique constraint "${table}_pkey"`, { code: "23505" });
-        const row = { ...raw };
-        if (row.id == null && !PKEY[table]) row.id = SERIAL.has(table) ? nextSerial(table) : uuid();
-        const sample = rows[0] || {};
-        for (const c of STAMP_INSERT) if (row[c] == null && (c in sample || (c === "created_at" && !PKEY[table]))) row[c] = nowIso();
-        if (row.updated_at == null && "updated_at" in sample) row.updated_at = nowIso();
-        beforeWrite(table, row, null);
-        if (!policy.write(table, "INSERT", row, null, me, tables)) throw RLS(table);
-        if (table === "activity_log") { row.actor_id ??= me.id; row.actor_role ??= me.role; }
-        rows.push(row);
-        logRow(table, "INSERT", row, null);
-        out.push(row);
-      }
-      seen(`${method} ${table}`);
-      written(table);
+        return done;
+      });
       return shaped(out, 201, wantRows, headers, params, table);
     }
     const visible = new Set(policy.read(table, OWN_ROWS.has(table) ? rows.filter((x) => x.user_id === me.id) : rows, tables, me));
-    const targets = applyFilters(rows.filter((x) => visible.has(x)), [...params]);
+    const targets = applyFilters(rows.filter((x) => visible.has(x)), [...params], table);
     if (method === "PATCH") {
       if (!isObj(body)) throw badRequest("Empty or invalid json", "PGRST102");
-      for (const r of targets) {
-        // The row's own key goes along so a setting's value is converted by its name (same value, no change).
-        const ctx = {}; for (const k of ["key", "entity_type"]) if (k in r) ctx[k] = r[k];
-        const next = { ...r, ...(money ? money.in(table, { ...body, ...ctx }) : body) };
-        if ("updated_at" in r && !("updated_at" in body)) next.updated_at = nowIso();
-        beforeWrite(table, next, r);
-        if (!policy.write(table, "UPDATE", next, r, me, tables)) continue;   // like row security: silently not changed
-        const old = { ...r };
-        Object.assign(r, next);
-        logRow(table, "UPDATE", r, old);
-        out.push(r);
-      }
-      if (targets.length && !out.length) notify?.(`In this demo the ${roleName()} role can't change that. Switch role to try it.`);
-      written(table);
+      const out = run(() => {
+        const done = [];
+        for (const r of targets) {
+          // The row's own key goes along so a setting's value is converted by its name (same value, no change).
+          const ctx = {}; for (const k of ["key", "entity_type"]) if (k in r) ctx[k] = r[k];
+          const patch = money ? money.in(table, { ...body, ...ctx }) : body;
+          if (!policy.write(table, "UPDATE", { ...r, ...patch }, r, me, tables)) continue;   // like row security: silently not changed
+          done.push(updateRow(table, r, patch));
+        }
+        return done;
+      });
+      if (targets.length && !out.length) notify?.(`The ${roleName()} can't change that. Switch the role at the top to try it.`);
       return shaped(out, wantRows ? 200 : 204, wantRows, headers, params, table);
     }
     if (method === "DELETE") {
-      for (const r of targets) {
-        if (!policy.write(table, "DELETE", null, r, me, tables)) continue;
-        const i = rows.indexOf(r);
-        if (i >= 0) rows.splice(i, 1);
-        logRow(table, "DELETE", null, r);
-        out.push(r);
-      }
-      if (targets.length && !out.length) notify?.(`In this demo the ${roleName()} role can't remove that. Switch role to try it.`);
-      written(table);
+      const out = run(() => {
+        const done = [];
+        for (const r of targets) {
+          if (!rows.includes(r) || !policy.write(table, "DELETE", null, r, me, tables)) continue;
+          done.push(removeRow(table, r));
+        }
+        return done;
+      });
+      if (targets.length && !out.length) notify?.(`The ${roleName()} can't remove that. Switch the role at the top to try it.`);
       return shaped(out, wantRows ? 200 : 204, wantRows, headers, params, table);
     }
     throw unsupported(`${method} ${table}`);
@@ -832,9 +821,6 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
   }
 
   // ── RPC: the helper functions, answered for the person the demo runs as ──
-  const hasDeliverables = (pid) => (tables.project_deliverables || []).some((d) => d.project_id === pid && !d.superseded)
-    || (tables.epdd_pdds || []).some((e) => e.linked_project_id === pid && /approved/i.test(e.epdd_status || ""))
-    || (tables.project_attachments || []).some((a) => a.project_id === pid && /^(pdd|epdd)|charter/i.test(a.file_name || ""));
   const RPC = {
     session_start: () => null, session_log: () => null, session_touch: () => null, session_end: () => null, bump_session: () => null,
     tour_save_progress: () => null, mark_tutorial_complete: () => null, dismiss_tutorial: () => null, reset_tutorial: () => null,
@@ -847,16 +833,30 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     is_past_pm: (a) => (tables.past_projects || []).some((x) => x.id === (a?.p ?? a?.id) && x.pm_user_id === me.id),
     tour_demo_project: () => null,
     resolve_login_email: () => null,
-    project_has_deliverables: (a) => hasDeliverables(a?.p ?? a?.project_id ?? a?.pid),
+    project_has_deliverables: (a) => triggers.hasDeliverables(a?.p ?? a?.project_id ?? a?.pid),
     sim_share_activate: () => null, sim_share_cleanup_ready: () => [],
-    ...todayRpc({ me, tables, written: (t) => written(t), logRow: (...a) => logRow(...a), uuid, nowIso, policy }),
+    ...helperFunctions(db),
   };
 
-  // ── storage: generated documents and photos; uploads stay in this page ──
+  // ── storage: generated documents and photos; the visitor's own files stay in this browser ──
+  const sizes = new Map();
+  async function keepFile(key, blob) {
+    if (blob.size > MAX_FILE) throw new SimError(413, "The demo keeps files up to 25 MB in your browser.", { code: "413", error: "Payload too large" });
+    if (media[key]) { try { URL.revokeObjectURL(media[key]); } catch { /* ignore */ } }
+    media[key] = URL.createObjectURL(blob);
+    uploaded.add(key); sizes.set(key, blob.size);
+    try { await onUpload?.(key, blob); } catch { /* saving must never break the upload */ }
+  }
+  // Only the visitor's own files are let go of: a sample document whose row was removed comes back with "Reset demo".
+  function dropFile(key) {
+    if (!uploaded.has(key)) return;
+    delete media[key]; uploaded.delete(key); sizes.delete(key);
+    try { onUpload?.(key, null); } catch { /* ignore */ }
+  }
   const decPath = (p) => p.split("/").map((s) => { try { return decodeURIComponent(s); } catch { return s; } }).join("/");
   function signedFor(bucket, path) {
-    const key = `${bucket}/${String(path || "").replace(/^\/+/, "")}`;
-    return media[key] ? { signedURL: media[key] } : null;
+    const file = String(path || "").replace(/^\/+/, ""), key = `${bucket}/${file}`;
+    return media[key] && (!policy.canOpenFile || policy.canOpenFile(bucket, file, me, tables)) ? { signedURL: media[key] } : null;
   }
   const noFile = () => new SimError(400, MSG.NO_FILE, { code: "404", error: MSG.NO_FILE });
   async function storage(method, path, body, rawBody) {
@@ -879,25 +879,22 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     }
     const up = /^\/storage\/v1\/object\/([^/]+)\/(.+)$/.exec(path);
     if (up && (method === "POST" || method === "PUT")) {
+      if (policy.canUpload && !policy.canUpload(decodeURIComponent(up[1]), me, tables)) throw RLS("objects");
       const key = `${decodeURIComponent(up[1])}/${decPath(up[2])}`;
       const blob = rawBody instanceof Blob ? rawBody : rawBody instanceof FormData ? [...rawBody.values()].find((v) => v instanceof Blob) : null;
       if (!blob) throw badRequest("No file");
-      if (blob.size > 25 * 1048576) throw new SimError(413, "The demo keeps files up to 25 MB in your browser.", { code: "413", error: "Payload too large" });
-      if (media[key]) { try { URL.revokeObjectURL(media[key]); } catch { /* ignore */ } }
-      media[key] = URL.createObjectURL(blob);
-      uploaded.add(key);
-      try { await onUpload?.(key, blob); } catch { /* saving must never break the upload */ }
-      seen("POST storage upload (kept in this page)");
+      await keepFile(key, blob);
+      seen("POST storage upload (kept in this browser)");
       return { status: 200, body: { Key: key, Id: uuid() } };
     }
     if (/^\/storage\/v1\/object\/[^/]+$/.test(path) && method === "DELETE") {
       const bucket = decodeURIComponent(path.split("/").pop());
-      for (const p of Array.isArray(body?.prefixes) ? body.prefixes : []) { delete media[`${bucket}/${p}`]; try { onUpload?.(`${bucket}/${p}`, null); } catch { /* ignore */ } }
+      for (const p of Array.isArray(body?.prefixes) ? body.prefixes : []) dropFile(`${bucket}/${p}`);
       return { status: 200, body: [] };
     }
     if (up && method === "DELETE") {
       const key = `${decodeURIComponent(up[1])}/${decPath(up[2])}`;
-      if (uploaded.has(key)) { delete media[key]; uploaded.delete(key); try { onUpload?.(key, null); } catch { /* ignore */ } }
+      dropFile(key);
       return { status: 200, body: [{ name: key }] };
     }
     const obj = /^\/storage\/v1\/object\/(?:sign\/|public\/|authenticated\/)?([^/]+)\/(.+)$/.exec(path);
@@ -910,16 +907,14 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     throw unsupported(`storage ${method} ${path.slice(0, 80)}`);
   }
 
-  // ── edge functions: the assistant answers in the page; the rest say what a deployment would do ──
+  // ── server functions: the assistant answers in the page; the rest do their part here and say what would have been sent ──
   async function fn(name, body) {
     st.functions++;
     seen("POST functions/" + name.slice(0, 60));
     const ai = assistant ? await assistant(name, body, me, tables) : null;
     if (ai) return { status: 200, body: ai };
-    const r = serverFeature ? await serverFeature(name, body, me, tables) : null;
+    const r = serverFeature ? await serverFeature(name, body, db) : null;
     if (r) {
-      for (const w of r.writes || []) logRow(w.table, w.op, w.row, w.old);
-      for (const tbl of new Set((r.writes || []).map((w) => w.table))) written(tbl);
       if (r.note) notify?.(r.note);
       return { status: r.status, body: r.body };
     }
@@ -952,6 +947,7 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
   // ── one request to the Supabase host ──
   async function handle(method, url, headers, bodyText, rawBody) {
     const path = url.pathname;
+    readable = new Map();
     let body = null;
     if (bodyText != null && bodyText !== "") {
       try { body = JSON.parse(bodyText); } catch { body = undefined; }
@@ -965,7 +961,7 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
       }
       const args = method === "GET" ? Object.fromEntries(url.searchParams) : (body && typeof body === "object" ? body : {});
       seen(`POST rpc/${name}`);
-      const r = RPC[name](args);
+      const r = run(() => RPC[name](args));
       return { status: 200, body: r === undefined ? null : r };
     }
     if (path.startsWith("/rest/v1/")) {
@@ -1065,30 +1061,45 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
   Object.defineProperty(simFetch, "name", { value: "fetch" });
   window.fetch = simFetch;
 
-  // ── XMLHttpRequest: only this page's own address goes through ──
+  // ── XMLHttpRequest: this page's own address goes through; an upload to the in-page file address is kept in this browser ──
   const XHR = window.XMLHttpRequest;
   const xhrOpen = XHR && XHR.prototype.open, xhrSend = XHR && XHR.prototype.send;
+  const finish = (x, status, type) => {
+    try {
+      Object.defineProperty(x, "readyState", { configurable: true, value: 4 });
+      Object.defineProperty(x, "status", { configurable: true, value: status });
+      x.dispatchEvent(new Event("readystatechange"));
+      x.dispatchEvent(new ProgressEvent(type));
+      x.dispatchEvent(new ProgressEvent("loadend"));
+    } catch { /* ignore */ }
+  };
+  async function receive(x, key, blob) {
+    // A moment that lets the progress bar be seen, longer for a larger file.
+    const size = blob?.size || 0, steps = 8, total = Math.min(1400, 260 + size / 9000);
+    for (let i = 1; i <= steps; i++) {
+      await new Promise((r) => setTimeout(r, total / steps));
+      x.upload.dispatchEvent(new ProgressEvent("progress", { lengthComputable: true, loaded: Math.round(size * i / steps), total: size }));
+    }
+    try { await keepFile(key, blob); finish(x, 200, "load"); } catch (e) { finish(x, e.status || 500, "load"); }
+  }
   if (XHR) {
     XHR.prototype.open = function (method, u, ...rest) {
-      let ok = false;
-      try { const x = new URL(String(u), location.href); ok = x.origin === location.origin || x.protocol === "blob:" || x.protocol === "data:"; } catch { ok = false; }
+      let ok = false; this.__demoFile = null;
+      try {
+        const x = new URL(String(u), location.href);
+        ok = x.origin === location.origin || x.protocol === "blob:" || x.protocol === "data:";
+        if (x.hostname.endsWith("." + FILE_HOST) && String(method).toUpperCase() === "PUT") this.__demoFile = decPath(x.pathname.slice(1));
+      } catch { ok = false; }
       this.__simBlocked = ok ? null : String(u).slice(0, 160);
       return xhrOpen.call(this, method, ok ? u : location.href, ...rest);   // never sent: see send()
     };
     XHR.prototype.send = function (b) {
       if (!this.__simBlocked) return xhrSend.call(this, b);
       st.calls++;
+      if (this.__demoFile) { receive(this, this.__demoFile, b); return undefined; }
       report({ kind: "xhr", method: "XHR", path: this.__simBlocked, detail: "XMLHttpRequest to another address" });
-      const x = this;
-      setTimeout(() => {
-        try {
-          Object.defineProperty(x, "readyState", { configurable: true, value: 4 });
-          Object.defineProperty(x, "status", { configurable: true, value: 0 });
-          x.dispatchEvent(new Event("readystatechange"));
-          x.dispatchEvent(new ProgressEvent("error"));
-          x.dispatchEvent(new ProgressEvent("loadend"));
-        } catch { /* ignore */ }
-      }, 0);
+      setTimeout(() => finish(this, 0, "error"), 0);
+      return undefined;
     };
   }
 
@@ -1144,8 +1155,9 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     if (RealES) window.EventSource = RealES;
     if (installed === api) installed = null;
   };
-  const api = { stats, reset, uninstall, media: () => ({ ...media }), written };
+  const api = { stats, reset, uninstall, media: () => ({ ...media }) };
   installed = api;
+  startNotice(db);
   try {
     // For the run report and the automated checks: counts and paths only, never rows.
     Object.defineProperty(window, "__DEMO_BACKEND_STATS__", { configurable: true, enumerable: false, value: stats });

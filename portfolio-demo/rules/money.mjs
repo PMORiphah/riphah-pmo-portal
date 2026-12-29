@@ -34,7 +34,6 @@ export const MONEY_RULES = [
   ["speech: codes", String.raw`t = t.replace(/\bPKR\s*([\d,]+\.?\d*)/g,`, String.raw`const unit = (u) => ({ K: " thousand", M: " million", B: " billion" })[u];
   t = t.replace(/\b(?:PKR|USD|GBP|AED)\s*([\d,.]*\d)\s?([KMB])\b/g, (_, d, u) => d + unit(u) + " " + __dmCoin(true)).replace(/(\d)\s?([KMB])\b/g, (_, d, u) => d + unit(u));
   t = t.replace(/\b(?:PKR|USD|GBP|AED)\s*([\d,]+\.?\d*)/g,`],
-  ["Markdown: number cells", String.raw`const NUMERIC = /^[\s\d.,:%+\-–/()PKRMkmbn*_]*$/;`, String.raw`const NUMERIC = /^(?:PKR|USD|GBP|AED|[\s\d.,:%+\-–/()KMBkmbn*_])*$/;`],
 
   // ── axes ──
   ["SCurve: axis", 'const yFmt = (v) => !v ? "0" : Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(Math.round(v / 1e5) % 10 ? 1 : 0)}M` : `${+(v / 1e3).toFixed(0)}K`;', "const yFmt = (v) => __dmM(v);"],

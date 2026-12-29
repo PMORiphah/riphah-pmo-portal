@@ -1,6 +1,5 @@
 // Portfolio demo: the sample presentations of PMO Workspace > Presentations. This part is loaded before the portal, which reads
 // the list once (rules/decks.mjs). The slides are drawn from the demo's own data in the moment a deck is opened (decks/).
-import mediaFiles from "../data/media.json";
 import { ALL } from "../decks/index.js";
 import { deckData } from "../decks/data.js";
 import { CSS, play, ready, still } from "../decks/player.js";
@@ -21,7 +20,7 @@ function fresh() {
   const b = loadBrand(), low = (a) => a.map((s) => s.toLowerCase()), [s1, sN] = b.site === "campus" ? ["Site", "Sites"] : SITE_WORDS[b.site], [m1, mN] = low(MANAGER_WORDS[b.manager] || MANAGER_WORDS.pm);
   const rules = textRules({ ...b, currency: "PKR" }); if (b.site !== "campus" && b.site !== "site") rules.push([/\bsites\b/g, sN.toLowerCase()], [/\bSite\b/g, s1], [/\bsite\b/g, s1.toLowerCase()]);
   setWords(rules.length ? (s) => rules.reduce((x, [re, to]) => x.replace(re, to), s) : null);
-  photos ||= Object.fromEntries(Object.keys(mediaFiles).filter((k) => /skills-lab.*\.(jpe?g|webp|png)$/i.test(k)).map((k) => [k, blobOf(mediaFiles[k])]));
+  photos ||= Object.fromEntries(Object.entries(window.__FRONT__?.files("project-attachments/") || {}).filter(([k]) => /skills-lab.*\.(jpe?g|webp|png)$/i.test(k)));   // blob: addresses, start/early.js
   D = deckData(window.__DEMO__?.tables || {}, { brand: { ...window.__DEMO_BRAND__, name: b.name, logo: b.logo }, media: photos, today: DAY, words: { site: s1.toLowerCase(), sites: sN.toLowerCase(), Site: s1, Sites: sN, manager: m1, managers: mN, office: OFFICE_WORDS[b.office] || "PMO" } });
   pics = new Map(); for (const u of pages.values()) URL.revokeObjectURL(u); pages = new Map();
   // Only what can be told with the data of this moment: a deck without its project, a slide without its figures is not offered.
@@ -30,7 +29,6 @@ function fresh() {
 /** The portal keeps this list and reads it again each time the page is drawn. */
 const list = (window.__DEMO_DECKS__ = []);
 function offer() { list.splice(0, list.length, ...[...decks].sort((a, b) => b.sort.localeCompare(a.sort)).map((d) => ({ id: d.id, title: d.title, sub: d.sub, date: d.date, sort: d.sort, slides: d.slides.length, cat: d.cat, pdf: true }))); }
-function blobOf(uri) { const [head, b64] = uri.split(","), bin = atob(b64), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return URL.createObjectURL(new Blob([bytes], { type: head.slice(5, -7) })); }
 /** The page's own font rules for the four typefaces of the slides, with the font inside each rule. */
 function fontRules() {
   if (faces) return faces; const out = [];

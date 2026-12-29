@@ -53,26 +53,17 @@ export const RULES = [
   ["public jwt", /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, "demo-public-key"],
   // Addresses of the real systems.
   ["portal url", "https://pmoriphah.github.io/riphah-pmo-portal/", DEMO_SITE],
-  ["repo name", "PMORiphah/riphah-pmo-portal", "your-organisation/projects-portal"],
   ["preview base", "/riphah-pmo-portal/preview/", "/"],
-  ["base path", "/riphah-pmo-portal/", "/"],
   ["proposal portal", /https?:\/\/pmo\.riphah\.edu\.pk\/?[A-Za-z/-]*/g, "https://proposals.example.org/"],
   ["proposal host", "pmo.riphah.edu.pk", "proposals.example.org"],
   ["mail domain", /[A-Za-z0-9._%+-]+@riphah\.edu\.pk/g, "pmo@example.org"],
   // Real site lists and examples that live in the portal's code (each rule names its file).
-  ["App: proposal-site map", /\{ "rih sihala":"RIH"[^}]*\}/, '{ "north campus":"Northbridge" }'],
-  ["PastProjects: site spellings", /\{ "g7":"G-7",[^}]*\}/, '{ "north bridge":"Northbridge", "lake side":"Lakeside" }'],
   ["PastProjects: import help", "Al-Mizan, G-7, I-14, GGC, Lahore, Malakand, PRH, RIH, MHH. 'G7' and 'Al mizan' are read as G-7 and Al-Mizan.",
     "Northbridge, Lakeside, Hillview, Riverside Hospital, Eastgate, Westfield. 'North bridge' is read as Northbridge."],
   ["PastProjects: code example", "e.g. IT.261104-01", "e.g. ET.271010-01"],
-  ["Inventory: plants", /"1100": "Trust Islamabad\/Rawalpindi",[\s\S]*?"2100": "Riphah",/, '"1100": "North Region", "1200": "Central Region", "1300": "South Region", "2100": "Group",'],
-  ["App: import example", '"New Academic Block - Islamabad"', '"New Academic Block - Northbridge"'],
-  ["App: import region", '"Islamabad",           // Region', '"North Region",        // Region'],
-  ["App: tour sample code", '"IT.261297-04"', '"ET.272010-05"'],
   ["App: name placeholder", "e.g. Ahmed Khan", "e.g. Sam Carter"],
   ["App: username placeholder", "e.g. PM_Ahmed", "e.g. PM_Sam"],
   ["Ask: sample question", "What are the risks on Ferozpur?", "What are the risks on the Clinical Skills Lab?"],
-  ["project ref", /prmxkecomqqngvrmytcj/g, "demo-project"],
   ["file host", ".r2.cloudflarestorage.com", ".files.demo.invalid"],
   // Offline and demo-only behaviour.
   // The fonts are embedded in the page (build.mjs); the portal's Google Fonts link is not added at all.
@@ -122,7 +113,6 @@ export const RULES = [
   ["short name", "Riphah PMO", "Projects Office"],
   ["org word", /\bRiphah\b/g, "University"],
   ["org lower", /\briphah\b/g, "university"],
-  ["institute", /\bIIMCT\b/g, "Institute"],
 ];
 
 // Shared across Vite's copy of this module (it bundles the config) and build.mjs's copy.

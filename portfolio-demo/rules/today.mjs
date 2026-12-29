@@ -16,7 +16,7 @@ export const TODAY_RULES = [
   ["AskPanel: tour offer for every role", 'if (tourRole && TOUR_RE.test(question)', 'if (TOUR_RE.test(question)'],
   // The demo's shell drives the portal through this object (guided tour, "back to where I was", statistics).
   ["App: navigation for the demo", "tutorial_last_step: i + 1 }); },\n  };\n",
-    "tutorial_last_step: i + 1 }); },\n  };\n  if (window.__DEMO__) { window.__DEMO__.nav = { ...tourNav, setPage: navigateToPage, closeProject: () => setSelectedProjectId(null), setTab: (pg, tab) => { if (pg === 'cmd') { setDashTab(null); requestAnimationFrame(() => setDashTab(tab)); } } }; window.__DEMO__.view = { page, projectId: selectedProjectId }; window.__DEMO__.openProject = openProject; window.__DEMO__.onView?.(page, selectedProjectId); }\n"],
+    "tutorial_last_step: i + 1 }); },\n  };\n  if (window.__DEMO__) { window.__DEMO__.nav = { ...tourNav, setPage: navigateToPage, closeProject: () => setSelectedProjectId(null), setTab: (pg, tab) => { if (pg === 'cmd') { setDashTab(null); requestAnimationFrame(() => setDashTab(tab)); } }, openUpdates: (id) => { setDiscussionProjectId(id); navigateToPage('upd'); }, openReview: (id) => { deepReviewId.current = id; navigateToPage('review'); }, openReport: (id) => { setReportPopupDone(true); setReportsPinned(true); setOpenReport(id); setPage('reports'); } }; window.__DEMO__.view = { page, projectId: selectedProjectId }; window.__DEMO__.openProject = openProject; window.__DEMO__.onView?.(page, selectedProjectId); }\n"],
   // ── people: the names the portal falls back to when Team & About has none ──
   ["team: head", /"Mr\. Yahya Khan"/g, '"Dr. Ayesha Hartley"'],
   ["team: manager", /"Mr\. Owais Javed"/g, '"Usman Clarke"'],
@@ -42,6 +42,8 @@ export const TODAY_RULES = [
   // ── project IDs: ET (Trust) and EU (University) instead of the real prefixes ──
   ["IDs: read", "const s = key(id), m = s.match(/^(IT|RU)[.\\s]*(\\d{2})(\\d{4})[-/]/);", "const s = key(id), m = s.match(/^(ET|EU)[.\\s]*(\\d{2})(\\d{4})[-/]/);"],
   ["IDs: organisation", '/^IT/.test(s) ? "Trust" : /^RU/.test(s) ? "Riphah" : null', '/^ET/.test(s) ? "Trust" : /^EU/.test(s) ? "University" : null'],
+  // Every centre of the demo has a start: 1… is the University, 2…, 3010 and the central ones are the Trust.
+  ["IDs: every centre", 'if (!c || !yy || !/^[12]/.test(c)) return "";', 'if (!c || !yy) return "";'],
   ["IDs: start", 'return `${c[0] === "1" ? "IT" : "RU"}.${yy}${c.slice(0, 4)}-`;', 'return `${c[0] === "1" ? "EU" : "ET"}.${yy}${c.slice(0, 4)}-`;'],
   ["IDs: is a start", "/^(IT|RU)\\.\\d{6}-$/", "/^(ET|EU)\\.\\d{6}-$/"],
   ["IDs: benefit example", 'placeholder="IT.271107-01"', 'placeholder="ET.272010-01"'],
@@ -49,4 +51,63 @@ export const TODAY_RULES = [
   // ── addresses and words on screen ──
   ["sign-in domain", /(?<![@\w.])riphah\.edu\.pk/g, "example.org"],
   ["App: about, data", "Kept in a secure cloud database in Singapore; each role sees only what it is allowed to", "In your own secure cloud database; each role sees only what it is allowed to"],
+  // ── windows that open by themselves at sign-in stay closed: the start screen, the tour and a change of role come first ──
+  // (one quiet card per role instead: src/demoNotice.js)
+  ["App: no report window at sign-in", "const reportPopupShowing = !!session &&", "const reportPopupShowing = !window.__DEMO__ && !!session &&"],
+  ["App: no request window at sign-in", "const asksOpen = asks.length > 0 &&", "const asksOpen = !window.__DEMO__ && asks.length > 0 &&"],
+  // ── proposals and SAP are read by themselves; the demo needs no browser extension for it ──
+  ["sync: read now", "export async function readNow(site) {", "export async function readNow(site) {\n  if (window.__DEMO__) return { state: \"ok\", at: Date.now() };"],
+  ["PMO Review: how it is read", `HOW = "PMO Sync reads E-PDD every 30 minutes while the PMO's Chrome is open and signed in to E-PDD.";`, `HOW = "E-PDD is read every 30 minutes, by itself.";`],
+  ["PMO Review: link to the form", "<a href={row.epdd_url} target", '<a href={row.epdd_url || "https://proposals.example.org/"} target'],
+  ["SAP Check: not read yet", `message="Sign in to the PS Dashboard in the Chrome that has PMO Sync. The figures appear here within a minute, and every 30 minutes after that."`, `message="SAP is read every 30 minutes, by itself. The figures appear here after the first reading."`],
+  ["SAP Check: read", "projects compared · PS read ${when(readAt)}", "projects compared · SAP read ${when(readAt)}"],
+  ["SAP Check: late", "PS has not been read since then. Sign in to the PS Dashboard in the Chrome that has PMO Sync.", "SAP has not been read since then."],
+  ["SAP Check: available", ". PS shows ${m.over.length", ". SAP shows ${m.over.length"],
+  ["SAP Check: gone", '"No longer in PS"', '"No longer in SAP"'],
+  ["SAP Check: subtitle", "SAP figures from the PS Dashboard beside the portal's", "SAP's figures beside the portal's"],
+  // ── files stay in this browser: 25 MB each, and no words about a storage provider ──
+  ["upload limit", "export const R2_UPLOAD_MAX = 500 * 1024 * 1024;", "export const R2_UPLOAD_MAX = 25 * 1024 * 1024;"],
+  ["App: upload limit", 'const UPLOAD_LIMIT = R2_UPLOADS ? "500 MB" : "50 MB";', 'const UPLOAD_LIMIT = "25 MB";'],
+  ["App: storage bar", "of 10 GB free (Cloudflare R2) (", "of 10 GB ("],
+  ["App: storage nearly full", "Approaching the 10 GB free storage on Cloudflare R2. Beyond it R2 bills about US$0.015 per GB a month; nothing stops working.", "Approaching the 10 GB of storage. Nothing stops working beyond it."],
+  ["PRs: upload limit", "if (raw.size > 50 * 1024 * 1024)", "if (raw.size > 25 * 1024 * 1024)"],
+  ["PRs: upload limit, words", "should be under 50 MB.", "should be under 25 MB in this demo."],
+  // ── nothing is sent: the pages' own "sent" lines say what would happen ──
+  ["User Management: invited", "`Invite email sent to ${form.email}.`", "`Account added. In your own portal the invitation would now go to ${form.email}.`"],
+  ["Monthly Report: e-mailed", 't: `Emailed to ${r.emailed} ${r.emailed === 1 ? "person" : "people"}.${', 't: `In your own portal this would now e-mail ${r.emailed} ${r.emailed === 1 ? "person" : "people"}. This demo sends nothing.${'],
+  ["Monthly Report: published", "`Published to ${r.count}. Push sent to ${r.pushed}.`", '`Published to ${r.count} ${r.count === 1 ? "person" : "people"}. They see it at their next sign-in: switch the role to look at it as they do.`'],
+  ["Monthly Report: shared", "`${r.added} added and notified.`", "`${r.added} added.`"],
+  ["Past Projects: status sent", "It is in the thread below, and whoever asked is emailed.", "It is in the thread below, where whoever asked reads it."],
+  ["welcome e-mail: test", "`Test sent to ${r.sent_to} only (no CC). Nobody's password was changed.`", "`In your own portal a test would now go to ${r.sent_to} only. This demo sends nothing.`"],
+  ["welcome e-mail: send", '`Sent to ${r.sent_to}${r.cc ? `, copied to ${r.cc}` : ""}.${r.password_set ? ` ${first}\'s password is now the one in the email.` : ""}`', '`In your own portal this would now go to ${r.sent_to}${r.cc ? `, copied to ${r.cc}` : ""}. This demo sends nothing.`'],
+  // the assistant's button stands in the last corner: the end of a project page leaves it room, so it covers nothing
+  ["project page: room at the end", '<div ref={setScrollEl} className="pmo-scroll" style={{ flex:1,', '<div ref={setScrollEl} className="pmo-scroll" style={{ flex:1, paddingBottom:84,'],
+  // the files are in this page: "Download a copy" saves one, a new tab would only show it
+  ["documents: download", "const handleForceDownload = (att) => openInNewTab(att, true);", 'const handleForceDownload = async (att) => { try { window.__demoSave(await getSignedUrl(att, false), att.file_name); } catch (e) { setErr(e.message); } };'],
+  ["PMO Review: save a file", "if (w) w.location.href = url; else window.location.href = url;\n    } catch (e) { if (w) w.close(); setFileErr(e.message); }", "if (w) w.location.href = url; else window.__demoSave(url, f.file_name);\n    } catch (e) { if (w) w.close(); setFileErr(e.message); }"],
+  ["gallery: download", 'window.open(`${url}${sep}download=${encodeURIComponent(item.file_name)}`, "_blank");', "window.__demoSave(url, item.file_name);"],
+  ["site visit: download", 'if (u) window.open(u, "_blank");', "if (u) window.__demoSave(u, m.file_name);"],
+  // nobody is written to from the demo
+  ["chat: e-mail line 1", "{viewer ? `${pm.full_name || pm.username} and the PMO are emailed when you send.`", "{viewer ? `In your own portal ${pm.full_name || pm.username} and the PMO would get an e-mail.`"],
+  ["chat: e-mail line 2", ": isPMO ? `${pm.full_name || pm.username} is emailed when you send.` : \"The PMO is emailed when you send.\"}", ": isPMO ? `In your own portal ${pm.full_name || pm.username} would get an e-mail.` : \"In your own portal the PMO would get an e-mail.\"}"],
+  ["follow-up: e-mail line 1", "`${row.pm_name} and the PMO are emailed when you post.` : \"The PMO is emailed when you post.\")", "`In your own portal ${row.pm_name} and the PMO would get an e-mail.` : \"In your own portal the PMO would get an e-mail.\")"],
+  ["follow-up: e-mail line 2", "`${row.pm_name} is emailed when you post.` : \"This project has no manager, so nobody is emailed.\")", "`In your own portal ${row.pm_name} would get an e-mail.` : \"This project has no manager, so nobody would get an e-mail.\")"],
+  ["follow-up: e-mail line 3", ": \"The PMO is emailed when you post.\"}", ": \"In your own portal the PMO would get an e-mail.\"}"],
+  ["Ask status: who is e-mailed", "viewer ? `${pm} and the PMO are emailed.` : `${pm} is emailed.`;", "viewer ? `In your own portal ${pm} and the PMO would get an e-mail.` : `In your own portal ${pm} would get an e-mail.`;"],
+  ["status form: who is e-mailed", "`The PMO and ${others.join(\" and \")} are emailed when you send.` : \"The PMO is emailed when you send.\"", "`In your own portal the PMO and ${others.join(\" and \")} would get an e-mail.` : \"In your own portal the PMO would get an e-mail.\""],
+  ["Ask update: who is e-mailed", "{to.length === 1 ? \"is\" : \"are\"} emailed and asked for {need}.", "would get an e-mail in your own portal, asking for {need}."],
+  ["update form: who is e-mailed", "`the PMO and ${others.join(\" and \")} are emailed` : \"the PMO is emailed\"", "`in your own portal the PMO and ${others.join(\" and \")} would get an e-mail` : \"in your own portal the PMO would get an e-mail\""],
+  ["the assistant's button covers no Send button", "(compact ? 44 : 62)", "(compact ? 58 : 132)"],
+  ["welcome e-mail: whose projects", /(?:Riphah|University)(&rsquo;|')s (FY 2026-27 )?capital projects/g, "the organisation$1s $2capital projects"],
+  ["welcome e-mail: which account", /(their|your) (?:Riphah|University) (Google account|account|address)/g, "$1 work $2"],
+  ["Monthly Report: shared with", /Each person gets a push and sees the report at their next sign-in\.|People you add get a push and a pop-up at their next sign-in\./g, "They see the report at their next sign-in; in your own portal they also get a notification."],
+  // the office's own tools and places in sentences a visitor can meet
+  ["words: the reader extension", /\bby PMO Sync in the PMO's own Chrome\b/g, "by the PMO's browser extension"],
+  ["words: the reader extension 2", /\bPMO Sync\b(?= (?:does not answer|is in this browser|reads))/g, "The browser extension"],
+  ["words: the PMO queue", /\bManage PMO Form\b/g, "the PMO queue"],
+  ["words: rupees in the benefits form", "must be amounts in rupees (numbers only)", "must be amounts (numbers only)"],
+  ["words: rupees in the project form", "(PKR, full rupees)", "(PKR)"],
+  ["payments: a rounding difference is not an amount", "${before > 0 ? ` · includes PKR", "${before >= 1 ? ` · includes PKR"],
+  // the same sum written the other way round: a shortened name can then never spell a site code of the real office
+  ["glass: order of a sum", "(R) => R - 7 * U", "(R) => -7 * U + R"],
 ];
