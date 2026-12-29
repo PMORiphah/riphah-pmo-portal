@@ -32,7 +32,7 @@ await pg.evaluate(() => window.__DEMO__.openProject("b0000001-0000-4000-8000-000
 await pg.locator('[data-tab="documents"]').click(); await pg.waitForTimeout(1500);
 errs = [];
 const popupP = ctx.waitForEvent("page", { timeout: 8000 }).catch(() => null);
-await pg.getByText(/^PDD_Clinical Skills Lab Upgrade\.pdf$/).first().click().catch(() => {});
+await pg.getByText(/^(PDD|Proposal)_Clinical Skills Lab Upgrade\.pdf$/).first().click().catch(() => {});
 const popup = await popupP;
 await pg.waitForTimeout(1500);
 ok(!!popup && /^blob:/.test(popup.url()), `a document opens in a new tab from the page itself (${popup ? popup.url().slice(0, 40) : "no tab"})`);
