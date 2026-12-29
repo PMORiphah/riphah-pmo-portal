@@ -11,6 +11,7 @@ import { CARDS } from "./cards.js";
 import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
 import { understand } from "./question.js";
 import { markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
+import { groupProjects, groupTurn, groupsBehind, notKept, readGroup } from "./groups.js";
 import { viewOf } from "./view.js";
 import { findPeriod } from "./period.js";
 import { CURRENCIES, compact } from "../demoWords.js";
@@ -140,7 +141,7 @@ SAID.push([/\b(?:show|tell|give) me (?:everything|all|anything)(?: you (?:know|h
   [/\bcontact(?: details| number)? (?:of|for) the manager of\b/i, "who manages"], [/\bhow mcuh\b/i, "how much"], [/\brelased\b/i, "released"]);
 const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }, NTH_ONE = /\b(?:the )?(first|second|third|fourth|fifth|sixth|last) (?:one|supplier|vendor|person|manager|task|item|site|project|year)\b/i;
 /** The first column of the table in an answer: what "the second one" points to. */
-const firstColumn = (answer) => String(answer).split("\n").filter((l) => /^\|/.test(l)).slice(2).map((l) => l.split("|")[1].replace(/\*\*/g, "").trim()).filter(Boolean);
+const firstColumn = (answer) => { const lines = String(answer).split("\n").filter((l) => /^\|/.test(l)), at = Math.max(1, (lines[0] || "").split("|").findIndex((x) => x.trim() === "Project")); return lines.slice(2).map((l) => (l.split("|")[at] || "").replace(/\*\*/g, "").trim()).filter(Boolean); };
 /** A project manager asks for a project of somebody else: say so, and do not guess at one with a similar name. */
 function notYours(v, text, tables) {
   if (!v.isManager) return null;
@@ -187,7 +188,20 @@ function exchanged(v, text, last) {
   if (to === from) return { ...reply(`The figures are in ${from} already.`, next, "demo") };
   if (!amount) return { ...reply(`Press **Make it yours** in the bar above and choose the ${CURRENCIES[to].label}: every figure of the portal changes at once, my answers too.`, next, "demo") };
   const many = CURRENCIES[to].many, base = parseFloat(amount[1].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[amount[2]] || 1) * rateNow(), r = CURRENCIES[to].rate, one = rateNow() / r;
-  return { ...reply(`${from}\u00a0${amount[1]}${amount[2]} is about **${compact(base / r)} ${many}** at the demo's sample rate (${one >= 1 ? `1 ${CURRENCIES[from]?.one || from} = ${+one.toFixed(4)} ${many}` : `1 ${CURRENCIES[to].one} = ${+(1 / one).toFixed(4)} ${CURRENCIES[from]?.many || from}`}). **Make it yours**, in the bar above, shows the whole portal in ${many}.`, next, "demo") };
+  return { ...reply(`${from}\u00a0${amount[1]}${amount[2]} is about **${compact(base / r)} ${many}** at the demo's sample rate (${one >= 1 ? `1 ${CURRENCIES[from]?.one || from} = ${+one.toFixed(4)} ${one === 1 ? CURRENCIES[to].one : many}` : `1 ${CURRENCIES[to].one} = ${+(1 / one).toFixed(4)} ${CURRENCIES[from]?.many || from}`}). **Make it yours**, in the bar above, shows the whole portal in ${many}.`, next, "demo") };
+}
+
+const SIGNS = { "€": "euro", "£": "pound", "$": "dollar" }, SIZE = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, mio: 1e6, million: 1e6, millions: 1e6, bn: 1e9, billion: 1e9 };
+/** A sum in another of the demo's currencies, counted over into the one of the page. → { text, note } or null */
+function inHomeCurrency(raw) {
+  const words = Object.keys(CODE_OF).sort((a, b) => b.length - a.length).join("|"), num = "(\\d[\\d,.]*)\\s*(k|thousand|mn|mio|m|millions?|bn|billion)?";
+  const m = new RegExp(`(?:([€£$])\\s?|\\b(${words})\\s)${num}(?![\\w%])`, "i").exec(raw), n = m ? null : new RegExp(`(?<![\\w.,])${num}\\s*(?:([€£$])|(${words})\\b)`, "i").exec(raw), hit = m || n;
+  if (!hit) return null;
+  const [sign, word, digits, size] = m ? [m[1], m[2], m[3], m[4]] : [n[3], n[4], n[1], n[2]], code = CODE_OF[SIGNS[sign] || word.toLowerCase()], home = brandNow().currency;
+  if (!code || code === home || !CURRENCIES[home]) return null;
+  const amount = Number(digits.replace(/,(?=\d{3})/g, "").replace(/[.,]$/, "")) * (SIZE[(size || "").toLowerCase()] || 1), here = (amount * CURRENCIES[code].rate) / rateNow(); if (!Number.isFinite(here)) return null;
+  const label = (x, c) => `${compact(x)} ${CURRENCIES[c].many}`;
+  return { text: `${raw.slice(0, hit.index)}${Math.round(here)} ${CURRENCIES[home].many}${raw.slice(hit.index + hit[0].length)}`, note: `${upperFirst(label(amount, code))} ${here === amount ? "are" : "are about"} ${label(here, home)} at the demo's sample rate.` };
 }
 
 // ── going on with the talk (talk.js keeps its conditions) ──
@@ -286,7 +300,7 @@ export function ask(v, body, me, tables) {
     const out = { answer: quoted(r.answer).replace(/ (?:are|is) with “([^”]+)” in the name/, (m, x) => `${/ is /.test(m) ? " has" : " have"} “${x}” in the name`), headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
     const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
-    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) : null, whole: r.whole });
+    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) : null, whole: r.whole, groups: r.groups || (!talk && q && !lost.test(r.kind || "") ? groupsBehind(v, q) : null) });
     return out;
   };
   // "Which projects?" after an answer about their budget: that answer, with its list.
@@ -301,6 +315,12 @@ export function ask(v, body, me, tables) {
   if (other) return done(other);
   const rate = exchanged(v, raw, last);
   if (rate) return done(rate);
+  // "Over 100 thousand euros" on a page in dollars: the amount is counted over at the sample rate, and the answer says so.
+  const abroad = body?.counted ? null : inHomeCurrency(raw);
+  if (abroad) {
+    const r = ask(v, { ...body, question: abroad.text, counted: true }, me, tables), known = turns.get(r.answer);
+    if (!/^(?:not understood|found|off topic|nonsense|demo)$/.test(r.kind || "")) { const out = { ...r, answer: `${r.answer}\n\n*${abroad.note}*` }; if (known) turns.set(out.answer, known); return out; }
+  }
   const bar = ownBar(v, raw);
   if (bar) return done(bar);
   // "Approved by finance and late": the portal keeps where a project stands, not each signature. Say so, then answer the rest.
@@ -311,6 +331,9 @@ export function ask(v, body, me, tables) {
   if (sketch) return done(sketch, q.on);
   const asked = change(text, v, q);
   if (asked) return done(asked, q.on);
+  // By site, by manager, by month …: an answer for each group, and the turns that go on with it (groups.js).
+  const turn = groupTurn(v, q, ctx), grouped = turn?.back || turn?.why ? groupProjects(v, ctx, turn) : turn;
+  if (grouped) { q.back = false; return done(grouped, grouped.on || {}); }
   if (last && !body?.half) {
     const r = onWith(v, q, ctx, text, me, tables);
     if (r?.passed) return r;
@@ -325,6 +348,8 @@ export function ask(v, body, me, tables) {
   if (plainly?.ok && plainly.ask === "figure" && !q.on.project && ((plainly.part && plainly.conds.length && /^(?:rel|paid)$/.test(plainly.field)) || plainly.conds.some((c) => c.kind === "year"))) { const t = { ...nextTalk(null, plainly, {}), over: "appr" }, r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   if (stage?.ok && /^(?:|list|count)$/.test(stage.ask) && stage.conds.some((c) => /^(?:finance|management|executive|noProposal)$/.test(c.id)) && !/ proposals? (?:are|is|were|was) | which proposals | what (?:is|are) (?:the )?(?:\w+ )?review /.test(q.full)) { const t = nextTalk(null, stage, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   for (const f of [aboutDemo, roles, howTo, whereIs]) {
+    // "What is management review?" asks for the stage, not for what senior management may do.
+    if (f === roles && / (?:management|executive|finance|director|df|ed|mt) reviews? /.test(q.full)) continue;
     if (f === whereIs && / (differ|difference|differences) /.test(q.full)) continue; const r = f(v, q); if (r) return done(r, q.on); }
   if (OFF_TOPIC.test(q.full) && !q.any && !q.back) return done(reply("I only know this portfolio: its projects, budgets, dates, documents, photos and people. Ask me something about those.", starters(v), "off topic"));
   // A question that goes on with a list of the engine belongs to the engine ("which of them is the largest?").
@@ -355,6 +380,8 @@ export function ask(v, body, me, tables) {
     if (tail) { const a = known(tail[1]); if (a) return done({ ...a, answer: `${a.answer}\n\nOpen a project to see what stands behind it.` }, q.on); }
     if (and) { const a = known(and[1]), b = known(and[2]); if (a || b) return done(a && b && a.answer !== b.answer ? { ...a, answer: `${a.answer}\n\n${b.answer}`, sources: [...a.sources, ...b.sources].slice(0, 4), projects: [...new Map([...a.projects, ...b.projects].map((x) => [x.id, x])).values()].slice(0, 6) } : a || b, q.on); }
   }
+  const lone = readGroup(q, v);
+  if (lone?.rest && !lone.two) return done(notKept(v, lone.kind, lone.rest.split(" ").length < 4 && !/^(?:time|name|where|who|stage|priority|finish|start|risks?|project|budget)$/.test(lone.rest) ? lone.rest : ""), {});
   return done(lastResort(v, q, r.miss), q.on);
 }
 export { starters };
