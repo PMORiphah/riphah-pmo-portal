@@ -116,6 +116,10 @@ function lastResort(v, q, miss) {
 
 /** Turns of phrase the subjects do not know, in the words they do. */
 const SAID = [
+  [/\b(?:done|finished|closed|completed?) but (not (?:yet )?paid|nothing (?:is )?paid)\b/i, "closed and $1"],
+  [/\bwhen (?:will|would|is|are) (it|they|this|that|these|those|he|she)((?: (?:project|projects|one|ones))?)(?: be| going to be| all be)* (?:finished|done|completed?|ready|handed over)\b/i, (m, x, y) => `when ${/they|these|those/i.test(x) ? "do" : "does"} ${x}${y} finish`],
+  [/\b(?:cost|costs|costing|spent|spending) more than (?:was |it was |they were |is )?(?:planned|budgeted|approved|the budget|their budget)\b/i, "are over budget"],
+  [/\b(?:are |is |at )?(?:exactly )?100 ?(?:%|percent) (?:done|complete|completed|finished)\b/i, "are at least 100% complete"],
   [/\bwhat did (?:he|she|they) (?:say|write|report)(?: last)?\b/i, "what is the latest update on it"],
   [/^\W*(?:and |but |so )?why not\b\W*$/i, "why"],
   [/\b(projects?) (?:that )?(?:needs?|requires?|wants?) (?:an? |the |our |my |your )?(?:decision|approval|sign[- ]?off)\b/i, "$1 are waiting for a decision"],
@@ -316,7 +320,7 @@ export function ask(v, body, me, tables) {
   // "What is at management review?" is a question about the projects there, "no proposal yet" one about a stage.
   const plainly = !q.back ? readTalk(q, null, v) : null, stage = / (?:at|in|under|with|waiting|stuck|no|not|without|missing) /.test(q.full) ? plainly : null;
   // Two conditions in one question ("top priority projects that are late"): all of them count, none is dropped.
-  if (plainly?.ok && /^(?:|list|count)$/.test(plainly.ask) && / projects? /.test(q.full) && (plainly.conds.length > 1 || plainly.conds[0]?.kind === "either" || (plainly.conds[0]?.kind === "manager" && plainly.conds[0].not)) && !(plainly.conds.some((c) => c.id === "closed") && plainly.conds.some((c) => c.kind === "state")) && !/ (?:each|every|per|most|average) | by (?:site|campus|manager) /.test(q.full)) { const t = nextTalk(null, plainly, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
+  if (plainly?.ok && /^(?:|list|count)$/.test(plainly.ask) && / projects? /.test(q.full) && (plainly.conds.length > 1 || (plainly.conds[0]?.kind === "day" && q.period?.unit === "quarter" && !/ quarter$/.test(q.period.label)) || plainly.conds[0]?.kind === "either" || (plainly.conds[0]?.kind === "manager" && plainly.conds[0].not)) && !(plainly.conds.some((c) => c.id === "closed") && plainly.conds.some((c) => c.kind === "state")) && !/ (?:each|every|per|most|average) | by (?:site|campus|manager) /.test(q.full)) { const t = nextTalk(null, plainly, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   // "What percentage of the budget is spent at Hillview?", "what was approved last year?"
   if (plainly?.ok && plainly.ask === "figure" && !q.on.project && ((plainly.part && plainly.conds.length && /^(?:rel|paid)$/.test(plainly.field)) || plainly.conds.some((c) => c.kind === "year"))) { const t = { ...nextTalk(null, plainly, {}), over: "appr" }, r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   if (stage?.ok && /^(?:|list|count)$/.test(stage.ask) && stage.conds.some((c) => /^(?:management|executive|noProposal)$/.test(c.id)) && !/ proposals? (?:are|is|were|was) | which proposals | what (?:is|are) (?:the )?(?:\w+ )?review /.test(q.full)) { const t = nextTalk(null, stage, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }

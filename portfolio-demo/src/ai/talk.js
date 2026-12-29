@@ -10,7 +10,7 @@
 // nextTalk     the conditions of the turn before and the new ones, put together
 // tellTalk     the answer, counted from the rows that carry every condition
 // swapped      for the subjects that do not count projects (photos, payments of a month …): the question before with the new place, person or time in it
-import { STAGE, STOP_WORDS, bullets, countOf, dayText, listOf, lowWords, money, rateNow, share, sumOf, tableOf, upperFirst, wordsOf } from "./say.js";
+import { NUMBERS, STAGE, STOP_WORDS, bullets, countOf, dayText, listOf, lowWords, money, rateNow, share, sumOf, tableOf, upperFirst, wordsOf } from "./say.js";
 import { attention, chip, holdUp, page, pastChip, percentDone, projectSource } from "./facts.js";
 import { findPeriod } from "./period.js";
 
@@ -135,10 +135,11 @@ export function readTalk(q, prev, v) {
   // Every past project was approved once: there "approved" asks for the budget.
   if ([...out.conds, ...(prev?.conds || [])].some((c) => c.id === "past") && out.conds.some((c) => c.id === "approved")) { out.conds = out.conds.filter((c) => c.id !== "approved"); if (!wants) t = `${t}approved `; }
   // What is asked.
-  let top = take(/ (?:the )?(?:(?:top|largest|biggest|highest|most expensive|costliest) (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)|(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:largest|biggest|highest|most expensive))(?= )/), low = !top && take(/ (?:the )?(?:smallest|cheapest|lowest|least expensive|least)(?: (?:budget|amount|one|project|money))?(?= )/), big = !top && !low && take(/ (?:the )?(?:largest|biggest|highest|most expensive|costliest|greatest|top|most)(?: (?:budget|amount|one|project|money))?(?= )/);
+  const few = take(/ (?:the )?(?:(?:smallest|cheapest|lowest|least expensive) (?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)|(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:smallest|cheapest|lowest|least expensive))(?= )/);
+  let top = few || take(/ (?:the )?(?:(?:top|largest|biggest|highest|most expensive|costliest) (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)|(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:largest|biggest|highest|most expensive))(?= )/), low = few || (!top && take(/ (?:the )?(?:smallest|cheapest|lowest|least expensive|least)(?: (?:budget|amount|one|project|money))?(?= )/)), big = !top && !low && take(/ (?:the )?(?:largest|biggest|highest|most expensive|costliest|greatest|top|most)(?: (?:budget|amount|one|project|money))?(?= )/);
   const figures = FIGURE.filter(([k, re]) => (k !== "appr" || !out.conds.some((c) => c.id === "approved")) && re.test(t)).map(([k, re]) => (take(re), k));
   if ((big || low) && / risks? /.test(t)) big = low = null; // "the biggest risks" are risks
-  if (top || low || big) { out.ask = "rank"; out.low = !!low; out.limit = top ? q.limit || 5 : 0; out.field = figures[0] || "rec"; out.most = !figures[0] && / the (?:most|least) $/.test(q.full); }
+  if (top || low || big) { out.ask = "rank"; out.low = !!low; out.limit = top ? q.limit || Number(NUMBERS[(/(?:one|two|three|four|five|six|seven|eight|nine|ten)\b/.exec(top[0]) || [])[0]] || (/\d+/.exec(top[0]) || [])[0]) || 5 : 0; out.field = figures[0] || "rec"; out.most = !figures[0] && / the (?:most|least) $/.test(q.full); }
   else if (take(/ (?:open )?(?:(?:critical|high|medium|low)(?: severity)? )?(?:open )?risks?(?= )/)) { out.ask = "risks"; out.level = level?.[1] || ""; }
   else if (take(/ (?:who|whom|whose|(?:the |their |its )?(?:project )?(?:managers?|pms?)|in charge|responsible)(?= )/)) { out.ask = "who"; while (take(/ (?:who|(?:the |their |its )?(?:project )?managers?|manages?|runs?|leads?|responsible|in charge|looks? after)(?= )/)); }
   else if (take(/ (?:where|(?:which|what|by|at which|on which) (?:sites?|campus(?:es)?|locations?))(?= )/)) out.ask = "where";
@@ -204,7 +205,8 @@ export function nextTalk(prev, read, mark) {
 /** The projects that carry every one of the conditions. */
 export function rowsFor(v, conds) {
   const world = conds.find((c) => c.kind === "world")?.id, these = conds.find((c) => c.these), pool = world === "past" ? v.past : world || these ? [...v.projects] : v.capex;
-  return conds.reduce((l, c) => l.filter(c.test(v)), pool);
+  const shut = conds.some((c) => c.id === "closed"), unpaid = { noPayment: "payments_made", noRelease: "amount_released" }; // "closed and not paid": then the closed ones count too
+  return conds.reduce((l, c) => l.filter(shut && unpaid[c.id] ? (p) => !n0(p[unpaid[c.id]]) : c.test(v)), pool);
 }
 
 // ── the words of an answer ──
