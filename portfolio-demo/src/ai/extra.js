@@ -88,7 +88,7 @@ const approvedCount = {
   id: "approved count", test: (q) => q.hasAny(/ (?:how many|number of|count of) (?:projects (?:are|have been|were|got) |of (?:them|our projects|the projects) are )?approved(?: projects)?(?: do we have| are there| so far| now)? $/),
   tell(v) {
     const all = v.capex.filter(v.approved), closed = all.filter((p) => p.workflow_stage === "closed").length, top = [...all].sort((a, b) => b.bac - a.bac).slice(0, 5);
-    return { answer: [`**${all.length} of ${countOf(v.capex.length, "project")}** are approved, with a budget of ${money(sumOf(all, (p) => p.bac))}. ${closed ? `${upperFirst(countOf(closed, "").trim())} of them ${closed === 1 ? "is" : "are"} finished and closed. ` : ""}${money(sumOf(all, (p) => p.amount_released))} has been released to them.`, "", "The largest:", "", tableOf(["Project", "Approved", "Released"], top.map((p) => [p.name, money(p.bac), money(p.amount_released)]))].join("\n"), kind: "approved count", projects: top.map(chip), sources: [page("Projects", "proj")], followups: ["Which approved projects have nothing released yet?", "Which projects are in management review?"] };
+    return { answer: [`**${all.length} of ${countOf(v.capex.length, "project")}** are approved, with a budget of ${money(sumOf(all, (p) => p.bac))}. ${closed ? `${closed} of them ${closed === 1 ? "is" : "are"} finished and closed. ` : ""}${money(sumOf(all, (p) => p.amount_released))} has been released to them.`, "", "The largest:", "", tableOf(["Project", "Approved", "Released"], top.map((p) => [p.name, money(p.bac), money(p.amount_released)]))].join("\n"), kind: "approved count", projects: top.map(chip), sources: [page("Projects", "proj")], followups: ["Which approved projects have nothing released yet?", "Which projects are in management review?"] };
   },
 };
 const waiting = {
@@ -112,4 +112,43 @@ const priorities = {
   id: "priorities", test: (q) => !q.on.project && q.has(/ (strategic|strategy) /),
   tell(v) { const by = {}; for (const p of v.capex) (by[p.strategic_priority || p.strategic_alignment || "Not set"] ??= []).push(p); const list = Object.entries(by).sort((a, b) => sumOf(b[1], (p) => p.df_recommended_amount) - sumOf(a[1], (p) => p.df_recommended_amount)); if (list.length < 2) return null; return { answer: [`Most of the budget goes to **${list[0][0]}**: ${money(sumOf(list[0][1], (p) => p.df_recommended_amount))} on ${countOf(list[0][1].length, "project")}.`, "", tableOf(["Priority", "Projects", "Recommended"], list.map(([k, ps]) => [k, String(ps.length), money(sumOf(ps, (p) => p.df_recommended_amount))]))].join("\n"), kind: "priorities", projects: [], sources: [page("Projects", "proj")], followups: ["Where do we stand overall?"] }; },
 };
+// ── what was asked for and is not kept, or has to be put together ──
+const startedLate = {
+  id: "started late", test: (q) => !q.on.past && q.hasAny(/ (?:started|began|begun|kicked off) (?:too |very )?(?:late|later|behind|after (?:the |their |its )?(?:planned|plan))| late (?:start|starts|starters?) | (?:start|started) (?:was |were )?(?:late|delayed)/),
+  tell(v, q) {
+    const { pool, label } = poolOf(v, q.on), began = (q.on.project ? [q.on.project] : pool || v.capex).filter((p) => p.actual_start_date && p.start_date), slow = began.filter((p) => p.actual_start_date > p.start_date).sort((a, b) => daysBetween(b.start_date, b.actual_start_date) - daysBetween(a.start_date, a.actual_start_date)), open = (q.on.project ? [] : pool || v.capex).filter((p) => v.approved(p) && !p.actual_start_date && p.start_date && p.start_date < v.today), w = label ? ` ${label}` : "";
+    const rest = open.length ? `\n\n${open.length === 1 ? `**${open[0].name}** is approved, but should have started on ${when(open[0].start_date)} and has not.` : `${open.length} more are approved and past their planned start, but have not started: ${listOf(open.slice(0, 5).map((p) => p.name))}.`}` : "";
+    const answer = !began.length ? `No project${w} has started yet.` : !slow.length ? `None of the ${began.length} projects${w} that have started began after its planned start.`.replace("None of the 1 projects", "The one project").replace("that have started began", began.length === 1 ? "that has started did not begin" : "that have started began") + rest : [`**${countOf(slow.length, "project")}** of the ${began.length} that have started${w} began after the planned start:`, "", tableOf(["Project", "Planned start", "Started", "Days late"], slow.slice(0, 10).map((p) => [p.name, when(p.start_date), when(p.actual_start_date), String(daysBetween(p.start_date, p.actual_start_date))]))].join("\n") + rest;
+    return { answer, kind: "started late", projects: [...slow, ...open].slice(0, 6).map(chip), list: slow.map((p) => ({ project: p })), sources: [page("Timeline & Schedule", "schedule")], followups: ["Which projects are late?", "Which projects have not started yet?"] };
+  },
+};
+const runningOut = {
+  id: "running out", test: (q) => !q.on.past && q.hasAny(/ (?:run|runs|running|ran) (?:out of|short of|low on) (?:the |our |their )?(?:budget|budgets|money|funds?|cash) | (?:budget|money|funds?|cash) (?:is |are )?(?:running|run|runs) (?:out|low|short)/),
+  tell(v, q) {
+    if (q.on.project) return enough.tell(v, q);
+    const { pool, label } = poolOf(v, q.on), all = pool || v.capex, ok = all.filter(v.approved), bac = sumOf(ok, (p) => p.bac), rel = sumOf(all, (p) => p.amount_released), paid = sumOf(all, (p) => p.payments_made), over = all.filter(v.over), mine = v.isManager && !label ? "your projects" : `the projects${label ? ` ${label}` : ""}`;
+    const near = all.filter((p) => v.running(p) && Number(p.amount_released) > 0).map((p) => ({ p, part: Number(p.payments_made) / Number(p.amount_released) })).sort((a, b) => b.part - a.part), full = near.filter((x) => x.part >= 0.9);
+    if (!bac) return { answer: `Nothing is approved for ${mine} yet, so no budget can run out.`, kind: "running out", projects: [], sources: [page("Dashboard", "cmd")], followups: ["Which projects are under review?"] };
+    return { answer: [`Of the **${money(bac)}** approved for ${mine}, **${money(rel)}** is released and **${money(paid)}** of that is paid, so ${money(Math.max(0, rel - paid))} is released and not paid yet, and ${money(Math.max(0, bac - sumOf(ok, (p) => p.amount_released)))} is still to be released. ${over.length ? `${listOf(over.map((p) => `**${p.name}**`))} ${over.length === 1 ? "is" : "are"} over budget.` : "No project is over budget."}`, ...(near.length ? ["", `${full.length ? `${countOf(full.length, "running project")} ${full.length === 1 ? "has" : "have"} used 90% or more of what is released` : "No running project has used 90% of what is released"}. The closest:`, "", tableOf(["Project", "Released", "Paid", "Used"], near.slice(0, 6).map(({ p }) => [p.name, money(p.amount_released), money(p.payments_made), share(p.payments_made, p.amount_released)]))] : [])].join("\n"),
+      kind: "running out", projects: near.slice(0, 6).map((x) => chip(x.p)), list: near.map((x) => ({ project: x.p })), sources: [page("Dashboard", "cmd")], followups: ["How much is left to release?", "Which projects are over budget?"] };
+  },
+};
+const extended = {
+  id: "extended", test: (q) => !q.on.past && q.hasAny(/ (?:extension|extensions|extended|time extension|more time|postponed|pushed back|moved (?:out|back)|new finish date|revised (?:finish|end|date|dates)) /) && !q.has(/ (extension lead|cctv|coverage|floor|building|camera|cameras) /),
+  tell(v, q) {
+    const { pool, label } = poolOf(v, q.on), all = q.on.project ? [q.on.project] : pool || v.capex, asked = all.filter((p) => p.pcr || v.changes(p.id).length), past = all.filter(v.late), one = q.on.project;
+    return { answer: one ? `The portal keeps one planned finish for **${one.name}**: ${one.end_date ? when(one.end_date) : "none yet"}. An earlier date is not kept, so I can't say whether it was moved.${asked.length ? " It has a change request; its tab “PCR” shows what was asked for." : ""}` : [`The portal keeps one planned finish for each project and not the dates before it, so I can't list the ones that were given more time${label ? ` ${label}` : ""}.`, "", `What I can say: ${asked.length ? `${listOf(asked.slice(0, 6).map((p) => `**${p.name}**`))} ${asked.length === 1 ? "has" : "have"} a change request` : "no project has a change request"}, and ${past.length ? `${listOf(past.slice(0, 6).map((p) => `**${p.name}**`))} ${past.length === 1 ? "is" : "are"} past the planned finish` : "none is past its planned finish"}.`].join("\n"),
+      kind: "extended", projects: [...new Set([...asked, ...past])].slice(0, 6).map(chip), sources: [page("Projects", "proj")], followups: ["Which projects have change requests?", "Which projects are past their planned finish?"] };
+  },
+};
+const approvers = {
+  id: "approvers", test: (q) => !q.any && !q.back && (q.hasAny(/ who (?:approves|signs|decides|gives (?:the )?approval|has to approve|must approve|can approve|needs to approve)(?: off)?(?: on)? (?:the |our |a |new )*(?:projects?|budgets?|money|releases?|them|it|this) | how (?:does|do|is|are) (?:a |the |our )?projects? (?:get |getting )?approved /)),
+  tell: () => ({ answer: "A project passes three reviews, one after the other: **finance**, then **executive**, then **management**. After the last one it is approved and its budget can be released. The demo names its project managers, not the people who approve.", kind: "approvers", projects: [], sources: [page("Dashboard", "cmd")], followups: ["How many projects are at each stage?", "Which projects are under review?"] }),
+};
+const titles = {
+  id: "titles", test: (q) => !q.on.person && q.hasAny(/ (?:who (?:is|are|was)|whos|name of|name) (?:the |our |your )?(?:\w+ ){0,2}(?:director|directors|trustee|trustees|chairman|chairperson|chair|chancellor|ceo|cfo|president|sponsor|dean|board)(?= |$)/),
+  tell: () => ({ answer: "The demo names its project managers and the team of the PMO, not the people who approve.", kind: "titles", projects: [], sources: [page("Team & About", "team")], followups: ["Who works in the PMO?", "Who are the project managers?", "How do projects get approved?"] }),
+};
+/** Asked before the cards, whose words they share ("late", "budget"). */
+export const FIRST = [titles, startedLate, runningOut, extended, approvers];
 export const EXTRA = [waiting, lastWord, enough, priorities, approvedCount, years, missing, daysLeft, months, loads, worth, approval];

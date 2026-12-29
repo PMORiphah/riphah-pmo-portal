@@ -1464,13 +1464,13 @@ ${tableOf(["Project", "Planned", "Finished", ...(g ? [] : ["Days late"])], b.map
       mt: ["mt_review"],
       review: ["df_review", "ed_review", "mt_review"],
       unappr: ["pdd_not_submitted", "identified", "df_review", "ed_review", "mt_review"],
-      appr: ["approved"],
+      appr: g.includes("closed") ? ["approved"] : ["approved", "closed"], // a closed project was approved too, as on the dashboard
       closed: ["closed"]
     }[h]);
   }
   const stages = [...new Set(stagesAsked)],
     nothingNarrowed = !tags.length && !conditions.length;
-  if (stages.length) keep(h => stages.includes(h.workflow_stage), asks.sent && asks.unappr ? "with a submitted proposal, not approved yet" : asks.unappr ? "not approved yet" : asks.review && stages.length === 3 ? "under review (finance, executive or management)" : "at " + listOf(stages.map(h => STAGE[h])));
+  if (stages.length) keep(h => stages.includes(h.workflow_stage), asks.sent && asks.unappr ? "with a submitted proposal, not approved yet" : asks.unappr ? "not approved yet" : asks.review && stages.length === 3 ? "under review (finance, executive or management)" : asks.appr && stages.length === 2 && stages.includes("approved") && stages.includes("closed") ? "at " + STAGE.approved : "at " + listOf(stages.map(h => STAGE[h])));
   if (asks.prio) {
     const h = /top|first|1st|high/.test(asks.prio[1]) ? ["top_priority", "1st"] : /second|2nd|medium/.test(asks.prio[1]) ? ["second_priority", "2nd"] : ["third_priority", "3rd"];
     keep(b => b.priority === h[0], `of ${h[1]} priority`);

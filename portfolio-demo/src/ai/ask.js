@@ -6,12 +6,13 @@ import { polish as opened } from "./opening.js";
 import { BOOKS, NOT_FOR } from "./books.js";
 import { draft } from "./drafts.js";
 import { TOPICS } from "./topics.js";
-import { EXTRA } from "./extra.js";
+import { EXTRA, FIRST } from "./extra.js";
 import { CARDS } from "./cards.js";
 import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
 import { understand } from "./question.js";
 import { markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
 import { viewOf } from "./view.js";
+import { findPeriod } from "./period.js";
 import { CURRENCIES, compact } from "../demoWords.js";
 import { MANY, find, searchWords } from "./find.js";
 import { chip, page, projectSource, pastChip, nextQuestions, documentSource, photoSource } from "./facts.js";
@@ -95,7 +96,7 @@ function onward(v, q, r) {
 function lastResort(v, q, miss) {
   const words = searchWords(q.names.words.join(" ")).filter((w) => w.length > 2), strange = (miss?.unknown || []).flatMap((x) => searchWords(x)).filter((w) => w.length > 3), near = (h) => words.length > 1 || !h || new RegExp(`\\b${words[0]?.replace(/(?:es|s)$/, "")}`, "i").test(`${h.title} ${h.text}`);
   // "How many", "how much", "why": a search over the records would answer a different question.
-  const counted = / how (?:many|much|long|often) |^ (?:so |and |but )?(?:why|which|who is the|who are the|who (?:\w+ ){0,3}(?:most|least)) | (?:of|in) (?:them|these|those) /.test(q.full);
+  const counted = / how (?:many|much|long|often) |^ (?:so |and |but )?(?:why|which|who|whom|whose|what|when) | (?:of|in) (?:them|these|those) /.test(q.full);
   let hits = !counted && words.length && words.length <= 6 ? find(v, words, { all: true }).filter(near).slice(0, 5) : [];
   if (!counted && !hits.length && strange.length && strange.length <= 4) hits = find(v, strange, { all: true }).filter((h) => strange.some((x) => `${h.title} ${h.text}`.toLowerCase().includes(x.replace(/(?:es|s)$/, "")))).slice(0, 5);
   if (q.on.project || q.on.past) {
@@ -125,6 +126,7 @@ SAID.push([/\b(?:show|tell|give) me (?:everything|all|anything)(?: you (?:know|h
   [/\bwhich (supplier|vendor)s? (?:is|are) (?:the )?(?:slowest|latest|always late|most late)\b/i, "which $1 has the most open orders"], [/^\W*unpaid\W*$/i, "projects with nothing paid yet"],
   [/\bprojekt(s?)\b/gi, "project$1"], [/\bw[ih]+c?h\b/i, "which"], [/\boverd(?:eu|ue)\b/i, "overdue"], [/\bwhat (?:happens|is happening|comes|is coming)(?: up)?\b(?= (?:in|next|this|on|over|until))/i, "what is due"], [/(\b(?:largest|biggest|smallest)\b.*?) (?:ever|of all time|in history)\b/i, "$1"],
   [/\bwhat(?: is|'s)? the inventory worth\b/i, "total value of the inventory"], [/^\W*(?:does|will|can) (?:it|this|the portal|the demo)\b.*\b(?:phone|mobile|tablet|iphone|android)s?\b.*/i, "can I use the portal on a phone or tablet"],
+  [/\b(?:(?:give|show|tell) (?:me|us) )?(?:the |a )?(?:big|bigger|overall|whole|full|general|complete|entire|broad|broader) picture\b/i, "the overview"], [/^\W*(?:what|which|how (?:high|big|much))(?: is| s)?(?: the| our)? (?:level|amount|degree) of risks?\b.*|^\W*how risky (?:is|are) (?:it|this|we|our portfolio|the portfolio|our projects|the projects)\W*$/i, "what are the open risks"],
   [/\bcontact(?: details| number)? (?:of|for) the manager of\b/i, "who manages"], [/\bhow mcuh\b/i, "how much"], [/\brelased\b/i, "released"]);
 const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }, NTH_ONE = /\b(?:the )?(first|second|third|fourth|fifth|sixth|last) (?:one|supplier|vendor|person|manager|task|item|site|project|year)\b/i;
 /** The first column of the table in an answer: what "the second one" points to. */
@@ -181,6 +183,7 @@ function exchanged(v, text, last) {
 // ── going on with the talk (talk.js keeps its conditions) ──
 /** Subjects whose records do not hang on a list of projects: a question about them is not narrowed to one. */
 const APART = /^(?:proposals|tasks|achievements|benefits|sap|past|inventory|people|years|months|report|gaps|myDay)$/;
+const NOUN = { proposals: "proposal", payments: "payment", inventory: "order", sap: "SAP project", benefits: "benefit", tasks: "task" };
 const LOOSE = (text) => text.replace(/^\W*(?:and|but|or|so|ok(?:ay)?|what about|how about|only|just)\b\W*/i, "").replace(/\b(?:on|of|for|in|at|about) (?:them|those|these|it|that)(?: projects| ones)?\b/gi, "").replace(/\b(?:them|those|these|they)(?: projects| ones)?\b/gi, "the projects").replace(/\bthere\b/gi, "").replace(/\s+/g, " ").trim();
 /** The same question put to the projects of the talk alone, for everything talk.js does not count itself: photos, documents, items, updates … */
 function amongThem(v, talk, text, me, tables) {
@@ -203,10 +206,19 @@ function onWith(v, q, ctx, text, me, tables) {
   if (single && read.ok) {
     // One project: "is it late?", "at Hillview?" are answered with yes or no; "closed ones?", "how many are late?" mean the list before, or all.
     if (!plural && !read.ask && read.conds.length && !(mark.swaps && (ctx.talk?.conds.length || read.conds.some((c) => /site|manager/.test(c.kind))))) { if (ctx.talk?.conds.length && !mark.one) { /* the list before */ } else return yesNo(v, single, read.conds); }
-    else if (!plural && !(read.conds.length && ctx.talk?.conds.length)) return null;
+    else if (!plural && !(read.conds.length && ctx.talk?.conds.length)) {
+      // "Any risks?" right after one project is about that project: say its name, then the subjects know what to do.
+      if (q.back || !read.ask || mark.many) return null;
+      return { ...ask(v, { question: `${text.replace(/[?.!\s]+$/, "")} on ${single.name}?`, history: [] }, me, tables), passed: true };
+    }
   } else if (single) return null;
   if (!ctx.talk || (ctx.on?.past && !mark.many)) {
     if (single) return read.ok && read.conds.length ? answer(nextTalk(null, read, mark), nextTalk(null, read, mark)) : null;
+    // "How many is that?", "which is the biggest?" after proposals, payments or orders: the same rows again.
+    const noun = NOUN[ctx.topic]; if (noun && read.ok && !read.conds.length && ctx.asked) {
+      if (/^(?:count|list)$/.test(read.ask) || (read.ask === "figure" && /same|worth/.test(read.field))) { const r = ask(v, { question: ctx.asked, history: [] }, me, tables); return { ...r, answer: r.answer.split("\n\n")[0], asked: ctx.asked, on: turns.get(r.answer)?.on, talk: null, topic: ctx.topic, same: true }; }
+      if (read.ask === "rank") { const r = ask(v, { question: `Which is the ${read.low ? "smallest" : "largest"} ${noun}${q.period ? "" : findPeriod(ctx.asked)?.words ? ` ${findPeriod(ctx.asked).words}` : ""}?`, history: [], half: true }, me, tables); if (turns.get(r.answer)?.topic === ctx.topic) return { ...r, passed: true }; }
+    }
     const again = swapped(v, ctx.asked, q, read); return again ? { ...ask(v, { question: again, history: [] }, me, tables), asked: again, passed: true } : null;
   }
   if (read.ok) {
@@ -255,6 +267,9 @@ export function ask(v, body, me, tables) {
   if (rate) return done(rate);
   const bar = ownBar(v, raw);
   if (bar) return done(bar);
+  // "Approved by finance and late": the portal keeps where a project stands, not each signature. Say so, then answer the rest.
+  const by = !body?.half && / projects? /i.test(text) && /\bapproved by (?:the )?(?:director )?(finance|df|executive|ed|management|mt|trustees?|board|senior management)\b(?: director| department| team)?/i.exec(text);
+  if (by) { const r = ask(v, { question: text.replace(by[0], "approved"), history, half: true }, me, tables), known = turns.get(r.answer) || {}; if (r.kind !== "not understood" && r.kind !== "found") return done({ ...r, answer: `The portal keeps the stage of a project, not each approval on the way; an approved project has passed the finance, executive and management reviews. So these are the approved ones.\n\n${r.answer}`, list: known.list, talk: known.talk, engine: known.engine }, known.on || {}); }
   q = understand(text, v, ctx);
   const sketch = drafted(v, raw, q);
   if (sketch) return done(sketch, q.on);
@@ -267,7 +282,9 @@ export function ask(v, body, me, tables) {
       q.back = false; return done({ ...r, on, engine: true, followups: [...(r.wide ? [v.isManager ? "For all my projects" : "For the whole portfolio"] : []), ...(r.followups || [])] }, on); }
   }
   // "What is at management review?" is a question about the projects there, "no proposal yet" one about a stage.
-  const stage = / (?:at|in|under|with|waiting|stuck|no|not|without|missing) /.test(q.full) && !q.back ? readTalk(q, null, v) : null;
+  const plainly = !q.back ? readTalk(q, null, v) : null, stage = / (?:at|in|under|with|waiting|stuck|no|not|without|missing) /.test(q.full) ? plainly : null;
+  // Two conditions in one question ("top priority projects that are late"): all of them count, none is dropped.
+  if (plainly?.ok && /^(?:|list|count)$/.test(plainly.ask) && / projects? /.test(q.full) && (plainly.conds.length > 1 || plainly.conds[0]?.kind === "either") && !(plainly.conds.some((c) => c.id === "closed") && plainly.conds.some((c) => c.kind === "state")) && !/ (?:each|every|per|most|average) | by (?:site|campus|manager) /.test(q.full)) { const t = nextTalk(null, plainly, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   if (stage?.ok && /^(?:|list|count)$/.test(stage.ask) && stage.conds.some((c) => /^(?:management|executive|noProposal)$/.test(c.id)) && !/ proposals? (?:are|is|were|was) | which proposals | what (?:is|are) (?:the )?(?:\w+ )?review /.test(q.full)) { const t = nextTalk(null, stage, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   for (const f of [aboutDemo, roles, howTo, whereIs]) {
     if (f === whereIs && / (differ|difference|differences) /.test(q.full)) continue; const r = f(v, q); if (r) return done(r, q.on); }
@@ -279,7 +296,7 @@ export function ask(v, body, me, tables) {
   let hist = goes ? history : [];
   const viaEngine = () => fromEngine(v, { question: text, history: hist }, me, tables, q);
   if (goesOn) { const r = viaEngine(); if (!r.miss) return done({ ...r, engine: true }, q.on); }
-  for (const t of [...CARDS, ...EXTRA, ...BOOKS, ...TOPICS]) {
+  for (const t of [...FIRST, ...CARDS, ...EXTRA, ...BOOKS, ...TOPICS]) {
     if (!t.test(q, v)) continue;
     if (t.pmo && !v.isPmo) return done(NOT_FOR(v, t.pmo));
     let r = t.tell(v, q);
@@ -288,6 +305,7 @@ export function ask(v, body, me, tables) {
     if (none) r = t.tell(v, understand(text.replace(none[1], ""), v, ctx)) || r;
     if (r) return done({ ...r, topic: t.id }, q.on);
   }
+  if (plainly?.ok && /^(?:|list|count)$/.test(plainly.ask) && plainly.conds.length === 1 && plainly.conds[0].id === "approved" && !/ (?:each|every|per|most|average) | by (?:site|campus|manager) /.test(q.full)) { const t = nextTalk(null, plainly, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   // The engine does not know what the other subjects talked about: put the name in for "it".
   let r = q.back && q.on.project ? fromEngine(v, { question: `${text.replace(/\b(?:it|its|this project|that project|the project|this one|that one|the (?:first|second|third|fourth|fifth|sixth|last)(?: one| project)?)\b/i, (m) => (/^its$/i.test(m) ? `${q.on.project.name}'s` : q.on.project.name))}${/\b(?:it|its|this project|that project|the project|this one|that one|the (?:first|second|third|fourth|fifth|sixth|last)(?: one| project)?)\b/i.test(text) ? "" : ` ${q.on.project.name}`}`, history: [] }, me, tables, q) : viaEngine();
   if (r.miss && q.back && q.on.project) r = viaEngine();
