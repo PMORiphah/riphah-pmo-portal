@@ -343,7 +343,7 @@ function begun(v, q, ids) {
   const read = readTalk(q, null, v), talk = read.ok ? { ...nextTalk(null, read, { many: false, swaps: false }), fresh: [] } : null;
   if (ids && ids.length >= (v.isManager ? v.projects : v.capex).length) ids = null; // no list of its own: the answer looked at everything
   if (talk && read.ask === "rank" && read.limit > 1) return { ...talk, conds: [theseOf(ids?.length === read.limit ? ids : rowsFor(v, talk.conds).sort(byField(FIELDS[read.field] ? read.field : "rec", read.low)).slice(0, read.limit).map((p) => p.id))], ask: "list" };
-  if (talk) { if (ids?.length > 1 && /^(?:list|count)$/.test(talk.ask)) { const mine = rowsFor(v, talk.conds).map((p) => p.id); if (mine.length !== ids.length || mine.some((id) => !ids.includes(id))) { if (globalThis.TALK_LOG) globalThis.TALK_LOG(q.text, mine.length, ids.length); return { ...talk, conds: [theseOf(ids)], ask: "list" }; } } return talk; }
+  if (talk) { if (ids?.length > 1 && /^(?:list|count)$/.test(talk.ask)) { const mine = rowsFor(v, talk.conds).map((p) => p.id); if (mine.length !== ids.length || mine.some((id) => !ids.includes(id))) { return { ...talk, conds: [theseOf(ids)], ask: "list" }; } } return talk; }
   return ids?.length > 1 && ids.length < v.capex.length ? { conds: [theseOf(ids)], fresh: [], ask: "list", field: "" } : null;
 }
 export const theseTalk = (ids) => ({ conds: [theseOf(ids)], fresh: [], ask: "list", field: "" });
