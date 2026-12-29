@@ -291,7 +291,6 @@ log("2026-10-09T07:20:00Z", "A10", "updated", ...REL("A10", "2026-10-09"));
 log("2026-10-12T05:20:00Z", "D1", "stage_changed", { workflow_stage: "identified" }, { workflow_stage: "df_review" });
 log("2026-10-12T09:40:00Z", "S2", "stage_changed", { workflow_stage: "pdd_not_submitted" }, { workflow_stage: "identified" });
 log("2026-10-13T05:10:00Z", "D4", "stage_changed", { workflow_stage: "identified" }, { workflow_stage: "df_review" });
-log("2026-10-13T07:46:00Z", "A3", "updated", { pcr: false }, { pcr: true });
 // progress as the managers reported it, entered by the PMO in one sitting
 for (const [k, was] of [["A1", 31], ["A2", 41], ["A6", 80], ["A8", 34], ["A9", 33], ["A11", 44]]) log(`2026-10-08T05:${String(41 + (L.length % 7)).padStart(2, "0")}:00Z`, k, "updated", { pct_complete: was }, { pct_complete: byKey(k).pct_complete });
 for (const [k, was] of [["A1", 25], ["A3", 52], ["A7", 70], ["A13", 60]]) log(`2026-09-22T06:${String(10 + (L.length % 6)).padStart(2, "0")}:00Z`, k, "updated", { pct_complete: was }, { pct_complete: k === "A1" ? 31 : byKey(k).pct_complete });
