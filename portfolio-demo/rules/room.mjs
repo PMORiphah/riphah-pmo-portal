@@ -21,14 +21,14 @@ export const ROOM_RULES = [
   ["room: briefing headline in full", '...(open ? {} : { whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }) }}>{content.headline}</h2>', 'textWrap:"pretty" }}>{content.headline}</h2>'],
 
   // ── lists: every column has the width of what stands in it; below that the least important one goes ──
-  ["room: projects, closer columns", 'const DROP_ORDER = ["strategic", "cc", "fiscal_year", "segment", "org"];', 'const tight = vpP.width < 1330;\n  if (tight) { const m = { name:226, df:124, bac:96, priority:112, stage:188 }; COLS.forEach(c => { if (m[c.key]) c.min = m[c.key]; }); }\n  const DROP_ORDER = ["strategic", "cc", "fiscal_year", "segment", "org", "priority"];'],
+  ["room: projects, closer columns", 'const DROP_ORDER = ["strategic", "cc", "fiscal_year", "segment", "org"];', 'const tight = vpP.width < 1330;\n  if (tight) { const m = { name: vpP.width < 1100 ? 204 : 226, df:124, bac:96, priority:112, stage:188 }; COLS.forEach(c => { if (m[c.key]) c.min = m[c.key]; }); }\n  const DROP_ORDER = ["strategic", "cc", "fiscal_year", "segment", "org", "priority"];'],
   ["room: projects, what is there", 'const avail = vpP.width - sidebar - 24;', 'const avail = vpP.width - sidebar - 18;'],
   ["room: projects, number and actions", 'const fixed = 44 + (isPMO ? 84 : 0);', 'const fixed = (tight ? 40 : 58) + (isPMO ? (tight ? 106 : 116) : 0);'],
   ["room: projects, number", '<col style={{ width:58 }} />', '<col style={{ width: tight ? 40 : 58 }} />'],
   ["room: projects, actions", '{isPMO && <col style={{ width:116 }} />}', '{isPMO && <col style={{ width: tight ? 106 : 116 }} />}'],
-  ["room: projects, words of the filters", 'label:"Segment",     sort:"segment",     min:104', 'label:"Segment",     sort:"segment",     min:128'],
+  ["room: projects, words of the filters", 'label:"Segment",     sort:"segment",     min:104', 'label:"Segment",     sort:"segment",     min:140'],
   ["room: projects, cost centre", 'label:"Cost Centre", sort:"cc",          min:112', 'label:"Cost Centre", sort:"cc",          min:138'],
-  ["room: projects, strategic priority", 'sort:"strategic", min:150', 'sort:"strategic", min:172'],
+  ["room: projects, strategic priority", 'sort:"strategic", min:150', 'sort:"strategic", min:212'],
   ["room: projects, name of a cost centre", 'case "cc": return <span style={{ color:T.muted }}>{p.cost_centers?.name || "—"}</span>;', 'case "cc": return <span title={p.cost_centers?.name || ""} style={{ color:T.muted, whiteSpace:"normal", lineHeight:1.35, display:"block" }}>{String(p.cost_centers?.name || "—").replace(/\\s*\\(Code:[^)]*\\)/, "")}</span>;'],
   ["room: sites, name of a cost centre", 'overflow:"hidden", overflowWrap:"anywhere"}}>{p.costCentre || "—"}</span>', 'overflow:"hidden"}}>{String(p.costCentre || "—").replace(/\\s*\\(Code:[^)]*\\)/, "")}</span>'],
   ["room: sites, words of the filter", '<option value="">All cost centres</option>', '<option value="">All centres</option>'],
@@ -90,6 +90,15 @@ export const ROOM_RULES = [
   ["room: all projects, year", 'width: "clamp(90px, 6.9vw, 100px)"', 'width: "clamp(72px, 6.9vw, 100px)"'],
   ["room: all projects, site", 'width: "clamp(124px, 9.8vw, 146px)"', 'width: "clamp(98px, 9.8vw, 146px)"'],
   ["room: all projects, released", 'width: "clamp(94px, 7.2vw, 106px)"', 'width: "clamp(82px, 7.2vw, 106px)"'],
-  ["room: all projects, bars", 'width: "clamp(268px, 21.2vw, 320px)"', 'width: "clamp(200px, calc(28vw - 86px), 320px)"'],
+  ["room: all projects, bars", 'width: "clamp(268px, 21.2vw, 320px)"', 'width: "clamp(236px, 21.2vw, 320px)"'],
+  ["room: all projects, year beside the site", '<Site T={T} r={r} q={q} /></div>{r.org && <div style={{ color: T.muted }}>{r.org}</div>}</>', '<Site T={T} r={r} q={q} /></div>{r.org && <div style={{ color: T.muted }}>{r.org}</div>}<div data-year-in="" style={{ display:"none" }}><Year T={T} r={r} /></div></>'],
   ["room: all projects, state", 'width: "clamp(152px, 11.2vw, 162px)"', 'width: "clamp(138px, 11.2vw, 162px)"'],
+  ["room: performance, budget at the end of its line", 'right: isMobile ? 8 : 70, left: 0, bottom: 0', 'right: isMobile ? 8 : 88, left: 0, bottom: 0'],
+  ["room: workspace, roles of the team", 'filter: "brightness(1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>', 'lineHeight: 1.3 }}>'],
+  ["room: people, day they joined", 'flex:1, minWidth:0, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{joined(', 'flex:1, minWidth:0, lineHeight:1.3 }}>{joined('],
+  // Five stages in half the picture: their short words, so that the last one stays on the page.
+  ["room: imperial, five stages in one row", '${q.s === "N" ? `<u>${STAGE.N}</u>', '${stages.length > 4 ? { N: "Not submitted", I: "Submitted", D: "Finance", E: "Executive", M: "Management" }[q.s] : q.s === "N" ? `<u>${STAGE.N}</u>'],
+  // Phone: search, filters and the download stand in one row.
+  ["room: projects, search on a phone", 'data-tour="projects-search"\n          style={{ flex:"1 1 210px", maxWidth:280 }}', 'data-tour="projects-search"\n          style={vpP.isCompact ? { flex:"1 1 170px", minWidth:0, maxWidth:"none" } : { flex:"1 1 210px", maxWidth:280 }}'],
+  ["room: projects, download on a phone", '{activeFilterCount || search.trim() ? `Export ${sorted.length}` : "Export all"}', '{vpP.width < 640 && !isPMO ? null : activeFilterCount || search.trim() ? `Export ${sorted.length}` : "Export all"}'],
 ];

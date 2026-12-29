@@ -148,4 +148,9 @@ export const CONTRAST_RULES = [
   ["proposal: back to the list", 'cursor:"pointer", color:T.muted, padding:"2px 0", marginBottom:SP.md', 'cursor:"pointer", color:T.textSoft, padding:"2px 0", marginBottom:SP.md'],
   ["proposal: its read-only line", '...TYPE.caption, color:T.muted, display:"flex", alignItems:"center", gap:6,\n        marginBottom:SP.md, padding', '...TYPE.caption, color:T.textSoft, display:"flex", alignItems:"center", gap:6,\n        marginBottom:SP.md, padding'],
   ["switches: what is not chosen", ': (onDark ? "rgba(255,255,255,0.8)" : T.muted) }}>{label}</button>;', ': (onDark ? "rgba(255,255,255,0.8)" : T.textSoft) }}>{label}</button>;'],
+  // The browser draws the calendar sign light on a dark page by itself; turned round once more it was dark on dark.
+  ["date fields: their sign in the dark", 'light ? "none" : "invert(1)"', '"none"'],
+  ["updates: the light of the pointer on the list", '"--near-light":`${BRAND.blue}14`,\n        width: vpD.isCompact ? "100%" : 280', '"--near-light": T.mode === "dark" ? `${BRAND.blue}14` : "rgba(255,255,255,.55)",\n        width: vpD.isCompact ? "100%" : 280'],
+  ["report: its small green figures", 'teal:"#14907A"', 'teal:"#0E7360"'],
+  ["updates: a quiet ground under the list", 'className="pmo-near pmo-in" style={{ position:"relative", "--near-light": T.mode', 'className="pmo-near pmo-in" style={{ position:"relative", ...(T.mode !== "dark" && !window.__PMO_THEME__ ? { background:"rgba(255,255,255,.62)" } : null), "--near-light": T.mode'],
 ];

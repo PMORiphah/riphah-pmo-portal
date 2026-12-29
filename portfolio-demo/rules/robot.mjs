@@ -8,7 +8,7 @@ export const ROBOT_RULES = [
   ["robot: no room kept in the corner", "export const orbClearance = (compact) => (compact ? 44 : 62);", "export const orbClearance = () => 6;"],
   ["robot: no window lifted over it", "export const launcherClearance = (compact) => launcherRight(compact) + LAUNCHER_SIZE(compact);", "export const launcherClearance = () => 0;"],
   // the side menu's last row: who is signed in (a press opens the account panel), and the robot. The tour stands in the demo's own bar.
-  ["robot: height of the last row", "const FOOT_H = mini ? 58 : 60;", "const FOOT_H = mini ? 112 : 64;"],
+  ["robot: height of the last row", "const FOOT_H = mini ? 58 : 60;", "const FOOT_H = mini ? 112 : session?.role === \"pmo\" ? 64 : 82;"],
   ["robot: who is signed in", /<div style=\{\{ position:"relative", zIndex:1 \}\}>\{avatar\(32\)\}<\/div>\s*<div style=\{\{ position:"relative", zIndex:1, flex:1, minWidth:0, display:"flex" \}\}>\{nameBlock\(false\)\}<\/div>/,
     `<button ref={gearRef} type="button" className="dr-who pmo-foot-ico pmo-focusable" aria-label="Account settings" title="Account: sign-in and notifications" aria-haspopup="dialog" aria-expanded={acctOpen}
               onClick={() => setAcctOpen(o => !o)} style={{ position:"relative", zIndex:1 }}>
