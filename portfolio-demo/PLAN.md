@@ -23,29 +23,43 @@ One self-contained file, `dist/index.html`, uploaded by the builder to Vercel as
 (4. Obfuscation: not used.)
 
 ## Content and behaviour
-- ~48 CAPEX + 3 investment projects, 8 sites, 8 PMs, guests; full budget funnel; every data type.
-- USD default; switch to PKR / GBP / AED at fixed demo rates.
-- Every tab in all three roles (PMO admin / Project manager / Senior management); writes saved in the
-  visitor's browser; Reset demo; server features show "In your deployment this would…".
-- Assistant: canned question types, figures computed by code.
-- Guided tour: 9 chapters (what / who / problem / how to customise), pause/back/skip/contents/exit/resume,
-  optional voice (off by default), progress; CTA to Upwork.
-- "Make it yours": name, logo, colour, currency, terminology, live.
-- Analytics: PostHog Cloud (EU), IP discarded, only our anonymous events; privacy line on entry.
+- 48 CAPEX and 3 investment projects of this year, 18 past projects (15 still open), 486 finance-system projects
+  of ten years, 8 sites, 7 project managers, 195 purchase lines, 32 documents, 20 site photos. The demo's day is
+  always Thursday 15 October 2026.
+- US dollars by default; British pounds, UAE dirhams and rupees at fixed demo rates.
+- Every page of today's portal in three roles (PMO admin / Project manager / Senior management). Changes are
+  saved in the visitor's browser, with the same rules, checks and activity log as the real database; "Reset the
+  demo" takes them back. What a server would do (e-mail, push, reading a file with AI) says so in one line:
+  "In your own portal …".
+- Six looks (Original dark and light, Monsoon, Aqua, Prestige, Imperial), each with its own living picture of the
+  budget.
+- Assistant, search, briefing, drafts and Enhance: worked out in the page from the demo's data; no language model.
+- Guided tour: highlights (12 steps, about 3 minutes) and full (42 steps, 10 chapters, about 9 minutes) through
+  the real pages; 12 swipe cards on a phone. Voice is off at the start.
+- "Make it yours": name, logo (or a drawn mark), colours, currency, words, look; a link can carry all of it.
+- A visitor's own project list (Excel or CSV) can take the place of the sample's projects.
+- Five sample presentations; a monthly report that is printed or saved as PDF.
+- Left out on purpose: the real sign-in, the PMO's Simulation (the tour does its job), every real connection.
+- Analytics: PostHog Cloud (EU), IP discarded, only our anonymous events; privacy line on the start screen.
 
-## Stages (one release, ~2 weeks)
-1. Foundation — DONE 2 Nov 2026: generator, white-label build rules, one-file build, privacy scan
-   (fingerprints + approved-images check), offline render with 0 errors and 0 outside requests.
-2. Demo backend — DONE: writable, role rules, persistence, reset, demo notes, assistant, missing tables.
-3. Entry screen, role switcher, free exploration — DONE.
-4. Guided tour — DONE: 9 chapters, 29 steps.
-5. "Make it yours" and currency — DONE (USD default; GBP / AED / PKR at fixed demo rates).
-6. Analytics — DONE in code (ANALYTICS.md); waiting for the builder's PostHog project key.
-7. Tests, screenshots, Vercel / PostHog / `?src=` guides, CLAUDE.md note — DONE (domain lock, CSP, `tests/run.mjs`, `screenshots/`, GUIDE.md); the builder uploads to Vercel.
+## How it is made
+The portal's own files in `src/` are used as they are and never edited. While bundling, `brand.mjs` and
+`rules/*.mjs` rewrite single places (`[name, pattern, replacement]`; the build lists every rule that no longer
+matches). `src/demoBackend.js` answers every request of the portal in the page, from `data/seed.json`
+(`data/gen.mjs`, seeded). `build.mjs` puts everything into one file and runs the privacy scan.
+**To bring the demo up to the portal again:** merge the portal's `main` into this branch, build, repair the rules
+that the build names, add data for new tables in `data/world/`, run the tests.
+
+## Stages
+1. First version: 2-3 Nov 2026 (foundation, backend, start screen, tour, "Make it yours", analytics, tests).
+2. Brought up to the portal of 28 Dec 2026: 28-29 Dec 2026 (new start screen, six looks, all new pages, data
+   for them, assistant, tour, site photos, own project list, link picture `cover.jpg`).
 
 ## Build and test
-    node portfolio-demo/build.mjs            # → portfolio-demo/dist/index.html + vercel.json (scan runs automatically)
-    DEMO_POSTHOG_KEY=phc_… node portfolio-demo/build.mjs   # with analytics
-    node portfolio-demo/tests/run.mjs        # every test + request log
-    node portfolio-demo/tests/screens.mjs    # portfolio screenshots → screenshots/
+    cd portfolio-demo/data && node gen.mjs && node assets.mjs && node gen.mjs     # the invented data and files (only after a change)
+    node portfolio-demo/build.mjs            # → portfolio-demo/dist/ (index.html, vercel.json, cover.jpg; the scan runs by itself)
+    DEMO_POSTHOG_KEY=phc_… node portfolio-demo/build.mjs   # with statistics: the file that goes online
+    node portfolio-demo/tests/run.mjs        # every test + request log (--quick without the four long ones)
+    node portfolio-demo/tests/looks.mjs      # the pictures of the six looks and cover.jpg (then build again)
+    node portfolio-demo/tests/screens.mjs    # portfolio pictures → screenshots/
 Denylist fingerprints: `node portfolio-demo/scan/make-denylist.mjs <private list outside the repo>`.
