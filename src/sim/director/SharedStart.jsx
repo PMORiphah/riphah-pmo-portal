@@ -47,7 +47,7 @@ export function SharedStart({ leaving, again, data: d, voice: v, onStart, onExit
         <div className="sa-brand sa-up"><Crest whole height={50 * u} />Riphah International University</div>
         <h1 className="sa-serif sa-up" style={{ animationDelay: ".08s", marginTop: 26 * u }}>PMO Portal <span className="sa-gold">Simulation</span></h1>
         <p className="sa-when sa-up" data-sim-ui="as-of" style={{ animationDelay: ".2s" }}>Shared by the PMO · portal data as of <b>{d.asOfText} PKT</b></p>
-        <p className="sa-what sa-up" style={{ animationDelay: ".26s" }}>The assistant presents the portal on this data, read-only, in under {fmtClock(LIMIT)}. Nothing is changed or sent.{d.untilText && <> Shared until {d.untilText} PKT.</>}</p>
+        <p className="sa-what sa-up" style={{ animationDelay: ".26s" }}>The assistant presents the portal on this data, read-only, in under {fmtClock(LIMIT)}. Nothing is changed or sent.{d.photosText && <> {d.photosText}</>}{d.untilText && <> Shared until {d.untilText} PKT.</>}</p>
         <div className="sa-go sa-up" style={{ animationDelay: ".34s", marginTop: 40 * u }}>
           <button ref={start} type="button" className="sa-start" data-sim-start="" disabled={!ready || !!d.probing} onClick={() => onStart({ auto: false })}>
             {!ready && <i style={{ transform: `scaleX(${share})` }} />}

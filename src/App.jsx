@@ -25,6 +25,7 @@ import { ProjectTasks } from "./Tasks.jsx";
 import { ProjectDeliverables, hasDeliverables } from "./Deliverables.jsx";
 const PastProjectsPage = lazyPage(() => import("./PastProjects.jsx"), "PastProjectsPage");
 import { loadPastUnread, isPastViewer } from "./pastUnread.js";
+import { countOf, quietList, whileSeen } from "./quietCheck.js";
 import { StatusReportButton } from "./StatusReportButton.jsx";
 import { loadPendingPrs, PendingPrBadge, EMPTY_PRS } from "./pendingPr.jsx";
 import { kindOf, threadState, OVERALL, isItem, agoText, agoShort, dayText } from "./updateKinds.js";
@@ -148,6 +149,7 @@ import { Bar, Scatter } from "react-chartjs-2";
 import { nameInitials } from "./nameInitials.js";
 import { useEscape } from "./useEscape.js";
 import { canEditPmo, isHeadView } from "./headView.js";
+import { pddApproved } from "./epddStatus.js";
 // Super AI (preview only): AI drafting ("Draft reply" in the Updates composer). Lazy, so production never loads it.
 const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
 import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession, readMode, saveMode } from "./themeBoot.js";
@@ -243,7 +245,7 @@ const headBlocks = (path, method) => HEAD_VIEW && !(REVIEW_WORK && REVIEW_WORK_P
 const supa = async (path, opts = {}, token = null) => {
   const method = (opts.method || "GET").toUpperCase();
   const dedupable = method === "GET" && !opts.body;
-  const key = dedupable ? `${token || "anon"}|${path}` : null;
+  const key = dedupable ? `${token || "anon"}|${opts.counted ? "n|" : ""}${path}` : null;
   if (key && _inFlight.has(key)) return _inFlight.get(key);
 
   const run = _supaFetch(path, opts, token);
@@ -267,7 +269,8 @@ const refusalToast = (msg) => {
 };
 const RLS_REFUSED = /row-level security|permission denied|not allowed|violates.*policy/i;
 
-const _supaFetch = async (path, opts = {}, token = null) => {
+// counted: answers { rows, count }, the count being that of all rows, however few are asked for (null when the answer does not tell).
+const _supaFetch = async (path, { counted, ...opts } = {}, token = null) => {
   if (headBlocks(path, (opts.method || "GET").toUpperCase())) {
     refusalToast(HEAD_VIEW_MSG); const e = new Error(HEAD_VIEW_MSG); e.refusalShown = true; throw e; }
   // no-store: every load, including a hard refresh, reads live figures.
@@ -278,6 +281,7 @@ const _supaFetch = async (path, opts = {}, token = null) => {
       "Content-Type": "application/json",
       apikey: SUPA_KEY,
       ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...(counted ? { Prefer: "count=exact" } : {}),
       ...(opts.headers || {}),
     },
   });
@@ -295,6 +299,7 @@ const _supaFetch = async (path, opts = {}, token = null) => {
       refusalToast("You don't have permission to make this change, so nothing was saved."); err.refusalShown = true; }
     throw err;
   }
+  if (counted) { const n = /\/(\d+)$/.exec(r.headers.get("content-range") || ""); return { rows: body, count: n ? Number(n[1]) : null }; }
   return body;
 };
 
@@ -5013,8 +5018,8 @@ function pddPrefill(row, lookups, projects) {
       sector_id: modeOf(pool.map(x => x.sector_id)) || "", segment_id: modeOf(pool.map(x => x.segment_id)) || "",
       region_id: modeOf(pool.map(x => x.region_id)) || "",
       cost_center_id: costCentre?.id || "", campus_id: campus?.id || "", project_type: type,
-      // All approved in the E-PDD portal = with Finance next; otherwise the PDD is submitted.
-      workflow_stage: /all approved/i.test(row.epdd_status || "") ? "df_review" : "identified",
+      // Approved on E-PDD (its cycle ends with the Head PMO) = SAP's cycle begins, with Finance; otherwise the PDD is submitted.
+      workflow_stage: pddApproved(row.epdd_status) ? "df_review" : "identified",
       su_requested_amount: amount, df_recommended_amount: amount,
       start_date: row.start_date || "", end_date: row.finish_date || "",
       notes: `From E-PDD ${row.pdd_number}${row.initiated_by ? `, initiated by ${row.initiated_by}` : ""}.`,
@@ -15583,23 +15588,18 @@ export default function App() {
     const run = async () => {
       let allowed = session.role === "pmo";
       if (!allowed) {
-        try {
-          const r = await supa("/rest/v1/past_projects?select=id&limit=1", {}, session.access_token);
-          allowed = Array.isArray(r) && r.length > 0;
-        } catch (_) { allowed = false; }
+        const r = await supa("/rest/v1/past_projects?select=id&limit=1", {}, session.access_token);
+        allowed = Array.isArray(r) && r.length > 0;
       }
       if (!alive) return;
       setPastAllowed(allowed);
       if (allowed) {
-        const u = await loadPastUnread(supa, session).catch(() => ({ total:0 }));
+        const u = await loadPastUnread(supa, session);
         if (alive) setPastCount(u.total);
       } else setPastCount(0);
     };
-    run();
-    const iv = setInterval(run, 60000);
-    const onVisible = () => { if (document.visibilityState === "visible") run(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", onVisible); };
+    const stop = whileSeen(run, 60000);
+    return () => { alive = false; stop(); };
   }, [session?.access_token, session?.role]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // All Projects for senior management: only when the PMO has opened it to them (settings.sap_all_years, read by the
@@ -15626,13 +15626,7 @@ export default function App() {
       try { sessionStorage.removeItem("pmo-chunk-reload"); } catch (_) { /* ignore */ }
     } catch (_) { if (session.role === "pmo") setReportsAllowed(true); /* otherwise keep what we knew */ }
   }, [session?.access_token, session?.role, session?.user_id]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    refreshReports();
-    const iv = setInterval(refreshReports, 120000);
-    const onVisible = () => { if (document.visibilityState === "visible") refreshReports(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => { clearInterval(iv); document.removeEventListener("visibilitychange", onVisible); };
-  }, [refreshReports]);
+  useEffect(() => whileSeen(refreshReports, 120000), [refreshReports]);
 
   // A simulation the PMO shared with this guest (19 Oct 2026). Guests only: one small read at
   // sign-in, every 2 minutes and on return to the tab, so a withdrawn share's button goes within
@@ -15662,11 +15656,8 @@ export default function App() {
       } catch (_) { return undefined; /* keep what we knew */ }
     };
     simPoll.current = run;
-    run();
-    const iv = setInterval(run, 120000);
-    const onVisible = () => { if (document.visibilityState === "visible") run(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => { alive = false; simPoll.current = null; clearInterval(iv); document.removeEventListener("visibilitychange", onVisible); };
+    const stop = whileSeen(run, 120000);
+    return () => { alive = false; simPoll.current = null; stop(); };
   }, [session?.access_token, session?.role, session?.user_id]);   // eslint-disable-line react-hooks/exhaustive-deps
   // The one-time notice waits a few seconds after sign-in, so the page has settled first.
   const simShareFound = !!simShare;
@@ -15744,18 +15735,11 @@ export default function App() {
     if (!session?.access_token || session.role !== "pmo") { setReviewCount(0); return; }
     let alive = true;
     const fetchCount = async () => {
-      try {
-        const r = await supa("/rest/v1/epdd_pdds?select=id&is_history=eq.false&seen_at=is.null&queue=neq.removed",
-                             {}, session.access_token);
-        if (alive) setReviewCount(Array.isArray(r) ? r.length : 0);
-      } catch (_) {}
+      const n = await countOf(supa, session, "/rest/v1/epdd_pdds?select=id&is_history=eq.false&seen_at=is.null&queue=neq.removed");
+      if (alive) setReviewCount(n);
     };
-    fetchCount();
-    const iv = setInterval(fetchCount, 60000);
-    // Phones suspend timers in the background: recount as soon as the app is back.
-    const onVisible = () => { if (document.visibilityState === "visible") fetchCount(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => { alive = false; clearInterval(iv); document.removeEventListener("visibilitychange", onVisible); };
+    const stop = whileSeen(fetchCount, 60000);
+    return () => { alive = false; stop(); };
   }, [session?.access_token, session?.role, reviewTick]);
 
   // Super AI (preview only): open suggestions for the AI Studio badge. PMO only (not the Head PMO's view).
@@ -15763,36 +15747,29 @@ export default function App() {
     if (!AI_ON || !session?.access_token || !canEditPmo(session) || window.__PMO_SIM__) { setAiCount(0); return; }
     let alive = true;
     const fetchCount = async () => {
-      try {
-        const r = await supa("/rest/v1/ai_suggestions?select=id&status=eq.open&limit=5000", {}, session.access_token);
-        if (alive) setAiCount(Array.isArray(r) ? r.length : 0);
-      } catch (_) {}
+      const n = await countOf(supa, session, "/rest/v1/ai_suggestions?select=id&status=eq.open");
+      if (alive) setAiCount(n);
     };
-    fetchCount();
-    const iv = setInterval(fetchCount, 120000);
-    return () => { alive = false; clearInterval(iv); };
+    const stop = whileSeen(fetchCount, 120000);
+    return () => { alive = false; stop(); };
   }, [session?.access_token, session?.role, session?.headView, aiTick]);
 
   // Global unread-comment count (for sidebar badge) — polls every 45s.
   // "Unread for me" = a comment I can see, that I didn't write, and haven't opened yet.
   useEffect(() => {
-    if (!session?.access_token) return;
+    if (!session?.access_token) { setUnreadCount(0); return; }
     let alive = true;
     const fetchUnread = async () => {
-      try {
-        const [comments, reads] = await Promise.all([
-          supa("/rest/v1/comments?select=id,author_id", {}, session.access_token),
-          supa("/rest/v1/comment_reads?select=comment_id", {}, session.access_token),
-        ]);
-        if (!alive) return;
-        const readSet = new Set((reads||[]).map(r => r.comment_id));
-        const count = (comments||[]).filter(c => c.author_id !== session.user_id && !readSet.has(c.id)).length;
-        setUnreadCount(count);
-      } catch(_) {}
+      const [comments, reads] = await Promise.all([
+        quietList(supa, session, "/rest/v1/comments?select=id,author_id", "created_at", { grows: true }),
+        quietList(supa, session, "/rest/v1/comment_reads?select=comment_id", "read_at", { grows: true }),
+      ]);
+      if (!alive) return;
+      const readSet = new Set(reads.map(r => r.comment_id));
+      setUnreadCount(comments.filter(c => c.author_id !== session.user_id && !readSet.has(c.id)).length);
     };
-    fetchUnread();
-    const iv = setInterval(fetchUnread, 45000);
-    return () => { alive = false; clearInterval(iv); };
+    const stop = whileSeen(fetchUnread, 45000);
+    return () => { alive = false; stop(); };
   }, [session?.access_token, session?.user_id, unreadTick]);
 
   // Keep the session alive. The access token lasts an hour; five minutes

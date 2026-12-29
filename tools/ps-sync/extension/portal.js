@@ -1,6 +1,6 @@
 'use strict';
-// Runs on the PMO Portal's own pages only. It links this Chrome with the portal once a PMO member is signed in to it, so that no key has
-// to be copied; and it lets the portal's "Check now" button start a reading here.
+// Runs on the PMO Portal's own pages only. It lets the portal's "Check now" button start a reading here. And should this copy have come without a key, or
+// should its key have been changed, it gets one by itself from the portal when a PMO member is signed in there. Nobody has to do anything for that.
 (()=>{
   if(globalThis.pmoSync)return; globalThis.pmoSync=true;
   document.documentElement.dataset.pmoSync='';                                                  // the page can see that this browser has PMO Sync
@@ -11,7 +11,7 @@
   const signedIn=()=>{for(const box of [sessionStorage,localStorage]){try{const s=JSON.parse(box.getItem('pmo_session'));if(s?.access_token&&s.expires_at*1000>Date.now())return s.access_token;}catch{ /* none */ }}return null;};
   let linking=false;
   async function link(){
-    const needed=async()=>{const s=await ask({action:'status'});return s?.pmo?.state==='key'&&!s.off;};     // off: you pressed Disconnect
+    const needed=async()=>(await ask({action:'status'}))?.pmo?.state==='key';
     if(linking)return; linking=true;
     try{
       if(!await needed())return;

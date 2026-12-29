@@ -71,7 +71,7 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { execute, executeCashflow, executeGap, executeKpi, executeOverview, executePast, executePdds, executeRisks,
-  planSchema, plannerPrompt, validatePlan, vocabOf, type CashRow, type Kpi, type PastRow, type PddRow, type Plan,
+  PDD_APPROVED, planSchema, plannerPrompt, validatePlan, vocabOf, type CashRow, type Kpi, type PastRow, type PddRow, type Plan,
   type Risk, type Row } from "./planner.ts";
 import { quickReply } from "./quick.ts";
 
@@ -547,7 +547,7 @@ async function llm(keys: { gemini: string[]; groq: string | null }, messages: Ms
   return last;
 }
 
-// v43: E-PDD PDDs (PMO only by RLS) with the date the Manager PMO approved them.
+// v43: E-PDD PDDs (PMO only by RLS) with the date they were approved on E-PDD: by the Head PMO, older ones by the Manager PMO.
 const EPDD_WHEN = /^(\d{1,2}) (\w{3}) (\d{4})/;
 const MON3: Record<string, string> = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07",
   aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
@@ -560,8 +560,8 @@ async function loadPdds(supa: any, projById: Map<string, string>): Promise<PddRo
   const { data } = await supa.from("epdd_pdds")
     .select("pdd_number, project_name, campus, queue, epdd_status, grand_total, currency, received_at, approvals, linked_project_id");
   return ((data ?? []) as Record<string, unknown>[]).map((p) => {
-    const dec = (Array.isArray(p.approvals) ? p.approvals as Record<string, unknown>[] : [])
-      .filter((a) => a.kind === "decision" && /manager pmo/i.test(String(a.role ?? "")) && /recommend|approv/i.test(String(a.status ?? "")))
+    const dec = !PDD_APPROVED.test(String(p.epdd_status ?? "").trim()) ? [] : (Array.isArray(p.approvals) ? p.approvals as Record<string, unknown>[] : [])
+      .filter((a) => a.kind === "decision" && /recommend|approv/i.test(String(a.status ?? "")) && !/not approv/i.test(String(a.status ?? "")))
       .map((a) => epddDate(a.when)).filter(Boolean).sort() as string[];
     return { pdd_number: String(p.pdd_number ?? ""), project_name: String(p.project_name ?? ""), campus: (p.campus as string) ?? null,
       queue: String(p.queue ?? ""), epdd_status: (p.epdd_status as string) ?? null,

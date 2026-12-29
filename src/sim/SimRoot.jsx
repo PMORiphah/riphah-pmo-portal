@@ -69,6 +69,8 @@ const BEGIN_KEYS = new Set(["Tab", "Enter", " ", "ArrowUp", "ArrowDown", "ArrowL
 
 const setSimPhase = (phase) => { try { if (window.__PMO_SIM_STATE__) Object.assign(window.__PMO_SIM_STATE__, { phase }); } catch { /* ignore */ } };
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** Said on both start screens when only the strongest photos and videos are in the copy. */
+const photosText = (s) => (s.mediaOf ? `Photos and videos: the ${s.media.length} strongest of ${s.mediaOf}.` : null);
 
 class AppBoundary extends Component {
   constructor(p) { super(p); this.state = { err: null }; }
@@ -606,7 +608,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
       }
     }
     return {
-      hhmm, ageMin: fresh.ageMin, code: snapshot.code, fresh,
+      hhmm, ageMin: fresh.ageMin, code: snapshot.code, fresh, photosText: photosText(snapshot),
       chapters: meta.chapters,
       projected: rep?.projected ? { ...rep.projected, voice: voiceProj } : null,
       checks, rehearsal: { notes }, notices, captions,
@@ -638,7 +640,7 @@ export default function SimRoot({ snapshot, narration, backend, onExit, onRefres
         detail: startable ? null : appReady && !appReady.ok ? "the dashboard is not ready" : null },
     ];
     return {
-      asOfText, untilText: dayTimePKT(share.expiresAt), steps, startable, probing,
+      asOfText, photosText: photosText(snapshot), untilText: dayTimePKT(share.expiresAt), steps, startable, probing,
       startReason: blocked ? blocked[1] : "",
       startReasonTone: blocked && /failed|could not|not ready|old|refused|stopped|after this|not known/.test(blocked[1]) ? "bad" : "dim",
     };

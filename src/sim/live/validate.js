@@ -307,7 +307,7 @@ export async function validateMediaItem(item, snapshot) {
 
 // ── the snapshot ─────────────────────────────────────────────────────────────
 const TOP = Object.freeze(["v", "build", "takenAt", "readMs", "tz", "pmo", "mask", "testAccounts", "overrides", "leftOut",
-  "failed", "tables", "responses", "rpc", "media", "plan", "invariants", "fingerprint", "code", "bytes"]);
+  "failed", "mediaOf", "tables", "responses", "rpc", "media", "plan", "invariants", "fingerprint", "code", "bytes"]);
 const OVERRIDE_IDS = ["storyId", "updatesProjectId", "pastId", "reportId", "riskRowId", "usersUserId", "galleryProjectId"];
 const OVERRIDE_KEYS = new Set([...OVERRIDE_IDS, "storyAlias", "say"]);
 const RESPONSE_KEYS = ["key", "status", "contentRange", "body"];
@@ -332,7 +332,7 @@ const exactKeys = (o, keys, code, where) => {
 
 /** The snapshot's own context for selectPlan (contract §C.4). */
 export const ctxFrom = (s) => ({ now: s.takenAt, me: s.pmo.id, testAccounts: s.testAccounts, overrides: s.overrides,
-  leftOut: s.leftOut, failed: s.failed });
+  leftOut: s.leftOut, failed: s.failed, mediaOf: s.mediaOf });
 
 function checkShape(s) {
   if (!isPlain(s)) bad("protocol", "the snapshot is not an object");
@@ -369,6 +369,8 @@ function checkTop(s, opts) {
   }
   const counts = (v) => Number.isInteger(v) && v >= 0 && v <= TABLES.project_attachments.rows;
   if (!counts(s.leftOut) || !counts(s.failed)) bad("schema", "leftOut / failed");
+  // The strongest of how many (null: everything is shown).
+  if (s.mediaOf !== null && !(counts(s.mediaOf) && Array.isArray(s.media) && s.mediaOf >= s.media.length + s.leftOut)) bad("schema", "mediaOf");
   if (!isPlain(s.tables)) bad("schema", "tables");
   if (!Array.isArray(s.responses)) bad("response", "responses");
   if (!isPlain(s.rpc)) bad("schema", "rpc");

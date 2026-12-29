@@ -13,6 +13,7 @@
 //          path    project_attachments.file_path rewrite (site_visit → "sim-media/<key>", else "sim-unavailable/<id>")
 //          body    kept only on rows of the plan's thread (comments: plan.updates.projectId;
 //                  past_project_updates: plan.past.id; past_project_summary: that project's own row), else null
+//                  (a table without a thread: read in the portal tab, never sent)
 //          figures kept only on plan.report.id, else null; the top risks' mitigation texts are
 //                  emptied (mitigation_plan has the null policy)
 //   every text column but ids, codes, dates and names (isTextColumn), and every text inside a j column:
