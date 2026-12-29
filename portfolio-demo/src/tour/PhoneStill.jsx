@@ -12,10 +12,10 @@ export const Still = forwardRef(function Still({ picture, near }, ref) {
       <div style={{ position: "relative", height: "100%", display: "grid", placeItems: "center" }}>
         <svg viewBox="0 0 320 340" style={{ height: "88%", maxWidth: "86%", overflow: "visible" }}>
           <defs>
-            <radialGradient id="ps-g" cx=".5" cy=".62" r=".6"><stop offset="0" stopColor="var(--worm)" stopOpacity=".34" /><stop offset="1" stopColor="var(--worm)" stopOpacity="0" /></radialGradient>
+            <radialGradient id="ps-g" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="var(--worm)" stopOpacity=".2" /><stop offset="1" stopColor="var(--worm)" stopOpacity="0" /></radialGradient>
             <linearGradient id="ps-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--worm)" /><stop offset="1" stopColor="var(--worm)" stopOpacity=".12" /></linearGradient>
           </defs>
-          <ellipse cx="160" cy="200" rx="200" ry="170" fill="url(#ps-g)" />
+          <ellipse cx="160" cy="200" rx="210" ry="190" fill="url(#ps-g)" />
           {[0, 1, 2].map((i) => <path key={i} d={`M${50 + i * 17} 318V${148 + i * 6}a${110 - i * 17} ${110 - i * 17} 0 0 1 ${220 - i * 34} 0V318`} fill={i === 2 ? "var(--glass)" : "none"} stroke="url(#ps-l)" strokeWidth={i === 2 ? 3.5 : 1.6} opacity={0.4 + i * 0.3} strokeLinecap="round" />)}
           <path d="M18 318H302" stroke="var(--worm)" strokeOpacity=".5" strokeWidth="1.6" strokeLinecap="round" />
           <circle cx="160" cy="186" r="50" fill="var(--page)" stroke="var(--line)" strokeWidth="1.5" />
