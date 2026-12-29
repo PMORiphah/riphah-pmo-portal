@@ -124,7 +124,8 @@ export const TEMPLATES = Object.freeze([
   { id: "past.thread", path: "/rest/v1/past_project_updates?past_project_id=eq.{pastId}&select=*&order=created_at.asc", table: "past_project_updates", src: "PastProjects.jsx:741" },
   { id: "past.tasks", path: "/rest/v1/past_project_tasks?past_project_id=eq.{pastId}&select=*&order=sort_order.asc,created_at.asc", table: "past_project_tasks", src: "Tasks.jsx:552 (kind=past)" },
   // ── Gallery ──
-  { id: "gallery.rows", path: GALLERY, table: "project_attachments", embeds: GALLERY_EMBEDS, src: "PhotoWall.jsx:76" },
+  // `read`: asked with a higher limit, because the strongest photos may be older than the page's newest 200; the key stays the page's own.
+  { id: "gallery.rows", path: GALLERY, read: GALLERY.replace("limit=200", "limit=1000"), table: "project_attachments", embeds: GALLERY_EMBEDS, src: "PhotoWall.jsx:76" },
   // ── Monthly Report ──
   { id: "report.list", path: "/rest/v1/board_reports?select=id,title,period,kind,status,as_at,note,published_at,created_at&order=period.desc,created_at.desc", table: "board_reports", src: "BoardReport.jsx:565" },
   { id: "report.recipients", path: "/rest/v1/board_report_recipients?select=report_id,user_id,removed,seen_at,emailed_at", table: "board_report_recipients", src: "BoardReport.jsx:566" },

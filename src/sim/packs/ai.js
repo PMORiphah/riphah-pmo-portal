@@ -23,7 +23,8 @@ export default {
     ai_daily: { cols: "day:d,scope:t,content:j,created_at:ts", filter: "scope=eq.pmo&limit=1", order: "day.desc", rows: 1, clean: cleanDay },
     ai_suggestions: { cols: "id:u,kind:t,project_id:u,past_project_id:u,ref_id:t,title:t,body:j,status:t,created_at:ts", order: "created_at.desc", rows: 5000, paged: true, clean: cleanIdea },
     document_readings: { cols: "id:u,attachment_id:u,project_id:u,file_name:t,doc_type:t,title:t,summary:t,status:t,confirmed:b,created_at:ts", order: "created_at.desc", rows: 3000 },
-    media_readings: { cols: "id:u,attachment_id:u,status:t,created_at:ts", order: "created_at.desc", rows: 5000 },
+    // What a photo shows is read to choose the strongest ones (live/topMedia.js) and stays in the portal: no thread holds it (policy body).
+    media_readings: { cols: "id:u,attachment_id:u,status:t,created_at:ts,caption:t:body,visible_work:t:body,stage_guess:t:body,tags:j:body", order: "created_at.desc", rows: 5000 },
     project_briefs: { cols: "id:u,project_id:u,past_project_id:u,created_at:ts", order: "created_at.desc", rows: 5000 },
   },
   keys: { ai_daily: ["day", "scope"] },

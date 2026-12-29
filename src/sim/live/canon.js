@@ -49,7 +49,7 @@ export function code6(hex) {
 export function fingerprintInput(s) {
   return {
     v: s.v, build: s.build, takenAt: s.takenAt, tz: s.tz, pmo: s.pmo, mask: s.mask,
-    testAccounts: s.testAccounts, overrides: s.overrides, leftOut: s.leftOut, failed: s.failed,
+    testAccounts: s.testAccounts, overrides: s.overrides, leftOut: s.leftOut, failed: s.failed, mediaOf: s.mediaOf ?? null,
     tables: s.tables, responses: s.responses, rpc: s.rpc, plan: s.plan,
     media: (s.media || []).map((m) => ({ attachmentId: m.attachmentId, key: m.key, mime: m.mime, size: m.size, sha256: m.sha256 })),
   };

@@ -477,7 +477,7 @@ function cleanSaved(v) {
   if (!isObj(v)) return null;
   const ids = (a) => (Array.isArray(a) ? a.filter(isUuid) : []);
   return { shareId: isUuid(v.shareId) ? v.shareId : null, overrides: isObj(v.overrides) ? v.overrides : {},
-    testAccounts: ids(v.testAccounts), leftOut: ids(v.leftOut), voice: v.voice === "off" ? "off" : "on", savedAt: v.savedAt ?? null };
+    testAccounts: ids(v.testAccounts), leftOut: ids(v.leftOut), pictures: v.pictures === "all" ? "all" : "top", voice: v.voice === "off" ? "off" : "on", savedAt: v.savedAt ?? null };
 }
 
 /** This site's current share (the active one, expired or not), its recipients, the saved choices,
@@ -543,14 +543,14 @@ async function statusOf(getSession, id) {
  * Shares the simulation the launcher shows (PMO). Reads the data afresh exactly as Start does,
  * checks the approved plan still holds, stores the files, then shares it in one step; the previous
  * share (if any) is replaced and its files are removed.
- * pmo, overrides, testAccounts, leftOut, prefetch, approved: as for simBridge.launch
+ * pmo, overrides, testAccounts, leftOut, top, prefetch, approved: as for simBridge.launch
  * recipients:  active guests' ids; voice: "on" | "off" (the guests' default); previous: the active share or null
  * onProgress({ phase: waiting-media | reading | uploading | sharing | tidying, done, total, bytes, totalBytes })
  * Resolves { id, code, takenAt, expiresAt, recipients, media, bytes, previousRemoved } or rejects with a ShareError.
  * Refused ('stale-tab') when this tab runs an older build than the site now serves: the copy would
  * play nowhere.
  */
-export async function createShare({ pmo, getSession, overrides = {}, testAccounts = [], leftOut = [], prefetch = null, approved = null,
+export async function createShare({ pmo, getSession, overrides = {}, testAccounts = [], leftOut = [], top = 0, prefetch = null, approved = null,
   recipients = [], voice = "on", previous = null, onProgress } = {}) {
   await preloadShared();
   const { bridge, snapshot: S } = engine;
@@ -565,7 +565,7 @@ export async function createShare({ pmo, getSession, overrides = {}, testAccount
     result = { id: row.id, code: snapshot.code, takenAt: snapshot.takenAt, expiresAt: snapshot.takenAt + SHARE_DAYS * DAY_MS,
       recipients: guests.length, media: snapshot.media.length, bytes: totalBytes, previousRemoved: null };
     saved = { shareId: row.id, overrides: snapshot.overrides, testAccounts: snapshot.testAccounts,
-      leftOut: [...new Set(leftOut || [])].filter(isUuid), voice: row.voice, savedAt: iso(Date.now()) };
+      leftOut: [...new Set(leftOut || [])].filter(isUuid), pictures: top ? "top" : "all", voice: row.voice, savedAt: iso(Date.now()) };
   };
   try {
     // 0. This tab must run the build the site serves now (a tab kept open across a deploy does not).
@@ -577,7 +577,7 @@ export async function createShare({ pmo, getSession, overrides = {}, testAccount
     if (prefetch?.done) await prefetch.done;
     report({ phase: "reading" });
     snapshot = await S.readSnapshot({ get: bridge.makeGet(), pmo, build, overrides,
-      testAccounts, leftOut, media: K.mediaCallback({ prefetch, held }) });
+      testAccounts, leftOut, top, media: K.mediaCallback({ prefetch, held }) });
     if (approved && !S.sameReview(snapshot.plan, approved)) {
       throw Object.assign(new ShareError("review-changed", TEXT.reviewChanged), { plan: snapshot.plan });
     }

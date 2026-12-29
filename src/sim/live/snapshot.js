@@ -13,7 +13,8 @@ import { TABLES, MASK, CAPS, columnsOf, tablePath, scrubContacts, scrubDeep, isT
 import { TEMPLATES, keyOf, fill } from "./requests.js";
 import { packIds } from "../packs/index.js";
 import { deliverablesIds } from "./deliverables.js";
-import { selectPlan, candidatesOf, detectTestAccounts, testAccountCandidatesOf } from "./select.js";
+import { topMedia, readingsOf, isWeak } from "./topMedia.js";
+import { selectPlan, galleryMust, candidatesOf, detectTestAccounts, testAccountCandidatesOf } from "./select.js";
 import { invariants as invariantsOf, validateSnapshot } from "./validate.js";
 import { canon, fingerprintOf } from "./canon.js";
 
@@ -227,8 +228,8 @@ async function readPlanTables(get, plan, cache) {
   return out;
 }
 
-function ctxOf({ takenAt, pmo, testAccounts, overrides, leftOut, failed }) {
-  return { now: takenAt, me: pmo.id, testAccounts, overrides, leftOut, failed };
+function ctxOf({ takenAt, pmo, testAccounts, overrides, leftOut, failed, mediaOf }) {
+  return { now: takenAt, me: pmo.id, testAccounts, overrides, leftOut, failed, mediaOf };
 }
 
 const cleanOverrides = (o) => (isObj(o) ? JSON.parse(JSON.stringify(o)) : {});
@@ -270,24 +271,40 @@ function removeLeftOut(tables, leftOutIds) {
   return { tables: { ...tables, project_attachments: att }, leftOut: removed.size, removed };
 }
 
+/** With `top`: only the strongest `top` site-visit rows (topMedia.js), without the ids in `skip` (they could not be loaded).
+ *  → { tables, mediaOf: how many there are in all | null when every one is shown } */
+function onlyTop(tables, { top, overrides, skip = null }) {
+  const sv = (tables.project_attachments || []).filter((a) => a.kind === "site_visit");
+  if (!(top > 0) || sv.length <= top) return { tables, mediaOf: null };
+  const read = readingsOf(tables.media_readings), there = (tables.project_attachments || []).filter((a) => !skip?.has(a.id));
+  const must = galleryMust({ ...tables, project_attachments: there }, { overrides }, new Set(sv.filter((a) => isWeak(read.get(a.id))).map((a) => a.id)));
+  const keep = new Set(topMedia(sv, { projects: tables.projects, readings: tables.media_readings, must, skip }, top));
+  return { tables: { ...tables, project_attachments: tables.project_attachments.filter((a) => a.kind !== "site_visit" || keep.has(a.id)) }, mediaOf: sv.length };
+}
+
+const siteVisits = (tables) => tables.project_attachments.filter((a) => a.kind === "site_visit").sort(byMediaOrder);
+
 /**
  * The launcher's plan for a preview read, recomputed when the PMO changes an override, the
  * leave-out list or the test accounts (no new read; the plan tables are read again only when the
  * story or past subject changes, through `get` when given).
- * → { plan, candidates, tables, leftOut, typedTexts }
+ * top: only the strongest `top` photos and videos; failed: ids that could not be loaded, replaced by the next best.
+ * → { plan, candidates, tables, leftOut, typedTexts, media: the rows to load, mediaOf }
  */
-export async function previewPlan(preview, { overrides = {}, testAccounts = null, leftOut = [], get = null } = {}) {
+export async function previewPlan(preview, { overrides = {}, testAccounts = null, leftOut = [], get = null, top = 0, failed = null } = {}) {
   const ov = cleanOverrides(overrides);
   const confirmed = confirmedTestAccounts(testAccounts ?? preview.testAccountsDetected, preview.tables);
-  const { tables: t0, leftOut: nLeft } = removeLeftOut(preview.tables, leftOut);
-  const ctx = ctxOf({ takenAt: preview.takenAt, pmo: preview.pmo, testAccounts: confirmed, overrides: ov, leftOut: nLeft, failed: 0 });
+  const shown = onlyTop(preview.tables, { top, overrides: ov, skip: failed });
+  const { tables: t0, leftOut: nLeft } = removeLeftOut(shown.tables, leftOut);
+  const ctx = ctxOf({ takenAt: preview.takenAt, pmo: preview.pmo, testAccounts: confirmed, overrides: ov, leftOut: nLeft, failed: 0, mediaOf: shown.mediaOf });
   let tables = t0;
   let plan = selectPlan(tables, ctx);
   if (get) {
     tables = { ...tables, ...(await readPlanTables(get, plan, preview.planCache)) };
     plan = selectPlan(tables, ctx);
   }
-  return { plan, candidates: candidatesOf(tables, ctx), tables, leftOut: nLeft, typedTexts: plan?.flags?.typedTexts || [] };
+  return { plan, candidates: candidatesOf(tables, ctx), tables, leftOut: nLeft, typedTexts: plan?.flags?.typedTexts || [],
+    media: siteVisits(shown.tables).map(mediaRowOf), mediaOf: shown.mediaOf };
 }
 
 /**
@@ -295,11 +312,12 @@ export async function previewPlan(preview, { overrides = {}, testAccounts = null
  * steps 1–6 and the plan tables, and returns what the launcher shows:
  *   { preview: true, takenAt, pmo, tables, plan, candidates, testAccountsDetected,
  *     testAccountCandidates, siteVisitRows, typedTexts, planCache }
+ * `top`: only the strongest `top` photos and videos are asked for (0: all of them).
  * Otherwise the full, validated, fingerprinted Snapshot (§B.2).
  */
 export async function readSnapshot({
   get, pmo, build = "dev", now = () => Date.now(), overrides = {}, testAccounts = null, leftOut = [],
-  media = null, preview = false, concurrency = 6, onPhase = () => {},
+  top = 0, media = null, preview = false, concurrency = 6, onPhase = () => {},
 } = {}) {
   if (typeof get !== "function") throw new TypeError("readSnapshot: get is required");
   if (!pmo || typeof pmo.id !== "string") throw new TypeError("readSnapshot: pmo.id is required");
@@ -319,43 +337,52 @@ export async function readSnapshot({
       phase("plan");
       const pv = { preview: true, takenAt, pmo: me, tables: base.tables, testAccountsDetected: base.detected,
         testAccountCandidates: base.candidates, planCache: new Map(),
-        siteVisitRows: base.tables.project_attachments.filter((a) => a.kind === "site_visit").sort(byMediaOrder).map(mediaRowOf) };
-      const p = await previewPlan(pv, { overrides: ov, testAccounts: confirmed, leftOut, get });
+        siteVisitRows: siteVisits(base.tables).map(mediaRowOf) };
+      const p = await previewPlan(pv, { overrides: ov, testAccounts: confirmed, leftOut, get, top });
       return { ...pv, plan: p.plan, candidates: p.candidates, typedTexts: p.typedTexts, rpc };
     }
 
     // Step 4: left out. Step 5: media; rows without a ready item are removed (`failed`).
-    const { tables: t4, leftOut: nLeft, removed: leftOutIds } = removeLeftOut(base.tables, leftOut);
+    // With `top`, the next best takes the place of one that could not be loaded; `failed` counts the places left empty.
     phase("media");
-    const sv = t4.project_attachments.filter((a) => a.kind === "site_visit").sort(byMediaOrder);
-    let got = null;
-    try { got = await media(sv.map(mediaRowOf)); } catch { got = null; }
-    const ready = new Map();
-    let total = 0;
-    for (const r of sv) {
-      const m = got && typeof got.get === "function" ? got.get(r.id) : null;
-      const ok = m && MEDIA_MIMES.includes(m.mime) && Number.isInteger(m.size) && m.size >= 1 && m.size <= CAPS.mediaItem
-        && typeof m.sha256 === "string" && SHA_RE.test(m.sha256);
-      if (!ok || ready.size >= CAPS.mediaCount || total + m.size > CAPS.mediaTotal) continue;
-      ready.set(r.id, { mime: m.mime, size: m.size, sha256: m.sha256 });
-      total += m.size;
+    const ready = new Map(), failedIds = new Set();
+    let shown, cut, sv, total = 0, places = null;
+    for (let round = 0; ; round++) {
+      shown = onlyTop(base.tables, { top, overrides: ov, skip: failedIds });
+      cut = removeLeftOut(shown.tables, leftOut);
+      sv = siteVisits(cut.tables);
+      places ??= sv.length;
+      const ask = sv.filter((r) => !ready.has(r.id) && !failedIds.has(r.id));
+      if (!ask.length) break;
+      let got = null, full = false;
+      try { got = await media(ask.map(mediaRowOf)); } catch { got = null; }
+      for (const r of ask) {
+        const m = got && typeof got.get === "function" ? got.get(r.id) : null;
+        const ok = m && MEDIA_MIMES.includes(m.mime) && Number.isInteger(m.size) && m.size >= 1 && m.size <= CAPS.mediaItem
+          && typeof m.sha256 === "string" && SHA_RE.test(m.sha256);
+        const over = ok && (ready.size >= CAPS.mediaCount || total + m.size > CAPS.mediaTotal);
+        if (!ok || over) { failedIds.add(r.id); full ||= over; continue; }
+        ready.set(r.id, { mime: m.mime, size: m.size, sha256: m.sha256 });
+        total += m.size;
+      }
+      if (!shown.mediaOf || !got || full || round === 5) break;   // no connection: not one round after the other
     }
-    const failedIds = new Set(sv.filter((r) => !ready.has(r.id)).map((r) => r.id));
+    const { tables: t4, leftOut: nLeft, removed: leftOutIds } = cut, { mediaOf } = shown;
     const tables = { ...t4, project_attachments: t4.project_attachments.filter((a) => !failedIds.has(a.id)) };
     const removedIds = new Set([...failedIds, ...leftOutIds]);
-    const failed = failedIds.size;
+    const failed = places - sv.filter((r) => ready.has(r.id)).length;
 
     // Step 6: the plan on the masked tables; step 7: the plan tables, then the plan again over
     // the full set (a story's WBS count needs its tasks). The subjects must not move.
     phase("plan");
-    const ctx = ctxOf({ takenAt, pmo: me, testAccounts: confirmed, overrides: ov, leftOut: nLeft, failed });
+    const ctx = ctxOf({ takenAt, pmo: me, testAccounts: confirmed, overrides: ov, leftOut: nLeft, failed, mediaOf });
     const plan0 = selectPlan(tables, ctx);
     Object.assign(tables, await readPlanTables(get, plan0, null));
     const plan = selectPlan(tables, ctx);
     if (canon(planTableIds(plan)) !== canon(planTableIds(plan0))) throw new SnapshotError("validate", "plan subjects moved");
 
     // Keys for the served site-visit rows.
-    const served = tables.project_attachments.filter((a) => a.kind === "site_visit").sort(byMediaOrder);
+    const served = siteVisits(tables);
     const mediaKey = new Map(served.map((a, i) => [a.id, mediaKeyOf(i)]));
     const mediaList = served.map((a, i) => ({ attachmentId: a.id, key: mediaKeyOf(i), ...ready.get(a.id) }));
 
@@ -370,7 +397,7 @@ export async function readSnapshot({
       const key = keyOf(path);
       if (seen.has(key)) continue;
       seen.add(key);
-      wanted.push({ t, path, key });
+      wanted.push({ t, path: t.read || path, key });
     }
     const raw = await pool(wanted, concurrency, (w) => readResponse(get, w.path));
     const missing = wanted.filter((w, i) => !raw[i]);
@@ -406,7 +433,7 @@ export async function readSnapshot({
 
     const snapshot = {
       v: 2, build: String(build), takenAt, readMs: 0, tz: TZ, pmo: me, mask: { contacts: true },
-      testAccounts: confirmed, overrides: ov, leftOut: nLeft, failed,
+      testAccounts: confirmed, overrides: ov, leftOut: nLeft, failed, mediaOf,
       tables: outTables, responses, rpc, media: mediaList, plan,
       invariants: [], fingerprint: "", code: "", bytes: 0,
     };

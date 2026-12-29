@@ -73,7 +73,7 @@ export function BeginScreen({ leaving, again, data: d, voice: v, onStart, onRefr
         <div className="sa-brand sa-up"><Crest whole height={50 * u} />Riphah International University</div>
         <h1 className="sa-serif sa-up" style={{ animationDelay: ".08s" }}>PMO Portal <span className="sa-gold">Simulation</span></h1>
         <p className="sa-when sa-up" data-sim-ui="as-of" style={{ animationDelay: ".2s" }}>Live portal data as of <b>{d.hhmm} PKT</b>{d.ageMin != null && ` (${d.ageMin} min ago)`}{d.code && <> · Snapshot <b>{d.code}</b></>}</p>
-        <p className="sa-what sa-up" style={{ animationDelay: ".26s" }}>The assistant presents the portal on this data, read-only, in under {fmtClock(LIMIT)}. Nothing is changed or sent.</p>
+        <p className="sa-what sa-up" style={{ animationDelay: ".26s" }}>The assistant presents the portal on this data, read-only, in under {fmtClock(LIMIT)}. Nothing is changed or sent.{d.photosText && <> {d.photosText}</>}</p>
         {refused && <p className="sa-say" data-sim-ui="freshness" data-tone={d.fresh.state === "refused" ? "bad" : undefined} role={d.fresh.state === "refused" ? "alert" : "note"} style={{ flex: "none", marginTop: 10 * u, display: "flex", gap: 8, color: d.fresh.state === "refused" ? undefined : "#FFDFA2" }}><AlertTriangle size={17} style={{ flex: "none", marginTop: 2 }} />{d.fresh.text}</p>}
         <div className="sa-go sa-up" style={{ animationDelay: ".34s" }}>
           <button ref={start} type="button" className="sa-start" data-sim-start="" disabled={!ready} onClick={onStart}>{!ready && <i style={{ transform: `scaleX(${share})` }} />}<Play size={22 * u} fill="currentColor" strokeWidth={0} /> Start</button>

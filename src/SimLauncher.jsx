@@ -6,9 +6,10 @@ import { TYPE, SP, R, MOTION, BRAND } from "./theme.js";
 import { Modal, Button, Select } from "./ui.jsx";
 import { readSnapshot, previewPlan } from "./sim/live/snapshot.js";
 import { buildNarration } from "./sim/live/build.js";
-import { launch, startPrefetch, galleryFirstIds, makeGet, portalBuild, setSessionFallback, isVideo, isSupportedMedia, ITEM_MAX } from "./simBridge.js";
+import { launch, startPrefetch, galleryFirstIds, makeGet, portalBuild, setSessionFallback, isVideo, isSupportedMedia, ITEM_MAX, COUNT_MAX, TOTAL_MAX } from "./simBridge.js";
 import { createShare, replaceShare, addRecipients, removeRecipient, stopSharing, loadShareState, launchShared, preloadShared, buildState, isExpired,
   asOfText, dayText, SHARE_DAYS, servedBuild, tidyExpired, tidyEnded, siteOf } from "./simShare.js";
+import { TOP_N, VIDEO_COUNT } from "./sim/live/topMedia.js";
 import { PeoplePicker } from "./PeoplePicker.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -24,9 +25,10 @@ import { PeoplePicker } from "./PeoplePicker.jsx";
       the lit risk and user rows, the Gallery tiles) for the PMO to approve;
    3. lists the accounts that look like test accounts (tick boxes) and lets the
       PMO leave single photos or videos out of this presentation;
-   4. prepares the photos and videos in the background (re-encoded here).
-   Every choice is held in this window's memory only: nothing is written to the
-   database or to browser storage. Start Simulation reads the data again and
+   4. prepares the photos and videos in the background (re-encoded here): the
+      strongest 50 (src/sim/live/topMedia.js), or all of them.
+   Every choice is held in this window's memory only (the 50 or all switch is
+   remembered in this browser): nothing is written to the database. Start Simulation reads the data again and
    hands it to the new tab (src/simBridge.js).
    5. "Shared with senior management" (src/simShare.js): shares this
       simulation, as it would start now, with chosen guests for 7 days. Only
@@ -37,6 +39,8 @@ import { PeoplePicker } from "./PeoplePicker.jsx";
 
 // Keys an earlier build of the simulation kept in this browser; removed when the window opens.
 const OLD_KEYS = ["pmo-sim-media-ticks", "pmo-sim-say"];
+
+const PICTURES_KEY = "pmo-sim-pictures";   // "all" | "top" (default)
 
 const mb = (n) => `${(n / (1024 * 1024)).toFixed(n >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
 const fmtClock = (s) => { const t = Math.max(0, Math.floor(Number(s) || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
@@ -188,7 +192,7 @@ const PLAY_PHASE = {
   confirming: "Waiting for the simulation tab to confirm…",
 };
 
-function ShareBlock({ T, pmo, getSession, overrides, tests, leftOut, prefetch, plan, media, canStart, candidates, onApplySaved, onBusy, onReviewChanged }) {
+function ShareBlock({ T, pmo, getSession, overrides, tests, leftOut, top, prefetch, plan, media, canStart, candidates, onApplySaved, onBusy, onReviewChanged }) {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [st, setSt] = useState({ phase: "loading" });            // loading | error | ready { share, recipients, saved }
@@ -265,7 +269,7 @@ function ShareBlock({ T, pmo, getSession, overrides, tests, leftOut, prefetch, p
     if (!canShare) return;
     setRun({ phase: "waiting-media" });
     try {
-      const opts = { pmo, getSession, overrides, testAccounts: [...(tests || [])], leftOut: [...(leftOut || [])],
+      const opts = { pmo, getSession, overrides, testAccounts: [...(tests || [])], leftOut: [...(leftOut || [])], top,
         prefetch: prefetch.current, approved: plan, recipients: ticked, voice,
         onProgress: (p) => { if (alive.current) setRun((r) => (r && (r.result || r.error) ? r : { ...p })); } };
       // Replacing keeps the share's guests unless the PMO unticks them; the old copy's files go.
@@ -491,6 +495,8 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
   const [view, setView] = useState(null);                            // { plan, candidates, tables, typedTexts }
   const [overrides, setOverrides] = useState({});
   const [leftOut, setLeftOut] = useState(() => new Set());
+  const [pictures, setPictures] = useState(() => { try { return localStorage.getItem(PICTURES_KEY) === "all" ? "all" : "top"; } catch { return "top"; } });
+  const top = pictures === "all" ? 0 : TOP_N;
   const [tests, setTests] = useState(null);                          // Set of confirmed test-account ids
   const [media, setMedia] = useState({ ready: 0, failed: 0, total: 0, bytes: 0, done: false });
   const [run, setRun] = useState(null);                              // progress | { result } | { error }
@@ -533,13 +539,6 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
         return new Set([...cur].filter((id) => ids.has(id)));
       });
       setLeftOut((cur) => new Set([...cur].filter((id) => preview.siteVisitRows.some((r) => r.id === id))));
-      const rows = preview.siteVisitRows;
-      if (!prefetch.current) {
-        prefetch.current = startPrefetch(rows, {
-          first: galleryFirstIds(rows, preview.tables, preview.plan),
-          onProgress: (s) => { if (alive.current) setMedia(s); },
-        });
-      } else prefetch.current.add(rows);
       setPv({ phase: "ready", preview });
     } catch (e) {
       if (alive.current) setPv({ phase: "error", message: e?.message || "Could not read the portal data" });
@@ -555,10 +554,20 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
     if (!preview || !tests) return;
     const n = ++seq.current;
     setPlanBusy(true);
-    previewPlan(preview, { overrides, testAccounts: [...tests], leftOut: [...leftOut], get })
+    previewPlan(preview, { overrides, testAccounts: [...tests], leftOut: [...leftOut], get, top, failed: top ? new Set(prefetch.current?.failed.keys()) : null })
       .then((v) => { if (alive.current && n === seq.current) { setView(v); setPlanBusy(false); } })
       .catch((e) => { if (alive.current && n === seq.current) { setView({ error: e?.message || "The plan could not be worked out" }); setPlanBusy(false); } });
-  }, [preview, overrides, leftOut, tests, get]);
+  }, [preview, overrides, leftOut, tests, get, top, top && media.failed]);   // one that could not be loaded: the next best takes its place
+
+  // Only what the choice shows is fetched; the rest when the PMO switches to All.
+  useEffect(() => {
+    if (!view?.media) return;
+    if (prefetch.current) { prefetch.current.want(view.media); return; }
+    prefetch.current = startPrefetch(view.media, {
+      first: galleryFirstIds(view.media, view.tables, view.plan),
+      onProgress: (s) => { if (alive.current) setMedia(s); },
+    });
+  }, [view]);
 
   // Thumbnails from the prepared (re-encoded) pictures; nothing is signed for display.
   useEffect(() => {
@@ -617,12 +626,14 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
     restoreAlias.current = null;
     setAliasInput(a);
   }, [view]);
+  const pickPictures = (v) => { setPictures(v); try { localStorage.setItem(PICTURES_KEY, v); } catch { /* for this window only */ } };
   const applySaved = (saved) => {
     if (!saved) return;
     const o = saved.overrides && typeof saved.overrides === "object" ? { ...saved.overrides } : {};
     setOverrides(o);
     setTests(new Set(saved.testAccounts || []));
     setLeftOut(new Set(saved.leftOut || []));
+    pickPictures(saved.pictures);
     setSayInput(o.say && typeof o.say === "object" ? { ...o.say } : {});
     const alias = typeof o.storyAlias === "string" ? o.storyAlias : "";
     restoreAlias.current = alias;
@@ -640,7 +651,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
     setRun({ phase: "opening" });
     let p;
     try {
-      p = launch({ pmo, build: portalBuild(), overrides, testAccounts: [...(tests || [])], leftOut: [...leftOut],
+      p = launch({ pmo, build: portalBuild(), overrides, testAccounts: [...(tests || [])], leftOut: [...leftOut], top,
         prefetch: prefetch.current, approved: plan,
         onProgress: (x) => { if (alive.current) setRun((r) => (r && (r.result || r.error) ? r : { ...x })); } });
     } catch (e) { setRun({ error: e?.message || "Could not open the simulation" }); return; }
@@ -665,8 +676,11 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
   const riskRow = plan?.risks?.rowId ? byId(tables?.project_risks_scored, plan.risks.rowId) : null;
   const userRow = plan?.users?.row || null;
   const updatesProject = plan?.updates?.projectId ? byId(tables?.projects, plan.updates.projectId) : null;
-  const rows = preview?.siteVisitRows || [];
-  const shownCount = rows.length - [...leftOut].filter((id) => rows.some((r) => r.id === id)).length;
+  const allRows = preview?.siteVisitRows || [], rows = view?.media || [];
+  const outCount = rows.filter((r) => leftOut.has(r.id)).length, shownCount = rows.length - outCount;
+  // What the block says is about the items shown, also when more are loaded already.
+  const got = rows.map((r) => prefetch.current?.ready.get(r.id)).filter(Boolean), gotBytes = got.reduce((a, x) => a + x.size, 0);
+  const lost = rows.filter((r) => prefetch.current?.failed.has(r.id)).length;
   const typed = view?.typedTexts || plan?.flags?.typedTexts || [];
   const rejected = plan?.flags?.overrideRejected || [];
   const candidates = view?.candidates || {};
@@ -752,7 +766,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
   };
 
   // The sharing block keeps its place in every phase (a failed read must not hide Stop sharing).
-  const top = pv.phase === "loading" ? (
+  const upper = pv.phase === "loading" ? (
     <div style={{ color: T.muted, fontSize: 13, padding: SP.lg }}>Reading the portal data…</div>
   ) : pv.phase === "error" ? (
     <div style={{ padding: SP.lg }}>
@@ -794,10 +808,30 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
 
       <Block T={T} icon={ImageIcon} title="Photos and videos"
         right={<span style={{ ...TYPE.caption, color: T.muted }}>
-          {media.ready} of {media.total} ready · {mb(media.bytes)}{media.failed ? ` · ${media.failed} could not be loaded` : ""}{leftOut.size ? ` · ${leftOut.size} left out` : ""}
+          {got.length} of {rows.length} ready · {mb(gotBytes)}{lost ? ` · ${lost} could not be loaded` : ""}{outCount ? ` · ${outCount} left out` : ""}
         </span>}>
-        <Note T={T}>Every site-visit photo and video in the portal appears in the Gallery, on its own project ({shownCount} of {rows.length}). Click an item to leave it out of this presentation only; the Begin screen then says how many were left out. Pictures are re-encoded here first, which removes location and camera details; videos are sent as they are and play muted. Nothing is saved.</Note>
-        {!rows.length ? (
+        {allRows.length > TOP_N && (
+          <div style={{ display: "flex", alignItems: "center", gap: SP.md, flexWrap: "wrap", marginBottom: SP.md }}>
+            <div role="radiogroup" aria-label="Photos and videos shown" data-sim-pictures="" style={{ display: "flex", padding: 2, borderRadius: R.pill, border: `1px solid ${T.border}`, background: T.surface }}>
+              {[["top", `Top ${TOP_N}`], ["all", `All ${allRows.length}`]].map(([v, label]) => {
+                const on = pictures === v;
+                return (
+                  <button key={v} type="button" role="radio" aria-checked={on} data-pictures={v} className="pmo-focusable" disabled={busy} onClick={() => pickPictures(v)}
+                    style={{ padding: "6px 13px", borderRadius: R.pill, border: "none", cursor: busy ? "default" : "pointer", fontSize: 12.5, fontWeight: on ? 700 : 500,
+                      background: on ? `${BRAND.blue}22` : "transparent", color: on ? T.textOf(BRAND.blue) : T.muted, fontFamily: TYPE.body.fontFamily }}>{label}</button>
+                );
+              })}
+            </div>
+            <span style={{ ...TYPE.caption, color: T.muted }}>{top ? "Loads faster" : "Takes longer to load"}</span>
+          </div>
+        )}
+        <Note T={T}>{top && allRows.length > TOP_N
+          ? `${shownCount} of ${allRows.length} photos and videos, the ones that show the most: whole rooms, buildings and events first, every project at least once, ${VIDEO_COUNT} short videos at most.`
+          : shownCount > COUNT_MAX
+            ? `The newest site-visit photos and videos appear in the Gallery, each on its own project: the simulation holds ${COUNT_MAX} items and ${mb(TOTAL_MAX)} at most.`
+            : `Every site-visit photo and video in the portal appears in the Gallery, on its own project (${shownCount} of ${allRows.length}).`}
+          {" "}Click an item to leave it out this time. Location and camera details are removed from the pictures first; videos play muted. Nothing is saved.</Note>
+        {!allRows.length ? (
           <div style={{ fontSize: 12.5, color: T.dim }}>No site-visit photos or videos in the portal.</div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 6 }}>
@@ -811,7 +845,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
     </>
   );
   const shareBlock = (
-    <ShareBlock T={T} pmo={pmo} getSession={sessionFn} overrides={overrides} tests={tests} leftOut={leftOut} prefetch={prefetch}
+    <ShareBlock T={T} pmo={pmo} getSession={sessionFn} overrides={overrides} tests={tests} leftOut={leftOut} top={top} prefetch={prefetch}
       plan={plan} media={media} canStart={canStart} candidates={pv.phase === "ready" ? preview.testAccountCandidates : null}
       onApplySaved={applySaved} onBusy={setSharing} onReviewChanged={load} />
   );
@@ -850,7 +884,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
       </Block>
     </>
   );
-  const body = <>{top}{shareBlock}{bottom}</>;
+  const body = <>{upper}{shareBlock}{bottom}</>;
 
   const footer = (
     <div style={{ display: "flex", alignItems: "center", gap: SP.md, width: "100%", flexWrap: "wrap" }}>
