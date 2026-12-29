@@ -3,25 +3,28 @@
 // page on every change of role. It never comes over the start screen, the guided tour or an open window, goes by itself, and is
 // shown once per role until the tab is closed.
 import { canViewProject } from "./demoPolicy.js";
+import { LOOKS } from "./start/looks.js";
 
 const SEEN = "cpp-demo-notice", WAIT = 7000, STAY = 16000;
 const safe = (f, d = null) => { try { return f(); } catch { return d; } };
 const seen = () => (safe(() => sessionStorage.getItem(SEEN)) || "").split(",");
-const CSS = `
+// The look's own panel, ink and accent, like the demo bar and its menus; it follows a change of look while it stands there.
+const COLOURS = Object.entries(LOOKS).map(([id, { v }]) => `html[data-look="${id}"] [data-demo-notice]{--n-1:${v.card2};--n-2:${v.card};--n-ink:${v.ink};--n-soft:${v.soft};--n-line:${v.line};--n-key:${v.accent};--n-on:${v.on}}`).join("\n");
+const CSS = `${COLOURS}
 [data-demo-notice]{position:fixed;z-index:1200;top:calc(var(--demo-bar,40px) + 74px);right:18px;width:356px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:16px 16px 14px;border-radius:16px;
-  color:#eef4fb;background:linear-gradient(160deg,#17304bF7,#0f2136FA);border:1px solid rgba(160,190,222,.26);box-shadow:0 22px 50px rgba(3,10,20,.42),inset 0 1px 0 rgba(255,255,255,.07);
+  color:var(--n-ink);background:linear-gradient(160deg,var(--n-1),var(--n-2));border:1px solid var(--n-line);box-shadow:0 22px 50px -8px rgba(3,10,20,.38),0 2px 8px rgba(3,10,20,.14);
   font:500 14px/1.5 Inter,"Segoe UI",Arial,sans-serif;opacity:0;transform:translateY(-10px);transition:opacity .28s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
 [data-demo-notice].in{opacity:1;transform:none}
 [data-demo-notice] .top{display:flex;gap:12px;align-items:flex-start;padding-right:30px}
-[data-demo-notice] .dot{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#f3d39b;background:rgba(224,169,74,.16);box-shadow:inset 0 0 0 1px rgba(224,169,74,.34)}
+[data-demo-notice] .dot{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:var(--n-key);background:color-mix(in srgb,var(--n-key) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--n-key) 34%,transparent)}
 [data-demo-notice] b{display:block;font-size:14.5px;font-weight:700;line-height:1.35}
-[data-demo-notice] p{margin:3px 0 0;color:#b9c9dc;font-size:13.5px}
+[data-demo-notice] p{margin:3px 0 0;color:var(--n-soft);font-size:13.5px}
 [data-demo-notice] .act{display:flex;gap:8px;margin:12px 0 0 46px}
-[data-demo-notice] button{font:650 13.5px/1 Inter,"Segoe UI",Arial,sans-serif;cursor:pointer;min-height:36px;padding:0 14px;border-radius:10px;border:0;color:#0f2136;background:#f0bd63}
-[data-demo-notice] button:hover{background:#f7cd80}
-[data-demo-notice] button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-[data-demo-notice] .x{position:absolute;top:8px;right:8px;width:32px;min-height:32px;padding:0;display:grid;place-items:center;color:#b9c9dc;background:transparent}
-[data-demo-notice] .x:hover{background:rgba(255,255,255,.09);color:#fff}
+[data-demo-notice] button{font:650 13.5px/1 Inter,"Segoe UI",Arial,sans-serif;cursor:pointer;min-height:36px;padding:0 14px;border-radius:10px;border:0;color:var(--n-on);background:var(--n-key);transition:filter .16s}
+[data-demo-notice] button:hover{filter:brightness(1.1)}
+[data-demo-notice] button:focus-visible{outline:2px solid var(--n-ink);outline-offset:2px}
+[data-demo-notice] .x{position:absolute;top:8px;right:8px;width:32px;min-height:32px;padding:0;display:grid;place-items:center;color:var(--n-soft);background:transparent}
+[data-demo-notice] .x:hover{background:color-mix(in srgb,var(--n-ink) 9%,transparent);color:var(--n-ink);filter:none}
 @media (max-width:640px){[data-demo-notice]{left:12px;right:12px;width:auto;top:calc(var(--demo-bar,40px) + 66px + env(safe-area-inset-top,0px))}[data-demo-notice] .act button{min-height:44px;padding:0 18px}[data-demo-notice] .x{width:44px;min-height:44px;top:2px;right:2px}}
 @media (prefers-reduced-motion:reduce){[data-demo-notice]{transition:none;transform:none}}`;
 const ICON = {
@@ -54,7 +57,7 @@ function waitingFor({ me, tables }) {
   return { icon: "report", title: `The ${month} report is ready`, text: `${person(r.published_by) || "The PMO"} shared the monthly report with you.`, button: "Open the report", go: (nav) => nav.openReport?.(r.id) ?? nav.setPage("reports") };
 }
 
-const busy = () => document.hidden || !!document.querySelector('.dm-entry, #demo-tour > *, #demo-customise > *, .dm-modal, .dm-menu, [aria-modal="true"], [role="dialog"], .br-print-root');
+const busy = () => document.hidden || !!document.querySelector('.dm-entry, #demo-tour > *, #demo-customise > *, .dm-modal, .dm-menu, [aria-modal="true"], [role="dialog"], [data-notifications], .br-print-root');
 
 export function startNotice(db) {
   const role = db.me.role;
