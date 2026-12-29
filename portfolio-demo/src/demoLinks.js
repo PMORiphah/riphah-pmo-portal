@@ -3,10 +3,10 @@
 import { OWNER_URL } from "./demoShell.jsx";
 
 const WHAT = [
-  [/^https?:\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)\//i, "In your deployment this opens WhatsApp with a ready-written reminder to the manager."],
-  [/^mailto:/i, "In your deployment this opens an e-mail to that person."],
-  [/^tel:/i, "In your deployment this calls that number."],
-  [/^sms:/i, "In your deployment this opens a text message."],
+  [/^https?:\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com)\//i, "In your own portal this opens WhatsApp with a ready-written reminder to the manager."],
+  [/^mailto:/i, "In your own portal this opens an e-mail to that person."],
+  [/^tel:/i, "In your own portal this calls that number."],
+  [/^sms:/i, "In your own portal this opens a text message."],
 ];
 const allowed = (u) => {
   try {
@@ -14,7 +14,7 @@ const allowed = (u) => {
     return x.origin === location.origin || x.protocol === "blob:" || x.protocol === "data:" || x.href.startsWith(OWNER_URL);
   } catch { return false; }
 };
-const noteFor = (u) => (WHAT.find(([re]) => re.test(u)) || [null, "In your deployment this opens a page outside the portal. The demo stays self-contained."])[1];
+const noteFor = (u) => (WHAT.find(([re]) => re.test(u)) || [null, "In your own portal this opens a page outside the portal. The demo stays self-contained."])[1];
 
 export function guardLinks(notify) {
   const realOpen = window.open;

@@ -1,8 +1,8 @@
 import { chromium } from "./pw.mjs"; import http from "node:http"; import fs from "node:fs";
-const file = process.argv[2], out = process.argv[3], port = 5203;
+const file = process.argv[2], out = process.argv[3] || "", port = 5203;
 const srv = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html" }); r.end(fs.readFileSync(file)); }).listen(port);
 const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
-const tabs = ["Capex Dashboard","Projects","Campus / Sites","Performance","Risk Register","Project Cashflows","Timeline & Schedule","Past Projects","PMO Review","Inventory","Monthly Report","Updates","Gallery","Team & About","User Management","Activity Log","Settings"];
+const tabs = ["Capex Dashboard","Projects","Campus / Sites","Performance","Risk Register","Project Cashflows","Timeline & Schedule","Open Past Projects","All Projects","Inventory","Benefits Realization","Monthly Report","Updates","Gallery","Team & About","PMO Achievements","PMO Workspace","AI Studio","PMO Review","SAP Check","User Management","Activity Log","Settings"];
 for (const role of (process.argv[4] || "pmo,pm,guest").split(",")) {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const pg = await ctx.newPage();
   let errs = [], outside = [];
@@ -21,7 +21,7 @@ for (const role of (process.argv[4] || "pmo,pm,guest").split(",")) {
     const un = await pg.evaluate((n) => window.__DEMO__.unhandled.slice(n).map(x => `${x.kind}:${x.method} ${String(x.path).slice(0, 70)} ${x.detail||""}`), before);
     const txt = (await pg.locator("body").innerText()).length;
     console.log([t, `text ${txt}`, `errs ${errs.length}`, errs[0] || "", `unhandled ${un.length}`, [...new Set(un)].slice(0, 4).join(" ; ")].filter(Boolean).join(" | "));
-    await pg.screenshot({ path: `${out}/${role}-${t.replace(/[^a-z]/gi, "")}.png` });
+    if (out) await pg.screenshot({ path: `${out}/${role}-${t.replace(/[^a-z]/gi, "")}.png` });
   }
   console.log(`outside requests: ${outside.length} ${outside.slice(0,3).join(" ")}`);
   await ctx.close();

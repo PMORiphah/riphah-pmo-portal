@@ -1,0 +1,92 @@
+// Portfolio demo: one quiet notice per role, a few seconds after the portal has opened. It stands in for the full-screen notices
+// of the real sign-in (new proposals, a request waiting for a manager, a report shared with management), which would cover the
+// page on every change of role. It never comes over the start screen, the guided tour or an open window, goes by itself, and is
+// shown once per role until the tab is closed.
+import { canViewProject } from "./demoPolicy.js";
+
+const SEEN = "cpp-demo-notice", WAIT = 7000, STAY = 16000;
+const safe = (f, d = null) => { try { return f(); } catch { return d; } };
+const seen = () => (safe(() => sessionStorage.getItem(SEEN)) || "").split(",");
+const CSS = `
+[data-demo-notice]{position:fixed;z-index:1200;top:calc(var(--demo-bar,40px) + 74px);right:18px;width:356px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:16px 16px 14px;border-radius:16px;
+  color:#eef4fb;background:linear-gradient(160deg,#17304bF7,#0f2136FA);border:1px solid rgba(160,190,222,.26);box-shadow:0 22px 50px rgba(3,10,20,.42),inset 0 1px 0 rgba(255,255,255,.07);
+  font:500 14px/1.5 Inter,"Segoe UI",Arial,sans-serif;opacity:0;transform:translateY(-10px);transition:opacity .28s ease,transform .32s cubic-bezier(.2,.8,.2,1)}
+[data-demo-notice].in{opacity:1;transform:none}
+[data-demo-notice] .top{display:flex;gap:12px;align-items:flex-start;padding-right:30px}
+[data-demo-notice] .dot{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#f3d39b;background:rgba(224,169,74,.16);box-shadow:inset 0 0 0 1px rgba(224,169,74,.34)}
+[data-demo-notice] b{display:block;font-size:14.5px;font-weight:700;line-height:1.35}
+[data-demo-notice] p{margin:3px 0 0;color:#b9c9dc;font-size:13.5px}
+[data-demo-notice] .act{display:flex;gap:8px;margin:12px 0 0 46px}
+[data-demo-notice] button{font:650 13.5px/1 Inter,"Segoe UI",Arial,sans-serif;cursor:pointer;min-height:36px;padding:0 14px;border-radius:10px;border:0;color:#0f2136;background:#f0bd63}
+[data-demo-notice] button:hover{background:#f7cd80}
+[data-demo-notice] button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+[data-demo-notice] .x{position:absolute;top:8px;right:8px;width:32px;min-height:32px;padding:0;display:grid;place-items:center;color:#b9c9dc;background:transparent}
+[data-demo-notice] .x:hover{background:rgba(255,255,255,.09);color:#fff}
+@media (max-width:640px){[data-demo-notice]{left:12px;right:12px;width:auto;top:calc(var(--demo-bar,40px) + 66px + env(safe-area-inset-top,0px))}[data-demo-notice] .act button{min-height:44px;padding:0 18px}[data-demo-notice] .x{width:44px;min-height:44px;top:2px;right:2px}}
+@media (prefers-reduced-motion:reduce){[data-demo-notice]{transition:none;transform:none}}`;
+const ICON = {
+  review: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
+  ask: '<path d="M21 12a8 8 0 0 1-8 8H4l2.2-2.9A8 8 0 1 1 21 12z"/><path d="M8.5 11h9M8.5 14.5h5"/>',
+  report: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 17v-3M12.5 17v-6M16 17v-2"/>',
+};
+
+/** What waits for this person, or null: { icon, title, text, button, go(nav) }. */
+function waitingFor({ me, tables }) {
+  const all = (t) => tables[t] || [], person = (id) => all("user_profiles").find((u) => u.id === id)?.full_name;
+  if (me.role === "pmo") {
+    const fresh = all("epdd_pdds").filter((p) => p.queue === "manage" && !p.is_history && !p.seen_at).sort((a, b) => String(b.received_at).localeCompare(String(a.received_at)));
+    if (!fresh.length) return null;
+    const p = fresh[0], more = fresh.length - 1;
+    return { icon: "review", title: more ? `${fresh.length} new proposals to review` : `New proposal: ${p.project_name}`, button: more ? "Open PMO Review" : "Review it",
+      text: more ? `The latest is ${p.project_name}, from ${p.initiated_by}. The automatic checks are done.` : `From ${p.initiated_by}. The automatic checks are done.`, go: (nav) => (more ? nav.setPage("review") : nav.openReview?.(p.id) ?? nav.setPage("review")) };
+  }
+  if (me.role === "project_manager") {
+    // A request that none of the project's updates has answered yet.
+    const open = all("comments").filter((c) => c.kind === "update_request" && canViewProject(c.project_id, me, tables)
+      && !all("comments").some((u) => u.kind === "update" && u.project_id === c.project_id && u.created_at > c.created_at)).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+    const p = open && all("projects").find((x) => x.id === open.project_id);
+    return p ? { icon: "ask", title: `${person(open.author_id) || open.author_name} asked for an update`, text: `${p.name}: how it stands, a percentage and a line for each deliverable.`, button: "Give the update", go: (nav) => nav.openUpdates?.(p.id) ?? nav.setPage("upd") } : null;
+  }
+  const mine = new Set(all("board_report_recipients").filter((r) => r.user_id === me.id && !r.removed && !r.seen_at).map((r) => r.report_id));
+  const r = all("board_reports").filter((x) => x.status === "published" && mine.has(x.id)).sort((a, b) => String(b.period).localeCompare(String(a.period)))[0];
+  if (!r) return null;
+  const month = new Date(String(r.period).slice(0, 7) + "-15T00:00:00").toLocaleDateString("en-GB", { month: "long" });
+  return { icon: "report", title: `The ${month} report is ready`, text: `${person(r.published_by) || "The PMO"} shared the monthly report with you.`, button: "Open the report", go: (nav) => nav.openReport?.(r.id) ?? nav.setPage("reports") };
+}
+
+const busy = () => document.hidden || !!document.querySelector('.dm-entry, #demo-tour > *, #demo-customise > *, .dm-modal, .dm-menu, [aria-modal="true"], [role="dialog"], .br-print-root');
+
+export function startNotice(db) {
+  const role = db.me.role;
+  if (seen().includes(role) || seen().includes("off")) return;
+  let tries = 0, box = null, gone = 0;
+  const close = () => {
+    clearTimeout(gone); gone = 0;
+    if (!box) return;
+    const b = box; box = null;
+    b.classList.remove("in"); setTimeout(() => b.remove(), 340);
+  };
+  const show = () => {
+    const nav = window.__DEMO__?.nav, what = nav && !busy() ? safe(() => waitingFor(db)) : undefined;
+    if (what === undefined) { if (++tries < 40) setTimeout(show, 1500); return; }
+    if (!what) return;
+    safe(() => sessionStorage.setItem(SEEN, [...seen().filter(Boolean), role].join(",")));
+    box = document.createElement("div");
+    box.dataset.demoNotice = role; box.setAttribute("role", "status");
+    box.innerHTML = `<style>${CSS}</style><div class="top"><span class="dot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[what.icon]}</svg></span>`
+      + '<div><b></b><p></p></div></div><div class="act"><button type="button" class="go"></button></div><button type="button" class="x" aria-label="Close this notice"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+    box.querySelector("b").textContent = what.title; box.querySelector("p").textContent = what.text;
+    const go = box.querySelector(".go");
+    go.textContent = what.button;
+    go.addEventListener("click", () => { close(); what.go(window.__DEMO__.nav); });
+    box.querySelector(".x").addEventListener("click", close);
+    document.body.appendChild(box);
+    requestAnimationFrame(() => requestAnimationFrame(() => box?.classList.add("in")));
+    // It waits while the pointer or the keyboard is on it, and leaves when the visitor goes on by themselves.
+    const at = () => JSON.stringify(window.__DEMO__?.view || null), from = at(), until = { t: Date.now() + STAY };
+    box.addEventListener("pointerenter", () => { until.t = Infinity; }); box.addEventListener("pointerleave", () => { until.t = Date.now() + 5000; });
+    const look = () => { if (!box) return; if (Date.now() > until.t || at() !== from || busy()) close(); else gone = setTimeout(look, 500); };
+    look();
+  };
+  setTimeout(show, WAIT);
+}

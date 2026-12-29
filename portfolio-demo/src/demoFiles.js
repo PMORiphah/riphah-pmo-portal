@@ -23,4 +23,17 @@ export async function loadFiles() {
   } catch { return {}; }
 }
 export function saveFile(key, blob) { return tx("readwrite", (s) => (blob ? s.put(blob, key) : s.delete(key))).catch(() => null); }
-export function clearFiles() { return new Promise((res) => { try { dbp?.then((d) => d.close()).catch(() => {}); dbp = null; const r = indexedDB.deleteDatabase(DB); r.onsuccess = r.onerror = r.onblocked = () => res(); } catch { res(); } }); }
+/** Forgets every uploaded file (another edition of the demo). */
+export function forgetFiles() {
+  return new Promise((res) => {
+    try {
+      dbp?.then((d) => d.close()).catch(() => {}); dbp = null;
+      const r = indexedDB.deleteDatabase(DB);
+      r.onsuccess = r.onerror = r.onblocked = () => res();
+    } catch { res(); }
+  });
+}
+/** "Reset demo": the files go, and demoStore.js stops saving until the page has loaded again. */
+export function clearFiles() { window.dispatchEvent(new Event("demo-forget")); return forgetFiles(); }
+/** Hands a file of this page to the visitor (the portal's "Download" and "Save" buttons). */
+window.__demoSave = (url, name) => { const link = String(url || ""); if (!link) return; const a = document.createElement("a"); a.href = link.replace(/^(blob:[^?]+)\?.*$/, "$1"); a.download = name || "file"; document.body.appendChild(a); a.click(); a.remove(); };

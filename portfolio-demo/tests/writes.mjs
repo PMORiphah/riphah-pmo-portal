@@ -57,7 +57,7 @@ r = await api("POST", "/functions/v1/ask", { question: "where do we stand overal
 ok(r.status === 200 && /projects/.test(r.body.answer), `assistant answers: ${String(r.body?.answer).split("\n")[2]?.slice(0, 120)}`);
 r = await api("POST", "/functions/v1/notify-comment", { comment_id: cid });
 const note = await pg.evaluate(() => document.querySelector("[data-demo-note]")?.textContent || "");
-ok(r.status === 200 && /In your deployment/.test(note), `server feature note: ${note.slice(0, 80)}`);
+ok(r.status === 200 && /In your own portal/.test(note), `server feature note: ${note.slice(0, 80)}`);
 
 // persistence across reload
 await go("");
