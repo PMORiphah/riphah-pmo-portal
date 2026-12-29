@@ -22,7 +22,8 @@ const CSS = `${BAR}
 .dm *{box-sizing:border-box}
 .dm button{font:inherit;color:inherit;cursor:pointer}
 .dm :focus-visible{outline:2px solid var(--link);outline-offset:2px}
-.dm-bar{position:fixed;inset:0 0 auto;height:${BAR_H}px;z-index:700;display:flex;align-items:stretch;gap:2px;padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));
+/* opacity .999: a fully opaque bar makes Chrome leave out a strip of the same height at the foot of the window in the looks that draw behind the page (Aqua, Imperial) */
+.dm-bar{position:fixed;inset:0 0 auto;height:${BAR_H}px;z-index:700;opacity:.999;display:flex;align-items:stretch;gap:2px;padding:0 max(8px,env(safe-area-inset-right,0px)) 0 max(16px,env(safe-area-inset-left,0px));
   background:var(--b-bg);color:var(--b-ink);font-size:12.5px;white-space:nowrap;user-select:none;-webkit-user-select:none}
 .dm-bar::after{content:"";position:absolute;inset:auto 0 0;height:1px;background:var(--b-line);pointer-events:none}
 .dm-bar :focus-visible{outline-color:var(--b-key);outline-offset:-4px;border-radius:10px}
