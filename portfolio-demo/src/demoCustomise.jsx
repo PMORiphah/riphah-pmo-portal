@@ -94,7 +94,7 @@ const count = () => {   // the sample portfolio's own figures, in the data's bas
   return { total: capex.reduce((s, p) => s + (Number(p.df_recommended_amount) || 0), 0), projects: capex.length, sites: new Set(capex.map((p) => p.campus).filter(Boolean)).size };
 };
 
-export function Customise({ brand, onApply, onClose }) {
+export function Customise({ brand, onApply, onClose, onList }) {
   const start = useMemo(readLook, []), facts = useMemo(count, []);
   const [b, setB] = useState({ ...brand });
   const [look, setLook] = useState(start);
@@ -204,6 +204,11 @@ export function Customise({ brand, onApply, onClose }) {
             <div className="mc-words">{Word({ k: "site", title: "Places", words: SITE_WORDS })}{Word({ k: "manager", title: "Managers", words: MANAGER_WORDS })}{Word({ k: "office", title: "The office", words: OFFICE_WORDS })}</div>
             <p className="mc-note">In a portal built for you, every field, stage and role takes your own words.</p>
           </div>
+          {onList && <div className="mc-sec">
+            <span className="mc-lab">Your projects</span>
+            <p className="mc-note" style={{ margin: "0 0 11px" }}>Bring your own list from Excel or a CSV file and see the pages filled with it. The file is read in this browser and never sent anywhere.</p>
+            <button type="button" className="mc-btn" data-mc="own-list" onClick={onList}>Bring your project list</button>
+          </div>}
         </div>
         <div className="mc-f">
           <div><button type="button" className="mc-btn pri" data-mc="apply" onClick={apply}>Apply to the portal</button><button type="button" className="mc-btn" onClick={onClose}>Cancel</button></div>

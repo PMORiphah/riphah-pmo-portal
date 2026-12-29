@@ -12,4 +12,8 @@ export const JOINED_RULES = [
   ["Simulation: launcher left out", 'import("./SimLauncher.jsx")', "Promise.resolve({ SimLauncher: () => null })"],
   ["Simulation: bridge left out", 'import("./simBridge.js")', "Promise.resolve({})"],
   ["Simulation: sharing left out", 'import("./simShare.js")', "Promise.resolve({})"],
+  // What the hover cards of the three "approved" figures say: they add up approved budgets, and closed projects count as approved
+  ["hover: approved", 'approved:      (d) => `Budget actually released to projects sanctioned for execution — ${d?.approved_count ?? 0} of ${d?.total_projects ?? 0} projects.`,', 'approved:      (d) => `Approved budget of the projects cleared to go ahead: ${(d?.approved_count ?? 0) + (d?.closed_count ?? 0)} of ${d?.total_projects ?? 0} projects.`,'],
+  ["hover: budgeted", '"Budget released to projects that form part of the original CAPEX."', '"Approved budget of projects that were in the original CAPEX plan."'],
+  ["hover: non-budgeted", '"Budget released to projects added outside the original CAPEX."', '"Approved budget of projects added outside the original CAPEX plan."'],
 ];

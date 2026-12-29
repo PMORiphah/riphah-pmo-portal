@@ -96,7 +96,7 @@ ok(r.body.length === 0, "PM cannot rename a deliverable");
 r = await api("POST", "/rest/v1/comments", { project_id: STORY, author_id: pmId, author_name: "Nadia", author_role: "project_manager", body: "PM update" }, "return=minimal");
 ok(r.status === 201, "PM posts an update on own project");
 r = await api("POST", "/functions/v1/ask", { question: "How much has been released on my projects?", history: [] });
-ok(/your assigned projects/.test(r.body.answer), "assistant scopes to the PM's projects");
+ok(/\b(?:your|on [1-9]) projects?\b/i.test(r.body.answer) && !/48 projects/.test(r.body.answer), "assistant scopes to the PM's projects: " + String(r.body.answer).slice(0, 90));
 
 // senior management
 await go("?role=guest");

@@ -158,6 +158,14 @@ const VIEW_KEY = "cpp-demo-view";
 let customiseOpen = false;
 const customiseRoot = createRoot(Object.assign(document.body.appendChild(document.createElement("div")), { id: "demo-customise" }));
 const closeCustomise = () => { customiseOpen = false; customiseRoot.render(null); };
+// A visitor's own project list (src/demoImport.js): its window belongs to the PMO's Projects page.
+const LIST_KEY = "cpp-demo-own-list";
+const bringList = async () => {
+  track("feature_used", { feature: "own_list_open" });
+  closeCustomise();
+  if (role === "pmo") return (await import("./demoImport.js")).openImport();
+  safe(() => sessionStorage.setItem(LIST_KEY, "1")); switchRole("pmo");
+};
 const applyLook = (b, look) => {
   saveBrand(b);
   if (look) { writeLook(look); document.documentElement.dataset.look = look; }   // the page that covers the reload is already in the new look
@@ -169,7 +177,7 @@ const openCustomise = () => {
   if (customiseOpen) return;
   customiseOpen = true;
   track("feature_used", { feature: "customise_open" });
-  customiseRoot.render(<Customise brand={brand} onApply={applyLook} onClose={closeCustomise} />);
+  customiseRoot.render(<Customise brand={brand} onApply={applyLook} onClose={closeCustomise} onList={bringList} />);
 };
 window.__DEMO__.customise = openCustomise;
 
@@ -202,6 +210,7 @@ if (lastView && !resuming?.active) whenNav(() => {
   if (lastView.page) window.__DEMO__.nav.setPage(lastView.page);
   if (lastView.projectId) setTimeout(() => window.__DEMO__.openProject?.(lastView.projectId), 150);
 });
+if (safe(() => sessionStorage.getItem(LIST_KEY))) { safe(() => sessionStorage.removeItem(LIST_KEY)); whenNav(() => setTimeout(bringList, 500)); }
 if (deckLink) whenNav(() => window.__DEMO__.nav.setPage("goals"));
 else if (resuming?.active) whenNav(() => openTour({ ...resuming, playing: resuming.playing !== false }));
 else if (mode === "tour" || mode === "highlights") whenNav(() => setTimeout(() => startTour(mode === "tour" ? "full" : "highlights"), 600));

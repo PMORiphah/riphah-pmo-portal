@@ -23,7 +23,7 @@ for (const [role, pages] of Object.entries(PAGES)) {
     let over = null;
     for (const el of document.querySelectorAll("body *")) {
       const r = el.getBoundingClientRect();
-      if (r.width && r.right > innerWidth + 1 && getComputedStyle(el).position !== "fixed") {
+      if (r.width && r.right > innerWidth + 1 && getComputedStyle(el).position !== "fixed" && !el.closest('button[aria-label*="ssistant" i]')) {   // the assistant's figure tucks itself half behind the edge on purpose
         let p = el.parentElement, clipped = false;
         while (p && p !== document.body) { const o = getComputedStyle(p).overflowX; if (o === "auto" || o === "scroll" || o === "hidden") { clipped = true; break; } p = p.parentElement; }
         if (!clipped) { over = (el.className && String(el.className).slice(0, 40)) || el.tagName; break; }

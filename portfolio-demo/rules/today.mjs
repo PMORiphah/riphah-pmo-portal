@@ -109,5 +109,4 @@ export const TODAY_RULES = [
   ["words: rupees in the project form", "(PKR, full rupees)", "(PKR)"],
   ["payments: a rounding difference is not an amount", "${before > 0 ? ` · includes PKR", "${before >= 1 ? ` · includes PKR"],
   // the same sum written the other way round: a shortened name can then never spell a site code of the real office
-  ["glass: order of a sum", "(R) => R - 7 * U", "(R) => -7 * U + R"],
 ];
