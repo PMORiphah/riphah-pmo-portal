@@ -20,12 +20,12 @@ export const NOT_BEGUN = new Set(["planned", "planning", "in planning", "not sta
   "future", "scheduled", "design", "in design", "feasibility", "business case", "pre-construction", "in planung", "geplant", "planifié", "prévu", "planificado", "pianificato", "planejado", "gepland"]);
 
 export const STAGES = byWord({
-  pdd_not_submitted: ["pdd_not_submitted", "pdd not submitted", "not submitted", "not yet submitted", "no pdd", "pdd pending", "new", "idea", "concept", "draft"],
-  identified: ["identified", "pdd submitted", "submitted", "proposed", "proposal", "pipeline", "requested", ...NOT_BEGUN],
-  df_review: ["df_review", "df review", "finance review", "director finance", "under review", "in review", "pending approval", "awaiting approval",
+  pdd_not_submitted: ["pdd_not_submitted", "pdd not submitted", "not submitted", "not yet submitted", "no pdd", "pdd pending", "proposal not submitted", "proposal not yet submitted", "no proposal", "proposal pending", "awaiting proposal", "new", "idea", "concept", "draft"],
+  identified: ["identified", "pdd submitted", "proposal submitted", "submitted", "proposed", "proposal", "pipeline", "requested", ...NOT_BEGUN],
+  df_review: ["df_review", "df review", "finance review", "finance", "with finance", "director finance", "under review", "in review", "pending approval", "awaiting approval",
     "approval pending", "for approval", "submitted for approval", "in approval"],
-  ed_review: ["ed_review", "ed review", "executive review"],
-  mt_review: ["mt_review", "mt review", "management review"],
+  ed_review: ["ed_review", "ed review", "executive review", "executive approval"],
+  mt_review: ["mt_review", "mt review", "management review", "management approval", "board approval pending"],
   approved: ["approved", "sanctioned", "authorised", "authorized", "funded", "budget approved", "awarded", "contract awarded", "contracted",
     "tender", "tendering", "out to tender", "procurement", "in procurement", ...UNDER_WAY],
   closed: ["closed", "completed", "complete", "done", "finished", "handed over", "closed out", "delivered", "commissioned", "operational", "in use",
@@ -33,7 +33,8 @@ export const STAGES = byWord({
 });
 /** The portal's own names for the stages: they need no explanation in the preview. */
 export const OWN_STAGE_WORDS = new Set(["pdd not submitted", "pdd_not_submitted", "pdd submitted", "identified", "df review", "df_review", "ed review", "ed_review",
-  "mt review", "mt_review", "approved", "closed"]);
+  "mt review", "mt_review", "approved", "closed",
+  "proposal not submitted", "proposal submitted", "finance review", "executive review", "management review"]);
 const LATE_WORDS = new Set(["delayed", "behind schedule"]);
 
 /** A stage as written in the list → { stage, late } or null. Numbering and remarks around it do not matter ("3. In progress (60%)"). */

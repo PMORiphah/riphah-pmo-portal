@@ -111,6 +111,7 @@ async function run(list, phone, last) {
     if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) sideways.push(page);
     if (page === "proj" && list.name && !phone) check(body.includes(list.name), `"${list.name}" is not on Projects`);
     if (page === "cmd") check(new RegExp(`\\b${n} projects?\\b`).test(body), `the dashboard does not say ${n} projects`);
+    if (page === "cmd" || page === "cashflow") { const told = await pg.evaluate(() => window.__DEMO__.tables.projects.some((p) => p.budget_release_date && Number(p.amount_released) > 0)); check(told || !/well behind plan|Behind plan · /i.test(body), `${page} calls a list without releases behind its plan`); check(!/\b1 (?:projects|proposals|months|days)\b/.test(body), `"${body.match(/\b1 (?:projects|proposals|months|days)\b/)?.[0]}" on ${page}`); }
     if (out && (!phone || ["cmd", "proj", "perf", "cashflow"].includes(page))) await pg.screenshot({ path: `${out}/${list.n}${phone ? "-phone" : ""}-${page}.png` });
   }
   check(!talks.length, `sample projects still named on ${talks.join(" · ")}`);
@@ -133,6 +134,19 @@ async function run(list, phone, last) {
   await pg.reload(); await ready();
   check(await count("projects") === n, "the list is gone after a reload");
 
+  // the portal's own "Export", read again: everything known, nothing changed
+  const exportedAgain = async (what) => {
+    await go("proj"); await pg.waitForTimeout(600);
+    const [saved] = await Promise.all([pg.waitForEvent("download"), pg.getByRole("button", { name: /^Export/ }).first().click()]);
+    await pg.evaluate(() => { window.__DEMO__.wantsImport = true; window.dispatchEvent(new Event("demo-import")); });
+    await pg.locator('input[type="file"]').last().setInputFiles({ name: "exported.xlsx", mimeType: "application/octet-stream", buffer: fs.readFileSync(await saved.path()) });
+    await pg.waitForSelector('[data-demo-import="preview"]'); await pg.waitForTimeout(500);
+    const said = (await pg.locator('[data-demo-import="preview"]').innerText()).replace(/\n+/g, " | "), tiles = ["Added", "Updated", "To check"].map((x) => said.match(new RegExp(`${x} \\| (\\d+)`))?.[1]).join("/");
+    check(tiles === "0/0/0", `${what}, exported and read again: added/updated/to check ${tiles} · ${said.match(/Please check.{0,160}/)?.[0] || ""}`);
+    await pg.keyboard.press("Escape"); await pg.waitForTimeout(300);
+  };
+  if (list.n === 1 && !phone) await exportedAgain(list.file);
+
   if (managers || list.lent) {
     await pg.goto(base + "?role=project_manager"); await ready(); await go("proj"); await pg.waitForTimeout(600);
     const seen = await pg.evaluate(() => { const t = window.__DEMO__.tables, mine = new Set(t.project_assignments.map((a) => a.project_id)); return t.projects.some((p) => mine.has(p.id) && document.body.innerText.includes(p.name)); });
@@ -151,6 +165,7 @@ async function run(list, phone, last) {
     await pg.evaluate(() => window.__DEMO__.reset()); await pg.waitForTimeout(3000);
     await pg.goto(base + "?role=pmo"); await ready();
     check(await restored(), "Reset demo does not bring the sample back");
+    await exportedAgain("the sample");
   }
   check(!errs.length, `errors: ${[...new Set(errs)].slice(0, 4).join(" · ")}`);
   check(!outside.size, `requests to other addresses: ${[...outside].join(", ")}`);

@@ -46,6 +46,7 @@ function isInvestment(row, projects) {
  * → rows with { was (the known project or null), values (projectValues.js), changes, managers (to assign), leads (all of its managers) },
  * and what the preview needs to say.
  */
+const placeless = (name) => key(name).replace(/\b(?:campus|site|region|branch|plant)(?:es|s)?\b/g, "#");
 export function planImport(read, portal, ctx) {
   const { today, stageLabel } = ctx, notes = read.notes.slice(), facts = read.facts;
   const rows = read.rows.filter((row) => {
@@ -164,6 +165,9 @@ export function planImport(read, portal, ctx) {
 
   const newValues = {};
   for (const [table, , field] of CHOICES) {
+    // The screen may say "Site" where the portal has stored "Campus" ("Lakeside Site Administration" in an exported list): the same one.
+    const names = new Set((portal.lookups[table] || []).map((x) => key(x.name))), stored = new Map((portal.lookups[table] || []).map((x) => [placeless(x.name), x.name]));
+    for (const { f } of rows) if (f[field] && !names.has(key(f[field])) && stored.has(placeless(f[field]))) f[field] = stored.get(placeless(f[field]));
     const known = new Set((portal.lookups[table] || []).map((x) => x.name.toLowerCase())), add = new Map();
     for (const { f } of rows) if (f[field] && !known.has(f[field].toLowerCase()) && !add.has(f[field].toLowerCase())) add.set(f[field].toLowerCase(), f[field]);
     newValues[table] = [...add.values()];
