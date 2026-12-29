@@ -26,6 +26,8 @@ const CSS = `
 @media (min-width:1024px) and (max-width:1099px){[data-many][data-tour="tab-strip"] button[data-tab]{padding-left:3px!important;padding-right:3px!important;gap:4px!important}
 [data-many][data-tour="tab-strip"] button[data-tab]>span[title]{display:none!important}[data-many][data-tour="tab-strip"] [data-tab-sep]{margin:0 1px!important}
 [data-fit="wbs"] :is(th,td):nth-child(5){display:none}}
+@media (max-width:639px){[data-projects-toolbar]>div:last-child:has(>:nth-child(5)){width:100%;margin-left:0!important;display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))}[data-projects-toolbar]>div:last-child:has(>:nth-child(5))>*{grid-column:span 2;justify-content:center}[data-projects-toolbar]>div:last-child:has(>:nth-child(5))>:nth-child(n+4){grid-column:span 3}}
+@media print{html.br-printing,html.br-printing body{background:#fff!important}html.br-printing .br-print-root :not(.br-page):not(.br-page *){background:#fff!important}}
 @media (min-width:700px) and (max-width:1179px){table:has([data-year-in]) :is(th,td):nth-child(2){display:none}[data-year-in]{display:block!important}}
 @media (max-width:1099px){[data-all-ps-table] :is(th,td)>span{padding-left:8px!important;padding-right:8px!important}[data-all-ps-table] th{padding-left:8px!important;padding-right:8px!important}}
 [data-page-hero] h2{text-wrap:balance}

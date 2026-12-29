@@ -101,4 +101,10 @@ export const ROOM_RULES = [
   // Phone: search, filters and the download stand in one row.
   ["room: projects, search on a phone", 'data-tour="projects-search"\n          style={{ flex:"1 1 210px", maxWidth:280 }}', 'data-tour="projects-search"\n          style={vpP.isCompact ? { flex:"1 1 170px", minWidth:0, maxWidth:"none" } : { flex:"1 1 210px", maxWidth:280 }}'],
   ["room: projects, download on a phone", '{activeFilterCount || search.trim() ? `Export ${sorted.length}` : "Export all"}', '{vpP.width < 640 && !isPMO ? null : activeFilterCount || search.trim() ? `Export ${sorted.length}` : "Export all"}'],
+  ["room: projects, hint on a phone", 'onClear={() => setSearch("")} placeholder="Search name or project ID…"', 'onClear={() => setSearch("")} placeholder={vpP.width < 640 && !isPMO ? "Search projects…" : "Search name or project ID…"}'],
+  ["room: past projects, longest open", 'overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{oldest.r.name}</span>', 'minWidth:0 }}>{oldest.r.name}</span>'],
+  ["room: investments, columns that fit", 'data-list="investments" onRowClick={(p) => onSelectProject?.(p.id)}\n            columns={[', 'data-list="investments" onRowClick={(p) => onSelectProject?.(p.id)}\n            columns={((list) => (vpI.width < 1180 ? list.filter((c) => !["n", "req"].includes(c.key)) : list))(['],
+  ["room: investments, columns that fit, end", 'move(p.id, "capex");\n                  }} />\n                </RowActions>) }] : []),\n            ]} />', 'move(p.id, "capex");\n                  }} />\n                </RowActions>) }] : []),\n            ])} />'],
+  ["room: investments, width of the table", 'minWidth={860} style={{ borderRadius:0 }}\n            data-list="investments"', 'minWidth={vpI.width < 1180 ? 0 : 860} style={{ borderRadius:0 }}\n            data-list="investments"'],
+  ["room: aqua, a share inside its glass", 'Not recommended<br>by DF, <b>${pc(D.suCut, D.su)}</b> of SU`', 'Not recommended<br>by DF,<br><b>${pc(D.suCut, D.su)}</b> of SU`'],
 ];
