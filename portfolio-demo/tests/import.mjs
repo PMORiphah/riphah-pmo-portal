@@ -65,6 +65,7 @@ async function run(list, phone, last) {
   }
   await pg.getByRole("button", { name: /^Import \d/ }).click();
   await pg.waitForSelector("[data-import-done]", { timeout: 60000 });
+  const done = await pg.locator("[data-import-done]").innerText(); check(!/object|undefined|NaN/.test(done) && (!list.lent || /Nadia Fairweather from the sample stands in/.test(done)), `the last step says: ${done.slice(0, 200)}`);
   await pg.getByRole("button", { name: "Open the dashboard" }).click(); await pg.waitForTimeout(1200);
 
   // the tables
