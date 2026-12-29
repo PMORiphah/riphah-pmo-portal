@@ -37,7 +37,8 @@ export function importLines(plan, { currency, stageLabel, keep = false, manager 
   if (facts.adopted) check.push(`Amounts are in ${asTyped(facts.adopted)}, a currency the demo has no rate for. They are kept as they stand and shown as ${mine}.`);
   if (facts.leftOut.length) check.push(`Amounts in ${both(facts.leftOut.map(asTyped))} are left out: the demo has no rate for ${says_(facts.leftOut.length, "it", "them")}.`);
   if (facts.found > plan.rows.length && facts.found > MOST_PROJECTS) check.push(`The list has ${num(facts.found)} projects. The demo keeps the first ${num(MOST_PROJECTS)} in your browser.`);
-  if (facts.noAmounts) check.push("No amounts were found in this list, so every budget reads 0.");
+  const known = plan.rows.length - plan.added;
+  if (facts.noAmounts) check.push(!known ? "No amounts were found in this list, so every budget reads 0." : `No amounts were found in this list: ${count(known, "known project")} ${says_(known, "keeps its", "keep their")} budget${plan.added ? `, ${count(plan.added, "new project")} ${says_(plan.added, "reads", "read")} 0` : ""}.`);
 
   if (facts.unusedAmounts.length) check.push(`Not used: the amounts under ${quoted(facts.unusedAmounts.slice(0, 5))}. The portal has no column for ${says_(facts.unusedAmounts.length, "it", "them")}.`);
   if (!keep && manager && plan.rows.length && !plan.rows.some((row) => row.leads.length)) read.unshift(`Your list names no project managers. ${manager} from the sample ${plan.rows.length === 1 ? "gets the project" : "gets every second project"}, so that the project manager’s view has something to show.`);
@@ -51,7 +52,10 @@ export function importLines(plan, { currency, stageLabel, keep = false, manager 
 
   // ── progress and dates ──
   const begun = says.begun + plan.stageWords.reduce((n, w) => n + w.startSet, 0);
-  if (begun) read.push(`${count(begun, "project")} with work under way ${says_(begun, "counts", "count")} as started on ${says_(begun, "its", "their")} planned start${says.begunToday ? ` (${num(says.begunToday)} without one: today)` : ""}.`);
+  // Where the planned start is missing or still ahead, something else has to serve as the start: say what.
+  const instead = [[says.begunRelease, "on the release of the budget"], [says.begunFinish, "on the planned finish"], [says.begunToday, "today"]].filter(([n]) => n), late = instead.reduce((n, [x]) => n + x, 0), onPlan = begun - late;
+  if (onPlan) read.push(`${count(onPlan, "project")} with work done ${says_(onPlan, "counts", "count")} as started on ${says_(onPlan, "its", "their")} planned start.`);
+  if (late) read.push(`${count(late, "project")} with work done ${says_(late, "has", "have")} no planned start that has passed, so ${says_(late, "it counts", "they count")} as started ${instead.length === 1 ? instead[0][1] : both(instead.map(([n, when]) => `${when} (${num(n)})`))}.`);
   if (says.ended) read.push(`${count(says.ended, "finished project")} ${says_(says.ended, "takes", "take")} the planned finish as the actual finish.`);
   if (says.fullByStage) read.push(`${count(says.fullByStage, "closed project")} without a percentage ${says_(says.fullByStage, "counts", "count")} as 100% done.`);
   if (facts.shares.length) read.push(`${quoted(facts.shares)} holds shares: 0.35 is read as 35%.`);

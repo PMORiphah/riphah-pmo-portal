@@ -46,6 +46,7 @@ function isInvestment(row, projects) {
  * → rows with { was (the known project or null), values (projectValues.js), changes, managers (to assign), leads (all of its managers) },
  * and what the preview needs to say.
  */
+const placeless = (name) => key(name).replace(/\b(?:campus|site|region|branch|plant)(?:es|s)?\b/g, "#");
 export function planImport(read, portal, ctx) {
   const { today, stageLabel } = ctx, notes = read.notes.slice(), facts = read.facts;
   const rows = read.rows.filter((row) => {
@@ -56,7 +57,7 @@ export function planImport(read, portal, ctx) {
   const { hits, gone } = matchProjects(rows, portal.projects), isSample = ctx.isSample || (() => false);
   // The sample's investment projects are part of the sample: they go when none of its projects is in the list.
   const investments = [...hits.values()].some(isSample) ? [] : portal.projects.filter((p) => !isCapex(p) && isSample(p));
-  const says = { approvedByBudget: 0, heldBack: 0, begun: 0, begunToday: 0, ended: 0, typed: 0, fullByStage: 0, worked: 0, workedDone: 0, workedBudget: 0, noStage: 0,
+  const says = { approvedByBudget: 0, heldBack: 0, begun: 0, begunRelease: 0, begunFinish: 0, begunToday: 0, ended: 0, typed: 0, fullByStage: 0, worked: 0, workedDone: 0, workedBudget: 0, noStage: 0,
     budgetForRecommended: false, noProgress: false, otherManager: 0 };
   const stageWords = new Map(), priorityWords = new Map(), odd = new Map(), people = new Map();
   const nameOfUser = new Map(portal.managers.map((u) => [u.id, u.full_name])), knownPeople = new Set(portal.managers.map((u) => key(u.full_name)));
@@ -65,6 +66,7 @@ export function planImport(read, portal, ctx) {
     const { f, tol } = row, was = hits.get(row);
     const now = (field) => (f[field] === undefined ? was?.[field] : f[field]);
     const did = () => f.pct_complete > 0 || (!!f.actual_start_date && f.actual_start_date <= today) || ["actual_cost", "payments_made", "amount_released"].some((x) => f[x] > 0);
+    if (was && row.serial && key(was.code)) delete f.code;                                        // "13" in a column "No." counts the rows, it is no new ID
     const sameAs = (field, amount) => Math.abs(f[field] - (Number(amount) || 0)) <= (tol[field] ?? tolerance());
 
     if (row.oddStage && f.workflow_stage === undefined && !was) {
@@ -83,9 +85,11 @@ export function planImport(read, portal, ctx) {
       says.budgetForRecommended = true;
     }
     // No stage, but work was done: it must have been approved.
-    if (!was && !f.workflow_stage && !row.oddStage && did()) {
+    // So does a word the portal does not know ("Snagging"), unless it says that the project was given up.
+    if (!was && !f.workflow_stage && did() && !/cancel|reject|declin|refus|withdr|abandon|dropped/i.test(row.oddStage?.said || "")) {
       f.workflow_stage = stage = f.pct_complete >= 100 ? "closed" : "approved";
-      row.worked = true; says.worked++; if (stage === "closed") says.workedDone++;
+      row.worked = true;
+      if (row.oddStage) row.oddStage.worked = stage; else { says.worked++; if (stage === "closed") says.workedDone++; }
       const from = f.bac > 0 ? null : ["df_recommended_amount", "su_requested_amount"].find((x) => f[x] > 0);
       if (from) { f.bac = f[from]; tol.bac = tol[from]; says.workedBudget++; }
     }
@@ -112,7 +116,7 @@ export function planImport(read, portal, ctx) {
 
     // ── the actual dates that follow ──
     const start = now("start_date"), end = now("end_date"), works = f.pct_complete > 0 || stage === "closed", startPassed = !!start && start <= today, done = stage === "closed" || f.pct_complete >= 100;
-    if (was?.actual_start_date && f.actual_start_date === null && (works || did())) delete f.actual_start_date;
+    if (was?.actual_start_date && f.actual_start_date === null && (works || did() || was.pct_complete > 0)) delete f.actual_start_date;
     if (was?.actual_end_date && f.actual_end_date === null && done) delete f.actual_end_date;
     if (row.stage?.underWay && !row.keepStart && !f.actual_start_date) {
       if (was?.actual_start_date) delete f.actual_start_date;
@@ -120,8 +124,9 @@ export function planImport(read, portal, ctx) {
       else if (!works && row.word) row.word[start ? "startAhead" : "startNone"]++;
     }
     if (works && !row.keepStart && !f.actual_start_date && !was?.actual_start_date) {
-      f.actual_start_date = startPassed ? start : end && end < today ? end : today;
-      says.begun++; if (!startPassed) says.begunToday++;
+      const release = now("budget_release_date"), released = !!release && release <= today && !(end && end < release), over = !!end && end < today;
+      f.actual_start_date = startPassed ? start : released ? release : over ? end : today;
+      says.begun++; if (!startPassed) says[released ? "begunRelease" : over ? "begunFinish" : "begunToday"]++;
     }
     if (row.worked && !works && startPassed && !row.keepStart && !f.actual_start_date) { f.actual_start_date = start; says.begun++; }
     if (done && end && end < today && !row.keepEnd && !f.actual_end_date && !was?.actual_end_date && !(was && (was.workflow_stage === "closed" || was.pct_complete >= 100))) { f.actual_end_date = end; says.ended++; }
@@ -150,14 +155,19 @@ export function planImport(read, portal, ctx) {
 
   // A stage the portal does not know: one line for each word, with what becomes of the projects.
   for (const list of odd.values()) list.forEach((row, i) => {
-    const { said, head, note } = row.oddStage, n = list.length, one = n === 1, budget = row.f.bac > 0;
-    notes[note] = i ? null : { at: row.at, one: `${one ? row.at + ": " : ""}“${said}” under ${head} is not a known value; ` + (budget
+    const { said, head, note } = row.oddStage, n = list.length, one = n === 1, worked = list.filter((x) => x.oddStage.worked), closed = worked.filter((x) => x.oddStage.worked === "closed").length, budget = row.f.bac > 0 && !worked.length;
+    notes[note] = i ? null : { at: row.at, one: `${one ? row.at + ": " : ""}“${said}” under ${head} is not a known value; ` + (worked.length
+      ? `${one ? "this project has" : worked.length === n ? `these ${n} projects have` : `${worked.length} of these ${n} projects ${worked.length === 1 ? "has" : "have"}`} work done and count${worked.length === 1 ? "s" : ""} as “${stageLabel(closed === worked.length ? "closed" : "approved")}”${closed && closed < worked.length ? ` (${closed} at 100% as “${stageLabel("closed")}”)` : ""}${worked.length < n ? `, the others start at “${stageLabel("identified")}”` : ""}`
+      : budget
       ? `${one ? "this project has" : `these ${n} projects have`} an approved budget and count${one ? "s" : ""} as “${stageLabel("approved")}”`
       : `${one ? "this project starts" : `these ${n} projects start`} at “${stageLabel("identified")}”`) };
   });
 
   const newValues = {};
   for (const [table, , field] of CHOICES) {
+    // The screen may say "Site" where the portal has stored "Campus" ("Lakeside Site Administration" in an exported list): the same one.
+    const names = new Set((portal.lookups[table] || []).map((x) => key(x.name))), stored = new Map((portal.lookups[table] || []).map((x) => [placeless(x.name), x.name]));
+    for (const { f } of rows) if (f[field] && !names.has(key(f[field])) && stored.has(placeless(f[field]))) f[field] = stored.get(placeless(f[field]));
     const known = new Set((portal.lookups[table] || []).map((x) => x.name.toLowerCase())), add = new Map();
     for (const { f } of rows) if (f[field] && !known.has(f[field].toLowerCase()) && !add.has(f[field].toLowerCase())) add.set(f[field].toLowerCase(), f[field]);
     newValues[table] = [...add.values()];

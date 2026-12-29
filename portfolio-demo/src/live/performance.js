@@ -32,3 +32,30 @@ export function releaseLine(released) {
   return dated ? `Release dates are recorded against ${dated} ${dated === 1 ? "project" : "projects"}, so the actual line reflects only those.`
     : released.length ? "The released amounts have no release dates, so only the plan is drawn." : "No budget release recorded yet, so only the plan is drawn.";
 }
+
+// ── a list without releases is not "behind": it does not say ──
+const DAY = 864e5, releases = (rows) => rows.filter((r) => n(r.amount_released) > 0);
+/** true when nothing in the visitor's list can be drawn as released: no release at all, or none with a date. */
+export const planOnly = (rows) => isOwnList() && !releases(rows).some((r) => r.budget_release_date);
+export const releasedAll = (rows, dated) => (isOwnList() ? releases(rows).reduce((s, r) => s + n(r.amount_released), 0) : dated);
+/** What stands above the chart then, in place of "Release is well behind plan". */
+export function releaseNote(usual, rows, fmt) {
+  if (!usual || !planOnly(rows)) return usual;
+  const all = releasedAll(rows, 0);
+  return all > 0 ? { tone: "watch", title: "Released, without release dates", body: `${fmt(all)} is released. Your list gives no release dates, so only the plan is drawn.` }
+    : { tone: "watch", title: "No release recorded yet", body: "Your list has no released amounts, so only the plan is drawn." };
+}
+/** true when the visitor's list names neither organisations nor segments: one bar called "Unclassified" would tell nothing. */
+export const noUnits = (...names) => isOwnList() && names.flat().every((k) => k === "Unclassified");
+
+/** Monthly report: projects of the visitor's list behind their own dates, the latest first, at most ten. */
+export function behindPlan(projects, now) {
+  if (!isOwnList()) return [];
+  const today = Date.parse(String(now).slice(0, 10));
+  return projects.filter((p) => p.workflow_stage === "approved" && p.end_date && !p.actual_end_date && n(p.pct_complete) < 100).map((p) => {
+    const from = Date.parse(p.start_date || ""), to = Date.parse(p.end_date), done = Math.round(n(p.pct_complete)), days = Math.round((today - to) / DAY);
+    const gone = from < to ? Math.round(Math.min(1, Math.max(0, (today - from) / (to - from))) * 100) : null;
+    if (days > 0) return { id: p.id, name: p.name, rank: 1e4 + days, text: `planned finish passed ${days} ${days === 1 ? "day" : "days"} ago, ${done}% done` };
+    return done > 0 && gone > 0 && done / gone < 0.95 ? { id: p.id, name: p.name, rank: gone - done, text: `${done}% done with ${gone}% of the time gone` } : null;
+  }).filter(Boolean).sort((a, b) => b.rank - a.rank).slice(0, 10);
+}

@@ -14,26 +14,27 @@ export const UNDER_WAY = new Set(["in progress", "in-progress", "work in progres
   "underway", "running", "active", "in execution", "execution", "executing", "in delivery", "delivery", "under construction", "in construction",
   "construction", "construction phase", "under implementation", "in implementation", "implementation", "on site", "on-site", "onsite", "mobilised",
   "mobilized", "commissioning", "testing", "testing and commissioning", "snagging", "fit-out", "fit out", "on track", "on schedule", "delayed",
-  "behind schedule", "in ausführung", "im bau", "in bearbeitung", "in arbeit", "laufend"]);
+  "behind schedule", "in ausführung", "im bau", "in bearbeitung", "in arbeit", "laufend", "en cours", "en curso", "en ejecución", "in corso", "em andamento", "in uitvoering"]);
 // Nothing has begun: approved where the list holds an approved budget, else at the start of the portal's chain.
 export const NOT_BEGUN = new Set(["planned", "planning", "in planning", "not started", "not yet started", "yet to start", "to be started", "upcoming",
-  "future", "scheduled", "design", "in design", "feasibility", "business case", "pre-construction", "in planung", "geplant"]);
+  "future", "scheduled", "design", "in design", "feasibility", "business case", "pre-construction", "in planung", "geplant", "planifié", "prévu", "planificado", "pianificato", "planejado", "gepland"]);
 
 export const STAGES = byWord({
-  pdd_not_submitted: ["pdd_not_submitted", "pdd not submitted", "not submitted", "not yet submitted", "no pdd", "pdd pending", "new", "idea", "concept", "draft"],
-  identified: ["identified", "pdd submitted", "submitted", "proposed", "proposal", "pipeline", "requested", ...NOT_BEGUN],
-  df_review: ["df_review", "df review", "finance review", "director finance", "under review", "in review", "pending approval", "awaiting approval",
+  pdd_not_submitted: ["pdd_not_submitted", "pdd not submitted", "not submitted", "not yet submitted", "no pdd", "pdd pending", "proposal not submitted", "proposal not yet submitted", "no proposal", "proposal pending", "awaiting proposal", "new", "idea", "concept", "draft"],
+  identified: ["identified", "pdd submitted", "proposal submitted", "submitted", "proposed", "proposal", "pipeline", "requested", ...NOT_BEGUN],
+  df_review: ["df_review", "df review", "finance review", "finance", "with finance", "director finance", "under review", "in review", "pending approval", "awaiting approval",
     "approval pending", "for approval", "submitted for approval", "in approval"],
-  ed_review: ["ed_review", "ed review", "executive review"],
-  mt_review: ["mt_review", "mt review", "management review"],
+  ed_review: ["ed_review", "ed review", "executive review", "executive approval"],
+  mt_review: ["mt_review", "mt review", "management review", "management approval", "board approval pending"],
   approved: ["approved", "sanctioned", "authorised", "authorized", "funded", "budget approved", "awarded", "contract awarded", "contracted",
     "tender", "tendering", "out to tender", "procurement", "in procurement", ...UNDER_WAY],
   closed: ["closed", "completed", "complete", "done", "finished", "handed over", "closed out", "delivered", "commissioned", "operational", "in use",
-    "in operation", "abgeschlossen", "fertig", "fertiggestellt"],
+    "in operation", "abgeschlossen", "fertig", "fertiggestellt", "terminé", "achevé", "terminado", "finalizado", "completado", "completato", "concluído", "gereed"],
 });
 /** The portal's own names for the stages: they need no explanation in the preview. */
 export const OWN_STAGE_WORDS = new Set(["pdd not submitted", "pdd_not_submitted", "pdd submitted", "identified", "df review", "df_review", "ed review", "ed_review",
-  "mt review", "mt_review", "approved", "closed"]);
+  "mt review", "mt_review", "approved", "closed",
+  "proposal not submitted", "proposal submitted", "finance review", "executive review", "management review"]);
 const LATE_WORDS = new Set(["delayed", "behind schedule"]);
 
 /** A stage as written in the list → { stage, late } or null. Numbering and remarks around it do not matter ("3. In progress (60%)"). */
@@ -120,6 +121,36 @@ schedule status:manual_schedule_flag | budget status:manual_budget_flag | priori
 strategic objective:strategic_priority | strategic theme:strategic_priority | kosten:budget | gesamtkosten:budget | plankosten:budget
 priorität:priority | kategorie:sector_name | verantwortlich:manager | gestartet:actual_start_date | item:name | line item:name
 item description:name:notes | asset:name | asset name:name | task:name
+name of project:name | name of the project:name | name of work:name | name of works:name | name of scheme:name | task name:name | projects:name | schemes:name | capital project:name
+project/task:name | project name/description:name | project title/description:name | initiative name:name | work:name | project location:campus | sites:campus | locations:campus | campuses:campus | place:campus | places:campus | place of work:campus | project site:campus | site location:campus
+campus name:campus | premises:campus | office:campus | address:campus | area:region_name | zone:region_name | state:region_name
+allocated budget:budget | budget allocated:budget | budget allocation:budget | allocation:budget | allocated:budget | allocated amount:budget | revised budget:budget | current budget:budget
+latest budget:budget | original budget:budget | initial budget:budget | baseline budget:budget | annual budget:budget | capital budget:budget | funding:budget | total funding:budget | grant:budget
+grant amount:budget | costs:budget | total costs:budget | total project cost:budget | total estimated cost:budget | total amount:budget | total value:budget | contract amount:budget
+contract price:budget | order value:budget | po value:budget | po amount:budget | proposed budget:su_requested_amount | proposed amount:su_requested_amount | proposed cost:su_requested_amount
+budget requested:su_requested_amount | budget request:su_requested_amount | requested cost:su_requested_amount | requested capex:su_requested_amount | requested funding:su_requested_amount
+funding requested:su_requested_amount | request amount:su_requested_amount | ask:su_requested_amount | budget recommended:df_recommended_amount | endorsed budget:df_recommended_amount
+approved cost:bac | approved capex:bac | approved funding:bac | approved total:bac | approved budget amount:bac | sanctioned cost:bac | sanctioned value:bac | authorised budget:bac
+authorized budget:bac | authorised amount:bac | authorized amount:bac | board approved:bac | funds disbursed:amount_released | amount disbursed:amount_released | disbursements:amount_released
+drawn down:amount_released | released amount:amount_released | released budget:amount_released | funds drawn:amount_released | total released:amount_released
+released on:budget_release_date | date released:budget_release_date | funds released on:budget_release_date | budget released on:budget_release_date | release of funds:budget_release_date
+actual:actual_cost | actual costs to date:actual_cost | costs incurred:actual_cost | cost incurred:actual_cost | amount spent:actual_cost | spent amount:actual_cost | budget spent:actual_cost
+total spent:actual_cost | total spend:actual_cost | spent so far:actual_cost | ytd spend:actual_cost | spend ytd:actual_cost | ytd actual:actual_cost | ytd actuals:actual_cost | actual spent:actual_cost
+actual expenditure:actual_cost | expenses:actual_cost | expenditures:actual_cost | invoiced:actual_cost:payments_made | amount invoiced:actual_cost:payments_made | total invoiced:actual_cost:payments_made
+amount paid:payments_made | paid amount:payments_made | total paid:payments_made | payments to date:payments_made | paid out:payments_made
+approval status:workflow_stage | approval:workflow_stage | state of project:workflow_stage | overall progress:pct_complete | work progress:pct_complete | progress to date:pct_complete
+physical:pct_complete | percentage:pct_complete | percent:pct_complete | work done:pct_complete | work completed:pct_complete | completed:actual_end_date:pct_complete
+project mgr:manager | proj. manager:manager | proj manager:manager | project manager name:manager | manager name:manager | name of manager:manager | project coordinator:manager | coordinator:manager
+supervisor:manager | in charge:manager | incharge:manager | in-charge:manager | person in charge:manager | project in charge:manager | project officer:manager | project sponsor:manager | sponsor:manager
+customer:segment_name | function:cost_center_name | team:cost_center_name | unit/department:cost_center_name | department/unit:cost_center_name | service area:sector_name | workstream:sector_name
+deadline:end_date | target:end_date | go-live:end_date | go live:end_date | commencement:start_date | commencement date:start_date | kick-off:start_date | kickoff:start_date | begin:start_date | begins:start_date
+date of commencement:start_date | date of completion:end_date | ends:end_date | started on:actual_start_date | date started:actual_start_date | actual commencement:actual_start_date | actual completion:actual_end_date
+actual completion date:actual_end_date | completed date:actual_end_date | finished on:actual_end_date | months:duration_months | duration:duration_months | ranking:priority | importance:priority | urgency:priority
+projet:name | nom du projet:name | intitulé:name | montant:budget | coût:budget | coût total:budget | dépensé:actual_cost | début:start_date | date de début:start_date | fin:end_date | date de fin:end_date
+statut:workflow_stage | avancement:pct_complete | responsable:manager | chef de projet:manager | lieu:campus | ville:campus | proyecto:name | nombre del proyecto:name | nombre:name | presupuesto:budget
+importe:budget | costo:budget | coste:budget | gastado:actual_cost | inicio:start_date | fecha de inicio:start_date | fecha de fin:end_date | fecha fin:end_date | estado:workflow_stage | avance:pct_complete
+ubicación:campus | ciudad:campus | progetto:name | inizio:start_date | fine:end_date | stato:workflow_stage | avanzamento:pct_complete | projeto:name | orçamento:budget | início:start_date | fim:end_date
+begroting:budget | locatie:campus | projectleider:manager
 `.split(/[|\n]/).map((s) => s.trim()).filter(Boolean).map((s) => s.split(":"));
 
 /** Name of a column → { field, own (the portal's own name), rank (0 = certain), second }. */
@@ -137,9 +168,14 @@ export const MONEY_WORD = /\b(?:budgets?|costs?|amounts?|values?|prices?|sums?|f
 
 /** Names that follow a pattern: "Works No.", "Road scheme", "Area manager". The rank puts them behind every known name. */
 export const NAME_PATTERNS = [
-  [/^(?:(?:project|scheme|store|shop|job|works?|programme|program|road|building|capital|projekt) ?-?)?(?:nos?\.?|nr\.?|num(?:ber)?|ref\.?|ref(?:erence)? (?:no\.?|number)|id|code)$/, "code"],
+  [/^(?:project|proj\.?|scheme|job|works?|request|capex) ?#$/, "code"],
+  [/^(?:n[°º]\.?|num[ée]ro|n[úu]mero|numero) ?(?:du |de |del |do |di )?(?:projet|proyecto|progetto|projeto)$/, "code"],
+  [/^(?:(?:project|proj\.?|scheme|store|shop|job|works?|programme|program|road|building|capital|capex|request|wbs|asset|item|sap|projekt) ?-?)?(?:nos?\.?|n[°º]\.?|nr\.?|num(?:ber)?|ref\.?|ref(?:erence)? (?:no\.?|number)|id|code)$/, "code"],
   [/^(?!.* of )[a-z][a-z &-]* (?:scheme|project)$/, "name"],
   [/^[a-z][a-z &-]* (?:manager|lead|engineer)$/, "manager"],
+  [/^wbs(?: (?:element|code))?$/, "code"],
+  [/^(?:planned|expected|estimated|anticipated|target(?:ed)?|forecast(?:ed)?|projected|proposed|scheduled|baseline|revised|likely|latest|contract(?:ual)?|project) (?:project )?(?:finish|end|completion|delivery|handover|close|closing|close-?out|go-?live|opening)(?: date)?$/, "end_date"],
+  [/^(?:planned|expected|estimated|anticipated|target(?:ed)?|forecast(?:ed)?|projected|proposed|scheduled|baseline|revised|likely|latest|contract(?:ual)?|project) (?:project )?(?:start|commencement|kick-?off|begin(?:ning)?)(?: date)?$/, "start_date"],
 ];
 export const PATTERN_RANK = 900;
 

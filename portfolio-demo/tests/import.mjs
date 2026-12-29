@@ -26,6 +26,21 @@ const LISTS = [
     then: (T) => { const of = (c) => T.projects.find((x) => x.code === c); return [of("NB-001").bac === 2.4e8 && of("NB-005").bac === 6e7 && of("NB-002").workflow_stage !== "approved" && of("NB-007").df_recommended_amount === 0, `"Approved" is the approved budget: ${of("NB-001").bac}, ${of("NB-005").bac}; NB-002 ${of("NB-002").workflow_stage}; NB-007 ${of("NB-007").df_recommended_amount}`]; } },
   { n: 10, file: "10-yes-no.csv", projects: 3, places: 2, budget: null, name: "Library shelves", says: [/Amounts are in CHF/],
     then: (T) => [T.projects.map((p) => p.workflow_stage).join() === "approved,identified,approved", `yes and no say the stage: ${T.projects.map((p) => p.workflow_stage)}`] },
+  { n: 11, file: "11-open-document.ods", projects: 3, places: 2, budget: 0.9175, name: "Harbour crane",
+    then: (T) => { const p = T.projects.find((x) => x.name === "Harbour crane"); return [p.code === "0071" && p.pct_complete === 35 && p.start_date === "2026-07-06", `crane: ${p.code}, ${p.pct_complete}%, ${p.start_date}`]; } },
+  { n: 12, file: "12-gaps.xlsx", projects: 4, places: 2, budget: 0.516, name: "Total station survey kit", lent: true, says: [/“Total” is a line with totals/],
+    then: (T) => { const p = T.projects.find((x) => x.code === "SV-03"); return [p.bac === 310000 * USD && p.df_recommended_amount === p.bac && p.start_date === "2026-07-13", `gate house: approved ${p.bac}, recommended ${p.df_recommended_amount}, start ${p.start_date}`]; } },
+  { n: 13, file: "13-two-currencies.csv", projects: 4, places: 2, budget: 0.214, name: "Cable car cabin", lent: true, says: [/CHF/, /90'000” under Budget \(USD\) is not in USD and was left out|2 cells under Budget \(USD\): not in USD, left out/] },
+  { n: 14, file: "14-thin.csv", projects: 4, places: 2, budget: 0.1415, name: "Source separation bins", lent: true, says: [/“Elmwood” is a line with totals/, /“4 projects” is a line with totals/, /“Approved by Ben Orr” is a note/] },
+  { n: 15, file: "15-unicode.txt", projects: 2, places: 1, budget: 0.1155, name: "Café kitchen",
+    then: (T) => { const p = T.projects.find((x) => x.code === "K-1"); return [p.end_date === "2026-12-18" && p.pct_complete === 25 && p.actual_cost === 21000 * USD, `kitchen: ${p.end_date}, ${p.pct_complete}%, ${p.actual_cost}`]; } },
+  { n: 16, file: "16-no-starts.csv", projects: 4, places: 1, budget: 0.317, name: "Crusher belt", lent: true,
+    says: [/1 project with work done counts as started on its planned start/, /3 projects with work done have no planned start that has passed, so they count as started on the release of the budget \(1\), on the planned finish \(1\) and today \(1\)/],
+    then: (T) => [["2026-07-06", "2026-09-11", null, "2026-07-20"].every((d, i) => (d || new Date().toISOString().slice(0, 4)) && (!d || T.projects.find((p) => p.code === `Q-${i + 1}`).actual_start_date === d)), `starts: ${T.projects.map((p) => p.code + " " + p.actual_start_date)}`] },
+  { n: 17, file: "17-french.csv", projects: 3, places: 2, budget: 0.4100005, name: "Ascenseur du musée",
+    then: (T) => [T.projects.map((p) => p.workflow_stage).join() === "approved,closed,identified", `stages: ${T.projects.map((p) => p.workflow_stage)}`] },
+  { n: 18, file: "18-store-list.csv", refused: /No projects were found in this file/ },
+  { n: 19, file: "19-no-results.xlsx", refused: /formulas without their results/ },
 ];
 const PAGES = "cmd,proj,camp,perf,risks,cashflow,schedule,reports,review,aistudio,upd,photowall,team,past,allprojects,sap,inventory,benefits,achievements,goals,users,log,set".split(",");
 // These pages keep the sample (earlier years, SAP, purchases …) under the mark "Sample records".
@@ -56,6 +71,13 @@ async function run(list, phone, last) {
   await go("proj");
   await pg.evaluate(() => { window.__DEMO__.wantsImport = true; window.dispatchEvent(new Event("demo-import")); });
   await pg.locator('input[type="file"]').last().setInputFiles(HERE + "files/" + list.file);
+  if (list.refused) {   // no list of projects: a clear sentence, and nothing changes
+    const said = await pg.getByText(list.refused).first().waitFor({ timeout: 20000 }).then(() => true, () => false); await pg.waitForTimeout(400);
+    check(said && !(await pg.locator('[data-demo-import="preview"]').count()), `${list.file} is not refused with ${list.refused}`);
+    check(before === await pg.evaluate(() => JSON.stringify(window.__DEMO__.tables.projects)), "a refused file changed the projects");
+    check(!errs.length, `errors: ${errs.slice(0, 3).join(" · ")}`); if (out) await pg.screenshot({ path: `${out}/${list.n}-refused.png` });
+    console.log(`${list.file}: refused, ${Math.round((Date.now() - t0) / 1000)} s`); return ctx.close();
+  }
   await pg.waitForSelector('[data-demo-import="preview"]', { timeout: 20000 });
   if (out) { await pg.waitForTimeout(700); await pg.screenshot({ path: `${out}/${list.n}${phone ? "-phone" : ""}-preview.png` }); }
   if (list.says) {
@@ -89,6 +111,7 @@ async function run(list, phone, last) {
     if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) sideways.push(page);
     if (page === "proj" && list.name && !phone) check(body.includes(list.name), `"${list.name}" is not on Projects`);
     if (page === "cmd") check(new RegExp(`\\b${n} projects?\\b`).test(body), `the dashboard does not say ${n} projects`);
+    if (page === "cmd" || page === "cashflow") { const told = await pg.evaluate(() => window.__DEMO__.tables.projects.some((p) => p.budget_release_date && Number(p.amount_released) > 0)); check(told || !/well behind plan|Behind plan · /i.test(body), `${page} calls a list without releases behind its plan`); check(!/\b1 (?:projects|proposals|months|days)\b/.test(body), `"${body.match(/\b1 (?:projects|proposals|months|days)\b/)?.[0]}" on ${page}`); }
     if (out && (!phone || ["cmd", "proj", "perf", "cashflow"].includes(page))) await pg.screenshot({ path: `${out}/${list.n}${phone ? "-phone" : ""}-${page}.png` });
   }
   check(!talks.length, `sample projects still named on ${talks.join(" · ")}`);
@@ -111,6 +134,19 @@ async function run(list, phone, last) {
   await pg.reload(); await ready();
   check(await count("projects") === n, "the list is gone after a reload");
 
+  // the portal's own "Export", read again: everything known, nothing changed
+  const exportedAgain = async (what) => {
+    await go("proj"); await pg.waitForTimeout(600);
+    const [saved] = await Promise.all([pg.waitForEvent("download"), pg.getByRole("button", { name: /^Export/ }).first().click()]);
+    await pg.evaluate(() => { window.__DEMO__.wantsImport = true; window.dispatchEvent(new Event("demo-import")); });
+    await pg.locator('input[type="file"]').last().setInputFiles({ name: "exported.xlsx", mimeType: "application/octet-stream", buffer: fs.readFileSync(await saved.path()) });
+    await pg.waitForSelector('[data-demo-import="preview"]'); await pg.waitForTimeout(500);
+    const said = (await pg.locator('[data-demo-import="preview"]').innerText()).replace(/\n+/g, " | "), tiles = ["Added", "Updated", "To check"].map((x) => said.match(new RegExp(`${x} \\| (\\d+)`))?.[1]).join("/");
+    check(tiles === "0/0/0", `${what}, exported and read again: added/updated/to check ${tiles} · ${said.match(/Please check.{0,160}/)?.[0] || ""}`);
+    await pg.keyboard.press("Escape"); await pg.waitForTimeout(300);
+  };
+  if (list.n === 1 && !phone) await exportedAgain(list.file);
+
   if (managers || list.lent) {
     await pg.goto(base + "?role=project_manager"); await ready(); await go("proj"); await pg.waitForTimeout(600);
     const seen = await pg.evaluate(() => { const t = window.__DEMO__.tables, mine = new Set(t.project_assignments.map((a) => a.project_id)); return t.projects.some((p) => mine.has(p.id) && document.body.innerText.includes(p.name)); });
@@ -129,6 +165,7 @@ async function run(list, phone, last) {
     await pg.evaluate(() => window.__DEMO__.reset()); await pg.waitForTimeout(3000);
     await pg.goto(base + "?role=pmo"); await ready();
     check(await restored(), "Reset demo does not bring the sample back");
+    await exportedAgain("the sample");
   }
   check(!errs.length, `errors: ${[...new Set(errs)].slice(0, 4).join(" · ")}`);
   check(!outside.size, `requests to other addresses: ${[...outside].join(", ")}`);
@@ -137,7 +174,7 @@ async function run(list, phone, last) {
 }
 
 const only = arg("only", ""), lists = LISTS.filter((l) => !only || only.split(",").includes(String(l.n))), phones = arg("phone", "2").split(",");
-for (const [i, l] of lists.entries()) await run(l, false, i === lists.length - 1).catch((e) => check(false, `${l.file}: ${String(e).slice(0, 300)}`));
+for (const l of lists) await run(l, false, l === lists.filter((x) => !x.refused).at(-1)).catch((e) => check(false, `${l.file}: ${String(e).slice(0, 300)}`));
 for (const l of LISTS.filter((l) => phones.includes(String(l.n)))) await run(l, true, false).catch((e) => check(false, `${l.file} on a phone: ${String(e).slice(0, 300)}`));
 await b.close(); srv.close();
 console.log(`${good} checks passed, ${bad} failed`);

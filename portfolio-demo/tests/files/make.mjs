@@ -159,4 +159,80 @@ A-1,Library shelves,Seeblick,Mara Keller,120000,Yes
 A-2,Gym floor,Seeblick,Mara Keller,85000,No
 A-3,Lift control,Bergtal,Jon Frei,230000,yes
 `);
-console.log("tests/files: 10 lists written");
+
+// 11. An OpenDocument file (LibreOffice): percentages, dollar signs and an amount of a currency nobody else in the list uses.
+{
+  const ws = sheet([
+    ["Project ID", "Project Name", "Site", "Project Manager", "Status", "Budget", "Spent", "Start", "Finish", "% Complete"],
+    ["0071", "Harbour crane", "West Quay", "Ines Falk", "In progress", { t: "n", v: 640000, z: '"$"#,##0' }, { t: "n", v: 215000, z: '"$"#,##0' }, day("2026-07-06"), day("2027-01-29"), pct(0.35)],
+    ["0072", "Ferry gangway", "West Quay", "Ines Falk", "Planned", { t: "n", v: 185000, z: '"$"#,##0' }, null, day("2026-12-07"), day("2027-03-26"), pct(0)],
+    ["0073", "Buoy workshop", "Lighthouse Point", "Theo Marsh", "Completed", { t: "n", v: 92500, z: '"$"#,##0' }, { t: "n", v: 91000, z: '"$"#,##0' }, day("2026-07-13"), day("2026-09-18"), pct(1)],
+  ]);
+  for (const k of Object.keys(ws)) if (ws[k]?.z) ws[k].w = XLSX.SSF.format(ws[k].z, ws[k].v);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Harbour works");
+  writeFileSync(join(here, "11-open-document.ods"), XLSX.write(wb, { type: "buffer", bookType: "ods", compression: true }));
+}
+
+// 12. A register with gaps in its first row, a row of formats under the headings, a contract sum beside the approved budget and projects
+// whose names begin like a line with totals.
+book("12-gaps.xlsx", [["Register", sheet([
+  ["Project ID", "Project Name", "Site", "Approved Budget", "Contract Value", "Status", "Start", "Finish", "Charter"],
+  [null, null, null, "USD K", "USD K", null, "dd/mm/yyyy", "dd/mm/yyyy", "Yes/No"],
+  [null, "Total station survey kit", null, 48, 51, null, null, null, "No"],
+  ["SV-02", "Totem signs", "Brookfield", 36, 35, "Approved", "06/07/2026", "18/12/2026", "Yes"],
+  ["SV-03", "Total rebuild of the gate house", "Brookfield", 310, 296, "Approved", "13/07/2026", "26/03/2027", "Yes"],
+  ["SV-04", "Average speed cameras", "Larkhill", 122, 118, "Approved", "03/08/2026", "29/01/2027", "Yes"],
+  ["Total", null, null, 516, 500, null, null, null, null],
+])]]);
+
+// 13. Swiss francs beside US dollars: the demo has no rate for francs, so they are named and left out.
+text("13-two-currencies.csv", `Project ID,Project Name,Site,Status,Budget (USD),Budget in Swiss francs,Spent (USD)
+Z-1,Tram shelter,Seeblick,In progress,150000,,40000
+Z-2,Cable car cabin,Bergtal,In progress,CHF 90'000,,12000
+Z-3,Ski lift motor,Bergtal,Planned,"SFr. 210'000",,
+Z-4,Ticket gates,Seeblick,Planned,64000,,
+`);
+
+// 14. Only names and budgets, with the lines people put above and below a list, and a total of each place named after the place.
+text("14-thin.csv", `Investment wishes 2027
+Prepared by,Ann Lee
+Source: finance office
+Project,Place,Budget (USD)
+Note taking tablets,Elmwood,38000
+Swimming pool cover,Elmwood,62000
+Elmwood,,100000
+Source separation bins,Ferndale,17500
+Version control for drawings,Ferndale,24000
+Ferndale,,41500
+4 projects,,141500
+Approved by,Ben Orr,
+Page 1 of 1,,
+`);
+
+// 15. Unicode text as Excel saves it, without its mark: tabs, thousands in words.
+writeFileSync(join(here, "15-unicode.txt"), Buffer.from("Figures in thousands of US dollars\r\nProject No.\tProject Name\tCity\tProject Mgr\tBudget 2026/27\tActual spend\tExpected finish\tOverall progress (%)\r\nK-1\tCafé kitchen\tMoorgate\tZoë Lind\t84\t21\t18 Dec 2026\t25\r\nK-2\tPérgola garden\tMoorgate\tZoë Lind\t31.5\t\t26 Feb 2027\t0\r\n", "utf16le"));
+
+// 16. Work without a planned start: what stands in for it, project by project.
+text("16-no-starts.csv", `Project ID,Project Name,Site,Status,Budget (USD),Start,Finish,Released on,% done
+Q-1,Quarry road,Stonefield,Completed,120000,,2026-08-28,2026-07-06,100
+Q-2,Crusher belt,Stonefield,Completed,64000,,2026-09-11,,100
+Q-3,Dust filter,Stonefield,In progress,88000,2026-12-01,2027-02-26,,10
+Q-4,Weigh house,Stonefield,In progress,45000,2026-07-20,2026-12-18,,40
+`);
+
+// 17. French headings and words, decimal commas.
+text("17-french.csv", `N° projet;Nom du projet;Ville;Responsable;Statut;Montant (EUR);Dépensé (EUR);Date de début;Date de fin;Avancement
+F-1;Toiture de la halle;Valbrune;Luc Morel;En cours;120 000,50;30 000,00;13/07/2026;18/12/2026;25 %
+F-2;Ascenseur du musée;Valbrune;Luc Morel;Terminé;80 000,00;79 500,00;06/07/2026;18/09/2026;100 %
+F-3;Pont piéton;Clairmont;Anne Vial;Planifié;210 000,00;;11/01/2027;25/06/2027;0 %
+`);
+
+// 18 and 19. No lists of projects: a store list, and projects that are formulas saved without their results.
+text("18-store-list.csv", "Item,Qty,Shelf\nChairs,4,B2\nTables,2,B3\nLamps,9,C1\n");
+{
+  const ws = sheet([["Project ID", "Project Name", "Budget (USD)"], ["X-1", "x", 1], ["X-2", "x", 1]]);
+  for (const r of [2, 3]) for (const c of "ABC") ws[c + r] = { t: "z", f: `Plan!${c}${r}` };
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "List");
+  writeFileSync(join(here, "19-no-results.xlsx"), XLSX.write(wb, { type: "buffer", bookType: "xlsx", compression: true, sheetStubs: true }));
+}
+console.log("tests/files: 19 lists written");
