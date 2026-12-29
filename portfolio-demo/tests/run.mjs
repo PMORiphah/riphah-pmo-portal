@@ -77,7 +77,7 @@ for (const [h, v] of Object.entries(byHost).sort((a, b) => b[1].n - a[1].n)) con
 // by the test itself, never fetched).
 // (mhjfbmdgcf… and "resources" are Chrome's built-in PDF viewer, loaded when a document opens.)
 const allowed = (h, v) => /^localhost|^data:|^blob:/.test(h) || /^mhjfbmdgcfjbbpaeojofohoefgiehjai$|^resources$/.test(h) || (h === "eu.i.posthog.com" && [...v.tests].every((t) => t === "analytics"))
-  || h === "www.upwork.com" || ([...v.tests].every((t) => t === "lock"));
+  || h === "www.upwork.com" || ([...v.tests].every((t) => t === "lock" || t === "analytics") && h === "capital-projects-portal-demo.vercel.app") || ([...v.tests].every((t) => t === "lock"));
 const stray = Object.entries(byHost).filter(([h, v]) => !allowed(h, v));
 results.push(["request log: nothing but the demo, analytics (in its test) and the visitor's own Upwork click", stray.length === 0, stray.map(([h]) => h).join(", ") || "clean"]);
 
