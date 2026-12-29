@@ -826,11 +826,11 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
           </div>
         )}
         <Note T={T}>{top && allRows.length > TOP_N
-          ? `${shownCount} of ${allRows.length} photos and videos, the strongest of each project: clear pictures of the work, recent ones and larger budgets first, with ${VIDEO_COUNT} short videos at most. The simulation says so.`
+          ? `${shownCount} of ${allRows.length} photos and videos, the ones that show the most: whole rooms, buildings and events first, every project at least once, ${VIDEO_COUNT} short videos at most.`
           : shownCount > COUNT_MAX
             ? `The newest site-visit photos and videos appear in the Gallery, each on its own project: the simulation holds ${COUNT_MAX} items and ${mb(TOTAL_MAX)} at most.`
             : `Every site-visit photo and video in the portal appears in the Gallery, on its own project (${shownCount} of ${allRows.length}).`}
-          {" "}Click an item to leave it out of this presentation only; the Begin screen then says how many were left out. Pictures are re-encoded here first, which removes location and camera details; videos are sent as they are and play muted. Nothing is saved.</Note>
+          {" "}Click an item to leave it out this time. Location and camera details are removed from the pictures first; videos play muted. Nothing is saved.</Note>
         {!allRows.length ? (
           <div style={{ fontSize: 12.5, color: T.dim }}>No site-visit photos or videos in the portal.</div>
         ) : (
