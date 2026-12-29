@@ -52,6 +52,9 @@ function PortalImportModal({ T, session, lookups, onImported, onClose }) {`],
   ["reportCalc: a list that was brought in", '} else if (e.action === "created") {\n      state.delete(id);', '} else if (e.action === "created") {\n      if (!isOwnList()) state.delete(id);      // brought in, not begun: nothing "moved to Approved" that day'],
   // ── the robot in the corner never stands on "Next" ──
   ["Projects: page buttons beside the robot", "padding:`${SP.sm}px ${vpP.isCompact ? SP.md : SP.xl}px`,\n          borderTop:`1px solid ${T.border}`, background:T.surface,", "padding:`${SP.sm}px ${vpP.isCompact ? 76 : 92}px ${SP.sm}px ${vpP.isCompact ? SP.md : SP.xl}px`,\n          borderTop:`1px solid ${T.border}`, background:T.surface,"],
+  // ── search finds the visitor's projects, not the sample's other years ──
+  ["search: other years", 'const allYears = pages.some((pg) => pg.id === "allprojects");', 'const allYears = pages.some((pg) => pg.id === "allprojects") && !isOwnList();'],
+  ["search: demo helpers", "// Smart search (Super AI, preview only):", 'import { isOwnList } from "../../portfolio-demo/src/live/ownData.js";\n// Smart search (Super AI, preview only):'],
   // ── links in the e-mail shown in its own frame ──
   ["WelcomeEmail: links in the preview", "    if (d.scrollingElement) d.scrollingElement.scrollTop = y;", "    if (d.scrollingElement) d.scrollingElement.scrollTop = y;\n    window.__guardLinks?.(d);"],
   // ── the finished page never spells a real site code by chance ──

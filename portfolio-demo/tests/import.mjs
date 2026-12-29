@@ -79,7 +79,14 @@ async function run(list, phone, last) {
   const unanswered = await pg.evaluate(() => window.__DEMO__.unhandled.map((x) => `${x.method} ${x.path}`.slice(0, 120)));
   check(!unanswered.length, `unanswered: ${unanswered.join(" · ")}`);
 
-  // a project page, the other two roles, a reload
+  // search
+  if (!phone) {
+    await go("cmd"); await pg.keyboard.press("Control+k"); await pg.waitForTimeout(500); await pg.keyboard.type("lab"); await pg.waitForTimeout(700);
+    const found = await text();
+    check(!/All years/i.test(found) && !names.some((x) => found.includes(x)), "search finds projects of the sample"); await pg.keyboard.press("Escape");
+  }
+
+  // a project page, a reload, the project manager
   await pg.evaluate(() => window.__DEMO__.openProject(window.__DEMO__.tables.projects[0].id)); await pg.waitForTimeout(1000);
   check((await text()).includes(await pg.evaluate(() => window.__DEMO__.tables.projects[0].name)), "the project page does not open");
   await pg.reload(); await ready();
