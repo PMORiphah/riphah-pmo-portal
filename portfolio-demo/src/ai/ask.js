@@ -93,7 +93,7 @@ function onward(v, q, r) {
 function lastResort(v, q, miss) {
   const words = searchWords(q.names.words.join(" ")).filter((w) => w.length > 2), strange = (miss?.unknown || []).flatMap((x) => searchWords(x)).filter((w) => w.length > 3), near = (h) => words.length > 1 || !h || new RegExp(`\\b${words[0]?.replace(/(?:es|s)$/, "")}`, "i").test(`${h.title} ${h.text}`);
   // "How many", "how much", "why": a search over the records would answer a different question.
-  const counted = / how (?:many|much|long|often) |^ (?:so |and |but )?(?:why|who is the|who are the) | (?:of|in) (?:them|these|those) /.test(q.full);
+  const counted = / how (?:many|much|long|often) |^ (?:so |and |but )?(?:why|which|who is the|who are the|who (?:\w+ ){0,3}(?:most|least)) | (?:of|in) (?:them|these|those) /.test(q.full);
   let hits = !counted && words.length && words.length <= 6 ? find(v, words, { all: true }).filter(near).slice(0, 5) : [];
   if (!counted && !hits.length && strange.length && strange.length <= 4) hits = find(v, strange, { all: true }).filter((h) => strange.some((x) => `${h.title} ${h.text}`.toLowerCase().includes(x.replace(/(?:es|s)$/, "")))).slice(0, 5);
   if (q.on.project || q.on.past) {

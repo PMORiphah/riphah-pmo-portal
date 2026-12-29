@@ -66,6 +66,13 @@ const handed = card("handed over", (q) => whole(q) && !q.has(/ (items?|deliverab
   return { headline: countOf(list.length, "project"), answer: [`**${list.length} of ${countOf(pool.length, "project")}**${where(label)} ${list.length === 1 ? "is" : "are"} finished, handed over and closed.`, "", tableOf(["Project", "Finished on", "Approved", "Paid"], list.map((p) => [p.name, dayText(p.pcd_received_date || p.actual_end_date), money(p.bac), money(p.payments_made)]))].join("\n"), projects: list.slice(0, 5).map(chip), followups: [`Tell me about ${list[0].name}`, ...(v.isManager ? [] : ["Which finished projects bring a benefit?"]), ...site(v)].slice(0, 3) };
 });
 
+/** Approved = the stage is Approved or Closed, as on the card. */
+const approved = card("approved", (q) => whole(q) && !q.period && /^ (?:(?:which|what|list|show|give|me|all|the|our|total|how much|is|are|was|has been|of|projects?|budget|amount|capex) )*approved(?: (?:projects?|budget|amount|capex|so far|in total|by now|already|total|yet|at [a-z ]+))* $/.test(q.full), (v, q, pool, label) => {
+  const ok = pool.filter(v.approved).sort((a, b) => Number(b.bac) - Number(a.bac)), done = ok.filter((p) => p.workflow_stage === "closed").length, all = sumOf(ok, (p) => p.bac);
+  if (!ok.length) return { answer: `No project${where(label)} is approved yet.`, followups: site(v) };
+  return { headline: money(all), answer: [`**${countOf(ok.length, "project")}** of ${pool.length}${where(label)} ${ok.length === 1 ? "is" : "are"} approved, with **${money(all)}**${done ? `; ${done} of them ${done === 1 ? "is" : "are"} finished and closed` : ""}. ${money(sumOf(ok, (p) => p.amount_released))} is released on them.`, "", tableOf(["Project", "Approved", "Released", "Done"], ok.map((p) => [p.name, money(p.bac), money(p.amount_released), `${percentDone(p)}%`]))].join("\n"), projects: ok.slice(0, 4).map(chip), list: ok.map((project) => ({ project })), followups: ["Which projects are approved but have nothing released?", "Remaining CAPEX", ...site(v)].slice(0, 3) };
+});
+
 // ── payments: per project, and to the suppliers ──
 const inSpan = (q) => { const s = q.period?.past && q.period.unit !== "year" ? q.period : null; return [s, (m) => !s || (m.paid_on >= s.from && m.paid_on <= s.to)]; };
 const perProject = card("payments", (q) => whole(q) && / (?:paid|payments?|pay|spent) (?:\w+ ){0,3}(?:per|by|each|every) (?:single )?projects? | project ?wise /.test(q.full) && / (?:paid|payments?|pay|spent) /.test(q.full), (v, q, pool, label) => {
@@ -151,4 +158,4 @@ const inTexts = {
   },
 };
 
-export const CARDS = [late, best, personRisks, personLoad, unpaid, handed, perProject, toSuppliers, ofWhole, progress, remaining, cut, requested, toSpend, recommended, inTexts];
+export const CARDS = [late, best, personRisks, personLoad, unpaid, approved, handed, perProject, toSuppliers, ofWhole, progress, remaining, cut, requested, toSpend, recommended, inTexts];

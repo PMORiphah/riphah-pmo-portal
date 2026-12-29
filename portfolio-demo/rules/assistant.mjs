@@ -16,8 +16,10 @@ export const ASSISTANT_RULES = [
   ["AI Studio: sample cost, chart", 'over ${data.length} day${data.length === 1 ? "" : "s"}, by job`', 'over ${data.length} day${data.length === 1 ? "" : "s"}, by job (sample figures)`'],
   ["Proposals: reading without a model name", 'String(ai.model || "").split(":")[1] || "Gemini"', '"Demo assistant"'],
   ["Listen: amounts in the visitor's currency", "  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,", "  t = window.__DEMO_SPEAK__?.(t) ?? t;\n  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,"],
-  ["Answers: words of a table are not cut", 'minWidth: c === 0 ? 120 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 90, overflowWrap:"anywhere"', 'minWidth: c === 0 ? (b.head.length > 4 ? 96 : 110) : NUMERIC.test(String(r[c] ?? "")) ? undefined : b.head.length > 4 ? 54 : 80, paddingInline: b.head.length > 4 ? 7 : 10, overflowWrap:"break-word"'],
-  ["Answers: a figure cell stays on one line in every currency", "const NUMERIC = /^[\\s\\d.,:%+\\-–/()PKRMkmbn*_]*$/;", "const NUMERIC = /^(?:[A-Z]{3}[\\s\\u00a0])?[\\s\\d.,:%+\\-–/()PKRMBkmbn*_]*$/;"],
+  ["Answers: words of a table are not cut", 'minWidth: c === 0 ? 120 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 90, overflowWrap:"anywhere"', 'minWidth: c === 0 ? (b.head.length > 4 ? 96 : b.head.length > 3 ? 84 : 110) : NUMERIC.test(String(r[c] ?? "")) ? undefined : b.head.length > 4 ? 54 : 80, paddingInline: b.head.length > 4 ? 7 : 10, overflowWrap:"break-word"'],
+  ["Answers: a figure cell stays on one line in every currency", "const NUMERIC = /^[\\s\\d.,:%+\\-–/()PKRMkmbn*_]*$/;", "const NUMERIC = /^(?:[A-Z]{3}[\\s\\u00a0])?[\\s\\d.,:%+\\-–/()PKRMBkmbn*_]*$|^\\d{1,2} [A-Z][a-z]{2,8}(?: \\d{4})?$/;"],
+  // On a phone four columns fit without moving the table sideways
+  ["Answers: four columns on a phone", '<table style={{ borderCollapse:"collapse", fontSize:12.5, width:"100%" }}>', '<style>{"@media (max-width:600px){[data-cols=\'4\'] :is(th,td){padding-inline:6px !important}[data-cols=\'4\'] th{letter-spacing:.02em !important}}"}</style>\n            <table data-cols={b.head.length} style={{ borderCollapse:"collapse", fontSize:12.5, width:"100%" }}>'],
   // A little wider where the window has room, so a table of four columns keeps its words whole
   ["AskPanel: width", 'width: isCompact ? "100%" : 440,', 'width: isCompact ? "100%" : (typeof window !== "undefined" && window.innerWidth >= 1200 ? 500 : 440),'],
   // The inbox opens on the first kind of suggestion that has something waiting

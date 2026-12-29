@@ -76,7 +76,7 @@ const sap = {
 // ── benefits ──
 const BENEFIT = { revenue: "Revenue", student_experience: "Student experience", patient_experience: "Patient experience" };
 const benefits = {
-  id: "benefits", test: (q) => q.has(/ (benefit|benefits|revenue|income|earn|earns|earned|earnings|return on|payback|pay back|student experience|patient experience) /) && !q.has(/ (earned value|how do|add|enter) /),
+  id: "benefits", test: (q) => (q.has(/ (benefit|benefits|revenue|income|earn|earns|earned|earnings|return on|payback|pay back|student experience|patient experience) /) || / (?:help|helps|helped|good for|serve|serves|better for) (?:the |our )?(?:students?|patients?|families) /.test(q.full)) && !q.has(/ (earned value|how do|add|enter) /),
   tell(v, q) {
     const list = v.rows("benefit_realization_list").filter((b) => !b.removed), measured = v.rows("benefits_realized_full");
     if (v.isManager || (!list.length && !measured.length)) return NOT_FOR(v, "The benefits of finished projects");

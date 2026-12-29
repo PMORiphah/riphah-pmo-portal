@@ -11,8 +11,8 @@ export const documentSource = (a, reading, pageNo) => ({ kind: "doc", attachment
 export const photoSource = (a) => ({ kind: "photo", attachment_id: a.id, project_id: a.project_id, label: `Site photo, ${when(photoDay(a))}` });
 export const chip = (p) => ({ id: p.id, name: p.name, code: p.code });
 export const pastChip = (p) => ({ id: p.id, name: p.name, code: p.code, open: "past" });
-export const sapChip = (p) => ({ id: p.sap_id, name: p.description, code: p.sap_id, open: "sap" });
 export const proposalChip = (p) => ({ id: String(p.id), name: p.project_name, code: p.pdd_number, open: "pdd" });
+export const sapChip = (p) => ({ id: p.sap_id, name: p.description, code: p.sap_id, open: "sap" });
 /** The day a photo was taken: in its file name when it says so. */
 export const photoDay = (a) => /\b(20\d\d-\d\d-\d\d)\b/.exec(a.file_name || "")?.[1] || String(a.uploaded_at || "").slice(0, 10);
 

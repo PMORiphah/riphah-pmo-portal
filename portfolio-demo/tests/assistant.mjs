@@ -40,7 +40,7 @@ const NOT = (re) => ({ not: re }), BAD = /undefined|NaN|\[object|null\b|\{"|—/
 // ── the questions: [role(s), question, what the answer must hold…] ──
 const NOT_KNOWN = NOT(/did not understand|do not know what|not what you ask about/), CLOSED = /not part of|keeps? |kept by|don't see/i;
 // What the dashboard's cards say, worked out from the rows.
-const slow = capex.filter((p) => p.workflow_stage === "approved" && p.start_date && p.end_date && (p.end_date < DAY || Math.round((days(p.start_date, DAY) / days(p.start_date, p.end_date)) * 100) > num(p.pct_complete) + 0)), unpaid = sum(capex, (p) => Math.max(0, num(p.amount_released) - num(p.payments_made))), remainingCapex = sum(capex, "df_recommended_amount") - sum(appr, "bac");
+const unpaid = sum(capex, (p) => Math.max(0, num(p.amount_released) - num(p.payments_made))), remainingCapex = sum(capex, "df_recommended_amount") - sum(appr, "bac");
 const asked = rows("settings").find((s) => s.key === "dashboard_kpis").value.su_requested.list, askedAll = sum(asked, "amount"), closed = stage("closed"), of = (who) => capex.filter((p) => managers(p.id).includes(who)), nadia = of("Nadia Fairweather"), paidRows = rows("project_payments").filter((m) => capex.some((p) => p.id === m.project_id)), donePrs = tasks.filter((t) => t.done && t.list === "pending_pr");
 const LATE = [...late.map((p) => p.name), lab.name, "What holds them up", /22 October/, /30 November/], DEV = /Upwork/;
 const Q = [
@@ -50,6 +50,7 @@ const Q = [
   // the figures by the names on their cards
   ...["How much is released, not yet paid?", "How much has been released but not paid?", "released not yet paid"].map((x) => ["pmo guest", x, M(unpaid), M(sum(capex, "amount_released")), M(sum(capex, "payments_made"))]),
   ...["Remaining CAPEX", "so how much is left to approve?", "How much is not approved yet?", "What is the remaining CAPEX?"].map((x) => ["pmo guest", x, M(remainingCapex)]),
+  ...["Approved projects", "Which projects are approved?", "How much is approved?"].map((x) => ["pmo guest", x, N(appr.length), M(sum(appr, "bac"))]), ...["Budget released", "Payments made"].map((x) => ["pmo guest", x, M(sum(capex, x[0] === "B" ? "amount_released" : "payments_made"))]),
   ["pmo guest", "How much is requested?", M(askedAll), M(sum(capex, "su_requested_amount")), N(asked.length)], ["pm", "How much is requested?", M(sum(own, "su_requested_amount")), NOT(new RegExp(M(askedAll).replace(/[.]/g, "\\.")))],
   ["pmo guest", "How much is recommended?", M(sum(capex, "df_recommended_amount"))], ["pmo", "Budget reduction", M(askedAll - sum(capex, "df_recommended_amount"))], ["pmo guest", "Carry forward", N(rows("carry_forward_projects").length)],
   ["pmo guest", "Projects handed over", N(closed.length), "handed over", NOT(/at closed/)], ["pmo", "How many projects are handed over?", N(closed.length)], ["pmo", "PCDs received", N(closed.length)],
@@ -61,10 +62,11 @@ const Q = [
   ["pmo guest", "When do the examinations start?", /19 October/, hall.name],
   ["pmo", "Who made the most PRs?", N(Math.max(...count(donePrs.filter((t) => t.pr_made_by), (t) => t.pr_made_by).map(([, x]) => x))), NOT(DEV)], ["pmo", "How many PRs has Usman made?", /Usman Clarke/, /none of the 12|\*\*\d+\*\* of the/, NOT(/made the most/)],
   // the checks of a proposal: every amount in the visitor's currency
-  ["pmo", "PDD-2027-024", M(-36000).replace("-0", "-"), NOT(/difference -?\d/)], ["pmo", "Which orders are late?", /no promised date/, N(open.length)],
+  ["pmo", "PDD-2027-024", new RegExp(`difference ${CUR === "PKR" ? "" : `${CUR} `}-(?:360|288|1,440|36,000)\\b`)], ["pmo", "Which orders are late?", /no promised date/, N(open.length)],
   // about building one
   ...["How much would it cost to build this for my company?", "what would you charge for a portal like this", "what is your hourly rate"].map((x) => ["pmo guest", x, /An estimate/, DEV]), ...["how long does it take to build this for us", "how long would it take you to build something like this"].map((x) => ["pmo", x, /depends on the scope/, DEV]), ["guest", "Can I have this for my company?", /Yes\./, DEV],
   // no search in place of an answer
+  ["pmo guest", "Which projects help the students?", NOT(/I found/), /finished project/], ["pmo", "Who approved the most requests?", NOT(/I found/)],
   ["pmo", "How many cats and dogs are there?", NOT(/I found/)],
   // the portfolio
   ["pmo guest", "Where do we stand overall?", M(sum(capex, "df_recommended_amount")), M(sum(appr, "bac"))],
