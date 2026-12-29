@@ -11,8 +11,8 @@ export const documentSource = (a, reading, pageNo) => ({ kind: "doc", attachment
 export const photoSource = (a) => ({ kind: "photo", attachment_id: a.id, project_id: a.project_id, label: `Site photo, ${when(photoDay(a))}` });
 export const chip = (p) => ({ id: p.id, name: p.name, code: p.code });
 export const pastChip = (p) => ({ id: p.id, name: p.name, code: p.code, open: "past" });
-export const sapChip = (p) => ({ id: p.sap_id, name: p.description, code: p.sap_id, open: "sap" });
 export const proposalChip = (p) => ({ id: String(p.id), name: p.project_name, code: p.pdd_number, open: "pdd" });
+export const sapChip = (p) => ({ id: p.sap_id, name: p.description, code: p.sap_id, open: "sap" });
 /** The day a photo was taken: in its file name when it says so. */
 export const photoDay = (a) => /\b(20\d\d-\d\d-\d\d)\b/.exec(a.file_name || "")?.[1] || String(a.uploaded_at || "").slice(0, 10);
 
@@ -270,3 +270,19 @@ export function monthSpan(iso, n = 0) {
   return { from, to };
 }
 export { addDays, first as firstName, pct as percentDone };
+
+// ── what holds a project up ──
+const SIGNAL = /\b(?:wait\w*|until|book\w*|expect\w*|come|comes|follow\w*|after|need\w*|delay\w*|late|clear\w*|customs|test|ship\w*|only|\d+% done|not yet|by \d|on \d)\b/i;
+const lastPart = (note) => { const parts = quoted(note).split(/;\s*/).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean); return [...parts].reverse().find((x) => SIGNAL.test(x)) || ""; };
+/** What holds a project up, in one line and in the words of its own records: the items it waits for, the manager's last word, a serious risk. */
+export function holdUp(v, p) {
+  const left = v.items(p.id).filter((d) => !v.arrived(d)).map((d) => ({ d, why: lastPart(d.note || "") })).filter((x) => x.why).sort((a, b) => Number(b.d.total || 0) - Number(a.d.total || 0));
+  const two = [left[0], left.slice(1).find((x) => /\d/.test(x.why))].filter(Boolean);
+  if (two.length) return `still to come: ${listOf(two.map((x) => `${lowerStart(clip(x.d.revised_title || x.d.title, 60))} (${lowerStart(clip(x.why, 90))})`))}.`;
+  const post = v.posts(p.id).find((c) => c.author_role === "project_manager" && c.kind !== "update_request");
+  if (post) { const all = quoted(post.body).split(/(?<=[.!?])\s+/), use = all.filter((s) => SIGNAL.test(s)).slice(-1)[0] || all[all.length - 1]; return `${post.author_name} wrote on ${when(post.created_at)}: “${clip(use, 170)}”`; }
+  const risk = v.risks(p.id)[0];
+  if (risk) return `a ${risk.severity} risk is open: ${lowerStart(risk.title)}.`;
+  const asked = v.waiting(p.id);
+  return asked ? `not known yet: an update was asked for on ${when(asked)} and has not come.` : "the portal holds no reason yet. An update from the manager would give one.";
+}
