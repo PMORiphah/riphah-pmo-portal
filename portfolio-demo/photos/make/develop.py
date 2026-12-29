@@ -82,7 +82,7 @@ FONT = os.environ.get("MARK_FONT", "/usr/share/fonts/opentype/inter/Inter-Medium
 def mark(im, text="Sample image"):
     """Quiet note in the upper left corner: white, a little over half strength, with a soft shade behind so that it reads on white ceilings too."""
     w, h = im.size; k = w / 1200 if w >= h else w / 1000; f = ImageFont.truetype(FONT, round(17 * k)); x, y = round(20 * k), round(16 * k); base = im.convert("RGB")
-    sh = Image.new("L", im.size, 0); ImageDraw.Draw(sh).text((x, y), text, font=f, fill=255); sh = sh.filter(ImageFilter.GaussianBlur(4.5 * k)).point(lambda v: min(255, int(v * 1.25))).point(lambda v: int(v * .50)); base = Image.composite(Image.new("RGB", im.size, (12, 18, 28)), base, sh)
+    sh = Image.new("L", im.size, 0); ImageDraw.Draw(sh).text((x, y), text, font=f, fill=255); sh = sh.filter(ImageFilter.GaussianBlur(4.5 * k)).point(lambda v: min(255, int(v * 1.25))).point(lambda v: int(v * .62)); base = Image.composite(Image.new("RGB", im.size, (12, 18, 28)), base, sh)
     tx = Image.new("L", im.size, 0); ImageDraw.Draw(tx).text((x, y), text, font=f, fill=round(255 * .62)); return Image.composite(Image.new("RGB", im.size, (255, 255, 255)), base, tx)
 
 
