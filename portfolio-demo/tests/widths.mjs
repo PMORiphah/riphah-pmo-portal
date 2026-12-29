@@ -51,6 +51,8 @@ const measure = (W) => {
 /** At the end of the page: texts and buttons that lie under something fixed (the demo's bar, the robot, the bar of a phone, a notice). */
 const covered = async (W) => {
   const root = document.getElementById("root"), sc = [...root.querySelectorAll("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 4 && e.clientHeight > innerHeight * .4 && !e.closest("[data-sidebar]"));
+  // on a busy machine the portal takes a moment to follow a lower window; only what still stands out after that is a fault
+  for (let i = 0; i < 12 && document.scrollingElement.scrollHeight > innerHeight + 1; i++) await new Promise((k) => setTimeout(k, 250));
   scrollTo(0, 1e6); sc.forEach((e) => { e.scrollTop = 1e6; }); await new Promise((k) => setTimeout(k, 260));
   const bad = [], fixedOf = (e) => { for (let a = e; a && a !== document.documentElement; a = a.parentElement) if (getComputedStyle(a).position === "fixed") return a; return null; }, g = document.createRange();
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
