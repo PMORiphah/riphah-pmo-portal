@@ -573,7 +573,7 @@ function galleryOf(tables, ctx, rejected) {
   const { rows, subjects, projects } = galleryPool(tables);
   const leftOut = num(ctx.leftOut), failed = num(ctx.failed);
   const base = { total: rows.length, photos: rows.filter((a) => !isVideo(a)).length, videos: rows.filter(isVideo).length,
-    leftOut, failed, projectId: null, code: null, campus: null, filteredCount: 0, onlyProject: false, alias: null, aliasScreen: null, firstPhotoId: null };
+    of: ctx.mediaOf ?? null, leftOut, failed, projectId: null, code: null, campus: null, filteredCount: 0, onlyProject: false, alias: null, aliasScreen: null, firstPhotoId: null };
   if (!rows.length) return { ...base, variant: leftOut + failed > 0 ? "leftout" : "empty" };
   const ov = ctx.overrides || {};
   let s = null;
@@ -592,6 +592,15 @@ function galleryOf(tables, ctx, rejected) {
   return { ...base, projectId: subject.id, code: subject.code ?? null, campus: subject.campus, filteredCount: filtered.length,
     onlyProject, alias, aliasScreen: aliasScreenOf(alias, token, subject.name), near: !!near,
     firstPhotoId: near ?? (filtered.find(isImage) || {}).id ?? null, variant: near || onlyProject ? "subject" : "campus" };
+}
+
+/** The pictures scene 17 needs: the newest one, which fills the screen first, and the one it names. `weak`: ids with nothing to see
+ *  on them, passed over unless the PMO chose a project that has no other. */
+export function galleryMust(tables, ctx = {}, weak = new Set()) {
+  const clear = { ...tables, project_attachments: (tables.project_attachments || []).filter((a) => !weak.has(a.id)) }, want = ctx.overrides?.galleryProjectId;
+  let g = galleryOf(clear, ctx, []);
+  if (want != null && g.projectId !== want) g = galleryOf(tables, ctx, []);
+  return [galleryPool(clear).rows.find(isImage)?.id, g.firstPhotoId].filter(Boolean);
 }
 
 // BoardReport.jsx:565 (list), 611-627 (rows), 169-176 (Needs attention); reportCalc.js:314 (fmtDay)
@@ -659,7 +668,7 @@ function typedTextsOf(kpis) {
 // ── the plan ─────────────────────────────────────────────────────────────────
 /**
  * The scene subjects and figures for this snapshot (contract §E.20).
- * ctx = { now (= takenAt, ms), me (PMO id), testAccounts (confirmed ids), overrides, leftOut, failed }
+ * ctx = { now (= takenAt, ms), me (PMO id), testAccounts (confirmed ids), overrides, leftOut, failed, mediaOf }
  */
 export function selectPlan(tables, ctx = {}) {
   tables = tables || {};

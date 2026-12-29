@@ -42,7 +42,7 @@ function PortalImportModal({ T, session, lookups, onImported, onClose }) {`],
   ["dashboard: line under the budget picture", /const insight = `\$\{pc\(df, su\)\}[^\n]*\n/, "const insight = budgetLine(pc, su, df, ap, rl, pd);\n"],
   ["Cash flow: demo helpers", 'import {\n  Wallet, TrendingUp, Layers, Building2, CalendarRange,', 'import { cashLine, releaseLine, isEven } from "../portfolio-demo/src/demoImport.js";\nimport {\n  Wallet, TrendingUp, Layers, Building2, CalendarRange,'],
   ["Cash flow: line over the profile", 'insight={totals.peak\n            ? `', 'insight={cashLine(totals.peak\n            ? `'],
-  ["Cash flow: end of that line", ': "Planned spend by month, with the running cumulative across the fiscal year"}', ': "Planned spend by month, with the running cumulative across the fiscal year", totals.peak, isEven(rows), fmtM)}'],
+  ["Cash flow: end of that line", ': "Planned spend by month, with the running cumulative across the fiscal year"}', ': "Planned spend by month, with the running cumulative across the fiscal year", totals.peak, isEven(rows), fmtM, unphased)}'],
   ["Cash flow: release dates", 'footer={`Release dates are recorded against ${rel.length} project${rel.length===1?"":"s"}, so the actual line reflects only those.`}', "footer={releaseLine(rel)}"],
   // ── Monthly Report: a visitor's list came in this month, there is nothing to report before it ──
   ["BoardReport: demo helpers", 'import { canEditPmo } from "./headView.js";\nimport { PageHero, GoldButton, KpiGrid, KCard, SectionHead, PhoneCards, NameCell, StageDots', 'import { isOwnList } from "../portfolio-demo/src/demoImport.js";\nimport { canEditPmo } from "./headView.js";\nimport { PageHero, GoldButton, KpiGrid, KCard, SectionHead, PhoneCards, NameCell, StageDots'],

@@ -79,7 +79,7 @@ export function projectTables(sheet, utils, columns) {
     const named = cols.find((c) => c.field === "name");
     if (named && !fields.includes("code") && !named.own) {
       const at = cols.indexOf(named), below = rowNumbers.slice(i + 1, i + 40).map((n) => cellsOf.get(n)[at]).filter(Boolean);
-      if (below.length && below.filter((c) => typeof c.v === "number").length > 0.5 * below.length) { named.field = undefined; fields = fieldsOf(cols); }
+      if (below.length && below.filter((c) => typeof c.v === "number").length > 0.5 * below.length) { named.field = undefined; if (named.raw) named.raw.field = undefined; fields = fieldsOf(cols); }
       else if ((named.guessed || /^(item|line item|items?|asset|asset name|task|task name|job|work|title|activity|description|store|shop|store name|nombre|title)$/i.test(named.head)) && !cols.some((c) => c.field && (MONEY_FIELDS.includes(c.field) || c.field === BUDGET || DATE_FIELDS.has(c.field) || ["workflow_stage", "pct_complete", "manager", "priority"].includes(c.field)))) return null;
     }
     return !fields.includes("code") && !fields.includes("name") ? null
@@ -99,7 +99,7 @@ export function projectTables(sheet, utils, columns) {
       before.cols.forEach((c, n) => { if (c?.field && !table.cols[n]?.head && !table.cols.some((x) => x?.field === c.field)) table.cols[n] = c; });
     }
     const ownFields = new Set(table.cols.filter((c) => c.own).map((c) => c.field));
-    for (const c of table.cols) if (!c.own && ownFields.has(c.field)) c.field = undefined;
+    for (const c of table.cols) if (!c.own && ownFields.has(c.field) && c.turn === undefined) c.field = undefined;
 
     table.skipped = [];
     for (const r of rowNumbers) if (r < table.at && r > (before?.at ?? -1)) {

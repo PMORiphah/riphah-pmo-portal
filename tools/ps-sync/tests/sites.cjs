@@ -24,7 +24,7 @@ function psPage({how='ok',count=510,cached=true,date='28 Dec 2026',shift=0}={}){
 
 const FILES={general:'general',simple:'simpleprocurement'};
 /** One PDD as E-PDD's list gives it: Laravel's columns, lists as JSON text, the submitter's personal file, secret mail links, and buttons. */
-function pdd(id,{status='MT Pending',waiting=false,name='Invented PDD '+id,total='1500000',changed='2026-12-20T09:00:00.000000Z'}={}){
+function pdd(id,{waiting=false,draft=false,status=draft?'Incomplete':waiting?'PMO Reviewer Approval Pending':'All Approved',name='Invented PDD '+id,total='1500000',changed='2026-12-20T09:00:00.000000Z'}={}){
   const at='https://pmo.riphah.edu.pk';
   return {id,pdd_number:'PDD-2027-'+id,project_name:name,project_description:'<p>A made-up &amp; harmless project</p>',campus:'G-7',project_type:2,cost_center:'Sample (Code:1197000)',date:'2026-12-01',
     opportunity:'A problem',project_proposed:'An opportunity',proposed_solution:'A solution',related_target:null,objectives:'<ul><li>One</li><li>Two</li></ul>',
@@ -33,7 +33,7 @@ function pdd(id,{status='MT Pending',waiting=false,name='Invented PDD '+id,total
     general_title:JSON.stringify(['Deliverables']),general_file:JSON.stringify([`plan ${id}.pdf`]),simpleprocurement_title:JSON.stringify(['Quotation']),simpleprocurement_file:JSON.stringify([`quote_${id}.pdf`]),
     technical_experts:JSON.stringify(['Expert A']),technical_expert_emails:JSON.stringify(['expert@example.org']),technical_expert_contacts:JSON.stringify(['0000']),risks:JSON.stringify(['A risk']),project_impect:JSON.stringify(['Low']),
     success_criteria:'It works',strategictheme_title:JSON.stringify(['Growth']),strategictheme_checkbox:JSON.stringify(['1']),estimated_duration:'3 months',start_date:'2027-01-01',finish_date:'2027-03-31',
-    status:`<span class="badge">${status}</span>`,pmoform_status:waiting?'0':'2',project_receiving:'2026-12-02 10:30:00',initiatedby:'Sample Person',created_at:'2026-12-01T08:00:00.000000Z',updated_at:changed,
+    status:`<span class="badge">${status}</span>`,pmoform_status:draft?1:waiting||/^(?:In Progress|.*(?:Head|Director|Manager|Reviewer) Approved)$/.test(status)?2:/^Not/.test(status)?0:3,computed_status_text:waiting?status:null,project_receiving:'2026-12-02 10:30:00',initiatedby:'Sample Person',created_at:'2026-12-01T08:00:00.000000Z',updated_at:changed,
     user_cnic:'SECRET-CNIC-FLAT',remember_token:'SECRET-TOKEN',
     user:{id:7,name:'Sample Person',designation:'Manager',email:'sample@example.org',strategic_unit:'Unit',cnic:'SECRET-CNIC',date_of_birth:'SECRET-BIRTH',father_name:'SECRET-FATHER',address:'SECRET-ADDRESS',mobile:'SECRET-MOBILE',family:[{name:'SECRET-FAMILY'}]},
     approvals:[{id:1,status:'approved',approval_token:'SECRET-APPROVAL',token_expires_at:'SECRET-EXPIRY',reason:null}],second_approvals:[],
@@ -57,9 +57,11 @@ function answer(state,host,q){
     if(p==='/ps-clear-cache'){s.cached=false;s.cleared=(s.cleared||0)+1;return to('/manage-psdashboard');}
     if(p==='/manage-psdashboard'){const body=psPage(s);if(s.cached===false&&!s.neverCached)s.cached=true;return {...html(body),wait:s.slow||0};}      // PS keeps what it has just loaded
   }else{
-    if(p==='/dashboard')return html('<h1>E-PDD</h1>');
-    if(p==='/manage-pmoform'||p==='/Status-Pdd'){
-      if(!q.headers['x-requested-with'])return html('<h1>List</h1>');
+    if(p==='/dashboard')return html('<title>PMO Info</title><h1>E-PDD</h1><a href="/manage-pmoform">Manage</a><a href="/all-records">All</a><a href="/approve-pdd/SECRET-APPROVE-1">x</a><a href="/logout">Logout</a><p>SECRET-PAGE-TEXT</p>');
+    if(p==='/manage-pmoform'||p==='/Status-Pdd'||s.moved&&p===s.moved){
+      if(!q.headers['x-requested-with'])return s.shut?to('/dashboard'):html('<h1>List</h1>');
+      if(s.shut==='both'||s.shut===p)return s.shutBy===302?to('/dashboard'):{status:403,headers:{'content-type':'application/json'},body:'{}'};
+      if(s.moved&&p==='/manage-pmoform')return {status:404,headers:{'content-type':'text/html'},body:'Not here'};
       if(s.forbidden)return {status:403,headers:{'content-type':'application/json'},body:'{}'};
       if(s.trouble==='page')return html('<h1>We are updating E-PDD. Back in ten minutes.</h1>');
       if(s.trouble==='error'&&p==='/manage-pmoform')return {status:200,headers:{'content-type':'application/json'},body:'{"draw":1,"recordsTotal":0,"recordsFiltered":0,"data":[],"error":"Too many connections"}'};

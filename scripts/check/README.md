@@ -13,6 +13,11 @@ Opens a build in Chromium with a made-up sign-in and a made-up database inside t
 - The project the Simulation follows is RU.271030-02 (a long name, 26 work breakdown rows, 7 deliverables with one revised, a PCR, papers, payments, photos, a status update). Its figures, the update, the daily briefing and the headlines agree: change one, change all.
 - Not covered: the database's own access rules, edge functions, Google fonts (fallback fonts show), real photos and videos, the AI's answers, the Simulation tab.
 
+## Badges and pages that keep themselves up to date
+
+`node scripts/check/quiet.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ [--before=<older build>]` lets an hour pass in a minute and adds up what the portal asks
+for by itself; then a new message, a deleted one, a hidden tab and no answer (about 100 s). `sync.cjs` does the same for PMO Review, SAP Check and All Projects.
+
 ## The tours
 
 `node scripts/check/tour.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ original-dark <outDir> [--role=project_manager] [--width=1366 --height=768] [--only=budget,duel] [--invite] [--calm]`

@@ -54,15 +54,15 @@ const U = (username, full_name, role, extra = {}) => ({ id: uid("a5e70001"), use
   tutorial_offered_at: null, tutorial_last_step: null, tutorial_completed_at: null, tutorial_dismissed_at: null, ...extra });
 const PMO = U("pmo.admin", "PMO Admin", "pmo");
 const PM = {
-  nadia: U("nfairweather", "Nadia Fairweather", "project_manager", { phone: "+00 300 0000 101" }),
-  omar: U("olinfield", "Omar Linfield", "project_manager", { phone: "+00 300 0000 102" }),
-  hira: U("hbrookes", "Hira Brookes", "project_manager", { phone: "+00 300 0000 103" }),
-  faisal: U("fstonebridge", "Faisal Stonebridge", "project_manager", { phone: "+00 300 0000 104" }),
-  zara: U("zkingsley", "Zara Kingsley", "project_manager", { phone: "+00 300 0000 105" }),
-  imran: U("iashdown", "Imran Ashdown", "project_manager", { phone: "+00 300 0000 106" }),
-  maryam: U("mholloway", "Maryam Holloway", "project_manager", { phone: "+00 300 0000 107" }),
+  nadia: U("nfairweather", "Nadia Fairweather", "project_manager", { phone: "+00 000 000 0101" }),
+  omar: U("olinfield", "Omar Linfield", "project_manager", { phone: "+00 000 000 0102" }),
+  hira: U("hbrookes", "Hira Brookes", "project_manager", { phone: "+00 000 000 0103" }),
+  faisal: U("fstonebridge", "Faisal Stonebridge", "project_manager", { phone: "+00 000 000 0104" }),
+  zara: U("zkingsley", "Zara Kingsley", "project_manager", { phone: "+00 000 000 0105" }),
+  imran: U("iashdown", "Imran Ashdown", "project_manager", { phone: "+00 000 000 0106" }),
+  maryam: U("mholloway", "Maryam Holloway", "project_manager", { phone: "+00 000 000 0107" }),
 };
-const FORMER = U("bwestbrook", "Bilal Westbrook", "project_manager", { is_active: false, phone: "+00 300 0000 108", created_at: "2026-07-01T04:00:00Z" });
+const FORMER = U("bwestbrook", "Bilal Westbrook", "project_manager", { is_active: false, phone: "+00 000 000 0108", created_at: "2026-07-01T04:00:00Z" });
 const GUESTS = {
   vc: U("amarlowe", "Prof. Adeel Marlowe", "guest"),
   df: U("rthornton", "Rabia Thornton", "guest"),
@@ -342,7 +342,7 @@ for (const [k, name, mime, at, by, made] of documents({ byKey, PMO, PM, charters
 }
 // Site visits (Gallery): newest first is the walkthrough project. What is on each picture: world/folder.mjs.
 PHOTOS.forEach(([k, at, by, scene, caption, visible_work, stage_guess, tags], i) => {
-  att(k, "site_visit", `Site visit ${at.slice(0, 10)} ${scene}.jpg`, JPG, at, by === "PMO" ? PMO : PM[by], i + 1, { type: "photo", scene, caption, nominal: 60000 });
+  att(k, "site_visit", `Site visit ${at.slice(0, 10)} ${scene.replace(/^ot-/, "theatre-")}.jpg`, JPG, at, by === "PMO" ? PMO : PM[by], i + 1, { type: "photo", scene, caption, nominal: 60000 });
   const a = ATT.at(-1); media_readings.push({ id: uid("3ed10001"), attachment_id: a.id, project_id: a.project_id, file_name: a.file_name, caption, visible_work, stage_guess, tags, status: "read", error: null, model: "claude-opus-5-6", confirmed: i % 3 === 0, created_at: new Date(Date.parse(at) + 12 * 6e4).toISOString().slice(0, 19) + "Z" }); });
 const project_attachments = ATT.map(({ _asset, ...a }) => a);
 
@@ -421,7 +421,7 @@ const settings = [
     mto1: { name: "Mina Ashworth", desc: "Keeps the project folders complete and prepares the weekly status round.", photo: "" },
     mto2: { name: "Noor Kendall", desc: "Checks deliveries against the orders and photographs the sites.", photo: "" },
   } },
-  { key: "contact_info", value: { email: "pmo@university.example", phone: "+00 51 0000 0100", address: "Central Office, 1 Central Avenue, Northbridge",
+  { key: "contact_info", value: { email: "pmo@university.example", phone: "+00 000 000 0100", address: "Central Office, 1 Central Avenue, Northbridge",
     office: "Central Office, 2nd floor, Room 214", hours: "Monday to Friday, 9:00 am to 5:00 pm", website: "pmo.university.example" } },
 ];
 
@@ -614,11 +614,11 @@ chk("monthly plan has a visible shape (peak month >= 1.5x the FY average)", (pea
 chk("every release date inside FY 26-27 (Cumulative release chart)", capex.filter(p => p.budget_release_date).every(p => p.budget_release_date >= "2026-07-01" && p.budget_release_date <= TODAY));
 // Deliverables, PDDs
 chk("deliverable lines per project == linked proposal's grand total and <= DF", DELIV_KEYS.every(k => sum(project_deliverables.filter(d => d.project_id === byKey(k).id && d.source === "pdd"), d => d.total) === sumItems(k) && sumItems(k) <= byKey(k).df_recommended_amount && epdd_pdds.find(e => e.linked_project_id === byKey(k).id).grand_total === sumItems(k)));
-chk("deliverables only where an approved proposal is linked", (() => { const a = new Set(project_deliverables.map(d => d.project_id)), b = new Set(epdd_pdds.filter(e => ["PMO Approved", "All Approved"].includes(e.epdd_status) && e.linked_project_id).map(e => e.linked_project_id)); return a.size === b.size && [...a].every(x => b.has(x)); })());
+chk("deliverables only where an approved proposal is linked", (() => { const a = new Set(project_deliverables.map(d => d.project_id)), b = new Set(epdd_pdds.filter(e => /^((Head )?PMO|All) Approved$/.test(e.epdd_status) && e.linked_project_id).map(e => e.linked_project_id)); return a.size === b.size && [...a].every(x => b.has(x)); })());
 const verdictOf = (id) => epdd_reviews.find(x => x.pdd_id === id && x.model === "rules-3");
 chk("proposals: 15 in all, three waiting (two not opened yet), each with the code checks and the AI reading", epdd_pdds.length === 15 && epdd_pdds.filter(e => e.queue === "manage").length === 3 && epdd_pdds.every(e => epdd_reviews.filter(x => x.pdd_id === e.id).length === 2));
 chk("proposals waiting: S2 ready, N3 (sent again) ready, N1 needs changes: the cost table, the total and the missing quotation", verdictOf(125).verdict === "ready" && verdictOf(119).verdict === "ready" && verdictOf(124).verdict === "needs_changes" && verdictOf(124).checks.filter(c => c.status === "fail").length >= 1);
-chk("proposals: every approved one belongs to its project, found by the checks themselves", epdd_pdds.filter(e => /^(PMO|All) Approved$/.test(e.epdd_status)).every(e => projects.find(p => p.id === e.linked_project_id)?.name === e.project_name));
+chk("proposals: every approved one belongs to its project, found by the checks themselves", epdd_pdds.filter(e => /^((Head )?PMO|All) Approved$/.test(e.epdd_status)).every(e => projects.find(p => p.id === e.linked_project_id)?.name === e.project_name));
 chk("proposals: every passage the AI reading quotes stands in the form", quotedPassages().every(([, passage, text]) => text.includes(passage)));
 chk("PMO Review badge == 2 (a new proposal and one that came back)", epdd_pdds.filter(e => !e.is_history && !e.seen_at && e.queue !== "removed").length === 2);
 chk("SU list total == card; budget_reduction == SU list - DF", settings[0].value.su_requested.value === (suTotal / 1e6).toFixed(2) + "M" && settings[0].value.budget_reduction.value === ((suTotal - dash.total_capex) / 1e6).toFixed(2) + "M");

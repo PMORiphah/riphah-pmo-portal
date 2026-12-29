@@ -61,8 +61,48 @@ export const ROOM_RULES = [
   ["room: workspace, names of the team", '<div style={{ ...TYPE.bodySm, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.m.kind === "member" ? plainName', '<div style={{ ...TYPE.bodySm, fontWeight: 800, lineHeight: 1.25, minHeight: vp.width < 1240 && !compact ? "2.5em" : undefined, display: vp.width < 1240 && !compact ? "grid" : "block", alignItems: "center" }}>{x.m.kind === "member" ? plainName'],
   ["room: inventory, its bar goes with the page", 'position: compact ? "relative" : "sticky", top: 8, zIndex: 6', 'position: compact || window.innerWidth < 1240 ? "relative" : "sticky", top: 8, zIndex: 6'],
 
-  // ── the Imperial budget: shares of the recommended budget in few words, so that they stay beside their figure ──
-  ["room: imperial, shares", /\$\{pc\(D\.(approved|released), D\.df\)\} of DF`/g, '${pc(D.$1, D.df)} of ${F(D.df)}`'],
+  // ── one size and one letter for the figures in cards; pages as wide as their neighbours ──
+  ["room: figures of the cards", 'fontFamily:FONT.body, fontSize: compact ? 20 : 24, fontWeight:700', 'fontFamily: window.__PMO_THEME__ ? FONT.body : FONT.display, fontSize: compact ? 20 : 24, fontWeight:700'],
+  ["room: figures of the benefits", 'fontSize: compact ? 22 : 34, color: "#fff"', 'fontSize: compact ? 22 : 28, color: "#fff"'],
+  ["room: figures of the workspace", 'fontSize: compact ? 24 : 34, color: "#fff"', 'fontSize: compact ? 24 : 28, color: "#fff"'],
+  ["room: updates, as wide as the other pages", 'width:"100%", maxWidth:880, display:"flex"', 'width:"100%", maxWidth:1240, display:"flex"'],
+  ["room: updates, filters only where the whole list stands", /\{displayProjects\.length > 0 && \((\s*<div role="group" aria-label="Filter threads" style=\{\{ display:"flex", gap:)5/, '{view !== "inbox" && displayProjects.length > 0 && ($14'],
+  ["room: updates, another tab starts without a filter", 'data-tour={`updates-tab-${tab.id}`} onClick={() => setView(tab.id)}', 'data-tour={`updates-tab-${tab.id}`} onClick={() => { setView(tab.id); setListF("all"); }}'],
+  ["room: updates, four filters in a row", 'alignItems:"center", gap:5, padding:"3px 9px", borderRadius:R.pill, fontSize:11, fontWeight:on ? 700 : 600,', 'alignItems:"center", gap:4, padding:"3px 7px", borderRadius:R.pill, fontSize:11, fontWeight:on ? 700 : 600,'],
+  ["room: users, one row for a single administrator", "].filter(g => g.list.length);", `].filter(g => g.list.length).reduce((all, g) => { const was = all[all.length - 1];
+    if (g.key === "pm" && was?.key === "pmo" && was.list.length === 1) all[all.length - 1] = { ...g, title:"PMO and project managers", list:[...was.list, ...g.list] }; else all.push(g); return all; }, []);`],
+  ["room: inventory, its filters closed at first", 'localStorage.getItem("pmo-inventory-refine") !== "off"; } catch { return true; }', 'localStorage.getItem("pmo-inventory-refine") === "on"; } catch { return false; }'],
+  ["room: inventory, filters kept open", 'if (v) localStorage.removeItem("pmo-inventory-refine"); else localStorage.setItem("pmo-inventory-refine", "off");', 'if (v) localStorage.setItem("pmo-inventory-refine", "on"); else localStorage.removeItem("pmo-inventory-refine");'],
+  ["room: cashflows, a short label", /label="of which (?:PMDC|Accreditation)"/, 'label="Accreditation"'],
+
+  // ── Monthly Report: the page says what stands in the latest one ──
+  ["room: monthly report, as wide as the other pages", 'padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, maxWidth:1100,', 'padding: isCompact ? SP.lg : `${SP.xl}px ${SP.xxl}px`, maxWidth:1400,'],
+  ["room: monthly report, a sentence", /: `\$\{tagOf\(latest\)\[0\] === "Draft" \? "Draft" : "Latest"\}: \$\{latest\.title\.replace\((\/\^.+?\/), ""\)\}`;/, `: ((m) => tagOf(latest)[0] === "Draft" ? \`\${m}'s report is a draft: check it, then share it\` : latest.kind === "reconstructed" || (isPMO && !latestRc.length) ? \`\${m}'s report is published\`
+      : isPMO ? \`\${m}'s report is out, opened by \${latestRc.filter(x => x.seen_at).length} of \${latestRc.length}\` : \`\${m}'s report is ready to read\`)(latest.title.replace($1, "").split(" ")[0]);`],
+  ["room: monthly report, its figures are read", "select=id,title,period,kind,status,as_at,note,published_at,created_at&order=", "select=id,title,period,kind,status,as_at,note,published_at,created_at,headline:figures->headline&order="],
+  ["room: monthly report, its figures", '{latest.note && <div style={{ ...TYPE.bodySm, color:T.textSoft, marginTop:8, display:"-webkit-box"', `{latest.headline && <div data-report-figures="" style={{ display:"flex", flexWrap:"wrap", gap: isCompact ? "10px 18px" : "12px 34px", marginTop:14 }}>
+                    {[["Recommended", <>PKR {fmtM(latest.headline.df_total)}</>, \`\${latest.headline.capex_count} projects\`], ["Approved", <>PKR {fmtM(latest.headline.approved_bac)}</>, \`\${latest.headline.approved_count} projects\`],
+                      ["Released", <>PKR {fmtM(latest.headline.released_total)}</>, \`\${fmtPct(latest.headline.released_pct_of_df, 0)} of recommended\`]].map(([k, v, s]) => <div key={k}>
+                      <div style={{ ...TYPE.caption, color:T.muted }}>{k}</div><div style={{ fontFamily:TYPE.display.fontFamily, fontSize: isCompact ? 16 : 21, fontWeight:700, color:T.text, marginTop:2 }}>{v}</div><div style={{ ...TYPE.caption, color:T.muted }}>{s}</div></div>)}
+                  </div>}
+                  {latest.note && <div style={{ ...TYPE.bodySm, color:T.textSoft, marginTop:8, display:"-webkit-box"`],
+  ["room: monthly report, a button to open it", /\{!isCompact && <span style=\{\{ display:"inline-flex", alignItems:"center", gap:6, \.\.\.TYPE\.caption, fontWeight:700, color:[^}]+\}\}><Eye size=\{15\} \/> Open<\/span>\}/, '{!isCompact && <span style={{ display:"inline-flex", alignItems:"center", gap:7, flexShrink:0, fontSize:13, fontWeight:700, padding:"10px 16px", borderRadius:R.md, border:`1px solid ${BRAND.gold}88`, background:`${BRAND.gold}14`, color:goldText(T) }}><Eye size={15} /> Open the report</span>}'],
+
+  // ── what a client met on a laptop ──
+  ["room: dashboard, its scroll bar", '<div style={{ flex:1, overflowY:"auto", overflowX:"hidden", padding:"20px 24px", display:"flex", flexDirection:"column", gap:20,', '<div className="pmo-scroll" style={{ flex:1, overflowY:"auto", overflowX:"hidden", padding:"20px 24px", display:"flex", flexDirection:"column", gap:20,'],
+  ["room: conversation, its scroll bar", "<div ref={threadRef} data-thread-stream style", '<div ref={threadRef} data-thread-stream className="pmo-scroll" style'],
+  ["room: side menu in the visitor's own colour", /sidebar:(\s*)("linear-gradient\(180deg, #14395C[^"]*")/, 'sidebar:$1BRAND.navy !== "#123C5C" ? `linear-gradient(180deg, ${BRAND.navy}, ${BRAND.navyDeep})` : $2'],
+  ["room: a project without an ID", /\{(p|selProject\?)\.code \|\| "[-—]"\}/g, '{((id) => (id && id !== "-" ? id : "No project ID"))($1.code)}'],
+  ["room: a project without an ID, asked for an update", 'sub={`${project.code || "-"} · ${project.name}`}', 'sub={[project.code !== "-" && project.code, project.name].filter(Boolean).join(" · ")}'],
+  ["room: no progress reported yet", /title="(?:EVM|Earned value) starts when budget is released"\s*message="[^"]*"/, `title={Number(evm?.amount_released) > 0 ? "Earned value starts with the first reported progress" : "Earned value starts when the budget is released"}
+                message={Number(evm?.amount_released) > 0 ? "Once a % complete is entered, the cost and schedule performance show here." : "Until then there is nothing to measure."}`],
+
+  // ── small words ──
+  ["room: documents, one of a kind", "${sh.items.length} ${sh.short}", '${sh.items.length} ${sh.items.length === 1 ? sh.short.replace(/s\\b/g, "") : sh.short}'],
+  ["room: purchases, the amount once", /sums\.withCs \? `PKR \$\{fmtFull\(sums\.total\)\} · \$\{sums\.withCs\} [^`]*`/, 'sums.withCs ? `from ${sums.withCs} comparative statement${sums.withCs === 1 ? "" : "s"}`'],
+  ["room: badge of a purchase to be made", /\(Tasks\/Goals\)/g, "(PMO Workspace)"],
+  ["room: benefits for students", /Projects that improve (?:campus|site) life, learning spaces and the day-to-day of students/, "Projects that improve the learning spaces and the daily life of students"],
+  ["room: timeline tab, the proposal is there", "key, label:meta.label, color:meta.color, done,", 'key, label: key === "pdd_not_submitted" && done ? "Proposal prepared" : meta.label, color:meta.color, done,'],
 
   // ── names and figures in full: two lines instead of dots ──
   ["room: dashboard head, its line", '{!vp.isCompact && <div style={{ width:1, alignSelf:"stretch", background:HT.heroDivider }} />}', '{vp.width >= 1360 && <div style={{ width:1, alignSelf:"stretch", background:HT.heroDivider }} />}'],

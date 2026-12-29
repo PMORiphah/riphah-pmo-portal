@@ -1,6 +1,7 @@
 // The demo's assistant, checked in Node without a browser: about 170 questions of three roles, follow-ups, typing mistakes, rude and
 // foreign questions, and every action (brief, catch-up, drafts, search, briefing, Enhance) for five projects.
 // The expected figures are worked out here from data/seed.json, never typed.   node tests/assistant.mjs [--show]   SEED=<file>
+// At its end the same for a visitor's own list, with the builder's lists a to k: tests/assistantOwn.mjs.
 import fs from "node:fs";
 import { registerHooks } from "node:module";
 // Node reads the page's data files as the build does
@@ -127,6 +128,41 @@ const TALKS = [
   ["guest", ["what is the largest project", tops(capex, "df_recommended_amount").name], ["who manages it", managers(tops(capex, "df_recommended_amount").id)[0]], ["thanks", NOT_KNOWN]],
 ];
 
+// ── the four families of everyday questions: who owns a thing, a question with its own subject, everyday words, how late ──
+const RANKS = ["critical", "high", "medium", "low"], sev = (r) => { const s = LVL[r.probability] * LVL[r.impact]; return s >= 9 ? "critical" : s >= 6 ? "high" : s >= 3 ? "medium" : "low"; }, day = (d) => `${+d.slice(8, 10)} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`, capRisks = risks.filter((r) => capex.some((p) => p.id === r.project_id)), projectOf = (id) => rows("projects").find((p) => p.id === id), worst = RANKS.map((s) => capRisks.filter((r) => sev(r) === s)).find((l) => l.length), siteRisks = (c) => capRisks.filter((r) => projectOf(r.project_id).campus === c);
+const PCT = rows("project_metrics"), gone = (p) => Math.min(100, Math.round((PCT.find((m) => m.id === p.id)?.time_elapsed_fraction || 0) * 100)), slow = capex.filter((p) => p.workflow_stage === "approved" && !p.actual_end_date && (late.includes(p) || PCT.find((m) => m.id === p.id)?.schedule_flag === "delayed")), byHow = (p) => (late.includes(p) ? new RegExp(`${days(p.end_date, DAY)} days? (?:late|past)`) : new RegExp(`${gone(p) - Math.round(num(p.pct_complete))} points? behind`));
+const HOW = slow.flatMap((p) => [p.name, byHow(p)]), LINE = [new RegExp(`by ${late.map((p) => days(p.end_date, DAY)).sort((a, b) => b - a).join(" and ")} days`)], load = count(capex.flatMap((p) => managers(p.id)).map((m) => ({ m })), (x) => x.m), lateBoss = count(slow.flatMap((p) => managers(p.id)).map((m) => ({ m })), (x) => x.m)[0];
+const ADVERT = NOT(/Upwork|Abdullah/), NONE = [/No order for laptops was found/, new RegExp(`all ${inv.length} order lines`), NOT(/ of .laptops|projects? of FY/)], TEAM_OF = { ...Object.fromEntries(Object.entries(rows("settings").find((s) => s.key === "team_config").value).map(([k, m]) => [k, m?.name])) }, ordered = (w) => inv.filter((r) => new RegExp(w, "i").test(`${r.description} ${r.material_group}`));
+const OVERLOADED = [new RegExp(`\\*\\*${load[0][0]}\\*\\* has the most projects: ${load[0][1]}`), ...load.map(([m, n]) => new RegExp(`\\| ${m} \\| ${n} \\|`)), M(sum(of(load[0][0]), "amount_released")), lateBoss[0], /not hours/], rel = sum(capex, "amount_released"), paidAll = sum(capex, "payments_made");
+Q.push(
+  // who owns it
+  ...["Who owns the most serious risk?", "what is our biggest risk and who owns it", "who is responsible for our worst risk"].map((x) => ["pmo guest", x, worst[0].title, worst[0].owner, projectOf(worst[0].project_id).name, ADVERT]), ["pm", "Who owns the most serious risk?", CLOSED, ADVERT],
+  ["pmo guest", "who is responsible for the customs risk?", /customs|vendor/i, managers(lab.id)[0], lab.name, ADVERT], ["pmo guest", "who looks after the risks at Hillview?", N(siteRisks("Hillview").length), ...siteRisks("Hillview").map((r) => r.owner).filter(Boolean)], ["pmo", "who owns the high risks?", ...capRisks.filter((r) => sev(r) === "high").slice(0, 3).map((r) => r.owner)],
+  ["pmo", "who is responsible for the late tasks?", ...lateTasks.map((t) => t.title), ...lateTasks.map((t) => TEAM_OF[t.list]).filter(Boolean), ADVERT], ["guest pm", "who is responsible for the late tasks?", CLOSED], ["pmo", "who is responsible for the warranty papers?", TEAM_OF[todo.find((t) => /warranty papers/.test(t.title)).list], /warranty papers/],
+  ["pmo guest", "who owns the solar roof project?", managers(solar.id)[0], ADVERT], ["pmo guest", "who owns the library project?", ...capex.filter((p) => /library/i.test(p.name)).flatMap((p) => [p.name, managers(p.id)[0]]).filter(Boolean), ADVERT], ["pmo guest", "who is responsible for the desks?", hall.name, managers(hall.id)[0], ADVERT], ["pmo", "who is accountable for the budget of the skills lab?", managers(lab.id)[0], ADVERT],
+  ...["who owns this website?", "who made this portal?", "who is behind the assistant?", "who built this demo?"].map((x) => ["pmo pm guest", x, /Abdullah Azhar/]),
+  // a thing to look for
+  ...["Do we have any laptops ordered?", "have we ordered any laptops?", "are there laptops in stock?", "any laptops on order?", "did we buy any laptops last year? from whom"].map((x) => ["pmo", x, ...NONE.slice(0, 2), NOT(/ of .laptops|projects? of FY/)]), ["pmo", "did we order any projectors?", N(ordered("projector|prjctr").length), /Laser projector/, NOT(/Westfield Lecture Hall Projectors\*\* at/)], ["pmo", "how many desks have we ordered?", N(ordered("desk").length)], ["pmo", "any office chairs ordered?", /No order line carries all of/, N(ordered("chair").length)], ["guest pm", "do we have any laptops ordered?", CLOSED],
+  // everyday words
+  ...["how many jobs are late right now?", "which works are behind schedule?", "which projects are lagging at the moment?", "which jobs are dragging?"].map((x) => ["pmo guest", x, N(slow.length), ...slow.map((p) => p.name)]), ["pmo guest", "how many schemes are running?", NOT_KNOWN, N(appr.filter((p) => p.workflow_stage === "approved" && num(p.pct_complete) > 0).length)],
+  ...["how much has been paid out so far?", "what is our outlay to date?", "how much has gone out the door?", "how much have we spent as of today?"].map((x) => ["pmo guest", x, M(paidAll)]), ["pmo guest", "how much did we disburse so far?", M(rel)], ["pmo guest", "what do we owe?", /(?:not the|no unpaid) bills/, M(unpaid)], ["pmo guest", "how much headroom do we have?", M(sum(appr, "bac") - paidAll)], ["pmo", "what went out last month?", M(sum(paidRows.filter((m) => String(m.paid_on).startsWith("2026-09")), (m) => m.net ?? m.gross))],
+  ...["who is overloaded?", "who has too much on their plate?", "who is the busiest project manager?", "does anyone have too many projects?", "who is snowed under right now?"].map((x) => ["pmo guest", x, ...OVERLOADED]), ["pm", "who is overloaded?", new RegExp(`\\*\\*${own.length} projects`), /own projects only/], ["pmo guest", "who has capacity for another project?", load[load.length - 1][0], /fewest/],
+  ...["who is looking after Hillview?", "who is in charge of Hillview?", "who is running Hillview?"].map((x) => ["pmo guest", x, ...at("Hillview").flatMap((p) => managers(p.id))]), ["pmo guest", "what is Nadia handling?", N(nadia.length), nadia[0].name], ["pmo guest", "who is handling the late jobs?", ...slow.flatMap((p) => managers(p.id))], ["pmo guest", "is anybody running behind?", ...slow.flatMap((p) => managers(p.id))], ["pmo guest", "which projects have been signed off?", N(appr.length), M(sum(appr, "bac"))], ["pmo guest", "which projects are in the red?", /worth by the plan/], ["pmo guest", "what are the biggest headaches?", /need attention/],
+  // how late
+  ...["Which projects are late and how far behind are they?", "which jobs are late and by how much?", "how far behind are we?", "what's late right now and by how many days?", "Which projects are late?"].map((x) => ["pmo guest", x, ...HOW, ...late.map((p) => day(p.end_date)), ...LINE]), ["pm", "which of my jobs are late and by how much?", lab.name, byHow(lab), NOT(new RegExp(hall.name))],
+  ["pmo guest", "how late is Examination Hall Furniture?", byHow(hall), day(hall.end_date), `${hall.pct_complete}%`], ["pmo pm guest", "how far behind is the skills lab?", byHow(lab), `${gone(lab)}%`], ["pmo pm guest", "how late is the solar roof?", /not late/], ["pmo guest", "which project is delayed the most?", new RegExp(`\\*\\*${[...late].sort((a, b) => a.end_date.localeCompare(b.end_date))[0].name}\\*\\* is the furthest behind`)], ["pmo guest", "which projects are late at Riverside?", ...slow.filter((p) => /Riverside/.test(p.campus)).map(byHow)], ["pmo guest", "how many days late are the overdue projects?", ...late.map(byHow), NOT(new RegExp(lab.name))],
+  // meanings, meetings, items, projects of others
+  ["pmo pm guest", "What does over budget mean?", /has spent more than the work done/], ["pmo pm guest", "what does late mean?", /planned finish has passed/], ["pmo guest", "what does behind plan mean?", N(slow.length)], ["pmo pm guest", "When does the library committee meet?", /keeps no calendar of meetings/], ["pmo guest", "How late are the desks?", /no promised day/, /22 October/], ["pm", "tell me about the library", /somebody else/, NOT(/Digital Commons/)], ["pm", "when will the lights arrive?", /somebody else/, NOT(/items\*\* are/)], ["pm", "how far is the Examination Hall Furniture?", /not assigned to you/],
+);
+const SIDE = (a, b) => [new RegExp(`${a} and ${b}\\*\\* side by side`), M(sum(at(a), "df_recommended_amount")), M(sum(at(b), "df_recommended_amount"))];
+for (const first of ["Which projects are late?", `Tell me about ${hall.name}`, "What are the critical risks?", "Tell me about Science Labs Fume Hoods", "Which orders have not arrived?"]) TALKS.push(
+  ["pmo", [first], ["compare Hillview and Lakeside", ...SIDE("Hillview", "Lakeside")]], ["pmo", [first], ["do we have any laptops ordered?", ...NONE, NOT(/Fume Hoods|Examination/)], ["and projectors?", /Laser projector/], ["only the late ones", /no promised day/]],
+  ["pmo", [first], ["who is overloaded?", ...OVERLOADED]], ["pmo", [first], ["who owns the most serious risk?", worst[0].owner, worst[0].title]], ["pmo", [first], ["which projects does Nadia Fairweather manage?", N(nadia.length)]], ["pmo", [first], [`how is ${solar.name} doing?`, solar.name, NOT(new RegExp(hall.name))]]);
+TALKS.push(
+  ["pmo", ["Which projects are late?", ...HOW], ["by how much?", ...HOW, ...LINE], ["who is responsible for them?", ...slow.flatMap((p) => managers(p.id)), NOT(new RegExp(load[0][0]))], ["and at Hillview?", lab.name, NOT(new RegExp(hall.name))]],
+  ["guest", ["which projects at Riverside are late?", N(slow.filter((p) => /Riverside/.test(p.campus)).length)], ["how far behind are they?", ...slow.filter((p) => /Riverside/.test(p.campus)).map(byHow), NOT(new RegExp(hall.name))]],
+);
+
 TALKS.push(
   ["pmo", ["Which projects does Nadia Fairweather manage?", N(nadia.length)], ["What has been paid so far?", M(sum(capex, "payments_made"))], ["What are the biggest risks?", N(risks.length), NOT(/For Nadia/)]],
   ["pmo", ["Which projects does Nadia Fairweather manage?", N(nadia.length)], ["and what has been paid?", /Nadia Fairweather's/, M(sum(nadia, "payments_made"))], ["For the whole portfolio", M(sum(capex, "payments_made")), NOT(/Nadia/)], ["how much is that in rupees?", CUR === "PKR" ? /already/ : /rupees\*\*/, NOT(DEV)]],
@@ -136,6 +172,56 @@ TALKS.push(
   ["pmo", ["Which projects are late?", lab.name], ["what is the reason", "What holds them up", /22 October/], ["which of them is the largest?", lab.name]],
   ["pmo", ["What are the biggest risks?", N(risks.length)], ["which of them is the largest?", NOT(/I found/)]],
 );
+// ── two words for the budget, arrivals, the age of a past project, why over budget, what happens on a day, what the office asks, released early ──
+{
+  const all = (list) => ({ requested: sum(list, "su_requested_amount"), recommended: sum(list, "df_recommended_amount"), approved: sum(list.filter((p) => appr.includes(p)), "bac"), released: sum(list, "amount_released"), paid: sum(list, "payments_made"), spent: sum(list, "actual_cost") });
+  const ASK = [(a, b) => `What is the difference between ${a} and ${b}?`, (a, b) => `${a} vs ${b}`, (a, b) => `How does ${a} differ from ${b}?`], F = all(capex), OWN = all(own), at1 = all(at("Hillview")), words = Object.keys(F); let k = 0;
+  for (const a of words) for (const b of words) if (a < b) {
+    Q.push(["pmo guest", ASK[k++ % 3](a, b), M(F[a]), M(F[b]), NOT(/project managers? (?:sees?|can)|senior management sees/i)]);
+    Q.push(["pm", ASK[k % 3](a, b), M(OWN[a]), M(OWN[b]), /your projects/]);
+  }
+  const invest = rows("projects").filter((p) => p.portfolio === "investment"), index = (p) => (p.workflow_stage === "approved" || p.workflow_stage === "closed" ? num(p.bac) * num(p.pct_complete) / 100 : 0);
+  Q.push(["pmo guest", "requested vs approved at Hillview", M(at1.requested), M(at1.approved), /Hillview/], ["pmo pm guest", `difference between released and paid on ${solar.name}`, M(solar.amount_released), M(solar.payments_made), solar.name],
+    ["pmo guest", "What is the difference between CPI and SPI?", /CPI.*cost/, /SPI.*schedule/, M(sum(stage("approved"), index)), M(sum(stage("approved"), "actual_cost"))], ["pm", "CPI or SPI, what is the difference?", /cost/, /schedule/], ["pmo guest", "What is the difference between capital and investment projects?", N(capex.length), N(invest.length), M(sum(invest, "bac"))],
+    ["pm", "difference between capital projects and investment projects", N(own.length), ...invest.map((p) => NOT(new RegExp(p.name)))], ["pmo", "What is the difference between a project manager and a guest?", NOT(/Released/)]);
+
+  const sim = /30 November/, S = ["When do the patient simulators arrive?", "When are the simulators expected?", "when will the simulators clear customs", "When will the patient simulators be delivered?", "When do the simulators come?"];
+  for (const x of S) Q.push(["pmo pm guest", x, sim, lab.name, NOT_KNOWN]);
+  for (const x of ["And what if they are late?", "what happens if they are delayed?", "and if they slip?"]) for (const role of ["pmo", "pm", "guest"]) TALKS.push([role, [S[0], sim], [x, sim, /29 December/, lab.name, ...(role === "pm" ? [] : ["What is done about it"])]]);
+  TALKS.push(["pmo", [S[0], sim], ["And the study pods?", /27 November/, "Main Library Digital Commons"]]);
+  Q.push(["pmo guest", "When do the last examination desks come?", /22 October/, hall.name], ["pm", "When do the examination desks come?", NOT(/22 October/)], ["pmo pm guest", "When do the solar panels arrive?", solar.name, /January/], ["pmo pm guest", "When will the dental chairs arrive?", /26 October/],
+    ["pmo guest", "What happens if the desks do not arrive in time?", hall.name, "What is done about it"], ["pmo pm guest", "Which deliveries are expected in November?", /simulator/i]);
+
+  // the page counts a month as 30.44 days from the release of the budget
+  const age = (p) => Math.round(days(String(p.budget_release_date || p.start_date || p.actual_start_date).slice(0, 10), DAY) / 30.44), older = (m, list = past) => list.filter((p) => age(p) > m), mine = past.filter((p) => nameOf(p.pm_user_id) === WHO.pm.full_name);
+  for (const [said, m] of [["one year", 12], ["a year", 12], ["two years", 24], ["18 months", 18], ["6 months", 6]]) for (const x of [`Which past projects have been open for more than ${said}?`, `Past projects older than ${said}`, `Which past projects are open longer than ${said}?`, `How many past projects are open over ${said}?`]) {
+    const list = older(m), out = past.filter((p) => !list.includes(p)); Q.push(["pmo", x, N(list.length), ...list.slice(0, 6).flatMap((p) => [p.name, `${age(p)} months`]), ...out.map((p) => NOT(new RegExp(`\\| ${p.name.replace(/[^\w ]/g, ".")} \\|`)))]);
+  }
+  { const mid = older(12).filter((p) => !older(24).includes(p)); Q.push(["pmo", "Past projects open between one and two years", N(mid.length), ...mid.map((p) => p.name), ...older(24).map((p) => NOT(new RegExp(p.name)))]); }
+  Q.push(["pm", "Which of my past projects are open for more than a year?", ...older(12, mine).map((p) => p.name), ...past.filter((p) => !mine.includes(p)).map((p) => NOT(new RegExp(p.name)))], ["pmo", "Any past project older than five years?", /^No past project/]);
+
+  const over = capex.filter((p) => num(p.actual_cost) > index(p) * 1.02 && num(p.actual_cost) > 0 && index(p) > 0), pcr = rows("project_pcrs").find((r) => over.some((p) => p.id === r.project_id));
+  for (const p of over) for (const x of [`Why is the ${p.name} over budget?`, `why did ${p.name} cost more than planned`, `What is the reason that ${p.name} is over budget?`]) Q.push(["pmo guest", x, p.name, M(p.actual_cost), M(index(p)), /reason/i]);
+  for (const role of ["pmo", "guest"]) TALKS.push([role, ["Which projects are over budget?", over[0].name], ["why?", M(over[0].actual_cost), M(index(over[0]))]]);
+  if (pcr) Q.push(["pmo", `Why is ${over[0].name} over budget?`, /change request.* 12 October/], ["guest", `Why is ${over[0].name} over budget?`, ...(pcr.confirmed ? [] : [NOT(/change request/i)])]);
+  Q.push(["pmo pm guest", `Why is ${lab.name} over budget?`, /not over its budget/, M(lab.bac)], ["pmo pm guest", `Why is ${lab.name} behind?`, /behind/, `${Math.round(num(lab.pct_complete))}%`], ["pm", `Why is ${over[0].name} over budget?`, NOT(new RegExp(M(over[0].actual_cost)))]);
+
+  const cut = rows("project_tasks").find((t) => /cut-over weekend/i.test(t.name)), DAYS14 = ["What happens on 14 November?", "What is planned on 14 November?", "anything on 14 November?", "What is going on around 14 November?"];
+  for (const x of DAYS14) Q.push(["pmo guest", x, /cut-over/i, rows("projects").find((p) => p.id === cut.project_id).name], ["pm", x, NOT(/cut-over/i), NOT_KNOWN]);
+  const due = todo.filter((t) => t.due_date === "2026-10-19"), week = todo.filter((t) => t.due_date >= "2026-10-19" && t.due_date <= "2026-10-25");
+  Q.push(["pmo", "What happens on 19 October?", /Vice Chancellor visits the library/, /examinations from the 19th/, ...due.map((t) => t.title)], ["guest", "What happens on 19 October?", /Vice Chancellor visits the library/, ...due.map((t) => NOT(new RegExp(t.title.replace(/[^\w ]/g, "."))))], ["pm", "What happens on 19 October?", NOT(/Vice Chancellor/), ...due.map((t) => NOT(new RegExp(t.title.replace(/[^\w ]/g, "."))))],
+    ["pmo guest", "When does the Vice Chancellor visit?", /19 October/, /library/], ["pm", "When does the Vice Chancellor visit?", NOT(/19 October/)], ["pm", "What is happening with my projects next week?", /your projects next week/],
+    ["pmo", "What happens next week?", NOT_KNOWN, /19 October/], ["pm", "What happens next week?", /your projects/, NOT(/tasks? of the PMO/)], ["guest", "What happens next week?", NOT(/tasks? of the PMO/)], ["pmo", "What happened on 3 October?", /Theatre/], ["pmo pm guest", "What happens on 27 December?", /Nothing is planned.*I looked through/], ["pmo guest", "What happens in November?", /cut-over/i]);
+
+  const wants = [/The PMO asked for an update/, "Dental Unit Chairs Replacement", /A status is asked for/];
+  for (const x of ["What does the PMO want from me?", "Did anyone ask me for an update?", "Do I owe anyone an answer?", "Is anyone waiting for me?", "Do I have to answer anything for the PMO?", "What is expected of me?", "Have I been asked for anything?", "Does the PMO need something from me?", "Are there open requests for me?"]) Q.push(["pm", x, ...wants], ["pmo guest", x, NOT_KNOWN]);
+
+  Q.push(["pmo guest", "What is the gap between requested and recommended?", M(F.requested), M(F.recommended)], ["pmo", "Why is paid lower than released?", M(F.released), M(F.paid)], ["pmo guest", "What caused the cost overrun?", over[0].name, M(over[0].actual_cost)]);
+  const early = capex.filter((p) => !appr.includes(p) && num(p.amount_released) > 0);
+  for (const p of early) Q.push(["pmo guest", `Why was ${p.name} released before approval?`, M(p.amount_released), /note at the project/]);
+  for (const x of ["Which projects were released before they were approved?", "released before approval", "Which projects got budget before approval?", "Was any budget released before it was approved?", "Which projects have budget released without approval?", "Were funds released prior to approval?", "Which projects were funded before approval?", "Which projects received budget before being approved?", "Is there a project where the release came before the approval?"])
+    Q.push(["pmo guest", x, N(early.length), ...early.map((p) => p.name), M(sum(early, "amount_released"))], ["pm", x, /^None of your projects/, ...early.map((p) => NOT(new RegExp(p.name)))]);
+}
 let n = 0; const bad = [];
 const fail = (where, why, text = "") => { if (bad.some((b) => b.startsWith(`${where}: `))) return; bad.push(`${where}: ${why}${text ? `\n      ${text.replace(/\s*\n\s*/g, " / ").slice(0, 230)}` : ""}`); };
 const flatSpace = (s) => String(s).replace(/\u00a0/g, " ");
@@ -381,6 +467,67 @@ for (const [what, change] of [["nothing approved", { workflow_stage: "df_review"
   for (const [x, y] of [["Summarise last month", "What happened last month?"], ["Recap this week for me", "What happened this week?"]]) { const a = await check(`pmo “${y}”`, "pmo", y, []); await check(`pmo “${x}”`, "pmo", x, [a.split("\n")[0]]); }
 }
 
+// ── families (families.js): two questions in one, what is left to do, who got the most, a verdict, pieces, the slower of two ──
+{
+  const P = (name) => capex.find((p) => p.name === name), chairs = P("Dental Unit Chairs Replacement"), avLab = P("Lecture Theatre AV Upgrade"), solarP = P("Solar Rooftop Phase 2");
+  const capexPaid = (month) => rows("project_payments").filter((r) => String(r.payment_date || r.paid_on || r.date || "").startsWith(month) && capex.some((p) => p.id === r.project_id));
+  const top = (list) => { const by = {}; for (const r of list) by[r.payee] = (by[r.payee] || 0) + num(r.net); return Object.entries(by).sort((a, b) => b[1] - a[1])[0]; };
+  const sept = top(capexPaid("2026-09")), aug = top(capexPaid("2026-08")), all = top(rows("project_payments").filter((r) => capex.some((p) => p.id === r.project_id)));
+  const plan = (m) => flow[m], LOST = NOT_KNOWN, bought = (re) => sum(rows("inventory_items").filter((r) => !r.sap_deleted && !/deposit/i.test(r.description) && re.test(r.description)), "qty");
+  const carried = rows("carry_forward_projects"), unapproved = capex.filter((p) => !appr.includes(p)), ask1 = async (role, ...turns) => { const history = []; for (const [question, ...wants] of turns) { const a = await check(`${role}, in a talk “${turns[0][0]}” > “${question}”`, role, question, [LOST, NOT(/\bmoney\b/i), ...wants], history); history.push({ role: "user", content: question }, { role: "assistant", content: a }); } };
+  // two questions in one
+  await ask1("pm", ["when does the dental chairs job finish and how much is paid", new RegExp(`${Number(chairs.end_date.slice(8))} [A-Z][a-z]{2} ${chairs.end_date.slice(0, 4)}`), M(chairs.payments_made), M(chairs.amount_released)]);
+  await ask1("pm", ["when will the simulators job be over and how much has been spent", lab.name, M(lab.payments_made)]);
+  await ask1("pmo", ["which project was approved last and how much is released on it", avLab.name, /8 Oct/]);
+  await ask1("guest", ["when will the washrooms be ready and is it on budget", /31 Oct/, /within budget/]);
+  // what is still to be done
+  await ask1("pmo", ["Tell me about the washroom renovation"], ["what is left to do there", /24 October/, /30 October/, /31 October/]);
+  await ask1("guest", ["what is left to do on the washroom renovation", /31 October/]);
+  await ask1("pm", ["what still needs doing on the skills lab", /work plan/i, /30 November/]);
+  await ask1("pmo", ["what else has to happen on the exam hall", /22 October/]);
+  // who got the most, which site is slower
+  await ask1("guest", ["which payments were made in september"], ["who got the most of it", sept[0], M(sept[1])]);
+  await ask1("pmo", ["which payments were made in august"], ["who received most of that", aug[0], M(aug[1])]);
+  await ask1("pmo", ["which builders do we work with most", all[0], M(all[1])]);
+  await ask1("pmo", ["which orders have not arrived"], ["from which supplier mostly", /Apex Engineering/]);
+  await ask1("pmo", ["what did we order from silverline"], ["who else did we buy from most", topSupplier[0], NOT(/\*\*Silverline/)]);
+  await ask1("guest", ["compare riverside and hillview"], ["which one is slower", /Riverside/, /15 days/]);
+  // change requests, risks, a verdict
+  await ask1("pmo", ["has anyone changed the scope", /3 projects/, /not confirmed/], ["how much more did it cost", M(sum(rows("project_pcrs"), "additional_cost"))]);
+  await ask1("guest", ["did the budget of any project go up", NOT(/Core Switch.*Ten more/)]);
+  await ask1("pmo", ["wich risks are high at riverside", /Graver than these/, /generator/i]);
+  await ask1("pmo", ["which low risks are at eastgate", /No low risk/, NOT(/none\./)]);
+  await ask1("pmo", ["what are the critical risks"], ["what are we doing about the first one", /Load test/]);
+  await ask1("pmo", ["are there critical or high risks at hillview"], ["what do we do against the second", /Only one risk/]);
+  await ask1("guest", ["what is our CPI and SPI"], ["is that good or bad", /CPI/, /SPI/, /Mixed|Good|attention/]);
+  await ask1("guest", ["how is lakeside doing"], ["is that good", /\*\*Good\.\*\*/, /Lakeside/]);
+  // counts of pieces, the month before and after
+  await ask1("pmo", ["how many beds or monitors did we buy", N(bought(/\bbeds?\b/i)), /monitor/i, /deposit/i]);
+  await ask1("pmo", ["how many beds have arrived", N(bought(/\bbeds?\b/i))]);
+  await ask1("guest", ["what is planned for december", M(plan("2026-12"))], ["and the month after", M(plan("2027-01"))], ["and the month before", M(plan("2026-12"))]);
+  // last year, investments, approvals, what is over
+  await ask1("guest", ["how much did last years projects leave to pay", M(sum(carried, "amount")), N(carried.length)]);
+  await ask1("guest", ["how much do we still owe from last year", M(sum(carried, "amount"))]);
+  await ask1("pmo", ["which past project has been open longest", /Riverside OPD Waiting Area/, /31 months/]);
+  await ask1("guest", ["are we over budget anywhere", /Network Core Switch Refresh/]);
+  await ask1("pmo", ["how much is tied up in investments", /investment|Plaza/i]);
+  await ask1("pmo", ["which PRs are signed off", NOT(/pending/i), NOT(/made the most/)]);
+  await ask1("pmo", ["how many proposals are waiting for us", /3 proposals|\b3\b/], ["how long have they been waiting", /43 days/]);
+  await ask1("guest", ["which project got approved last", /not part of your view/]);
+  await ask1("pmo", ["what is the remaining capex", M(remainingCapex), M(sum(unapproved, "df_recommended_amount"))]);
+  // words, dates, benefits
+  for (const [x, re] of [["what is a PDD", /proposal/i], ["what is a change request", /means|paper/], ["what is a boq", /quantit/], ["what is a snag", /fault/], ["what is a milestone", /step/]]) await ask1("pmo", [x, re]);
+  await ask1("guest", ["when is the exam hall furniture finished", /passed/, NOT(/5 days left/)]);
+  await ask1("guest", ["what finishes before christmas", /finished already/]);
+  await ask1("guest", ["is anything finished ahead of schedule", /\*\*No\*\*/]);
+  await ask1("guest", ["did everything finish on time", /\*\*1\*\* of the 2 finished projects was on time/]);
+  await ask1("guest", ["did the ultrasound earn its cost back", /72%/], ["any other project that earns something", NOT(/Ultrasound/)]);
+  await ask1("guest", ["did the laundry service pay off", /Hostel Laundry Service/, /50%/]);
+  await ask1("pm", ["what are my projects", /You manage/, N(own.filter((p) => capex.includes(p)).length)]);
+  await ask1("pm", ["hows the solar projct going", solarP.name]);
+}
+
+
 // ── every action for five projects ──
 const five = [lab, solar, hall, stage("pdd_not_submitted")[0] || capex[3], stage("closed")[0]].filter(Boolean);
 const flat = (x) => JSON.stringify(x, (k, v) => (v === null ? "" : v));
@@ -402,6 +549,15 @@ const typed = ["ask vendor for new quotaion asap", "we needs the bill befor 20 o
 for (const text of typed) for (const style of ["", "shorter", "formal", "detail", "grammar"]) { n++; const r = enhance({ text, field: "note", context: "task", style }); if (r.text ? !checkFacts(text, r.text).ok : !r.error || (!style)) fail(`Enhance ${style || "base"} “${text}”`, "facts changed or nothing done", flat(r)); }
 for (const [text, versions] of Object.entries(PREPARED)) for (const v of Object.values(versions)) { n++; const f = checkFacts(text, v); if (f.added.some((x) => !text.includes(x.slice(2).split(".").pop()))) fail(`prepared “${text.slice(0, 40)}”`, "a fact that is not in the text", flat(f)); }
 for (const text of ["asdf qwrt zxcv", "bitte die Rechnung an das Büro senden"]) { n++; if (enhance({ text, field: "note" }).text) fail(`Enhance “${text}”`, "should say that it cannot"); }
+
+// ── a visitor's own list: the builder's lists, each in its own process (tests/assistantOwn.mjs) ──
+if (!process.env.CUR && !process.env.SEED) {
+  const { spawn } = await import("node:child_process"), { fileURLToPath } = await import("node:url");
+  await Promise.all(["a", "a2", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"].map((key) => new Promise((done) => {
+    const p = spawn(process.execPath, [fileURLToPath(new URL("tests/assistantOwn.mjs", HERE)), key]); let out = ""; p.stdout.on("data", (x) => { out += x; }); p.stderr.on("data", (x) => { out += x; });
+    p.on("close", (code) => { n += Number(/(\d+) asked/.exec(out)?.[1]) || 1; if (code) for (const b of (out.split("  ✗ ").slice(1).length ? out.split("  ✗ ").slice(1) : [`own list ${key}: ${out.slice(-300)}`])) bad.push(b.trim()); done(); });
+  })));
+}
 
 console.log(`${n - bad.length} pass, ${bad.length} fail`); for (const b of bad) console.log(`  ✗ ${b}`);
 process.exit(bad.length ? 1 : 0);

@@ -28,6 +28,12 @@ import { CONTRAST_RULES } from "./rules/contrast.mjs";
 import { OWN2_RULES } from "./rules/own2.mjs";
 import { DATA_RULES } from "./rules/data.mjs";
 import { REPORT_RULES } from "./rules/report.mjs";
+import { THUMB_RULES } from "./rules/thumb.mjs";
+import { UNKNOWN_RULES } from "./rules/unknown.mjs";
+import { RELEASED_RULES } from "./rules/released.mjs";
+import { EVENING_RULES } from "./rules/evening.mjs";
+import { DESIGN2_RULES } from "./rules/design2.mjs";
+import { OWN3_RULES } from "./rules/own3.mjs";
 
 export const DEMO_ORIGIN = "https://api.demo.invalid";      // never resolves; the demo backend answers it in the page
 export const DEMO_SITE = "https://capital-projects-portal-demo.vercel.app/";
@@ -53,7 +59,7 @@ export const DEMO_CREST = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBo
 // [name, pattern (string = literal, all occurrences), replacement]
 export const RULES = [
   // What is new in the portal since 3 November 2026: first, because these name the portal's exact text (rules/*.mjs).
-  ...LIVE_RULES, ...ASSISTANT_RULES, ...SHELL_RULES, ...TOUR_RULES, ...JOINED_RULES, ...WORD_RULES, ...POLISH_RULES, ...KEY_RULES, ...VISITOR_RULES, ...CONTRAST_RULES, ...OWN2_RULES, ...REPORT_RULES, ...ROOM_RULES, ...ROBOT_RULES, ...DATA_RULES, ...TODAY_RULES, ...LOOK_RULES, ...MONEY_RULES, ...PAGE_RULES, ...DECK_RULES,
+  ...LIVE_RULES, ...ASSISTANT_RULES, ...SHELL_RULES, ...TOUR_RULES, ...JOINED_RULES, ...WORD_RULES, ...POLISH_RULES, ...KEY_RULES, ...VISITOR_RULES, ...CONTRAST_RULES, ...OWN2_RULES, ...REPORT_RULES, ...ROOM_RULES, ...ROBOT_RULES, ...DATA_RULES, ...TODAY_RULES, ...LOOK_RULES, ...MONEY_RULES, ...PAGE_RULES, ...DECK_RULES, ...UNKNOWN_RULES, ...RELEASED_RULES,
   // The organisation's logo and crest (embedded images) → the neutral marks above.
   // ("Make it yours" can replace both at run time.)
   ["App: logo", /const LOGO = "data:image\/png;base64,[A-Za-z0-9+\/=]+"/, `const LOGO = (window.__DEMO_BRAND__ && window.__DEMO_BRAND__.logo) || "${DEMO_LOGO}"`],
@@ -66,7 +72,7 @@ export const RULES = [
   ["preview base", "/riphah-pmo-portal/preview/", "/"],
   ["proposal portal", /https?:\/\/pmo\.riphah\.edu\.pk\/?[A-Za-z/-]*/g, "https://proposals.example.org/"],
   ["proposal host", "pmo.riphah.edu.pk", "proposals.example.org"],
-  ["mail domain", /[A-Za-z0-9._%+-]+@riphah\.edu\.pk/g, "pmo@example.org"],
+  ["mail domain", /[A-Za-z0-9._%+-]+@riphah\.edu\.pk/g, "pmo@university.example"],
   // Real site lists and examples that live in the portal's code (each rule names its file).
   ["PastProjects: import help", "Al-Mizan, G-7, I-14, GGC, Lahore, Malakand, PRH, RIH, MHH. 'G7' and 'Al mizan' are read as G-7 and Al-Mizan.",
     "Northbridge, Lakeside, Hillview, Riverside Hospital, Eastgate, Westfield. 'North bridge' is read as Northbridge."],
@@ -93,14 +99,14 @@ export const RULES = [
   ["App: detail fmtM", 'const fmtM  = n => n == null ? "—" : (parseFloat(n)/1e6).toFixed(1)+"M";', 'const fmtM  = n => n == null ? "—" : __dmM(parseFloat(n));'],
   ["App: detail fmtMv", 'const m=(Math.abs(parseFloat(n))/1e6).toFixed(1); return(parseFloat(n)>=0?"+":"−")+m+"M";',
     'const m=__dmM(Math.abs(parseFloat(n))); return(parseFloat(n)>=0?"+":"−")+m;'],
-  ["App: SU total", '(suTotal / 1e6).toFixed(2) + "M"', '__dmM(suTotal, 2)'],
+  ["App: SU total", '(suTotal / 1e6).toFixed(2) + "M"', '__dmM(suTotal)'],
   ["nav stats", /PKR \$\{\(\(\+v \|\| 0\) \/ 1e6\)\.toFixed\(1\)\}M/g, "PKR ${__dmM(+v || 0)}"],
   ["theme: capex stat", "PKR ${((+d.total_capex||0)/1e6).toFixed(1)}M", "PKR ${__dmM(+d.total_capex||0)}"],
   ["CampusCompare: fmtM", 'const fmtM = (n) => `${(num(n) / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;', "const fmtM = (n) => __dmM(num(n));"],
   ["Cashflows: fmtM", ': (Number(n) / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "M";', ": __dmM(Number(n));"],
   ["Timeline: fmtM", ': (parseFloat(n)/1e6).toLocaleString("en", { minimumFractionDigits:1, maximumFractionDigits:1 }) + "M";', ": __dmM(parseFloat(n));"],
-  ["reportCalc: fmtM", 'export const fmtM = (n, d = 1) => `${(num(n) / 1e6).toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d })}M`;',
-    "export const fmtM = (n, d = 1) => __dmM(num(n), d);"],
+  ["reportCalc: fmtM", 'export const fmtM = (n, d = 1) => n == null ? "—" : `${(num(n) / 1e6).toLocaleString("en", { minimumFractionDigits: d, maximumFractionDigits: d })}M`;',
+    'export const fmtM = (n, d = 1) => n == null ? "—" : __dmM(num(n), d);'],
   ["BoardReport: axis", "{(t / 1e6).toFixed(0)}M</text>", "{__dmM(t, 0)}</text>"],
   // The sign-in screen's photo of the real campus is not part of the demo: a plain background instead.
   ["App: sign-in photo", 'backgroundImage:"url(" + import.meta.env.BASE_URL + (vpL.width < 900 ? "campus-bg-mobile.jpg" : "campus-bg.jpg") + ")",',
@@ -123,6 +129,13 @@ export const RULES = [
   ["short name", "Riphah PMO", "Projects Office"],
   ["org word", /\bRiphah\b/g, "University"],
   ["org lower", /\briphah\b/g, "university"],
+  // The phone view, on the text all others wrote.
+  ...THUMB_RULES,
+  // What a careful visitor found on the last evening.
+  ...EVENING_RULES,
+  ...DESIGN2_RULES,
+  // Own lists that do not say how much is done.
+  ...OWN3_RULES,
 ];
 
 // Shared across Vite's copy of this module (it bundles the config) and build.mjs's copy.

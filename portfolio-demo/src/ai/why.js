@@ -1,8 +1,9 @@
 // "Why?" behind the figures of the whole portfolio: the overview, the two performance indexes, the released budget.
 // The portal keeps figures, dates, posts and risks, not reasons. So an answer here names the projects that make the figure,
 // adds them up by the portal's own rules (data/views.mjs) and quotes what their records say.
-import { bullets, countOf, dayText, listOf, money, sumOf, tableOf, upperFirst, when, wordFor } from "./say.js";
-import { chip, holdUp, monthName, page, percentDone } from "./facts.js";
+import { STAGE, bullets, countOf, dayText, listOf, money, quoted, sumOf, tableOf, upperFirst, when, wordFor } from "./say.js";
+import { poolOf } from "./topics.js";
+import { chip, holdUp, monthName, nextQuestions, page, percentDone, projectSource } from "./facts.js";
 
 const n0 = (x) => Number(x) || 0;
 const WHY = /^\W*(?:(?:and|but|so|ok|okay|hm+|then|yes) )*(?:why|how come|what (?:is|was|are) (?:the )?(?:reasons?|causes?|problem|matter|wrong|behind|causing)|what(?:'s| s) (?:the )?(?:reason|cause|problem|matter|wrong|behind)|what holds? (?:it|us|them|the portfolio|things) (?:back|up)|what makes? (?:it|that))\b/i;
@@ -50,7 +51,7 @@ function wholeStory(v, health) {
     first && `**${late.length > 1 ? `The largest gap is on ${first.name}` : "How far behind"}:** ${percentDone(first)}% is done and ${Math.min(100, v.timeGone(first))}% is due today; ${holdUp(v, first)}`,
     run.length && (over.length ? `**Cost:** ${names(over)} ${over.length === 1 ? "is" : "are"} over budget${n0(h.portfolio_cpi) >= 1 ? `; taken together the work costs less than planned (CPI ${h.portfolio_cpi})` : h.portfolio_cpi != null ? ` (CPI ${h.portfolio_cpi})` : ""}.` : `**Cost:** no project is over budget${h.portfolio_cpi != null ? ` (CPI ${h.portfolio_cpi})` : ""}.`),
     !health && open.length && `**Approvals:** ${open.length} of ${whose}${countOf(v.capex.length, "project")} ${open.length === 1 ? "is" : "are"} not approved yet, ${money(sumOf(open, (p) => p.df_recommended_amount))} of the recommended budget${none.length ? `; ${none.length === open.length ? "none of them has a proposal" : `${none.length} of them ${none.length === 1 ? "has" : "have"} no proposal yet`}` : ""}.`,
-    !health && left > 0 && `**Release:** ${money(left)} of the approved budget has not been released yet.`,
+    !health && left > 0 && v.knows("amount_released") && `**Release:** ${money(left)} of the approved budget has not been released yet.`,
   ];
   return { answer: ["**What stands behind these figures**", "", bullets(lines)].join("\n"), kind: "why", projects: late.slice(0, 4).map(chip), sources: [page("Project register", "proj"), performance(v), page("Updates", "upd")],
     followups: [...(first ? [`Why is ${first.name} late?`] : []), h.portfolio_spi != null && "Why is the SPI where it is?", none.length ? "Which projects have no proposal yet?" : "What is due in the next 30 days?"].filter(Boolean) };
@@ -105,4 +106,16 @@ export function forDecision(v, raw) {
   if (!(top || us) || !/\b(?:decid\w*|decisions?|approv(?:e|al|als)|sign(?:ing)? ?off|pending (?:with|for)|waiting for us)\b/i.test(raw)) return "";
   if (/\b(?:last|past|was|were|did|been|already|how|who|when|why|minutes|purchase|prs?|orders?|finance|executive|approved|after|before)\b/i.test(raw)) return "";
   return "Which projects are at management review?";
+}
+
+/** Budget released before the approval, asked in any wording (ask.js brings them all to "without approval"). */
+export function beforeApproval(v, q) {
+  if (!/ without approval /.test(q.full) || !/ (?:releas\w*|budgets?|money|funds?|funded|funding) /.test(q.full)) return null;
+  const p0 = q.on.project; if (p0 && (v.approved(p0) || !(n0(p0.amount_released) > 0))) return null;
+  if (p0) return { answer: [`**${money(p0.amount_released)}** was released to **${p0.name}** before its approval; it is at ${String(STAGE[p0.workflow_stage] || p0.workflow_stage).toLowerCase()} today.`, ...(p0.notes ? ["", `The note at the project: “${quoted(p0.notes)}”`] : [])].join("\n"), kind: "before approval", on: { project: p0 }, projects: [chip(p0)], sources: [projectSource(p0)], followups: nextQuestions(v, p0) };
+  const { pool, label } = poolOf(v, q.on), at = label ? ` ${label}` : "", list = pool.filter((p) => !v.approved(p) && n0(p.amount_released) > 0).sort((a, b) => b.amount_released - a.amount_released), src = [v.isManager ? page("Projects", "proj") : page("Dashboard", "cmd")];
+  if (!list.length) return { answer: `${v.isManager && !label ? "None of your projects" : `No project${at}`} had budget released before its approval.`, kind: "before approval", projects: [], sources: src, followups: [v.isManager ? "Which of my projects need attention?" : "How much is still to be released?"] };
+  const one = list.length === 1 && list[0], note = one && String(one.notes || "").trim();
+  return { answer: [`**${money(sumOf(list, (p) => p.amount_released))}** was released to **${countOf(list.length, "project")}**${at} before the approval:`, "", tableOf(["Project", "Released", "Stage today"], list.map((p) => [p.name, money(p.amount_released), STAGE[p.workflow_stage] || p.workflow_stage])), ...(note ? ["", `The note at the project: “${quoted(note)}”`] : [])].join("\n"),
+    kind: "before approval", ...(one ? { on: { project: one } } : {}), projects: list.slice(0, 5).map(chip), list: list.map((p) => ({ project: p })), sources: src, followups: [`Tell me about ${list[0].name}`, ...(v.isManager ? [] : ["How much is still to be released?"])] };
 }

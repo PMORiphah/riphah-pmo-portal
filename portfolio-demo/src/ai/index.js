@@ -6,10 +6,14 @@ import { brief, briefing, catchup, search } from "./actions.js";
 import { draft } from "./drafts.js";
 import { enhance, namePatterns } from "./writer.js";
 import { viewOf } from "./view.js";
+import { inListWords, isOwn, ownTables } from "./own.js";
+import { unknown } from "./ownWork.js";
 import { lowWords } from "./say.js";
 
 /** No language model answers here, and no page may say that one did. */
 export const MODEL = "Demo assistant";
+/** Where the answers come from, for the line under them (rules/assistant.mjs). */
+if (typeof window !== "undefined") window.__DEMO_SOURCE_LINE__ = () => `In the demo, answers are worked out in your browser from ${window.__DEMO_OWN_LIST__?.() ? "your list" : "the sample data"}. In a real setup a language model answers from your data.`;
 /** The four questions an empty panel offers (rules/assistant.mjs). */
 if (typeof window !== "undefined") window.__DEMO_STARTERS__ = (role) => {
   const own = window.__DEMO_OWN_LIST__?.(role), manager = role === "pm" || role === "project_manager";      // set by main.jsx: the visitor's own project list is in the portal
@@ -39,13 +43,19 @@ const namesIn = (tables) => namePatterns({
   single: (tables.user_profiles || []).flatMap((u) => String(u.full_name || "").replace(/\b(?:Dr|Mr|Mrs|Ms|Engr|Prof)\.? /g, "").split(" ")).filter((x) => x.length > 2),
 });
 
+/** Every text of a briefing, a brief or a draft in the words of the visitor's list. */
+const inWords = (v, x, all) => (typeof x === "string" ? inListWords(v, x, [], "", all) : Array.isArray(x) ? x.map((y) => inWords(v, y, all)) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, /(?:_id|^id|^kind|_at)$/.test(k) ? y : inWords(v, y, all)])) : x);
+
 export async function aiFunction(name, body, me, tables) {
   if (!["ask", "ai", "enhance-text"].includes(name)) return null;
   body = body || {};
   if (name === "enhance-text") return me.role === "pmo" ? paced("enhance", () => enhance(body, { names: namesIn(tables) })) : { ok: false, error: "Only the PMO can use this." };
-  const action = name === "ask" ? "ask" : String(body.action || ""), v = viewOf(me, tables);
+  const action = name === "ask" ? "ask" : String(body.action || ""), own = isOwn(tables);
+  // About a visitor's own list no answer quotes the sample; the search and a past project's page still find what stands on the pages.
+  if (own && (action === "ask" || action === "briefing")) tables = ownTables(tables, me);
+  const v = viewOf(me, tables), about = own && body.project_id ? v.project(body.project_id) : null, said = (x) => (!own || action === "ask" || action === "search" ? x : inWords(v, x, about && unknown(about) ? true : undefined));
   const run = { ask: () => ask(v, body, me, tables), search: () => search(v, body), briefing: () => briefing(v, body, tables), brief: () => brief(v, body), catchup: () => catchup(v, body), draft: () => draft(v, body) }[action];
   if (!run) return { ok: false, error: "This part of the assistant is not in the demo." };
-  try { return await paced(action, run); }
+  try { return await paced(action, () => said(run())); }
   catch (e) { console.error("assistant", action, e); return { ok: false, error: "The assistant could not answer this one. Please ask in other words." }; }
 }

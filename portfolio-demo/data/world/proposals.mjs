@@ -79,7 +79,7 @@ function timeline(k, f, head, dir, officer, grand) {
   t.push(DECISION(dir[1], dir[0], "Recommended", stamp(work(addDay(d0, 1)), 11, 35)));
   if (f.queue === "manage" && !f.again) return t;
   const dec = f.decided, back = (n) => { let d = dec; for (let i = 0; i < n; i++) { d = addDay(d, -1); while ([0, 6].includes(new Date(d + "T00:00:00Z").getUTCDay())) d = addDay(d, -1); } return d; };
-  if (f.reason) { t.push(DECISION(officer.title, officer.name, "Reviewed", stamp(back(1), 15, 10))); t.push(DECISION(TEAM.manager_pmo.title, TEAM.manager_pmo.name, "Not Approved", stamp(dec, 16, 20), { reason: f.reason })); }
+  if (f.reason) { t.push(DECISION(officer.title, officer.name, "Reviewed", stamp(back(1), 15, 10))); t.push(DECISION(TEAM.manager_pmo.title, TEAM.manager_pmo.name, "Rejected", stamp(dec, 16, 20), { reason: f.reason })); }
   else { const all = f.status === "All Approved";
     t.push(DECISION(officer.title, officer.name, "Recommended", stamp(back(all ? 3 : 2), 14, 5), { recommendation_cost: grand }));
     t.push(DECISION(TEAM.manager_pmo.title, TEAM.manager_pmo.name, "Recommended", stamp(back(all ? 2 : 1), 10, 40), { recommendation_cost: grand }));
@@ -105,7 +105,7 @@ export function buildProposals({ uid, NOW, byKey, P, cc, PMO, PM, SIZES, reviewP
       files.push({ id, pdd_id: f.id, category, title, file_name: name, storage_path: path, size_bytes: SIZES[path] ?? 2600, mime: PDF, status: "stored", error: null, sha256: `demo-${id}`, first_seen_at: f.again || f.received, fetched_at: f.again || f.received });
       if (category !== "charter") slots.push({ group, category, title, file: name });
       const rd = made.reading;
-      readings.push({ id: uid("ef1e0001"), epdd_file_id: id, pdd_id: f.id, file_name: name, category, doc_type: rd.doc_type, title: rd.title, summary: rd.summary, facts: rd.facts, pages: made.spec.pages.length, status: "read", error: null, model: "claude-opus-5-6", confirmed: false, created_at: new Date(Date.parse(f.again || f.received) + (11 + (id % 8)) * 6e4).toISOString().slice(0, 19) + "Z" });
+      if (category !== "charter") readings.push({ id: uid("ef1e0001"), epdd_file_id: id, pdd_id: f.id, file_name: name, category, doc_type: rd.doc_type, title: rd.title, summary: rd.summary, facts: rd.facts, pages: made.spec.pages.length, status: "read", error: null, model: "claude-opus-5-6", confirmed: false, created_at: new Date(Date.parse(f.again || f.received) + (11 + (id % 8)) * 6e4).toISOString().slice(0, 19) + "Z" });
       return made; };
     file("general", "General", "Deliverables (Annexure A)", "Deliverables_Annexure_A.pdf", deliverables(f, p, items));
     file("general", "General", "Business Plan (Annexure B)", "Business_Plan_Annexure_B.pdf", businessPlan(f, p, items));

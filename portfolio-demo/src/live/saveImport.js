@@ -49,10 +49,10 @@ export async function saveImport(plan, { supa, session, lookups, fileName, keepO
     if (!row.was) additions.push({ ...BLANK, ...sent, id });
     else if (Object.keys(sent).length) updates.push({ ...sent, id });
     // The release date of the budget sets the actual start (a rule of the database); the list's own actual start is written after it.
-    const start = row.keepStart ? row.was?.actual_start_date : row.values.actual_start_date;
-    if (sent.budget_release_date && start && start !== sent.budget_release_date) starts.push({ id, actual_start_date: start });
+    const start = (row.keepStart ? null : row.values.actual_start_date) || row.was?.actual_start_date || null;
+    if (sent.budget_release_date && start !== sent.budget_release_date) starts.push({ id, actual_start_date: start });
     if (row.managers.length) leads.push({ project: id, names: row.managers, known: !!row.was });
-    if (row.stage?.late && row.values.manual_schedule_flag === "delayed") late.push(id);
+    if ((row.stage?.late || row.mark) && row.values.manual_schedule_flag === "delayed") late.push(id);
   }
 
   const upsert = (list) => send("projects?on_conflict=id", list, "resolution=merge-duplicates,return=minimal"), all = Math.max(1, updates.length + additions.length);
@@ -90,7 +90,7 @@ export async function saveImport(plan, { supa, session, lookups, fileName, keepO
   onStep("Writing the activity log", 97);
   await send("activity_log", { actor_id: session.user_id, actor_name: session.full_name || session.username, actor_role: session.role, action: "import", entity_type: "projects", entity_id: String(snapshotId),
     summary: `Imported ${count(plan.rows.length, "project")} from ${fileName} (${plan.updated} updated, ${plan.added} added, ${gone.length} removed)`,
-    details: { snapshot_id: snapshotId, imported: plan.rows.length, updated: plan.updated, added: plan.added, removed: gone.length, projects_in_snapshot: before, filename: fileName, ...(late.length && { late }) } });
+    details: { snapshot_id: snapshotId, imported: plan.rows.length, updated: plan.updated, added: plan.added, removed: gone.length, projects_in_snapshot: before, filename: fileName, has: plan.facts.has, heads: plan.facts.heads, ...(late.length && { late }) } });
   onStep("", 100);
   return { imported: plan.rows.length, updated: plan.updated, added: plan.added, removed: gone.length };
 }

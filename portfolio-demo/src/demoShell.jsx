@@ -147,7 +147,7 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart, o
           <button type="button" role="menuitem" className="only-s" data-demo="customise-s" onClick={then(onCustomise)}><span>Make it yours</span><small>Your name, logo, colours, currency and words.</small></button>
           <button type="button" role="menuitem" data-demo="start" onClick={then(onStart)}><span>Start screen</span><small>Choose a role, a look and a tour again.</small></button>
           <button type="button" role="menuitem" data-demo="own-list" onClick={then(onList)}><span>Bring your project list</span><small>An Excel or CSV file. It stays in this browser.</small></button>
-          <button type="button" role="menuitem" data-demo="reset" onClick={then(() => setConfirm({ tour: null }))}><span>Reset the demo</span><small>Take back everything you changed.</small></button>
+          <button type="button" role="menuitem" data-demo="reset" onClick={then(() => setConfirm({ tour: null }))}><span>Reset the demo</span><small>Take back everything you changed{globalThis.__DEMO_BRAND__?.name ? "; your name and look stay" : ""}.</small></button>
           <button type="button" role="menuitem" aria-expanded={terms} data-demo="terms" onClick={() => setTerms(!terms)}><span>Terms of use</span></button>
           {terms && <p>{TERMS}</p>}
           <hr />

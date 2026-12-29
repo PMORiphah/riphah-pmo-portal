@@ -1,6 +1,6 @@
 // A few more questions about this year's projects that the engine of the first demo did not know: what is missing (no release, no
 // manager, no progress), how many days are left, one year of SAP against another.
-import { NUMBERS, countOf, dayText, daysBetween, listOf, lowWords, money, monthText, share, sumOf, tableOf, upperFirst, when, wordsOf, STAGE } from "./say.js";
+import { ASKS_ME, NUMBERS, countOf, dayText, daysBetween, listOf, lowWords, money, monthText, share, sumOf, tableOf, upperFirst, when, wordsOf, STAGE } from "./say.js";
 import { chip, page, projectSource, nextQuestions, itemsLine } from "./facts.js";
 import { poolOf } from "./topics.js";
 
@@ -92,7 +92,7 @@ const approvedCount = {
   },
 };
 const waiting = {
-  id: "waiting", test: (q) => / update requests? (?:is |are )?not answered/.test(q.full) || q.hasAny(/ (?:unanswered|open|pending|outstanding) (?:update )?requests? | updates? (?:is |are )?(?:still )?(?:missing|outstanding|not sent) /),
+  id: "waiting", test: (q) => / update requests? (?:is |are )?not answered/.test(q.full) || !ASKS_ME.test(q.full) && q.hasAny(/ (?:unanswered|open|pending|outstanding) (?:update )?requests? | updates? (?:is |are )?(?:still )?(?:missing|outstanding|not sent) /),
   tell(v) {
     const list = v.capex.map((p) => [p, v.waiting(p.id)]).filter(([, w]) => w), day = (w) => w.requested_at || w.created_at || w;
     if (!list.length) return { answer: "Every update request has been answered.", kind: "waiting", sources: [page("Updates", "upd")], projects: [], followups: ["What changed this week?"] };

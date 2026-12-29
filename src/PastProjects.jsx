@@ -15,6 +15,8 @@ import { notifyPast, kindOf, statusThread, waitedFor, AskedChip, PctChip, Status
 import { canEditPmo, isHeadView } from "./headView.js";
 import { PageHero, KpiGrid, KCard, WithHeroInk, heroGhost, goldText } from "./ds.jsx";
 import { loadPastUnread, isPastViewer } from "./pastUnread.js";
+import { askNewest } from "./quietCheck.js";
+import { useFollow } from "./pmoSync.js";
 import { PAST_LABEL } from "./allProjects/flags.js";
 export { loadPastUnread, isPastViewer };
 
@@ -458,19 +460,24 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
   const [err, setErr]   = useState(null);
   const endRef = useRef(null);
   const byId = useMemo(() => Object.fromEntries(projects.map(p => [p.id, p])), [projects]);
+  const stamp = useRef(null), lost = useRef(false);       // how many messages this chat has, and the newest; did the last round get no answer?
+  const ask = async () => JSON.stringify(await askNewest(supa, session, `/rest/v1/past_pm_messages?pm_user_id=eq.${pm.id}`, "created_at"));
 
   const load = useCallback(async () => {
     try {
+      const news = await ask().catch(() => null);         // asked before the messages, so one that comes in between is not missed
       const r = await supa(`/rest/v1/past_pm_messages?pm_user_id=eq.${pm.id}&select=*&order=created_at.asc`,
                            {}, session.access_token);
-      setMsgs(Array.isArray(r) ? r : []);
-    } catch (e) { setErr(e.message); setMsgs([]); }
+      setMsgs(Array.isArray(r) ? r : []); stamp.current = news; if (lost.current) { lost.current = false; setErr(null); }
+    } catch (e) {                                         // what is shown stays, nothing counts as read, and the next round asks for all of it
+      setErr(e.message); setMsgs((m) => m || []); stamp.current = null; lost.current = true; return;
+    }
     await markPastRead(supa, session, `pm:${pm.id}`); onRead?.();
   }, [pm.id, supa, session]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (msgs?.length) endRef.current?.scrollIntoView({ block:"nearest" }); }, [msgs]);
   // New replies show up while the chat is open.
-  useEffect(() => { const iv = setInterval(load, 45000); return () => clearInterval(iv); }, [load]);
+  useFollow(async () => (await ask()) !== stamp.current, load, 45_000);
 
   const post = async () => {
     if (!body.trim()) return;
@@ -1966,8 +1973,8 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
 
   // Unread counts for the badges here and in the menu.
   const refreshUnread = useCallback(async () => {
-    const u = await loadPastUnread(supa, session);
-    setUnread(u.byThread); onUnreadChange?.(u.total);
+    const u = await loadPastUnread(supa, session, { readHere: true }).catch(() => null);
+    if (u) { setUnread(u.byThread); onUnreadChange?.(u.total); }
     if (seeAll) {
       try {
         const m = await supa("/rest/v1/past_pm_messages?select=pm_user_id,author_role,body,created_at&order=created_at.desc&limit=500",

@@ -1,0 +1,10 @@
+Asset ID,Asset name,Station,Capex (USD),Original contract finish,Forecast finish,Progress,State of play,Buddy,Kahuna
+A-1,Pump hall roof,Northgate,420000,2026-08-31,2027-01-31,60%,Second fix,Tess Moloney,Owen Fitch
+A-2,Valve chamber,Northgate,95000,2026-06-30,,100%,Practical completion,Priya Raman,Owen Fitch
+A-3,Control room,Riverside,310000,2027-03-31,,,Blue phase,Tess Moloney,Marcus Hale
+A-4,Access road,Riverside,180000,2026-09-30,,25%,On hold,Gareth Doyle,Marcus Hale
+A-5,Sludge press,Eastfield,640000,2027-06-30,,,"Awarded, not commenced",Priya Raman,Owen Fitch
+A-6,Tank cleaning,Eastfield,72000,2026-11-30,,,Cancelled,Gareth Doyle,Marcus Hale
+A-7,New fencing,Eastfield,38000,2026-10-31,2026-12-15,,Blue phase,Tess Moloney,Owen Fitch
+A-8,Solar canopy,Northgate,515000,2027-09-30,,,With the board,Priya Raman,Marcus Hale
+A-9,Lab refit,Riverside,233000,2026-12-31,,40%,Snagging,Gareth Doyle,Owen Fitch

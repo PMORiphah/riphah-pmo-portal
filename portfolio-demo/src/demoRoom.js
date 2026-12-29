@@ -51,9 +51,22 @@ const CSS = `
 [data-list="pdds"] th:nth-child(2){width:122px!important}[data-list="pdds"] th:nth-child(3){width:112px!important}[data-list="pdds"] td:nth-child(3) span{white-space:normal!important}
 [data-list="pdds"] th:nth-child(4){width:136px!important}[data-list="pdds"] th:nth-child(5){width:142px!important}[data-list="pdds"] th:nth-child(6){width:112px!important}}
 @media (min-width:1024px) and (max-width:1179px){[data-list="pdds"] :is(th,td):nth-child(3){display:none}}
+@media (min-width:1500px){[data-hero-reasons]{max-width:none!important}}
+/* sites compared: tick site stages projects recommended approved released no-proposal finish-passed risks deliverables no-pm past-open */
+@media (min-width:1024px) and (max-width:1439px){[data-tour="compare-table"] th .lucide-arrow-up-down{display:none}}
+@media (min-width:1024px) and (max-width:1299px){[data-tour="compare-table"] :is(th,td):nth-child(3){display:none}}
+@media (min-width:1024px) and (max-width:1199px){[data-tour="compare-table"] :is(th,td):is(:nth-child(9),:nth-child(12)){display:none}}
+@media (min-width:1024px) and (max-width:1099px){[data-tour="compare-table"] :is(th,td):nth-child(4){display:none}[data-tour="compare-table"] :is(th,td):nth-child(n+5){padding-left:4px!important;padding-right:4px!important}}
 /* plan of a project: task owner start end days progress status schedule actions */
 @media (min-width:1024px) and (max-width:1219px){[data-fit="wbs"] :is(th,td):nth-child(8){display:none}}
 @media (min-width:1024px) and (max-width:1099px){[data-fit="wbs"] :is(th,td){padding-left:7px!important;padding-right:7px!important}}
+/* phones (rules/thumb.mjs): narrow ones, and any held sideways, where the conversation gets the height */
+html[data-theme="nero"] [data-sidebar] [data-nav].pmo-more-tile[aria-current="page"]{border-color:#D9B26C99!important}
+@media (max-width:374px){[data-tile-label]{letter-spacing:.02em!important}}
+@media (max-height:480px) and (max-width:1023px){[data-sheet-mark]{display:none}[data-topbar]{min-height:46px!important}
+[data-thread-back]{padding-top:3px!important}[data-thread-head]{padding:3px 20px!important}[data-thread-head]>div:has(>:nth-child(2))>div:first-child{display:none}
+[data-compose]{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 8px;padding-top:4px!important;padding-bottom:4px!important}[data-compose]:has(.dr-panel){flex-shrink:1!important;overflow-y:auto}[data-compose]>*{flex:1 1 100%;margin-bottom:0!important}
+[data-compose]>.upd-bar{flex:1 1 320px}[data-compose]>[data-draft-ai]:not(:has(.dr-panel)){flex:none;margin-bottom:6px!important}}
 [data-sidebar] nav[data-more]{-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),#0003 calc(100% - 6px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),#0003 calc(100% - 6px),transparent)}`;
 document.head.appendChild(Object.assign(document.createElement("style"), { textContent: CSS }));
 

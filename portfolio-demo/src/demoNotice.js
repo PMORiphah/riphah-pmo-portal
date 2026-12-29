@@ -90,6 +90,10 @@ export function startNotice(db) {
     // It waits while the pointer or the keyboard is on it, and leaves when the visitor goes on by themselves.
     const at = () => JSON.stringify(window.__DEMO__?.view || null), from = at(), until = { t: Date.now() + STAY };
     box.addEventListener("pointerenter", () => { until.t = Infinity; }); box.addEventListener("pointerleave", () => { until.t = Date.now() + 5000; });
+    // On a phone it lies over the figures: whoever reads on has seen it.
+    let from0 = null; const read = (e) => { const el = e.target === document ? document.scrollingElement : e.target; if (!box) return document.removeEventListener("scroll", read, true); if (innerWidth > 760 || !el) return;
+      if (from0?.el !== el) from0 = { el, top: el.scrollTop }; else if (Math.abs(el.scrollTop - from0.top) > 140) { document.removeEventListener("scroll", read, true); until.t = Math.min(until.t, Date.now() + 900); } };
+    document.addEventListener("scroll", read, { capture: true, passive: true });
     const look = () => { if (!box) return; if (Date.now() > until.t || at() !== from || busy()) close(); else gone = setTimeout(look, 500); };
     look();
   };

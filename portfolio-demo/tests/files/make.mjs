@@ -235,4 +235,47 @@ text("18-store-list.csv", "Item,Qty,Shelf\nChairs,4,B2\nTables,2,B3\nLamps,9,C1\
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "List");
   writeFileSync(join(here, "19-no-results.xlsx"), XLSX.write(wb, { type: "buffer", bookType: "xlsx", compression: true, sheetStubs: true }));
 }
-console.log("tests/files: 19 lists written");
+
+// 20. A builder's job list: jobs, jobsites, superintendents, notices to proceed. Paid to date is all it says about what the work has cost.
+{
+  const rows = [["Hillside Builders: active jobs"], [], ["Job #", "Job Name", "Jobsite", "Superintendent / PM", "Owner", "Contract Value", "Released to date", "Paid to Date", "NTP Date", "Substantial Completion", "% Done", "Status", "Change Orders", "Crew van", "Remarks"],
+    ["B-01", "Tilt-wall warehouse", "Harbor Road", "Rosa Delgado", "Harbor Holdings LLC", 4017000, 2000000, 1200000, day("2026-06-15"), day("2027-03-12"), pct(0.4), "Under construction", 3, "Van 2", ""],
+    ["B-02", "Dock repair", "Pier Street", "Tom Boone", "Port Authority", 1995000, 0, 0, day("2026-12-07"), day("2027-04-30"), 0, "Bidding", "", "Van 1", "waiting on the permit"],
+    ["B-03", "Pipe rack", "Harbor Road", "Rosa Delgado", "Harbor Holdings LLC", 2729000, 2600000, 2500000, day("2026-03-02"), day("2026-12-18"), pct(0.85), "Under construction", 1, "Van 2", ""],
+    ["B-04", "Clinic shell", "Mill Lane", "Linh Tran", "Mill Lane Clinic Trust", 889000, 300000, 45000, day("2026-09-14"), day("2027-02-26"), 0, "Under construction", "", "Van 3", ""],
+    ["", "TOTAL", "", "", "", 9630000, 4900000, 3745000]];
+  book("20-builder.xlsx", [["Jobs", sheet(rows)]]);
+}
+
+// 21. No dates, no payments, and the people under a heading that nobody else uses. The total is not round: nothing of it may turn up as "not recommended".
+text("21-no-dates.csv", `Project,Location,Budget (USD),Released (USD),Actual cost (USD),% complete,Status,Boss,Agreed on
+Bridge deck,Northbank,70201300,40000000,30000000,50,In progress,Ines Falk,yes
+River wall,Northbank,41000600,20000000,15000000,40,In progress,Omar Reyes,yes
+Pump house,Southgate,30900400,9000000,4000000,0,In progress,Ines Falk,yes
+Ferry steps,Southgate,8000600,0,0,0,Planned,Omar Reyes,no
+`);
+console.log("tests/files: 21 lists written");
+
+// 22 to 28 were written by a builder who tried the demo (29 December): they stand here as files. 29 to 31: a contractor in the United Kingdom,
+// an IT rollout, a municipality. Each has the headings of its trade and lacks something (a cost, a released amount, a manager).
+{
+  const pick = (list, i) => list[i % list.length], iso = (y, m, d) => [y, m, d], uk = ([y, m, d]) => `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`, us = ([y, m, d]) => `${m}/${d}/${y}`;
+  const add = ([y, m, d], months) => iso(y + Math.floor((m - 1 + months) / 12), ((m - 1 + months) % 12) + 1, Math.min(d, 28)), gone = (from, to) => { const t = (x) => Date.UTC(x[0], x[1] - 1, x[2]), now = Date.UTC(2026, 9, 15); return Math.min(1, Math.max(0, (now - t(from)) / (t(to) - t(from)))); };
+  const jobs = ["Quayside flats block A", "Primary school hall", "Fire station refit", "Retail park units 4 to 6", "Library roof", "Care home extension", "Office fit-out level 3", "Leisure centre pool plant", "Village surgery", "Bus depot canopy", "College workshop", "Listed barn conversion", "Car park deck repair", "Community centre", "Science block windows", "Warehouse 9", "Nursery extension", "Town hall lift", "Student rooms phase 2", "Harbour office", "Clinic entrance", "Sports pavilion"];
+  text("29-uk-contractor.csv", ["Contract Ref,Contract,Site,Client,Contracts Mgr,Contract Sum (£),Valuation to Date (£),Cost to Date (£),Start on Site,PC Date,% Compl.,Status", ...jobs.map((name, i) => {
+    const from = iso(2026, 1 + (i * 5) % 11, 5 + i), to = add(from, 5 + (i * 3) % 9), share = gone(from, to), done = Math.min(100, Math.round(100 * share * (i % 4 === 1 ? 0.7 : 1.05))), sum = 180000 + ((i * 7919) % 47) * 95000, valued = Math.round(sum * done / 100 * 0.97), q = (n) => `"${n.toLocaleString("en")}"`;
+    return [`C${4100 + i}`, name, pick(["Westhaven", "Marlow Green", "Eastcliff", "Thornby"], i), pick(["Harbour Homes Ltd", "Borough Council", "Alder Trust"], i), pick(["Ruth Ansell", "Greg Pike", "Owen Birch"], i), q(sum), q(valued), q(Math.round(valued * (i % 5 === 2 ? 1.12 : 0.93))), uk(from), uk(to), `${done}%`, done >= 100 ? "Completed" : done ? "On site" : "Awarded"].join(",");
+  })].join("\n"));
+  const rolls = ["Finance system", "Payroll move", "Laptop refresh", "Branch network", "Card payments", "Data warehouse", "Service desk tool", "Staff app", "Single sign-on", "Document archive", "Phone system", "Backup site", "Web shop", "Warehouse scanners", "Meeting rooms", "Mail migration", "CRM rollout", "Patch service", "Visitor Wi-Fi", "Time recording"];
+  text("30-it-rollout.csv", ["Project,Product Owner,Team,Budget,Actuals,Start,Go-live,% done,RAG,Phase", ...rolls.map((name, i) => {
+    const from = iso(2026, 3 + (i * 2) % 9, 1 + i), to = add(from, 4 + (i * 5) % 10), share = gone(from, to), done = Math.min(100, Math.round(100 * share * (i % 3 === 1 ? 0.6 : 1.02))), sum = 40000 + ((i * 31) % 23) * 21500;
+    return [name, pick(["Ivy Chen", "Marc Dubois", "Sara Lind"], i), pick(["Infrastructure", "Applications", "Data"], i), `$${sum}`, `$${Math.round(sum * done / 100 * 1.04)}`, us(from), us(to), done, pick(["Green", "Amber", "Red", "Green"], i), done >= 100 ? "Live" : done ? "Build" : "Planning"].join(",");
+  })].join("\n"));
+  const works = ["Main Street drains", "Riverside footpath", "Market hall roof", "Water main renewal", "Street lights LED", "Cemetery wall", "Fire engine bay", "Playground safety", "Sewer lining", "Bridge bearings", "Town square paving", "Waste depot", "Library access", "Flood gate", "School crossing", "Bus shelters", "Landfill cap", "Pump station", "Tree planting", "Council chamber sound", "Cycle lane", "Clinic parking", "Swimming pool filters", "Tourist office"];
+  text("31-municipality.csv", ["Town of Alder Creek capital works", "", "Vote No.,Description of Works,Ward,Department,Allocation,Expenditure,Balance,Status", ...works.map((name, i) => {
+    const sum = 60000 + ((i * 53) % 29) * 34000, spent = i % 4 === 3 ? 0 : Math.round(sum * (0.2 + (i % 4) * 0.35));
+    return [`V${String(200 + i)}`, name, `Ward ${1 + (i % 6)}`, pick(["Roads", "Water", "Parks", "Buildings"], i), sum, Math.min(spent, sum), sum - Math.min(spent, sum), pick(["In progress", "In progress", "Completed", "Not started"], i)].join(",");
+  }), "", `Total,,,,${works.reduce((s, _, i) => s + 60000 + ((i * 53) % 29) * 34000, 0)},,,`].join("\n"));
+  // no heading says "budget", though there are amounts: the window asks first which one it is
+  text("32-no-budget.csv", ["Job,Yard,Lead,Fee Basis,Job Cost to Date,Start,Finish,% done", "North wing,Alder,Ivy Chen,250000,90000,2026-07-06,2026-12-18,40", "South wing,Alder,Ivy Chen,310000,20000,2026-09-01,2027-03-26,10", "Gate house,Birch,Marc Dubois,85000,85000,2026-06-01,2026-09-30,100", "Boiler room,Birch,Marc Dubois,140000,35000,2026-08-03,2027-01-29,20"].join("\n"));
+}

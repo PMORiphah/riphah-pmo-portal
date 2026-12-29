@@ -31,6 +31,7 @@ export function statusLine(v, p) {
     return `${name} is closed${p.actual_end_date ? `. It finished on ${when(p.actual_end_date)}${by == null ? "" : by > 0 ? `, ${countOf(by, "day")} after its planned finish` : by < 0 ? `, ${countOf(-by, "day")} before its planned finish` : ", as planned"}` : ""}.`;
   }
   if (p.workflow_stage === "approved") {
+    if (p.pct_complete == null) return `${name} ${p.own_state === "running" ? "is under way" : p.own_state === "not_started" ? "is approved and has not started" : "is approved"}${p.own_status ? ` (“${p.own_status}” in your list)` : ""}.${v.late(p) ? ` Its planned finish of ${when(p.end_date)} has passed.` : p.end_date ? ` Its planned finish is ${when(p.end_date)}.` : ""}`;      // a visitor's list that does not say how much is done
     if (v.late(p)) return `${name} is ${done}% complete and past its planned finish of ${when(p.end_date)}.`;
     if (!done) return `${name} is approved, and no progress has been reported yet${p.start_date && p.start_date > v.today ? `: the start is planned for ${when(p.start_date)}` : ""}.`;
     return v.behind(p) ? `${name} is ${done}% complete with ${gone}% of its time gone, so it is behind its plan.` : `${name} is ${done}% complete and on schedule: ${gone}% of its time has gone.`;
@@ -43,16 +44,16 @@ export function statusLine(v, p) {
 /** Everything that deserves a second look on a project, the most urgent first: [{ weight, text, kind, page }]. */
 export function reasonsFor(v, p) {
   const out = [], done = pct(p), m = v.metrics(p.id), add = (weight, kind, text, from) => out.push({ weight, kind, text, from });
-  if (v.late(p)) { const n = daysBetween(p.end_date, v.today); add(6 + Math.min(4, n / 15), "late", `the planned finish of ${when(p.end_date)} passed ${countOf(n, "day")} ago, at ${done}%`, "schedule"); }
+  if (v.late(p)) { const n = daysBetween(p.end_date, v.today); add(6 + Math.min(4, n / 15), "late", `the planned finish of ${when(p.end_date)} passed ${countOf(n, "day")} ago${p.pct_complete == null ? "" : `, at ${done}%`}`, "schedule"); }
   else if (v.behind(p)) add(4 + Math.min(3, (v.timeGone(p) - done) / 10), "behind", `${done}% complete with ${v.timeGone(p)}% of the time gone`, "schedule");
-  if (v.over(p)) add(4, "over", `${money(p.actual_cost)} spent for work worth ${money(m.earned_value)}`, "register");
+  if (v.over(p) && Number(p.actual_cost) > 0) add(4, "over", `${money(p.actual_cost)} spent for work worth ${money(m.earned_value)}`, "register");
   const worst = v.risks(p.id)[0];
   if (worst && (worst.severity === "critical" || worst.severity === "high")) add(worst.severity === "critical" ? 5 : 2.5, "risk", `${worst.severity} risk: ${lowerStart(worst.title)}`, "risks");
   const asked = v.waiting(p.id);
   if (asked) add(3, "waiting", `an update was asked for on ${when(asked)} and has not come yet`, "updates");
   if (Number(p.amount_released) > 0 && !v.approved(p)) add(1.5, "early", `${money(p.amount_released)} was released before the approval`, "register");
-  if (Number(p.amount_released) > 0 && v.approved(p) && !done && p.budget_release_date && daysBetween(p.budget_release_date, v.today) > 21) add(3, "idle", `${money(p.amount_released)} was released on ${when(p.budget_release_date)} and no progress has been reported`, "register");
-  if (v.running(p) && !v.late(p) && p.end_date && daysBetween(v.today, p.end_date) <= 30 && done < 90) add(3, "soon", `due on ${when(p.end_date)} and ${done}% complete`, "schedule");
+  if (Number(p.amount_released) > 0 && v.approved(p) && !done && p.pct_complete != null && p.budget_release_date && daysBetween(p.budget_release_date, v.today) > 21) add(3, "idle", `${money(p.amount_released)} was released on ${when(p.budget_release_date)} and no progress has been reported`, "register");
+  if (v.running(p) && !v.late(p) && p.end_date && daysBetween(v.today, p.end_date) <= 30 && done < 90) add(3, "soon", `due on ${when(p.end_date)}${p.pct_complete == null ? "" : ` and ${done}% complete`}`, "schedule");
   return out.sort((a, b) => b.weight - a.weight);
 }
 /** A title in the middle of a sentence: small first letter, unless it is a name or a code. */
@@ -73,7 +74,7 @@ export function itemsLine(v, p, full) {
 export const budgetLine = (v, p) => {
   const rel = Number(p.amount_released) || 0, paid = Number(p.payments_made) || 0;
   const base = v.approved(p) ? `${money(p.bac)} approved` : `${money(p.df_recommended_amount)} recommended by finance, not approved yet`;
-  return `${base}${rel ? `, ${money(rel)} released${v.approved(p) ? ` (${share(rel, p.bac)})` : ""}` : v.approved(p) ? ", nothing released yet" : ""}${paid ? `, ${money(paid)} paid` : ""}`;
+  return `${base}${rel ? `, ${money(rel)} released${v.approved(p) ? ` (${share(rel, p.bac)})` : ""}` : v.approved(p) && v.knows("amount_released") ? ", nothing released yet" : ""}${paid ? `, ${money(paid)} paid` : v.own && Number(p.actual_cost) > 0 ? `, ${money(p.actual_cost)} spent` : ""}`;
 };
 export const planLine = (v, p) => {
   if (!p.start_date && !p.end_date) return "no dates in the plan yet";
@@ -177,6 +178,8 @@ export function groupStory(v, pool, label = "") {
 /** The projects of a group that need attention, with the reasons in words. */
 export function attentionStory(v, pool, label = "") {
   const hot = attention(v, pool), mine = v.isManager ? " of yours" : "";
+  const dated = !v.own || pool.some((p) => p.end_date), costed = !v.own || pool.some((p) => Number(p.actual_cost) > 0 && Number(p.bac) > 0);
+  if (!hot.length && v.own) return { answer: !dated && !costed ? "Your list has no planned finish dates and no budget with costs beside it, so what needs attention is not known." : `Nothing${label ? ` ${label}` : mine} needs attention today: no project is ${[dated && "past its planned finish", dated && "behind its plan", costed && "over budget"].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " or $1")}.${dated ? "" : " Your list has no planned finish dates, so what is late is not known."}`, sources: [page("Project register", "proj")], projects: [], kind: "attention", followups: ["Where do we stand overall?", ...(dated ? ["What is due in the next 30 days?"] : [])] };
   if (!hot.length) return { answer: `Nothing${label ? ` ${label}` : mine} needs attention today: no project is past its planned finish, behind its plan or over budget${v.isManager ? "" : ", and there is no high or critical risk"}.`, sources: [page("Project register", "proj")], projects: [], kind: "attention", followups: ["Where do we stand overall?", "What is due in the next 30 days?", "What changed this week?"] };
   const shown = hot.slice(0, 6), rest = hot.slice(6);
   const answer = [`**${countOf(hot.length, "project")}${mine}${label ? ` ${label}` : ""} ${hot.length === 1 ? "needs" : "need"} attention**${hot.length > 1 ? ", the most urgent first" : ""}:`, "",
@@ -276,6 +279,18 @@ export { addDays, first as firstName, pct as percentDone };
 export const sentences = (text) => String(text).replace(/([.!?])\s+/g, "$1\u0001").split("\u0001").filter(Boolean);
 const SIGNAL = /\b(?:wait\w*|until|book\w*|expect\w*|come|comes|follow\w*|after|need\w*|delay\w*|late|clear\w*|customs|test|ship\w*|only|\d+% done|not yet|by \d|on \d)\b/i;
 const lastPart = (note) => { const parts = quoted(note).split(/;\s*/).map((x) => x.trim().replace(/\.$/, "")).filter(Boolean); return [...parts].reverse().find((x) => SIGNAL.test(x)) || ""; };
+/** Late or behind its plan, as every list of late projects counts it. */
+export const isSlow = (v, p) => v.running(p) && (v.late(p) || v.behind(p));
+export const lateDays = (v, p) => (v.late(p) ? daysBetween(p.end_date, v.today) : 0);
+const points = (v, p) => Math.max(0, Math.min(100, v.timeGone(p)) - pct(p));
+/** "15 days late", "12 points behind"; in a sentence: "15 days past its planned finish". */
+export const behindBy = (v, p, long = false) => (v.late(p) ? `${countOf(lateDays(v, p), "day")} ${long ? "past its planned finish" : "late"}` : points(v, p) ? `${countOf(points(v, p), "point")} behind${long ? " its plan" : ""}` : long ? "marked as delayed" : "Marked as delayed");
+export const behindTable = (v, list) => tableOf(["Project", "Finish", "Done", "How late"], [...list].sort((a, b) => String(a.end_date || "9").localeCompare(String(b.end_date || "9"))).map((p) => [p.name, dayText(p.end_date), `${pct(p)}%`, behindBy(v, p)]));
+/** The same in one or two sentences: the days past the finish, and the points behind the plan. */
+export function behindLine(v, list) {
+  const span = (l, one) => (l.length > 4 ? `${l[l.length - 1]} to ${countOf(l[0], one)}` : `${listOf(l.map((x, i) => (i === l.length - 1 ? countOf(x, one) : String(x))))}`), gone = list.filter(v.late).map((p) => lateDays(v, p)).sort((a, b) => b - a), rest = list.filter((p) => !v.late(p) && points(v, p)).map((p) => points(v, p)).sort((a, b) => b - a);
+  return [gone.length ? `${upperFirst(wordFor(gone.length))} ${gone.length === 1 ? "is" : "are"} past the planned finish, by ${span(gone, "day")}.` : "", rest.length ? `${upperFirst(wordFor(rest.length))} ${rest.length === 1 ? "is" : "are"} ${span(rest, "point")} behind the plan: the percent due by today less the percent done.` : ""].filter(Boolean).join(" ");
+}
 /** What holds a project up, in one line and in the words of its own records: the items it waits for, the manager's last word, a serious risk. */
 export function holdUp(v, p) {
   const left = v.items(p.id).filter((d) => !v.arrived(d)).map((d) => ({ d, why: lastPart(d.note || "") })).filter((x) => x.why).sort((a, b) => Number(b.d.total || 0) - Number(a.d.total || 0));

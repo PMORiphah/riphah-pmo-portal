@@ -56,6 +56,12 @@ await box.fill("Where do we stand overall?"); await box.press("Enter"); await pg
 const said = await pg.evaluate(() => { const t = document.body.innerText, i = t.lastIndexOf("Where do we stand overall?"); return i > 0 && /\d/.test(t.slice(i + 26)) && t.slice(i + 26).trim().length > 120; });
 ok(said, "the assistant panel answers a question");
 ok(errs.length === 0, `no errors in the assistant (${errs[0] || "clean"})`);
+// Every look draws its own picture of the budget (when one of them fails, the glass pipe takes its place without a word).
+for (const [look, key] of [["signal", "river"], ["meridian", "vessels"], ["nero", "dial"], ["hashiya", "projects"]]) {
+  const q = await ctx.newPage(), said = []; q.on("console", (m) => /Living budget view/.test(m.text()) && said.push(m.text().slice(0, 120)));
+  await q.goto(`${base}?role=pmo&look=${look}`); await q.waitForSelector(`[data-living="${key}"]`, { timeout: 20000 }).catch(() => {}); await q.waitForTimeout(2500);
+  ok(await q.locator(`[data-living="${key}"]`).count() === 1 && !said.length, `${look}: its own picture of the budget, the ${key} (${said[0] || "drawn"})`); await q.close();
+}
 ok(outside.length === 0, `nothing fetched from outside (${outside.length})`);
 console.log(`\n${pass} pass, ${fail} fail`);
 await b.close(); srv.close();

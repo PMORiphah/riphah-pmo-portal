@@ -1,0 +1,24 @@
+Project,Location,Responsible,Budget $,Spent $,Progress,Status
+New bakery oven,Plant 1,Owen Blythe,"$1,887,000",$0,0%,Not started
+Loading bay canopy,Plant 1,Sam Pike,"$1,317,000",$0,0%,Not started
+Staff canteen,Head Office,Sam Pike,"$1,900,000","$532,472",25%,In progress
+Solar on roof 2,Plant 1,Lena Ortiz,"$1,741,000","$688,440",40%,In progress
+Chiller swap,Plant 2,Sam Pike,"$859,000","$693,195",80%,In progress
+ERP upgrade,Plant 1,Owen Blythe,"$573,000","$517,524",100%,Done
+Forklift fleet,Plant 1,Sam Pike,"$907,000","$193,792",25%,In progress
+Quality lab,Plant 2,Lena Ortiz,"$528,000","$142,627",25%,In progress
+Packing line 4,Plant 2,Sam Pike,"$1,468,000","$134,090",10%,In progress
+Fire pumps,Plant 1,Lena Ortiz,"$1,764,000",$0,0%,Not started
+Yard paving,Plant 2,Sam Pike,"$851,000","$731,671",80%,In progress
+Compressed air ring,Head Office,Sam Pike,"$989,000","$994,833",100%,Done
+Training room,Head Office,Sam Pike,"$1,059,000","$903,993",95%,In progress
+Silo repair,Plant 1,Owen Blythe,"$1,848,000","$1,237,484",60%,In progress
+Boiler economiser,Plant 1,Sam Pike,"$886,000",$0,0%,Not started
+Water softener,Plant 1,Owen Blythe,"$160,000","$129,470",95%,In progress
+CCTV renewal,Plant 1,Owen Blythe,"$207,000",$0,0%,Not started
+Gatehouse,Plant 2,Sam Pike,"$875,000",$0,0%,Not started
+Label printers,Plant 1,Lena Ortiz,"$62,000","$26,817",40%,In progress
+Tank cleaning system,Plant 1,Owen Blythe,"$1,139,000","$947,057",95%,In progress
+Racking bay C,Plant 2,Owen Blythe,"$1,463,000","$1,467,950",95%,In progress
+Office heating,Head Office,Owen Blythe,"$210,000","$88,809",40%,In progress
+Weighbridge,Head Office,Owen Blythe,"$733,000","$639,462",100%,Done

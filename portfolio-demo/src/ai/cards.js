@@ -1,7 +1,7 @@
 // The dashboard's own figures, asked by the name on their card, and the questions a director asks next: which projects are late and
 // why, who was paid what, a site's share, one person's risks. They come first in ask.js, so a card and its answer never differ.
 import { STAGE, bullets, capital, countOf, dayText, lowWords, money, quoted, share, sumOf, tableOf, upperFirst } from "./say.js";
-import { chip, holdUp, nextQuestions, page, percentDone, projectSource, sentences } from "./facts.js";
+import { behindLine, behindTable, chip, holdUp, nextQuestions, page, percentDone, projectSource, sentences } from "./facts.js";
 import { personStory, poolOf } from "./topics.js";
 
 const n0 = (x) => Number(x) || 0;
@@ -30,8 +30,8 @@ const unpaid = card("released not paid", (q) => whole(q) && !q.has(OTHER) && UNP
 
 const REMAINING = / remaining (?:capex|capital|budget|recommended)| capex (?:remaining|left|remains)| (?:left|remains?|remaining|still|yet|waiting) (?:\w+ ){0,3}(?:to (?:be )?)?approv(?:e|ed|al) | (?:awaiting|before) approval | (?:not|un)(?: yet)?(?: been)? ?approved /;
 const remaining = card("remaining capex", (q) => figure(q) && REMAINING.test(q.full) && !q.has(/ (released?|paid|closed|reviews?|stage|manager|start|started) /) && (q.has(/ (capex|budget|amount|money|recommended|capital|remaining|left|remains?) /) || / how much /.test(q.full)) && !(/ projects? /.test(q.full) && !/ how much |capex|remaining /.test(q.full)), (v, q, pool, label) => {
-  const rec = sumOf(pool, (p) => p.df_recommended_amount), ok = pool.filter(v.approved), app = sumOf(ok, (p) => p.bac), left = rec - app, wait = pool.filter((p) => !v.approved(p)), rel = sumOf(ok, (p) => p.amount_released);
-  return { headline: money(left), answer: [`Remaining CAPEX${where(label)} is **${money(left)}**: ${money(rec)} recommended by finance less ${money(app)} approved. It waits on ${countOf(wait.length, "project")}.`, "",
+  const rec = sumOf(pool, (p) => p.df_recommended_amount), ok = pool.filter(v.approved), app = sumOf(ok, (p) => p.bac), left = rec - app, wait = pool.filter((p) => !v.approved(p)), due = sumOf(wait, (p) => p.df_recommended_amount), cuts = ok.filter((p) => n0(p.bac) < n0(p.df_recommended_amount)), rel = sumOf(ok, (p) => p.amount_released);
+  return { headline: money(left), answer: [`Remaining CAPEX${where(label)} is **${money(left)}**: ${money(rec)} recommended by finance less ${money(app)} approved. ${Math.abs(left - due) > 1 ? `${money(due)} of it waits on ${countOf(wait.length, "project")} not approved yet${left > due && cuts.length ? `; the other ${money(left - due)} was not granted when ${countOf(cuts.length, "project")} ${cuts.length === 1 ? "was" : "were"} approved` : ""}` : `It waits on ${countOf(wait.length, "project")}`}.`, "",
     tableOf(["Stage", "Projects", "Recommended"], ["pdd_not_submitted", "identified", "df_review", "ed_review", "mt_review"].map((s) => [s, wait.filter((p) => p.workflow_stage === s)]).filter(([, r]) => r.length).map(([s, r]) => [STAGE[s], String(r.length), money(sumOf(r, (p) => p.df_recommended_amount))])), ...(app > rel ? ["", `Of the approved budget, ${money(app - rel)} is still to be released.`] : [])].join("\n"),
     followups: ["Which projects are in management review?", "How much is released, not yet paid?", ...site(v)].slice(v.isManager ? 1 : 0, v.isManager ? 3 : 3) };
 });
@@ -133,8 +133,8 @@ const late = {
     const src = [v.isManager ? page("Timeline & Schedule", "schedule") : page("Performance", "perf"), page("Updates", "upd")];
     if (!list.length) return { answer: `No running project${label ? ` ${label}` : mine} is ${over ? "past its planned finish" : "behind its plan"} today.`, kind: "late", projects: [], sources: src.slice(0, 1), followups: ["What is due in the next 30 days?", ...site(v)].slice(0, 3) };
     const one = list.length === 1, shown = list.slice(0, 8), again = q.last === "late" && !LATE.test(q.full);   // "why?" after the list: only the reasons
-    return { answer: [...(again ? [] : [`**${countOf(list.length, "project")}**${label ? ` ${label}` : mine} ${one ? "is" : "are"} ${over ? "past the planned finish" : "behind the plan"}${over || !gone.length ? "" : gone.length === list.length ? ` and past the planned finish` : `; ${gone.length} of them ${gone.length === 1 ? "is" : "are"} past the planned finish`}.`, "",
-      tableOf(["Project", "Finish", "Done", "Due today"], shown.map((p) => [p.name, dayText(p.end_date), `${percentDone(p)}%`, `${Math.min(100, v.timeGone(p))}%`])), ""]), `**What holds ${one ? "it" : "them"} up**`, "", bullets(shown.map((p) => `**${p.name}:** ${holdUp(v, p)}`)), ...(list.length > shown.length ? ["", `${list.length - shown.length} more are not shown.`] : [])].join("\n"),
+    return { answer: [...(again ? [] : [`**${countOf(list.length, "project")}**${label ? ` ${label}` : mine} ${one ? "is" : "are"} ${over ? "past the planned finish" : "behind the plan"}.`, "",
+      behindTable(v, shown), "", behindLine(v, list), ""]), `**What holds ${one ? "it" : "them"} up**`, "", bullets(shown.map((p) => `**${p.name}:** ${holdUp(v, p)}`)), ...(list.length > shown.length ? ["", `${list.length - shown.length} more are not shown.`] : [])].join("\n"),
       headline: countOf(list.length, "project"), kind: "late", projects: shown.slice(0, 5).map(chip), list: list.map((project) => ({ project })), sources: src, followups: [`Why is ${list[0].name} late?`, ...(v.isManager ? ["What is still to arrive?"] : ["Which managers have late projects?", "What are the high risks?"])] };
   },
 };

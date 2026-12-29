@@ -1,0 +1,21 @@
+Project,Product Owner,Team,Budget,Actuals,Start,Go-live,% done,RAG,Phase
+Finance system,Ivy Chen,Infrastructure,$40000,$41600,3/1/2026,7/1/2026,100,Green,Live
+Payroll move,Marc Dubois,Applications,$212000,$79373,5/2/2026,2/2/2027,36,Amber,Build
+Laptop refresh,Sara Lind,Data,$384000,$343450,7/3/2026,11/3/2026,86,Red,Build
+Branch network,Ivy Chen,Infrastructure,$61500,$9594,9/4/2026,6/4/2027,15,Green,Build
+Card payments,Marc Dubois,Applications,$233500,$0,11/5/2026,3/5/2027,0,Green,Planning
+Data warehouse,Sara Lind,Data,$405500,$299421,4/6/2026,1/6/2027,71,Amber,Build
+Service desk tool,Ivy Chen,Infrastructure,$83000,$86320,6/7/2026,10/7/2026,100,Red,Live
+Staff app,Marc Dubois,Applications,$255000,$39780,8/8/2026,5/8/2027,15,Green,Build
+Single sign-on,Sara Lind,Data,$427000,$22204,10/9/2026,2/9/2027,5,Green,Build
+Document archive,Ivy Chen,Infrastructure,$104500,$88031,3/10/2026,12/10/2026,81,Amber,Build
+Phone system,Marc Dubois,Applications,$276500,$172536,5/11/2026,9/11/2026,60,Red,Build
+Backup site,Sara Lind,Data,$448500,$163254,7/12/2026,4/12/2027,35,Green,Build
+Web shop,Ivy Chen,Infrastructure,$126000,$35381,9/13/2026,1/13/2027,27,Green,Build
+Warehouse scanners,Marc Dubois,Applications,$298000,$0,11/14/2026,8/14/2027,0,Amber,Planning
+Meeting rooms,Sara Lind,Data,$470000,$488800,4/15/2026,8/15/2026,100,Red,Live
+Mail migration,Ivy Chen,Infrastructure,$147500,$69030,6/16/2026,3/16/2027,45,Green,Build
+CRM rollout,Marc Dubois,Applications,$319500,$96361,8/17/2026,12/17/2026,29,Green,Build
+Patch service,Sara Lind,Data,$491500,$0,10/18/2026,7/18/2027,0,Amber,Planning
+Visitor Wi-Fi,Ivy Chen,Infrastructure,$169000,$175760,3/19/2026,7/19/2026,100,Red,Live
+Time recording,Marc Dubois,Applications,$341000,$113485,5/20/2026,2/20/2027,32,Green,Build

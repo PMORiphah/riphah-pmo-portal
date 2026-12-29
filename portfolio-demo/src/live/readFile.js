@@ -4,7 +4,7 @@
 // A row is { at, f, tol, … }: f[field] is undefined when the file has no such column, null when the cell is empty, else the value
 // (amounts in whole units of the currency on screen, dates as yyyy-mm-dd); tol[field] says how far a converted amount may lie from
 // the portal's and still be the same.
-import { key, readStage, OWN_STAGE_WORDS, PRIORITIES, OWN_PRIORITY_WORDS, SCHEDULE_WORDS, BUDGET_WORDS, YES_NO, YES_NO_FIELDS, DATE_FIELDS, FINISH_DATES, BUDGET, PATTERN_RANK, MONEY_WORD } from "./vocabulary.js";
+import { key, readStage, OWN_STAGE_WORDS, PRIORITIES, OWN_PRIORITY_WORDS, SCHEDULE_WORDS, BUDGET_WORDS, YES_NO, YES_NO_FIELDS, DATE_FIELDS, FINISH_DATES, BUDGET, PATTERN_RANK, MONEY_WORD, MONEY_FIELDS, isOrganisation, knownWithoutColumn, writtenOut, likePerson, LEADER_WORD, statusKey } from "./vocabulary.js";
 import { amountCell, readNumber, writesDecimalComma, totalsLine, splitUnit, foreignUnit, withCodes } from "./amounts.js";
 import { readDate, dateOrder, fiscalYear } from "./dates.js";
 import { MONEY } from "./columns.js";
@@ -17,6 +17,7 @@ export const NO_ROWS = "This file has headings but no projects.";
 /** A browser keeps a few megabytes for a page: enough for this many projects. */
 export const MOST_PROJECTS = 1500;
 
+const BUDGETS = new Set([BUDGET, "su_requested_amount", "df_recommended_amount", "bac"]);
 const IS_ERROR = /^#(N\/A|REF!|DIV\/0!|VALUE!|NAME\?|NUM!|NULL!)$/i;
 const shown = (cell) => String(cell.w ?? cell.v).replace(/\s+/g, " ").trim();
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -106,6 +107,13 @@ function chooseTables(workbook, XLSX, columns) {
   return { tables: used, unused };
 }
 
+/** What the visitor can choose for a column, recognised or not, by what stands in its cells. Free texts can always be notes. */
+const CHOICES = {
+  date: ["start_date", "end_date", "actual_start_date", "actual_end_date", "budget_release_date"],
+  number: [BUDGET, ...MONEY_FIELDS, "pct_complete", "code"],
+  text: ["name", "code", "campus", "manager", "workflow_stage", "priority", "cost_center_name", "sector_name", "region_name", "segment_name", "project_type", "fiscal_year"],
+};
+
 /** Can this cell be a value of the field at all? (For columns whose name alone is not certain.) */
 function fits(field, cell, isDate) {
   const text = shown(cell), number = typeof cell.v === "number";
@@ -119,7 +127,7 @@ function fits(field, cell, isDate) {
 }
 
 /**
- * ctx: { XLSX, columns (columns.js), currency, rates: { USD: { rate }, … } }.
+ * ctx: { XLSX, columns (columns.js), currency, rates: { USD: { rate }, … } }, and what the visitor corrected: { scale, dayFirst, use: { heading: field }, words: { status word: meaning } }.
  * → { error } or { rows, notes, facts }: notes = what the visitor should check, facts = what the preview explains.
  */
 export function readList(buffer, ctx) {
@@ -139,11 +147,18 @@ export function readList(buffer, ctx) {
 
   const isDate = (cell) => typeof cell?.v === "number" && XLSX.SSF.is_date(String(cell.z ?? ""));
 
+  // ── what the visitor said about the columns ──
+  const use = ctx.use || {};
+  if (Object.keys(use).length) for (const t of tables) columns.choose(t.cols, use);
+
   // ── columns whose values contradict their name are not used ("Phase" with 1, 2, 3 is no stage) ──
   for (const t of tables) for (const [i, c] of t.cols.entries()) {
-    if (!c.field || !c.rank) continue;
+    if (!c.field || !c.rank || c.chosen) continue;
     const filled = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && key(x.v)), good = (f) => filled.filter((x) => fits(f, x, isDate)).length;
     if (!filled.length) continue;
+    // "Owner" with companies in it is who the work is for, not who leads it.
+    if (c.field === "manager" && c.second === "segment_name" && !t.cols.some((x) => x.field === "segment_name") && filled.filter((x) => isOrganisation(shown(x))).length > 0.5 * filled.length) { c.field = "segment_name"; continue; }
+    if (c.field === "segment_name" && c.beside === "manager" && filled.filter((x) => isOrganisation(shown(x))).length <= 0.5 * filled.length) { c.field = undefined; continue; }
     // "Approved" with yes and no (or a tick) says the stage; with amounts it is the approved budget.
     if (c.second === "workflow_stage" && filled.every((x) => YES_NO.has(key(x.v))) && filled.some((x) => key(x.v) !== "0")) {
       if (t.cols.some((x) => x !== c && x.field === "workflow_stage")) c.field = undefined; else { c.field = "workflow_stage"; c.yesNo = true; }
@@ -153,6 +168,33 @@ export function readList(buffer, ctx) {
     c.field = c.second && !t.cols.some((x) => x.field === c.second) && good(c.second) >= 0.5 * filled.length ? c.second : undefined;
   }
 
+  // ── nobody is named as the manager: a column that holds the names of people, by its heading or by being the only one ──
+  let askManager = [], byNames = "";
+  for (const t of tables) {
+    if (t.cols.some((c) => c.field === "manager" || (c.chosen && c.field === "manager"))) continue;
+    const other = new Set(t.rows.flatMap(([, row]) => row.filter((x, i) => x && ["name", "campus", "region_name"].includes(t.cols[i]?.field)).map((x) => key(x.v))));
+    const people = t.cols.filter((c, i) => {
+      if (!c.head || c.field || c.chosen || knownWithoutColumn(c.head) || (c.raw?.field && !["manager", "segment_name"].includes(c.raw.field))) return false;
+      const filled = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && key(x.v)).map(shown), named = filled.filter((x) => likePerson(x) && !other.has(key(x)));
+      return filled.length >= Math.max(2, 0.4 * t.rows.length) && named.length >= 0.8 * filled.length;
+    });
+    const said = people.filter((c) => LEADER_WORD.test(c.head)), list = said.length ? said : people;
+    if (list.length === 1) { Object.assign(list[0], { field: "manager", rank: PATTERN_RANK, guessed: true, byNames: true }); byNames ||= list[0].head; }
+    else for (const c of list) if (!askManager.includes(c.head)) askManager.push(c.head);
+  }
+  if (byNames) askManager = [];
+
+  // ── no heading says "status", but one column holds nothing but status words ("Done", "Not started", "On site") ──
+  let byWords = "";
+  for (const t of tables) if (!t.cols.some((c) => c.field === "workflow_stage")) {
+    const list = t.cols.filter((c, i) => {
+      if (!c.head || c.field || c.chosen || c.raw?.field) return false;
+      const said = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && typeof x.v === "string" && key(x.v)).map((x) => readStage(shown(x)));
+      return said.length >= Math.max(3, 0.5 * t.rows.length) && said.filter(Boolean).length >= 0.8 * said.length && said.some((s) => s && (s.stage === "closed" || s.notBegun)) && new Set(said.map((s) => s?.word)).size > 1;
+    });
+    if (list.length === 1) { Object.assign(list[0], { field: "workflow_stage", rank: PATTERN_RANK, guessed: true }); byWords ||= list[0].head; }
+  }
+
   // ── amounts that the portal has no column for: worth a word, unlike a serial number or a remark ──
   const unusedAmounts = [];
   for (const t of tables) for (const [i, c] of t.cols.entries()) {
@@ -160,7 +202,20 @@ export function readList(buffer, ctx) {
     const filled = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && key(x.v)), said = filled.map((x) => (isDate(x) || /%/.test(String(x.z ?? "") + x.v) ? {} : { n: typeof x.v === "number" ? x.v : readNumber(amountCell(x).text), currency: amountCell(x).currency }));
     if (!filled.length || said.filter((x) => typeof x.n === "number").length < 0.5 * filled.length) continue;
     const unit = splitUnit(withCodes(c.head)) || foreignUnit(withCodes(c.head));
-    if (unit?.currency || said.some((x) => x.currency) || MONEY_WORD.test(c.head)) { c.idleAmount = true; c.idleCurrency = unit?.currency; if (!unusedAmounts.includes(c.head)) unusedAmounts.push(c.head); }
+    if (unit?.currency || said.some((x) => x.currency) || MONEY_WORD.test(c.head) || MONEY_WORD.test(writtenOut(key(c.head)))) { c.idleAmount = true; c.idleCurrency = unit?.currency; if (!unusedAmounts.includes(c.head)) unusedAmounts.push(c.head); }
+  }
+
+  // ── what each column could be: the fields that its cells can fill, the present one first of all ──
+  const headings = new Map(), serial = /^(sr|s|ser|no|nr)?\.? ?(#|no\.?|\/n)?$/i, dateIn = (x) => isDate(x) || (typeof x.v === "string" && /\d/.test(x.v) && fits("start_date", x, isDate));
+  for (const t of tables) for (const [i, c] of t.cols.entries()) {
+    const before = headings.get(key(c.head));
+    if (!c.head || (!c.field && !c.chosen && serial.test(c.head)) || (before && (before.field || !c.field))) continue;
+    const filled = t.rows.map(([, row]) => row[i]).filter((x) => x && x.t !== "e" && key(x.v)), most = (test) => filled.length > 0 && filled.filter(test).length >= 0.5 * filled.length;
+    const kind = most(dateIn) ? "date" : most((x) => fits(BUDGET, x, isDate)) ? "number" : "text";
+    const could = filled.length ? [...CHOICES[kind], "notes"].filter((f) => (f !== "priority" || most((x) => fits(f, x, isDate)))
+      && (f !== "pct_complete" || most((x) => { const n = typeof x.v === "number" ? x.v : readNumber(amountCell(x).text); return n >= 0 && n <= 100; }))) : [];
+    if (c.field && !could.includes(c.field)) could.unshift(c.field);
+    headings.set(key(c.head), { head: c.head, field: c.field || "", fills: c.fills, beside: c.beside, newer: c.newer, chosen: !!c.chosen, guessed: c.guessed || (c.field === "name" && c.rank >= PATTERN_RANK), asSite: !!c.regionAsSite, could, example: filled.length ? shown(filled[0]).slice(0, 60) : "", known: knownWithoutColumn(c.head) });
   }
 
   // ── how the whole file writes dates and decimals ──
@@ -223,7 +278,9 @@ export function readList(buffer, ctx) {
   for (const t of tables) for (const [r, why, text, sheet] of t.skipped) leftRow(place(t, r), `${place(t, r)}: ${why === "twice" ? `${text} is already on the sheet ${sheet}` : `“${text}” is a ${why}`}, so the row was left out`,
     `${why}\n${sheet || ""}`, (n, a, b) => why === "twice" ? `${n} projects are already on the sheet ${sheet}, so these rows were left out (${a} to ${b})` : `${n} rows hold only a ${why} and were left out (${a} to ${b})`);
 
-  const rows = [];
+  // What was paid out is what the work has cost, when the list has no cost of its own; what a contractor received is not.
+  const paidIsCost = (t) => !t.cols.some((c) => c.field === "actual_cost") && t.cols.some((c) => c.field === "payments_made" && !/receiv|rec'?d|collect|receipt/i.test(c.head));
+  const rows = [], pairs = new Map(), olderOf = (t, c) => t.cols.find((x) => x.field === c.field && x.turn === c.turn + 1);
   // The amounts above a row, in all and since the last line with totals: a line that repeats their sum is no project.
   // the lead word "total" needs no more than one; a line without its ID, or one named like a place above it, needs two.
   const above = new Map(), near = (n, sum) => Math.abs(n - sum) <= 0.02 + 0.001 * sum;
@@ -233,9 +290,13 @@ export function readList(buffer, ctx) {
   const add = (t, f) => { if (!above.has(t)) above.set(t, [fresh(), fresh()]); for (const a of above.get(t)) { a.n++; for (const x of ["campus", "sector_name", "region_name", "cost_center_name"]) if (f[x]) a.places.add(key(f[x])); for (const x of MONEY) a.sums[x] = (a.sums[x] || 0) + (f[x] || 0); } };
   for (const t of tables) for (const [r, cells] of t.rows) {
     const row = { at: place(t, r), f: {}, tol: {} }, f = row.f, unread = new Set();
-    t.cols.forEach((col, i) => {
+    // Of two columns for the same thing the newer one comes first; an amount of 0 in it leaves the word to the original one.
+    const inTurn = t.cols.map((col, i) => [col, i]); if (t.cols.some((c) => c.turn)) inTurn.sort(([a], [b]) => (a.turn || 0) - (b.turn || 0));
+    const from = {};
+    inTurn.forEach(([col, i]) => {
       const { head, field } = col, cell = cells[i];
-      if (!field || (f[field] !== undefined && f[field] !== null)) return;                          // the first filled of two equal columns
+      if (!field || (f[field] !== undefined && f[field] !== null && !(col.turn && MONEY.has(field) && f[field] === 0 && cell && numberIn(cell) > 0))) return;       // the first filled of two equal columns
+      if (col.turn !== undefined && cell) from[field] = head;
       if (!cell) { f[field] ??= null; return; }
       const v = cell.v, number = typeof v === "number", date = isDate(cell), text = shown(cell);
       const leave = (why, many) => { note(row.at, `${row.at}: “${short(text)}” under ${head} ${why} and was left out`, `${head}\n${why}`, many || ((n, a, b) => `${n} cells under ${head}: ${why.replace(/^is not/, "not").replace(/^is /, "")}, left out (${a} to ${b})`)); unread.add(field); };
@@ -282,20 +343,22 @@ export function readList(buffer, ctx) {
         f[field] = y === "yes";
       } else if (field === "workflow_stage") {
         if (!key(text)) { f[field] ??= null; return; }
-        const yes = col.yesNo && YES_NO.get(key(v)), s = yes ? { stage: yes === "yes" ? "approved" : "identified", word: "" } : readStage(text);
+        const yes = col.yesNo && YES_NO.get(key(v)), s = yes ? { stage: yes === "yes" ? "approved" : "identified", word: "" } : readStage(text, ctx.words?.[statusKey(text)]);
         if (!s) {
           // no stage of the portal: the plan decides, and says so in place of this note
           leave("is not a known value");
-          row.oddStage = { said: short(text), head, note: notes.length - 1 };
+          row.oddStage = { said: short(text), key: statusKey(text), head, note: notes.length - 1 };
           return;
         }
         f[field] = s.stage;
-        row.stage = { ...s, said: short(text.replace(/^(?:stage |phase )?\d{1,2} ?[-–.:)] ?/i, "")), own: OWN_STAGE_WORDS.has(s.word) };
+        if (s.late) row.mark ||= { head, said: short(text) };
+        row.stage = { ...s, said: short(text.replace(/^(?:stage |phase )?\d{1,2} ?[-–.:)] ?/i, "")), key: statusKey(text), own: !s.chosen && OWN_STAGE_WORDS.has(s.word), yesNo: !!yes };
       } else if (field === "priority" || field === "manual_schedule_flag" || field === "manual_budget_flag") {
         const words = field === "priority" ? PRIORITIES : field === "manual_schedule_flag" ? SCHEDULE_WORDS : BUDGET_WORDS, w = key(text);
         if (!w) { f[field] ??= null; return; }
         if (!words.has(w)) return leave("is not a known value");
         f[field] = words.get(w) || null;
+        if (field === "manual_schedule_flag" && !col.own) row.mark = { head, said: short(text) };          // the list's own mark ("Red"), not a choice made in the portal
         if (field === "priority" && !OWN_PRIORITY_WORDS.has(w)) row.prioritySaid = short(text);
       } else {
         // text: a number keeps the look it has in the file (001), a date becomes yyyy-mm-dd
@@ -319,27 +382,35 @@ export function readList(buffer, ctx) {
       }
       delete f[BUDGET];
     }
+    row.paidIsCost = paidIsCost(t);
     row.noRecommended = !budget && !t.cols.some((c) => c.field === "df_recommended_amount");
+    // "TOTAL" may stand in a column that is not used
+    const lead = !f.code && !f.name ? cells.find((x) => x && typeof x.v === "string" && key(x.v)) : null;
+    if (lead && (totalsLine("", shown(lead), true, false) || /^(?:grand |sub-?)?totals?\b/i.test(shown(lead)))) { leftRow(row.at, `${row.at}: “${short(shown(lead))}” is a line with totals, so the row was left out`, "totals", (n, a, b) => `${n} lines with totals were left out (${a} to ${b})`); continue; }
     if (!f.code && !f.name) { note(row.at, `${row.at}: no Project ID and no Project Name, so the row was left out`, "nameless", (n, a, b) => `${n} rows have no Project ID and no Project Name and were left out (${a} to ${b})`); continue; }
     const total = totalsLine(f.code, f.name, Object.entries(f).every(([field, v]) => v == null || v === "" || field === "code" || field === "name" || field === "pct_complete" || MONEY.has(field)), asSum(t, f));
     if (total) { leftRow(row.at, `${row.at}: “${short(total)}” is a line with totals, so the row was left out`, "totals", (n, a, b) => `${n} lines with totals were left out (${a} to ${b})`); if (above.has(t)) above.get(t)[1] = fresh(); continue; }
     add(t, f);
+    for (const c of t.cols) if (c.turn === 0) { const older = olderOf(t, c), used = from[c.field]; const p = pairs.get(c.head) || { newer: c.head, older: older?.head, field: c.field, new: 0, old: 0 }; if (used) p[used === c.head ? "new" : "old"]++; pairs.set(c.head, p); }
     if (!f.name) row.noName = true;
     rows.push(row);
   }
   const found = rows.length;
   if (found > MOST_PROJECTS) rows.length = MOST_PROJECTS;
 
-  /** The first filled cell of a column, as an example of what it holds. */
-  const example = (t, i) => { const r = t.rows.find(([, row]) => row[i] && shown(row[i])); return r ? shown(r[1][i]).slice(0, 60) : ""; };
-  const map = tables.flatMap((t) => t.cols.map((c, i) => c.head && { head: c.head, field: c.field, fills: c.fills, beside: c.beside, own: c.own, guessed: c.guessed || (c.field === "name" && c.rank >= PATTERN_RANK), example: example(t, i) }).filter(Boolean));
-  const cols = tables.flatMap((t) => t.cols), headOf = (field) => cols.find((c) => c.field === field)?.head || "";
+  const cols = tables.flatMap((t) => t.cols), headOf = (field) => (cols.find((c) => c.field === field && !c.turn) || cols.find((c) => c.field === field))?.head || "";
   const distinct = (list, by = (x) => x) => [...new Map(list.map((x) => [by(x), x])).values()];
   return { rows, notes, facts: {
-    sheets: [...new Set(tables.map((t) => t.sheet))], sheetCount, columns: distinct(map, (c) => key(c.head) + "\n" + (c.field || "")), unusedSheets, unusedAmounts, unusedColumns: distinct(cols.filter((c) => c.head && !c.field && !unusedAmounts.includes(c.head)).map((c) => c.head)).filter((h) => !/^(sr|s|ser|no|nr)?\.? ?(#|no\.?|\/n)?$/i.test(h)),
+    sheets: [...new Set(tables.map((t) => t.sheet))], sheetCount, columns: [...headings.values()], unusedSheets, unusedAmounts, unused: [...headings.values()].filter((c) => !c.field), paidIsCost: tables.some(paidIsCost), siteFrom: cols.find((c) => c.regionAsSite)?.head || "",
+    noBudget: rows.length > 0 && !cols.some((c) => BUDGETS.has(c.field)),
+    has: [...new Set(cols.flatMap((c) => (c.field === BUDGET ? c.fills : [c.field])).filter(Boolean))],
     budgets: distinct(cols.filter((c) => c.field === BUDGET), (c) => c.head).map(({ head, fills, beside }) => ({ head, fills, beside })),
     guessedNames: distinct(cols.filter((c) => c.guessed || (c.field === "name" && c.rank >= PATTERN_RANK)).map((c) => c.head)),
-    managerHead: headOf("manager"), approvedHead: headOf("bac"), hasProgress: cols.some((c) => c.field === "pct_complete"),
+    // the list's own heading of every column that is used ("Award value" → bac), for the assistant and the pages
+    heads: Object.fromEntries([...new Set(cols.map((c) => c.field).filter(Boolean))].flatMap((f) => (f === BUDGET ? (cols.find((c) => c.field === BUDGET && !c.turn)?.fills || []).map((x) => [x, headOf(BUDGET)]) : [[f, headOf(f)]])).filter(([, head]) => head)),
+    // two columns for one thing: which one counts where; and who leads the projects, when only the names in a column tell it
+    pairs: [...pairs.values()].filter((p) => p.new && p.older), managerByNames: byNames, stageByWords: byWords, askManager,
+    managerHead: headOf("manager"), paidHead: headOf("payments_made"), approvedHead: headOf("bac"), hasProgress: cols.some((c) => c.field === "pct_complete"),
     converted: [...converted], adopted, assumed: assumedHeads.size ? { currency: assumed, heads: [...assumedHeads], like: cols.find((c) => (c.currency === assumed && !c.soft && !c.byLine) || c.idleCurrency === assumed)?.head } : null, leftOut: [...leftOut], unitLines: [...unitLines.values()], shares: [...shares], roughDates: [...rough],
     // amounts without a unit anywhere, and dates that could be read both ways: the visitor can correct how they are read
     free: { heads: distinct(free.map((x) => x.head)), scale: plain, currency: assumed || currency }, dates: order.open && { example: order.open, dayFirst },

@@ -57,7 +57,7 @@ export function startMarkup({ seed, minutes, pages }) {
   const min = (n) => `${n} minute${n === 1 ? "" : "s"}`;
   const facts = [[c.projects, "projects in this year's plan"], [c.all, c.years === 10 ? "projects over ten years" : `projects over ${c.years} years`], [pages, "pages, every one works"]];
   return `<div id="front" class="dm-entry f-v" data-role="pmo"><div class="f-page">
-<header class="f-top"><div class="f-brand">${MARK}<div><b>${esc(PRODUCT)}</b><small>Interactive demo, invented data</small></div></div>
+<header class="f-top"><div class="f-brand">${MARK}<div><b>${esc(PRODUCT)}</b><small>Interactive demo<span>, invented data</span></small></div></div>
 <div class="f-by"><span>Designed and built by <b>${esc(OWNER)}</b></span><a class="f-hire" href="${OWNER_URL}" target="_blank" rel="noopener noreferrer" data-cta="entry"><span>Contact me<em> on Upwork</em></span><span aria-hidden="true">↗</span></a></div></header>
 <div class="f-load" role="progressbar" aria-label="Loading the portal" aria-valuemin="0" aria-valuemax="100"><i></i></div>
 <main>

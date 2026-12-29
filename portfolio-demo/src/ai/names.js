@@ -1,5 +1,6 @@
 // Which projects, people, sites, suppliers or codes a question names, however they are typed: "skills lab", "the exam hall",
 // "nadia", "Riversde", "ET.272010-05". What is found is taken out of the question; `rest` is what remains to be understood.
+import { headsOf } from "./ownWork.js";
 import { GENERIC_WORDS, NO_PREFIX, QUESTION_WORDS, STOP_WORDS, corrected, sameWord, wordsOf } from "./say.js";
 
 const TITLES = /^(dr|mr|mrs|ms|engr|prof|professor|sir|madam|miss)$/;
@@ -44,8 +45,8 @@ function indexOf(v) {
     const plain = STOP_WORDS.has(w) || /^\d$/.test(w) || w.length < 2;
     return plain ? 0 : (1 / (count[`${e.kind}/${w}`] || 1)) * (e.kind === "site" && e.words.length === 1 ? 1 : e.kind !== "site" && e.kind !== "person" && places.has(w) ? 0.3 : e.kind === "supplier" && i ? 0.35 : GENERIC_WORDS.has(w) || QUESTION_WORDS.has(w) || MORE_WORDS.has(w) ? 0.3 : COMMON.has(w) ? 0.45 : 1);
   });
-  const all = new Set([...COMMON, ...list.flatMap((e) => e.words)]), known = new Set(list.flatMap((e) => (e.kind === "proposal" ? [] : e.words)).filter((w) => w.length > 3));
-  return (v.names = { list, known, all, sites: new Set(list.filter((e) => e.kind === "site").flatMap((e) => e.words)) });
+  const own = new Set(headsOf(v).words), all = new Set([...COMMON, ...own, ...list.flatMap((e) => e.words)]), known = new Set(list.flatMap((e) => (e.kind === "proposal" ? [] : e.words)).filter((w) => w.length > 3));
+  return (v.names = { list, known, all, own, sites: new Set(list.filter((e) => e.kind === "site").flatMap((e) => e.words)) });
 }
 
 /** Names in a text. `wide` also looks into SAP's ten years (only when the question is about SAP or an earlier year). */
@@ -70,7 +71,7 @@ export function findNames(text, v, { wide = false } = {}) {
   }).replace(/\b(4\d{9})\b/g, (_, n) => { const hit = v.rows("inventory_items").some((x) => String(x.po_number) === n); if (hit) out.pos.push(n); else out.unsure.push(n); return " "; });
 
   // Every word once: right as typed, or put right to a word that is known.
-  const words = wordsOf(t).map((w) => (STOP_WORDS.has(w) || QUESTION_WORDS.has(w) || MORE_WORDS.has(w) || ix.known.has(w) || w.length < 5 ? w : corrected(w, ix.known, 5) || w));
+  const words = wordsOf(t).map((w) => (ix.own.has(w) || STOP_WORDS.has(w) || QUESTION_WORDS.has(w) || MORE_WORDS.has(w) || ix.known.has(w) || w.length < 5 ? w : corrected(w, ix.known, 5) || w));
   const take = (e, i, n) => {
     const bag = { project: out.projects, past: out.past, proposal: out.proposals, site: out.sites, person: out.people, supplier: out.suppliers }[e.kind];
     if (bag && !bag.includes(e.row)) bag.push(e.row);

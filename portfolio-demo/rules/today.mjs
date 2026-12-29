@@ -2,7 +2,6 @@
 // and the switches the demo sets for itself. Same form as in ../brand.mjs: [name, pattern, replacement].
 export const TODAY_RULES = [
   // ── switches ──
-  ["flags: All Projects", 'export const ALL_PROJECTS_ON = import.meta.env?.BASE_URL === "/riphah-pmo-portal/preview/";', "export const ALL_PROJECTS_ON = true;"],
   // The demo has its own guided tour: the portal's buttons ("Take the tour", the assistant's offer) open it, and the
   // portal's own tours, invitation and Simulation stay out of the page.
   ["flags: tours on", "export const TOURS_ON = PREVIEW;", "export const TOURS_ON = true;"],
@@ -17,6 +16,28 @@ export const TODAY_RULES = [
   // The demo's shell drives the portal through this object (guided tour, "back to where I was", statistics).
   ["App: navigation for the demo", "tutorial_last_step: i + 1 }); },\n  };\n",
     "tutorial_last_step: i + 1 }); },\n  };\n  if (window.__DEMO__) { window.__DEMO__.nav = { ...tourNav, setPage: navigateToPage, closeProject: () => setSelectedProjectId(null), setTab: (pg, tab) => { if (pg === 'cmd') { setDashTab(null); requestAnimationFrame(() => setDashTab(tab)); } }, openUpdates: (id) => { setDiscussionProjectId(id); navigateToPage('upd'); }, openReview: (id) => { deepReviewId.current = id; navigateToPage('review'); }, openReport: (id) => { setReportPopupDone(true); setReportsPinned(true); setOpenReport(id); setPage('reports'); } }; window.__DEMO__.view = { page, projectId: selectedProjectId }; window.__DEMO__.openProject = openProject; window.__DEMO__.onView?.(page, selectedProjectId); }\n"],
+  // "Head PMO Approved" stands on one line in the list of proposals.
+  ["PmoReview: room for the status", /(key:"status", label:"[^"]*", width:)150(?=, render:\(r\) => r\.queue === "manage")/, (_, head) => `${head}172`],
+  // On a narrow phone the label of the peak month steps aside for the "Today" tag: 34 + 22 px are half of each, 8 px stay between them.
+  ["Cashflows: peak label beside the Today tag", /(\{\{ value:`Peak · \$\{fmtM\(totals\.peak\.total\)\}`, position:"top", offset:8,)/, (_, head) => head + ` dx: (() => {
+                      const now = monthly.findIndex((x) => x.label === nowLabel), peak = monthly.findIndex((x) => x.month === totals.peak.month);
+                      const need = 64 - Math.abs(peak - now) * Math.max(0, (mW || 300) - mY - mYc - 8) / monthly.length;
+                      return now < 0 || peak === now || need <= 0 ? 0 : Math.sign(peak - now) * Math.min(28, need); })(),`],
+  // One site only: it is not counted ("28 projects, 12 approved").
+  ["Sites: a single site is not counted", '"s"} across ${nCamp} campus${nCamp === 1 ? "" : "es"}, ${k.approved', '"s"}${nCamp > 1 ? ` across ${nCamp} campuses` : ""}, ${k.approved'],
+  // Activity Log: the seven days begin at the office's midnight, so the figures stay the same during a visit.
+  ["Activity Log: whole days", "const recent = entries.filter(e => now - new Date(e.created_at) < 7 * DAY);",
+    'const recent = entries.filter(e => new Date(e.created_at) >= Date.parse(new Date(now + 5 * 3600000).toISOString().slice(0, 10) + "T00:00:00+05:00") - 6 * DAY);'],
+  // Activity Log, an import: what the page notes for itself is not shown ("has", "heads", "late", the number of the backup).
+  ["Activity Log: an import in plain words", '"label", "changed", "search_vector", "content_hash", "file_path", "sort_order", "source_row"]);',
+    '"label", "changed", "search_vector", "content_hash", "file_path", "sort_order", "source_row", "snapshot_id", "has", "heads", "late"]);'],
+  ["Activity Log: an import, projects before", 'due_date: "Due date", done: "Done", done_at: "Done at", removed: "Removed",', 'due_date: "Due date", done: "Done", done_at: "Done at", removed: "Removed", projects_in_snapshot: "Projects before", filename: "File",'],
+  // Moving looks: a new size empties the canvas (an opaque one turns black). It is painted again in the same frame, so a slow machine never shows that.
+  ["living: paint at once, the helper", '  const redrawIfStill = () => {', '  const repaint = () => { if (host && !lost && (mode === "gl" || mode === "2d")) drawNow(now()); };\n  const redrawIfStill = () => {'],
+  ["living: paint at once, resized", "resized() { if (!started || !host) return; size(); measure(); redrawIfStill(); },",
+    "resized() { if (!started || !host) return; const emptied = size(); measure(); if (emptied && !calm && !frozen) repaint(); redrawIfStill(); },"],
+  ["living: paint at once, lower resolution", "guardSevere = guardSevere || !!severe; size(); measure(); },", "guardSevere = guardSevere || !!severe; const emptied = size(); measure(); if (emptied) repaint(); },"],
+  ["living: paint at once, moving again", "fpsCap = Math.min(fpsCap, 20); size(); measure(); handle._wake(); },", "fpsCap = Math.min(fpsCap, 20); const emptied = size(); measure(); if (emptied) repaint(); handle._wake(); },"],
   // ── people: the names the portal falls back to when Team & About has none ──
   ["team: head", /"Mr\. Yahya Khan"/g, '"Dr. Ayesha Hartley"'],
   ["team: manager", /"Mr\. Owais Javed"/g, '"Usman Clarke"'],
@@ -27,7 +48,7 @@ export const TODAY_RULES = [
   ["GoogleAccessList: super admin", /only the super admin \(Abdullah Azhar\)/g, "only the super admin"],
   // The deadline e-mail's standing copies: five colleagues of the invented office.
   ["App: deadline copies", /\["owais\.javed@riphah\.edu\.pk","abdullah\.azhar@riphah\.edu\.pk",\s*"usman\.ahmad@riphah\.edu\.pk","atisham\.haq@riphah\.edu\.pk",\s*"minhaj\.hussain@riphah\.edu\.pk"\]/,
-    '["u.clarke@example.org","h.penrose@example.org","s.merriman@example.org","t.ainsworth@example.org","m.ashworth@example.org"]'],
+    '["u.clarke@university.example","h.penrose@university.example","s.merriman@university.example","t.ainsworth@university.example","m.ashworth@university.example"]'],
   // ── places ──
   ["PDD sites", /const PDD_CAMPUS = \{[^}]*\};/, 'const PDD_CAMPUS = { "northbridge campus":"Northbridge", "lakeside campus":"Lakeside", "hillview college":"Hillview", "riverside teaching hospital":"Riverside Hospital" };'],
   ["PastProjects: sites", /const CAMPUS_FIX = \{[^}]*\};/, 'const CAMPUS_FIX = { "north bridge":"Northbridge", "lake side":"Lakeside", "hill view":"Hillview", "riverside":"Riverside Hospital", "east gate":"Eastgate", "west field":"Westfield" };'],
@@ -49,7 +70,7 @@ export const TODAY_RULES = [
   ["IDs: benefit example", 'placeholder="IT.271107-01"', 'placeholder="ET.272010-01"'],
   ["IDs: project example", '"e.g. RU.272107-01"', '"e.g. EU.271030-01"'],
   // ── addresses and words on screen ──
-  ["sign-in domain", /(?<![@\w.])riphah\.edu\.pk/g, "example.org"],
+  ["sign-in domain", /(?<![@\w.])riphah\.edu\.pk/g, "university.example"],
   ["App: about, data", "Kept in a secure cloud database in Singapore; each role sees only what it is allowed to", "In your own secure cloud database; each role sees only what it is allowed to"],
   // ── windows that open by themselves at sign-in stay closed: the start screen, the tour and a change of role come first ──
   // (one quiet card per role instead: src/demoNotice.js)

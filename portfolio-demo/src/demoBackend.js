@@ -20,6 +20,7 @@ import { makeTriggers } from "./demoTriggers.js";
 import { logLine } from "./demoLog.js";
 import { startNotice } from "./demoNotice.js";
 import { freshRun } from "./demoSync.js";
+import { outdated } from "./ai/outdated.js";
 
 export const SUPA_ORIGIN = "https://api.demo.invalid";
 
@@ -114,8 +115,8 @@ const ENUMS = Object.freeze({
   risk_category: ["financial", "schedule", "technical", "vendor", "regulatory", "resource", "safety"],
   past_status: ["open", "closing", "closed"],
   project_priority: ["top_priority", "first_priority", "second_priority", "third_priority", "carry_forward"],
-  schedule_flag: ["not_started", "on_time", "delayed"],
-  budget_flag: ["not_started", "within", "over"],
+  schedule_flag: ["not_started", "on_time", "delayed", "no_dates", "not_known"],
+  budget_flag: ["not_started", "within", "over", "not_known"],
   cashflow_bucket: ["capex", "pmdc", "investment"],
 });
 const ENUM_COLS = Object.freeze({
@@ -632,6 +633,7 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
     if (src === null) throw unsupported(`table ${table}`);
     st.reads++;
     let rows = applyFilters(src, [...params], table);
+    if (table === "ai_daily") rows = rows.filter((r) => !outdated(r, tables));      // the page then asks for a new briefing
     rows = applyOrder(rows, params.get("order"), table);
     let offset = intParam(params.get("offset"), "offset") || 0;
     let limit = intParam(params.get("limit"), "limit");

@@ -28,7 +28,8 @@ export const groups = {
     await w.locator('input[aria-label="Amount before tax"]').fill("12000"); await w.locator('input[aria-label="Tax deducted"]').fill("600");
     await w.locator('input[aria-label="Paid to"]').fill("Apex Engineering Services"); await w.locator('input[aria-label="What for"]').fill("Second stage bill");
     await A.shot("quick-2");
-    await A.press(w.getByRole("button", { name: "Add payment" }), { ms: 1300 });
+    A.ok(await w.getByRole("button", { name: "Add payment" }).count() === 2, "while a payment is typed, the button at the foot adds it too");
+    await A.press(w.getByRole("button", { name: "Add payment" }).last(), { ms: 1300 });
     const pays = (await A.rows("project_payments")).filter((r) => r.project_id === STORY), added = pays.find((r) => r.particulars === "Second stage bill"), p2 = await A.row("projects", (r) => r.id === STORY);
     A.ok(pays.length === pay0.length + 1 && added && near(added.net, 11400 * rate) && added.source === "Entered in the portal", "a payment is stored with its net amount", added);
     A.ok(near(p2.payments_made, pays.reduce((s, r) => s + Number(r.net), 0) + Math.max(0, p0.payments_made - pay0.reduce((s, r) => s + Number(r.net), 0))), "Payments Made is the total of the payments (net)", [p2.payments_made, p0.payments_made]);

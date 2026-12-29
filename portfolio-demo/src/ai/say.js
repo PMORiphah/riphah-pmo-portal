@@ -45,6 +45,9 @@ export function inVisitorWords(text) {
   return w.office === "PMO" ? s : s.replace(/\bPMO\b/g, w.office);
 }
 
+/** "What does the PMO want from me?", "did anyone ask me for an update?", "do I owe anyone an answer?" */
+export const ASKS_ME = / (?:wants?|wanted|needs?|needed|expects?|expected|require[sd]?|asks?|asked|asking|request(?:s|ed)?|waits?|waiting)(?: \w+){0,4} (?:from|of|for|on) me | (?:asks?|asked|asking|chas(?:ed?|ing)|remind(?:ed|ing)?) me | do i owe | (?:am i|are we) (?:being )?(?:asked|chased) | (?:requests?|questions?|reminders?) (?:\w+ )?(?:for|to) me | have i been asked | requests? (?:open |waiting )?for me | (?:have|has|did|do) i (?:\w+ )?(?:to )?(?:answer|answered|reply|replied|respond)(?: \w+){0,4} (?:pmo|office|anyone|anybody|everyone|everything|request|requests) /;
+
 // ── stages ──
 export const STAGE = { pdd_not_submitted: "Proposal not submitted", identified: "Proposal submitted", df_review: "Finance review", ed_review: "Executive review",
   mt_review: "Management review", approved: "Approved", closed: "Closed" };

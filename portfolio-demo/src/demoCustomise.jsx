@@ -32,6 +32,7 @@ const CSS = `
 .mc-main{padding:16px 16px 0;min-width:0}
 .mc-main small{display:block;color:var(--muted);font-size:11.5px}
 .mc-main b{display:block;font-family:var(--face),Inter,sans-serif;font-weight:var(--face-w);letter-spacing:var(--face-s);font-size:calc(29px*var(--face-k,1));line-height:1.15;margin:3px 0 11px;white-space:nowrap;font-variant-numeric:lining-nums}
+.mc-prev[data-look^="original"] .mc-main b{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;letter-spacing:-.012em;font-size:26px}
 .mc-main i{display:block;height:7px;border-radius:9px;margin-top:6px;transition:background .3s}
 .mc-main small.l{margin-top:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mc-body{flex:1;overflow:auto;overscroll-behavior:contain;padding:2px 24px 26px;margin-top:16px;border-top:1px solid var(--line)}
@@ -80,7 +81,7 @@ const CSS = `
 .mc-f>div{display:flex;gap:10px;justify-content:space-between}
 @media (max-width:600px){
   .mc{inset:auto 0 0;width:auto;height:92dvh;border-left:0;border-top:1px solid var(--line);border-radius:20px 20px 0 0;animation-name:mcUp}
-  .mc-h{padding:10px 8px 8px 18px}.mc-prev{margin:0 18px;height:136px;grid-template-columns:158px 1fr}.mc-main b{margin-bottom:6px;font-size:calc(25px*var(--face-k,1))}.mc-side>div{height:34px;margin-bottom:6px}
+  .mc-h{padding:10px 8px 8px 18px}.mc-prev{margin:0 18px;height:136px;grid-template-columns:158px 1fr}.mc-main b{margin-bottom:6px;font-size:calc(25px*var(--face-k,1))}.mc-prev[data-look^="original"] .mc-main b{font-size:23px}.mc-side>div{height:34px;margin-bottom:6px}
   .mc-body{padding:0 18px 22px;margin-top:12px}.mc-f{padding-left:18px;padding-right:18px}.mc-marks{grid-template-columns:repeat(4,1fr)}.mc-up{grid-column:1/-1;height:44px}.mc-dot{width:36px;height:36px}.mc-sw{flex-wrap:wrap}.mc-sw>span{flex:1 0 100%}
 }
 @media (max-height:640px){.mc-prev{display:none}}
@@ -110,6 +111,7 @@ export function Customise({ brand, onApply, onClose, onList }) {
   useEffect(() => { document.addEventListener("keydown", keys, true); return () => document.removeEventListener("keydown", keys, true); });
   const set = (k, v) => { setCopied(""); setB((x) => ({ ...x, [k]: v })); };
   const wear = (id) => { setCopied(""); window.__FRONT__?.face?.(id); setLook(id); };
+  const back = isDefault(b) && !isDefault(brand);      // the preview is back at the defaults, the portal behind it not yet
   const L = LOOKS[look], own = !L.theme, day = look === "original-light", pal = paletteOf(b);
   const ink = day ? pal.navy : "#FFFFFF", second = day ? pal.blue : own ? pal.gold : L.river.in[0];
   const bars = own ? [pal.gold, pal.blueBright, L.river.out[2]] : [L.river.out[0], L.river.out[1], L.river.out[2]];
@@ -210,9 +212,9 @@ export function Customise({ brand, onApply, onClose, onList }) {
           </div>}
         </div>
         <div className="mc-f">
-          <div><button type="button" className="mc-btn pri" data-mc="apply" onClick={apply}>Apply to the portal</button><button type="button" className="mc-btn" onClick={onClose}>Cancel</button></div>
+          <div><button type="button" className="mc-btn pri" data-mc="apply" onClick={apply}>{back ? "Apply the defaults" : "Apply to the portal"}</button><button type="button" className="mc-btn" onClick={onClose}>Cancel</button></div>
           <div><button type="button" className="mc-link" data-mc="link" onClick={copy} aria-live="polite">{copied || "Copy a link to this version"}</button>
-            <button type="button" className="mc-link" data-mc="defaults" disabled={isDefault(b)} onClick={() => { setCopied(""); setB({ ...DEFAULTS }); }}>Back to defaults</button></div>
+            <button type="button" className="mc-link" data-mc="defaults" disabled={isDefault(b)} onClick={() => { setCopied(""); setB({ ...DEFAULTS }); }}>{back ? "Defaults chosen, now apply them" : "Back to defaults"}</button></div>
         </div>
       </div>
     </>

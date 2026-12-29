@@ -106,23 +106,22 @@ function typedFigures(before) {
 // ── a first monthly plan ──
 const MONTHS = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, 6 + i, 1)).toISOString().slice(0, 10));                    // the demo's fiscal year
 const dayNo = (iso) => Date.parse(iso + "T00:00:00Z") / 864e5, PRIORITY = { top_priority: "1st Priority", second_priority: "2nd Priority", third_priority: "3rd Priority" };
-/** Project lists hardly ever have a month-by-month plan. The recommended budget of each project is spread evenly over its planned days in
- *  this fiscal year, the first plan a project office would draw up; the preview and the page say so. Projects without a budget or dates get none. */
+/** Project lists hardly ever have a month-by-month plan. The recommended budget of each project is spread evenly over its planned days, from
+ *  planned start to planned finish; the months of this fiscal year are kept, what falls before or after it is told beside the chart
+ *  (outsideYear in performance.js). Without dates it is spread over the fiscal year; with one date, from or to that day. */
 function evenPlan(ids) {
   const wanted = new Set(ids), named = new Set(tables.project_cashflows.filter((r) => wanted.has(r.project_id) && !String(r.id).startsWith(EVEN)).map((r) => r.project_id));
   const name = (t, id) => tables[t].find((x) => x.id === id)?.name || null, first = dayNo(MONTHS[0]), last = dayNo("2027-07-01"), rows = [];
   for (const p of tables.projects) {
     const amount = Math.round(num(p.df_recommended_amount));
-    if (!wanted.has(p.id) || named.has(p.id) || !isCapex(p) || !amount || !p.start_date || !p.end_date) continue;
-    const from = Math.max(first, dayNo(p.start_date)), to = Math.min(last, Math.max(dayNo(p.end_date), dayNo(p.start_date)) + 1);
-    if (to <= from) continue;
-    let given = 0;
+    if (!wanted.has(p.id) || named.has(p.id) || !isCapex(p) || !amount) continue;
+    const end = p.end_date ? dayNo(p.end_date) + 1 : last, from = p.start_date ? dayNo(p.start_date) : Math.min(first, end - 1), to = Math.max(end, from + 1), upTo = (x) => Math.round(amount * (Math.min(to, Math.max(from, x)) - from) / (to - from));
     MONTHS.forEach((month, i) => {
-      const upTo = Math.min(to, i < 11 ? dayNo(MONTHS[i + 1]) : last), sum = upTo > from ? Math.round(amount * (upTo - from) / (to - from)) : 0;
-      if (sum <= given) return;
+      const sum = !p.start_date && !p.end_date ? Math.round(amount * (i + 1) / 12) - Math.round(amount * i / 12)      // no dates at all: the same in every month
+        : upTo(i < 11 ? dayNo(MONTHS[i + 1]) : last) - upTo(dayNo(month));
+      if (sum <= 0) return;
       rows.push({ id: `${EVEN}-0000-4000-8000-${String(p.id).replace(/[^0-9a-f]/gi, "").slice(-10)}${String(i).padStart(2, "0")}`, project_id: p.id, project_name: p.name, campus: p.campus || null, sector: name("sectors", p.sector_id), organization: name("segments", p.segment_id),
-        cost_centre: name("cost_centers", p.cost_center_id), project_type: p.project_type || null, priority: PRIORITY[p.priority] || null, month, amount: sum - given, bucket: "capex", planned_start: p.start_date, planned_end: p.end_date, created_at: new Date().toISOString() });
-      given = sum;
+        cost_centre: name("cost_centers", p.cost_center_id), project_type: p.project_type || null, priority: PRIORITY[p.priority] || null, month, amount: sum, bucket: "capex", planned_start: p.start_date, planned_end: p.end_date, created_at: new Date().toISOString() });
     });
   }
   const old = tables.project_cashflows.filter((r) => wanted.has(r.project_id) && !named.has(r.project_id));
@@ -132,6 +131,7 @@ function evenPlan(ids) {
 }
 
 function settle() {
+  nameSampleManager();
   recomputeViews(tables, DAY);
   save(tables);
   window.dispatchEvent(new Event("demo-projects"));                                                 // the menu's figures and the demo bar read again
@@ -211,13 +211,24 @@ export function standIn(role, usual, t = tables) {
 }
 
 /** The sample's manager: the one a visitor is as "Project manager". */
-export const sampleManager = (t = tables) => (t.user_profiles || []).find((u) => u.username === "nfairweather" && u.is_active !== false) || null;
+const usualManager = () => seed.tables.user_profiles.find((u) => u.username === "nfairweather");
+export const sampleManager = (t = tables) => (t.user_profiles || []).find((u) => u.id === usualManager()?.id && u.is_active !== false) || null;
 /** A list without managers would leave that person with an empty portal: every second project of the list is theirs then (the preview says so). */
+const LENT = "a551", isLent = (a) => String(a.id).startsWith(LENT);
+/** … and then that person is nobody in particular: an invented name with an e-mail address would read like a person of the visitor's own firm. */
+export function nameSampleManager(t = tables) {
+  const me = sampleManager(t), usual = usualManager(), mine = me ? (t.project_assignments || []).filter((a) => a.user_id === me.id) : [];
+  if (!me || !usual) return;
+  const lent = isOwnList(t) && mine.length > 0 && mine.every(isLent), to = lent ? { full_name: "Project manager (sample)", username: "project.manager", designation: null, email: null, phone: null }
+    : { full_name: usual.full_name, username: usual.username, designation: usual.designation ?? null, email: usual.email, phone: usual.phone };
+  const other = lent ? me.full_name === usual.full_name : me.full_name === "Project manager (sample)";      // a name the visitor typed stays
+  if (other) t.user_profiles = t.user_profiles.map((u) => (u === me ? { ...u, ...to } : u));
+}
 function lendProjects(imported) {
   const me = sampleManager(), managers = new Set(tables.user_profiles.filter((u) => u.role === "project_manager").map((u) => u.id)), ids = new Set(tables.projects.map((p) => p.id));
   if (!me || !imported.length || tables.project_assignments.some((a) => managers.has(a.user_id) && ids.has(a.project_id))) return;
   const now = new Date().toISOString(), mine = imported.filter((id, i) => i % 2 === 0 && ids.has(id));
-  tables.project_assignments = [...tables.project_assignments, ...mine.map((id) => ({ id: "a551" + String(id).slice(4), project_id: id, user_id: me.id, assigned_by: null, assigned_at: now }))];
+  tables.project_assignments = [...tables.project_assignments, ...mine.map((id) => ({ id: LENT + String(id).slice(4), project_id: id, user_id: me.id, assigned_by: null, assigned_at: now }))];
 }
 
 /** The project to show off: the sample's story project while it is there, else the visitor's largest one that is under way. */

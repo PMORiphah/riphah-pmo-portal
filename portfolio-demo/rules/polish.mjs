@@ -30,8 +30,8 @@ export const POLISH_RULES = [
   ["chart: name of the gap, used", "name={`Behind plan${gapNow > 0", "name={`${gapName}${gapNow > 0"],
 
   // ── project, Timeline tab ──
-  ["timeline tab: where the purchases are", '"Procurement steps (PR, PO) and execution milestones aren\'t recorded in the portal yet, so the journey ends at approval."', '"The journey ends at approval. The purchase requests are under PRs, the work itself under WBS."'],
-  ["timeline tab: closed project", '"This project has been completed and handed over. Procurement steps (PR, PO) and execution milestones aren\'t recorded in the portal."', '"This project has been completed and handed over. Its purchase requests are under PRs, the work itself under WBS."'],
+  ["timeline tab: where the purchases are", '"Procurement steps (PR, PO) and execution milestones aren\'t recorded in the portal yet, so the journey ends at approval."', '"The journey ends at approval. The purchase requests are under Purchases, the work itself under Work plan."'],
+  ["timeline tab: closed project", '"This project has been completed and handed over. Procurement steps (PR, PO) and execution milestones aren\'t recorded in the portal."', '"This project has been completed and handed over. Its purchase requests are under Purchases, the work itself under Work plan."'],
 
   // ── small words ──
   ["purchases: one day", '`${daysBetween(t.created_at, Date.now())} days so far`', '((n) => `${n} day${n === 1 ? "" : "s"} so far`)(daysBetween(t.created_at, Date.now()))'],
@@ -64,4 +64,5 @@ export const POLISH_RULES = [
   ["presentations: headline face", '<div style={{ ...TYPE.display, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>PMO Presentations</div>', '<div style={{ ...TYPE.display, fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>PMO Presentations</div>'],
   // The budget's label at the right end of the plan curve needs as much room as it is long ("Budget 2.12M" lost half its M).
   ["SCurve: room for the budget's label", "margin={{ top: 24, right: isMobile ? 8 : 70, left: 0, bottom: 0 }}", "margin={{ top: 24, right: isMobile ? 8 : 16 + 6 * `Budget ${fmt(bac)}`.length, left: 0, bottom: 0 }}"],
+  ["Targets: title", 'title={`Set targets — ${fy === "__all__"', 'title={`Set targets · ${fy === "__all__"'],
 ];

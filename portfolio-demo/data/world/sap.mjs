@@ -66,7 +66,7 @@ export function buildSap({ uid, projects, past, benefits, inventory, seed = 2026
       let d = R() < 0.22 ? terse(it.name) : it.name;
       if (site && !d.includes(full) && (early ? R() < 0.8 : R() < 0.3)) { const long = `${d}, ${full}`; d = long.length <= 40 && R() < 0.6 ? long : `${d} ${tag}`.length <= 40 ? `${d} ${tag}` : d; }
       if (shout) d = d.toUpperCase();
-      const pre = `${org(it.centre)}.${yy}${it.centre}`, id = early ? (yy <= 19 && n % 4 === 3 ? `CPX-${yy}${String(++n).padStart(2, "0")}` : `${org(it.centre)}.${yy}-${String(++n).padStart(3, "0")}`) : `${pre}-${String((numbers[pre] = (numbers[pre] || 0) + 1)).padStart(2, "0")}`;
+      const pre = `${org(it.centre)}.${yy}${it.centre}`, id = early ? `${org(it.centre)}.${yy}-${String(++n).padStart(3, "0")}` : `${pre}-${String((numbers[pre] = (numbers[pre] || 0) + 1)).padStart(2, "0")}`;
       const age = 27 - yy, budget = amount(it.budget * (0.62 + 0.38 * ((yy - 18) / 9)) * (0.9 + R() * 0.22)), x = R();
       let released = budget, use, ordered = 0;
       if (age === 0) { released = n % 2 ? 0 : amount(budget * 0.4); use = 0; ordered = released ? half(released * 0.7) : 0; }

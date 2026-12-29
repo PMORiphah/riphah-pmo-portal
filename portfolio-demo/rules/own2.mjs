@@ -42,7 +42,7 @@ export const OWN2_RULES = [
 
   // ── Monthly Report: late projects of an own list ──
   ["reportCalc: helper for late projects", 'import { isOwnList } from "../portfolio-demo/src/live/ownData.js";\n/* ── The projects as they stood', 'import { isOwnList } from "../portfolio-demo/src/live/ownData.js";\nimport { behindPlan } from "../portfolio-demo/src/live/performance.js";\n/* ── The projects as they stood'],
-  ["reportCalc: late projects", "const attention = {\n", "const attention = {\n    behind_plan: behindPlan(capex, asAt),\n"],
-  ["BoardReport: late projects", "return <>\n    {att.approved_nothing_released.length > 0 &&", 'return <>\n    {att.behind_plan?.length > 0 && <li>Behind the plan: {att.behind_plan.map((p, i) => <span key={p.id}>{i ? "; " : ""}<b>{p.name}</b>, {p.text}</span>)}.</li>}\n    {att.approved_nothing_released.length > 0 &&'],
+  ["reportCalc: late projects", "const attention = {\n", "const attention = {\n    ...behindPlan(capex, asAt),\n"],
+  ["BoardReport: late projects", "return <>\n    {att.approved_nothing_released.length > 0 &&", 'return <>\n    {att.behind_plan?.length > 0 && <li>Behind the plan, {att.behind_count} project{att.behind_count === 1 ? "" : "s"}: {att.behind_plan.map((p, i) => <span key={p.id}>{i ? "; " : ""}<b>{p.name}</b>, {p.text}</span>)}{att.behind_count > att.behind_plan.length ? `; and ${att.behind_count - att.behind_plan.length} more` : ""}.</li>}\n    {att.approved_nothing_released.length > 0 &&'],
   ["BoardReport: nothing outstanding", "{!att.approved_nothing_released.length && !att.released_before_approval.length", "{!att.behind_plan?.length && !att.approved_nothing_released.length && !att.released_before_approval.length"],
 ];

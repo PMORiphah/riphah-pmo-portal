@@ -1,96 +1,100 @@
 # Test report
 
-Last full run: `node portfolio-demo/tests/run.mjs`, 2 Nov 2026, on the final build (5.9 MB).
+Last full run: 29 Dec 2026, on the finished page (13.4 MB, about 5.6 MB compressed), with the suites of `node portfolio-demo/tests/run.mjs`.
+They ran in groups, the visitors' lists in three groups side by side. After the first two groups one thing was added to the page (the words
+"Setting up …" while a visitor's own version is being applied); the suites it touches, entry, mine and ways, ran again after it.
 
 ## Privacy scan (runs inside every build; any match deletes the output and fails the build)
 
 ```
-privacy scan: 9 patterns, e-mail domains, 1186 name/figure fingerprints, 20 unit-code fingerprints
-dist/index.html: 5.90 MB, 0 matches
+privacy scan: 12 patterns, e-mail domains, 1304 name/figure fingerprints, 25 unit-code fingerprints
+  dist/index.html: 13.38 MB, 0 matches
+  joined.html: 13.38 MB, 0 matches
 PASS: nothing from the real deployment found
 ```
 
 What it checks:
-- **9 patterns:**
-  - the organisation's name;
-  - the real backend address and keys (JWT);
-  - the real site and e-mail domain;
-  - cloud storage;
-  - AI keys;
-  - real site codes;
-  - the real proposal system's name;
-  - the real portal's own image files.
+- **12 patterns:** the organisation's name, the real backend's address and keys, the real site and e-mail domain, the real
+  presentations site, the real sign-in's captcha, cloud storage, AI keys, real site and project codes, the name of the real proposal
+  system, the real portal's own picture files.
 - **E-mail addresses:** any address outside the reserved example domains.
-- **1,186 fingerprints** (SHA-256, one-way) of real names, places, project titles, codes and figures. They are built from a private list of 1,192 entries kept outside the repository.
-- **20 real unit codes**, compared with their exact case.
-- **Images:** every embedded image must be one the demo generated.
-- **Embedded files:** the text inside every PDF and spreadsheet is scanned too.
+- **1,304 fingerprints** (SHA-256, one-way) of real names, places, project titles, codes and figures. They come from a private list
+  that is kept outside the repository.
+- **25 real unit codes**, compared in their exact spelling.
+- **Pictures and files:** every embedded picture must be one the demo made; the text inside every PDF, Word file and spreadsheet
+  is scanned too.
+- The compressed page is unpacked again and scanned a second time ("joined").
 
 ## Suites
 
 ```
-PASS  lock: 8 pass, 0 fail
-PASS  roles: 32 pages, 0 with problems
-PASS  phone: 119 pass, 0 fail
-PASS  entry: 37 pass, 0 fail
-PASS  writes: 32 pass, 0 fail
-PASS  extras: 8 pass, 0 fail
-PASS  totals: 28 pass, 0 fail
-PASS  mine: 27 pass, 0 fail
-PASS  tour (from pmo): 24 pass, 0 fail
-PASS  tour (from project_manager): 24 pass, 0 fail
-PASS  tour (from guest): 24 pass, 0 fail
-PASS  analytics: 23 pass, 0 fail
-PASS  request log: nothing but the demo, analytics (in its test) and the visitor's own Upwork click: clean
-
-ALL PASSED
+── lock: domain lock … OK (8 pass, 0 fail)
+── assistant: assistant, in Node … OK (12538 pass, 0 fail)
+── entry: start screen … OK (86 pass, 0 fail)
+── roles: every page in the three roles … OK (40 pages, 0 with problems)
+── phone: phone … OK (119 pass, 0 fail)
+── writes: changes and reset … OK (32 pass, 0 fail)
+── extras: extras … OK (12 pass, 0 fail)
+── present: presentations … OK (38 pass, 0 fail)
+── mine: make it yours … OK (27 pass, 0 fail)
+── ways: Back button, two tabs, keyboard, other clocks … OK (45 pass, 0 fail)
+── today: every action … OK (204 pass, 0 fail)
+── import: a visitor's own list … OK (1507 pass, 0 fail)
+── totals: figures in four currencies … OK (107 pass, 0 fail)
+── tour: highlights, from the PMO … OK (115 pass, 0 fail)
+── tour: highlights, from management … OK (115 pass, 0 fail)
+── tour: full tour, from a manager … OK (385 pass, 0 fail)
+── tour-ways: ways through the tour … OK (23 pass, 0 fail)
+── tour-phone: tour on a phone … OK (54 pass, 0 fail)
+── analytics: statistics … OK (24 pass, 0 fail)
 ```
 
 | Suite | What it proves |
 |---|---|
-| lock | Starts only at its Vercel address (and preview addresses, localhost); elsewhere or framed, only the notice; the file carries its Content-Security-Policy |
-| roles | Every page each role can open renders with no console errors and no outside requests |
-| phone | 390 px, every page per role and every project tab: no sideways scrolling, no errors |
-| entry | Start screen, role choice, demo bar, role switch, reset, sign-out, tour button, link guard; desktop and phone, light and dark |
-| writes | Edits, Activity Log, views updating, role rules (PM / senior management), saving across reloads, uploads, reset |
-| extras | Welcome e-mail window, opening a document, Excel export, assistant panel |
-| totals | Dashboard, investments, cash flows, inventory, payments, assistant and the September board report equal the sums of the fictional data, recomputed independently |
-| mine | Make it yours: name, logo, colours, currency (USD / GBP / AED / PKR conversions checked against the data), words, upload, reset, defaults |
-| tour (×3) | The full tour, started as each role: 29 steps, 9 chapters, contents, back, pause, exit and resume, free exploration after leaving, the call to action |
-| analytics | Events, anonymous ids and payloads, sent only to PostHog's EU endpoint (answered by the test) |
+| lock | Opens only at its own Vercel address (its preview addresses, a file on one's own computer); elsewhere, or inside another site's page, only the notice |
+| assistant | About 170 questions of the three roles, follow-ups, typing mistakes, rude and foreign questions, and every action (brief, catch-up, drafts, search, briefing, Enhance); the expected figures are worked out from the data, in US dollars, pounds and rupees. The same for twelve lists of visitors' own, about 240 questions each |
+| entry | The start screen in five sizes, roles, looks, a slow line, no WebGL; links in a client's name; the demo bar; reset; "Make it yours"; signing out |
+| roles | Every page each role can open, without an error or a request to the outside |
+| phone | 390 × 844 with touch: every page of every role and every tab of a project, no sideways scrolling, no errors |
+| writes | Changes, the Activity Log, who may change what, saving across reloads, uploads, reset |
+| extras | The welcome e-mail, opening a document, an Excel download, the assistant, each look's own picture of the budget |
+| present | The five presentations: every slide, keys, overview, link, PDF, phone |
+| mine | A visitor's own name, logo, colours, currency and words on every page |
+| ways | Back button, reloading, two tabs with two people, the keyboard alone, blocked site data, high contrast, no movement, other time zones |
+| today | Every action of the portal in the three roles: the screen, the data behind it, the line in the Activity Log, still there after a reload, gone after the reset |
+| import | A visitor's own project list: thirty-five lists of different trades, spellings and languages, brought in through the window (two of them are refused with a clear sentence; three more are read by `tests/lists.mjs`, without a browser); afterwards the whole portal speaks of that list only, and what the list does not say is a dash, never 0 |
+| totals | Every headline figure worked out a second time from the data and compared on every page, in USD, EUR, GBP and PKR; the September report by walking the Activity Log back |
+| tour (×3) | The highlights from the PMO and from senior management, the full tour from a project manager: at every step the thing is lit, the card is whole and covers nothing |
+| tour-ways | Leaving early, carrying on, chapters, keys, pause, voice off |
+| tour-phone | The cards of the phone tour, whole and on the screen |
+| analytics | Which events are counted, that they are anonymous, and that they go to PostHog's EU address only (answered by the test) |
 
-## Request log (every address any test page asked for)
+Two more, run by hand: `tests/widths.mjs` (every page at many window widths: nothing cut, nothing outside) and
+`tests/words.mjs` (every word on every page: no short form an outsider would not understand).
+
+## Addresses the page asked for during all tests
 
 ```
-      75  localhost (the demo itself)  [GET] from lock, roles, phone, entry, writes, extras, totals, mine, tour, analytics
-      15  eu.i.posthog.com  [POST] from analytics
-       8  resources  [GET] from extras
-       7  mhjfbmdgcfjbbpaeojofohoefgiehjai  [GET] from extras
-       4  www.upwork.com  [GET] from analytics
-       2  capital-projects-portal-demo.vercel.app  [GET] from lock
-       1  capital-projects-portal-demo-git-main-someone.vercel.app  [GET] from lock
-       1  copy-of-the-demo.example  [GET] from lock
-       1  capital-projects-portal-demo.vercel.app.attacker.example  [GET] from lock
-       1  host.example  [GET] from lock
+    326  localhost
+     37  blob:
+     16  eu.i.posthog.com
+      8  capital-projects-portal-demo.vercel.app
+      8  resources
+      6  mhjfbmdgcfjbbpaeojofohoefgiehjai
+      5  www.upwork.com
+      1  capital-projects-portal-demo-git-main-someone.vercel.app
+      1  copy-of-the-demo.example
+      1  capital-projects-portal-demo.vercel.app.attacker.example
+      1  host.example
 ```
 
-What is in that log:
-- `localhost`: the demo itself.
-- `eu.i.posthog.com`: the analytics test only.
-- `www.upwork.com`: the call-to-action clicked in the analytics test.
-- `resources` and the long id: Chrome's built-in PDF viewer.
-- The `*.example` and `vercel.app` addresses: answered by the lock test itself; nothing was fetched from them.
+- `localhost` is the demo itself. `eu.i.posthog.com` comes from the statistics test only, `www.upwork.com` from the button that opens
+  the Upwork profile.
+- `resources` and the long id are Chrome's own PDF viewer.
+- The other addresses are made up by the lock and statistics tests and answered by them; nothing was fetched from there.
 
-The full log is written to `tests/out/requests.log` on every run.
+## Not tested
 
-## Live analytics check (3 Nov 2026)
-
-`node portfolio-demo/tests/live-analytics.mjs portfolio-demo/dist/index.html` on the final page, built with the
-real project token:
-- One tagged visit (`?src=claude-test`): guest role, three pages, one project, an assistant question,
-  the tour started and left, and one heartbeat.
-- Every batch the page sent was passed on unchanged to `https://eu.i.posthog.com/batch/`: 7 batches,
-  18 events, all answered HTTP 200, no page errors.
-- PostHog answers 200 even to a wrong token (it checks tokens later), so the proof is the events
-  appearing in the PostHog project (**Activity**, source `claude-test`), checked by the owner.
-- An earlier `setup_check` event (`distinct_id` `claude-setup-check`) was the connection test.
+- Real phones, Safari and Firefox (all tests ran in Chromium, phones were emulated).
+- The voice of the tour, a real graphics chip, paper from a real printer.
+- The live address after the upload.

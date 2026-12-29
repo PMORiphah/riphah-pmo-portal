@@ -61,7 +61,6 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 .row + .row::before { content: ""; position: absolute; left: 52px; right: 16px; top: 0; height: 1px; background: var(--line); }
 .glyph { flex: none; width: 20px; height: 20px; margin-right: 16px; fill: none; stroke: #8FC4F0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .glyph .bars { stroke-width: 3; }
-.row[data-site="pmo"] .glyph { stroke: var(--gold); }
 .what { flex: 1; min-width: 0; }
 .what strong { display: block; font-weight: 600; font-size: 14px; line-height: 18px; }
 .last { display: block; font-size: 13px; line-height: 18px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .25s; }
@@ -73,13 +72,16 @@ button { font: inherit; color: inherit; border: 0; background: none; padding: 0;
 
 .do { min-width: 88px; height: 32px; padding: 0 16px; border-radius: 10px; font-weight: 600; color: #241302; background: linear-gradient(#FFB061, #FF9236); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); transition: background .2s; }
 .do:hover { background: linear-gradient(#FFBE7C, #FFA04E); }
-.do.later { color: var(--text); background: rgba(190, 220, 245, .10); box-shadow: inset 0 0 0 1px rgba(170, 205, 235, .24); }
-.do.later:hover { background: rgba(190, 220, 245, .18); }
 
 .spin { display: block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(140, 200, 250, .22); border-top-color: #9AD0FF; animation: turn .9s linear infinite; }
 @keyframes turn { to { transform: rotate(1turn); } }
 
-.sync { flex: none; margin-top: 12px; }
+/* Where it goes: a quiet line below the two sites, gold like the portal in the picture. */
+.goes { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; height: 36px; font-size: 13px; line-height: 18px; color: #CBB27F; }
+.arch { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--gold); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.goes.bad { color: #FFB477; }
+
+.sync { flex: none; }
 .sync, .save {
   height: 44px; border-radius: 12px; font-weight: 600; font-size: 14px; position: relative; overflow: hidden;
   background: linear-gradient(rgba(94, 170, 232, .38), rgba(44, 123, 196, .32));
@@ -172,14 +174,11 @@ summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; bo
 .facts p { margin: 0; }
 .facts b { font-weight: 600; color: var(--text); }
 
-.leave { display: flex; align-items: center; gap: 8px; }
-.leave > div { flex: 1; min-width: 0; }
-.leave strong { display: block; font-weight: 600; }
-.leave span { display: block; font-size: 13px; line-height: 18px; color: var(--soft); }
-.plain { height: 36px; padding: 0 16px; border-radius: 10px; font-weight: 600; background: rgba(190, 220, 245, .08); box-shadow: inset 0 0 0 1px rgba(170, 205, 235, .2); transition: background .2s; }
-.plain:hover { background: rgba(190, 220, 245, .16); }
-#yes { color: #241302; background: linear-gradient(#FFB061, #FF9236); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
-#yes:hover { background: linear-gradient(#FFBE7C, #FFA04E); }
+.where { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.where .arch { width: 20px; height: 20px; }
+.where p { flex: 1; min-width: 0; margin: 0; }
+.where strong { display: block; font-weight: 600; }
+.where p span { display: block; margin-top: 2px; font-size: 13px; line-height: 18px; color: var(--soft); }
 
 @media (max-width: 960px) {
   .setup { padding: 16px; align-content: start; }
@@ -191,10 +190,8 @@ summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; bo
   .version { position: static; width: auto; padding: 0 24px 20px; }
 }
 @media (max-width: 520px) {
-  .field, .leave { flex-wrap: wrap; }
-  .field input, .field .save, .leave > div { flex: 1 0 100%; }
-  .leave > div { margin-bottom: 4px; }
-  .leave .plain { flex: 1; }
+  .field { flex-wrap: wrap; }
+  .field input, .field .save { flex: 1 0 100%; }
 }
 
 /* ---------- the picture ---------- */

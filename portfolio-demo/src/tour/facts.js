@@ -41,7 +41,8 @@ function findWord(t, capex) {
 export function tourFacts() {
   const t = window.__DEMO__.tables, capex = live(t.projects).filter((p) => p.portfolio === "capex"), byId = new Map(live(t.projects).map((p) => [p.id, p]));
   const who = (username) => (t.user_profiles || []).find((u) => u.username === username)?.full_name || "", first = (name) => name.replace(/^(Dr|Mr|Ms|Mrs|Engr|Prof)\.?\s+/i, "").split(" ")[0];
-  const people = window.__DEMO__.personas || {}, manager = who(people.project_manager?.username) || "Nadia Fairweather", leader = who(people.guest?.username) || "Sana Whitcombe", admin = who(people.pmo?.username) || "PMO Admin";
+  // "project.manager": the sample's manager once a visitor's own list has no managers (live/ownData.js)
+  const people = window.__DEMO__.personas || {}, manager = who(people.project_manager?.username) || who("project.manager") || "Nadia Fairweather", leader = who(people.guest?.username) || "Sana Whitcombe", admin = who(people.pmo?.username) || "PMO Admin";
   const sample = capex.find((p) => p.code === SAMPLE) || capex.find((p) => p.workflow_stage === "approved") || capex[0];
   // The project with a checked change request, and the one whose purchase requests are done: the story's own project when it has them.
   const pick = (ids) => (ids.includes(sample.id) ? sample.id : ids.find((id) => byId.has(id))) || null;

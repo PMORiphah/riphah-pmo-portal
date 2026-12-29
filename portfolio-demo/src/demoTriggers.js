@@ -4,11 +4,11 @@
 //   after(t, op, row, old)   what follows from it: the actual start from a release date, an update's lines onto the
 //                            Deliverables tab, a renamed site on every project, the carry-forward card, removed children
 // Used by demoBackend.js for every change, whoever makes it. Who may change what is in demoPolicy.js.
+import { pddApproved } from "../../src/epddStatus.js";
 const TEAM = ["head_pmo", "manager_pmo", "exec_pmo", "po1", "po2", "mto1"];
 const CREDITED = TEAM.slice(0, 5);
 const PR_MAKERS = new Set(["exec_pmo", "po1", "po2"]);
 const REVISED = ["revised_title", "revised_qty", "revised_unit", "revised_unit_cost", "revised_total", "revised_reason"];
-const APPROVED_PDD = new Set(["PMO Approved", "All Approved"]);
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const text = (s) => String(s ?? "").trim();
 const numberOf = (v) => { const s = String(v ?? "").replace(/[^0-9.-]/g, ""); return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null; };
@@ -262,14 +262,14 @@ export function makeTriggers(db) {
   }
 
   const hasDeliverables = (id) => all("projects").some((p) => p.id === id && p.portfolio === "capex")
-    && (all("epdd_pdds").some((e) => e.linked_project_id === id && APPROVED_PDD.has(e.epdd_status))
+    && (all("epdd_pdds").some((e) => e.linked_project_id === id && pddApproved(e.epdd_status))
       || all("project_attachments").some((a) => a.project_id === id && /^e?pdd|charter/i.test(a.file_name || ""))
       || all("project_deliverables").some((d) => d.project_id === id && d.source === "pcr" && !d.superseded));
   /** The linked proposal's cost table becomes the project's deliverables; a changed price keeps the old one beside it. */
   function syncDeliverables(id) {
     if (!id || !hasDeliverables(id)) return;
     const when = (e) => String(e.changed_at || e.source_updated_at || e.first_seen_at || "");
-    const e = all("epdd_pdds").filter((x) => x.linked_project_id === id).sort((a, b) => APPROVED_PDD.has(b.epdd_status) - APPROVED_PDD.has(a.epdd_status) || when(b).localeCompare(when(a)))[0];
+    const e = all("epdd_pdds").filter((x) => x.linked_project_id === id).sort((a, b) => pddApproved(b.epdd_status) - pddApproved(a.epdd_status) || when(b).localeCompare(when(a)))[0];
     if (!e) return;
     const items = e.pdd?.items || [], mine = () => all("project_deliverables").filter((d) => d.project_id === id);
     items.forEach((it, i) => {

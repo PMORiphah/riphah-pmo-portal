@@ -11,7 +11,7 @@
 // tellTalk     the answer, counted from the rows that carry every condition
 // swapped      for the subjects that do not count projects (photos, payments of a month …): the question before with the new place, person or time in it
 import { NUMBERS, STAGE, STOP_WORDS, bullets, countOf, dayText, listOf, lowWords, money, rateNow, share, sumOf, tableOf, upperFirst, wordsOf } from "./say.js";
-import { attention, chip, holdUp, page, pastChip, percentDone, projectSource } from "./facts.js";
+import { attention, behindBy, behindLine, chip, holdUp, page, pastChip, percentDone, projectSource } from "./facts.js";
 import { findPeriod } from "./period.js";
 
 const n0 = (x) => Number(x) || 0;
@@ -226,12 +226,13 @@ const nameOf = (p) => p.name, siteOf = (p) => p.campus || "—", managersOf = (v
 const stageOf = (p) => STAGE[p.workflow_stage] || (p.status === "closed" ? "Closed" : p.status ? "Open" : "—");
 const byField = (f, low) => (a, b) => (amountOf(b, f) - amountOf(a, f)) * (low ? -1 : 1);
 
+const isLate = (conds) => conds.some((c) => /^(?:late|overdue)$/.test(c.id) || (c.kind === "either" && /late|overdue/.test(c.id)));
 /** A table of the projects: never a column that says the same in every row. */
 function table(v, list, conds, max = 12) {
-  const has = (k) => conds.some((c) => c.kind === k), past = conds.some((c) => c.id === "past"), day = conds.find((c) => c.kind === "day"), late = conds.some((c) => /^(?:late|overdue|onTime|running)$/.test(c.id)), amount = past ? "appr" : "rec";
-  const rows = [...list].sort(day ? (a, b) => String(a[day.key]).localeCompare(String(b[day.key])) : late ? (a, b) => String(a.end_date || "9").localeCompare(String(b.end_date || "9")) : byField(amount)), cols = [["Project", nameOf], ...(has("site") && !conds.some((c) => c.not) ? [] : [[upperFirst(lowWords().site), siteOf]])];
+  const has = (k) => conds.some((c) => c.kind === k), past = conds.some((c) => c.id === "past"), day = conds.find((c) => c.kind === "day"), late = conds.some((c) => /^(?:late|overdue|onTime|running)$/.test(c.id)), amount = past ? "appr" : "rec", slow = isLate(conds);
+  const rows = [...list].sort(day ? (a, b) => String(a[day.key]).localeCompare(String(b[day.key])) : late ? (a, b) => String(a.end_date || "9").localeCompare(String(b.end_date || "9")) : byField(amount)), cols = [["Project", nameOf], ...(slow || (has("site") && !conds.some((c) => c.not)) ? [] : [[upperFirst(lowWords().site), siteOf]])];
   if (day) cols.push([day.real ? (day.verb === "start" ? "Started" : "Finished") : day.verb === "start" ? "Planned start" : "Planned finish", (p) => dayText(p[day.key])]);
-  else if (late) cols.push(["Finish", (p) => dayText(p.end_date)], ["Done", (p) => `${percentDone(p)}%`]);
+  else if (late) cols.push(["Finish", (p) => dayText(p.end_date)], ["Done", (p) => `${percentDone(p)}%`], ...(slow ? [["How late", (p) => (v.late(p) || v.behind(p) ? behindBy(v, p) : "On schedule")]] : []));
   else if (past) cols.push(["Year", (p) => p.fiscal_year || "—"]);
   else if (!conds.some((c) => /^(?:closed|finance|executive|management|noProposal|sent)$/.test(c.id))) cols.push(["Stage", stageOf]);
   if (cols.length < 4) cols.push([past ? "Approved" : "Recommended", (p) => money(amountOf(p, amount))]);
@@ -264,12 +265,12 @@ export function tellTalk(v, talk) {
   }
   const all = group(v, n, conds), one = n === 1 ? list[0] : null, on = one ? `**${one.name}**` : all;
   if (ask === "list" || ask === "count") {
-    const budget = conds.some((c) => c.id === "approved") && !past ? `${money(sumOf(list, (p) => amountOf(p, "appr")))} approved` : worth(list).replace(/^together /, ""), tail = `, ${n > 1 ? "together " : ""}${conds.some((c) => c.kind === "amount" && /rec$/.test(c.id)) ? budget.replace(" recommended by finance", "") : budget}`, head = { headline: countOf(n, `${world.trim()} project`.trim()) };
-    if (!fresh.length) return reply(one ? `${ask === "count" ? "That is **1 project**" : "It is one project"}: **${one.name}**${conds.some((c) => c.kind === "site") ? "" : ` at ${siteOf(one)}`}, ${budget}.` : ask === "count" ? `That is ${group(v, n, conds, false, true)}${tail}.` : [`${upperFirst(group(v, n, conds, true, true))}${tail}:`, "", ...table(v, list, conds, 20)], head);
-    if (!base || !others.length) return reply(one ? `${v.isManager ? "You have" : "There is"} ${group(v, 1, conds, false, true)}: **${one.name}**, ${budget}.` : [`${conds.some((c) => c.owner) ? "" : v.isManager ? "You have " : "There are "}${group(v, n, conds, false, true)}${tail}:`, "", ...table(v, list, conds)], head);
+    const slow = isLate(conds) && !past, budget = slow && one && (v.late(one) || v.behind(one)) ? `${percentDone(one)}% done and ${behindBy(v, one, true)}${v.late(one) ? ` of ${dayText(one.end_date)}` : `, with the planned finish on ${dayText(one.end_date)}`}` : conds.some((c) => c.id === "approved") && !past ? `${money(sumOf(list, (p) => amountOf(p, "appr")))} approved` : worth(list).replace(/^together /, ""), lead = slow && n > 1 ? [behindLine(v, list), ""] : [], tail = `, ${n > 1 ? "together " : ""}${conds.some((c) => c.kind === "amount" && /rec$/.test(c.id)) ? budget.replace(" recommended by finance", "") : budget}`, head = { headline: countOf(n, `${world.trim()} project`.trim()) };
+    if (!fresh.length) return reply(one ? `${ask === "count" ? "That is **1 project**" : "It is one project"}: **${one.name}**${conds.some((c) => c.kind === "site") ? "" : ` at ${siteOf(one)}`}, ${budget}.` : ask === "count" ? `That is ${group(v, n, conds, false, true)}${tail}.` : [`${upperFirst(group(v, n, conds, true, true))}${tail}${slow ? "." : ":"}`, "", ...lead, ...table(v, list, conds, 20)], head);
+    if (!base || !others.length) return reply(one ? `${v.isManager ? "You have" : "There is"} ${group(v, 1, conds, false, true)}: **${one.name}**, ${budget}.` : [`${conds.some((c) => c.owner) ? "" : v.isManager ? "You have " : "There are "}${group(v, n, conds, false, true)}${tail}${slow ? "." : ":"}`, "", ...lead, ...table(v, list, conds)], head);
     if (base.length === 1) return reply(`Yes: **${one.name}**, ${group(v, 1, others)}, ${says(fresh, 1)}.`, head);
-    if (n === base.length) return reply([`**${allOf(group(v, n, others), n)}** ${says(fresh, 2)}${tail}:`, "", ...table(v, list, conds)], head);
-    return reply(one ? `Of ${group(v, base.length, others)}, **1 ${says(fresh, 1)}**: **${one.name}**, ${budget}.` : [`Of ${group(v, base.length, others)}, **${n} ${says(fresh, n)}**${tail}:`, "", ...table(v, list, conds)], head);
+    if (n === base.length) return reply([`**${allOf(group(v, n, others), n)}** ${says(fresh, 2)}${tail}${slow ? "." : ":"}`, "", ...lead, ...table(v, list, conds)], head);
+    return reply(one ? `Of ${group(v, base.length, others)}, **1 ${says(fresh, 1)}**: **${one.name}**, ${budget}.` : [`Of ${group(v, base.length, others)}, **${n} ${says(fresh, n)}**${tail}${slow ? "." : ":"}`, "", ...lead, ...table(v, list, conds)], head);
   }
   if (ask === "figure" || ask === "each") {
     const sum = (f) => sumOf(list, (p) => amountOf(p, f)), ok = list.filter((p) => past || v.approved(p)), app = past ? sum("appr") : sumOf(ok, (p) => amountOf(p, "appr")), f = talk.field;

@@ -24,7 +24,10 @@
    have no such history: they are read as they are when the report is built.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-export const CALC_VERSION = "board-2";
+import { pddApproved } from "./epddStatus.js";
+
+// board-3 (29 Dec 2026): which PDDs the PMO approved and sent back, by E-PDD's present words. Published reports keep the figures they were published with.
+export const CALC_VERSION = "board-3";
 export const REPLAY_FLOOR = "2026-08-21T09:39:55Z";
 const PKT = 5 * 3600 * 1000;
 
@@ -260,11 +263,12 @@ export function computeFigures(rows, { ym, asAt, builtAt, compare = null }) {
   // Received = the date the PMO received it (as on PMO Review); removed PDDs left out.
   const pddIn = rows.pdds.filter(p => p.queue !== "removed" && inMonth(p.received_at || p.source_created_at));
   let pmoApproved = 0, sentBack = 0;
-  for (const p of rows.pdds) for (const a of (Array.isArray(p.approvals) ? p.approvals : [])) {
-    if (a.kind !== "decision") continue;
-    const w = epddWhen(a.when); if (!inMonth(w)) continue;
-    if (a.role === "Manager PMO" && a.status === "Recommended") pmoApproved++;
-    if (a.role === "PMO Reviewer" && a.status === "Rejected") sentBack++;
+  for (const p of rows.pdds) {
+    const said = (Array.isArray(p.approvals) ? p.approvals : []).filter(a => a.kind === "decision");
+    // Approved = the decision that ended the PDD's cycle: the Head PMO's, on older PDDs the Manager PMO's. One still with the Head PMO does not count yet.
+    if (pddApproved(p.epdd_status) && inMonth(said.filter(a => a.status === "Recommended").map(a => epddWhen(a.when)).filter(Boolean).sort().pop())) pmoApproved++;
+    // Sent back = "Rejected", since November 2026 "Resubmit", by the PMO's reviewer or manager.
+    sentBack += said.filter(a => /^(PMO Reviewer|Manager PMO)$/.test(a.role || "") && /^(Rejected|Resubmit)$/.test(a.status || "") && inMonth(epddWhen(a.when))).length;
   }
   const pdds = { received: pddIn.length, pmo_approved: pmoApproved, sent_back: sentBack,
     waiting_now: rows.pdds.filter(p => p.queue === "manage").length };

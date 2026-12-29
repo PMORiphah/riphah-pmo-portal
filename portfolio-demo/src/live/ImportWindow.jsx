@@ -6,7 +6,7 @@ import { TYPE, SP, R, BRAND, DATA, STAGE_META, MOTION } from "../../../src/theme
 import { Button, Modal, useViewport } from "../../../src/ui.jsx";
 import { StageDots } from "../../../src/ds.jsx";
 import { CURRENCIES, SITE_WORDS, MANAGER_WORDS, compact, loadBrand } from "../demoBrand.js";
-import { BUDGET, key } from "./vocabulary.js";
+import { BUDGET, key, STATUS_CHOICES } from "./vocabulary.js";
 import { columnReader } from "./columns.js";
 import { readList } from "./readFile.js";
 import { planImport } from "./planImport.js";
@@ -20,6 +20,9 @@ import { track } from "../demoAnalytics.js";
 const BIGGEST_FILE = 20 * 1048576, FIRST_ROWS = 5, MOST_ROWS = 60, NOTE = "A snapshot of today’s portfolio is saved first. The Activity Log can bring it back.";
 const num = (n) => Number(n || 0).toLocaleString("en"), count = (n, one, many = one + "s") => `${num(n)} ${n === 1 ? one : many}`;
 const stageLabel = (stage) => STAGE_META[stage]?.label || stage;
+const dayText = (d) => d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+/** Who stands in where a list names nobody: the sample's own manager, under the name the pages give (ownData.js). */
+const STAND_IN = "Project manager (sample)";
 const plain = (field, v) => v == null || v === "" ? "empty" : typeof v === "boolean" ? (v ? "Yes" : "No") : field === "workflow_stage" ? stageLabel(v) : field === "priority" ? PRIORITY_NAMES[v] || v
   : field === "pct_complete" ? `${v}%` : typeof v === "number" ? compact(v) : /^\d{4}-\d\d-\d\d$/.test(v) ? new Date(v + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : asTyped(String(v).length > 40 ? String(v).slice(0, 38) + "…" : v);
 const giveFile = (buffer, name) => {
@@ -38,10 +41,12 @@ const CSS = `
 .di-drop{transition:border-color ${MOTION.fast},background ${MOTION.fast}}
 .di-drop .di-lift{transition:transform .3s cubic-bezier(.2,.8,.3,1)}
 @media (hover:hover){.di-drop:hover .di-lift{transform:translateY(-3px)}}
+.di-use{transition:border-color ${MOTION.fast},background ${MOTION.fast}}
+@media (hover:hover){.di-use:hover{border-color:${BRAND.blueBright}}}
 .di-spin{animation:di-spin .9s linear infinite}
 @keyframes di-spin{to{transform:rotate(360deg)}}
 .di-bar{transition:width .35s cubic-bezier(.2,.8,.3,1)}
-@media (prefers-reduced-motion:reduce){.di-in,.di-pop,.di-ring,.di-spin{animation:none}.di-ring{opacity:0}.di-drop .di-lift,.di-bar{transition:none}}
+@media (prefers-reduced-motion:reduce){.di-in,.di-pop,.di-ring,.di-spin{animation:none}.di-ring{opacity:0}.di-drop .di-lift,.di-bar,.di-use{transition:none}}
 `;
 
 /** What the portal holds now: the plan compares the list with it. */
@@ -64,7 +69,7 @@ export function DemoImport({ T, session, onImported, onClose, kit }) {
   const [step, setStep] = useState("pick");                    // pick → reading → preview → saving → done
   const [error, setError] = useState("");
   const [file, setFile] = useState(null);                      // { name, buffer, sample }
-  const [how, setHow] = useState({});                          // what the visitor corrected: { scale, dayFirst }
+  const [how, setHow] = useState({});                          // what the visitor corrected: { scale, dayFirst, use: { heading: field }, words: { status word: meaning } }
   const [plan, setPlan] = useState(null);
   const [keep, setKeep] = useState(false);
   const [progress, setProgress] = useState({ text: "", percent: 0 });
@@ -142,7 +147,7 @@ export function DemoImport({ T, session, onImported, onClose, kit }) {
         {error && <Notice T={T} color={DATA.danger} icon={AlertTriangle} role="alert">{error}</Notice>}
         {(step === "pick" || step === "reading") && <PickStep {...shared} busy={step === "reading"} file={file} input={input} pick={pick} onSample={() => open(SAMPLE_NAME, sampleList, true)} />}
         {(step === "preview" || step === "saving") && plan && (
-          <Preview {...shared} plan={plan} file={file} keep={keep} setKeep={setKeep} correct={correct} saving={step === "saving" ? progress : null} />
+          <Preview {...shared} plan={plan} file={file} keep={keep} setKeep={setKeep} correct={correct} use={how.use} words={how.words} saving={step === "saving" ? progress : null} />
         )}
         {step === "done" && <DoneStep {...shared} plan={plan} keep={keep} result={result} />}
       </div>
@@ -204,8 +209,11 @@ function PickStep({ T, phone, currency, busy, file, input, pick, onSample }) {
 }
 
 // ── step 2: what will happen ──
-function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, saving }) {
-  const lines = importLines(plan, { currency: asTyped(currency), stageLabel, keep, manager: sampleManager()?.full_name }), { facts } = plan, gone = plan.gone.length;
+function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, use = {}, words = {}, saving }) {
+  // One meaning belongs to one column: the latest choice takes it from an earlier one. Choosing again what was read by itself is a choice too.
+  const choose = (head, field) => correct({ use: { ...Object.fromEntries(Object.entries(use).filter(([, f]) => !field || f !== field)), [key(head)]: field } });
+  const mean = (word, meaning) => correct({ words: { ...words, [word]: meaning || undefined } });
+  const lines = importLines(plan, { currency: asTyped(currency), stageLabel, keep, manager: sampleManager() ? STAND_IN : "", today: dayText(new Date()) }), { facts } = plan, gone = plan.gone.length;
   const h = hangingOn(plan.gone.map((p) => p.id)), lost = [[h.files, "file"], [h.updates, "update"], [h.todos, "to-do"]].filter(([n]) => n).map((x) => count(...x)), others = gone - plan.investments;
   const goes = plan.sampleGoes
     ? <>The sample’s {count(others, "project")}{plan.investments ? ` and ${count(plan.investments, "investment")}` : ""} go, with their files, updates and to-dos. “Reset demo” brings them back.</>
@@ -249,16 +257,19 @@ function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, savin
       {lines.check.length > 0 && (
         <Notice T={T} color={DATA.warning} icon={AlertTriangle} data-import-check="">
           <b style={{ fontSize: 13.5 }}>Please check</b>
-          <LineList T={T} lines={lines.check} first={4} />
+          <LineList T={T} lines={lines.check.slice(0, 1)} first={1} />
+          {plan.facts.noBudget && <BudgetColumn T={T} phone={phone} facts={facts} choose={choose} />}
+          {lines.check.length > 1 && <LineList T={T} lines={lines.check.slice(1)} first={3} />}
+          {facts.askManager.length > 0 && <PickColumn T={T} phone={phone} choose={choose} name="manager" label="The project manager stands under" field="manager" list={facts.columns.filter((c) => facts.askManager.includes(c.head))} />}
         </Notice>
       )}
 
       <Projects T={T} phone={phone} currency={currency} plan={plan} />
 
       <div style={{ display: "grid", gridTemplateColumns: phone ? "minmax(0, 1fr)" : "minmax(0, 1.12fr) minmax(0, 1fr)", gap: phone ? SP.lg : SP.xl, alignItems: "start" }}>
-        <Columns T={T} facts={facts} />
+        <Columns T={T} phone={phone} facts={facts} choose={choose} toCheck={lines.check.length > 0} />
         <div style={{ display: "flex", flexDirection: "column", gap: SP.lg, minWidth: 0 }}>
-          <Words T={T} plan={plan} />
+          <Words T={T} phone={phone} plan={plan} mean={mean} />
           {(facts.free.heads.length > 0 || facts.dates) && (
             <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {facts.free.heads.length > 0 && <Choice T={T} name="unit" label="Amounts are" value={facts.free.scale} onChange={(scale) => correct({ scale })} items={[[1, "whole"], [1e3, "thousands"], [1e6, "millions"]]} />}
@@ -271,7 +282,7 @@ function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, savin
               <LineList T={T} lines={[...lines.read, ...lines.left]} first={5} dot />
             </section>
           )}
-          <NewValues T={T} plan={plan} />
+          <NewValues T={T} plan={plan} only={!keep && plan.sampleGoes} />
         </div>
       </div>
       {file.sample && <button type="button" className="pmo-focusable" onClick={() => giveFile(file.buffer, SAMPLE_NAME)} style={{ ...more(T), alignSelf: "flex-start" }}><Download size={14} />Download this sample list and open it in Excel</button>}
@@ -315,13 +326,14 @@ const budgetOf = (v) => v.df_recommended_amount || v.bac || v.su_requested_amoun
 function Projects({ T, phone, currency, plan }) {
   const [all, setAll] = useState(plan.rows.length <= FIRST_ROWS + 3), rows = plan.rows.slice(0, all ? MOST_ROWS : FIRST_ROWS), rest = plan.rows.length - rows.length;
   const item = (row) => {
-    const v = { ...(row.was || { workflow_stage: "identified", pct_complete: 0 }), ...row.values }, changes = Object.entries(row.changes).filter(([f]) => f !== "duration_months" && f !== "actual_start_date");
+    const v = { ...(row.was || { workflow_stage: "identified", pct_complete: null }), ...row.values }, changes = Object.entries(row.changes).filter(([f]) => f !== "duration_months" && f !== "actual_start_date" && f !== "own_state");
     return { row, v, tag: row.was ? (changes.length || row.managers.length ? "Updated" : "No change") : null, leads: row.leads.join(", "), changes,
       place: [v.code && v.code !== "-" ? asTyped(v.code) : null, v.campus ? asTyped(v.campus) : null].filter(Boolean).join(" · ") };
   };
   const chip = (tag) => tag && <span style={{ fontSize: 10.5, fontWeight: 700, padding: "1px 7px", borderRadius: 99, marginLeft: 7, whiteSpace: "nowrap", color: T.textOf(tag === "Updated" ? BRAND.blueBright : DATA.neutral), background: `${tag === "Updated" ? BRAND.blueBright : DATA.neutral}1F` }}>{tag}</span>;
   const changeLine = (changes) => changes.length > 0 && <span style={{ display: "block", fontSize: 12, color: T.textSoft, lineHeight: 1.5, marginTop: 2 }}>{changes.slice(0, 3).map(([f, [a, b]]) => `${FIELD_NAMES[f] || f}: ${plain(f, a)} → ${plain(f, b)}`).join(" · ")}{changes.length > 3 ? ` · ${changes.length - 3} more` : ""}</span>;
-  const bar = (pct) => (
+  // Not said is not 0%: a dash, as on the pages.
+  const bar = (pct) => pct == null ? <span title="Not in your list" style={{ color: T.muted }}><span aria-hidden="true">—</span><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>not known</span></span> : (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
       <span aria-hidden="true" style={{ width: 46, height: 5, borderRadius: 9, background: T.border, overflow: "hidden" }}><span style={{ display: "block", width: `${pct || 0}%`, height: "100%", borderRadius: 9, background: DATA.positive }} /></span>
       <span style={{ fontVariantNumeric: "tabular-nums", minWidth: 32, textAlign: "right" }}>{Math.round(pct || 0)}%</span>
@@ -369,58 +381,158 @@ function Projects({ T, phone, currency, plan }) {
 }
 
 // ── what the headings and words mean ──
-function Columns({ T, facts }) {
-  const [all, setAll] = useState(false), used = facts.columns.filter((c) => c.field), idle = [...facts.unusedColumns, ...facts.unusedAmounts], show = all || used.length <= 13 ? used : used.slice(0, 12);
+const PAID_TOO = "and the actual cost: the list has no column for it";
+/** The choice of what a column is. Every field its cells can fill, with the column that holds it now; at the end "Do not use". */
+function UseAs({ T, phone, c, facts, choose, id }) {
+  const value = c.field, holder = (f) => (f === value ? null : facts.columns.find((x) => x !== c && x.field === f)?.head), clip = (t) => (t.length > 26 ? t.slice(0, 24).trim() + "…" : t);
+  return (
+    <span style={{ position: "relative", display: "block" }}>
+      <select id={id} data-import-use={c.head} aria-label={`${c.head}: use as`} value={value} onChange={(e) => choose(c.head, e.target.value)} className="di-use pmo-focusable"
+        style={{ appearance: "none", WebkitAppearance: "none", width: "100%", minHeight: phone ? 40 : 32, padding: phone ? "0 22px 0 8px" : "0 28px 0 10px", letterSpacing: phone ? "-.02em" : undefined, borderRadius: R.sm, cursor: "pointer", textOverflow: "ellipsis", font: `600 ${phone ? 16 : 12.5}px ${TYPE.body.fontFamily}`,
+          color: value ? T.textOf(BRAND.blueBright) : T.textSoft, background: c.chosen && value ? `${BRAND.blueBright}17` : T.card2, border: `1px solid ${c.chosen && value ? `${BRAND.blueBright}77` : T.border}` }}>
+        {!value && <option value="" style={{ background: T.surface, color: T.text }}>Use as …</option>}
+        {c.could.map((f) => <option key={f} value={f} style={{ background: T.surface, color: T.text }}>{FIELD_NAMES[f] || f}{holder(f) ? ` (now ${clip(asTyped(holder(f)))})` : ""}</option>)}
+        {value && <option value="" style={{ background: T.surface, color: T.text }}>Do not use</option>}
+      </select>
+      <ChevronDown size={14} color={T.muted} aria-hidden="true" style={{ position: "absolute", right: phone ? 5 : 9, top: "50%", marginTop: -7, pointerEvents: "none" }} />
+    </span>
+  );
+}
+/** Under "No budget column was recognised": the columns that hold numbers, one tap away. */
+function BudgetColumn({ T, phone, facts, choose }) {
+  const list = facts.columns.filter((c) => c.could.includes(BUDGET) && c.field !== "pct_complete").sort((a, b) => !!a.field - !!b.field || facts.unusedAmounts.includes(b.head) - facts.unusedAmounts.includes(a.head));
+  return <PickColumn T={T} phone={phone} choose={choose} name="budget" label="The budget stands under" field={BUDGET} list={list} />;
+}
+/** A question with the columns that may be the answer. */
+function PickColumn({ T, phone, choose, name, label, field, list }) {
+  if (!list.length) return null;
+  return (
+    <div {...{ [`data-import-${name}`]: "" }} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "8px 0 4px" }}>
+      <span style={{ fontSize: 12.5, fontWeight: 600, color: T.text }}>{label}</span>
+      {list.slice(0, 4).map((c) => (
+        <button key={c.head} type="button" className="di-use pmo-focusable" {...{ [`data-import-${name}-is`]: c.head }} onClick={() => choose(c.head, field)}
+          style={{ minHeight: phone ? 40 : 32, padding: "0 12px", maxWidth: "100%", borderRadius: R.sm, cursor: "pointer", border: `1px solid ${T.borderStrong}`, background: T.card2, color: T.textOf(BRAND.blueBright), font: `600 12.5px ${TYPE.body.fontFamily}`, overflowWrap: "anywhere" }}>
+          {asTyped(c.head)}{c.example && <span style={{ fontWeight: 400, color: T.muted }}> · {asTyped(c.example)}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const FIRST_IDLE = 5, small = (T) => ({ display: "block", fontSize: 11.5, fontWeight: 400, color: T.muted });
+/** The columns that were read stand behind one line; those that were not used below it. A column stays where the visitor found it, so a choice can be changed. */
+function Columns({ T, phone, facts, choose, toCheck }) {
+  const [open, setOpen] = useState(toCheck), [all, setAll] = useState(false), place = useRef(null);
+  place.current ||= new Set(facts.unused.map((c) => key(c.head)));
+  const idle = facts.columns.filter((c) => !c.field || place.current.has(key(c.head))), used = facts.columns.filter((c) => !idle.includes(c)), read = facts.columns.filter((c) => c.field).length;
+  const said = (c) => [c.field === BUDGET && (c.beside ? "requested and recommended" : "also the approved budget of approved projects"), c.field === "payments_made" && facts.paidIsCost && PAID_TOO, c.field === "amount_released" && /bill|invoic|certif|valuation|draw/i.test(c.head) && "what was asked for so far",
+    c.field && c.newer && `where “${asTyped(c.newer)}” is empty`, c.asSite && "the list has no other column for it"].filter(Boolean);
+  const line = (c, i) => {
+    const id = "di-use-" + facts.columns.indexOf(c);
+    return (
+      <div key={key(c.head)} className="di-in" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 16px minmax(0, 1.1fr)", gap: 8, alignItems: "center", padding: "5px 12px", animationDelay: `${Math.min(i, 13) * 22}ms` }}>
+        <label htmlFor={c.could.length ? id : undefined} style={{ minWidth: 0 }}>
+          <span style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: T.text, overflowWrap: "anywhere" }}>{asTyped(c.head)}</span>
+          {c.example && <span title={asTyped(c.example)} style={{ ...small(T), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.known && !c.field ? `${c.known} · ` : ""}{asTyped(c.example)}</span>}
+        </label>
+        <ArrowRight size={13} color={c.field ? T.muted : T.border} aria-hidden="true" />
+        <span style={{ minWidth: 0 }}>
+          {c.could.length ? <UseAs T={T} phone={phone} c={c} facts={facts} choose={choose} id={id} /> : <span style={{ fontSize: 12.5, color: T.muted }}>empty</span>}
+          {said(c).map((t) => <span key={t} style={{ ...small(T), marginTop: 3 }}>{t}</span>)}
+          {c.guessed && c.field && <span style={{ ...small(T), marginTop: 3, color: T.textOf(DATA.warning) }}>the closest match</span>}
+        </span>
+      </div>
+    );
+  };
+  const rest = all || idle.length <= FIRST_IDLE + 1 ? idle : idle.slice(0, FIRST_IDLE);
   return (
     <section data-import-columns="" style={{ minWidth: 0 }}>
       <Title T={T} icon={Columns3}>What your headings mean</Title>
-      <div style={{ ...card(T), marginTop: 8, padding: "4px 0" }}>
-        {show.map((c, i) => (
-          <div key={i} className="di-in" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 16px minmax(0, 1.1fr)", gap: 8, alignItems: "baseline", padding: "6px 12px", animationDelay: `${Math.min(i, 13) * 28}ms` }}>
-            <span style={{ minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: T.text, overflowWrap: "anywhere" }}>{asTyped(c.head)}</span>
-              {c.example && <span title={asTyped(c.example)} style={{ display: "block", fontSize: 11.5, color: T.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{asTyped(c.example)}</span>}
-            </span>
-            <ArrowRight size={13} color={T.muted} aria-label="is read as" style={{ alignSelf: "start", marginTop: 3 }} />
-            <span style={{ minWidth: 0, fontSize: 12.5, fontWeight: 600, color: T.textOf(BRAND.blueBright) }}>{FIELD_NAMES[c.field]}
-              {c.field === BUDGET && <span style={{ display: "block", fontSize: 11.5, fontWeight: 400, color: T.muted }}>{c.beside ? "requested and recommended" : "approved, once a project is"}</span>}
-              {c.guessed && <span style={{ display: "block", fontSize: 11.5, fontWeight: 400, color: T.textOf(DATA.warning) }}>the closest match</span>}
-            </span>
+      <div style={{ ...card(T), marginTop: 8 }}>
+        <button type="button" data-import-read="" aria-expanded={open} className="pmo-focusable" onClick={() => setOpen(!open)}
+          style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minHeight: 40, padding: "0 12px", border: "none", borderRadius: R.md, background: "none", cursor: "pointer", textAlign: "left", font: `600 12.5px ${TYPE.body.fontFamily}`, color: T.text }}>
+          <Check size={14} color={T.textOf(DATA.positive)} style={{ flexShrink: 0 }} /><span>{count(read, "column")} read</span><span style={{ color: T.textOf(BRAND.blueBright) }}>{open ? "" : "· change"}</span>
+          <ChevronDown size={15} color={T.muted} style={{ marginLeft: "auto", transform: open ? "rotate(180deg)" : "none", transition: `transform ${MOTION.fast}` }} />
+        </button>
+        {open && used.length > 0 && <div style={{ borderTop: `1px solid ${T.border}`, padding: "4px 0" }}>{used.map(line)}</div>}
+      </div>
+      {idle.length > 0 && (
+        <div data-import-unused="" style={{ marginTop: 14 }}>
+          <p style={{ margin: 0, display: "flex", gap: 7, fontSize: 12.5, color: T.textSoft, lineHeight: 1.5 }}><CircleSlash size={13} color={T.muted} style={{ flexShrink: 0, marginTop: 3 }} /><span style={{ minWidth: 0 }}><b style={{ color: T.text }}>Not used</b>{idle.some((c) => c.could.length) ? ". Say what a column is, and the preview follows." : ""}</span></p>
+          <div style={{ ...card(T), marginTop: 8, padding: "4px 0", background: "transparent", borderStyle: "dashed" }}>
+            {rest.map(line)}
+            {rest.length < idle.length && <button type="button" className="pmo-focusable" onClick={() => setAll(true)} style={{ ...more(T), margin: "0 2px" }}>{idle.length - rest.length} more columns<ChevronDown size={14} /></button>}
           </div>
-        ))}
-        {show.length < used.length && <button type="button" className="pmo-focusable" onClick={() => setAll(true)} style={{ ...more(T), margin: "0 2px" }}>{used.length - show.length} more headings<ChevronDown size={14} /></button>}
-      </div>
-      {idle.length > 0 && <p style={{ margin: "8px 0 0", display: "flex", gap: 7, fontSize: 12.5, color: T.muted, lineHeight: 1.5 }}><CircleSlash size={13} style={{ flexShrink: 0, marginTop: 3 }} /><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>Not used: {idle.slice(0, 8).map(asTyped).join(", ")}{idle.length > 8 ? ` and ${idle.length - 8} more` : ""}</span></p>}
+        </div>
+      )}
     </section>
   );
 }
-function Words({ T, plan }) {
-  const [all, setAll] = useState(false);
-  const words = [...plan.stageWords.flatMap((w) => [...w.as].map(([stage, n]) => ({ said: w.said, n, to: stageLabel(stage), color: STAGE_META[stage]?.color }))), ...plan.stageWords.filter((w) => w.kept).map((w) => ({ said: w.said, n: w.kept, to: "stage stays", color: DATA.neutral })),
-    ...plan.priorityWords.filter((w) => w.as).map((w) => ({ said: w.said, to: PRIORITY_NAMES[w.as], color: BRAND.gold }))];
-  if (!words.length) return null;
-  const show = all || words.length <= 9 ? words : words.slice(0, 8);
+/**
+ * Every status word of the list with what it means. The visitor can say it otherwise; the choice holds for all rows with that word and the
+ * preview follows. The portal's own names for the stages explain themselves, so a list with nothing else has no such table.
+ */
+function Words({ T, phone, plan, mean }) {
+  const [all, setAll] = useState(false), order = useRef([]);
+  const list = plan.statusWords.some((w) => !w.own) ? plan.statusWords : [], priorities = plan.priorityWords.filter((w) => w.as);
+  if (!list.length && !priorities.length) return null;
+  // A word stays where it was found, also when the choice changes how many it stands for.
+  for (const w of list) if (!order.current.includes(w.key)) order.current.push(w.key);
+  const words = [...list].sort((a, b) => order.current.indexOf(a.key) - order.current.indexOf(b.key)), show = all || words.length <= 7 ? words : words.slice(0, 6);
+  // none of the four says it: what is known stands in the place of the choice
+  const open = (w) => w.held ? "On hold" : w.givenUp ? "Given up" : w.unknown ? "Say what it means" : "Approved";
+  const stages = (w) => [...[...w.stages].map(([stage, n]) => `${stageLabel(stage)}${w.stages.size > 1 || w.kept ? ` ${n}` : ""}`), w.kept && `stage stays${w.stages.size ? ` ${w.kept}` : ""}`].filter(Boolean).join(", ");
+  const color = (w) => STAGE_META[[...w.stages.keys()][0]]?.color || DATA.neutral, ask = (w) => w.unknown && !w.givenUp, item = { background: T.surface, color: T.text };
   return (
-    <section data-import-words="">
+    <section data-import-words="" style={{ minWidth: 0 }}>
       <Title T={T} icon={Sparkles}>What your words mean</Title>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-        {show.map((w, i) => (
-          <span key={i} className="di-in" style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", padding: "5px 10px", borderRadius: 99, border: `1px solid ${T.border}`, background: T.card2, fontSize: 12.5, color: T.textSoft, animationDelay: `${i * 30}ms` }}>
-            <span style={{ overflowWrap: "anywhere" }}>{asTyped(w.said)}</span><ArrowRight size={12} color={T.muted} style={{ flexShrink: 0 }} aria-label="is read as" />
-            <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: w.color, flexShrink: 0 }} /><b style={{ color: T.text, whiteSpace: "nowrap" }}>{w.to}</b>{w.n > 1 && <span style={{ color: T.muted }}>{w.n}</span>}
-          </span>
-        ))}
-        {show.length < words.length && <button type="button" className="pmo-focusable" onClick={() => setAll(true)} style={{ ...more(T), marginLeft: 0 }}>{words.length - show.length} more</button>}
-      </div>
+      {words.length > 0 && (
+        <div style={{ ...card(T), marginTop: 8, padding: "4px 0" }}>
+          {show.map((w, i) => (
+            <div key={w.key} className="di-in" style={{ display: "grid", gridTemplateColumns: phone ? "minmax(0, 1fr) 13px minmax(0, 214px)" : "minmax(0, 1fr) 16px minmax(0, 1.35fr)", gap: 8, alignItems: "center", padding: "5px 12px", animationDelay: `${Math.min(i, 9) * 25}ms` }}>
+              <label htmlFor={"di-word-" + i} style={{ minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: T.text, overflowWrap: "anywhere" }}>{asTyped(w.said)}</span><span style={small(T)}>{count(w.n, "project")}</span>
+              </label>
+              <ArrowRight size={13} color={T.muted} aria-hidden="true" />
+              <span style={{ minWidth: 0 }}>
+                <span style={{ position: "relative", display: "block" }}>
+                  <select id={"di-word-" + i} data-import-word={w.said} aria-label={`${w.said}: means`} value={w.means} onChange={(e) => mean(w.key, e.target.value === "read" ? "" : e.target.value)} className="di-use pmo-focusable"
+                    style={{ appearance: "none", WebkitAppearance: "none", width: "100%", minHeight: phone ? 40 : 32, padding: phone ? "0 22px 0 8px" : "0 26px 0 10px", letterSpacing: phone ? "-.02em" : undefined, borderRadius: R.sm, cursor: "pointer", textOverflow: "ellipsis", font: `600 ${phone ? 16 : 12.5}px ${TYPE.body.fontFamily}`,
+                      color: ask(w) ? T.textOf(DATA.warning) : T.textOf(BRAND.blueBright), background: w.chosen ? `${BRAND.blueBright}17` : T.card2, border: `1px solid ${ask(w) ? `${DATA.warning}88` : w.chosen ? `${BRAND.blueBright}77` : T.border}` }}>
+                    {!w.means && <option value="" style={item}>{open(w)}</option>}
+                    {STATUS_CHOICES.map(([value, label]) => <option key={value} value={value} style={item}>{label}</option>)}
+                    {w.chosen && <option value="read" style={item}>As it was read</option>}
+                  </select>
+                  <ChevronDown size={14} color={T.muted} aria-hidden="true" style={{ position: "absolute", right: phone ? 5 : 8, top: "50%", marginTop: -7, pointerEvents: "none" }} />
+                </span>
+                <span style={{ ...small(T), display: "flex", alignItems: "center", gap: 5, marginTop: 3 }}><span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 99, background: color(w), flexShrink: 0 }} /><span style={{ minWidth: 0 }}>{stages(w)}</span></span>
+              </span>
+            </div>
+          ))}
+          {show.length < words.length && <button type="button" className="pmo-focusable" onClick={() => setAll(true)} style={{ ...more(T), margin: "0 2px" }}>{words.length - show.length} more words<ChevronDown size={14} /></button>}
+        </div>
+      )}
+      {priorities.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+          {priorities.slice(0, 8).map((w, i) => (
+            <span key={i} className="di-in" style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", padding: "5px 10px", borderRadius: 99, border: `1px solid ${T.border}`, background: T.card2, fontSize: 12.5, color: T.textSoft, animationDelay: `${i * 30}ms` }}>
+              <span style={{ overflowWrap: "anywhere" }}>{asTyped(w.said)}</span><ArrowRight size={12} color={T.muted} style={{ flexShrink: 0 }} aria-label="is read as" />
+              <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 99, background: BRAND.gold, flexShrink: 0 }} /><b style={{ color: T.text, whiteSpace: "nowrap" }}>{PRIORITY_NAMES[w.as]}</b>
+            </span>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
-function NewValues({ T, plan }) {
-  const v = plan.newValues, groups = [[MapPin, "campus", "campuses", v.campuses], [UserRound, "project manager", "project managers", plan.newManagers], [Building2, "cost centre", "cost centres", v.cost_centers], [Building2, "segment", "segments", v.sectors], [MapPin, "region", "regions", v.regions], [Building2, "organisation", "organisations", v.segments]].filter(([, , , list]) => list.length);
+/** only: the sample goes, so everything the list names is what the portal will hold ("3 sites"), known from the sample or not. */
+function NewValues({ T, plan, only }) {
+  const names = (field) => [...new Map(plan.rows.map((row) => row.values[field]).filter(Boolean).map((x) => [key(x), x])).values()], leads = [...new Map(plan.rows.flatMap((row) => row.leads).map((x) => [key(x), x])).values()];
+  const v = only ? { ...Object.fromEntries(CHOICES.map(([table, , field]) => [table, names(field)])) } : plan.newValues, people = only ? leads : plan.newManagers, groups = [[MapPin, "campus", "campuses", v.campuses], [UserRound, "project manager", "project managers", people], [Building2, "cost centre", "cost centres", v.cost_centers], [Building2, "segment", "segments", v.sectors], [MapPin, "region", "regions", v.regions], [Building2, "organisation", "organisations", v.segments]].filter(([, , , list]) => list.length);
   if (!groups.length) return null;
   return (
     <section data-import-new="">
-      <Title T={T} icon={Plus}>New in the portal</Title>
+      <Title T={T} icon={only ? MapPin : Plus}>{only ? "In your list" : "New in the portal"}</Title>
       <div style={{ display: "flex", flexDirection: "column", gap: 7, marginTop: 6 }}>
         {groups.map(([Icon, one, many, list]) => (
           <div key={one} style={{ display: "flex", gap: 8, fontSize: 12.5, lineHeight: 1.5, color: T.textSoft }}>
@@ -444,7 +556,7 @@ function DoneStep({ T, phone, currency, plan, keep, result }) {
         <span className="di-ring" aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 99, border: `2px solid ${DATA.positive}` }} />
         <span className="di-pop" style={{ width: 68, height: 68, borderRadius: 99, display: "grid", placeItems: "center", background: `${DATA.positive}22`, border: `1px solid ${DATA.positive}77` }}><CheckCircle2 size={34} color={T.textOf(DATA.positive)} /></span>
       </span>
-      <p style={{ margin: 0, fontSize: 14, color: T.textSoft, lineHeight: 1.6, maxWidth: 470 }}>{did ? `${did[0].toUpperCase()}${did.slice(1)}. ` : ""}The dashboard, the timeline, the cash flow, the monthly report and the assistant now work on {keep ? "your projects and the sample together" : "your list"}.{!people.size ? ` ${sampleManager()?.full_name || "Someone"} from the sample stands in as project manager for every second project.` : ""}</p>
+      <p style={{ margin: 0, fontSize: 14, color: T.textSoft, lineHeight: 1.6, maxWidth: 470 }}>{did ? `${did[0].toUpperCase()}${did.slice(1)}. ` : ""}The dashboard, the timeline, the cash flow, the monthly report and the assistant now work on {keep ? "your projects and the sample together" : "your list"}.{!people.size ? ` Your list names no project managers, so “${STAND_IN}” stands in for every second project.` : ""}</p>
       <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${phone && figures.length === 4 ? 2 : figures.length}, minmax(0, 1fr))`, gap: SP.sm }}>
         {figures.map(([value, label], i) => (
           <div key={i} className="di-in" style={{ ...card(T), padding: "12px 10px", animationDelay: `${120 + i * 60}ms` }}>

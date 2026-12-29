@@ -1,7 +1,7 @@
 # Putting the demo online: step by step
 
 You need one file: `capital-projects-portal-demo.zip`. It holds three things:
-- `index.html`: the whole demo in one file, about @@SIZE@@ MB (about @@WIRE@@ MB on the way to the visitor);
+- `index.html`: the whole demo in one file, about 13.4 MB (about 5.6 MB on the way to the visitor);
 - `vercel.json`: settings that stop other sites from showing the demo inside their own pages;
 - `cover.jpg`: the picture that WhatsApp, LinkedIn, Slack and e-mail programs show when you share the link.
 
@@ -58,7 +58,7 @@ Always put `?src=` at the end, so your statistics show where visitors came from:
 | `mark` | the drawn mark | `arch`, `shield`, `tower`, `leaf` |
 
 You don't have to type it: open **Make it yours** in the demo, set everything, and press
-**Copy the link**. (A logo that you upload stays in your own browser; it can't travel in a link.)
+**Copy a link to this version**. (A logo that you upload stays in your own browser; it can't travel in a link.)
 
 **Straight into a role**, without the start screen: add `&role=management` (senior management),
 `&role=manager` (project manager) or `&role=pmo` (PMO admin).
@@ -79,9 +79,22 @@ What is recorded, why it is anonymous, and all queries: `ANALYTICS.md`.
 
 ## E. Pictures for your portfolio
 
-In `portfolio-demo/screenshots/`:
-- `cover-1600x1200.png`: the cover;
-@@SHOTS@@
+In `capital-projects-portal-demo-pictures.zip` (kept in the repository under `portfolio-demo/screenshots/`):
+- `cover-1600x1200.jpg`: the cover;
+- `desktop-1-dashboard.jpg`;
+- `desktop-2-project.jpg`;
+- `desktop-3-site-visit.jpg`;
+- `desktop-4-every-project-since-2017.jpg`;
+- `desktop-5-proposal-review.jpg`;
+- `desktop-6-cash-flow.jpg`;
+- `desktop-7-monthly-report.jpg`;
+- `desktop-8-assistant.jpg`;
+- `desktop-9-guided-tour.jpg`;
+- `looks-1600x1200.jpg`;
+- `phone-1-dashboard.jpg`;
+- `phone-2-every-project.jpg`;
+- `phone-3-site-visit.jpg`;
+- `phones-1600x1200.jpg`.
 
 ## F. Good to know
 

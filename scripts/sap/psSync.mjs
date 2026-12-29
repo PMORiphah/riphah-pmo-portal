@@ -44,7 +44,8 @@ export async function report(T) {
 export async function intake(rpc) {
   const store = new Map(), vars = { PS_INTAKE_KEY: KEY, CRON_SECRET: CRON, SUPABASE_URL: "https://db.example", SUPABASE_SERVICE_ROLE_KEY: "sample", R2_ACCOUNT_ID: "a", R2_BUCKET: "b" };
   const R2 = class { async fetch(u, o) { if (o?.method === "PUT") { store.set(u, Buffer.from(o.body)); return new Response(""); } return store.has(u) ? new Response(store.get(u)) : new Response("", { status: 404 }); } };
-  const answer = async (u, o) => { const name = /^https:\/\/db\.example\/rest\/v1\/rpc\/(\w+)$/.exec(String(u))?.[1]; if (!name) throw Error(`Outside address: ${u}`);
+  const answer = async (u, o) => { if (String(u).includes("/rest/v1/epdd_state?key=eq.intake_keys")) return new Response("[]");   // no copy of the extension brings its own key here
+    const name = /^https:\/\/db\.example\/rest\/v1\/rpc\/(\w+)$/.exec(String(u))?.[1]; if (!name) throw Error(`Outside address: ${u}`);
     try { const v = await rpc(name, JSON.parse(o.body)); return new Response(v == null || v === "" ? "" : JSON.stringify(v)); } catch (e) { return new Response(JSON.stringify({ message: e.message }), { status: 400 }); } };
   // page.ts runs in Deno (read, above); everything else of the function runs here.
   const elsewhere = { name: "page in Deno", setup(b) { b.onResolve({ filter: /^\.\/page\.ts$/ }, () => ({ path: "page", namespace: "deno" })); b.onLoad({ filter: /.*/, namespace: "deno" }, () => ({ contents: "export const readPage = (html) => READ(html);" })); } };

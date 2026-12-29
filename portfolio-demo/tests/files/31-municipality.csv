@@ -1,0 +1,29 @@
+Town of Alder Creek capital works
+
+Vote No.,Description of Works,Ward,Department,Allocation,Expenditure,Balance,Status
+V200,Main Street drains,Ward 1,Roads,60000,12000,48000,In progress
+V201,Riverside footpath,Ward 2,Water,876000,481800,394200,In progress
+V202,Market hall roof,Ward 3,Parks,706000,635400,70600,Completed
+V203,Water main renewal,Ward 4,Buildings,536000,0,536000,Not started
+V204,Street lights LED,Ward 5,Roads,366000,73200,292800,In progress
+V205,Cemetery wall,Ward 6,Water,196000,107800,88200,In progress
+V206,Fire engine bay,Ward 1,Parks,1012000,910800,101200,Completed
+V207,Playground safety,Ward 2,Buildings,842000,0,842000,Not started
+V208,Sewer lining,Ward 3,Roads,672000,134400,537600,In progress
+V209,Bridge bearings,Ward 4,Water,502000,276100,225900,In progress
+V210,Town square paving,Ward 5,Parks,332000,298800,33200,Completed
+V211,Waste depot,Ward 6,Buildings,162000,0,162000,Not started
+V212,Library access,Ward 1,Roads,978000,195600,782400,In progress
+V213,Flood gate,Ward 2,Water,808000,444400,363600,In progress
+V214,School crossing,Ward 3,Parks,638000,574200,63800,Completed
+V215,Bus shelters,Ward 4,Buildings,468000,0,468000,Not started
+V216,Landfill cap,Ward 5,Roads,298000,59600,238400,In progress
+V217,Pump station,Ward 6,Water,128000,70400,57600,In progress
+V218,Tree planting,Ward 1,Parks,944000,849600,94400,Completed
+V219,Council chamber sound,Ward 2,Buildings,774000,0,774000,Not started
+V220,Cycle lane,Ward 3,Roads,604000,120800,483200,In progress
+V221,Clinic parking,Ward 4,Water,434000,238700,195300,In progress
+V222,Swimming pool filters,Ward 5,Parks,264000,237600,26400,Completed
+V223,Tourist office,Ward 6,Buildings,94000,0,94000,Not started
+
+Total,,,,12694000,,,

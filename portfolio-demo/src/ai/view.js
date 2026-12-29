@@ -1,6 +1,8 @@
 // The demo's tables as the signed-in person may see them (demoPolicy decides), with the joins every answer needs.
 // Everything the assistant says goes through here, so it can never tell a role more than the pages show it.
 import { read } from "../demoPolicy.js";
+import { isOwn, knows } from "./own.js";
+import { stoodIn } from "./ownWork.js";
 import { isApproved, todayIso, daysBetween, sumOf } from "./say.js";
 
 const SEVERITY = ["critical", "high", "medium", "low"];
@@ -21,6 +23,8 @@ export function viewOf(me, tables) {
   const today = todayIso();
   const v = {
     me, tables, rows, by, person, people, today,
+    /** The visitor's own list is in the portal; and does it say anything about this field? (own.js) */
+    own: isOwn(tables), knows: (field) => knows(v, field),
     isPmo: me.role === "pmo", isManager: me.role === "project_manager", isSenior: me.role === "guest",
     setting: (key) => rows("settings").find((x) => x.key === key)?.value,
 
@@ -29,7 +33,8 @@ export function viewOf(me, tables) {
     capex: rows("projects").filter((p) => p.portfolio !== "investment"),
     project: (id) => rows("projects").find((p) => p.id === id),
     metrics: (id) => by("project_metrics", "id", id)[0] || {},
-    managerIds: (id) => by("project_assignments", "project_id", id).map((a) => a.user_id),
+    /** Who manages it. A list without managers has none, whoever stands in for the role. */
+    managerIds: (id) => by("project_assignments", "project_id", id).filter((a) => !v.own || v.isManager || !stoodIn(a)).map((a) => a.user_id),
     managers: (id) => v.managerIds(id).map((u) => person(u)?.full_name).filter(Boolean),
     /** Open risks, the most severe first (a project manager never sees the register). */
     risks: (id) => by("project_risks_scored", "project_id", id).filter((r) => r.status !== "closed").sort((a, b) => SEVERITY.indexOf(a.severity) - SEVERITY.indexOf(b.severity)),
@@ -60,7 +65,7 @@ export function viewOf(me, tables) {
     sapById: (id) => rows("sap_projects").find((p) => p.sap_id === id),
 
     // ── how a project does, by the portal's own rules ──
-    late: (p) => !!p.end_date && p.end_date < today && !p.actual_end_date && p.workflow_stage !== "closed",
+    late: (p) => !!p.end_date && p.end_date < today && !p.actual_end_date && p.workflow_stage !== "closed" && !(Number(p.pct_complete) >= 100),
     behind: (p) => p.workflow_stage === "approved" && v.metrics(p.id).schedule_flag === "delayed",
     over: (p) => p.workflow_stage === "approved" && v.metrics(p.id).budget_flag === "over",
     /** The share of its time that has passed, in percent. */
@@ -71,8 +76,9 @@ export function viewOf(me, tables) {
       released: sumOf(list, (p) => p.amount_released), paid: sumOf(list, (p) => p.payments_made), requested: sumOf(list, (p) => p.su_requested_amount) }),
     /** An order line in plain words (the SAP text is short and in capitals). */
     itemName: (r) => by("inventory_readings", "inventory_item_id", r.id)[0]?.plain_name || r.description,
-    /** Months since the budget of a past project was released. */
-    monthsOpen: (p) => { const from = p.budget_release_date || p.actual_start_date || p.start_date; return from ? Math.floor(daysBetween(from, today) / 30.44) : null; },
+    /** Months since the budget of a past project was released, counted as on its page (ageOf in PastProjects.jsx). */
+    monthsOpen: (p) => (v.daysOpen(p) == null ? null : Math.round(v.daysOpen(p) / 30.44)),
+    daysOpen: (p) => { const from = p.budget_release_date || p.start_date || p.actual_start_date; return from ? daysBetween(from, today) : null; },
   };
   return v;
 }

@@ -1,0 +1,17 @@
+Nr;Projekt;Leiter;Standort;Budget CHF;Ist CHF;Start;Go-live;Status
+IT-001;ERP-Ablösung Finanzen;J. Brandt;Zürich;1.850.000,00;1.120.400,00;05.01.26;30.06.27;läuft
+IT-002;Netzwerk Rechenzentrum Nord;M. Keller;Winterthur;640.000,00;598.200,00;01.09.25;31.08.26;läuft
+IT-003;Windows-11-Rollout;S. Frei;Zürich;275.500,00;275.500,00;03.02.25;30.09.25;abgeschlossen
+IT-004;CRM Einführung;J. Brandt;Basel;920.000,00;310.750,00;02.03.26;26.02.27;läuft
+IT-005;Telefonie nach Teams;S. Frei;Basel;148.000,00;139.900,00;01.10.25;31.03.26;abgeschlossen
+IT-006;Backup-Modernisierung;M. Keller;Winterthur;212.300,00;88.000,00;04.05.26;30.10.26;läuft
+IT-007;Kundenportal 2.0;L. Moser;Zürich;1.240.000,00;1.015.600,00;07.07.25;15.09.26;läuft
+IT-008;Datenplattform;L. Moser;Zürich;2.100.000,00;0,00;11.01.27;30.06.28;geplant
+IT-009;MFA für alle;A. Suter;Bern;76.500,00;41.200,00;01.06.26;27.11.26;läuft
+IT-010;SAP-Archivierung;J. Brandt;Basel;188.750,00;;01.02.27;30.07.27;geplant
+IT-011;WLAN Lager;M. Keller;Winterthur;97.400,00;97.400,00;12.01.26;30.04.26;abgeschlossen
+IT-012;Ticketsystem;A. Suter;Bern;133.000,00;128.050,00;03.11.25;30.06.26;läuft
+IT-013;SOC-Aufbau;A. Suter;Bern;560.000,00;205.000,00;06.04.26;31.03.27;läuft
+IT-014;Drucker-Ersatz;S. Frei;Basel;84.900,00;0,00;02.11.26;26.02.27;geplant
+IT-015;Intranet neu;L. Moser;Zürich;165.000,00;79.300,00;02.02.26;11.12.26;läuft
+IT-016;E-Rechnung;J. Brandt;Zürich;119.000,00;60.500,00;01.04.26;30.09.26;läuft

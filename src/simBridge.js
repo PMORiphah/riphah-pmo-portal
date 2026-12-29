@@ -24,13 +24,13 @@ import { readSnapshot, sameReview } from "./sim/live/snapshot.js";
 import { SUPA_ORIGIN } from "./sim/live/requests.js";
 import { CAPS } from "./sim/live/schema.js";
 import { sha256Hex } from "./sim/live/canon.js";
+import { mediaMimeOf, isSupportedMedia, isVideo, IMAGE_MIMES, VIDEO_MIMES } from "./sim/live/topMedia.js";
 import { fileLink } from "./fileLinks.js";
+export { isSupportedMedia, isVideo };
 
 // The portal's public (anon) key, as in src/auth.js. Requests also carry the PMO's own token.
 const SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBybXhrZWNvbXFxbmd2cm15dGNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI0MDUxNzAsImV4cCI6MjA5Nzk4MTE3MH0.4MtGQqpuv9DdPOdoyKTh-RbHG9JAgTV94TJW74apAw8";
 
-const VIDEO_MIMES = ["video/mp4", "video/webm"];
-const IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp"];
 export const ITEM_MAX = CAPS.mediaItem;      // 50 MB per file, as the simulation enforces
 export const TOTAL_MAX = CAPS.mediaTotal;    // 150 MB in all
 export const COUNT_MAX = CAPS.mediaCount;    // 200 items
@@ -64,7 +64,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const baseUrl = () => (import.meta.env && import.meta.env.BASE_URL) || "/";
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const encodeStoragePath = (path) => String(path).split("/").map(encodeURIComponent).join("/");
-const EXT_MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm" };
 
 // ── harness / status object (portal tab) ─────────────────────────────────────
 const LAUNCH = { phase: "idle", takenAt: null, code: null, counts: null, bytes: 0, media: { ready: 0, total: 0, bytes: 0, failed: 0, done: false }, error: null };
@@ -117,16 +116,6 @@ export function makeGet() {
 }
 
 // ── media ───────────────────────────────────────────────────────────────────
-/** The type the portal recorded, else the file's extension (used here only, never sent). */
-export function mediaMimeOf(row) {
-  const m = String(row?.mime_type || "").toLowerCase().split(";")[0].trim();
-  if (m) return m === "image/jpg" ? "image/jpeg" : m;
-  const ext = String(row?.file_path || row?.file_name || "").split(".").pop().toLowerCase();
-  return EXT_MIME[ext] || "";
-}
-export const isSupportedMedia = (row) => { const m = mediaMimeOf(row); return IMAGE_MIMES.includes(m) || VIDEO_MIMES.includes(m); };
-export const isVideo = (row) => mediaMimeOf(row).startsWith("video/");
-
 function hasAlpha(ctx, w, h) {
   const d = ctx.getImageData(0, 0, w, h).data;
   for (let i = 3; i < d.length; i += 4) if (d[i] < 255) return true;
@@ -223,7 +212,7 @@ export function prefetchOrder(rows, first = []) {
 /**
  * Starts downloading and preparing every given site-visit row, 4 at a time, in prefetchOrder.
  * → { ready: Map(id → item), failed: Map(id → reason), done (a Promise for "nothing left to do"),
- *     ensure(row) → Promise<item|null>, add(rows), stats() → { ready, failed, total, bytes, done }, cancel() }
+ *     ensure(row) → Promise<item|null>, want(rows), stats() → { ready, failed, total, bytes, done }, cancel() }
  * Items are held in memory only; cancel() drops them.
  */
 export function startPrefetch(rows, { onProgress, first = [] } = {}) {
@@ -263,12 +252,13 @@ export function startPrefetch(rows, { onProgress, first = [] } = {}) {
     /** True once cancel() ran (the launcher window was closed or unmounted). */
     get cancelled() { return cancelled; },
     get done() { return idle() || cancelled ? Promise.resolve() : new Promise((r) => waiters.push(r)); },
-    /** Queues rows not seen yet (a re-read in the launcher found new uploads). */
-    add(more) {
-      for (const r of prefetchOrder(more)) {
-        if (cancelled || started.has(r.id) || queue.some((q) => q.id === r.id)) continue;
-        queue.push(r); total += 1;
-      }
+    /** The rows wanted now (the PMO switched between Top 50 and All, or a re-read found new uploads): the ones not seen yet are
+     *  queued, the ones still waiting and no longer wanted are not fetched. What is loaded or loading stays. */
+    want(rows) {
+      if (cancelled) return;
+      const next = prefetchOrder(rows).filter((r) => !started.has(r.id));
+      total += next.length - queue.length;
+      queue.splice(0, queue.length, ...next);
       pump(); report();
     },
     /** The item for this row now or when ready; a row not seen yet, changed since, or failed is prepared now. */
@@ -367,7 +357,7 @@ export function messagesFor(snapshot, { nonce, refreshKey, held, reuse = new Set
   const out = [{
     type: "manifest", v: 2, nonce, build: snapshot.build, takenAt: snapshot.takenAt, readMs: snapshot.readMs, tz: snapshot.tz,
     pmo: snapshot.pmo, mask: snapshot.mask, testAccounts: snapshot.testAccounts, overrides: snapshot.overrides,
-    leftOut: snapshot.leftOut, failed: snapshot.failed, counts, bytes: snapshot.bytes, media, plan: snapshot.plan,
+    leftOut: snapshot.leftOut, failed: snapshot.failed, mediaOf: snapshot.mediaOf, counts, bytes: snapshot.bytes, media, plan: snapshot.plan,
     invariants: snapshot.invariants, fingerprint: snapshot.fingerprint, code: snapshot.code, refreshKey,
     parts: { tables: tableParts.length, responses: respParts.length },
     mode, share: mode === "shared" ? { id: share.id, sharedAt: share.sharedAt, expiresAt: share.expiresAt, voice: share.voice } : null,
@@ -450,6 +440,7 @@ const indexOf = (snapshot, held) => new Map(snapshot.media.map((m) => {
  * pmo:          { id, username, full_name } (the signed-in PMO)
  * overrides:    the launcher's accepted choices (contract §E.19)
  * testAccounts: confirmed test-account ids; leftOut: attachment ids the PMO left out
+ * top:          only the strongest `top` photos and videos (0: all)
  * prefetch:     the object startPrefetch returned (Start waits for it, then reads afresh)
  * approved:     the plan the PMO reviewed in the launcher; if its threads, risk row or user row
  *               changed by Start, nothing is sent (LaunchError 'review-changed')
@@ -457,12 +448,12 @@ const indexOf = (snapshot, held) => new Map(snapshot.media.map((m) => {
  * timing:       { hello, ok } in ms (tests only; defaults 20 s and 30 s)
  * Resolves { code, fingerprint, sent, bytes, confirmed } or rejects with a LaunchError.
  */
-export function launch({ pmo, build = portalBuild(), overrides = {}, testAccounts = null, leftOut = [], prefetch = null, approved = null, onProgress, timing = {} } = {}) {
+export function launch({ pmo, build = portalBuild(), overrides = {}, testAccounts = null, leftOut = [], top = 0, prefetch = null, approved = null, onProgress, timing = {} } = {}) {
   const nonce = crypto.randomUUID();
   const ch = openChannel("pmo-sim-" + nonce);
   window.open(baseUrl() + "simulation.html#k=" + nonce, "pmo-simulation", "noopener");
   setLaunch({ phase: "opening", takenAt: null, code: null, counts: null, bytes: 0, error: null });
-  return handOver({ ch, nonce, pmo, build, overrides, testAccounts, leftOut, prefetch, approved, onProgress,
+  return handOver({ ch, nonce, pmo, build, overrides, testAccounts, leftOut, top, prefetch, approved, onProgress,
     helloMs: timing.hello ?? HELLO_MS, okMs: timing.ok ?? OK_MS })
     .catch((e) => {
       closeChannel(ch);
@@ -473,7 +464,7 @@ export function launch({ pmo, build = portalBuild(), overrides = {}, testAccount
     });
 }
 
-async function handOver({ ch, nonce, pmo, build, overrides, testAccounts, leftOut, prefetch, approved, onProgress, helloMs, okMs }) {
+async function handOver({ ch, nonce, pmo, build, overrides, testAccounts, leftOut, top, prefetch, approved, onProgress, helloMs, okMs }) {
   const report = (p) => { try { onProgress?.(p); } catch { /* ignore */ } };
   const mediaStats = () => prefetch?.stats?.() || { ready: 0, failed: 0, total: 0, bytes: 0, done: true };
   let refused = null;
@@ -510,7 +501,7 @@ async function handOver({ ch, nonce, pmo, build, overrides, testAccounts, leftOu
     const held = new Map();
     setLaunch({ phase: "reading" });
     const snapshot = await readSnapshot({
-      get: makeGet(), pmo, build, overrides, testAccounts, leftOut,
+      get: makeGet(), pmo, build, overrides, testAccounts, leftOut, top,
       media: mediaCallback({ prefetch, held }),
       onPhase: (p) => { const ph = phaseOf(p); setLaunch({ phase: ph === "checking" ? "checking" : "reading" }); prog.update({ phase: ph, media: mediaProgress() }); report({ phase: ph, media: mediaStats() }); },
     });
@@ -544,7 +535,7 @@ async function handOver({ ch, nonce, pmo, build, overrides, testAccounts, leftOu
     held.clear();
     if (confirmed) {
       startListener({ ch, nonce, refreshKey, pmo, build, overrides: snapshot.overrides, testAccounts: snapshot.testAccounts,
-        leftOut: [...(leftOut || [])], index, plan: snapshot.plan });
+        leftOut: [...(leftOut || [])], top, index, plan: snapshot.plan });
     } else closeChannel(ch);
     setLaunch({ phase: confirmed ? "ready" : "unconfirmed", error: confirmed ? null : NOT_CONFIRMED_MESSAGE });
     return { code: snapshot.code, fingerprint: snapshot.fingerprint, sent, bytes, confirmed, takenAt: snapshot.takenAt,
@@ -595,7 +586,7 @@ async function refreshOnce(ctx, reply) {
   try {
     prog.update({ phase: "reading" });
     const snapshot = await readSnapshot({
-      get: makeGet(), pmo: ctx.pmo, build: ctx.build, overrides: ctx.overrides, testAccounts: ctx.testAccounts, leftOut: ctx.leftOut,
+      get: makeGet(), pmo: ctx.pmo, build: ctx.build, overrides: ctx.overrides, testAccounts: ctx.testAccounts, leftOut: ctx.leftOut, top: ctx.top,
       media: mediaCallback({ prefetch: null, held, index: ctx.index, reuse }),
       onPhase: (p) => prog.update({ phase: phaseOf(p) }),
     });

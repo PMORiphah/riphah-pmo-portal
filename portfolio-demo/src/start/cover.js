@@ -17,13 +17,19 @@ export function restMouse(from) {
 }
 
 let frame = "";                    // the cover as the page brought it, for the way out
+// What the visitor has just asked for, in words over the frame ("Setting up BuildCare Clinics"): kept by main.jsx for the two pages of one reload.
+const DOING = "cpp-demo-doing";
+const tell = (el) => {
+  let t = ""; try { t = sessionStorage.getItem(DOING) || ""; } catch { /* no storage: the frame alone */ }
+  if (t && el) el.firstElementChild.appendChild(Object.assign(document.createElement("p"), { className: "c-say", textContent: t }));
+};
 /** Covers the page before it is loaded again, with what the next page begins with: no flash between the two. */
 export async function leave(to = "open") {
   if (document.getElementById("demo-curtain") || document.getElementById("pmo-apply") || !frame) return;
   document.getElementById("f-cover")?.remove();
   document.body.insertAdjacentHTML("beforeend", frame);
   const el = document.getElementById("f-cover");
-  if (to === "start") el.firstElementChild.replaceChildren();
+  if (to === "start") el.firstElementChild.replaceChildren(); else tell(el);
   el.lastElementChild.remove(); el.style.cssText = "display:block;z-index:2147483000";
   await el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 60 : 200, easing: "ease-out" }).finished.catch(() => {});
 }
@@ -31,8 +37,9 @@ export async function leave(to = "open") {
 export function makeCover() {
   const el = document.getElementById("f-cover"), html = document.documentElement;
   frame = el?.outerHTML || "";
+  if (html.dataset.front === "open") tell(el);
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const end = () => { el?.remove(); html.dataset.front = "in"; html.style.removeProperty("--got"); delete html.dataset.got; delete html.dataset.slow; };
+  const end = () => { try { sessionStorage.removeItem(DOING); } catch { /* nothing kept */ } el?.remove(); html.dataset.front = "in"; html.style.removeProperty("--got"); delete html.dataset.got; delete html.dataset.slow; };
   return {
     // opens from (x, y); resolves when the page is covered
     async open(x, y) {

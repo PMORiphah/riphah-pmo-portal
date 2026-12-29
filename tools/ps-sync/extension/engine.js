@@ -4,25 +4,35 @@ importScripts('sites.js');
 // the PMO Portal. It only opens pages; nothing is changed in PS or E-PDD. The PMO Portal makes sense of the pages (Supabase functions
 // ps-intake and epdd-intake), so a change in PS or E-PDD is followed there and this extension can stay as it is.
 //
-// In chrome.storage.local: key (lets data into the PMO Portal, nothing else), off (you pressed Disconnect), paused, askFresh, rules
-// (minutes, from the portal), ps / epdd / pmo (what the window shows), told (when "please sign in" was last said, per site).
-const BUILD='2.0.0', NEXT='read', AGAIN='again', EVERY=30, FRESH=120, MINUTE=60_000;
+// The address of the PMO Portal is fixed (sites.js) and the key comes with this copy (portal.json in its folder), so there is nothing to link:
+// whoever is signed in to PS and E-PDD in this Chrome is all it needs. Another key can be pasted in the settings.
+//
+// In chrome.storage.local: key (lets data into the PMO Portal, nothing else), own (the key that came with this copy), paused, askFresh, rules
+// (minutes and list pages, from the portal), ps / epdd / pmo (what the window shows), told (when "please sign in" was last said, per site).
+const BUILD='2.1.0', NEXT='read', AGAIN='again', EVERY=30, FRESH=120, MINUTE=60_000;
 const local=chrome.storage.local, version=chrome.runtime.getManifest().version;
-let stop=new AbortController();                                                       // Disconnect ends everything that carries its signal
+let stop=new AbortController();                                                       // another key ends everything that carries the old signal
 const reading=new Map();                                                              // site → the signal of the reading that is on its way
 void local.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'});       // web pages and scripts in them never see the key
 
 /** What went wrong, for the window: which link (ps, epdd, pmo), its state (signin, key, error) and one plain sentence. */
 class Trouble extends Error{constructor(site,state,message){super(message);Object.assign(this,{site,state});}}
+const seen=new Map();                                                                 // site → what stood in the way last time, for the portal (tellHow)
 const signIn=site=>new Trouble(site,'signin',site==='epdd'?'Sign in to E-PDD with the PMO account.':'Sign in to the PS Dashboard.');
 const changed=()=>chrome.storage.session.set({tick:crypto.randomUUID()});       // the open window listens for this
 async function note(site,patch){
-  const s=await local.get(['key',site]); if(!s.key)return;                         // disconnected meanwhile
+  const s=await local.get(['key',site]); if(!s.key)return;
   await local.set({[site]:{...s[site],...patch}});
 }
 
+/** The key that came with this copy. A newer copy may bring another one: then that one counts. */
+async function bring(){
+  const s=await local.get(['key','own']); let own=''; try{own=String((await (await fetch(chrome.runtime.getURL('portal.json'))).json()).key??'').trim();}catch{ /* a copy without one */ }
+  if(own.length>=16&&(own!==s.own||!s.key)){await local.remove(['pmo','off']);await local.set({key:own,own});}
+}
+
 // ── Opening a page, sending to the portal ──
-// run = one reading: its key, its stop signal off (after Disconnect nothing of it goes on), and down (the portal failed in it).
+// run = one reading: its key, its stop signal off (after another key was given nothing of it goes on), and down (the portal failed in it).
 async function visit({off},site,where,{json=false,wait=120_000,thenElsewhere=false}={}){
   let r;
   try{
@@ -32,7 +42,7 @@ async function visit({off},site,where,{json=false,wait=120_000,thenElsewhere=fal
     if(off.aborted)throw e;
     throw new Trouble(site,'error',navigator.onLine?`${NAME[site]} did not answer. It is tried again by itself.`:'This computer is not connected to the internet. It is tried again by itself.');
   }
-  if(r.type==='opaqueredirect'){if(thenElsewhere)return r;throw signIn(site);}      // both sites send you to their sign-in page
+  if(r.type==='opaqueredirect'){if(thenElsewhere)return r;throw Object.assign(signIn(site),{sent:true});}      // both sites send you to their sign-in page
   if(r.status===401||r.status===419)throw signIn(site);
   if(r.status===403)throw Object.assign(new Trouble(site,'signin',site==='epdd'?'This E-PDD account does not see the PMO\'s lists. Sign in with the PMO account.':'This account does not see the PS report. Sign in with the one that does.'),{status:403});
   if(!r.ok)throw Object.assign(new Trouble(site,'error',`${NAME[site]} has a fault at the moment (${r.status}). It is tried again by itself.`),{status:r.status});
@@ -45,7 +55,7 @@ async function send(run,to,body,about,type='application/json'){
       headers:{'content-type':type,'x-ps-key':key},body:body instanceof Blob?body:JSON.stringify({...body,extension:version})});
   }catch(e){if(off.aborted)throw e;no('error','The PMO Portal did not answer. It is tried again by itself.');}
   const a=await r.json().catch(()=>null);
-  if(r.status===401)no('key','The PMO Portal no longer knows this Chrome. Open the PMO Portal and sign in.');
+  if(r.status===401)no('key','The PMO Portal does not know this key any more. Paste the new one in Settings.');
   if(r.status>=500||!a)no('error','The PMO Portal could not take the data. It is tried again by itself.');
   if(!run.down)await note('pmo',{state:'ok',message:'',at:Date.now()});                 // what one site brought in does not hide that the other's was lost
   if(!r.ok&&!a.unread)throw new Trouble(about,'error',a.error||'The PMO Portal refused what was read.');
@@ -55,12 +65,12 @@ async function send(run,to,body,about,type='application/json'){
 // ── PS Dashboard ──
 async function psReport(run){
   const html=await (await visit(run,'ps',HOME.ps)).text();
-  if(!html.includes('psDetailTable')&&isSignIn(html))throw signIn('ps');
+  if(!html.includes('psDetailTable')){seen.set('ps',outlineOf(html));if(isSignIn(html))throw signIn('ps');}
   const post=page=>send(run,'ps-intake',{schema_version:'ps-page.v2',html:bare(page)},'ps');
   let a=await post(html);
   if(a.unread){const page=await asChromeShowsIt().catch(()=>''); if(page)a=await post(page);}      // should PS one day fill its table by script
   if(a.unread)throw new Trouble('ps','error',a.error);
-  await local.set({rules:{every:a.every||EVERY}});
+  await local.set({rules:{...(await local.get('rules')).rules,every:a.every||EVERY}});
   return a;
 }
 async function asChromeShowsIt(){
@@ -91,20 +101,37 @@ async function readPs(run){
 
 // ── E-PDD ──
 async function readEpdd(run){
-  const list=async path=>{
-    const text=await (await visit(run,'epdd',path+'?draw=1&start=0&length=1000',{json:true})).text().catch(()=>''); let j=null; try{j=JSON.parse(text);}catch{ /* see below */ }
-    if(!j&&isSignIn(text))throw signIn('epdd');
+  const pages={...LISTS,...(await local.get('rules')).rules?.lists}, met={};
+  const list=async name=>{
+    let r; try{r=await visit(run,'epdd',pages[name]+'?draw=1&start=0&length=1000',{json:true});}
+    catch(e){if(run.off.aborted||!(e.sent||e.status===403||e.status===404))throw e;met[name]=e.sent?'sent elsewhere':e.status;return null;}      // not shown to this account
+    const text=await r.text().catch(()=>''); let j=null; try{j=JSON.parse(text);}catch{ /* see below */ }
+    if(!j){met[name]=outlineOf(text);if(isSignIn(text))throw signIn('epdd');}
     // When E-PDD is in trouble it answers with a page of its own, half an answer, or an empty list and an error beside it. That is not "no PDDs".
     if(!j||j.error)throw new Trouble('epdd','error','E-PDD did not give its list. It is tried again by itself.');
     if(!Array.isArray(j.data))throw new Trouble('epdd','error','E-PDD answered in a new way. Please tell the person who looks after the PMO Portal.');
     if(Number(j.recordsFiltered)>j.data.length)throw new Trouble('epdd','error',`E-PDD gave only ${j.data.length} of ${j.recordsFiltered} PDDs. It is tried again by itself.`);
     return j.data.map(cleanPdd);
   };
-  const [manage,status]=await Promise.all([list(LISTS.manage),list(LISTS.status)]);
-  const a=await send(run,'epdd-intake',{schema_version:'epdd-lists.v1',manage,status,counts:{manage:manage.length,status:status.length}},'epdd');
+  seen.set('epdd',met);
+  const [manage,status]=await Promise.all([list('manage'),list('status')]);
+  if(!manage&&!status){                                                                // signed out, or an account that is not given them?
+    if(!await lookAround(run,met))throw signIn('epdd');
+    throw Object.assign(new Trouble('epdd','signin','You are signed in to E-PDD, but it does not show this account the PDD lists. Sign in with the PMO account.'),{shut:true});
+  }
+  let a; try{a=await send(run,'epdd-intake',{schema_version:'epdd-lists.v1',manage,status,counts:{manage:manage?.length??null,status:status?.length??null}},'epdd');}
+  catch(e){if(e.site==='epdd')await lookAround(run,met);throw e;}                      // the portal could not take these lists: what else does E-PDD offer?
+  if((await local.get('looked')).looked!==version&&await lookAround(run,met))await local.set({looked:version});      // once with every version
   await note('epdd',{state:'ok',message:'',at:Date.now(),count:a.count,waiting:a.waiting,fresh:a.fresh});
   await changed();
   await bringPages(run,a.want||[],a.run);
+}
+/** Opens E-PDD's own page of the list, as you would: is somebody signed in, and which pages does its menu name? Kept are names only, for the portal. */
+async function lookAround(run,met){
+  let r,html=''; try{r=await fetch(addressOf('epdd',LISTS.manage),{credentials:'include',cache:'no-store',signal:AbortSignal.any([run.off,AbortSignal.timeout(60_000)])});html=await r.text();}catch(e){if(run.off.aborted)throw e; /* on its way to Google's sign-in */ }
+  const at=r&&new URL(r.url), inside=/(?:href|action)\s*=\s*["'][^"']*log-?out/i.test(html);                 // only who is in can sign out
+  if(!at||at.origin!==SITE.epdd||!inside&&(isSignIn(html)||!signedInAt(r.url)))return false;
+  met.home={at:at.pathname,...outlineOf(html)}; return true;
 }
 /** The pages the portal still misses (approval history, the PDD as printed, a file it could not get by itself). What fails is asked for again next time. */
 async function bringPages(run,want,no){
@@ -156,14 +183,27 @@ async function read(sites,{byHand=false,lastTry=false}={}){
         if(off.aborted)return;
         if(!(e instanceof Trouble))console.error(site,e);
         const t=e instanceof Trouble?e:new Trouble(site,'error','This reading did not work. It is tried again by itself.');
-        await note(t.site,{state:t.state,message:t.message}); if(t.state==='error')failed.add(site);
+        await note(t.site,{state:t.state,message:t.message,shut:!!t.shut}); if(t.state==='error')failed.add(site);
       }
       finally{over(site);await face();await changed();}
     }));
     // Often it is only the internet coming back after the computer slept: once more in three minutes, then at the usual time.
     if(failed.size&&!lastTry&&!off.aborted){await local.set({again:[...failed]});await chrome.alarms.create(AGAIN,{delayInMinutes:3});}
-    await askToSignIn();
+    await askToSignIn(); await tellHow(run);
   }finally{clearInterval(awake);}
+}
+/** Tells the portal how it went: the state of both sites and, when something stood in the way, what kind of page that was. So a fault can be found, and
+ *  often repaired, without anybody looking at this computer. It answers where the lists are, should E-PDD have moved them. */
+async function tellHow({key,off,down}){
+  if(down||off.aborted)return;
+  const s=await local.get(['ps','epdd']), of=x=>s[x]&&{state:s[x].state,message:s[x].message,at:s[x].at??null,tried:s[x].tried??null,count:s[x].count??null};
+  try{
+    const r=await fetch(PORTAL+'epdd-intake',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.any([off,AbortSignal.timeout(30_000)]),headers:{'content-type':'application/json','x-ps-key':key},
+      body:JSON.stringify({schema_version:'pmo-sync.v1',extension:version,sites:{ps:of('ps'),epdd:of('epdd')},seen:Object.fromEntries([...seen].filter(([,v])=>Object.keys(v).length))})}), a=r.ok?await r.json():null; seen.clear();
+    if(!a)return;
+    const {rules}=await local.get('rules'), lists=Object.fromEntries(Object.entries(a.lists||{}).filter(([k,v])=>k in LISTS&&typeof v==='string'&&LIST_PAGE.test(v)&&!DOES.test(v)));
+    await local.set({rules:{...rules,lists}});
+  }catch{ /* the next reading tells it */ }
 }
 
 // ── When ──
@@ -186,14 +226,14 @@ void(async()=>{
   // After new files were put into the folder, Chrome can go on running this file as it was before. Then the extension loads itself anew, once.
   if(version!==BUILD&&(await local.get('renewed')).renewed!==version){await local.set({renewed:version});return chrome.runtime.reload();}
   await local.remove(['prefs','automatic','receipt']); await chrome.alarms.clear('ps-periodic');      // of version 1
-  await begin();
+  await bring(); await begin();
 })();
 chrome.runtime.onInstalled.addListener(async({reason})=>{
-  // A PMO Portal that is open already does not have portal.js yet. If you are signed in there, it links this Chrome by itself. Not waited for: Chrome
-  // may have put that tab to sleep.
+  // A PMO Portal that is open already does not have portal.js yet. Not waited for: Chrome may have put that tab to sleep.
   for(const t of await chrome.tabs.query({url:HOME.pmo+'*'}).catch(()=>[]))void chrome.scripting.executeScript({target:{tabId:t.id},files:['portal.js']}).catch(()=>{});
-  await begin();
-  if(reason==='install'&&!(await local.get('key')).key)await chrome.runtime.openOptionsPage().catch(()=>{});
+  await bring(); void begin();
+  // Once, so that you see it at work.
+  if((reason==='install'||reason==='update')&&!(await local.get('shown')).shown){await local.set({shown:version});await chrome.runtime.openOptionsPage().catch(()=>{});}
 });
 // The moment you have signed in to PS or E-PDD is the moment to read it.
 const soon=new Set();
@@ -236,33 +276,34 @@ async function status(){
   const running=[...reading.keys()];                                                  // looked at first: a reading that is over has stored its result
   const s=await local.get(null), next=await chrome.alarms.get(NEXT), none={state:'new',message:'',at:null,count:null};
   return {version,every:s.rules?.every||EVERY,paused:!!s.paused,askFresh:s.askFresh!==false,running,next:s.key&&!s.paused?next?.scheduledTime??null:null,
-    ps:{...none,changed:null,date:null,...s.ps},epdd:{...none,waiting:null,fresh:null,...s.epdd},pmo:s.key?{state:'ok',message:'',at:null,...s.pmo}:{state:'key',message:'',at:null},off:!!s.off};
+    ps:{...none,changed:null,date:null,...s.ps},epdd:{...none,waiting:null,fresh:null,...s.epdd},pmo:s.key?{state:'ok',message:'',at:null,...s.pmo}:{state:'key',message:'',at:null},ownKey:!!s.own&&s.own===s.key};
 }
+/** Another key: the key alone, or the portal's link with the key in it, as in version 1. */
 async function save(given){
-  const key=String(given??'').trim(); let r;
+  let key=String(given??'').trim(), r;
+  if(/^https?:/i.test(key)){
+    let u; try{u=new URL(key);}catch{throw Error('This is not a whole link. Copy it again.');}
+    if(!(u.origin+u.pathname+'/').startsWith(PORTAL))throw Error('This is not the link of the PMO Portal.');
+    key=(u.searchParams.get('key')||'').trim(); if(!key)throw Error('There is no key in this link. Copy the whole link, or the key alone.');
+  }
   if(!/^[A-Za-z0-9._~+/=-]{16,2048}$/.test(key))throw Error('This is not the whole key. Copy it again, without spaces.');
   try{r=await fetch(PORTAL+'ps-intake',{headers:{'x-ps-key':key},credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(30_000)});}
   catch{throw Error('The PMO Portal did not answer. Check your internet and try again.');}
   if(r.status===401)throw Error('The PMO Portal does not know this key. Copy it again, without spaces.');
   const a=r.ok&&await r.json().catch(()=>null); if(!a)throw Error('The PMO Portal is not ready. Try again in a minute.');
-  await local.set({key,off:false,rules:{every:a.every||EVERY},pmo:{state:'ok',message:'',at:Date.now()}});
+  stop.abort(); stop=new AbortController(); reading.clear();                          // what is on its way with the old key ends here
+  await local.set({key,rules:{...(await local.get('rules')).rules,every:a.every||EVERY},pmo:{state:'ok',message:'',at:null}});
   if(!(await local.get('paused')).paused)await plan();
   void read(['ps','epdd'],{byHand:true});
 }
 const DO={
   status(){},
   async sync(m){void read(['ps','epdd'].filter(s=>!m.site||s===m.site),{byHand:true});},
-  // Opening the PMO Portal is also how this Chrome is linked with it (portal.js).
-  async open(m){if(!Object.hasOwn(HOME,m.site))throw Error('Unknown site.');if(m.site==='pmo')await local.set({off:false});await chrome.tabs.create({url:HOME[m.site]});},
+  async open(m){if(!Object.hasOwn(HOME,m.site))throw Error('Unknown site.');await chrome.tabs.create({url:HOME[m.site]});},
   async pause(){await local.set({paused:true});await chrome.alarms.clear(NEXT);await chrome.alarms.clear(AGAIN);await face();},
   async resume(){await local.set({paused:false});await plan();void begin();},
   async fresh(m){await local.set({askFresh:!!m.on});},
   save:m=>save(m.key),
-  async disconnect(){
-    stop.abort(); stop=new AbortController(); reading.clear();
-    const {live=0}=await local.get('live'); await chrome.alarms.clearAll(); await local.clear(); await local.set({off:true,live});   // live: PS is not asked for fresh figures again just because you link anew
-    await face(); await changed();
-  },
 };
 chrome.runtime.onMessage.addListener((m,from,reply)=>{
   if(from.id!==chrome.runtime.id)return;

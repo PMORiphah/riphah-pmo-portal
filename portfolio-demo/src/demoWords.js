@@ -64,7 +64,7 @@ const HELPERS = {
   __dmRate: rateNow,
   // what stands under "Active projects": together the parts are the figure above them
   __dmLim: (which) => globalThis.__DM_LIMITS?.[which] ?? 0.95,          // the limits of Settings (data/views.mjs keeps them)
-  __dmActive: (all, onTime, late) => { const going = (onTime || 0) + (late || 0), rest = Math.max(0, (all || 0) - going); return !all ? "Nothing under way yet" : !rest ? "All under way" : `${going} under way · ${rest} not started`; },
+  __dmActive: (all, onTime, late, undated = 0, unknown = 0) => { if (unknown || (undated && undated !== all && __dmLim("own") === true)) { const run = (onTime || 0) + (late || 0) + unknown + undated, idle = Math.max(0, all - run); return [`${run} under way`, idle && `${idle} not started`, undated && `${undated} without planned dates`].filter(Boolean).join(" · "); } const going = (onTime || 0) + (late || 0), rest = Math.max(0, (all || 0) - going - undated); if (undated) return undated === all ? "None has planned dates" : [going && `${going} under way`, rest && `${rest} not started`, `${undated} without planned dates`].filter(Boolean).join(" · "); return !all ? "Nothing under way yet" : !rest ? "All under way" : `${going} under way · ${rest} not started`; },
   __dmUnit: unit,
   __dmSteps: () => [1e8, 5e7, 2e7, 1e7, 5e6, 2e6, 1e6, 5e5, 2e5, 1e5, 5e4, 2e4, 1e4].map((v) => v * rateNow() / 1e6),      // round amounts for a scale
   // days of the calendar between a moment and now, in the portal's own time zone: a picture of the day before yesterday is not from "yesterday"
@@ -151,6 +151,9 @@ export function textRules(b) {
       [/\b((?:Deputy |Assistant )?(?:Head|Manager|Director|Executive|Trainee)) PMO\b/g, (m, t, at, all) => `${t}, ${fit(all)}`],
       [new RegExp(ART + String.raw`\bPMO\b(?!\/)( team\b)?`, "gi"), (m, a, gap, t, at, all) => (/PMO/.test(m) ? withArticle(a, gap, fit(all)) + (t && !team ? t : "") : m)]);
   }
+  // A finger cannot hover, and it taps ("hover text" is a thing, not something to do).
+  if (globalThis.matchMedia?.("(hover: none)").matches) rules.push([/\bhover to read, click to open\b/gi, "tap to open"],
+    [/\b(?:click|hover)(ing|ed|s)?\b(?! texts?\b)/gi, (m, end) => like(m, "Tap" + (!end ? "" : end === "s" ? end : "p" + end))]);
   // Last, so that nothing above can touch the name itself.
   const name = orgName(b);
   if (name !== "Your Organisation") rules.push([/Your Organisation/g, () => name], [/\b([Tt])he organisation['’]s capital programme\b/g, (m, t) => `${t}he capital programme of ${name}`]);

@@ -19,7 +19,7 @@ export function activityRows(t, { PMO, NOW }) {
   for (const x of t.pmo_achievements.filter((x) => x.created_at >= FROM)) add(x.created_at, PMO, "created", "pmo_achievements", x.id, `Achievement added: ${x.title}`, { new: { title: x.title, achieved_on: x.achieved_on } });
   for (const x of t.benefit_realization.filter((x) => x.updated_at >= FROM).slice(0, 4)) add(x.updated_at, PMO, "updated", "benefit_realization", x.id, `Benefits Realization: updated on ${x.project_name}`, {});
   add("2026-10-15T05:25:00Z", PMO, "import", "inventory_items", "ME2J_15-Oct-2026.xlsx", `Inventory import: ME2J_15-Oct-2026.xlsx, ${t.inventory_items.filter((i) => i.po_date >= "2026-10-01").length} new lines, ${t.inventory_items.length} in all`, { file: "ME2J_15-Oct-2026.xlsx" });
-  add("2026-10-15T05:12:00Z", null, "updated", "settings", "inventory_profit_centres", "Setting \"inventory_profit_centres\" updated: sites", { changed: ["sites"] });
+  add("2026-10-15T05:12:00Z", null, "updated", "settings", "inventory_profit_centres", "Inventory: sites of the profit centres updated", { changed: ["sites"] });
   for (const b of t.board_reports.filter((b) => b.created_at >= FROM)) add(b.created_at, PMO, "created", "board_reports", b.id, `Monthly report "${b.title}" created`, { new: { status: b.status } });
   for (const b of t.board_reports.filter((b) => b.published_at >= FROM)) add(b.published_at, PMO, "updated", "board_reports", b.id, `Monthly report "${b.title}" published`, { changed: ["status"], old: { status: "draft" }, new: { status: "published" } });
   // sign-ins: the PMO every working morning, the others when they posted or had something to read

@@ -9,7 +9,7 @@ export { RestoreSnapshot } from "./live/RestoreSnapshot.jsx";
 export { isOwnList, isEven, standIn, storyProject } from "./live/ownData.js";
 export { SampleMark } from "./live/SampleMark.jsx";
 export { isBudgeted } from "./live/budgeted.js";
-export { costOf, costName, earnedOf, budgetFlag, executingTitle, budgetLine, cashLine, releaseLine, planOnly, releasedAll, releaseNote, noUnits, behindPlan } from "./live/performance.js";
+export { costOf, costName, earnedOf, budgetFlag, executingTitle, budgetLine, cashLine, releaseLine, planOnly, releasedAll, releaseNote, noUnits, behindPlan, outsideYear, planLine, reportPlan, isLate, releasedKnown, releasedOr, paymentsKnown } from "./live/performance.js";
 
 /** Opens the import window on the Projects page. The page listens for the event; when it is not there yet it finds the wish waiting. */
 export function openImport() {

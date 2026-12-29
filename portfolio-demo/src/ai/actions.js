@@ -1,9 +1,11 @@
 // The other AI parts of the portal, worked out from the demo's data: the quick search, the day's briefing, a project's brief and
 // "Catch me up". Same bodies as the real function `ai` (docs/plans/super-ai.md); amounts are in the visitor's currency.
+import { outdated } from "./outdated.js";
 import { STAGE, addDays, clip, countOf, daysBetween, listOf, lowWords, money, quoted, share, sumOf, upperFirst, when, wordFor } from "./say.js";
 import { attention, budgetLine, changesSince, fileKind, itemsLine, lowerStart, photoDay, reasonsFor, statusLine } from "./facts.js";
 import { find, searchWords } from "./find.js";
 import { findNames } from "./names.js";
+import { blind, namesManagers, unknown } from "./ownWork.js";
 
 const doc = (a, r) => ({ kind: "document", attachment_id: a.id, project_id: a.project_id, label: r?.title || a.file_name.replace(/\.[a-z0-9]{2,5}$/i, ""), page: r?.facts?.[0]?.page || 1 });
 const figure = (label) => ({ kind: "figure", label });
@@ -29,10 +31,12 @@ export function search(v, body) {
 
 // ── the briefing of the day ──
 export function briefing(v, body, tables) {
-  const today = v.today, ready = (tables.ai_daily || []).find((r) => r.day === today && r.scope === "pmo" && r.content?.items?.length);
+  const today = v.today, ready = (tables.ai_daily || []).find((r) => r.day === today && r.scope === "pmo" && r.content?.items?.length && !outdated(r, tables));
   if (ready && !body?.refresh && !v.isManager) return { content: { ...ready.content, headline: quoted(ready.content.headline), items: ready.content.items.map((i) => ({ ...i, text: quoted(i.text) })) } };
   const items = [], used = new Set(), add = (tone, text, p, source) => { if (p && used.has(p.id)) return; if (p) used.add(p.id); items.push({ tone, text: full(text), ...(p ? { project_id: p.id } : {}), source: source || (p ? { kind: "project", project_id: p.id, label: p.name } : figure("Project register")) }); };
-  const running = v.capex.filter(v.running), late = running.filter(v.late), behind = running.filter((p) => v.behind(p) && !v.late(p));
+  // Running = approved and begun, as everywhere else in the portal ("12 of 48 projects"); one that is late counts though nothing is done yet.
+  const begun = (p) => (p.pct_complete == null ? p.own_state !== "not_started" : Number(p.pct_complete) > 0);
+  const started = v.capex.filter((p) => v.running(p) && (begun(p) || v.late(p) || v.behind(p))), running = started.length ? started : v.capex.filter(v.running), late = running.filter(v.late), behind = running.filter((p) => v.behind(p) && !v.late(p));
   for (const { p, reasons } of attention(v, v.capex).slice(0, 4)) {
     const left = v.items(p.id).filter((d) => !v.arrived(d)), post = v.posts(p.id).find((c) => c.kind !== "update_request");
     add(reasons[0].weight >= 5 ? "bad" : "warn", `${p.name}: ${reasons.slice(0, 2).map((r) => r.text).join("; ")}${left.length && reasons[0].kind !== "waiting" ? `. Still to come: ${listOf(left.slice(0, 2).map((d) => lowerStart(clip(d.revised_title || d.title, 50))))}` : ""}`, p, post && reasons[0].kind === "waiting" ? { kind: "figure", label: "Updates", project_id: p.id } : undefined);
@@ -43,10 +47,10 @@ export function briefing(v, body, tables) {
   if (queue.length) add("warn", `${upperFirst(wordFor(queue.length))} ${queue.length === 1 ? "project waits" : "projects wait"} for the management review, together ${money(sumOf(queue, (p) => p.df_recommended_amount))}`);
   const well = running.filter((p) => !v.late(p) && !v.behind(p) && Number(p.pct_complete) >= 60).sort((a, b) => b.pct_complete - a.pct_complete)[0];
   if (well) add("good", `${well.name} is ${Math.round(well.pct_complete)}% complete and on its plan${well.end_date ? `, due on ${when(well.end_date)}` : ""}`, well);
-  const t = v.totals(v.capex), slow = late.length + behind.length;
-  const headline = v.isManager ? (slow ? `${upperFirst(wordFor(slow))} of your ${countOf(running.length, "running project")} ${slow === 1 ? "is" : "are"} behind the plan` : "Your projects are on their plan")
+  const t = v.totals(v.capex), slow = late.length + behind.length, dark = blind(v) && running.some((p) => p.end_date);
+  const headline = v.isManager ? (slow ? `${upperFirst(wordFor(slow))} of your ${countOf(running.length, "running project")} ${slow === 1 ? "is" : "are"} ${blind(v) ? "past the planned finish" : "behind the plan"}` : dark ? "None of your projects is past its planned finish" : "Your projects are on their plan")
     : !running.length ? (t.count && t.count === v.capex.filter((p) => p.workflow_stage === "closed").length ? `All ${countOf(t.count, "project")} are handed over and closed` : t.count ? `${countOf(t.count - t.approvedCount, "project")} worth ${money(sumOf(v.capex.filter((p) => !v.approved(p)), (p) => p.df_recommended_amount || p.su_requested_amount))} ${t.count - t.approvedCount === 1 ? "is" : "are"} still waiting for approval; none ${t.approvedCount ? "is running today" : "has started yet"}` : "The portfolio is empty: the first project brings the first figures")
-    : `${slow ? `${upperFirst(wordFor(slow))} of ${running.length} running projects ${slow === 1 ? "is" : "are"} behind schedule` : `All ${running.length} running projects are on schedule`}${t.approved ? `; ${money(t.released)} of ${money(t.approved)} approved is released` : ""}`;
+    : `${slow ? `${upperFirst(wordFor(slow))} of ${running.length} running projects ${slow === 1 ? "is" : "are"} ${blind(v) ? "past the planned finish" : "behind schedule"}` : dark ? `${running.length} projects are running and none is past its planned finish` : `All ${running.length} running projects are on schedule`}${t.approved && v.knows("amount_released") ? `; ${money(t.released)} of ${money(t.approved)} approved is released` : ""}`;
   return { content: { headline, items: items.slice(0, 7), as_of: new Date().toISOString() } };
 }
 
@@ -74,10 +78,11 @@ export function brief(v, body) {
   const items = itemsLine(v, p), docs = v.documents(p.id), post = v.posts(p.id).find((c) => c.kind !== "update_request"), rs = reasonsFor(v, p).slice(0, 3), left = v.items(p.id).filter((d) => !v.arrived(d)), change = v.changes(p.id).find((c) => c.revised_cost);
   const situation = [plain(statusLine(v, p)), items, `${upperFirst(budgetLine(v, p))}.`, post && `${post.author_name} wrote on ${when(post.created_at)}: “${clip(quoted(post.body), 150)}”`].filter(Boolean).join(" ");
   const watch = rs.map((r) => ({ text: full(r.text), why: (WHY_IT_MATTERS[r.kind] || (() => ""))(v, p) }));
-  if (!watch.length) watch.push(v.approved(p) ? { text: "Nothing on this project is out of line today.", why: "Progress, budget and risks are where the plan has them." } : { text: `The next step is the ${(STAGE[p.workflow_stage] || "review").toLowerCase()}.`, why: "Orders can only follow the approval and the release." });
-  const questions = [left.length && `On which day ${left.length === 1 ? "does" : "do"} ${lowerStart(clip(left[0].revised_title || left[0].title, 60))} arrive?`, v.behind(p) || v.late(p) ? "What would bring the finish back, and what does it cost?" : v.running(p) ? "What has to happen this month to stay on the plan?" : null, !v.managers(p.id).length && `Who will be the ${w.manager}?`, change && !change.confirmed && "When is the change request decided?", !v.approved(p) && (p.workflow_stage === "pdd_not_submitted" ? "Who writes the proposal, and by when?" : "What is still missing for the approval?"), v.running(p) && Number(p.amount_released) < Number(p.bac) && "When is the next release needed, and for what?"].filter(Boolean).slice(0, 3);
+  if (v.approved(p) && !(v.own && p.workflow_stage === "closed")) watch.push(...[!p.end_date && { text: "No planned finish is set.", why: "Without it nobody can say whether the work is on time." }, !v.managers(p.id).length && namesManagers(v) && { text: `Nobody is named as ${w.manager}.`, why: "Updates and deliveries need somebody who answers." }].filter(Boolean));
+  else if (!watch.length && !v.approved(p)) watch.push({ text: `The next step is the ${(STAGE[p.workflow_stage] || "review").toLowerCase()}.`, why: "Orders can only follow the approval and the release." });
+  const questions = [left.length && `On which day ${left.length === 1 ? "does" : "do"} ${lowerStart(clip(left[0].revised_title || left[0].title, 60))} arrive?`, v.behind(p) || v.late(p) ? "What would bring the finish back, and what does it cost?" : v.running(p) && v.own && unknown(p) ? "How far is the work, and what is left?" : v.running(p) ? "What has to happen this month to stay on the plan?" : null, !v.managers(p.id).length && namesManagers(v) && `Who will be the ${w.manager}?`, change && !change.confirmed && "When is the change request decided?", !v.approved(p) && (p.workflow_stage === "pdd_not_submitted" ? "Who writes the proposal, and by when?" : "What is still missing for the approval?"), v.running(p) && v.knows("amount_released") && Number(p.amount_released) < Number(p.bac) && "When is the next release needed, and for what?", v.own && p.workflow_stage === "closed" && "What should the next project do differently?"].filter(Boolean).slice(0, 3);
   const first = docs.find((a) => v.reading(a.id)) || docs[0];
-  return { brief: { project_id: p.id, situation, attention: watch, questions: questions.map((text) => ({ text })), sources: [...docs.filter((a) => a === first || fileKind(a.file_name) === "Proposal").slice(0, 2).map((a) => doc(a, v.reading(a.id))), figure("Project register"), ...(post ? [figure("Updates")] : [])], confirmed: false, created_at: new Date().toISOString() } };
+  return { brief: { project_id: p.id, situation: watch.length ? situation : `${situation} Nothing is out of line today.`, attention: watch, questions: questions.map((text) => ({ text })), sources: [...docs.filter((a) => a === first || fileKind(a.file_name) === "Proposal").slice(0, 2).map((a) => doc(a, v.reading(a.id))), figure("Project register"), ...(post ? [figure("Updates")] : [])], confirmed: false, created_at: new Date().toISOString() } };
 }
 
 // ── "Catch me up" ──
