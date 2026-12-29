@@ -89,7 +89,7 @@ function safeText(s, max = 300) {
 }
 
 const MANIFEST_KEYS = ["type", "v", "nonce", "build", "takenAt", "readMs", "tz", "pmo", "mask", "testAccounts", "overrides",
-  "leftOut", "failed", "counts", "bytes", "media", "plan", "invariants", "fingerprint", "code", "refreshKey", "parts", "mode", "share"];
+  "leftOut", "failed", "mediaOf", "counts", "bytes", "media", "plan", "invariants", "fingerprint", "code", "refreshKey", "parts", "mode", "share"];
 const MODES = new Set(["live", "shared"]);
 const SHARE_KEYS = ["id", "sharedAt", "expiresAt", "voice"];
 const msTime = (v) => Number.isSafeInteger(v) && v > 0;
@@ -269,7 +269,7 @@ function receiver({ nonce, build, held, refreshKey, onProgress, expectMode = nul
     const snapshot = {
       v: 2, build: manifest.build, takenAt: manifest.takenAt, readMs: manifest.readMs, tz: manifest.tz, pmo: manifest.pmo,
       mask: manifest.mask, testAccounts: manifest.testAccounts, overrides: manifest.overrides, leftOut: manifest.leftOut,
-      failed: manifest.failed, tables, responses, rpc, media: manifestMedia, plan: manifest.plan, invariants: manifest.invariants,
+      failed: manifest.failed, mediaOf: manifest.mediaOf, tables, responses, rpc, media: manifestMedia, plan: manifest.plan, invariants: manifest.invariants,
       fingerprint: manifest.fingerprint, code: manifest.code, bytes: manifest.bytes,
     };
     // Live: the 60-minute, same-day rule (inside validateSnapshot). Shared: the share's own expiry.

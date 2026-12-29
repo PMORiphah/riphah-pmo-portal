@@ -127,6 +127,8 @@ export const SLOTS = {
     const g = p.gallery, n = g.total;
     const what = n === 1 ? (g.videos === 1 ? "video" : "photo")
       : g.videos === 0 ? "photos" : g.photos === 0 ? "videos" : "photos and videos";
+    // The strongest of all there are: "50 of 320 photos and videos".
+    if (g.of) return { cap: `${n} of ${g.of} photos and videos`, say: `${sayInt(n)} of ${sayInt(g.of)} photos and videos`, screen: String(n) };
     return { cap: `${n} ${what}`, say: `${sayInt(n)} ${what}`, screen: String(n) };
   },
   galleryCampus: (p, env) => ({ cap: p.gallery.campus, say: sayCampus(p.gallery.campus, env.campuses), screen: p.gallery.campus }),

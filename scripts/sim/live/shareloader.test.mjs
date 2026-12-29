@@ -464,7 +464,7 @@ await test("createShare: fresh read, row, media then snapshot (no overwrite; a l
   assert.ok(at("/storage/v1/object/list/sim-shares") < at("/rest/v1/rpc/sim_share_activate"), "checked before sharing");
   const set = srv.calls.find((c) => c.p === "/rest/v1/settings?on_conflict=key");
   assert.equal(set.body.key, "simulation_share");
-  assert.deepEqual(Object.keys(set.body.value).sort(), ["leftOut", "overrides", "savedAt", "shareId", "testAccounts", "voice"]);
+  assert.deepEqual(Object.keys(set.body.value).sort(), ["leftOut", "overrides", "pictures", "savedAt", "shareId", "testAccounts", "voice"]);
   assert.equal(set.body.value.shareId, row.id);
   assert.match(set.headers.Prefer, /merge-duplicates/);
   // The previous share's files are removed and recorded.
