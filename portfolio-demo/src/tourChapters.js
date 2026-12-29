@@ -145,7 +145,7 @@ export const STEPS = [
     title: "What it was all for", body: "Finished projects, and the benefit expected from each: revenue, a better place to study, better care for patients.",
     you: "What was promised for the budget is followed up, too." }),
   S(6, { id: "report", hl: true, page: "reports", at: '[data-tour="report-summary"]', via: { at: "[data-report-card]", unless: '[data-tour="report-viewer"]' }, with: ['[data-tour="report-head"]'], up: true, deep: 0.8, act: 3,
-    title: "The monthly report, ready to read", body: "The portal works out the month, compares it with the last one, and sets the pages. A person reads and publishes it.",
+    title: "The monthly report, ready to read", body: "The portal works out the month and sets the pages. A person reads and publishes it.",
     you: "No more collecting figures the night before the meeting." }),
 
   // 8 · The team
@@ -170,7 +170,7 @@ export const STEPS = [
     title: "Every change, remembered", body: "Who changed what, and when, with the old value next to the new one.",
     you: "When a figure is questioned, its history answers." }),
   S(8, { id: "manager", hl: true, role: "project_manager", page: "proj", at: '[data-tour="projects-table"]', top: true,
-    title: "Now as a project manager", body: (c) => `${c.manager} sees only their own projects: the plan to keep up to date, and the questions to answer. Nothing else is shown.`,
+    title: "Now as a project manager", body: (c) => `${c.manager} sees only their own projects, keeps the plan up to date and answers the questions.`,
     you: "Rights are kept in the database, not only on the screen." }),
   S(8, { id: "answer", role: "project_manager", page: "upd", via: { at: "@asked", unless: "[data-update-form]" }, at: ["[data-update-form]", '[data-tour="updates-thread"]', '[data-tour="updates-page"]'], top: true, act: 3,
     title: "Answered in two minutes", body: "This is the form behind the question: how it goes, how far the work is, and what has arrived. Then Send.",

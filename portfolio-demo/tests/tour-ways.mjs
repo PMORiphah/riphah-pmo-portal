@@ -31,7 +31,8 @@ const visit = async (role, calm) => {
   ok(!v.errs.length, `no errors ${v.errs[0] || ""}`); await v.ctx.close(); }
 { // calm movement, to the end, then "Make it yours"
   const v = await visit("project_manager", true);
-  await v.ask(() => window.__DEMO__.startTour({ mode: "tour", id: "manager" })); ok(await v.at("manager"), "calm: a step as the manager"); await v.shot("3-calm");
+  await v.pg.addInitScript(() => document.addEventListener("readystatechange", () => { window.__covered ??= !!document.getElementById("demo-curtain") && document.elementFromPoint(720, 450)?.closest("#demo-curtain") !== null; }));
+  await v.ask(() => window.__DEMO__.startTour({ mode: "tour", id: "manager" })); ok(await v.at("manager"), "calm: a step as the manager"); ok(await v.ask(() => window.__covered), "the screen between two people is there before the page's own script"); await v.shot("3-calm");
   await v.ask(() => window.__DEMO__.startTour("tour")); await v.ask(() => window.__DEMO__.tour.play(false, true)); await v.ask(() => window.__DEMO__.tour.go("yours")); ok(await v.at("yours"), "calm: the last step"); await v.press('[data-tour-ctl="next"]');
   ok(await v.until(() => document.querySelector("[data-tour-end]")), "the closing window"); await wait(400); await v.shot("4-end"); await v.press('[data-tour-ctl="mine"]');
   ok(await v.until(() => window.__DEMO__?.nav && window.__DEMO__.role === "project_manager" && !document.getElementById("demo-curtain") && [...document.querySelectorAll('[role="dialog"]')].some((x) => /Make it yours/.test(x.textContent))), "“Make it yours” opens, in the visitor's own role"); await wait(900); await v.shot("5-mine");

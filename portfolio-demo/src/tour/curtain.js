@@ -4,6 +4,8 @@
 const ID = "demo-curtain", KEY = "cpp-demo-curtain", OLD = 15000;
 const safe = (f, d = null) => { try { return f(); } catch { return d; } };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// The real time, also where the demo's own clock stands on its invented day: boot.js reads it before that clock is set.
+const now = () => performance.timeOrigin + performance.now();
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Every movement starts at --d, which is negative on the page after the reload: it goes on where it was.
@@ -27,12 +29,12 @@ function build({ kick, name, line, mark, tone, T }) {
     `<small>${esc(kick)}</small><b>${esc(name)}</b><span>${esc(line)}</span></div></section>`;
 }
 
-const kept = () => { const c = safe(() => JSON.parse(sessionStorage.getItem(KEY) || "null")); return c && Date.now() - c.at < OLD ? c : null; };
+const kept = () => { const c = safe(() => JSON.parse(sessionStorage.getItem(KEY) || "null")); return c && now() - c.at < OLD ? c : null; };
 const here = () => document.getElementById(ID);
 
 /** Covers the page. Resolves when nothing of it can be seen any more. */
 export async function raise(o) {
-  const c = { at: Date.now(), html: build(o) };
+  const c = { at: now(), html: build(o) };
   safe(() => sessionStorage.setItem(KEY, JSON.stringify(c)));
   here()?.remove();
   document.body.insertAdjacentHTML("afterbegin", c.html);
@@ -45,7 +47,7 @@ export function hold() {
   const c = kept();
   if (!c) { safe(() => sessionStorage.removeItem(KEY)); return !!here(); }
   if (!here()) document.body.insertAdjacentHTML("afterbegin", c.html);
-  here().style.setProperty("--d", `${c.at - Date.now()}ms`);
+  here().style.setProperty("--d", `${c.at - now()}ms`);
   setTimeout(lower, OLD);                                            // never longer than this, whatever happens
   return true;
 }
