@@ -17,7 +17,7 @@ export const POLISH_RULES = [
 
   // ── side menu: the demo's own bar takes 40 px of the window; the last entry stays whole ──
   ["menu: height that is left", "const winH = useWindowHeight(!isCompact);", "const winH = useWindowHeight(!isCompact) - 40;"],
-  ["menu: rows on a low window", "const rowH = Math.max(26, Math.min(38,", "const rowH = Math.max(24, Math.min(38,"],
+  ["menu: rows on a low window", "const rowH = Math.max(26, Math.min(38,", "const rowH = Math.max(23, Math.min(38,"],
 
   // ── sites ──
   ["sites: where projects wait", "`Most projects wait at ${top[0]}: ${top[1]} · ${k.approved} approved`", '`Most projects wait ${top[0] === "PDD not submitted" ? "for their PDD" : `at ${top[0]}`}: ${top[1]} · ${k.approved} approved`'],
