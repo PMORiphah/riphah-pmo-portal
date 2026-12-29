@@ -148,6 +148,7 @@ import { Bar, Scatter } from "react-chartjs-2";
 import { nameInitials } from "./nameInitials.js";
 import { useEscape } from "./useEscape.js";
 import { canEditPmo, isHeadView } from "./headView.js";
+import { pddApproved } from "./epddStatus.js";
 // Super AI (preview only): AI drafting ("Draft reply" in the Updates composer). Lazy, so production never loads it.
 const DraftAI = AI_ON ? lazy(() => import("./ai/DraftAI.jsx")) : null;
 import { THEMES_ON, activeTheme, themeWaiting, hasStoredSession, readMode, saveMode } from "./themeBoot.js";
@@ -5013,8 +5014,8 @@ function pddPrefill(row, lookups, projects) {
       sector_id: modeOf(pool.map(x => x.sector_id)) || "", segment_id: modeOf(pool.map(x => x.segment_id)) || "",
       region_id: modeOf(pool.map(x => x.region_id)) || "",
       cost_center_id: costCentre?.id || "", campus_id: campus?.id || "", project_type: type,
-      // All approved in the E-PDD portal = with Finance next; otherwise the PDD is submitted.
-      workflow_stage: /all approved/i.test(row.epdd_status || "") ? "df_review" : "identified",
+      // Approved on E-PDD (its cycle ends with the Head PMO) = SAP's cycle begins, with Finance; otherwise the PDD is submitted.
+      workflow_stage: pddApproved(row.epdd_status) ? "df_review" : "identified",
       su_requested_amount: amount, df_recommended_amount: amount,
       start_date: row.start_date || "", end_date: row.finish_date || "",
       notes: `From E-PDD ${row.pdd_number}${row.initiated_by ? `, initiated by ${row.initiated_by}` : ""}.`,

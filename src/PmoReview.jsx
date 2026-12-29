@@ -7,6 +7,7 @@ import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Select, Input, Button, Surface, Tabs, EmptyState, CAN_HOVER } from "./ui.jsx";
 import { storageUrl } from "./storageUrl.js";
 import { canEditPmo } from "./headView.js";
+import { pddApproved } from "./epddStatus.js";
 import { PageHero, DataTable, NameCell, GoldButton } from "./ds.jsx";
 import { brandSerif } from "./brandSerif.js";
 // The PMO, or a PMO Review worker (settings.review_viewers, 24 Nov 2026): link / unlink, "Not in the plan", Check now.
@@ -81,8 +82,8 @@ const viewable = (f) => /^(application\/pdf|image\/|text\/plain)/.test(f?.mime |
 const statusColor = (s, T) => {
   const x = String(s || "").toLowerCase();
   if (x.includes("not approved")) return DATA.danger;
-  if (x === "pmo approved" || x === "all approved") return DATA.positive;
-  if (x.includes("incomplete")) return T.muted;
+  if (pddApproved(s)) return DATA.positive;
+  if (/incomplete|closed|discarded/.test(x)) return T.muted;
   if (x.includes("in progress")) return DATA.warning;
   return DATA.info;
 };

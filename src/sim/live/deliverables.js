@@ -1,13 +1,14 @@
-// Which projects have the Deliverables tab, worked out as the database does (project_has_deliverables, 20261117_pcr_deliverables.sql).
+// Which projects have the Deliverables tab, worked out as the database does (project_has_deliverables, 20261229_head_pmo_approved.sql).
 // PUBLIC, pure, no data.
+import { pddApproved } from "../../epddStatus.js";
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-/** CAPEX, and: a linked PDD at "PMO Approved"/"All Approved", or a file (any kind) named PDD…, EPDD… or …charter…, or a line added from a change
+/** CAPEX, and: a linked PDD that is approved on E-PDD, or a file (any kind) named PDD…, EPDD… or …charter…, or a line added from a change
  *  request that is still in the list. Sorted ids. */
 export function deliverablesIds(tables) {
   const capex = new Set((tables.projects || []).filter((p) => p.portfolio === "capex").map((p) => p.id));
   const yes = new Set();
   for (const e of tables.epdd_pdds || []) {
-    if (e.linked_project_id && (e.epdd_status === "PMO Approved" || e.epdd_status === "All Approved")) yes.add(e.linked_project_id);
+    if (e.linked_project_id && pddApproved(e.epdd_status)) yes.add(e.linked_project_id);
   }
   for (const a of tables.project_attachments || []) {
     const n = a.file_name;

@@ -61,10 +61,10 @@ export function quickReply(question: string, role: string): Quick {
   const pmo = role === "pmo";
   if (SEND.test(q)) {
     if (ur) return { kind: "send", answer: pmo
-      ? "Main messages ya emails nahi bhej sakta, main sirf portal parhta hoon. Project manager tak baat pohanchane ke liye:\n- **Updates**: project ki thread mein likhein; PM ko portal mein nazar aayega.\n- **Past Projects → By PM**: us manager ke saath chat; har message PM ko email ho jata hai.\n- **Deadline alert pop-up** (sign-in ke baad): PM ke naam wala **Email** button email kholta hai jise aap bhejne se pehle dekh sakte hain."
+      ? "Main messages ya emails nahi bhej sakta, main sirf portal parhta hoon. Project manager tak baat pohanchane ke liye:\n- **Updates**: project ki thread mein likhein; PM ko portal mein nazar aayega.\n- **Open Past Projects → By PM**: us manager ke saath chat; har message PM ko email ho jata hai.\n- **Deadline alert pop-up** (sign-in ke baad): PM ke naam wala **Email** button email kholta hai jise aap bhejne se pehle dekh sakte hain."
       : "Main messages ya emails nahi bhej sakta. PMO tak baat pohanchane ke liye apne project ki thread mein **Updates** par likhein." };
     return { kind: "send", answer: pmo
-      ? "I can't send messages or emails; I only read the portal. To reach a project manager:\n- **Updates**: post on the project's thread; the PM sees it in the portal.\n- **Past Projects → By PM**: the chat with that manager; each message is also emailed to them.\n- **Deadline alert pop-up** (after sign-in): the **Email** button next to each manager opens an email you check before sending."
+      ? "I can't send messages or emails; I only read the portal. To reach a project manager:\n- **Updates**: post on the project's thread; the PM sees it in the portal.\n- **Open Past Projects → By PM**: the chat with that manager; each message is also emailed to them.\n- **Deadline alert pop-up** (after sign-in): the **Email** button next to each manager opens an email you check before sending."
       : "I can't send messages or emails; I only read the portal. To reach the PMO, post on your project's thread in **Updates**." };
   }
   if (CHANGE.test(q)) {
