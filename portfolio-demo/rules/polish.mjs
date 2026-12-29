@@ -62,4 +62,6 @@ export const POLISH_RULES = [
   ["benefits: headline face, import", 'import { ChartCard, yAxisWidth } from "./ds.jsx";\nimport { canEditPmo } from "./headView.js";\nimport { PAST_LABEL }', 'import { brandSerif } from "./brandSerif.js";\nimport { ChartCard, yAxisWidth } from "./ds.jsx";\nimport { canEditPmo } from "./headView.js";\nimport { PAST_LABEL }'],
   ["presentations: headline face, import", 'import { Input, useViewport } from "./ui.jsx";', 'import { brandSerif } from "./brandSerif.js";\nimport { Input, useViewport } from "./ui.jsx";'],
   ["presentations: headline face", '<div style={{ ...TYPE.display, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>PMO Presentations</div>', '<div style={{ ...TYPE.display, fontFamily: brandSerif(), fontWeight: 600, fontSize: compact ? 24 : 34, marginTop: 6, lineHeight: 1.12 }}>PMO Presentations</div>'],
+  // The budget's label at the right end of the plan curve needs as much room as it is long ("Budget 2.12M" lost half its M).
+  ["SCurve: room for the budget's label", "margin={{ top: 24, right: isMobile ? 8 : 70, left: 0, bottom: 0 }}", "margin={{ top: 24, right: isMobile ? 8 : 16 + 6 * `Budget ${fmt(bac)}`.length, left: 0, bottom: 0 }}"],
 ];
