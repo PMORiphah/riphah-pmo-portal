@@ -182,7 +182,7 @@ const openCustomise = () => {
 window.__DEMO__.customise = openCustomise;
 
 installBackend({
-  store, media, money, allowOrigins: analyticsOn() ? [ANALYTICS_HOST] : [], policy, today: () => DAY, onWrite: save, onUpload: saveFile, ownFiles: Object.keys(own), serverFeature, assistant: aiFunction, notify,
+  store, media, money, allowOrigins: analyticsOn() ? [ANALYTICS_HOST] : [], policy, today: () => DAY, onWrite: save, onUpload: saveFile, ownFiles: Object.keys(own), serverFeature, assistant: (name, body, ...rest) => { if (name === "ask") track("feature_used", { feature: "assistant" }); return aiFunction(name, body, ...rest); }, notify,
   onUnhandled: (info) => { window.__DEMO__.unhandled.push(info); },
   onSignOut: startScreen,
 });

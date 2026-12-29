@@ -90,6 +90,7 @@ export function applyBrand() {
   window.__DEMO_BRAND__ = { ...b, colors: theme ? null : paletteOf(b), logo: b.logo || wordmark(b), crest: crest(b), rate: (CURRENCIES[b.currency] || CURRENCIES[DEFAULTS.currency]).rate };
   // The portal draws its brand block with this (rules/shell.mjs). T = the colours of the look in use.
   window.__dmMark = (T, kind) => {
+    if (kind === "cover") return markHtml(b, { look: "original-dark", ink: "#FFFFFF", second: "#F3C877", dark: true, h: 58, w: 168, small: true });   // the monthly report's cover, always navy
     const look = document.documentElement.dataset.look || readLook(), ink = T.sidebarName, dark = light(ink) > .5;
     const o = { look, ink, second: kind === "ghost" ? ink : dark ? T.gold || b.accent : T.blue || b.primary, dark };
     if (kind === "mini") return b.logo && b.logoRatio < 1.5 ? markHtml(b, { ...o, h: 32, w: 40 }) : emblem(b.logoStyle, ink, o.second, `width="34" height="34" style="display:block"`);

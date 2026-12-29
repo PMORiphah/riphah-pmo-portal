@@ -16,4 +16,7 @@ export const JOINED_RULES = [
   ["hover: approved", 'approved:      (d) => `Budget actually released to projects sanctioned for execution — ${d?.approved_count ?? 0} of ${d?.total_projects ?? 0} projects.`,', 'approved:      (d) => `Approved budget of the projects cleared to go ahead: ${(d?.approved_count ?? 0) + (d?.closed_count ?? 0)} of ${d?.total_projects ?? 0} projects.`,'],
   ["hover: budgeted", '"Budget released to projects that form part of the original CAPEX."', '"Approved budget of projects that were in the original CAPEX plan."'],
   ["hover: non-budgeted", '"Budget released to projects added outside the original CAPEX."', '"Approved budget of projects added outside the original CAPEX plan."'],
+  // The cover of the monthly report carries the visitor's own mark
+  ["BoardReport: mark on the cover", /<path d="M230 140 L230 70 Q230 30[\s\S]*?fillOpacity="\.2" \/>\s*<\/svg>/, '</svg>\n          <span aria-hidden="true" style={{ position:"absolute", right:40, top:"50%", transform:"translateY(-50%)", pointerEvents:"none" }} dangerouslySetInnerHTML={{ __html: window.__dmMark ? window.__dmMark(null, "cover") : "" }} />'],
+  ["BoardReport: six figures", "The five figures the Board follows each month", "The figures the Board follows each month"],
 ];
