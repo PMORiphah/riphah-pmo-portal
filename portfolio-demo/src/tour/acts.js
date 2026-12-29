@@ -186,7 +186,7 @@ export const ACTS = {
     shut: () => find("#root button:has(> .lucide-arrow-left)")?.click(),
   },
 
-  sap: { show: async (el, t) => { await wait(3400); if (t.live()) await t.lead('div:has(> [data-tour="sap-pair"])'); } },
+  sap: { show: async (el, t) => { await wait(3400); if (t.live()) await t.lead('[data-sap-diff]'); } },
 
   years: {
     show: async (el, t) => {
