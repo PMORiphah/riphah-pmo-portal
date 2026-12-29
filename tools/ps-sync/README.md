@@ -45,9 +45,11 @@ Only the folder of version 1.1 ("Project Sync") must not be used again while 1.1
 - **The key** only lets data in, and is never accepted in an address. No web page sees it. Two kinds count: the edge secret `PS_INTAKE_KEY`, and the keys of the copies, of which the
   portal knows only the digests (`epdd_state`, row `intake_keys`). When somebody who had a copy leaves, take its line out of that list: that copy ends, the others go on. A key can also be
   pasted in the settings, alone or as the link `…/ps-intake?key=…`.
-- **Where a PDD stands is told by its own status, not by the list it is in.** An E-PDD administrator's account sees every PDD in Manage PMO Form, drafts included. Waiting for the PMO is
-  "PMO Reviewer Approval Pending", or, where the list shows only what waits, everything in it. Drafts are left out; a PDD that was decided long ago and comes into sight only now is history,
-  not news. One of the two lists may be missing (an account that is not shown it).
+- **Where a PDD stands is told by its own status, not by the list it is in.** The PMO's account of 29 Dec 2026 is an administrator's: Manage PMO Form shows it every PDD (105 that day, 17 of
+  them drafts) and E-PDD Status is refused (403). Every PDD goes to the PMO Reviewer first, then to Project Manager, SU Head, Campus Director, Manager PMO, Head PMO; waiting for the PMO is
+  "PMO Reviewer Approval Pending", or, where a list shows only what waits, everything in it. "In Progress" alone says nothing: then the portal goes by what it knew. Drafts are left out; a PDD
+  that was decided long ago and comes into sight only now is history, not news. "Manager PMO Approved" is stored as "PMO Approved", the word the portal goes by (Deliverables tab, colours, the
+  assistant). A list that is not shown is not an empty list. All of it is tried in `tests/lists.mjs`; before a change goes live also run `epdd-intake?action=check` on the real PDDs (see its head).
 - **Every reading tells how it went** (`epdd_state`, rows `pmo_sync` and `epdd_lists`: states, counts per status, page names; nothing of a PDD), so a fault can be found, and often repaired,
   without looking at the PMO's computer. When E-PDD moves its lists, their new addresses go into the row `epdd_lists_at` (`{"manage": "/…", "status": "/…"}`); the extension takes only plain
   page names that do not sound like doing something.
@@ -60,5 +62,14 @@ Only the folder of version 1.1 ("Project Sync") must not be used again while 1.1
 
 `NODE_PATH=/opt/node22/lib/node_modules DENO=<deno 2> node tools/ps-sync/tests/run.cjs` (about a minute; `SLOW=1` adds a PS page that takes 45 seconds, `SHOTS=<folder>` pictures)
 loads the real extension in Chromium against invented PS, E-PDD and portal sites, with the real functions running in Deno. Everything in it is made up.
-`tests/leaves.ts` (a second, Deno) checks what leaves the browser against what the portal reads; `tests/printable.cjs` tries 51 ways to hide something that runs in a
+`tests/lists.mjs` (ten seconds, no browser) sends invented lists to the real `epdd-intake` and `epdd-sync`: who waits, what is announced, what is refused. `tests/leaves.ts` (a second, Deno) checks what leaves the browser against what the portal reads; `tests/printable.cjs` tries 51 ways to hide something that runs in a
 printed PDD. The database side: `scripts/sap/*.test.mjs`. The portal's pages: `node scripts/check/sync.cjs`.
+
+## For the next version of the extension (found by a reviewer on 29 Dec 2026; none of it stops 2.1)
+
+- `isSignIn()` takes any page with a password field for the sign-in page (`engine.js`, lines 68 and 109): a page with a logout link is not one.
+- The portal does not answer just after a sign-in: the window says "Sign in" although the person is signed in. When only sending fails, set the site from `signin` to `new`.
+- First installation while the portal is away: "One moment…" stays. Test `pmo.state === "error"` before `new` (`popup.js` 52/53, `setup.js` guide).
+- Neither list shown: the advice "sign in" is a dead end for somebody who is signed in; say whom to tell. Key withdrawn: say "open the PMO Portal and be signed in there" first.
+- A moved list can only be named by one plain word path (`LIST_PAGE`): allow two or three parts, and test whole words of doing (`approve`, not `approved`).
+- An attachment on which the portal breaks each time is tried for ever and ends the round: note it as failed and go on.
