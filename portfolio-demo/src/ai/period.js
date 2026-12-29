@@ -17,7 +17,7 @@ export const yearLabel = (y) => `FY ${y}-${String((y + 1) % 100).padStart(2, "0"
  */
 export function findPeriod(text, { ahead = true } = {}) {
   const t = ` ${String(text || "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ")} `, today = todayIso(), y0 = yearOf(today);
-  const out = (from, to, label, unit, words) => ({ from, to, label, unit, past: from <= today && (to <= today || unit === "since"), words: words || "" });
+  const out = (from, to, label, unit, words) => ({ from, to, label, unit, past: from <= today && (to <= today || unit === "since"), begun: from <= today, words: words || "" });
   const monday = addDays(today, -((new Date(today + "T12:00:00Z").getUTCDay() + 6) % 7));
   const monthAt = (m, y) => { let year = y; if (year == null) { year = m >= 6 ? y0 : y0 + 1; if (!ahead && iso(year, m, 1) > today) year -= 1; } return [iso(year, m, 1), iso(year, m + 1, 0), year]; };
   const dayAt = (d, w, y) => { const m = monthNo(w); if (y) return iso(+y, m, +d); const year = m >= 6 ? y0 : y0 + 1, a = iso(year, m, +d); return !ahead && a > today ? iso(year - 1, m, +d) : a; };

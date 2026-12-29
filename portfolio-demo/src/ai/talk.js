@@ -22,7 +22,7 @@ const adj = (id, kind, word, test, one = `is ${word}`, many = one.replace(/^is /
 const post = (id, kind, one, test, words) => { const many = one.replace(/^is /, "are ").replace(/^has /, "have ").replace(/^(finish|start)(?:e?s)\b/, "$1"); return { kind, id, post: words || many.replace(/^are /, "").replace(/^have /, "with ").replace(/^(?=finish|start)/, "that "), test, one, many }; };
 const stageIs = (...s) => () => (p) => s.includes(p.workflow_stage);
 const done = (p) => p.workflow_stage === "closed" || p.status === "closed";
-const PLAIN = {
+export const PLAIN = {
   noManager: () => post("noManager", "manager", `has no ${lowWords().manager}`, (v) => (p) => !v.managers(p.id).length && !done(p)),
   hasManager: () => post("hasManager", "manager", `has a ${lowWords().manager}`, (v) => (p) => v.managers(p.id).length > 0),
   noProposal: () => post("noProposal", "stage", "has no proposal yet", stageIs("pdd_not_submitted")),
@@ -78,16 +78,16 @@ const LEFT = [["toRelease", / (?:(?:left|still|yet|remaining|remains) )*to (?:be
 const FILLER = new Set(("ones project projects money budget budgets amount sum figure there them these those at in on of for by with from please exactly far still already yet now today others else first their his hers its ok okay great fine cool nice thanks thank then so " +
   "any anything show list full complete just only alone what about how total totals overall altogether together combined worth value values cost costs price big number count is are managed manage manages run runs led handled assigned responsible look after under me us mine my our does do did have has site sites").split(" "));
 
-const siteIs = (names) => ({ kind: "site", id: `site ${names.join("/")}`, names, post: `at ${listOf(names).replace(" and ", " or ")}`, test: () => (p) => names.includes(p.campus), one: `is at ${listOf(names).replace(" and ", " or ")}`, many: `are at ${listOf(names).replace(" and ", " or ")}` });
+export const siteIs = (names) => ({ kind: "site", id: `site ${names.join("/")}`, names, post: `at ${listOf(names).replace(" and ", " or ")}`, test: () => (p) => names.includes(p.campus), one: `is at ${listOf(names).replace(" and ", " or ")}`, many: `are at ${listOf(names).replace(" and ", " or ")}` });
 const siteNot = (names) => ({ kind: "site", id: `not ${names.join("/")}`, names, not: true, post: `outside ${listOf(names)}`, test: () => (p) => !names.includes(p.campus), one: `is outside ${listOf(names)}`, many: `are outside ${listOf(names)}` });
-const personIs = (who) => ({ kind: "manager", id: `person ${who.map((x) => x.name).join("/")}`, who, owner: listOf(who.map((x) => x.name)), test: (v) => (p) => (p.pm_name !== undefined || p.pm_user_id !== undefined ? who.some((x) => p.pm_user_id === x.id || p.pm_name === x.name) : v.managerIds(p.id).some((id) => who.some((x) => x.id === id))), one: `is managed by ${listOf(who.map((x) => x.name))}`, many: `are managed by ${listOf(who.map((x) => x.name))}` });
+export const personIs = (who) => ({ kind: "manager", id: `person ${who.map((x) => x.name).join("/")}`, who, owner: listOf(who.map((x) => x.name)), test: (v) => (p) => (p.pm_name !== undefined || p.pm_user_id !== undefined ? who.some((x) => p.pm_user_id === x.id || p.pm_name === x.name) : v.managerIds(p.id).some((id) => who.some((x) => x.id === id))), one: `is managed by ${listOf(who.map((x) => x.name))}`, many: `are managed by ${listOf(who.map((x) => x.name))}` });
 const personNot = (who) => { const is = personIs(who), names = listOf(who.map((x) => x.name)).replace(" and ", " or "); return { kind: "manager", id: `not ${is.id}`, who: undefined, not: true, post: `not managed by ${names}`, test: (v) => (p) => !is.test(v)(p), one: `is not managed by ${names}`, many: `are not managed by ${names}` }; };
 const amountIs = (up, eq, amount, f) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${money(amount)} ${FIELDS[f][1]}`; return { kind: "amount", id: `amount ${up}${eq}${amount}${f}`, post: `with ${say}`, test: () => (p) => { const x = amountOf(p, f); return (f === "rec" || x > 0) && (up ? (eq ? x >= amount : x > amount) : eq ? x <= amount : x < amount); }, one: `has ${say}`, many: `have ${say}`, no: (p) => `has ${money(amountOf(p, f))} ${FIELDS[f][1]}, not ${say.replace(` ${FIELDS[f][1]}`, "")}` }; };
 const yearIs = (y) => { const short = `${String(y).slice(2)}-${String(y + 1).slice(2)}`; return { kind: "year", id: `year ${y}`, post: `of FY ${short}`, test: () => (p) => String(p.fiscal_year || "").replace(/20(?=\d\d)/, "").includes(short), one: `is of FY ${short}`, many: `are of FY ${short}` }; };
 const partIs = (up, eq, n) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${n}% complete`; return { kind: "part", id: `part ${up}${eq}${n}`, post: say, test: () => (p) => (up ? (eq ? percentDone(p) >= n : percentDone(p) > n) : eq ? percentDone(p) <= n : percentDone(p) < n), one: `is ${say}`, many: `are ${say}`, no: (p) => `is ${percentDone(p)}% complete, not ${say.replace(" complete", "")}` }; };
 const dayIs = (verb, real, span) => { const key = `${real ? "actual_" : ""}${verb === "start" ? "start_date" : "end_date"}`, one = real ? `${verb}ed ${span.label}` : `${verb === "start" ? "starts" : "finishes"} ${span.label}`; return { kind: "day", id: `day ${key} ${span.from} ${span.to}`, verb, real, key, span, post: `that ${real ? one : one.replace(/^(start|finish)e?s/, "$1")}`, test: () => (p) => !!p[key] && p[key] >= span.from && p[key] <= span.to, one, many: real ? one : one.replace(/^(start|finish)e?s/, "$1") }; };
 /** The projects of an answer whose conditions could not be named: they are remembered as they are. */
-const theseOf = (ids, words = "") => ({ kind: "these", id: "these", ids, these: true, words, test: () => { const set = new Set(ids); return (p) => set.has(p.id); }, one: "is one of these", many: "are among these" });
+export const theseOf = (ids, words = "") => ({ kind: "these", id: "these", ids, these: true, words, test: () => { const set = new Set(ids); return (p) => set.has(p.id); }, one: "is one of these", many: "are among these" });
 
 // ── one question ──
 /** q = understand(); prev = the talk so far (its ask decides whether "approved" is a budget or a stage). */
@@ -211,7 +211,7 @@ export function rowsFor(v, conds) {
 
 // ── the words of an answer ──
 /** "4 late projects at Hillview", "Imran Ashdown's 9 projects"; the = "the 4 late projects". */
-function group(v, n, conds, the = true, bold = false) {
+export function group(v, n, conds, the = true, bold = false) {
   const owner = conds.find((c) => c.owner)?.owner, these = conds.find((c) => c.these), pre = [...new Set(conds.map((c) => c.adj).filter(Boolean))].sort((a, b) => /^(?:past|investment)$/.test(a) - /^(?:past|investment)$/.test(b)), posts = conds.filter((c) => c.post).map((c) => (n === 1 ? c.post.replace(/^that (have|need|start|finish|are)\b/, (m, x) => `that ${{ have: "has", need: "needs", start: "starts", finish: "finishes", are: "is" }[x]}`) : c.post));
   const place = (x) => (/^at (?!.*review|the stage)|^outside/.test(x) ? 3 : /^with/.test(x) ? 2 : /^that/.test(x) ? 1 : 0);
   posts.sort((a, b) => place(a) - place(b));

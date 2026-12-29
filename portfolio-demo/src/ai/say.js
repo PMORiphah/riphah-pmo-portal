@@ -98,7 +98,7 @@ export const STOP_WORDS = new Set(("along either made a an the of on in at to fo
   "info information overview summary summarise summarize describe explain compare total totals overall per vs versus against whos theres thats anything " +
   "everything something things take takes lasts report proyect proyects wich whch waht wat hwo teh hte adn porject porjects projct projcts projet projets").split(" "));
 /** Words a question is built of; a mistyped word is put right to one of these before a name. */
-export const QUESTION_WORDS = new Set(("board boards monitored monitoring watched budgeted released release releases paid payment payments spent spend spending cost costs budget budgets " +
+export const QUESTION_WORDS = new Set(("holds hold holding fewest worst best never board boards monitored monitoring watched budgeted released release releases paid payment payments spent spend spending cost costs budget budgets " +
   "approved approval approve finance financial executive management review reviews reviewed submitted proposal proposals closed completed complete " +
   "finished finish finishes finishing progress percent stage stages status pipeline overdue late later behind delayed delay delays schedule scheduled " +
   "track time ahead deadline deadlines manager managers manages manage managed managing responsible charge owner owns leader leads assigned unassigned " +

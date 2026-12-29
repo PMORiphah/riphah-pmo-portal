@@ -74,7 +74,7 @@ const approved = card("approved", (q) => whole(q) && !q.period && /^ (?:(?:which
 });
 
 // ── payments: per project, and to the suppliers ──
-const inSpan = (q) => { const s = q.period?.past && q.period.unit !== "year" ? q.period : null; return [s, (m) => !s || (m.paid_on >= s.from && m.paid_on <= s.to)]; };
+const inSpan = (q) => { const s = (q.period?.past || q.period?.begun) && q.period.unit !== "year" ? q.period : null; return [s, (m) => !s || (m.paid_on >= s.from && m.paid_on <= s.to)]; };
 const perProject = card("payments", (q) => whole(q) && / (?:paid|payments?|pay|spent) (?:\w+ ){0,3}(?:per|by|each|every) (?:single )?projects? | project ?wise /.test(q.full) && / (?:paid|payments?|pay|spent) /.test(q.full), (v, q, pool, label) => {
   const [span, keep] = inSpan(q), rows = pool.map((p) => { const ms = v.payments(p.id).filter(keep); return { p, n: ms.length, sum: span || ms.length ? sumOf(ms, net) : n0(p.payments_made) }; }).filter((r) => r.sum > 0).sort((a, b) => b.sum - a.sum);
   if (!rows.length) return { answer: `Nothing has been paid${where(label)}${span ? ` ${span.label}` : ""} yet.`, followups: site(v) };

@@ -10,7 +10,8 @@ import { EXTRA, FIRST } from "./extra.js";
 import { CARDS } from "./cards.js";
 import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
 import { understand } from "./question.js";
-import { markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
+import { theseOf, PLAIN, markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
+import { groupProjects, groupTurn, groupsBehind, notKept, readGroup } from "./groups.js";
 import { viewOf } from "./view.js";
 import { findPeriod } from "./period.js";
 import { CURRENCIES, compact } from "../demoWords.js";
@@ -116,6 +117,17 @@ function lastResort(v, q, miss) {
 
 /** Turns of phrase the subjects do not know, in the words they do. */
 const SAID = [
+  [/^\W*(?:and |so )?(?:which|what|whose) (managers?|sites?|stages?|suppliers?) (?:does|do|are|is) (?:that|this|it|they|those|these)(?: \w+)?(?: to)?\W*$/i, "by $1"],
+  [/^\W*(?:and |so )?what (?:would|should|do|can|could) (?:you|i|we) (?:tell|say to|report to|show) (?:the |my )?(?:board|directors?|boss|management|seniors?|chair\w*)\W*$/i, "where do we stand overall"],
+  [/^\W*(?:who is |which is |and |show |the )*(?:the )?most (?:delayed|overdue|late) ((?:project )?managers?|sites?|campus(?:es)?|branch(?:es)?|locations?|regions?|suppliers?)\W*$/i, "which $1 has the most late projects"],
+  [/\bwats\b/i, "whats"], [/^\W*(?:k|kk|okey|oki)\W*$/i, "ok"],
+  [/\b(?:which|what|who are the) (?:suppliers?|supplers?|vendors?|contractors?|compan(?:y|ies)) (?:did we|have we|do we|was|were|got|has been|have been)? ?(?:pay|paid|payed) (?:the )?most (?=(?:in|during|since|last|this) )/i, "who received the most payments "], [/\bsupplers?\b/i, "suppliers"], [/\bpayed\b/i, "paid"],
+  [/^\W*(?:is|are) ([\w' ]+?) (?:better|worse|further|bigger|slower|faster|ahead)(?: than| of) ([\w' ]+?)\W*$/i, "compare $1 and $2"],
+  [/^\W*(?:(?:and|now|please|can (?:i|you)|could (?:i|you)|give|get|export|download|save|show|have|me|it|this|that|them|to|as|in|into|for|an?) )+(?:excel|spreadsheet|xlsx)(?: (?:file|sheet|table|please|too))*\W*$/i, "how do I export to excel"],
+  [/\b(?:do|does) (?:we|you|the portal|it) (?:serve|cover|support)\b/i, "are there"],
+  [/\bwho owns the (critical|high|medium|low) (?:one|risk)s?\b/i, "show the $1 risks"], [/^\W*(?:(?:hi|hello|hey)[\s,.!]+)?(?:i\s?'?m|i am) new(?: here| to this)?[\s,.!:;-]+(?=\w+\W+\w)/i, ""], [/\b(?:the )?big(?:gest)? spenders?\b/i, "who has paid the most"], [/\bcosts? us\b/i, "costs"], [/\bwhat happens (?:at|in|during) (?:the )?((?:finance|executive|management) review)\b/i, "what is $1"],
+  [/^\W*(?:thx|thanks?|ty|cheers)[\s,]+(?:bye|goodbye|good bye|ciao)\W*$/i, "thanks"],
+  [/\bwhat(?:'s|s| is) the damage\b(?: in \w+(?: terms)?)?/i, "how much is that"],
   [/\b(?:done|finished|closed|completed?) but (not (?:yet )?paid|nothing (?:is )?paid)\b/i, "closed and $1"],
   [/\bwhen (?:will|would|is|are) (it|they|this|that|these|those|he|she)((?: (?:project|projects|one|ones))?)(?: be| going to be| all be)* (?:finished|done|completed?|ready|handed over)\b/i, (m, x, y) => `when ${/they|these|those/i.test(x) ? "do" : "does"} ${x}${y} finish`],
   [/\b(?:cost|costs|costing|spent|spending) more than (?:was |it was |they were |is )?(?:planned|budgeted|approved|the budget|their budget)\b/i, "are over budget"],
@@ -140,7 +152,7 @@ SAID.push([/\b(?:show|tell|give) me (?:everything|all|anything)(?: you (?:know|h
   [/\bcontact(?: details| number)? (?:of|for) the manager of\b/i, "who manages"], [/\bhow mcuh\b/i, "how much"], [/\brelased\b/i, "released"]);
 const NTH = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6 }, NTH_ONE = /\b(?:the )?(first|second|third|fourth|fifth|sixth|last) (?:one|supplier|vendor|person|manager|task|item|site|project|year)\b/i;
 /** The first column of the table in an answer: what "the second one" points to. */
-const firstColumn = (answer) => String(answer).split("\n").filter((l) => /^\|/.test(l)).slice(2).map((l) => l.split("|")[1].replace(/\*\*/g, "").trim()).filter(Boolean);
+const firstColumn = (answer) => { const lines = String(answer).split("\n").filter((l) => /^\|/.test(l)), at = Math.max(1, (lines[0] || "").split("|").findIndex((x) => x.trim() === "Project")); return lines.slice(2).map((l) => (l.split("|")[at] || "").replace(/\*\*/g, "").trim()).filter(Boolean); };
 /** A project manager asks for a project of somebody else: say so, and do not guess at one with a similar name. */
 function notYours(v, text, tables) {
   if (!v.isManager) return null;
@@ -187,7 +199,20 @@ function exchanged(v, text, last) {
   if (to === from) return { ...reply(`The figures are in ${from} already.`, next, "demo") };
   if (!amount) return { ...reply(`Press **Make it yours** in the bar above and choose the ${CURRENCIES[to].label}: every figure of the portal changes at once, my answers too.`, next, "demo") };
   const many = CURRENCIES[to].many, base = parseFloat(amount[1].replace(/,/g, "")) * ({ K: 1e3, M: 1e6, B: 1e9 }[amount[2]] || 1) * rateNow(), r = CURRENCIES[to].rate, one = rateNow() / r;
-  return { ...reply(`${from}\u00a0${amount[1]}${amount[2]} is about **${compact(base / r)} ${many}** at the demo's sample rate (${one >= 1 ? `1 ${CURRENCIES[from]?.one || from} = ${+one.toFixed(4)} ${many}` : `1 ${CURRENCIES[to].one} = ${+(1 / one).toFixed(4)} ${CURRENCIES[from]?.many || from}`}). **Make it yours**, in the bar above, shows the whole portal in ${many}.`, next, "demo") };
+  return { ...reply(`${from}\u00a0${amount[1]}${amount[2]} is about **${compact(base / r)} ${many}** at the demo's sample rate (${one >= 1 ? `1 ${CURRENCIES[from]?.one || from} = ${+one.toFixed(4)} ${one === 1 ? CURRENCIES[to].one : many}` : `1 ${CURRENCIES[to].one} = ${+(1 / one).toFixed(4)} ${CURRENCIES[from]?.many || from}`}). **Make it yours**, in the bar above, shows the whole portal in ${many}.`, next, "demo") };
+}
+
+const SIGNS = { "€": "euro", "£": "pound", "$": "dollar" }, SIZE = { k: 1e3, thousand: 1e3, m: 1e6, mn: 1e6, mio: 1e6, million: 1e6, millions: 1e6, bn: 1e9, billion: 1e9 };
+/** A sum in another of the demo's currencies, counted over into the one of the page. → { text, note } or null */
+function inHomeCurrency(raw) {
+  const words = Object.keys(CODE_OF).sort((a, b) => b.length - a.length).join("|"), num = "(\\d[\\d,.]*)\\s*(k|thousand|mn|mio|m|millions?|bn|billion)?";
+  const m = new RegExp(`(?:([€£$])\\s?|\\b(${words})\\s)${num}(?![\\w%])`, "i").exec(raw), n = m ? null : new RegExp(`(?<![\\w.,])${num}\\s*(?:([€£$])|(${words})\\b)`, "i").exec(raw), hit = m || n;
+  if (!hit) return null;
+  const [sign, word, digits, size] = m ? [m[1], m[2], m[3], m[4]] : [n[3], n[4], n[1], n[2]], code = CODE_OF[SIGNS[sign] || word.toLowerCase()], home = brandNow().currency;
+  if (!code || code === home || !CURRENCIES[home]) return null;
+  const amount = Number(digits.replace(/,(?=\d{3})/g, "").replace(/[.,]$/, "")) * (SIZE[(size || "").toLowerCase()] || 1), here = (amount * CURRENCIES[code].rate) / rateNow(); if (!Number.isFinite(here)) return null;
+  const label = (x, c) => `${compact(x)} ${CURRENCIES[c].many}`;
+  return { text: `${raw.slice(0, hit.index)}${Math.round(here)} ${CURRENCIES[home].many}${raw.slice(hit.index + hit[0].length)}`, note: `${upperFirst(label(amount, code))} ${here === amount ? "are" : "are about"} ${label(here, home)} at the demo's sample rate.` };
 }
 
 // ── going on with the talk (talk.js keeps its conditions) ──
@@ -277,16 +302,26 @@ export function ask(v, body, me, tables) {
   const said0 = SAID.reduce((s, [re, to]) => s.replace(re, to), there ? (/^\W*(?:and |so )?(?:what|how) about\b/i.test(raw) ? `Tell me about ${there}` : raw.replace(NTH_ONE, there)) : raw), runs = ctx.on?.project && !v.isManager ? v.managers(ctx.on.project.id) : [], noun = NOUN[ctx.topic] || (/payment|paid/.test(` ${ctx.asked || ""}`.toLowerCase()) ? "payment" : "");
   // What only the turn before can explain: "what else does he manage?", "who owns it?", "to whom?", "when was the last one?"
   const text = said0.replace(/^(\W*(?:and |so )?)(?:what|which) (?:else|other projects?|others?) (?:does|do) (?:he|she|they) (?:manage|run|lead|have|handle|look after)\b/i, (m, x) => (runs.length ? `Which projects does ${listOf(runs)} manage` : m)).replace(/^(\W*(?:and |so )?)who owns (?:it|this|that)\b/i, (m, x) => (runs.length ? `${x}who manages it` : m))
+    .replace(/^\W*(?:and |so )?who(?:m)? (?:should|do|can|must|would) (?:i|we) (?:call|ask|contact|phone|write to|talk to|speak to|speak with)\W*$/i, (m) => (ctx.talk?.conds?.length ? "who manages them" : ctx.on?.site ? `who manages the projects at ${ctx.on.site}` : m))
+    .replace(/^\W*(?:and |so |but )?(?:what about |how about |just |only )?((?:in|during|since|last|this) [a-z]+)\W*$/i, (m, x) => (ctx.groups?.kind === "supplier" && ctx.groups.measure === "paid" ? `who received the most payments ${x}` : m))
     .replace(/^\W*(?:and |so )?(?:paid )?to whom\b/i, (m) => (noun === "payment" ? "Who received the largest payments" : m)).replace(/\bwhen was the (last|latest|first) one\b/i, (m, x) => (noun ? `when was the ${x} ${noun}` : m)).replace(/^\W*(?:please )?(?:sort|order|rank) (?:them|these|those|the list)(?: all)? by (?:budget|size|amount|cost|value)\b/i, "the 15 largest of them").replace(/^(\W*(?:and |so )?)which project has the (most|least)\W*$/i, (m, x, y) => (ctx.talk?.conds?.length ? `${x}which of them has the ${y}` : m))
-    .replace(/^\W*(?:and |but |so )?(?:just |only |show )?(?:me )?(?:the )?(critical|high|medium|low)(?: ones| risks)?\W*$/i, (m, x) => (/ risks? /.test(` ${wordsOf(ctx.asked || "").join(" ")} `) && !ctx.talk?.conds?.some((c) => c.kind !== "risk") && !ctx.on?.project ? `Show me the ${x.toLowerCase()} risks` : m));
+    .replace(/^\W*(?:and |but |so )?(?:just |only |show |any |what about |how about )?(?:me )?(?:the )?(critical|high|medium|low)(?: ones| risks)?\W*$/i, (m, x) => (/ risks? /.test(` ${wordsOf(ctx.asked || "").join(" ")} `) && !ctx.talk?.conds?.some((c) => c.kind !== "risk") && !ctx.on?.project ? `Show me the ${x.toLowerCase()} risks` : m));
   const lost = /^(?:not understood|found)$/;
+  // An answer that names all its projects can be gone on with: "and by site?", "per manager?".
+  const behind = (answer) => {
+    const m = /^\*\*(\d+) (?:[\w-]+ ){0,3}?projects?( needs? attention)?\b/.exec(String(answer).replace(/\u00a0/g, " ")); if (!m || !q || q.on.project) return null;
+    if (m[2]) { const c = PLAIN.attention(); return v.projects.filter(c.test(v)).length === Number(m[1]) ? { conds: [c], fresh: [], ask: "list", field: "" } : null; }
+    const said = /^\*\*\d+ ((?:[\w-]+ ){0,3}?projects?)\*\*((?: [\w-]+){1,7})[,.:]/.exec(String(answer).replace(/\u00a0/g, " ")), t = said ? startTalk(v, understand(`which ${said[1]}${said[2]}`, v, {}), null) : null;
+    if (t?.conds?.length && rowsFor(v, t.conds).length === Number(m[1])) return t;
+    const ids = v.projects.filter((p) => answer.includes(p.name)).map((p) => p.id); return ids.length === Number(m[1]) && ids.length < v.projects.length ? { conds: [theseOf(ids)], fresh: [], ask: "list", field: "" } : null;
+  };
   const done = (r1, on) => {
     const r0 = q?.back || goes ? scoped(v, r1, r1.on?.project ? null : q?.back ? on : ctx.on, q) : r1;
     const about = r0.kind === "overview" && r0.projects?.length === 1 ? v.project(r0.projects[0].id) : null, r = about && !r0.answer.includes(about.name) ? { ...r0, answer: `**${about.name}**${about.campus ? `, ${about.campus}` : ""}\n\n${r0.answer}` } : r0;
     const out = { answer: quoted(r.answer).replace(/ (?:are|is) with “([^”]+)” in the name/, (m, x) => `${/ is /.test(m) ? " has" : " have"} “${x}” in the name`), headline: r.headline ?? null, sources: r.sources || [], projects: r.projects || [], followups: [...new Set((r.followups || []).filter(Boolean))].filter((f) => f.toLowerCase() !== raw.toLowerCase()).slice(0, 3), kind: r.kind };
     const list = r.list || (r.projects || []).map((c) => (c.open === "past" ? { past: v.pastById(c.id) } : c.open ? null : { project: v.project(c.id) })).filter(Boolean);
     const talk = /^(?:hello|thanks|guard|language|off topic|nonsense|help|how-to|where|roles|demo|change)$/.test(r.kind || "");
-    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) : null, whole: r.whole });
+    remember(out.answer, talk || (lost.test(r.kind || "") && last && !body?.half && !r.on && (ctx.talk || ctx.on?.project || ctx.on?.past)) ? { ...ctx, followups: ctx.followups } : { on: r.on || on || {}, list, topic: r.topic || (r.engine && /overdue|past their planned|behind/.test(`${r.kind}`) ? "late" : undefined), followups: out.followups, engine: r.engine, asked: r.asked || text, talk: r.keepTalk || talk ? ctx.talk : r.talk !== undefined ? r.talk : goes ? ctx.talk : q ? startTalk(v, q, r.list && r.list.every((x) => x.project) ? r.list.map((x) => x.project.id) : null) || behind(out.answer) : null, whole: r.whole, groups: r.groups || (!talk && q && !lost.test(r.kind || "") ? groupsBehind(v, q) : null) });
     return out;
   };
   // "Which projects?" after an answer about their budget: that answer, with its list.
@@ -301,6 +336,12 @@ export function ask(v, body, me, tables) {
   if (other) return done(other);
   const rate = exchanged(v, raw, last);
   if (rate) return done(rate);
+  // "Over 100 thousand euros" on a page in dollars: the amount is counted over at the sample rate, and the answer says so.
+  const abroad = body?.counted ? null : inHomeCurrency(raw);
+  if (abroad) {
+    const r = ask(v, { ...body, question: abroad.text, counted: true }, me, tables), known = turns.get(r.answer);
+    if (!/^(?:not understood|found|off topic|nonsense|demo)$/.test(r.kind || "")) { const out = { ...r, answer: `${r.answer}\n\n*${abroad.note}*` }; if (known) turns.set(out.answer, known); return out; }
+  }
   const bar = ownBar(v, raw);
   if (bar) return done(bar);
   // "Approved by finance and late": the portal keeps where a project stands, not each signature. Say so, then answer the rest.
@@ -311,6 +352,14 @@ export function ask(v, body, me, tables) {
   if (sketch) return done(sketch, q.on);
   const asked = change(text, v, q);
   if (asked) return done(asked, q.on);
+  // "What does finance review mean?" in the middle of a talk asks for the word, not for the projects of the talk.
+  if (/^\W*(?:and |so |but |ok |sorry )*(?:what(?:'s| is| are| does| do| mean| means)?|explain|define)\b/i.test(text) && / (?:mean|means|meaning|stand for|definition|explain|define|(?:finance|executive|management) review(?: stage)? $)/.test(q.full) && !q.any) {
+    const r = fromEngine(v, { question: text.replace(/\bwhat means? (.+)$/i, "what does $1 mean").replace(/^\W*(?:and|so|but|ok|sorry)\s+/i, ""), history: [] }, me, tables, q), at = [["finance", "Finance"], ["executive", "Executive"], ["management", "Management"]].find(([, x]) => r.answer?.startsWith(`**${x} review**`));
+    if (!r.miss && !r.kind) return done({ ...r, engine: true, talk: at ? { conds: [PLAIN[at[0]]()], fresh: [], ask: "list", field: "" } : ctx.talk || null, followups: at ? [`Which projects are at ${at[0]} review?`, "How many projects are at each stage?"] : r.followups }, {});
+  }
+  // By site, by manager, by month …: an answer for each group, and the turns that go on with it (groups.js).
+  const turn = groupTurn(v, q, ctx), grouped = turn?.back || turn?.why ? groupProjects(v, ctx, turn) : turn;
+  if (grouped) { q.back = false; return done(grouped, grouped.on || {}); }
   if (last && !body?.half) {
     const r = onWith(v, q, ctx, text, me, tables);
     if (r?.passed) return r;
@@ -325,6 +374,8 @@ export function ask(v, body, me, tables) {
   if (plainly?.ok && plainly.ask === "figure" && !q.on.project && ((plainly.part && plainly.conds.length && /^(?:rel|paid)$/.test(plainly.field)) || plainly.conds.some((c) => c.kind === "year"))) { const t = { ...nextTalk(null, plainly, {}), over: "appr" }, r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   if (stage?.ok && /^(?:|list|count)$/.test(stage.ask) && stage.conds.some((c) => /^(?:finance|management|executive|noProposal)$/.test(c.id)) && !/ proposals? (?:are|is|were|was) | which proposals | what (?:is|are) (?:the )?(?:\w+ )?review /.test(q.full)) { const t = nextTalk(null, stage, {}), r = tellTalk(v, t); if (r) return done({ ...r, talk: { ...t, fresh: [] }, engine: true }, {}); }
   for (const f of [aboutDemo, roles, howTo, whereIs]) {
+    // "What is management review?" asks for the stage, not for what senior management may do.
+    if (f === roles && / (?:management|executive|finance|director|df|ed|mt) reviews? /.test(q.full)) continue;
     if (f === whereIs && / (differ|difference|differences) /.test(q.full)) continue; const r = f(v, q); if (r) return done(r, q.on); }
   if (OFF_TOPIC.test(q.full) && !q.any && !q.back) return done(reply("I only know this portfolio: its projects, budgets, dates, documents, photos and people. Ask me something about those.", starters(v), "off topic"));
   // A question that goes on with a list of the engine belongs to the engine ("which of them is the largest?").
@@ -355,6 +406,8 @@ export function ask(v, body, me, tables) {
     if (tail) { const a = known(tail[1]); if (a) return done({ ...a, answer: `${a.answer}\n\nOpen a project to see what stands behind it.` }, q.on); }
     if (and) { const a = known(and[1]), b = known(and[2]); if (a || b) return done(a && b && a.answer !== b.answer ? { ...a, answer: `${a.answer}\n\n${b.answer}`, sources: [...a.sources, ...b.sources].slice(0, 4), projects: [...new Map([...a.projects, ...b.projects].map((x) => [x.id, x])).values()].slice(0, 6) } : a || b, q.on); }
   }
+  const lone = readGroup(q, v);
+  if (lone?.rest && !lone.two && lone.how !== "also") return done(notKept(v, lone.kind, !lone.vague && lone.rest.split(" ").length < 4 && !/^(?:time|name|where|who|stage|priority|finish|start|risks?|project|budget)$/.test(lone.rest) ? lone.rest : ""), {});
   return done(lastResort(v, q, r.miss), q.on);
 }
 export { starters };
