@@ -674,6 +674,8 @@ export function layer(opts = {}) {
     const ms = now() - a0; stats.frames++; stats.ms += ms; return ms;
   }
   function drawStill() { if (mode === "off" || !canvas || !host) return; size(); measure(); drawNow(now(), still); setState("still"); }
+  // A new size empties the canvas (an opaque one turns black): it is painted again in the same frame, so a slow machine never shows that.
+  const repaint = () => { if (host && !lost && (mode === "gl" || mode === "2d")) drawNow(now()); };
   const redrawIfStill = () => { if (calm || frozen) drawStill(); else { lastDraw = 0; kick(); } };
 
   const handle = {
@@ -718,7 +720,7 @@ export function layer(opts = {}) {
       if (!started || !host || !visible || (app && !hasRects)) return;
       measure(); if ((calm || frozen) && hasRects) drawNow(now(), still);
     },
-    resized() { if (!started || !host) return; size(); measure(); redrawIfStill(); },
+    resized() { if (!started || !host) return; const emptied = size(); measure(); if (emptied && !calm && !frozen) repaint(); redrawIfStill(); },
     hide() { if (started && mode !== "off") setState(calm || frozen ? "still" : "paused"); },
     wake: () => handle._wake(),
     setCalm(c) {
@@ -726,10 +728,10 @@ export function layer(opts = {}) {
       if (!started || !host) return;
       if (c) drawStill(); else { size(); handle._wake(); }
     },
-    rescale(k, severe) { guardK = Math.max(0.05, guardK * k); guardSevere = guardSevere || !!severe; size(); measure(); },
+    rescale(k, severe) { guardK = Math.max(0.05, guardK * k); guardSevere = guardSevere || !!severe; const emptied = size(); measure(); if (emptied) repaint(); },
     capFps(f) { fpsCap = Math.min(fpsCap, f); },
     freeze() { frozen = true; setState("still"); },
-    unfreeze() { if (!frozen) return; frozen = false; guardK = Math.min(guardK, 0.42); fpsCap = Math.min(fpsCap, 20); size(); measure(); handle._wake(); },
+    unfreeze() { if (!frozen) return; frozen = false; guardK = Math.min(guardK, 0.42); fpsCap = Math.min(fpsCap, 20); const emptied = size(); measure(); if (emptied) repaint(); handle._wake(); },
   };
 
   function recover() {   // iOS sometimes never sends "restored": a fresh canvas and context (at most 3 losses a minute)
