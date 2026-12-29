@@ -34,7 +34,7 @@ const PLAIN = {
   overdue: () => post("overdue", "state", "is past the planned finish", (v) => v.late),
   late: () => adj("late", "state", "late", (v) => (p) => v.running(p) && (v.late(p) || v.behind(p))),
   onTime: () => post("onTime", "state", "is on schedule", (v) => (p) => v.running(p) && v.metrics(p.id).schedule_flag === "on_time"),
-  notStarted: () => post("notStarted", "state", "has not started", () => (p) => !(n0(p.pct_complete) > 0) && !done(p), "that have not started"),
+  notStarted: () => post("notStarted", "state", "has not started", () => (p) => !p.actual_start_date && !done(p), "that have not started"),
   running: () => post("running", "state", "is in progress", () => (p) => p.workflow_stage === "approved" && !!p.actual_start_date),
   notApproved: () => post("notApproved", "stage", "is not approved yet", (v) => (p) => !v.approved(p)),
   approved: () => adj("approved", "stage", "approved", (v) => v.approved),
@@ -81,7 +81,9 @@ const FILLER = new Set(("ones project projects money budget budgets amount sum f
 const siteIs = (names) => ({ kind: "site", id: `site ${names.join("/")}`, names, post: `at ${listOf(names).replace(" and ", " or ")}`, test: () => (p) => names.includes(p.campus), one: `is at ${listOf(names).replace(" and ", " or ")}`, many: `are at ${listOf(names).replace(" and ", " or ")}` });
 const siteNot = (names) => ({ kind: "site", id: `not ${names.join("/")}`, names, not: true, post: `outside ${listOf(names)}`, test: () => (p) => !names.includes(p.campus), one: `is outside ${listOf(names)}`, many: `are outside ${listOf(names)}` });
 const personIs = (who) => ({ kind: "manager", id: `person ${who.map((x) => x.name).join("/")}`, who, owner: listOf(who.map((x) => x.name)), test: (v) => (p) => (p.pm_name !== undefined || p.pm_user_id !== undefined ? who.some((x) => p.pm_user_id === x.id || p.pm_name === x.name) : v.managerIds(p.id).some((id) => who.some((x) => x.id === id))), one: `is managed by ${listOf(who.map((x) => x.name))}`, many: `are managed by ${listOf(who.map((x) => x.name))}` });
+const personNot = (who) => { const is = personIs(who), names = listOf(who.map((x) => x.name)).replace(" and ", " or "); return { kind: "manager", id: `not ${is.id}`, who: undefined, not: true, post: `not managed by ${names}`, test: (v) => (p) => !is.test(v)(p), one: `is not managed by ${names}`, many: `are not managed by ${names}` }; };
 const amountIs = (up, eq, amount, f) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${money(amount)} ${FIELDS[f][1]}`; return { kind: "amount", id: `amount ${up}${eq}${amount}${f}`, post: `with ${say}`, test: () => (p) => { const x = amountOf(p, f); return (f === "rec" || x > 0) && (up ? (eq ? x >= amount : x > amount) : eq ? x <= amount : x < amount); }, one: `has ${say}`, many: `have ${say}`, no: (p) => `has ${money(amountOf(p, f))} ${FIELDS[f][1]}, not ${say.replace(` ${FIELDS[f][1]}`, "")}` }; };
+const yearIs = (y) => { const short = `${String(y).slice(2)}-${String(y + 1).slice(2)}`; return { kind: "year", id: `year ${y}`, post: `of FY ${short}`, test: () => (p) => String(p.fiscal_year || "").replace(/20(?=\d\d)/, "").includes(short), one: `is of FY ${short}`, many: `are of FY ${short}` }; };
 const partIs = (up, eq, n) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${n}% complete`; return { kind: "part", id: `part ${up}${eq}${n}`, post: say, test: () => (p) => (up ? (eq ? percentDone(p) >= n : percentDone(p) > n) : eq ? percentDone(p) <= n : percentDone(p) < n), one: `is ${say}`, many: `are ${say}`, no: (p) => `is ${percentDone(p)}% complete, not ${say.replace(" complete", "")}` }; };
 const dayIs = (verb, real, span) => { const key = `${real ? "actual_" : ""}${verb === "start" ? "start_date" : "end_date"}`, one = real ? `${verb}ed ${span.label}` : `${verb === "start" ? "starts" : "finishes"} ${span.label}`; return { kind: "day", id: `day ${key} ${span.from} ${span.to}`, verb, real, key, span, post: `that ${real ? one : one.replace(/^(start|finish)e?s/, "$1")}`, test: () => (p) => !!p[key] && p[key] >= span.from && p[key] <= span.to, one, many: real ? one : one.replace(/^(start|finish)e?s/, "$1") }; };
 /** The projects of an answer whose conditions could not be named: they are remembered as they are. */
@@ -97,11 +99,14 @@ export function readTalk(q, prev, v) {
   const counts = / how many | number of /.test(t), wants = counts || / (?:which|any|list|show|only|what is at|what is in|projects?|ones|either|is it|are they) /.test(t);
   const asked = / how much | what is the (?:total |whole )?(?:budget|amount|cost|value) | worth | cost /.test(t);
   if (q.names.sites.length) add(/ (?:not|outside|excluding|except(?: for)?|other than|apart from)(?: at| in)?(?: the)? /.test(t) && !/ not (?:yet )?(?:been )?(?:approved|started|submitted|released|paid|closed|finished) /.test(t) ? (take(/ (?:not|outside|excluding|except(?: for)?|other than|apart from)(?: at| in)?(?: the)?(?= )/), siteNot(q.names.sites)) : siteIs(q.names.sites));
-  if (q.names.people.length) { add(personIs(q.names.people)); take(/ (?:(?:is|are|do|does) )?(?:managed|run|led|handled|manages?|runs?|leads?|handles?|have|has|responsible)(?: by| for)?(?= )/); }
+  if (q.names.people.length) { add(/ (?:not (?:managed|run|led|handled|assigned|with|for|of|by)|outside|excluding|except|other than|apart from) /.test(t) && !/ not (?:yet )?(?:been )?(?:approved|started|submitted|released|paid|closed|finished) /.test(t) ? (take(/ (?:not|outside|excluding|except(?: for)?|other than|apart from)(?= )/), personNot(q.names.people)) : personIs(q.names.people)); take(/ (?:assigned|given)(?: to)?(?= )/); take(/ (?:(?:is|are|do|does) )?(?:managed|run|led|handled|manages?|runs?|leads?|handles?|have|has|responsible)(?: by| for)?(?= )/); }
   // A share, before "how much" is read: "how much of that is paid?", "what percentage is that?"
   if (take(/ (?:what|which)(?: is the)? (?:percentage|percent|share|part)(?: of)?(?: that| it| them| the budget| this)?(?= )| how much of (?:it|that|this|them|those|these|the budget)(?= )/)) out.part = true;
+  const far = take(/ how (?:complete|far|advanced|finished)(?: along)?(?= )| how much (?:of the work |work )?(?:has been|is|was) (?:done|completed|finished)(?= )/);
   // Time: a planned start or finish, or a real one ("which started in August").
   if (q.period && !/recent/.test(q.period.unit) && !(q.period.unit === "year" && q.period.past && q.period.to < v.today)) {
+    // The words of the time go first: "approved by the end of June" names no finish.
+    const timed = wordsOf(q.period.words); if (/ end | start | beginning /.test(` ${timed.join(" ")} `)) t = t.replace(` ${timed.join(" ")} `, " ");
     const starts = take(/ (?:planned )?(?:to )?(?:starts?|started|begins?|began|starting|beginning)(?= )/), ends = !starts && take(/ (?:planned )?(?:to )?(?:(?:be )?(?:finished|completed|done|delivered)|finish(?:es|ing)?|ends?|ended|ending|due|completes?|completing)(?= )/), was = prev?.conds?.find((c) => c.kind === "day");
     // Projects start and finish in a year of the calendar, as the dates in the tables read.
     const y = +v.today.slice(0, 4), cal = /^\W*(?:in )?(this|next) year\W*$/i.exec(q.period.words || ""); if (cal && (starts || ends || was)) { const n = cal[1].toLowerCase() === "this" ? y : y + 1; q = { ...q, period: { ...q.period, from: `${n}-01-01`, to: `${n}-12-31`, label: `in ${n}` } }; }
@@ -124,6 +129,11 @@ export function readTalk(q, prev, v) {
     take(re); if (id === "attention") add({ ...PLAIN.attention(), many: "need attention" }); else if (id === "past" && !v.past.length) out.rest.push("past"); else add(PLAIN[id]());
   }
   if (out.conds.some((c) => c.id === "notStarted" || c.id === "open" || c.id === "running")) out.conds = out.conds.filter((c) => c.id !== "late" || !/ not on /.test(raw));
+  // "Last year", "FY 24-25" of the past projects.
+  const y = (+v.today.slice(5, 7) >= 7 ? 0 : -1) + +v.today.slice(0, 4), fy = / last (?:financial |fiscal )?year /.test(raw) ? y - 1 : / fy (?:20)?(\d\d) (?:20)?\d\d /.exec(raw) ? 2000 + +/ fy (?:20)?(\d\d) /.exec(raw)[1] : 0;
+  if (fy && fy < y && (out.conds.some((c) => c.id === "past") || prev?.conds?.some((c) => c.id === "past"))) { add(yearIs(fy)); take(/ fy (?:20)?\d\d (?:20)?\d\d(?= )/); out.time = null; }
+  // Every past project was approved once: there "approved" asks for the budget.
+  if ([...out.conds, ...(prev?.conds || [])].some((c) => c.id === "past") && out.conds.some((c) => c.id === "approved")) { out.conds = out.conds.filter((c) => c.id !== "approved"); if (!wants) t = `${t}approved `; }
   // What is asked.
   const top = take(/ (?:the )?(?:(?:top|largest|biggest|highest|most expensive|costliest) (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)|(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:largest|biggest|highest|most expensive))(?= )/), low = !top && take(/ (?:the )?(?:smallest|cheapest|lowest|least expensive|least)(?: (?:budget|amount|one|project|money))?(?= )/), big = !top && !low && take(/ (?:the )?(?:largest|biggest|highest|most expensive|costliest|greatest|top|most)(?: (?:budget|amount|one|project|money))?(?= )/);
   const figures = FIGURE.filter(([k, re]) => (k !== "appr" || !out.conds.some((c) => c.id === "approved")) && re.test(t)).map(([k, re]) => (take(re), k));
@@ -132,7 +142,7 @@ export function readTalk(q, prev, v) {
   else if (take(/ (?:who|whom|whose|(?:the |their |its )?(?:project )?(?:managers?|pms?)|in charge|responsible)(?= )/)) { out.ask = "who"; while (take(/ (?:who|(?:the |their |its )?(?:project )?managers?|manages?|runs?|leads?|responsible|in charge|looks? after)(?= )/)); }
   else if (take(/ (?:where|(?:which|what|by|at which|on which) (?:sites?|campus(?:es)?|locations?))(?= )/)) out.ask = "where";
   else if (take(/ (?:(?:which|what|by|at what|at which) )?(?:stages?|status)(?= )/)) out.ask = "stage";
-  else if (take(/ (?:how far(?: along)?|progress|how complete)(?= )/)) out.ask = "progress";
+  else if (far || take(/ progress(?= )/)) out.ask = "progress";
   else if (!out.field && !figures.length && (/ when /.test(t) || / (?:dates?|deadlines?) /.test(t))) { take(/ when(?= )/); const s = take(/ (?:starts?|started|begin|began)(?= )/); take(/ (?:finish|finishes|ends?|due|dates?|deadlines?|ready|complete)(?= )/); out.ask = s ? "start" : "finish"; }
   else if (take(/ why(?= )/)) out.ask = "why";
   else if (out.field) out.ask = "figure";
@@ -145,8 +155,8 @@ export function readTalk(q, prev, v) {
   out.rest.push(...t.trim().split(" ").filter((w) => w && !STOP_WORDS.has(w) && !FILLER.has(w) && !/^\d$/.test(w)));
   if (out.conds.length > 1 && / or /.test(raw) && !out.conds.some((c) => c.names?.length > 1 || c.who?.length > 1)) {
     // "Late or over budget": one condition made of two.
-    const two = out.conds.filter((c) => !/^(?:site|manager|world)$/.test(c.kind));
-    if (two.length === 2 && !/ (?:not|no|nor|either of) /.test(raw)) { const both = (k) => two.map((c) => c[k]).join(" or "); out.conds = [...out.conds.filter((c) => !two.includes(c)), { kind: "either", id: `either ${two.map((c) => c.id).join("/")}`, post: `that ${both("many")}`, one: both("one"), many: both("many"), test: (w) => { const [x, y] = two.map((c) => c.test(w)); return (p) => x(p) || y(p); } }]; } else out.rest.push("or");
+    const two = out.conds.length === 2 ? [...out.conds] : out.conds.filter((c) => !/^(?:site|manager|world)$/.test(c.kind));
+    if (two.length === 2 && !/ (?:not|no|nor|either of) /.test(raw)) { const both = (k) => two.map((c) => c[k]).join(" or ").replace(/^(is|are|has|have) (.*) or \1 /, "$1 $2 or "); out.conds = [...out.conds.filter((c) => !two.includes(c)), { kind: "either", id: `either ${two.map((c) => c.id).join("/")}`, post: `that ${both("many")}`, one: both("one"), many: both("many"), test: (w) => { const [x, y] = two.map((c) => c.test(w)); return (p) => x(p) || y(p); } }]; } else out.rest.push("or");
   }
   if (q.period?.unit === "since" && q.period.from > v.today) out.rest.push("after");
   // A manager does not see the risk register: then no condition may be built on it.
@@ -162,18 +172,23 @@ export function markOf(q) {
   const t = ` ${wordsOf(q.text).join(" ")} `, opens = OPENS.test(q.text), many = MANY_OF.test(t) && !/ how many \w+(?: \w+)? are there | are there any /.test(t);
   const one = / (?:it|its|he|she|his|her|him|this one|that one) /.test(t) || / (?:this|that) (?:project|one) /.test(t), that = / (?:how much|how many|what|much|money|percentage|share|worth|projects?|is|was|for|on|of|about) (?:is |are |was )?(?:that|this)(?= (?!are |is |were |was |have |has |had |start|finish|month|week|year|quarter|need|will|cost))/.test(t), there = / there /.test(t) && !/ there (?:is|are|was|were|any) | (?:is|was|were) there /.test(t) && !(/ are there /.test(t) && !many);
   // Without such a word: a fragment that names no subject of its own ("any late?", "who is responsible?", "how much in total?").
-  const words = t.trim().split(" ").length, subject = / (?:projects?|portfolio|programme|capex|sites|campuses|anything|everything|we|i|someone) /.test(t) && !/^ (?:and |so )?(?:(?:on )?(?:which|how many|what)|the|by) projects? $/.test(t) && !/^ (?:how many|which) projects is /.test(t);
+  const words = t.trim().split(" ").length, subject = !/^ (?:and |so |at |in )*(?:which|what) (?:sites?|campuses) $/.test(t) && / (?:projects?|portfolio|programme|capex|sites|campuses|anything|everything|we|i|someone) /.test(t) && !/^ (?:and |so )?(?:(?:on )?(?:which|how many|what)|the|by) projects? $/.test(t) && !/^ (?:how many|which) projects is /.test(t);
   const total = / how many projects (?:are there|do we have|are we running) (?:in total|altogether|overall|in all) /.test(t);
   const short = /^ (?:and |so )?how much (?:money |budget )?is (?:already |still )?(?:released|paid|spent|requested|approved|recommended|left)(?: (?:already|so far|to (?:release|spend)))? $/.test(t);
   const whole = subject || total || / (?:what|how much) (?:has|have|had) been /.test(t) || !short && / how much (?:money |budget )?(?:is|was|were|has|have|did|do|will) (?:\w+ ){0,3}(?:released|paid|spent|requested|approved|recommended|left|planned) /.test(t) || /^ (?:what|which) (?:is|are|was|were) (?:the |our )?(?:\w+ ){0,2}risks? /.test(t) || / who are (?:the |our )?project managers | (?:which|what) (?:project )?managers? (?:have|has|manage|run) /.test(t) || / overall | in all projects /.test(t);
-  return { total, opens, swaps: SWAPS.test(q.text) && !/^\W*(?:and |but |so )*(?:how|which|what is|what are|who|any|are|is|when|where|why|not|only those|only the ones)\b/i.test(q.text.replace(/^\W*(?:and )?(?:what|how) about/i, "~")), many, one, that, there, plain: words <= 9 && !whole };
+  return { total, sum: / how many projects (?:is|are|was|were) (?:that|this|it) /.test(t), opens, swaps: SWAPS.test(q.text) && !/^\W*(?:and |but |so )*(?:how|which|what is|what are|who|any|are|is|when|where|why|not|only those|only the ones)\b/i.test(q.text.replace(/^\W*(?:and )?(?:what|how) about/i, "~")), many, one, that, there, plain: words <= 9 && !whole };
 }
 
 // ── the next turn ──
+const APART = { closed: "closed", notStarted: "before", running: "running", late: "running", overdue: "running", onTime: "running" };
 /** read = readTalk(); mark = markOf(). → the talk of this turn: every condition, and which of them are new. */
 export function nextTalk(prev, read, mark) {
   let kept = [...(prev?.conds || [])]; const before = new Set(kept), fresh = [];
-  const single = /^(?:site|manager|stage|priority|day|amount|world|part)$/;
+  const single = /^(?:year|site|manager|stage|priority|day|amount|world|part)$/;
+  // "How many projects is that?" after "how much is approved at Hillview?": the ones that budget belongs to.
+  if (mark.sum && read.ask === "count" && !read.conds.length && prev?.ask === "figure") { const c = { rel: PLAIN.hasRelease, paid: PLAIN.hasPayment, appr: PLAIN.approved }[prev.field]?.(); if (c && !kept.some((x) => x.id === c.id || x.kind === "world")) kept.push(c); }
+  // A project is closed, in progress or not started: "how many are in progress?" after the closed ones asks for others, not for some of these.
+  if (!mark.many && read.ask === "count") for (const c of read.conds) { const k = APART[c.id]; if (k && !read.conds.some((x) => x !== c && APART[x.id])) kept = kept.filter((x) => !APART[x.id] || APART[x.id] === k); }
   for (const c of read.conds) {
     const same = kept.filter((x) => x.kind === c.kind && x.id !== c.id), narrow = mark.many || (c.kind === "stage" && same.some((x) => /^(?:approved|notApproved|open|review)$/.test(x.id)) && !mark.swaps && !/^approved$/.test(c.id));
     if (same.some((x) => before.has(x)) && !narrow && (single.test(c.kind) || mark.swaps)) kept = kept.filter((x) => x.kind !== c.kind || x.id === c.id || !before.has(x));
@@ -253,8 +268,8 @@ export function tellTalk(v, talk) {
     if (f === "worth" || (past && f === "rec")) return reply(past ? `**${money(app)}** is approved for ${on}, and ${money(sum("rel"))} is released.` : `**${money(sum("rec"))}** is recommended by finance for ${on}. ${app ? `${money(app) === money(sum("rec")) ? "All" : money(app)} of it is approved${ok.length < n ? `, on ${countOf(ok.length, "project")}` : ""}, ${money(sum("rel"))} released and ${money(sum("paid"))} paid.` : `Nothing is approved yet${sum("rel") ? `, but ${money(sum("rel"))} is released` : ""}.`}`, { headline: money(past ? app : sum("rec")) });
     const x = f === "toRelease" ? sumOf(ok, (p) => Math.max(0, amountOf(p, "appr") - amountOf(p, "rel"))) : f === "toSpend" ? sumOf(ok, (p) => Math.max(0, amountOf(p, "appr") - amountOf(p, "paid"))) : f === "appr" ? app : sum(f);
     if (!x) return reply(`Nothing is ${LINE[f]} ${f === "req" || f === "rec" || f === "appr" ? "for" : "on"} ${on}${/^to/.test(f) ? "" : " yet"}.`, { headline: money(0) });
-    const against = talk.part && talk.over !== f && talk.over !== "worth" && LINE[talk.over] && !/^to/.test(talk.over) ? talk.over : talk.part || f === "appr" ? "rec" : f === "paid" ? "rel" : f === "rel" ? "appr" : "", whole = against === "appr" ? app : against ? sum(against) : 0, with_ = list.filter((p) => (f === "appr" ? v.approved(p) || past : /^to/.test(f) ? v.approved(p) && amountOf(p, "appr") > amountOf(p, f === "toRelease" ? "rel" : "paid") : amountOf(p, f) > 0));
-    const note = whole && x <= whole ? ` That is **${share(x, whole)}** of the ${money(whole)} ${LINE[against]}.` : f === "req" ? ` Finance recommended ${money(sum("rec"))}.` : "";
+    const against = talk.part && talk.over !== f && talk.over !== "worth" && LINE[talk.over] && !/^to/.test(talk.over) ? talk.over : f === "appr" || (talk.part && !/^(?:rel|paid)$/.test(f)) ? "rec" : talk.part ? "appr" : f === "paid" ? "rel" : f === "rel" ? "appr" : "", whole = against === "appr" ? app : against ? sum(against) : 0, with_ = list.filter((p) => (f === "appr" ? v.approved(p) || past : /^to/.test(f) ? v.approved(p) && amountOf(p, "appr") > amountOf(p, f === "toRelease" ? "rel" : "paid") : amountOf(p, f) > 0));
+    const note = whole && x <= whole ? ` That is **${share(x, whole)}** of the ${money(whole)} ${LINE[against]}${/^(?:rec|appr|rel)$/.test(against) && with_.length && with_.length < n && !conds.length ? " in all" : ""}.` : f === "req" ? ` Finance recommended ${money(sum("rec"))}.` : "";
     const value = (p) => (f === "toRelease" ? amountOf(p, "appr") - amountOf(p, "rel") : f === "toSpend" ? amountOf(p, "appr") - amountOf(p, "paid") : amountOf(p, f));
     return reply([`**${money(x)}** is ${LINE[f]} ${/^(?:req|rec|appr)$/.test(f) ? "for" : "on"} ${with_.length < n && with_.length ? `${with_.length} of ${group(v, n, conds)}` : on}.${note}`, ...(with_.length > 1 && with_.length <= 8 ? ["", tableOf(["Project", upperFirst(/^to/.test(f) ? "still open" : f === "rec" ? "recommended" : LINE[f])], [...with_].sort((a, b) => value(b) - value(a)).map((p) => [p.name, money(value(p))]))] : [])], { headline: money(x) });
   }

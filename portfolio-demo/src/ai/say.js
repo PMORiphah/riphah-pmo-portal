@@ -119,7 +119,7 @@ export const GENERIC_WORDS = new Set(("access data report reporting visitor visi
   "machines returned card cards digital smart install installation installations replace replacement replacements structure structures platforms refresh " +
   "automation automations skill skills monitor coverage archive archives").split(" "));
 /** Words that are the start of a longer word in a project name by accident. */
-export const NO_PREFIX = new Set(("level levels class green cool pain over base bound condition cond cover proper path audit auditor host disable serve serv lock auto arch mach muse " +
+export const NO_PREFIX = new Set(("project projects level levels class green cool pain over base bound condition cond cover proper path audit auditor host disable serve serv lock auto arch mach muse " +
   "digit comp compl inst visit").split(" "));
 /** Real words that look like a typing mistake of a known word: never put right. */
 export const REAL_WORDS = new Set(("unbudgeted nonbudgeted excessive extensive exclusive excellent expansive intensive expansion furnished headers previously retain directory dealings " +

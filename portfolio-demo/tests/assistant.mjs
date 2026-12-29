@@ -171,7 +171,7 @@ for (const q of ["what are the risks", "Cash flow for November", "Which projects
 {
   const SITES = [...new Set(capex.map((p) => p.campus))], PEOPLE = [...new Set(capex.flatMap((p) => managers(p.id)))], open = (id) => risks.filter((r) => r.project_id === id);
   const plain = (s) => String(s).replace(/\u00a0/g, " ").replace(/\*\*/g, ""), over50 = (p) => num(p.df_recommended_amount) > 50000 * RATE;
-  const none = (p) => !managers(p.id).length && p.workflow_stage !== "closed", notYet = (p) => !num(p.pct_complete) && p.workflow_stage !== "closed", is = (...s) => (p) => s.includes(p.workflow_stage), isLate = new Set(), hot = new Set();
+  const none = (p) => !managers(p.id).length && p.workflow_stage !== "closed", notYet = (p) => !p.actual_start_date && p.workflow_stage !== "closed", is = (...s) => (p) => s.includes(p.workflow_stage), isLate = new Set(), hot = new Set();
   const read = async (q, who) => { const r = await aiFunction("ai", { action: "ask", question: q, history: [] }, WHO[who], T); return capex.filter((p) => plain(r.answer).includes(p.name)).map((p) => p.id); };
   for (const id of await read("Which projects are late?", "pmo")) isLate.add(id); for (const id of await read("Which projects are over budget?", "pmo")) hot.add(id);
   const month = (f, m) => (p) => String(p[f] || "").startsWith(m), top5 = new Set([...capex].sort((a, b) => num(b.df_recommended_amount) - num(a.df_recommended_amount)).slice(0, 5).map((p) => p.id));

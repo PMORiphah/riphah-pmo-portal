@@ -1,6 +1,6 @@
 // A few more questions about this year's projects that the engine of the first demo did not know: what is missing (no release, no
 // manager, no progress), how many days are left, one year of SAP against another.
-import { NUMBERS, countOf, daysBetween, listOf, lowWords, money, monthText, share, sumOf, tableOf, upperFirst, when, STAGE } from "./say.js";
+import { NUMBERS, countOf, dayText, daysBetween, listOf, lowWords, money, monthText, share, sumOf, tableOf, upperFirst, when, STAGE } from "./say.js";
 import { chip, page, projectSource, nextQuestions, itemsLine } from "./facts.js";
 import { poolOf } from "./topics.js";
 
@@ -8,7 +8,7 @@ const NONE = "(?:no|nothing|none|zero|without|not (?:yet |been |any )*|havent|ha
 const MISSING = [
   { id: "release", re: new RegExp(` (?:${NONE}(?: any| yet| a| been| budget| money| funds?| amount| single)* releas\\w*|(?:no|nothing|zero|without) (?:\\w+ )?(?:budget |money |funds? |amount )?releas\\w*|(?:no|zero|without) releas\\w*(?: budget| amount| money)?|unreleased|(?:budget|money|funds?|release) (?:is |are |was |has )?(?:still )?(?:pending|not released|missing|not yet released)|released (?:budget |amount )?(?:is |of )?(?:zero|nothing|none|0)) `), keep: (v) => (p) => !(Number(p.amount_released) > 0), say: "nothing released yet" },
   { id: "manager", re: / (?:no|without|missing|lacks?|need|needs|nobody|not assigned|unassigned)(?: a| an| any)? (?:project )?(?:manager|managers|pm|pms|lead|owner|person)| and no (?:project )?manager|(?:manager|pm) (?:is )?missing| unassigned | nobody (?:manages|runs|leads) /, keep: (v) => (p) => !v.managers(p.id).length, say: "no project manager" },
-  { id: "progress", re: / (?:no|without|zero|not made any|0) (?:any )?progress|(?:not|never|havent|have not|hasnt) (?:yet )?(?:started|begun|moved)|no work (?:done|yet)|nothing (?:done|has happened|happened) | 0 (?:percent )?(?:complete|done) /, keep: (v) => (p) => !(Number(p.pct_complete) > 0), say: "no progress reported" },
+  { id: "progress", re: / (?:no|without|zero|not made any|0) (?:any )?progress|(?:not|never|havent|have not|hasnt) (?:yet )?moved|no work (?:done|yet)|nothing (?:done|has happened|happened) | 0 (?:percent )?(?:complete|done) /, keep: (v) => (p) => !(Number(p.pct_complete) > 0), say: "no progress reported" },
   { id: "photo", re: / (?:no|without|missing)(?: any)?(?: site)? (?:photos?|pictures?|images?) /, keep: (v) => (p) => !v.photos(p.id).length, say: "no site photo", running: true },
   { id: "document", re: / (?:no|without|missing)(?: any)? (?:documents?|files?) /, keep: (v) => (p) => !v.documents(p.id).length, say: "no document" },
   { id: "payment", re: / (?:no|nothing|without|not yet|not) (?:any )?(?:payments?|paid|been paid) /, keep: (v) => (p) => !(Number(p.payments_made) > 0), say: "nothing paid yet" },
@@ -114,7 +114,7 @@ const priorities = {
 };
 // ── what was asked for and is not kept, or has to be put together ──
 const startedLate = {
-  id: "started late", test: (q) => !q.on.past && q.hasAny(/ (?:started|began|begun|kicked off) (?:too |very )?(?:late|later|behind|after (?:the |their |its )?(?:planned|plan))| late (?:start|starts|starters?) | (?:start|started) (?:was |were )?(?:late|delayed)/),
+  id: "started late", test: (q) => !q.on.past && q.hasAny(/ (?:started|began|begun|kicked off) (?:too |very )?(?:late|later than|behind|after (?:the |their |its )?(?:planned|plan))| late (?:start|starts|starters?) | (?:start|started) (?:was |were )?(?:late|delayed) /),
   tell(v, q) {
     const { pool, label } = poolOf(v, q.on), began = (q.on.project ? [q.on.project] : pool || v.capex).filter((p) => p.actual_start_date && p.start_date), slow = began.filter((p) => p.actual_start_date > p.start_date).sort((a, b) => daysBetween(b.start_date, b.actual_start_date) - daysBetween(a.start_date, a.actual_start_date)), open = (q.on.project ? [] : pool || v.capex).filter((p) => v.approved(p) && !p.actual_start_date && p.start_date && p.start_date < v.today), w = label ? ` ${label}` : "";
     const rest = open.length ? `\n\n${open.length === 1 ? `**${open[0].name}** is approved, but should have started on ${when(open[0].start_date)} and has not.` : `${open.length} more are approved and past their planned start, but have not started: ${listOf(open.slice(0, 5).map((p) => p.name))}.`}` : "";
@@ -149,6 +149,14 @@ const titles = {
   id: "titles", test: (q) => !q.on.person && q.hasAny(/ (?:who (?:is|are|was)|whos|name of|name) (?:the |our |your )?(?:\w+ ){0,2}(?:director|directors|trustee|trustees|chairman|chairperson|chair|chancellor|ceo|cfo|president|sponsor|dean|board)(?= |$)/),
   tell: () => ({ answer: "The demo names its project managers and the team of the PMO, not the people who approve.", kind: "titles", projects: [], sources: [page("Team & About", "team")], followups: ["Who works in the PMO?", "Who are the project managers?", "How do projects get approved?"] }),
 };
+const ends = {
+  id: "first and last", test: (q) => !q.period && !q.has(/ next (?:day|week|month|quarter|year|\d+)/) && !q.on.project && !q.on.past && !q.back && q.hasAny(/ (?:which|what) (?:projects? )?(?:is |are |will be )?(?:the )?(?:(?:finish(?:es|s)?|ends?|completed?|starts?|begins?|due|to (?:finish|start|end))(?: the)? (?:last|first|next|soonest|earliest|latest)|(?:last|first|next) (?:projects? )?(?:to )(?:finish|end|start|begin|be completed)) /),
+  tell(v, q) {
+    const start = q.has(/ (?:starts?|begins?) /), late = q.has(/ (?:last|latest) /), { pool, label } = poolOf(v, q.on), key = start ? "start_date" : "end_date", list = (pool || v.capex).filter((p) => p[key] && p.workflow_stage !== "closed" && !(start && p.actual_start_date) && (late || p[key] >= v.today)).sort((a, b) => a[key].localeCompare(b[key]) * (late ? -1 : 1)), top = list.filter((p) => p[key] === list[0][key]), what = start ? "start" : "finish", w = label ? ` ${label}` : "";
+    if (!list.length) return { answer: `No open project${w} has a planned ${what} ahead.`, kind: "planned dates", projects: [], sources: [page("Timeline & Schedule", "schedule")], followups: ["Which projects are late?"] };
+    return { answer: [`${listOf(top.slice(0, 5).map((p) => `**${p.name}**`))}${top.length > 5 ? ` and ${top.length - 5} more` : ""} ${top.length === 1 ? "has" : "share"} the ${late ? "latest" : "next"} planned ${what}${w}: ${dayText(list[0][key])}.`, "", tableOf(["Project", `Planned ${what}`], list.slice(0, 5).map((p) => [p.name, dayText(p[key])]))].join("\n"), kind: "planned dates", on: top.length === 1 ? { project: top[0] } : undefined, projects: top.slice(0, 5).map(chip), list: top.map((p) => ({ project: p })), sources: [page("Timeline & Schedule", "schedule")], followups: ["What is due in the next 30 days?", "Which projects are late?"] };
+  },
+};
 /** Asked before the cards, whose words they share ("late", "budget"). */
-export const FIRST = [titles, startedLate, runningOut, extended, approvers];
+export const FIRST = [titles, ends, startedLate, runningOut, extended, approvers];
 export const EXTRA = [waiting, lastWord, enough, priorities, approvedCount, years, missing, daysLeft, months, loads, worth, approval];

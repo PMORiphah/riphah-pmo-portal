@@ -92,7 +92,7 @@ const toSuppliers = card("payments", (q) => whole(q) && / (?:paid|pay|payments?|
 });
 
 // ── a site's or a manager's share ──
-const ofWhole = card("share", (q) => whole(q) && (q.on.site || q.on.person) && q.names.sites.length < 2 && / (?:share|percent|percentage|proportion|part|fraction) /.test(q.full) && !q.has(/ (risks?|late|complete|done|orders?|sap) /), (v, q, pool, label) => {
+const ofWhole = card("share", (q) => whole(q) && (q.on.site || q.on.person) && q.names.sites.length < 2 && / (?:share|percent|percentage|proportion|part|fraction) /.test(q.full) && !q.has(/ (?:spent|paid|released|used|left) /) && !q.has(/ (risks?|late|complete|done|orders?|sap) /), (v, q, pool, label) => {
   const all = v.totals(v.capex), t = v.totals(pool), say = (x, y) => `${money(x)} of ${money(y)}, **${share(x, y) || "0%"}**`, what = q.has(/ paid | payments? /) ? ["paid", "paid"] : q.has(/ released? /) ? ["released", "released"] : q.has(/ approved /) ? ["approved", "approved"] : ["recommended", "recommended by finance"];
   return { headline: share(t[what[0]], all[what[0]]), answer: [`**${share(t[what[0]], all[what[0]]) || "0%"}** of the budget ${what[1]} is ${label}: ${money(t[what[0]])} of ${money(all[what[0]])}, on ${countOf(t.count, "project")} of ${all.count}.`, "", bullets([["recommended", "Recommended"], ["approved", "Approved"], ["released", "Released"], ["paid", "Paid"]].filter(([k]) => k !== what[0]).map(([k, name]) => `${name}: ${say(t[k], all[k])}`))].join("\n"), followups: [`Tell me about ${q.on.site || q.on.person.name}`, `Show the budget by ${lowWords().site}`, ...site(v)].slice(0, 3) };
 });

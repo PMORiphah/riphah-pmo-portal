@@ -1254,7 +1254,7 @@ ${term.t || term}${b == null || b === false || b === void 0 ? "" : ` ${isManager
       if (asks.typ) add("project type", `${nm2} is ${notBudgeted(h) ? "not " : ""}a **budgeted** project.`);
       if (asks.who || asks.noman || asks.hasman) {
         const v10 = managersOf(h);
-        add("project manager", v10 ? `**${v10}** manages ${nm2}.` : `No project manager is assigned to ${nm2}.`);
+        add("project manager", v10 ? `**${v10}** ${/,| and /.test(v10) ? "manage" : "manages"} ${nm2}.` : `No project manager is assigned to ${nm2}.`);
       }
       if (asks.redn) add("requested less recommended by finance", `Finance recommended **${money((h.su_requested_amount || 0) - (h.df_recommended_amount || 0))}** less than requested: ${money(h.su_requested_amount)} requested, ${money(h.df_recommended_amount)} recommended.`, money((h.su_requested_amount || 0) - (h.df_recommended_amount || 0)));
       if (asks.got) asks[/payment/.test(asks.got[0]) ? "paid" : "rel"] = ["got"];
@@ -1818,7 +1818,7 @@ ${tableOf(["Project", "Done", "Planned", "Stage"], h.map(b => [b.name, `${b.pct_
         v = rankBy === "req" ? ["n", "req", "rec"] : rankBy === "appr" ? ["n", "appr", "rel"] : rankBy === "paid" ? ["n", "rel", "paid"] : h === "site" || rankBy === "rel" ? ["n", "rec", "rel"] : ["n", "rec"];
       return {
         y,
-        t: `${!y.length ? "" : asksMost ? leadLine(y.map(x => [x[0], FIGURES[rankBy][1](x[1])]), rankWords, rankBy === "n" ? 1 : 2) : `**${y.length} ${b}** with ${exactly ? `only ${exactly} of the ` : ""}${tags.length || asks.inv ? labelText() : "projects"}.
+        t: `${!y.length ? "" : asksMost ? leadLine(y.map(x => [x[0], FIGURES[rankBy][1](x[1])]), rankWords, rankBy === "n" ? 1 : 2) : `**${y.length} ${y.length === 1 ? b.replace(/s$/, "") : b}** with ${exactly ? `only ${exactly} of the ` : ""}${tags.length || asks.inv ? labelText() : "projects"}.
 `}${y.length ? groupTable(y, v, h === "site" ? inVisitorWords("Campus") : "Project manager") : "_None._"}${h === "site" && picked.some(x => !x.campus) ? `
 
 ${picked.every(x => !x.campus) ? `No ${inVisitorWords("campus")} is recorded for these projects.` : `${countOf(picked.filter(x => !x.campus).length)} without a ${inVisitorWords("campus")}.`}` : ""}`
@@ -1837,7 +1837,7 @@ ${picked.every(x => !x.campus) ? `No ${inVisitorWords("campus")} is recorded for
       req: "requested",
       paid: "paid",
       appr: "approved"
-    }[f02(h)]}`).join(" and ")}${tags.length ? ", " + labelText() : ""}`, `**${y.length} ${b[y.length === 1 ? 0 : 1]}**.` + (y.length ? `
+    }[f02(h)]}`).join(" and ")}${tags.length ? ", " + labelText() : ""}`, (y.length ? `**${y.length} ${b[y.length === 1 ? 0 : 1]}**.` : `No ${b[0]} has ${groupLimits.map(h => `${limitText(h)} ${{ rec: "recommended by finance", rel: "released", req: "requested", paid: "paid", appr: "approved" }[f02(h)]}`).join(" and ")}.`) + (y.length ? `
 ${groupTable(y, ["n", "rec", ...k.filter(h => h !== "rec")], groupBy === "site" ? inVisitorWords("Campus") : "Project manager")}` : ""), `${y.length} ${b[y.length === 1 ? 0 : 1]}`, groupBy === "site" ? "sites" : "project managers", scopeNote);
   }
   if (groupBy === "person" && !asksTopProjects && !named && (conditions.length || stages.length || asks.prio || limited || tags.length || figuresAsked)) {
