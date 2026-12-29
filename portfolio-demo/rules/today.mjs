@@ -105,7 +105,6 @@ export const TODAY_RULES = [
   ["words: the reader extension", /\bby PMO Sync in the PMO's own Chrome\b/g, "by the PMO's browser extension"],
   ["words: the reader extension 2", /\bPMO Sync\b(?= (?:does not answer|is in this browser|reads))/g, "The browser extension"],
   ["words: the PMO queue", /\bManage PMO Form\b/g, "the PMO queue"],
-  ["words: time zone on the status report", "· as of ${stamp} PKT`", "· as of ${stamp}`"],
   ["words: rupees in the benefits form", "must be amounts in rupees (numbers only)", "must be amounts (numbers only)"],
   ["words: rupees in the project form", "(PKR, full rupees)", "(PKR)"],
   ["payments: a rounding difference is not an amount", "${before > 0 ? ` · includes PKR", "${before >= 1 ? ` · includes PKR"],
