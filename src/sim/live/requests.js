@@ -54,7 +54,7 @@ export const TEMPLATES = Object.freeze([
   { id: "pay.capex.projects", path: "/rest/v1/projects?portfolio=eq.capex&select=id,code,name,payments_made", table: "projects", src: "PaymentsWindow.jsx:27" },
   // ── Project Cashflows ──
   { id: "cf.rows", path: "/rest/v1/project_cashflows?select=*&order=month.asc", table: "project_cashflows", src: "Cashflows.jsx:155" },
-  { id: "cf.released", path: "/rest/v1/projects?portfolio=eq.capex&select=id,name,amount_released,budget_release_date&amount_released=gt.0&order=budget_release_date.asc", table: "projects", src: "Cashflows.jsx:156" },
+  { id: "cf.released", path: "/rest/v1/projects?portfolio=eq.capex&select=name,amount_released,budget_release_date&amount_released=gt.0&order=budget_release_date.asc", table: "projects", src: "Cashflows.jsx:156" },
   { id: "cf.poll.total", path: "/rest/v1/portfolio_dashboard?select=total_capex", table: "portfolio_dashboard", src: "Cashflows.jsx:170" },
   { id: "cf.poll.ids", path: "/rest/v1/projects?portfolio=eq.capex&select=id", table: "projects", src: "Cashflows.jsx:171" },
   // ── Projects ──

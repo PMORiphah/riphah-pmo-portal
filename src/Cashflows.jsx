@@ -152,7 +152,7 @@ function StatTile({ T, label, value, sub, colour, Icon, insight, index = 0, icon
 /* ── The page ────────────────────────────────────────────────────────────── */
 export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) {
   const [rows, setRows]   = useState(null);
-  const [relAll, setRelAll] = useState([]);
+  const [rel, setRel]     = useState([]);
   const [err, setErr]     = useState(null);
   // Live portfolio total, refreshed every minute and on return to the tab.
   const [port, setPort]   = useState(null);
@@ -167,13 +167,13 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
     let alive = true;
     Promise.all([
       supa("/rest/v1/project_cashflows?select=*&order=month.asc", {}, session.access_token),
-      supa("/rest/v1/projects?portfolio=eq.capex&select=id,name,amount_released,budget_release_date"
+      supa("/rest/v1/projects?portfolio=eq.capex&select=name,amount_released,budget_release_date"
          + "&amount_released=gt.0&order=budget_release_date.asc", {}, session.access_token)
         .catch(() => []),
     ]).then(([c, r]) => {
       if (!alive) return;
       setRows(Array.isArray(c) ? c : []);
-      setRelAll(Array.isArray(r) ? r : []);
+      setRel(Array.isArray(r) ? r : []);
     }).catch(e => { if (alive) { setErr(e.message); setRows([]); } });
     return () => { alive = false; };
   }, [supa, session]);
@@ -208,13 +208,6 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
 
   const cap = useMemo(() => shown.filter(r => r.bucket !== "investment"), [shown]);
   const inv = useMemo(() => shown.filter(r => r.bucket === "investment"), [shown]);
-  const filtered = !!(q || campus || ptype || prio);
-  // What was released follows the filter: the projects whose plan rows are shown.
-  const rel = useMemo(() => {
-    if (!filtered) return relAll;
-    const ids = new Set(cap.map(r => r.project_id));
-    return relAll.filter(r => ids.has(r.id));
-  }, [relAll, cap, filtered]);
   const sum = (a, f = () => true) => a.filter(f).reduce((s,r) => s + (Number(r.amount)||0), 0);
 
   const monthly = useMemo(() => {
@@ -316,6 +309,7 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
              invProjects:countProjects(inv) };
   }, [cap, inv, monthly, rel]);
 
+  const filtered = !!(q || campus || ptype || prio);
   // Headline: the live portfolio total, unless a filter narrows the page to part
   // of the plan (the portfolio figure can't be cut by plan fields).
   const headTotal = !filtered && port ? port.total : totals.capexTotal;
