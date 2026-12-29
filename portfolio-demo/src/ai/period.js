@@ -49,6 +49,7 @@ export function findPeriod(text, { ahead = true } = {}) {
     const n = /this|current/.test(m[1]) ? 0 : /next|coming/.test(m[1]) ? 1 : -1, q = Math.floor((+today.slice(5, 7) - 1) / 3) + n, y = +today.slice(0, 4);
     return out(iso(y, q * 3, 1), iso(y, q * 3 + 3, 0), n ? (n > 0 ? "next quarter" : "last quarter") : "this quarter", "quarter", m[0]);
   }
+  if ((m = /\b(?:in |during )?(?:the )?(?:(first|second|third|fourth|last|1st|2nd|3rd|4th) quarter|q([1-4]))(?: of| in)? (20\d\d)\b/.exec(t))) { const n = m[2] ? +m[2] : { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3 }[m[1]] || 4; return out(iso(+m[3], n * 3 - 3, 1), iso(+m[3], n * 3, 0), `in the ${["first", "second", "third", "last"][n - 1]} quarter of ${m[3]}`, "quarter", m[0]); }
   if ((m = /\bfy ?(?:20)?(\d\d) ?[-/–] ?(?:20)?(\d\d)\b|\bfinancial year (?:20)?(\d\d)(?: ?[-/–] ?(?:20)?(\d\d))?\b|\b(?:20)?(\d\d)-(\d\d)\b(?!-)/.exec(t))) { const y = 2000 + Number(m[1] || m[3] || m[5]); return out(iso(y, 6, 1), iso(y + 1, 5, 30), `in ${yearLabel(y)}`, "year", m[0]); }
   if ((m = /\b(this|current|last|past|previous|next) (?:financial |fiscal )?year('s)?\b/.exec(t))) { const y = y0 + (/this|current/.test(m[1]) ? 0 : /next/.test(m[1]) ? 1 : -1); return out(iso(y, 6, 1), iso(y + 1, 5, 30), y === y0 ? "this financial year" : `in ${yearLabel(y)}`, "year", m[0]); }
   if ((m = new RegExp(`\\b(since|after|from) (?:the (?:start|beginning) of )?${M}(?: (20\\d\\d))?\\b`).exec(t))) { const [a] = monthAt(monthNo(m[2]), m[3] && +m[3]); return out(a, today, `since ${when(a)}`, "since", m[0]); }

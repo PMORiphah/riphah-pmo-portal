@@ -14,7 +14,7 @@ const STAGES = "Proposal not submitted|Proposal submitted|Finance review|Executi
 const says = (rest, n) => {
   const be = n === 1 ? "is" : "are", have = n === 1 ? "has" : "have";
   return (n === 1 ? rest.replace(/\btheir\b/g, "its") : rest).replace(/^at Approved\b/, "approved").replace(/^at Closed\b/, "closed").replace(new RegExp(`^at (?:${STAGES})\\b`), (x) => `at ${x.slice(3).toLowerCase()}`).replace(/^(.+?),? at Approved\b/, "$1 and approved")
-    .replace(/^with (?=(?:a|an|no|more|less|at least|at most|between|over|under)\b)/, `${have} `).replace(/^(?!has |have |are |is |start|finish)/, `${be} `).replace(new RegExp(`^${be} (?:are|is) `), `${be} `);
+    .replace(/^with released budget\b/, "with a released budget").replace(/^with (?=(?:payments|a|an|no|more|less|at least|at most|between|over|under)\b)/, `${have} `).replace(/^(?!has |have |are |is |start|finish)/, `${be} `).replace(new RegExp(`^${be} (?:are|is) `), `${be} `);
 };
 
 /** The engine's answer as the panel shows it. `what` = how it was read, without the scope. `places` = names of sites and people. */
