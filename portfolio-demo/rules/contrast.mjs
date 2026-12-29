@@ -6,7 +6,7 @@
 export const CONTRAST_RULES = [
   // ── the root: words in a colour, on a dark page. The brand blue marks what is chosen, so it becomes the lightest of all. ──
   ["dark looks: colours as words", "  textOf: (c) => c,\n", "  textOf: (c) => globalThis.__dmWord(c, c === BRAND.blue ? 7 : __TH ? 5.2 : 5.6),\n"],
-  ["tabs: count of the open tab", ": on ? T.blueBright : T.dim,\n                  fontVariantNumeric", ": on ? T.textOf(T.blueBright) : T.dim,\n                  fontVariantNumeric"],
+  ["tabs: count of the open tab", ": on ? T.blueBright : T.dim,\n                  fontVariantNumeric", ": on ? T.textSoft : T.muted,\n                  fontVariantNumeric"],
 
   // ── light looks: bright figures on white ──
   ["performance: indices", ">= 0.95 ? EMERALD : parseFloat(v) >= 0.85 ? AMBER : ROSE;", ">= 0.95 ? T.textOf(EMERALD) : parseFloat(v) >= 0.85 ? T.textOf(AMBER) : T.textOf(ROSE);"],
@@ -141,4 +141,11 @@ export const CONTRAST_RULES = [
   ["glow: reaches below the window", ".pmo-aurora   { position:fixed; inset:0;", ".pmo-aurora   { position:fixed; inset:0 0 -300px;"],
   ["glow: never further than that", ".pmo-aurora   { transform: translate3d(0, var(--scrolly, 0px), 0); }", ".pmo-aurora   { transform: translate3d(0, max(var(--scrolly, 0px), -290px), 0); }"],
   ["glow: the light above it as well", "translate3d(0, calc(var(--scrolly, 0px) * .45), 0); }", "translate3d(0, max(calc(var(--scrolly, 0px) * .45), -130px), 0); }"],
+  // ── light: small print and small gold words, one shade stronger ──
+  ["light: small print", 'dim:           "#54677D"', 'dim:           "#4C5F75"'],
+  ["light: small gold words", 'const GOLD_INK = "#8A6217";', 'const GOLD_INK = "#7E5716";'],
+  ["proposals: new, read at full strength", 'className={pulse && !strong ? "rev-dot" : ""}', 'className=""'],
+  ["proposal: back to the list", 'cursor:"pointer", color:T.muted, padding:"2px 0", marginBottom:SP.md', 'cursor:"pointer", color:T.textSoft, padding:"2px 0", marginBottom:SP.md'],
+  ["proposal: its read-only line", '...TYPE.caption, color:T.muted, display:"flex", alignItems:"center", gap:6,\n        marginBottom:SP.md, padding', '...TYPE.caption, color:T.textSoft, display:"flex", alignItems:"center", gap:6,\n        marginBottom:SP.md, padding'],
+  ["switches: what is not chosen", ': (onDark ? "rgba(255,255,255,0.8)" : T.muted) }}>{label}</button>;', ': (onDark ? "rgba(255,255,255,0.8)" : T.textSoft) }}>{label}</button>;'],
 ];

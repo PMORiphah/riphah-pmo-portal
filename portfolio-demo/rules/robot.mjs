@@ -18,8 +18,8 @@ export const ROBOT_RULES = [
   ["robot: at the end of the last row", /\{primaryIcons\.includes\("tour"\) && <SidebarTourButton T=\{T\} icon \/>\}([\s\S]*?)<span ref=\{gearRef\} style=\{\{ display:"inline-flex" \}\}>[\s\S]*?<\/span>\s*<\/div>/,
     (all, rest) => `${rest}</div>\n            ${HOME("robotSide", 74, 'width:56, alignSelf:"stretch", marginLeft:-8, marginRight:-4')}`],
   // the job title beside the role: whole or, where there is no room for a good part of it, not at all
-  ["robot: job title", 'gap:6, marginTop:2, minWidth:0 }}>\n        {roleChip}', 'gap:"8px 6px", marginTop:2, minWidth:0, flexWrap:"wrap", height:19, overflow:"hidden" }}>\n        {roleChip}'],
-  ["robot: job title, its least width", 'whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", minWidth:0 }}>{me.designation}</span>', 'whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", minWidth:54, flex:"1 1 54px" }}>{me.designation}</span>'],
+  ["robot: job title", 'gap:6, marginTop:2, minWidth:0 }}>\n        {roleChip}', 'gap:"2px 6px", marginTop:2, minWidth:0, flexWrap:"wrap" }}>\n        {roleChip}'],
+  ["robot: job title, its least width", 'whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis", minWidth:0 }}>{me.designation}</span>', '...(String(me.designation).length > 12 ? { flex:"1 1 100%" } : { whiteSpace:"nowrap", minWidth:54, flex:"1 1 54px" }) }}>{me.designation}</span>'],
   ["robot: in the narrow side menu", `<div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:6 }}>
             {avatar(32)}`, `<div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
             ${HOME("robotSide", 60, "width:52, height:54")}

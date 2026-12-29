@@ -22,11 +22,15 @@ const CSS = `
 [data-cf-tile]{padding:13px 11px 11px!important}
 [data-cf-tile]>div:nth-of-type(3)>div{font-size:20px!important}
 [data-five]{grid-template-columns:repeat(6,minmax(0,1fr))!important}[data-five]>*{grid-column:span 2!important}[data-five]>*:nth-last-child(-n+2){grid-column:span 3!important}}
+@media (min-width:1024px) and (max-width:1099px){[data-many][data-tour="tab-strip"] button[data-tab]{padding-left:3px!important;padding-right:3px!important;gap:4px!important}
+[data-many][data-tour="tab-strip"] button[data-tab]>span[title]{display:none!important}[data-many][data-tour="tab-strip"] [data-tab-sep]{margin:0 1px!important}
+[data-fit="wbs"] :is(th,td):nth-child(5){display:none}}
+@media (max-width:1099px){[data-all-ps-table] :is(th,td)>span{padding-left:8px!important;padding-right:8px!important}[data-all-ps-table] th{padding-left:8px!important;padding-right:8px!important}}
 [data-page-hero] h2{text-wrap:balance}
 /* sites: # name site centre recommended approved priority stage actions */
-@media (min-width:1024px) and (max-width:1439px){[data-fit="sites"] :is(th,td):nth-child(4):not([colspan]){display:none}}
+@media (min-width:1024px) and (max-width:1439px){[data-fit="sites"] :is(th,td):nth-child(4):not([colspan]){display:none}[data-fit="sites"] tr:first-child>th:nth-child(5){width:112px!important}}
 @media (min-width:1024px) and (max-width:1259px){
-[data-fit="sites"] tr:first-child>th:nth-child(1){width:36px!important}[data-fit="sites"] tr:first-child>th:nth-child(3){width:112px!important}
+[data-fit="sites"] tr:first-child>th:nth-child(1){width:36px!important}[data-fit="sites"] tr:first-child>th:nth-child(3){width:108px!important}[data-fit="sites"] tr:first-child>th:nth-child(5){width:112px!important}
 [data-fit="sites"] tr:first-child>th:nth-child(6){width:104px!important}[data-fit="sites"] tr:first-child>th:nth-child(7){width:104px!important}
 [data-fit="sites"] tr:first-child>th:nth-child(8){width:142px!important}
 [data-fit="sites"] thead td:nth-child(2)>div>div:first-child{display:none!important}}
