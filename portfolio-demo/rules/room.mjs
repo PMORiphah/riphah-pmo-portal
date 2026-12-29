@@ -93,7 +93,6 @@ export const ROOM_RULES = [
   ["room: all projects, bars", 'width: "clamp(268px, 21.2vw, 320px)"', 'width: "clamp(236px, 21.2vw, 320px)"'],
   ["room: all projects, year beside the site", '<Site T={T} r={r} q={q} /></div>{r.org && <div style={{ color: T.muted }}>{r.org}</div>}</>', '<Site T={T} r={r} q={q} /></div>{r.org && <div style={{ color: T.muted }}>{r.org}</div>}<div data-year-in="" style={{ display:"none" }}><Year T={T} r={r} /></div></>'],
   ["room: all projects, state", 'width: "clamp(152px, 11.2vw, 162px)"', 'width: "clamp(138px, 11.2vw, 162px)"'],
-  ["room: performance, budget at the end of its line", 'right: isMobile ? 8 : 70, left: 0, bottom: 0', 'right: isMobile ? 8 : 88, left: 0, bottom: 0'],
   ["room: workspace, roles of the team", 'filter: "brightness(1)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>', 'lineHeight: 1.3 }}>'],
   ["room: people, day they joined", 'flex:1, minWidth:0, whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }}>{joined(', 'flex:1, minWidth:0, lineHeight:1.3 }}>{joined('],
   // Five stages in half the picture: their short words, so that the last one stays on the page.
@@ -106,5 +105,4 @@ export const ROOM_RULES = [
   ["room: investments, columns that fit", 'data-list="investments" onRowClick={(p) => onSelectProject?.(p.id)}\n            columns={[', 'data-list="investments" onRowClick={(p) => onSelectProject?.(p.id)}\n            columns={((list) => (vpI.width < 1180 ? list.filter((c) => !["n", "req"].includes(c.key)).map((c) => (c.key === "name" ? { ...c, width:"38%" } : c.key === "stage" ? { ...c, width:124 } : c)) : list))(['],
   ["room: investments, columns that fit, end", 'move(p.id, "capex");\n                  }} />\n                </RowActions>) }] : []),\n            ]} />', 'move(p.id, "capex");\n                  }} />\n                </RowActions>) }] : []),\n            ])} />'],
   ["room: investments, width of the table", 'minWidth={860} style={{ borderRadius:0 }}\n            data-list="investments"', 'minWidth={vpI.width < 1180 ? 0 : 860} style={{ borderRadius:0 }}\n            data-list="investments"'],
-  ["room: aqua, a share inside its glass", 'Not recommended<br>by DF, <b>${pc(D.suCut, D.su)}</b> of SU`', 'Not recommended<br>by DF,<br><b>${pc(D.suCut, D.su)}</b> of SU`'],
 ];
