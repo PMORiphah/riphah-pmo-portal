@@ -30,7 +30,7 @@ export function columnReader({ portalColumns, portalNames, currency, mine = new 
     const head = String(text ?? "").replace(/\s+/g, " ").trim(), col = { head };
     if (!head) return col;
     const inMillions = (name) => find(name + " (M)") ?? find(name);
-    const plainCurrency = /^(.+?) ?\((USD|GBP|AED|PKR|EUR|US\$|\$|£|€)\)$/i.exec(head);
+    const plainCurrency = /^(.+?) ?\((USD|GBP|AED|PKR|EUR|SAR|US\$|\$|£|€)\)$/i.exec(head);
     const direct = plainCurrency ? inMillions(plainCurrency[1]) : find(head);
     if (direct) return { ...col, ...direct, currency: plainCurrency && MONEY.has(direct.field) ? currencyCode(plainCurrency[2]) : null };
     const unit = splitUnit(head), named = unit && inMillions(unit.name);

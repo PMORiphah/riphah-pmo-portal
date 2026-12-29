@@ -5,7 +5,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULTS, CURRENCIES, SITE_WORDS, MANAGER_WORDS, OFFICE_WORDS, PRIMARIES, ACCENTS, LOGO_STYLES, LOGO_NAMES, emblem, markHtml, paletteOf, compact, orgName, isDefault } from "./demoBrand.js";
 import { LOOKS, readLook } from "./start/looks.js";
 import { linkFor } from "./start/link.js";
-import { RATES_TEXT } from "./demoWords.js";
 import { readLogo, LOGO_TYPES, LOGO_LIMIT } from "./demoLogo.js";
 import { track } from "./demoAnalytics.js";
 
@@ -197,7 +196,7 @@ export function Customise({ brand, onApply, onClose, onList }) {
             <div className="mc-seg" role="group" aria-label="Currency">
               {Object.keys(CURRENCIES).map((c) => <button key={c} type="button" aria-pressed={b.currency === c} title={CURRENCIES[c].label} data-mc-currency={c} onClick={() => set("currency", c)}>{c}</button>)}
             </div>
-            <p className="mc-note">Converted at fixed demo rates: {RATES_TEXT}.</p>
+            <p className="mc-note">Sample amounts at round demo rates, not exchange rates.</p>
           </div>
           <div className="mc-sec">
             <span className="mc-lab">Your words</span>

@@ -148,6 +148,7 @@ export function leave(goneIds, snapshotId, imported = []) {
   const gone = tables.projects.filter((p) => ids.has(p.id)), noneLeft = !tables.projects.some((p) => isCapex(p) && sampleIds.has(p.id) && !ids.has(p.id)), away = belongings(gone, noneLeft, before.filter(isCapex).every((p) => ids.has(p.id)));
   takeOut("projects", gone);
   for (const [t, rows] of Object.entries(away)) takeOut(t, rows);
+  lendProjects(imported);
   const oldPlan = evenPlan(imported);
   if (oldPlan.length) away.project_cashflows = [...(away.project_cashflows || []), ...oldPlan];
   if (noneLeft && tables.carry_forward_projects) for (const p of tables.projects) {
@@ -207,6 +208,16 @@ export function standIn(role, usual, t = tables) {
   if (count.get(usual?.id)) return usual;
   const own = (t.user_profiles || []).filter((u) => u.role === "project_manager" && u.is_active !== false && count.get(u.id)).sort((a, b) => isOwnManager(b) - isOwnManager(a) || count.get(b.id) - count.get(a.id));
   return own[0] || usual;
+}
+
+/** The sample's manager: the one a visitor is as "Project manager". */
+export const sampleManager = (t = tables) => (t.user_profiles || []).find((u) => u.username === "nfairweather" && u.is_active !== false) || null;
+/** A list without managers would leave that person with an empty portal: every second project of the list is theirs then (the preview says so). */
+function lendProjects(imported) {
+  const me = sampleManager(), managers = new Set(tables.user_profiles.filter((u) => u.role === "project_manager").map((u) => u.id)), ids = new Set(tables.projects.map((p) => p.id));
+  if (!me || !imported.length || tables.project_assignments.some((a) => managers.has(a.user_id) && ids.has(a.project_id))) return;
+  const now = new Date().toISOString(), mine = imported.filter((id, i) => i % 2 === 0 && ids.has(id));
+  tables.project_assignments = [...tables.project_assignments, ...mine.map((id) => ({ id: "a551" + String(id).slice(4), project_id: id, user_id: me.id, assigned_by: null, assigned_at: now }))];
 }
 
 /** The project to show off: the sample's story project while it is there, else the visitor's largest one that is under way. */

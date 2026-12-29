@@ -13,7 +13,7 @@ import { planImport } from "./planImport.js";
 import { saveImport } from "./saveImport.js";
 import { importLines, asTyped, FIELD_NAMES, PRIORITY_NAMES } from "./importText.js";
 import { sampleList, templateList, SAMPLE_NAME } from "./sampleFiles.js";
-import { lateByImport, hangingOn, isSample } from "./ownData.js";
+import { lateByImport, hangingOn, isSample, sampleManager } from "./ownData.js";
 import { CHOICES } from "./projectValues.js";
 import { track } from "../demoAnalytics.js";
 
@@ -205,7 +205,7 @@ function PickStep({ T, phone, currency, busy, file, input, pick, onSample }) {
 
 // ── step 2: what will happen ──
 function Preview({ T, phone, currency, plan, file, keep, setKeep, correct, saving }) {
-  const lines = importLines(plan, { currency: asTyped(currency), stageLabel }), { facts } = plan, gone = plan.gone.length;
+  const lines = importLines(plan, { currency: asTyped(currency), stageLabel, keep, manager: sampleManager()?.full_name }), { facts } = plan, gone = plan.gone.length;
   const h = hangingOn(plan.gone.map((p) => p.id)), lost = [[h.files, "file"], [h.updates, "update"], [h.todos, "to-do"]].filter(([n]) => n).map((x) => count(...x)), others = gone - plan.investments;
   const goes = plan.sampleGoes
     ? <>The sample’s {count(others, "project")}{plan.investments ? ` and ${count(plan.investments, "investment")}` : ""} go, with their files, updates and to-dos. “Reset demo” brings them back.</>

@@ -401,7 +401,7 @@ const settings = [
   { key: "spi_threshold", value: SPI_T }, { key: "cpi_threshold", value: CPI_T },
   { key: "past_viewers", value: { user_ids: [GUESTS.fac.id] } },
   { key: "about_us", value: { heading: "About the Project Management Office",
-    body: "The Project Management Office (PMO) runs the University's capital programme: every CAPEX project from the first proposal to the handover. "
+    body: "The Project Management Office (PMO) runs the organisation's capital programme: every CAPEX project from the first proposal to the handover. "
       + "We review project documents, track approvals through Finance and senior management, follow progress, risks and the budget released on each site, "
       + "and report the portfolio to the Board every month. Each project has a named project manager on its campus, and the PMO is the single point of contact for the whole portfolio.\n\n"
       + "This is a demo: every project, person and figure on these pages is invented." } },
@@ -415,7 +415,7 @@ const settings = [
     mto1: { name: "Mina Ashworth", desc: "Keeps the project folders complete and prepares the weekly status round.", photo: "" },
     mto2: { name: "Noor Kendall", desc: "Checks deliveries against the orders and photographs the sites.", photo: "" },
   } },
-  { key: "contact_info", value: { email: "pmo@university.example", phone: "+00 51 0000 0100", address: "Central Office, 1 University Avenue, Northbridge",
+  { key: "contact_info", value: { email: "pmo@university.example", phone: "+00 51 0000 0100", address: "Central Office, 1 Central Avenue, Northbridge",
     office: "Central Office, 2nd floor, Room 214", hours: "Monday to Friday, 9:00 am to 5:00 pm", website: "pmo.university.example" } },
 ];
 

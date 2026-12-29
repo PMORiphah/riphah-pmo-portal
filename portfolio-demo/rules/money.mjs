@@ -32,8 +32,8 @@ export const MONEY_RULES = [
   ["BoardReport: unit", /(planned \(dashed\) and released \(gold\)|Month by month ·), PKR millions|(Month by month ·) PKR millions/g, (m, a, b) => (b ? "Month by month · PKR" : a + ", PKR")],
   ["speech: currency", 'sayNumber(d) + " rupees"', 'sayNumber(d) + " " + __dmCoin(true)'],
   ["speech: codes", String.raw`t = t.replace(/\bPKR\s*([\d,]+\.?\d*)/g,`, String.raw`const unit = (u) => ({ K: " thousand", M: " million", B: " billion" })[u];
-  t = t.replace(/\b(?:PKR|USD|GBP|AED)\s*([\d,.]*\d)\s?([KMB])\b/g, (_, d, u) => d + unit(u) + " " + __dmCoin(true)).replace(/(\d)\s?([KMB])\b/g, (_, d, u) => d + unit(u));
-  t = t.replace(/\b(?:PKR|USD|GBP|AED)\s*([\d,]+\.?\d*)/g,`],
+  t = t.replace(/\b(?:PKR|USD|EUR|GBP|AED|SAR)\s*([\d,.]*\d)\s?([KMB])\b/g, (_, d, u) => d + unit(u) + " " + __dmCoin(true)).replace(/(\d)\s?([KMB])\b/g, (_, d, u) => d + unit(u));
+  t = t.replace(/\b(?:PKR|USD|EUR|GBP|AED|SAR)\s*([\d,]+\.?\d*)/g,`],
 
   // ── axes ──
   ["SCurve: axis", 'const yFmt = (v) => !v ? "0" : Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(Math.round(v / 1e5) % 10 ? 1 : 0)}M` : `${+(v / 1e3).toFixed(0)}K`;', "const yFmt = (v) => __dmM(v);"],
@@ -60,7 +60,7 @@ export const MONEY_RULES = [
   ["App: target unit", "<span style={{ ...TYPE.caption, color:T.dim, flexShrink:0 }}>M</span>", "<span style={{ ...TYPE.caption, color:T.dim, flexShrink:0 }}>{__dmUnit().short}</span>"],
 
   // ── amounts typed into a form ──
-  ["Forms: currency signs", String.raw`.replace(/(pkr|rs|₨)\.?/gi, "")`, String.raw`.replace(/pkr|usd|gbp|aed|us\$|dhs?\.?|rs\.?|[₨$£]/gi, "")`],
+  ["Forms: currency signs", String.raw`.replace(/(pkr|rs|₨)\.?/gi, "")`, String.raw`.replace(/pkr|usd|eur|gbp|aed|sar|us\$|dhs?\.?|rs\.?|[₨$£€﷼]/gi, "")`],
   ["Benefits, Achievements: typed", 'const money = (s) => { const t = String(s ?? "").replace(/[,\\s]/g, ""); return t === "" ? null : Number(t); };', "const money = (s) => __dmTyped(s);"],
   ["PastProjects: import amounts", String.raw`Number(String(v).replace(/[, ]/g, "").replace(/^PKR/i, "").trim())`, "__dmTyped(v)"],
   ["PastProjects: import help, amounts", `"Rupees, as a number. No commas or 'PKR'."`, '"In PKR, as a number."'],

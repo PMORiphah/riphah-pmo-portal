@@ -141,6 +141,12 @@ export function planImport(read, portal, ctx) {
   }
   const newManagers = [...people].filter(([k]) => !knownPeople.has(k)).map(([, name]) => name);
 
+  // Plain faults of the list: an ID on several rows, a finish before its start. Every row is kept as it stands.
+  const byId = new Map(), low = (at) => at.replace(/^Row/, "row"), rowsOf = (list) => { const all = list.map((row) => low(row.at)); return all.every((x) => /^row \d+$/.test(x)) ? "rows " + all.map((x) => x.slice(4)).join(", ").replace(/, ([^,]*)$/, " and $1") : all.join("; "); };
+  for (const row of rows) if (key(row.f.code) && !row.serial) byId.set(key(row.f.code), [...(byId.get(key(row.f.code)) || []), row]);
+  for (const list of byId.values()) if (list.length > 1) notes.push({ at: list[0].at, one: `${list.length} rows carry the ID ${list[0].f.code}: ${rowsOf(list.slice(0, 6))}${list.length > 6 ? " and more" : ""}. ${list.length === 2 ? "Both" : "All"} are kept`, group: "same id", many: (n, a, b) => `${n} project IDs stand on more than one row (${a} to ${b}). Every row is kept` });
+  for (const row of rows) if (row.f.start_date && row.f.end_date && row.f.end_date < row.f.start_date) notes.push({ at: row.at, one: `${row.at}: the finish (${row.f.end_date}) is before the start (${row.f.start_date}). Both are kept`, group: "finish first", many: (n, a, b) => `${n} projects finish before they start (${a} to ${b}). The dates are kept` });
+
   // A stage the portal does not know: one line for each word, with what becomes of the projects.
   for (const list of odd.values()) list.forEach((row, i) => {
     const { said, head, note } = row.oddStage, n = list.length, one = n === 1, budget = row.f.bac > 0;

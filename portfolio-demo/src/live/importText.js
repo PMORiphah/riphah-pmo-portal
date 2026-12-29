@@ -25,18 +25,22 @@ export const PRIORITY_NAMES = { top_priority: "1st priority", second_priority: "
  * plan: from planImport(); { currency, stageLabel(stage) } → { read, left, check }: lists of lines, the most important first.
  * read = how the list was read and what follows from it; left = rows that are no projects; check = what a person should look at.
  */
-export function importLines(plan, { currency, stageLabel }) {
+export function importLines(plan, { currency, stageLabel, keep = false, manager = "" }) {
   const { facts, says } = plan, mine = asTyped(currency), read = [], check = [];
   const label = (stage) => `“${stageLabel(stage)}”`, are = (n) => (n === 1 ? "is" : "are"), says_ = (n, one, many) => (n === 1 ? one : many);
 
   // ── amounts ──
   for (const [cur, rate] of facts.converted) read.push(`Amounts in ${asTyped(cur)} become ${mine} at the demo's own rate: 1 ${asTyped(cur)} = ${+rate.toPrecision(4)} ${mine}.`);
   for (const { said, currency: cur, scale } of facts.unitLines) read.push(`The line “${asTyped(said)}” sets the unit: amounts are read as ${unitName(scale, asTyped(cur))}.`);
-  if (facts.free.heads.length) read.push(`No unit is given for ${quoted(facts.free.heads.slice(0, 3))}: read as ${unitName(facts.free.scale, mine)}.`);
+  if (facts.assumed) read.push(`${quoted(facts.assumed.heads.slice(0, 3))}: no currency in the heading, read as ${asTyped(facts.assumed.currency)} like ${facts.assumed.like ? `“${asTyped(facts.assumed.like)}”` : "the rest of the list"}.`);
+  if (facts.free.heads.length) read.push(`No unit is given for ${quoted(facts.free.heads.slice(0, 3))}: read as ${unitName(facts.free.scale, asTyped(facts.free.currency))}.`);
   if (facts.adopted) check.push(`Amounts are in ${asTyped(facts.adopted)}, a currency the demo has no rate for. They are kept as they stand and shown as ${mine}.`);
   if (facts.leftOut.length) check.push(`Amounts in ${both(facts.leftOut.map(asTyped))} are left out: the demo has no rate for ${says_(facts.leftOut.length, "it", "them")}.`);
   if (facts.found > plan.rows.length && facts.found > MOST_PROJECTS) check.push(`The list has ${num(facts.found)} projects. The demo keeps the first ${num(MOST_PROJECTS)} in your browser.`);
   if (facts.noAmounts) check.push("No amounts were found in this list, so every budget reads 0.");
+
+  if (facts.unusedAmounts.length) check.push(`Not used: the amounts under ${quoted(facts.unusedAmounts.slice(0, 5))}. The portal has no column for ${says_(facts.unusedAmounts.length, "it", "them")}.`);
+  if (!keep && manager && plan.rows.length && !plan.rows.some((row) => row.leads.length)) read.unshift(`Your list names no project managers. ${manager} from the sample ${plan.rows.length === 1 ? "gets the project" : "gets every second project"}, so that the project manager’s view has something to show.`);
 
   // ── budget and approval ──
   if (says.budgetForRecommended) read.push("The list has no recommended amounts: the approved budget is used for them too.");

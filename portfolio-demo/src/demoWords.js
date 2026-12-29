@@ -14,12 +14,14 @@ import { SHORT, plain } from "./demoPlain.js";
 // divided by each of them) nothing is ever rounded, so a total always equals the sum of its rows (tests/totals.mjs proves it).
 export const CURRENCIES = {
   USD: { rate: 100, label: "US dollar", one: "dollar", many: "dollars" },
+  EUR: { rate: 100, label: "Euro", one: "euro", many: "euros" },
   GBP: { rate: 125, label: "Pound sterling", one: "pound", many: "pounds" },
   AED: { rate: 25, label: "UAE dirham", one: "dirham", many: "dirhams" },
+  SAR: { rate: 25, label: "Saudi riyal", one: "riyal", many: "riyals" },
   PKR: { rate: 1, label: "Pakistani rupee", one: "rupee", many: "rupees" },
 };
-/** "1 USD = 100 PKR, 1 GBP = 125 PKR, 1 AED = 25 PKR", for the panel. */
-export const RATES_TEXT = Object.entries(CURRENCIES).filter(([, c]) => c.rate > 1).map(([k, c]) => `1 ${k} = ${c.rate} PKR`).join(", ");
+/** The currency behind a rate: two of them share one (USD and EUR), so the visitor's own is asked first. */
+export const codeOfRate = (rate) => { const c = globalThis.__DEMO_BRAND__?.currency; return CURRENCIES[c]?.rate === rate ? c : Object.keys(CURRENCIES).find((k) => CURRENCIES[k].rate === rate) || "USD"; };
 const code = () => { const c = globalThis.__DEMO_BRAND__?.currency; return CURRENCIES[c] ? c : "PKR"; };
 export const rateNow = () => CURRENCIES[code()].rate;
 const round = (x, most) => x.toLocaleString("en", { maximumFractionDigits: most });
@@ -44,7 +46,7 @@ export function readShort(t) {
 }
 /** What a visitor typed into an amount box: "50,000", "$50,000", "50K", "USD 1.2 million". Nothing: null. Not one amount: NaN. */
 export function readTyped(t) {
-  const s = String(t ?? "").replace(/pkr|usd|gbp|aed|us\$|dhs?\.?|rs\.?|[₨$£,\s]/gi, "");
+  const s = String(t ?? "").replace(/pkr|usd|eur(?:os?)?|gbp|aed|sar|us\$|dhs?\.?|rs\.?|[₨$£€﷼,\s]/gi, "");
   if (!s) return null;
   const m = /^(-?(?:\d+\.?\d*|\.\d+))(billion|million|thousand|bn|b|mn|m|k)?\.?$/i.exec(s);
   return m ? Math.round(readShort(m[0]) * 100) / 100 : NaN;
@@ -67,6 +69,7 @@ const HELPERS = {
   __dmRead: readShort,
   __dmTyped: readTyped,
   __dmCoin: (many) => CURRENCIES[code()][many ? "many" : "one"],
+  __dmAdmin: () => ((globalThis.__DEMO_BRAND__?.office || "pmo") === "pmo" ? "PMO" : "Admin"),       // the role under a person's name
   __dmTerm: (short, word) => (globalThis.__DEMO_BRAND__?.terms === "short" ? short : word),      // demoPlain.js, rules/words.mjs
   // Replaced by installText below when there is something to swap.
   __dmSay: (s) => s, __dmHtml: (s) => s, __dmBook: (wb) => wb, __dmFile: (s) => s,
@@ -77,6 +80,8 @@ if (typeof window !== "undefined") Object.assign(window, HELPERS);
 export const SITE_WORDS = { campus: ["Campus", "Campuses"], site: ["Site", "Sites"], region: ["Region", "Regions"], branch: ["Branch", "Branches"], plant: ["Plant", "Plants"] };
 export const MANAGER_WORDS = { pm: ["Project Manager", "Project Managers"], lead: ["Project Lead", "Project Leads"], engineer: ["Engineer in Charge", "Engineers in Charge"] };
 export const OFFICE_WORDS = { pmo: "PMO", office: "Projects Office", team: "Capital Projects Team" };
+// Three letters have to make room for a name: in a label, a title or a chip it is shorter, in a round badge its initials.
+const OFFICE_SHORT = { office: "Projects Office", team: "Projects Team" }, OFFICE_BADGE = { office: "PO", team: "CPT" };
 const SHORT_MANAGER = { lead: ["Lead", "Leads"], engineer: ["Engineer", "Engineers"] };       // where the portal says only "manager" or "PM"
 
 const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -88,7 +93,7 @@ const like = (found, title) => {
   return w.length > 1 && big.test(w[w.length - 1]) ? title : up(title.toLowerCase());
 };
 // "a project manager" → "an engineer in charge", "a PKR 5M order" → "an AED 200K order" (and "a USD …": it is said "you").
-const withArticle = (a, gap, word) => (a ? (/^[aeio]/i.test(word) ? a[0] + "n" : a[0]) + gap : "") + word;
+const withArticle = (a, gap, word) => (a ? (/^(?!eur)[aeio]/i.test(word) ? a[0] + "n" : a[0]) + gap : "") + word;
 const ART = String.raw`(?:\b([Aa]n?)(\s+))?`;
 // Job titles stay job titles: "Procurement Manager", "site manager", "Manager PMO".
 const TITLES = /^(?:site|facilit(?:y|ies)|stores?|finance|procurement|line|shift|general|deputy|assistant|senior|warehouse|property|account|bank|plant|contracts?|commercial|branch|regional|area|it|hr|operations|product|quality|safety|construction|works|estates?|security|catering|hostel)\s+$/i;
@@ -130,13 +135,22 @@ export function textRules(b) {
       [new RegExp(String.raw`(\d\s?)?${ART}\bPM(s)?\b`, "g"), (m, digit, a, gap, pl, at, all) => (digit ? m : withArticle(a, gap, like(a || /[A-Za-z0-9’'")]\s*$/.test(all.slice(0, at)) ? "p" : "P", pl ? sN : s1)))]);
   }
   if (b.office !== "pmo" && OFFICE_WORDS[b.office]) {
-    const o = OFFICE_WORDS[b.office];
-    rules.push([/\bProject Management Office(?:\s*\(PMO\))?/gi, o], [/\b((?:Deputy |Assistant )?(?:Head|Manager|Director|Executive|MTO)) PMO\b/g, (m, t) => `${t}, ${o}`],
-      [new RegExp(ART + String.raw`\bPMO\b`, "g"), (m, a, gap) => withArticle(a, gap, o)]);
+    const o = OFFICE_WORDS[b.office], team = /team$/i.test(o);
+    // A sentence takes the whole name; a label, a title or a chip the short one. (at, all: where in which text.)
+    const fit = (all) => (all.length <= 36 && !/\bthe PMO\b|[.!?]\s*$/i.test(all) ? OFFICE_SHORT[b.office] : o);
+    rules.push([/\bProject Management Office(?:\s*\(PMO\))?/gi, o],
+      // Pages, lists and people that carry the three letters in their name do without them.
+      [/\bPMO (?=(?:Achievements|Workspace|Goals|Presentations?|CAPEX Dashboard|Reviewer)\b)/g, ""], [/\bPMO Review\b/g, "Proposal Review"], [/\bPMO To-Do\b/g, "Team To-Do"],
+      [/\bPMO [Pp]ortal\b/g, "Projects Portal"], [/\bPMO assistant\b/g, "portal assistant"], [/\bPMO Lead\b/g, "Office Lead"], [/\bPMO Admin\b/g, "Portal Admin"], [/\bWaiting on (?:the )?PMO\b/g, "With the office"], [/\b[Ww]hole PMO team\b/g, "The whole team"],
+      [/\b((?:Deputy |Assistant )?(?:Head|Manager|Director|Executive|Trainee)) PMO\b/g, (m, t, at, all) => `${t}, ${fit(all)}`],
+      [new RegExp(ART + String.raw`\bPMO\b(?!\/)( team\b)?`, "gi"), (m, a, gap, t, at, all) => (/PMO/.test(m) ? withArticle(a, gap, fit(all)) + (t && !team ? t : "") : m)]);
   }
   // Last, so that nothing above can touch the name itself.
   const name = orgName(b);
-  if (name !== "Your Organisation") rules.push([/Your Organisation/g, () => name]);
+  if (name !== "Your Organisation") rules.push([/Your Organisation/g, () => name], [/\b([Tt])he organisation['’]s capital programme\b/g, (m, t) => `${t}he capital programme of ${name}`]);
+  // The sample's addresses end in the name too ("nadia@acme.example"): .example is a domain nobody can own.
+  const mail = name === "Your Organisation" ? "" : name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 24);
+  rules.push([/\bUniversity Google accounts\b/g, () => `Google accounts of ${name === "Your Organisation" ? "your organisation" : name}`], [/\buniversity\.example\b/g, (mail || "organisation") + ".example"]);
   return rules;
 }
 
@@ -175,13 +189,20 @@ function goesOn(n) {
   return !ENDS.test(p.textContent);
 }
 
+/** A round badge or a mark in a chart: room for two or three letters. */
+function isBadge(el) {
+  if (el?.namespaceURI === "http://www.w3.org/2000/svg") return true;
+  for (let e = el, i = 0; e && i < 2; e = e.parentElement, i++) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.width <= 64 && Math.abs(r.width - r.height) < 6) return true; }
+  return false;
+}
+
 export function installText(b) {
-  const fix = makeSwap(b);
+  const fix = makeSwap(b), badge = OFFICE_BADGE[b.office];
   if (!fix) return () => {};
   const doText = (n) => {
     const v = n.nodeValue;
     if (!v) return;
-    const w = fix(v, goesOn(n));
+    const w = badge && v.trim() === "PMO" && isBadge(n.parentElement) ? badge : fix(v, goesOn(n));
     if (w !== v && mayChange(n.parentElement)) n.nodeValue = w;
   };
   const doAttrs = (el) => {
