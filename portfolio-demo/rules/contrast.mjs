@@ -77,7 +77,9 @@ export const CONTRAST_RULES = [
 
   // ── buttons that vanished in one look ──
   ["team: edit button", 'color:"#fff", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.18)" }}>\n            <Edit2 size={13} />Edit</button>', 'color:"inherit", background:"color-mix(in srgb, currentColor 9%, transparent)", border:"1px solid color-mix(in srgb, currentColor 42%, transparent)" }}>\n            <Edit2 size={13} />Edit</button>'],
-  ["proposal: open it", 'background:T.blue, color:"#fff", textDecoration:"none"', 'background:T.blue, color:__dmInk(T.blue), textDecoration:"none"'],
+  ["project head on a phone: more figures", 'border:0, background:"none", cursor:"pointer", ...TYPE.caption, fontWeight:600, color:T.blueBright }}>', 'border:0, background:"none", cursor:"pointer", ...TYPE.caption, fontWeight:600, color:T.textOf(T.blueBright) }}>'],
+  ["bell: counts in its filters", 'opacity:.8 }}>{n}</span></button>', "}}>{n}</span></button>"],
+  ["proposal: open it", 'background:T.blue, color:"#fff", textDecoration:"none"', 'background:__dmKey(T.blue), color:__dmInk(T.blue), textDecoration:"none"'],
 
   ["buttons: the first one of a page", 'primary: { bg: hover ? T.blueBright : T.blue, fg:"#fff"', "primary: { bg: __dmKey(T.blue), fg:__dmInk(__dmKey(T.blue))"],
 
