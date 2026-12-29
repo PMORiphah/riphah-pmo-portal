@@ -83,7 +83,8 @@ async function run(list, phone, last) {
   if (!phone) {
     await go("cmd"); await pg.keyboard.press("Control+k"); await pg.waitForTimeout(500); await pg.keyboard.type("lab"); await pg.waitForTimeout(700);
     const found = await text();
-    check(!/All years/i.test(found) && !names.some((x) => found.includes(x)), "search finds projects of the sample"); await pg.keyboard.press("Escape");
+    const wrong = [found.match(/.*All years.*/i)?.[0], ...names.filter((x) => found.includes(x))].filter(Boolean);
+    check(!wrong.length, `search finds the sample: ${wrong.slice(0, 3).join(", ")}`); await pg.keyboard.press("Escape");
   }
 
   // a project page, a reload, the project manager
