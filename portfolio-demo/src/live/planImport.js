@@ -14,6 +14,7 @@ const WAYS = [atSite(both), both, (x) => (x.serial ? "" : codeOf(x)), atSite(nam
 const facetsOf = (row) => ({ code: row.f.code, name: row.f.name, campus: row.f.campus, noName: row.noName, serial: row.serial });
 
 /** Rows and the CAPEX projects they stand for: { hits: Map(row → project), gone: projects the list does not name }. */
+const dateText = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 export function matchProjects(rows, projects) {
   const capex = projects.filter(isCapex), hits = new Map(), taken = new Set();
   for (const way of WAYS) {
@@ -145,7 +146,7 @@ export function planImport(read, portal, ctx) {
   const byId = new Map(), low = (at) => at.replace(/^Row/, "row"), rowsOf = (list) => { const all = list.map((row) => low(row.at)); return all.every((x) => /^row \d+$/.test(x)) ? "rows " + all.map((x) => x.slice(4)).join(", ").replace(/, ([^,]*)$/, " and $1") : all.join("; "); };
   for (const row of rows) if (key(row.f.code) && !row.serial) byId.set(key(row.f.code), [...(byId.get(key(row.f.code)) || []), row]);
   for (const list of byId.values()) if (list.length > 1) notes.push({ at: list[0].at, one: `${list.length} rows carry the ID ${list[0].f.code}: ${rowsOf(list.slice(0, 6))}${list.length > 6 ? " and more" : ""}. ${list.length === 2 ? "Both" : "All"} are kept`, group: "same id", many: (n, a, b) => `${n} project IDs stand on more than one row (${a} to ${b}). Every row is kept` });
-  for (const row of rows) if (row.f.start_date && row.f.end_date && row.f.end_date < row.f.start_date) notes.push({ at: row.at, one: `${row.at}: the finish (${row.f.end_date}) is before the start (${row.f.start_date}). Both are kept`, group: "finish first", many: (n, a, b) => `${n} projects finish before they start (${a} to ${b}). The dates are kept` });
+  for (const row of rows) if (row.f.start_date && row.f.end_date && row.f.end_date < row.f.start_date) notes.push({ at: row.at, one: `${row.at}: the finish (${dateText(row.f.end_date)}) is before the start (${dateText(row.f.start_date)}). Both are kept`, group: "finish first", many: (n, a, b) => `${n} projects finish before they start (${a} to ${b}). The dates are kept` });
 
   // A stage the portal does not know: one line for each word, with what becomes of the projects.
   for (const list of odd.values()) list.forEach((row, i) => {

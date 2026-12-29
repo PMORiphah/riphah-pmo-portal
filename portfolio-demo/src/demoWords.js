@@ -141,7 +141,9 @@ export function textRules(b) {
     rules.push([/\bProject Management Office(?:\s*\(PMO\))?/gi, o],
       // Pages, lists and people that carry the three letters in their name do without them.
       [/\bPMO (?=(?:Achievements|Workspace|Goals|Presentations?|CAPEX Dashboard|Reviewer)\b)/g, ""], [/\bPMO Review\b/g, "Proposal Review"], [/\bPMO To-Do\b/g, "Team To-Do"],
-      [/\bPMO [Pp]ortal\b/g, "Projects Portal"], [/\bPMO assistant\b/g, "portal assistant"], [/\bPMO Lead\b/g, "Office Lead"], [/\bPMO Admin\b/g, "Portal Admin"], [/\bWaiting on (?:the )?PMO\b/g, "With the office"], [/\b[Ww]hole PMO team\b/g, "The whole team"],
+      [/\bPMO [Pp]ortal\b/g, "Projects Portal"], [/\bPMO assistant\b/g, "portal assistant"], [/\bPMO Lead\b/g, "Lead"], [/\bpmo\.admin\b/g, "portal.admin"], [/\bpmo(?=[@.][a-z]+\.(?:example|org)\b)/g, "projects"], [/^pmo$/, "admin"], [/\bPMO Admin\b/g, "Portal Admin"], [/\bWaiting on (?:the )?PMO\b/g, "With the office"], [/\b[Ww]hole PMO team\b/g, "The whole team"],
+      [/\b(\d+) PMO(?=,)/g, (m, n) => `${n} admin${n === "1" ? "" : "s"}`], [/\bPMO (?=accounts?\b)/g, "admin "], [/\bin the PMO queue\b/g, "in the queue"], [/\band PMO (?=presentations\b)/g, "and "],
+      [/\b(Head|Manager) PMO and (Head|Manager) PMO\b/g, (m, x, y) => `${x} and ${y.toLowerCase()} of the ${o}`], [/\bthe Head PMO\b/g, `the head of the ${o}`], [/\bExecutive PMO\b/g, "Projects Executive"],
       [/\b((?:Deputy |Assistant )?(?:Head|Manager|Director|Executive|Trainee)) PMO\b/g, (m, t, at, all) => `${t}, ${fit(all)}`],
       [new RegExp(ART + String.raw`\bPMO\b(?!\/)( team\b)?`, "gi"), (m, a, gap, t, at, all) => (/PMO/.test(m) ? withArticle(a, gap, fit(all)) + (t && !team ? t : "") : m)]);
   }
@@ -149,7 +151,7 @@ export function textRules(b) {
   const name = orgName(b);
   if (name !== "Your Organisation") rules.push([/Your Organisation/g, () => name], [/\b([Tt])he organisation['’]s capital programme\b/g, (m, t) => `${t}he capital programme of ${name}`]);
   // The sample's addresses end in the name too ("nadia@acme.example"): .example is a domain nobody can own.
-  const mail = name === "Your Organisation" ? "" : name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase().slice(0, 24);
+  const mail = name === "Your Organisation" ? "" : name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).reduce((s, w) => ((s + w).length > 11 && s ? s : s + w), "").slice(0, 11);
   rules.push([/\bUniversity Google accounts\b/g, () => `Google accounts of ${name === "Your Organisation" ? "your organisation" : name}`], [/\buniversity\.example\b/g, (mail || "organisation") + ".example"]);
   return rules;
 }

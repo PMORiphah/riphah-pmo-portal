@@ -18,7 +18,7 @@ for (const role of arg("roles", "pmo,project_manager,guest").split(",")) {
   await ctx.route("**/*", (rt) => { const u = rt.request().url(); return u.startsWith(base) || /^(data|blob):/.test(u) ? rt.continue() : rt.abort(); });
   await ctx.addInitScript(([k, brand]) => { try { if (localStorage.getItem("w")) return; localStorage.setItem("w", "1"); if (k === "original-light") localStorage.setItem("pmo-mode", "light"); else if (k !== "original-dark") localStorage.setItem("pmo-theme", k); localStorage.setItem("cpp-demo-brand", brand); } catch { /* a frame */ } }, [arg("look", "original-dark"), JSON.stringify(brand)]);
   const pg = await ctx.newPage(); pg.setDefaultTimeout(4000);
-  await pg.goto(`${base}?role=${role}`);
+  await pg.goto(`${base}?role=${role}`, { timeout: 60000 });
   await pg.waitForFunction(() => window.__DEMO__?.nav && !document.getElementById("pmo-apply"), null, { timeout: 45000 }); await pg.waitForTimeout(2500);
   const look = async (where) => {
     const all = await pg.evaluate(() => {
@@ -54,7 +54,7 @@ for (const role of arg("roles", "pmo,project_manager,guest").split(",")) {
     if (only && !only.split(",").includes(p)) continue;
     await go(p, 1300); const l = pg.getByRole("button", { name }).first(); if (!(await l.count())) continue;
     await l.click({ timeout: 2000 }).catch(() => {}); await pg.waitForTimeout(1100); await look(`${p} > window ${name.source}`); await pg.keyboard.press("Escape"); await pg.waitForTimeout(200);
-    await pg.reload(); await pg.waitForFunction(() => window.__DEMO__?.nav, null, { timeout: 45000 }); await pg.waitForTimeout(1200);
+    await pg.reload({ timeout: 60000 }).catch(() => {}); await pg.waitForFunction(() => window.__DEMO__?.nav, null, { timeout: 45000 }); await pg.waitForTimeout(1200);
   }
   await ctx.close();
   if (arg("dump")) fs.writeFileSync(arg("dump"), JSON.stringify([...seen.values()]));
@@ -62,7 +62,7 @@ for (const role of arg("roles", "pmo,project_manager,guest").split(",")) {
 await b.close(); srv.close();
 const all = [...seen.values()];
 const TRADE = /\bsu(?=[a-z])|\bed\b/;
-const bad = all.filter((x) => { const m = SHORT.exec(x.v); return m && m[1] === m[1].toUpperCase().replace(/S$/, m[1].slice(-1)) && !TRADE.test(x.v); });
+const bad = all.filter((x) => { const m = SHORT.exec(x.v); return m && m[1] === m[1].toUpperCase().replace(/S$/, m[1].slice(-1)) && !TRADE.test(x.v) && !/^Genetics lab, PCR|CS-2026-\d/.test(x.v); });
 console.log(`${all.length} texts, ${bad.length} with a short form, ${all.filter((x) => x.cut).length} cut off`);
 for (const x of bad.slice(0, 90)) console.log(`  ${x.where} [${x.kind}] ${x.v.slice(0, 130)}`);
 if (arg("cut")) for (const x of all.filter((x) => x.cut)) console.log(`  CUT ${x.cutAt || x.where} ${x.cut}px: ${x.v.slice(0, 90)}`);

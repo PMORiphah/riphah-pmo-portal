@@ -6,6 +6,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { track } from "./demoAnalytics.js";
 import { LOOKS } from "./start/looks.js";
 import { OWNER, OWNER_URL, YEAR, ROLES, TERMS, roleTitle } from "./start/texts.js";
+/** "PMO admin" for a visitor whose office has another name. */
+const ownWord = (t) => ((globalThis.__DEMO_BRAND__?.office || "pmo") === "pmo" ? t : t.replace("PMO", "Portal"));
 export { OWNER, OWNER_URL, YEAR, ROLES, TERMS, roleTitle };
 
 export const BAR_H = 40;
@@ -123,7 +125,7 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart, o
       <div className="dm-bar" role="region" aria-label="Demo controls">
         <span className="dm-is" data-demo="banner"><span>Demo<span className="long hide-s"> · fictional data</span></span></span>
         <button type="button" className="dm-b" aria-haspopup="menu" aria-expanded={menu?.is === "role"} data-demo="role" onClick={open("role")}>
-          <span><span className="as">Viewing as </span>{roleTitle(role)}</span><Icon className="dn" d={DOWN} /></button>
+          <span><span className="as">Viewing as </span>{ownWord(roleTitle(role))}</span><Icon className="dn" d={DOWN} /></button>
         <span className="dm-sp" />
         <button type="button" className="dm-b hide-s" data-demo="tour" onClick={then(onTour)}><Icon d={PLAY} /><span>Take the tour</span></button>
         <button type="button" className="dm-b hide-s" data-demo="customise" title="Your name, logo, colours, currency and words" onClick={then(onCustomise)}><Icon d={BRUSH} /><span>Make it yours</span></button>
@@ -134,7 +136,7 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart, o
         <div className="dm-menu f-v" role="menu" aria-label="Look around as" ref={box} style={place}>
           {ROLES.map((r) => (
             <button key={r.id} type="button" role="menuitemradio" aria-checked={r.id === role} data-role={r.id} onClick={then(() => r.id !== role && onRole(r.id))}>
-              <span>{r.title}</span>{r.id === role && <i aria-hidden="true">✓</i>}<small>{r.who === "PMO Admin" ? "" : `${r.who}. `}{r.text}</small>
+              <span>{ownWord(r.title)}</span>{r.id === role && <i aria-hidden="true">✓</i>}<small>{r.who === "PMO Admin" ? "" : `${r.who}. `}{r.text}</small>
             </button>
           ))}
         </div>

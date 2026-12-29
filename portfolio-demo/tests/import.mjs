@@ -17,7 +17,15 @@ const LISTS = [
   { n: 4, file: "4-pounds.xlsx", projects: 6, places: 2, budget: null, name: "MRI suite" },
   { n: 5, file: "5-dates-as-text.csv", projects: 6, places: null, budget: 3.3975, name: "Fairmount 12" },
   { n: 6, file: "6-large.xlsx", projects: 300, places: 12, budget: null, name: null },
-  { n: 7, file: "7-euro.csv", projects: null, places: null, budget: null, name: null },
+  { n: 7, file: "7-euro.csv", projects: 3, places: 2, budget: 3.045, name: "Kantine Umbau", says: [/1 EUR = 1 USD/] },
+  // what a list says in one place holds for the whole list; and its faults are named, not swallowed
+  { n: 8, file: "8-one-currency.csv", currency: "GBP", projects: 3, places: 2, budget: 0.745, name: "Boiler room", says: [/“Paid to date”: no currency in the heading, read as USD like “Budget \(USD\)”/],
+    then: (T) => { const p = T.projects.find((x) => x.code === "CP-1"); return [p.bac === 95000 * 100 && p.actual_cost === p.bac, `car park: approved ${p.bac}, paid ${p.actual_cost} (both USD 95,000 in the file)`]; } },
+  { n: 9, file: "9-faults.csv", projects: 8, places: 3, budget: 3.781, name: "Signal box roof", lent: true,
+    says: [/2 rows carry the ID W-04: rows 5 and 7\. Both are kept/, /Row 8: “\(12,000\)” under Budget is below zero and is read as 0/, /Row 9: the finish \(1 Mar 2027\) is before the start/, /Not used: the amounts under “Contingency”/, /names no project managers\. Nadia Fairweather/],
+    then: (T) => { const of = (c) => T.projects.find((x) => x.code === c); return [of("NB-001").bac === 2.4e8 && of("NB-005").bac === 6e7 && of("NB-002").workflow_stage !== "approved" && of("NB-007").df_recommended_amount === 0, `"Approved" is the approved budget: ${of("NB-001").bac}, ${of("NB-005").bac}; NB-002 ${of("NB-002").workflow_stage}; NB-007 ${of("NB-007").df_recommended_amount}`]; } },
+  { n: 10, file: "10-yes-no.csv", projects: 3, places: 2, budget: null, name: "Library shelves", says: [/Amounts are in CHF/],
+    then: (T) => [T.projects.map((p) => p.workflow_stage).join() === "approved,identified,approved", `yes and no say the stage: ${T.projects.map((p) => p.workflow_stage)}`] },
 ];
 const PAGES = "cmd,proj,camp,perf,risks,cashflow,schedule,reports,review,aistudio,upd,photowall,team,past,allprojects,sap,inventory,benefits,achievements,goals,users,log,set".split(",");
 // These pages keep the sample (earlier years, SAP, purchases …) under the mark "Sample records".
@@ -40,6 +48,7 @@ async function run(list, phone, last) {
   const go = async (page) => { await pg.evaluate((p) => { window.__DEMO__.nav.closeProject?.(); window.__DEMO__.nav.setPage(p); }, page); await pg.waitForTimeout(700); };
   const text = () => pg.evaluate(() => document.body.innerText);
   const count = (t, js = "true") => pg.evaluate(([t, js]) => (window.__DEMO__.tables[t] || []).filter(new Function("r", "return " + js)).length, [t, js]);
+  if (list.currency) await ctx.addInitScript((c) => { try { localStorage.setItem("cpp-demo-brand", JSON.stringify({ currency: c })); } catch { /* a frame */ } }, list.currency);
   await pg.goto(base + "?role=pmo"); await ready();
   const before = await pg.evaluate(() => JSON.stringify(window.__DEMO__.tables.projects));
 
@@ -49,6 +58,11 @@ async function run(list, phone, last) {
   await pg.locator('input[type="file"]').last().setInputFiles(HERE + "files/" + list.file);
   await pg.waitForSelector('[data-demo-import="preview"]', { timeout: 20000 });
   if (out) { await pg.waitForTimeout(700); await pg.screenshot({ path: `${out}/${list.n}${phone ? "-phone" : ""}-preview.png` }); }
+  if (list.says) {
+    for (const more of await pg.locator('[data-demo-import] button', { hasText: /^\d+ more$/ }).all()) await more.click().catch(() => {});
+    const said = (await pg.locator('[data-demo-import="preview"]').innerText()).replace(/\u2060/g, "");
+    for (const re of list.says) check(re.test(said), `the preview does not say ${re}`);
+  }
   await pg.getByRole("button", { name: /^Import \d/ }).click();
   await pg.waitForSelector("[data-import-done]", { timeout: 60000 });
   await pg.getByRole("button", { name: "Open the dashboard" }).click(); await pg.waitForTimeout(1200);
@@ -60,6 +74,8 @@ async function run(list, phone, last) {
   if (list.budget) { const usd = budget / USD / 1e6; check(Math.abs(usd - list.budget) < 0.002, `budget ${usd.toFixed(4)}M, expected ${list.budget}M`); }
   for (const t of ["project_risks", "comments", "epdd_pdds", "board_reports", "project_attachments", "carry_forward_projects"]) check(await count(t) === 0 || t === "carry_forward_projects", `rows left in ${t}`);
   check(await count("project_metrics") === n, "metrics do not match the projects");
+
+  if (list.then) { const [ok, what] = list.then(await pg.evaluate(() => ({ projects: window.__DEMO__.tables.projects }))); check(ok, what); }
 
   // every page
   const sideways = [], talks = [], empty = [];
@@ -94,7 +110,7 @@ async function run(list, phone, last) {
   await pg.reload(); await ready();
   check(await count("projects") === n, "the list is gone after a reload");
 
-  if (managers) {
+  if (managers || list.lent) {
     await pg.goto(base + "?role=project_manager"); await ready(); await go("proj"); await pg.waitForTimeout(600);
     const seen = await pg.evaluate(() => { const t = window.__DEMO__.tables, mine = new Set(t.project_assignments.map((a) => a.project_id)); return t.projects.some((p) => mine.has(p.id) && document.body.innerText.includes(p.name)); });
     check(seen, "the project manager sees no project of the list");

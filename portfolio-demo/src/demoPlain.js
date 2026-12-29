@@ -46,10 +46,13 @@ export const PLAIN = [
   [/\bRACI details\b/g, say("details")], [/\bRACI\b/g, say("responsibilities")],
   // people
   [/\bMTO PMO\b/g, "Trainee PMO"], [/\bMTO(s?)\b/g, "Trainee$1"],
+  [/\bOrganization\b/g, "Organisation"],
+  // numbers and files of the papers
+  [/\bPDD-(?=\d{4}-\d)/g, say("Proposal ")], [/\bPDD_(?=[A-Z])/g, "Proposal_"], [/\bPCR_(?=\d)/g, "Change request_"],
   // what is left of them inside a sentence; two letters alone are somebody's initials
   [/\bDF\b/g, (m, at, all) => (all.trim() === m ? m : "Finance")], [/\bSU\b/g, (m, at, all) => (all.trim() === m ? m : begins(all, at) ? "Department" : "department")],
 ];
 /** Whether a text may hold a short form at all: asked first, for every text on the page. */
-export const SHORT = /\b(?:e-Proposal|BAC|EAC|VAC|RACI|DF|SU|PDDs?|PCDs?|PCRs?|PRs?|WBS|ME2J|CS|MTOs?)\b|\b(?:ED|MT) [Rr]eview\b/;
+export const SHORT = /\b(?:Organization|e-Proposal|BAC|EAC|VAC|RACI|DF|SU|PDDs?|PCDs?|PCRs?|PRs?|WBS|ME2J|CS|MTOs?)\b|\bPDD_|\bPCR_\d|\b(?:ED|MT) [Rr]eview\b/;
 /** All of them in plain words. */
 export const plain = (s) => { let o = s; for (const [re, to] of PLAIN) o = o.replace(re, to); return o; };

@@ -370,7 +370,7 @@ function Projects({ T, phone, currency, plan }) {
 
 // ── what the headings and words mean ──
 function Columns({ T, facts }) {
-  const [all, setAll] = useState(false), used = facts.columns.filter((c) => c.field), idle = facts.unusedColumns, show = all || used.length <= 13 ? used : used.slice(0, 12);
+  const [all, setAll] = useState(false), used = facts.columns.filter((c) => c.field), idle = [...facts.unusedColumns, ...facts.unusedAmounts], show = all || used.length <= 13 ? used : used.slice(0, 12);
   return (
     <section data-import-columns="" style={{ minWidth: 0 }}>
       <Title T={T} icon={Columns3}>What your headings mean</Title>
@@ -444,7 +444,7 @@ function DoneStep({ T, phone, currency, plan, keep, result }) {
         <span className="di-ring" aria-hidden="true" style={{ position: "absolute", inset: 0, borderRadius: 99, border: `2px solid ${DATA.positive}` }} />
         <span className="di-pop" style={{ width: 68, height: 68, borderRadius: 99, display: "grid", placeItems: "center", background: `${DATA.positive}22`, border: `1px solid ${DATA.positive}77` }}><CheckCircle2 size={34} color={T.textOf(DATA.positive)} /></span>
       </span>
-      <p style={{ margin: 0, fontSize: 14, color: T.textSoft, lineHeight: 1.6, maxWidth: 470 }}>{did ? `${did[0].toUpperCase()}${did.slice(1)}. ` : ""}The dashboard, the timeline, the cash flow, the monthly report and the assistant now work on {keep ? "your projects and the sample together" : "your list"}.</p>
+      <p style={{ margin: 0, fontSize: 14, color: T.textSoft, lineHeight: 1.6, maxWidth: 470 }}>{did ? `${did[0].toUpperCase()}${did.slice(1)}. ` : ""}The dashboard, the timeline, the cash flow, the monthly report and the assistant now work on {keep ? "your projects and the sample together" : "your list"}.{!people.size ? ` ${sampleManager()} from the sample stands in as project manager for every second project.` : ""}</p>
       <div style={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${phone && figures.length === 4 ? 2 : figures.length}, minmax(0, 1fr))`, gap: SP.sm }}>
         {figures.map(([value, label], i) => (
           <div key={i} className="di-in" style={{ ...card(T), padding: "12px 10px", animationDelay: `${120 + i * 60}ms` }}>
