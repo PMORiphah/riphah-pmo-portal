@@ -264,7 +264,7 @@ export function tellGroup(v, G) {
   }
   if (G.having && G.mode === "have") {
     const { op, x } = G.having, home = m.unit === "m" ? x * rateNow() : x, ok = { "more than": (y) => y > home, over: (y) => y > home, above: (y) => y > home, "at least": (y) => y >= home, "less than": (y) => y < home, "fewer than": (y) => y < home, under: (y) => y < home, below: (y) => y < home, "at most": (y) => y <= home, exactly: (y) => y === home }[op];
-    const hits = all.filter((r) => r.value != null && ok(r.value)).sort((a, b) => b.value - a.value), what = m.unit === "n" ? `${op} ${x} ${x === 1 ? m.one : m.name}` : m.unit === "m" ? `${op} ${money(home)} ${m.by.replace(/,.*$/, "")}` : `${op} ${x}%`;
+    const hits = all.filter((r) => r.value != null && ok(r.value)).sort((a, b) => b.value - a.value), what = m.unit === "n" ? `${op} ${x} ${x === 1 ? m.one : m.name}` : m.unit === "m" ? `${op} ${money(home)} ${m.by.replace(/,.*$/, "")}` : `${op} ${x}% ${G.measure === "progress" ? "done on average" : m.by.replace(/,.*$/, "").replace(/ is (\w+)$/, " $1")}`;
     if (!hits.length) return end(`${note}No ${one} has ${what}${limits}.`, [], []);
     const g = end(hits.length === 1 ? `${note}Only **${say(hits[0].key)}** has ${what}${limits}: **${show(m, hits[0].value)}**.` : [`${note}**${countOf(hits.length, one, manyName)}** of ${all.length} have ${what}${limits}:`, "", ...table(hits)], hits.length === 1 ? hits : [], hits); g.groups.members = hits.map((r) => r.key); g.groups.limited = true; return g;
   }
@@ -309,7 +309,7 @@ export function tellGroup(v, G) {
     if (tie && lead.length === full.length) return end([`${note}${zero || (full.length === kept.length ? "All are level: " : "")}${lead.length > 8 ? `**${countOf(lead.length, one, manyName)}**` : bold(names(lead))} have ${many(m, x)} each${limits}.`, "", ...table(sorted)], zero ? none : []);
     return end([`${note}${zero}${lead.length > 6 ? `**${countOf(lead.length, one, manyName)}**` : bold(names(lead))} ${tie ? "have" : "has"} ${phrase}${limits}: **${show(m, x)}**${tie ? " each" : of(lead)}.`, "", ...table(sorted), ...(without ? ["", without] : [])], zero ? (none.length === 1 ? none : lead) : lead);
   }
-  if (G.mode === "have" && (m.unit === "p" || m.id === "avg")) return tellGroup(v, { ...G, mode: "rank" });
+  if (G.mode === "have" && !G.having && (m.unit === "p" || m.id === "avg")) return tellGroup(v, { ...G, mode: "rank" });
   if (G.mode === "have") {
     const same = lead.length === full.length, count1 = full.length === 1;
     if (count1) return end(`${note}Only **${say(lead[0].key)}** has ${m.unit === "n" ? m.name : `anything ${m.by.replace(/,.*$/, "")}`}${limits}: **${show(m, lead[0].value)}**${G.measure === "count" && lead[0].rows.length <= 4 ? `, ${listOf(lead[0].rows.map((p) => p.name))}` : ""}.`, lead);
@@ -399,6 +399,9 @@ export function groupTurn(v, q, ctx) {
   if (/ (?:would|should|can|could|shall)(?: (?:i|we|you))? (?:fire|sack|dismiss|promote|get rid of|blame|punish|reward) /.test(q.full) || / (?:rate|score|grade|judge|evaluate|assess) (?:the |our |my |your |these |those )?(?:project )?(?:managers?|people|team|them|him|her)(?= )/.test(plainQ)) return noMarks(v, ctx);
   const prev = ctx.groups || null, g = readGroup(q, v), opened = OPENER.exec(plainText(q))[0].trim().length > 0, talk = ctx.talk?.conds?.length ? ctx.talk : null;
   if (g?.two) return null;
+  // "Sites with more than 40%?" behind shares or progress: a limit on what the table shows.
+  const pct = prev && !GROUPS[prev.kind].records && (prev.measure === "progress" || /^share/.test(prev.measure)) && (!g || g.kind === prev.kind && (!g.measure || g.measure === "count" || g.measure === prev.measure)) && / (more than|over|above|at least|less than|fewer than|under|below|at most|exactly) (\d{1,3}(?:\.\d+)?) ?(?:%|percent|per cent)?(?= *$| (?:released|paid|complete|done) *$)/.exec(plainQ);
+  if (pct && / (?:which|who|what|only|just|those|the ones|with|has|have|above|over|below|under) /.test(plainQ) && !/ projects? /.test(plainQ)) return finish(v, { ...prev, was: "", sup: "", note: "", nth: 0, low: false, focus: undefined, order: undefined, members: prev.limited ? null : prev.members, mode: "have", having: { op: pct[1], x: Number(pct[2]) } });
   const span = / (?:per|by|each|every|which|what|busiest|a) (?:is the )?(?:busiest )?(quarter|weekday|week|day)(?= )/.exec(plainQ);
   if (span && !g && !/ (?:next|this|last|coming|past) /.test(plainQ) && / (?:projects?|budgets?|payments?|paid|planned|released|finish\w*|busiest|best|worst|most|least) /.test(plainQ)) return { answer: `The portal counts by month and by financial year, not by ${span[1]}.`, kind: "groups", sources: [], projects: [], talk, groups: prev, followups: ["What is planned per month?", "How many projects finish each month?"] };
   if (g) {
@@ -534,6 +537,12 @@ export function groupProjects(v, ctx, { why, what }) {
   }
   if (t.conds.some((c) => /^(?:late|overdue)$/.test(c.id)) || (G.conds.length && list.some((p) => v.running(p) && (v.late(p) || v.behind(p))) && G.conds.some((c) => c.id === "attention"))) return { ...tellTalk(v, { ...t, fresh: [], ask: "why" }), talk: t, groups: G };
   if (G.measure === "risks" && t.conds.length) return { ...tellTalk(v, { ...t, fresh: [], ask: "risks", level: G.level }), talk: t, groups: G };
+  // Items, photos, messages, risks: the projects that have them, each with its own number.
+  const M1 = G.measure === "count" ? null : measureOf(v, G);
+  if (M1?.unit === "n" && !GROUPS[G.kind].records && M1.of) {
+    const own = list.map((p) => [p, M1.of(v, [p])]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]), at = ctx.on?.site || ctx.on?.person?.name;
+    if (own.length) return { answer: [`The portal keeps no reason for a number, but it shows what is behind it${at ? ` for **${at}**` : ""}:`, "", tableOf(["Project", upperFirst(w.site), M1.col], own.slice(0, 8).map(([p, x]) => [p.name, p.campus, String(x)])), ...(own.length > 8 ? ["", `The first 8 of ${own.length}.`] : [])].join("\n"), kind: "groups", projects: [], sources: [page("Projects", "proj")], followups: ["Which of them is the largest?", ...(v.isManager ? [] : ["Who manages them?"])], groups: null, talk: theseTalk(own.map((x) => x[0].id)) };
+  }
   const f = MEASURES[G.measure] && /^(?:rec|appr|rel|paid|req)$/.test(G.measure) ? G.measure : "rec", rows = [...list].filter((p) => G.measure === "count" || amountOf(p, f) > 0).sort((a, b) => amountOf(b, f) - amountOf(a, f)), who = ctx.on?.site || ctx.on?.person?.name;
   if (!rows.length) return { answer: `The portal keeps the figures, not a reason for them.`, kind: "groups", projects: [], sources: [], followups: [`Projects by ${G.kind === "manager" ? "stage" : w.site}`], groups: G, talk: t };
   return { answer: [`The portal keeps no reason for a number, but it shows what is behind it${who ? ` for **${who}**` : ""}:`, "", tableOf(["Project", ...(G.kind === "site" && who ? [] : [upperFirst(w.site)]), "Stage", capital(MEASURES[f].by.split(" ")[0])], rows.slice(0, 8).map((p) => [p.name, ...(G.kind === "site" && who ? [] : [p.campus]), STAGE[p.workflow_stage] || "—", money(amountOf(p, f))])), ...(rows.length > 8 ? ["", `The first 8 of ${rows.length}.`] : [])].join("\n"), kind: "groups", projects: [], sources: [page("Projects", "proj")], followups: ["Which of them is the largest?", ...(v.isManager ? [] : ["Who manages them?"])], groups: G, talk: t };

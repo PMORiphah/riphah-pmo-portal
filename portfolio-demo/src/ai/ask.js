@@ -305,12 +305,14 @@ export function ask(v, body, me, tables) {
     .replace(/^\W*(?:and |so )?who(?:m)? (?:should|do|can|must|would) (?:i|we) (?:call|ask|contact|phone|write to|talk to|speak to|speak with)\W*$/i, (m) => (ctx.talk?.conds?.length ? "who manages them" : ctx.on?.site ? `who manages the projects at ${ctx.on.site}` : m))
     .replace(/^\W*(?:and |so |but )?(?:what about |how about |just |only )?((?:in|during|since|last|this) [a-z]+)\W*$/i, (m, x) => (ctx.groups?.kind === "supplier" && ctx.groups.measure === "paid" ? `who received the most payments ${x}` : m))
     .replace(/^\W*(?:and |so )?(?:paid )?to whom\b/i, (m) => (noun === "payment" ? "Who received the largest payments" : m)).replace(/\bwhen was the (last|latest|first) one\b/i, (m, x) => (noun ? `when was the ${x} ${noun}` : m)).replace(/^\W*(?:please )?(?:sort|order|rank) (?:them|these|those|the list)(?: all)? by (?:budget|size|amount|cost|value)\b/i, "the 15 largest of them").replace(/^(\W*(?:and |so )?)which project has the (most|least)\W*$/i, (m, x, y) => (ctx.talk?.conds?.length ? `${x}which of them has the ${y}` : m))
-    .replace(/^\W*(?:and |but |so )?(?:just |only |show )?(?:me )?(?:the )?(critical|high|medium|low)(?: ones| risks)?\W*$/i, (m, x) => (/ risks? /.test(` ${wordsOf(ctx.asked || "").join(" ")} `) && !ctx.talk?.conds?.some((c) => c.kind !== "risk") && !ctx.on?.project ? `Show me the ${x.toLowerCase()} risks` : m));
+    .replace(/^\W*(?:and |but |so )?(?:just |only |show |any |what about |how about )?(?:me )?(?:the )?(critical|high|medium|low)(?: ones| risks)?\W*$/i, (m, x) => (/ risks? /.test(` ${wordsOf(ctx.asked || "").join(" ")} `) && !ctx.talk?.conds?.some((c) => c.kind !== "risk") && !ctx.on?.project ? `Show me the ${x.toLowerCase()} risks` : m));
   const lost = /^(?:not understood|found)$/;
   // An answer that names all its projects can be gone on with: "and by site?", "per manager?".
   const behind = (answer) => {
     const m = /^\*\*(\d+) (?:[\w-]+ ){0,3}?projects?( needs? attention)?\b/.exec(String(answer).replace(/\u00a0/g, " ")); if (!m || !q || q.on.project) return null;
     if (m[2]) { const c = PLAIN.attention(); return v.projects.filter(c.test(v)).length === Number(m[1]) ? { conds: [c], fresh: [], ask: "list", field: "" } : null; }
+    const said = /^\*\*\d+ ((?:[\w-]+ ){0,3}?projects?)\*\*((?: [\w-]+){1,7})[,.:]/.exec(String(answer).replace(/\u00a0/g, " ")), t = said ? startTalk(v, understand(`which ${said[1]}${said[2]}`, v, {}), null) : null;
+    if (t?.conds?.length && rowsFor(v, t.conds).length === Number(m[1])) return t;
     const ids = v.projects.filter((p) => answer.includes(p.name)).map((p) => p.id); return ids.length === Number(m[1]) && ids.length < v.projects.length ? { conds: [theseOf(ids)], fresh: [], ask: "list", field: "" } : null;
   };
   const done = (r1, on) => {
