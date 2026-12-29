@@ -70,6 +70,5 @@ if (arg("cut")) for (const x of all.filter((x) => x.cut)) console.log(`  CUT ${x
 const RULES = [["one of a thing", /(?<![\d.,\u2013-])\b1 (projects|sites|campuses|proposals|days|people|payments|lines|items|months|years|risks|tasks|suppliers|reports|messages)\b/i], ["long dash in a sentence", /[^\s|] \u2014 (?!\u00b7|\u2014)\S/], ["September in four letters", /\bSept\b/],
   ["word of the original", /Managing Trustee|Provost/], ["broken figure", /\bNaN\b|\bundefined\b|\bInfinity\b/]];
 // The deck "Portfolio review" belongs to decks/review.js: named here until it says senior management, not counted.
-const LATER = (x) => /Managing Trustee/.test(x.v) && /Presentations/.test(x.where); for (const x of all.filter(LATER)) console.log(`NOTE still in a deck: ${x.v.slice(0, 80)}`);
-let off = 0; for (const [name, re] of RULES) { const hit = all.filter((x) => re.test(x.v) && !LATER(x)); off += hit.length; console.log(`${hit.length ? "FAIL" : "PASS"} ${name}: ${hit.length}`); for (const x of hit.slice(0, 40)) console.log(`  ${x.where} [${x.kind}] ${x.v.slice(0, 160)}`); }
+let off = 0; for (const [name, re] of RULES) { const hit = all.filter((x) => re.test(x.v)); off += hit.length; console.log(`${hit.length ? "FAIL" : "PASS"} ${name}: ${hit.length}`); for (const x of hit.slice(0, 40)) console.log(`  ${x.where} [${x.kind}] ${x.v.slice(0, 160)}`); }
 process.exit(bad.length || off ? 1 : 0);
