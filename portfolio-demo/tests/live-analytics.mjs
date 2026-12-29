@@ -34,7 +34,7 @@ await pg.evaluate(() => window.__DEMO__.openProject("b0000001-0000-4000-8000-000
 await pg.evaluate(async () => { const s = JSON.parse(sessionStorage.getItem("pmo_session"));
   await fetch("https://api.demo.invalid/functions/v1/ask", { method: "POST", headers: { apikey: "x", Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" }, body: JSON.stringify({ question: "Where do we stand overall?" }) }); });
 await pg.evaluate(() => window.__DEMO__.nav.closeProject()); await pg.waitForTimeout(600);
-await pg.locator('[data-demo="tour"]').click(); await pg.locator("[data-tour-card]").waitFor({ timeout: 15000 }); await pg.waitForTimeout(3500);
+await pg.locator('[data-demo="tour"]').click(); await pg.locator('[data-tour-go="highlights"]').click(); await pg.locator("[data-tour-card]").waitFor({ timeout: 15000 }); await pg.waitForTimeout(3500);
 await pg.locator('[data-tour-ctl="play"]').click(); await pg.locator('[data-tour-ctl="next"]').click(); await pg.waitForTimeout(2000);
 await pg.keyboard.press("Escape"); await pg.waitForTimeout(4500);
 await pg.waitForTimeout(31000);   // one heartbeat

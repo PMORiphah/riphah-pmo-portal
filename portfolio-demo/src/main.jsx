@@ -22,7 +22,7 @@ import { DemoBar, BAR_H } from "./demoShell.jsx";
 import { guardLinks } from "./demoLinks.js";
 import { lockReason, showLock } from "./demoLock.js";
 import { track, setContext, flushThen, ANALYTICS_HOST, analyticsOn } from "./demoAnalytics.js";   // started by the start screen (start/early.js)
-import { Tour, readTour, writeTour } from "./demoTour.jsx";
+import { guidedTour, roleFor } from "./demoTour.jsx";
 import { loadBrand, saveBrand, installText, compact, CURRENCIES, DEFAULTS, KEY as BRAND_KEY } from "./demoBrand.js";
 import { writeLook } from "./start/looks.js";
 import { moneyFor } from "./demoMoney.js";
@@ -56,7 +56,10 @@ const own = changedAt ? await loadFiles() : {};
 for (const [key, blob] of Object.entries(own)) media[key] = URL.createObjectURL(blob);
 
 // ── the portal for the role chosen on the start screen (src/start/*), or on an earlier visit in this tab ──
-const { role, mode } = choice;
+const { role: chosen, mode } = choice;
+// The guided tour begins in the office's own view, and comes back to the role that was chosen.
+const role = mode === "explore" || deckLink ? chosen : roleFor(mode, chosen);
+if (role !== chosen) safe(() => localStorage.setItem(ROLE_KEY, role));
 const shellRoot = document.createElement("div");
 shellRoot.id = "demo-shell";
 document.body.appendChild(shellRoot);
@@ -93,27 +96,10 @@ const switchRole = (r) => {
   safe(() => localStorage.setItem(ROLE_KEY, x)); safe(() => sessionStorage.setItem(ENTERED_KEY, "explore"));
   reloadClean();
 };
-// ── the guided tour, in its own root; its place survives a reload (steps that run as another role) ──
-const tourEl = Object.assign(document.createElement("div"), { id: "demo-tour" });
-document.body.appendChild(tourEl);
-const tourRoot = createRoot(tourEl);
-let touring = false;
-const closeTour = (backTo) => {
-  touring = false;
-  tourRoot.render(null);
-  if (backTo) switchRole(backTo);
-};
-const openTour = (state) => {
-  touring = true;
-  tourRoot.render(<Tour key={Date.now()} role={role} switchRole={switchRole} startState={state} onClose={closeTour} />);
-};
-const startTour = () => {
-  if (touring) return;
-  const saved = readTour();
-  const resume = saved && !saved.done && saved.idx > 0 ? saved.idx : 0;
-  track("tour_open", { role, resume: resume + 1 });
-  openTour({ idx: resume, voice: !!saved?.voice, playing: true, returnRole: saved?.returnRole || role });
-};
+// ── the guided tour, in its own root; its place survives a reload (a step as another person, or in another look) ──
+const tour = guidedTour({ role, chosen, mode: deckLink ? "explore" : mode, switchRole, customise: () => openCustomise(), keepView: () => keepView(),
+  setRole: (r) => safe(() => localStorage.setItem(ROLE_KEY, r)) });
+const startTour = (from) => tour.start(from);
 setContext({ role });
 // Pages and projects the visitor opens (the portal reports each render; only changes count).
 let lastPage = null, lastProject = null;
@@ -166,11 +152,11 @@ const bringList = async () => {
   if (role === "pmo") return (await import("./demoImport.js")).openImport();
   safe(() => sessionStorage.setItem(LIST_KEY, "1")); switchRole("pmo");
 };
+const keepView = () => { const v = window.__DEMO__.view; if (v) safe(() => sessionStorage.setItem(VIEW_KEY, JSON.stringify(v))); };
 const applyLook = (b, look) => {
   saveBrand(b);
   if (look) { writeLook(look); document.documentElement.dataset.look = look; }   // the page that covers the reload is already in the new look
-  const v = window.__DEMO__.view;
-  if (v) safe(() => sessionStorage.setItem(VIEW_KEY, JSON.stringify(v)));
+  keepView();
   reloadClean();
 };
 const openCustomise = () => {
@@ -180,6 +166,7 @@ const openCustomise = () => {
   customiseRoot.render(<Customise brand={brand} onApply={applyLook} onClose={closeCustomise} onList={bringList} />);
 };
 window.__DEMO__.customise = openCustomise;
+window.__DEMO__.touring = tour.running;
 
 installBackend({
   store, media, money, allowOrigins: analyticsOn() ? [ANALYTICS_HOST] : [], policy, today: () => DAY, onWrite: save, onUpload: saveFile, ownFiles: Object.keys(own), serverFeature, assistant: (name, body, ...rest) => { if (name === "ask") track("feature_used", { feature: "assistant" }); return aiFunction(name, body, ...rest); }, notify,
@@ -193,8 +180,8 @@ document.documentElement.style.setProperty("--demo-bar", BAR_H + "px");
 const appRoot = document.getElementById("root");
 appRoot.style.marginTop = BAR_H + "px";
 // Choosing a role by hand ends a running tour (it would otherwise take the visitor back to its step).
-const chooseRole = (r) => { const t = readTour(); if (t?.active) writeTour({ ...t, active: false, returnRole: null }); switchRole(r); };
-shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={() => startTour()} onReset={reset} onStart={startScreen} />);
+const chooseRole = (r) => { tour.forget(); switchRole(r); };
+shell.render(<DemoBar role={role} onRole={chooseRole} onCustomise={openCustomise} onTour={(from) => startTour(from)} onReset={reset} onStart={startScreen} />);
 // Drop ?role= / ?start from the address so a reload keeps the visitor's own choices.
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
 
@@ -202,15 +189,13 @@ const { default: App } = await import("../../src/App.jsx");
 createRoot(appRoot).render(<App />);
 // Wait for the portal to finish its first render (its navigation object), then start or resume the tour.
 const whenNav = (f, n = 0) => (window.__DEMO__.nav || n > 60 ? f() : setTimeout(() => whenNav(f, n + 1), 100));
-const resuming = readTour();
+const resuming = tour.arrive(whenNav);
 // After "Apply": back to the page and project the visitor was on.
 const lastView = safe(() => JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"));
 safe(() => sessionStorage.removeItem(VIEW_KEY));
-if (lastView && !resuming?.active) whenNav(() => {
+if (lastView && !resuming) whenNav(() => {
   if (lastView.page) window.__DEMO__.nav.setPage(lastView.page);
   if (lastView.projectId) setTimeout(() => window.__DEMO__.openProject?.(lastView.projectId), 150);
 });
 if (safe(() => sessionStorage.getItem(LIST_KEY))) { safe(() => sessionStorage.removeItem(LIST_KEY)); whenNav(() => setTimeout(bringList, 500)); }
 if (deckLink) whenNav(() => window.__DEMO__.nav.setPage("goals"));
-else if (resuming?.active) whenNav(() => openTour({ ...resuming, playing: resuming.playing !== false }));
-else if (mode === "tour" || mode === "highlights") whenNav(() => setTimeout(() => startTour(mode === "tour" ? "full" : "highlights"), 600));

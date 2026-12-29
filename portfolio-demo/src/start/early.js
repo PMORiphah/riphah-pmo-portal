@@ -170,7 +170,7 @@ function keepChange() {
   addEventListener("pagehide", () => {
     const a = document.getElementById("pmo-apply"); if (!a || "kept" in a.dataset) return;
     const c = a.cloneNode(true); c.className = "resumed now"; c.querySelector("canvas")?.remove();
-    safe(() => sessionStorage.setItem("cpp-demo-apply", JSON.stringify({ at: Date.now(), html: c.outerHTML })));
+    safe(() => sessionStorage.setItem("cpp-demo-apply", JSON.stringify({ at: performance.timeOrigin + performance.now(), html: c.outerHTML })));
   });
   const old = $("#pmo-apply[data-kept]"); if (!old) return;
   const o = new MutationObserver(() => { if ($$("#pmo-apply").length > 1) gone(); }), gone = () => { o.disconnect(); old.remove(); };
