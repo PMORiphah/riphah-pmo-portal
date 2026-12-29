@@ -1,8 +1,9 @@
 // PMO Simulation (live data): which site-visit photos and videos are shown when the PMO keeps "Top 50". PUBLIC, pure, no data,
 // no names. The same rows give the same answer in the launcher, at Start and at a refresh, so nothing is fetched twice.
 //
-// What counts, in this order: a picture that shows something (the assistant's reading of it), a real photo before a screenshot,
-// the stage of the work, recent before old, a larger budget first. Then variety: every project once while there is room, about six of
+// What counts, in this order: a picture that shows something (the assistant's reading of it), a whole place or an event before a detail
+// of it, the stage of the work, recent before old, a larger budget first. A file called "Screenshot" that nobody has read comes late; one
+// that the assistant read as a view of the site counts almost like a photo (many site photos are saved that way). Then variety: every project once while there is room, about six of
 // one project at most, other stages of the work before more of the same, no two pictures that say the same. Videos take longest to
 // load: three at most, and only short ones. Papers, screens and unclear pictures come last.
 export const TOP_N = 50, PER_PROJECT = 6, VIDEO_COUNT = 3, VIDEO_BYTES = 12 * 1024 * 1024;
@@ -25,6 +26,11 @@ const STAGE = { complete: 9, handed_over: 9, equipment_installed: 9, finishing: 
   demolition: 6, site_before_work: 4, not_construction: 1 }, UNREAD = 5;
 const PAPER = /screen ?-?(shot|capture)|\b(document|paperwork|receipt|invoice|quotation|letter|certificate|spreadsheet|drawing|floor plan|blueprint)s?\b|blurr|out of focus|unclear|illegible|too dark/;
 const PAPER_FIRST = /^((a|an|the|this|photo|picture|image|scan|scanned|copy|page|of|blurry|blurred) )*(screen ?-?(shot|capture)|documents?|receipt|invoice|quotation|letter|certificate|spreadsheet|drawings?|floor plan|blueprint)\b|blurr|out of focus|unclear|illegible|too dark/;
+// What the picture is of stands in the first words of its caption.
+const WIDE = /\b(buildings?|block|tower|fa[cç]ade|entrance|reception|lobby|halls?|classrooms?|lecture|auditorium|library|lab|laboratory|ward|rooms?|office|corridor|kiosk|roof ?top|superstructure|multi-?stor(e?y|ied)|high-?rise|crane|(steel|rcc|concrete)[- ]frame|structure|aerial|exterior|walk-?through)\b/;
+const EVENT = /\b(ribbon|ceremony|inaugurat(ion|ed|ing))\b/;
+const DETAIL = /\b(toilets?|wc|wash ?rooms?|urinals?|vanity|basins?|hose|extinguishers?|fire (safety|exit|alarm|blanket|door)|switch(es|board)?|sockets?|distribution board|cables?|wiring|pipes?|valves?|name ?plate|label|close-?up|(ac|air[- ]condition(er|ing)) units?|split acs?)\b/;
+const viewOf = (r) => { const s = String(r?.caption || "").toLowerCase().split(/\s+/).slice(0, 10).join(" "); return EVENT.test(s) ? 3 : DETAIL.test(s) ? -2 : WIDE.test(s) ? 1.5 : 0; };
 const words = (s) => String(s || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [];
 const tagsOf = (r) => (Array.isArray(r?.tags) ? r.tags.map((t) => String(t).toLowerCase().trim()).filter(Boolean) : []);
 /** A paper, a screen, a blurred or unclear picture: nothing to see on a big screen. */
@@ -51,8 +57,9 @@ export function topMedia(rows, { projects = [], readings = [], must = [], skip =
   const list = can.filter(isSupportedMedia).map((row) => {
     const r = read.get(row.id), video = isVideo(row), weak = isWeak(r), shot = isShot(row);
     const score = (r ? (STAGE[r.stage_guess] ?? UNREAD) + (words(r.caption).length >= 6 ? 0.5 : 0) + (r.visible_work ? 0.5 : 0) + (tagsOf(r).length >= 4 ? 0.5 : 0) : UNREAD)
+      + viewOf(r) - (shot && r ? 0.5 : 0)
       + 3 * (1 - age.get(row.id)) + 3 * Math.sqrt((df.get(row.project_id) || 0) / most) - (video ? 2 : 0);
-    return { id: row.id, project: row.project_id, video, long: video && !(Number(row.file_size) > 0 && Number(row.file_size) <= VIDEO_BYTES), tier: weak ? 2 : shot ? 1 : 0, score,
+    return { id: row.id, project: row.project_id, video, long: video && !(Number(row.file_size) > 0 && Number(row.file_size) <= VIDEO_BYTES), tier: weak ? 2 : shot && !r ? 1 : 0, score,
       stage: r?.stage_guess || "", day: pktDay(row.uploaded_at), tags: new Set(tagsOf(r)), said: new Set(words(r?.caption)) };
   }).sort((a, b) => a.tier - b.tier || b.score - a.score || age.get(a.id) - age.get(b.id));
 

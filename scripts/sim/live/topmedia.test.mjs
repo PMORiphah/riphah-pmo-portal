@@ -41,12 +41,25 @@ await test("must: always in, also a picture nobody would choose", () => {
   const d = data(), weak = d.rows[7].id; d.readings[7].stage_guess = "unclear";
   assert.ok(!pick(d).includes(weak)); assert.ok(pick(d, { must: [weak, "gone", weak] }).includes(weak)); assert.equal(pick(d, { must: [weak] }).length, 50);
 });
-await test("papers, screens, unclear pictures and screenshots come last; a real photo goes first", () => {
+await test("papers, screens, unclear pictures and screenshots nobody has read come last; a real photo goes first", () => {
   const d = data(120, 10), bad = new Set();
   d.rows.forEach((r, i) => { if (i % 2) { bad.add(r.id); if (i % 6 === 1) d.readings[i].stage_guess = "unclear"; else if (i % 6 === 3) d.readings[i].tags = ["document", "text"]; else r.file_name = `Screenshot ${i}.png`; } });
+  d.readings = d.readings.filter((r) => !/^Screenshot/.test(d.rows.find((x) => x.id === r.attachment_id).file_name));
   // Odd rows belong to odd projects, which have nothing else: one each, the rest are real photos.
   const got = pick(d); assert.equal(got.filter((id) => bad.has(id)).length, 5); assert.equal(got.length, 50);
   assert.ok(isWeak({ caption: "Screenshot of a floor plan" }) && isWeak({ caption: "A blurred view of the hall" }) && !isWeak({ caption: "A new cabinet for documents in the hall" }) && !isWeak(null));
+});
+await test("what fills a big screen: an event first, then a whole place, a detail last; a read screenshot of the site counts almost like a photo", () => {
+  // one project, one stage, one day: only what the caption says is different
+  const say = (what, i) => ({ row: { id: `v${what[0]}${i}`, project_id: "p0", file_name: `site-${i}.jpg`, mime_type: "image/jpeg", file_size: 9e5, uploaded_at: day(1) },
+    read: { attachment_id: `v${what[0]}${i}`, status: "read", stage_guess: "complete", caption: `${what[1]} ${[1, 2, 3, 4, 5].map((k) => `part${k * 100 + i}`).join(" ")}`, visible_work: "seen", tags: [1, 2, 3, 4].map((k) => `${what[0]}${i}-${k}`) } });
+  const all = [...Array.from({ length: 2 }, (_, i) => say(["e", "Ribbon cutting ceremony"], i)), ...Array.from({ length: 20 }, (_, i) => say(["w", "Finished reception hall"], i)), ...Array.from({ length: 60 }, (_, i) => say(["d", "New washroom basin"], i))];
+  const d = { rows: all.map((x) => x.row), readings: all.map((x) => x.read), projects: [{ id: "p0", df_recommended_amount: 1 }] }, got = pick(d, {}, 22);
+  assert.equal(got.filter((id) => id.startsWith("ve")).length, 2); assert.equal(got.filter((id) => id.startsWith("vw")).length, 20);
+  d.rows.forEach((r) => { if (r.id.startsWith("vw")) r.file_name = `Screenshot ${r.id}.jpg`; });
+  assert.equal(pick(d, {}, 22).filter((id) => id.startsWith("vw")).length, 20, "read and seen to be the site: before details of it");
+  d.readings = d.readings.filter((r) => !r.attachment_id.startsWith("vw"));
+  assert.equal(pick(d, {}, 22).filter((id) => id.startsWith("vw")).length, 0, "a screenshot nobody has read comes last");
 });
 await test("near-duplicates: same project, same day, nearly the same words: one of them", () => {
   const d = data(320, 40); for (let i = 0; i < 320; i += 40) Object.assign(d.readings[i], { tags: ["tiles", "floor", "corridor"], caption: "New floor tiles in the corridor" });
