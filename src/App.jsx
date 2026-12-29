@@ -1803,6 +1803,9 @@ function EditableKCard({ T, label, value, sub, accent, featured, canEdit, kpiKey
   const [hover,   setHover]   = useState(false);
   // Keyboard focus on the pencil shows it as a hover does (it is hidden at rest).
   const [penFocus, setPenFocus] = useState(false);
+  // The edit window belongs to the card for React, so the pointer never "left" the card: without this its
+  // hover text stayed open over the page after saving (29 Dec 2026).
+  useEffect(() => { setHover(false); }, [editing]);
   const displayVal = useCountUp(editing ? null : value);
 
   const startEdit = () => {
@@ -8397,7 +8400,7 @@ function PerformancePage({ T, session, onSelectProject }) {
           wrap, faded at the right edge. Wave 2: a toolbar card under the hero. */}
       <div data-tour="perf-filters" className={vpD.isCompact ? "pmo-scroll" : undefined} style={{
         padding: vpD.isCompact ? "8px 10px" : "8px 12px", border:`1px solid ${T.border}`, borderRadius:R.lg,
-        background:T.surface, display:"flex", gap:6, flexShrink:0, alignItems:"center", boxShadow:T.shadowSm,
+        background:T.surface, display:"flex", flexWrap: vpD.isCompact ? "nowrap" : "wrap", gap:6, flexShrink:0, alignItems:"center", boxShadow:T.shadowSm,
         ...(vpD.isCompact ? { overflowX:"auto", scrollbarWidth:"none",
           WebkitMaskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)",
           maskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)" } : {}) }}>
