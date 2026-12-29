@@ -161,7 +161,7 @@ add("I3", "Faculty Housing Rental Block", "Central Office", "ed_review", 4000000
   { portfolio: "investment", su: 48000000 });
 
 const NOTES = {   // the PMO's own line on a project
-  S1: "The proposal came on paper with the vendor's offer; it is entered in the proposal portal by 20 October.", M1: "PKR 3.5M released early for the site survey and the power line, as the Managing Trustee asked.",
+  S1: "The proposal came on paper with the vendor's offer; it is entered in the proposal portal by 20 October.", M1: "PKR 3.5M released early for the site survey and the power line, as senior management asked.",
   E1: "Approved on 29 September. The release follows with the contract, planned for early November.", A12: "Approved on 8 October. The release follows with the award after the survey of 20 October.",
   D2: "Second quotation received on 6 October. With Finance since then.", N13: "Proposal promised for 20 October; place kept in the November review.", N18: "No project manager yet: the vacancy at Lakeside is advertised.",
   N20: "No project manager yet. Student Affairs names a person by the end of October.", M4: "No project manager yet. Trainer hours are clarified with Student Affairs.", A3: "Ten wiring closets were missing on the old plan: see the change request of 12 October.",
@@ -347,9 +347,15 @@ PHOTOS.forEach(([k, at, by, scene, caption, visible_work, stage_guess, tags], i)
 const project_attachments = ATT.map(({ _asset, ...a }) => a);
 
 /* ── Board reports: Aug baseline (reconstructed) + Sep monthly (published) ─ */
+// The plan against a risk as the register had it on 2 October: a report of that day cannot know what happened later.
+const PLAN_ON_2_OCT = {
+  "Added access switches may need a further budget request": "The ten missing closets are being priced. A change request follows if the installation line cannot carry them.",
+  "Furniture supplier is behind on the last batch": "Weekly visit to the workshop. Classroom desks stand by in case the last batch comes after the examinations begin.",
+  "Simulator delivery from the overseas vendor may slip": "Weekly call with the vendor; a customs agent is appointed before the shipment leaves. A second plan opens four bays first.",
+};
 const reportRows = (builtAt) => ({
   projects, log: activity_log, assignments: project_assignments, profiles: USERS, campuses: CAMPUSES, segments: SEGMENTS, sectors: SECTORS,
-  cashflows: project_cashflows, risks: scored(project_risks).filter(x => x.created_at < builtAt).map(x => ({ ...x, date_last_reviewed: [x.date_last_reviewed, builtAt.slice(0, 10)].sort()[0] })), pdds: epdd_pdds.filter(e => (e.received_at || "") < builtAt),
+  cashflows: project_cashflows, risks: scored(project_risks).filter(x => x.created_at < builtAt).map(x => ({ ...x, mitigation_plan: (builtAt < "2026-10-03" && PLAN_ON_2_OCT[x.title]) || x.mitigation_plan, date_last_reviewed: [x.date_last_reviewed, builtAt.slice(0, 10)].sort()[0] })), pdds: epdd_pdds.filter(e => (e.received_at || "") < builtAt),
   carry: carry_forward_projects.filter(c => c.created_at < builtAt), past: past_projects.filter(x => x.created_at < builtAt),
   settings: [{ key: "dashboard_kpis", value: { su_requested: { list: suList } } }] });
 const augB = "2026-10-02T05:55:00Z", sepB = "2026-10-02T06:00:00Z";
@@ -362,7 +368,7 @@ const octId = uid("b4000001");
 const fmtMr = (n) => `${(n / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;
 const sepMt = sep.stages.find(x => x.stage === "mt_review");
 const sepNote = `In September PKR ${fmtMr(sep.month.released)} was released to ${sep.month.released_count} projects (${sep.month.released_list.map(x => x.name).join(" and ")}), `
-  + `and ${sep.moved_to_approved.map(x => x.name).join(" and ")} moved to Approved. The approved budget of the ICU monitors rose by PKR 1.5M after a change request. ${sepMt.count} projects worth PKR ${fmtMr(sepMt.df)} were with the Managing Trustee at month end.`;
+  + `and ${sep.moved_to_approved.map(x => x.name).join(" and ")} moved to Approved. The approved budget of the ICU monitors rose by PKR 1.5M after a change request. ${sepMt.count} projects worth PKR ${fmtMr(sepMt.df)} were in management review at month end.`;
 const board_reports = [
   { id: augId, title: "Baseline: August 2026", period: "2026-08-01", kind: "reconstructed", status: "published", as_at: periodOf("2026-08").end, note: null,
     figures: aug, calc_version: aug.calc_version, published_by: PMO.id, published_at: "2026-10-02T05:55:30Z", created_by: PMO.id, created_at: "2026-10-02T05:55:30Z", updated_at: "2026-10-02T05:55:30Z" },
@@ -390,7 +396,7 @@ const settings = [
     approved_projects: { value: "", sub: "", insight: `Approved budget (BAC) on projects at the Approved or Closed stage: ${apprRows.length} of ${capexRows.length} projects.` },
     budgeted_projects: { value: "", sub: "", insight: "Approved budget on approved projects that are part of the original CAPEX plan." },
     non_budgeted_projects: { value: "", sub: "", insight: "Approved budget on approved projects added outside the original CAPEX plan." },
-    approved: { value: "", sub: "", insight: "Projects at the Approved stage, in execution. Closed projects are counted separately." },
+    approved: { value: "", sub: "", insight: "Projects at the Approved stage, under way or about to start. Closed projects are counted separately." },
     remaining_capex: { value: "", sub: "", insight: "DF Recommended value not yet approved: DF Recommended less approved budget." },
     in_df: { value: "", sub: "With Finance Director", insight: "Under review by the Finance Director." },
     in_mt: { value: "", sub: "With senior management", insight: "With senior management for the final decision." },
@@ -398,7 +404,7 @@ const settings = [
   { key: "dashboard_title", value: "PMO CAPEX Dashboard" },
   { key: "fiscal_year", value: "FY 2026-27" },
   { key: "dashboard_breakdowns", value: { __all__: { orgs: toTargets(dfBy(p => SEGMENTS.find(s => s.id === p.segment_id).name)), segments: toTargets(dfBy(p => SECTORS.find(s => s.id === p.sector_id).name)) } } },
-  { key: "spi_threshold", value: SPI_T }, { key: "cpi_threshold", value: CPI_T },
+  { key: "spi_threshold", value: SPI_T }, { key: "cpi_threshold", value: CPI_T }, { key: "health_override", value: "" },
   { key: "past_viewers", value: { user_ids: [GUESTS.fac.id] } },
   { key: "about_us", value: { heading: "About the Project Management Office",
     body: "The Project Management Office (PMO) runs the organisation's capital programme: every CAPEX project from the first proposal to the handover. "
@@ -625,6 +631,7 @@ chk("board replay at NOW reproduces live rows (no log entry after NOW)", activit
 chk("board Oct headline == dashboard (count, DF, released)", oct.headline.capex_count === 48 && oct.headline.df_total === dash.total_capex && oct.headline.released_total === dash.budget_consumed);
 chk("board Aug baseline replays the logged 'old' values (A9 not approved, C1 open)", aug.headline.approved_count === apprRows.length - 3 && aug.stages.find(s => s.stage === "closed").count === 1);
 chk("Sep report: released this month == sum of Sep release log entries", sep.month.released === sum(activity_log.filter(e => e.created_at.startsWith("2026-09") && e.details.new.amount_released), e => e.details.new.amount_released - e.details.old.amount_released));
+chk("Sep report: no risk plan names a day after 2 October as past", Object.keys(PLAN_ON_2_OCT).every(t => project_risks.some(r => r.title === t)) && sep.risks.top.every(r => !/(since|of) (1[0-5]|[3-9]) October/.test(r.mitigation || "")));
 chk("Sep report recipients: 3 guests, 2 opened, PMO not a recipient (no sign-in pop-up)", board_report_recipients.length === 3 && board_report_recipients.filter(x => x.seen_at).length === 2 && board_report_recipients.every(x => USERS.find(u => u.id === x.user_id).role === "guest"));
 chk("Sep report note quotes the report's own figures", sepNote.includes(fmtMr(sep.month.released)) && sep.moved_to_approved.every(x => sepNote.includes(x.name)) && sepNote.includes(`${sepMt.count} projects worth PKR ${fmtMr(sepMt.df)}`));
 // Risks

@@ -1,10 +1,9 @@
 // Portfolio demo: the data the visitor works on: the sample data, with this browser's saved changes on top of it.
 // Only what differs from the sample is kept (changed, added and removed rows), a moment after each change and at once when the page
-// is left. "Reset demo" forgets it; a new edition of the demo (other sample data) starts fresh.
+// is left. "Reset demo" forgets it; with a new edition of the demo (other sample data) demoStoreCarry.js brings the visitor's own things along.
 import seed from "../data/seed.json";
 import { recomputeViews } from "../data/views.mjs";
 import { KEYS, NOT_SAVED, VIEWS } from "./demoToday.js";
-import { forgetFiles } from "./demoFiles.js";
 import { notify } from "./demoNotify.js";
 
 export const DAY = seed.NOW.slice(0, 10);
@@ -48,9 +47,12 @@ const kept = {};                 // table -> its difference, as it stands in thi
 if (ours) {
   for (const [t, x] of Object.entries(ours.t)) if (!VIEWS.has(t) && !NOT_SAVED.has(t)) { tables[t] = withChanges(t, x); kept[t] = x; }
   recomputeViews(tables, DAY);
-} else if (saved) { safe(() => localStorage.removeItem(DATA_KEY)); forgetFiles(); }
+} else if (saved) safe(() => localStorage.removeItem(DATA_KEY));
+/** What another edition of the page left in this browser (demoStoreCarry.js looks through it once). */
+export const leftBehind = ours ? null : saved;
 /** When the saved copy was written, or null when the visitor starts from the sample data. */
-export const changedAt = ours ? ours.at : null;
+export let changedAt = ours ? ours.at : null;
+export const carriedOver = () => { changedAt = new Date().toISOString(); };
 
 // ── after a change ──
 let timer = null, warned = false, over = false, lastText = ours && safe(() => localStorage.getItem(DATA_KEY));

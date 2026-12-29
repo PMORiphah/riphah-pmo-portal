@@ -13,8 +13,8 @@ export const budgetFlag = (r) => (r.budget_flag === "not_started" && ["approved"
 /** Performance: the headline. */
 export function executingTitle(rows, cost, schedule) {
   if (!rows.length) return isOwnList() ? "No approved project has progress yet" : "No project is executing with progress and budget released yet";
-  const say = (v, good, bad, none) => (v == null ? none : v >= 0.95 ? good : bad);
-  return `${rows.length} ${rows.length === 1 ? "project" : "projects"} executing${rows.every((r) => n(r.amount_released) > 0) ? " with budget released" : ""}: ${say(cost, "cost on track", "cost overrunning", "no cost recorded")}, ${say(schedule, "schedule on track", "schedule behind", "no planned dates")}`;
+  const say = (v, good, bad, none, limit = 0.95) => (v == null ? none : v >= limit ? good : bad);
+  return `${rows.length} ${rows.length === 1 ? "project" : "projects"} executing${rows.every((r) => n(r.amount_released) > 0) ? " with budget released" : ""}: ${say(cost, "cost on track", "cost overrunning", "no cost recorded", __dmLim("cpi"))}, ${say(schedule, "schedule on track", "schedule behind", "no planned dates", __dmLim("spi"))}`;
 }
 
 /** Dashboard: the line under "This year's budget, from request to payment". Only the steps that have an amount to compare with. */

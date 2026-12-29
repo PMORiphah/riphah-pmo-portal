@@ -2,7 +2,11 @@
 // Used by the generator (gen.mjs) to build the seed and by the demo backend in the page to work them
 // out again after every change, so a figure edited on one page is the same on every other page.
 // Plain JavaScript, no Node or browser APIs.
-export const SPI_T = 0.95, CPI_T = 0.95;        // settings.spi_threshold / cpi_threshold
+export const SPI_T = 0.95, CPI_T = 0.95;        // settings.spi_threshold / cpi_threshold as the sample has them
+/** The limits as they stand in Settings; the pages read them here too (__dmLim), so a limit that is changed there counts everywhere. */
+const LIMIT = globalThis.__DM_LIMITS = { spi: SPI_T, cpi: CPI_T, verdict: "" };
+const readLimits = (settings) => { const of = (k) => settings?.find((x) => x.key === k)?.value, ok = (v, d) => { const x = Number(v); return x > 0 && x <= 1 ? x : d; };
+  LIMIT.spi = ok(of("spi_threshold"), SPI_T); LIMIT.cpi = ok(of("cpi_threshold"), CPI_T); LIMIT.verdict = of("health_override") || ""; };
 export const day = (s) => Math.round(new Date(String(s).slice(0, 10) + "T00:00:00Z").getTime() / 864e5);
 const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
 const num = (v) => Number(v) || 0;
@@ -13,7 +17,7 @@ function bySchedule(p, today, start, elapsed, pct) {
   if (!(pct > 0) && !(start && day(start) < day(today))) return "not_started";
   if (pct < 100 && p.end_date && day(p.end_date) < day(today)) return "delayed";
   if (elapsed == null) return pct > 0 ? "on_time" : "delayed";
-  return pct / 100 >= elapsed * SPI_T ? "on_time" : "delayed";
+  return pct / 100 >= elapsed * LIMIT.spi ? "on_time" : "delayed";
 }
 
 export function metrics(p, today) {             // project_metrics
@@ -25,8 +29,8 @@ export function metrics(p, today) {             // project_metrics
   const bac = num(p.bac), ac = num(p.actual_cost), pct = num(p.pct_complete), rel = num(p.amount_released);
   const ev = bac * pct / 100;
   const appr = ["approved", "closed"].includes(p.workflow_stage);
-  const schedule_flag = p.manual_schedule_flag ?? (!appr && !(pct > 0) ? "not_started" : !appr || rel == 0 || el == null || (bac == 0 && pct > 0) ? bySchedule(p, today, eff, el, pct) : ev >= bac * el * SPI_T ? "on_time" : "delayed");
-  const budget_flag = p.manual_budget_flag ?? (!appr || ac == 0 || pct == 0 || bac == 0 ? "not_started" : ev >= ac * CPI_T ? "within" : "over");
+  const schedule_flag = p.manual_schedule_flag ?? (!appr && !(pct > 0) ? "not_started" : !appr || rel == 0 || el == null || (bac == 0 && pct > 0) ? bySchedule(p, today, eff, el, pct) : ev >= bac * el * LIMIT.spi ? "on_time" : "delayed");
+  const budget_flag = p.manual_budget_flag ?? (!appr || ac == 0 || pct == 0 || bac == 0 ? "not_started" : ev >= ac * LIMIT.cpi ? "within" : "over");
   return { ...p, effective_start: eff, earned_value: r(ev, 2), time_elapsed_fraction: r(el ?? 0, 4), planned_value: r(bac * (el ?? 0), 2),
     cpi: ac > 0 ? r(ev / ac, 3) : null, spi: bac * (el ?? 0) > 0 ? r(ev / (bac * el), 3) : null,
     eac: ac > 0 && ev > 0 ? r(bac / (ev / ac), 2) : null,
@@ -58,7 +62,7 @@ export function dashboard(rows, today) {        // portfolio_metrics + portfolio
     total_capex: S(p => p.df_recommended_amount), budget_consumed: S(p => p.amount_released), budget_remaining: S(p => p.df_recommended_amount) - S(p => p.amount_released),
     payments_made_total: S(p => p.payments_made),
     total_ev: r(ev, 2), total_pv: r(pv, 2), total_ac: ac, portfolio_cpi: cpi, portfolio_spi: spi,
-    portfolio_health: cpi == null || spi == null ? "Insufficient Data" : cpi >= CPI_T && spi >= SPI_T ? "Good" : cpi < CPI_T - 0.05 && spi < SPI_T - 0.05 ? "Critical" : "At Risk",
+    portfolio_health: cpi == null || spi == null ? "Insufficient Data" : LIMIT.verdict ? LIMIT.verdict : cpi >= LIMIT.cpi && spi >= LIMIT.spi ? "Good" : cpi < LIMIT.cpi - 0.05 && spi < LIMIT.spi - 0.05 ? "Critical" : "At Risk",
     reporting_progress_count: C(run),   // "12 of 48 projects" beside CPI and SPI
   };
 }
@@ -111,6 +115,7 @@ export const updateStatus = (comments) => [...new Set(comments.filter((c) => c.k
 
 /** Every view, worked out from the tables (in place). */
 export function recomputeViews(t, today) {
+  readLimits(t.settings);
   const projects = t.projects || [];
   const dash = dashboard(projects, today);
   t.project_metrics = projects.map(p => metrics(p, today));

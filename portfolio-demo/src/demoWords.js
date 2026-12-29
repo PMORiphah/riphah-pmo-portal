@@ -62,6 +62,9 @@ const HELPERS = {
   __dmTick: (m) => round((Number(m) || 0) / rateNow(), 2),
   __dmCode: code,
   __dmRate: rateNow,
+  // what stands under "Active projects": together the parts are the figure above them
+  __dmLim: (which) => globalThis.__DM_LIMITS?.[which] ?? 0.95,          // the limits of Settings (data/views.mjs keeps them)
+  __dmActive: (all, onTime, late) => { const going = (onTime || 0) + (late || 0), rest = Math.max(0, (all || 0) - going); return !all ? "Nothing under way yet" : !rest ? "All under way" : `${going} under way · ${rest} not started`; },
   __dmUnit: unit,
   __dmSteps: () => [1e8, 5e7, 2e7, 1e7, 5e6, 2e6, 1e6, 5e5, 2e5, 1e5, 5e4, 2e4, 1e4].map((v) => v * rateNow() / 1e6),      // round amounts for a scale
   // days of the calendar between a moment and now, in the portal's own time zone: a picture of the day before yesterday is not from "yesterday"

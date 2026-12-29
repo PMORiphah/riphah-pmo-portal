@@ -159,7 +159,7 @@ export function Customise({ brand, onApply, onClose, onList }) {
             <small>Budget, FY 2026-27</small>
             <b data-mc-preview="total">{b.currency} {compact(facts.total / CURRENCIES[b.currency].rate)}</b>
             {bars.map((c, i) => <i key={i} style={{ background: c, width: `${[100, 61, 38][i]}%` }} />)}
-            <small className="l">{facts.projects} projects, {facts.sites} {many.toLowerCase()}</small>
+            <small className="l">{facts.projects} {facts.projects === 1 ? "project" : "projects"}, {facts.sites} {(facts.sites === 1 ? SITE_WORDS[b.site][0] : many).toLowerCase()}</small>
           </div>
         </div>
 
