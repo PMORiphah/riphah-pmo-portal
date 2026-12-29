@@ -146,6 +146,14 @@ export const REPORT_RULES = [
   // "Nothing has been added to the portfolio yet" is not true for a manager who has no project.
   ["words: manager without a project", ': "Nothing has been added to the portfolio yet.")', ': "No project is assigned to you yet. The PMO assigns projects to their managers.")'],
   ["words: manager without a project, cards", 'message={rows.length === 0 ? "Nothing has been added to the portfolio yet."', 'message={rows.length === 0 ? (isPMO ? "Add your first project, or import a filled-in template." : "No project is assigned to you yet. The PMO assigns projects to their managers.")'],
-  // The heads EV, PV and AC sorted by fields that the rows do not have.
-  ["performance: sorts by earned value", "ev:      r => +r.ev  || 0,\n    pv:      r => +r.pv  || 0,\n    ac:      r => +r.ac  || 0,", "ev:      r => +r.earned_value || 0,\n    pv:      r => +r.planned_value || 0,\n    ac:      r => +r.actual_cost || +r.amount_released || 0,"],
+  // "Switch the role to look at it as they do" works for the two people the demo can be looked at as: they stand first and say so.
+  ["report: whom the visitor can be", ".then(r => setPeople((r || []).filter(u => u.id !== session.user_id)))", ".then(r => setPeople((r || []).filter(u => u.id !== session.user_id).sort((a, b) => !!DEMO_IS[b.username] - !!DEMO_IS[a.username])))"],
+  ["report: whom the visitor can be, names", "function RecipientsModal({", 'const DEMO_IS = { swhitcombe: "Senior management", nfairweather: "Project manager" };\nfunction RecipientsModal({'],
+  ["report: whom the visitor can be, mark", "fontWeight:600 }}>{p.full_name || p.username}</span>\n                <span", 'fontWeight:600 }}>{p.full_name || p.username}{DEMO_IS[p.username] && <span style={{ marginLeft:8, fontSize:11, fontWeight:600, color:T.textOf(BRAND.gold) }}>{`you, when viewing as ${DEMO_IS[p.username]}`}</span>}</span>\n                <span'],
+  ["report: one reader in the log", 'to ${now.length} people` :', 'to ${now.length} ${now.length === 1 ? "person" : "people"}` :'],
+  // 3 proposals wait in PMO Review and 2 projects stand at "Proposal submitted": the newest are not recorded in Projects yet.
+  ["figures: proposals just arrived", 'sub:"new since intake began"', 'sub: counts.unseen ? "just arrived: not recorded as submitted in Projects yet" : "every new one has been opened"'],
+  ["figures: proposals submitted", 'value:d.pdds_submitted || 0,          note:"With the PMO"', 'value:d.pdds_submitted || 0,          note:"Recorded by the PMO"'],
+  // 1.27M here and 925K on the dashboard: SAP counts the investment projects and what was released in earlier years too.
+  ["figures: released in SAP", '"FY 2026-27 projects, all years"', '"in SAP, all years, investment projects included"'],
 ];
