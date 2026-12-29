@@ -21,6 +21,7 @@ import { loadFiles, saveFile, clearFiles } from "./demoFiles.js";
 import { DemoBar, BAR_H } from "./demoShell.jsx";
 import { makePlaces } from "./demoPlaces.js";
 import "./demoKeys.js";
+import "./demoSamples.js";
 import { guardLinks } from "./demoLinks.js";
 import { lockReason, showLock } from "./demoLock.js";
 import { track, setContext, flushThen, ANALYTICS_HOST, analyticsOn } from "./demoAnalytics.js";   // started by the start screen (start/early.js)

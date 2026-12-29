@@ -292,6 +292,7 @@ function files(b, db, me) {
   if (b.action === "list") return ok({ files: [] });
   if (b.action === "upload") {
     if (!db.policy.canUpload(bucket, me, db.tables)) return no(403, "Only the PMO can upload files.");
+    if (/\.hei[cf]$/i.test(String(b.name))) return no(415, "This browser cannot show HEIC photos. Choose a JPG or PNG.");   // said by the storage call that follows (demoBackend.js)
     if (Number(b.size) > MAX) return no(413, "The demo keeps files up to 25 MB in your browser.");
     const path = `${b.project_id || b.share_id || "files"}/${db.uuid()}-${clean(b.name)}`;
     return ok({ path, url: `https://demo.${FILE_HOST}/${bucket}/${path.split("/").map(encodeURIComponent).join("/")}`, headers: {} });

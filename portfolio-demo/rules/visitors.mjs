@@ -31,6 +31,21 @@ export const VISITOR_RULES = [
   // ── a project without a brief: no empty box for people who cannot write one ──
   ["brief: no empty box", "  if (!brief) return (\n    <div data-ai-brief-empty=", "  if (!brief && !canRefresh) return null;\n  if (!brief) return (\n    <div data-ai-brief-empty="],
 
+  // ── project header: year and organisation stay together ──
+  ["project header: one piece", /\{details\.fiscal_year && \(\s*<span style=\{\{ \.\.\.TYPE\.caption, color:T\.heroFgMuted \}\}>\{details\.fiscal_year\}<\/span>\s*\)\}\s*\{details\.segments\?\.name && \(\s*<span style=\{\{ \.\.\.TYPE\.caption, color:T\.heroFgMuted \}\}>· \{details\.segments\.name\}<\/span>\s*\)\}/, '{(details.fiscal_year || details.segments?.name) && <span style={{ ...TYPE.caption, color:T.heroFgMuted, whiteSpace:"nowrap" }}>{[details.fiscal_year, details.segments?.name].filter(Boolean).join(" · ")}</span>}'],
+
+  // ── search hints that fit on a phone ──
+  ["hint fits: inventory", 'placeholder="Search item, material, PO, supplier or project…"', 'placeholder="Search items, orders, suppliers…"'],
+  ["hint fits: past projects", 'placeholder="Search name, ID, campus or manager…"', 'placeholder="Search name or manager…"'],
+  ["hint fits: PMO Review", 'placeholder="Search PDD number, project, initiator…"', 'placeholder="Search PDDs…"'],
+
+  // ── where a project was opened from ──
+  ["project: the page it was opened from", 'subtitle:`From ${returnPage === "perf" ? "Performance" : "Projects"}`', 'subtitle:`From ${returnPage === "cmd" ? portal.title : PAGE_TITLES[returnPage]?.title || "Projects"}`'],
+  ["project: and the way back", 'returnLabel={returnPage === "perf" ? "Performance" : "Projects"}', 'returnLabel={returnPage === "cmd" ? portal.title : PAGE_TITLES[returnPage]?.title || "Projects"}'],
+
+  // ── inventory: a sheet to try the import with ──
+  ["inventory: a sample sheet", '"Comparing it with the portal" : "or drop it here"}</span>\n            </button>', '"Comparing it with the portal" : "or drop it here"}</span>\n            </button>\n            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 4, flexWrap: "wrap", fontSize: 13, color: T.textSoft }}>No SAP export at hand?<button type="button" className="pmo-focusable" data-sample-sheet="" disabled={step === "reading"} onClick={async () => { const f = await window.__DEMO_SAMPLES__.sapSheet().catch(() => null); if (f) pick(f); else setErr("There are no purchase orders of this year to make a sample from."); }} style={{ border: "none", background: "none", padding: "10px 6px", minHeight: 40, cursor: "pointer", color: T.textOf(BRAND.blueBright), fontWeight: 700, fontSize: 13, fontFamily: TYPE.body.fontFamily, textDecoration: "underline", textUnderlineOffset: 3 }}>Try it with a sample sheet</button></div>'],
+
   // ── purchases ──
   ["purchases: the number on the badge", "fontSize: 15 }}>PR {t.n}</span>", "fontSize: 18 }}>{t.n}</span>"],
   ["purchases: files come from the page itself", "async function openUrl(path, token) {", 'async function pageLink(path) {\n  const r = await fetch("https://api.demo.invalid/storage/v1/object/sign/project-attachments/" + String(path).split("/").map(encodeURIComponent).join("/"), { method: "POST", body: "{}" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);\n  return r?.signedURL || null;\n}\nasync function openUrl(path, token) {'],
@@ -47,6 +62,9 @@ export const VISITOR_RULES = [
 
   ["report: page numbers", "{period} · page {n} of {total}</span>", "{period} · page {n}</span>"],
   ["report: table heads stand apart", "textTransform:\"uppercase\", letterSpacing:.6, padding:\"6px 8px\", borderBottom:`2px solid ${C.line}` };", "textTransform:\"uppercase\", letterSpacing:0, padding:\"6px 5px\", borderBottom:`2px solid ${C.line}` };"],
+
+  ["report: wider column", 'widths={["34%", "11%", "14%", "14%", "9%", "9%", "9%"]}', 'widths={["30%", "11%", "14%", "14%", "13%", "9%", "9%"]}'],
+  ["report: moved to approved", "the portal stage date, which is not the MT sanction date", "counted by the day the stage changed in the portal"],
 
   // ── charts on a phone ──
   ["cash flow: whole figures on the axis", /left:\s?isCompact\s?\?\s?-10\s?:\s?0/g, "left:0"],
