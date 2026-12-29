@@ -8400,7 +8400,7 @@ function PerformancePage({ T, session, onSelectProject }) {
           wrap, faded at the right edge. Wave 2: a toolbar card under the hero. */}
       <div data-tour="perf-filters" className={vpD.isCompact ? "pmo-scroll" : undefined} style={{
         padding: vpD.isCompact ? "8px 10px" : "8px 12px", border:`1px solid ${T.border}`, borderRadius:R.lg,
-        background:T.surface, display:"flex", flexWrap: vpD.isCompact ? "nowrap" : "wrap", gap:6, flexShrink:0, alignItems:"center", boxShadow:T.shadowSm,
+        background:T.surface, display:"flex", gap:6, flexShrink:0, alignItems:"center", boxShadow:T.shadowSm,
         ...(vpD.isCompact ? { overflowX:"auto", scrollbarWidth:"none",
           WebkitMaskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)",
           maskImage:"linear-gradient(90deg, #000 calc(100% - 36px), transparent)" } : {}) }}>
