@@ -24,6 +24,7 @@ export const PLAIN = [
   [/\bthat DF did not recommend\b/g, "that Finance did not recommend"], [/\bDF [Rr]ec(?:ommended|\b\.?)/g, say("recommended")], [/\bDF recommendation(s?)\b/g, say((m, s) => "finance recommendation" + s)],
   [/\bof DF approved\b/g, "of that approved"], [/\bof(\s)DF\b/g, "of$1recommended"], [/\bDF not yet approved\b/g, say("recommended, not yet approved")], [/\bby(\s)DF\b/g, "by$1Finance"],
   [/\bvs\.? DF\b/g, "against recommended"], [/\bDF total\b/g, say("recommended total")], [/\bDF (?=(?:USD|EUR|GBP|AED|SAR|PKR|Rs|\d))/g, say("recommended ")],
+  [/\btick one when its PR is made\b/g, "tick one when its request is made"],
   // the papers; "e-Proposal" is the site where they are handed in
   [/\be-Proposal (?:could not be|has not been|is|was)\b/g, (m) => "The proposal portal" + m.slice(10)], [/\be-Proposal read\b/g, "Read"], [/\be-Proposal PDD\b/g, "proposal"],
   [/\b(from|on|of|in|to) (?:the )?e-Proposal(?: portal)?\b(?! (?:file|attach))/g, "$1 the proposal portal"], [/\be-Proposal (?=(?:intake|status|queue|attachments?|files?|file readings?|sync|portal)\b)/g, say("proposal ")], [/\be-Proposal\b/g, say("the proposal portal")],
@@ -48,7 +49,7 @@ export const PLAIN = [
   [/\bMTO PMO\b/g, "Trainee PMO"], [/\bMTO(s?)\b/g, "Trainee$1"],
   [/\bOrganization\b/g, "Organisation"],
   // numbers and files of the papers
-  [/\bPDD-(?=\d{4}-\d)/g, say("Proposal ")], [/\bPDD_(?=[A-Z])/g, "Proposal_"], [/\bPCR_(?=\d)/g, "Change request_"],
+  [/\bPDD-(?=\d{4}-\d)/g, say("Proposal ")], [/\bPDD_(?=[A-Z])/g, "Proposal_"], [/\bPCR_(?=\d)/g, "Change_request_"],
   // what is left of them inside a sentence; two letters alone are somebody's initials
   [/\bDF\b/g, (m, at, all) => (all.trim() === m ? m : "Finance")], [/\bSU\b/g, (m, at, all) => (all.trim() === m ? m : begins(all, at) ? "Department" : "department")],
 ];
