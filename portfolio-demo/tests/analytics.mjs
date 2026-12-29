@@ -1,6 +1,7 @@
 import { chromium } from "./pw.mjs"; import http from "node:http"; import fs from "node:fs";
-const port = 5214, base = `http://localhost:${port}/`;
-const srv = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html" }); r.end(fs.readFileSync(process.argv[2])); }).listen(port);
+// The page's own address, answered here from the file: visits are counted there only, never in a copy on somebody's computer.
+const base = "https://capital-projects-portal-demo.vercel.app/", html = fs.readFileSync(process.argv[2]), here = "http://localhost:5214/";
+const srv = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html" }); r.end(html); }).listen(5214);
 const b = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"} ${m}`); };
 const ctx = await b.newContext({ viewport: { width: 1366, height: 800 } });
@@ -8,7 +9,8 @@ const requests = [], batches = [];
 await ctx.route("**/*", async (rt) => {
   const req = rt.request(), u = req.url();
   requests.push(`${req.method()} ${u.slice(0, 80)}`);
-  if (u.startsWith(base) || u.startsWith("data:") || u.startsWith("blob:")) return rt.continue();
+  if (u.startsWith(base)) return rt.fulfill({ status: 200, contentType: "text/html", body: html });
+  if (u.startsWith(here) || u.startsWith("data:") || u.startsWith("blob:")) return rt.continue();
   if (u.startsWith("https://eu.i.posthog.com/")) { batches.push({ url: u, type: req.headers()["content-type"], body: req.postData() }); return rt.fulfill({ status: 200, contentType: "application/json", body: '{"status":1}' }); }
   return rt.abort();
 });
@@ -50,6 +52,8 @@ const st = events.find(e => e.event === "tour_exit")?.properties; ok(st && st.ch
 const all = batches.map(x => x.body).join(" ");
 ok(!/Secret Name|Nadia|Sana|Whitcombe|Fairweather|@|Which projects are overdue|pmo\.admin/.test(all), "no names, typed text, e-mail addresses or usernames in what is sent");
 ok(events.every(e => Math.abs(Date.parse(e.timestamp) - Date.now()) < 3 * 864e5), `timestamps are real time, not the demo's calendar (${events[0].timestamp})`);
+{ const n = batches.length, own = await ctx.newPage(); await own.goto(`${here}?role=pmo`); await own.waitForTimeout(6000); await own.close({ runBeforeUnload: true }); await new Promise((r) => setTimeout(r, 1200));
+  ok(batches.length === n, "a copy opened on one's own computer sends nothing"); }
 ok(errs.length === 0, `no errors (${errs.length})`);
 console.log(`\n${pass} pass, ${fail} fail`);
 await b.close(); srv.close();

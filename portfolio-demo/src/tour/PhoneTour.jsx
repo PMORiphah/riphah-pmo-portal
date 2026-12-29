@@ -19,7 +19,7 @@ const CSS = `
 @media (orientation:landscape){.ptour .pt-talk{height:50px}}`;
 
 /** The two ways on, on the last card; the way into the portal stands where "Next" stood, so a finger that taps on goes nowhere else. */
-export const Talk = () => <a className="pt-talk" href={OWNER_URL} target="_blank" rel="noopener noreferrer" data-tour-cta="" onClick={() => track("cta_click", { where: "tour_end" })}>Talk to me on Upwork</a>;
+export const Talk = () => <a className="pt-talk" href={OWNER_URL} target="_blank" rel="noopener noreferrer" data-tour-cta="" onClick={() => track("cta_click", { where: "tour_end" })}>Contact me on Upwork</a>;
 
 export default function PhoneTour({ T, role, out }) {
   const at = useRef({ opened: false, i: 0, seen: new Set() }), cards = useRef(null);

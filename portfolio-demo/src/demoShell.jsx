@@ -127,7 +127,7 @@ export function DemoBar({ role, onRole, onTour, onReset, onCustomise, onStart, o
         <span className="dm-sp" />
         <button type="button" className="dm-b hide-s" data-demo="tour" onClick={then(onTour)}><Icon d={PLAY} /><span>Take the tour</span></button>
         <button type="button" className="dm-b hide-s" data-demo="customise" title="Your name, logo, colours, currency and words" onClick={then(onCustomise)}><Icon d={BRUSH} /><span>Make it yours</span></button>
-        <a className="dm-b key" href={OWNER_URL} target="_blank" rel="noopener noreferrer" data-demo="cta" title={`${OWNER} on Upwork`} onClick={() => track("cta_click", { where: "bar" })}><span>Hire me</span></a>
+        <a className="dm-b key" href={OWNER_URL} target="_blank" rel="noopener noreferrer" data-demo="cta" title={`${OWNER} on Upwork`} onClick={() => track("cta_click", { where: "bar" })}><span>Contact me</span></a>
         <button type="button" className="dm-b dots" aria-label="More about this demo" aria-haspopup="menu" aria-expanded={menu?.is === "more"} data-demo="more" onClick={open("more")}><Icon d={DOTS} style={{ strokeWidth: 2.6 }} /></button>
       </div>
       {menu?.is === "role" && (

@@ -3,16 +3,16 @@
 // sends to PostHog on, unchanged, to the real endpoint (with curl: this test machine's browser has no
 // direct internet access). Then the owner checks the events in PostHog → Activity.
 // Sends real events: run it only when a check is wanted, and filter src = claude-test out of reports.
-import { chromium } from "./pw.mjs"; import http from "node:http"; import fs from "node:fs";
+import { chromium } from "./pw.mjs"; import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-const file = process.argv[2], port = 5220, base = `http://localhost:${port}/`;
-const srv = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html" }); r.end(fs.readFileSync(file)); }).listen(port);
+const html = fs.readFileSync(process.argv[2]), base = "https://capital-projects-portal-demo.vercel.app/";   // answered here, from the file
 const b = await chromium.launch();
 const ctx = await b.newContext({ viewport: { width: 1366, height: 800 } });
 const sent = [];
 await ctx.route("**/*", async (rt) => {
   const req = rt.request(), u = req.url();
-  if (u.startsWith(base) || u.startsWith("data:") || u.startsWith("blob:")) return rt.continue();
+  if (u.startsWith(base)) return rt.fulfill({ status: 200, contentType: "text/html", body: html });
+  if (u.startsWith("data:") || u.startsWith("blob:")) return rt.continue();
   if (u === "https://eu.i.posthog.com/batch/") {
     const body = req.postData() || "";
     let status = "not sent";
@@ -44,5 +44,5 @@ console.log(`${sent.length} batches sent to PostHog, statuses: ${[...new Set(sen
 const count = {}; for (const e of all) count[e] = (count[e] || 0) + 1;
 console.log(`${all.length} events: ${Object.entries(count).map(([k, v]) => `${k} ×${v}`).join(", ")}`);
 console.log(errs.length ? `page errors: ${errs.join(" | ")}` : "no page errors");
-await b.close(); srv.close();
+await b.close();
 process.exit(sent.length && sent.every((s) => s.status === "200") && !errs.length ? 0 : 1);

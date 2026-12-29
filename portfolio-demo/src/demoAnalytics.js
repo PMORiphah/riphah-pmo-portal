@@ -8,10 +8,12 @@
 //
 // Events wait in a queue (sessionStorage, so a role-switch reload loses nothing), are sent in small
 // batches, and the rest goes with navigator.sendBeacon when the page is hidden or closed. Without a
-// project key (local test builds) nothing is sent; window.__DEMO_EVENTS__ keeps a copy for the checks.
+// project key, or in a copy opened on one's own computer, nothing is sent; window.__DEMO_EVENTS__ keeps a copy for the checks.
 /* global __POSTHOG_KEY__ */
 export const ANALYTICS_HOST = "https://eu.i.posthog.com";
-const KEY = typeof __POSTHOG_KEY__ === "string" ? __POSTHOG_KEY__ : "";
+// A copy opened from a disk or on somebody's own computer is not a visit.
+const HERE = location.protocol !== "https:" || /^(localhost|127\.|10\.|192\.168\.|0\.0\.0\.0|\[)/.test(location.hostname);
+const KEY = !HERE && typeof __POSTHOG_KEY__ === "string" ? __POSTHOG_KEY__ : "";
 const Q = "cpp-demo-events", SENT = "cpp-demo-sent", VID = "cpp-demo-vid", SID = "cpp-demo-sid", SRC = "cpp-demo-src";
 const safe = (f, d = null) => { try { return f(); } catch { return d; } };
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");

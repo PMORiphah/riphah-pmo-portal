@@ -97,7 +97,6 @@ export const TODAY_RULES = [
   ["status form: who is e-mailed", "`The PMO and ${others.join(\" and \")} are emailed when you send.` : \"The PMO is emailed when you send.\"", "`In your own portal the PMO and ${others.join(\" and \")} would get an e-mail.` : \"In your own portal the PMO would get an e-mail.\""],
   ["Ask update: who is e-mailed", "{to.length === 1 ? \"is\" : \"are\"} emailed and asked for {need}.", "would get an e-mail in your own portal, asking for {need}."],
   ["update form: who is e-mailed", "`the PMO and ${others.join(\" and \")} are emailed` : \"the PMO is emailed\"", "`in your own portal the PMO and ${others.join(\" and \")} would get an e-mail` : \"in your own portal the PMO would get an e-mail\""],
-  ["the assistant's button covers no Send button", "(compact ? 44 : 62)", "(compact ? 58 : 132)"],
   ["welcome e-mail: whose projects", /(?:Riphah|University)(&rsquo;|')s (FY 2026-27 )?capital projects/g, "the organisation$1s $2capital projects"],
   ["welcome e-mail: which account", /(their|your) (?:Riphah|University) (Google account|account|address)/g, "$1 work $2"],
   ["Monthly Report: shared with", /Each person gets a push and sees the report at their next sign-in\.|People you add get a push and a pop-up at their next sign-in\./g, "They see the report at their next sign-in; in your own portal they also get a notification."],
