@@ -78,7 +78,7 @@ await part("blocked", async () => {
 
 await part("zones", async () => {
   const seen = {}; for (const z of ["America/Los_Angeles", "Asia/Karachi", "Pacific/Auckland"]) { const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, timezoneId: z }), pg = watch(await ctx.newPage()); await pg.goto(base + "?role=pmo"); await inside(pg); const t = {};
-    for (const p of ["log", "upd", "review", "past", "goals"]) { await go(pg, p); await pg.waitForTimeout(500); t[p] = await pg.evaluate(() => document.getElementById("dm-page").innerText.replace(/\b\d+ (min|sec|hour|h|m|s)\w* ago\b/g, "").replace(/\s+/g, " ").slice(0, 6000)); } seen[z] = t; await ctx.close(); }
+    for (const p of ["log", "upd", "review", "past", "goals"]) { await go(pg, p); await pg.waitForTimeout(2200); /* figures count up first */ t[p] = await pg.evaluate(() => document.getElementById("dm-page").innerText.replace(/\b\d+ (min|sec|hour|h|m|s)\w* ago\b/g, "").replace(/\s+/g, " ").slice(0, 6000)); } seen[z] = t; await ctx.close(); }
   const [x, y, w] = Object.values(seen); for (const p of Object.keys(x)) { let i = 0; while (i < x[p].length && x[p][i] === y[p][i] && w[p][i] === y[p][i]) i++; ok(x[p] === y[p] && w[p] === y[p], `time zones: ${p} reads the same everywhere${x[p] === y[p] && w[p] === y[p] ? "" : `: "${x[p].slice(i - 30, i + 40)}" / "${y[p].slice(i - 30, i + 40)}" / "${w[p].slice(i - 30, i + 40)}"`}`); }
 });
 

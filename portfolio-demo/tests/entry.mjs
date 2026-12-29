@@ -86,7 +86,8 @@ for (const size of ["1366x800", "390x844"]) {
   ok(await pg.locator("#front").isVisible() && /Northfield Health/.test(await pg.locator(".f-brand").innerText()), `${tag}: the ⋯ menu leads back to the start screen`);
   await pg.locator('[data-start="highlights"]').click(); await inside(pg); await pg.waitForTimeout(3000);
   ok((await state(pg)).events.some((e) => /^tour/.test(e)), `${tag}: "Take the tour" starts a tour`);
-  if (!phone) { await pg.goto(base + "?role=pmo"); await inside(pg); await pg.keyboard.press("Escape"); await pg.getByRole("button", { name: /Sign out/ }).first().click({ timeout: 8000 }).catch(() => {}); await pg.waitForFunction(() => document.documentElement.dataset.front === "start", null, { timeout: 25000 }).catch(() => {}); ok(await pg.locator("#front").isVisible().catch(() => false), `${tag}: signing out leads to the start screen`); }
+  // (a tour that is left gives its visitor back their own role first: begin afresh)
+  if (!phone) { await pg.evaluate(() => sessionStorage.clear()); await pg.goto(base + "?role=pmo"); await inside(pg); await pg.getByRole("button", { name: /Sign out/ }).first().click({ timeout: 8000 }).catch(() => {}); await pg.waitForFunction(() => document.documentElement.dataset.front === "start", null, { timeout: 25000 }).catch(() => {}); ok(await pg.locator("#front").isVisible().catch(() => false), `${tag}: signing out leads to the start screen`); }
   clean(s, tag); await s.ctx.close();
 }
 
