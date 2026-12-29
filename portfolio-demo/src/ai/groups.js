@@ -10,7 +10,7 @@
 // groupTurn    a question by group, or a turn that goes on with the group answer before → the answer, with `groups` to go on from
 // Conditions are read and tested by talk.js, so "late" means the same here as everywhere else. What the portal does not keep by a
 // group (hours per person, cost overruns per supplier) is said in one sentence; nothing is dropped in silence.
-import { MONTHS, STAGE, brandNow, capital, countOf, listOf, lowWords, money, monthText, sumOf, tableOf, upperFirst, wordsOf } from "./say.js";
+import { NUMBERS, STAGE, brandNow, capital, countOf, listOf, lowWords, money, monthText, rateNow, sumOf, tableOf, upperFirst, wordsOf } from "./say.js";
 import { page, percentDone, yearName } from "./facts.js";
 import { PLAIN, amountOf, group, personIs, readTalk, rowsFor, siteIs, tellTalk, theseTalk } from "./talk.js";
 import { understand } from "./question.js";
@@ -56,7 +56,8 @@ const MEASURES = {
   items: records("items", "item", "items still to arrive", (v, p) => v.items(p.id).filter((d) => !v.arrived(d)).length), changes: records("changes", "change request", "change requests", (v, p) => v.changes(p.id).length),
 };
 const EXTRA = [["photos", / (?:site )?(?:photos?|pictures?|images?)(?= )/], ["documents", / (?:documents?|files?)(?= )/], ["messages", / (?:messages?|comments?|updates?|posts?)(?= )/], ["items", / (?:(?:open|outstanding|missing) )?(?:items?|deliver(?:y|ies))(?: (?:still )?(?:to (?:arrive|come)|missing|outstanding|not arrived|open))?(?= )/], ["changes", / (?:change requests?|pcrs?)(?= )/],
-  ["avg", / (?:average|mean|typical) (?:(?:project )?(?:budget|size|cost|value|project)s?)(?: (?:per|of a|for a) project)?(?= )/], ["progress", / (?:(?:average|overall|mean) )?progress(?= )| (?:furthest|farthest|most advanced)(?: along)?(?= )/],
+  ["avg", / (?:average|mean|typical)(?: (?:(?:project )?(?:budget|size|cost|value|project)s?))?(?: (?:per|of a|for a) project)?(?= )/], ["progress", / (?:(?:average|overall|mean) )?progress(?= )| (?:furthest|farthest|most advanced)(?: along)?(?= )/],
+  ["sharePaid", / how much of (?:the |their |its )?(?:approved )?(?:budget|money)(?: (?:has|have|is|was|been|already|so far))* (?:paid|spent)(?= )/], ["share", / how much of (?:the |their |its )?(?:approved )?(?:budget|money)(?: (?:has|have|is|was|been|already|so far))* released(?= )/],
   ["sharePaid", / (?:share|percentage|percent|part|proportion|rate)(?: of (?:the |their |its )?(?:approved )?(?:budget|money))?(?: (?:that |which )?(?:is|was|has been))? (?:paid|spent)(?= )/], ["share", / (?:(?:share|percentage|percent|part|proportion|rate)(?: of (?:the |their |its )?(?:approved )?(?:budget|money))?(?: (?:that |which )?(?:is|was|has been))? released?|release (?:share|rate|percentage))(?= )/],
   ["rec", / (?:recommended (?:budget|amount|money)|recommendations?|budget recommended(?: by finance)?)(?= )/], ["appr", / (?:(?:approved|sanctioned) (?:budget|amount|money)|budget approved)(?= )/], ["rel", / (?:released (?:budget|amount|money)|budget released)(?= )/], ["paid", / (?:paid (?:budget|amount|money)|budget paid|payments(?: made)?)(?= )/], ["req", / (?:requested (?:budget|amount|money)|budget requested)(?= )/]];
 const risksOf = (level) => ({ id: "risks", level, unit: "n", one: `open ${level ? `${level} ` : ""}risk`, name: `open ${level ? `${level} ` : ""}risks`, most: `the most open ${level ? `${level} ` : ""}risks`, least: `the fewest open ${level ? `${level} ` : ""}risks`, by: `open ${level ? `${level} ` : ""}risks`, col: level ? `${capital(level)} risks` : "Open risks", of: (v, l) => sumOf(l, (p) => v.risks(p.id).filter((r) => !level || r.severity === level).length) });
@@ -65,7 +66,7 @@ const nounOf = (v, conds, n = 2) => {
   const owner = conds.find((c) => c.owner)?.owner, text = conds.some((c) => c.these) ? (n === 1 ? "project of these" : "of these projects") : group(v, n, conds.filter((c) => !c.owner), false).replace(new RegExp(`\\b${n} `), "");
   return owner ? text.replace(/\bprojects?\b/, (m) => `${m} of ${owner}`) : text;
 };
-const countIn = (v, conds) => { const many = nounOf(v, conds), one = nounOf(v, conds, 1); return { id: "count", unit: "n", one, name: many, most: `the most ${many}`, least: `the fewest ${many}`, by: many, col: many.length <= 18 ? upperFirst(many) : "Projects", of: (_, l) => l.length }; };
+const countIn = (v, conds) => { const many = nounOf(v, conds), one = nounOf(v, conds, 1); return { id: "count", unit: "n", one, name: many, most: `the most ${many}`, least: `the fewest ${many}`, by: many, col: many.length <= 18 && !conds.some((c) => c.these) ? upperFirst(many) : "Projects", of: (_, l) => l.length }; };
 
 // What is kept by month, by supplier and by year: rows of their own.
 const live = (v) => v.rows("inventory_items").filter((r) => !r.sap_deleted), inBase = (r) => (r.currency && r.currency !== "PKR" ? 0 : n0(r.total));
@@ -84,7 +85,7 @@ const OWN = {
     planned: { unit: "m", re: / (?:cash ?flows?|planned|plan|budget|money|spend(?:ing)?|expensive|busiest|needed?|amount|forecast)(?= )/, rows: (v, ids) => some(v.rows("project_cashflows"), ids || only(v)), key: (r) => String(r.month).slice(0, 7), val: (r) => n0(r.amount), most: "the largest plan", least: "the smallest plan", name: "planned budget", by: "planned", col: "Planned" },
     finish: { unit: "n", re: / (?:projects? )?(?:that |which )?(?:are |is )?(?:(?:planned )?(?:to )?(?:finish(?:es|ing)?|ends?|ending|due|complet(?:e|es|ing|ion)s?|deadlines?|planned finish(?:es)?)|handed over)(?: projects?)?(?= )/, rows: (v, ids) => some(v.capex, ids, "id").filter((p) => p.end_date && !done(p)), key: (r) => r.end_date.slice(0, 7), val: () => 1, one: "project with its planned finish", most: "the most projects with their planned finish", least: "the fewest projects with their planned finish", name: "planned finishes", by: "open projects by their planned finish", col: "Finishing", from: ["Timeline & Schedule", "schedule"] },
     start: { unit: "n", re: / (?:projects? )?(?:that |which )?(?:are |is )?(?:planned )?(?:to )?(?:start(?:s|ing)?|begin(?:s|ning)?)(?: projects?)?(?= )/, rows: (v, ids) => some(v.capex, ids, "id").filter((p) => p.actual_start_date || p.start_date), key: (r) => (r.actual_start_date || r.start_date).slice(0, 7), val: () => 1, one: "project that starts", most: "the most projects that start", least: "the fewest projects that start", name: "project starts", by: "projects by their start", col: "Starting", from: ["Timeline & Schedule", "schedule"] },
-    paid: { unit: "m", re: / (?:paid|payments?|spent)(?: (?:made|amounts?|out))*(?= )/, rows: paidRows, key: (r) => String(r.paid_on).slice(0, 7), val: (r) => n0(r.net), most: "the most paid", least: "the least paid", name: "payments", by: "paid, after tax,", col: "Paid", extra: [["Payments", (l) => String(l.length)]], from: ["Payments made, on the dashboard"] },
+    paid: { unit: "m", re: / (?:paid|payments?|spent)(?: (?:made|amounts?|out))*(?= )/, rows: paidRows, key: (r) => String(r.paid_on).slice(0, 7), val: (r) => n0(r.net), most: "the largest payments", least: "the smallest payments", name: "payments", by: "paid, after tax,", col: "Paid", extra: [["Payments", (l) => String(l.length)]], from: ["Payments made, on the dashboard"] },
     released: { unit: "m", re: / (?:releases?|released)(?: (?:budgets?|amounts?|money))?(?= )/, rows: (v, ids) => some(v.capex, ids, "id").filter((p) => p.budget_release_date && n0(p.amount_released)), key: (r) => r.budget_release_date.slice(0, 7), val: (r) => n0(r.amount_released), most: "the largest release", least: "the smallest release", name: "released budget", by: "released", col: "Released", extra: [["Projects", (l) => String(l.length)]], from: ["Projects", "proj"] },
   },
   year: {
@@ -106,7 +107,9 @@ const NOT_KEPT = / (hours?|overtime|salar(?:y|ies)|wages?|headcount|staff|employ
 const FILL = / (?:comes?|came|first|ranks?|ranked|ranking|leads?|leading|sort|sorted|order|ordered|compared?|comparison|compares?|holds?|hold|carr(?:y|ies)|each|every|split|broken|down|grouped|group|breakdown|distribution|distributed|spread|overview|number|count|amount|figures?|numbers?|stand|stands|there|where|descending|ascending|table|chart|among|amongst|within|among them|of them|of these|of those|of the|them|those|these|out of|got|place|places|in total|so far|currently|right now|today|now|one|ones|my|our|own|all|has|have|had|having|does|do|did|is|are|was|were|that|which|who|with|the|for|at|in|of|on|to|by|and|per|a|an|it|its|their|any|please|show|me|list|give|tell|make|made|using|use|many|much|how|what|been|be|gets?|same|exactly|only|just|overall|ever|this financial year|this year|then|also|about)(?= )/g;
 const clean = (t) => { let a, b = t; do { a = b; b = b.replace(FILL, " ").replace(/\s+/g, " "); } while (a !== b); return b.trim(); };
 const cut = (t, re) => { const m = re.exec(t); return m ? [m, `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, " ")] : [null, t]; };
-const plainText = (q) => q.full.replace(/ (?:pm|pms) /g, " manager ").replace(/ (?:whats|what is) /g, " what is ");
+const THIS_YEAR = / (?:in |for |of )?(?:this|the current) (?:financial |fiscal )?year(?= )/;
+const plainText = (q) => spoken(/ (?:sites?|managers?|who|stages?|priorit\w+|centres?|regions?|goals?) /.test(q.full) && THIS_YEAR.test(q.full) ? { ...q, full: q.full.replace(THIS_YEAR, "") } : q).replace(/ (?:is |are )?(?:the )?most expensive(?= $)/, " has the most budget").replace(/ (?:the )?most expensive (?=(?:site|manager|stage|region|goal|centre)s? )/, " most budget ");
+const spoken = (q) => (/ (?:suppliers?|vendors?|contractors?|compan(?:y|ies)) /.test(q.full) ? q.full.replace(/ (?:depend|rely|work|buy|purchase|order|deal) (?:on|upon|with|from)(?= )/, "") : q.full).replace(/ (?:i |we )?(?:need|want|would like|am looking for)(?: to (?:know|see|have))?(?: (?:the |some |my |our )?(?:numbers?|figures?|data|information|info))?(?= )/, " ").replace(/ for (?:the |my |our |a )?(?:board(?: meeting)?|meeting|boss|director)(?= )/, "").replace(/ nothing (late|behind|overdue)(?= )/g, " no $1 projects").replace(/ (?:furthest|farthest)(?: along| ahead)?(?= )| most advanced(?= )/g, " most progress").replace(/ (?:are|is|were|was) (?:never|not) (late|behind(?: schedule)?|overdue)(?= )/g, " with no $1 projects").replace(/ (?:do |does |did )?(?:not|never|no) (?:get|gets|got|receive[sd]?|have|has) (?:any )?(?:money|budget|funds?)(?= )/g, " nothing released").replace(/ (?:pm|pms) /g, " manager ").replace(/ (?:whats|what is) /g, " what is ").replace(/ (?:pls|plz|please|kindly|i mean|i meant|to lose|you know|sir|madam|dear|guys|roughly|exactly|we|us|you|did|really|actually|basically|maybe|perhaps|btw|doing|performing|going)(?= )/g, "").replace(/ (?:(most|more) )?(?:loaded|overloaded|busy|workload|work load)(?= )/g, (m, x) => (x ? ` ${x} projects` : " projects")).replace(/ (?:serve|serves|cover|covers|support|supports)(?= )/g, "").replace(/ (?:are|is|stands?) empty(?= )/g, " with no projects").replace(/ busiest(?= (?:manager|site|stage))/, " most projects").replace(/ (?:pay|pays|paying)(?= )/g, " paid ").replace(/  +/g, " ");
 
 /** How a turn begins that goes on with the one before. */
 const OPENER = /^ (?:(?:and|so|but|ok|okay|now|then|great|thanks|well|also|or|yes|no|hm|please) )*(?:(?:what|how) about )?(?:(?:and|the) )*/;
@@ -115,13 +118,18 @@ function named(t, v) {
   for (const kind of KINDS) {
     const W = wordsFor(kind), found = (how, re) => { const m = re.exec(t); return m && { kind, how, m, rest: `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`.replace(/\s+/g, " ") }; };
     if (kind === "site" && / (?:at|in|on) (?:the |that |this )?(?:site|place) /.test(t)) continue;
-    const hit = found("by", new RegExp(` (?:for |of |at |in |on |from |with |does |do |has |have )?(?:each|every|per|by(?: the)?|(?:split|grouped|sorted|broken down|divided|distributed|spread) (?:by|over|across)|across(?: all)?(?: the)?|between(?: all)?(?: the)?|among(?: all)?(?: the)?)(?: of (?:the|our|my))?(?: single| individual)? (?:${W})(?= )`))
+    const hit = found("by", new RegExp(` (?:for |of |at |in |on |from |with |does |do |has |have )?(?:each|every|per|by(?: the)?|(?:split|grouped|sorted|broken down|divided|distributed|spread|shared) (?:by|over|across|between|among)(?: the| our| all)*|across(?: all)?(?: the)?|between(?: all)?(?: the)?|among(?: all)?(?: the)?)(?: of (?:the|our|my))?(?: single| individual)? (?:${W})(?= )`))
       || found("compare", new RegExp(` (?:compare|comparing|comparison of|rank|ranking of|sort|order)(?: me)?(?: all)?(?: of)?(?: the| our| my)? (?:${W})(?= )`)) || found("compare", new RegExp(` (?:${W}) (?:comparison|ranking|compared)(?= )`))
       || found("how many", new RegExp(` how many (?:of (?:the|our|my) )?(?:${W})(?= )`))
       || found("which", new RegExp(` (?:(?:at|in|on|for|by|from|with|of) )?(?:which|what)(?: of (?:the|our|my|these|those))?(?: (?:two|three|\\d))? (?:${W})(?= )`))
       || found("which", new RegExp(`^ (?:(?:show|list|give|tell|name|find|see)(?: me| us)? )?(?:all )?(?:the |our |my )?(?:${W})(?= (?:with(?:out)?|that|who|where|having|which) )`))
       || found("the", new RegExp(` (?:the )(?=(?:\\w+ )?(?:${UP}|${DOWN}|best|worst) (?:\\w+ )?(?:${W}) )`)) && found("the", new RegExp(` (?:${W})(?= )`));
     if (hit && !(kind === "priority" && hit.how === "the" && / (?:first|second|third|top|high|highest|medium|low|lowest|1st|2nd|3rd) priorit/.test(t))) return hit;
+  }
+  // "Top 3 managers by budget", "bottom three sites".
+  for (const kind of KINDS) {
+    const m = new RegExp(`^ (?:(?:the|our|my|show|me|give|us|list|who|which|what|are|is|and|now|name) )*(?:(top|largest|biggest|highest|first|best|busiest)|(bottom|smallest|lowest|last|worst|weakest))(?: (\\d{1,2}|two|three|four|five|six|ten))? (?:${wordsFor(kind)})(?= )`).exec(t);
+    if (m && !(kind === "priority" && !m[3])) return { kind, how: "compare", m, limit: { two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10 }[m[3]] || Number(m[3]) || 0, rest: `${/best|worst|weakest/.test(m[0]) ? (m[1] ? " best" : " worst") : m[1] ? " most" : " least"}${t.slice(m[0].length).replace(/^ (?:by|in|with|for|on)(?: the)? /, " ").replace(/ (?:most|least|largest|smallest) /, " ")}` };
   }
   // "And the managers?", "by stage?" behind another group.
   for (const kind of KINDS) { const m = new RegExp(`^${OPENER.source.replace(/^\^/, "")}(?:by |per |for )?(?:the |all the |all )?(?:${wordsFor(kind)})(?: (?:then|too|please|instead))? $`).exec(t); if (m) return { kind, how: "also", m, rest: " " }; }
@@ -132,16 +140,21 @@ function named(t, v) {
 }
 /** Conditions and measure of the words that are left. → { conds, measure, level, none, sup, rest } */
 function readRest(t, v, kind, from) {
+  if (!GROUPS[kind]?.records) t = t.replace(/ (?:in |for |of )?(?:this (?:financial |fiscal )?year|so far|currently|at the moment|right now|as of today|these days)(?= )/g, "");
   const out = { conds: [], measure: "", level: "", none: false, sup: "", pair: false, rest: "", words: false };
   let m;
   [m, t] = cut(t, / (?:no|not any|without(?: any| an?)?|zero|not have(?: any| an?)?|not a single)(?= (?:\w+ ){0,3}(?:projects?|risks?|photos?|documents?|updates?|messages?|change requests?|payments?|orders?|open orders?) )/); if (m && !/ (?:managers?|proposals?) /.test(t)) out.none = true; else if (m) t = ` ${m[0].trim()}${t}`;
   if (!out.none && !/ projects? /.test(t)) { [m, t] = cut(t, / (?:nothing|no budget|no money|not anything)(?= (?:is |was |has been |have been )?(?:released|paid|approved|requested|planned|ordered) )/); if (m) out.none = true; }
   if (/ late(?:st)? projects? | (?:most|more|fewest|fewer|least|less) late /.test(t)) t = t.replace(/ latest /, " late ");
+  // "Sites with more than 5 projects", "managers with over 100K released": a limit on the group, not on its projects.
+  [m, t] = cut(t, / (more than|over|above|at least|less than|fewer than|under|below|at most|exactly) (\d[\d.,]*|one|two|three|four|five|six|seven|eight|nine|ten) ?(k|m|thousand|million)?(?: (?:dollars?|euros?|pounds?|dirhams?|riyals?|rupees?|usd|eur|gbp|aed|sar|pkr))?(?= (?:\w+ ){0,3}(?:projects?|risks?|photos?|documents?|messages?|updates?|items?|change requests?|orders?|lines?|released|paid|approved|recommended|requested) )/);
+  if (m) { const x = (NUMBERS[m[2]] ?? Number(m[2].replace(/,/g, ""))) * ({ k: 1e3, thousand: 1e3, m: 1e6, million: 1e6 }[m[3]] || 1); out.having = { op: m[1], x, words: `${m[1]} ` }; t = t.replace(/ (?:projects? )?(?=(?:released|paid|recommended|requested) $)/, " "); }
   [m, t] = cut(t, SUP); if (m) { out.sup = m[1] ? "up" : m[2] ? "down" : m[3] ? "best" : "worst"; out.word = m[1] || m[2] || m[3] || m[4]; out.pair = /^(?:more|less|fewer|better|worse|\w+er)$/.test(out.word); }
   // "Projects with high risks" are projects, "high risks" are risks.
   let risky = false;
   if (!v.isManager) [m, t] = cut(t, / projects? (?:with|that have|which have|having|carrying|at) (?:an? |any |the )?(?:open )?(?:high|critical|serious|big|major)(?: or (?:high|critical))? risks?(?= )/); if (m && !v.isManager) { risky = true; t = `${t.trimEnd()} projects `; } else if (!v.isManager) { [m, t] = cut(t, / (?:high|critical|top|serious) risk projects?(?= )/); if (m) { risky = true; t = `${t.trimEnd()} projects `; } }
-  if (risky) out.conds = [PLAIN.risky()];
+  let approved = false; if (/ approved projects? .*(?:cost|costs|worth|budget|money|amount|spent|released?|paid) /.test(t)) { [m, t] = cut(t, / approved(?= projects? )/); approved = !!m; }
+  if (risky || approved) out.conds = [...(risky ? [PLAIN.risky()] : []), ...(approved ? [PLAIN.approved()] : [])];
   if (GROUPS[kind]?.records) {
     // Rows of their own: the measure first, then the conditions of the projects they belong to.
     const set = OWN[kind], order = kind === "supplier" ? ["open", "paid", "orders", "lines", "ordered", "projects"] : kind === "month" ? ["released", "paid", "finish", "start", "planned"] : ["released", "spent", "budget", "projects"];
@@ -151,7 +164,9 @@ function readRest(t, v, kind, from) {
     if (!out.measure && kind === "month" && / projects? /.test(t)) { out.measure = "finish"; t = t.replace(/ projects?(?= )/, " "); }
     if (kind === "year") { t = t.replace(/ (?:in |from )?sap(?= )/, " "); }
   } else {
-    for (const [id, re] of EXTRA) { [m, t] = cut(t, re); if (m) { out.measure = id; t = t.replace(/ projects?(?= )/, " "); break; } }
+    let perProject; [perProject, t] = cut(t, / (?:per|for each|on each|for every) project(?= )/);
+    if (perProject) { const x = cut(t, / (?:recommended )?(?:budget|cost|costs|amount|value|money|size)(?= )/); { const w = / (released|paid|spent|approved|requested) /.exec(t); if (w) { out.kept = `${w[1]} per project`; return out; } } t = x[1]; out.measure = "avg"; }
+    if (!out.measure) for (const [id, re] of EXTRA) { [m, t] = cut(t, re); if (m) { out.measure = id; t = t.replace(/ projects?(?= )/, " "); break; } }
     t = t.replace(/ (?:cost |budget )?overruns?(?= )/, " over budget");
     if (/ priority(?: ones| projects?)? $/.test(t) && !/ (?:top|first|second|third|high|highest|low|lowest|medium|1st|2nd|3rd) priority/.test(t)) return { ...out, rest: "priority" };
   }
@@ -159,7 +174,7 @@ function readRest(t, v, kind, from) {
   if (left || project) {
     // "Released", without a project in the question, asks for the budget; "approved projects" are projects.
     const q = understand(` ${t.replace(/ (?:number|count) of /g, " ").trim()} `, v, {}), read = readTalk(q, project || out.measure ? null : { ask: "figure", field: "rel", conds: [] }, v);
-    out.conds = risky ? [...read.conds, PLAIN.risky()] : read.conds;
+    out.conds = [...out.conds, ...read.conds];
     out.rest = [...read.rest, ...(read.time ? ["time"] : [])].filter((w) => !clean(` ${w} `) ? false : true).join(" ");
     if (q.named.project || q.named.past || q.named.supplier || q.names.unsure.length || q.named.sap || q.named.proposal) out.rest = `${out.rest} name`;
     if (v.isManager && (read.ask === "risks" || / risks? /.test(t))) out.closed = true, out.rest = "";
@@ -168,8 +183,8 @@ function readRest(t, v, kind, from) {
       else if (read.ask === "figure") out.measure = read.field === "worth" || read.field === "same" || read.field === "all" ? "rec" : read.field === "again" ? "share" : read.field;
       else if (read.ask === "progress") out.measure = "progress";
       else if (/^(?:|list|count)$/.test(read.ask)) out.measure = project || read.conds.some((c) => !/^(?:site|manager)$/.test(c.kind)) ? "count" : "";
-      else out.rest = `${out.rest} ${read.ask}`.trim();
-    } else if (!out.rest && !/^(?:|list|count|progress)$/.test(read.ask) && !(read.ask === "figure" && /same|worth/.test(read.field))) out.rest = read.ask;
+      else { out.rest = `${out.rest} ${read.ask}`.trim(); out.vague = true; }
+    } else if (!out.rest && !/^(?:|list|count|progress)$/.test(read.ask) && !(read.ask === "figure" && /same|worth/.test(read.field))) { out.rest = read.ask; out.vague = true; }
     if (out.rest) { const k = NOT_KEPT.exec(` ${out.rest} `); if (k) { out.kept = k[1]; out.rest = ""; } }
   }
   out.words = !!(out.measure || out.conds.length || out.sup);
@@ -181,7 +196,8 @@ export function readGroup(q, v) {
   if (q.named.project || q.named.past || q.named.proposal || q.named.sap || q.named.sapList || q.named.po || q.names.unsure.length) return null;
   const t = plainText(q), g = named(t, v); if (!g) return null;
   if (g.kind === "month" && / (?:this|next|last|each|every) month /.test(t) && g.how !== "by" && g.how !== "which") return null;
-  if (named(g.rest, v)) return { ...g, two: true };
+  const more = named(g.rest, v); if (more && !(g.kind === "manager" && more.how === "who")) return { ...g, two: true };
+  if (more) g.rest = more.rest;
   // "At which stage are they?", "which priority is it?": one thing asks for its own place.
   if (g.how === "which" && /^ (?:(?:and|so) )?(?:is|are|was|were|does) (?:it|they|these|those|the|this|that) /.test(` ${g.rest.trim()} `) && !SUP.test(g.rest) && !/^(?:site|manager)$/.test(g.kind)) return null;
   const own = readRest(g.rest, v, g.kind);
@@ -198,6 +214,7 @@ function count(v, G) {
   if (D.records) { const ids = G.conds.length ? new Set(rowsFor(v, G.conds).map((p) => p.id)) : null; pool = m.rows(v, ids); for (const r of pool) if (m.key(r)) put(m.key(r), r); }
   else {
     pool = rowsFor(v, G.conds);
+    if (G.mode === "without" && G.kind === "stage" && !G.conds.length) for (const k of D.order()) put(k);
     for (const p of rowsFor(v, worldOf(G.conds))) for (const k of D.keys(v, p)) put(k);
     for (const p of pool) { const ks = D.keys(v, p); if (!ks.length) alone.push(p); for (const k of ks) put(k, p); }
   }
@@ -223,21 +240,21 @@ export function tellGroup(v, G) {
   const level = (r) => { const steps = [...new Set(sorted.map((x) => x.value))]; return sorted.filter((x) => x.value === steps[r]); }, lead = level(0);
   const src = [m.from || D.from].map(([label, id]) => page(label, id)), note = G.note ? `${G.note} ` : "";
   const end = (answer, focus = [], order = sorted) => ({ answer: [].concat(answer).filter((x) => x != null).join("\n"), kind: "groups", projects: [], list: [], sources: src, followups: next(v, G, focus, all, m),
-    groups: { ...G, note: "", focus: focus.map((x) => x.key), order: order.map((x) => x.key), members: G.mode === "have" && !G.members ? order.map((x) => x.key) : G.members }, focusRows: focus });
+    groups: { ...G, note: "", limit: 0, having: null, shown: G.limit && order.length > G.limit ? order.slice(0, G.limit).map((x) => x.key) : null, focus: focus.map((x) => x.key), order: order.map((x) => x.key), members: G.mode === "have" && !G.members ? order.map((x) => x.key) : G.members }, focusRows: focus });
   const of = (l) => (m.unit === "p" || l.length > 1 || G.low || total <= l[0].value ? "" : m.unit === "m" ? `, ${Math.round((l[0].value / total) * 100)}% of ${money(total)}` : ` of ${total}`);
   const on = G.measure === "count" || D.records || !G.conds.length ? "" : ` on ${nounOf(v, G.conds)}`;
   const limits = D.records && G.conds.length ? ` on ${nounOf(v, G.conds)}` : on;
 
   // The table: the group, what was asked for, and one or two figures beside it.
-  const beside = D.records ? m.extra || [] : G.measure === "count" ? [["Recommended", (l) => money(sumOf(l, (p) => amountOf(p, "rec")))], ["Released", (l) => money(sumOf(l, (p) => amountOf(p, "rel")))]] : /^(?:rel|share|toRelease)$/.test(G.measure) ? [["Approved", (l) => money(MEASURES.appr.of(v, l))], ...(G.measure === "rel" ? [] : [["Released", (l) => money(sumOf(l, (p) => amountOf(p, "rel")))]]), ["Projects", (l) => String(l.length)]]
+  const beside = D.records ? m.extra || [] : G.measure === "count" ? [["Recommended", (l) => money(sumOf(l, (p) => amountOf(p, "rec")))], ["Released", (l) => money(sumOf(l, (p) => amountOf(p, "rel")))]] : /^(?:rel|share|toRelease)$/.test(G.measure) ? [["Approved", (l) => money(MEASURES.appr.of(v, l))], ...(G.measure === "rel" ? [] : [["Released", (l) => money(sumOf(l, (p) => amountOf(p, "rel")))]]), ...(G.measure === "rel" ? [["Projects", (l) => String(l.length)]] : [])]
     : G.measure === "sharePaid" || G.measure === "toSpend" ? [["Approved", (l) => money(MEASURES.appr.of(v, l))], ["Paid", (l) => money(sumOf(l, (p) => amountOf(p, "paid")))]] : G.measure === "risks" && !G.level ? [["High or critical", (l) => String(sumOf(l, (p) => v.risks(p.id).filter((r) => /high|critical/.test(r.severity)).length))], ["Projects", (l) => String(l.length)]] : [["Projects", (l) => String(l.length)]];
   if (G.conds.some((c) => c.id === "past") && G.measure === "count") beside.splice(0, 1, ["Approved", (l) => money(sumOf(l, (p) => amountOf(p, "appr")))]);
-  const table = (rows) => { const list = rows.slice(0, G.kind === "month" ? 14 : 12); return [tableOf([upperFirst(one), m.col, ...beside.map((c) => c[0])], list.map((x) => [say(x.key), show(m, x.value), ...beside.map((c) => c[1](x.rows))])), ...(rows.length > list.length ? ["", `The first ${list.length} of ${rows.length}.`] : [])]; };
+  const table = (rows) => { const list = rows.slice(0, G.limit || (G.kind === "month" ? 14 : 12)); return [tableOf([upperFirst(one), m.col, ...beside.map((c) => c[0])], list.map((x) => [say(x.key), show(m, x.value), ...beside.map((c) => c[1](x.rows))])), ...(rows.length > list.length ? ["", `The first ${list.length} of ${rows.length}.`] : [])]; };
   const inOrder = natural ? [...full].sort((a, b) => natural.indexOf(a.key) - natural.indexOf(b.key)) : sorted;
   const without = alone.length && G.mode !== "have" && G.measure === "count" ? `${upperFirst(countOf(alone.length, "project"))} ${alone.length === 1 ? "has" : "have"} no ${one}${G.kind === "manager" ? " yet" : ""}.` : null;
   const rest = none.length && none.length <= 6 && !(G.kind === "stage" && G.conds.some((c) => c.kind === "stage")) ? `Without any: ${listOf(names(none))}.` : null;
 
-  if (!full.length && G.members?.length && G.members.length < 5) return end(`${note}${G.members.length === 2 ? "Neither" : "None of them"}: ${bold(G.members.map(say))} ${m.unit === "n" ? `have no ${m.name}` : `have nothing ${m.by.replace(/,.*$/, "")}`}${limits}.`, [], []);
+  if (!full.length && G.members?.length && G.members.length < 5) return end(`${note}${G.members.length === 1 ? "" : G.members.length === 2 ? "Neither: " : "None of them: "}${bold(G.members.map(say))} ${G.members.length === 1 ? "has" : "have"} ${m.unit === "n" ? `no ${m.name}` : `nothing ${m.by.replace(/,.*$/, "")}`}${limits}.`, [], []);
   if (!kept.length || (!full.length && G.mode !== "without")) return end(`${note}${G.measure === "count" ? `No ${one} has any ${nounOf(v, G.conds)}.` : m.unit === "n" ? `No ${one} has any ${m.name}${limits}.` : `Nothing is ${m.by.replace(/,.*$/, "")}${limits} yet, at no ${one}.`.replace(", at no", G.kind === "site" ? ", at no" : ", for no")}`, [], []);
 
   if (G.mode === "without") {
@@ -245,17 +262,24 @@ export function tellGroup(v, G) {
     const g = end(`${note}${none.length === 1 ? `${bold(names(none))} is the only ${one} without ${m.unit === "n" ? m.name : `anything ${m.by.replace(/,.*$/, "")}`}` : `**${countOf(none.length, one, manyName)}** have ${m.unit === "n" ? `no ${m.name}` : `nothing ${m.by.replace(/,.*$/, "")} yet`}: ${bold(names(none))}`}.${full.length ? ` The other ${full.length === 1 ? "one has" : `${full.length} have`} ${m.unit === "n" ? (m.unit === "n" && total === 1 ? "one" : `${total} in total`) : `${show(m, total)} together`}.` : ""}`, none, none);
     g.groups.members = none.map((x) => x.key); return g;
   }
+  if (G.having && G.mode === "have") {
+    const { op, x } = G.having, home = m.unit === "m" ? x * rateNow() : x, ok = { "more than": (y) => y > home, over: (y) => y > home, above: (y) => y > home, "at least": (y) => y >= home, "less than": (y) => y < home, "fewer than": (y) => y < home, under: (y) => y < home, below: (y) => y < home, "at most": (y) => y <= home, exactly: (y) => y === home }[op];
+    const hits = all.filter((r) => r.value != null && ok(r.value)).sort((a, b) => b.value - a.value), what = m.unit === "n" ? `${op} ${x} ${x === 1 ? m.one : m.name}` : m.unit === "m" ? `${op} ${money(home)} ${m.by.replace(/,.*$/, "")}` : `${op} ${x}%`;
+    if (!hits.length) return end(`${note}No ${one} has ${what}${limits}.`, [], []);
+    const g = end(hits.length === 1 ? `${note}Only **${say(hits[0].key)}** has ${what}${limits}: **${show(m, hits[0].value)}**.` : [`${note}**${countOf(hits.length, one, manyName)}** of ${all.length} have ${what}${limits}:`, "", ...table(hits)], hits.length === 1 ? hits : [], hits); g.groups.members = hits.map((r) => r.key); g.groups.limited = true; return g;
+  }
   // One of them: "and Lakeside?"
   if (G.mode === "one") {
-    const x = kept.find((r) => r.key === G.pick); if (!x) return end(`${note}**${say(G.pick)}** has no ${m.unit === "n" ? m.one : "figure"} here.`);
+    const was = !G.was ? null : count(v, { ...G, measure: G.was }), before = was?.rows.find((r) => r.key === G.pick);
+    const x = kept.find((r) => r.key === G.pick); if (!x) return end(`${note}**${say(G.pick)}** has ${m.unit === "n" ? `no ${m.name}` : `nothing ${m.by.replace(/,.*$/, "")}`}${limits}.`);
     const steps = [...new Set([...full].sort((a, b) => b.value - a.value).map((r) => r.value))], r = steps.indexOf(x.value), same = full.filter((y) => y.value === x.value && y !== x);
-    return end(`${note}**${say(x.key)}** ${m.unit === "n" ? `has **${x.value || "no"}** ${x.value === 1 ? m.one : m.name}` : `: **${show(m, x.value)}** ${m.by.replace(/,$/, "")}`.replace("** : **", "**: **")}${limits}${x.value && full.length > 2 ? `: ${r === 0 ? "the most" : r === steps.length - 1 ? "the least" : `${same.length ? "joint " : ""}${RANK[r] || `number ${r + 1}`}`} of ${full.length} ${manyName}${same.length && same.length < 4 ? `, with ${listOf(names(same))}` : ""}` : ""}.`.replace("**: the", "**, the"), [x], [x]);
+    return end(`${note}**${say(x.key)}**${m.unit === "n" ? ` has **${x.value || "no"}** ${x.value === 1 ? m.one : m.name}` : `: **${show(m, x.value)}** ${m.by.replace(/,$/, "")}`}${limits}${before && before.value != null ? `, against ${show(was.m, before.value)} ${was.m.by.replace(/,.*$/, "")}` : ""}${x.value && full.length > 2 ? `: ${r === 0 ? "the most" : r === steps.length - 1 ? "the least" : `${same.length ? "joint " : ""}${RANK[r] || `number ${r + 1}`}`} of ${full.length} ${manyName}${same.length && same.length < 4 ? `, with ${listOf(names(same))}` : ""}` : ""}.`.replace("**: the", "**, the"), [x], [x]);
   }
   if (G.mode === "part") {
-    const pick = (G.focus?.length ? full.filter((x) => G.focus.includes(x.key)) : sorted), sum = sumOf(full, (x) => x.value), part = (x) => `${Math.round((x.value / sum) * 100)}%`;
+    const pick = (G.focus?.length ? full.filter((x) => G.focus.includes(x.key)) : sorted), sum = G.members ? count(v, { ...G, members: null }).total : total, twice = !G.members && sumOf(full, (x) => x.value) > total ? `A project with two ${manyName} counts for both.` : null, part = (x) => `${Math.round((x.value / sum) * 100)}%`;
     if (m.unit === "p" || m.id === "avg" || !pick.length) return end(`${note}That is an average already, so there is no share of a whole to give.`, []);
     if (pick.length <= 3) return end(`${note}${listOf(pick.map((x) => `**${say(x.key)}** has **${part(x)}**`))} of all ${m.unit === "n" ? m.name : `that is ${m.by.replace(/,.*$/, "")}`}${limits}: ${listOf(pick.map((x) => show(m, x.value)))} of ${show(m, sum)}.`, pick);
-    return end([`${note}The share of each ${one} in ${m.unit === "n" ? `${sum} ${m.name}` : `the ${show(m, sum)} ${m.by.replace(/,.*$/, "")}`}${limits}:`, "", tableOf([upperFirst(one), "Share", m.col], sorted.slice(0, 14).map((x) => [say(x.key), part(x), show(m, x.value)]))], []);
+    return end([`${note}The share of each ${one} in ${m.unit === "n" ? `${sum} ${m.name}` : `the ${show(m, sum)} ${m.by.replace(/,.*$/, "")}`}${limits}:`, "", tableOf([upperFirst(one), "Share", m.col], sorted.slice(0, 14).map((x) => [say(x.key), part(x), show(m, x.value)])), ...(twice ? ["", twice] : [])], []);
   }
   if (G.mode === "nth") {
     const l = level(G.nth === -1 ? new Set(sorted.map((x) => x.value)).size - 1 : G.nth), r = G.nth === -1 ? "last" : RANK[G.nth];
@@ -275,6 +299,7 @@ export function tellGroup(v, G) {
       if (a.value === b.value) return end(`${note}Neither has ${G.low ? (m.unit === "n" ? "fewer" : "less") : "more"}: ${bold(names([a, b]))} both have ${a.value ? `**${many(m, a.value)}**` : m.unit === "n" ? `no ${m.one}` : `nothing ${m.by.replace(/,.*$/, "")}`}${limits}.`, []);
       return end(`${note}**${say(a.key)}** has ${G.low ? (m.unit === "n" ? "fewer" : "less") : "more"}: ${a.value ? `**${many(m, a.value)}**` : m.unit === "n" ? `**no ${m.one}**` : "**nothing**"}${m.unit === "n" ? "" : ` ${m.by.replace(/,$/, "")}`}${limits}, against ${b.value ? show(m, b.value) : "none"} for ${say(b.key)}.`, [a]);
     }
+    if (full.length === 1 && none.length && !low) return end(`${note}Only **${say(lead[0].key)}** has ${m.unit === "n" ? m.name : `anything ${m.by.replace(/,.*$/, "")}`}${limits}: **${show(m, lead[0].value)}**.`, lead);
     if (full.length === 1 && !none.length) return end(`${note}There is only one: **${say(lead[0].key)}**, with ${many(m, lead[0].value)}${limits}.`, lead);
     // Nobody is the lowest by being left out: the ones with nothing come first in the sentence.
     const zero = G.low && none.length ? (none.length > 8 ? `${countOf(none.length, one, manyName)} have` : `${bold(names(none))} ${none.length === 1 ? "has" : "have"}`) + ` ${m.unit === "n" ? `no ${m.unit === "n" && none.length === 1 ? m.one : m.name}` : `nothing ${m.by.replace(/,.*$/, "")}${limits} yet`}. Of the others, ` : "";
@@ -284,6 +309,7 @@ export function tellGroup(v, G) {
     if (tie && lead.length === full.length) return end([`${note}${zero || (full.length === kept.length ? "All are level: " : "")}${lead.length > 8 ? `**${countOf(lead.length, one, manyName)}**` : bold(names(lead))} have ${many(m, x)} each${limits}.`, "", ...table(sorted)], zero ? none : []);
     return end([`${note}${zero}${lead.length > 6 ? `**${countOf(lead.length, one, manyName)}**` : bold(names(lead))} ${tie ? "have" : "has"} ${phrase}${limits}: **${show(m, x)}**${tie ? " each" : of(lead)}.`, "", ...table(sorted), ...(without ? ["", without] : [])], zero ? (none.length === 1 ? none : lead) : lead);
   }
+  if (G.mode === "have" && (m.unit === "p" || m.id === "avg")) return tellGroup(v, { ...G, mode: "rank" });
   if (G.mode === "have") {
     const same = lead.length === full.length, count1 = full.length === 1;
     if (count1) return end(`${note}Only **${say(lead[0].key)}** has ${m.unit === "n" ? m.name : `anything ${m.by.replace(/,.*$/, "")}`}${limits}: **${show(m, lead[0].value)}**${G.measure === "count" && lead[0].rows.length <= 4 ? `, ${listOf(lead[0].rows.map((p) => p.name))}` : ""}.`, lead);
@@ -291,7 +317,7 @@ export function tellGroup(v, G) {
   }
   // One line for each of them.
   const mean = m.unit === "p" || m.id === "avg";
-  if (full.length === 1) return end(`${note}Only **${say(lead[0].key)}** has ${m.unit === "n" ? m.name : `anything ${m.by.replace(/,.*$/, "")}`}${limits}: **${show(m, lead[0].value)}**.`, lead);
+  if (full.length === 1) return end(`${note}Only **${say(lead[0].key)}** has ${mean ? "a figure for this" : m.unit === "n" ? m.name : `anything ${m.by.replace(/,.*$/, "")}`}${limits}: **${show(m, lead[0].value)}**.`, lead);
   const first = `${mean ? "the highest is" : m.unit === "m" ? "the largest part is" : "the most are"} ${D.at} ${lead.length > 3 ? countOf(lead.length, one, manyName) : bold(names(lead))} (${show(m, lead[0].value)}${lead.length > 1 ? " each" : ""})`;
   return end([`${note}**${mean ? upperFirst(m.name) : many(m, total)}**${m.unit === "m" && !mean ? ` ${m.by.replace(/,$/, ",")}` : ""}${limits}${m.unit === "m" && !mean ? "," : ""} by ${one}${lead.length === full.length ? `, ${show(m, lead[0].value)} each` : `; ${first}`}:`.replace(/,,+/g, ","), "", ...table(inOrder), ...([without, rest && G.mode === "by" && m.unit !== "p" ? rest : null].filter(Boolean).length ? ["", [without, rest].filter(Boolean).join(" ")] : [])], [], inOrder);
 }
@@ -326,12 +352,12 @@ function fit(G, asked) {
 const settle = (v, G) => {
   // "Best" and "worst" without a measure: the portal gives no marks, so the projects that need attention are counted.
   if (/^(?:best|worst)$/.test(G.sup)) {
-    if (!bad(G) && !good(G)) { if (GROUPS[G.kind].records) { G.low = G.sup === "worst"; } else { G.note = "The portal gives no marks; this counts the projects that need attention."; G.conds = [...G.conds, PLAIN.attention()]; G.measure = "count"; G.low = G.sup === "best"; } }
+    if (!bad(G) && !good(G)) { if (GROUPS[G.kind].records) { G.low = (G.sup === "worst") !== (G.kind === "month"); } else { G.note = "The portal gives no marks; this counts the projects that need attention."; G.conds = [...G.conds, PLAIN.attention()]; G.measure = "count"; G.low = G.sup === "best"; } }
     else G.low = bad(G) ? G.sup === "best" : G.sup === "worst";
   } else if (G.sup) G.low = G.sup === "down";
   return G;
 };
-const start = (G) => ({ conds: [], measure: "", level: "", members: null, mode: "by", low: false, nth: 0, note: "", ...G });
+const start = (G) => ({ conds: [], measure: "", level: "", members: null, mode: "by", low: false, nth: 0, note: "", limit: 0, ...G });
 /** The talk on projects that goes on from a group answer. */
 const talkOf = (v, r) => {
   const G = r.groups, D = GROUPS[G.kind]; if (D.records) return null;
@@ -358,21 +384,37 @@ export function groupsBehind(v, q) {
   return null;
 }
 
+/** The financial year of today, as SAP writes it: "26-27". */
+const yearNow = (v) => { const y = Number(v.today.slice(2, 4)) - (Number(v.today.slice(5, 7)) < 7 ? 1 : 0); return `${y}-${y + 1}`; };
+/** "And second priority?" behind the priorities: the one group these words name. */
+const oneOf = (v, kind, conds) => { const c = conds[0], D = GROUPS[kind]; if (conds.length !== 1 || D.records || !(c.kind === kind || kind === "stage" && /^(?:finance|executive|management|sent|noProposal|closed)$/.test(c.id))) return ""; const keys = [...new Set(rowsFor(v, conds).flatMap((p) => D.keys(v, p)))]; return keys.length === 1 ? keys[0] : ""; };
+const noMarks = (v, ctx) => ({ answer: "I do not rank people, and the portal gives them no marks. It shows what is due, what is late and what was said about it; the judgement stays with you.", kind: "groups", sources: [], projects: [], talk: ctx.talk || null, groups: ctx.groups || null, followups: v.isManager ? ["Which of my projects need attention?"] : [`Which ${lowWords().managers} have late projects?`, `Projects by ${lowWords().manager}`] });
+
 /**
  * q = understand(), ctx = what the turn before was about ({ groups, talk }). → an answer with { groups, talk, on }, { projects talk } or null.
  */
 export function groupTurn(v, q, ctx) {
+  const plainQ = plainText(q);
+  // Judging people is not what a portal is for.
+  if (/ (?:would|should|can|could|shall)(?: (?:i|we|you))? (?:fire|sack|dismiss|promote|get rid of|blame|punish|reward) /.test(q.full) || / (?:rate|score|grade|judge|evaluate|assess) (?:the |our |my |your |these |those )?(?:project )?(?:managers?|people|team|them|him|her)(?= )/.test(plainQ)) return noMarks(v, ctx);
   const prev = ctx.groups || null, g = readGroup(q, v), opened = OPENER.exec(plainText(q))[0].trim().length > 0, talk = ctx.talk?.conds?.length ? ctx.talk : null;
   if (g?.two) return null;
+  const span = / (?:per|by|each|every|which|what|busiest|a) (?:is the )?(?:busiest )?(quarter|weekday|week|day)(?= )/.exec(plainQ);
+  if (span && !g && !/ (?:next|this|last|coming|past) /.test(plainQ) && / (?:projects?|budgets?|payments?|paid|planned|released|finish\w*|busiest|best|worst|most|least) /.test(plainQ)) return { answer: `The portal counts by month and by financial year, not by ${span[1]}.`, kind: "groups", sources: [], projects: [], talk, groups: prev, followups: ["What is planned per month?", "How many projects finish each month?"] };
   if (g) {
     if (g.closed) return closedFor(v, "The risk register is");
     if (g.kept) return notKept(v, g.kind, g.kept);
+    // "Which site is second?"
+    const place = prev?.kind === g.kind && /^ (?:(?:is|are|comes?|came|was|has|the|in|on) )*(second|third|fourth|fifth|last|2nd|3rd)(?: (?:place|one|most|largest|biggest|highest))? $/.exec(` ${(g.rest || "").trim()} `);
+    if (place) return finish(v, { ...prev, was: "", note: "", mode: "nth", focus: undefined, order: undefined, nth: { second: 1, "2nd": 1, third: 2, "3rd": 2, fourth: 3, fifth: 4, last: -1 }[place[1]] });
     if (g.rest) return null;
-    const them = / (?:them|those|these|they|of the (?:late|closed|approved)) /.test(q.full), bare = !g.measure && !g.conds.length;
+    const one = prev?.kind === g.kind && (!g.measure || g.measure === "count") && !g.sup && opened ? oneOf(v, g.kind, g.conds) : "";
+    if (one) return finish(v, { ...prev, was: "", sup: "", note: "", nth: 0, focus: undefined, order: undefined, mode: "one", pick: one, members: null });
+    const them = / (?:them|those|these|they|of it|of that|of this|of the (?:late|closed|approved)) /.test(q.full), bare = !g.measure && !g.conds.length;
     if (g.how === "also" && !prev) return null;
     if (!g.words && g.how === "how many") return null;              // "how many sites are there?"
-    if (GROUPS[g.kind].records && !has(v, g.kind, fit(start({ kind: g.kind }), g.measure || "first").measure)) return null;
-    let G = start({ kind: g.kind, conds: g.conds, level: g.level, sup: g.sup });
+    if (GROUPS[g.kind].records && !(bare && prev?.kind === g.kind) && !has(v, g.kind, fit(start({ kind: g.kind }), g.measure || "first").measure)) { if (g.kind === "month" && !g.measure) g.measure = "finish"; else return null; }
+    let G = start({ kind: g.kind, conds: g.conds, level: g.level, sup: g.sup, limit: g.limit || 0, asMeasure: g.how === "compare" });
     if (bare && (opened || them || !g.sup || prev?.kind === g.kind) && (prev || talk) && g.how !== "compare") {
       // "And the managers?", "by stage?", "who has the most?": the conditions and the measure of the turn before.
       const from = prev || { conds: talk.conds, measure: talk.ask === "figure" && MEASURES[talk.field] ? talk.field : talk.ask === "risks" && !v.isManager ? "risks" : "count", level: talk.level || "" };
@@ -382,12 +424,15 @@ export function groupTurn(v, q, ctx) {
       if (GROUPS[g.kind].records && prev && !GROUPS[prev.kind].records) G.note = OWN[g.kind][from.measure] || G.measure === NEAR[g.kind][from.measure] ? "" : "";
       G.mode = g.sup ? "rank" : prev && /^(?:rank|have)$/.test(prev.mode) ? prev.mode : g.how === "which" && G.conds.length ? "have" : "by"; if (!g.sup && prev) G.low = prev.low;
     } else {
-      if (bare && !g.sup && g.how !== "compare" && g.how !== "by") return null;                     // "which sites do we have?"
+      if (bare && !g.sup && g.how !== "compare" && g.how !== "by" && !/^(?:centre|region|goal|priority)$/.test(g.kind)) return null;                     // "which sites do we have?"
       if (bare && g.how === "compare") return null;                                                // the comparison of ask.js, with everything it knows
       if (them && (prev || talk)) G.conds = [...(prev || talk).conds.filter((c) => !g.conds.some((x) => x.kind === c.kind)), ...g.conds];
       G = fit(G, g.measure || (GROUPS[g.kind].records ? "first" : g.sup && !/^(?:best|worst)$/.test(g.sup) && /largest|biggest|highest|smallest|lowest|larger|bigger|smaller/.test(g.word) ? "rec" : "count"));
-      G.mode = g.none ? "without" : g.sup ? "rank" : g.how === "by" || g.how === "compare" ? "by" : "have";
+      if (g.having) G.having = g.having;
+      if (bare && !g.sup) g.how = "by";
+      G.mode = g.having && !g.sup ? "have" : g.none ? "without" : g.sup ? "rank" : g.how === "by" || g.how === "compare" ? "by" : "have";
     }
+    if (G.kind === "manager" && /^(?:best|worst)$/.test(g.sup) && !bad(G) && !good(G)) return noMarks(v, ctx);
     if (g.sup) settle(v, G);
     return finish(v, G);
   }
@@ -395,41 +440,70 @@ export function groupTurn(v, q, ctx) {
   const t0 = plainText(q), t = ` ${t0.replace(OPENER, " ").trim()} `, words = t.trim().split(" ").length, each = / (?:each|apiece|every one|each one|each of them)(?= )/.test(t);
   if (!prev) {
     // "How many each?" after the projects under review: by their stage, the groups of that answer.
+    const by = each && !/ how much /.test(t) && { who: "manager", where: "site" }[talk?.ask]; if (by && !(by === "manager" && v.isManager)) { const r = readRest(t.replace(/ (?:each|apiece)(?: one| of them)?(?= )/, " "), v, by); if (!r.rest && !r.conds.length) return finish(v, fit(start({ kind: by, conds: talk.conds }), r.measure || "count")); }
     if (each && talk && talk.conds.some((c) => /^(?:review|open|notApproved)$/.test(c.id)) && !/ how much /.test(t)) { const r = readRest(t.replace(/ (?:each|apiece)(?: one| of them)?(?= )/, " "), v, "stage"); if (!r.rest && !r.conds.length) return finish(v, fit(start({ kind: "stage", conds: talk.conds }), r.measure || "count")); }
     return null;
   }
-  const D = GROUPS[prev.kind], go = (more) => finish(v, { ...prev, sup: "", note: "", nth: 0, focus: undefined, order: undefined, ...more });
+  const D = GROUPS[prev.kind], go = (more) => finish(v, { ...prev, was: "", sup: "", note: "", nth: 0, focus: undefined, order: undefined, ...more });
   if (words > 16) return null;
   // Back to the projects.
   if (!D.records && (/^ (?:(?:which|what|show|list|name|see|give|tell|open)(?: me| us)?(?: the| all| all the)? (?:projects?|ones?)|(?:which|what) (?:projects|ones)|(?:show|list|name|see|give)(?: me| us)? (?:them|those|these)(?: projects| all)?|which are (?:those|they|these))(?: (?:are|is|were) (?:those|these|they|that|this|it|included|meant))?(?: (?:exactly|please|then|by name))* $/.test(t))) return { back: true };
   if (/^ (?:what|which) are (?:they|those|these) $|^ (?:show|list|name|tell)(?: me)? (?:them|those) $/.test(t) && !D.records) return { back: true, what: true };
-  if (/^ (?:(?:the )?(?:difference|gap|distance)|by how (?:much|many)|(?:what|how (?:big|large)) is the (?:difference|gap)|how (?:many|much) more)(?: (?:between them|is that|then|exactly))* $/.test(t)) return go({ mode: "gap" });
+  if (/^ (?:(?:the )?(?:difference|gap|distance)|by how (?:much|many)|(?:what|how (?:big|large)) is the (?:difference|gap)|how (?:many|much) more)(?: (?:between (?:them|(?:the )?(?:two|first and (?:the )?second|1st and 2nd))|is that|then|exactly))* $/.test(t)) return go({ mode: "gap" });
   const nth = /^ (?:(?:which|who|what)(?: \w+)? (?:is|has|comes|was|are|come) )?(?:the |in )?(second|third|fourth|fifth|last|next|next one|number (?:two|2|three|3)|2nd|3rd|runner up)(?: one| place| most| largest| biggest| highest| best)?(?: (?:then|please|in line))? $/.exec(t);
   if (nth) { const n = { second: 1, "2nd": 1, "number two": 1, "number 2": 1, "runner up": 1, third: 2, "3rd": 2, "number three": 2, "number 3": 2, fourth: 3, fifth: 4, last: -1, next: prev.mode === "nth" ? prev.nth + 1 : 1, "next one": prev.mode === "nth" ? prev.nth + 1 : 1 }[nth[1]]; return go({ mode: "nth", nth: n }); }
   if (/^ (?:why|why (?:is|are|so|does|do) (?:that|it|this|they|many|few|much|there|he|she|so many|so much|late)(?: so)?(?: (?:so|like that|the case|late|many|few|much|have so many))?|how come|what is the reason|for what reason) $/.test(t)) return { why: true };
-  if (/^ (?:(?:what|which|how (?:much|many|big))(?: is| s)?(?: the| a| of the| of)? (?:share|percentage|percent|per cent|part|total)|(?:as|in) (?:a )?(?:share|percentage|percent))(?: (?:is|are|of|the|that|this|it|they|them|those|all|total|whole|portfolio|for each|each))* $/.test(t) && !/ (?:released|paid) /.test(t)) return go({ mode: "part", focus: prev.focus });
+  if (/^ (?:(?:(?:what|which|how (?:much|many|big))(?: is| s)?(?: the| a| of the| of)? )?(?:share|percentage|percent|per cent|part|total)|(?:as|in) (?:a )?(?:share|percentage|percent))(?: (?:is|are|of|the|that|this|it|they|them|those|all|total|whole|portfolio|for each|each))* $/.test(t) && !/ (?:released|paid) /.test(t)) return go({ mode: "part", focus: prev.focus });
   if (/^ (?:how (?:many|much) is that (?:in total|altogether|together)|(?:in|the) total|(?:all )?together|altogether|(?:what is )?the (?:total|sum)) $/.test(t)) { const { m, total } = count(v, prev), r = go({ mode: "by" }); return { ...r, answer: `${m.unit === "p" ? "Over all" : "Together"}: **${many(m, total)}**${m.unit === "m" ? ` ${m.by.replace(/,$/, "")}` : ""}${prev.conds.length && prev.measure !== "count" ? ` on ${nounOf(v, prev.conds)}` : ""}.` }; }
   // One of the groups by its name: "and Lakeside?" Another site or person: a condition.
   const its = prev.kind === "site" ? q.names.sites : prev.kind === "manager" ? q.names.people.map((x) => x.name) : [];
   const bareNames = !clean(` ${q.s.replace(OPENER, " ").replace(/ (?:compared?|versus|vs|with|against|how|what|about|does|do) /g, " ")} `);
   if (its.length === 1 && bareNames && (opened || words <= 4)) return go({ mode: "one", pick: its[0], members: prev.members?.includes(its[0]) ? prev.members : null });
   if (q.any && !q.names.sites.length && !q.names.people.length) return null;
+  if (/ (?:owe|owed|owing|debts?|unpaid invoices?|invoices? due) /.test(t0) && prev.kind === "supplier") return { ...notKept(v, "supplier", "what is still owed"), groups: prev, talk: ctx.talk || null };
+  // "Is this year better?", "and this month?"
+  if (/^ (?:is|are|was|were) (?:that|this|it|they|those|these) (?:a lot|lots|much|many|high|low|normal|ok|okay|bad|good|big|small|little)(?: or not)? $/.test(t)) return go({ mode: "part", focus: prev.focus });
+  const now = D.order && prev.kind !== "stage" && prev.kind !== "priority" && new RegExp(` (?:this|the current) ${prev.kind} `).test(t) && words <= 6 && !/ projects? /.test(t) ? (prev.kind === "month" ? v.today.slice(0, 7) : yearNow(v)) : null;
+  if (now) return go({ mode: "one", pick: now, members: null });
+  if (/^ (?:(?:what|how much|how many) (?:is|are)?(?: that)? ?)?(?:the )?(?:grand |sub )?(?:total|totals|sum|sum total|in total|altogether|all together|overall)(?: (?:is|of|that|all|them|then|is that))* $/.test(t)) return go({ mode: "by" });
+  // "Who is over 200K?", "only those above 100K": a limit on the group.
+  const lim = / (more than|over|above|at least|less than|fewer than|under|below|at most|exactly) (\d[\d.,]*) ?(k|m|thousand|million)?(?: (?:dollars?|euros?|pounds?|dirhams?|riyals?|rupees?|usd|eur|gbp|aed|sar|pkr|of them))? $/.exec(t);
+  if (lim && /^ (?:(?:who|which|what|only|just|those|these|them|ones?|the|show|me|is|are|has|have|got|with|that|of) )+$/.test(`${t.slice(0, lim.index)} `)) return go({ mode: "have", members: prev.limited ? null : prev.members, having: { op: lim[1], x: Number(lim[2].replace(/,/g, "")) * ({ k: 1e3, thousand: 1e3, m: 1e6, million: 1e6 }[lim[3]] || 1) } });
+  // "And the month after?", "back to all sites", "is he better than the others?"
+  const step = D.order && prev.focus?.length === 1 && / (after|before|next|previous|following|later|earlier) /.exec(t);
+  if (step && words <= 5 && !/ projects? /.test(t)) { const order = D.order(count(v, { ...prev, members: null }).rows.map((x) => x.key)), to = order[order.indexOf(prev.focus[0]) + (/before|previous|earlier/.test(step[1]) ? -1 : 1)]; if (to) return go({ mode: "one", pick: to, members: null }); return { answer: `There is no ${D.one(lowWords())} ${/before|previous|earlier/.test(step[1]) ? "before" : "after"} that one with a figure.`, kind: "groups", sources: [], projects: [], groups: prev, talk: ctx.talk || null, followups: ["Where do we stand overall?"] }; }
+  if (new RegExp(`^ (?:(?:go |back |now |to |for |show |me |with |again ))*(?:all|every)(?: (?:the|of|them|projects?|${wordsFor("site")}|${wordsFor("manager")}|${wordsFor(prev.kind)}))+(?: again)? $`).test(t)) return go({ mode: "by", members: null, conds: prev.conds.filter((c) => !/^(?:site|manager)$/.test(c.kind)) });
+  if (prev.focus?.length === 1 && / (?:better|worse|good|bad)(?: than (?:the )?(?:others?|rest|average|most))? $/.test(t) && !D.records) return go({ mode: "one", pick: prev.focus[0], note: "The portal gives no marks, only figures." });
+  // "What was planned that month?", "how does that compare with the plan?": the one in focus, by another measure.
+  const at = prev.focus?.length === 1 && new RegExp(` (?:for |in |at |of |with |from |by |to )?(?:that|this|the same|its|their) (?:${wordsFor(prev.kind)})(?= )`).exec(t), set = prev.focus?.length === 1 && / compare[sd]? (?:with|to|against) /.test(t);
+  if (at || set) { const x = readRest(` ${t.replace(at ? at[0] : / $/, " ").replace(/ (?:how|what about|compare[sd]?|with|against|to|that|this|it)(?= )/g, "").trim()} `, v, prev.kind); if (!x.rest && x.measure && !x.conds.length && !x.closed) return go({ ...fit({ ...prev }, x.measure), level: x.level, mode: "one", pick: prev.focus[0], was: x.measure !== prev.measure ? prev.measure : "" }); }
   // Anything with a subject of its own starts anew.
   const r = readRest(` ${t.replace(/ (?:each|apiece|every one)(?: one| of them)?(?= )/, " ").replace(/^ (?:by|sort(?:ed)? (?:them |it |that )?by|rank(?:ed)? (?:them |it )?by|order(?:ed)? (?:them |it )?by|in terms of|measured (?:by|in)|according to)(?: the)?(?= )/, " ").replace(/^ (?:which|who|where|what)(?: one| of (?:them|these|those|the two)| two)?(?: (?:has|is|have|are|had|comes))?(?= )/, " ").trim()} `, v, prev.kind);
+  if (/ of (?:his|her|their|its) projects? | (?:his|her|their|its) (?:late |approved |open )?projects? /.test(t0)) return null;
   const own = / (?:which|what|how many|show|list) (?:\w+ ){0,2}projects? (?:are|is|have|has|do|did|was|were|need|will) /.test(t0) && !r.sup && !each || / (?:largest|biggest|smallest|cheapest|most expensive|highest|lowest) project /.test(t0) || / (?:how many|how much) /.test(t0) && !each && !r.sup;
   if (r.closed) return closedFor(v, "The risk register is");
   if (own || r.rest) return r.kept && !own ? notKept(v, prev.kind, r.kept) : null;
   if (r.kept) return notKept(v, prev.kind, r.kept);
-  const conds = [...prev.conds.filter((c) => !r.conds.some((x) => x.kind === c.kind)), ...r.conds], fragment = opened || each || r.sup || / (?:only|just|by) /.test(` ${t0} `) || words <= 3;
+  const conds = [...prev.conds.filter((c) => !r.conds.some((x) => x.kind === c.kind)), ...r.conds], fragment = opened || each || r.sup || /^ (?:which|who)(?: ones?| of them)? (?:has|have|is|are|had) / .test(t) || / (?:only|just|by) /.test(` ${t0} `) || words <= 3;
   if (!fragment) return null;
   let G = { ...prev, conds, level: r.level || (r.measure ? "" : prev.level), sup: r.sup, note: "", nth: 0, focus: undefined, order: undefined };
+  // After "compare them by late projects", "now by open risks" counts all risks, not those of the late projects.
+  if (r.measure && r.measure !== "count" && !r.conds.length && prev.asMeasure && prev.measure === "count") G.conds = prev.conds.filter((c) => /^(?:site|manager|world)$/.test(c.kind));
+  // "And what about second priority?" behind the priorities: that one of them.
+  if (prev.kind === "stage" && t === " approved " && opened) return go({ mode: "one", pick: STAGE.approved, members: null });
+  const one = (!r.measure || r.measure === "count" && !/ projects? /.test(t)) && !r.sup && words <= 7 ? oneOf(v, prev.kind, r.conds) : "";
+  if (one) return go({ mode: "one", pick: one, members: null });
+  if (r.having) return finish(v, { ...fit(G, r.measure || prev.measure), members: prev.limited ? null : prev.members, mode: "have", having: r.having });
   // "And fewer open risks?" counts all risks of the two sites, not those of their late projects.
   if (r.measure && r.measure !== "count" && r.sup && !r.conds.length && prev.members?.length === 2) G.conds = prev.conds.filter((c) => /^(?:site|manager|world)$/.test(c.kind));
+  // Other projects, other groups; "which of these" keeps to the ones that were shown.
+  if (r.conds.length && prev.members && prev.members.length !== 2) G.members = null;
+  if (prev.shown && / of (?:these|those|them) /.test(t0)) G.members = prev.shown;
   if (r.measure) G = fit(G, r.measure); else if (r.conds.length && /^(?:risks)$/.test(prev.measure) === false && GROUPS[prev.kind].records === undefined && prev.measure === "count") G.measure = "count";
   if (each && / how much /.test(t0) && !r.measure) G = measureOf(v, prev).unit === "m" ? G : fit(G, "rec");
   if (each && / how many /.test(t0) && !r.measure && measureOf(v, prev).unit !== "n") G = fit(G, "count");
   if (!r.sup && !each && !r.measure && !r.conds.length) return null;
-  if (r.sup) { G.mode = "rank"; settle(v, G); if (prev.kind === "site" && G.members && G.members.length > 2 && r.conds.length) G.members = null; } else { G.mode = r.none ? "without" : each || prev.mode === "one" || prev.mode === "nth" || prev.mode === "gap" ? "by" : prev.mode === "without" ? "have" : prev.mode; }
+  if (r.sup) { G.mode = "rank"; if (G.kind === "manager" && /^(?:best|worst)$/.test(r.sup) && !bad(G) && !good(G)) return noMarks(v, ctx); settle(v, G); } else { G.mode = r.none ? "without" : each || prev.mode === "one" || prev.mode === "nth" || prev.mode === "gap" ? "by" : prev.mode === "without" ? "have" : prev.mode; }
   if (/^(?:rank|have|by)$/.test(G.mode) && prev.mode === "without") G.members = null;
   return finish(v, G);
 }

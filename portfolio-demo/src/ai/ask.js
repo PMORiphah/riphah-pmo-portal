@@ -10,7 +10,7 @@ import { EXTRA, FIRST } from "./extra.js";
 import { CARDS } from "./cards.js";
 import { aboutDemo, compareSites, howTo, roles, whatICanDo, whereIs } from "./guide.js";
 import { understand } from "./question.js";
-import { markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
+import { PLAIN, markOf, nextTalk, plainQuestion, readTalk, rowsFor, startTalk, swapped, tellTalk, theseTalk } from "./talk.js";
 import { groupProjects, groupTurn, groupsBehind, notKept, readGroup } from "./groups.js";
 import { viewOf } from "./view.js";
 import { findPeriod } from "./period.js";
@@ -117,6 +117,11 @@ function lastResort(v, q, miss) {
 
 /** Turns of phrase the subjects do not know, in the words they do. */
 const SAID = [
+  [/^\W*(?:(?:and|now|please|can (?:i|you)|could (?:i|you)|give|get|export|download|save|show|have|me|it|this|that|them|to|as|in|into|for|an?) )+(?:excel|spreadsheet|xlsx)(?: (?:file|sheet|table|please|too))*\W*$/i, "how do I export to excel"],
+  [/\b(?:do|does) (?:we|you|the portal|it) (?:serve|cover|support)\b/i, "are there"],
+  [/\bwho owns the (critical|high|medium|low) (?:one|risk)s?\b/i, "show the $1 risks"], [/^\W*(?:(?:hi|hello|hey)[\s,.!]+)?(?:i\s?'?m|i am) new(?: here| to this)?[\s,.!:;-]+(?=\w+\W+\w)/i, ""], [/\b(?:the )?big(?:gest)? spenders?\b/i, "who has paid the most"], [/\bcosts? us\b/i, "costs"], [/\bwhat happens (?:at|in|during) (?:the )?((?:finance|executive|management) review)\b/i, "what is $1"],
+  [/^\W*(?:thx|thanks?|ty|cheers)[\s,]+(?:bye|goodbye|good bye|ciao)\W*$/i, "thanks"],
+  [/\bwhat(?:'s|s| is) the damage\b(?: in \w+(?: terms)?)?/i, "how much is that"],
   [/\b(?:done|finished|closed|completed?) but (not (?:yet )?paid|nothing (?:is )?paid)\b/i, "closed and $1"],
   [/\bwhen (?:will|would|is|are) (it|they|this|that|these|those|he|she)((?: (?:project|projects|one|ones))?)(?: be| going to be| all be)* (?:finished|done|completed?|ready|handed over)\b/i, (m, x, y) => `when ${/they|these|those/i.test(x) ? "do" : "does"} ${x}${y} finish`],
   [/\b(?:cost|costs|costing|spent|spending) more than (?:was |it was |they were |is )?(?:planned|budgeted|approved|the budget|their budget)\b/i, "are over budget"],
@@ -291,6 +296,7 @@ export function ask(v, body, me, tables) {
   const said0 = SAID.reduce((s, [re, to]) => s.replace(re, to), there ? (/^\W*(?:and |so )?(?:what|how) about\b/i.test(raw) ? `Tell me about ${there}` : raw.replace(NTH_ONE, there)) : raw), runs = ctx.on?.project && !v.isManager ? v.managers(ctx.on.project.id) : [], noun = NOUN[ctx.topic] || (/payment|paid/.test(` ${ctx.asked || ""}`.toLowerCase()) ? "payment" : "");
   // What only the turn before can explain: "what else does he manage?", "who owns it?", "to whom?", "when was the last one?"
   const text = said0.replace(/^(\W*(?:and |so )?)(?:what|which) (?:else|other projects?|others?) (?:does|do) (?:he|she|they) (?:manage|run|lead|have|handle|look after)\b/i, (m, x) => (runs.length ? `Which projects does ${listOf(runs)} manage` : m)).replace(/^(\W*(?:and |so )?)who owns (?:it|this|that)\b/i, (m, x) => (runs.length ? `${x}who manages it` : m))
+    .replace(/^\W*(?:and |so )?who(?:m)? (?:should|do|can|must|would) (?:i|we) (?:call|ask|contact|phone|write to|talk to|speak to|speak with)\W*$/i, (m) => (ctx.talk?.conds?.length ? "who manages them" : ctx.on?.site ? `who manages the projects at ${ctx.on.site}` : m))
     .replace(/^\W*(?:and |so )?(?:paid )?to whom\b/i, (m) => (noun === "payment" ? "Who received the largest payments" : m)).replace(/\bwhen was the (last|latest|first) one\b/i, (m, x) => (noun ? `when was the ${x} ${noun}` : m)).replace(/^\W*(?:please )?(?:sort|order|rank) (?:them|these|those|the list)(?: all)? by (?:budget|size|amount|cost|value)\b/i, "the 15 largest of them").replace(/^(\W*(?:and |so )?)which project has the (most|least)\W*$/i, (m, x, y) => (ctx.talk?.conds?.length ? `${x}which of them has the ${y}` : m))
     .replace(/^\W*(?:and |but |so )?(?:just |only |show )?(?:me )?(?:the )?(critical|high|medium|low)(?: ones| risks)?\W*$/i, (m, x) => (/ risks? /.test(` ${wordsOf(ctx.asked || "").join(" ")} `) && !ctx.talk?.conds?.some((c) => c.kind !== "risk") && !ctx.on?.project ? `Show me the ${x.toLowerCase()} risks` : m));
   const lost = /^(?:not understood|found)$/;
@@ -331,6 +337,11 @@ export function ask(v, body, me, tables) {
   if (sketch) return done(sketch, q.on);
   const asked = change(text, v, q);
   if (asked) return done(asked, q.on);
+  // "What does finance review mean?" in the middle of a talk asks for the word, not for the projects of the talk.
+  if (/^\W*(?:and |so |but |ok |sorry )*(?:what(?:'s| is| are| does| do| mean| means)?|explain|define)\b/i.test(text) && / (?:mean|means|meaning|stand for|definition|explain|define|(?:finance|executive|management) review(?: stage)? $)/.test(q.full) && !q.any) {
+    const r = fromEngine(v, { question: text.replace(/\bwhat means? (.+)$/i, "what does $1 mean").replace(/^\W*(?:and|so|but|ok|sorry)\s+/i, ""), history: [] }, me, tables, q), at = [["finance", "Finance"], ["executive", "Executive"], ["management", "Management"]].find(([, x]) => r.answer?.startsWith(`**${x} review**`));
+    if (!r.miss && !r.kind) return done({ ...r, engine: true, talk: at ? { conds: [PLAIN[at[0]]()], fresh: [], ask: "list", field: "" } : ctx.talk || null, followups: at ? [`Which projects are at ${at[0]} review?`, "How many projects are at each stage?"] : r.followups }, {});
+  }
   // By site, by manager, by month …: an answer for each group, and the turns that go on with it (groups.js).
   const turn = groupTurn(v, q, ctx), grouped = turn?.back || turn?.why ? groupProjects(v, ctx, turn) : turn;
   if (grouped) { q.back = false; return done(grouped, grouped.on || {}); }
@@ -381,7 +392,7 @@ export function ask(v, body, me, tables) {
     if (and) { const a = known(and[1]), b = known(and[2]); if (a || b) return done(a && b && a.answer !== b.answer ? { ...a, answer: `${a.answer}\n\n${b.answer}`, sources: [...a.sources, ...b.sources].slice(0, 4), projects: [...new Map([...a.projects, ...b.projects].map((x) => [x.id, x])).values()].slice(0, 6) } : a || b, q.on); }
   }
   const lone = readGroup(q, v);
-  if (lone?.rest && !lone.two) return done(notKept(v, lone.kind, lone.rest.split(" ").length < 4 && !/^(?:time|name|where|who|stage|priority|finish|start|risks?|project|budget)$/.test(lone.rest) ? lone.rest : ""), {});
+  if (lone?.rest && !lone.two && lone.how !== "also") return done(notKept(v, lone.kind, !lone.vague && lone.rest.split(" ").length < 4 && !/^(?:time|name|where|who|stage|priority|finish|start|risks?|project|budget)$/.test(lone.rest) ? lone.rest : ""), {});
   return done(lastResort(v, q, r.miss), q.on);
 }
 export { starters };
