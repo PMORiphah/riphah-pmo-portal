@@ -68,7 +68,7 @@ export const review = {
       line.push([L.W - L.M, base - 6], [L.W + 20, base]); return { line: curve(line), area: base };
     } },
     { name: "The path of an approval", draw(p, L, t, D) {
-      const S = [["In preparation", D.stages.prep], ["Finance", D.stages.df], ["Executive Director", D.stages.ed], ["Managing Trustee", D.stages.mt], ["Approved", D.stages.approved], ["Closed", D.stages.closed]], wait = D.stages.df.n + D.stages.ed.n + D.stages.mt.n;
+      const S = [["In preparation", D.stages.prep], ["Finance", D.stages.df], ["Executive Director", D.stages.ed], ["Senior management", D.stages.mt], ["Approved", D.stages.approved], ["Closed", D.stages.closed]], wait = D.stages.df.n + D.stages.ed.n + D.stages.mt.n;
       needs(wait); const v = D.stages.df.v + D.stages.ed.v + D.stages.mt.v, e = p.title(`${cap(count(wait, "project"))} worth *${D.currency} ${short(v)}* ${wait === 1 ? "waits" : "wait"} for a decision.`, { w: L.port ? 770 : 1060 }); p.next(2);
       const max = Math.max(...S.map((s) => s[1].n)), R = (n) => (L.port ? 30 : 30) + Math.sqrt(n / max) * (L.port ? 56 : 72);
       if (L.port) {
@@ -114,7 +114,7 @@ export const review = {
     } },
     { name: "What we need from you", draw(p, L, t, D) {
       const mt = D.stages.mt.top, wait = D.waiting[0], late = D.late[0], A = [];
-      if (mt) A.push([`Decide on ${mt.name}.`, `${D.currency} ${short(mt.df)}, with the Managing Trustee.`]); if (wait) A.push([`Release the first budget for ${wait.name}.`, `Approved with ${D.currency} ${short(wait.bac)}, nothing released yet, start planned for ${day(wait.start)}.`]); if (late) A.push([`Confirm a new finish for ${late.name}.`, `Planned for ${day(late.end)}, ${late.done}% done.`]);
+      if (mt) A.push([`Decide on ${mt.name}.`, `${D.currency} ${short(mt.df)}, with senior management.`]); if (wait) A.push([`Release the first budget for ${wait.name}.`, `Approved with ${D.currency} ${short(wait.bac)}, nothing released yet, start planned for ${day(wait.start)}.`]); if (late) A.push([`Confirm a new finish for ${late.name}.`, `Planned for ${day(late.end)}, ${late.done}% done.`]);
       needs(A.length); const e = p.title(`${cap(count(A.length, "decision"))}, and the plan holds.`, { w: L.port ? 770 : 1200 }).valueOf(); const x = L.M + (L.port ? 26 : 26), y0 = e + (L.port ? 130 : 96), y1 = L.port ? L.H - 300 : 760, step = (y1 - y0) / A.length, line = [[L.port ? x : -20, L.port ? e + 60 : y0 - 44], [x, y0 - 44]]; p.next(2);
       A.forEach(([a, b], i) => { const y = y0 + i * step; line.push([x, y + 10]); p.next(2); p.dot(x, y + 12, L.port ? 11 : 9); const w = L.W - L.M - x - 60, q = p.text(x + 60, y, a, { font: SERIF, size: L.port ? 48 : 40, w, lh: 1.16 }); p.body(x + 60, q + (L.port ? 26 : 18), b, { w, size: L.port ? 30 : 22 }); });
       line.push([x, L.port ? L.H - 240 : L.H + 20]); return { line };

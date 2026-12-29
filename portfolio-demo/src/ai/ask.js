@@ -151,7 +151,7 @@ function notYours(v, text, tables) {
 }
 /** Things of the demo's own bar. */
 function ownBar(v, text) {
-  if (/\b(?:logo|brand\w*|colou?rs?|our name|organi[sz]ation'?s? name|currency|currencies|dollars?|euros?|dirhams?|rupees|pounds|white.?label)\b/i.test(text) && /\b(?:change|set|use|switch|put|own|our|my|different|another|how|can|in)\b/i.test(text) && !/\b(?:project|budget|released|paid|cost)\b/i.test(text)) return { ...reply("Press **Make it yours** in the bar above: name, logo, colours, currency and the words for sites and managers. The whole portal changes at once, my answers too, and it stays in this browser.", ["Can I have this for my company?", "What can you do?"], "demo") };
+  if (/\b(?:logo|brand\w*|colou?rs?|our name|organi[sz]ation'?s? name|currency|currencies|dollars?|euros?|dirhams?|riyals?|rupees|pounds|white.?label)\b/i.test(text) && /\b(?:change|set|use|switch|put|own|our|my|different|another|how|can|in)\b/i.test(text) && !/\b(?:project|budget|released|paid|cost)\b/i.test(text)) return { ...reply("Press **Make it yours** in the bar above: name, logo, colours, currency and the words for sites and managers. The whole portal changes at once, my answers too, and it stays in this browser.", ["Can I have this for my company?", "What can you do?"], "demo") };
   if (/\b(?:connect|integrat\w+|link|work)\b.{0,20}\b(?:to|with)\b.{0,12}\b(?:our|my|your|an?)\b.{0,12}\b(?:erp|sap|system|systems|software|oracle|database|tools?)\b/i.test(text)) return aboutDemo(v, { any: false, full: " connect our systems " });
   return null;
 }
@@ -177,10 +177,10 @@ function scoped(v, r, on, q) {
   const wide = p || /^\*\*[^*]+\*\* (?:manages|runs)/.test(r.answer) ? [] : [v.isManager ? "For all my projects" : "For the whole portfolio"];
   return { ...r, answer: line ? `${line}\n\n${r.answer}` : r.answer, followups: [...wide, ...(r.followups || [])] };
 }
-const CODE_OF = { dollar: "USD", dollars: "USD", usd: "USD", pound: "GBP", pounds: "GBP", sterling: "GBP", gbp: "GBP", dirham: "AED", dirhams: "AED", aed: "AED", rupee: "PKR", rupees: "PKR", pkr: "PKR" };
+const CODE_OF = { dollar: "USD", dollars: "USD", usd: "USD", pound: "GBP", pounds: "GBP", sterling: "GBP", gbp: "GBP", dirham: "AED", dirhams: "AED", aed: "AED", rupee: "PKR", rupees: "PKR", pkr: "PKR", euro: "EUR", euros: "EUR", eur: "EUR", riyal: "SAR", riyals: "SAR", sar: "SAR" };
 /** "How much is that in rupees?": the first amount of the answer before, at the demo's sample rate. */
 function exchanged(v, text, last) {
-  const m = /\b(?:in|to|into) (?:pakistani |us |uae |british )?(usd|gbp|aed|pkr|euros?|eur|sar|dollars?|pounds?(?: sterling)?|dirhams?|rupees?)\W*$/i.exec(text);
+  const m = /\b(?:in|to|into) (?:pakistani |us |uae |british |saudi )?(usd|gbp|aed|pkr|euros?|eur|sar|riyals?|dollars?|pounds?(?: sterling)?|dirhams?|rupees?)\W*$/i.exec(text);
   if (!m || !/^\W*(?:and |so |ok |okay )*(?:(?:how much|what) (?:is|was|are|would) (?:that|this|it|those|they)(?: be)?|(?:convert|show|give|tell)(?: me)? (?:that|this|it|them)|that|the same|in|to)\b/i.test(text)) return null;
   const to = CODE_OF[m[1].toLowerCase().split(" ")[0]], from = brandNow().currency, amount = last && new RegExp(`${from}[\\s\\u00a0](-?[\\d.,]+)([KMB]?)`).exec(last.content), next = ["Where do we stand overall?", "Can I have this for my company?"];
   if (!to) return { ...reply(`The demo knows ${listOf(Object.values(CURRENCIES).map((c) => c.many))}. Press **Make it yours** in the bar above to choose one; in a real setup it is your own currency.`, next, "demo") };

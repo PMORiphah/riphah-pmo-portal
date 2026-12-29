@@ -3,7 +3,7 @@ import { short, count, needs, cap, keep, curve, arc, arch, sheetOf, plane, loop,
 import { curveY } from "./review.js";
 
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
-const DOORS = [["Finance", "Is the budget there, and is the figure right?"], ["Executive Director", "Does it serve the plan of the year?"], ["Managing Trustee", "Shall we do it?"]];
+const DOORS = [["Finance", "Is the budget there, and is the figure right?"], ["Executive Director", "Does it serve the plan of the year?"], ["Senior management", "Shall we do it?"]];
 
 export const approval = {
   id: "approval", title: "How a project is approved", sub: "From one document to a released budget", date: "August 2026", sort: "2026-08-17", cat: "Training", tone: "mist",

@@ -21,7 +21,7 @@ export const TERMS = (() => {
     "df recommended": "**Recommended** is the amount the finance director recommends after checking the request.",
     "df": "**Finance review** is the first step of the approval: the finance director checks what a site asked for. The amount that comes out of it is **recommended**.",
     "ed": "**Executive review** is the Executive Director's decision. It comes after the finance review.",
-    "mt": "**Management review** is the Managing Trustee's decision, the last step before a project is approved.",
+    "mt": "**Management review** is senior management's decision, the last step before a project is approved.",
     "pdd": "A **proposal** is the document in which a project is proposed. Without it, a project can't enter the approval.",
     "pcd": "**Handed over** means that a project is finished and its closing papers are in.",
     "bac": "**BAC** is the approved (sanctioned) budget of a project.",
@@ -312,6 +312,8 @@ In your own portal the assistant understands free questions in plain English (or
   const readNames = text => {
       let raw = String(text).toLowerCase().replace(new RegExp(`\\b${BRAND.currency}\\b|${{
         USD: "us\\$|\\$|\\bdollars?\\b",
+        EUR: "€|\\beuros?\\b",
+        SAR: "\\b(?:saudi )?riyals?\\b",
         GBP: "£|\\bpounds?\\b",
         AED: "\\bdirhams?\\b",
         PKR: "₨|\\brupees?\\b"

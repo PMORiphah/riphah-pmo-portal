@@ -161,7 +161,7 @@ add("I3", "Faculty Housing Rental Block", "Central Office", "ed_review", 4000000
   { portfolio: "investment", su: 48000000 });
 
 const NOTES = {   // the PMO's own line on a project
-  S1: "The proposal came on paper with the vendor's offer; it is entered in the proposal portal by 20 October.", M1: "PKR 3.5M released early for the site survey and the power line, as the Managing Trustee asked.",
+  S1: "The proposal came on paper with the vendor's offer; it is entered in the proposal portal by 20 October.", M1: "PKR 3.5M released early for the site survey and the power line, as senior management asked.",
   E1: "Approved on 29 September. The release follows with the contract, planned for early November.", A12: "Approved on 8 October. The release follows with the award after the survey of 20 October.",
   D2: "Second quotation received on 6 October. With Finance since then.", N13: "Proposal promised for 20 October; place kept in the November review.", N18: "No project manager yet: the vacancy at Lakeside is advertised.",
   N20: "No project manager yet. Student Affairs names a person by the end of October.", M4: "No project manager yet. Trainer hours are clarified with Student Affairs.", A3: "Ten wiring closets were missing on the old plan: see the change request of 12 October.",
@@ -362,7 +362,7 @@ const octId = uid("b4000001");
 const fmtMr = (n) => `${(n / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;
 const sepMt = sep.stages.find(x => x.stage === "mt_review");
 const sepNote = `In September PKR ${fmtMr(sep.month.released)} was released to ${sep.month.released_count} projects (${sep.month.released_list.map(x => x.name).join(" and ")}), `
-  + `and ${sep.moved_to_approved.map(x => x.name).join(" and ")} moved to Approved. The approved budget of the ICU monitors rose by PKR 1.5M after a change request. ${sepMt.count} projects worth PKR ${fmtMr(sepMt.df)} were with the Managing Trustee at month end.`;
+  + `and ${sep.moved_to_approved.map(x => x.name).join(" and ")} moved to Approved. The approved budget of the ICU monitors rose by PKR 1.5M after a change request. ${sepMt.count} projects worth PKR ${fmtMr(sepMt.df)} were with senior management at month end.`;
 const board_reports = [
   { id: augId, title: "Baseline: August 2026", period: "2026-08-01", kind: "reconstructed", status: "published", as_at: periodOf("2026-08").end, note: null,
     figures: aug, calc_version: aug.calc_version, published_by: PMO.id, published_at: "2026-10-02T05:55:30Z", created_by: PMO.id, created_at: "2026-10-02T05:55:30Z", updated_at: "2026-10-02T05:55:30Z" },
