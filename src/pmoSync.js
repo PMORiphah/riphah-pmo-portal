@@ -2,6 +2,7 @@
 // open, it reads the PS Dashboard and E-PDD in the PMO's own sign-in and sends both here. Its portal.js answers these questions when the
 // extension is in this very browser; everywhere else nobody answers and the pages simply follow what comes in.
 import { useEffect, useRef } from "react";
+import { whileSeen } from "./quietCheck.js";
 
 let n = 0;
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,18 +35,8 @@ export function isLate(at, now = Date.now()) {
   return false;
 }
 
-/** Once a minute while the page is being looked at, and when the person comes back to it, asks whether there has been a new reading; then loads anew. */
-export function useFollow(isNews, load) {
+/** Once a minute (or every ms) while the page is being looked at, and when the person comes back to it, asks whether there has been a new reading; then loads anew. */
+export function useFollow(isNews, load, ms = 60_000) {
   const now = useRef(null); now.current = { isNews, load };
-  useEffect(() => {
-    let busy = false;
-    const look = async () => {
-      if (document.hidden || busy) return;
-      busy = true;
-      try { if (await now.current.isNews()) await now.current.load(); } catch { /* no answer: next minute */ }
-      busy = false;
-    };
-    const t = setInterval(look, 60_000); document.addEventListener("visibilitychange", look);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", look); };
-  }, []);
+  useEffect(() => whileSeen(async () => { if (await now.current.isNews()) await now.current.load(); }, ms, { now: false }), [ms]);
 }

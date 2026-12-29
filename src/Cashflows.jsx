@@ -16,6 +16,7 @@ import {
 import { useNear } from "./presence.jsx";
 import { ChartCard, LegendRow, axisTitle, brandPalette, tickInterval, useChartWidth, yAxisWidth, barValueLabel } from "./ds.jsx";
 import { todayRule } from "./dsCharts.jsx";
+import { countOf, whileSeen } from "./quietCheck.js";
 
 // charts.jsx pulls in recharts and is deliberately kept off the critical path
 // (see App.jsx) — it is loaded only after sign-in, when a chart is actually
@@ -181,17 +182,14 @@ export function CashflowsPage({ T, session, supa, isCompact, onSelectProject }) 
     let alive = true;
     const load = () => Promise.all([
       supa("/rest/v1/portfolio_dashboard?select=total_capex", {}, session.access_token),
-      supa("/rest/v1/projects?portfolio=eq.capex&select=id", {}, session.access_token),
-    ]).then(([d, p]) => {
+      countOf(supa, session, "/rest/v1/projects?portfolio=eq.capex&select=id"),
+    ]).then(([d, projects]) => {
       if (!alive) return;
       const total = Number((Array.isArray(d) ? d[0] : d)?.total_capex);
-      if (Number.isFinite(total)) setPort({ total, projects: Array.isArray(p) ? p.length : null });
+      if (Number.isFinite(total)) setPort({ total, projects });
     }).catch(() => {});
-    load();
-    const t = setInterval(load, 60000);
-    const vis = () => { if (document.visibilityState === "visible") load(); };
-    document.addEventListener("visibilitychange", vis);
-    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+    const stop = whileSeen(load, 60000);
+    return () => { alive = false; stop(); };
   }, [supa, session]);
 
   const opts = useMemo(() => {

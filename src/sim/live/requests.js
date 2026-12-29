@@ -29,17 +29,17 @@ const GALLERY_EMBEDS = { projects: "projects", "projects.sectors": "sectors", "p
 const LOOKUP_EMBEDS = { sectors: "sectors", regions: "regions", segments: "segments", cost_centers: "cost_centers" };
 
 export const TEMPLATES = Object.freeze([
-  // ── shell (every screen) ──
+  // ── shell (every screen) ──  The badges ask a small question first (src/quietCheck.js), but in the Simulation they read these whole lists.
   { id: "shell.title", path: "/rest/v1/settings?select=key,value&key=in.(dashboard_title,fiscal_year)", table: "settings", src: "App.jsx:12169" },
   { id: "shell.dashboard", path: "/rest/v1/portfolio_dashboard?select=*", table: "portfolio_dashboard", src: "App.jsx:12124, 3256" },
   { id: "shell.freshness", path: "/rest/v1/activity_log?select=created_at&order=created_at.desc&limit=1", table: "activity_log", src: "App.jsx:12106" },
-  { id: "shell.unread.comments", path: "/rest/v1/comments?select=id,author_id", table: "comments", src: "App.jsx:11827" },
-  { id: "shell.unread.reads", path: "/rest/v1/comment_reads?select=comment_id", table: "comment_reads", src: "App.jsx:11828, 9414, 9455" },
-  { id: "shell.past.reads", path: "/rest/v1/past_chat_reads?select=thread,read_at", table: "past_chat_reads", src: "PastProjects.jsx:236" },
-  { id: "shell.past.pm", path: "/rest/v1/past_pm_messages?select=pm_user_id,past_project_id,author_id,created_at", table: "past_pm_messages", src: "PastProjects.jsx:237" },
-  { id: "shell.past.updates", path: "/rest/v1/past_project_updates?select=past_project_id,author_id,created_at", table: "past_project_updates", src: "PastProjects.jsx:238" },
+  { id: "shell.unread.comments", path: "/rest/v1/comments?select=id,author_id", table: "comments", src: "App.jsx, unread comments" },
+  { id: "shell.unread.reads", path: "/rest/v1/comment_reads?select=comment_id", table: "comment_reads", src: "App.jsx, unread comments and the Updates page" },
+  { id: "shell.past.reads", path: "/rest/v1/past_chat_reads?select=thread,read_at", table: "past_chat_reads", src: "pastUnread.js" },
+  { id: "shell.past.pm", path: "/rest/v1/past_pm_messages?select=pm_user_id,past_project_id,author_id,created_at", table: "past_pm_messages", src: "pastUnread.js" },
+  { id: "shell.past.updates", path: "/rest/v1/past_project_updates?select=past_project_id,author_id,created_at", table: "past_project_updates", src: "pastUnread.js" },
   { id: "shell.reports.mine", path: "/rest/v1/board_report_recipients?user_id=eq.{me}&removed=is.false&select=report_id,seen_at", table: "board_report_recipients", src: "App.jsx:11779" },
-  { id: "shell.review.badge", path: "/rest/v1/epdd_pdds?select=id&is_history=eq.false&seen_at=is.null&queue=neq.removed", table: "epdd_pdds", src: "App.jsx:11806" },
+  { id: "shell.review.badge", path: "/rest/v1/epdd_pdds?select=id&is_history=eq.false&seen_at=is.null&queue=neq.removed", table: "epdd_pdds", src: "App.jsx, the PMO Review badge" },
   // ── Capex Dashboard ──
   { id: "dash.carry", path: "/rest/v1/carry_forward_projects?select=amount", table: "carry_forward_projects", src: "App.jsx:3252" },
   { id: "dash.kpis", path: "/rest/v1/settings?key=eq.dashboard_kpis&select=value", table: "settings", src: "App.jsx:3257" },
