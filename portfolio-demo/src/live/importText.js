@@ -51,7 +51,10 @@ export function importLines(plan, { currency, stageLabel, keep = false, manager 
 
   // ── progress and dates ──
   const begun = says.begun + plan.stageWords.reduce((n, w) => n + w.startSet, 0);
-  if (begun) read.push(`${count(begun, "project")} with work under way ${says_(begun, "counts", "count")} as started on ${says_(begun, "its", "their")} planned start${says.begunToday ? ` (${num(says.begunToday)} without one: today)` : ""}.`);
+  // Where the planned start is missing or still ahead, something else has to serve as the start: say what.
+  const instead = [[says.begunRelease, "on the release of the budget"], [says.begunFinish, "on the planned finish"], [says.begunToday, "today"]].filter(([n]) => n), late = instead.reduce((n, [x]) => n + x, 0), onPlan = begun - late;
+  if (onPlan) read.push(`${count(onPlan, "project")} with work done ${says_(onPlan, "counts", "count")} as started on ${says_(onPlan, "its", "their")} planned start.`);
+  if (late) read.push(`${count(late, "project")} with work done ${says_(late, "has", "have")} no planned start that has passed, so ${says_(late, "it counts", "they count")} as started ${instead.length === 1 ? instead[0][1] : both(instead.map(([n, when]) => `${when} (${num(n)})`))}.`);
   if (says.ended) read.push(`${count(says.ended, "finished project")} ${says_(says.ended, "takes", "take")} the planned finish as the actual finish.`);
   if (says.fullByStage) read.push(`${count(says.fullByStage, "closed project")} without a percentage ${says_(says.fullByStage, "counts", "count")} as 100% done.`);
   if (facts.shares.length) read.push(`${quoted(facts.shares)} holds shares: 0.35 is read as 35%.`);

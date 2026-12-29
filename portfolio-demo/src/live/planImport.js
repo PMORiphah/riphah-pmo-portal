@@ -56,7 +56,7 @@ export function planImport(read, portal, ctx) {
   const { hits, gone } = matchProjects(rows, portal.projects), isSample = ctx.isSample || (() => false);
   // The sample's investment projects are part of the sample: they go when none of its projects is in the list.
   const investments = [...hits.values()].some(isSample) ? [] : portal.projects.filter((p) => !isCapex(p) && isSample(p));
-  const says = { approvedByBudget: 0, heldBack: 0, begun: 0, begunToday: 0, ended: 0, typed: 0, fullByStage: 0, worked: 0, workedDone: 0, workedBudget: 0, noStage: 0,
+  const says = { approvedByBudget: 0, heldBack: 0, begun: 0, begunRelease: 0, begunFinish: 0, begunToday: 0, ended: 0, typed: 0, fullByStage: 0, worked: 0, workedDone: 0, workedBudget: 0, noStage: 0,
     budgetForRecommended: false, noProgress: false, otherManager: 0 };
   const stageWords = new Map(), priorityWords = new Map(), odd = new Map(), people = new Map();
   const nameOfUser = new Map(portal.managers.map((u) => [u.id, u.full_name])), knownPeople = new Set(portal.managers.map((u) => key(u.full_name)));
@@ -120,8 +120,9 @@ export function planImport(read, portal, ctx) {
       else if (!works && row.word) row.word[start ? "startAhead" : "startNone"]++;
     }
     if (works && !row.keepStart && !f.actual_start_date && !was?.actual_start_date) {
-      f.actual_start_date = startPassed ? start : end && end < today ? end : today;
-      says.begun++; if (!startPassed) says.begunToday++;
+      const release = now("budget_release_date"), released = !!release && release <= today && !(end && end < release), over = !!end && end < today;
+      f.actual_start_date = startPassed ? start : released ? release : over ? end : today;
+      says.begun++; if (!startPassed) says[released ? "begunRelease" : over ? "begunFinish" : "begunToday"]++;
     }
     if (row.worked && !works && startPassed && !row.keepStart && !f.actual_start_date) { f.actual_start_date = start; says.begun++; }
     if (done && end && end < today && !row.keepEnd && !f.actual_end_date && !was?.actual_end_date && !(was && (was.workflow_stage === "closed" || was.pct_complete >= 100))) { f.actual_end_date = end; says.ended++; }

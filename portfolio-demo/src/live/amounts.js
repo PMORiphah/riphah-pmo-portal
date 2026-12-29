@@ -5,9 +5,15 @@
 const KNOWN = [["PKR", /pkr|₨|\brs\b|\brupees?\b/i], ["USD", /usd|us\$|\bdollars?\b|(^|[^a-z])\$/i], ["GBP", /gbp|£|\bpounds?\b|\bsterling\b/i],
   ["AED", /aed|د\.إ|\bdirhams?\b/i], ["EUR", /eur|€/i],
   ["SAR", /(^|[^a-z])sar(?![a-z])|\briyals?\b|﷼/i]];
-const OTHER = /(?:^|[^a-z])(chf|cad|aud|nzd|sek|nok|dkk|pln|czk|huf|ron|try|inr|qar|omr|kwd|bhd|egp|zar|ngn|kes|bdt|lkr|sgd|hkd|myr|thb|idr|php|jpy|cny|rmb|krw|ils|mxn|brl|rub|zł|kr|(?:a|au|c|ca|nz|hk|s|r)\$)(?![a-z])|([₺₹¥₩₪₽])/i;
-const SIGNS = { "₺": "TRY", "₹": "INR", "¥": "JPY", "₩": "KRW", "₪": "ILS", "₽": "RUB", "zł": "PLN", kr: "kr", "a$": "AUD", "au$": "AUD", "c$": "CAD", "ca$": "CAD",
-  "nz$": "NZD", "hk$": "HKD", "s$": "SGD", "r$": "BRL", "€": "EUR", "£": "GBP", "$": "USD", "us$": "USD", "₨": "PKR", "﷼": "SAR" };
+const CODES = "chf|cad|aud|nzd|sek|nok|dkk|isk|pln|czk|huf|ron|bgn|rsd|uah|gel|kzt|inr|lkr|bdt|npr|qar|omr|kwd|bhd|jod|lbp|iqd|egp|mad|dzd|tnd|zar|ngn|ghs|kes|ugx|tzs|rwf|etb|xof|xaf|sgd|hkd|twd|myr|thb|idr|php|vnd|jpy|cny|rmb|krw|ils|mxn|brl|ars|clp|cop|pen|rub";
+const OTHER = new RegExp(`(?:^|[^a-z])(${CODES}|try|zł|kr)(?![a-z])|([₺₹¥₩₪₽])`, "i");
+// Currencies written out, or as a dollar of another country, as their codes: "Canadian dollars" are no US dollars.
+const SPOKEN = [[/\bcfa francs?\b/gi, "XOF"], [/\b(?:swiss )?francs?\b|\bsfr\b\.?/gi, "CHF"], ...Object.entries({ canadian: "CAD", australian: "AUD", "new zealand": "NZD", singapore: "SGD", "hong kong": "HKD", taiwan: "TWD" }).map(([w, code]) => [new RegExp(`\\b${w} dollars?\\b`, "gi"), code]),
+  [/\bindian rupees?\b/gi, "INR"], [/\bsri lankan? rupees?\b/gi, "LKR"], [/\bnepal(?:i|ese) rupees?\b/gi, "NPR"], [/\begyptian pounds?\b/gi, "EGP"], [/\bqatari (?:riyals?|rials?)\b/gi, "QAR"], [/\bomani (?:riyals?|rials?)\b/gi, "OMR"], [/\bmoroccan dirhams?\b/gi, "MAD"],
+  [/\bkuwaiti dinars?\b/gi, "KWD"], [/\bbahraini dinars?\b/gi, "BHD"], [/\bjordanian dinars?\b/gi, "JOD"], [/\b(?:turkish )?liras?\b/gi, "TRY"], [/\bswedish kron(?:a|or)\b/gi, "SEK"], [/\bnorwegian kroner?\b/gi, "NOK"], [/\bdanish kroner?\b/gi, "DKK"], [/\bzloty(?:ch|s)?\b/gi, "PLN"],
+  [/\byen\b/gi, "JPY"], [/\b(?:yuan|renminbi)\b/gi, "CNY"], [/\brands?\b/gi, "ZAR"], [/(^|[^a-z])(ca?|au?|nz|hk|s|r)\$/gi, (all, before, land) => before + { c: "CAD", ca: "CAD", a: "AUD", au: "AUD", nz: "NZD", hk: "HKD", s: "SGD", r: "BRL" }[land.toLowerCase()]]];
+export const withCodes = (text) => SPOKEN.reduce((t, [re, code]) => t.replace(re, code), String(text));
+const SIGNS = { "₺": "TRY", "₹": "INR", "¥": "JPY", "₩": "KRW", "₪": "ILS", "₽": "RUB", "zł": "PLN", kr: "kr", rmb: "CNY", "€": "EUR", "£": "GBP", "$": "USD", "us$": "USD", "₨": "PKR", "﷼": "SAR" };
 /** The three-letter code of a currency sign or word. */
 export function currencyCode(sign) {
   const s = String(sign).toLowerCase().replace(/\s/g, "").replace(/\.$/, "");
@@ -26,14 +32,14 @@ const bare = (v) => String(v).replace(/pkr|usd|gbp|aed|eur(?:os?)?|sar(?![a-z])|
 export function amountCell(cell) {
   if (!cell) return {};
   if (typeof cell.v === "number") {
-    const format = String(cell.z ?? ""), plain = format.replace(/\[\$([^\]-]*)[^\]]*\]/g, "$1");
+    const format = withCodes(cell.z ?? ""), plain = format.replace(/\[\$([^\]-]*)[^\]]*\]/g, "$1");
     const locale = /\[\$([^\]-]+)/.exec(format)?.[1].trim(), other = OTHER.exec(locale || plain);
     const known = KNOWN.find(([, re]) => re.test(locale || plain))?.[0];
     const tail = /[0#?](,*)(k|m|mm|mn|mln|mio|bn|mrd)?\.?$/i.exec(plain.split(";")[0].replace(/[_*]./g, "").replace(/["\\\s]|usd|gbp|aed|pkr|eur|sar|us(?=\$)|[$£₨€﷼]/gi, ""));
     return { currency: known || (other ? currencyCode(other[1] || other[2]) : locale ? currencyCode(locale) : null),
       scale: tail?.[2] ? scaleOf(tail[2]) / 1e3 ** tail[1].length : null, down: tail && !tail[2] ? 1e3 ** tail[1].length : 1 };
   }
-  const said = String(cell.v), other = OTHER.exec(said);
+  const said = withCodes(cell.v), other = OTHER.exec(said);
   let text = bare(other ? said.replace(other[1] || other[2], "") : said).replace(/\/-$/, "");
   const minus = /^\((.*)\)$/.exec(text);                          // accountants write a minus as (1,250)
   if (minus) text = "-" + minus[1];
@@ -91,15 +97,15 @@ export function splitUnit(heading) {
   }
   return name === heading ? null : { name, currency, scale: scale || 1 };
 }
-const FOREIGN_HEAD = /^(.+?)[ ,:–-]*(?:\bin )?[([]? ?(eur|euros?|€|chf|cad|aud|nzd|sek|nok|dkk|pln|czk|huf|ron|try|₺|inr|₹|sar|qar|omr|kwd|bhd|egp|zar|ngn|kes|bdt|lkr|sgd|hkd|myr|thb|idr|php|jpy|¥|cny|rmb|krw|ils|mxn|brl)(?: ?(m|mn|mln|mio|millions?|k|thousands?|['’]?0{3}s?))?\.? ?[)\]]?$/i;
+const FOREIGN_HEAD = new RegExp(`^(.+?)[ ,:–-]*(?:\\bin )?[([]? ?(${CODES}|eur|euros?|€|try|[₺₹¥₩₪₽])(?: ?(m|mn|mln|mio|millions?|k|thousands?|['’]?0{3}s?|lakhs?|lacs?|crores?|cr))?\\.? ?[)\\]]?$`, "i");
 /** "Budget (CHF m)" → { name: "Budget", currency: "CHF", scale: 1e6 }: a currency the demo has no rate for. */
 export function foreignUnit(heading) {
   const m = FOREIGN_HEAD.exec(heading);
-  return m ? { name: m[1], currency: currencyCode(m[2]), scale: m[3] ? (/^m/i.test(m[3]) ? 1e6 : 1e3) : 1 } : null;
+  return m ? { name: m[1], currency: currencyCode(m[2]), scale: m[3] ? scaleOf(m[3]) : 1 } : null;
 }
 
 const LINE = (() => {
-  const cur = "(usd|us ?\\$|u\\.s\\. dollars?|us dollars?|dollars?|\\$|gbp|£|pounds? sterling|pounds?|aed|dirhams?|pkr|rs\\.?|₨|rupees?|euros?|eur|€|sar|(?:saudi )?riyals?|chf)";
+  const cur = "(usd|us ?\\$|u\\.s\\. dollars?|us dollars?|dollars?|\\$|gbp|£|pounds? sterling|pounds?|aed|dirhams?|pkr|rs\\.?|₨|rupees?|euros?|eur|€|sar|(?:saudi )?riyals?|" + CODES + ")";
   const mul = "(millions?|mln|mio|thousands?|['’‘]?000['’‘]?s?)", start = "(?:^|[\\s([:,;–-])", end = "(?=$|[\\s)\\].,;:])";
   const what = "(?:amounts?|figures?|values?|numbers?|budgets?|costs?|sums?|prices?|money|currency|units?|all)";
   return [
@@ -111,10 +117,10 @@ const LINE = (() => {
 })();
 /** A line above the table that sets the unit ("All figures in USD thousands") → { said, currency, scale } or null. */
 export function unitLine(text) {
-  const s = String(text).replace(/\s+/g, " ").trim();
+  const s = String(text).replace(/\s+/g, " ").trim(), read = withCodes(s);
   if (s.length > 160) return null;
   for (const [re, c, m] of LINE) {
-    const hit = re.exec(s);
+    const hit = re.exec(read);
     if (hit) return { said: s.slice(0, 70), currency: c ? currencyCode(hit[c]) : null, scale: m ? (/^m/i.test(hit[m]) ? 1e6 : 1e3) : null };
   }
   return null;
@@ -122,15 +128,17 @@ export function unitLine(text) {
 
 // ── lines with totals ──
 export const isTotal = (v) => /^(grand |sub ?|overall )?totals?$|^(sum|(gesamt|zwischen)?summe|gesamt|insgesamt)$/i.test(String(v ?? "").replace(/\([^)]*\)|\b(all|projects?|amounts?|budgets?|costs?|capex|usd|gbp|aed|eur|pkr|million|m)\b|[\d.,:=-]/gi, "").replace(/\s+/g, " ").trim());
+// What may stand behind "Total" in a line that is nothing but a total: "Total capital programme FY 27", "Total Phase 2 (USD)".
+const PLAIN_TOTAL = /^(?:overall |net |project |programme |program |portfolio )?totals?(?:[ ,:–-]+(?:all|the|of|for|and|capital|capex|projects?|programmes?|programs?|portfolio|plan(?:ned)?|budgets?|costs?|amounts?|values?|spend|spent|expenditure|funding|investments?|works|schemes?|approved|requested|recommended|released|committed|fy|financial|fiscal|year|usd|gbp|aed|eur|pkr|sar|excl|incl|vat|(?:phase|section|area|region|group|lot|block|stage|part|category|page|sheet) [\w-]{1,12}|[\d./()-]+))*[ .:]*$/i;
 /**
  * What makes a row a line with totals ("Total", "Sub-total Phase 1", "Total for Westfield"), or "". A project named "Total Station T-5"
- * with its own ID is none. bare: the row holds nothing but amounts beside this text, so "Total programme" is one too.
+ * with its own ID is none. bare: the row holds nothing but amounts beside this text; adds: they are the sum of the rows above it.
  */
-export function totalsLine(code, name, bare = false) {
+export function totalsLine(code, name, bare = false, adds = false) {
   const [c, n] = [code, name].map((v) => String(v ?? "").trim()), said = [c, n].filter((v) => v && v !== "-" && v !== "–");
   if (isTotal(c)) return c;
   if (isTotal(n) && !(/[a-z]/i.test(c) && /\d/.test(c))) return n;
   if (said.length !== 1) return "";
   if (/\btotals?$|^((sub|grand)[ -]?)?totals? (for|of)\b|^(sub|grand)[ -]?totals?\b/i.test(said[0])) return said[0];
-  return bare && /^(overall |project |programme |program |portfolio )?totals?\b/i.test(said[0]) ? said[0] : "";
+  return bare && (adds || PLAIN_TOTAL.test(said[0]) || /^(overall|average|mean|balance|variance|difference|check ?sum|\d+ (projects?|schemes?|items?|rows?))$/i.test(said[0])) ? said[0] : "";
 }
