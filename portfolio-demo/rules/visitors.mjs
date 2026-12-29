@@ -43,6 +43,8 @@ export const VISITOR_RULES = [
   ["hint fits: past projects", 'placeholder="Search name, ID, campus or manager…"', 'placeholder="Search name or manager…"'],
   ["hint fits: PMO Review", 'placeholder="Search PDD number, project, initiator…"', 'placeholder="Search PDDs…"'],
 
+  ["one title for the finance director", /Director Finance/g, "Finance Director"],
+
   // ── where a project was opened from ──
   ["project: the page it was opened from", 'subtitle:`From ${returnPage === "perf" ? "Performance" : "Projects"}`', 'subtitle:`From ${returnPage === "cmd" ? portal.title : PAGE_TITLES[returnPage]?.title || "Projects"}`'],
   ["project: and the way back", 'returnLabel={returnPage === "perf" ? "Performance" : "Projects"}', 'returnLabel={returnPage === "cmd" ? portal.title : PAGE_TITLES[returnPage]?.title || "Projects"}'],

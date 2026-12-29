@@ -192,6 +192,7 @@ const unquote = (v) => {
 // "(a,b,\"c,d\")" or "{a,b}" -> ["a","b","c,d"]
 const listOf = (v) => {
   const t = String(v).trim();
+  if (t[0] === "[") { try { return JSON.parse(t).map(String); } catch { /* not a JSON list */ } }
   const inner = /^[({]([\s\S]*)[)}]$/.exec(t);
   return splitTop(inner ? inner[1] : t).map(unquote);
 };
