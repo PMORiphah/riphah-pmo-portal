@@ -29,7 +29,7 @@ files_of() {   # every page file a build can ask for, starting from its main fil
 # The switches this release goes out with: on, off, or preview (= on /preview/ only). Change a line only when the PMO decides otherwise.
 WANT="src/backendCheck.js KNOWN_OUTAGE off
 src/sapFlags.js SAP_ON on
-src/allProjects/flags.js ALL_PROJECTS_ON preview
+src/allProjects/flags.js ALL_PROJECTS_ON on
 src/pauseFlags.js TOURS_ON off|preview
 src/pauseFlags.js SIMULATION_ON off|preview
 supabase/functions/send-welcome-email/email.ts TOURS_ON off
