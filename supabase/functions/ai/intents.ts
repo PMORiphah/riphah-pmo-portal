@@ -107,8 +107,9 @@ export function pddBlock(rows: Row[]): string {
   for (const r of live) byStatus.set(String(r.epdd_status ?? "unknown"), (byStatus.get(String(r.epdd_status ?? "unknown")) ?? 0) + 1);
   const line = (r: Row) => `- ${r.pdd_number} | ${clipS(r.project_name, 80)} | ${r.campus ?? ""} | E-PDD status ${r.epdd_status ?? ""} | ${r.queue === "manage" ? "WAITING ON PMO (Manage PMO Form)" : "not waiting on PMO"} | ${r.project_type ?? ""} | grand total ${r.grand_total != null ? fig(r.grand_total) : "-"} ${r.currency ?? ""} | received ${String(r.received_at ?? "").slice(0, 10)}${r.linked_project_id ? " | linked to a plan project" : ""}`;
   const recent = [...live].sort((a, b) => String(b.received_at ?? "").localeCompare(String(a.received_at ?? ""))).slice(0, 30);
-  return `<pdd_review note="PDDs read from the E-PDD portal for PMO Review; counts computed in code; authoritative. 'Waiting on PMO review' = queue Manage PMO Form only. E-PDD statuses (PMO Approved, All Approved, Not Approved…) are the E-PDD portal's own; they are not portal project stages.">\n` +
+  return `<pdd_review note="PDDs read from the E-PDD portal for PMO Review; counts computed in code; authoritative. 'Waiting on PMO review' = queue Manage PMO Form only. E-PDD statuses (Head PMO Approved, All Approved, Not Approved…) are the E-PDD portal's own; they are not portal project stages. A PDD is approved on E-PDD once the Head PMO has approved it (older ones: the PMO); only then does SAP's cycle begin: DF, ED and MT review, then approved.">\n` +
     `PDDs on record: ${live.length}. Waiting on PMO review now: ${waiting.length}${waiting.length ? `: ${waiting.map((r) => `${r.pdd_number} ${clipS(r.project_name, 60)}`).join("; ")}` : " (none)"}.\n` +
+    `Approved on E-PDD (Head PMO Approved, PMO Approved or All Approved): ${live.filter((r) => /^(?:(?:head )?pmo|all) approved$/i.test(String(r.epdd_status ?? "").trim())).length}\n` +
     `By E-PDD status: ${[...byStatus].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join("; ")}\n` +
     `Not Approved on E-PDD: ${byStatus.get("Not Approved") ?? 0}: ${live.filter((r) => r.epdd_status === "Not Approved").map((r) => `${r.pdd_number} ${clipS(r.project_name, 50)}`).join("; ") || "none"}\n` +
     `Most recently received (newest first):\n${recent.map(line).join("\n")}\n</pdd_review>`;
@@ -134,7 +135,7 @@ export function pastBlock(rows: Row[], latest: Map<string, Row>): string {
       (u ? ` | latest status ${String(u.created_at).slice(0, 10)} by ${u.author_name}: ${u.pct_complete != null ? u.pct_complete + "% · " : ""}${clipS(u.justification || u.body, 160)}` : "") +
       (r.notes ? ` | notes: ${clipS(r.notes, 120)}` : "");
   };
-  return `<past_projects note="projects of earlier fiscal years (Open Past Projects page); counts and totals computed in code; authoritative">\n` +
+  return `<past_projects note="projects of earlier fiscal years (Past Projects page); counts and totals computed in code; authoritative">\n` +
     `All past projects: ${rows.length} | ${t(rows)}\nStill open: ${open.length} | ${t(open)}\nOpen (status open): ${by("open").length}; closing: ${by("closing").length}; closed: ${by("closed").length}\n` +
     `No progress: ${noProg.length}: ${noProg.map(lbl).join(" | ") || "none"}\nOn hold: ${onHold.length}: ${onHold.map(lbl).join(" | ") || "none"}\n` +
     `Open past projects, oldest budget release first:\n${[...open].sort((a, b) => String(a.budget_release_date ?? "9").localeCompare(String(b.budget_release_date ?? "9"))).map(line).join("\n")}\n</past_projects>`;

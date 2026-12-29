@@ -254,7 +254,8 @@ export function plannerPrompt(v: Vocab, today: string, todayIso: string): string
     "  'this month' = the current month; empty = the whole year. 'Which month is highest' = op rank.",
     "kpi: for intent kpi only.",
     "pdd_filter (intent pdds): waiting = waiting for the PMO in Manage PMO Form; pmo_approved = approved",
-    "  by the PMO (also further along); all_approved = fully approved on E-PDD; not_approved = sent back",
+    "  on E-PDD (by the PMO or the Head PMO; also further along), for any question about approved PDDs;",
+    "  all_approved = only when they say 'all approved' (E-PDD's status of that name); not_approved = sent back",
     "  or rejected; in_review = with the PMO reviewer; any otherwise.",
     "release_date: the date the budget was released (conditions field release_date with a date, e.g.",
     "  'released on 1 October 2026' = release_date eq 2026-10-01; 'released in September' = release_date",
@@ -620,7 +621,7 @@ export function execute(planIn: Plan, all: Row[], today: string, question: strin
     && plan.conditions.some((c) => c.field === "released" && c.other === "approved" && (c.op === "gt" || c.op === "gte"))
     ? "The portal has no actual-cost figures, so “over budget” is read as money released above the approved amount.\n\n" : "";
   // This data is FY 2026-27 only; earlier years live on Past Projects (v38 audit #249).
-  const pastNote = PAST_RE.test(question) ? " This data covers FY 2026-27 projects only; earlier projects are on the Open Past Projects page." : "";
+  const pastNote = PAST_RE.test(question) ? " This data covers FY 2026-27 projects only; earlier projects are on the Past Projects page." : "";
   if (!rows.length) {
     const onlyStages = plan.stages.length > 0 && readAs.length === 1;
     const none = onlyStages ? `No projects are at ${joinAnd(plan.stages.map(stageLabel))} right now.` : "No projects match that.";
@@ -975,8 +976,10 @@ const kwMatch = (hay: string, kw: string) => {
   const h = ` ${norm(hay)} `;
   return words.length > 0 && words.every((w) => h.includes(` ${w}`));
 };
+// Approved on E-PDD: its cycle ends with the Head PMO, then SAP's begins, DF → ED → MT (PMO, 29 Dec 2026; as in src/epddStatus.js).
+export const PDD_APPROVED = /^(?:(?:head )?pmo|all) approved$/i;
 const PDD_FILTER_TEXT: Record<string, string> = { waiting: "waiting for the PMO (Manage PMO Form)",
-  pmo_approved: "approved by the PMO", all_approved: "fully approved on E-PDD", not_approved: "sent back / not approved",
+  pmo_approved: "approved on E-PDD", all_approved: "at “All Approved” on E-PDD", not_approved: "sent back / not approved",
   in_review: "with the PMO reviewer" };
 
 export function executePdds(plan: Plan, pdds: PddRow[], isPmo: boolean): Answer {
@@ -990,7 +993,7 @@ export function executePdds(plan: Plan, pdds: PddRow[], isPmo: boolean): Answer 
     rows = rows.filter((p) => {
       const st = (p.epdd_status ?? "").toLowerCase();
       if (f === "waiting") return p.queue === "manage";
-      if (f === "pmo_approved") return st === "pmo approved" || st === "all approved";
+      if (f === "pmo_approved") return PDD_APPROVED.test(st);
       if (f === "all_approved") return st === "all approved";
       if (f === "not_approved") return st === "not approved";
       return st === "pmo reviewer approved";
@@ -998,7 +1001,7 @@ export function executePdds(plan: Plan, pdds: PddRow[], isPmo: boolean): Answer 
   }
   if (plan.months.length) {
     const byDecision = f === "pmo_approved" || f === "all_approved";
-    read.push(`${byDecision ? "PMO decision" : "received"} in ${joinAnd(plan.months.map(monthName))}`);
+    read.push(`${byDecision ? "approved" : "received"} in ${joinAnd(plan.months.map(monthName))}`);
     rows = rows.filter((p) => plan.months.includes(String((byDecision ? p.pmo_decided : p.received) ?? "").slice(0, 7)));
   }
   if (plan.campuses.length) { read.push(`campus ${joinAnd(plan.campuses)}`); rows = rows.filter((p) => plan.campuses.some((c) => loose(p.campus, c))); }
@@ -1008,12 +1011,12 @@ export function executePdds(plan: Plan, pdds: PddRow[], isPmo: boolean): Answer 
   if (!rows.length) {
     // An empty month is clearer with the date of the latest PMO approval.
     const last = pdds.map((p) => p.pmo_decided).filter(Boolean).sort().pop();
-    const note = plan.months.length && (f === "pmo_approved" || f === "all_approved") && last ? ` The latest PMO approval on record is ${last}.` : "";
+    const note = plan.months.length && (f === "pmo_approved" || f === "all_approved") && last ? ` The latest approval on record is ${last}.` : "";
     return { answer: `${readLine}\n\nNo PDDs match that.${note}`, headline: { value: "0", label: "PDDs", kind: "count" }, meta };
   }
   rows.sort((a, b) => String(b.pmo_decided ?? b.received ?? "").localeCompare(String(a.pmo_decided ?? a.received ?? "")));
   const showDecided = f === "pmo_approved" || f === "all_approved";
-  const head = `| PDD | Project | Campus | E-PDD status | Grand total |${showDecided ? " PMO approved on |" : " Received |"} In CAPEX plan as |\n|---|---|---|---|---|---|---|`;
+  const head = `| PDD | Project | Campus | E-PDD status | Grand total |${showDecided ? " Approved on |" : " Received |"} In CAPEX plan as |\n|---|---|---|---|---|---|---|`;
   const lines = rows.slice(0, 40).map((p) => `| ${cell(p.pdd_number)} | ${cell(p.project_name)} | ${cell(p.campus ?? "—")} | ${cell(p.epdd_status ?? "—")} | `
     + `${p.grand_total == null ? "—" : `${(p.currency || "PKR").toUpperCase()} ${Math.round(Number(p.grand_total)).toLocaleString("en-US")}`} | `
     + `${cell((showDecided ? p.pmo_decided : p.received) ?? "—")} | ${cell(p.linked ?? "not linked")} |`);
@@ -1039,9 +1042,9 @@ export function executePast(plan: Plan, past: PastRow[], today: string): Answer 
     undated = rows.filter((r) => !r.actual_end_date && !finish(r)).length;
     rows = rows.filter(overdue);
   }
-  const undatedNote = undated ? ` ${plural(undated, "past project")} ${undated === 1 ? "has" : "have"} no finish date recorded, so ${undated === 1 ? "it" : "they"} can't be checked; the PMO can add dates on the Open Past Projects page.` : "";
+  const undatedNote = undated ? ` ${plural(undated, "past project")} ${undated === 1 ? "has" : "have"} no finish date recorded, so ${undated === 1 ? "it" : "they"} can't be checked; the PMO can add dates on the Past Projects page.` : "";
   meta.matched = rows.length;
-  const readLine = `Read as: Open Past Projects (earlier fiscal years)${read.length ? " · " + read.join(" · ") : ""}.`;
+  const readLine = `Read as: Past Projects (earlier fiscal years)${read.length ? " · " + read.join(" · ") : ""}.`;
   if (!rows.length) return { answer: `${readLine}\n\nNo past projects match that.${undatedNote}`, headline: { value: "0", label: "Past projects", kind: "count" }, meta };
   rows = [...rows].sort((a, b) => String(a.fiscal_year ?? "").localeCompare(String(b.fiscal_year ?? "")) || a.name.localeCompare(b.name));
   const showPm = plan.pms.length !== 1, showCampus = plan.campuses.length !== 1;
@@ -1052,6 +1055,6 @@ export function executePast(plan: Plan, past: PastRow[], today: string): Answer 
   const body = `**${plural(rows.length, "past project")}**${nOver && !plan.overdue ? `, ${nOver} overdue` : ""}.`
     + (plan.op === "count" && rows.length > 15 ? "" : `\n\n| ${cols.join(" | ")} |\n|${cols.map(() => "---").join("|")}|\n${lines.join("\n")}`
       + (rows.length > 60 ? `\n\n…and ${rows.length - 60} more.` : ""))
-    + (undatedNote ? `\n\n${undatedNote.trim()}` : "") + "\n\nFollow-ups with each manager are on the Open Past Projects page.";
+    + (undatedNote ? `\n\n${undatedNote.trim()}` : "") + "\n\nFollow-ups with each manager are on the Past Projects page.";
   return { answer: `${readLine}\n\n${body}`, headline: { value: String(rows.length), label: "Past projects", kind: "count" }, meta };
 }
