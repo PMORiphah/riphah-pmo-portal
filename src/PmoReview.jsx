@@ -29,8 +29,10 @@ const EPDD_READING_COLS = "id,epdd_file_id,pdd_id,file_name,category,doc_type,ti
 // epdd-sync runs in Singapore, like its 5-minute pg_cron run (called from the browser it would run in the region nearest the PMO).
 // The last reading that came to an end; its counts grow while the pages of new PDDs arrive.
 const LAST_RUN = "/rest/v1/epdd_sync_runs?select=started_at,finished_at,ok,error,trigger,details_read,files_stored,files_failed&finished_at=not.is.null&trigger=neq.checks-over&order=started_at.desc&limit=1";
-const NEWS = [LAST_RUN, "/rest/v1/epdd_reviews?select=created_at&status=in.(done,failed)&order=created_at.desc&limit=1", "/rest/v1/epdd_files?select=fetched_at&order=fetched_at.desc.nullslast&limit=1"];
-const newsKey = (run, review, file) => JSON.stringify([run?.started_at, run?.details_read, run?.files_stored, run?.files_failed, review, file].map((x) => x ?? null));
+// What tells that something came in: the PDD a reading wrote last (one that brought nothing leaves them all alone), the newest check and file,
+// and the last reading with approval histories, whose count grows as they arrive.
+const NEWS = ["/rest/v1/epdd_pdds?select=last_synced_at&order=last_synced_at.desc.nullslast&limit=1", "/rest/v1/epdd_reviews?select=created_at&status=in.(done,failed)&order=created_at.desc&limit=1",
+  "/rest/v1/epdd_files?select=fetched_at&order=fetched_at.desc.nullslast&limit=1", "/rest/v1/epdd_sync_runs?select=started_at,details_read&details_read=gt.0&order=started_at.desc&limit=1"];
 const EPDD_SYNC = "/functions/v1/epdd-sync?forceFunctionRegion=ap-southeast-1";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1033,8 +1035,10 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
   const saySync = (text) => setSyncMsg({ text, run: runSeen.current });     // what "Check now" said holds until the next reading
   const pageRef = useRef(null);
 
+  const askNews = useCallback(async () => (window.__PMO_SIM__ ? "" : JSON.stringify(await Promise.all(NEWS.map((p) => supa(p, {}, session.access_token))))), [supa, session]);
   const load = useCallback(async () => {
     try {
+      const news = await askNews();             // before the lists, so nothing that comes in meanwhile is missed
       const [r, f, runs, rv] = await Promise.all([
         supa(`/rest/v1/epdd_pdds?select=${LIST_COLS}&queue=neq.removed&order=received_at.desc.nullslast`, {}, session.access_token),
         supa("/rest/v1/epdd_files?select=id,pdd_id,category,title,file_name,storage_path,size_bytes,mime,status,error,fetched_at",
@@ -1056,19 +1060,19 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       setFiles(Array.isArray(f) ? f : []);
       const run = Array.isArray(runs) ? runs[0] || null : null;
       runSeen.current = run?.started_at ?? null; setLastRun(run);
-      had.current = newsKey(run, rv?.[0]?.created_at, (Array.isArray(f) ? f : []).reduce((m, x) => (x.fetched_at > (m || "") ? x.fetched_at : m), null));
+      had.current = news;
       setErr(null);
       return Array.isArray(r) ? r : [];
     } catch (e) { setErr(e.message); setRows(x => x || []); return null; }
-  }, [supa, session]);
+  }, [supa, session, askNews]);
 
   useEffect(() => { load(); }, [load]);
-  // The page follows what comes in without a reload: once a minute three small questions (the last reading, the newest check, the
-  // newest file), and everything else, some 2 MB, only when one of them has moved.
+  // The page follows what comes in without a reload: once a minute a few small questions, and everything else, some 2 MB, only when
+  // something came. A reading that brought nothing only moves the words.
   useFollow(async () => {
-    const [run, rv, f] = await Promise.all(NEWS.map((p) => supa(p, {}, session.access_token).then((r) => r?.[0] || null)));
-    setLastRun(run);                                  // "read 12 min ago" goes on counting
-    return !!err || had.current !== newsKey(run, rv?.created_at, f?.fetched_at);
+    const [run, news] = await Promise.all([supa(LAST_RUN, {}, session.access_token), askNews()]);
+    setLastRun(run?.[0] || null);                     // "read 12 min ago" goes on counting
+    return !!err || had.current !== news;
   }, load);
 
   // First visit: open on the PDDs waiting for the PMO if there are any.

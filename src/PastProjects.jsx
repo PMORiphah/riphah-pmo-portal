@@ -15,6 +15,8 @@ import { notifyPast, kindOf, statusThread, waitedFor, AskedChip, PctChip, Status
 import { canEditPmo, isHeadView } from "./headView.js";
 import { PageHero, KpiGrid, KCard, WithHeroInk, heroGhost, goldText } from "./ds.jsx";
 import { loadPastUnread, isPastViewer } from "./pastUnread.js";
+import { askNewest } from "./quietCheck.js";
+import { useFollow } from "./pmoSync.js";
 import { PAST_LABEL } from "./allProjects/flags.js";
 export { loadPastUnread, isPastViewer };
 
@@ -458,9 +460,12 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
   const [err, setErr]   = useState(null);
   const endRef = useRef(null);
   const byId = useMemo(() => Object.fromEntries(projects.map(p => [p.id, p])), [projects]);
+  const stamp = useRef(null);                             // how many messages this chat has, and the newest
+  const ask = async () => JSON.stringify(await askNewest(supa, session, `/rest/v1/past_pm_messages?pm_user_id=eq.${pm.id}`, "created_at"));
 
   const load = useCallback(async () => {
     try {
+      stamp.current = await ask().catch(() => null);      // asked before the messages, so one that comes in between is not missed
       const r = await supa(`/rest/v1/past_pm_messages?pm_user_id=eq.${pm.id}&select=*&order=created_at.asc`,
                            {}, session.access_token);
       setMsgs(Array.isArray(r) ? r : []);
@@ -470,7 +475,7 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (msgs?.length) endRef.current?.scrollIntoView({ block:"nearest" }); }, [msgs]);
   // New replies show up while the chat is open.
-  useEffect(() => { const iv = setInterval(load, 45000); return () => clearInterval(iv); }, [load]);
+  useFollow(async () => (await ask()) !== stamp.current, load, 45_000);
 
   const post = async () => {
     if (!body.trim()) return;
@@ -1966,8 +1971,8 @@ export function PastProjectsPage({ T, session, supa, isCompact, initialOpen = nu
 
   // Unread counts for the badges here and in the menu.
   const refreshUnread = useCallback(async () => {
-    const u = await loadPastUnread(supa, session);
-    setUnread(u.byThread); onUnreadChange?.(u.total);
+    const u = await loadPastUnread(supa, session, { readHere: true }).catch(() => null);
+    if (u) { setUnread(u.byThread); onUnreadChange?.(u.total); }
     if (seeAll) {
       try {
         const m = await supa("/rest/v1/past_pm_messages?select=pm_user_id,author_role,body,created_at&order=created_at.desc&limit=500",
