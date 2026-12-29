@@ -1,9 +1,11 @@
-// Portfolio demo: every test, in order.  node portfolio-demo/tests/run.mjs
+// Portfolio demo: every test, in order.
+//   node portfolio-demo/tests/run.mjs [--only roles,tour] [--quick] [--keep]
 //   1. builds a copy without analytics (tests/out/plain/) and one with a dummy analytics key for the
 //      analytics test (tests/out/keyed/); the privacy scan runs inside each build and fails it on any match;
-//   2. runs each suite (the tour from each of the three roles);
+//   2. runs each suite;  --quick leaves the four longest out (every action, own lists, the full tour, totals in four currencies)
 //   3. summarises tests/out/requests.log: every address any page asked for.
-// Exit code 1 if anything fails. Screenshots and logs go to tests/out/ (not committed).
+// --keep: takes the two copies of the last run instead of building. Exit code 1 if anything fails. Pictures and logs go to
+// tests/out/ (not committed). All together about 50 minutes; put tests/slot.sh in front when other jobs run on the machine.
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, rmSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -12,26 +14,44 @@ const HERE = fileURLToPath(new URL("./", import.meta.url)), ROOT = fileURLToPath
 // The suites test a copy without analytics (tests/out/plain/); dist/ (the file that goes online) is not touched.
 const OUT = HERE + "out/", DIST = OUT + "plain/index.html", KEYED = OUT + "keyed/index.html";
 rmSync(OUT + "requests.log", { force: true }); mkdirSync(OUT + "shots", { recursive: true });
+const has = (n) => process.argv.includes("--" + n), only = has("only") ? process.argv[process.argv.indexOf("--only") + 1].split(",") : null;
 const sh = (args, env = {}) => execFileSync("node", args, { stdio: "inherit", env: { ...process.env, ...env } });
 
-console.log("── build (with the privacy scan) ──");
-sh([ROOT + "build.mjs"], { DEMO_OUT: OUT + "plain", DEMO_NO_ANALYTICS: "1" });
-sh([ROOT + "build.mjs"], { DEMO_OUT: OUT + "keyed", DEMO_POSTHOG_KEY: "phc_TESTKEYdemo000000000000000000000" });
+if (!has("keep")) {
+  console.log("── build (with the privacy scan) ──");
+  sh([ROOT + "build.mjs"], { DEMO_OUT: OUT + "plain", DEMO_NO_ANALYTICS: "1" });
+  sh([ROOT + "build.mjs"], { DEMO_OUT: OUT + "keyed", DEMO_POSTHOG_KEY: "phc_TESTKEYdemo000000000000000000000" });
+}
 if (!existsSync(DIST) || !existsSync(KEYED)) { console.error("build failed"); process.exit(1); }
 
+// [file, what it is called here, arguments, long?]
 const suites = [
-  ["lock", [DIST]], ["roles", [DIST, OUT + "shots"]], ["phone", [DIST, OUT + "shots"]], ["entry", [DIST, OUT + "shots"]],
-  ["writes", [DIST]], ["extras", [DIST]], ["totals", [DIST]], ["mine", [DIST, OUT + "shots"]],
-  ["tour", [DIST, OUT + "shots", "pmo"]], ["tour", [DIST, OUT + "shots", "project_manager"]], ["tour", [DIST, OUT + "shots", "guest"]],
-  ["analytics", [KEYED]],
-];
+  ["lock", "domain lock", [DIST]],
+  ["assistant", "assistant, in Node", []],
+  ["entry", "start screen", [DIST, OUT + "shots"]],
+  ["roles", "every page in the three roles", [DIST, OUT + "shots"]],
+  ["phone", "phone", [DIST, OUT + "shots"]],
+  ["writes", "changes and reset", [DIST]],
+  ["extras", "extras", [DIST]],
+  ["present", "presentations", [DIST]],
+  ["mine", "make it yours", [DIST, OUT + "shots"]],
+  ["today", "every action", ["--file", DIST, "--quiet"], true],
+  ["import", "a visitor's own list", ["--file", DIST], true],
+  ["totals", "figures in four currencies", [DIST], true],
+  ["tour", "highlights, from the PMO", [DIST, OUT + "tour-pmo", "pmo", "--mode", "highlights"]],
+  ["tour", "highlights, from management", [DIST, OUT + "tour-guest", "guest", "--mode", "highlights", "--look", "meridian"]],
+  ["tour", "full tour, from a manager", [DIST, OUT + "tour-pm", "project_manager", "--mode", "tour"], true],
+  ["tour-ways", "ways through the tour", [DIST, OUT + "tour-ways"]],
+  ["tour-phone", "tour on a phone", [DIST, OUT + "tour-phone"]],
+  ["analytics", "statistics", [KEYED]],
+].filter(([name, , , long]) => (only ? only.includes(name) : !(long && has("quick"))));
 const results = [];
-for (const [name, args] of suites) {
-  const label = name + (name === "tour" ? ` (from ${args[2]})` : "");
+for (const [name, what, args] of suites) {
+  const label = `${name}: ${what}`;
   process.stdout.write(`── ${label} … `);
-  const r = spawnSync("node", [HERE + name + ".mjs", ...args], { encoding: "utf8", timeout: 20 * 60 * 1000 });
+  const r = spawnSync("node", [HERE + name + ".mjs", ...args], { encoding: "utf8", timeout: 40 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 });
   const out = (r.stdout || "") + (r.stderr || "");
-  const m = /(\d+) pass, (\d+) fail/.exec(out);
+  const m = /(\d+) (?:checks )?pass(?:ed)?, (\d+) fail/.exec(out);
   // roles.mjs prints a line per page instead of a count: any page with errors or outside requests fails it.
   const bad = name === "roles" ? out.split("\n").filter((l) => /errs [1-9]|unhandled [1-9]|CLICK FAIL|outside requests: [1-9]/.test(l)) : [];
   const ok = r.status === 0 && (m ? m[2] === "0" : name === "roles" && bad.length === 0);
@@ -42,7 +62,7 @@ for (const [name, args] of suites) {
 }
 
 console.log("── request log (tests/out/requests.log) ──");
-const lines = readFileSync(OUT + "requests.log", "utf8").trim().split("\n").map((l) => l.split("\t"));
+const lines = (existsSync(OUT + "requests.log") ? readFileSync(OUT + "requests.log", "utf8") : "").trim().split("\n").filter(Boolean).map((l) => l.split("\t"));
 const byHost = {};
 for (const [test, method, url] of lines) {
   let host;

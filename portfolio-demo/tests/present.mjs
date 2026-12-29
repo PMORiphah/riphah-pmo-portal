@@ -24,4 +24,4 @@ for (const [name, w, h, phone] of [["computer", 1440, 900, false], ["phone", 390
   const link = await pg.evaluate(() => window.__DEMO_DECK__.link("story")); await pg.goto(link); await pg.waitForSelector("[data-pp=viewer]", { timeout: 45000 }); say((await pg.textContent("[data-pp=viewer]")).includes("From spreadsheets to one portal"), "the copied link opens its deck"); say(!(await pg.evaluate(() => location.search)), "and the address is clean again");
   const e = [...new Set(errs)]; say(!e.length, `no errors ${e.slice(0, 3).join(" ;; ")}`); await ctx.close();
 }
-await b.close(); srv.close(); console.log(`${good} ok, ${bad} wrong`); process.exit(bad ? 1 : 0);
+await b.close(); srv.close(); console.log(`${good} pass, ${bad} fail`); process.exit(bad ? 1 : 0);

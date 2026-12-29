@@ -77,7 +77,7 @@ if (!only("--pages")) for (const cur of LIST) {
   shows("carry forward card = its list", carry);
   await go("cashflow", 1800); t = await text(); shows("cash flows: CAPEX", want.total_capex); shows("cash flows: released", want.budget_consumed);
   await go("inventory", 2000); t = await text(); shows("inventory: equipment ordered", sum(assets, (i) => i.total)); ok(t.includes(`${assets.length} lines`), `${cur} inventory: ${assets.length} lines`);
-  const a = (await api("/functions/v1/ask", { question: "How much has been released?" })).answer || "";
+  const a = String((await api("/functions/v1/ask", { question: "How much has been released?" })).answer || "").replace(/[\u00a0\u202f]/g, " ");
   ok(a.includes(`${cur} ${S(want.budget_consumed / r)}`), `${cur} assistant: released ${cur} ${S(want.budget_consumed / r)}${a.includes(S(want.budget_consumed / r)) ? "" : " | " + a.slice(0, 160)}`);
   await go("reports", 1500);
   await pg.getByText(/Monthly Board Report: September/).first().click(); await pg.waitForTimeout(2000);

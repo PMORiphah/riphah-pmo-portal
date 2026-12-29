@@ -1,0 +1,126 @@
+// Brings each list of tests/files/ into the demo the way a visitor would and checks that the whole portal then speaks of that list only.
+//   tests/slot.sh node tests/import.mjs [--file dist/index.html] [--only 1,4] [--phone 1] [--out <folder for pictures>]
+// Every list on a computer (PMO), the lists named by --phone (default 2) on a phone as well. The last computer run also restores the
+// snapshot and resets the demo. Exit code 1 when something is wrong.
+import { chromium } from "./pw.mjs"; import http from "node:http"; import fs from "node:fs";
+const arg = (n, d) => { const i = process.argv.indexOf("--" + n); return i < 0 ? d : process.argv[i + 1]; };
+const HERE = new URL("./", import.meta.url).pathname, html = fs.readFileSync(arg("file", HERE + "../dist/index.html")), out = arg("out", "");
+const seed = JSON.parse(fs.readFileSync(HERE + "../data/seed.json", "utf8")).tables;
+if (out) fs.mkdirSync(out, { recursive: true });
+
+// What the lists hold (US dollars, the demo's own currency): projects, places, requested budget in millions, a name to look for.
+const LISTS = [
+  { n: 1, file: "1-tidy.xlsx", projects: 12, places: 3, budget: 4.529, name: "Bakery Line 2 Oven" },
+  { n: 2, file: "2-messy.xlsx", projects: 7, places: 3, budget: 1.401, name: "Boiler house renewal" },
+  { n: 3, file: "3-thousands.csv", projects: 7, places: 3, budget: 8.7245, name: "Mill Road resurfacing" },
+  { n: 4, file: "4-pounds.xlsx", projects: 6, places: 2, budget: null, name: "MRI suite" },
+  { n: 5, file: "5-dates-as-text.csv", projects: 6, places: null, budget: 3.3975, name: "Fairmount 12" },
+  { n: 6, file: "6-large.xlsx", projects: 300, places: 12, budget: null, name: null },
+  { n: 7, file: "7-euro.csv", projects: null, places: null, budget: null, name: null },
+];
+const PAGES = "cmd,proj,camp,perf,risks,cashflow,schedule,reports,review,aistudio,upd,photowall,team,past,allprojects,sap,inventory,benefits,achievements,goals,users,log,set".split(",");
+// These pages keep the sample (earlier years, SAP, purchases …) under the mark "Sample records".
+const MARKED = new Set(["past", "allprojects", "sap", "inventory", "benefits", "achievements", "goals"]);
+const names = seed.projects.map((p) => p.name).filter((n) => n.length > 9);
+
+const srv = http.createServer((q, r) => { if (/^\/(\?|$)/.test(q.url)) { r.writeHead(200, { "content-type": "text/html" }); r.end(html); } else { r.writeHead(404); r.end(); } });
+await new Promise((ok) => srv.listen(0, ok));
+const base = `http://localhost:${srv.address().port}/`, b = await chromium.launch();
+let bad = 0, good = 0;
+const check = (ok, what) => { if (ok) good++; else { bad++; console.log("   FAIL " + what); } return ok; };
+
+async function run(list, phone, last) {
+  const t0 = Date.now(), ctx = await b.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, ...(phone ? { isMobile: true, hasTouch: true } : {}) }), errs = [], outside = new Set();
+  await ctx.route("**/*", (rt) => { const u = rt.request().url(); if (u.startsWith(base) || /^(data|blob):/.test(u)) return rt.continue(); outside.add(u.slice(0, 120)); return rt.abort(); });
+  const pg = await ctx.newPage();
+  pg.on("pageerror", (e) => errs.push(String(e).slice(0, 200)));
+  pg.on("console", (m) => { if (m.type() === "error" && !/GL Driver|GroupMarker|swiftshader|WebGL/i.test(m.text())) errs.push(m.text().slice(0, 200)); });
+  const ready = async () => { await pg.waitForFunction(() => window.__DEMO__?.nav && !document.getElementById("pmo-apply"), null, { timeout: 45000 }); await pg.waitForTimeout(500); };
+  const go = async (page) => { await pg.evaluate((p) => { window.__DEMO__.nav.closeProject?.(); window.__DEMO__.nav.setPage(p); }, page); await pg.waitForTimeout(700); };
+  const text = () => pg.evaluate(() => document.body.innerText);
+  const count = (t, js = "true") => pg.evaluate(([t, js]) => (window.__DEMO__.tables[t] || []).filter(new Function("r", "return " + js)).length, [t, js]);
+  await pg.goto(base + "?role=pmo"); await ready();
+  const before = await pg.evaluate(() => JSON.stringify(window.__DEMO__.tables.projects));
+
+  // the window
+  await go("proj");
+  await pg.evaluate(() => { window.__DEMO__.wantsImport = true; window.dispatchEvent(new Event("demo-import")); });
+  await pg.locator('input[type="file"]').last().setInputFiles(HERE + "files/" + list.file);
+  await pg.waitForSelector('[data-demo-import="preview"]', { timeout: 20000 });
+  if (out) { await pg.waitForTimeout(700); await pg.screenshot({ path: `${out}/${list.n}${phone ? "-phone" : ""}-preview.png` }); }
+  await pg.getByRole("button", { name: /^Import \d/ }).click();
+  await pg.waitForSelector("[data-import-done]", { timeout: 60000 });
+  await pg.getByRole("button", { name: "Open the dashboard" }).click(); await pg.waitForTimeout(1200);
+
+  // the tables
+  const { n, budget, sites, managers } = await pg.evaluate(() => { const t = window.__DEMO__.tables; return { n: t.projects.length, budget: t.projects.reduce((s, p) => s + (+p.df_recommended_amount || 0), 0), sites: new Set(t.projects.map((p) => p.campus).filter(Boolean)).size, managers: new Set(t.project_assignments.map((a) => a.user_id)).size }; });
+  if (list.projects) check(n === list.projects, `${n} projects, expected ${list.projects}`);
+  if (list.places) check(sites === list.places, `${sites} places, expected ${list.places}`);
+  if (list.budget) { const usd = budget / 280 / 1e6; check(Math.abs(usd - list.budget) < 0.002, `budget ${usd.toFixed(4)}M, expected ${list.budget}M`); }
+  for (const t of ["project_risks", "comments", "epdd_pdds", "board_reports", "project_attachments", "carry_forward_projects"]) check(await count(t) === 0 || t === "carry_forward_projects", `rows left in ${t}`);
+  check(await count("project_metrics") === n, "metrics do not match the projects");
+
+  // every page
+  const sideways = [], talks = [], empty = [];
+  for (const page of PAGES) {
+    await go(page);
+    const body = await text();
+    if (MARKED.has(page)) check(await pg.locator("[data-sample-mark]").count() === 1, `no "Sample records" mark on ${page}`);
+    else { const hit = names.filter((x) => body.includes(x)); if (hit.length) talks.push(`${page}: ${hit.slice(0, 3).join(", ")}`); }
+    if (/NaN|undefined|Infinity|Invalid Date/.test(body)) empty.push(`${page}: ${body.match(/.{0,30}(NaN|undefined|Infinity|Invalid Date).{0,20}/)[0]}`);
+    if (await pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) sideways.push(page);
+    if (page === "proj" && list.name && !phone) check(body.includes(list.name), `"${list.name}" is not on Projects`);
+    if (page === "cmd") check(new RegExp(`\\b${n} projects?\\b`).test(body), `the dashboard does not say ${n} projects`);
+    if (out && (!phone || ["cmd", "proj", "perf", "cashflow"].includes(page))) await pg.screenshot({ path: `${out}/${list.n}${phone ? "-phone" : ""}-${page}.png` });
+  }
+  check(!talks.length, `sample projects still named on ${talks.join(" · ")}`);
+  check(!empty.length, `broken words on ${empty.join(" · ")}`);
+  check(!sideways.length, `sideways scrolling on ${sideways.join(", ")}`);
+  const unanswered = await pg.evaluate(() => window.__DEMO__.unhandled.map((x) => `${x.method} ${x.path}`.slice(0, 120)));
+  check(!unanswered.length, `unanswered: ${unanswered.join(" · ")}`);
+
+  // search
+  if (!phone) {
+    await go("cmd"); await pg.keyboard.press("Control+k"); await pg.waitForTimeout(500); await pg.keyboard.type("lab"); await pg.waitForTimeout(700);
+    const found = await text();
+    const wrong = [found.match(/.*All years.*/i)?.[0], ...names.filter((x) => found.includes(x))].filter(Boolean);
+    check(!wrong.length, `search finds the sample: ${wrong.slice(0, 3).join(", ")}`); await pg.keyboard.press("Escape");
+  }
+
+  // a project page, a reload, the project manager
+  await pg.evaluate(() => window.__DEMO__.openProject(window.__DEMO__.tables.projects[0].id)); await pg.waitForTimeout(1000);
+  check((await text()).includes(await pg.evaluate(() => window.__DEMO__.tables.projects[0].name)), "the project page does not open");
+  await pg.reload(); await ready();
+  check(await count("projects") === n, "the list is gone after a reload");
+
+  if (managers) {
+    await pg.goto(base + "?role=project_manager"); await ready(); await go("proj"); await pg.waitForTimeout(600);
+    const seen = await pg.evaluate(() => { const t = window.__DEMO__.tables, mine = new Set(t.project_assignments.map((a) => a.project_id)); return t.projects.some((p) => mine.has(p.id) && document.body.innerText.includes(p.name)); });
+    check(seen, "the project manager sees no project of the list");
+    await pg.goto(base + "?role=pmo"); await ready();
+  }
+
+  if (last) {
+    const restored = async () => (await pg.evaluate(() => JSON.stringify(window.__DEMO__.tables.projects))) === before;
+    await go("log");
+    await pg.getByRole("button", { name: /^Bring back the \d+ projects/ }).first().click(); await pg.waitForTimeout(400);
+    const yes = pg.getByRole("button", { name: /^(Bring (them|it) back|Restore|Yes)/ }); if (await yes.count()) await yes.first().click();
+    await pg.waitForTimeout(3500);
+    check(await restored(), "the snapshot does not bring the same projects back");
+    check(await count("board_reports") === seed.board_reports.length && await count("project_risks") === seed.project_risks.length, "reports or risks did not come back");
+    await pg.evaluate(() => window.__DEMO__.reset()); await pg.waitForTimeout(3000);
+    await pg.goto(base + "?role=pmo"); await ready();
+    check(await restored(), "Reset demo does not bring the sample back");
+  }
+  check(!errs.length, `errors: ${[...new Set(errs)].slice(0, 4).join(" · ")}`);
+  check(!outside.size, `requests to other addresses: ${[...outside].join(", ")}`);
+  console.log(`${list.file} ${phone ? "phone" : "computer"}: ${n} projects, ${sites} places, ${managers} managers, ${Math.round((Date.now() - t0) / 1000)} s`);
+  await ctx.close();
+}
+
+const only = arg("only", ""), lists = LISTS.filter((l) => !only || only.split(",").includes(String(l.n))), phones = arg("phone", "2").split(",");
+for (const [i, l] of lists.entries()) await run(l, false, i === lists.length - 1).catch((e) => check(false, `${l.file}: ${String(e).slice(0, 300)}`));
+for (const l of LISTS.filter((l) => phones.includes(String(l.n)))) await run(l, true, false).catch((e) => check(false, `${l.file} on a phone: ${String(e).slice(0, 300)}`));
+await b.close(); srv.close();
+console.log(`${good} checks passed, ${bad} failed`);
+process.exit(bad ? 1 : 0);

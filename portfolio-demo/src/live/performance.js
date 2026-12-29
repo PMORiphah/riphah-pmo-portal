@@ -1,0 +1,34 @@
+// Earned value on a visitor's own list: what a project has cost is its actual cost when the list has one, else the budget released.
+import { isOwnList } from "./ownData.js";
+
+const n = (v) => Number(v) || 0;
+export const costOf = (r) => n(r.actual_cost) || n(r.amount_released);
+/** The name of that figure: the portal calls it "Released (AC)" as long as the two agree. */
+export const costName = (rows) => (rows.some((r) => n(r.actual_cost) > 0 && Math.abs(n(r.actual_cost) - n(r.amount_released)) > 5) ? "Actual cost (AC)" : "Released (AC)");
+/** Earned value of the projects that have the other side of the comparison. */
+export const earnedOf = (rows, has) => rows.filter((r) => has(r) > 0).reduce((s, r) => s + n(r.earned_value), 0);
+/** The budget flag of a project under way: "Not started" would be wrong beside its progress when only the cost or the budget is missing. */
+export const budgetFlag = (r) => (r.budget_flag === "not_started" && ["approved", "closed"].includes(r.workflow_stage) && n(r.pct_complete) > 0 ? (n(r.bac) > 0 ? "no_cost" : "no_budget") : r.budget_flag);
+
+/** Performance: the headline. */
+export function executingTitle(rows, cost, schedule) {
+  if (!rows.length) return isOwnList() ? "No approved project has progress yet" : "No project is executing with progress and budget released yet";
+  const say = (v, good, bad, none) => (v == null ? none : v >= 0.95 ? good : bad);
+  return `${rows.length} ${rows.length === 1 ? "project" : "projects"} executing${rows.every((r) => n(r.amount_released) > 0) ? " with budget released" : ""}: ${say(cost, "cost on track", "cost overrunning", "no cost recorded")}, ${say(schedule, "schedule on track", "schedule behind", "no planned dates")}`;
+}
+
+/** Dashboard: the line under "This year's budget, from request to payment". Only the steps that have an amount to compare with. */
+export const budgetLine = (pc, su, df, ap, rl, pd) => [su > 0 && `${pc(df, su)} of the SU request recommended by DF`, df > 0 && `${pc(ap, df)} of DF approved`, rl > 0 && `${pc(pd, rl)} of released funds paid`].filter(Boolean).join(" · ") || "No amounts recorded yet";
+
+/** Project Cashflows: what the monthly profile says above the chart. */
+export function cashLine(usual, peak, evenly, fmt) {
+  if (!isOwnList()) return usual;
+  if (!peak?.total) return "No monthly plan yet: it needs a recommended budget and planned dates";
+  return `${peak.label} carries the heaviest load at ${fmt(peak.total)}${evenly ? " · each budget is spread evenly over its planned months" : ""}`;
+}
+/** … and under the chart that compares it with the releases. released: the projects with a released amount. */
+export function releaseLine(released) {
+  const dated = released.filter((r) => r.budget_release_date).length;
+  return dated ? `Release dates are recorded against ${dated} ${dated === 1 ? "project" : "projects"}, so the actual line reflects only those.`
+    : released.length ? "The released amounts have no release dates, so only the plan is drawn." : "No budget release recorded yet, so only the plan is drawn.";
+}

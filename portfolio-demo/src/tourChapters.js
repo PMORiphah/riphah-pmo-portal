@@ -199,7 +199,7 @@ export const said = (s, key, facts = LEAN) => { const v = s[key]; return typeof 
 const words = (s, facts) => ["title", "body", "you"].reduce((n, k) => n + said(s, k, facts).split(/\s+/).length, 0);
 /** Seconds a step stays: a relaxed reading pace, and never less than the assistant needs there. */
 export const stepSeconds = (s, facts) => Math.max(6.5, words(s, facts) / 4.1 + 1.2, (s.act || 0) + 2.4);
-const WALK = 2.2;       // the light's way from one step to the next, with the pages that open in between (measured: tests/tour.mjs --play)
+const WALK = 3;         // the light's way from one step to the next, with the pages that open in between (measured: tests/tour.mjs --play)
 const minutes = (list) => Math.max(1, Math.round(list.reduce((n, s) => n + stepSeconds(s) + WALK, 0) / 60));
 export const HIGHLIGHTS = STEPS.filter((s) => s.hl);
 export const totalMinutes = () => minutes(STEPS);

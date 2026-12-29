@@ -7,6 +7,15 @@ export const day = (s) => Math.round(new Date(String(s).slice(0, 10) + "T00:00:0
 const r = (x, d) => Math.round(x * 10 ** d) / 10 ** d;
 const num = (v) => Number(v) || 0;
 
+/** A project without released budget, dates or an approved amount (a visitor's own list often has none): is it where its dates say it should be? */
+function bySchedule(p, today, start, elapsed, pct) {
+  if (p.workflow_stage === "closed") return "on_time";
+  if (!(pct > 0) && !(start && day(start) < day(today))) return "not_started";
+  if (pct < 100 && p.end_date && day(p.end_date) < day(today)) return "delayed";
+  if (elapsed == null) return pct > 0 ? "on_time" : "delayed";
+  return pct / 100 >= elapsed * SPI_T ? "on_time" : "delayed";
+}
+
 export function metrics(p, today) {             // project_metrics
   const eff = p.actual_start_date || p.start_date;
   let el = null;
@@ -16,12 +25,12 @@ export function metrics(p, today) {             // project_metrics
   const bac = num(p.bac), ac = num(p.actual_cost), pct = num(p.pct_complete), rel = num(p.amount_released);
   const ev = bac * pct / 100;
   const appr = ["approved", "closed"].includes(p.workflow_stage);
-  const schedule_flag = p.manual_schedule_flag ?? (!appr || rel == 0 || el == null ? "not_started" : ev >= bac * el * SPI_T ? "on_time" : "delayed");
-  const budget_flag = p.manual_budget_flag ?? (!appr || ac == 0 || pct == 0 ? "not_started" : ev >= ac * CPI_T ? "within" : "over");
+  const schedule_flag = p.manual_schedule_flag ?? (!appr && !(pct > 0) ? "not_started" : !appr || rel == 0 || el == null || (bac == 0 && pct > 0) ? bySchedule(p, today, eff, el, pct) : ev >= bac * el * SPI_T ? "on_time" : "delayed");
+  const budget_flag = p.manual_budget_flag ?? (!appr || ac == 0 || pct == 0 || bac == 0 ? "not_started" : ev >= ac * CPI_T ? "within" : "over");
   return { ...p, effective_start: eff, earned_value: r(ev, 2), time_elapsed_fraction: r(el ?? 0, 4), planned_value: r(bac * (el ?? 0), 2),
     cpi: ac > 0 ? r(ev / ac, 3) : null, spi: bac * (el ?? 0) > 0 ? r(ev / (bac * el), 3) : null,
     eac: ac > 0 && ev > 0 ? r(bac / (ev / ac), 2) : null,
-    cost_variance: ac > 0 ? r(ev - ac, 2) : null, schedule_variance: r(ev - bac * (el ?? 0), 2),
+    cost_variance: ac > 0 ? r(ev - ac, 2) : null, schedule_variance: el == null && pct > 0 ? null : r(ev - bac * (el ?? 0), 2),
     schedule_flag, budget_flag };
 }
 
@@ -30,10 +39,11 @@ export function dashboard(rows, today) {        // portfolio_metrics + portfolio
   const S = (f, w = () => true) => m.filter(w).reduce((s, p) => s + Number(f(p) || 0), 0);
   const C = (w) => m.filter(w).length;
   const ncf = (p) => !p.is_carry_forward;
-  // the same projects and the same "released" as the Performance page: approved, under way, budget released
-  const run = (p) => p.workflow_stage === "approved" && p.pct_complete > 0 && p.amount_released > 0;
-  const ev = S(p => p.earned_value, run), pv = S(p => p.planned_value, run), ac = S(p => p.amount_released, run);
-  const cpi = ac > 0 ? r(ev / ac, 3) : null, spi = pv > 0 ? r(ev / pv, 3) : null;
+  // The same projects and the same cost as the Performance page (src/live/performance.js): approved and under way; what a project
+  // has cost, or the budget released where no cost is recorded. Each index compares only projects that have both sides.
+  const run = (p) => p.workflow_stage === "approved" && p.pct_complete > 0, cost = (p) => Number(p.actual_cost) || Number(p.amount_released) || 0;
+  const ev = S(p => p.earned_value, run), pv = S(p => p.planned_value, run), ac = S(cost, run);
+  const cpi = ac > 0 ? r(S(p => p.earned_value, p => run(p) && cost(p) > 0) / ac, 3) : null, spi = pv > 0 ? r(S(p => p.earned_value, p => run(p) && p.planned_value > 0) / pv, 3) : null;
   return {
     total_projects: m.length, pdd_not_submitted_count: C(p => p.workflow_stage === "pdd_not_submitted" && ncf(p)),
     identified_count: C(p => p.workflow_stage === "identified" && ncf(p)), pdds_submitted: C(p => p.workflow_stage === "identified" && ncf(p)),
