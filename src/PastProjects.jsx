@@ -460,7 +460,7 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
   const [err, setErr]   = useState(null);
   const endRef = useRef(null);
   const byId = useMemo(() => Object.fromEntries(projects.map(p => [p.id, p])), [projects]);
-  const stamp = useRef(null);                             // how many messages this chat has, and the newest
+  const stamp = useRef(null), lost = useRef(false);       // how many messages this chat has, and the newest; did the last round get no answer?
   const ask = async () => JSON.stringify(await askNewest(supa, session, `/rest/v1/past_pm_messages?pm_user_id=eq.${pm.id}`, "created_at"));
 
   const load = useCallback(async () => {
@@ -468,8 +468,10 @@ function PmChat({ T, session, supa, pm, projects, isPMO: isPMOrole, viewer = fal
       const news = await ask().catch(() => null);         // asked before the messages, so one that comes in between is not missed
       const r = await supa(`/rest/v1/past_pm_messages?pm_user_id=eq.${pm.id}&select=*&order=created_at.asc`,
                            {}, session.access_token);
-      setMsgs(Array.isArray(r) ? r : []); stamp.current = news;
-    } catch (e) { setErr(e.message); setMsgs((m) => m || []); stamp.current = null; return; }      // what is shown stays, nothing counts as read, and the next round asks for all of it
+      setMsgs(Array.isArray(r) ? r : []); stamp.current = news; if (lost.current) { lost.current = false; setErr(null); }
+    } catch (e) {                                         // what is shown stays, nothing counts as read, and the next round asks for all of it
+      setErr(e.message); setMsgs((m) => m || []); stamp.current = null; lost.current = true; return;
+    }
     await markPastRead(supa, session, `pm:${pm.id}`); onRead?.();
   }, [pm.id, supa, session]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, [load]);
