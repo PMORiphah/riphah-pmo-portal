@@ -1200,7 +1200,7 @@ ${term.t || term}${b == null || b === false || b === void 0 ? "" : ` ${isManager
     metricsOf = h => (tables.project_metrics || []).find(b => b.id === h.id) || {},
     stageOf = h => STAGE[h.workflow_stage] || h.workflow_stage,
     risks = isManager ? [] : visibleRows("project_risks_scored", tables.project_risks_scored || [], tables, me).filter(h => h.status !== "closed"),
-    NO_RISKS_FOR_PM = "The risk register is kept by the PMO; project managers don't see it in the portal. Ask the PMO about a project's risks in its Updates.",
+    NO_RISKS_FOR_PM = "The risk register is kept by the PMO and is not part of a project manager's view. Ask about a project's risks in its conversation on Updates.",
     SEVERITIES = ["critical", "high", "medium", "low"],
     isOverdue = h => !!h.end_date && h.end_date < today && !h.actual_end_date && h.workflow_stage !== "closed",
     charters = new Set(visibleRows("project_attachments", tables.project_attachments || [], tables, me).filter(h => /^(pdd|epdd)|charter/i.test(h.file_name || "")).map(h => h.project_id)),
@@ -1287,7 +1287,7 @@ ${term.t || term}${b == null || b === false || b === void 0 ? "" : ` ${isManager
       if (asks.pend) add("payments pending", h.payments_pending ? `${nm2} has payments pending.` : `No payment is marked as pending on ${nm2}.`);
       if (asks.inv) add("portfolio", h.portfolio === "investment" ? `${nm2} is an investment project, outside the capital portfolio.` : `${nm2} belongs to the capital portfolio; it is not an investment project.`);
       if (asks.cash && !span) {
-        if (isManager) return say("the cash-flow plan", "The monthly cash-flow plan is kept by the PMO; project managers don't see it in the portal.", null, "cash-flow plan");
+        if (isManager) return say("the cash-flow plan", "The monthly cash-flow plan is kept by the PMO and is not part of a project manager's view.", null, "cash-flow plan");
         const v10 = (tables.project_cashflows || []).filter(x10 => x10.project_id === h.id && +x10.amount).sort((x10, S5) => String(x10.month).localeCompare(String(S5.month))),
           x = money(sumOf(v10, S5 => S5.amount));
         add("cash-flow plan", v10.length ? `**${x}** planned in all.
@@ -1382,7 +1382,7 @@ ${w}`,
 ${g === h && b.length < h.length ? tableOf(["Project", inVisitorWords("Campus"), "Now", "Approved"], [...g].sort((y, v) => (y.status === "closed") - (v.status === "closed")).map(y => [y.name, y.campus || "—", y.status === "closed" ? "closed" : "open", money(y.approved_amount)])) : tableOf([g === b || b.length === h.length ? "Still open" : "Closed", inVisitorWords("Campus"), "Year", "Approved"], g.map(y => [y.name, y.campus || "—", y.fiscal_year || "—", money(y.approved_amount)]))}` : ""), (y => (asks.rel || asks.appr || asks.money) && !asks.count ? money(sumOf(y, v => asks.rel ? v.released_amount : v.approved_amount)) : pl(y.length))(asks.open ? b : asks.closed ? g : h), "past projects", isManager ? "your past projects" : "the Past Projects page");
   }
   if (asks.carry) {
-    if (isManager) return say("projects carried forward", "The list of projects carried forward is kept by the PMO; project managers don't see it in the portal.", null, "carry forward");
+    if (isManager) return say("projects carried forward", "The list of projects carried forward is kept by the PMO and is not part of a project manager's view.", null, "carry forward");
     if (tags.length || span || limited || asksAny("big", "small", "rel", "paid", "unpaid", "left", "who", "where", "prog", "stage", "late", "due", "over", "news", "when", "begin", "end", "risk", "appr", "closed", "act", "care")) return cant("I can't answer that one.");
     if (replay) return {
       other: true
@@ -1405,7 +1405,7 @@ ${g === h && b.length < h.length ? tableOf(["Project", inVisitorWords("Campus"),
         b = h.filter(y => g === y.actual_end_date <= y.end_date).sort((y, v) => y.actual_end_date.localeCompare(v.actual_end_date)),
         far = y => Math.round((Date.parse(y.actual_end_date) - Date.parse(y.end_date)) / 864e5);
       return say(`closed projects that finished ${g ? "on time" : "late"}${tags.filter(Boolean).map(y => " " + y).join("")}`, !h.length ? `None of ${isManager ? "your assigned" : "these"} projects is closed yet.` : `${b.length ? `**${b.length} of ${h.length}** closed projects` : h.length === 1 ? "The one closed project has not" : `None of the ${h.length} closed projects`} finished ${g ? "on or before" : "after"} the planned date.` + (b.length ? `
-${tableOf(["Project", inVisitorWords("Campus"), "Planned finish", "Finished", ...(g ? [] : ["Days late"])], b.map(y => [y.name, y.campus || "—", dayText(y.end_date), dayText(y.actual_end_date), ...(g ? [] : [String(far(y))])]))}` : ""), `${b.length} project${b.length === 1 ? "" : "s"}`, "finished late");
+${tableOf(["Project", "Planned", "Finished", ...(g ? [] : ["Days late"])], b.map(y => [y.name, dayText(y.end_date), dayText(y.actual_end_date), ...(g ? [] : [String(far(y))])]))}` : ""), `${b.length} project${b.length === 1 ? "" : "s"}`, "finished late");
     }
   }
   const conditions = [];
@@ -1630,7 +1630,8 @@ ${tableOf(["Project", ...(limitColumns.length > 1 ? [] : [inVisitorWords("Campus
       for (const y of picked) for (const v of h === "site" ? [y.campus || "—"] : assignments.filter(x => x.project_id === y.id).map(x => managers.find(w => w.id === x.user_id)?.full_name).filter(x => x && (compareBy !== "person" || managers.some(w => w.full_name === x && found.man.has(w.id))))) b.has(v) ? b.get(v).push(y) : b.set(v, [y]);
       return [...b];
     },
-    groupTable = (h, b, y) => tableOf([y, ...b.map(v => FIGURES[v][0])], h.map(([v, x]) => [v, ...b.map(w => w === "n" ? String(x.length) : money(FIGURES[w][1](x)))]));
+    // At most four columns: the panel is narrow, and a fifth would break the words.
+    groupTable = (h, b0, y, b = b0.length < 4 ? b0 : b0.filter(w => w !== "n").slice(-3)) => tableOf([y, ...b.map(v => FIGURES[v][0])], h.map(([v, x]) => [v, ...b.map(w => w === "n" ? String(x.length) : money(FIGURES[w][1](x)))]));
   if (compareBy && !named && !limited && (/ (compare|versus|vs|difference|between|than|more|most|less|fewer|better|higher|larger|bigger|largest|highest) /.test(rest) || asks.big || asks.where || asks.who && / who /.test(asked) && orKinds.has(compareBy))) {
     if (span || asksAny("small", "prog", "news", "cash", "risk", "share", "health", "plan", "begin", "end", "when", "long", "left", "unpaid", "prioq")) return cant("I can't answer that one.");
     const low = question.toLowerCase(),
@@ -1642,7 +1643,7 @@ ${tableOf(["Project", ...(limitColumns.length > 1 ? [] : [inVisitorWords("Campus
       b = groups(compareBy),
       y = h.map(v10 => b.find(x => x[0] === v10) || [v10, []]),
       v = ["n", ...(asks.req ? ["req"] : []), "rec", "appr", "rel", ...(asks.paid ? ["paid"] : [])];
-    return say(`${listOf(h)} side by side${tags.filter(Boolean).slice(1).map(x => " " + x).join("")}`, groupTable(y, v, compareBy === "site" ? inVisitorWords("Campus") : "Project manager"), null, "compare");
+    return say(`${listOf(h)} side by side${tags.filter(Boolean).slice(1).map(x => " " + x).join("")}`, h.length < 4 ? tableOf([compareBy === "site" ? inVisitorWords("Campus") : "Project manager", ...h], v.map(w => [FIGURES[w][0], ...y.map(([, x]) => w === "n" ? String(x.length) : money(FIGURES[w][1](x)))])) : groupTable(y, v, compareBy === "site" ? inVisitorWords("Campus") : "Project manager"), null, "compare");
   }
   if (nth && (asks.rel || asks.paid || asks.req || asks.risk || groupBy)) return cant("I can't answer that one.");
   if (asks.risk && !asks.care) {
@@ -1680,7 +1681,7 @@ ${tableOf(["Project", "Open risks"], g.slice(0, Math.max(5, z.length)).map(x10 =
 ${tableOf(["Risk", "Project", "Severity", "Owner"], w.map(z => [z.title, z.project_name || "—", z.severity, z.owner || "—"]))}` : ""), howMany ? null : `${y.length} risk${y.length === 1 ? "" : "s"}`, "open risks");
   }
   if ((asks.cash || asks.plan || asks.paid && span && span.from > today.slice(0, 7) || asks.money && span && !asks.paid) && !asks.rel && !asks.due && !asks.begin && !asks.end && !conditions.length) {
-    if (isManager) return say("the cash-flow plan", "The monthly cash-flow plan is kept by the PMO; project managers don't see it in the portal.", null, "cash-flow plan");
+    if (isManager) return say("the cash-flow plan", "The monthly cash-flow plan is kept by the PMO and is not part of a project manager's view.", null, "cash-flow plan");
     if (!span && thisNextLast || span && !span.one || asks.where && !found.site.size || asksAny("who", "small", "prog", "news", "left")) return cant("I can't answer that one.");
     const h = new Set(picked.map(x10 => x10.id)),
       b = (tables.project_cashflows || []).filter(x10 => (tags.length ? h.has(x10.project_id) : x10.bucket !== "investment") && (!span || String(x10.month).startsWith(span.from.slice(0, 7))));
@@ -1766,7 +1767,7 @@ ${tableOf(["Project", inVisitorWords("Campus"), gone ? "Finished" : went ? "Star
     const h = [...picked].sort((b10, y) => String(b10.end_date).localeCompare(String(y.end_date))),
       b = h.filter(isOverdue);
     return say(labelText(), h.length ? (asks.late ? `**${countOf(h.length)}** ${h.length === 1 ? "has" : "have"} less work done than planned by today${b.length ? `; ${b.length < h.length ? `${b.length} of them ${b.length === 1 ? "is" : "are"}` : h.length === 1 ? "it is" : "all of them are"} past the planned finish` : ""}.
-` : "") + tableOf(["Project", inVisitorWords("Campus"), "Finish", "Done", ...(asks.late ? ["Planned"] : [])], h.map(y => [y.name, y.campus || "—", dayText(y.end_date), `${y.pct_complete || 0}%`, ...(asks.late ? [`${Math.round((metricsOf(y).time_elapsed_fraction || 0) * 100)}%`] : [])])) : (asks.due ? `No project${tagsText()} is past its planned finish.` : `No project${tagsText()} is behind its plan.`) + ((v, x) => v && !tagsText() ? ` ${v === 1 ? "1 approved project has" : v + " approved projects have"} no planned ${x ? "finish" : "dates"}, so I can't tell for ${v === 1 ? "it" : "them"}.` : "")(capex.filter(v => v.workflow_stage === "approved" && (!v.end_date || !asks.due && !v.start_date)).length, asks.due), countOf(h.length), asks.due ? "past their planned finish" : "behind their plan", scopeNote);
+` : "") + tableOf(["Project", ...(asks.late ? [] : [inVisitorWords("Campus")]), "Finish", "Done", ...(asks.late ? ["Due today"] : [])], h.map(y => [y.name, ...(asks.late ? [] : [y.campus || "—"]), dayText(y.end_date), `${y.pct_complete || 0}%`, ...(asks.late ? [`${Math.round((metricsOf(y).time_elapsed_fraction || 0) * 100)}%`] : [])])) : (asks.due ? `No project${tagsText()} is past its planned finish.` : `No project${tagsText()} is behind its plan.`) + ((v, x) => v && !tagsText() ? ` ${v === 1 ? "1 approved project has" : v + " approved projects have"} no planned ${x ? "finish" : "dates"}, so I can't tell for ${v === 1 ? "it" : "them"}.` : "")(capex.filter(v => v.workflow_stage === "approved" && (!v.end_date || !asks.due && !v.start_date)).length, asks.due), countOf(h.length), asks.due ? "past their planned finish" : "behind their plan", scopeNote);
   }
   if (asks.typ && conditions.length === 1 && !figuresAsked && !groupBy && !asksAny("big", "small")) {
     const h = picked.filter(isApproved);
@@ -1776,7 +1777,7 @@ ${projectTable(picked)}`, asks.money && !asks.count ? money(sumOf(picked, b => b
   }
   const rounded = h => Math.round((+h || 0) / RATE / 100) * 100 * RATE;
   if ((asks.over || asks.within) && conditions.length === 1 && !figuresAsked && !groupBy && !asksAny("big", "small")) return say(labelText(), picked.length ? (asks.over ? `**${countOf(picked.length)}** ${picked.length === 1 ? "has" : "have"} spent more than the work done so far is worth by the plan: ${money(sumOf(picked, h => rounded(h.actual_cost) - rounded(metricsOf(h).earned_value)))} more.
-` : "") + tableOf(["Project", inVisitorWords("Campus"), "Spent", "Work done is worth", "CPI"], picked.map(h => [h.name, h.campus || "—", money(h.actual_cost), money(metricsOf(h).earned_value), String(metricsOf(h).cpi ?? "—")])) : asks.over ? `No project${tagsText()} is over budget.` + (v => v && !tagsText() ? ` ${v === 1 ? "1 approved project has" : v + " approved projects have"} no costs or no approved budget recorded, so I can't tell for ${v === 1 ? "it" : "them"}.` : "")(capex.filter(v => v.workflow_stage === "approved" && (v.pct_complete > 0 || v.actual_start_date) && (!(+v.actual_cost > 0) || !(+v.bac > 0))).length) : projectTable(picked), countOf(picked.length), asks.over ? "over budget" : "within budget", scopeNote);
+` : "") + tableOf(["Project", "Spent", "Work done", "CPI"], picked.map(h => [h.name, money(h.actual_cost), money(metricsOf(h).earned_value), String(metricsOf(h).cpi ?? "—")])) : asks.over ? `No project${tagsText()} is over budget.` + (v => v && !tagsText() ? ` ${v === 1 ? "1 approved project has" : v + " approved projects have"} no costs or no approved budget recorded, so I can't tell for ${v === 1 ? "it" : "them"}.` : "")(capex.filter(v => v.workflow_stage === "approved" && (v.pct_complete > 0 || v.actual_start_date) && (!(+v.actual_cost > 0) || !(+v.bac > 0))).length) : projectTable(picked), countOf(picked.length), asks.over ? "over budget" : "within budget", scopeNote);
   if (asks.prog && !asks.share && !conditions.length && !figuresAsked && !groupBy && (asks.big || asks.small) && / (top|largest|biggest|smallest|cheapest|costliest|expensive|large|big|small)(?: \d+| [a-z]+)? projects? /.test(asked)) {
     const h = [...picked].sort((b, y) => (y.df_recommended_amount - b.df_recommended_amount) * (asks.small ? -1 : 1)).slice(0, Math.min(howMany || (/ projects /.test(asked) ? 5 : 1), 15));
     return say(`progress of the ${h.length > 1 ? h.length + " " : ""}${asks.small ? "smallest" : "largest"} ${h.length > 1 ? labelText() : labelText("project")} by finance recommendation`, tableOf(["Project", "Done", "Planned", "Stage"], h.map(b => [b.name, `${b.pct_complete || 0}%`, isApproved(b) ? `${Math.round((metricsOf(b).time_elapsed_fraction || 0) * 100)}%` : "—", stageOf(b)])), null, "progress", scopeNote);

@@ -45,7 +45,8 @@ export function briefing(v, body, tables) {
   if (well) add("good", `${well.name} is ${Math.round(well.pct_complete)}% complete and on its plan${well.end_date ? `, due on ${when(well.end_date)}` : ""}`, well);
   const t = v.totals(v.capex), slow = late.length + behind.length;
   const headline = v.isManager ? (slow ? `${upperFirst(wordFor(slow))} of your ${countOf(running.length, "running project")} ${slow === 1 ? "is" : "are"} behind the plan` : "Your projects are on their plan")
-    : `${slow ? `${upperFirst(wordFor(slow))} of ${running.length} running projects ${slow === 1 ? "is" : "are"} behind schedule` : `All ${running.length} running projects are on schedule`}; ${money(t.released)} of ${money(t.approved)} approved is released`;
+    : !running.length ? (t.count && t.count === v.capex.filter((p) => p.workflow_stage === "closed").length ? `All ${countOf(t.count, "project")} are handed over and closed` : t.count ? `${countOf(t.count - t.approvedCount, "project")} worth ${money(sumOf(v.capex.filter((p) => !v.approved(p)), (p) => p.df_recommended_amount || p.su_requested_amount))} ${t.count - t.approvedCount === 1 ? "is" : "are"} still waiting for approval; none ${t.approvedCount ? "is running today" : "has started yet"}` : "The portfolio is empty: the first project brings the first figures")
+    : `${slow ? `${upperFirst(wordFor(slow))} of ${running.length} running projects ${slow === 1 ? "is" : "are"} behind schedule` : `All ${running.length} running projects are on schedule`}${t.approved ? `; ${money(t.released)} of ${money(t.approved)} approved is released` : ""}`;
   return { content: { headline, items: items.slice(0, 7), as_of: new Date().toISOString() } };
 }
 

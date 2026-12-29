@@ -17,7 +17,10 @@ export const rateNow = () => Number(brandNow().rate) || 1;
 /** A text of the data (a post, a note) with its amounts in the visitor's currency. */
 /** Figures of a document that stand without a currency ("Largest item: 19,700,000"): from 100,000 on they are amounts. */
 const BARE = /(^|[^\d,.\p{L}\u00a0]|[^\u00a0\dA-Z]\s)(\d{3},\d{3}|\d{1,3}(?:,\d{3}){2,})(?![\d,]*\d)(?! ?(?:%|hours?|km|litres?|units?|pages?|people|visits?))/gu;
-const named = (s) => (rateNow() === 1 ? s : s.replace(BARE, (m, a, n, at) => (/(?:PKR|USD|GBP|AED|EUR|SAR)\s?$/.test(s.slice(0, at) + a) ? m : `${a}PKR ${n}`)));
+/** The sums of a proposal's checks are amounts at any size: "3 × 12,000 = 36,000", "(difference -36,000)". */
+const SUMS = /(\d × | = |, entered |add up to |total says |\(difference )(-?)(\d{1,3}(?:,\d{3})+)/g;
+const named = (s0) => { const s = rateNow() === 1 ? s0 : s0.replace(SUMS, (m, a, minus, n) => `${a}PKR ${minus}${n}`); return namedBare(s); };
+const namedBare = (s) => (rateNow() === 1 ? s : s.replace(BARE, (m, a, n, at) => (/(?:PKR|USD|GBP|AED|EUR|SAR)\s?$/.test(s.slice(0, at) + a) ? m : `${a}PKR ${n}`)));
 export const quoted = (s) => rateNow() === 1 ? String(s ?? "") : String(convText(named(String(s ?? "")), 1 / rateNow()) ?? "").replace(/\bPKR\s?(?=[\d-])/g, brandNow().currency + NBSP).replace(/\bPKR\b/g, brandNow().currency);
 
 // ── the visitor's own words for site, manager and office ──

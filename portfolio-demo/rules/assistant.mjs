@@ -18,5 +18,9 @@ export const ASSISTANT_RULES = [
   ["Listen: amounts in the visitor's currency", "  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,", "  t = window.__DEMO_SPEAK__?.(t) ?? t;\n  t = t.replace(/\\bPKR\\s*([\\d,]+\\.?\\d*)/g,"],
   ["Answers: words of a table are not cut", 'minWidth: c === 0 ? 120 : NUMERIC.test(String(r[c] ?? "")) ? undefined : 90, overflowWrap:"anywhere"', 'minWidth: c === 0 ? (b.head.length > 4 ? 96 : 110) : NUMERIC.test(String(r[c] ?? "")) ? undefined : b.head.length > 4 ? 54 : 80, paddingInline: b.head.length > 4 ? 7 : 10, overflowWrap:"break-word"'],
   ["Answers: a figure cell stays on one line in every currency", "const NUMERIC = /^[\\s\\d.,:%+\\-–/()PKRMkmbn*_]*$/;", "const NUMERIC = /^(?:[A-Z]{3}[\\s\\u00a0])?[\\s\\d.,:%+\\-–/()PKRMBkmbn*_]*$/;"],
+  // A little wider where the window has room, so a table of four columns keeps its words whole
+  ["AskPanel: width", 'width: isCompact ? "100%" : 440,', 'width: isCompact ? "100%" : (typeof window !== "undefined" && window.innerWidth >= 1200 ? 500 : 440),'],
+  // The inbox opens on the first kind of suggestion that has something waiting
+  ["AI Studio: first tab with something to decide", 'const [kind, setKind] = useState("risk");', 'const [kind, setKind] = useState(() => Object.keys(KIND_META).find((k) => sugg.some((s) => s.kind === k && statusOf(s) === "open")) || "risk");'],
   ["Search: small words are not marked", "const ws = words(q).filter((w) => w.length > 1)", "const ws = words(q).filter((w) => w.length > 2 && !/^(?:the|and|for|from|with|that|this|are|was|has|have|all|show|find)$/i.test(w))"],
 ];

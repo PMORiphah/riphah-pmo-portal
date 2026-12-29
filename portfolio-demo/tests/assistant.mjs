@@ -39,7 +39,33 @@ const NOT = (re) => ({ not: re }), BAD = /undefined|NaN|\[object|null\b|\{"|—/
 
 // ── the questions: [role(s), question, what the answer must hold…] ──
 const NOT_KNOWN = NOT(/did not understand|do not know what|not what you ask about/), CLOSED = /not part of|keeps? |kept by|don't see/i;
+// What the dashboard's cards say, worked out from the rows.
+const slow = capex.filter((p) => p.workflow_stage === "approved" && p.start_date && p.end_date && (p.end_date < DAY || Math.round((days(p.start_date, DAY) / days(p.start_date, p.end_date)) * 100) > num(p.pct_complete) + 0)), unpaid = sum(capex, (p) => Math.max(0, num(p.amount_released) - num(p.payments_made))), remainingCapex = sum(capex, "df_recommended_amount") - sum(appr, "bac");
+const asked = rows("settings").find((s) => s.key === "dashboard_kpis").value.su_requested.list, askedAll = sum(asked, "amount"), closed = stage("closed"), of = (who) => capex.filter((p) => managers(p.id).includes(who)), nadia = of("Nadia Fairweather"), paidRows = rows("project_payments").filter((m) => capex.some((p) => p.id === m.project_id)), donePrs = tasks.filter((t) => t.done && t.list === "pending_pr");
+const LATE = [...late.map((p) => p.name), lab.name, "What holds them up", /22 October/, /30 November/], DEV = /Upwork/;
 const Q = [
+  // late, and why
+  ...["Which projects are late?", "Which projects are late and why?", "Which projects are late, and why?", "Why are projects late?", "Which projects are behind schedule?", "What is holding our projects up?"].map((x) => ["pmo guest", x, ...LATE, NOT(/what “why” means/)]),
+  ["pm", "Which projects are late?", lab.name, "What holds it up", NOT(/risk/)], ["pmo guest", "why is the skills lab late", "What holds it up", /30 November/, NOT(/does not name/)], ["pmo", "what is holding the skills lab up", "What holds it up"], ["pmo", "Which projects at Eastgate are late?", hall.name, NOT(/Skills Lab/)],
+  // the figures by the names on their cards
+  ...["How much is released, not yet paid?", "How much has been released but not paid?", "released not yet paid"].map((x) => ["pmo guest", x, M(unpaid), M(sum(capex, "amount_released")), M(sum(capex, "payments_made"))]),
+  ...["Remaining CAPEX", "so how much is left to approve?", "How much is not approved yet?", "What is the remaining CAPEX?"].map((x) => ["pmo guest", x, M(remainingCapex)]),
+  ["pmo guest", "How much is requested?", M(askedAll), M(sum(capex, "su_requested_amount")), N(asked.length)], ["pm", "How much is requested?", M(sum(own, "su_requested_amount")), NOT(new RegExp(M(askedAll).replace(/[.]/g, "\\.")))],
+  ["pmo guest", "How much is recommended?", M(sum(capex, "df_recommended_amount"))], ["pmo", "Budget reduction", M(askedAll - sum(capex, "df_recommended_amount"))], ["pmo guest", "Carry forward", N(rows("carry_forward_projects").length)],
+  ["pmo guest", "Projects handed over", N(closed.length), "handed over", NOT(/at closed/)], ["pmo", "How many projects are handed over?", N(closed.length)], ["pmo", "PCDs received", N(closed.length)],
+  ...["How much money is left to spend this year?", "How much money is unspent"].map((x) => ["pmo", x, M(sum(appr, "bac") - sum(appr, "payments_made")), M(unpaid)]),
+  // payments, shares, progress, people
+  ...["How much was paid per project?", "payments by project"].map((x) => ["pmo guest", x, M(sum(capex, "payments_made")), tops(capex, "payments_made").name, M(tops(capex, "payments_made").payments_made)]), ["pmo", "How much did we pay to suppliers this year?", M(sum(paidRows, "net"))],
+  ["pmo guest", "What share of the budget is at Hillview?", M(sum(at("Hillview"), "df_recommended_amount")), `${Math.round((sum(at("Hillview"), "df_recommended_amount") / sum(capex, "df_recommended_amount")) * 100)}%`], ["pmo", "Which projects are 50% complete or more", N(appr.filter((p) => num(p.pct_complete) >= 50).length), hall.name],
+  ["pmo", "Which risks belong to Hira Brookes?", N(risks.filter((r) => r.owner === "Hira Brookes" && capex.some((p) => p.id === r.project_id)).length)], ["pmo guest", "who is the best project manager", /do not rank people/], ["pmo", "How many projects does Nadia Fairweather manage and what are they worth?", N(nadia.length), M(sum(nadia, "df_recommended_amount"))],
+  ["pmo guest", "When do the examinations start?", /19 October/, hall.name],
+  ["pmo", "Who made the most PRs?", N(Math.max(...count(donePrs.filter((t) => t.pr_made_by), (t) => t.pr_made_by).map(([, x]) => x))), NOT(DEV)], ["pmo", "How many PRs has Usman made?", /Usman Clarke/, /none of the 12|\*\*\d+\*\* of the/, NOT(/made the most/)],
+  // the checks of a proposal: every amount in the visitor's currency
+  ["pmo", "PDD-2027-024", M(-36000).replace("-0", "-"), NOT(/difference -?\d/)], ["pmo", "Which orders are late?", /no promised date/, N(open.length)],
+  // about building one
+  ...["How much would it cost to build this for my company?", "what would you charge for a portal like this", "what is your hourly rate"].map((x) => ["pmo guest", x, /An estimate/, DEV]), ...["how long does it take to build this for us", "how long would it take you to build something like this"].map((x) => ["pmo", x, /depends on the scope/, DEV]), ["guest", "Can I have this for my company?", /Yes\./, DEV],
+  // no search in place of an answer
+  ["pmo", "How many cats and dogs are there?", NOT(/I found/)],
   // the portfolio
   ["pmo guest", "Where do we stand overall?", M(sum(capex, "df_recommended_amount")), M(sum(appr, "bac"))],
   ["pmo guest", "how many projects are there", N(capex.length)], ["pmo", "how many approved projects", N(appr.length)], ["pmo", "what is the total approved budget", M(sum(appr, "bac"))],
@@ -99,6 +125,15 @@ const TALKS = [
   ["guest", ["what is the largest project", tops(capex, "df_recommended_amount").name], ["who manages it", managers(tops(capex, "df_recommended_amount").id)[0]], ["thanks", NOT_KNOWN]],
 ];
 
+TALKS.push(
+  ["pmo", ["Which projects does Nadia Fairweather manage?", N(nadia.length)], ["What has been paid so far?", M(sum(capex, "payments_made"))], ["What are the biggest risks?", N(risks.length), NOT(/For Nadia/)]],
+  ["pmo", ["Which projects does Nadia Fairweather manage?", N(nadia.length)], ["and what has been paid?", "For Nadia Fairweather's projects", M(sum(nadia, "payments_made"))], ["For the whole portfolio", M(sum(capex, "payments_made")), NOT(/Nadia/)], ["how much is that in rupees?", CUR === "PKR" ? /already/ : /rupees\*\*/, NOT(DEV)]],
+  ["pmo", ["At Hillview, how much is approved?", NOT_KNOWN], ["and released?", "At Hillview", M(sum(at("Hillview"), "amount_released"))]],
+  ["guest", ["Tell me about Hillview", NOT_KNOWN], ["Cash flow for November", M(flow["2026-11"])]],
+  ["pmo", ["Tell me about the Clinical Skills Lab", M(lab.bac)], ["What has been paid so far?", lab.name, M(lab.payments_made)], ["how much is it?", M(lab.bac), NOT(DEV)]],
+  ["pmo", ["Which projects are late?", lab.name], ["what is the reason", "What holds them up", /22 October/], ["which of them is the largest?", lab.name]],
+  ["pmo", ["What are the biggest risks?", N(risks.length)], ["which of them is the largest?", NOT(/I found/)]],
+);
 let n = 0; const bad = [];
 const fail = (where, why, text = "") => { if (bad.some((b) => b.startsWith(`${where}: `))) return; bad.push(`${where}: ${why}${text ? `\n      ${text.replace(/\s*\n\s*/g, " / ").slice(0, 230)}` : ""}`); };
 const flatSpace = (s) => String(s).replace(/\u00a0/g, " ");
@@ -113,6 +148,9 @@ async function check(where, role, question, wants, history = []) {
   if (CUR !== "PKR" && /PKR ?\d/.test(a)) fail(where, "an amount in the wrong currency", a);
   if (r?.cost_usd || !/^Demo assistant$/.test(r?.model || "")) fail(where, `model ${r?.model}, cost ${r?.cost_usd}`);
   if (role === "pm" && capex.some((p) => !own.includes(p) && a.includes(p.name))) fail(where, "names a project of somebody else", a);
+  if (/^\|(?:[^|\n]*\|){5,}$/m.test(a)) fail(where, "a table of more than four columns", a);
+  if (/not part of a project manager's view|not part of your view/.test(a) && ((r.projects || []).length || (r.sources || []).length)) fail(where, "a refusal with projects or sources", a);
+  if (/ at closed\b|I can't answer that one/.test(a)) fail(where, "clumsy words", a);
   for (const f of r?.followups || []) if (typeof f !== "string" || f.length > 110) fail(where, `odd follow-up ${JSON.stringify(f)}`);
   return a;
 }
@@ -123,6 +161,16 @@ for (const [role, ...turns] of TALKS) { const history = []; for (const [question
 const offered = new Set(); for (const role of ["pmo", "pm", "guest"]) for (const [roles, question] of Q) if (roles.includes(role)) for (const f of (await ask(role, question))?.followups || []) offered.add(`${role}|${f}`);
 for (const o of offered) { const [role, f] = o.split("|"); await check(`${role}, offered “${f}”`, role, f, [NOT(/I can't answer that one|did not understand|not what you ask about|not part of/)]); }
 for (const role of ["pmo", "pm", "guest"]) { const s = window.__DEMO_STARTERS__({ pmo: "pmo", pm: "project_manager", guest: "guest" }[role]) || []; if (s.length !== 4) fail(`${role} starters`, `${s.length} of them`); for (const q of s) await check(`${role}, starter “${q}”`, role, q.q || q.text || q, [NOT_KNOWN]); }
+
+// ── what a manager may not see is refused in one plain sentence ──
+for (const q of ["what are the risks", "Cash flow for November", "Which projects are carried forward?", "Which orders have not arrived?"]) { const r = await ask("pm", q); n++; if ((r.projects || []).length || (r.sources || []).length || !CLOSED.test(r.answer)) fail(`pm refusal “${q}”`, "projects, sources or no refusal", r.answer); }
+// ── an example portfolio in which nothing runs yet, and one with nothing approved ──
+for (const [what, change] of [["nothing approved", { workflow_stage: "df_review", bac: 0, amount_released: 0, payments_made: 0 }], ["nothing but finished ones", { workflow_stage: "closed" }]]) {
+  n++; const r = await aiFunction("ai", { action: "briefing", refresh: true }, WHO.pmo, { ...T, ai_daily: [], projects: T.projects.map((p) => ({ ...p, ...change })) }), h = r?.content?.headline || "";
+  if (!h || /All 0|of 0\b|\b0(?:\.0)?M?\b|undefined|NaN/.test(h)) fail(`briefing, ${what}`, "an empty headline", h); if (show) console.log(what, h);
+}
+// ── every prepared text of Enhance belongs to a text of the data ──
+{ const key = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), texts = new Set(); (function walk(x) { if (typeof x === "string") texts.add(key(x)); else if (x && typeof x === "object") Object.values(x).forEach(walk); })(T); for (const k of Object.keys(PREPARED)) { n++; if (!texts.has(k)) fail(`prepared “${k.slice(0, 50)}”`, "no text of the data"); } }
 
 // ── every action for five projects ──
 const five = [lab, solar, hall, stage("pdd_not_submitted")[0] || capex[3], stage("closed")[0]].filter(Boolean);
