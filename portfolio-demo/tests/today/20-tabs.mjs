@@ -27,7 +27,7 @@ export const groups = {
     const n0 = await mine(), t0 = n0.filter((d) => d.status === "delivered").length;
     await A.press("Mark delivered"); A.ok((await mine()).filter((d) => d.status === "delivered" && d.status_date).length === t0 + 1, "a tick marks an item delivered today");
     await A.press("Delivered; untick"); A.ok((await mine()).filter((d) => d.status === "delivered").length === t0, "unticked again");
-    const note = pg.getByPlaceholder("+ note").first(); await note.fill("Seen in the store on 14 October"); await note.press("Enter"); await A.wait(500); A.ok((await mine()).some((d) => d.note === "Seen in the store on 14 October"), "a note is kept");
+    await pg.locator('[title="Change the note"]').first().click(); const note = pg.getByPlaceholder("+ note").first(); await note.fill("Seen in the store on 14 October"); await note.press("Enter"); await A.wait(500); A.ok((await mine()).some((d) => d.note === "Seen in the store on 14 October"), "a note is kept");
     await A.press("Revise item"); let D = pg.locator("[role=dialog]").last(); await D.locator("textarea").first().fill("Adult patient simulator, model B"); await A.shot("revise"); await A.press("Revise", { exact: true }); 
     A.ok((await mine()).some((d) => d.revised_title === "Adult patient simulator, model B" && d.revised_by_name), "a revised item keeps who and when"); await A.sees("Adult patient simulator, model B", "it shows beside the original");
     await A.press("Revise item"); await A.press("Undo revision"); A.ok(!(await mine()).some((d) => d.revised_title), "undone");

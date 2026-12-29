@@ -35,6 +35,7 @@ const suites = [
   ["extras", "extras", [DIST]],
   ["present", "presentations", [DIST]],
   ["mine", "make it yours", [DIST, OUT + "shots"]],
+  ["ways", "Back button, two tabs, keyboard, other clocks", ["--file", DIST]],
   ["today", "every action", ["--file", DIST, "--quiet"], true],
   ["import", "a visitor's own list", ["--file", DIST], true],
   ["totals", "figures in four currencies", [DIST], true],
