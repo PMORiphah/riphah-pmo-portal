@@ -59,11 +59,11 @@ export function extraTables(t, { NOW, uid, byKey }) {
       "Fewer status meetings; issues were spotted early.", "—", "Ask every manager for weekly photos on active sites.", "2026-10-02"),
     L(done[3] || done[0], "Plan works around the exam calendar", "stakeholder", "execution", "Noise from works overlapped with mid-term exams for one week.",
       "The contractor moved to night shifts at short notice.", "The exam calendar was not checked when planning.", "Check the academic calendar before fixing site dates.", "2026-08-28"),
-    L(closed[0] || done[0], "Close the project file within a month of handover", "process", "closing", "The completion documents were collected four months after handover.",
+    L(closed[0] || done[0], "Close the project file within a month of handover", "process", "closeout", "The completion documents were collected four months after handover.",
       "All documents were eventually found.", "Vendor contacts had changed by then.", "Collect the completion certificate and warranties at handover.", "2026-09-05"),
     L(byCode("ET.272010-05"), "Put the customs papers into the order", "vendor", "execution", "The simulators were awarded on 11 September. The agent needed three certificates for the customs, and the maker sent them only when he was asked, so the clearance moved to the end of November.",
       "The trainers came by another way and were not held up.", "The list of papers was agreed after the award, not in it.", "Attach the list of customs papers to every order from abroad and pay the advance when they are here.", "2026-10-08"),
-    L(byCode("ET.272010-05"), "Count and test on the day of delivery", "quality", "execution", "The 12 arms and six airway heads were counted, labelled and tried on the day they came. Beds and furniture had been checked in the same way a week before.",
+    L(byCode("ET.272010-05"), "Count and test on the day of delivery", "process", "execution", "The 12 arms and six airway heads were counted, labelled and tried on the day they came. Beds and furniture had been checked in the same way a week before.",
       "One bent trolley wheel was found while the driver was still there, and the supplier replaces it at his cost.", "Two tutors had to leave a class, because the date of the delivery was only known the evening before.", "Ask the supplier for the date a week ahead and book two people of the department for the count.", "2026-10-13"),
   ];
   const B = (p, title, category, status, description, measure, value, on, at) => ({ id: uid("be7e0001"), project_id: p.id, title, category, status, description, measure,
