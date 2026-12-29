@@ -23,7 +23,13 @@ export async function loadFiles() {
   } catch { return {}; }
 }
 export function saveFile(key, blob) { return tx("readwrite", (s) => (blob ? s.put(blob, key) : s.delete(key))).catch(() => null); }
-/** Forgets every uploaded file (another edition of the demo). */
+/** Forgets the uploaded files that no row speaks of any more (another edition of the demo). */
+export async function keepFiles(paths) {
+  if (!paths.length) return forgetFiles();
+  const keep = new Set(paths);
+  for (const k of Object.keys(await loadFiles())) if (!keep.has(k.slice(k.indexOf("/") + 1))) await saveFile(k, null);
+}
+/** Forgets every uploaded file. */
 export function forgetFiles() {
   return new Promise((res) => {
     try {

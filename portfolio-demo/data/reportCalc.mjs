@@ -97,7 +97,7 @@ export function projectsAt(projects, log, atIso) {
 const isApproved = (p) => p.workflow_stage === "approved" || p.workflow_stage === "closed";
 const STAGES = ["pdd_not_submitted", "identified", "df_review", "ed_review", "mt_review", "approved", "closed"];
 export const STAGE_NAME = { pdd_not_submitted: "PDD not submitted", identified: "PDD submitted", df_review: "DF review",
-  ed_review: "ED review", mt_review: "MT review", approved: "Approved (in execution)", closed: "Closed" };
+  ed_review: "ED review", mt_review: "MT review", approved: "Approved", closed: "Closed" };
 const SEVERITY = ["critical", "high", "medium", "low"];
 
 // "23 Sep 2026 01:55 PM" (e-Proposal history, local time) → ISO

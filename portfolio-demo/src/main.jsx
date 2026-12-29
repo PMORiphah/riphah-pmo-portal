@@ -17,6 +17,7 @@ import { aiFunction } from "./ai/index.js";
 import { notify } from "./demoNotify.js";
 import { setDemoDay } from "./demoClock.js";
 import { DAY, tables, save, changedAt } from "./demoStore.js";
+import "./demoStoreCarry.js";   // after a new edition of the page: the visitor's own things come along
 import { loadFiles, saveFile, clearFiles } from "./demoFiles.js";
 import { DemoBar, BAR_H } from "./demoShell.jsx";
 import { makePlaces } from "./demoPlaces.js";

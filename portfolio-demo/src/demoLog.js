@@ -45,6 +45,9 @@ export function logLine(t, op, row, old, tables) {
   const verb = op === "INSERT" ? "added" : op === "UPDATE" ? "updated" : "deleted";
   const line = () => ({ action, entity_id: r.id != null ? String(r.id) : r.key ?? null, summary, details: label != null ? { ...details, label } : details });
 
+  // These are set aside, never deleted one by one: a row that goes with its project or its task writes no line of its own.
+  if (op === "DELETE" && ["project_todos", "project_pcrs", "pmo_tasks", "pmo_achievements", "pmo_pr_documents", "benefit_realization"].includes(t)) return null;
+
   switch (t) {
     // ── lines with their own wording and their own details ──
     case "project_todos": {
