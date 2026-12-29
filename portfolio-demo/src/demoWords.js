@@ -141,9 +141,10 @@ export function textRules(b) {
     rules.push([/\bProject Management Office(?:\s*\(PMO\))?/gi, o],
       // Pages, lists and people that carry the three letters in their name do without them.
       [/\bPMO (?=(?:Achievements|Workspace|Goals|Presentations?|CAPEX Dashboard|Reviewer)\b)/g, ""], [/\bPMO Review\b/g, "Proposal Review"], [/\bPMO To-Do\b/g, "Team To-Do"],
-      [/\bPMO [Pp]ortal\b/g, "Projects Portal"], [/\bPMO assistant\b/g, "portal assistant"], [/\bPMO Lead\b/g, "Lead"], [/\bpmo\.admin\b/g, "portal.admin"], [/\bpmo(?=[@.][a-z]+\.(?:example|org)\b)/g, "projects"], [/^pmo$/, "admin"], [/\bPMO Admin\b/g, "Portal Admin"], [/\bWaiting on (?:the )?PMO\b/g, "With the office"], [/\b[Ww]hole PMO team\b/g, "The whole team"],
+      [/\bPMO [Pp]ortal\b/g, "Projects Portal"], [/\bPMO assistant\b/g, "portal assistant"], [/\bPMO Lead\b/g, "Lead"], [/\bpmo\.admin\b/g, "portal.admin"], [/\bpmo(?=[@.][a-z]+\.(?:example|org)\b)/g, "projects"], [/^pmo$/, "admin"], [/^(\s*·\s*)PMO Admin$/, "$1Admin"], [/\bPMO Admin\b/g, "Portal Admin"], [/\bWaiting on (?:the )?PMO\b/g, "With the office"], [/\b[Ww]hole PMO team\b/g, "The whole team"],
       [/\b(\d+) PMO(?=,)/g, (m, n) => `${n} admin${n === "1" ? "" : "s"}`], [/\bPMO (?=accounts?\b)/g, "admin "], [/\bin the PMO queue\b/g, "in the queue"], [/\band PMO (?=presentations\b)/g, "and "],
       [/\b(Head|Manager) PMO and (Head|Manager) PMO\b/g, (m, x, y) => `${x} and ${y.toLowerCase()} of the ${o}`], [/\bthe Head PMO\b/g, `the head of the ${o}`], [/\bExecutive PMO\b/g, "Projects Executive"],
+      [/^(Head|(?:Deputy )?Manager|Trainee) PMO$/i, (m, x) => (/^h/i.test(x) ? `${x} of Projects` : /^t/i.test(x) ? "Projects Trainee" : `${x}, Projects`)],
       [/\b((?:Deputy |Assistant )?(?:Head|Manager|Director|Executive|Trainee)) PMO\b/g, (m, t, at, all) => `${t}, ${fit(all)}`],
       [new RegExp(ART + String.raw`\bPMO\b(?!\/)( team\b)?`, "gi"), (m, a, gap, t, at, all) => (/PMO/.test(m) ? withArticle(a, gap, fit(all)) + (t && !team ? t : "") : m)]);
   }

@@ -69,7 +69,7 @@ const CSS = `
 .mc-dot[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
 .mc-any{position:relative;overflow:hidden;background:conic-gradient(#e5484d,#f5a524,#30a46c,#0091ff,#8e4ec6,#e5484d)}
 .mc-any input{position:absolute;inset:-8px;width:60px;height:60px;opacity:0;cursor:pointer}
-.mc-seg{display:grid;grid-template-columns:repeat(4,1fr);padding:3px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
+.mc-seg{display:grid;grid-template-columns:repeat(6,1fr);padding:3px;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 .mc-seg button{height:38px;border:0;border-radius:9px;background:none;font-weight:600;color:var(--soft)}
 .mc-seg button[aria-pressed="true"]{background:var(--accent);color:var(--on)}
 .mc-note{color:var(--muted);font-size:12.5px;margin:9px 0 0}

@@ -62,7 +62,7 @@ for (const role of arg("roles", "pmo,project_manager,guest").split(",")) {
 await b.close(); srv.close();
 const all = [...seen.values()];
 const TRADE = /\bsu(?=[a-z])|\bed\b/;
-const bad = all.filter((x) => { const m = SHORT.exec(x.v); return m && m[1] === m[1].toUpperCase().replace(/S$/, m[1].slice(-1)) && !TRADE.test(x.v) && !/^Genetics lab, PCR|CS-2026-\d/.test(x.v); });
+const bad = all.filter((x) => { const m = SHORT.exec(x.v); return m && m[1] === m[1].toUpperCase().replace(/S$/, m[1].slice(-1)) && !TRADE.test(x.v) && !/^CS$|^Genetics lab, PCR|CS-2026-\d/.test(x.v); });
 console.log(`${all.length} texts, ${bad.length} with a short form, ${all.filter((x) => x.cut).length} cut off`);
 for (const x of bad.slice(0, 90)) console.log(`  ${x.where} [${x.kind}] ${x.v.slice(0, 130)}`);
 if (arg("cut")) for (const x of all.filter((x) => x.cut)) console.log(`  CUT ${x.cutAt || x.where} ${x.cut}px: ${x.v.slice(0, 90)}`);

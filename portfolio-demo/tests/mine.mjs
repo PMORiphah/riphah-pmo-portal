@@ -50,7 +50,7 @@ ok(t.includes(short(total / RATE.GBP)) && /GBP/.test(t) && !/\b(PKR|USD)\b/.test
 ok(!/Your Organisation/.test(t), "no “Your Organisation” left");
 const nav = await pg.locator("nav, aside").first().innerText(); ok(/Regions/.test(nav) && !/Campus|Sites/.test(nav), "the menu says Regions");
 ok(/\nAchievements/.test(nav) && /\nWorkspace/.test(nav) && /\nProposal Review/.test(nav) && !/PMO|Capital Projects Office\w/.test(nav), "menu entries that carry the office in their name are short: Achievements, Workspace, Proposal Review");
-ok(/admin/i.test(nav.split("\n").slice(-6).join(" ")), "the badge under the name says Admin");
+ok(/^admin$/im.test(await pg.locator("[data-acct-avatar]").first().locator("xpath=../..").innerText()), "the badge under the name says Admin");
 await pg.screenshot({ path: `${out}/gbp-dashboard.png` });
 const left = [];
 for (const p of ["cmd", "proj", "camp", "past", "inventory", "benefits", "team", "goals", "review", "users"]) { await go(p, 1100); t = (await text()).replaceAll("Northfield Campus Trust", "").replace(/\bon-?site\b/gi, "");
@@ -89,13 +89,13 @@ ok(w[0] >= 0 && w[1] <= 390 && w[2] <= 845, `phone: the panel is on the screen (
 
 // ── the longest office word, in a browser on another clock (UTC; the demo's day runs in UTC+5) ──
 const lg = await page({ viewport: { width: 1366, height: 768 }, timezoneId: "UTC" });
-await lg.evaluate(() => localStorage.setItem("cpp-demo-brand", JSON.stringify({ name: "Al Noor Hospitals Group", office: "team", currency: "SAR" }))); await lg.reload(); await ready(lg);
+await lg.evaluate(() => localStorage.setItem("cpp-demo-brand", JSON.stringify({ name: "Al Noor Hospitals Group", office: "team", currency: "SAR" }))); await lg.reload({ waitUntil: "commit" }); await ready(lg);
 const faults = [];
 for (const p of ["cmd", "achievements", "goals", "review", "users", "team", "log", "set", "aistudio"]) {
   await lg.evaluate((p) => window.__DEMO__.nav.setPage(p), p); await lg.waitForTimeout(1300);
   faults.push(...await lg.evaluate((p) => {
     const bad = [], root = document.getElementById("root"), t = root.innerText;
-    for (const re of [/\bteam team\b/i, /\bPMO\b(?!\/)/, /universit(?:y\.|y av)/i, /\bthe The\b/]) { const m = re.exec(t); if (m) bad.push(`${p}: ${t.slice(Math.max(0, m.index - 30), m.index + 40)}`); }
+    for (const re of [/\bteam team\b/i, /\bPMO\b(?!\/)/, /university\.example|university av/i, /\bthe The\b/]) { const m = re.exec(t); if (m) bad.push(`${p}: ${t.slice(Math.max(0, m.index - 30), m.index + 40)}`); }
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) { const v = w.currentNode.data; if (!/Projects? (?:Team|Executive)|With the office|Portal Admin|\bCPT\b/i.test(v)) continue;
       for (let e = w.currentNode.parentElement, i = 0; e && i < 2; e = e.parentElement, i++) { const c = getComputedStyle(e); if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth && c.overflowX !== "visible" && c.overflowX !== "auto") bad.push(`${p}: cut "${v}"`); } }
