@@ -156,4 +156,8 @@ export const REPORT_RULES = [
   ["figures: proposals submitted", 'value:d.pdds_submitted || 0,          note:"With the PMO"', 'value:d.pdds_submitted || 0,          note:"Recorded by the PMO"'],
   // 1.27M here and 925K on the dashboard: SAP counts the investment projects and what was released in earlier years too.
   ["figures: released in SAP", '"FY 2026-27 projects, all years"', '"in SAP, all years, investment projects included"'],
+  ["report: released, in words", /is money disbursed to a project, not money spent\./g, "is budget paid out to a project; it says nothing yet about what was spent."],
+  // A reader on the phone has one button beside Back: it fits on the first line.
+  ["report: one line of buttons for a reader", '{isMobile && <div style={{ flexBasis:"100%", height:0 }} />}', '{isMobile && isPMO && <div style={{ flexBasis:"100%", height:0 }} />}'],
+  ["report: one line of buttons for a reader, title", 'flex: isMobile ? "1 1 calc(100% - 110px)" : 1 }}>\n          <div style={{ ...TYPE.h3', 'flex: isMobile && isPMO ? "1 1 calc(100% - 110px)" : "1 1 0" }}>\n          <div style={{ ...TYPE.h3'],
 ];

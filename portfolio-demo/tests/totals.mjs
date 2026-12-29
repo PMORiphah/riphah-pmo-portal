@@ -1,6 +1,7 @@
 // Amounts: node tests/totals.mjs <dist/index.html> [USD,EUR,GBP,AED,SAR,PKR] [--figures | --pages]
 // 1. Figures: every headline figure is worked out here from data/seed.json with plain sums (not the demo's own code), in each of the
 //    visitor's currencies, and compared with what the in-page database serves and what the screens show. Totals of rows = totals shown.
+//    One figure, one meaning: active projects and their parts, the projects behind CPI and SPI, approved and closed, on every page.
 // 2. The September board report, by walking the Activity Log back to 30 September.
 // 3. Pages: every page, dashboard tab and project tab is scrolled through in each currency; every text (tooltips, boxes, text painted on
 //    a canvas too) with a wrong currency, "0.0M", cents on a large amount, "1,234M" or a broken figure fails.
@@ -84,6 +85,20 @@ if (!only("--pages")) for (const cur of LIST) {
   const rt = await pg.evaluate(() => document.querySelector('[data-tour="report-viewer"]')?.textContent || "");   // the viewer is drawn over the page, outside #root
   const H = T.board_reports.find((x) => x.status === "published").figures.headline;
   ok(rt.includes(S(H.df_total / r)) && rt.includes(S(H.released_total / r)), `${cur} report on screen: DF ${S(H.df_total / r)}, released ${S(H.released_total / r)}`);
+  if (cur === LIST[0]) {
+    const lines = () => pg.evaluate(() => document.getElementById("root").innerText.replace(/\s*\n\s*/g, "|"));
+    const has = (where, x, ...parts) => { const miss = parts.filter((p) => !(p instanceof RegExp ? p.test(x) : x.includes(p))); ok(!miss.length, `${where}: ${parts.length} statements agree${miss.length ? " | missing " + miss.join(", ") : ""}`); };
+    const M = await api("/rest/v1/project_metrics?select=portfolio,workflow_stage,schedule_flag,budget_flag,pct_complete"), A = M.filter((p) => p.portfolio === "capex" && p.workflow_stage === "approved");
+    const n = (f) => A.filter(f).length, on = n((p) => p.schedule_flag === "on_time"), late = n((p) => p.schedule_flag === "delayed"), over = n((p) => p.budget_flag === "over"), rest = A.length - on - late, going = n((p) => p.pct_complete > 0), closed = want.closed_count;
+    ok(on + late === going && Number(d.reporting_progress_count) === going && Number(d.on_time_count) === on && Number(d.delayed_count) === late, `active ${A.length} = ${on} on schedule + ${late} delayed + ${rest} not started; CPI and SPI count the ${going} under way`);
+    const parts = `${going} under way · ${rest} not started`, card = (label, v) => new RegExp(`${label}\\|${v}\\|`, "i");
+    await pg.evaluate(() => document.querySelector('[data-tour="report-viewer"] button')?.click()); await go("cmd", 1500); await pg.evaluate(() => window.__DEMO__.nav.setTab("cmd", "execution")); await pg.waitForTimeout(1500);
+    has("Project Health", await lines(), `${going} of ${capex.length} projects`, card("Active projects", A.length), parts, card("On schedule", on), card("Delayed", late), card("Over budget", over), card("Closed", closed), new RegExp(`of ${going} on track`));
+    await go("camp", 1800); has("Sites", await lines(), card("Active projects", A.length), parts, card("On schedule", on), card("Delayed", late), card("Over budget", over), `${A.length + closed} approved or closed`, `${A.length} approved`);
+    await go("perf", 1800); has("Performance", await lines(), `${going} projects executing`, `Active ${A.length}`, `On Schedule ${on}`, `Delayed ${late}`, `Not started ${rest}`, `Over Budget ${over}`, `Closed ${closed}`, `All ${A.length + closed}`);
+    // The report made from today's rows says the same as the dashboard.
+    const L = JSON.stringify(T.board_reports); ok(!/in execution/i.test(L), 'reports: no project "in execution" that has not begun');
+  }
   await ctx.close();
 }
 
