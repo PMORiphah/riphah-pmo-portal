@@ -41,10 +41,11 @@ window.__DEMO_DECK__ = {
   fresh,
   /** Card picture n of a deck: a finished slide, drawn live. */
   still(id, n) { const k = id + n, d = deck(id); if (!D) fresh(); if (!pics.has(k)) pics.set(k, still(d, d.cards[n] ?? 0, D)); return pics.get(k); },
-  /** The address of a deck for the viewer's frame. */
+  /** A deck as a page of its own. */
+  doc(id) { if (!D) fresh(); return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(deck(id).title)}</title><style>${fontRules()}\n${CSS}</style></head><body><script>parent.__DEMO_DECK__.start(window,${JSON.stringify(id)})</script></body></html>`; },
+  /** Its address for the viewer's frame. (Opened as a file from a disk the frame gets the page itself: rules/decks.mjs.) */
   url(id) {
-    if (!D) fresh();
-    if (!pages.has(id)) pages.set(id, URL.createObjectURL(new Blob([`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(deck(id).title)}</title><style>${fontRules()}\n${CSS}</style></head><body><script>parent.__DEMO_DECK__.start(window,${JSON.stringify(id)})</script></body></html>`], { type: "text/html" })));
+    if (!pages.has(id)) pages.set(id, URL.createObjectURL(new Blob([this.doc(id)], { type: "text/html" })));
     return pages.get(id);
   },
   start(win, id) { if (!D) fresh(); play(win, deck(id), D); },

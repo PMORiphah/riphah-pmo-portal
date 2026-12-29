@@ -211,7 +211,7 @@ const headOf = (p) => UNIT_HEAD[P.find((x) => x.key === p._key).ccode];
 const project_raci = projects.filter(p => p._pm).flatMap(p => { const row = (raci_role, person_name, person_title, user_id = null, sort_order = 0) => ({ id: uid("ac100001"), project_id: p.id, raci_role, user_id, person_name, person_title, sort_order });
   const two = SECOND.find((x) => x[0] === p._key), head = headOf(p), dir = DIRECTOR[p.campus], runs = ["approved", "closed", "mt_review"].includes(p.workflow_stage);
   return [row("responsible", PM[p._pm].full_name, "Project Manager", PM[p._pm].id), ...(two ? [row("responsible", PM[two[1]].full_name, two[3], PM[two[1]].id, 1)] : []),
-    ...(runs ? [row("accountable", head[0], head[1]), row("consulted", ...(dir[0] === head[0] ? ["Rabia Thornton", "Director Finance", GUESTS.df.id] : [dir[0], dir[1]]))] : []), row("informed", "Project Management Office", "PMO", PMO.id)]; });
+    ...(runs ? [row("accountable", head[0], head[1]), row("consulted", ...(dir[0] === head[0] ? ["Rabia Thornton", "Finance Director", GUESTS.df.id] : [dir[0], dir[1]]))] : []), row("informed", "Project Management Office", "PMO", PMO.id)]; });
 
 /* ── Risks: world/risks.mjs ─────────────────────────────────────────────── */
 const sevOf = V.sevOf;
@@ -394,7 +394,7 @@ const settings = [
     non_budgeted_projects: { value: "", sub: "", insight: "Approved budget on approved projects added outside the original CAPEX plan." },
     approved: { value: "", sub: "", insight: "Projects at the Approved stage, in execution. Closed projects are counted separately." },
     remaining_capex: { value: "", sub: "", insight: "DF Recommended value not yet approved: DF Recommended less approved budget." },
-    in_df: { value: "", sub: "With Director Finance", insight: "Under review by the Director Finance." },
+    in_df: { value: "", sub: "With Finance Director", insight: "Under review by the Finance Director." },
     in_mt: { value: "", sub: "With Managing Trustee", insight: "With the Managing Trustee for final sanction." },
   } },
   { key: "dashboard_title", value: "PMO CAPEX Dashboard" },

@@ -51,7 +51,7 @@ const deckLink = window.__DEMO_DECKS__.find((d) => d.id === new URLSearchParams(
 if (deckLink) { window.__DEMO_DECK__.first = deckLink; safe(() => localStorage.setItem("pmo-workspace-view", "presentations")); }
 
 // ── the generated documents and photos, as blob: links ──
-const media = window.__FRONT__?.files("project-attachments/") || {};
+const media = { ...window.__FRONT__?.files("project-attachments/"), ...window.__FRONT__?.files("epdd-files/") };
 
 // … and the visitor's own uploads, kept in this browser.
 const own = changedAt ? await loadFiles() : {};

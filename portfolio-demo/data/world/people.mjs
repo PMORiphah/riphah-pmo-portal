@@ -4,7 +4,7 @@ export const TEAM = {
   head_pmo: { name: "Dr. Ayesha Hartley", title: "Head PMO", mail: "a.hartley" },
   manager_pmo: { name: "Usman Clarke", title: "Manager PMO", mail: "u.clarke" },
   exec_pmo: { name: "Haris Penrose", title: "Executive PMO", mail: "h.penrose" },
-  po1: { name: "Sadia Merriman", title: "Projects Officer", mail: "s.merriman" },
+  po1: { name: "Sadia Merriman", title: "Executive PMO", mail: "s.merriman" },
   po2: { name: "Talha Ainsworth", title: "Projects Officer", mail: "t.ainsworth" },
   mto1: { name: "Mina Ashworth", title: "MTO PMO", mail: "m.ashworth" },
   mto2: { name: "Noor Kendall", title: "MTO PMO", mail: "n.kendall" },
@@ -25,5 +25,5 @@ export const DIRECTOR = {
 export const DESIGNATION = {
   "pmo.admin": "PMO Lead", nfairweather: "Manager Projects, Hillview", olinfield: "Manager Projects, Northbridge", hbrookes: "Manager Projects, Riverside Hospital",
   fstonebridge: "Manager Projects, Lakeside and Hostels", zkingsley: "Manager Projects, Eastgate", iashdown: "Manager Projects, IT and Central Office", mholloway: "Manager Projects, Westfield",
-  bwestbrook: "Former Projects Officer", amarlowe: "Vice Chancellor", rthornton: "Director Finance", kellery: "Executive Director", swhitcombe: "Director, Planning and Development",
+  bwestbrook: "Former Projects Officer", amarlowe: "Vice Chancellor", rthornton: "Finance Director", kellery: "Executive Director", swhitcombe: "Director, Planning and Development",
 };

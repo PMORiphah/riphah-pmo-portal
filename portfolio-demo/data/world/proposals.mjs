@@ -84,7 +84,7 @@ function timeline(k, f, head, dir, officer, grand) {
     t.push(DECISION(officer.title, officer.name, "Recommended", stamp(back(all ? 3 : 2), 14, 5), { recommendation_cost: grand }));
     t.push(DECISION(TEAM.manager_pmo.title, TEAM.manager_pmo.name, "Recommended", stamp(back(all ? 2 : 1), 10, 40), { recommendation_cost: grand }));
     t.push(DECISION(TEAM.head_pmo.title, TEAM.head_pmo.name, "Approved", stamp(back(all ? 2 : 0), all ? 16 : 11, 30), { recommendation_cost: grand }));
-    if (all) { t.push(DECISION("Director Finance", "Rabia Thornton", "Approved", stamp(back(1), 12, 15), { recommendation_cost: grand })); t.push(DECISION("Executive Director", "Kamran Ellery", "Approved", stamp(dec, 11, 5), { recommendation_cost: grand })); } }
+    if (all) { t.push(DECISION("Finance Director", "Rabia Thornton", "Approved", stamp(back(1), 12, 15), { recommendation_cost: grand })); t.push(DECISION("Executive Director", "Kamran Ellery", "Approved", stamp(dec, 11, 5), { recommendation_cost: grand })); } }
   if (f.again) { t.push({ kind: "update", role: null, name: null, status: null, when: stamp(f.again.slice(0, 10), 13, 45), reason: null, recommendation_cost: null, update_reason: "Two quotations attached. The boiler test is booked for 26 October; the business plan says what happens if the steam is not enough.", updated_by: "Hira Brookes" });
     t.push(DECISION(dir[1], dir[0], "Recommended", stamp(f.again.slice(0, 10), 15, 30))); }
   return t;

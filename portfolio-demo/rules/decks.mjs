@@ -7,6 +7,7 @@ export const DECK_RULES = [
   ["Presentations: order of the list", /const byDate = \[\.\.\.DECKS\][\s\S]*?, byDate\);/, "const sorted = DECKS;   // kept in order, and up to date, by src/demoDecks.js"],
   ["Presentations: site", 'export const SITE = "https://pmo-presentations.vercel.app/";', 'export const SITE = "";'],
   ["Presentations: link of a deck", /const deckUrl = \(id\) => `[^`]*`;/, "const deckUrl = (id) => window.__DEMO_DECK__.link(id);"],
+  ["Presentations: also from a file on a disk", "src={viewUrl(id)} title={d ? d.title : id}", '{...(location.protocol === "file:" ? { srcDoc: window.__DEMO_DECK__.doc(id) } : { src: viewUrl(id) })} title={d ? d.title : id}'],
   ["Presentations: address for the viewer", /const viewUrl = \(id\) => `[^`]*`;/, "const viewUrl = (id) => window.__DEMO_DECK__.url(id);"],
   ["Presentations: card pictures", /<img key=\{n\} src=\{IMG\(d\.id, n\)\}[\s\S]*?data-frame=\{n\}/, `<div key={n} data-frame={n} role={n === 0 ? "img" : undefined} aria-label={n === 0 ? \`Cover of \${d.title}\` : undefined} aria-hidden={n === 0 ? undefined : "true"}
             dangerouslySetInnerHTML={{ __html: window.__DEMO_DECK__.still(d.id, n) }}`],

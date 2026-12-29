@@ -7,6 +7,7 @@ export const VISITOR_RULES = [
 
   // ── who is who ──
   ["role: account box", 'guest:"Guest" }[session?.role]', 'guest:"Senior management" }[session?.role]'],
+  ["role: account box, a long role", 'display:"inline-flex", alignItems:"center", flexShrink:0,\n      fontSize:9.5, fontWeight:700, letterSpacing:"0.06em", textTransform:"uppercase",\n      color:T.sidebarName,', 'display:"inline-flex", alignItems:"center", flexShrink:0, whiteSpace:"nowrap",\n      fontSize:9.5, fontWeight:700, letterSpacing: String(roleText).length > 8 ? 0 : "0.06em", textTransform:"uppercase",\n      color:T.sidebarName,'],
   ["role: chips", /label:"Guest",(\s*)c:T\.textOf\(DATA\.neutral\)/g, 'label:"Senior management",$1c:T.textOf(DATA.neutral)'],
   ["role: badge", 'ink:T.textSoft, label:"Guest" }', 'ink:T.textSoft, label:"Senior management" }'],
   ["role: last writer", 'guest:"Guest" }[cm.lastRole]', 'guest:"Senior management" }[cm.lastRole]'],
@@ -30,6 +31,12 @@ export const VISITOR_RULES = [
   // ── a project without a brief: no empty box for people who cannot write one ──
   ["brief: no empty box", "  if (!brief) return (\n    <div data-ai-brief-empty=", "  if (!brief && !canRefresh) return null;\n  if (!brief) return (\n    <div data-ai-brief-empty="],
 
+  // ── purchases ──
+  ["purchases: the number on the badge", "fontSize: 15 }}>PR {t.n}</span>", "fontSize: 18 }}>{t.n}</span>"],
+  ["purchases: files come from the page itself", "async function openUrl(path, token) {", 'async function pageLink(path) {\n  const r = await fetch("https://api.demo.invalid/storage/v1/object/sign/project-attachments/" + String(path).split("/").map(encodeURIComponent).join("/"), { method: "POST", body: "{}" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);\n  return r?.signedURL || null;\n}\nasync function openUrl(path, token) {'],
+  ["purchases: open a file", 'const url = await fileLink("project-attachments", path, token);\n  if (!url) { if (w) w.close();', 'const url = (await fileLink("project-attachments", path, token)) || (await pageLink(path));\n  if (!url) { if (w) w.close();'],
+  ["purchases: the e-mail picture", 'fileLink("project-attachments", doc.file_path, token).then((u) => on && setSrc(u));', 'fileLink("project-attachments", doc.file_path, token).then((u) => u || pageLink(doc.file_path)).then((u) => on && setSrc(u));'],
+
   // ── deliverables: a note is read whole; a press opens it for writing ──
   ["deliverables: notes wrap", '  useEffect(() => setV(value), [value]);\n  return (\n    <input value={v} onChange={e => setV(e.target.value)} placeholder="+ note"', '  useEffect(() => setV(value), [value]);\n  if (v && !focus) return (\n    <button type="button" className="pmo-focusable" onClick={() => setFocus(true)} title="Change the note"\n      style={{ display:"-webkit-box", WebkitLineClamp:3, WebkitBoxOrient:"vertical", overflow:"hidden", width:"100%", textAlign:"left", background:"none", border:0, borderRadius:R.sm, padding:"3px 0", cursor:"text",\n        fontSize:12, lineHeight:1.4, fontFamily:TYPE.body.fontFamily, color:T.textSoft, overflowWrap:"break-word", textWrap:"pretty" }}>{v}</button>);\n  return (\n    <input value={v} autoFocus={focus} onChange={e => setV(e.target.value)} placeholder="+ note"'],
 
@@ -38,8 +45,12 @@ export const VISITOR_RULES = [
   ["report: sheets on screen, cover on paper", "  html.br-printing .br-page:last-child { break-after: auto; }", "  html.br-printing .br-page:last-child { break-after: auto; }\n  html.br-printing .br-page { zoom: .955; }\n  html.br-printing .br-cover { margin: 0 !important; padding: 26px 32px 22px !important; }\n  html.br-printing .br-cover-rule { margin: 0 0 22px !important; }"],
   ["report: no empty half sheets on screen", "  html:not(.br-printing) .br-a4-print { display: none; }", "  html:not(.br-printing) .br-a4-print { display: none; }\n  html:not(.br-printing) .br-page { min-height: 0 !important; }"],
 
+  ["report: page numbers", "{period} · page {n} of {total}</span>", "{period} · page {n}</span>"],
+  ["report: table heads stand apart", "textTransform:\"uppercase\", letterSpacing:.6, padding:\"6px 8px\", borderBottom:`2px solid ${C.line}` };", "textTransform:\"uppercase\", letterSpacing:0, padding:\"6px 5px\", borderBottom:`2px solid ${C.line}` };"],
+
   // ── charts on a phone ──
   ["cash flow: whole figures on the axis", /left:\s?isCompact\s?\?\s?-10\s?:\s?0/g, "left:0"],
   ["inventory: the new year beside its line", 'label={{ value: "FY 26-27", position: "insideTopLeft"', 'label={{ value: "FY 26-27", position: compact ? "insideTopRight" : "insideTopLeft"'],
   ["More tab: what waits for a person", '(pastInMore ? pastCount : 0) + (AI_ON && session?.role === "pmo" ? aiCount : 0);', "(pastInMore ? pastCount : 0); void aiCount;"],
+  ["More tab: the three dots stay in sight", "position: \"absolute\", top: -4, right: -7, minWidth: 15, height: 15, padding: \"0 3px\",\n              borderRadius: R.pill, background: BRAND.gold,", "position: \"absolute\", top: id === \"more\" ? -7 : -4, right: id === \"more\" ? -13 : -7, minWidth: 15, height: 15, padding: \"0 3px\",\n              borderRadius: R.pill, background: BRAND.gold,"],
 ];

@@ -94,7 +94,7 @@ export function examplePcr({ att, project, today }) {
     impact: `The budget rises by 8% and the planned finish moves to ${new Date(plusDays(end, 42) + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}. The scope already approved does not change.`,
     change_types: ["budget", "scope", "schedule"], currency: "PKR", baseline_cost: base, additional_cost: more, revised_cost: base + more,
     start_date: project.start_date || null, finish_date: plusDays(end, 42), deliverables: linesFor(project.name, more, 2),
-    approvals: [{ role: "Project Manager", status: "signed" }, { role: "Head of Unit", status: "signed" }, { role: "Director Finance", status: "pending" }] });
+    approvals: [{ role: "Project Manager", status: "signed" }, { role: "Head of Unit", status: "signed" }, { role: "Finance Director", status: "pending" }] });
   out.checks.push(EXAMPLE_LINE);
   return out;
 }

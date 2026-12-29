@@ -1,4 +1,4 @@
-// Portfolio demo: the first office's short forms in plain words. There everybody says "DF recommended" (what the Director Finance has
+// Portfolio demo: the first office's short forms in plain words. There everybody says "DF recommended" (what the Finance Director has
 // recommended), "PDD" (a project's proposal), "PCD" (its closing papers) and "PR" (a purchase request); a visitor cannot know that.
 // demoWords.js swaps them together with the visitor's own words, so they are plain on the page, in the pictures, spreadsheets, e-mails
 // and copied text alike; the assistant, the tour and the presentations speak plainly from the start. /?terms=short shows the short forms.

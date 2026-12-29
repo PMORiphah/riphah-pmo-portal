@@ -16,7 +16,7 @@ export const PCRS = [
     justification: "Both findings are then closed with one installation. Buying the monitors a year later would mean a second visit by the vendor's engineers for about PKR 240,000.",
     impact: "Cost: PKR 1,500,000 more, inside the recommended budget of PKR 28,000,000. Time: none. Quality: no gap in the monitoring of moved patients.",
     baseline: 25800000, additional: 1500000, start: "2026-09-14", finish: "2027-02-28", finishNote: "28 February 2027, unchanged", deliverables: [{ description: "Portable transfer monitor with docking station", qty: 2, unit: "No", unit_cost: 750000 }],
-    approvals: [{ label: "Requested by", name: "Hira Brookes", date: "2026-09-01" }, { label: "Hospital Director", name: "Dr. Basil Fenwick", date: "2026-09-02" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: "2026-09-08" }, { label: "Director Finance", name: "Rabia Thornton", date: "2026-09-10" }],
+    approvals: [{ label: "Requested by", name: "Hira Brookes", date: "2026-09-01" }, { label: "Hospital Director", name: "Dr. Basil Fenwick", date: "2026-09-02" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: "2026-09-08" }, { label: "Finance Director", name: "Rabia Thornton", date: "2026-09-10" }],
     summary: "Two portable transfer monitors are added for PKR 1,500,000, so that moved patients stay monitored. The budget rises from PKR 25,800,000 to PKR 27,300,000; the finish does not change." },
   { k: "A2", label: "1st PCR", date: "2026-09-03", name: "Quiet booths instead of the second kiosk", types: ["scope", "deliverable"], typesText: "Scope, deliverable", file: "PCR_1_Main Library Digital Commons.pdf", uploaded: "2026-09-04T07:25:00Z", read: "2026-09-04T07:29:00Z", confirmed: "2026-09-10T06:05:00Z", added: "2026-09-10T06:07:00Z",
     problem: "A trial on 20 August showed that one self-service kiosk handles 60 loans an hour, twice the busiest hour of the library. The second kiosk would stand idle, while students ask for single seats where they can join online interviews and tests.",
@@ -24,7 +24,7 @@ export const PCRS = [
     justification: "Five booths serve about 45 students a day. The cost stays the same to the rupee.",
     impact: "Cost: none. Time: none, the booths arrive by 10 December, before the opening. Quality: online tests move out of the reading hall.",
     baseline: 31750000, additional: 0, start: "2026-09-14", finish: "2026-12-10", finishNote: "31 January 2027, unchanged", deliverables: [{ description: "Quiet booth, single person", qty: 5, unit: "No", unit_cost: 470000 }],
-    approvals: [{ label: "Requested by", name: "Omar Linfield", date: "2026-09-03" }, { label: "University Librarian", name: "Amina Holbrook", date: "2026-09-04" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: "2026-09-08" }, { label: "Director Finance", name: "Rabia Thornton", date: "2026-09-09" }],
+    approvals: [{ label: "Requested by", name: "Omar Linfield", date: "2026-09-03" }, { label: "University Librarian", name: "Amina Holbrook", date: "2026-09-04" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: "2026-09-08" }, { label: "Finance Director", name: "Rabia Thornton", date: "2026-09-09" }],
     summary: "Five quiet booths replace the second self-service kiosk. The budget stays at PKR 31,750,000 and the opening at 31 January 2027." },
   { k: "A3", label: "1st PCR", date: "2026-10-12", name: "Ten more wiring closets", types: ["budget", "scope", "deliverable"], typesText: "Budget, scope, deliverable", file: "PCR_1_Campus Network Core Switch Refresh.pdf", uploaded: "2026-10-13T07:40:00Z", read: "2026-10-13T07:44:00Z", confirmed: null,
     problem: "The survey for the cut-over found ten wiring closets that still run on switches from 2012. They are missing on the old network plan and cannot talk to the new core.",
@@ -32,7 +32,7 @@ export const PCRS = [
     justification: "A second weekend would cost PKR 300,000 for the engineers alone, and four blocks would stay slow until then.",
     impact: "Cost: PKR 1,150,000 above the approved budget. Time: none, if the switches are ordered by 22 October. Quality: one standard in every closet.",
     baseline: 18900000, additional: 1150000, start: "2026-10-19", finish: "2026-11-30", finishNote: "30 November 2026, unchanged", deliverables: [{ description: "Access switch, 24 ports", qty: 10, unit: "No", unit_cost: 115000 }],
-    approvals: [{ label: "Requested by", name: "Imran Ashdown", date: "2026-10-12" }, { label: "Head of IT Services", name: "Danish Prescott", date: "2026-10-13" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: null }, { label: "Director Finance", name: "Rabia Thornton", date: null }],
+    approvals: [{ label: "Requested by", name: "Imran Ashdown", date: "2026-10-12" }, { label: "Head of IT Services", name: "Danish Prescott", date: "2026-10-13" }, { label: "Head PMO", name: "Dr. Ayesha Hartley", date: null }, { label: "Finance Director", name: "Rabia Thornton", date: null }],
     summary: "Ten access switches are added for PKR 1,150,000 so that every wiring closet can talk to the new core. The budget would rise from PKR 18,900,000 to PKR 20,050,000; two approvals are still open." },
 ];
 for (const c of PCRS) c.deliverables = c.deliverables.map((d) => ({ ...d, total: d.qty * d.unit_cost }));

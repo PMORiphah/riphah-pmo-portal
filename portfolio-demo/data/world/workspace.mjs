@@ -15,7 +15,7 @@ const OPEN = {
   ],
   head_pmo: [
     ["Decide on the change request for ten wiring closets", "2026-10-16", "high", "PKR 1,150,000. Procurement holds the price until 20 October.", "2026-10-13"],
-    ["Ask the Director Finance for the second release of the skills lab", "2026-10-19", "high", "95% of the first release is spent or ordered.", "2026-10-14"],
+    ["Ask the Finance Director for the second release of the skills lab", "2026-10-19", "high", "95% of the first release is spent or ordered.", "2026-10-14"],
     ["Present the half-year outlook to the board", "2026-10-27", "normal", "Three pages, no tables.", "2026-10-09"],
     ["Sign the completion letter for the faculty lounge", "2026-10-13", "normal", null, "2026-10-06"],
   ],
