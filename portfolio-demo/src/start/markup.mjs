@@ -62,10 +62,11 @@ export function startMarkup({ seed, minutes, pages }) {
 <div class="f-load" role="progressbar" aria-label="Loading the portal" aria-valuemin="0" aria-valuemax="100"><i></i></div>
 <main>
 <div class="f-say"><h1 id="dm-title"><span>Every project, <em>every budget,</em></span> <span><em>one clear picture.</em></span></h1>
-<p>A complete portal for a capital projects office: proposals, approvals, budgets, payments, sites and reports. Click anything, it all works.</p></div>
+<p>A complete portal for a capital projects office: proposals, approvals, budgets, payments, sites and reports. Try anything, it all works.</p></div>
 <div class="f-gate"><div class="f-river" aria-hidden="true" data-rows="${JSON.stringify(c.rows)}">${still(c.rows, "wide", { w: 1440, h: 432 }, .54)}${still(c.rows, "tall", { w: 390, h: 262 }, .5)}</div>
-<button type="button" class="f-start" data-start="highlights"><i>${PLAY}</i><span><b>Take the tour</b><small>about ${min(minutes.short)}</small></span></button></div>
-<div class="f-more"><button type="button" data-start="explore">Explore as&nbsp;<span data-as>PMO admin</span></button><button type="button" data-start="tour">Full tour, ${min(minutes.full)}</button></div>
+<button type="button" class="f-start" data-start="highlights"><i>${PLAY}</i><span><b>Take the tour</b><small><span class="f-wide">about ${min(minutes.short)}</span><span class="f-slim">about a minute</span></small></span></button></div>
+<div class="f-more"><button type="button" data-start="explore">Explore as&nbsp;<span data-as>PMO admin</span></button><button type="button" class="f-wide" data-start="tour">Full tour, ${min(minutes.full)}</button></div>
+<p class="f-slim f-hint">On a computer there is a full tour of ${min(minutes.full)}.</p>
 <div class="f-pick">
 <div class="f-head"><h2 id="f-who">Look around as</h2><span>Role and look can be changed at any time inside.</span></div>
 <div class="f-roles" role="radiogroup" aria-labelledby="f-who">${ROLES.map((r, i) => `<button type="button" class="f-card f-role dm-role" role="radio" aria-checked="${i === 0}" tabindex="${i ? -1 : 0}" data-role="${r.id}"><b>${esc(r.title)}<i class="f-dot"></i></b><p>${esc(fill(r.line))}</p>${ticks(c.rows, r.id)}</button>`).join("")}</div>

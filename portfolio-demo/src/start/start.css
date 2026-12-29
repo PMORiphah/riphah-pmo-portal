@@ -69,6 +69,9 @@ html[data-scene="on"] .f-river svg { opacity: 0; transition: opacity .9s ease .2
 .f-start small { display: block; font-size: 13px; font-weight: 550; line-height: 1.3; opacity: .86; }
 .f-more { position: relative; z-index: 2; display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: clamp(14px, 2.5vh, 26px); }
 .f-more button { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 99px; font-size: 14.5px; font-weight: 600; color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .2s, background .2s; }
+.f-slim { display: none !important }
+.f-hint { margin: 10px 18px 0; text-align: center; font-size: 13px; color: var(--soft); }
+@media (max-width: 1023px) { .f-wide { display: none !important } .f-slim { display: block !important } small > .f-slim { display: inline !important } }
 .f-more button:hover { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--card2); }
 .f-more button + button { font-weight: 500; color: var(--soft); background: none; box-shadow: none; }
 .f-more button + button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }

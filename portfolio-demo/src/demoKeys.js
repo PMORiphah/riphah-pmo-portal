@@ -25,7 +25,7 @@ addEventListener("keydown", (e) => {
 addEventListener("keydown", (e) => {
   if (e.key !== "Escape" && e.key !== "Enter") return;
   const was = opener, name = label, had = document.querySelector('[role="dialog"],[role="alertdialog"]'); if (!had || !was) return;
-  for (const ms of [120, 420]) setTimeout(() => {
+  for (const ms of [120, 420, 1000]) setTimeout(() => {
     const a = document.activeElement, back = was.isConnected ? was : name && [...document.querySelectorAll("button[aria-label]")].find((b) => b.getAttribute("aria-label") === name && seen(b));
     if (back && (!a || a === document.body) && !document.querySelector('[role="dialog"],[role="alertdialog"]') && seen(back)) back.focus({ preventScroll: true });
   }, ms);

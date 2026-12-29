@@ -27,6 +27,8 @@ const CSS = `${BAR}
   background:var(--b-bg);color:var(--b-ink);font-size:12.5px;white-space:nowrap;user-select:none;-webkit-user-select:none}
 .dm-bar::after{content:"";position:absolute;inset:auto 0 0;height:1px;background:var(--b-line);pointer-events:none}
 .dm-bar :focus-visible{outline:2px solid var(--b-ink);outline-offset:-4px;border-radius:10px}
+/* An iPhone enlarges the page when a field with smaller letters is pressed, and leaves it enlarged. */
+@media (pointer:coarse) and (max-width:1023px){input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{font-size:16px !important}}
 .dm-skip{position:fixed;left:12px;top:-60px;z-index:701;padding:10px 16px;border-radius:10px;background:var(--b-key);color:var(--b-on);font-weight:650;font-size:13.5px;text-decoration:none;transition:top .16s}
 .dm-skip:focus{top:5px;outline:2px solid var(--b-ink);outline-offset:-4px}
 .dm-is{display:flex;align-items:center;gap:8px;color:var(--b-soft);padding-right:12px}

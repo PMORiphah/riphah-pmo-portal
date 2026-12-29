@@ -883,6 +883,7 @@ export function installBackend({ store, media: mediaFiles = {}, policy, today = 
       const key = `${decodeURIComponent(up[1])}/${decPath(up[2])}`;
       const blob = rawBody instanceof Blob ? rawBody : rawBody instanceof FormData ? [...rawBody.values()].find((v) => v instanceof Blob) : null;
       if (!blob) throw badRequest("No file");
+      if (/\.hei[cf]$/i.test(key)) throw badRequest("This browser cannot show HEIC photos. Choose a JPG or PNG.");   // a browser that can has made a JPG of it by now
       await keepFile(key, blob);
       seen("POST storage upload (kept in this browser)");
       return { status: 200, body: { Key: key, Id: uuid() } };

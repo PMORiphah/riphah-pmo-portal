@@ -59,6 +59,10 @@ export const PAYMENTS = {
   C2: [
     ["2026-09-22", "Bluegate Technologies", "2 reception kiosks, final bill after handover", 1180000, 65000],
   ],
+  C1: [
+    ["2026-08-19", "Harbour Furniture Co.", "Lounge and meeting furniture with assembly, full payment on delivery", 2548000, 140000],
+    ["2026-09-08", "Kestrel Office Supplies", "Kitchenette and staff lockers, full payment on delivery", 602000, 33000],
+  ],
   I1: [
     ["2026-07-24", "Apex Engineering Services", "Basement fit-out, first running bill", 9500000, 712500],
     ["2026-08-28", "Apex Engineering Services", "Basement fit-out, second running bill", 8250000, 619000],
@@ -70,7 +74,7 @@ export const PAYMENTS = {
   ],
 };
 // Booked in SAP but not paid yet: the invoice is in, the transfer is still to come.
-export const BOOKED = { A10: 460000, C1: 3150000 };
+export const BOOKED = { A10: 460000 };
 
 const sum = (l, i) => (l || []).reduce((a, x) => a + x[i], 0);
 export const gross = (k) => sum(PAYMENTS[k], 3);

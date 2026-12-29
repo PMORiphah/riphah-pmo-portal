@@ -41,7 +41,7 @@ for (const a of manifest) {
   else throw new Error(`unexpected file type ${a.mime_type}`);
   const hits = scanText(text, deny);
   if (hits.length) { mediaBad += hits.length; console.error(`  ${a.file_name}: ${hits.map(h => h.rule).join(", ")}`); }
-  media["project-attachments/" + a.file_path] = `data:${a.mime_type};base64,${b64}`;
+  media[`${a.bucket || "project-attachments"}/${a.file_path}`] = `data:${a.mime_type};base64,${b64}`;
 }
 if (mediaBad) { console.error(`PRIVACY SCAN FAILED in the generated files (${mediaBad} matches)`); process.exit(1); }
 writeFileSync(HERE + "data/media.json", JSON.stringify(media));

@@ -5,7 +5,7 @@
 
 // Columns that change by themselves: a change to these alone is not an activity.
 const IGNORE = new Set(["updated_at", "tutorial_offered_at", "tutorial_last_step", "tutorial_completed_at", "tutorial_dismissed_at",
-  "last_used_at", "counter", "last_followed_up", "last_synced_at", "detail_synced_at", "detail_needed", "last_seen_at"]);
+  "last_used_at", "counter", "last_followed_up", "is_read_by_pmo", "last_synced_at", "detail_synced_at", "detail_needed", "last_seen_at"]);
 // Never copied into the log.
 const SECRET = new Set(["public_key", "credential_id", "raw", "pdd", "approvals"]);
 // The tables whose changes are written down. Everything else (inventory lines, SAP figures, read markers …) is not:

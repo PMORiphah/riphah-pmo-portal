@@ -125,7 +125,7 @@ add("A1", "Clinical Skills Lab Upgrade", "Hillview", "approved", 52400000, "nadi
   { bac: 52400000, released: 18340000, release: "2026-08-01", pct: 38, story: true });
 add("A2", "Main Library Digital Commons", "Northbridge", "approved", 31750000, "omar", "1030000", "Academic", "University", "top_priority", TL, "2026-07-20", "2027-01-31", CW,
   { bac: 31750000, released: 13500000, release: "2026-07-20", pct: 46 });
-add("A3", "Campus Network Core Switch Refresh", "Northbridge", "approved", 18900000, "imran", "1020000", "Management", "University", "top_priority", OE, "2026-07-28", "2026-11-30", EQ,
+add("A3", "Network Core Switch Refresh", "Northbridge", "approved", 18900000, "imran", "1020000", "Management", "University", "top_priority", OE, "2026-07-28", "2026-11-30", EQ,
   { bac: 18900000, released: 15120000, release: "2026-07-28", pct: 66, scope_change: true });
 add("A4", "Accreditation Upgrade: ICU Monitors", "Riverside Hospital", "approved", 28000000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-08-18", "2027-02-28", EQ,
   { bac: 27300000, released: 5600000, release: "2026-08-18", pct: 22, pmdc: true });
@@ -147,9 +147,9 @@ add("A12", "Lecture Theatre AV Upgrade", "Eastgate", "approved", 12800000, "zara
   { bac: 12800000, released: 0, release: null, pct: 0 });
 add("A13", "Operation Theatre Lights Replacement", "Riverside Hospital", "approved", 5240000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-07-22", "2026-09-30", EQ,
   { bac: 5100000, released: 3600000, release: "2026-07-22", pct: 85 });
-// closed (2): the final payment of the lounge furniture is still on its way (payments_pending, nothing paid, released == bac)
+// closed (2): released, delivered and paid in full
 add("C1", "Faculty Lounge Furniture", "Westfield", "closed", 3150000, "maryam", "1060000", "Academic", "University", "third_priority", OE, "2026-07-10", "2026-09-15", EQ,
-  { bac: 3150000, released: 3150000, release: "2026-07-10", pct: 100, pending: true, actual_end: "2026-09-18", pcd: "2026-09-25" });
+  { bac: 3150000, released: 3150000, release: "2026-07-10", pct: 100, actual_end: "2026-09-18", pcd: "2026-09-25" });
 add("C2", "Reception Kiosk Installation", "Central Office", "closed", 1180000, "imran", "0010000", "Management", "Trust", "third_priority", OE, "2026-07-05", "2026-08-20", EQ,
   { bac: 1180000, released: 1180000, release: "2026-07-05", pct: 100, actual_end: "2026-08-24", pcd: "2026-08-28", type: "Non Budgeted" });
 // investment (3) — never CAPEX
@@ -376,14 +376,14 @@ const board_reports = [
 const board_report_recipients = [
   { report_id: sepId, user_id: GUESTS.vc.id, added_by: PMO.id, added_at: "2026-10-02T06:10:00Z", removed: false, seen_at: "2026-10-02T09:12:00Z", emailed_at: "2026-10-02T06:12:00Z" },
   { report_id: sepId, user_id: GUESTS.df.id, added_by: PMO.id, added_at: "2026-10-02T06:10:00Z", removed: false, seen_at: "2026-10-03T04:40:00Z", emailed_at: "2026-10-02T06:12:00Z" },
-  { report_id: sepId, user_id: GUESTS.ed.id, added_by: PMO.id, added_at: "2026-10-02T06:10:00Z", removed: false, seen_at: null, emailed_at: "2026-10-02T06:12:00Z" },
+  { report_id: sepId, user_id: GUESTS.fac.id, added_by: PMO.id, added_at: "2026-10-02T06:10:00Z", removed: false, seen_at: null, emailed_at: "2026-10-02T06:12:00Z" },
 ];
 
 /* ── Settings ───────────────────────────────────────────────────────────── */
 const capexRows = projects.filter(p => p.portfolio === "capex");
 const apprRows = capexRows.filter(p => ["approved", "closed"].includes(p.workflow_stage));
 const dfBy = (f) => { const m = {}; capexRows.forEach(p => { const k = f(p); m[k] = (m[k] || 0) + p.df_recommended_amount; }); return m; };
-const toTargets = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { bac: Math.round(v / 1e6 * 0.6 * 10) / 10 }]));
+const toTargets = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, { bac: Math.round(v / 1e4) / 100 }]));
 const settings = [
   { key: "dashboard_kpis", value: {
     su_requested: { value: (suTotal / 1e6).toFixed(2) + "M", sub: `From ${suList.length} proposals`, list: suList, source: "Unit_Proposals_FY_2026-27.xlsx", imported: "2026-09-29" },
@@ -587,7 +587,7 @@ chk("pct > 0 only on approved/closed with release", projects.every(p => p.pct_co
 chk("closed: pct 100, actual_end set, pcd set", capex.filter(p => p.workflow_stage === "closed").every(p => p.pct_complete === 100 && p.actual_end_date && p.pcd_received_date));
 chk("duration_months == calcDurationMonths(start,end)", projects.every(p => p.duration_months === months(p.start_date, p.end_date)));
 chk("no SPI or CPI in [0.95,1.00) on any row (cards say 0.95, thresholds are 1)", M.every(m => !(m.spi >= 0.95 && m.spi < 1) && !(m.cpi >= 0.95 && m.cpi < 1)));
-chk("payments pending: one closed project, released == bac and nothing paid yet", projects.filter(p => p.payments_pending).map(p => p._key).join() === "C1" && byKey("C1").amount_released === byKey("C1").bac && byKey("C1").payments_made === 0);
+chk("closed projects are paid: gross payments == released == approved", ["C1", "C2"].every((k) => { const p = byKey(k); return p.amount_released === p.bac && tables.project_payments.filter((x) => x.project_id === p.id).reduce((n, x) => n + x.gross, 0) === p.amount_released; }));
 chk("released before approval only at MT review (Hospital Pharmacy Automation)", capex.filter(p => !appr(p) && p.amount_released > 0).map(p => p._key + p.workflow_stage).join() === "M1mt_review");
 // Hero vs Performance strip agree on the verdict band
 chk("hero verdict 'Attention Required' (SPI in [0.90,0.95), CPI >= 0.95)", healthOf(dash.portfolio_cpi, dash.portfolio_spi) === "Attention Required" && perfStatus(dash.portfolio_cpi) === "Healthy");

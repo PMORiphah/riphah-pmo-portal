@@ -146,7 +146,7 @@ window.print = () => { track("feature_used", { feature: "report_print", tab: las
 
 window.__DEMO__ = {
   tables,   // the invented data, for the sample presentations and the tests
-  unhandled: [], role, mode, personas: PERSONAS, switchRole, reset, startTour, tour: null, onView,
+  unhandled: [], role, mode, personas: PERSONAS, switchRole, reset, startTour, tour: null, onView, signOut: () => startScreen(),
   projectId: (code) => tables.projects.find((p) => p.code === code)?.id || null,   // for the tests
   changedAt,
 };

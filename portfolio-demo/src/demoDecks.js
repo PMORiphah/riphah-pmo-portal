@@ -6,7 +6,7 @@ import { CSS, play, ready, still } from "../decks/player.js";
 import { makePdf } from "../decks/pdf.js";
 import { esc, setWords } from "../decks/kit.js";
 import { DAY } from "./demoStore.js";
-import { loadBrand, SITE_WORDS, MANAGER_WORDS, OFFICE_WORDS } from "./demoBrand.js";
+import { loadBrand, SITE_WORDS, MANAGER_WORDS, OFFICE_WORDS, paletteOf } from "./demoBrand.js";
 import { textRules } from "./demoWords.js";
 import { notify } from "./demoNotify.js";
 import { track } from "./demoAnalytics.js";
@@ -21,7 +21,7 @@ function fresh() {
   const rules = textRules({ ...b, currency: "PKR" }); if (b.site !== "campus" && b.site !== "site") rules.push([/\bsites\b/g, sN.toLowerCase()], [/\bSite\b/g, s1], [/\bsite\b/g, s1.toLowerCase()]);
   setWords(rules.length ? (s) => rules.reduce((x, [re, to]) => x.replace(re, to), s) : null);
   photos ||= Object.fromEntries(Object.entries(window.__FRONT__?.files("project-attachments/") || {}).filter(([k]) => /skills-lab.*\.(jpe?g|webp|png)$/i.test(k)));   // blob: addresses, start/early.js
-  D = deckData(window.__DEMO__?.tables || {}, { brand: { ...window.__DEMO_BRAND__, name: b.name, logo: b.logo }, media: photos, today: DAY, words: { site: s1.toLowerCase(), sites: sN.toLowerCase(), Site: s1, Sites: sN, manager: m1, managers: mN, office: OFFICE_WORDS[b.office] || "PMO" } });
+  D = deckData(window.__DEMO__?.tables || {}, { brand: { ...window.__DEMO_BRAND__, colors: window.__DEMO_BRAND__?.colors || paletteOf(b), name: b.name, logo: b.logo }, media: photos, today: DAY, words: { site: s1.toLowerCase(), sites: sN.toLowerCase(), Site: s1, Sites: sN, manager: m1, managers: mN, office: OFFICE_WORDS[b.office] || "PMO" } });
   pics = new Map(); for (const u of pages.values()) URL.revokeObjectURL(u); pages = new Map();
   // Only what can be told with the data of this moment: a deck without its project, a slide without its figures is not offered.
   decks = ALL.map((d) => ready(d, D)).filter((d) => d.slides.length > 3 && (!d.ok || d.ok(D))); offer(); return D;

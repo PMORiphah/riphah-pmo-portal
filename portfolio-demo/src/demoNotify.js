@@ -15,8 +15,11 @@ export function notify(text, { ms = 5200 } = {}) {
     });
     document.body.appendChild(box);
   }
+  // On a phone above the bottom menu, as wide as it needs.
+  Object.assign(box.style, innerWidth < 768 ? { left: "16px", right: "16px", width: "fit-content", margin: "0 auto", bottom: "calc(84px + env(safe-area-inset-bottom, 0px))" } : { left: "50%", right: "auto", width: "auto", margin: "0", bottom: "calc(24px + env(safe-area-inset-bottom, 0px))" });
+  const at = (y) => (innerWidth < 768 ? `translateY(${y}px)` : `translateX(-50%) translateY(${y}px)`);
   box.textContent = text;
-  requestAnimationFrame(() => { box.style.opacity = "1"; box.style.transform = "translateX(-50%) translateY(0)"; });
+  requestAnimationFrame(() => { box.style.opacity = "1"; box.style.transform = at(0); });
   clearTimeout(timer);
-  timer = setTimeout(() => { box.style.opacity = "0"; box.style.transform = "translateX(-50%) translateY(8px)"; }, ms);
+  timer = setTimeout(() => { box.style.opacity = "0"; box.style.transform = at(8); }, ms);
 }
