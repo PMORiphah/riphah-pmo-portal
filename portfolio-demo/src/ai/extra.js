@@ -1,6 +1,6 @@
 // A few more questions about this year's projects that the engine of the first demo did not know: what is missing (no release, no
 // manager, no progress), how many days are left, one year of SAP against another.
-import { NUMBERS, countOf, dayText, daysBetween, listOf, lowWords, money, monthText, share, sumOf, tableOf, upperFirst, when, STAGE } from "./say.js";
+import { NUMBERS, countOf, dayText, daysBetween, listOf, lowWords, money, monthText, share, sumOf, tableOf, upperFirst, when, wordsOf, STAGE } from "./say.js";
 import { chip, page, projectSource, nextQuestions, itemsLine } from "./facts.js";
 import { poolOf } from "./topics.js";
 
@@ -134,7 +134,7 @@ const runningOut = {
   },
 };
 const extended = {
-  id: "extended", test: (q) => !q.on.past && q.hasAny(/ (?:extension|extensions|extended|time extension|more time|postponed|pushed back|moved (?:out|back)|new finish date|revised (?:finish|end|date|dates)) /) && !q.has(/ (extension lead|cctv|coverage|floor|building|camera|cameras) /),
+  id: "extended", test: (q) => !q.on.past && !q.names.projects.some((p) => / extension | extended /.test(` ${wordsOf(p.name).join(" ")} `)) && q.hasAny(/ (?:extension|extensions|extended|time extension|more time|postponed|pushed back|moved (?:out|back)|new finish date|revised (?:finish|end|date|dates)) /) && !q.has(/ (extension lead|floor|building|camera|cameras) /),
   tell(v, q) {
     const { pool, label } = poolOf(v, q.on), all = q.on.project ? [q.on.project] : pool || v.capex, asked = all.filter((p) => p.pcr || v.changes(p.id).length), past = all.filter(v.late), one = q.on.project;
     return { answer: one ? `The portal keeps one planned finish for **${one.name}**: ${one.end_date ? when(one.end_date) : "none yet"}. An earlier date is not kept, so I can't say whether it was moved.${asked.length ? " It has a change request; its tab “PCR” shows what was asked for." : ""}` : [`The portal keeps one planned finish for each project and not the dates before it, so I can't list the ones that were given more time${label ? ` ${label}` : ""}.`, "", `What I can say: ${asked.length ? `${listOf(asked.slice(0, 6).map((p) => `**${p.name}**`))} ${asked.length === 1 ? "has" : "have"} a change request` : "no project has a change request"}, and ${past.length ? `${listOf(past.slice(0, 6).map((p) => `**${p.name}**`))} ${past.length === 1 ? "is" : "are"} past the planned finish` : "none is past its planned finish"}.`].join("\n"),
@@ -150,13 +150,17 @@ const titles = {
   tell: () => ({ answer: "The demo names its project managers and the team of the PMO, not the people who approve.", kind: "titles", projects: [], sources: [page("Team & About", "team")], followups: ["Who works in the PMO?", "Who are the project managers?", "How do projects get approved?"] }),
 };
 const ends = {
-  id: "first and last", test: (q) => !q.period && !q.has(/ next (?:day|week|month|quarter|year|\d+)/) && !q.on.project && !q.on.past && !q.back && q.hasAny(/ (?:which|what) (?:projects? )?(?:is |are |will be )?(?:the )?(?:(?:finish(?:es|s)?|ends?|completed?|starts?|begins?|due|to (?:finish|start|end))(?: the)? (?:last|first|next|soonest|earliest|latest)|(?:last|first|next) (?:projects? )?(?:to )(?:finish|end|start|begin|be completed)) /),
+  id: "first and last", test: (q) => (!q.period || / (?:latest|earliest|last|first) /.test(q.full)) && !q.has(/ (?:next|last|first|coming) (?:day|week|month|quarter|half|year|\d+)/) && !q.on.project && !q.on.past && !q.back && q.hasAny(/ (?:which|what) (?:projects? )?(?:is |are |will be )?(?:the )?(?:(?:finish(?:es|s)?|ends?|completed?|starts?|begins?|due|to (?:finish|start|end))(?: the)? (?:last|first|next|soonest|earliest|latest)|(?:last|first|next) (?:projects? )?(?:to )(?:finish|end|start|begin|be completed)) /),
   tell(v, q) {
     const start = q.has(/ (?:starts?|begins?) /), late = q.has(/ (?:last|latest) /), { pool, label } = poolOf(v, q.on), key = start ? "start_date" : "end_date", list = (pool || v.capex).filter((p) => p[key] && p.workflow_stage !== "closed" && !(start && p.actual_start_date) && (late || p[key] >= v.today)).sort((a, b) => a[key].localeCompare(b[key]) * (late ? -1 : 1)), top = list.filter((p) => p[key] === list[0][key]), what = start ? "start" : "finish", w = label ? ` ${label}` : "";
     if (!list.length) return { answer: `No open project${w} has a planned ${what} ahead.`, kind: "planned dates", projects: [], sources: [page("Timeline & Schedule", "schedule")], followups: ["Which projects are late?"] };
     return { answer: [`${listOf(top.slice(0, 5).map((p) => `**${p.name}**`))}${top.length > 5 ? ` and ${top.length - 5} more` : ""} ${top.length === 1 ? "has" : "share"} the ${late ? "latest" : "next"} planned ${what}${w}: ${dayText(list[0][key])}.`, "", tableOf(["Project", `Planned ${what}`], list.slice(0, 5).map((p) => [p.name, dayText(p[key])]))].join("\n"), kind: "planned dates", on: top.length === 1 ? { project: top[0] } : undefined, projects: top.slice(0, 5).map(chip), list: top.map((p) => ({ project: p })), sources: [page("Timeline & Schedule", "schedule")], followups: ["What is due in the next 30 days?", "Which projects are late?"] };
   },
 };
+const whereOne = {
+  id: "where one", test: (q) => !!q.on.project && q.hasAny(/^ (?:and |so )?where (?:is|are) (?:it|this|that|the project|this project)? ?$|^ (?:and |so )?(?:(?:at|in) )?(?:which|what) (?:site|campus|place) (?:is|does) (?:it|this|that)(?: project)?(?: belong)?(?: at| in| to)? $/),
+  tell(v, q) { const p = q.on.project; return { answer: p.campus ? `**${p.name}** is at ${p.campus}.` : `No ${lowWords().site} is recorded for **${p.name}**.`, kind: "where one", projects: [chip(p)], sources: [projectSource(p)], followups: nextQuestions(v, p) }; },
+};
 /** Asked before the cards, whose words they share ("late", "budget"). */
-export const FIRST = [titles, ends, startedLate, runningOut, extended, approvers];
+export const FIRST = [titles, whereOne, ends, startedLate, runningOut, extended, approvers];
 export const EXTRA = [waiting, lastWord, enough, priorities, approvedCount, years, missing, daysLeft, months, loads, worth, approval];

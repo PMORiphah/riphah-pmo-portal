@@ -71,7 +71,7 @@ const WORDS = [
 ].map(([re, id]) => [new RegExp(` (?:${re})(?= )`), id]);
 const AMOUNT = / (over|above|more than|greater than|at least|under|below|less than|at most|up to)(?: usd| gbp| aed| pkr)? (\d+(?: \d+)?)(?: (?:usd|gbp|aed|pkr|dollars?|pounds?|dirhams?|rupees?))?( percent)?(?: (?:complete|completed|done|finished))?(?= )/;
 const FIELDS = { rel: ["amount_released", "released", "released_amount"], paid: ["payments_made", "paid"], req: ["su_requested_amount", "requested"], appr: ["bac", "approved", "approved_amount"], rec: ["df_recommended_amount", "recommended by finance"] };
-export const amountOf = (p, f) => { const [now, , was] = FIELDS[f]; return n0(p[now] ?? p[was]); };
+export const amountOf = (p, f) => { if (f === "toRelease" || f === "toSpend") return Math.max(0, amountOf(p, "appr") - amountOf(p, f === "toSpend" ? "paid" : "rel")); const [now, , was] = FIELDS[f]; return n0(p[now] ?? p[was]); };
 const FIGURE = [["rel", / (?:the )?(?:releases?|released)(?: (?:budgets?|amounts?|money|funds?))?(?= )/], ["paid", / (?:the )?(?:paid|payments?|spent|cost(?: so far)?)(?: (?:out|amounts?|made|for|so far))?(?= )/], ["req", / (?:the )?(?:requested|requests?|asked for)(?: (?:budgets?|amounts?|money))?(?= )/], ["rec", / (?:the )?(?:recommended|recommendations?)(?: (?:budgets?|amounts?|by finance|by df))?(?= )/], ["appr", / (?:the )?(?:approved|sanctioned)(?: (?:budgets?|amounts?|money))?(?= )/]];
 const LEFT = [["toRelease", / (?:(?:left|still|yet|remaining|remains) )*to (?:be )?released?(?= )/], ["toSpend", / (?:(?:left|still|yet|remaining|remains) )*to (?:be )?(?:spend|spent|pay|paid)(?= )| unspent(?= )/]];
 /** Words that only dress a question up, once everything else is taken out. */
@@ -135,9 +135,10 @@ export function readTalk(q, prev, v) {
   // Every past project was approved once: there "approved" asks for the budget.
   if ([...out.conds, ...(prev?.conds || [])].some((c) => c.id === "past") && out.conds.some((c) => c.id === "approved")) { out.conds = out.conds.filter((c) => c.id !== "approved"); if (!wants) t = `${t}approved `; }
   // What is asked.
-  const top = take(/ (?:the )?(?:(?:top|largest|biggest|highest|most expensive|costliest) (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)|(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:largest|biggest|highest|most expensive))(?= )/), low = !top && take(/ (?:the )?(?:smallest|cheapest|lowest|least expensive|least)(?: (?:budget|amount|one|project|money))?(?= )/), big = !top && !low && take(/ (?:the )?(?:largest|biggest|highest|most expensive|costliest|greatest|top|most)(?: (?:budget|amount|one|project|money))?(?= )/);
+  let top = take(/ (?:the )?(?:(?:top|largest|biggest|highest|most expensive|costliest) (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)|(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) (?:largest|biggest|highest|most expensive))(?= )/), low = !top && take(/ (?:the )?(?:smallest|cheapest|lowest|least expensive|least)(?: (?:budget|amount|one|project|money))?(?= )/), big = !top && !low && take(/ (?:the )?(?:largest|biggest|highest|most expensive|costliest|greatest|top|most)(?: (?:budget|amount|one|project|money))?(?= )/);
   const figures = FIGURE.filter(([k, re]) => (k !== "appr" || !out.conds.some((c) => c.id === "approved")) && re.test(t)).map(([k, re]) => (take(re), k));
-  if (top || low || big) { out.ask = "rank"; out.low = !!low; out.limit = top ? q.limit || 5 : 0; out.field = figures[0] || "rec"; }
+  if ((big || low) && / risks? /.test(t)) big = low = null; // "the biggest risks" are risks
+  if (top || low || big) { out.ask = "rank"; out.low = !!low; out.limit = top ? q.limit || 5 : 0; out.field = figures[0] || "rec"; out.most = !figures[0] && / the (?:most|least) $/.test(q.full); }
   else if (take(/ (?:open )?(?:(?:critical|high|medium|low)(?: severity)? )?(?:open )?risks?(?= )/)) { out.ask = "risks"; out.level = level?.[1] || ""; }
   else if (take(/ (?:who|whom|whose|(?:the |their |its )?(?:project )?(?:managers?|pms?)|in charge|responsible)(?= )/)) { out.ask = "who"; while (take(/ (?:who|(?:the |their |its )?(?:project )?managers?|manages?|runs?|leads?|responsible|in charge|looks? after)(?= )/)); }
   else if (take(/ (?:where|(?:which|what|by|at which|on which) (?:sites?|campus(?:es)?|locations?))(?= )/)) out.ask = "where";
@@ -172,7 +173,7 @@ export function markOf(q) {
   const t = ` ${wordsOf(q.text).join(" ")} `, opens = OPENS.test(q.text), many = MANY_OF.test(t) && !/ how many \w+(?: \w+)? are there | are there any /.test(t);
   const one = / (?:it|its|he|she|his|her|him|this one|that one) /.test(t) || / (?:this|that) (?:project|one) /.test(t), that = / (?:how much|how many|what|much|money|percentage|share|worth|projects?|is|was|for|on|of|about) (?:is |are |was )?(?:that|this)(?= (?!are |is |were |was |have |has |had |start|finish|month|week|year|quarter|need|will|cost))/.test(t), there = / there /.test(t) && !/ there (?:is|are|was|were|any) | (?:is|was|were) there /.test(t) && !(/ are there /.test(t) && !many);
   // Without such a word: a fragment that names no subject of its own ("any late?", "who is responsible?", "how much in total?").
-  const words = t.trim().split(" ").length, subject = !/^ (?:and |so |at |in )*(?:which|what) (?:sites?|campuses) $/.test(t) && / (?:projects?|portfolio|programme|capex|sites|campuses|anything|everything|we|i|someone) /.test(t) && !/^ (?:and |so )?(?:(?:on )?(?:which|how many|what)|the|by) projects? $/.test(t) && !/^ (?:how many|which) projects is /.test(t);
+  const words = t.trim().split(" ").length, subject = !/^ (?:and |so |is |is there )*anything (?:late|delayed|overdue|behind|over budget|approved|closed) $/.test(t) && !/^ (?:and |so |at |in )*(?:which|what) (?:sites?|campuses) $/.test(t) && / (?:projects?|portfolio|programme|capex|sites|campuses|anything|everything|we|i|someone) /.test(t) && !/^ (?:and |so )?(?:(?:on )?(?:which|how many|what)|the|by) projects? $/.test(t) && !/^ (?:how many|which) projects is /.test(t);
   const total = / how many projects (?:are there|do we have|are we running) (?:in total|altogether|overall|in all) /.test(t);
   const short = /^ (?:and |so )?how much (?:money |budget )?is (?:already |still )?(?:released|paid|spent|requested|approved|recommended|left)(?: (?:already|so far|to (?:release|spend)))? $/.test(t);
   const whole = subject || total || / (?:what|how much) (?:has|have|had) been /.test(t) || !short && / how much (?:money |budget )?(?:is|was|were|has|have|did|do|will) (?:\w+ ){0,3}(?:released|paid|spent|requested|approved|recommended|left|planned) /.test(t) || /^ (?:what|which) (?:is|are|was|were) (?:the |our )?(?:\w+ ){0,2}risks? /.test(t) || / who are (?:the |our )?project managers | (?:which|what) (?:project )?managers? (?:have|has|manage|run) /.test(t) || / overall | in all projects /.test(t);
@@ -197,7 +198,7 @@ export function nextTalk(prev, read, mark) {
   }
   const risky = prev?.ask === "risks" && /^(?:count|list)$/.test(read.ask) && !read.projects; // "how many at Riverside?" after "how many high risks …?"
   const again = risky ? prev : read.ask ? null : prev && /^(?:figure|risks|who|rank|where|stage|progress|finish|start|each)$/.test(prev.ask) && !mark.many && read.conds.length ? prev : null;
-  const field = read.field === "same" ? (prev?.ask === "figure" && prev.field !== "all" ? prev.field : "worth") : read.field === "again" ? (prev?.ask === "figure" ? prev.field : "rel") : read.field;
+  const field = read.most && /^(?:figure|rank)$/.test(prev?.ask) && (FIELDS[prev.field] || /^to(?:Release|Spend)$/.test(prev.field)) ? prev.field : read.field === "same" ? (prev?.ask === "figure" && prev.field !== "all" ? prev.field : "worth") : read.field === "again" ? (prev?.ask === "figure" ? prev.field : "rel") : read.field;
   return { conds: kept, fresh, ask: risky ? "risks" : read.ask || again?.ask || "list", field: again ? again.field : field, low: again ? again.low : read.low, limit: again ? again.limit : read.limit, part: read.part, level: read.level || (again?.ask === "risks" && prev.level) || "", over: prev?.ask === "figure" ? prev.field : "rec" };
 }
 /** The projects that carry every one of the conditions. */
@@ -213,7 +214,7 @@ function group(v, n, conds, the = true, bold = false) {
   const place = (x) => (/^at (?!.*review|the stage)|^outside/.test(x) ? 3 : /^with/.test(x) ? 2 : /^that/.test(x) ? 1 : 0);
   posts.sort((a, b) => place(a) - place(b));
   const num = n === 1 && the ? "one" : String(n), noun = `${num} ${[...pre, n === 1 ? "project" : "projects"].join(" ")}`, own = owner ? `${owner}'s ` : these ? (the ? (n === 1 ? "this " : "these ") : "") : the ? (v.isManager && !conds.some((c) => c.id === "past") ? "your " : "the ") : "";
-  return `${own}${bold ? `**${noun}**` : noun}${posts.length ? ` ${posts.reduce((s, x, i) => s + (i ? (place(x) === place(posts[i - 1]) || (place(x) === 1 && !place(posts[i - 1])) ? " and " : " ") : "") + x, "")}` : ""}`;
+  return `${own}${bold ? `**${noun}**` : noun}${posts.length ? ` ${posts.reduce((s, x, i) => s + (i ? (place(x) === place(posts[i - 1]) ? " and " : " ") : "") + x, "")}` : ""}`;
 }
 const allOf = (g, n) => (/^(?:the|these|your) /.test(g) ? `${n === 2 ? "Both" : "All"}${/^your/.test(g) ? " your" : ""} ${g.replace(/^\S+ /, "").replace(n === 2 ? /^2 / : /^$/, "")}` : `${n === 2 ? "Both" : "All"} of ${g.replace(n === 2 ? /(?<=’s |'s )2 / : /^$/, "")}`);
 const zero = (v, conds) => { const g = group(v, 2, conds, false).replace(/\b2 /, "").replace(/\bprojects\b/, "project").replace(/\bthat (have|need|start|finish)\b/, (m, x) => `that ${{ have: "has", need: "needs", start: "starts", finish: "finishes" }[x]}`), owner = conds.find((c) => c.owner)?.owner; return conds.some((c) => c.these) ? `None of these projects ${says(conds.filter((c) => !c.these), 1)}` : owner ? `${owner} has no ${g.slice(owner.length + 3)}` : v.isManager ? `You have no ${g}` : `There is no ${g}`; };
@@ -246,6 +247,13 @@ export function tellTalk(v, talk) {
   const odd = past && conds.find((c) => /^(?:state|budget|priority|risk|attention|changed|payment|part|day)$/.test(c.kind) || (c.kind === "stage" && !/^(?:open|closed|approved)$/.test(c.id)));
   if (odd) { const l = rowsFor(v, conds.filter((c) => c.kind === "world" || /^(?:site|manager)$/.test(c.kind))), open = l.filter((p) => !done(p)); return { answer: `For a past project the portal keeps the budget, the ${w.manager}, the year and why it is still open, but not whether it ${odd.one}. Of the ${countOf(l.length, "past project")}${conds.some((c) => c.kind === "site") ? ` there` : ""}, ${open.length} ${open.length === 1 ? "is" : "are"} still open.`, kind: "projects", projects: [], sources: src, list: [], followups: ["Which past projects are still open?", "Which past projects show no progress?"] }; }
   if (ask === "name") return `For ${group(v, n, conds)}`;
+  // Finished projects are not "on schedule" any more: their dates and their cost say how it went.
+  const went = fresh.length === 1 && base?.length && base.every((p) => done(p) || p.actual_end_date) && /^(?:onTime|within)$/.test(fresh[0].id) ? fresh[0].id : "";
+  if (went && !past) {
+    const cost = went === "within", known = base.filter((p) => (cost ? n0(p.bac) : p.end_date && p.actual_end_date)), days = (p) => Math.round((Date.parse(p.actual_end_date) - Date.parse(p.end_date)) / 864e5), spent = (p) => Math.max(n0(p.actual_cost), n0(p.payments_made)), bad = known.filter((p) => (cost ? spent(p) > n0(p.bac) : days(p) > 0));
+    talk.conds = others; talk.fresh = [];
+    return { ...reply([`**${known.length - bad.length} of ${countOf(known.length, "finished project")}** ${known.length - bad.length === 1 ? "was" : "were"} finished ${cost ? "within the approved budget" : "on time"}${bad.length ? `, ${bad.length} ${cost ? "cost more" : "later than planned"}` : ""}:`, "", tableOf(cost ? ["Project", "Approved", "Spent"] : ["Project", "Planned finish", "Finished", "Days late"], known.map((p) => (cost ? [p.name, money(n0(p.bac)), money(spent(p))] : [p.name, dayText(p.end_date), dayText(p.actual_end_date), days(p) > 0 ? String(days(p)) : "0"])))]), projects: chips(known), list: known.map((p) => ({ project: p })) };
+  }
   // Nothing there: that is an answer, and it says of how many.
   if (!n) {
     if (!base || !others.length || !fresh.length) return reply(`${zero(v, conds)}.`, { headline: `0${world} projects` });
@@ -254,7 +262,7 @@ export function tellTalk(v, talk) {
   }
   const all = group(v, n, conds), one = n === 1 ? list[0] : null, on = one ? `**${one.name}**` : all;
   if (ask === "list" || ask === "count") {
-    const budget = conds.some((c) => c.id === "approved") && !past ? `${money(sumOf(list, (p) => amountOf(p, "appr")))} approved` : worth(list).replace(/^together /, ""), tail = `, ${n > 1 ? "together " : ""}${budget}`, head = { headline: countOf(n, `${world.trim()} project`.trim()) };
+    const budget = conds.some((c) => c.id === "approved") && !past ? `${money(sumOf(list, (p) => amountOf(p, "appr")))} approved` : worth(list).replace(/^together /, ""), tail = `, ${n > 1 ? "together " : ""}${conds.some((c) => c.kind === "amount" && /rec$/.test(c.id)) ? budget.replace(" recommended by finance", "") : budget}`, head = { headline: countOf(n, `${world.trim()} project`.trim()) };
     if (!fresh.length) return reply(one ? `${ask === "count" ? "That is **1 project**" : "It is one project"}: **${one.name}**${conds.some((c) => c.kind === "site") ? "" : ` at ${siteOf(one)}`}, ${budget}.` : ask === "count" ? `That is ${group(v, n, conds, false, true)}${tail}.` : [`${upperFirst(group(v, n, conds, true, true))}${tail}:`, "", ...table(v, list, conds, 20)], head);
     if (!base || !others.length) return reply(one ? `${v.isManager ? "You have" : "There is"} ${group(v, 1, conds, false, true)}: **${one.name}**, ${budget}.` : [`${conds.some((c) => c.owner) ? "" : v.isManager ? "You have " : "There are "}${group(v, n, conds, false, true)}${tail}:`, "", ...table(v, list, conds)], head);
     if (base.length === 1) return reply(`Yes: **${one.name}**, ${group(v, 1, others)}, ${says(fresh, 1)}.`, head);
@@ -294,6 +302,7 @@ export function tellTalk(v, talk) {
     if (past || v.isManager) return null;
     const LEVELS = ["critical", "high", "medium", "low"], rows = list.flatMap((p) => v.risks(p.id).map((r) => ({ p, r }))).filter((x) => !talk.level || x.r.severity === talk.level).sort((a, b) => LEVELS.indexOf(a.r.severity) - LEVELS.indexOf(b.r.severity)), few = rows.slice(0, 10);
     if (!rows.length) return reply(`No open${talk.level ? ` ${talk.level}` : ""} risk is recorded on ${on}.`, { kind: "risks" });
+    if (talk.owners) return reply(rows.length === 1 ? `**${rows[0].r.owner || "Nobody yet"}** looks after it: “${rows[0].r.title}” on ${rows[0].p.name}.` : [`The people who look after the ${countOf(rows.length, `open${talk.level ? ` ${talk.level}` : ""} risk`)} on ${on}:`, "", tableOf(["Risk", "Project", "Owner"], few.map(({ p, r }) => [r.title, p.name, r.owner || "—"]))], { kind: "risks", projects: chips([...new Set(few.map((x) => x.p))]) });
     return reply([`**${countOf(rows.length, `open${talk.level ? ` ${talk.level}` : ""} risk`)}** ${rows.length === 1 ? "is" : "are"} recorded on ${on}${talk.level || rows.length < 2 ? "" : `: ${listOf(LEVELS.map((l) => [l, rows.filter((x) => x.r.severity === l).length]).filter(([, k]) => k).map(([l, k]) => `${k} ${l}`))}`}.`, "", tableOf(["Risk", "Project", "Severity"], few.map(({ p, r }) => [r.title, p.name, upperFirst(r.severity)])), ...(rows.length > 10 ? ["", `The 10 most severe of ${rows.length}.`] : [])], { kind: "risks", headline: countOf(rows.length, "open risk"), projects: chips([...new Set(few.map((x) => x.p))]) });
   }
   if (ask === "where" || ask === "stage") {
@@ -311,7 +320,7 @@ export function tellTalk(v, talk) {
   }
   if (ask === "why") {
     const held = list.filter((p) => v.running(p) && (v.late(p) || v.behind(p)));
-    if (!held.length) return reply(`None of ${all} is late, so nothing holds ${n === 1 ? "it" : "them"} up.`.replace("None of the one", "The one"));
+    if (!held.length) return reply(`${one ? `${on} is not late.` : `None of ${all} is late.`} The portal keeps no other reason; the updates of ${one ? "the project" : "each project"} say most.`);
     return reply([`**What holds ${held.length === 1 ? "it" : "them"} up**`, "", bullets(held.slice(0, 8).map((p) => `**${p.name}:** ${holdUp(v, p)}`))], { kind: "late" });
   }
   return null;
@@ -325,6 +334,12 @@ function next(v, talk, list) {
 // ── what an answer leaves behind ──
 /** The talk after a complete question: its conditions when every word was understood, else the projects of its list. */
 export function startTalk(v, q, ids) {
+  const t = begun(v, q, ids); if (t || ids?.length || q.on.project || q.on.past) return t;
+  // Not every word was understood ("the situation at Northbridge"): the place or the person of it still holds.
+  const conds = [...(q.names.sites.length ? [siteIs(q.names.sites)] : []), ...(q.names.people.length ? [personIs(q.names.people)] : [])];
+  return conds.length && !q.period && !/ (?:not|outside|except|excluding|other than|apart from) /.test(q.full) ? { conds, fresh: [], ask: "list", field: "" } : null;
+}
+function begun(v, q, ids) {
   const read = readTalk(q, null, v), talk = read.ok ? { ...nextTalk(null, read, { many: false, swaps: false }), fresh: [] } : null;
   if (ids && ids.length >= (v.isManager ? v.projects : v.capex).length) ids = null; // no list of its own: the answer looked at everything
   if (talk && read.ask === "rank" && read.limit > 1) return { ...talk, conds: [theseOf(ids?.length === read.limit ? ids : rowsFor(v, talk.conds).sort(byField(FIELDS[read.field] ? read.field : "rec", read.low)).slice(0, read.limit).map((p) => p.id))], ask: "list" };
