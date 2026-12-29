@@ -71,10 +71,10 @@ export function quotation({ vendor, no, date, lines, factor = 1, note, project, 
   return { spec: { style: "vendor", org: vendor, title: "Quotation", sub: `${no}  |  ${dmy(date)}`, pages: [[
     { k: "kv", cols: 2, rows: [["To", "Project Management Office, Central Office"], ["Subject", project], ["Delivery address", site], ["Valid for", `${validity} days`]] },
     { ...costTable(L, "Amount (PKR)"), total: ["Total", pk(sumL)] },
-    { k: "h", t: "Terms" }, { k: "ul", rows: [`${note}.`, "30% advance against a bank guarantee, the balance on delivery and acceptance.", "One year of on-site warranty; an engineer on site within two working days.", "Prices include delivery to site and all duties."] },
+    { k: "h", t: "Terms" }, { k: "ul", rows: [`${note}.`, "Payment: advance against a bank guarantee, the balance on delivery and acceptance.", "One year of on-site warranty; an engineer on site within two working days.", "Prices include delivery to site and all duties."] },
     { k: "sign", rows: [["For the company", "Sales office", dm(date)]] },
   ]] }, total: sumL, reading: { doc_type: "Quotation", title: `${vendor}: ${project}`, summary: `${vendor} offers ${L.length === 1 ? lower(L[0].description) : `${L.length} items`} for PKR ${pk(sumL)}. ${note}. The offer is valid for ${validity} days from ${dmy(date)}.`,
-    facts: [fact("Total", `PKR ${pk(sumL)}`), fact("Quotation no.", no), fact("Valid for", `${validity} days`), fact("Payment", "30% advance against a bank guarantee"), fact("Condition", note)] } };
+    facts: [fact("Total", `PKR ${pk(sumL)}`), fact("Quotation no.", no), fact("Valid for", `${validity} days`), fact("Payment", "advance against a bank guarantee"), fact("Condition", note)] } };
 }
 
 /* ── Bills of quantities and drawings for the renovation proposals ─────── */
@@ -119,16 +119,16 @@ export function pcr(c, p) {
 }
 
 /* ── Letters, notes and certificates in the project folders ────────────── */
-export function award({ vendor, date, ref, items, project, code, site, by, manager }) {
+export function award({ vendor, date, ref, items, project, code, site, by, manager, terms, advance }) {
   const t = total(items);
   return { spec: { style: "office", org: OFFICE, dept: PMO_ORG, title: "Letter of award", sub: `${ref}  |  ${dmy(date)}`, pages: [[
     { k: "p", t: `To: ${vendor}`, b: true }, { k: "p", t: `Subject: Award of supply, ${project} (${code}), ${site}`, b: true },
     { k: "p", t: `Further to your quotation and the evaluation by the purchase committee, the University awards you the supply, installation and commissioning of the items below for a total of PKR ${pk(t)}.` },
     { k: "t", cols: [["#", 22, "l"], ["Item", 293, "l"], ["Qty", 80, "r"], ["Amount (PKR)", 120, "r"]], rows: items.map((it, i) => [String(i + 1), it.description, `${pk(it.qty)} ${it.unit}`, pk(it.total)]), total: ["Total", pk(t)] },
-    { k: "p", t: `Delivery to the site is required by ${dmy(by)}. An advance of 30% is paid against a bank guarantee. Please confirm acceptance within seven days. Project manager: ${manager}.` },
+    { k: "p", t: `Delivery to the site is required by ${dmy(by)}. ${terms} Please confirm acceptance within seven days. Project manager: ${manager}.` },
     { k: "sign", rows: [["For the University", TEAM.manager_pmo.name, dm(date)], ["Accepted by", vendor, dm("2026-09-14")]] },
-  ]] }, reading: { doc_type: "Letter of award", title: `Award to ${vendor}`, summary: `${vendor} is awarded ${items.length} items for PKR ${pk(t)}. Delivery is due by ${dmy(by)}; a 30% advance is paid against a bank guarantee.`,
-    facts: [fact("Award value", `PKR ${pk(t)}`), fact("Delivery due", dmy(by)), fact("Advance", "30%"), fact("Reference", ref), fact("Accept within", "seven days")] } };
+  ]] }, reading: { doc_type: "Letter of award", title: `Award to ${vendor}`, summary: `${vendor} is awarded ${items.length} items for PKR ${pk(t)}. Delivery is due by ${dmy(by)}; an advance of ${advance} is paid against a bank guarantee.`,
+    facts: [fact("Award value", `PKR ${pk(t)}`), fact("Delivery due", dmy(by)), fact("Advance", advance), fact("Reference", ref), fact("Accept within", "seven days")] } };
 }
 /** A one-page paper: title, reference, date, key facts, text, table, signatures. */
 export function paper({ dept = PMO_ORG, org = OFFICE, style = "office", title, sub, kv, body = [], sign = [], reading, page2 }) {

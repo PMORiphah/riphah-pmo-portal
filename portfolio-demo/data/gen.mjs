@@ -148,7 +148,7 @@ add("A12", "Lecture Theatre AV Upgrade", "Eastgate", "approved", 12800000, "zara
 add("A13", "Operation Theatre Lights Replacement", "Riverside Hospital", "approved", 5240000, "hira", "3010000", "Healthcare", "Trust", "top_priority", HQ, "2026-07-22", "2026-09-30", EQ,
   { bac: 5100000, released: 3600000, release: "2026-07-22", pct: 85 });
 // closed (2): released, delivered and paid in full
-add("C1", "Faculty Lounge Furniture", "Westfield", "closed", 3150000, "maryam", "1060000", "Academic", "University", "third_priority", OE, "2026-07-10", "2026-09-15", EQ,
+add("C1", "Faculty Lounge Furniture", "Westfield", "closed", 3150000, "maryam", "1060000", "Academic", "University", "third_priority", OE, "2026-07-10", "2026-09-18", EQ,
   { bac: 3150000, released: 3150000, release: "2026-07-10", pct: 100, actual_end: "2026-09-18", pcd: "2026-09-25" });
 add("C2", "Reception Kiosk Installation", "Central Office", "closed", 1180000, "imran", "0010000", "Management", "Trust", "third_priority", OE, "2026-07-05", "2026-08-20", EQ,
   { bac: 1180000, released: 1180000, release: "2026-07-05", pct: 100, actual_end: "2026-08-24", pcd: "2026-08-28", type: "Non Budgeted" });
@@ -165,7 +165,6 @@ const NOTES = {   // the PMO's own line on a project
   E1: "Approved on 29 September. The release follows with the contract, planned for early November.", A12: "Approved on 8 October. The release follows with the award after the survey of 20 October.",
   D2: "Second quotation received on 6 October. With Finance since then.", N13: "Proposal promised for 20 October; place kept in the November review.", N18: "No project manager yet: the vacancy at Lakeside is advertised.",
   N20: "No project manager yet. Student Affairs names a person by the end of October.", M4: "No project manager yet. Trainer hours are clarified with Student Affairs.", A3: "Ten wiring closets were missing on the old plan: see the change request of 12 October.",
-  C1: "Final bill of the supplier is with Finance; the transfer is due this month.",
 };
 const SU_EXTRA = { N1: 4100000, A1: 61800000, A2: 36500000, M5: 31000000, N13: 15800000 };
 const months = (a, b) => Math.round((new Date(b) - new Date(a)) / (864e5 * 30.4375));
@@ -292,12 +291,11 @@ log("2026-10-09T07:20:00Z", "A10", "updated", ...REL("A10", "2026-10-09"));
 log("2026-10-12T05:20:00Z", "D1", "stage_changed", { workflow_stage: "identified" }, { workflow_stage: "df_review" });
 log("2026-10-12T09:40:00Z", "S2", "stage_changed", { workflow_stage: "pdd_not_submitted" }, { workflow_stage: "identified" });
 log("2026-10-13T05:10:00Z", "D4", "stage_changed", { workflow_stage: "identified" }, { workflow_stage: "df_review" });
-log("2026-10-13T07:46:00Z", "A3", "updated", { pcr: false }, { pcr: true });
 // progress as the managers reported it, entered by the PMO in one sitting
 for (const [k, was] of [["A1", 31], ["A2", 41], ["A6", 80], ["A8", 34], ["A9", 33], ["A11", 44]]) log(`2026-10-08T05:${String(41 + (L.length % 7)).padStart(2, "0")}:00Z`, k, "updated", { pct_complete: was }, { pct_complete: byKey(k).pct_complete });
 for (const [k, was] of [["A1", 25], ["A3", 52], ["A7", 70], ["A13", 60]]) log(`2026-09-22T06:${String(10 + (L.length % 6)).padStart(2, "0")}:00Z`, k, "updated", { pct_complete: was }, { pct_complete: k === "A1" ? 31 : byKey(k).pct_complete });
 // actual cost as booked in SAP, taken over after the reading of 14 October
-for (const [k, was] of [["A1", 13689000], ["A2", 11075000], ["A4", 4250000], ["A8", 3768000], ["A9", 705000], ["A10", 0]]) log(`2026-10-14T05:${String(20 + (L.length % 8)).padStart(2, "0")}:00Z`, k, "updated", { actual_cost: was }, { actual_cost: byKey(k).actual_cost });
+for (const [k, was] of [["A1", 10025000], ["A2", 11075000], ["A4", 4250000], ["A8", 3768000], ["A9", 705000], ["A10", 0]]) log(`2026-10-14T05:${String(20 + (L.length % 8)).padStart(2, "0")}:00Z`, k, "updated", { actual_cost: was }, { actual_cost: byKey(k).actual_cost });
 const activity_log = [...L].sort((a, b) => b.created_at.localeCompare(a.created_at));
 
 /* ── Carry forward, SU list ─────────────────────────────────────────────── */
@@ -692,7 +690,22 @@ chk("at_risk_projects (deadline pop-up source) is non-empty, so the sim must ans
 // The whole dataset through the demo's privacy scan (real names, places, codes, figures, domains).
 chk("inventory: every line has a plain name and a known class; orders stay inside the recommended budget", (() => { const c = tables.settings.find(x => x.key === "inventory_asset_classes").value.groups;
   return tables.inventory_items.length >= 180 && tables.inventory_items.every(i => (i.is_service || c[i.material_group]) && tables.inventory_readings.some(r => r.inventory_item_id === i.id)) && projects.every(p => sum(tables.inventory_items.filter(i => i.project_id === p.id), i => i.total) <= p.df_recommended_amount); })());
+{ // one story for orders, SAP and releases, project by project
+  const of = (code) => { const l = tables.inventory_items.filter((i) => i.sap_project_code === code), open = sum(l, (i) => i.open_value); return { n: l.length, open, here: sum(l, (i) => i.total) - open }; }, S = tables.sap_projects, ahead = [byKey("A3").code, byKey("A7").code];
+  const wrong = (f) => S.map((x) => [x, of(x.sap_id)]).filter(([x, o]) => o.n && !f(x, o)).map(([x, o]) => `${x.sap_id} ${x.description}: delivered ${o.here}, open ${o.open}, SAP ${x.released}/${x.expenditure}/${x.commitment}`), say = (l) => { l.forEach((x) => console.log("   ", x)); return !l.length; };
+  chk("orders: delivered and open stay inside what SAP released, except on the two projects that ordered ahead (A3, A7)", say(wrong((x, o) => (o.here + o.open > x.released) === ahead.includes(x.sap_id))));
+  chk("orders: the open lines are SAP's ordered amount, to the rupee", say(wrong((x, o) => o.open === x.commitment)) && projects.every((p) => of(p.code).n || !S.find((x) => x.sap_id === p.code).commitment));
+  chk("orders: what is delivered is what SAP has booked as spent (within 3%)", say(wrong((x, o) => Math.abs(o.here - x.expenditure) <= x.expenditure * 0.03)));
+  chk("orders: every code of the inventory stands in SAP, and no line is older than the project's release", tables.inventory_items.every((i) => S.some((x) => x.sap_id === i.sap_project_code)) && projects.every((p) => tables.inventory_items.every((i) => i.project_id !== p.id || (p.budget_release_date && i.po_date >= p.budget_release_date))));
+  chk("orders: payments never exceed what SAP has spent", projects.every((p) => sum(tables.project_payments.filter((x) => x.project_id === p.id), (x) => x.gross) <= S.find((x) => x.sap_id === p.code).expenditure));
+  const lab = S.find((x) => x.sap_id === byKey("A1").code); chk("workspace: the share of the first release of the skills lab in the note is SAP's", tables.pmo_tasks.some((x) => x.note === `${Math.round((lab.expenditure + lab.commitment) / lab.released * 100)}% of the first release is spent or ordered.`));
+  chk("workspace: every made request of the skills lab has its statement and its release e-mail, both checked", tables.pmo_tasks.filter((x) => x.list === "pending_pr" && x.done && x.project_id === byKey("A1").id).every((x) => ["cs", "release_email"].every((k) => tables.pmo_pr_documents.some((d) => d.task_id === x.id && d.kind === k && d.confirmed)))); }
 chk("SAP: 486 projects; benefits, achievements and the workspace are filled", tables.sap_projects.length === 486 && tables.benefit_realization.length >= 24 && tables.pmo_achievements.length >= 16 && tables.pmo_tasks.length >= 90);
+chk("AI: a brief for every project that is approved, closed, under review or an investment, for every proposal that waits and every open past project; no two sentences alike", (() => { const b = tables.project_briefs, has = (k, id) => b.filter((x) => x[k] === id).length === 1, all = b.flatMap((x) => [x.situation, ...x.attention.map((a) => a.text), ...x.questions.map((q) => q.text)]);
+  return projects.every((p) => !(p.portfolio === "investment" || /^(approved|closed|df_review|ed_review|mt_review)$/.test(p.workflow_stage) || tables.epdd_pdds.some((e) => e.linked_project_id === p.id && e.queue === "manage")) || has("project_id", p.id)) && pOpen.every((p) => has("past_project_id", p.id)) && !all.some((x) => /undefined|NaN|null/.test(x))
+    && new Set(b.flatMap((x) => x.questions.map((q) => q.text))).size === b.flatMap((x) => x.questions).length; })());
+chk("lessons: categories and phases are the form's own; two on the skills lab", tables.lessons_learned.every((l) => /^(process|technical|vendor|budget|schedule|communication|stakeholder)$/.test(l.category) && /^(planning|execution|closeout)$/.test(l.phase)) && tables.lessons_learned.filter((l) => l.project_id === story.id).length === 2);
+chk("WBS: every approved project that has begun has a plan of 6 to 14 tasks", projects.filter((p) => p.workflow_stage === "approved" && p.pct_complete > 0).every((p) => { const n = project_tasks.filter((x) => x.project_id === p.id && x.parent_id).length; return n >= 6 && n <= 14; }));
 chk("AI: a brief for every running project, 4 to 8 suggestions of each of the 7 kinds, 24 test questions, one briefing of the day", projects.filter(p => p.workflow_stage === "approved").every(p => tables.project_briefs.some(b => b.project_id === p.id))
   && ["risk", "data_quality", "pdd_review", "money_check", "inventory_price", "past_followup", "lesson"].every(k => { const n = tables.ai_suggestions.filter(s => s.kind === k).length; return n >= 4 && n <= 8; }) && tables.ai_test_runs.length === 24 && tables.ai_daily.length === 1 && tables.ai_daily[0].content.items.every(i => projects.some(p => p.id === i.project_id)));
 chk("privacy: the generated data has nothing from the real deployment (scan/scan.mjs)",

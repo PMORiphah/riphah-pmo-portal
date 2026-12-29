@@ -25,7 +25,7 @@ export const BENEFITS = [
   ["FY 26-27", "revenue", "EU.271050-06", "Lecture Theatre AV Upgrade", "Eastgate", 12800000, null, "Weekend courses for professionals can be taught in the hall and followed from home. Continuing Education plans four courses for the spring."],
   ["FY 26-27", "patient_experience", "ET.273010-06", "Operation Theatre Lights Replacement", "Riverside Hospital", 5100000, null, "Cool light without shadows in five theatres. Surgeons asked for it after two operations had to be interrupted last winter."],
   ["FY 26-27", "patient_experience", "ET.273010-03", "Hospital Pharmacy Automation", "Riverside Hospital", 18500000, null, "The robot fetches a prescription in 40 seconds. The hospital expects the wait at the pharmacy window to fall from 38 to about ten minutes."],
-  ["FY 25-26", "student_experience", "EU.261050-02", "Eastgate Computer Lab 2", "Eastgate", 11800000, null, "60 more workplaces, so that two students no longer share one machine in programming classes."],
+  ["FY 25-26", "student_experience", "EU.261050-02", "Eastgate Computer Lab 2", "Eastgate", 11800000, null, "40 more workplaces, so that two students no longer share one machine in programming classes."],
   ["FY 25-26", "patient_experience", "ET.263010-03", "Hospital Nurse Call System", "Riverside Hospital", 7900000, null, "A patient presses one button and sees that somebody is coming. Three wards first, the others after the second release."],
   ["FY 25-26", "patient_experience", "ET.262020-02", "Hillview Dental X-ray Sensors", "Hillview", 4300000, null, "Pictures appear in seconds with a third of the dose of film. The clinic can show patients what it means to treat."],
 ];
