@@ -16,15 +16,19 @@ import { fetchStored, putStored } from "../_shared/stored.ts";
      GET                                     → {ok, ready}
      POST {schema_version: "epdd-lists.v1", manage: [...], status: [...], counts: {manage, status}}
                                              → {ok, count, waiting, fresh, changed, run, want: [{kind, id, url}]}
-          manage = Manage PMO Form (waiting for the PMO), status = E-PDD Status (everything already processed). Both complete.
+          manage = Manage PMO Form, status = E-PDD Status, both complete; null when E-PDD does not show that list to the account. Where a
+          PDD stands is told by its own status, not by the list: the PMO's account sees in Manage PMO Form only what waits for the PMO, an
+          administrator's account sees every PDD there, drafts included (29 Dec 2026).
           want = the pages still missing: "view" (approval history), "print" (the PDD as E-PDD prints it), "file" (an attachment the
           portal could not fetch by itself).
      POST {schema_version: "epdd-pages.v1", run, pages: [{kind: "view" | "print", id, of, html} | {kind, id, failed}]}   → {ok, saved}
      POST ?file=<id>                         the attachment itself, with its content type   → {ok, saved}
+     POST {schema_version: "pmo-sync.v1", extension, sites, seen}   how the last reading went, kept in epdd_state (row pmo_sync) to find a fault
+          from here   → {ok, lists}: the addresses of the two lists, should E-PDD ever move them (epdd_state, row epdd_lists_at)
    Linking (no key yet): GET ?action=link with the portal sign-in of a PMO member → {ok, key}. The extension's portal.js asks for it on
    the PMO Portal's page, so nobody has to copy the key. Anybody else gets 403.
    Backend only (x-cron-secret), nothing is written: POST ?action=check reads the PDDs the portal already has as if they had just come
-   in and answers what would change (everything must be 0). POST ?action=prints cleans the stored print pages again and answers in how
+   in and answers what would change (everything must be 0); with &as=admin as if an administrator's account had read them, all in one list. POST ?action=prints cleans the stored print pages again and answers in how
    many the words stay the same, and the names (never the content) of what is left out.
 
    PRIVACY. An E-PDD record carries the submitter's HR profile (CNIC, birth date, family, address) and approval tokens. The
@@ -60,20 +64,39 @@ function keepable(row: Row): Row {
   return Object.fromEntries(Object.entries(r).filter(([k, v]) => k === "user_min" || FORM.has(k) && (v === null || typeof v !== "object")));
 }
 
+// Where a PDD stands, by its own words. From October to December every PDD that waited for the PMO had the code 2 and one of these two
+// texts, and none came back to the PMO without a new time of change.
+const saidOf = (r: Row) => text(r.status) || text(r.computed_status_text), codeOf = (r: Row) => r.pmoform_status == null ? "" : String(r.pmoform_status);
+const notSubmitted = (r: Row) => /^(?:incomplete|draft)\b/i.test(saidOf(r)) || !!r.deleted_at;
+const waitsForPmo = (r: Row) => /^pmo (?:reviewer )?(?:approval )?pending\b/i.test(saidOf(r));
+const waitsElsewhere = (r: Row) => /\bpending\b/i.test(saidOf(r)) && !waitsForPmo(r);
+const passedOn = (r: Row) => ["0", "3", "7"].includes(codeOf(r)) || /\b(?:approved|closed|discarded|rejected|cancell?ed)\b/i.test(saidOf(r));
+
 const isList = (v: unknown): v is Row[] => Array.isArray(v) && v.every((r) => r && typeof r === "object" && Number.isInteger(Number((r as Row).id)) && Number((r as Row).id) > 0);
 
 /** Both lists → the portal. dry: only say what would change. */
 async function takeLists(manage: Row[], status: Row[], dry: boolean) {
-  // A PDD waiting in Manage PMO Form wins over the same one in the status list.
-  const incoming = new Map<number, { row: Row; queue: string }>();
-  for (const r of status) incoming.set(Number(r.id), { row: r, queue: "status" });
-  for (const r of manage) incoming.set(Number(r.id), { row: r, queue: "manage" });
-
   const existing = new Map((await read("epdd_pdds?select=id,content_hash,source_updated_at,epdd_status,queue,first_seen_at,last_synced_at")).map((e) => [Number(e.id), e]));
+  // A draft is nobody's business yet. One that the portal knows and that was opened again for changes stays, with E-PDD's own word for it.
+  const counts = (r: Row) => !notSubmitted(r) || !r.deleted_at && (existing.get(Number(r.id))?.queue ?? "removed") !== "removed";
+  // The same PDD in both lists: what Manage PMO Form says counts.
+  const incoming = new Map<number, { row: Row; listed: boolean }>();
+  for (const r of status) if (counts(r)) incoming.set(Number(r.id), { row: r, listed: false });
+  for (const r of manage) if (counts(r)) incoming.set(Number(r.id), { row: r, listed: true });
+  // Drafts or decided PDDs in Manage PMO Form: this account is shown every PDD there. Otherwise all that is in it waits for the PMO.
+  const all = manage.some((r) => notSubmitted(r) || passedOn(r));
+  const before = (await read("epdd_sync_runs?ok=is.true&select=started_at&order=started_at.desc&limit=1"))[0]?.started_at;
   const now = new Date().toISOString(), inserts: Row[] = [], files: Row[] = [], updates: { id: number; patch: Row; changed: boolean }[] = [];
-  let odd = 0;
-  for (const [id, { row, queue }] of incoming) {
-    const ex = existing.get(id), was = Date.parse(String(ex?.source_updated_at ?? "")), is = Date.parse(String(row.updated_at ?? ""));
+  let odd = 0, waiting = 0;
+  for (const [id, { row, listed }] of incoming) {
+    const ex = existing.get(id), was = Date.parse(String(ex?.source_updated_at ?? "")), is = Date.parse(String(row.updated_at ?? "")), sameTime = was === is;
+    // Waiting for the PMO: it says so; or it is in Manage PMO Form. Where that shows every PDD: no draft, no decision on it, not with somebody
+    // else, and not known to the portal as passed on already.
+    const open = !notSubmitted(row) && !passedOn(row) && !waitsElsewhere(row) && !(ex?.queue === "status" && sameTime);
+    const queue = waitsForPmo(row) || listed && (!all || open) ? "manage" : "status";
+    // One that E-PDD took back long ago (a test, a PDD withdrawn) and that only this account still sees: it stays away.
+    if (ex?.queue === "removed" && sameTime && Date.now() - Date.parse(String(ex.last_synced_at)) > 5 * 864e5) continue;
+    if (queue === "manage") waiting++;
     // Read before the change that is in the portal already: another computer was quicker. Later on, an earlier time is E-PDD's own (a restore).
     if (is < was && Date.now() - Date.parse(String(ex!.last_synced_at)) < 10 * 60_000) continue;
     const clean = keepable(row), pdd = normalise(row), hash = await sha256(JSON.stringify(pdd)), who = clean.user_min as Row;
@@ -83,7 +106,9 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
       initiated_by: text(row.initiatedby) || (who?.name as string) || null, initiated_by_designation: (who?.designation as string) ?? null, initiated_by_email: (who?.email as string) ?? null,
       project_type: pdd.project_type || null, cost_center: pdd.cost_center || null, grand_total: pdd.grand_total, estimated_total: pdd.estimated_total, currency: pdd.currency,
       start_date: pdd.start_date, finish_date: pdd.finish_date, submitted_on: pdd.date, received_at: receivedAt(row.project_receiving),
-      epdd_status: text(row.status) || null, epdd_status_code: row.pmoform_status == null ? null : String(row.pmoform_status), queue,
+      // "In Progress" is what some accounts are told of a PDD that is on its way through the approvals; the portal may know it better.
+      epdd_status: sameTime && queue === "status" && /^in progress$/i.test(saidOf(row)) && ex?.epdd_status ? ex.epdd_status : text(row.status) || null,
+      epdd_status_code: codeOf(row) || null, queue,
       epdd_url: VIEW.test(link) ? link : `${BASE}/view-approvedpdd/${id}`, source_created_at: row.created_at ?? null, source_updated_at: row.updated_at ?? null,
       content_hash: hash, pdd, raw: clean, last_synced_at: now,
     };
@@ -94,8 +119,9 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
     // A PDD waiting for the PMO also gets its print page, so the portal can always print it.
     if (queue === "manage") files.push({ pdd_id: id, category: "charter_html", title: "PDD print page", file_name: `${base.pdd_number || id}.html`, source_url: `${BASE}/pdd-dataprint/${id}` });
 
-    if (!ex) { inserts.push({ id, ...base, is_history: existing.size === 0, detail_needed: true, first_seen_at: now }); continue; }
-    const changed = ex.content_hash !== hash, sameTime = was === is;
+    // New to the portal, but passed on well before its last good reading: it was only out of that account's sight. That is history, not news.
+    if (!ex) { inserts.push({ id, ...base, is_history: existing.size === 0 || queue === "status" && is < Date.parse(String(before)) - 864e5, detail_needed: true, first_seen_at: now }); continue; }
+    const changed = ex.content_hash !== hash;
     if (changed && sameTime) odd++;
     if (!changed && sameTime && ex.epdd_status === base.epdd_status && ex.queue === queue) continue;     // nothing new: the row is left alone
     const patch: Row = { ...base, detail_needed: true };
@@ -109,14 +135,14 @@ async function takeLists(manage: Row[], status: Row[], dry: boolean) {
 
   const known = [...existing.values()].filter((e) => e.queue !== "removed"), gone = known.filter((e) => !incoming.has(Number(e.id))).map((e) => Number(e.id));
   const many = (n: number) => n > Math.max(5, Math.ceil(known.length / 10));
-  const said = { count: incoming.size, waiting: manage.length, fresh: inserts.length, changed: updates.length };
+  const said = { count: incoming.size, waiting, fresh: inserts.length, changed: updates.length };
   if (dry) return { ...said, gone: gone.length, odd, want: [] as Row[] };
   // One that came in less than two days ago may go again: what a reading with a wrong account added must not shut the right one out.
   const longKnown = known.filter((e) => !incoming.has(Number(e.id)) && Date.now() - Date.parse(String(e.first_seen_at)) > 2 * 864e5);
   if (many(longKnown.length)) throw new Refused(`E-PDD showed ${incoming.size} PDDs, but the portal knows ${known.length}. Please sign in to E-PDD with the PMO's own account.`);
   // The account of somebody else may see the whole status list and an empty Manage PMO Form. When it says so for two days, it is believed.
   const lost = known.filter((e) => e.queue === "manage" && !incoming.has(Number(e.id))).length;
-  if (!manage.length && lost > 1 && !(await saidForTwoDays()))
+  if (!waiting && lost > 1 && !(await saidForTwoDays()))
     throw new Refused(`E-PDD showed nothing waiting for the PMO, but ${lost} PDDs were waiting. Please sign in to E-PDD with the PMO's own account.`);
   if (many(odd)) throw new Refused("The PDD forms in E-PDD look different from before, so nothing was changed in the portal. Please tell the person who looks after the portal.");
 
@@ -188,9 +214,27 @@ async function note(run: number, views: number, stored: number, failed: number) 
   if (r) await write("PATCH", `epdd_sync_runs?id=eq.${run}`, { details_read: Number(r.details_read ?? 0) + views, files_stored: Number(r.files_stored ?? 0) + stored, files_failed: Number(r.files_failed ?? 0) + failed });
 }
 
+const keepState = (key: string, value: unknown) => write("POST", "epdd_state?on_conflict=key", { key, value: JSON.stringify(value), updated_at: new Date().toISOString() }, "resolution=merge-duplicates,return=minimal");
+/** How the last reading went, in the extension's own words, and what each list held: only counts, page names and states. To find a fault from here. */
+async function wentLike(b: Row): Promise<Answer> {
+  const short = JSON.stringify({ extension: b.extension, sites: b.sites, seen: b.seen });
+  await keepState("pmo_sync", short.length > 20_000 ? { extension: b.extension, long: short.length } : JSON.parse(short));
+  const at = JSON.parse(String((await read("epdd_state?key=eq.epdd_lists_at&select=value"))[0]?.value || "null"));
+  return { ok: true, ...(at ? { lists: at } : {}) };
+}
+/** A list in short: how many of each status, and the fields of the form that none of its PDDs has. */
+function inShort(l: Row[] | null) {
+  if (!l) return null;
+  const by: Record<string, number> = {}, has = new Set(l.flatMap((r) => Object.keys(r)));
+  for (const r of l) { const k = `${codeOf(r) || "-"} ${saidOf(r) || "-"}`.slice(0, 80); by[k] = (by[k] ?? 0) + 1; }
+  return { n: l.length, by, without: l.length ? [...FORM].filter((k) => !has.has(k)) : [] };
+}
+
 async function lists(b: Row): Promise<Answer> {
-  const { manage, status } = b, counts = (b.counts ?? {}) as Row;
-  if (!isList(manage) || !isList(status) || Number(counts.manage) !== manage.length || Number(counts.status) !== status.length) return { status: 422, error: "The E-PDD lists did not arrive complete." };
+  const counts = (b.counts ?? {}) as Row, whole = (l: unknown, n: unknown) => l === null && n === null || isList(l) && Number(n) === l.length;
+  if (!whole(b.manage, counts.manage) || !whole(b.status, counts.status) || !b.manage && !b.status) return { status: 422, error: "The E-PDD lists did not arrive complete." };
+  const manage = (b.manage ?? []) as Row[], status = (b.status ?? []) as Row[];
+  await keepState("epdd_lists", { manage: inShort(b.manage as Row[] | null), status: inShort(b.status as Row[] | null) }).catch(() => {});
   const run = ((await (await write("POST", "epdd_sync_runs", { trigger: "extension" }, "return=representation")).json()) as Row[])[0]?.id;
   const finish = (patch: Row) => write("PATCH", `epdd_sync_runs?id=eq.${run}`, { ...patch, finished_at: new Date().toISOString() });
   try {
@@ -246,7 +290,8 @@ Deno.serve(async (req) => {
       if (!(await isBackend(req))) return reply({ status: 401, error: "Unauthorized" });
       if (url.searchParams.get("action") === "prints") return reply(await prints());
       const rows = await read("epdd_pdds?select=queue,raw&queue=neq.removed"), of = (q: string) => rows.filter((r) => r.queue === q).map((r) => r.raw as Row);
-      return reply({ ok: true, would: await takeLists(of("manage"), of("status"), true) });
+      const asAdmin = url.searchParams.get("as") === "admin";
+      return reply({ ok: true, would: await (asAdmin ? takeLists(rows.map((r) => r.raw as Row), [], true) : takeLists(of("manage"), of("status"), true)) });
     }
     if (req.method === "GET" && url.searchParams.get("action") === "link") return reply(await link(req));
     const no = await refusal(req); if (no) return reply(no);
@@ -255,6 +300,7 @@ Deno.serve(async (req) => {
     if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return reply({ status: 413, error: "This is over 48 MB." });
     if (url.searchParams.has("file")) return reply(await file(Number(url.searchParams.get("file")), req));
     const b = await req.json().catch(() => null) as Row | null;
+    if (b?.schema_version === "pmo-sync.v1") return reply(await wentLike(b));
     if (b?.schema_version === "epdd-lists.v1") return reply(await lists(b));
     if (b?.schema_version === "epdd-pages.v1" && Array.isArray(b.pages)) {
       const n = await takePages(b.pages as Row[]);

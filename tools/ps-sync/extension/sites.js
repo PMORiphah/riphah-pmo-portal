@@ -7,13 +7,16 @@ const HOME={ps:SITE.ps+'/manage-psdashboard',epdd:SITE.epdd+'/manage-pmoform',pm
 const LISTS={manage:'/manage-pmoform',status:'/Status-Pdd'}, PS_FRESH='/ps-clear-cache';
 // Only these pages are ever opened, and only opened (GET). Approving, rejecting and saving are other addresses of E-PDD: they are
 // not in this list and must never be. /ps-clear-cache is PS's own "Clear" link, which makes it load its report anew.
+// The two lists stand here; should E-PDD move them, the portal names the new pages (rules.lists). A page named that way must be a plain page
+// name without a number behind it, and must not sound like something that is done rather than looked at.
+const LIST_PAGE=/^\/[A-Za-z][\w-]{2,60}$/, DOES=/approv|reject|delet|remov|destroy|sav|stor|updat|edit|creat|add|submit|send|mail|clear|reset|log|sign|auth|export|upload|verify|cancel|clos|discard|user|password/i;
 const MAY_OPEN={
   ps:[/^\/manage-psdashboard$/,/^\/ps-clear-cache$/],
   epdd:[/^\/manage-pmoform$/,/^\/Status-Pdd$/,/^\/view-(?:approvedpdd|pmoform)\/[\w-]+$/,/^\/pdd-dataprint\/\d+$/,/^\/public\/files\/(?:general|simpleprocurement|construction|renovation)\/[^/]+$/],
 };
 function addressOf(site,where){
   const u=new URL(where,SITE[site]);
-  if(u.origin!==SITE[site]||u.username||u.password||/%(?:2f|5c)/i.test(u.pathname)||!MAY_OPEN[site].some(r=>r.test(u.pathname)))throw Error('Not an address this extension may open: '+u.pathname);
+  if(u.origin!==SITE[site]||u.username||u.password||/%(?:2f|5c)/i.test(u.pathname)||!(MAY_OPEN[site].some(r=>r.test(u.pathname))||site==='epdd'&&LIST_PAGE.test(u.pathname)&&!DOES.test(u.pathname)))throw Error('Not an address this extension may open: '+u.pathname);
   return u;
 }
 /** The site a tab shows, once somebody is past its sign-in pages. */
@@ -65,4 +68,7 @@ function approvalPart(html){
   const part=from<0?'':page.slice(from,to), other=/<form\b/i.test(page.slice(page.lastIndexOf('Approval History',from),from))&&!part.includes('fw-semibold');
   return field('su_head_name')+field('project_type_name')+(start<0?'':'Approval History'+(!part||other?'':wordsOnly(part)+'</table>'));
 }
+/** What a page is, when it is not the one that was asked for: its title and the names of the pages it links to. No other word of it. */
+const outlineOf=html=>({title:(/<title[^>]*>([^<]{0,120})/i.exec(html)?.[1]||'').trim(),length:html.length,rows:(html.match(/<tr\b/gi)||[]).length,
+  pages:[...new Set([...html.matchAll(/href\s*=\s*["']([^"'#?]{1,200})/gi)].map(m=>{try{const u=new URL(m[1],SITE.epdd);return Object.values(SITE).includes(u.origin)&&LIST_PAGE.test(u.pathname)?u.pathname:'';}catch{return '';}}).filter(Boolean))].slice(0,60)});
 const isSignIn=html=>/type\s*=\s*["']?password\b|g-recaptcha|accounts\.google\.com|\/auth\/google/i.test(html);

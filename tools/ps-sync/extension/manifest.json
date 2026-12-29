@@ -1,10 +1,10 @@
 {
   "name": "PMO Sync",
   "manifest_version": 3,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "minimum_chrome_version": "120",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt0OHdk2hmU5kM7bEd3KMtLWEAtYsL3NVgDofTVwRbs5x1zpPuBxx+equ1Sn9wcCmpzRZr2bHlO1uanLjbvzINvIYu9aKjhfYBnY4ZWnwFWSMLwqlkZ0sv9/BYCvEFDi9RrrX+jsdJgLmM1iugEH/lnoSrtvAHTlTn9yCzSBRPRfCugXJqPNMGQDlpILbJf3kAKB60X8QfOX2dZreF83bKYKDcgiFvGq3yg4t++H3HgDIJrpQnGlleyZYAfqsMh21Kz3ZrhvWRhwfPDFIi0dzARnMbladFMXx3NMoztv/D0WoFKvvWmwindv63WM7Cxn57lLhjtTPBJ3vd6iBMNwsYQIDAQAB",
-  "description": "Links the PS Dashboard, E-PDD and the PMO Portal: reads both every 30 minutes in your own sign-in and keeps the PMO Portal up to date.",
+  "description": "Reads the PS Dashboard and E-PDD every 30 minutes in your own sign-in and sends both to the PMO Portal.",
   "permissions": ["storage", "alarms", "scripting", "notifications"],
   "host_permissions": [
     "https://dashboards.riphah.edu.pk/*",
@@ -18,6 +18,6 @@
   "action": { "default_title": "PMO Sync", "default_popup": "popup.html" },
   "options_page": "setup.html",
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src https://prmxkecomqqngvrmytcj.supabase.co/functions/v1/ https://dashboards.riphah.edu.pk/ https://pmo.riphah.edu.pk/"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src 'self' https://prmxkecomqqngvrmytcj.supabase.co/functions/v1/ https://dashboards.riphah.edu.pk/ https://pmo.riphah.edu.pk/"
   }
 }

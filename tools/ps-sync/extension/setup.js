@@ -1,11 +1,13 @@
 "use strict";
-// The page of PMO Sync: it opens after installing, and later from the small window. The three links, fresh figures from PS, what is
-// sent, and Disconnect. Being signed in to the PMO Portal is what links it. A key can be pasted instead; it never comes back to this page.
+// The page of PMO Sync: it opens once after installing, so that you see it at work, and later from the small window. The two sites, where it all
+// goes (the address is fixed, the key came with this copy; another one can be pasted and never comes back to this page), fresh figures from PS,
+// and what is sent.
 
 const $ = id => document.getElementById(id);
 const art = $("art");
 const rows = Object.fromEntries([...document.querySelectorAll(".row")].map(li => [li.dataset.site, li]));
-const NAME = { pmo: "PMO Portal", ps: "PS Dashboard", epdd: "E-PDD" };
+const NAME = { ps: "PS Dashboard", epdd: "E-PDD" };
+const number = n => n.toLocaleString("en-US");
 
 // ---------- times: "1:30 pm", "yesterday, 5:10 pm", "24 Dec, 1:25 pm" ----------
 const TIE = "\u00a0";
@@ -19,22 +21,23 @@ function when(ms) {
   return `${d.getDate()}${TIE}${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? "" : TIE + d.getFullYear()}, ${time}`;
 }
 
-// ---------- the three links ----------
+// ---------- the two sites ----------
 function words(site, s) {
-  const { state, at } = s[site];
+  const { state, at, count } = s[site];
   if (s.running.includes(site)) return "Reading now";
-  if (state === "ok") return at ? `Linked \u00b7 ${when(at)}` : "Linked";
-  if (state === "error") return site === "pmo" ? "Not ready" : "Could not be read";
-  if (state === "key") return at ? "No longer linked" : "Not linked yet";
-  return at ? "Signed out" : "Not linked yet";
+  if (state === "ok") return [count != null && `${number(count)} ${site === "ps" ? "projects" : count === 1 ? "PDD" : "PDDs"}`, at && when(at)].filter(Boolean).join(" \u00b7 ") || "Read";
+  if (state === "error") return "Could not be read";
+  if (state === "signin" && s[site].shut) return "Lists not shown";
+  return state === "signin" ? at ? "Signed out" : "Not signed in" : "Not read yet";
 }
 
 function guide(s) {
-  const out = ["pmo", "ps", "epdd"].filter(site => ["key", "new", "signin"].includes(s[site].state) && !s.running.includes(site));
-  if (out.length === 3) return "Sign in to each of the three. The rest happens by itself.";
-  if (out.length) return `Sign in to ${out.map(site => site === "epdd" ? NAME.epdd : `the ${NAME[site]}`).join(" and ")}. The rest happens by itself.`;
+  if (s.running.length) return "Reading now. This page shows when it is done.";
+  if (s.pmo.state === "key") return "The PMO Portal needs its key. Paste it on the right.";
+  const out = ["ps", "epdd"].filter(site => s[site].state === "signin");
+  if (out.length) return `Sign in to ${out.map(site => site === "epdd" ? NAME.epdd : `the ${NAME[site]}`).join(" and ")}. It is read and sent the moment you are in.`;
   if (s.paused) return "Paused. Nothing is read until you press Resume in the small window.";
-  return `PS and E-PDD are read by themselves every ${s.every} minutes, while Chrome is open.`;
+  return `PS and E-PDD are read and sent every ${s.every} minutes, while Chrome is open.`;
 }
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -48,14 +51,15 @@ const tick = () => draw("tick", "M4.4 10.7L8.2 14.5L15.6 6.2");
 const alert = () => draw("alert", "M10 1.2A8.8 8.8 0 1 1 9.99 1.2Z", "M10 5.6V10.8M10 14.1V14.2");
 
 function mark(site, s) {
-  const { state } = s[site], box = rows[site].querySelector(".mark"), noKey = s.pmo.state === "key";
-  const kind = s.running.includes(site) ? "busy" : state === "ok" ? "tick" : state === "error" ? "alert" : noKey && site !== "pmo" ? "do later" : "do";
+  const { state } = s[site], box = rows[site].querySelector(".mark");
+  const kind = s.running.includes(site) ? "busy" : state === "ok" ? "tick" : state === "error" ? "alert" : state === "signin" ? "do" : "";
   if (box.dataset.kind === kind) return;
   const focused = box.contains(document.activeElement);
   box.dataset.kind = kind;
   if (kind === "busy") { const ring = document.createElement("span"); ring.className = "spin"; box.replaceChildren(ring); if (focused) nextButton()?.focus(); }
   else if (kind === "tick") box.replaceChildren(tick());
   else if (kind === "alert") box.replaceChildren(alert());
+  else if (!kind) box.replaceChildren();
   else {
     const b = document.createElement("button");
     b.type = "button"; b.className = kind; b.textContent = "Sign in";
@@ -67,14 +71,14 @@ function mark(site, s) {
 }
 
 // The next thing to press, when the button that had the keyboard is gone.
-const nextButton = () => document.querySelector(".links button") || [$("disconnect"), $("fresh")].find(e => e.offsetParent);
+const nextButton = () => document.querySelector(".links button") || $("fresh");
 
 // ---------- show it ----------
 function put(el, text) { if (el.textContent !== text) el.textContent = text; }
 
 function show(s) {
-  const noKey = s.pmo.state === "key";
-  for (const site of ["pmo", "ps", "epdd"]) {
+  const { pmo } = s;
+  for (const site of ["ps", "epdd"]) {
     const { state } = s[site];
     put(rows[site].querySelector(".last"), words(site, s));
     const { message = "" } = s[site], reason = rows[site].querySelector(".more"); // why, in whole sentences: here is room for it
@@ -83,18 +87,20 @@ function show(s) {
     mark(site, s);
     art.dataset[site] = s.running.includes(site) ? "busy" : state === "signin" || state === "error" ? "need" : state;
   }
+  art.dataset.pmo = pmo.state === "error" ? "need" : pmo.state;
   art.dataset.paused = s.paused && !s.running.length ? "yes" : "no";
-  art.setAttribute("aria-label", ["ps", "epdd", "pmo"].map(site => `${NAME[site]}: ${words(site, s)}.`).join(" "));
+  art.setAttribute("aria-label", ["ps", "epdd"].map(site => `${NAME[site]}: ${words(site, s)}.`).join(" "));
+  put($("address"), pmo.state === "key" ? pmo.at ? "It does not know this key any more." : "Its address is in place, the key is missing." : pmo.state === "error" ? pmo.message : "Address and key are in place. There is nothing to link.");
+  if ($("there").dataset.kind !== pmo.state) { $("there").dataset.kind = pmo.state; $("there").replaceChildren(pmo.state === "ok" ? tick() : alert()); }
+  if (pmo.state === "key") $("hand").open = true;
   put($("guide"), guide(s));
   $("fresh").checked = s.askFresh;
-  $("hand").hidden = !noKey;
-  $("leave").hidden = noKey && !s.pmo.at;
   put($("version"), `Version ${s.version} · Leave Chrome's Developer mode on and this extension's folder where it is.`);
   document.body.dataset.ready = "yes";
 }
 
 // The line under the key: a quiet hint, until there is an answer. kind: "good" (green), "bad" (orange) or "" (the hint)
-const HINT = "Only if signing in to the PMO Portal does not link it. The key stays in this browser and is never shown again.";
+const HINT = "Only when the portal's key was changed. It stays in this browser and is never shown again.";
 function answer(kind, text = HINT) {
   const line = $("answer"), words = document.createElement("span");
   if (line.className === `answer ${kind}` && line.textContent === text) return;
@@ -129,41 +135,17 @@ $("form").addEventListener("submit", async event => {
   $("save").setAttribute("aria-disabled", "false"); $("save").classList.remove("busy"); put($("save-text"), "Save");
   if (s.error) { answer("bad", s.error); field.focus(); field.select(); return; }
   field.value = "";
-  answer("");
+  answer("good", "The PMO Portal accepted it.");
   show(s);
-  nextButton()?.focus();
 });
 $("fresh").addEventListener("change", async event => {
   const s = await ask({ action: "fresh", on: event.target.checked });
   s.error ? put($("guide"), s.error) : show(s);
 });
 
-// Disconnect asks once more. "Keep it linked" then lies where the pointer is, and the second half of a double-click does nothing.
-let asked = 0; // when Disconnect was pressed; 0 = it was not
-function sure(on) {
-  asked = on ? performance.now() : 0;
-  $("disconnect").hidden = on;
-  $("yes").hidden = $("keep").hidden = !on;
-  put($("leave-title"), on ? "Disconnect now?" : "Disconnect from the PMO Portal");
-  put($("leave-text"), on ? "Nothing is read or sent after that." : "Stops the reading and unlinks this Chrome.");
-}
-const tooSoon = event => event.detail > 1 || performance.now() - asked < 600;
-const keep = () => { sure(false); $("disconnect").focus(); };
-$("disconnect").addEventListener("click", () => { sure(true); $("keep").focus(); });
-$("yes").addEventListener("click", async event => {
-  if (tooSoon(event)) return;
-  const s = await ask({ action: "disconnect" });
-  sure(false);
-  if (s.error) return put($("guide"), s.error);
-  show(s);
-  put($("guide"), "Disconnected. Nothing is read or sent any more.");
-});
-$("keep").addEventListener("click", event => { if (!tooSoon(event)) keep(); });
 $("key").addEventListener("input", () => answer(""));
-$("leave").addEventListener("keydown", event => { if (event.key === "Escape" && asked) keep(); });
 
 answer("");
-sure(false);
 chrome.storage.onChanged.addListener(refresh);
 setInterval(refresh, 20000);
 refresh();

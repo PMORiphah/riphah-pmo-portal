@@ -6,13 +6,13 @@ const COLS: Record<string, string> = {                      // name! = must have
   epdd_pdds: "id! pdd_number project_name campus initiated_by initiated_by_designation initiated_by_email su_head project_type cost_center grand_total estimated_total currency start_date finish_date submitted_on received_at epdd_status epdd_status_code queue epdd_url source_created_at source_updated_at content_hash pdd! approvals! raw! is_history! detail_needed! detail_synced_at linked_project_id link_source first_seen_at! last_synced_at changed_at seen_at seen_by",
   epdd_files: "id! pdd_id! category! title file_name! source_url storage_path size_bytes mime sha256 status! error attempts! fetched_at created_at!",
   epdd_sync_runs: "id! started_at! finished_at trigger ok listed new_count updated_count details_read files_stored files_failed error",
-  r2_objects: "bucket! path! size_bytes etag origin copied_at",
+  r2_objects: "bucket! path! size_bytes etag origin copied_at", epdd_state: "key! value updated_at",
 };
 const now = () => new Date().toISOString();
 const BORN: Record<string, () => Row> = {
   epdd_pdds: () => ({ pdd: {}, approvals: [], raw: {}, is_history: false, detail_needed: true, first_seen_at: now() }),
   epdd_files: () => ({ id: ++last, status: "pending", attempts: 0, created_at: now() }),
-  epdd_sync_runs: () => ({ id: ++last, started_at: now() }), r2_objects: () => ({}),
+  epdd_sync_runs: () => ({ id: ++last, started_at: now() }), r2_objects: () => ({}), epdd_state: () => ({}),
 };
 let last = 0;
 const T: Record<string, Row[]> = Object.fromEntries(Object.keys(COLS).map((t) => [t, []]));
@@ -94,6 +94,7 @@ serve({ port: Number(Deno.args[0]), hostname: "127.0.0.1", onListen: () => conso
   if (is === "/_file") { const f = files.get(u.searchParams.get("path")!); return new Response(f ? new TextDecoder().decode(f.bytes) : "", { status: f ? 200 : 404 }); }
   if (is === "/_set") { const b = await q.json() as Row; if ("down" in b) said.down = b.down as boolean | string;
     if (b.unlive) for (const [k, v] of files) if (k.endsWith("index.json")) files.set(k, { ...v, bytes: new TextEncoder().encode(new TextDecoder().decode(v.bytes).replace(/,"live_at":"[^"]*"/g, "")) });      // as if PS had loaded its report long ago
+    if (b.state) { const [k, v] = b.state as [string, unknown], r = T.epdd_state.find((x) => x.key === k), value = v === null ? null : JSON.stringify(v); if (r) r.value = value; else T.epdd_state.push({ key: k, value, updated_at: now() }); }
     if (b.patch) { const [t, id, v] = b.patch as [string, unknown, Row]; Object.assign(T[t].find((r) => r.id === id)!, v); } return Response.json({ ok: true }); }
   if (said.down === true || said.down && is.endsWith(said.down)) return new Response("", { status: 502 });
   return is === "/functions/v1/ps-intake" ? ps(q) : is === "/functions/v1/epdd-intake" ? epdd(q) : new Response("", { status: 404 });

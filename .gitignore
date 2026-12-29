@@ -9,3 +9,6 @@ dist-preview/
 *.local.json
 *resolved*.json
 real-names*
+
+# The key of a copy of PMO Sync (tools/ps-sync/pack.mjs): never in this public repository
+tools/ps-sync/extension/portal.json
