@@ -195,8 +195,8 @@ function amongThem(v, talk, text, me, tables) {
 /** One turn that goes on. → { …answer, talk } or null: it starts anew, or the subject before knows better what to do with it. */
 function onWith(v, q, ctx, text, me, tables) {
   const read = readTalk(q, ctx.talk, v), mark = markOf(q), said = mark.opens || mark.many || mark.one || mark.that || mark.there, single = ctx.on?.project, named = q.named.project || q.named.past || q.named.proposal || q.named.sap || q.named.supplier || q.named.po || q.picked;
-  if (named || (!said && !mark.plain)) return null;
-  const plural = mark.many || read.ask === "count" || / (?:any|which|ones|how many|list) /.test(q.full), answer = (t, whole) => {
+  if (named || mark.total || (!said && !mark.plain)) return null;
+  const plural = mark.many || read.ask === "count" || / (?:ones|how many|list) /.test(q.full) || (read.conds.length > 0 && / (?:any|which) /.test(q.full)), answer = (t, whole) => {
     if (!t.conds.length) { const plain = plainQuestion(t); if (!plain || /^\W*(?:how much|how many) is that\W*$/i.test(text)) return null; const r = ask(v, { question: plain, history: [] }, me, tables); return { ...r, talk: t, whole }; }
     const r = tellTalk(v, t); if (r) return { ...r, talk: r.these ? theseTalk(r.these) : t, whole, wide: t.conds.length > t.fresh.length || (!t.fresh.length && t.conds.length > 0) };
     return t.ask === "risks" && v.isManager ? { ...ask(v, { question: "What are the risks?", history: [] }, me, tables), talk: t } : null; };

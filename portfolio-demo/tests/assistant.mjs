@@ -129,7 +129,7 @@ const TALKS = [
 
 TALKS.push(
   ["pmo", ["Which projects does Nadia Fairweather manage?", N(nadia.length)], ["What has been paid so far?", M(sum(capex, "payments_made"))], ["What are the biggest risks?", N(risks.length), NOT(/For Nadia/)]],
-  ["pmo", ["Which projects does Nadia Fairweather manage?", N(nadia.length)], ["and what has been paid?", "For Nadia Fairweather's projects", M(sum(nadia, "payments_made"))], ["For the whole portfolio", M(sum(capex, "payments_made")), NOT(/Nadia/)], ["how much is that in rupees?", CUR === "PKR" ? /already/ : /rupees\*\*/, NOT(DEV)]],
+  ["pmo", ["Which projects does Nadia Fairweather manage?", N(nadia.length)], ["and what has been paid?", /Nadia Fairweather's/, M(sum(nadia, "payments_made"))], ["For the whole portfolio", M(sum(capex, "payments_made")), NOT(/Nadia/)], ["how much is that in rupees?", CUR === "PKR" ? /already/ : /rupees\*\*/, NOT(DEV)]],
   ["pmo", ["At Hillview, how much is approved?", NOT_KNOWN], ["and released?", "At Hillview", M(sum(at("Hillview"), "amount_released"))]],
   ["guest", ["Tell me about Hillview", NOT_KNOWN], ["Cash flow for November", M(flow["2026-11"])]],
   ["pmo", ["Tell me about the Clinical Skills Lab", M(lab.bac)], ["What has been paid so far?", lab.name, M(lab.payments_made)], ["how much is it?", M(lab.bac), NOT(DEV)]],
@@ -166,6 +166,62 @@ for (const role of ["pmo", "pm", "guest"]) { const s = window.__DEMO_STARTERS__(
 
 // ── what a manager may not see is refused in one plain sentence ──
 for (const q of ["what are the risks", "Cash flow for November", "Which projects are carried forward?", "Which orders have not arrived?"]) { const r = await ask("pm", q); n++; if ((r.projects || []).length || (r.sources || []).length || !CLOSED.test(r.answer)) fail(`pm refusal “${q}”`, "projects, sources or no refusal", r.answer); }
+// ── a talk goes on with what it was about ──
+// Every opening question × every kind of question that may follow. The right answer is an intersection or a sum of the rows, worked out here.
+{
+  const SITES = [...new Set(capex.map((p) => p.campus))], PEOPLE = [...new Set(capex.flatMap((p) => managers(p.id)))], open = (id) => risks.filter((r) => r.project_id === id);
+  const plain = (s) => String(s).replace(/\u00a0/g, " ").replace(/\*\*/g, ""), over50 = (p) => num(p.df_recommended_amount) > 50000 * RATE;
+  const none = (p) => !managers(p.id).length && p.workflow_stage !== "closed", notYet = (p) => !num(p.pct_complete) && p.workflow_stage !== "closed", is = (...s) => (p) => s.includes(p.workflow_stage), isLate = new Set(), hot = new Set();
+  const read = async (q, who) => { const r = await aiFunction("ai", { action: "ask", question: q, history: [] }, WHO[who], T); return capex.filter((p) => plain(r.answer).includes(p.name)).map((p) => p.id); };
+  for (const id of await read("Which projects are late?", "pmo")) isLate.add(id); for (const id of await read("Which projects are over budget?", "pmo")) hot.add(id);
+  const month = (f, m) => (p) => String(p[f] || "").startsWith(m), top5 = new Set([...capex].sort((a, b) => num(b.df_recommended_amount) - num(a.df_recommended_amount)).slice(0, 5).map((p) => p.id));
+  // [question, the condition of the rows, which kind of thing it names]
+  const OPEN = [
+    ...SITES.flatMap((s) => [[`Which projects are at ${s}?`, (p) => p.campus === s, "site"], [`How many projects are at ${s}?`, (p) => p.campus === s, "site"]]), ...PEOPLE.flatMap((w) => [[`Which projects does ${w.split(" ")[0]} manage?`, (p) => managers(p.id).includes(w), "person"], [`Show me the projects of ${w}`, (p) => managers(p.id).includes(w), "person"]]),
+    ["What is at finance review?", is("df_review"), "stage"], ["What is at management review?", is("mt_review"), "stage"], ["What is at executive review?", is("ed_review"), "stage"], ["Which projects are under review?", is("df_review", "mt_review", "ed_review"), "stage"], ["Which projects have no proposal yet?", is("pdd_not_submitted"), "stage"], ["Which projects are approved?", is("approved", "closed"), "stage"], ["Which projects are not approved?", (p) => !is("approved", "closed")(p), "stage"], ["Which projects are closed?", is("closed"), "stage"],
+    ["Which projects are late?", (p) => isLate.has(p.id), "state"], ["Which projects are in progress?", (p) => p.workflow_stage === "approved" && p.actual_start_date, "state"], ["Which projects have not started yet?", notYet, "state"], ["Which projects are past their planned finish?", (p) => late.includes(p), "state"], ["Which projects are over budget?", (p) => hot.has(p.id), "budget"],
+    ["Which projects start in December?", month("start_date", "2026-12"), "time"], ["Which projects start in January?", month("start_date", "2027-01"), "time"], ["Which projects finish in January?", month("end_date", "2027-01"), "time"], ["Which projects finish in March?", month("end_date", "2027-03"), "time"], ["Which projects finish in June?", month("end_date", "2027-06"), "time"],
+    ["Show me the top priority projects", (p) => p.priority === "top_priority", "priority"], ["Which projects have second priority?", (p) => p.priority === "second_priority", "priority"], ["Which projects are low priority?", (p) => p.priority === "third_priority", "priority"], ["Which projects have no project manager?", none, "manager"], ["top 5 projects", (p) => top5.has(p.id), "these"],
+    ["Which projects are over 50k?", over50, "amount"], ["Which projects are under 50k?", (p) => num(p.df_recommended_amount) < 50000 * RATE, "amount"], ["Which projects are over 100k?", (p) => num(p.df_recommended_amount) > 100000 * RATE, "amount"], ["Which approved projects are at Hillview?", (p) => p.campus === "Hillview" && is("approved", "closed")(p), "site stage"], ["Which projects at Northbridge have not started?", (p) => p.campus === "Northbridge" && notYet(p), "site state"], ["Which projects have a high risk?", (p) => open(p.id).some(severe) || open(p.id).some((r) => LVL[r.probability] * LVL[r.impact] >= 6), "risk"],
+  ];
+  const holds = (a, set, where, listed = true) => {
+    const t = plain(a), names = capex.filter((p) => t.includes(p.name) && !capex.some((x) => x !== p && x.name.includes(p.name) && t.includes(x.name))), wrong = names.filter((p) => !set.includes(p));
+    if (!set.length) return /\b(?:None|no|not|Nothing|nobody|has a project manager)\b/.test(t) && !/\| ---/.test(t) ? "" : "should say that there is none";
+    if (wrong.length) return `names ${wrong[0].name}`; if (listed && set.length <= 12 && names.length < set.length) return `leaves out ${set.find((p) => !names.includes(p)).name}`; return N(set.length).test(t) || /\b(?:Both|the one|All)\b/.test(t) || set.length === 1 ? "" : `should count ${set.length}`;
+  };
+  const amount = (a, v, list) => (plain(a).includes(M(v)) || (!v && /Nothing|None|\bno\b/i.test(a)) ? (capex.some((p) => !list.includes(p) && plain(a).includes(p.name)) ? "names a project outside" : "") : `should hold ${M(v)}`);
+  const FORMS = [["how many are at X?"], ["at X?"], ["and at X?"], ["what about X?"], ["which of them are at X?", 1], ["how many of those are at X?", 1], ["are any of them at X?", 1], ["only X", 0]];
+  const NARROW = [["any late?", (p) => isLate.has(p.id), "state"], ["which of them are late?", (p) => isLate.has(p.id)], ["how many of them are approved?", is("approved", "closed")], ["which of these have not started?", notYet], ["are any of them over budget?", (p) => hot.has(p.id)], ["which of them have no project manager?", none], ["which of them are over 50k?", over50], ["only those over 50k", over50], ["how many of those are at finance review?", is("df_review")], ["which ones are closed?", is("closed"), "stage"]];
+  const SUMS = [["how much is that?", "df_recommended_amount"], ["how much are they worth?", "df_recommended_amount"], ["how much money is that in total?", "df_recommended_amount"], ["how much is released on them?", "amount_released"], ["and paid?", "payments_made"], ["how much of that is paid?", "payments_made"], ["and requested?", "su_requested_amount"]];
+  let i = 0;
+  const talk = async (who, ...turns) => { const history = []; let r; for (const q of turns) { r = await aiFunction("ai", { action: "ask", question: q, history: history.slice(-6) }, WHO[who], T); history.push({ role: "user", content: q }, { role: "assistant", content: r.answer }); } return r.answer; };
+  const expect = async (who, turns, test) => { n++; const a = await talk(who, ...turns), w = test(a); if (w || /undefined|NaN|\[object/.test(a)) fail(`${who}, “${turns.join("” > “")}”`, w || "a broken word", a); };
+  for (const who of ["pmo", "pm"]) for (const [q, rule, kind] of OPEN) {
+    const pool = who === "pm" ? own : capex, set = pool.filter(rule); if (who === "pm" && (/site|person|these|risk/.test(kind) || !set.length)) continue; if (!set.length) continue;
+    await expect(who, [q], (a) => (kind === "risk" ? "" : holds(a, set, q, set.length <= 8 && !/^How many/.test(q) && kind !== "person")));
+    for (const s of SITES) { const [f, narrow] = FORMS[i++ % FORMS.length], both = set.filter((p) => p.campus === s), want = /site/.test(kind) && !narrow ? (kind === "site" ? pool.filter((p) => p.campus === s) : pool.filter((p) => p.campus === s && (/stage/.test(kind) ? is("approved", "closed")(p) : notYet(p)))) : both;
+      await expect(who, [q, f.replace("X", s)], (a) => holds(a, want, "", !q.includes(s))); await expect(who, [q, f.replace("X", s), i % 2 ? "and paid?" : "how much is that in total?"], (a) => amount(a, sum(want, i % 2 ? "payments_made" : "df_recommended_amount"), want));
+      const other = SITES[(SITES.indexOf(s) + 3) % SITES.length], then = (/site/.test(kind) ? (kind === "site" ? pool : pool.filter(/stage/.test(kind) ? is("approved", "closed") : notYet)) : set).filter((p) => p.campus === other); if (!narrow) await expect(who, [q, f.replace("X", s), `and at ${other}?`], (a) => holds(a, then)); }
+    for (const [f, more, same] of NARROW) { if (same && kind.includes(same)) continue; const both = set.filter(more); await expect(who, [q, f], (a) => holds(a, both, "", both.length < set.length)); await expect(who, [q, f, "how many is that?"], (a) => holds(a, both, "", false)); }
+    for (const [f, field] of SUMS) await expect(who, [q, f], (a) => amount(a, sum(set, field), set));
+    const line = [...set].sort((a, b) => num(b.df_recommended_amount) - num(a.df_recommended_amount)), first = (p) => (a) => (plain(a).includes(p.name) || line.filter((x) => num(x.df_recommended_amount) === num(p.df_recommended_amount)).length > 1 ? "" : `should name ${p.name}`);
+    await expect(who, [q, i % 2 ? "which is the biggest?" : "which of them is the largest?"], first(line[0])); await expect(who, [q, "and the smallest?"], first(line[line.length - 1]));
+    await expect(who, [q, ["how many is that?", "how many are there?", "how many?"][i % 3]], (a) => holds(a, set, "", false));
+    if (who === "pmo") {
+      const bosses = [...new Set(set.flatMap((p) => managers(p.id)))], threats = set.flatMap((p) => open(p.id));
+      for (const f of ["who manages them?", "who is responsible?"]) await expect(who, [q, f], (a) => (bosses.every((w) => a.includes(w)) && !PEOPLE.some((w) => a.includes(w) && !bosses.includes(w)) ? "" : `should name ${bosses.join(", ") || "nobody"}`));
+      for (const f of ["any risks?", "any open risks on them?"]) await expect(who, [q, f], (a) => ((threats.length ? N(threats.length).test(plain(a)) : /No open risk/i.test(a)) ? "" : `should count ${threats.length} risks`));
+      const w = PEOPLE[i % PEOPLE.length]; if (!/person|manager/.test(kind)) await expect(who, [q, `and for ${w.split(" ")[0]}?`], (a) => holds(a, set.filter((p) => managers(p.id).includes(w))));
+      await expect(who, [q, "at Hillview?", "For the whole portfolio"], (a) => (/^(?:None|Of) /.test(a) ? "should be about all" : ""));
+      await expect(who, [q, "How many projects are there?"], (a) => (N(capex.length).test(a) ? "" : "a complete question starts anew")); if (set.length > 1) await expect(who, [q, "How much has been paid so far?"], (a) => amount(a, sum(capex, "payments_made"), capex));
+    }
+  }
+  // The same with the past projects.
+  const before = rows("past_projects");
+  for (const s of SITES) { const here = before.filter((p) => !/closed|complete/i.test(p.status || "") && p.campus === s); await expect("pmo", ["Which past projects are still open?", FORMS[i++ % 6][0].replace("X", s)], (a) => (here.length ? (here.every((p) => a.includes(p.name)) && !before.some((p) => !here.includes(p) && a.includes(p.name)) ? "" : `should name the ${here.length} at ${s}`) : /None|no /.test(a) ? "" : "should say none"));
+    await expect("pmo", ["Which past projects are still open?", `at ${s}?`, "how much is that?"], (a) => (!here.length || plain(a).includes(M(sum(here, "approved_amount"))) ? "" : `should hold ${M(sum(here, "approved_amount"))}`)); }
+}
+
 // ── an example portfolio in which nothing runs yet, and one with nothing approved ──
 for (const [what, change] of [["nothing approved", { workflow_stage: "df_review", bac: 0, amount_released: 0, payments_made: 0 }], ["nothing but finished ones", { workflow_stage: "closed" }]]) {
   n++; const r = await aiFunction("ai", { action: "briefing", refresh: true }, WHO.pmo, { ...T, ai_daily: [], projects: T.projects.map((p) => ({ ...p, ...change })) }), h = r?.content?.headline || "";

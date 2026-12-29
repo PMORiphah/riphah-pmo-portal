@@ -81,8 +81,8 @@ const FILLER = new Set(("ones project projects money budget budgets amount sum f
 const siteIs = (names) => ({ kind: "site", id: `site ${names.join("/")}`, names, post: `at ${listOf(names).replace(" and ", " or ")}`, test: () => (p) => names.includes(p.campus), one: `is at ${listOf(names).replace(" and ", " or ")}`, many: `are at ${listOf(names).replace(" and ", " or ")}` });
 const siteNot = (names) => ({ kind: "site", id: `not ${names.join("/")}`, names, not: true, post: `outside ${listOf(names)}`, test: () => (p) => !names.includes(p.campus), one: `is outside ${listOf(names)}`, many: `are outside ${listOf(names)}` });
 const personIs = (who) => ({ kind: "manager", id: `person ${who.map((x) => x.name).join("/")}`, who, owner: listOf(who.map((x) => x.name)), test: (v) => (p) => (p.pm_name !== undefined || p.pm_user_id !== undefined ? who.some((x) => p.pm_user_id === x.id || p.pm_name === x.name) : v.managerIds(p.id).some((id) => who.some((x) => x.id === id))), one: `is managed by ${listOf(who.map((x) => x.name))}`, many: `are managed by ${listOf(who.map((x) => x.name))}` });
-const amountIs = (up, eq, amount, f) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${money(amount)} ${FIELDS[f][1]}`; return { kind: "amount", id: `amount ${up}${eq}${amount}${f}`, post: `with ${say}`, test: () => (p) => { const x = amountOf(p, f); return (f === "rec" || x > 0) && (up ? (eq ? x >= amount : x > amount) : eq ? x <= amount : x < amount); }, one: `has ${say}`, many: `have ${say}` }; };
-const partIs = (up, eq, n) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${n}% complete`; return { kind: "part", id: `part ${up}${eq}${n}`, post: say, test: (v) => (p) => (up || v.approved(p)) && (up ? (eq ? percentDone(p) >= n : percentDone(p) > n) : eq ? percentDone(p) <= n : percentDone(p) < n), one: `is ${say}`, many: `are ${say}` }; };
+const amountIs = (up, eq, amount, f) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${money(amount)} ${FIELDS[f][1]}`; return { kind: "amount", id: `amount ${up}${eq}${amount}${f}`, post: `with ${say}`, test: () => (p) => { const x = amountOf(p, f); return (f === "rec" || x > 0) && (up ? (eq ? x >= amount : x > amount) : eq ? x <= amount : x < amount); }, one: `has ${say}`, many: `have ${say}`, no: (p) => `has ${money(amountOf(p, f))} ${FIELDS[f][1]}, not ${say.replace(` ${FIELDS[f][1]}`, "")}` }; };
+const partIs = (up, eq, n) => { const say = `${up ? (eq ? "at least" : "more than") : eq ? "at most" : "less than"} ${n}% complete`; return { kind: "part", id: `part ${up}${eq}${n}`, post: say, test: (v) => (p) => (up || v.approved(p)) && (up ? (eq ? percentDone(p) >= n : percentDone(p) > n) : eq ? percentDone(p) <= n : percentDone(p) < n), one: `is ${say}`, many: `are ${say}`, no: (p) => `is ${percentDone(p)}% complete, not ${say.replace(" complete", "")}` }; };
 const dayIs = (verb, real, span) => { const key = `${real ? "actual_" : ""}${verb === "start" ? "start_date" : "end_date"}`, one = real ? `${verb}ed ${span.label}` : `${verb === "start" ? "starts" : "finishes"} ${span.label}`; return { kind: "day", id: `day ${key} ${span.from} ${span.to}`, verb, real, key, span, post: `that ${real ? one : one.replace(/^(start|finish)e?s/, "$1")}`, test: () => (p) => !!p[key] && p[key] >= span.from && p[key] <= span.to, one, many: real ? one : one.replace(/^(start|finish)e?s/, "$1") }; };
 /** The projects of an answer whose conditions could not be named: they are remembered as they are. */
 const theseOf = (ids, words = "") => ({ kind: "these", id: "these", ids, these: true, words, test: () => { const set = new Set(ids); return (p) => set.has(p.id); }, one: "is one of these", many: "are among these" });
@@ -136,10 +136,12 @@ export function readTalk(q, prev, v) {
   else if (figures.length) { if (counts || (wants && !asked && !out.part && prev?.ask !== "figure" && / (?:which|how many|any) /.test(raw))) { for (const f of figures) add(f === "rel" ? PLAIN.hasRelease() : f === "paid" ? PLAIN.hasPayment() : null); if (figures.some((f) => !/rel|paid/.test(f))) out.rest.push("?"); out.ask = counts ? "count" : ""; } else { out.ask = "figure"; out.field = figures.length > 1 ? "all" : figures[0]; } }
   else if (counts) out.ask = "count";
   else if (out.part) { out.ask = "figure"; out.field = "again"; }
-  else if (/ how much /.test(t) || / (?:worth|value|cost|costs|total|budget|money|amount) /.test(t)) { out.ask = "figure"; out.field = "worth"; if (/ (?:for|per|of) each | each /.test(t)) { take(/ (?:for |per |of )?each(?= )/); out.ask = "each"; } }
+  else if (/ how much /.test(t) || / (?:worth|value|cost|costs|total|budget|money|amount) /.test(t)) { out.ask = "figure"; out.field = / (?:worth|value|cost|costs|budget) /.test(t) ? "worth" : "same"; if (/ (?:for|per|of) each | each /.test(t)) { take(/ (?:for |per |of )?each(?= )/); out.ask = "each"; } }
   else if (/ (?:list|show|names?|which) /.test(t)) out.ask = "list";
   take(/ how many(?= )/); take(/ how much(?= )/); take(/ (?:in|all) (?:total|all)(?= )/);
   out.rest.push(...t.trim().split(" ").filter((w) => w && !STOP_WORDS.has(w) && !FILLER.has(w) && !/^\d$/.test(w)));
+  // A manager does not see the risk register: then no condition may be built on it.
+  if (v.isManager && out.conds.some((c) => c.kind === "risk")) out.rest.push("risk");
   out.ok = !out.rest.length && !out.time && !q.on.supplier && !q.on.po && !q.named.project && !q.named.past && !q.named.proposal && !q.named.sap && !q.named.sapList && !q.names.unsure.length && !q.names.shared && (out.conds.length > 0 || !!out.ask);
   return out;
 }
@@ -152,9 +154,10 @@ export function markOf(q) {
   const one = / (?:it|its|he|she|his|her|him|this one|that one) /.test(t) || / (?:this|that) (?:project|one) /.test(t), that = / (?:how much|how many|what|much|money|percentage|share|worth|projects?|is|was|for|on|of|about) (?:is |are |was )?(?:that|this)(?= (?!are |is |were |was |have |has |had |start|finish|month|week|year|quarter|need|will|cost))/.test(t), there = / there /.test(t) && !/ there (?:is|are|was|were|any) | (?:is|was|were) there /.test(t) && !(/ are there /.test(t) && !many);
   // Without such a word: a fragment that names no subject of its own ("any late?", "who is responsible?", "how much in total?").
   const words = t.trim().split(" ").length, subject = / (?:projects?|portfolio|programme|capex|sites|campuses|anything|everything|we|i|someone) /.test(t) && !/^ (?:and |so )?(?:(?:on )?(?:which|how many|what)|the|by) projects? $/.test(t) && !/^ (?:how many|which) projects is /.test(t);
+  const total = / how many projects (?:are there|do we have|are we running) (?:in total|altogether|overall|in all) /.test(t);
   const short = /^ (?:and |so )?how much (?:money |budget )?is (?:already |still )?(?:released|paid|spent|requested|approved|recommended|left)(?: (?:already|so far|to (?:release|spend)))? $/.test(t);
-  const whole = subject || / (?:what|how much) (?:has|have|had) been /.test(t) || !short && / how much (?:money |budget )?(?:is|was|were|has|have|did|do|will) (?:\w+ ){0,3}(?:released|paid|spent|requested|approved|recommended|left|planned) /.test(t) || /^ (?:what|which) (?:is|are|was|were) (?:the |our )?(?:\w+ ){0,2}risks? /.test(t) || / who are (?:the |our )?project managers | (?:which|what) (?:project )?managers? (?:have|has|manage|run) /.test(t) || / overall | in all projects /.test(t);
-  return { opens, swaps: SWAPS.test(q.text) && !/^\W*(?:and |but |so )*(?:how|which|what is|what are|who|any|are|is|when|where|why|not|only those|only the ones)\b/i.test(q.text.replace(/^\W*(?:and )?(?:what|how) about/i, "~")), many, one, that, there, plain: words <= 9 && !whole };
+  const whole = subject || total || / (?:what|how much) (?:has|have|had) been /.test(t) || !short && / how much (?:money |budget )?(?:is|was|were|has|have|did|do|will) (?:\w+ ){0,3}(?:released|paid|spent|requested|approved|recommended|left|planned) /.test(t) || /^ (?:what|which) (?:is|are|was|were) (?:the |our )?(?:\w+ ){0,2}risks? /.test(t) || / who are (?:the |our )?project managers | (?:which|what) (?:project )?managers? (?:have|has|manage|run) /.test(t) || / overall | in all projects /.test(t);
+  return { total, opens, swaps: SWAPS.test(q.text) && !/^\W*(?:and |but |so )*(?:how|which|what is|what are|who|any|are|is|when|where|why|not|only those|only the ones)\b/i.test(q.text.replace(/^\W*(?:and )?(?:what|how) about/i, "~")), many, one, that, there, plain: words <= 9 && !whole };
 }
 
 // ── the next turn ──
@@ -169,7 +172,7 @@ export function nextTalk(prev, read, mark) {
     if (!kept.some((x) => x.id === c.id)) { kept.push(c); fresh.push(c); }
   }
   const again = read.ask ? null : prev && /^(?:figure|risks|who|rank|where|stage|progress|finish|start|each)$/.test(prev.ask) && !mark.many && read.conds.length ? prev : null;
-  const field = read.field === "again" ? (prev?.ask === "figure" ? prev.field : "rel") : read.field;
+  const field = read.field === "same" ? (prev?.ask === "figure" && prev.field !== "all" ? prev.field : "worth") : read.field === "again" ? (prev?.ask === "figure" ? prev.field : "rel") : read.field;
   return { conds: kept, fresh, ask: read.ask || again?.ask || "list", field: again ? again.field : field, low: again ? again.low : read.low, limit: again ? again.limit : read.limit, part: read.part, level: read.level, over: prev?.ask === "figure" ? prev.field : "rec" };
 }
 /** The projects that carry every one of the conditions. */
@@ -182,12 +185,13 @@ export function rowsFor(v, conds) {
 /** "4 late projects at Hillview", "Imran Ashdown's 9 projects"; the = "the 4 late projects". */
 function group(v, n, conds, the = true, bold = false) {
   const owner = conds.find((c) => c.owner)?.owner, these = conds.find((c) => c.these), pre = [...new Set(conds.map((c) => c.adj).filter(Boolean))].sort((a, b) => /^(?:past|investment)$/.test(a) - /^(?:past|investment)$/.test(b)), posts = conds.filter((c) => c.post).map((c) => (n === 1 ? c.post.replace(/^that (have|need|start|finish)\b/, (m, x) => `that ${{ have: "has", need: "needs", start: "starts", finish: "finishes" }[x]}`) : c.post));
-  posts.sort((a, b) => /^at |^outside/.test(b) - /^at |^outside/.test(a));
-  const num = n === 1 && the ? "one" : String(n), noun = `${num} ${[...pre, n === 1 ? "project" : "projects"].join(" ")}`, own = owner ? `${owner}'s ` : these ? (n === 1 ? "this " : "these ") : the ? (v.isManager && !conds.some((c) => c.id === "past") ? "your " : "the ") : "";
-  return `${own}${bold ? `**${noun}**` : noun}${posts.length ? ` ${posts.join(" and ").replace(/ and (?=at |outside )/g, " ")}` : ""}`;
+  const place = (x) => (/^at (?!.*review|the stage)|^outside/.test(x) ? 3 : /^with/.test(x) ? 2 : /^that/.test(x) ? 1 : 0);
+  posts.sort((a, b) => place(a) - place(b));
+  const num = n === 1 && the ? "one" : String(n), noun = `${num} ${[...pre, n === 1 ? "project" : "projects"].join(" ")}`, own = owner ? `${owner}'s ` : these ? (the ? (n === 1 ? "this " : "these ") : "") : the ? (v.isManager && !conds.some((c) => c.id === "past") ? "your " : "the ") : "";
+  return `${own}${bold ? `**${noun}**` : noun}${posts.length ? ` ${posts.reduce((s, x, i) => s + (i ? (place(x) === place(posts[i - 1]) || (place(x) === 1 && !place(posts[i - 1])) ? " and " : " ") : "") + x, "")}` : ""}`;
 }
 const allOf = (g, n) => (/^(?:the|these|your) /.test(g) ? `${n === 2 ? "Both" : "All"}${/^your/.test(g) ? " your" : ""} ${g.replace(/^\S+ /, "").replace(n === 2 ? /^2 / : /^$/, "")}` : `${n === 2 ? "Both" : "All"} of ${g.replace(n === 2 ? /(?<=’s |'s )2 / : /^$/, "")}`);
-const zero = (v, conds) => { const g = group(v, 2, conds, false).replace(/\b2 /, "").replace(/\bprojects\b/, "project").replace(/\bthat (have|need|start|finish)\b/, (m, x) => `that ${{ have: "has", need: "needs", start: "starts", finish: "finishes" }[x]}`), owner = conds.find((c) => c.owner)?.owner; return owner ? `${owner} has no ${g.slice(owner.length + 3)}` : v.isManager ? `You have no ${g}` : `There is no ${g}`; };
+const zero = (v, conds) => { const g = group(v, 2, conds, false).replace(/\b2 /, "").replace(/\bprojects\b/, "project").replace(/\bthat (have|need|start|finish)\b/, (m, x) => `that ${{ have: "has", need: "needs", start: "starts", finish: "finishes" }[x]}`), owner = conds.find((c) => c.owner)?.owner; return conds.some((c) => c.these) ? `None of these projects ${says(conds.filter((c) => !c.these), 1)}` : owner ? `${owner} has no ${g.slice(owner.length + 3)}` : v.isManager ? `You have no ${g}` : `There is no ${g}`; };
 const says = (conds, n) => conds.map((c) => (n === 1 ? c.one : c.many)).join(" and ").replace(/ and (?:is|are) (?=at |outside |past |on |late|approved|closed|in |under )/g, " and ");
 const denied = (s) => s.replace(/^is /, "is not ").replace(/^has (?:a |an )?no\b/, "has a").replace(/^has not /, "has ").replace(/^has (?!a )/, "does not have ").replace(/^(needs|finishes|starts)\b/, (m) => `does not ${m.replace(/(?:sh)?es$/, (x) => (x === "shes" ? "sh" : "")).replace(/s$/, "")}`);
 const nameOf = (p) => p.name, siteOf = (p) => p.campus || "—", managersOf = (v, p) => (p.pm_name !== undefined ? [p.pm_name].filter(Boolean) : v.managers(p.id));
@@ -216,10 +220,9 @@ export function tellTalk(v, talk) {
   if (ask === "name") return `For ${group(v, n, conds)}`;
   // Nothing there: that is an answer, and it says of how many.
   if (!n) {
-    if (!base || !others.length) return reply(`${zero(v, conds)}.`, { headline: `0${world} projects` });
-    if (!base.length) return reply(`${zero(v, others)}, so none ${says(fresh, 1)}.`, { headline: `0${world} projects` });
-    if (!fresh.length) return reply(`${zero(v, conds)}.`);
-    return reply(base.length === 1 ? `**${base[0].name}**, ${group(v, 1, others)}, ${denied(says(fresh, 1))}.` : `None of ${group(v, base.length, others)} ${says(fresh, 1)}.`, { headline: `0 of ${base.length}`, sources: past ? src : [page("Projects", "proj")] });
+    if (!base || !others.length || !fresh.length) return reply(`${zero(v, conds)}.`, { headline: `0${world} projects` });
+    if (!base.length) return reply(`${zero(v, others)}.`, { headline: `0${world} projects` });
+    return reply(base.length === 1 ? `**${base[0].name}**, ${group(v, 1, others)}, ${fresh.map((c) => c.no?.(base[0]) || denied(c.one)).join(" and ")}.` : `None of ${group(v, base.length, others)} ${says(fresh, 1)}.`, { headline: `0 of ${base.length}`, sources: past ? src : [page("Projects", "proj")] });
   }
   const all = group(v, n, conds), one = n === 1 ? list[0] : null, on = one ? `**${one.name}**` : all;
   if (ask === "list" || ask === "count") {
@@ -240,7 +243,7 @@ export function tellTalk(v, talk) {
     const against = talk.part && talk.over !== f && talk.over !== "worth" && LINE[talk.over] && !/^to/.test(talk.over) ? talk.over : talk.part || f === "appr" ? "rec" : f === "paid" ? "rel" : f === "rel" ? "appr" : "", whole = against === "appr" ? app : against ? sum(against) : 0, with_ = list.filter((p) => (f === "appr" ? v.approved(p) || past : /^to/.test(f) ? v.approved(p) && amountOf(p, "appr") > amountOf(p, f === "toRelease" ? "rel" : "paid") : amountOf(p, f) > 0));
     const note = whole && x <= whole ? ` That is **${share(x, whole)}** of the ${money(whole)} ${LINE[against]}.` : f === "req" ? ` Finance recommended ${money(sum("rec"))}.` : "";
     const value = (p) => (f === "toRelease" ? amountOf(p, "appr") - amountOf(p, "rel") : f === "toSpend" ? amountOf(p, "appr") - amountOf(p, "paid") : amountOf(p, f));
-    return reply([`**${money(x)}** is ${LINE[f]} ${/^(?:req|rec|appr)$/.test(f) ? "for" : "on"} ${with_.length < n && with_.length ? `${countOf(with_.length, "project")} of ${group(v, n, conds)}` : on}.${note}`, ...(with_.length > 1 && with_.length <= 8 ? ["", tableOf(["Project", upperFirst(/^to/.test(f) ? "still open" : f === "rec" ? "recommended" : LINE[f])], [...with_].sort((a, b) => value(b) - value(a)).map((p) => [p.name, money(value(p))]))] : [])], { headline: money(x) });
+    return reply([`**${money(x)}** is ${LINE[f]} ${/^(?:req|rec|appr)$/.test(f) ? "for" : "on"} ${with_.length < n && with_.length ? `${with_.length} of ${group(v, n, conds)}` : on}.${note}`, ...(with_.length > 1 && with_.length <= 8 ? ["", tableOf(["Project", upperFirst(/^to/.test(f) ? "still open" : f === "rec" ? "recommended" : LINE[f])], [...with_].sort((a, b) => value(b) - value(a)).map((p) => [p.name, money(value(p))]))] : [])], { headline: money(x) });
   }
   if (ask === "rank") {
     const f = past ? (talk.field === "rel" ? "rel" : "appr") : talk.field, pool = list.filter((p) => amountOf(p, f) > 0).sort(byField(f, talk.low)), word = f === "rec" || (past && f === "appr") ? "" : ` ${LINE[f]}`, best = pool[0];
@@ -295,7 +298,8 @@ function next(v, talk, list) {
 /** The talk after a complete question: its conditions when every word was understood, else the projects of its list. */
 export function startTalk(v, q, ids) {
   const read = readTalk(q, null, v), talk = read.ok ? { ...nextTalk(null, read, { many: false, swaps: false }), fresh: [] } : null;
-  if (talk && read.ask === "rank" && read.limit > 1 && ids?.length) return { ...talk, conds: [theseOf(ids)], ask: "list" };
+  if (ids && ids.length >= (v.isManager ? v.projects : v.capex).length) ids = null; // no list of its own: the answer looked at everything
+  if (talk && read.ask === "rank" && read.limit > 1) return { ...talk, conds: [theseOf(ids?.length === read.limit ? ids : rowsFor(v, talk.conds).sort(byField(FIELDS[read.field] ? read.field : "rec", read.low)).slice(0, read.limit).map((p) => p.id))], ask: "list" };
   if (talk) { if (ids?.length > 1 && /^(?:list|count)$/.test(talk.ask)) { const mine = rowsFor(v, talk.conds).map((p) => p.id); if (mine.length !== ids.length || mine.some((id) => !ids.includes(id))) { if (globalThis.TALK_LOG) globalThis.TALK_LOG(q.text, mine.length, ids.length); return { ...talk, conds: [theseOf(ids)], ask: "list" }; } } return talk; }
   return ids?.length > 1 && ids.length < v.capex.length ? { conds: [theseOf(ids)], fresh: [], ask: "list", field: "" } : null;
 }
