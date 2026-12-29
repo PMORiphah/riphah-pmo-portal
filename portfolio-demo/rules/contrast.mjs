@@ -6,7 +6,7 @@
 export const CONTRAST_RULES = [
   // ── the root: words in a colour, on a dark page. The brand blue marks what is chosen, so it becomes the lightest of all. ──
   ["dark looks: colours as words", "  textOf: (c) => c,\n", "  textOf: (c) => globalThis.__dmWord(c, c === BRAND.blue ? 7 : __TH ? 5.2 : 5.6),\n"],
-  ["tabs: count of the open tab", ": on ? T.blueBright : T.dim,\n                  fontVariantNumeric", ": on ? T.textOf(T.blueBright) : T.dim,\n                  fontVariantNumeric"],
+  ["tabs: count of the open tab", ": on ? T.blueBright : T.dim,\n                  fontVariantNumeric", ": T.textSoft,\n                  fontVariantNumeric"],
 
   // ── light looks: bright figures on white ──
   ["performance: indices", ">= 0.95 ? EMERALD : parseFloat(v) >= 0.85 ? AMBER : ROSE;", ">= 0.95 ? T.textOf(EMERALD) : parseFloat(v) >= 0.85 ? T.textOf(AMBER) : T.textOf(ROSE);"],
@@ -141,4 +141,20 @@ export const CONTRAST_RULES = [
   ["glow: reaches below the window", ".pmo-aurora   { position:fixed; inset:0;", ".pmo-aurora   { position:fixed; inset:0 0 -300px;"],
   ["glow: never further than that", ".pmo-aurora   { transform: translate3d(0, var(--scrolly, 0px), 0); }", ".pmo-aurora   { transform: translate3d(0, max(var(--scrolly, 0px), -290px), 0); }"],
   ["glow: the light above it as well", "translate3d(0, calc(var(--scrolly, 0px) * .45), 0); }", "translate3d(0, max(calc(var(--scrolly, 0px) * .45), -130px), 0); }"],
+  // ── light: small print and small gold words, one shade stronger ──
+  ["light: small print", 'dim:           "#54677D"', 'dim:           "#4C5F75"'],
+  ["light: small gold words", 'const GOLD_INK = "#8A6217";', 'const GOLD_INK = "#7E5716";'],
+  ["proposals: new, read at full strength", 'className={pulse && !strong ? "rev-dot" : ""}', 'className=""'],
+  ["proposal: back to the list", 'cursor:"pointer", color:T.muted, padding:"2px 0", marginBottom:SP.md', 'cursor:"pointer", color:T.textSoft, padding:"2px 0", marginBottom:SP.md'],
+  ["proposal: its read-only line", '...TYPE.caption, color:T.muted, display:"flex", alignItems:"center", gap:6,\n        marginBottom:SP.md, padding', '...TYPE.caption, color:T.textSoft, display:"flex", alignItems:"center", gap:6,\n        marginBottom:SP.md, padding'],
+  ["switches: what is not chosen", ': (onDark ? "rgba(255,255,255,0.8)" : T.muted) }}>{label}</button>;', ': (onDark ? "rgba(255,255,255,0.8)" : T.textSoft) }}>{label}</button>;'],
+  // The browser draws the calendar sign light on a dark page by itself; turned round once more it was dark on dark.
+  ["date fields: their sign in the dark", 'light ? "none" : "invert(1)"', '"none"'],
+  ["updates: the light of the pointer on the list", '"--near-light":`${BRAND.blue}14`,\n        width: vpD.isCompact ? "100%" : 280', '"--near-light": T.mode === "dark" ? `${BRAND.blue}14` : "rgba(255,255,255,.55)",\n        width: vpD.isCompact ? "100%" : 280'],
+  ["report: its small green figures", 'teal:"#14907A"', 'teal:"#0E7360"'],
+  ["updates: a quiet ground under the list", 'className="pmo-near pmo-in" style={{ position:"relative", "--near-light": T.mode', 'className="pmo-near pmo-in" style={{ position:"relative", ...(T.mode !== "dark" && !window.__PMO_THEME__ ? { background:"rgba(255,255,255,.62)" } : null), "--near-light": T.mode'],
+  ["google list: a person switched off", 'opacity: r.active ? 1 : 0.6,\n        background: T.surface', 'opacity:1,\n        background: r.active ? T.surface : T.surfaceRaised'],
+  ["google list: letters of a person", 'background: `${c}22`, color: c, boxShadow: `inset 0 0 0 1px ${c}55`, fontSize: 11.5', 'background: `${c}22`, color: T.textOf(c), boxShadow: `inset 0 0 0 1px ${c}55`, fontSize: 11.5'],
+  ["timeline: its small sign", 'style={{ color:BRAND.blueBright, marginRight:4 }}>▤', 'style={{ color:T.textOf(BRAND.blueBright), marginRight:4 }}>▤'],
+  ["tabs: the ones not open", 'fontWeight: on ? 700 : hot ? 600 : 500,\n                color: on ? T.text : hot ? T.text : T.muted', 'fontWeight: on ? 700 : hot ? 600 : 500,\n                color: on || hot ? T.text : T.textSoft'],
 ];
