@@ -58,17 +58,27 @@ export function cleanHistory(raw: unknown, max = 8): { turns: Turn[]; dropped: n
   if (!Array.isArray(raw)) return { turns: [], dropped: 0 };
   const all = raw.slice(-max).map((m: any) => ({
     role: (m?.role === "assistant" || m?.role === "ai" || m?.role === "bot") ? "assistant" as const : "user" as const,
-    content: String(m?.text ?? m?.content ?? "").slice(0, 1500),
+    content: scrub(String(m?.text ?? m?.content ?? "")).slice(0, 1500),
   })).filter((m) => m.content.trim());
   const turns = all.filter((m) => !RULE_CHANGE.test(m.content));
   return { turns, dropped: all.length - turns.length };
 }
 
-/** Never let CNIC numbers, birth dates or phone numbers reach the model or a reply. */
-const CNIC = /\b\d{5}-?\d{7}-?\d\b/g;
-const PHONE = /(?:\+92|0)3\d{2}[- ]?\d{7}\b/g;
+// ---------- private details: never to a model, never in a reply ----------
+// E-mail addresses, identity numbers (CNIC) and phone numbers however they are written: 0300-1234567, 0300 123 4567, (051) 1234567,
+// +92 300 1234567, 92 300 1234567, 111-747-424. Amounts, dates, project IDs and order numbers stay (test: scripts/check/scrub.test.mjs).
+const ADDRESS = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,6}/g;
+const CNIC = /\b\d{5}[ -]?\d{7}[ -]?\d\b/g;
+const PHONE = new RegExp("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?<!\\d)(?<!\\d[.,-])(?:" + [      // a record's id is passed over
+  "(?:(?:\\+ ?|00)?92[ .-]{0,3}(?:\\(?0\\)?[ .-]?)?|\\(?0)3\\d{2}\\)?(?:[ .-]{0,3}\\d){7}",          // a Pakistani mobile
+  "(?<![a-z])(?:" + [
+    "(?:\\+ ?|00)[1-9](?:[ .()-]{0,3}\\d){9,13}",                         // any number with its country code
+    "\\(?0\\d{2,3}\\)?(?! ?20\\d\\d-\\d\\d-)(?:[ .-]{0,3}\\d){6,8}",    // a landline
+    "111[ -]\\d{3}[ -]\\d{3}",                                        // a UAN
+  ].join("|") + ")(?![a-z])",
+].join("|") + ")(?!\\d|[.,]\\d)", "gi");
 export function scrub(s: string): string {
-  return String(s ?? "").replace(CNIC, "[removed]").replace(PHONE, "[removed]");
+  return String(s ?? "").replace(ADDRESS, "[removed]").replace(CNIC, "[removed]").replace(PHONE, (m) => (/[a-f]|^\d{8}-/i.test(m) ? m : "[removed]"));
 }
 const SECRET_KEYS = /(cnic|birth|^dob$|father|husband|spouse|family|address|phone|mobile|whatsapp|email|^raw$|token|password)/i;
 /** Deep copy without HR / contact keys, with CNICs scrubbed from strings. */
