@@ -13,6 +13,11 @@ Opens a build in Chromium with a made-up sign-in and a made-up database inside t
 - The project the Simulation follows is RU.271030-02 (a long name, 26 work breakdown rows, 7 deliverables with one revised, a PCR, papers, payments, photos, a status update). Its figures, the update, the daily briefing and the headlines agree: change one, change all.
 - Not covered: the database's own access rules, edge functions, Google fonts (fallback fonts show), real photos and videos, the AI's answers, the Simulation tab.
 
+## What the assistant sends to the AI
+
+`node scripts/check/ai-prompts.cjs` runs the real `ai` function on the invented data, with contact details planted in every kind of record, and looks at each text meant for the AI:
+no e-mail address, phone number or identity number may be in it, amounts and dates must stay (about 10 s). Run it after every change to `supabase/functions/ai`; `scrub.test.mjs` holds the spellings.
+
 ## Badges and pages that keep themselves up to date
 
 `node scripts/check/quiet.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ [--before=<older build>]` lets an hour pass in a minute and adds up what the portal asks
