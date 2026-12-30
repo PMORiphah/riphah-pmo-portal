@@ -16118,8 +16118,8 @@ export default function App() {
   if (inviteState) return <SetPasswordPage T={T} dark={dark} token={inviteState.token} refreshToken={inviteState.refresh} type={inviteState.type} onDone={s=>{ setSession(s); setInviteState(null); }} />;
   if (!session) return <><Login T={T} dark={dark} onLogin={setSession} /><InstallPrompt T={T} /></>;
 
-  // The board report notice (also holds back the shared-simulation notice below).
-  const reportPopupShowing = !!session && !reportPopupDone && !blockingAlertActive && !tourBusy && reportsUnseen.length > 0 && effectivePage !== "reports";
+  // The board report notice (also holds back the shared-simulation notice below). Never in the Simulation: it would stand over the presentation.
+  const reportPopupShowing = !!session && !window.__PMO_SIM__ && !reportPopupDone && !blockingAlertActive && !tourBusy && reportsUnseen.length > 0 && effectivePage !== "reports";
   // A shared simulation: a guest with an active share. The button only on a computer that can play
   // it; the notice once per share (on a phone it says where it plays).
   const simGuest = SIM_ENABLED && session?.role === "guest" && !!simShare;
@@ -16141,7 +16141,7 @@ export default function App() {
     }, session.access_token).catch(() => {});
   };
   // Requests waiting on a manager: after the deadline/PDD alerts, the tour invite, a shared report and a shared simulation.
-  const asksOpen = asks.length > 0 && !asksDone && !blockingAlertActive && !tourBusy && !reportPopupShowing && !simNoticeOpen;
+  const asksOpen = asks.length > 0 && !window.__PMO_SIM__ && !asksDone && !blockingAlertActive && !tourBusy && !reportPopupShowing && !simNoticeOpen;
 
   // Contextual quick actions for the header. Deliberately small: two per page
   // at most, and only actions the current role can actually perform (§24).

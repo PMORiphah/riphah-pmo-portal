@@ -523,7 +523,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
   // The function itself is the fallback, so it reads null once the App has signed out.
   useEffect(() => { setSessionFallback(typeof getSession === "function" ? getSession : sessionProp); }, [getSession, sessionProp]);
 
-  // Remember me keeps the PMO's session in localStorage, which every tab of this site can read. The
+  // Remember me (always on after a Google sign-in) keeps the PMO's session in localStorage, which every tab of this site can read. The
   // simulation never uses it, but the safest presenting laptop does not have it there at all.
   const rememberOn = useMemo(() => { try { return !!localStorage.getItem("pmo_session"); } catch { return false; } }, []);
 
@@ -892,7 +892,7 @@ function Launcher({ T, session: sessionProp, getSession, onClose }) {
         {progressLine() || (
           <span style={{ color: T.muted }}>
             The simulation opens in a new tab and reads only. Keep this tab open while presenting: it answers Refresh data. Before presenting, turn on Do Not Disturb (Focus assist on Windows) so portal notifications do not appear on screen.
-            {rememberOn && <span style={{ color: T.textOf(T.warning) }}> Remember me is on in this browser: for the presentation, sign out and sign in again with Remember me off.</span>}
+            {rememberOn && " This browser keeps you signed in: on a computer that is not yours, sign out of the portal after the presentation."}
           </span>
         )}
       </div>

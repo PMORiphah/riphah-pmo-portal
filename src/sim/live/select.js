@@ -60,6 +60,20 @@ const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordRe = (w) => new RegExp(`(^|[^A-Za-z0-9])(${escRe(w)})(?![A-Za-z0-9])`, "i");
 const wordsOf = (s) => tokensOf(s).map((w) => w.toLowerCase());
 const stripParens = (s) => str(s).replace(/\s*\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+// The alias is read aloud and may end a sentence, so the names' short forms are written out ("Depart. lib." → "Departmental library") …
+const LONG = { depart: "departmental", dept: "department", dep: "department", dpts: "departments", lib: "library", estb: "establishment", upgrad: "upgradation",
+  renov: "renovation", const: "construction", proc: "procurement", equip: "equipment", equi: "equipment", hosp: "hospital" };
+const writtenOut = (s) => s.replace(new RegExp(`\\b(${Object.keys(LONG).join("|")})\\b\\.?\\s*`, "gi"), (all, w) => {
+  const l = LONG[w.toLowerCase()]; return (w[0] === w[0].toUpperCase() ? l[0].toUpperCase() + l.slice(1) : l) + " ";
+}).trim();
+const LOOSE = /^(of|for|and|or|at|in|on|to|the|with|from|by|an?|x|×|&|\/|-|–|\d+)$/i;
+/** … and its first four words never stop at "for", "and" or a comma; after "of" two more words go with it. */
+function fewWords(n) {
+  const w = n.split(/\s+/).filter(Boolean);
+  const cut = (k) => { k = Math.min(k, w.length); if (k < w.length) while (k > 0 && LOOSE.test(w[k - 1])) k--; return w.slice(0, k); };
+  let few = cut(/^of$/i.test(w[3] || "") ? 6 : 4); if (few.length < 2) few = cut(8);
+  return few.join(" ").replace(/[\s.,;:/&–-]+$/, "");
+}
 
 /** { alias, token } for a project: "QIE renovation"-like when the name has a distinctive token and a
  *  generic head noun, else the name without a leading generic phrase, first four words. */
@@ -76,9 +90,9 @@ export function aliasOf(project, tables) {   // eslint-disable-line no-unused-va
   let alias;
   if (token && head) alias = `${token} ${head}`;
   else {
-    let n = name;
+    let n = writtenOut(name);
     for (const re of LEADING) n = n.replace(re, "");
-    alias = n.split(/\s+/).filter(Boolean).slice(0, 4).join(" ") || name;
+    alias = fewWords(n) || name;
   }
   return { alias, token };
 }
@@ -200,7 +214,8 @@ function storyPool(tables, ctx, pktDate) {
   const capex = projects.filter(isCapex);
   const metrics = new Map((tables.project_metrics || []).map((m) => [m.id, m]));
   const docs = groupBy((tables.project_attachments || []).filter((a) => a.kind === "document"), "project_id");
-  const planned = new Set((tables.project_task_rollup || []).filter((r) => num(r.task_count) > 0).map((r) => r.project_id));
+  const rollup = (tables.project_task_rollup || []).filter((r) => num(r.task_count) > 0), planned = new Set(rollup.map((r) => r.project_id));
+  const ranOut = new Set(rollup.filter((r) => r.tasks_end && str(r.tasks_end) < pktDate).map((r) => r.project_id));   // its bar is red on the Timeline
   const docsOf = (id) => [...(docs.get(id) || [])].sort(byDocOrder);
   const progress = [], closed = [];
   for (const p of capex) {
@@ -211,7 +226,7 @@ function storyPool(tables, ctx, pktDate) {
     const met = metrics.get(p.id);
     const hasPdd = d.some((x) => PDD_DOC.test(str(x.file_name)));
     if (p.workflow_stage === "approved" && num(p.amount_released) > 0 && num(p.pct_complete) > 0
-      && p.end_date && str(p.end_date) >= pktDate && met?.schedule_flag === "on_time" && met?.budget_flag !== "over") {
+      && p.end_date && str(p.end_date) >= pktDate && !ranOut.has(p.id) && met?.schedule_flag === "on_time" && met?.budget_flag !== "over") {
       progress.push({ p, d, s, hasPdd, planned: planned.has(p.id), kind: "progress" });
     } else if (p.workflow_stage === "closed") {
       closed.push({ p, d, s, hasPdd, kind: "closed" });

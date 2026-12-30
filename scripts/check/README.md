@@ -28,7 +28,7 @@ walks the computer's tour step by step: one picture each, where light and card s
 `node scripts/check/sim.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ <outDir> [--scenes=1,4,12] [--every=2] [--width=1440] [--height=900]`
 opens the PMO's launcher on invented data, starts the Simulation tab, waits for the silent rehearsal (about 22 s), plays the
 named scenes (all of them without `--scenes`, about four minutes: run it in the background) and writes `launcher.png`, `begin.png`,
-`NN-k.jpg`, `captions.txt` and contact sheets `sheet-N.jpg`. It needs a **preview** build (the Simulation is off elsewhere).
+`NN-k.jpg`, `captions.txt` and contact sheets `sheet-N.jpg`. Preview and production builds both have it.
 `photos.cjs` draws the stand-in site photos once per machine; none is a real place.
 `node scripts/check/looks.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ [out dir] [--only=signal,nero]` makes the six tall pictures of scene 22 again
 (`public/themes/looks/tall/`): run it after a look's budget picture has changed. No words or figures are in them, as those of the kit are invented.
