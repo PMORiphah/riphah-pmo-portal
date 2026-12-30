@@ -74,8 +74,7 @@ const BASE = {
     "This year: fourteen capital projects, one hundred sixty-two million rupees, one P C D received.", "14 capital projects, 162.0 million, 1 PCD received."],
   s02: ["Investments sit apart: 1 project, never mixed into these totals.",
     "Investments sit apart: one project, never mixed into these totals.", "Investments sit apart."],
-  s03: ["4 projects still owe their PDD; 2 wait with the Executive Director.",
-    "four projects still owe their P D D; two wait with the Executive Director.", "4 projects still owe their PDD."],
+  s03: ["Every project's PDD is followed to approval.", "Every project's P D D is followed to approval.", "Every project's PDD is followed to approval."],
   s04: ["Follow the budget: 101.0 million approved, 68.0 released, payments entered for one project so far.",
     "Follow the budget: one hundred one million approved, sixty-eight released, payments entered for one project so far.", "The budget: 68.0 million released, payments entered for one project so far."],
   s05: ["Month by month, the plan peaks in April, at 15.0 million.",
@@ -84,20 +83,20 @@ const BASE = {
     "Let's follow one project from the list: the X Q Z renovation.", "Let's follow the XQZ renovation."],
   s07: ["Its papers are filed here. Approved, fully released, 60 percent done.",
     "Its papers are filed here. Approved, fully released, sixty percent done.", "Its papers are filed here."],
-  s09: ["One calendar for every project. Red is overdue, or no PDD yet. This one is due 30 June.",
-    "One calendar for every project. Red is overdue, or no P D D yet. This one is due thirtieth June.", "One calendar for every project. Red is overdue, or no PDD yet."],
-  s10: ["Is our project on schedule? Yes. All projects marked delayed have reported no progress yet.",
-    "Is our project on schedule? Yes. All projects marked delayed have reported no progress yet.", "Is our project on schedule? Yes."],
+  s09: ["One calendar for every project. Colours show how each project stands. This one is due 30 June.",
+    "One calendar for every project. Colours show how each project stands. This one is due thirtieth June.", "One calendar for every project. Colours show how each project stands."],
+  s10: ["Is our project on schedule? Yes. One table shows it for every project.",
+    "Is our project on schedule? Yes. One table shows it for every project.", "Is our project on schedule? Yes."],
   s11: ["What could go wrong? 4 open risks, none of them critical.",
     "What could go wrong? four open risks, none of them critical.", "What could go wrong?"],
-  s12b: ["South Campus leads on approved and released budget; East Campus has released the smallest share. Each site names its managers.",
-    "South Campus leads on approved and released budget; East Campus has released the smallest share. Each site names its managers.", "One beside the other, each with its managers."],
-  s13: ["Assigning managers at East Campus? A preview comes first: 2 to assign, 1 left alone.",
-    "Assigning managers at East Campus? A preview comes first: two to assign, one left alone.", "Assigning managers? A preview comes first."],
+  s12b: ["South Campus leads on approved and released budget, West Campus on the share released; each site names its managers.",
+    "South Campus leads on approved and released budget, West Campus on the share released; each site names its managers.", "One beside the other, each with its managers."],
+  s13: ["Assigning managers at North Campus? A preview comes first: 1 to assign, 3 left alone.",
+    "Assigning managers at North Campus? A preview comes first: one to assign, three left alone.", "Assigning managers? A preview comes first."],
   s14: ["7 people can sign in, each with a role. Alpha Person manages 4 projects.",
     "seven people can sign in, each with a role. Alpha Person manages four projects.", "Everyone who signs in has a role."],
-  s16: ["Earlier years are followed too: 2 projects open, 1 without progress. Here, the manager replies.",
-    "Earlier years are followed too: two projects open, one without progress. Here, the manager replies.", "Earlier years too: 2 projects open."],
+  s16: ["Earlier years are followed too: 2 projects open. Here, the manager replies.",
+    "Earlier years are followed too: two projects open. Here, the manager replies.", "Earlier years too: 2 projects open."],
   s17: ["See it on site: 6 photos and videos; here, the Sports Court.",
     "See it on site: six photos and videos; here, the Sports Court.", "See it on site, in photos and videos."],
   s19: ["This is the team behind it, and how to reach us.",
@@ -120,12 +119,7 @@ const V = [
   ["s02", (p) => { p.investments.invN = 0; }, "Investments sit apart, never mixed into these totals. None is recorded yet."],
   ["s02", () => {}, "Investments sit apart: 1 project, never mixed into these totals."],
   ["s02", (p) => { p.investments.invN = 3; }, "Investments sit apart: 3 projects, never mixed into these totals."],
-  ["s03", () => {}, "4 projects still owe their PDD; 2 wait with the Executive Director."],
-  ["s03", (p) => { Object.assign(p.pdd, { reviewer: "in_df", reviewerN: 1 }); }, "4 projects still owe their PDD; 1 waits with Director Finance."],
-  ["s03", (p) => { Object.assign(p.pdd, { reviewer: "in_mt", reviewerN: 3 }); }, "4 projects still owe their PDD; 3 wait with the Managing Trustee."],
-  ["s03", (p) => { Object.assign(p.pdd, { reviewer: null, reviewerN: 0 }); }, "4 projects still owe their PDD; none waits with a reviewer."],
-  ["s03", (p) => { p.pdd.notSubmitted = 0; }, "Every project has submitted its PDD; 2 wait with the Executive Director."],
-  ["s03", (p) => { Object.assign(p.pdd, { notSubmitted: 0, reviewer: null, reviewerN: 0 }); }, "Every project has submitted its PDD, and none waits with a reviewer."],
+  ["s03", () => {}, "Every project's PDD is followed to approval."],
   ["s04", (p) => { Object.assign(p.payments, { paidProjects: 0, variant: "none" }); }, "Follow the budget: 101.0 million approved, 68.0 released, no payment entered yet."],
   ["s04", (p) => { Object.assign(p.payments, { paidProjects: 2, variant: "few" }); }, "Follow the budget: 101.0 million approved, 68.0 released, payments entered for two projects so far."],
   ["s04", (p) => { Object.assign(p.payments, { paidProjects: 5, paidTotal: 3.2e6, variant: "paid" }); }, "Follow the budget: 101.0 million approved, 68.0 released, 3.2 paid."],
@@ -140,7 +134,7 @@ const V = [
   ["s06", (p) => { p.story = null; }, "Every capital project is in one list, found by name or ID."],
   ["s07", () => {}, "Its papers are filed here. Approved, fully released, 60 percent done."],
   ["s07", (p) => { p.story.releasedState = "partly"; }, "Its papers are filed here. Approved, partly released, 60 percent done."],
-  ["s07", (p) => { p.story.releasedState = "none"; p.story.pct = 12.5; }, "Its papers are filed here. Approved, not yet released, 12.5 percent done."],
+  ["s07", (p) => { p.story.releasedState = "none"; p.story.pct = 12.5; }, "Its papers are filed here. Approved, 12.5 percent done."],
   ["s07", (p) => { p.story.hasPddDoc = false; }, "Its papers are filed here. Approved, fully released, 60 percent done."],
   ["s07", (p) => { p.story.hasPddDoc = false; p.story.docCount = 1; p.story.stage = "closed"; }, "Its papers are filed here. Closed, fully released, 60 percent done."],
   ["s07", (p) => { p.story.docCount = 0; }, "Its papers have a place here; none is filed yet."],
@@ -150,52 +144,40 @@ const V = [
   ["s08", (p) => { p.wbs = W(26, true); }, "The work is planned in 26 tasks, each with dates."],
   ["s08", (p) => { p.wbs = W(26, true, true); }, "XYZ campus shows how work is planned: 26 tasks, each with dates."],
   ["s08", (p) => { p.wbs = W(3, false, true); }, "XYZ campus shows how work is planned: 3 tasks so far."],
-  ["s09", (p) => { p.timeline.anyPdd = false; }, "One calendar for every project. Red is overdue. This one is due 30 June."],
-  ["s09", (p) => { p.timeline.anyLate = false; }, "One calendar for every project. Red means no PDD yet. This one is due 30 June."],
-  ["s09", (p) => { p.timeline.anyLate = false; p.timeline.anyPdd = false; }, "One calendar for every project. This one is due 30 June."],
-  ["s09", (p) => { p.story.endPassed = true; }, "One calendar for every project. Red is overdue, or no PDD yet. This one was due 30 June."],
-  ["s09", (p) => { p.story.endDate = "2032-01-15"; }, "One calendar for every project. Red is overdue, or no PDD yet. This one is due 15 January 2032."],
-  ["s09", (p) => { p.story = null; }, "One calendar for every project. Red is overdue, or no PDD yet."],
-  ["s09", (p) => { p.story = null; p.timeline.anyLate = false; p.timeline.anyPdd = false; }, "One calendar for every project."],
-  ["s09", (p) => { p.story = null; p.timeline.anyPdd = false; }, "One calendar for every project. Red is overdue."],
-  ["s09", (p) => { p.story = null; p.timeline.anyLate = false; }, "One calendar for every project. Red means no PDD yet."],
-  ["s10", () => {}, "Is our project on schedule? Yes. All projects marked delayed have reported no progress yet."],
-  ["s10", (p) => { p.performance.variant = "most"; }, "Is our project on schedule? Yes. Most projects marked delayed have reported no progress yet."],
-  ["s10", (p) => { p.performance.variant = "count"; }, "Is our project on schedule? Yes. And 3 of 7 report their progress."],
-  ["s10", (p) => { p.performance.variant = "none"; }, "Is our project on schedule? Yes. And 3 of 7 report their progress."],
-  ["s10", (p) => { p.performance.storyShown = false; }, "Which projects are on schedule? All projects marked delayed have reported no progress yet."],
-  ["s10", (p) => { p.performance.storyOnTime = false; p.performance.variant = "most"; }, "Which projects are on schedule? Most projects marked delayed have reported no progress yet."],
-  ["s10", (p) => { p.story = null; p.performance.variant = "count"; }, "Which projects are on schedule? 3 of 7 report the progress that tells us."],
-  ["s10", (p) => { p.story = null; p.performance.variant = "none"; }, "Which projects are on schedule? 3 of 7 report the progress that tells us."],
-  ["s10", (p) => { p.performance.withPct = p.performance.rowsShown; p.performance.variant = "count"; }, "Is our project on schedule? Yes. And every one of these projects reports its progress."],
-  ["s10", (p) => { p.performance.storyShown = false; p.performance.variant = "none"; p.performance.withPct = 0; }, "Which projects are on schedule, and within budget? One table tells us."],
+  ["s09", (p) => { p.story.endPassed = true; }, "One calendar for every project. Colours show how each project stands."],
+  ["s09", (p) => { p.story.endDate = "2032-01-15"; }, "One calendar for every project. Colours show how each project stands. This one is due 15 January 2032."],
+  ["s09", (p) => { p.story.endDate = null; }, "One calendar for every project. Colours show how each project stands."],
+  ["s09", (p) => { p.story = null; }, "One calendar for every project. Colours show how each project stands."],
+  ["s10", () => {}, "Is our project on schedule? Yes. One table shows it for every project."],
+  ["s10", (p) => { p.performance.allReport = true; }, "Is our project on schedule? Yes. And every one of these projects reports its progress."],
+  ["s10", (p) => { p.performance.storyShown = false; }, "Which projects are on schedule, and within budget? One table tells us."],
+  ["s10", (p) => { p.performance.storyOnTime = false; }, "Which projects are on schedule, and within budget? One table tells us."],
+  ["s10", (p) => { p.story = null; p.performance.allReport = true; }, "Which projects are on schedule, and within budget? One table tells us."],
   ["s11", () => {}, "What could go wrong? 4 open risks, none of them critical."],
-  ["s11", (p) => { Object.assign(p.risks, { critical: 1, criticalOpen: 1 }); }, "What could go wrong? 4 open risks, 1 of them critical."],
+  ["s11", (p) => { p.risks.open = 1; }, "What could go wrong? 1 open risk, and it is not critical."],
+  ["s11", (p) => { p.risks.critical = 1; }, "What could go wrong? Every risk, by probability and impact."],
   ["s11", (p) => { Object.assign(p.risks, { open: 0 }); }, "What could go wrong? Every recorded risk is closed or mitigated."],
   ["s11", (p) => { Object.assign(p.risks, { total: 0, open: 0 }); }, "What could go wrong? No risk is recorded yet."],
-  ["s11", (p) => { Object.assign(p.risks, { open: 1, critical: 1, criticalOpen: 1 }); }, "What could go wrong? 1 open risk, and it is critical."],
-  ["s11", (p) => { Object.assign(p.risks, { critical: 2, criticalOpen: 1 }); }, "What could go wrong? 4 open risks, 2 rated critical."],
   ["s12a", () => {}, "All 4 campuses, side by side. Let's take 3."],
   ["s12a", (p) => { p.compare.campusCount = p.compare.columns.length; }, "All 3 campuses, side by side. Let's look closer."],
-  ["s12b", (p) => { p.compare.leaderVariant = "AR_S"; }, "South Campus leads on approved and released budget, North Campus on the share released; each site names its managers."],
+  ["s12b", (p) => { p.compare.leaders.S = "North Campus"; }, "South Campus leads on approved and released budget, North Campus on the share released; each site names its managers."],
   ["s12b", (p) => { p.compare.leaderVariant = "ARS"; }, "South Campus leads on every count, approved, released and share; each site names its managers."],
   ["s12b", (p) => { p.compare.leaderVariant = "A_R"; p.compare.leaders.R = "North Campus"; }, "South Campus leads on approved budget, North Campus on released; each site names its managers."],
   ["s12b", (p) => { p.compare.leaderVariant = "tie"; }, "Approved and released budget, one beside the other; each site names its managers."],
-  ["s12b", () => {}, "South Campus leads on approved and released budget; East Campus has released the smallest share. Each site names its managers."],
-  ["s13", () => {}, "Assigning managers at East Campus? A preview comes first: 2 to assign, 1 left alone."],
-  ["s13", (p) => { p.assign.leftAlone = 0; }, "Assigning managers at East Campus? A preview comes first: 2 to assign."],
-  ["s13", (p) => { Object.assign(p.assign, { variant: "none", toAssign: 0 }); }, "Assigning managers at East Campus? A preview comes first: nothing is left to assign."],
+  ["s12b", () => {}, "South Campus leads on approved and released budget, West Campus on the share released; each site names its managers."],
+  ["s12b", (p) => { p.compare.leaderVariant = "AR"; }, "South Campus leads on approved and released budget; each site names its managers."],
+  ["s13", () => {}, "Assigning managers at North Campus? A preview comes first: 1 to assign, 3 left alone."],
+  ["s13", (p) => { p.assign.leftAlone = 0; }, "Assigning managers at North Campus? A preview comes first: 1 to assign."],
+  ["s13", (p) => { Object.assign(p.assign, { variant: "none", toAssign: 0 }); }, "Assigning managers at North Campus? A preview comes first: nothing is left to assign."],
   ["s14", () => {}, "7 people can sign in, each with a role. Alpha Person manages 4 projects."],
   ["s14", (p) => { p.users.row.assigned = 1; }, "7 people can sign in, each with a role. Alpha Person manages 1 project."],
   ["s14", (p) => { p.users.row = null; }, "7 people can sign in, each with a role."],
   ["s15", () => {}, "Every project has its own conversation. Here, a manager reports how it stands."],
   ["s15", (p) => { p.updates.variant = "newest"; }, "Every project has its own conversation. The newest come first."],
   ["s15", (p) => { p.updates.variant = "none"; }, "Every project has its own conversation; none has begun yet."],
-  ["s16", () => {}, "Earlier years are followed too: 2 projects open, 1 without progress. Here, the manager replies."],
-  ["s16", (p) => { p.past.noProgress = 0; }, "Earlier years are followed too: 2 projects open. Here, the manager replies."],
-  ["s16", (p) => { p.past.variant = "nothread"; }, "Earlier years are followed too: 2 projects open, 1 without progress."],
-  ["s16", (p) => { p.past.variant = "nothread"; p.past.noProgress = 0; }, "Earlier years are followed too: 2 projects open."],
-  ["s16", (p) => { p.past.open = 1; p.past.noProgress = 0; }, "Earlier years are followed too: 1 project open. Here, the manager replies."],
+  ["s16", () => {}, "Earlier years are followed too: 2 projects open. Here, the manager replies."],
+  ["s16", (p) => { p.past.variant = "nothread"; }, "Earlier years are followed too: 2 projects open."],
+  ["s16", (p) => { p.past.open = 1; }, "Earlier years are followed too: 1 project open. Here, the manager replies."],
   ["s17", (p) => { p.gallery.variant = "campus"; }, "See it on site: 6 photos and videos; here, South Campus."],
   ["s17", (p) => { p.gallery.variant = "all"; }, "See it on site: 6 photos and videos."],
   ["s17", (p) => { Object.assign(p.gallery, { variant: "all", total: 5, photos: 5, videos: 0 }); }, "See it on site: 5 photos."],
@@ -203,12 +185,10 @@ const V = [
   ["s17", (p) => { p.gallery.variant = "empty"; }, "Site visits have a gallery of their own; no photo is uploaded yet."],
   ["s17", (p) => { p.gallery.variant = "leftout"; }, "See it on site, in photos and videos."],
   ["s17", () => {}, "See it on site: 6 photos and videos; here, the Sports Court."],
-  ["s18", () => {}, "Every month becomes a board report. February's is in draft, and flags what needs attention."],
-  ["s18", (p) => { Object.assign(p.report, { variant: "published", kind: "published" }); }, "Every month becomes a board report. February's is published, and flags what needs attention."],
-  ["s18", (p) => { p.report.variant = "nothing"; }, "Every month becomes a board report. February's is in draft, with nothing outstanding."],
+  ["s18", () => {}, "Every month becomes a board report. February's is in draft."],
+  ["s18", (p) => { Object.assign(p.report, { variant: "published", kind: "published" }); }, "Every month becomes a board report. February's is published, ready to share."],
   ["s18", (p) => { p.report.variant = "baselines"; }, "Every month becomes a board report. The starting figures are in; the first is yet to be drafted."],
   ["s18", (p) => { p.report.variant = "none"; }, "Every month becomes a board report. The first is yet to be drafted."],
-  ["s18", (p) => { Object.assign(p.report, { variant: "published", kind: "published", attentionNone: true }); }, "Every month becomes a board report. February's is published, with nothing outstanding."],
 ];
 const reached = new Map(LINES.map((L) => [L.id, new Set()]));
 for (const [id, mut, want] of V) {
@@ -229,9 +209,9 @@ for (const L of LINES.filter((x) => x.scene <= 20)) {
 
 // Spoken forms of the variants that change words.
 assert.equal(lineOf(build((p) => { p.story.endDate = "2032-01-15"; }), "s09").speech,
-  "One calendar for every project. Red is overdue, or no P D D yet. This one is due fifteenth January twenty thirty-two.");
+  "One calendar for every project. Colours show how each project stands. This one is due fifteenth January twenty thirty-two.");
 assert.equal(lineOf(build((p) => { p.asOf.pktDate = "2031-12-27"; p.story.endDate = "2032-01-31"; }), "s09").caption,
-  "One calendar for every project. Red is overdue, or no PDD yet. This one is due 31 January.", "the coming January needs no year");
+  "One calendar for every project. Colours show how each project stands. This one is due 31 January.", "the coming January needs no year");
 assert.equal(lineOf(build((p) => { Object.assign(p.payments, { paidProjects: 5, paidTotal: 80.42e6, variant: "paid" }); }), "s04").speech,
   "Follow the budget: one hundred one million approved, sixty-eight released, eighty point four paid.");
 
@@ -277,7 +257,6 @@ assert.deepEqual(Object.values(f(N0, "s01")).map((x) => [x.screen, x.where]), [[
   assert.equal(l3.short.caption, "14 capital projects, 162.0 million, 3 PCDs received.", "the short line keeps the clause");
   assert.equal(l3.figures.find((x) => x.slot === "closedN").screen, "3 of 14 projects");
 }
-assert.equal(f(N0, "s03").revAre.screen, "2"); assert.equal(f(N0, "s03").revAre.where, '[data-kpi="in_ed"]');
 assert.deepEqual(Object.values(f(N0, "s04")).map((x) => x.screen), ["101.0M", "68.0M", "0.5M"], "each amount with its own place on the screen");
 assert.equal(f(N0, "s05").peakMonth.screen, "Apr 31");
 assert.equal(f(N0, "s07").releasedState.screen, "20,000,000"); assert.equal(f(N0, "s07").pct.screen, "60.0%");
@@ -285,8 +264,8 @@ assert.equal(f(N0, "s09").endDay.screen, "30 Jun 2031");
 assert.equal(f(N0, "s10")[Object.keys(f(N0, "s10"))[0]].where, `tr[data-project-id="${IDS.project(1)}"] td[data-col="pct"]`);
 assert.deepEqual([f(N0, "s11").openN.screen, f(N0, "s11").critN.screen], ["4 open", "0 critical"]);
 assert.equal(f(N0, "s14").signInN.screen, "7 people can sign in");
-assert.equal(f(N0, "s12b").A.screen, "PKR 50.0M"); assert.equal(f(N0, "s12b").T.screen, "5% of DF Recommended");
-assert.equal(f(N0, "s13").toAssign.screen, "2 projects will be assigned"); assert.equal(f(N0, "s13").leftAlone.screen, "1 left alone");
+assert.equal(f(N0, "s12b").A.screen, "PKR 50.0M"); assert.equal(f(N0, "s12b")["A.released"].screen, "PKR 30.0M");
+assert.equal(f(N0, "s13").toAssign.screen, "1 project will be assigned"); assert.equal(f(N0, "s13").leftAlone.screen, "3 left alone");
 assert.equal(f(N0, "s14").pmN.where, 'tr[data-user="pm.alpha"] td[data-col="assigned"]');
 assert.equal(f(N0, "s17").galleryAlias.where, `[data-tour="gallery-grid"] [data-attachment="${IDS.att(11)}"]`);
 assert.equal(f(N0, "s18").Month.screen, "Draft");
@@ -308,7 +287,7 @@ assert.deepEqual(s04.figures.map((x) => x.slot), ["releasedM", "paidClause"], "a
 near(TM.project(Nf.lines, Nf.scenes, 135).total, N0.totals.at135 - (TM.lineDuration(lineOf(N0, "s04"), 135) - TM.lineDuration(s04, 135)), "projection follows use");
 assert.equal(lineOf(build((p) => { Object.assign(p.report, { variant: "published", kind: "published" }); }), "s18").candidates.at(-1).caption,
   "Every month becomes a board report.", "a bare line never carries a slot");
-assert.equal(lineOf(build((p) => { p.story.endPassed = true; }), "s09").candidates.find((c) => c.name === "short").caption, "One calendar for every project. Red is overdue, or no PDD yet.");
+assert.equal(lineOf(build((p) => { p.story.endPassed = true; }), "s09").candidates.find((c) => c.name === "short").caption, "One calendar for every project.");
 
 // Timing model.
 near(TM.lineSeconds(13, 135), 0.3 + 13 * 60 / 135, "line");
@@ -331,7 +310,7 @@ const ids = TM.compact(N0.lines, N0.scenes, { wpm: 135, waits: { 1: over } });
 assert.deepEqual(ids, ["s05", "s09"]);
 const shortened = N0.lines.map((l) => ({ ...l, candidates: l.candidates, use: l.use, compact: ids.includes(l.id) }));
 assert.ok(TM.project(shortened, N0.scenes, 135, { waits: { 1: over } }).total <= TM.COMPACT_AT);
-assert.deepEqual(TM.compact(N0.lines, N0.scenes, { wpm: 135, waits: { 1: over + 60 } }), ["s05", "s09", "s16", "s10"], "never more than the four");
+assert.deepEqual(TM.compact(N0.lines, N0.scenes, { wpm: 135, waits: { 1: over + 60 } }), ["s05", "s09", "s10", "s16"], "never more than the four");
 assert.deepEqual(N0.lines.filter((l) => l.compact), [], "compact() does not change the lines");
 
 // The governed projection ("with this voice" on the Begin screen): as the engine's governor plays it.
@@ -367,8 +346,8 @@ const shared = (N, NS, label) => {
   assert.equal(o2.short.caption, "Portal data as of 10 Mar 2031. Budget first.");
   assert.equal(o2.short.speech, "Portal data as of tenth March. Budget first.");
   const s13 = (mut) => lineOf(build(mut, { opts: { shared: true } }), "s13").caption;
-  assert.equal(s13((p) => { Object.assign(p.assign, { variant: "none", toAssign: 0 }); }), "Assigning managers at East Campus? A preview comes first: nothing is left to assign.");
-  assert.equal(s13(() => {}), "Assigning managers at East Campus? A preview comes first: 2 to assign, 1 left alone.", "the other s13 variants as live");
+  assert.equal(s13((p) => { Object.assign(p.assign, { variant: "none", toAssign: 0 }); }), "Assigning managers at North Campus? A preview comes first: nothing is left to assign.");
+  assert.equal(s13(() => {}), "Assigning managers at North Campus? A preview comes first: 1 to assign, 3 left alone.", "the other s13 variants as live");
   // Words: o2 keeps the live line's 12 (the spoken date is always two), so the run is timed as live.
   const dateWords = countWords(SLOTS.dateText(basePlan).say);
   assert.equal(dateWords, 2);

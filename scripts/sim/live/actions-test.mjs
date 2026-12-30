@@ -99,10 +99,11 @@ checkScenes(buildScenes({ plan: syn.plan, lines: N0.lines, meta: meta(syn) }), "
 const mutate = (f) => { const s = structuredClone(syn); f(s.plan); return s; };
 const variants = {
   "no story": (p) => { p.story = null; p.timeline.campus = null; p.performance.storyShown = false; },
-  "no reviewer": (p) => { p.pdd.reviewer = null; p.pdd.reviewerN = 0; },
+  "critical risks": (p) => { p.risks.critical = 2; },
   "no risks cell": (p) => { p.risks.cell = null; p.risks.rowId = null; },
   "assign outside the compared": (p) => { p.assign.campus = "Elsewhere"; p.assign.variant = "other"; },
   "updates newest": (p) => { p.updates.variant = "newest"; },
+  "updates newest, none calm": (p) => { Object.assign(p.updates, { variant: "newest", projectId: null, lastCommentId: null }); },
   "updates none": (p) => { p.updates.variant = "none"; },
   "past no thread": (p) => { p.past.variant = "nothread"; },
   "gallery campus": (p) => { p.gallery.variant = "campus"; },

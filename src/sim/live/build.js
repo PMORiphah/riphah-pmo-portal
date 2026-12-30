@@ -24,8 +24,6 @@ const bareM = (n) => ({ cap: fmtM(n).replace(/M$/, ""), say: sayMillions(n).repl
 const percentCap = (text) => String(text).replace(/%$/, "").replace(/\.0+$/, "") + " percent";
 const countSay = (n, one, many = one + "s") => `${sayInt(n)} ${n === 1 ? one : many}`;
 
-const HOLDERS = { in_df: "Director Finance", in_ed: "the Executive Director", in_mt: "the Managing Trustee" };
-
 /** The slot catalogue: (plan, env) → { cap, say, screen } (screen: a string, an object of named
  *  forms with `default`, or null when nothing on screen can be checked). */
 export const SLOTS = {
@@ -44,10 +42,6 @@ export const SLOTS = {
   },
 
   invCount: (p) => ({ cap: plural(p.investments.invN, "project"), say: countSay(p.investments.invN, "project"), screen: String(p.investments.invN) }),
-
-  pddNot: (p) => { const n = p.pdd.notSubmitted, w = n === 1 ? "project still owes its PDD" : "projects still owe their PDD"; return { cap: `${n} ${w}`, say: `${sayInt(n)} ${w}`, screen: String(n) }; },
-  revAre: (p) => { const n = p.pdd.reviewerN, w = n === 1 ? "waits" : "wait"; return { cap: `${n} ${w}`, say: `${sayInt(n)} ${w}`, screen: { default: String(n), list: plural(n, "project") } }; },
-  holder: (p) => ({ cap: HOLDERS[p.pdd.reviewer] || "reviewers", say: HOLDERS[p.pdd.reviewer] || "reviewers", screen: null }),
 
   releasedM: (p) => ({ cap: millionsCap(p.payments.released), say: sayMillions(p.payments.released), screen: fmtM(p.payments.released) }),
   approvedM: (p) => ({ cap: millionsCap(p.payments.approved), say: sayMillions(p.payments.approved), screen: fmtM(p.payments.approved) }),
@@ -71,8 +65,8 @@ export const SLOTS = {
   },
   releasedState: (p) => {
     const s = p.story.releasedState;
-    const w = s === "full" ? "fully released" : s === "partly" ? "partly released" : "not yet released";
-    const screen = { default: p.story.released > 0 ? fmtFull(p.story.released) : "—" };   // App strip: em dash for nothing
+    const w = s === "full" ? "fully released" : "partly released";   // with nothing released the line leaves it out
+    const screen = { default: fmtFull(p.story.released) };
     if (s === "full") screen.approved = fmtFull(p.story.released);
     return { cap: w, say: w, screen };
   },
@@ -80,7 +74,6 @@ export const SLOTS = {
   nTasks: (p) => ({ cap: plural(p.wbs.tasks, "task"), say: countSay(p.wbs.tasks, "task"), screen: plural(p.wbs.tasks, "task") }),
   wbsName: (p) => ({ cap: p.wbs.name, say: p.wbs.name, screen: null }),
   tag: (p) => ({ cap: p.story.tag, say: p.story.tag, screen: { default: null, pct: p.story.pct > 0 ? fmtP1(p.story.pct) : "—" } }),
-  due: (p) => { const w = p.story.endPassed ? "was due" : "is due"; return { cap: w, say: w, screen: null }; },
   endDay: (p) => {
     // The year is said only when the day is more than half a year away: "31 January" is the coming one.
     const iso = String(p.story.endDate), y = Number(iso.slice(0, 4)), near = Math.abs(Date.parse(iso) - Date.parse(p.asOf.pktDate)) < 183 * 864e5, asY = near ? y : Number(p.asOf.pktDate.slice(0, 4));
@@ -88,25 +81,15 @@ export const SLOTS = {
     const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     return { cap: `${d} ${MONTHS[m - 1]}${y !== asY ? " " + y : ""}`, say: sayDate(iso, asY), screen: fmtDayGB(iso) };
   },
-  withPct: (p) => ({ cap: String(p.performance.withPct), say: sayInt(p.performance.withPct), screen: null }),
-  rowsShown: (p) => ({ cap: String(p.performance.rowsShown), say: sayInt(p.performance.rowsShown), screen: null }),
-
-  lateMost: (p) => { const w = p.performance.variant === "all" ? "All" : "Most"; return { cap: w, say: w, screen: null }; },
-
   openN: (p) => ({ cap: plural(p.risks.open, "open risk"), say: countSay(p.risks.open, "open risk"), screen: `${p.risks.open} open` }),
-  // "Of them" only when every critical one is open (the page counts a mitigated one as critical too).
-  critN: (p) => {
-    const { open, critical: n, criticalOpen } = p.risks, all = n === criticalOpen;
-    const w = (x) => (n === 0 ? (open === 1 ? "and it is not critical" : "none of them critical") : all && open === 1 ? "and it is critical" : `${x} ${all ? "of them" : "rated"} critical`);
-    return { cap: w(n), say: w(sayInt(n)), screen: `${n} critical` };
-  },
+  // Said only when none is critical (lines.js, s11).
+  critN: (p) => { const w = p.risks.open === 1 ? "and it is not critical" : "none of them critical"; return { cap: w, say: w, screen: `${p.risks.critical} critical` }; },
 
   campusN: (p) => ({ cap: String(p.compare.campusCount), say: sayInt(p.compare.campusCount), screen: `${p.compare.campusCount} campuses` }),
   pickN: (p) => ({ cap: String(p.compare.columns.length), say: sayInt(p.compare.columns.length), screen: null }),
   A: (p, env) => leaderSlot(p, env, "A"),
   R: (p, env) => leaderSlot(p, env, "R"),
   S: (p, env) => leaderSlot(p, env, "S"),
-  T: (p, env) => leaderSlot(p, env, "T"),
 
   assignCampus: (p, env) => ({ cap: p.assign.campus, say: sayCampus(p.assign.campus, env.campuses), screen: p.assign.campus }),
   toAssign: (p) => ({ cap: String(p.assign.toAssign), say: sayInt(p.assign.toAssign), screen: `${plural(p.assign.toAssign, "project")} will be assigned` }),
@@ -121,7 +104,6 @@ export const SLOTS = {
   pmN: (p) => ({ cap: plural(p.users.row.assigned, "project"), say: countSay(p.users.row.assigned, "project"), screen: plural(p.users.row.assigned, "project") }),
 
   pastOpen: (p) => { const n = p.past.open, w = ` project${n === 1 ? "" : "s"} open`; return { cap: (n || "no") + w, say: (n ? sayInt(n) : "no") + w, screen: String(n) }; },
-  noProg: (p) => ({ cap: String(p.past.noProgress), say: sayInt(p.past.noProgress), screen: String(p.past.noProgress) }),
 
   galleryItems: (p) => {
     const g = p.gallery, n = g.total;
@@ -143,7 +125,7 @@ function leaderSlot(p, env, key) {
   const row = (p.compare.rows || []).find((r) => r.campus === campus) || {};
   const share = `${pctRound(row.releasedRate)} of DF Recommended`;
   const screen = key === "R" ? { default: `PKR ${fmtMcc(row.released)}` }
-    : key === "S" || key === "T" ? { default: share }
+    : key === "S" ? { default: share }
       : { default: `PKR ${fmtMcc(row.bac)}`, released: `PKR ${fmtMcc(row.released)}`, share };
   return { cap: campus, say: sayCampus(campus, env.campuses), screen };
 }
@@ -151,8 +133,8 @@ function leaderSlot(p, env, key) {
 /** Values for the {var}s of selectors. */
 function varsOf(p) {
   return {
-    storyId: p.story?.id, reviewer: p.pdd.reviewer, cell: p.risks.cell, rowId: p.risks.rowId,
-    A: p.compare.leaders.A, R: p.compare.leaders.R, S: p.compare.leaders.S, T: p.compare.leaders.T,
+    storyId: p.story?.id, cell: p.risks.cell, rowId: p.risks.rowId,
+    A: p.compare.leaders.A, R: p.compare.leaders.R, S: p.compare.leaders.S,
     assignCampus: p.assign.campus, username: p.users.row?.username, reportId: p.report.id,
     galleryCampus: p.gallery.campus, firstPhotoId: p.gallery.firstPhotoId,
     ...packVars(p),

@@ -8,7 +8,6 @@
 // past_project_tasks), so they are the same before and after those are read; only scene 8's task
 // count is taken from its tasks once they are here. Where a screen computes the same thing, the code below is a port of it; the
 // source is named in each section.
-import { STAGE_META, DATA } from "../../theme.js";
 import { fmtM, mLabel, MONTH_NAMES, fmtDayReport, fmtStampGB, hhmmPKT, pktDateOf } from "./format.js";
 import { TEXT_MASK } from "./schema.js";
 
@@ -27,7 +26,6 @@ const isCapex = (p) => p && p.portfolio === "capex";
 const isActive = (u) => u && u.is_active !== false;
 const ms = (iso) => { const t = Date.parse(iso); return isFinite(t) ? t : null; };
 /** Midnight PKT of a calendar date, as the Timeline's d0() reads it on a laptop in Pakistan. */
-const dayMs = (iso) => (iso ? ms(String(iso).slice(0, 10) + "T00:00:00+05:00") : null);
 const groupBy = (rows, key) => {
   const m = new Map();
   for (const r of rows || []) { const k = r[key]; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
@@ -165,13 +163,6 @@ function dashboardOf(pd, kpis) {
 // InvestmentsTab.jsx:93-103
 const investmentsOf = (im) => ({ invN: num(im.total_projects) });
 
-const STAGE_KEYS = ["in_df", "in_ed", "in_mt"];   // later stage wins a tie
-function pddOf(pd) {
-  let reviewer = null, reviewerN = 0;
-  for (const k of STAGE_KEYS) { const n = num(pd[k]); if (n > 0 && n >= reviewerN) { reviewer = k; reviewerN = n; } }
-  return { notSubmitted: num(pd.pdd_not_submitted_count), reviewer, reviewerN };
-}
-
 // The dashboard's Approved, Budget Released and Payments Made (approved = the budget of approved and closed projects, as its card adds it up).
 function paymentsOf(pd, capex) {
   const released = num(pd.budget_consumed), paidProjects = capex.filter((p) => num(p.payments_made) > 0).length;
@@ -217,6 +208,7 @@ function storyPool(tables, ctx, pktDate) {
   const rollup = (tables.project_task_rollup || []).filter((r) => num(r.task_count) > 0), planned = new Set(rollup.map((r) => r.project_id));
   const ranOut = new Set(rollup.filter((r) => r.tasks_end && str(r.tasks_end) < pktDate).map((r) => r.project_id));   // its bar is red on the Timeline
   const docsOf = (id) => [...(docs.get(id) || [])].sort(byDocOrder);
+  const asked = new Set((tables.pmo_tasks || []).filter((t) => t.list === "pending_pr" && !t.done && !t.removed && t.project_id).map((t) => t.project_id));   // a red badge stands beside its name
   const progress = [], closed = [];
   for (const p of capex) {
     const d = docsOf(p.id);
@@ -233,7 +225,7 @@ function storyPool(tables, ctx, pktDate) {
     }
   }
   // One whose work is planned in tasks first: scene 8 shows them.
-  progress.sort((a, b) => (b.planned - a.planned) || (b.hasPdd - a.hasPdd) || (num(b.p.pct_complete) - num(a.p.pct_complete))
+  progress.sort((a, b) => (asked.has(a.p.id) - asked.has(b.p.id)) || (b.planned - a.planned) || (b.hasPdd - a.hasPdd) || (num(b.p.pct_complete) - num(a.p.pct_complete))
     || (num(b.p.amount_released) - num(a.p.amount_released)) || cmpStr(a.p.code, b.p.code) || cmpStr(a.p.id, b.p.id));
   closed.sort((a, b) => cmpStr(b.p.actual_end_date, a.p.actual_end_date) || cmpStr(a.p.id, b.p.id));
   return { progress, closed };
@@ -293,34 +285,11 @@ function wbsOf(tables, story) {
   };
 }
 
-// Timeline.jsx:57-112 (scheduled rows), 225-227 (bar colour); theme.js STAGE_META
-function timelineOf(tables, story, now) {
-  const roll = new Map((tables.project_task_rollup || []).map((r) => [r.project_id, r]));
-  let scheduled = 0, anyLate = false, anyPdd = false;
-  const pddRed = STAGE_META.pdd_not_submitted?.color === DATA.danger;
-  for (const r of (tables.projects || []).filter(isCapex)) {
-    const pa = dayMs(r.start_date), pb = dayMs(r.end_date);
-    const rr = roll.get(r.id);
-    const ta = dayMs(rr?.tasks_start), tb = dayMs(rr?.tasks_end);
-    const hasTasks = ta != null && tb != null && tb >= ta;
-    const a = hasTasks ? ta : pa, b = hasTasks ? tb : pb;
-    if (!(a != null && b != null && b >= a)) continue;
-    scheduled++;
-    if (b < now && r.workflow_stage !== "closed") anyLate = true;
-    if (r.workflow_stage === "pdd_not_submitted" && pddRed) anyPdd = true;
-  }
-  return { campus: story?.campus ?? null, anyLate, anyPdd, scheduled };
-}
-
 // App.jsx:6473 (rows), 6500-6507 (filters)
 function performanceOf(tables, story) {
   const rows = (tables.project_metrics || []).filter((r) => r.workflow_stage === "approved" || r.workflow_stage === "closed");
-  const delayedRows = rows.filter((r) => r.schedule_flag === "delayed");
-  const delayed = delayedRows.length, delayedNoPct = delayedRows.filter((r) => !(num(r.pct_complete) > 0)).length;
-  const variant = delayed === 0 ? "none" : delayedNoPct === delayed ? "all" : delayedNoPct * 2 > delayed ? "most" : "count";
   const srow = story ? rows.find((r) => r.id === story.id) : null;
-  return { rowsShown: rows.length, delayed, delayedNoPct, withPct: rows.filter((r) => num(r.pct_complete) > 0).length,
-    variant, storyShown: !!srow, storyOnTime: !!srow && srow.schedule_flag === "on_time" };
+  return { allReport: rows.every((r) => num(r.pct_complete) > 0), storyShown: !!srow, storyOnTime: !!srow && srow.schedule_flag === "on_time" };
 }
 
 // RiskRegister.jsx:441-450 (counts), MatrixCell / RiskMatrix (cells: closed risks are not counted)
@@ -339,8 +308,7 @@ function risksOf(tables, ctx, rejected) {
   const rows = tables.project_risks_scored || [];
   const total = rows.length;
   const open = rows.filter((r) => r.status !== "closed" && r.status !== "mitigated").length;
-  const criticals = rows.filter((r) => r.severity === "critical" && r.status !== "closed"), critical = criticals.length;
-  const criticalOpen = criticals.filter((r) => r.status !== "mitigated").length;
+  const critical = rows.filter((r) => r.severity === "critical" && r.status !== "closed").length;
   const cells = [];
   for (const prob of LEVELS) for (const impact of LEVELS) {
     const inCell = rows.filter((r) => r.probability === prob && r.impact === impact);
@@ -349,8 +317,8 @@ function risksOf(tables, ctx, rejected) {
   }
   const IDX = { high: 3, medium: 2, low: 1 };
   cells.sort((a, b) => (b.n - a.n) || (b.sev - a.sev) || (IDX[b.prob] - IDX[a.prob]) || (IDX[b.impact] - IDX[a.impact]));
-  const chosen = critical >= 1 ? (cells.find((c) => c.cell === "high-high") || cells[0]) : cells[0];
-  if (!chosen) return { total, open, critical, criticalOpen, cell: null, cellN: 0, cellShown: 0, prob: null, impact: null, rowId: null };
+  const chosen = cells[0];
+  if (!chosen) return { total, open, critical, cell: null, cellN: 0, cellShown: 0, prob: null, impact: null, rowId: null };
   const inCell = riskCellRows(tables, chosen.cell);
   const projects = new Map((tables.projects || []).map((p) => [p.id, p]));
   const titleCount = new Map();
@@ -362,7 +330,7 @@ function risksOf(tables, ctx, rejected) {
   if (ov.riskRowId != null) {
     if (inCell.slice(0, 6).some((r) => r.id === ov.riskRowId)) rowId = ov.riskRowId; else rejected.push("riskRowId");
   }
-  return { total, open, critical, criticalOpen, cell: chosen.cell, cellN: chosen.n, cellShown: chosen.shown, prob: chosen.prob, impact: chosen.impact, rowId };
+  return { total, open, critical, cell: chosen.cell, cellN: chosen.n, cellShown: chosen.shown, prob: chosen.prob, impact: chosen.impact, rowId };
 }
 
 const NO_CAMPUS = "No campus";            // CampusCompare's label for projects without one
@@ -392,8 +360,10 @@ function campusRowsOf(tables) {
 function compareOf(rows) {
   const named = rows.filter((r) => r.campus !== NO_CAMPUS);
   const defaults = [...rows].sort((a, b) => b.df - a.df).slice(0, 2).map((r) => r.campus);
-  const trio = [...named].sort((a, b) => (b.projects - a.projects) || (b.df - a.df) || cmpStr(a.campus, b.campus))
-    .slice(0, 3).map((r) => r.campus);
+  // The comparison ends on each site's managers: first come the sites where every project has one (the largest first), then those with the most projects.
+  const staffed = named.filter((r) => r.projects > 0 && !r.noPm).sort((a, b) => (b.df - a.df) || cmpStr(a.campus, b.campus));
+  const most = named.filter((r) => !staffed.includes(r)).sort((a, b) => (b.projects - a.projects) || (b.df - a.df) || cmpStr(a.campus, b.campus));
+  const trio = [...staffed, ...most].slice(0, 3).map((r) => r.campus);
   const tickOps = [], columns = [];
   for (const c of defaults) { if (trio.includes(c)) columns.push(c); else tickOps.push({ op: "untick", campus: c }); }
   for (const c of trio) if (!defaults.includes(c)) { tickOps.push({ op: "tick", campus: c }); columns.push(c); }
@@ -405,7 +375,8 @@ function compareOf(rows) {
   const T = low && sel.length >= 2 && low.releasedRate < 0.5 * med && low !== A ? low : null;
   const sameTop = (f) => { const v = sel.map(f).sort((a, b) => b - a); return v.length >= 2 && fmtM(v[0]) === fmtM(v[1]); };
   const tie = sel.length < 2 || sameTop((r) => r.bac) || sameTop((r) => r.released);
-  const leaderVariant = tie ? "tie" : A === R && T ? "AR_T" : A === R && !T && S !== A ? "AR_S" : A === R && S === A ? "ARS" : "A_R";
+  // AR: one site is far behind on the share released, so that share is not spoken of at all.
+  const leaderVariant = tie ? "tie" : A === R && T ? "AR" : A === R && !T && S !== A ? "AR_S" : A === R && S === A ? "ARS" : "A_R";
   return {
     campusCount: rows.length, defaults, trio, tickOps, columns,
     leaders: { A: A?.campus ?? null, R: R?.campus ?? null, S: S?.campus ?? null, T: T?.campus ?? null },
@@ -427,8 +398,9 @@ function assignOf(tables, rows, compare) {
   }
   if (best) { campus = best.campus; variant = "trio"; }
   else {
+    // The site where most projects have their manager already: the preview leaves all of those alone.
     const any = rows.filter((r) => r.campus !== NO_CAMPUS && r.noPmOpen > 0)
-      .sort((a, b) => (b.noPmOpen - a.noPmOpen) || (b.projects - a.projects) || cmpStr(a.campus, b.campus))[0];
+      .sort((a, b) => ((b.projects - b.noPm) - (a.projects - a.noPm)) || (b.noPmOpen - a.noPmOpen) || cmpStr(a.campus, b.campus))[0];
     if (any) { campus = any.campus; variant = "other"; } else campus = compare.columns.find((c) => c !== NO_CAMPUS) ?? null;
   }
   const assigned = new Set((tables.project_assignments || []).map((a) => a.project_id));
@@ -480,6 +452,10 @@ const newestFirst = (a, b) => cmpStr(b.created_at, a.created_at) || cmpStr(b.id,
 const NOTE_MIN = 25;
 const LETTER_RE = /\bdear\b|\bregards\b|^\s*(from|sent|to|subject):/im;
 const hidden = (t) => Object.values(TEXT_MASK).some((m) => t.includes(m));
+// And it tells of something done, never of something that is open (PMO, 30 Dec 2026).
+const DONE_RE = /\b(complet\w*|deliver\w*|install\w*|finish\w*|achiev\w*|handed over|in place|placed|tested|done|ready|functional|operational|in use)\b/i;
+const OPEN_RE = /\b(pending|await\w*|wait\w*|delay\w*|late|hold|unavailab\w*|unable|issues?|problem\w*|no|not|none|without|reject\w*|return\w*|yet|observations?|approval|shortage|stuck|slow\w*|cancel\w*|incomplete|partial\w*|need\w*|requir\w*|remain\w*|stop\w*|risks?|due to|but|however|except)\b/i;
+const goodNews = (t) => DONE_RE.test(str(t)) && !OPEN_RE.test(str(t));
 const ownWords = (t, max) => typeof t === "string" && t.trim().length >= NOTE_MIN && t.length <= max && !LETTER_RE.test(t) && !hidden(t);
 
 function updatesPool(tables) {
@@ -488,10 +464,13 @@ function updatesPool(tables) {
     if (projectId == null) continue;
     const latest = [...list].sort(newestFirst)[0];
     // 2: the manager's full update with its figures, 1: a real note, 0: anything else.
-    threads.push({ projectId, latest, count: list.length, worth: ownWords(latest.body, 1200) ? (latest.kind === "update" ? 2 : 1) : 0 });
+    const good = ownWords(latest.body, 1200) && goodNews(latest.body) && !["at_risk", "delayed"].includes(latest.data?.overall);
+    // Without a manager's good news the newest calm one is opened, whoever wrote it: nothing asked, nothing open in it.
+    const calm = good || (ownWords(latest.body, 1200) && latest.kind !== "update_request" && !OPEN_RE.test(str(latest.body)) && !["at_risk", "delayed"].includes(latest.data?.overall));
+    threads.push({ projectId, latest, count: list.length, calm, worth: good ? (latest.kind === "update" ? 2 : 1) : 0 });
   }
   threads.sort((a, b) => newestFirst(a.latest, b.latest) || cmpStr(a.projectId, b.projectId));
-  return { all: threads, pm: threads.filter((t) => t.latest.author_role === "project_manager").sort((a, b) => b.worth - a.worth) };
+  return { all: threads, pm: threads.filter((t) => t.worth && t.latest.author_role === "project_manager").sort((a, b) => b.worth - a.worth) };
 }
 function updatesOf(tables, ctx, rejected) {
   const { all, pm } = updatesPool(tables);
@@ -500,24 +479,19 @@ function updatesOf(tables, ctx, rejected) {
   if (ov.updatesProjectId != null) { t = pm.find((x) => x.projectId === ov.updatesProjectId) || null; if (!t) rejected.push("updatesProjectId"); }
   if (!t) t = pm[0] || null;
   const variant = t ? "pm" : all.length ? "newest" : "none";
+  if (!t) t = all.find((x) => x.calm) || null;
   const proj = t ? (tables.projects || []).find((p) => p.id === t.projectId) : null;
   return { projectId: t ? t.projectId : null, code: proj?.code ?? null, lastCommentId: t ? t.latest.id : null,
     count: t ? t.count : 0, threads: all.length, variant };
 }
 
-// PastProjects.jsx:210 (progressOf), 1494-1528 (list filter, cards)
-const progressLabel = (r) => {
-  const t = str(r.reason_open).trim();
-  if (/^no progress$/i.test(t)) return "No progress";
-  if (/^in progress$/i.test(t)) return "In Progress";
-  return t ? "Note" : "Not stated";
-};
+// PastProjects.jsx:1494-1528 (list filter, cards)
 // The newest message is the manager's own short note (storyboard M1: no third party, no informal letter on the
 // projector) or their status answer with its percentage and reason, and nothing in the thread is hidden.
 export const PAST_NOTE_MAX = 400;
 function threadFit(list) {
   const m = list[0], text = m?.kind === "status" ? m.justification : m?.body;
-  if (m?.kind === "status_request" || !ownWords(text, PAST_NOTE_MAX)) return false;
+  if (m?.kind === "status_request" || !ownWords(text, PAST_NOTE_MAX) || !goodNews(text) || (m.kind === "status" && num(m.pct_complete) < 50)) return false;
   return !list.some((x) => [x.body, x.justification].some((t) => typeof t === "string" && hidden(t)));
 }
 function pastPool(tables, now) {
@@ -525,7 +499,7 @@ function pastPool(tables, now) {
   const msgs = groupBy(tables.past_project_updates || [], "past_project_id");
   const out = [];
   for (const r of rows) {
-    if (r.status === "closed") continue;
+    if (r.status === "closed" || /^no progress/i.test(str(r.reason_open).trim()) || OPEN_RE.test(str(r.reason_open)) || r.status_pending_since) continue;
     const approved = num(r.approved_amount), released = num(r.released_amount);
     if (!(approved > 0) || released !== approved) continue;
     const list = [...(msgs.get(r.id) || [])].sort(newestFirst);
@@ -556,14 +530,19 @@ function pastSearchOf(r, rows) {
 function pastOf(tables, ctx, now, rejected) {
   const rows = tables.past_project_summary || [];
   const open = rows.filter((r) => r.status !== "closed");
-  const noProgress = open.filter((r) => progressLabel(r) === "No progress").length;
   const pool = pastPool(tables, now);
   const ov = ctx.overrides || {};
   let c = null;
   if (ov.pastId != null) { c = pool.find((x) => x.r.id === ov.pastId) || null; if (!c) rejected.push("pastId"); }
   if (!c) c = pool[0] || null;
+  // The row that is lit: the opened project's, else one its manager reports as nearly done, else one under way. Never one without progress, or with a note of what is missing.
+  const well = open.filter((r) => /^in progress$/i.test(str(r.reason_open).trim()) && r.pm_user_id)
+    .map((r) => ({ r, calm: !r.status_pending_since, young: !!r.budget_release_date && now - ms(r.budget_release_date) < 365 * DAY_MS, pct: r.status_pct == null ? -1 : num(r.status_pct), fresh: r.days_since_followup != null && num(r.days_since_followup) <= 30, rel: num(r.approved_amount) > 0 ? num(r.released_amount) / num(r.approved_amount) : 0 }))
+    .filter((x) => x.pct < 0 || x.pct >= 50)
+    .sort((a, b) => (b.calm - a.calm) || (b.young - a.young) || (b.fresh - a.fresh) || (b.pct - a.pct) || (b.rel - a.rel) || cmpStr(b.r.budget_release_date, a.r.budget_release_date) || cmpStr(a.r.id, b.r.id));
   return {
-    open: open.length, noProgress,
+    show: c ? c.r.id : well[0]?.r.id ?? null,
+    open: open.length,
     id: c ? c.r.id : null, code: c ? c.r.code ?? null : null, messages: c ? c.list.length : 0,
     lastMessageId: c ? c.newest.id : null, searchText: c ? pastSearchOf(c.r, rows) : null,
     variant: c ? "thread" : "nothread",
@@ -647,19 +626,15 @@ function reportOf(tables, ctx, rejected) {
   let r = null;
   if (ov.reportId != null) { r = ordered.find((x) => x.id === ov.reportId) || null; if (!r) rejected.push("reportId"); }
   if (!r) r = ordered[0] || null;
-  if (!r) return { id: null, kind: null, month: null, year: null, asAtText: null, attentionNone: false,
+  if (!r) return { id: null, kind: null, month: null, year: null, asAtText: null,
     variant: all.some((x) => x.kind === "reconstructed") ? "baselines" : "none", monthly: monthly.length };
   const kind = r.status === "published" ? "published" : "draft";
   const p = str(r.period);
   const month = MONTH_NAMES[Number(p.slice(5, 7)) - 1] || null, year = Number(p.slice(0, 4)) || null;
-  const att = r.figures && typeof r.figures === "object" ? r.figures.attention : null;
-  const attentionNone = !!att && ["approved_nothing_released", "released_before_approval", "without_pm"]
-    .every((k) => Array.isArray(att[k]) && att[k].length === 0);
   const asAtText = fmtDayReport(r.as_at);
   // Stale: a lit tile would print another figure than the screens before it (one figure per run).
   const diff = reportDiffOf(r, (tables.portfolio_dashboard || [])[0]);
-  return { id: r.id, kind, month, year, asAtText, attentionNone,
-    variant: kind === "published" ? "published" : attentionNone ? "nothing" : "draft", monthly: monthly.length,
+  return { id: r.id, kind, month, year, asAtText, variant: kind, monthly: monthly.length,
     stale: diff.length > 0, staleTiles: diff };
 }
 
@@ -708,12 +683,11 @@ export function selectPlan(tables, ctx = {}) {
     asOf,
     dashboard: dashboardOf(pd, kpis),
     investments: investmentsOf(im),
-    pdd: pddOf(pd),
     payments: paymentsOf(pd, capex),
     cashflow: cashflowOf(tables.project_cashflows, asOf.pktDate),
     story,
     wbs: wbsOf(tables, story),
-    timeline: timelineOf(tables, story, now),
+    timeline: { campus: story?.campus ?? null },
     performance: performanceOf(tables, story),
     risks: risksOf(tables, ctx, rejected),
     compare,
