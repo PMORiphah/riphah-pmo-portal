@@ -774,9 +774,9 @@ export class Director {
     // The page is there but its first part may still be fading in: it is shown once it can be seen.
     if (b.ready && this.film && !this.rehearsal) await this._wait({ soft: true, timeout: 0.8, test: () => { D.settle(); return D.all(b.ready).some((e) => D.lightOf(e) > 0.35); }, label: b.label || `page ${id} faded in` }, ctx);
     if (b.under) return;                                          // something more happens before the cover opens (a project is opened from its list)
-    if (b.from && this.film && !this.rehearsal) { await openOn(this.film, b.from); checkAbort(ctx.signal); }
     const at = b.place && this.film && D.one(b.place);            // the page opens where its story is, not on its top
     if (at) await this.film.scroll(at, { block: b.block || "center", instant: true });
+    if (b.from && this.film && !this.rehearsal) { await openOn(this.film, b.from); checkAbort(ctx.signal); }
     this.film?.ready();
     await this.film?.shown();
   }

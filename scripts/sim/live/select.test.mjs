@@ -17,6 +17,8 @@ const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && 
 const T = () => structuredClone(syntheticTables());
 const plan = (tables = T(), over = {}) => selectPlan(tables, syntheticCtx(over));
 const proj = (t, n) => t.projects.find((p) => p.id === IDS.project(n));
+/** The same with West's two projects without a manager: the three compared are then South (every project has one), North and East. */
+const NE = () => { const t = T(); t.project_assignments = t.project_assignments.filter((a) => ![IDS.project(13), IDS.project(14)].includes(a.project_id)); return t; };
 const met = (t, n) => t.project_metrics.find((p) => p.id === IDS.project(n));
 let n = 0;
 const ok = (name, fn) => { fn(); n++; void name; };
@@ -28,7 +30,6 @@ ok("baseline", () => {
   assert.deepEqual(p.asOf, { takenAt: NOW, pktDate: "2031-03-10", utcDate: "2031-03-10", hhmm: "10:30", dateText: "10 Mar 2031", fyLabel: "FY 2030-31" });
   assert.deepEqual(p.dashboard, { capexTotal: 162e6, capexCount: 14, dfTotal: 162e6, dfLive: true, closedN: 1, closedLive: true });
   assert.deepEqual(p.investments, { invN: 1 });
-  assert.deepEqual(p.pdd, { notSubmitted: 4, reviewer: "in_ed", reviewerN: 2 });
   assert.deepEqual(p.payments, { approved: 101e6, released: 68e6, paidProjects: 1, paidTotal: 500000, variant: "one" });
   assert.deepEqual(p.cashflow, { hasRows: true, peakMonth: "2031-04-01", peakLabel: "Apr 31", monthName: "April", peakTotal: 15e6, peaked: false });
   const s = p.story;
@@ -37,27 +38,26 @@ ok("baseline", () => {
   assert.equal(s.pmId, IDS.user(2)); assert.equal(s.docCount, 2); assert.equal(s.hasPddDoc, true); assert.equal(s.pddFile, "PDD XQZ Hall.pdf");
   assert.equal(s.releasedState, "full"); assert.equal(s.pct, 60); assert.equal(s.endDate, "2031-06-30"); assert.equal(s.endPassed, false);
   assert.equal(p.wbs, null, "no project has tasks"); assert.equal(s.campus, "North Campus");
-  assert.deepEqual(p.timeline, { campus: "North Campus", anyLate: true, anyPdd: true, scheduled: 13 });
-  assert.deepEqual(p.performance, { rowsShown: 7, delayed: 3, delayedNoPct: 3, withPct: 3, variant: "all", storyShown: true, storyOnTime: true });
-  assert.deepEqual(p.risks, { total: 5, open: 4, critical: 0, criticalOpen: 0, cell: "medium-high", cellN: 3, cellShown: 3, prob: "medium", impact: "high", rowId: IDS.risk(2) });
+  assert.deepEqual(p.timeline, { campus: "North Campus" });
+  assert.deepEqual(p.performance, { allReport: false, storyShown: true, storyOnTime: true });
+  assert.deepEqual(p.risks, { total: 5, open: 4, critical: 0, cell: "medium-high", cellN: 3, cellShown: 3, prob: "medium", impact: "high", rowId: IDS.risk(2) });
   const c = p.compare;
   assert.equal(c.campusCount, 4);
   assert.deepEqual(c.defaults, ["South Campus", "North Campus"]);
-  assert.deepEqual(c.trio, ["North Campus", "South Campus", "East Campus"]);
-  assert.deepEqual(c.tickOps, [{ op: "tick", campus: "East Campus" }]);
-  assert.deepEqual(c.columns, ["South Campus", "North Campus", "East Campus"]);
-  assert.deepEqual(c.leaders, { A: "South Campus", R: "South Campus", S: "North Campus", T: "East Campus" });
-  assert.equal(c.leaderVariant, "AR_T"); assert.equal(c.tie, false);
-  assert.deepEqual(c.trailer, { campus: "East Campus", releasedRate: 0.05, pddNot: 1, projects: 3 });
-  assert.deepEqual(p.assign, { campus: "East Campus", variant: "trio", total: 3, skippedClosed: 0, toAssign: 2, leftAlone: 1 });
+  assert.deepEqual(c.trio, ["South Campus", "West Campus", "North Campus"], "the sites where every project has its manager come first");
+  assert.deepEqual(c.tickOps, [{ op: "tick", campus: "West Campus" }]);
+  assert.deepEqual(c.columns, ["South Campus", "North Campus", "West Campus"]);
+  assert.deepEqual(c.leaders, { A: "South Campus", R: "South Campus", S: "West Campus", T: null });
+  assert.equal(c.leaderVariant, "AR_S"); assert.equal(c.tie, false); assert.equal(c.trailer, null);
+  assert.deepEqual(p.assign, { campus: "North Campus", variant: "trio", total: 5, skippedClosed: 1, toAssign: 1, leftAlone: 3 });
   assert.deepEqual(p.users, { signIn: 7, testIds: [IDS.user(5)], row: { userId: IDS.user(2), username: "pm.alpha", fullName: "Alpha Person", assigned: 4 } });
   assert.deepEqual(p.updates, { projectId: IDS.project(6), code: "SX-01", lastCommentId: IDS.comment(2), count: 2, threads: 2, variant: "pm" });
-  assert.deepEqual(p.past, { open: 2, noProgress: 1, id: IDS.past(1), code: "PX-01", messages: 4, lastMessageId: IDS.pastMsg(4), searchText: "Studio", variant: "thread" });
+  assert.deepEqual(p.past, { show: IDS.past(1), open: 2, id: IDS.past(1), code: "PX-01", messages: 4, lastMessageId: IDS.pastMsg(4), searchText: "Studio", variant: "thread" });
   const g = p.gallery;
   assert.equal(g.total, 6); assert.equal(g.photos, 5); assert.equal(g.videos, 1); assert.equal(g.projectId, IDS.project(6)); assert.equal(g.campus, "South Campus");
   assert.equal(g.filteredCount, 3); assert.equal(g.onlyProject, true); assert.equal(g.variant, "subject"); assert.equal(g.alias, "Sports Court");
   assert.equal(g.firstPhotoId, IDS.att(11));
-  assert.deepEqual(p.report, { id: IDS.report(2), kind: "draft", month: "February", year: 2031, asAtText: "5 Mar 2031", attentionNone: false,
+  assert.deepEqual(p.report, { id: IDS.report(2), kind: "draft", month: "February", year: 2031, asAtText: "5 Mar 2031",
     variant: "draft", monthly: 1, stale: false, staleTiles: [] });
   assert.deepEqual(p.flags.typedTexts.map((x) => `${x.key}.${x.field}`), ["approved_projects.insight", "remaining_capex.sub"]);
   assert.deepEqual(p.flags.overrideRejected, []);
@@ -95,12 +95,9 @@ ok("scene 8's project: the followed one, another one, none", () => {
   assert.equal(plan(roll([1, 0])).wbs, null);
 });
 
-ok("dashboard, investments, PDD, payments variants", () => {
+ok("dashboard, investments, payments variants", () => {
   let t = T(); t.settings[1].value.df_recommended.value = "170.0M"; assert.equal(plan(t).dashboard.dfLive, false);
   t = T(); t.investment_metrics[0].total_projects = 0; assert.equal(plan(t).investments.invN, 0);
-  t = T(); Object.assign(t.portfolio_dashboard[0], { in_df: 2, in_ed: 2, in_mt: 1 }); assert.deepEqual(plan(t).pdd, { notSubmitted: 4, reviewer: "in_ed", reviewerN: 2 });
-  t = T(); Object.assign(t.portfolio_dashboard[0], { in_df: 2, in_ed: 2, in_mt: 2 }); assert.equal(plan(t).pdd.reviewer, "in_mt", "a tie goes to the later stage");
-  t = T(); Object.assign(t.portfolio_dashboard[0], { in_df: 0, in_ed: 0, in_mt: 0 }); assert.deepEqual(plan(t).pdd, { notSubmitted: 4, reviewer: null, reviewerN: 0 });
   t = T(); t.portfolio_dashboard[0].budget_consumed = 0; assert.equal(plan(t).payments.variant, "nothing");
   t = T(); t.projects.forEach((p) => { p.payments_made = 0; }); assert.equal(plan(t).payments.variant, "none");
   t = T(); [6, 10].forEach((k) => { proj(t, k).payments_made = 1000; }); assert.equal(plan(t).payments.variant, "few");
@@ -158,28 +155,17 @@ ok("aliasOf", () => {
   assert.equal(name("Renov.of Boys Common Rooms"), "Boys Common Rooms"); assert.equal(name("Upgrad of Hosp Facilities (Ph2)"), "Hospital Facilities");
   assert.equal(name("Construction of New cafeteria hall and Common Room"), "New cafeteria hall", "never ends in “and”"); assert.equal(name("Roof Treatment of Library, Block C"), "Roof Treatment of Library");
   assert.equal(name("Repair & Upgradation of Demo Rooms"), "Repair & Upgradation of Demo Rooms"); assert.equal(name("Provision of 8 × 40 ft containers for offices"), "Provision of 8 × 40 ft containers");
-  assert.equal(name("Data Center Tier 3"), "Data Center Tier 3", "a whole name keeps its number"); assert.equal(name("Workstations"), "Workstations");
+  assert.equal(name("Archive Hall Level 3"), "Archive Hall Level 3", "a whole name keeps its number"); assert.equal(name("Workstations"), "Workstations");
 });
 
-ok("timeline", () => {
-  let t = T(); proj(t, 2).end_date = "2031-12-31"; assert.equal(plan(t).timeline.anyLate, false);
-  t = T(); t.projects.forEach((p) => { if (p.workflow_stage === "pdd_not_submitted") p.workflow_stage = "identified"; });
-  assert.equal(plan(t).timeline.anyPdd, false);
-  t = T(); t.project_task_rollup = [{ project_id: IDS.project(2), tasks_start: "2031-01-01", tasks_end: "2031-09-01", task_count: 2 }];
-  assert.equal(plan(t).timeline.anyLate, false, "a breakdown's end wins over the planned end");
-  t = T(); proj(t, 14).start_date = "2031-01-01"; proj(t, 14).end_date = "2030-12-01"; assert.equal(plan(t).timeline.scheduled, 13, "end before start is unscheduled");
-});
-
-ok("performance variants", () => {
-  let t = T(); met(t, 2).pct_complete = 10; assert.equal(plan(t).performance.variant, "most");
-  t = T(); met(t, 2).pct_complete = 10; met(t, 6).pct_complete = 10; assert.equal(plan(t).performance.variant, "count");
-  t = T(); t.project_metrics.forEach((m) => { if (m.schedule_flag === "delayed") m.schedule_flag = "on_time"; }); assert.equal(plan(t).performance.variant, "none");
+ok("performance", () => {
+  let t = T(); t.project_metrics.forEach((m) => { m.pct_complete = 10; }); assert.equal(plan(t).performance.allReport, true, "every row reports its progress");
   t = T(); met(t, 1).workflow_stage = "mt_review"; assert.equal(plan(t).performance.storyShown, false);
 });
 
 ok("risks", () => {
   let t = T(); t.project_risks_scored.push({ id: "zz", project_id: IDS.project(6), probability: "high", impact: "high", status: "open", title: "Big one", severity: "critical" });
-  let r = plan(t).risks; assert.equal(r.critical, 1); assert.equal(r.criticalOpen, 1); assert.equal(r.cell, "high-high"); assert.equal(r.cellN, 1); assert.equal(r.rowId, "zz");
+  let r = plan(t).risks; assert.equal(r.critical, 1); assert.equal(r.cell, "medium-high", "the square with the most, never the critical one for being critical");
   t = T(); t.project_risks_scored[1].status = "closed"; t.project_risks_scored[2].status = "closed";
   r = plan(t).risks; assert.equal(r.cell, "medium-high"); assert.equal(r.cellN, 3); assert.equal(r.cellShown, 1, "closed risks are not counted in the cell");
   assert.equal(r.rowId, IDS.risk(1), "no row qualifies: the cell's first row");
@@ -193,18 +179,20 @@ ok("risks", () => {
 });
 
 ok("compare leaders and the equal-figure guard", () => {
-  let t = T(); proj(t, 1).bac = 41e6;       // North approved 50.0M = South 50.0M
+  let t = NE(); proj(t, 1).bac = 41e6;       // North approved 50.0M = South 50.0M
+  const three = plan(NE()).compare; assert.deepEqual(three.trio, ["South Campus", "North Campus", "East Campus"]); assert.deepEqual(three.columns, ["South Campus", "North Campus", "East Campus"]);
+  assert.equal(three.leaderVariant, "AR", "East is far behind on the share released: that share is not spoken of"); assert.deepEqual(three.trailer, { campus: "East Campus", releasedRate: 0.05, pddNot: 1, projects: 3 });
   let c = plan(t).compare; assert.equal(c.tie, true); assert.equal(c.leaderVariant, "tie");
-  t = T(); proj(t, 1).bac = 41.04e6;        // 50.04M prints 50.0M too
+  t = NE(); proj(t, 1).bac = 41.04e6;        // 50.04M prints 50.0M too
   assert.equal(plan(t).compare.leaderVariant, "tie");
-  t = T(); proj(t, 10).amount_released = 5e6; c = plan(t).compare;   // East 25 %: not under half the median
+  t = NE(); proj(t, 10).amount_released = 5e6; c = plan(t).compare;   // East 25 %: not under half the median
   assert.equal(c.leaders.T, null); assert.equal(c.leaderVariant, "AR_S");
-  t = T(); proj(t, 10).amount_released = 8e6; proj(t, 6).amount_released = 59e6; c = plan(t).compare;
+  t = NE(); proj(t, 10).amount_released = 8e6; proj(t, 6).amount_released = 59e6; c = plan(t).compare;
   assert.equal(c.leaders.S, "South Campus"); assert.equal(c.leaderVariant, "ARS");
-  t = T(); proj(t, 10).amount_released = 5e6; proj(t, 1).amount_released = 20e6; proj(t, 2).amount_released = 20e6; c = plan(t).compare;
+  t = NE(); proj(t, 10).amount_released = 5e6; proj(t, 1).amount_released = 20e6; proj(t, 2).amount_released = 20e6; c = plan(t).compare;
   assert.equal(c.leaders.R, "North Campus"); assert.equal(c.leaderVariant, "A_R");
-  t = T(); proj(t, 13).campus = null; c = plan(t).compare; assert.equal(c.campusCount, 5); assert.ok(!c.trio.includes("No campus"));
-  t = T(); proj(t, 13).df_recommended_amount = 100e6; c = plan(t).compare;   // defaults become West (102) and South (88)
+  t = NE(); proj(t, 13).campus = null; c = plan(t).compare; assert.equal(c.campusCount, 5); assert.ok(!c.trio.includes("No campus"));
+  t = NE(); proj(t, 13).df_recommended_amount = 100e6; c = plan(t).compare;   // defaults become West (102) and South (88)
   assert.deepEqual(c.defaults, ["West Campus", "South Campus"]);
   assert.deepEqual(c.tickOps, [{ op: "untick", campus: "West Campus" }, { op: "tick", campus: "North Campus" }, { op: "tick", campus: "East Campus" }]);
   assert.deepEqual(c.columns, ["South Campus", "North Campus", "East Campus"]);
@@ -212,10 +200,12 @@ ok("compare leaders and the equal-figure guard", () => {
 
 ok("assign", () => {
   let t = T(); t.project_assignments.push({ id: "a1", project_id: IDS.project(11), user_id: IDS.user(4) }, { id: "a2", project_id: IDS.project(12), user_id: IDS.user(4) });
-  let a = plan(t).assign; assert.equal(a.campus, "North Campus"); assert.equal(a.variant, "trio"); assert.equal(a.toAssign, 1); assert.equal(a.leftAlone, 3); assert.equal(a.skippedClosed, 1);
+  let a = plan(t).assign; assert.equal(a.campus, "North Campus"); assert.equal(a.variant, "other"); assert.equal(a.toAssign, 1); assert.equal(a.leftAlone, 3); assert.equal(a.skippedClosed, 1);
   t.project_assignments.push({ id: "a3", project_id: IDS.project(4), user_id: IDS.user(2) });
   proj(t, 14).id = "west-unassigned"; t.project_assignments = t.project_assignments.filter((x) => x.project_id !== IDS.project(14));
-  a = plan(t).assign; assert.equal(a.campus, "West Campus"); assert.equal(a.variant, "other");
+  a = plan(t).assign; assert.equal(a.campus, "West Campus");
+  const o = plan((() => { const u = T(); for (const [k, n] of [["o1", 4]]) u.project_assignments.push({ id: k, project_id: IDS.project(n), user_id: IDS.user(2) }); return u; })()).assign;
+  assert.equal(o.campus, "East Campus"); assert.equal(o.variant, "other", "none of the three compared has one left to assign"); assert.equal(o.toAssign, 2);
   t.project_assignments.push({ id: "a4", project_id: "west-unassigned", user_id: IDS.user(6) });
   a = plan(t).assign; assert.equal(a.variant, "none"); assert.equal(a.campus, "South Campus"); assert.equal(a.toAssign, 0);
 });
@@ -240,16 +230,23 @@ ok("users", () => {
 });
 
 ok("updates", () => {
-  let t = T(); t.comments[1].author_role = "guest"; let u = plan(t).updates; assert.equal(u.variant, "newest"); assert.equal(u.projectId, null);
+  let t = T(); t.comments[1].author_role = "guest"; let u = plan(t).updates; assert.equal(u.variant, "newest"); assert.equal(u.projectId, IDS.project(6), "not a manager's: the newest calm conversation is open, and only its row is lit");
   t = T(); t.comments = []; assert.equal(plan(t).updates.variant, "none");
-  t = T(); t.comments.push({ id: "c9", project_id: IDS.project(13), author_role: "project_manager", created_at: "2031-03-09T11:00:00Z" });
+  t = T(); t.comments.push({ id: "c9", project_id: IDS.project(13), author_role: "project_manager", created_at: "2031-03-09T11:00:00Z", body: "All shelves are delivered and installed." });
   u = plan(t).updates; assert.equal(u.projectId, IDS.project(13), "newest PM thread first");
   // The manager's own words come first: a status update before a comment, and never an auto-made or masked text.
   const say = (id, project, at, more) => ({ id, project_id: IDS.project(project), user_id: IDS.user(2), author_role: "project_manager", created_at: at, body: "The shelving is in place and the lighting is tested.", ...more });
   t = T(); t.comments = [say("u1", 13, "2031-03-08T09:00:00Z", { kind: "update" }), say("u2", 6, "2031-03-09T09:00:00Z", {})];
   assert.equal(plan(t).updates.projectId, IDS.project(13), "an update before a newer comment");
   t.comments[0].body = "Call me on (phone hidden) about the shelving please."; assert.equal(plan(t).updates.projectId, IDS.project(6), "not one with a hidden contact");
-  t = T(); t.comments.push({ id: "c9", project_id: IDS.project(13), author_role: "project_manager", created_at: "2031-03-09T11:00:00Z" });
+  // Only good news is opened: a newer message about something open is passed over, and with nothing else the page simply shows its list.
+  for (const [body, more] of [["The shelves are delivered, the installation is still pending."], ["Work is finished but the bill is not approved yet."], ["Please find the plan of the next two weeks."],
+    ["The shelving is in place and the lighting is tested.", { kind: "update", data: { overall: "delayed" } }]]) {
+    t = T(); t.comments.push(say("c9", 13, "2031-03-09T11:00:00Z", { body, ...more })); assert.equal(plan(t).updates.projectId, IDS.project(6), `passed over: ${body}`);
+    t = T(); t.comments = [say("c9", 13, "2031-03-09T11:00:00Z", { body, ...more })]; assert.equal(plan(t).updates.variant, "newest");
+    assert.equal(plan(t).updates.projectId, /next two weeks/.test(body) ? IDS.project(13) : null, `nothing open is opened: ${body}`);
+  }
+  t = T(); t.comments.push(say("c9", 13, "2031-03-09T11:00:00Z", {}));
   let p = plan(t, { overrides: { updatesProjectId: IDS.project(6) } }); assert.equal(p.updates.projectId, IDS.project(6));
   p = plan(t, { overrides: { updatesProjectId: IDS.project(10) } }); assert.deepEqual(p.flags.overrideRejected, ["updatesProjectId"]);
 });
@@ -276,16 +273,33 @@ ok("past", () => {
   assert.equal(plan(t).past.variant, "nothread", "the newest message is not the manager's");
   assert.equal(plan(T(), { now: Date.parse("2031-04-10T05:00:00Z") }).past.variant, "nothread", "older than 30 days");
   t = T(); t.past_project_summary[0].released_amount = 4e6; assert.equal(plan(t).past.variant, "nothread", "fully released only");
-  t = T(); t.past_project_summary[0].reason_open = "no progress"; assert.equal(plan(t).past.noProgress, 2);
   t = T(); t.past_project_summary.push({ ...t.past_project_summary[0], id: "p9", code: "PX-09", name: "Studio Establishment works" });
   assert.equal(plan(t).past.searchText, "PX-01", "every word is found twice: the code is typed");
+  // The row that is lit without a thread: one its manager reports as nearly done, else one under way; never one without progress, waiting for an answer or with a note.
+  {
+    const base = { campus: "East Campus", fiscal_year: "FY 29-30", status: "open", approved_amount: 4e6, released_amount: 4e6, pm_user_id: IDS.user(2), reason_open: "In Progress" };
+    const show = (...more) => { const u = T(); u.past_project_updates = []; u.past_project_summary = [u.past_project_summary[1], ...more.map((m, i) => ({ ...base, id: `s${i}`, code: `S-${i}`, name: `Works ${i}`, ...m }))]; return plan(u).past.show; };
+    assert.equal(show(), null, "only one without progress: no row is lit");
+    assert.equal(show({ status_pct: 70, days_since_followup: 5 }, { status_pct: 95, days_since_followup: 9 }, {}), "s1", "the furthest along");
+    assert.equal(show({ status_pct: 100, days_since_followup: 60 }, { status_pct: 80, days_since_followup: 9 }), "s1", "one followed up within 30 days first");
+    assert.equal(show({ status_pct: 10, days_since_followup: 2 }, { released_amount: 2e6 }, { released_amount: 4e6 }), "s2", "a report of 10 % is not shown; then the one with the most released");
+    assert.equal(show({ status_pct: 95, status_pending_since: "2031-03-01T00:00:00Z" }, { status_pct: 60 }), "s1", "one that owes no answer first");
+    assert.equal(show({ status_pct: 95, status_pending_since: "2031-03-01T00:00:00Z" }), "s0", "but every one may have been asked at once");
+    assert.equal(show({ status_pct: 95, budget_release_date: "2029-06-01" }, { status_pct: 60, budget_release_date: "2030-12-01" }), "s1", "one released within the year first");
+    assert.equal(show({ status_pct: 95, pm_user_id: null }, { status_pct: 95, reason_open: "In Progress | delivery awaited" }, { status_pct: 95, status: "closed" }), null);
+  }
   let q = plan(T(), { overrides: { pastId: IDS.past(2) } }); assert.deepEqual(q.flags.overrideRejected, ["pastId"]);
   // The search: the shortest name word or all-caps token that finds the row alone.
   t = T(); t.past_project_summary[0].name = "Establishment of the QSX Studio"; assert.equal(plan(t).past.searchText, "QSX", "a short all-caps token first");
   // Only a thread whose newest message is the manager's own short note, with no contact detail anywhere (M1).
   const newest = (tt) => tt.past_project_updates.find((m) => m.id === IDS.pastMsg(4));
-  t = T(); newest(t).body = "x".repeat(401); assert.equal(plan(t).past.variant, "nothread", "a newest message over 400 characters");
-  t = T(); newest(t).body = "x".repeat(400); assert.equal(plan(t).past.variant, "thread", "400 characters is still a note");
+  for (const open of ["The order is placed, the delivery is still awaited.", "Two of the five rooms are done, the rest is on hold."]) { t = T(); newest(t).body = open; assert.equal(plan(t).past.variant, "nothread", `about something open: ${open}`); }
+  t = T(); t.past_project_summary[0].reason_open = "In Progress | delivery is awaited"; assert.equal(plan(t).past.variant, "nothread", "nor one whose own row says what is open");
+  t = T(); t.past_project_summary[0].status_pending_since = "2031-02-01T10:00:00Z"; assert.equal(plan(t).past.variant, "nothread", "nor one that still waits for an answer");
+  t = T(); Object.assign(newest(t), { kind: "status", justification: "The survey is completed and the machine is in place.", pct_complete: 10 }); assert.equal(plan(t).past.variant, "nothread", "ten percent is not shown");
+  newest(t).pct_complete = 90; assert.equal(plan(t).past.variant, "thread");
+  t = T(); newest(t).body = "Done. " + "x".repeat(395); assert.equal(plan(t).past.variant, "nothread", "a newest message over 400 characters");
+  t = T(); newest(t).body = "Done. " + "x".repeat(394); assert.equal(plan(t).past.variant, "thread", "400 characters is still a note");
   for (const letter of ["Dear Sir, the items are missing.", "Done. Regards", "From: someone\nSubject: delivery"]) {
     t = T(); newest(t).body = letter; assert.equal(plan(t).past.variant, "nothread", `a forwarded email or letter: ${letter.slice(0, 12)}`);
   }
@@ -324,7 +338,6 @@ ok("gallery", () => {
 ok("report", () => {
   let t = T(); t.board_reports[1].status = "published"; t.board_reports[1].published_at = "2031-03-06T00:00:00Z";
   let r = plan(t).report; assert.equal(r.variant, "published"); assert.equal(r.kind, "published");
-  t = T(); t.board_reports[1].figures.attention.released_before_approval = []; assert.equal(plan(t).report.variant, "nothing");
   t = T(); t.board_reports = [t.board_reports[0]]; r = plan(t).report; assert.equal(r.variant, "baselines"); assert.equal(r.id, null);
   t = T(); t.board_reports = []; assert.equal(plan(t).report.variant, "none");
   t = T(); t.board_reports.push({ ...t.board_reports[1], id: "r3", period: "2031-01-01", status: "published", published_at: "2031-02-02T00:00:00Z" });
@@ -359,8 +372,8 @@ const FX = JSON.parse(fs.readFileSync(path.join(dir, "fixture-tables.json"), "ut
 const EX = JSON.parse(fs.readFileSync(path.join(dir, "fixture-expect.json"), "utf8"));
 const fctx = (over = {}) => ({ now: FX.meta.takenAt, me: FX.meta.me, testAccounts: FX.meta.testAccountsDetected, overrides: {}, leftOut: 0, failed: 0, ...over });
 const P = selectPlan(FX.tables, fctx());
-// Facts the plan no longer holds (their lines were rewritten on 27 Dec 2026) may still stand in an older expect file.
-const GONE = new Set(["progN", "progClause", "invFull", "relPctText", "relPct", "wbsWide", "testClause", "kicker"]);
+// Facts the plan no longer holds (their lines were rewritten on 27 and 30 Dec 2026) may still stand in an older expect file.
+const GONE = new Set(["progN", "progClause", "invFull", "relPctText", "relPct", "wbsWide", "testClause", "kicker", "criticalOpen", "rowsShown", "delayed", "delayedNoPct", "withPct", "noProgress", "attentionNone"]);
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => !GONE.has(k)).map((k) => [k, o[k]]));
 const same = (got, exp, what) => assert.deepEqual(got, exp, `${what} differs from fixture-expect.json`);
 same(P.asOf.takenAt, EX.takenAt, "takenAt"); same(P.asOf.pktDate, EX.pktDay, "pktDay");
@@ -368,22 +381,21 @@ same(pick(P.dashboard, Object.keys(EX.dashboard).filter((k) => k !== "screen")),
 same(fmtM(P.dashboard.capexTotal), EX.dashboard.screen.capexM, "dashboard screen capexM");
 same(`${P.dashboard.capexCount} projects`, EX.dashboard.screen.capexN, "dashboard screen capexN");
 same(P.investments, pick(EX.investments, Object.keys(EX.investments)), "investments");
-same(P.pdd, EX.pdd, "pdd");
 same(pick(P.payments, ["released", "paidProjects"]), pick(EX.payments, ["released", "paidProjects"]), "payments");
 same(fmtM(P.payments.released), EX.payments.screen.releasedM, "payments screen");
 same(pick(P.cashflow, ["hasRows", "peakMonth", "peakLabel", "monthName", "peaked"]), pick(EX.cashflow, ["hasRows", "peakMonth", "peakLabel", "monthName", "peaked"]), "cashflow");
 same(fmtM(P.cashflow.peakTotal), EX.cashflow.screen.peakM, "cashflow screen");
 same(pick(P.story, Object.keys(EX.story)), EX.story, "story");
-same(P.timeline, EX.timeline, "timeline");
-same(pick(P.performance, Object.keys(EX.performance)), EX.performance, "performance");
-same(pick(P.risks, Object.keys(EX.risks)), EX.risks, "risks");
-same(pick(P.compare, ["campusCount", "defaults", "trio", "tickOps", "columns", "leaders", "leaderVariant"]), EX.compare, "compare");
+same(P.timeline.campus, EX.timeline.campus, "timeline");
+same(pick(P.performance, ["storyShown", "storyOnTime"]), pick(EX.performance, ["storyShown", "storyOnTime"]), "performance");
+same(pick(P.risks, ["total", "open", "critical"]), pick(EX.risks, ["total", "open", "critical"]), "risks");
+same(pick(P.compare, ["campusCount", "defaults", "trio", "tickOps", "columns", "leaders"]), pick(EX.compare, ["campusCount", "defaults", "trio", "tickOps", "columns", "leaders"]), "compare");
 same(pick(P.assign, Object.keys(EX.assign)), EX.assign, "assign");
 same({ testIds: P.users.testIds, rowUsername: P.users.row?.username, rowAssigned: P.users.row?.assigned }, pick(EX.users, ["testIds", "rowUsername", "rowAssigned"]), "users");
 same(pick(P.updates, Object.keys(EX.updates)), EX.updates, "updates");
-same(pick(P.past, Object.keys(EX.past)), EX.past, "past");
+same(pick(P.past, Object.keys(EX.past)), pick(EX.past, Object.keys(EX.past)), "past");
 same({ ...pick(P.gallery, ["total", "campus", "onlyProject", "filteredCount", "variant"]), projectCode: P.gallery.code }, EX.gallery, "gallery");
-same(pick(P.report, Object.keys(EX.report)), EX.report, "report");
+same(pick(P.report, Object.keys(EX.report)), pick(EX.report, Object.keys(EX.report)), "report");
 assert.deepEqual(P.flags.overrideRejected, []);
 assert.deepEqual(JSON.parse(JSON.stringify(P)), P, "fixture plan is JSON");
 

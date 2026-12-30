@@ -22,8 +22,8 @@ export default {
   plan: (tables) => {
     if (!ALL_PROJECTS_ON) return { skip: "the page is not in this version of the portal" };
     const rows = rowsOf(tables), years = byYear(rows), known = years.filter((y) => y.year), t = totals(rows);
-    // The year that lights up: the one with the largest release.
-    const top = [...known].sort((a, b) => b.released - a.released || b.year - a.year)[0];
+    // The year that lights up: the one with the largest release that is not above it.
+    const within = (y) => y.spent + y.ordered <= y.released, top = [...known].sort((a, b) => within(b) - within(a) || b.released - a.released || b.year - a.year)[0];
     return { skip: rows.length ? null : "no SAP project has been read yet", n: t.count, released: t.released, since: known[0]?.year ?? null, last: known.at(-1)?.year ?? null, years: known.length, year: known.length > 1 ? top.year : null, yearLabel: top?.label ?? null };
   },
   slots: {

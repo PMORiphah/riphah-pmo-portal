@@ -10,7 +10,7 @@ import { CHAPTERS } from "./lines.js";
 
 export const START_DELAY = 0.3, GAP = 0.06, LIMIT = 240, GOVERN_AT = 236, CUT_AT = 239.5, COMPACT_AT = 232;   // four minutes since 28 Dec 2026 (was 2:30)
 export const SHORT_HOLD = 0.7;
-export const COMPACT_ORDER = Object.freeze(["s05", "s09", "s16", "s10"]);
+export const COMPACT_ORDER = Object.freeze(["s05", "s09", "s10", "s16"]);
 
 /** Seconds a line of `words` words takes at `wpm`. */
 export function lineSeconds(words, wpm) {

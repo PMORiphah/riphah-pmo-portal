@@ -38,10 +38,6 @@ export default {
     // The largest site: its name and its bars, one per state of delivery.
     const name = () => H.qa(`${SITES} .recharts-surface text`).find((e) => H.hasText(e, p.site));
     const bars = () => H.qa(`${SITES} .recharts-bar-rectangles`).map((g) => g.querySelector(".recharts-bar-rectangle"));
-    // Its card opens at the chart's end, where the other bars are short.
-    const end = (chart) => { const r = name().getBoundingClientRect(); return { x: chart.getBoundingClientRect().right - 250, y: r.top + r.height / 2 }; };
-    // The row and its card; the names beside the card belong to the picture too, so none is cut.
-    const lit = () => { const tip = H.q(TIP), low = tip?.getBoundingClientRect().bottom ?? 0, side = bars()[0]?.getBoundingClientRect().left ?? 0; return [name(), ...bars(), tip, ...H.qa(`${SITES} .recharts-surface text`).filter((e) => { const r = e.getBoundingClientRect(); return r.right <= side + 2 && r.top < low; })]; };
     return {
       page: "inventory",
       beats: [
@@ -50,10 +46,9 @@ export default {
         { nav: "inventory", ready: `${SITES} .recharts-surface`, place: "[data-inv-kpis]", block: "start" },
         // The bars draw in once, in the page's first second and a half: go straight to them.
         { spot: [TOTAL] },
-        // Then the largest site, with its card.
+        // Then the largest site: its name and its bar.
         { word: "largest", frac: 0.6 }, { scroll: `${SITES} .recharts-surface`, block: "center", force: true, when: () => !!p.site },
-        { hover: `${SITES} .recharts-surface`, at: end, when: () => !!p.site, label: "the largest site" },
-        { spot: p.site ? [{ union: lit }] : [SITES] },
+        { spot: p.site ? [{ union: () => [name(), ...bars()] }] : [SITES], pad: 6, view: { max: 1.5 } },
       ],
     };
   },

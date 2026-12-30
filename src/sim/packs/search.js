@@ -31,7 +31,8 @@ export function searchWord(t) {
   for (const w of [...said].sort()) {
     const mine = rows.filter((p) => low(`${p.code} ${p.name} ${p.campus}`).includes(w)), other = sap.filter((s) => low(`${s.sap_id} ${s.description}`).includes(w)).length, rec = recordsWith(w, t), docs = rec.filter((r) => r.type === "document").length;
     if (mine.length > 4) continue;
-    const score = (docs ? 100 : 0) + (rec.length > docs ? 40 : 0) + (other ? 60 : 0) + (mine.length > 1 ? 20 : 0) + Math.min(docs, 3) * 3 - Math.max(0, mine.length + Math.min(other, 6) - 5) * 8;
+    const early = mine.filter((p) => !/review|approved|closed/.test(p.workflow_stage)).length, well = mine.every((p) => p.workflow_stage === "approved" || p.workflow_stage === "closed");   // what it finds stands well (PMO, 30 Dec 2026)
+    const score = (well ? 5 : 0) - early * 30 + (docs ? 100 : 0) + (rec.length > docs ? 40 : 0) + (other ? 60 : 0) + (mine.length > 1 ? 20 : 0) + Math.min(docs, 3) * 3 - Math.max(0, mine.length + Math.min(other, 6) - 5) * 8;
     if (!best || score > best.score) best = { score, word: w, project: mine[0].name, years: other > 0, doc: rec.find((r) => r.type === "document")?.title ?? null, record: rec.find((r) => r.type !== "document")?.title ?? null };
   }
   return best;
@@ -54,8 +55,10 @@ export default {
   steps: (H, p) => {
     const open = () => !!H.q(BOX), more = p.doc || p.record;
     return {
+      page: "proj",
       beats: [
         { say: "s23" },
+        { nav: "proj", ready: '[data-tour="projects-search"]', under: true },   // behind the search: the page the next scene goes on from
         { click: '[data-tour="search-trigger"]', unless: open, label: "Search everything" },
         { wait: INPUT, label: "the search box" },
         { shows: true },
@@ -72,6 +75,6 @@ export default {
       ],
     };
   },
-  guard: { type: [INPUT], click: [{ name: "search", sel: "button", test: (m) => !!m.querySelector('[data-tour="search-trigger"]') }] },
+  guard: { nav: ["proj"], type: [INPUT], click: [{ name: "search", sel: "button", test: (m) => !!m.querySelector('[data-tour="search-trigger"]') }] },
   load: () => import("../../ai/SmartSearch.jsx"),
 };

@@ -3,18 +3,15 @@ import { SAP_ON } from "../../sapFlags.js";
 import { sapDifferences, placeAll } from "../../sapData.js";
 import { sayInt } from "../live/say.js";
 
-const HERO = '[data-page="sap"] [data-page-hero]', COUNT = '[data-tour="sap-count"]', ROW = '[data-sap-diff="{sapKey}"]';
-const full = (v) => Math.round(Number(v) || 0).toLocaleString("en");   // as the page prints an amount
+const HERO = '[data-page="sap"] [data-page-hero]', LIST = '[data-page="sap"] section:last-of-type', ROW = "[data-sap-row]";
+// One column of the first projects, as far as they stand well: a row that is above its release is not lit, nor what comes after it.
+const cells = (n) => () => { const four = [...document.querySelectorAll(ROW)].slice(0, 4), k = four.findIndex((r) => /over by/i.test(r.textContent)); return four.slice(0, k < 0 ? 4 : k).map((r) => r.querySelector(`td:nth-child(${n})`)); };
 const count = (n, one, many) => { const w = ` ${n === 1 ? one : many}`; return { cap: n + w, say: sayInt(n) + w }; };
-// The row that is lit: a difference nobody has explained first, a released figure before a spent one, then the largest.
-const rank = (x) => (x.note ? 4 : 0) + (x.field === "released" ? 0 : 2) + (x.kind === "project" ? 0 : 1);
 
 export function sapPlan(tables) {
   const d = { projects: tables.projects || [], past: tables.past_projects || [], sap: tables.sap_projects || [] };
-  const checked = placeAll(d).filter((s) => s.project || s.past).length, all = sapDifferences(d), open = all.filter((x) => !x.kept);
-  const one = [...open].sort((a, b) => rank(a) - rank(b) || Math.abs(b.diff) - Math.abs(a.diff) || (a.key < b.key ? -1 : 1))[0];
-  return { skip: checked && (tables.sap_syncs || []).length ? null : "no SAP figures have been read yet",
-    checked, n: open.length, kept: all.length - open.length, key: one?.key ?? null, portal: one ? full(one.portal) : null, sap: one ? full(one.value) : null };
+  const placed = placeAll(d), checked = placed.filter((s) => s.project || s.past).length;
+  return { skip: checked && placed.some((s) => s.project) && (tables.sap_syncs || []).length ? null : "no SAP figures have been read yet", checked, agree: !sapDifferences(d).length };
 }
 
 export default {
@@ -27,36 +24,25 @@ export default {
   keys: { sap_projects: ["sap_id"] },
   plan: (tables) => (SAP_ON ? sapPlan(tables) : { skip: "the page is not in this version of the portal" }),
   slots: {
-    sapN: (p) => ({ ...count(p.n, "figure", "figures"), screen: `${p.n} figure${p.n === 1 ? " differs" : "s differ"} between SAP and the portal` }),
     sapChecked: (p) => ({ ...count(p.checked, "project", "projects"), screen: `${p.checked} projects compared` }),
-    sapPair: (p) => ({ cap: p.portal, say: p.portal, screen: { default: p.portal, sap: p.sap } }),
   },
-  vars: (p) => ({ sapKey: p.key }),
   lines: [{ id: "s27", minHold: 5.5,
     main: [
-      { name: "some", when: (p) => p.n > 0, caption: "The portal also checks itself against SAP: {sapChecked} compared, {sapN} to settle.", figures: [`sapChecked@${HERO}`, `sapN@${COUNT}`], checks: [`sapPair@${ROW}`, `sapPair.sap@${ROW}`] },
-      { name: "decided", when: (p) => p.kept > 0, caption: "The portal also checks itself against SAP: {sapChecked} compared, nothing left to settle.", figures: [`sapChecked@${HERO}`] },
-      { name: "agree", caption: "The portal also checks itself against SAP: {sapChecked} compared, and every figure agrees.", figures: [`sapChecked@${HERO}`] },
+      { name: "agree", when: (p) => p.agree, caption: "The portal also checks itself against SAP: {sapChecked} compared, and every figure agrees.", figures: [`sapChecked@${HERO}`] },
+      { name: "main", caption: "The portal also checks itself against SAP: {sapChecked} compared, figure by figure.", figures: [`sapChecked@${HERO}`] },
     ],
     short: "Checked against SAP: {sapChecked} compared.", fallbacks: ["short"], bare: "The portal also checks itself against SAP." }],
-  steps: (H, p) => {
-    const row = H.attr("data-sap-diff", p.key);
-    return {
-      page: "sap",
-      beats: [
-        { say: "s27" },
-        { do: "revealNav", arg: "sap" },
-        { nav: "sap", ready: COUNT },
-        // How many differ and, under it, how many were compared.
-        { spot: [{ union: `${HERO} h2, ${HERO} h2 + div` }], pad: 10, fit: true },
-        ...(p.key ? [
-          // One of them: both figures side by side, then the button that settles it. Nobody has to say what it is for.
-          { word: "compared", frac: 0.6, scroll: row, block: "center" },
-          { spot: [row], pad: 4 },
-        ] : [{ word: "compared", frac: 0.6, spot: ['[data-tour="sap-released"]', '[data-tour="sap-spent"]'] }]),
-      ],
-    };
-  },
+  steps: () => ({
+    page: "sap",
+    beats: [
+      { say: "s27" },
+      { do: "revealNav", arg: "sap" },
+      // The page opens on its list: each project with what SAP has released, spent and ordered. How many figures differ, and the choices about them, stay above the picture.
+      { nav: "sap", ready: ROW, place: LIST, block: "start" },
+      { spot: [{ union: cells(1) }], pad: 4, view: { max: 1.5 } },
+      { word: "figure", frac: 0.8, spot: [{ union: cells(3) }], pad: 4, view: { max: 1.5 } },
+    ],
+  }),
   guard: { nav: ["sap"] },
   load: SAP_ON ? () => import("../../SapCheck.jsx") : undefined,
 };

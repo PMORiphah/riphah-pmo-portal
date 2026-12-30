@@ -31,16 +31,18 @@ const num = (v) => Number(v).toLocaleString("en-US"), pkr = (v) => `PKR ${num(Ma
 const amount = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : `${Math.round(v / 1e3)} thousand`);
 const isNum = (v) => typeof v === "number", isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 const money = (key, what) => ({ key, ok: (a, b) => isNum(a) && isNum(b) && b >= 1000, cap: (a, b) => `${what} now ${amount(b)}`, page: pkr });
-const date = (key, what) => ({ key, ok: (a, b) => isDay(a) && isDay(b), cap: (a, b) => `${what} moved to ${Number(b.slice(8, 10))} ${MONTH_NAMES[b.slice(5, 7) - 1]}`, say: (a, b) => `${what} moved to ${sayDate(b)}`, page: fmtDayGB });
-const STAGES = { pdd_not_submitted: "PDD Not Submitted", identified: "PDD Submitted", df_review: "DF Review", ed_review: "ED Review", mt_review: "MT Review", approved: "Approved", closed: "Closed" };
-// In this order, then the newest: progress made, budget released, dates, other budgets, a project's stage.
+const date = (key, what) => ({ key, ok: (a, b) => isDay(a) && isDay(b), cap: (a, b) => `${what} set to ${Number(b.slice(8, 10))} ${MONTH_NAMES[b.slice(5, 7) - 1]}`, say: (a, b) => `${what} set to ${sayDate(b)}`, page: fmtDayGB });
+const STAGES = { pdd_not_submitted: "PDD Not Submitted", identified: "PDD Submitted", df_review: "DF Review", ed_review: "ED Review", mt_review: "MT Review", approved: "Approved", closed: "Closed" }, STEPS = Object.keys(STAGES);
+// In this order, then the newest: progress made, budget released, actual dates, other budgets, a stage reached. Never a planned date that moved, nor progress that was nil until then.
 const KINDS = [
-  { key: "pct_complete", ok: (a, b) => isNum(a) && isNum(b) && b > a, cap: (a, b) => `progress from ${num(a)} to ${num(b)} percent`, page: num },
+  { key: "pct_complete", ok: (a, b) => isNum(a) && isNum(b) && a > 0 && b > a, cap: (a, b) => `progress from ${num(a)} to ${num(b)} percent`, page: num },
   { ...money("amount_released", "a released budget"), ok: (a, b) => isNum(a) && isNum(b) && b >= 1000 && b > a },
-  date("end_date", "a finish date"), date("start_date", "a start date"), date("actual_end_date", "an actual finish"), date("actual_start_date", "an actual start"), date("budget_release_date", "a release date"),
+  date("actual_end_date", "an actual finish"), date("actual_start_date", "an actual start"), date("budget_release_date", "a release date"),
   money("bac", "an approved budget"), money("df_recommended_amount", "a recommended budget"), money("su_requested_amount", "a requested budget"),
-  { key: "workflow_stage", ok: (a, b) => STAGES[a] && STAGES[b], cap: (a, b) => `a project moved to ${STAGES[b]}`, page: (v) => STAGES[v] },
+  { key: "workflow_stage", ok: (a, b) => STEPS.includes(a) && STEPS.indexOf(b) > STEPS.indexOf(a) && (b !== "closed" || a === "approved"), cap: (a, b) => `a project moved to ${STAGES[b]}`, page: (v) => STAGES[v] },
 ];
+/** Progress that was entered in one leap: such a record is not opened. */
+const leap = (d) => d.changed.includes("pct_complete") && Number(d.new.pct_complete) - Number(d.old.pct_complete) > 50;
 /** The page folds three or more changes of one kind, each within two minutes of the next, into one line: such a change cannot be opened. */
 function folded(row, rows) {
   const t = rows.filter((r) => r.action === row.action && r.entity_type === row.entity_type).map(at).sort((a, b) => a - b), i = t.indexOf(at(row));
@@ -61,7 +63,7 @@ export default {
     const rows = tables.activity_log || [], sent = tables.notifications_log || [], picks = [];
     for (const r of rows) {
       const d = r.details;
-      if (!d || !r.actor_id || ctx.testAccounts.includes(r.actor_id) || folded(r, rows)) continue;
+      if (!d || !r.actor_id || ctx.testAccounts.includes(r.actor_id) || leap(d) || folded(r, rows)) continue;
       const k = KINDS.findIndex(({ key, ok, page }) => d.changed.includes(key) && ok(d.old[key], d.new[key]) && page(d.old[key]) !== page(d.new[key]));
       if (k >= 0) picks.push({ k, at: at(r), id: r.id, from: d.old[KINDS[k].key], to: d.new[KINDS[k].key] });
     }

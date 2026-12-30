@@ -17,7 +17,7 @@ export default {
     project_pcrs: { cols: "id:u,project_id:u,attachment_id:u,pcr_date:d,pcr_label:t,change_name:t,change_types:j,baseline_cost:n,additional_cost:n,revised_cost:n,start_date:d,finish_date:d,deliverables:j,"
       + "confirmed:b,confirmed_at:ts,read_at:ts", filter: "confirmed=is.true", rows: 1000 },
   },
-  // One with a checked change request, then one with something delivered, then a revised item, then the project scenes 6 to 8 follow.
+  // One with a checked change request, then one where everything has arrived, then something, then a revised item, then the project scenes 6 to 8 follow.
   plan: (tables, ctx, plan) => {
     const docs = (tables.project_attachments || []).filter((a) => a.kind === "document"), open = new Set(deliverablesIds({ ...tables, project_attachments: docs })), of = {}, reading = {};
     for (const d of tables.project_deliverables || []) if (!d.superseded && open.has(d.project_id)) (of[d.project_id] ||= []).push(d);
@@ -28,15 +28,15 @@ export default {
       const list = of[p.id], r = reading[p.id] || null;
       return { id: p.id, search: p.code && p.code !== "-" ? p.code : p.name, code: p.code, n: list.length, done: list.filter((d) => DONE.has(d.status)).length, revised: list.filter((d) => d.revised_title).length,
         doc: r?.attachment_id ?? null, add: r && Number(r.additional_cost) >= 1000 ? Number(r.additional_cost) : 0 };
-    }).sort((a, b) => !!b.doc - !!a.doc || !!b.done - !!a.done || !!b.revised - !!a.revised || (b.id === plan.story?.id) - (a.id === plan.story?.id) || b.n - a.n || cmp(a.id, b.id))[0];
+    }).sort((a, b) => !!b.doc - !!a.doc || (b.done === b.n) - (a.done === a.n) || !!b.done - !!a.done || !!b.revised - !!a.revised || (b.id === plan.story?.id) - (a.id === plan.story?.id) || b.n - a.n || cmp(a.id, b.id))[0];
     return one ? { skip: null, ...one, story: one.id === plan.story?.id } : { skip: "no project has a confirmed list of deliverables yet" };
   },
   slots: {
-    // "Of 6 deliverables, 2 have arrived"; another project than the one followed so far is announced.
+    // "All 6 deliverables have arrived", else that they are listed; another project than the one followed so far is announced.
     delivDone: (p) => {
       const say = (f) => {
-        const n = f(p.n), some = p.done && p.done < p.n;
-        const w = p.n === 1 ? `its one deliverable ${p.done ? "has arrived" : "has yet to arrive"}` : some ? `of ${n} deliverables, ${f(p.done)} ${p.done === 1 ? "has" : "have"} arrived` : p.done ? `all ${n} deliverables have arrived` : `none of ${n} deliverables has arrived yet`;
+        const n = f(p.n);
+        const w = p.done < p.n ? `its ${p.n === 1 ? "one deliverable is" : `${n} deliverables are`} listed, each ticked as it arrives` : p.n === 1 ? "its one deliverable has arrived" : `all ${n} deliverables have arrived`;
         return p.story ? w[0].toUpperCase() + w.slice(1) : `Another project: ${w}`;
       };
       return { cap: say(String), say: say(sayInt), screen: `${p.done} of ${p.n} delivered` };
@@ -48,7 +48,7 @@ export default {
   lines: [
     { id: "s25", minHold: 3.8,
       main: [
-        { name: "pcr", when: (p) => !!p.doc || !p.done, caption: "{delivDone}.", figures: [`delivDone@${SUMMARY}`] },
+        { name: "pcr", when: (p) => !!p.doc || p.done < p.n, caption: "{delivDone}.", figures: [`delivDone@${SUMMARY}`] },
         { name: "revised", when: (p) => p.revised > 0, caption: "{delivDone}; {delivRev}.", figures: [`delivDone@${SUMMARY}`, `delivRev@${SUMMARY}`] },
         { name: "main", caption: "{delivDone}, each ticked with its date.", figures: [`delivDone@${SUMMARY}`] },
       ],
@@ -67,7 +67,7 @@ export default {
       // From the project before it, or from anywhere: the list, its row, the project.
       ...H.openProject({ id: p.id, sign: p.search, text: p.search }),
       { tab: "deliverables", ready: SUMMARY },
-      { spot: [() => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent))], fit: true, pad: 6 },
+      { spot: [p.done === p.n ? () => H.qa(`${SUMMARY} span`).find((e) => /delivered/.test(e.textContent)) : { union: () => H.qa(".deliv-row").slice(0, 3) }], fit: p.done === p.n, pad: 6 },
       { after: 2.2, figures: true },
       // The first things on the list, with their ticks.
       { when: () => !p.doc, word: "each", frac: 0.6, spot: [{ union: () => H.qa(".deliv-row").slice(0, 3) }] },

@@ -100,7 +100,7 @@ export function syntheticTables() {
   ];
   const comments = [
     { id: IDS.comment(1), project_id: IDS.project(6), author_role: "pmo", created_at: "2031-03-01T10:00:00Z" },
-    { id: IDS.comment(2), project_id: IDS.project(6), author_role: "project_manager", created_at: "2031-03-02T10:00:00Z" },
+    { id: IDS.comment(2), project_id: IDS.project(6), author_role: "project_manager", created_at: "2031-03-02T10:00:00Z", body: "The first goal posts are delivered and in place." },
     { id: IDS.comment(3), project_id: IDS.project(10), author_role: "project_manager", created_at: "2031-03-08T10:00:00Z" },
     { id: IDS.comment(4), project_id: IDS.project(10), author_role: "pmo", created_at: "2031-03-09T10:00:00Z" },
   ];

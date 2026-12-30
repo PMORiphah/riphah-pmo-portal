@@ -9,8 +9,11 @@
 //   fallbacks: "short" = the entry's short as a full candidate, keeping the figures of the slots it says.
 //   bare: the figure-free last resort ("short" = the short text, which then has no slot).
 //   figures: spoken slots checked on screen; checks: silent checks (kept on the short candidate too).
-//   Selectors may use {storyId} {reviewer} {cell} {rowId} {A} {R} {S} {T} {assignCampus} {username}
+//   Selectors may use {storyId} {cell} {rowId} {A} {R} {S} {assignCampus} {username}
 //   {reportId} {galleryCampus} {firstPhotoId}, filled from the plan by build.js.
+//
+// What is said here is shown to senior management (PMO, 30 Dec 2026): no sentence speaks of what is late, missing, undecided or behind, and none
+// names a weakest site. Lights and close pictures (scenes.js, packs/) keep to the same rule. scripts/sim/live/wording.test.mjs reads every variant.
 
 import { PACKS, PACK_LINES } from "../packs/index.js";
 import { PAST_LABEL } from "../../allProjects/flags.js";
@@ -39,15 +42,13 @@ export const TITLES = Object.freeze({ portal: "Riphah PMO Portal", 0: "Opening",
 
 const HERO = '[data-tour="hero-total"]';
 const PCD = '[data-kpi="pcds_received"]';
-const NOT_IN = 'pddNot@[data-kpi="pdd_not_submitted"]';
 const PAID = 'paidClause@[data-kpi="payments_made"]', RELEASED = '@[data-kpi="budget_released"]';
 const STATE = ['stageWord@[data-tour="detail-badges"] > :first-child', 'releasedState@[data-strip="released"]',
   'releasedState.approved@[data-tour="detail-approved"]', 'pct@[data-strip="progress"]'];
 const PCT = 'tag.pct@tr[data-project-id="{storyId}"] td[data-col="pct"]';
 const H2H = (c, metric) => `[data-tour="compare-h2h-grid"] [data-campus="{${c}}"] [data-metric="${metric}"]`;
 const CALENDAR = "One calendar for every project.";
-const RED = { both: " Red is overdue, or no PDD yet.", late: " Red is overdue.", pdd: " Red means no PDD yet.", neither: "" };
-const redOf = (p) => (p.timeline.anyLate && p.timeline.anyPdd ? "both" : p.timeline.anyLate ? "late" : p.timeline.anyPdd ? "pdd" : "neither");
+const COLOURS = " Colours show how each project stands.";
 const NO_STORY = "Scene 7 is left out: no project qualifies as the story project.";
 const FEW_CAMPUSES = "Scenes 12 and 13 are left out: fewer than two campuses to compare.";
 const MANAGERS = "each site names its managers.";
@@ -81,20 +82,10 @@ const OWN = [
     ],
     short: "Investments sit apart.", fallbacks: [], bare: "Investments sit apart, never mixed into these totals." },
 
-  // ── 3 PDD Status ─────────────────────────────────────────────────────────
-  { id: "s03", scene: 3, minHold: 6.0,
-    main: [
-      { name: "allSubmittedNone", when: (p) => p.pdd.notSubmitted === 0 && !p.pdd.reviewer,
-        caption: "Every project has submitted its PDD, and none waits with a reviewer.", short: "Every project has submitted its PDD.", checks: [NOT_IN] },
-      { name: "allSubmitted", when: (p) => p.pdd.notSubmitted === 0,
-        caption: "Every project has submitted its PDD; {revAre} with {holder}.", short: "Every project has submitted its PDD.",
-        figures: ['revAre@[data-kpi="{reviewer}"]'], checks: [NOT_IN] },
-      { name: "noReviewer", when: (p) => !p.pdd.reviewer, caption: "{pddNot}; none waits with a reviewer.", figures: [NOT_IN] },
-      { name: "reviewer", caption: "{pddNot}; {revAre} with {holder}.",
-        figures: [NOT_IN, 'revAre@[data-kpi="{reviewer}"]'] },
-    ],
-    short: "{pddNot}.", fallbacks: ["short"],
-    bare: "Every project's PDD is followed to approval." },
+  // ── 3 PDD Status: the way every proposal goes, the same on every day ──────
+  { id: "s03", scene: 3, minHold: 5.0,
+    main: [{ name: "main", caption: "Every project's PDD is followed to approval." }],
+    short: "Every project's PDD is followed to approval.", fallbacks: [], bare: "short" },
 
   // ── 4 Budget: approved, released, paid ───────────────────────────────────
   { id: "s04", scene: 4, minHold: 7.4,
@@ -137,6 +128,7 @@ const OWN = [
   { id: "s07", scene: 7, minHold: 5.2, skipWhen: (p) => !p.story, skipNote: NO_STORY,
     main: [
       { name: "empty", when: (p) => p.story.docCount === 0, caption: "Its papers have a place here; none is filed yet.", short: "Its papers have a place here." },
+      { name: "plain", when: (p) => p.story.releasedState === "none", caption: "Its papers are filed here. {stageWord}, {pct} done.", figures: [STATE[0], STATE[3]] },
       { name: "filed", caption: "Its papers are filed here. {stageWord}, {releasedState}, {pct} done.", figures: STATE },
     ],
     short: "Its papers are filed here.", fallbacks: [], bare: "short" },
@@ -154,25 +146,19 @@ const OWN = [
   // ── 9 Timeline ───────────────────────────────────────────────────────────
   { id: "s09", scene: 9, minHold: 7.0,
     main: [
-      ...Object.keys(RED).map((k) => ({ name: k, when: (p) => !!p.story?.endDate && redOf(p) === k,
-        caption: `${CALENDAR}${RED[k]} This one {due} {endDay}.`, short: CALENDAR + RED[k], figures: ['endDay@[data-tour="timeline-card"]'] })),
-      ...Object.keys(RED).map((k) => ({ name: `${k}NoStory`, when: (p) => redOf(p) === k, caption: CALENDAR + RED[k] })),
+      { name: "due", when: (p) => !!p.story?.endDate && !p.story.endPassed, caption: `${CALENDAR}${COLOURS} This one is due {endDay}.`, short: CALENDAR + COLOURS,
+        figures: ['endDay@[data-tour="timeline-card"]'] },
+      { name: "noStory", caption: CALENDAR + COLOURS },
     ],
     short: CALENDAR, fallbacks: ["short"], bare: CALENDAR },
 
-  // ── 10 Performance: whether projects run on time, and how many report the progress that tells it ──
+  // ── 10 Performance ───────────────────────────────────────────────────────
   { id: "s10", scene: 10, minHold: 5.6,
     main: [
-      { name: "late", when: (p) => onSchedule(p) && ["most", "all"].includes(p.performance.variant),
-        caption: "Is our project on schedule? Yes. {lateMost} projects marked delayed have reported no progress yet.", short: "Is our project on schedule? Yes.", figures: [PCT] },
-      { name: "all", when: (p) => onSchedule(p) && p.performance.withPct === p.performance.rowsShown,
+      { name: "all", when: (p) => onSchedule(p) && p.performance.allReport,
         caption: "Is our project on schedule? Yes. And every one of these projects reports its progress.", short: "Is our project on schedule? Yes.", figures: [PCT] },
-      { name: "count", when: (p) => onSchedule(p), caption: "Is our project on schedule? Yes. And {withPct} of {rowsShown} report their progress.",
+      { name: "table", when: (p) => onSchedule(p), caption: "Is our project on schedule? Yes. One table shows it for every project.",
         short: "Is our project on schedule? Yes.", figures: [PCT] },
-      { name: "lateNoStory", when: (p) => ["most", "all"].includes(p.performance.variant),
-        caption: "Which projects are on schedule? {lateMost} projects marked delayed have reported no progress yet." },
-      { name: "countNoStory", when: (p) => p.performance.withPct > 0,
-        caption: "Which projects are on schedule? {withPct} of {rowsShown} report the progress that tells us." },
       { name: "plain", caption: "Which projects are on schedule, and within budget? One table tells us." },
     ],
     short: "Which projects are on schedule?", fallbacks: [],
@@ -183,6 +169,7 @@ const OWN = [
     main: [
       { name: "empty", when: (p) => p.risks.total === 0, caption: "What could go wrong? No risk is recorded yet." },
       { name: "allClosed", when: (p) => p.risks.open === 0, caption: "What could go wrong? Every recorded risk is closed or mitigated.", checks: ['openN@[data-tour="risk-header"]'] },
+      { name: "critical", when: (p) => p.risks.critical > 0, caption: "What could go wrong? Every risk, by probability and impact." },
       { name: "open", caption: "What could go wrong? {openN}, {critN}.",
         figures: ['openN@[data-tour="risk-header"]', 'critN@[data-tour="risk-header"]'] },
     ],
@@ -199,9 +186,8 @@ const OWN = [
   { id: "s12b", scene: 12, minHold: 6.4, skipWhen: (p) => p.compare.columns.length < 2, skipNote: FEW_CAMPUSES,
     main: [
       { name: "tie", when: (p) => p.compare.leaderVariant === "tie", caption: `Approved and released budget, one beside the other; ${MANAGERS}` },
-      { name: "AR_T", when: (p) => p.compare.leaderVariant === "AR_T",
-        caption: `{A} leads on approved and released budget; {T} has released the smallest share. Each site names its managers.`,
-        figures: [`A@${H2H("A", "Approved")}`, `A.released@${H2H("A", "Released")}`, `T@${H2H("T", "Released")}`] },
+      { name: "AR", when: (p) => p.compare.leaderVariant === "AR", caption: `{A} leads on approved and released budget; ${MANAGERS}`,
+        figures: [`A@${H2H("A", "Approved")}`, `A.released@${H2H("A", "Released")}`] },
       { name: "AR_S", when: (p) => p.compare.leaderVariant === "AR_S",
         caption: `{A} leads on approved and released budget, {S} on the share released; ${MANAGERS}`,
         figures: [`A@${H2H("A", "Approved")}`, `A.released@${H2H("A", "Released")}`, `S@${H2H("S", "Released")}`] },
@@ -252,15 +238,9 @@ const OWN = [
   // ── 16 Past Projects ─────────────────────────────────────────────────────
   { id: "s16", scene: 16, minHold: 6.8,
     main: [
-      { name: "nothreadNone", when: (p) => p.past.variant === "nothread" && p.past.noProgress === 0, minHold: 5.0,
-        caption: "Earlier years are followed too: {pastOpen}.", figures: ['pastOpen@[data-card="still-open"]'] },
       { name: "nothread", when: (p) => p.past.variant === "nothread", minHold: 5.0,
-        caption: "Earlier years are followed too: {pastOpen}, {noProg} without progress.",
-        figures: ['pastOpen@[data-card="still-open"]', 'noProg@[data-card="no-progress"]'] },
-      { name: "threadNone", when: (p) => p.past.noProgress === 0,
-        caption: "Earlier years are followed too: {pastOpen}. Here, the manager replies.", figures: ['pastOpen@[data-card="still-open"]'] },
-      { name: "thread", caption: "Earlier years are followed too: {pastOpen}, {noProg} without progress. Here, the manager replies.",
-        figures: ['pastOpen@[data-card="still-open"]', 'noProg@[data-card="no-progress"]'] },
+        caption: "Earlier years are followed too: {pastOpen}.", figures: ['pastOpen@[data-card="still-open"]'] },
+      { name: "thread", caption: "Earlier years are followed too: {pastOpen}. Here, the manager replies.", figures: ['pastOpen@[data-card="still-open"]'] },
     ],
     short: "Earlier years too: {pastOpen}.", fallbacks: ["short"], bare: "Earlier years are followed too." },
 
@@ -280,17 +260,12 @@ const OWN = [
   // ── 18 Monthly Report ────────────────────────────────────────────────────
   { id: "s18", scene: 18, minHold: 6.4,
     main: [
-      { name: "publishedClear", when: (p) => p.report.variant === "published" && p.report.attentionNone,
-        caption: "Every month becomes a board report. {Month}'s is published, with nothing outstanding.", figures: ['Month@[data-report="{reportId}"]'] },
       { name: "published", when: (p) => p.report.variant === "published",
-        caption: "Every month becomes a board report. {Month}'s is published, and flags what needs attention.", figures: ['Month@[data-report="{reportId}"]'] },
-      { name: "nothing", when: (p) => p.report.variant === "nothing",
-        caption: "Every month becomes a board report. {Month}'s is in draft, with nothing outstanding.", figures: ['Month@[data-report="{reportId}"]'] },
+        caption: "Every month becomes a board report. {Month}'s is published, ready to share.", figures: ['Month@[data-report="{reportId}"]'] },
       { name: "baselines", when: (p) => p.report.variant === "baselines",
         caption: "Every month becomes a board report. The starting figures are in; the first is yet to be drafted." },
       { name: "none", when: (p) => p.report.variant === "none", caption: "Every month becomes a board report. The first is yet to be drafted." },
-      { name: "draft", caption: "Every month becomes a board report. {Month}'s is in draft, and flags what needs attention.",
-        figures: ['Month@[data-report="{reportId}"]'] },
+      { name: "draft", caption: "Every month becomes a board report. {Month}'s is in draft.", figures: ['Month@[data-report="{reportId}"]'] },
     ],
     short: "Every month becomes a board report.", fallbacks: [], bare: "short" },
 

@@ -27,15 +27,15 @@ export default {
       { name: "waiting", when: (p) => p.done === 0, caption: "And what will they bring? {benWait}; each appears here once it is completed.", short: "And what will they bring? {benWait}.", figures: ['benWait@[data-tour="benefits-sub"]'] },
       { name: "main", caption: "{benDone} expected to bring {benBring}.", figures: [`benDone@${COUNT}`] },
     ],
-    short: "What each completed project should bring is kept here.", fallbacks: [], bare: "short" }],
+    short: "What each completed project should bring is kept here.", fallbacks: [], bare: "What each completed project should bring is kept here." }],
   steps: (H, p) => ({
     page: "benefits",
     beats: [
       { say: "s30" },
       { do: "revealNav", arg: "benefits" },
       { nav: "benefits", ready: COUNT },
-      // The headline and the line under it, as the page prints them.
-      { spot: [{ union: `${COUNT}, [data-tour="benefits-sub"]` }], pad: 10, fit: true },
+      // The headline; with nothing completed so far, the line under it, which has the number.
+      { spot: [p.done ? COUNT : { union: `${COUNT}, [data-tour="benefits-sub"]` }], pad: 10, fit: true, view: "whole" },
       ...(p.done ? [
         // The headline counts up, then the ring: each slice steps out as its benefit is named.
         { word: "expected", frac: 0.45, scroll: MIX, block: "center" },
