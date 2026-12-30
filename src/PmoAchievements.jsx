@@ -541,10 +541,6 @@ function MilestoneRibbon({ T, compact, dots, today, isCurrent, onOpen, anim }) {
   const nowM = isCurrent ? fyMonth(today) : 12;
   const td = new Date(today + "T00:00:00"), dayFrac = (td.getDate() - 0.5) / new Date(td.getFullYear(), td.getMonth() + 1, 0).getDate();
   const MED = compact ? 22 : 26, CAP = compact ? 6 : 9;
-  const perRow = compact ? 2 : 3;
-  // Medal room per row of months (a phone half-year with nothing in it stays short).
-  const medalsHOf = (m0, m1) => { const rows = Math.max(0, ...byM.slice(m0, m1).map(l => Math.ceil((Math.min(l.length, CAP) + (l.length > CAP ? 1 : 0)) / perRow)));
-    return rows ? rows * (MED + 5) + 4 : 4; };
   const busiest = byM.reduce((b, l, i) => l.length > byM[b].length ? i : b, 0);
   const busiestUnique = byM[busiest].length > 1 && byM.filter(l => l.length === byM[busiest].length).length === 1;
   const halves = compact ? [[0, 6], [6, 12]] : [[0, 12]];
@@ -559,8 +555,9 @@ function MilestoneRibbon({ T, compact, dots, today, isCurrent, onOpen, anim }) {
             const shown = list.slice(0, CAP), more = list.length - shown.length;
             const lead = list.length ? (CATS[list[list.length - 1].category] || CATS.other).color : null;
             return (
-              <div key={i} style={{ minWidth: 0, display: "flex", flexDirection: "column", paddingBottom: now ? 14 : 0 }}>
-                <div style={{ height: medalsHOf(m0, m1), display: "flex", flexWrap: "wrap-reverse", alignContent: "flex-start", justifyContent: "center", gap: 5, padding: "0 2px 4px" }}>
+              <div key={i} style={{ minWidth: 0, display: "flex", flexDirection: "column", paddingBottom: nowM >= m0 && nowM < m1 ? 14 : 0 }}>
+                {/* As high as the fullest month needs at this width (two or three medals fit side by side); a half-year without medals stays short. */}
+                <div style={{ flex: "1 0 auto", display: "flex", flexWrap: "wrap-reverse", alignContent: "flex-start", justifyContent: "center", gap: 5, padding: list.length ? "5px 2px 4px" : "0 2px 4px" }}>
                   {shown.map((a, k) => {
                     const c = CATS[a.category] || CATS.other, Icon = c.icon, on = hot === a.id;
                     return (
