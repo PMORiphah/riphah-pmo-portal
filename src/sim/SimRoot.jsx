@@ -119,8 +119,8 @@ export async function portalReady(plan, alive) {
       await tick(150);
       continue;
     }
-    const dialog = appRoot()?.querySelector('[role="dialog"]');
-    if (dialog) {
+    // The portal draws its windows beside the App's root, in the body; the film's own layers stand outside the body.
+    if ([...document.body.querySelectorAll('[role="dialog"]')].some((d) => d.offsetWidth > 60)) {
       detail = "a dialog is open over the dashboard";
       try { guard.check("key", null, { scene: "ready", key: "Escape" }); } catch { /* recorded */ }
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

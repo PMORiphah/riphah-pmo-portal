@@ -137,6 +137,8 @@ ok("story candidates, fallbacks and overrides", () => {
   t = T(); t.project_task_rollup = [{ project_id: IDS.project(1), task_count: 3 }, { project_id: IDS.project(2), task_count: 1 }];
   assert.equal(plan(t).wbs.tasks, 3, "the roll-up counts until the rows are read");
   t = T(); t.project_task_rollup = [{ project_id: IDS.project(13), task_count: 5 }]; assert.equal(plan(t).story.id, IDS.project(13), "a project with planned tasks is preferred");
+  t.project_task_rollup[0].tasks_end = "2031-03-10"; assert.equal(plan(t).story.id, IDS.project(13), "its last task ends today: still a candidate");
+  t.project_task_rollup[0].tasks_end = "2031-03-09"; assert.equal(plan(t).story.id, IDS.project(1), "its tasks have run out: red on the Timeline, so another project is followed");
   let p = plan(T(), { overrides: { storyId: IDS.project(13) } }); assert.equal(p.story.id, IDS.project(13)); assert.deepEqual(p.flags.overrideRejected, []);
   p = plan(T(), { overrides: { storyId: IDS.project(5) } }); assert.equal(p.story.kind, "closed", "a closed candidate may be chosen");
   p = plan(T(), { overrides: { storyId: IDS.project(2) } }); assert.equal(p.story.id, IDS.project(1)); assert.deepEqual(p.flags.overrideRejected, ["storyId"]);
@@ -151,6 +153,12 @@ ok("aliasOf", () => {
   assert.deepEqual(aliasOf({ name: "Procurement of Lab Kits for Year One", campus: "Q" }), { alias: "Lab Kits for Year", token: null });
   assert.deepEqual(aliasOf({ name: "KIOSK Cabin Q-9", campus: "Q-9" }), { alias: "KIOSK Cabin Q-9", token: "KIOSK" });
   assert.deepEqual(aliasOf({ name: "Main Gate QRS works", campus: "QRS" }), { alias: "Main Gate QRS works", token: "QRS" }, "the campus itself is a last resort token");
+  const name = (n) => aliasOf({ name: n, campus: "Far Campus" }).alias;   // read aloud, and may end a sentence
+  assert.equal(name("Development of Depart. lib. XQZ"), "Development of Departmental library", "short forms are written out, no stop at the end");
+  assert.equal(name("Renov.of Boys Common Rooms"), "Boys Common Rooms"); assert.equal(name("Upgrad of Hosp Facilities (Ph2)"), "Hospital Facilities");
+  assert.equal(name("Construction of New cafeteria hall and Common Room"), "New cafeteria hall", "never ends in “and”"); assert.equal(name("Roof Treatment of Library, Block C"), "Roof Treatment of Library");
+  assert.equal(name("Repair & Upgradation of Demo Rooms"), "Repair & Upgradation of Demo Rooms"); assert.equal(name("Provision of 8 × 40 ft containers for offices"), "Provision of 8 × 40 ft containers");
+  assert.equal(name("Data Center Tier 3"), "Data Center Tier 3", "a whole name keeps its number"); assert.equal(name("Workstations"), "Workstations");
 });
 
 ok("timeline", () => {
