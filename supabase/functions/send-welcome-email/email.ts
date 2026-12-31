@@ -2,8 +2,8 @@
 // Pure: no Deno or browser APIs, so the portal renders the same preview the
 // edge function sends (User Management → Welcome email imports this file).
 //
-// It shows the login page with numbered pointers, what to do right after the
-// first sign-in (the 2-minute tour, changing the password), what a project
+// It shows the sign-in page with numbered pointers, what to do right after the
+// first sign-in (the tour, changing the password), what a project
 // manager does in the portal (only what RLS lets a PM do: WBS, deliverable
 // ticks, Updates, past-project replies; no uploads, no project edits) and the
 // person's own projects.
@@ -16,9 +16,9 @@
 //    projects (no projects of their own), told what they can see and do
 //    instead of a project manager's tasks and project tables.
 
-// Tours are switched off in the portal (src/pauseFlags.js, PMO, 23 Dec 2026), so the email leaves them out, with the
-// two screenshots that point at them. Set back to true with TOURS_ON there, then redeploy send-welcome-email.
-const TOURS_ON = false;
+// The tours are live since 31 Dec 2026. If they are switched off in the portal (src/pauseFlags.js), set this to false as well and
+// redeploy send-welcome-email: the email then leaves them out, with the pictures that point at them.
+const TOURS_ON = true;
 
 export type WelcomeProject = { code?: string | null; name: string; campus?: string | null; workflow_stage?: string | null; start_date?: string | null };
 export type PastProject = { code?: string | null; name: string; fiscal_year?: string | null; campus?: string | null };
@@ -90,7 +90,7 @@ export function composeWelcome(a: WelcomeInput) {
   const subject = "Welcome to the PMO Portal: your account is ready";
   const preheader = google
     ? "Your PMO Portal account is ready. Sign in with your Riphah Google account: no password needed."
-    : `Your PMO Portal account is ready. Sign in as ${a.username}${TOURS_ON ? ", change your password and take the 2-minute tour" : " and change your password"}.`;
+    : `Your PMO Portal account is ready. Sign in as ${a.username}${TOURS_ON ? ", change your password and take the short tour" : " and change your password"}.`;
   const projWord = `${n} project${n === 1 ? "" : "s"}`;
 
   // ── pieces ────────────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ export function composeWelcome(a: WelcomeInput) {
     `<div class="dsk">${picture(file, alt)}</div>`
     + `<!--[if !mso]><!--><div class="mob" style="display:none;max-height:0;overflow:hidden;">${phone.map((m, i) => picture(m, alt, i ? "margin-top:10px;" : "")).join("")}</div><!--<![endif]-->`;
   // Inline references to the numbered pointers in the screenshots: ① ② ③.
-  const CIRCLED: Record<string, string> = { "1": "&#9312;", "2": "&#9313;", "3": "&#9314;", "4": "&#9315;", "5": "&#9316;" };
+  const CIRCLED: Record<string, string> = { "1": "&#9312;", "2": "&#9313;", "3": "&#9314;" };
   const pill = (t: string) => `<b style="color:#B8741A;font-size:17px;line-height:1;">${CIRCLED[t] ?? t}</b>`;
   const mono = (t: string) =>
     `<span style="display:inline-block;font:700 15px Consolas,Menlo,monospace;color:${INK};background:#ffffff;border:1px solid ${LINE};border-radius:6px;padding:4px 10px;letter-spacing:0.3px;white-space:nowrap;">${esc(t)}</span>`;
@@ -193,20 +193,21 @@ ${pastShown.map(r => `<tr><td style="${td}white-space:nowrap;font-family:Consola
 
   // Google sign-in (no password anywhere in the email).
   const googleStep = `${stepHead("1", "Sign in with Google", "Works on a computer, an iPhone or an Android phone")}
-${shot("google-signin.jpg", "The PMO Portal sign-in page: 1 Sign in with Google", ["google-signin-m.jpg"])}
-${p(`Press <b>Sign in with Google</b> ${pill("1")} and choose your Riphah account${gmail ? ` <b>${esc(gmail)}</b>` : ""} (Google may ask you to confirm it is you). That is all: there is no password to remember, and on your own computer or phone you stay signed in. Only Riphah accounts that the PMO has added can sign in.`, "margin-top:16px;")}`;
+${shot("google-signin.jpg", "The PMO Portal sign-in page: 1 tick I am human, 2 Sign in with Google", ["google-signin-m.jpg"])}
+${p(`Tick <b>I am human</b> ${pill("1")}, press <b>Sign in with Google</b> ${pill("2")} and choose your Riphah account${gmail ? ` <b>${esc(gmail)}</b>` : ""} (Google may ask you to confirm it is you). That is all: there is no password to remember, and on your own computer or phone you stay signed in. Only Riphah accounts that the PMO has added can sign in.`, "margin-top:16px;")}`;
+  const again = "You can take it again any time: on a computer with the small star beside your name at the bottom left, on a phone under <b>More</b>, <b>Take the tour</b>.";
   const tourText = viewer
-    ? "On a computer, the portal assistant greets you and offers a short guided tour of the dashboard and the main pages. Press <b>Start tour</b>. You can take it again any time from <b>Take the tour</b> at the bottom of the left menu. The tour runs on a computer, not on a phone."
-    : "On a computer, the portal assistant greets you and offers a short guided tour: your projects, a project&rsquo;s page (financials, timeline, WBS, documents), how to post updates and how to reach the PMO. Press <b>Start tour</b>. You can take it again any time from <b>Take the tour</b> at the bottom of the left menu. The tour runs on a computer, not on a phone.";
-  const afterGoogle = !TOURS_ON ? "" : `${stepHead("2", "Right after you sign in", viewer ? "Let the assistant show you around" : "Take the 2-minute tour")}
-${viewer ? "" : `${picture("tour-m.jpg", "The portal assistant offers the 2-minute tour")}`}
+    ? `The portal assistant greets you and offers to show you around: the dashboard and the main pages, one after the other. Press <b>Show me around</b>. It takes three to four minutes on a computer and about two on a phone. ${again}`
+    : `The portal assistant greets you and offers to show you around: your projects, one project opened (financials, timeline, the plan of the work, documents), how to post updates and how to reach the PMO. Press <b>Show me around</b>. It takes about three minutes on a computer and two on a phone. ${again}`;
+  const afterGoogle = !TOURS_ON ? "" : `${stepHead("2", "Right after you sign in", "Let the assistant show you around")}
+${viewer ? "" : `${picture("tour-m.jpg", "The portal assistant offers the tour: Show me around")}`}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:${viewer ? 0 : 18}px;">
-<tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0;">${badge(viewer ? "&#9654;" : "4", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 0;">
+<tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0;">${badge(viewer ? "&#9654;" : "A", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 0;">
 <div style="font:700 15px ${FONT};color:${INK};margin-bottom:3px;">Take the tour</div>
 <div style="font:14px/1.7 ${FONT};color:${BODY};">${tourText}</div>
 </td></tr></table>`;
   const changePassword = `<div style="font:700 15px ${FONT};color:${INK};margin-bottom:3px;">Change your password <span style="font:700 10.5px ${FONT};color:#A15C07;background:#FDF1DC;border-radius:10px;padding:2px 8px;letter-spacing:0.5px;vertical-align:2px;">RECOMMENDED</span></div>
-<div style="font:14px/1.7 ${FONT};color:${BODY};">Your first password was set by the PMO. Press <b>Change password</b> at the bottom of the left menu (on a phone, open the &#9776; menu first) and choose a new one that only you know, at least 8 characters.</div>`;
+<div style="font:14px/1.7 ${FONT};color:${BODY};">Your first password was set by the PMO. On a computer, press the small person beside your name at the bottom left, then <b>Change password</b>; on a phone, tap <b>More</b>, then <b>Change password</b>. Choose a new one that only you know, at least 8 characters.</div>`;
   const last = google && !TOURS_ON ? "2" : "3";       // without the tour a Google sign-in has nothing between signing in and the portal
   // What a viewer finds waiting, in three figures (instead of project tables).
   const tile = (num: number, label: string) => `<td class="col" width="33%" valign="top" style="padding:6px;">
@@ -268,18 +269,18 @@ ${row("Portal", `<a href="${a.portalUrl}" style="color:${NAVY};font-weight:700;t
 </td></tr></table>
 
 ${google ? googleStep : `${stepHead("1", "Sign in", "Works on a computer, an iPhone or an Android phone")}
-${shot("login.jpg", "The PMO Portal login page: 1 username, 2 password, 3 Sign in", ["login-m.jpg"])}
-${p(`Type your username ${pill("1")} and password ${pill("2")}, then press <b>Sign in</b> ${pill("3")}. On your own computer or phone, tick <b>Remember me</b> so you stay signed in. If you forget your password, ask the PMO to reset it.`, "margin-top:16px;")}`}
+${shot("login.jpg", "The PMO Portal sign-in page: 1 tick I am human, 2 username and password, 3 Sign in", ["login-m.jpg"])}
+${p(`Tick <b>I am human</b> ${pill("1")} and press <b>Can&rsquo;t use Google? Use username and password</b>. Type your username and password ${pill("2")}, then press <b>Sign in</b> ${pill("3")}. On your own computer or phone, tick <b>Remember me</b> so you stay signed in. If you forget your password, ask the PMO to reset it.`, "margin-top:16px;")}`}
 
 ${google ? afterGoogle : !TOURS_ON ? `${stepHead("2", "Right after you sign in", "One thing worth doing first")}
 ${changePassword}` : `${stepHead("2", "Right after you sign in", "Two things worth doing first")}
-${shot("after-signin.jpg", "The first screen after sign-in: 4 the 2-minute tour, 5 Change password", ["tour-m.jpg", "password-m.jpg"])}
+${shot("after-signin.jpg", "The first screen after sign-in: A the tour, B your account with Change password", ["tour-m.jpg", "password-m.jpg"])}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px;">
-<tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0 0 16px;">${badge("4", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 16px;">
-<div style="font:700 15px ${FONT};color:${INK};margin-bottom:3px;">Take the 2-minute tour</div>
-<div style="font:14px/1.7 ${FONT};color:${BODY};">On a computer, the portal assistant greets you and offers a short guided tour: your projects, a project&rsquo;s page (financials, timeline, WBS, documents), how to post updates and how to reach the PMO. Press <b>Start tour</b>. You can take it again any time from <b>Take the tour</b> at the bottom of the left menu. The tour runs on a computer, not on a phone.</div>
+<tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0 0 16px;">${badge("A", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 16px;">
+<div style="font:700 15px ${FONT};color:${INK};margin-bottom:3px;">Take the tour</div>
+<div style="font:14px/1.7 ${FONT};color:${BODY};">${tourText}</div>
 </td></tr>
-<tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0;">${badge("5", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 0;">
+<tr><td width="40" valign="top" style="width:40px;min-width:40px;padding:0;">${badge("B", GOLD, INK, 26)}</td><td valign="top" style="padding:2px 0 0;">
 ${changePassword}
 </td></tr></table>`}
 
@@ -293,7 +294,7 @@ ${pastTable}`}
 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px;background:${INK};border-radius:12px;"><tr><td style="padding:20px 22px;">
 <div style="font:700 15px ${FONT};color:#ffffff;margin-bottom:8px;">&#128241; Keep it on your phone</div>
-<div style="font:13.5px/1.75 ${FONT};color:rgba(255,255,255,0.78);"><b style="color:#F3C877;">iPhone:</b> open the portal in Safari, tap Share, then <b style="color:#ffffff;">Add to Home Screen</b>, and open it from the new icon. From the &#9776; menu you can then turn on notifications and Face ID sign-in.<br><b style="color:#F3C877;">Android:</b> open it in Chrome, tap &#8942;, then <b style="color:#ffffff;">Add to Home screen</b>.</div>
+<div style="font:13.5px/1.75 ${FONT};color:rgba(255,255,255,0.78);"><b style="color:#F3C877;">iPhone:</b> open the portal in Safari, tap Share, then <b style="color:#ffffff;">Add to Home Screen</b>, and open it from the new icon. Under <b style="color:#ffffff;">More</b> you can then turn on notifications and Face ID sign-in.<br><b style="color:#F3C877;">Android:</b> open it in Chrome, tap &#8942;, then <b style="color:#ffffff;">Add to Home screen</b>.</div>
 </td></tr></table>
 
 ${p(`Questions? Write to the PMO at <a href="mailto:${esc(contact)}" style="color:${NAVY};font-weight:700;text-decoration:none;">${esc(contact)}</a>, or open <b>Team &amp; About</b> in the portal for our contacts.`, "margin-top:24px;")}
@@ -322,20 +323,20 @@ ${p(`Kind regards,<br><b style="color:${INK};">Project Management Office</b><br>
       "Password: not needed",
       "",
       "1. SIGN IN WITH GOOGLE",
-      "Open the portal, press Sign in with Google and choose your Riphah account. There is no password to remember; on your own device you stay signed in.",
+      "Open the portal, tick I am human, press Sign in with Google and choose your Riphah account. There is no password to remember; on your own device you stay signed in.",
       ...(TOURS_ON ? ["",
       "2. RIGHT AFTER YOU SIGN IN",
-      "- Take the tour: on a computer the portal assistant offers it when you sign in (Start tour). You can take it again from 'Take the tour' at the bottom of the left menu."] : []),
+      "- Take the tour: the portal assistant offers it when you sign in (Show me around). Later: the small star beside your name on a computer, More > Take the tour on a phone."] : []),
     ] : [
       `Username: ${a.username}`,
       `Password: ${a.password ? `${a.password} (temporary: please change it after you sign in)` : "the PMO will share it with you separately"}`,
       "",
       "1. SIGN IN",
-      "Open the portal, type your username and password, then press Sign in. Tick Remember me on your own device.",
+      "Open the portal, tick I am human, press 'Can't use Google? Use username and password', type both and press Sign in. Tick Remember me on your own device.",
       "",
       "2. RIGHT AFTER YOU SIGN IN",
-      ...(TOURS_ON ? ["- Take the 2-minute tour: on a computer the portal assistant offers it when you sign in (Start tour). You can take it again from 'Take the tour' at the bottom of the left menu."] : []),
-      "- Change your password (recommended): 'Change password' at the bottom of the left menu (on a phone, open the menu first).",
+      ...(TOURS_ON ? ["- Take the tour: the portal assistant offers it when you sign in (Show me around). Later: the small star beside your name on a computer, More > Take the tour on a phone."] : []),
+      "- Change your password (recommended): the small person beside your name on a computer, More on a phone, then Change password.",
     ]),
     "",
     ...(viewer ? [

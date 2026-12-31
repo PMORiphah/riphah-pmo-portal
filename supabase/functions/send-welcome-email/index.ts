@@ -32,7 +32,7 @@ type Row = Record<string, unknown>;
 // The screenshots in the email, served from the commit that added them (works
 // before and after a site deploy; the same files are in public/email).
 // b7d851d added the Google sign-in screenshots (the older files are unchanged there).
-const IMG_BASE = "https://raw.githubusercontent.com/PMORiphah/riphah-pmo-portal/b7d851d0481135ed2f6ce4a6cce395e32849412d/public/";
+const IMG_BASE = "https://raw.githubusercontent.com/PMORiphah/riphah-pmo-portal/5b996779af5dc381b9f1741ac22162944a5910e6/public/";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });

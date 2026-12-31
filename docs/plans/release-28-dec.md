@@ -5,7 +5,7 @@ database and real devices are left.
 
 - **Goes live:** the six looks, each with its own budget picture; the project form with Quick update and Add payment; the closed briefing; the four budget
   cards; no Payments Status tab; the approvals pie; SAP Check and the In SAP card; the fixes of 24 Dec.
-- **Stays off in production:** Tours and Simulation, and All Projects, so production keeps the name Past Projects. /preview/ may have them on. (As of 28 Dec. Since then All Projects, 29 Dec, and the Simulation, 30 Dec, are live; the tours are not.)
+- **Stays off in production:** Tours and Simulation, and All Projects, so production keeps the name Past Projects. /preview/ may have them on. (As of 28 Dec. Since then All Projects, 29 Dec, and the Simulation, 30 Dec, are live, and since 31 Dec the tours.)
 - The release changes nothing in the database. All Projects has its own database change, afterwards: `all-projects-database.md`.
 
 Order: 1 database, 2 release, 3 Welcome email, 4 live site. **Not before the database answers**: the release switches the standing outage notice off.

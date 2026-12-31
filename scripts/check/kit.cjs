@@ -37,7 +37,9 @@ const store = async () => (data ||= (await import("./data.mjs")).build());
 async function open(o = {}) {
   const phone = !!o.phone, head = !!o.head || o.role === "HEAD", role = head ? "guest" : o.role || "pmo", look = o.look || "original-dark";
   if (!LOOKS.includes(look)) throw Error("Unknown look: " + look); if (!ROLES.includes(role)) throw Error("Unknown role: " + role);
-  const { url } = await serve(o.dir, o.base), s = structuredClone(await store()); if (o.edit) o.edit(s);
+  const { url } = await serve(o.dir, o.base), s = structuredClone(await store());
+  if (!o.popups) s.tables.user_profiles.forEach((u) => { u.tutorial_dismissed_at = "2026-12-29T00:00:00Z"; });   // the tour's invitation is answered (edit can undo it)
+  if (o.edit) o.edit(s);
   const user = s.tables.user_profiles.find((u) => u.id === (o.user || s.meta[head ? "head" : role]));
   browser ||= await chromium.launch(o.args ? { args: o.args } : {}); await PHOTOS.make(browser);
   for (const f of s.tables.project_attachments) if (f.kind === "site_visit" && /^image/.test(f.mime_type || "")) f.file_size = PHOTOS.photo(f.file_path.split("/").slice(-2).join("/")).length;

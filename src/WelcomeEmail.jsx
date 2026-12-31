@@ -9,7 +9,7 @@ import { composeWelcome } from "../supabase/functions/send-welcome-email/email.t
    WELCOME EMAIL (PMO, 8 Oct 2026)
 
    The PMO picks a project manager and sees the exact email that invites them
-   to the portal: the login page with numbered pointers, the 2-minute tour,
+   to the portal: the login page with numbered pointers, the tour,
    changing the password, what a PM does in the portal and their projects.
    Nothing goes out until the PMO presses Send (and confirms); "Send test to
    me" sends it to the PMO only. The email itself is built by the same module

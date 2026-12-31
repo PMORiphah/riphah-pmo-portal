@@ -28,6 +28,11 @@ for by itself; then a new message, a deleted one, a hidden tab and no answer (ab
 `node scripts/check/tour.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ original-dark <outDir> [--role=project_manager] [--width=1366 --height=768] [--only=budget,duel] [--invite] [--calm]`
 walks the computer's tour step by step: one picture each, where light and card stand, anything left open, and the length in words.
 
+## The Welcome email's pictures
+
+`node scripts/check/mail-pics.cjs <builtProductionDir> [outDir]` takes the seven pictures of `public/email/` with their pointers (about 30 s): the public sign-in page as it is live, and the first
+screen of the invented project manager. Then put the commit that holds them into `IMG_BASE` of `send-welcome-email/index.ts`.
+
 ## The Simulation
 
 `node scripts/check/sim.cjs <builtPreviewDir> /riphah-pmo-portal/preview/ <outDir> [--scenes=1,4,12] [--every=2] [--width=1440] [--height=900]`
