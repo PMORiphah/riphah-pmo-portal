@@ -30,9 +30,9 @@ files_of() {   # every page file a build can ask for, starting from its main fil
 WANT="src/backendCheck.js KNOWN_OUTAGE off
 src/sapFlags.js SAP_ON on
 src/allProjects/flags.js ALL_PROJECTS_ON on
-src/pauseFlags.js TOURS_ON off|preview
+src/pauseFlags.js TOURS_ON on
 src/pauseFlags.js SIMULATION_ON on
-supabase/functions/send-welcome-email/email.ts TOURS_ON off
+supabase/functions/send-welcome-email/email.ts TOURS_ON on
 src/themeBoot.js THEMES_ON on
 src/aiFlags.js AI_ON on
 src/workspace.js WORKSPACE_ON on
