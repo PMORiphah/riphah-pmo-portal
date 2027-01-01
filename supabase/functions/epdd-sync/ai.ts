@@ -63,9 +63,9 @@ export const AI_SCHEMA = {
     quotations: { type: "ARRAY", items: { type: "OBJECT", properties: {
       file_number: { type: "INTEGER" }, readable: { type: "BOOLEAN" }, is_quotation: { type: "BOOLEAN" },
       currency: { type: "STRING", description: "ISO code, e.g. PKR or USD" },
-      total: { type: "NUMBER", description: "Final total exactly as printed (grand total if there is one); 0 if none" },
+      total: { type: "NUMBER", nullable: true, description: "Final total exactly as printed (grand total if there is one); 0 if none" },
       total_label: { type: "STRING", description: "The label printed next to that total, e.g. Grand Total" },
-      tax_included: { type: "BOOLEAN" },
+      tax_included: { type: "BOOLEAN", nullable: true },
       total_before_tax: { type: "NUMBER", description: "Total before tax if printed separately, else 0" },
       vendor: { type: "STRING", description: "Company name only, at most 60 characters" },
       quote_date: { type: "STRING", description: "Date on the quotation, as printed" },

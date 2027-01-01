@@ -156,10 +156,10 @@ export function planSchema(v?: Vocab) {
       measure: s(MEASURES), sort_by: s(SORTS), group_by: s(GROUPS), order: s(["desc", "asc"]),
       limit: { type: "INTEGER" },
       conditions: { type: "ARRAY", items: { type: "OBJECT", properties: {
-        field: s(COND_FIELDS), op: s(COND_OPS), value: { type: "NUMBER" }, date: { type: "STRING" },
+        field: s(COND_FIELDS), op: s(COND_OPS), value: { type: "NUMBER", nullable: true }, date: { type: "STRING" },
         other: s(OTHER_FIELDS) }, required: ["field", "op", "value", "date", "other"] } },
       having: { type: "ARRAY", items: { type: "OBJECT", properties: {
-        field: s(HAVING_FIELDS), op: s(NUM_OPS), value: { type: "NUMBER" } }, required: ["field", "op", "value"] } },
+        field: s(HAVING_FIELDS), op: s(NUM_OPS), value: { type: "NUMBER", nullable: true } }, required: ["field", "op", "value"] } },
       has_charter: s(TRI), has_code: s(TRI),
       risk_levels: e(RISK_LEVELS), risk_categories: e(v?.risk_categories), risk_owner: { type: "STRING" },
       months: e(v?.months), kpi: s(KPIS), pdd_filter: s(PDD_FILTERS), budget_type: s(BUDGET_TYPES),

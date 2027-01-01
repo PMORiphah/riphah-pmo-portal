@@ -69,6 +69,8 @@ function faults(b: Row): string[] {
     for (const k of Object.keys(s)) if (!["type", "description", "enum", "properties", "required", "additionalProperties", "items"].includes(k)) no.push(`${at}: "${k}" in the schema`);
     if (s.type === "object") { const keys = Object.keys(s.properties ?? {}); if (s.additionalProperties !== false) no.push(`${at}: additionalProperties`); const free = keys.filter((k) => !s.required?.includes(k)); if (free.length > 3) no.push(`${at}: ${free.length} optional fields`); keys.forEach((k) => shape(s.properties[k], `${at}.${k}`)); }
     if (s.type === "array") shape(s.items, `${at}[]`);
+    // What the paper does not give needs a place, or the whole answer is lost ("schema_enforcement_failed"): a number, or a yes/no that is not plainly one or the other.
+    if (s.type === "number" || (s.type === "boolean" && !/\.(readable|is_quotation|stuck|no_pm|has_pm|overdue)$/.test(at))) no.push(`${at}: a ${s.type} that cannot be null`);
   };
   if (b.output_config?.format) shape(b.output_config.format.schema, "answer");
   if (unions > 16) no.push(`${unions} union types`);
