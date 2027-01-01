@@ -56,5 +56,17 @@ knows none of the new readings and would have Gemini read all PDDs again. If it 
   in full is not multiplied again. No figure of the portal was touched by any of it. Two readings of PDDs lacked a part
   (PDD-2027-49 the specifications, PDD-2027-65 its five quotations) and are read again, and so are
   PDD-2027-22, -40, -53 and -111: an offer that gives prices without a total was added up by code and called a mismatch; now it counts that every cost line has its quoted price.
+- **All PDDs are read by Claude** since 1:00 on 2 January: 97 readings, about USD 0.073 and 13 seconds each.
 
-Checks (offline, invented papers; see `scripts/check/README.md`): `readers.ts`, `daily.ts`, `scrub.test.mjs`, `ai-prompts.cjs`.
+## Quotations beside the cost table (2 January 2027)
+- **Why:** until then the code compared by words and amounts which cost line a quoted item might be (written in October for Gemini's readings). On some PDDs its remarks were wrong: a paper for a part of the cost "matched" the whole, two building
+  estimates were mixed up, the alternatives of a price list were added up. Claude's readings were right.
+- **Now** (`epdd-sync/quotes.ts`, words in `say.ts`) Claude says for every quoted item which cost line it is (`cost_lines`), which cost lines are charges such as tax or contingency (`charge_lines`), what each paper is (`kind`) and for which lines
+  a paper as a whole is (`total_is_for`). The code only calculates, and says what stands on the papers: the item, its number and price, and those of the cost table. Up to six quotation files of a PDD are read (before: three); what was left out is named.
+- "To look at": differences of together more than 1% of the whole cost, or no quotation for most of it, or a lower offer. Less than that is a note. A total that in its own words is already for two ("for 02 Lifts") and stands twice in the cost is asked about.
+- **What Claude read is stored with the result** (`checks[].read`, no address, no phone number). When the code is corrected, raise `RULES`: the next run compares the stored readings again, at most 25 at a time, without asking Claude
+  (`epdd_reviews.model` ends in `:q2`).
+- Live since 2 January, 1:42 (`epdd-sync` v35 from `5a14d3a9`; ways back: `2753ef69`, v34, and `d58b63c8`, v33, the older comparison). Five PDDs were read again as a trial and compared with their papers by hand: all five right.
+- **Left:** the other 70 PDDs with quotations keep the remarks of the older comparison until they are read again (about USD 0.08 each). PMO Review offers the PMO "Read again" on each of them, with the next portal release.
+
+Checks (offline, invented papers; see `scripts/check/README.md`): `readers.ts`, `daily.ts`, `quotes.ts`, `quotes-random.ts`, `scrub.test.mjs`, `ai-prompts.cjs`.
