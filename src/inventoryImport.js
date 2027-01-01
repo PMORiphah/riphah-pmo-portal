@@ -105,9 +105,10 @@ export function knownFrom(existing = [], sap = [], projects = []) {
 /* rows = the sheet as arrays (first row may be anything above the heading row).
    known = knownFrom(…), plus day0: what a date cell lacks in a workbook that counts its days from 1904, plus choices: { network:
    project ID or SKIP }, the PMO's answer for a network that the portal does not know, or another project for one that it has wrong.
-   A project ID written on the line comes before both, if SAP or the portal knows it and no other stands beside the same network
-   (a network has one project in SAP; IDs pulled down in Excel count up: -01, -02, -03). The other lines of the network take it
-   only when the portal does not know the network, so that one typed slip moves one line and not hundreds.
+   Such a correction counts for the whole network. Else a project ID written on the line comes first, if SAP or the portal knows it
+   and no other stands beside the same network (a network has one project in SAP; IDs pulled down in Excel count up: -01, -02, -03).
+   The other lines of the network take it only when the portal does not know the network, so that one typed slip moves one line and
+   not hundreds.
    remembered = the networks whose project came from the portal or from a choice. covers = what the list was made for: its networks,
    and the project IDs of lines without one. moved = the networks that a choice takes from the project the portal had: { code, name }. deleted = the
    lines with SAP's "L", whoever's they are. unplaced = lines that name neither network nor project. noFlag = no line has the "L" and
@@ -166,8 +167,8 @@ export function readMe2j(rows, fileName = "SAP sheet", { projectOf = new Map(), 
     const total = blank(at(r, "total")) && col.per >= 0 ? cents(qty * price / (fig("per") || 1)) : fig("total"), day = dayOf(at(r, "date"));
     if (!day && col.date >= 0) odd("date", "date");
     const gone = delCols.some(i => str(r[i]) === "L"); if (gone) deleted.add(k);
-    const id = written(r), own = (net ? (id || !projectOf.has(net)) && told.get(net) : id && real1(id)) || null, choice = choices[net];
-    const code = own || (choice && choice !== SKIP ? normCode(choice) : projectOf.get(net)) || null;
+    const id = written(r), choice = choices[net], pick = choice && choice !== SKIP ? normCode(choice) : null;
+    const own = pick && projectOf.has(net) ? null : (net ? (id || !projectOf.has(net)) && told.get(net) : id && real1(id)) || null, code = own || pick || projectOf.get(net) || null;
     if (!own && projectOf.has(net)) { remembered.add(net); if (code !== projectOf.get(net)) moved.set(net, { code, name: nameOf.get(code) || null }); }
     else if (!own) {
       // Nobody knows whose network this is: the PMO says so once, the next file finds it in the portal. Deleted lines need no answer.
@@ -331,13 +332,13 @@ export function planImport(read, existing, projects = [], past = []) {
   out.undeleted = read.deleted.size ? 0 : out.update.filter(u => u.back === "deleted").length;
   // An older file than the last one: the portal has later orders of the same projects, or more lines go back to "still to be
   // delivered" or "invoiced" than are new, deleted or moved on. Saving it would undo what has happened since. Also counted network
-  // by network, because one project may have come from a newer list than the rest; there from three lines on, a booking that SAP has
-  // taken back is no sign of it. Nor is a line of which one value rises and the other falls: in an older file none has fallen.
+  // by network, because one project may have come from a newer list than the rest. A line of which one value rises and the other falls
+  // is no sign of it (SAP has corrected a delivery): in an older file none has fallen.
   const went = (u, way) => u.changes.some(c => (c.field === "open_value" || c.field === "to_invoice_value") && way * (Number(c.to) - Number(c.from)) > 0);
   const tally = new Map(), all = { back: 0, on: 0 }, count = (r, way) => { const n = normNet(r.sap_network), t = tally.get(n) || { back: 0, on: 0, code: r.sap_project_code }; tally.set(n, t); t[way]++; all[way]++; };
   out.update.forEach(u => { const up = went(u, 1), down = went(u, -1); if (u.back === "deleted" || (up && !down)) count(u.row, "back"); else if (down && !up) count(u.row, "on"); });
   [...out.add, ...out.markDeleted].forEach(r => count(r, "on"));
-  const some = all.back > all.on ? [] : [...tally.values()].filter(t => t.back > t.on && t.back > 2), back = some.length ? some.reduce((n, t) => n + t.back, 0) : all.back;
+  const some = all.back > all.on ? [] : [...tally.values()].filter(t => t.back > t.on), back = some.length ? some.reduce((n, t) => n + t.back, 0) : all.back;
   const last = existing.filter(r => covered(r) && !r.sap_deleted && !r.not_in_sheet_since).reduce((m, r) => (r.po_date > m ? r.po_date : m), "");
   const earlier = !!read.newest && last > read.newest;
   out.older = earlier || all.back > all.on || some.length ? { newest: read.newest, last: earlier ? last : null, back, codes: earlier ? [] : some.map(t => t.code).sort() } : null;      // codes: only these projects

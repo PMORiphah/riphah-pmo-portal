@@ -61,7 +61,7 @@ ok("a project ID in the file: on its own line always, on the rest of the network
   const { read } = run(BASE, file); assert.deepEqual(read.lines.map((l) => l.sap_project_code), ["RU.272030-01", "IT.261010-01", "IT.271020-01", "IT.271020-01", "IT.271010-02"]); assert.deepEqual([...read.remembered], ["5001", "5002"]); assert.equal(read.networks.length, 0);
   const three = [...FIRST, L("61", "30", "5001", { text: "Lamp" })], rows = save([], run([], three, { 5001: "IT.261010-01", 5002: "IT.271010-02" }).plan), slip = save(rows, run(rows, three.map((r, i) => (i === 2 ? L("61", "10", "5001", { open: 4, wbs2: "RU.272030-01" }) : r))).plan);
   assert.deepEqual(slip.filter((r) => r.sap_project_code === "RU.272030-01").length, 1); const back = run(slip, three).plan; assert.deepEqual(counts(back), [0, 1, 3, 0, 0]); assert.deepEqual(bare(save(slip, back)), bare(rows));      // one typed slip moves one line, and the next file puts it back
-  assert.deepEqual(run(BASE, sheet(L("61", "10", "5001", { wbs2: "RU.272030-01.02" })), { 5001: "IT.271020-01" }).read.lines.map((l) => l.sap_project_code), ["RU.272030-01"]);                                       // and it comes before a choice
+  assert.deepEqual(run(BASE, sheet(L("61", "10", "5001", { wbs2: "RU.272030-01.02" })), { 5001: "IT.271020-01" }).read.lines.map((l) => l.sap_project_code), ["IT.271020-01"]);                                       // a correction counts for every line of the network
 });
 ok("two project IDs beside one new network are no answer: the network is asked for", () => {
   const f = sheet(L("73", "10", "5009", { wbs: "IT.271020-01" }), L("73", "20", "5009", { wbs2: "RU.272030-01" }), L("73", "30", "5009", { wbs2: "RU.272030-01" }), L("73", "40", "5009")), { read } = run(BASE, f);
@@ -104,6 +104,9 @@ ok("a correction that breaks off half-way is not taken back by the next import, 
     const left = send(rows, steps.slice(0, cut)), next = run(left, many.slice(0, 20)); assert.equal(next.read.networks.length, 0, String(cut)); assert.deepEqual(bare(save(left, next.plan)), end, String(cut));
   }
   const gone = run(BASE, FIRST.map((r, i) => (i === 2 || i === 3 ? r.map((c, k) => (k === HEAD.indexOf("Deletion Indicator") ? "L" : c)) : r)), { 5001: "IT.271020-01" }); assert.deepEqual(gone.plan.corrected.map((c) => [c.networks, c.set.sap_project_code, c.set.sap_project_name]), [[["5001"], "IT.271020-01", "CLINIC CHAIRS"]]);      // all its lines deleted in SAP
+  const own = many.map((r, i) => (i === 3 ? r.map((c, k) => (k === HEAD.indexOf("WBS Element") ? "RU.272030-01" : c)) : r)), typed = run(rows, own), fixed = run(rows, own, { 5001: "IT.271020-01" });      // a line that names its own project goes with its corrected network
+  assert.deepEqual([...new Set(typed.read.lines.map((l) => l.sap_project_code))].includes("RU.272030-01"), true); assert.deepEqual(fixed.read.lines.filter((l) => l.sap_network === "5001").map((l) => l.sap_project_code).filter((c) => c !== "IT.271020-01"), []);
+  const stands = save(rows, typed.plan), put = run(stands, own, { 5001: "IT.271020-01" }).plan; assert.deepEqual(bare(send(stands, stepsOf(put))), bare(save(stands, put)));
   assert.deepEqual(run(BASE, FIRST).plan.corrected, []); assert.deepEqual(stepsOf(run(BASE, FIRST).plan), []);
 });
 ok("a date that cannot be read stops the import like a number", () => {
@@ -182,7 +185,7 @@ ok("an older file is told by its newest order, or by lines that go back", () => 
 ok("one project that is older in the file than in the portal is told, though the others move on", () => {
   const open = ["Still to be delivered (qty)", "Still to be delivered (value)"].map((h) => HEAD.indexOf(h)), inv = ["Still to be invoiced (qty)", "Still to be invoiced (val.)"].map((h) => HEAD.indexOf(h)), put = (r, [q, v], n) => { r[q] = n; r[v] = n * 2500; return r; };
   const list = (a, b, n = 3) => sheet(...Array.from({ length: n }, (_, i) => L("91", String(i + 1), "5001", { open: a })), ...Array.from({ length: 9 }, (_, i) => L("92", String(i + 1), "5002", { open: b }))), held = (n) => save(BASE, run(BASE, list(1, 4, n)).plan);
-  assert.deepEqual(run(held(3), list(4, 1)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: ["IT.261010-01"] }); assert.equal(run(held(2), list(4, 1, 2)).plan.older, null);                       // two lines: a booking taken back
+  assert.deepEqual(run(held(3), list(4, 1)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: ["IT.261010-01"] }); assert.deepEqual(run(held(1), list(4, 1, 1)).plan.older, { newest: isoDay(46300), last: null, back: 1, codes: ["IT.261010-01"] });      // one line is enough
   const mixed = list(1, 1); for (let i = 2; i < 5; i++) { put(mixed[i], open, 4); put(mixed[i], inv, 0); } assert.equal(run(held(3), mixed).plan.older, null);                                                     // delivered, taken back, and invoiced meanwhile: that is later, not earlier
   assert.deepEqual(run(held(3), list(4, 4)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: [] });
 });
