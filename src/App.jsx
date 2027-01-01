@@ -233,7 +233,7 @@ const _inFlight = new Map();
 // the write before it is sent and says why, instead of a page showing a bare "permission denied".
 let HEAD_VIEW = false;
 const HEAD_WRITABLE = /^\/rest\/v1\/(pmo_tasks|pmo_achievements|pmo_pr_documents|comment_reads|past_chat_reads|push_subscriptions|user_webauthn_credentials|tour_events)(\?|$)/;
-const HEAD_BLOCKED_FN = /^\/functions\/v1\/(invite-user|reset-user-password|delete-user|send-deadline-email|send-welcome-email|board-report-notify|notify-past|notify-update|notify-comment|epdd-sync|pcr-extract|deliverables-extract|send-pdd-reminders|send-deadline-alerts)\b/;
+const HEAD_BLOCKED_FN = /^\/functions\/v1\/(invite-user|reset-user-password|delete-user|send-deadline-email|send-welcome-email|board-report-notify|notify-past|notify-update|notify-comment|epdd-sync|pcr-extract|deliverables-extract|send-pdd-reminders|send-deadline-alerts|daily-check)\b/;
 export const HEAD_VIEW_MSG = "View only: as Head PMO you can edit PMO Goals and PMO Achievements. Ask the PMO for other changes.";
 // PMO Review workers (settings.review_viewers, 24 Nov 2026): a Head PMO on that list may also work on PMO Review
 // (link / unlink a PDD, "Not in the plan", Check now). The database and epdd-sync enforce the same.
@@ -291,7 +291,7 @@ const _supaFetch = async (path, { counted, ...opts } = {}, token = null) => {
   if (!r.ok) {
     const msg = body.error || body.message || body.error_description || body.msg || "HTTP " + r.status;
     const m = (opts.method || "GET").toUpperCase();
-    const err = new Error(msg);
+    const err = new Error(msg); err.status = r.status; err.body = body;     // the body: ai/ClaudeAway.jsx reads it
     if (m !== "GET" && m !== "HEAD" && path.startsWith("/rest/v1/") && !path.startsWith("/rest/v1/rpc/")
       // 403 or an RLS refusal only: a 401 is an expired/rotating session, not a permission
       // problem, so the page's own message stands (review).

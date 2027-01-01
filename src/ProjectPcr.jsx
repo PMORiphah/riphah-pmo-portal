@@ -6,6 +6,9 @@ import { Button, Skeleton, EmptyState } from "./ui.jsx";
 import { storageUrl } from "./storageUrl.js";
 import { fileLink } from "./fileLinks.js";
 import { canEditPmo } from "./headView.js";
+import { readOnce, isBeingRead } from "./ai/readOnce.js";
+import { ClaudeAway, claudeAway } from "./ai/ClaudeAway.jsx";
+import { aiModelLabel } from "./ai/modelName.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PCR (PMO, 20 Oct 2026)
@@ -15,9 +18,9 @@ import { canEditPmo } from "./headView.js";
 
    The tab shows what each PCR document in the project's Documents says (a
    file whose name contains "PCR" or "change request"). Edge function
-   pcr-extract reads the document with Gemini and saves the reading in
+   pcr-extract reads the document with Claude and saves the reading in
    project_pcrs. When the PMO opens the tab, documents not read yet are read
-   one after another. A reading stays marked "Read by AI" until the PMO
+   one after another; once Claude is unavailable the others wait. A reading stays marked "Read by AI" until the PMO
    presses Confirm; a confirmed reading is never read again unless the PMO
    unconfirms it. Others who can see the project see a reading only once the
    PMO has confirmed it (row-level security), and the document link before.
@@ -201,7 +204,7 @@ function Section({ T, title, children }) {
   );
 }
 
-function PcrReading({ T, isCompact, isPMO, item, latest, approved, busy, onConfirm, onUnconfirm, onReadAgain, onOpen,
+function PcrReading({ T, isCompact, isPMO, item, latest, approved, busy, no, onConfirm, onUnconfirm, onReadAgain, onGemini, onOpen,
                       inDeliv = 0, onAddDeliv, onRemoveDeliv }) {
   const { doc, reading: r } = item;
   const base = r?.baseline_cost != null ? +r.baseline_cost : null;
@@ -347,13 +350,14 @@ function PcrReading({ T, isCompact, isPMO, item, latest, approved, busy, onConfi
           </div>
         )}
 
+        {!r.confirmed && <ClaudeAway T={T} no={no} busy={!!busy} onRetry={onReadAgain} onGemini={onGemini} style={{ marginTop:SP.lg }} />}
         <div style={{ display:"flex", gap:SP.sm, alignItems:"center", flexWrap:"wrap", marginTop:SP.lg,
           paddingTop:SP.md, borderTop:`1px solid ${T.border}`, fontSize:11.5, color:T.dim }}>
           <span style={{ flex:"1 1 200px" }}>
-            {doc.file_name}{r.read_at ? ` · read ${fmtStamp(r.read_at)}` : ""}{r.confirmed && r.confirmed_at ? ` · checked ${fmtStamp(r.confirmed_at)}` : ""}
+            {doc.file_name}{r.read_at ? ` · read ${fmtStamp(r.read_at)}${r.model ? ` by ${aiModelLabel(r.model.replace(/^ai:/, ""))}` : ""}` : ""}{r.confirmed && r.confirmed_at ? ` · checked ${fmtStamp(r.confirmed_at)}` : ""}
           </span>
           {isPMO && !r.confirmed && (<>
-            <Button T={T} variant="ghost" size="sm" icon={RefreshCw} disabled={!!busy} onClick={() => onReadAgain(doc)}>Read again</Button>
+            {!no && <Button T={T} variant="ghost" size="sm" icon={RefreshCw} disabled={!!busy} onClick={onReadAgain}>Read again</Button>}
             <Button T={T} variant="primary" size="sm" icon={CheckCircle2} disabled={!!busy} onClick={() => onConfirm(r)}
               title="You have checked this against the document">Confirm</Button>
           </>)}
@@ -371,6 +375,7 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
   const { docs, readings, err, load } = usePcrData(supa, session, projectId);
   const [busy, setBusy] = useState(null);        // attachment id being read, or "save"
   const [msg, setMsg] = useState(null);
+  const [away, setAway] = useState({});          // attachment id → why Claude gave no answer
   const tried = useRef(new Set());               // documents already tried this visit (never loop on a failure)
   // PCR lines already in the Deliverables tab, by reading.
   const [delivBy, setDelivBy] = useState({});
@@ -391,25 +396,31 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
     setBusy(null);
   };
 
-  const read = useCallback(async (doc, force) => {
-    setBusy(doc.id); setMsg(null);
+  // `how`: {} when the page reads by itself; force when a person asks, and gemini only when they pressed "Use Gemini".
+  const read = useCallback(async ({ doc, reading }, how = {}) => {
+    setBusy(doc.id); setMsg(null); setAway((m) => ({ ...m, [doc.id]: null }));
+    const not = (x, why) => { const no = claudeAway(x); if (no) setAway((m) => ({ ...m, [doc.id]: no })); else setMsg({ tone:"bad", text:`${doc.file_name} could not be read: ${why}` }); };
     try {
-      const r = await supa("/functions/v1/pcr-extract", { method:"POST", body: JSON.stringify({ attachment_id: doc.id, ...(force ? { force: true } : {}) }) },
-                           session.access_token);
-      if (r?.error) setMsg({ tone:"bad", text:`${doc.file_name} could not be read: ${r.error}` });
+      const r = await readOnce(`pcr:${doc.id}`,
+        () => supa("/functions/v1/pcr-extract", { method:"POST", body: JSON.stringify({ attachment_id: doc.id, ...how }) }, session.access_token),
+        () => supa(`/rest/v1/project_pcrs?attachment_id=eq.${doc.id}&select=read_at`, {}, session.access_token).then((x) => x?.[0]?.read_at), reading?.read_at);
+      if (r?.error) not(r, r.error);
       else if (r?.skipped && r.skipped !== "already read") setMsg({ tone:"info", text:`${doc.file_name}: ${r.skipped}.` });
-    } catch (e) { setMsg({ tone:"bad", text:`${doc.file_name} could not be read: ${e.message || "error"}` }); }
+    } catch (e) { not(e, e.message || "error"); }
     await load();
     setBusy(null);
   }, [supa, session.access_token, load]);
 
-  // The PMO's visit reads documents that have no reading yet, one at a time.
+  // The PMO's visit reads documents that have no reading yet, one at a time. One that is still being read from an earlier visit comes first.
   useEffect(() => {
     if (!isPMO || inSim() || !docs || busy) return;
+    const on = docs.find((d) => isBeingRead(`pcr:${d.id}`));
+    if (on) { tried.current.add(on.id); read({ doc: on }); return; }
+    if (Object.values(away).some((no) => no?.unavailable)) return;
     const done = new Set(readings.map((r) => r.attachment_id));
     const next = docs.find((d) => !done.has(d.id) && !tried.current.has(d.id) && /\.(pdf|docx|jpe?g|png|webp)$/i.test(d.file_name || ""));
-    if (next) { tried.current.add(next.id); read(next, false); }
-  }, [isPMO, docs, readings, busy, read]);
+    if (next) { tried.current.add(next.id); read({ doc: next }); }
+  }, [isPMO, docs, readings, busy, away, read]);
 
   const patch = async (r, body) => {
     setBusy("save"); setMsg(null);
@@ -444,7 +455,7 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
         {busy && busy !== "save" && (
           <span data-pcr-reading-now="" style={{ fontSize:12, color:T.muted, display:"inline-flex", alignItems:"center", gap:6 }}>
             <style>{"@keyframes pmoSpin{to{transform:rotate(360deg)}}"}</style>
-            <Loader2 size={13} style={{ animation:"pmoSpin .8s linear infinite" }} /> Reading the PCR document… about 10 to 30 seconds</span>)}
+            <Loader2 size={13} style={{ animation:"pmoSpin .8s linear infinite" }} /> Reading the PCR document… usually under a minute, up to two</span>)}
       </div>}
 
       {!ticked && items.length > 0 && isPMO && (
@@ -473,7 +484,7 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
         <PcrReading key={it.doc.id} T={T} isCompact={isCompact} isPMO={isPMO} item={it} latest={i === 0 && items.length > 1}
           approved={approved} busy={busy} onOpen={open}
           onConfirm={(r) => patch(r, { confirmed: true })} onUnconfirm={(r) => patch(r, { confirmed: false })}
-          onReadAgain={(d) => read(d, true)}
+          no={away[it.doc.id]} onReadAgain={() => read(it, { force: true })} onGemini={() => read(it, { force: true, gemini: true })}
           inDeliv={delivBy[it.reading.id] || 0}
           onAddDeliv={(r) => delivCall("add_pcr_deliverables", r, (n) => `${n} item${n === 1 ? "" : "s"} added to the Deliverables tab, marked PCR.`)}
           onRemoveDeliv={(r) => { if (window.confirm("Take these PCR lines out of the Deliverables tab? Their ticks and notes are kept if you add them again."))
@@ -488,8 +499,9 @@ export function PcrTab({ T, session, supa, projectId, isCompact, ticked, approve
               {busy === it.doc.id ? "Reading…" : isPMO ? "Not read yet" : "Not yet checked by the PMO. Open the document to read it."}</div>
           </div>
           <Button T={T} variant="ghost" size="sm" icon={ExternalLink} onClick={() => open(it.doc)}>Open document</Button>
-          {isPMO && busy !== it.doc.id && !inSim() && (
-            <Button T={T} variant="subtle" size="sm" icon={RefreshCw} disabled={!!busy} onClick={() => read(it.doc, false)}>Read it</Button>)}
+          {isPMO && busy !== it.doc.id && !away[it.doc.id] && !inSim() && (
+            <Button T={T} variant="subtle" size="sm" icon={RefreshCw} disabled={!!busy} onClick={() => read(it, { force: true })}>Read it</Button>)}
+          <ClaudeAway T={T} no={away[it.doc.id]} busy={!!busy} onRetry={() => read(it, { force: true })} onGemini={() => read(it, { force: true, gemini: true })} style={{ flex:"1 1 100%" }} />
         </div>
       ))}
 

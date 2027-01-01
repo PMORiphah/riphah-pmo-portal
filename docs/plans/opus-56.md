@@ -1,0 +1,41 @@
+# Claude Opus 5.6 everywhere, Gemini only on a button, the daily check at 8:00 (1 Jan 2027)
+
+The PMO: "in the future for all readings Claude Opus 5.6 should be used and Google Gemini should never be used; if Claude is unreachable then it should say Claude unavailable and give option to use Gemini,
+everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check the entire portal by itself, if there is anything new it should read it". Approved for production as soon as it has passed its tests.
+
+| Function | Reads or writes | Before | Now |
+|---|---|---|---|
+| `ai` | assistant, briefing, project brief, catch me up, search, drafts | Opus 5.6, then Gemini | Opus 5.6 |
+| `ask` | the plan behind the assistant's counted answers | Gemini, Groq | Opus 5.6 |
+| `epdd-sync` | first reading of a PDD, every 5 minutes | Gemini | Opus 5.6 |
+| `pcr-extract`, `deliverables-extract`, `pr-cs-extract` | PCR tab, charter list, comparative statements and release e-mails | Gemini | Opus 5.6 |
+| `enhance-text` | the Enhance button | Gemini | Opus 5.6 |
+| `daily-check` (new) | whatever nobody, or only Gemini, has read | nobody | Opus 5.6 |
+
+## How it works
+- `_shared/claude.ts` asks Claude and nobody else. Without an answer the function says why, and the page shows "Claude is unavailable right now", the reason, "Try again" and "Use Gemini" (`src/ai/ClaudeAway.jsx`).
+  `gemini: true` is only ever sent by that button, for that one request (`_shared/google.ts`). Each reading keeps the name of the model that gave it. Groq is no longer asked by anything.
+- **Limits a day** (Pakistan's day): readers 20 USD (`AI_READ_DAY_CAP_USD`), Enhance and the plans 10 (`AI_HELP_DAY_CAP_USD`), the assistant 20 (`AI_UI_DAY_CAP_USD`). Work by the timetable stops 3 USD earlier, so that people can still ask.
+  Every call is one `ai_usage` row (`read:…`, `help:…`, `ui:…`); the error of a failed one begins with its code (credit, limit, key, busy, down, slow, file, paper, store, answer, cancelled).
+- **The daily check:** `papers_waiting()` in the database says what is waiting: documents, site photos, PDD attachments, a second reading of each PDD (again when it was handed in anew), PCRs, purchase papers, charters,
+  briefs of projects on which something happened, follow-ups of open past projects, risks, plain names of inventory lines. `ai_check_tick()` starts the day's run (one row of `ai_checks`) and sends it on; `daily-check` works it off in
+  steps of at most 140 seconds and ends with today's briefing. AI Studio shows it, with "Check now" (`src/ai/DailyCheck.jsx`).
+- **What was confirmed stays.** Claude reads that paper beside it, and what differs becomes a suggestion in AI Studio, "Paper checks". Nothing changes a project. A charter's list on which somebody has worked, and a release date
+  that the PMO typed, stay as well.
+- A paper has two tries a day and six in all; one that is locked or damaged has one, and is listed with its reason. That Claude was unavailable is no try.
+- **Not repeated every day:** December's checks of inventory prices, budgets and the portal's data, and the drafts of lessons (`ai-jobs`, started by hand).
+- E-mail addresses, phone and identity numbers are taken out of every text (`scrub()`), also on Gemini's way. A scanned page or a PDF goes as it is.
+
+## Going live
+1. Note each function's present stub and `verify_jwt` (`get_edge_function`): the way back. Push the commit.
+2. Migration `20270101_daily_check.sql`; then `select what, count(*) from papers_waiting() group by 1` and `get_advisors`.
+3. Stubs with the commit: `ai`, `ask`, `epdd-sync`, `pcr-extract`, `deliverables-extract`, `pr-cs-extract`, `enhance-text`, `ai-jobs`, `daily-check` (`verify_jwt` true).
+4. First run by hand: `insert into ai_checks (by_hand) values (true)`, `select ai_check_go_on()`. Look at the readings and at `ai_usage`. Should it stand still (`stopped` is filled): `select ai_check_start(false), ai_check_go_on()`.
+   **To stop it:** `update ai_checks set finished_at = now(), doing = '[]', busy_until = null where finished_at is null` (what is being read at that moment is still saved).
+5. The timetable: `select cron.schedule('daily-check', '*/10 3-17 * * *', 'select public.ai_check_tick()')` (8:00 to 22:50 in Pakistan).
+6. The portal release with the buttons, the names of the models and the card in AI Studio. Nothing breaks before it: the older pages show the reason as a plain error.
+
+**Way back:** `select cron.unschedule('daily-check')`; the line that stops a run (step 4); the stubs noted in step 1; `scripts/release/prod.sh back <commit>`. The tables and readings can stay. `epdd-sync` can stay as it is too: the older one
+knows none of the new readings and would have Gemini read all PDDs again. If it must go back, first `update epdd_state set value = 'off' where key = 'ai_enabled'`.
+
+Checks (offline, invented papers; see `scripts/check/README.md`): `readers.ts`, `daily.ts`, `scrub.test.mjs`, `ai-prompts.cjs`.

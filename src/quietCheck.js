@@ -22,6 +22,17 @@ export async function countOf(supa, session, path) {
   return Array.isArray(r) ? r.length : 0;
 }
 
+/** A whole list, however long: Supabase gives at most 1,000 rows at a time. path names a fixed order. */
+export async function wholeList(supa, session, path) {
+  const rows = [];
+  for (;;) {
+    const r = await supa(`${path}&limit=1000&offset=${rows.length}`, {}, session.access_token);
+    if (!Array.isArray(r)) return rows;
+    rows.push(...r);
+    if (r.length < 1000) return rows;
+  }
+}
+
 /** The small question about a list: { count, newest }. A row added, taken away or stamped again moves one of the two. */
 export async function askNewest(supa, session, path, stamp) {
   if (frozen()) return { count: null, newest: null };

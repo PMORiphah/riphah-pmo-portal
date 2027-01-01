@@ -30,6 +30,7 @@ import { canEditPmo } from "../headView.js";
 import { fileLink } from "../fileLinks.js";
 import { storageUrl } from "../storageUrl.js";
 import { brandSerif } from "../brandSerif.js";
+import { ClaudeAway, claudeAway } from "./ClaudeAway.jsx";
 import { LEVEL, SEV_TONE, riskPayload, RiskDetail } from "./riskAi.jsx";
 
 export const aiSkip = () => typeof window !== "undefined" && !!window.__PMO_SIM__;
@@ -41,8 +42,12 @@ const firstSentence = (t) => { const s = String(t || "").trim(); const m = s.mat
 const DOC_KINDS = ["doc", "document", "attachment", "file", "pdf"];
 
 // ─── Small shared pieces ─────────────────────────────────────────────────────
-// Calm failure line: a plain sentence and Try again; the technical reason only as a tooltip.
-function AiError({ T, message, detail, onRetry, compact }) {
+// Calm failure line: a plain sentence and Try again; the technical reason only as a tooltip. `again(gemini)`: the request can be made once
+// more; when it failed because Claude gave no answer, that is said and Gemini is offered.
+function AiError({ T, message, error, onRetry, again, compact }) {
+  const no = again && claudeAway(error), detail = error?.message || error;
+  if (no) return <ClaudeAway T={T} no={no} compact={compact} onRetry={() => again()} onGemini={() => again(true)} />;
+  if (again) onRetry = () => again();
   return (
     <div role="alert" data-ai-error="" title={detail || undefined} style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap",
       padding: compact ? "8px 12px" : "12px 14px", borderRadius:R.md, background:T.surfaceRaised,
@@ -113,7 +118,7 @@ export function ProjectBriefCard({ T, session, supa, projectId, pastProjectId, o
       const rows = await supa(`/rest/v1/project_briefs?${filter}&select=*&order=created_at.desc&limit=1`, {}, tok(session));
       const b = Array.isArray(rows) && rows.length ? rows[0] : null;
       briefCache.set(key, b); setBrief(b);
-    } catch (e) { setErr(e.message || "The brief could not load."); }
+    } catch (e) { setErr(e); }
   }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -129,18 +134,18 @@ export function ProjectBriefCard({ T, session, supa, projectId, pastProjectId, o
 
   if (aiSkip()) return null;
 
-  const refresh = async () => {
+  const refresh = async (gemini) => {
     const c = new AbortController(); ctl.current = c;
     setBusy(Date.now()); setErr(null);
     try {
-      const j = await aiCall(supa, tok(session), "brief", projectId ? { project_id: projectId } : { past_project_id: pastProjectId }, { signal: c.signal });
+      const j = await aiCall(supa, tok(session), "brief", { ...(projectId ? { project_id: projectId } : { past_project_id: pastProjectId }), ...(gemini ? { gemini: true } : {}) }, { signal: c.signal });
       if (j.brief && typeof j.brief === "object" && j.brief.situation !== undefined) {
         const b = { ...j.brief, model: j.brief.model || j.model, ms: j.ms };
         briefCache.set(key, b); setBrief(b);
       } else await load();
       toast({ tone:"gold", title:"Brief refreshed", message:"Read it through before you rely on it: it is not checked yet." });
     } catch (e) {
-      if (e.name !== "AbortError") setErr(e.message || "The brief could not be written.");
+      if (e.name !== "AbortError") setErr(e);
     }
     setBusy(null);
   };
@@ -148,13 +153,13 @@ export function ProjectBriefCard({ T, session, supa, projectId, pastProjectId, o
   const cancel = () => { ctl.current?.abort(); setBusy(null); };
   if (busy && !brief) return <AiThinking T={T} label="Writing the brief" startedAt={busy} lines={4} data-ai-brief-loading="" onCancel={cancel} />;
   if (brief === undefined && !err) return <AiThinking T={T} label="Loading the AI brief" lines={3} compact data-ai-brief-loading="" />;
-  if (err && !brief) return <AiError T={T} message="The AI brief could not load right now." detail={err} onRetry={brief === undefined ? load : refresh} />;
+  if (err && !brief) return <AiError T={T} message="The AI brief could not load right now." error={err} {...(brief === undefined ? { onRetry:load } : { again:refresh })} />;
   if (!brief) return (
     <div data-ai-brief-empty="" style={{ background:T.surface, border:`1px dashed ${T.borderStrong || T.border}`, borderRadius:R.lg }}>
       <AiEmpty T={T} compact title="No AI brief yet"
         message={canRefresh ? "The assistant reads this project's figures, documents, photos and updates and writes where it stands, what needs attention and what to ask."
           : "The PMO has not generated a brief for this project yet."}
-        action={canRefresh && <Button T={T} size="sm" variant="gold" icon={Sparkles} onClick={refresh}>Write the brief</Button>} />
+        action={canRefresh && <Button T={T} size="sm" variant="gold" icon={Sparkles} onClick={() => refresh()}>Write the brief</Button>} />
     </div>
   );
 
@@ -174,7 +179,7 @@ export function ProjectBriefCard({ T, session, supa, projectId, pastProjectId, o
 
   return (
     <div style={{ display:"flex", flexDirection:"column", gap:SP.sm, minWidth:0 }}>
-      {err && <AiError T={T} compact message="A fresh brief could not be written right now; the one below is still the latest." detail={err} onRetry={refresh} />}
+      {err && <AiError T={T} compact message="A fresh brief could not be written right now; the one below is still the latest." error={err} again={refresh} />}
       {/* While a fresh brief is written the old one stays in place, dimmed, under a thinking strip. */}
       {busy && <AiThinking T={T} label="Writing a fresh brief" startedAt={busy} lines={1} compact onCancel={cancel} data-ai-brief-loading="" />}
       <div style={{ opacity: busy ? 0.5 : 1, transition:"opacity .3s", minWidth:0 }}>
@@ -184,7 +189,7 @@ export function ProjectBriefCard({ T, session, supa, projectId, pastProjectId, o
         state={busy ? "working" : brief.confirmed ? "checked" : "unchecked"} compact={compact}
         model={brief.model} ms={brief.ms} footerNote={brief.created_at ? `Generated ${aiStamp(brief.created_at)}` : undefined}
         headerRight={riskChip}
-        actions={canRefresh && !busy && <Button T={T} size="sm" variant="subtle" icon={RefreshCw} onClick={refresh} data-ai-refresh="">Refresh</Button>} />
+        actions={canRefresh && !busy && <Button T={T} size="sm" variant="subtle" icon={RefreshCw} onClick={() => refresh()} data-ai-refresh="">Refresh</Button>} />
       </div>
     </div>
   );
@@ -256,7 +261,7 @@ export function RiskSuggestions({ T, session, supa, projectId, onAccepted, onOpe
   };
 
   if (rows === null) return <AiThinking T={T} label="Looking for suggested risks" lines={1} compact data-ai-risk-loading="" />;
-  if (err) return <AiError T={T} compact message="Suggested risks could not load right now." detail={err} onRetry={load} />;
+  if (err) return <AiError T={T} compact message="Suggested risks could not load right now." error={err} onRetry={load} />;
   if (!rows.length) return null;
   const open = rows.filter(s => !state[s.id]).length;
   const ctx = { onOpenDoc: (id, page) => openAttachment(supa, session, id, page), onOpenTab };
@@ -319,11 +324,11 @@ export function DocAiStrip({ T, session, supa, projectId, total }) {
   const { rows, err, reload } = useDocReadings(supa, session, projectId);
   if (aiSkip()) return null;
   if (err) return <div style={{ marginBottom:SP.md }}><AiError T={T} compact message="The AI readings of these documents could not load right now."
-    detail={err} onRetry={reload} /></div>;
+    error={err} onRetry={reload} /></div>;
   if (!rows) return null;
   const read = rows.filter(r => r.status === "read");
   const checked = read.filter(r => r.confirmed).length;
-  const failed = rows.filter(r => r.status === "failed").length;
+  const failed = rows.filter(r => r.status !== "read").length;
   const a = aiTokens(T);
   const pct = total ? Math.min(1, read.length / total) : 0;
   return (
@@ -351,9 +356,9 @@ export function DocAiReading({ T, session, supa, projectId, attachmentId, fileNa
   const [allFacts, setAllFacts] = useState(false);
   if (aiSkip() || !rows) return null;
   const r = rows.find(x => x.attachment_id === attachmentId);
-  if (!r || r.status === "skipped") return null;
+  if (!r) return null;
   const canConfirm = canEditPmo(session);
-  const failed = r.status === "failed";
+  const failed = r.status !== "read";
   const a = aiTokens(T);
   const setRow = (patch) => { Object.assign(r, patch); docNotify(entry); };
 
@@ -397,7 +402,7 @@ export function DocAiReading({ T, session, supa, projectId, attachmentId, fileNa
         <ChevronDown size={14} color={T.muted} aria-hidden="true" style={{ flexShrink:0, transform: open ? "rotate(180deg)" : "none", transition:"transform .2s" }} />
       </button>
       {open && (failed ? (
-        <div style={{ marginTop:8 }}><AiError T={T} compact message={r.error ? `Not read: ${r.error}` : "The assistant could not read this file. Open it from the row above."} /></div>
+        <div style={{ marginTop:8 }}><AiError T={T} compact message={r.error ? `Not read. ${r.error}` : "The assistant could not read this file. Open it from the row above."} /></div>
       ) : (
         <div style={{ marginTop:8 }}>
           <AiCard T={T} compact kicker="Document reading" title={r.title || fileName} data-ai-doc-card=""
@@ -539,13 +544,13 @@ export function CatchUpButton({ T, session, supa, projectId, pastProjectId, name
   const a = aiTokens(T);
   if (aiSkip()) return null;
 
-  const run = async () => {
+  const run = async (gemini) => {
     const c = new AbortController(); ctl.current?.abort(); ctl.current = c;
     setErr(null); setRes(null); setT0(Date.now());
     try {
-      const j = await aiCall(supa, tok(session), "catchup", projectId ? { project_id: projectId } : { past_project_id: pastProjectId }, { signal: c.signal });
+      const j = await aiCall(supa, tok(session), "catchup", { ...(projectId ? { project_id: projectId } : { past_project_id: pastProjectId }), ...(gemini ? { gemini: true } : {}) }, { signal: c.signal });
       if (!c.signal.aborted) setRes(j);
-    } catch (e) { if (e.name !== "AbortError") setErr(e.message || "The assistant could not answer right now."); }
+    } catch (e) { if (e.name !== "AbortError") setErr(e); }
     setT0(null);
   };
   const start = () => { setOpen(true); if (!res && !t0) run(); };
@@ -567,11 +572,11 @@ export function CatchUpButton({ T, session, supa, projectId, pastProjectId, name
       <Dialog T={T} title="Catch me up" sub={name} icon={History} tone={a.gold} onClose={close} width={600} data-ai-catchup-dialog=""
         footer={t0 ? undefined : <>
           {res && <span style={{ ...TYPE.caption, color:T.muted, marginRight:"auto" }}>{[aiModelLabel(res.model), fmtAiMs(res.ms || res.clientMs)].filter(Boolean).join(" · ")}</span>}
-          {res && <Button T={T} size="sm" variant="ghost" icon={RefreshCw} onClick={run}>Ask again</Button>}
+          {res && <Button T={T} size="sm" variant="ghost" icon={RefreshCw} onClick={() => run()}>Ask again</Button>}
           <Button T={T} size="sm" variant="gold" onClick={close}>Done</Button>
         </>}>
         {t0 ? <AiThinking T={T} framed={false} label="Catching up on this project" startedAt={t0} lines={4} onCancel={close} />
-        : err ? <AiError T={T} message="The assistant could not catch up on this project right now." detail={err} onRetry={run} />
+        : err ? <AiError T={T} message="The assistant could not catch up on this project right now." error={err} again={run} />
         : res ? (
           <div style={{ display:"flex", flexDirection:"column", gap:SP.md }} data-ai-catchup-result="">
             <div style={{ display:"flex", alignItems:"center", gap:6, flexWrap:"wrap" }}>

@@ -138,16 +138,18 @@ const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "Ju
   "October", "November", "December"];
 const monthName = (ym: string) => `${MONTH_NAMES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 
-// Gemini responseSchema. Enums need at least one value, hence the fallbacks.
-export function planSchema(v: Vocab) {
-  const e = (xs: readonly string[]) => ({ type: "ARRAY", items: { type: "STRING", enum: xs.length ? [...xs] : ["(none)"] } });
+// The plan's shape (Google's schema words; jsonSchema() in _shared/claude.ts turns it into Claude's). With v the live lists are enums (Gemini);
+// enums need at least one value, hence the fallbacks. Without v they are plain texts: Claude prepares a shape once and keeps it, and one that
+// changed with every new campus or manager would take seconds again each time. validatePlan() then matches the names.
+export function planSchema(v?: Vocab) {
+  const e = (xs?: readonly string[]) => ({ type: "ARRAY", items: xs ? { type: "STRING", enum: xs.length ? [...xs] : ["(none)"] } : { type: "STRING" } });
   const s = (xs: readonly string[]) => ({ type: "STRING", enum: [...xs] });
   return {
     type: "OBJECT",
     properties: {
       intent: s(INTENTS), op: s(OPS),
-      stages: e(STAGES.map(([k]) => k)), campuses: e(v.campuses), pms: e(v.pms),
-      cost_centers: e(v.cost_centers), priorities: e(v.priorities),
+      stages: e(STAGES.map(([k]) => k)), campuses: e(v?.campuses), pms: e(v?.pms),
+      cost_centers: e(v?.cost_centers), priorities: e(v?.priorities),
       portfolio: s(["capex", "investment", "both"]),
       name_keywords: { type: "STRING" },
       no_pm: { type: "BOOLEAN" }, has_pm: { type: "BOOLEAN" }, overdue: { type: "BOOLEAN" }, due_within_days: { type: "INTEGER" },
@@ -159,8 +161,8 @@ export function planSchema(v: Vocab) {
       having: { type: "ARRAY", items: { type: "OBJECT", properties: {
         field: s(HAVING_FIELDS), op: s(NUM_OPS), value: { type: "NUMBER" } }, required: ["field", "op", "value"] } },
       has_charter: s(TRI), has_code: s(TRI),
-      risk_levels: e(RISK_LEVELS), risk_categories: e(v.risk_categories), risk_owner: { type: "STRING" },
-      months: e(v.months), kpi: s(KPIS), pdd_filter: s(PDD_FILTERS), budget_type: s(BUDGET_TYPES),
+      risk_levels: e(RISK_LEVELS), risk_categories: e(v?.risk_categories), risk_owner: { type: "STRING" },
+      months: e(v?.months), kpi: s(KPIS), pdd_filter: s(PDD_FILTERS), budget_type: s(BUDGET_TYPES),
       unmatched_terms: { type: "ARRAY", items: { type: "STRING" } },
       cannot_express: { type: "STRING" },
     },
@@ -297,8 +299,16 @@ export function validatePlan(raw: unknown, v: Vocab): Plan | null {
   const r = raw as Record<string, unknown>;
   const pick = <T extends string>(x: unknown, allowed: readonly T[], dflt: T): T =>
     allowed.includes(x as T) ? (x as T) : dflt;
-  const list = (x: unknown, allowed: readonly string[]) =>
-    Array.isArray(x) ? uniq(x.map(String)).filter((s) => allowed.includes(s)) : [];
+  // A name written a little differently (capitals, spaces, dashes, a part of it) is taken for what it means. One that is in no list is named in the
+  // answer, never left out without a word: an answer for every campus instead of the one asked about would look right and be wrong.
+  const flat = (s: string) => norm(s).replace(/ /g, ""), lost: string[] = [], noMonth: string[] = [];
+  const list = (x: unknown, allowed: readonly string[], out = lost) => uniq((Array.isArray(x) ? x.map(String) : []).flatMap((s) => {
+    if (allowed.includes(s)) return [s];
+    if (!norm(s) || s === "(none)") return [];
+    const same = allowed.filter((a) => flat(a) === flat(s)), hits = same.length ? same : allowed.filter((a) => ` ${norm(a)} `.includes(` ${norm(s)} `));
+    if (!hits.length) out.push(s);
+    return hits;
+  }));
   const int = (x: unknown, lo: number, hi: number) => {
     const n = Math.round(Number(x));
     return isFinite(n) ? Math.min(Math.max(n, lo), hi) : lo;
@@ -358,13 +368,12 @@ export function validatePlan(raw: unknown, v: Vocab): Plan | null {
     risk_levels: list(r.risk_levels, RISK_LEVELS),
     risk_categories: list(r.risk_categories, v.risk_categories),
     risk_owner: String(r.risk_owner ?? "").trim().slice(0, 60),
-    months: list(r.months, v.months),
+    months: list(r.months, v.months, noMonth),
     kpi: pick(r.kpi, KPIS, "none"),
     pdd_filter: pick(r.pdd_filter, PDD_FILTERS, "any"),
     budget_type: pick(r.budget_type, BUDGET_TYPES, "any"),
-    unmatched_terms: Array.isArray(r.unmatched_terms)
-      ? uniq(r.unmatched_terms.map((s) => String(s).slice(0, 60))).slice(0, 5) : [],
-    cannot_express: String(r.cannot_express ?? "").trim().slice(0, 160),
+    unmatched_terms: uniq([...(Array.isArray(r.unmatched_terms) ? r.unmatched_terms : []), ...lost].map((s) => String(s).slice(0, 60))).slice(0, 5),
+    cannot_express: (String(r.cannot_express ?? "").trim() || (noMonth.length ? `the month ${noMonth.join(", ")}` : "")).slice(0, 160),
   };
 }
 

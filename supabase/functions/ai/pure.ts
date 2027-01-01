@@ -77,8 +77,8 @@ const PHONE = new RegExp("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?<!\\d)(?
     "111[ -]\\d{3}[ -]\\d{3}",                                        // a UAN
   ].join("|") + ")(?![a-z])",
 ].join("|") + ")(?!\\d|[.,]\\d)", "gi");
-export function scrub(s: string): string {
-  return String(s ?? "").replace(ADDRESS, "[removed]").replace(CNIC, "[removed]").replace(PHONE, (m) => (/[a-f]|^\d{8}-/i.test(m) ? m : "[removed]"));
+export function scrub(s: string, put: (found: string) => string = () => "[removed]"): string {
+  return String(s ?? "").replace(ADDRESS, (m) => put(m)).replace(CNIC, (m) => put(m)).replace(PHONE, (m) => (/[a-f]|^\d{8}-/i.test(m) ? m : put(m)));
 }
 const SECRET_KEYS = /(cnic|birth|^dob$|father|husband|spouse|family|address|phone|mobile|whatsapp|email|^raw$|token|password)/i;
 /** Deep copy without HR / contact keys, with CNICs scrubbed from strings. */

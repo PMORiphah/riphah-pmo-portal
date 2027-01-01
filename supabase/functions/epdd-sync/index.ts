@@ -1,8 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { reviewPdd, RULES_VERSION } from "./review.ts";
-import { AI_VERSION, callGemini, aiChecks, docxText, type AiFile } from "./ai.ts";
+import { AI_VERSION, aiChecks, OLD_VERSION, readPdd, type AiFile } from "./ai.ts";
+import { barred, isAway, kindOf, logUse, type Missing, missing, noAnswer } from "../_shared/claude.ts";
 import { canon, sha256, type Row } from "./pdd.ts";
-import { fetchStored, putStored } from "../_shared/stored.ts";
+import { putStored, StoreDown, storedFile } from "../_shared/stored.ts";
+import { toDb } from "../_shared/body.ts";
+import { docxText, hasWords } from "../_shared/words.ts";
+import { patient } from "../_shared/reply.ts";
 const DOCX_RE = /wordprocessingml\.document|msword/i;
 import { pmoRecipients, push, mail, log, newPddEmail, healthEmail, toAscii,
          type PddNote, type Ctx } from "./notify.ts";
@@ -24,12 +28,14 @@ import { pmoRecipients, push, mail, log, newPddEmail, healthEmail, toAscii,
    portal (used after the PMO links a plan project on the page).
 
    AI READING (phase 4). After the code checks, up to MAX_AI_PER_RUN PDDs a run
-   get one Gemini request each (ai.ts): five judgement questions plus reading the
-   quotation files. Stored in epdd_reviews with model "ai-N:<model>", apart from
+   get one request each to Claude Opus 5.6 (ai.ts): five judgement questions
+   plus reading the quotation files. Stored in epdd_reviews with model "ai-N:<model>", apart from
    the code review ("rules-N"), and never changes the result. Redone only when
    the PDD or its quotation files change. { "ai": <id>, "dry": true } previews
    one PDD without saving; { "ai_run": n } works through up to n now (PMO).
-   The scheduled runs do this only while epdd_state 'ai_enabled' is 'on'.
+   The scheduled runs do this only while epdd_state 'ai_enabled' is 'on'. What Gemini read before stays until Claude has read that PDD
+   again. While Claude is unavailable (no credit, busy, the day's limit) PDDs wait: the runs ask again after the time in epdd_state
+   'ai_pause', and the PMO can press "Use Gemini" on a PDD ({ "ai": <id>, "gemini": true }); nothing here asks Gemini by itself.
 
    CHARTER. Every waiting PDD gets its print page (scripts stripped) as category "charter_html", so the portal can always print it.
    The 47 PDDs present at launch were printed to PDF once, from the same print page ("charter").
@@ -51,9 +57,9 @@ const MAX_FILE_BYTES = 45 * 1024 * 1024;
 const MAX_FILE_ATTEMPTS = 3;
 const TIME_BUDGET_MS = 110_000;     // stop starting new work after this
 const LOCK_MS = 4 * 60_000;         // a run younger than this blocks the next
-const MAX_AI_PER_RUN = 3;           // Gemini free tier: 15 requests/min, 500/day, shared with the assistant
-const AI_GAP_MS = 4_500;
+const MAX_AI_PER_RUN = 3;
 const AI_RETRY_MS = 30 * 60_000;    // a failed AI reading is retried after this
+const AI_TRIES = 2;                 // failed readings of one PDD a day; then it waits for the next
 const CHARTER = new Set(["charter", "charter_html"]);
 const NOTIFY_AI_WAIT_MS = 15 * 60_000;  // a new PDD's notice waits this long for its AI reading
 const pkt = (d: unknown) => new Date(String(d)).toLocaleString("en-GB", { timeZone: "Asia/Karachi",
@@ -100,6 +106,17 @@ Deno.serve(async (req: Request) => {
   const svc = { apikey: SVC, Authorization: `Bearer ${SVC}`, "Content-Type": "application/json" };
   const rest = (path: string, init: RequestInit = {}) =>
     fetch(`${SUPA}/rest/v1/${path}`, { ...init, headers: { ...svc, ...(init.headers ?? {}) } });
+  /** A whole list: Supabase gives at most 1,000 rows at a time. `path` names a fixed order. */
+  const all = async (path: string): Promise<Row[]> => {
+    const rows: Row[] = [];
+    for (let from = 0; ; from += 1000) {
+      const r = await rest(`${path}&limit=1000&offset=${from}`);
+      if (!r.ok) throw new Error(`${path.slice(0, 40)}: HTTP ${r.status}`);
+      const page = await r.json() as Row[];
+      rows.push(...page);
+      if (page.length < 1000) return rows;
+    }
+  };
   const getState = async (key: string) => {
     const r = await rest(`epdd_state?key=eq.${key}&select=value,updated_at`);
     if (!r.ok) throw new Error(`epdd_state ${key}: HTTP ${r.status}`);            // no answer is not "nothing there"
@@ -123,10 +140,10 @@ Deno.serve(async (req: Request) => {
     const projSig = await sha256(JSON.stringify(projects.map(p => [p.id, p.name, p.df_recommended_amount, p.workflow_stage, p.campus, (p.cost_centers as Row | null)?.name]).sort()));
     const pdds = await (await rest(`epdd_pdds?select=id,content_hash,linked_project_id,link_source&queue=neq.removed${onlyId ? `&id=eq.${onlyId}` : ""}`)).json() as Row[];
     // Charters are the PDD itself, not a submitted attachment: the checks ignore them.
-    const files = (await (await rest(`epdd_files?select=pdd_id,category,title,file_name,status,attempts,sha256,error${onlyId ? `&pdd_id=eq.${onlyId}` : ""}`)).json() as Row[])
+    const files = (await all(`epdd_files?select=pdd_id,category,title,file_name,status,attempts,sha256,error${onlyId ? `&pdd_id=eq.${onlyId}` : ""}&order=id`))
       .filter(f => !CHARTER.has(String(f.category)));
     const latest = new Map<number, Row>();
-    for (const r of await (await rest(`epdd_reviews?select=id,pdd_id,content_hash&model=like.rules-*&order=created_at.desc${onlyId ? `&pdd_id=eq.${onlyId}` : ""}`)).json() as Row[])
+    for (const r of await all(`epdd_reviews?select=id,pdd_id,content_hash&model=like.rules-*${onlyId ? `&pdd_id=eq.${onlyId}` : ""}&order=created_at.desc,id.desc`))
       if (!latest.has(Number(r.pdd_id))) latest.set(Number(r.pdd_id), r);
     let done = 0;
     for (const light of pdds) {
@@ -176,18 +193,22 @@ Deno.serve(async (req: Request) => {
 
   // ── AI reading of PDDs (phase 4) ─────────────────────────────────────────
   const QUOTE_RE = /quot|offer|proforma|estimate/i;
-  let aiClean = false;   // the last AI pass looked at every PDD and found nothing left to read
-  const runAi = async (opts: { onlyId?: number | null; max: number; deadline: number; dry?: boolean; force?: boolean }) => {
+  let aiClean = false;   // the last AI pass looked at every PDD and found nothing to read now
+  // background: nobody waits for it, so it leaves a part of the day's limit to people.
+  const runAi = async (opts: { onlyId?: number | null; max: number; deadline: number; dry?: boolean; force?: boolean; gemini?: boolean; background?: boolean }): Promise<{ out: Row[]; away?: Missing }> => {
     const out: Row[] = [];
-    const kr = await rest("rpc/get_gemini_keys", { method: "POST", body: "{}" });
-    const keys = ((await kr.json().catch(() => null)) as string[] | null ?? []).filter(Boolean);
-    if (!keys.length) return [{ error: "Gemini key missing (get_gemini_keys)" }];
+    aiClean = false;
+    const bar = opts.gemini ? null : await barred("read", opts.background);
+    if (bar) return { out, away: bar };
+    const failed = new Map<string, number>();     // readings that went wrong in the last day; that Claude was unavailable is not one
+    for (const r of await (await rest(`ai_usage?select=ref,error&job=eq.read:pdd&ok=eq.false&at=gte.${new Date(Date.now() - 864e5).toISOString()}`)).json() as Row[])
+      if (!/^(credit|limit|key|busy|down|store|cancelled):/.test(String(r.error))) failed.set(String(r.ref), (failed.get(String(r.ref)) ?? 0) + 1);
     aiClean = true;
     const pdds = await (await rest(`epdd_pdds?select=id,content_hash,queue,is_history,first_seen_at&queue=neq.removed${opts.onlyId ? `&id=eq.${opts.onlyId}` : ""}&order=queue.asc,is_history.asc,first_seen_at.desc`)).json() as Row[];
-    const files = (await (await rest(`epdd_files?select=pdd_id,category,title,file_name,status,storage_path,mime,sha256,size_bytes${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}`)).json() as Row[])
+    const files = (await all(`epdd_files?select=pdd_id,category,title,file_name,status,storage_path,mime,sha256,size_bytes${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=id`))
       .filter(f => !CHARTER.has(String(f.category)));
     const latest = new Map<number, Row>();
-    for (const r of await (await rest(`epdd_reviews?select=pdd_id,content_hash,status,created_at&model=like.ai-*&order=created_at.desc${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}`)).json() as Row[])
+    for (const r of await all(`epdd_reviews?select=pdd_id,content_hash,status,model,created_at&model=like.ai-*${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=created_at.desc,id.desc`))
       if (!latest.has(Number(r.pdd_id))) latest.set(Number(r.pdd_id), r);
     let calls = 0;
     // Files named in the PDD's own slots are read, quotations first, up to three.
@@ -206,50 +227,66 @@ Deno.serve(async (req: Request) => {
         if (bytes + Number(f.size_bytes ?? 0) > 14 * 1024 * 1024) continue;
         picked.push(f); bytes += Number(f.size_bytes ?? 0);
       }
-      const aiKey = await sha256(JSON.stringify([AI_VERSION, row.content_hash, picked.map(f => f.sha256)]));
+      const keyOf = (version: string) => sha256(JSON.stringify([version, row.content_hash, picked.map(f => f.sha256)]));
+      const aiKey = await keyOf(AI_VERSION);
       const prev = latest.get(Number(row.id));
-      if (!opts.force && prev?.content_hash === aiKey &&
-          (prev.status === "done" || Date.now() - Date.parse(String(prev.created_at)) < AI_RETRY_MS)) {
-        if (prev.status !== "done") aiClean = false;               // a failed reading waits for its retry time
-        continue;
+      // A finished reading of this same PDD and files. Claude's stays; Gemini's stays until Claude has read the PDD again.
+      const have = prev?.status === "done" && (prev.content_hash === aiKey || prev.content_hash === await keyOf(OLD_VERSION));
+      if (!opts.force) {
+        if (have && /claude/i.test(String(prev!.model))) continue;
+        // Waiting for its next try: the full look every AI_RETRY_MS comes back to it.
+        if ((failed.get(String(row.id)) ?? 0) >= AI_TRIES) continue;
+        if (prev?.status !== "done" && prev?.content_hash === aiKey && Date.now() - Date.parse(String(prev.created_at)) < AI_RETRY_MS) continue;
       }
       // This PDD will be read: now fetch its full form.
       row = ((await (await rest(`epdd_pdds?select=id,pdd_number,project_name,project_type,campus,cost_center,grand_total,currency,pdd,content_hash,queue,is_history,first_seen_at&id=eq.${light.id}`)).json()) as Row[])[0] ?? light;
-      const aiFiles: AiFile[] = [];
+      const aiFiles: AiFile[] = [], shut: string[] = [];     // shut: files that cannot be opened
       for (const f of picked) {
-        // Supabase for files copied before 27 Oct 2026, Cloudflare R2 since then.
-        const r = await fetchStored(BUCKET, String(f.storage_path));
+        const r = await storedFile(BUCKET, String(f.storage_path)).catch((e) => { if (e instanceof StoreDown) return e; throw e; });
+        if (r instanceof StoreDown) { aiClean = false; return { out, away: missing("store", r.message) }; }      // the PDD waits for its quotations
         if (!r) continue;
-        const bytes = new Uint8Array(await r.arrayBuffer());
+        const { bytes } = r;
         const isDocx = DOCX_RE.test(String(f.mime)) || /\.docx$/i.test(String(f.file_name));
-        const text = isDocx ? docxText(bytes) : undefined;
-        if (isDocx && !text) continue;
-        aiFiles.push({ title: String(f.title), file_name: String(f.file_name).replace(/^\d+_/, ""), mime: String(f.mime), bytes, text });
+        const text = isDocx ? docxText(bytes) : undefined, name = String(f.file_name).replace(/^\d+_/, "");
+        if (isDocx ? !hasWords(text!) : !kindOf(bytes)) { shut.push(name); continue; }
+        aiFiles.push({ title: String(f.title), file_name: name, mime: String(f.mime), bytes, text });
       }
-      if (calls > 0) await new Promise(res => setTimeout(res, AI_GAP_MS));
       calls++;
-      const res = await callGemini(keys, row, aiFiles);
+      const until = opts.deadline + 62_000;      // the PMO is told after this pass, and the function is stopped at 150 s
+      let res = await readPdd(row, aiFiles, until, opts.gemini, opts.background), read = aiFiles;
+      // A file that is refused must not cost the reading of the PDD itself.
+      if (!res.ok && ["file", "paper"].includes(res.code) && aiFiles.length) { shut.push(...aiFiles.map(f => f.file_name)); read = []; res = await readPdd(row, [], until, opts.gemini, opts.background); }
+      if (!res.ok && isAway(res.code) && res.code !== "slow") { aiClean = false; return { out, away: res }; }      // nothing is noted: the PDD waits for Claude
+      if (!res.ok && have && !opts.dry) { aiClean = false; out.push({ id: row.id, pdd: row.pdd_number, error: res.error }); if (opts.onlyId) return { out, away: res }; continue; }   // the older reading stays
       let record: Row;
       if (res.ok) {
-        const { checks, dropped } = aiChecks(row, res.data, aiFiles);
+        const { checks, dropped } = aiChecks(row, res.data, read);
         if (dropped.length) checks.push({ id: "ai_dropped", group: "AI reading", label: "Readings ignored", status: "info",
           detail: "Some of the model's answers quoted text that is not in the PDD, so they were not used.", items: dropped });
+        if (shut.length) checks.push({ id: "ai_shut", group: "AI reading", label: "Files that could not be opened", status: "info",
+          detail: "These quotation files are protected or damaged, so they were not read.", items: shut });
         const warns = checks.filter(c => c.status === "warn").length;
         record = { pdd_id: row.id, content_hash: aiKey, status: "done", verdict: null, model: `${AI_VERSION}:${res.model}`,
           summary: warns ? `The AI reading raises ${warns} point${warns === 1 ? "" : "s"} to look at.` : "The AI reading raises nothing further.",
           checks, requests_used: 1, finished_at: new Date().toISOString() };
       } else {
+        aiClean = false;
         record = { pdd_id: row.id, content_hash: aiKey, status: "failed", verdict: null, model: AI_VERSION,
           summary: "The AI reading could not be done this time; it will be retried.", checks: [], requests_used: 1,
           error: res.error, finished_at: new Date().toISOString() };
       }
-      out.push({ id: row.id, pdd: row.pdd_number, files: aiFiles.map(f => f.title), ...(opts.dry ? { record, raw: res.ok ? res.data : null } : { status: record.status, summary: record.summary, error: record.error }) });
+      out.push({ id: row.id, pdd: row.pdd_number, files: read.map(f => f.title), ...(opts.dry ? { record, raw: res.ok ? res.data : null } : { status: record.status, summary: record.summary, error: record.error }) });
       if (!opts.dry) {
-        const w = await rest("epdd_reviews", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(record) });
-        if (!w.ok) throw new Error(`save AI reading ${row.id}: ${w.status} ${(await w.text()).slice(0, 200)}`);
+        const w = await rest("epdd_reviews", { method: "POST", headers: { Prefer: "return=minimal" }, body: toDb(record) });
+        if (!w.ok) {      // paid for and lost: it counts as a try, or it would be read again in five minutes, all day long
+          const why = `save AI reading ${row.id}: ${w.status} ${(await w.text()).slice(0, 200)}`;
+          await logUse({ job: "read:pdd", ref: String(row.id), model: AI_VERSION, ok: false, error: `answer: not saved [${why}]`.slice(0, 250), ms: 0 });
+          throw new Error(why);
+        }
       }
+      if (!res.ok && opts.onlyId) return { out, away: res };
     }
-    return out;
+    return { out };
   };
 
   // ── Telling the PMO (phase 5) ────────────────────────────────────────────
@@ -369,8 +406,11 @@ Deno.serve(async (req: Request) => {
     ], msg.slice(0, 200));
   };
 
+  /** Since when a run is at work; null when none is. */
+  const running = async () => { const v = (await getState("lock"))?.value; return v && Date.now() - Date.parse(v) < LOCK_MS ? v : null; };
+
   // Manual one-offs for the PMO: redo one review, preview/run the AI reading.
-  const body = await req.json().catch(() => ({})) as { review?: number; ai?: number; dry?: boolean; ai_run?: number;
+  const body = await req.json().catch(() => ({})) as { review?: number; ai?: number; dry?: boolean; gemini?: boolean; ai_run?: number;
     notify_preview?: number; notify_test?: number };
   if (reviewerOnly && Object.keys(body ?? {}).some((k) => k !== "review"))
     return json({ error: "PMO only" }, 403);
@@ -379,15 +419,19 @@ Deno.serve(async (req: Request) => {
       if (body.notify_preview) return json({ ok: true, ...(await runNotify({ id: Number(body.notify_preview), send: false })) });
       if (body.notify_test) return json({ ok: true, ...(await runNotify({ id: Number(body.notify_test), send: true })) });
       if (body.review) return json({ ok: true, reviewed: await runReviews(Number(body.review), Date.now() + 60_000) });
-      if (body.ai) return json({ ok: true, ai: await runAi({ onlyId: Number(body.ai), max: 1, deadline: Date.now() + 60_000, dry: !!body.dry, force: true }) });
-      return json({ ok: true, ai: await runAi({ max: Math.min(8, Number(body.ai_run) || 1), deadline: Date.now() + 75_000 }) });
+      const gemini = body.gemini === true && !!body.ai, lock = body.ai_run ? await running() : null;
+      if (lock) return json({ skipped: "another run is in progress", since: lock });      // it reads the same PDDs
+      return patient(CORS, async () => {
+        const r = await runAi(body.ai ? { onlyId: Number(body.ai), max: 1, deadline: Date.now() + 65_000, dry: !!body.dry, force: true, gemini }
+          : { max: Math.min(8, Number(body.ai_run) || 1), deadline: Date.now() + 70_000 });
+        return r.away && (body.ai || !r.out.length) ? noAnswer(r.away, { gemini }).body : { ok: true, ai: r.out };
+      });
     } catch (e) { return json({ ok: false, error: String((e as Error)?.message ?? e).slice(0, 300) }, 500); }
   }
 
   // One run at a time.
-  const lock = await getState("lock");
-  if (lock?.value && Date.now() - Date.parse(lock.value) < LOCK_MS)
-    return json({ skipped: "another run is in progress", since: lock.value });
+  const lock = await running();
+  if (lock) return json({ skipped: "another run is in progress", since: lock });
   await setState("lock", new Date().toISOString());
 
   const stats = { files_stored: 0, files_failed: 0 };
@@ -440,18 +484,23 @@ Deno.serve(async (req: Request) => {
       if (sig && reviewsClean && reviewed === 0) await setState("review_sig", reviewKey);
     }
     // Then the AI reading, a few PDDs a run, waiting PDDs first.
-    // A run is cut off at 150 s, so no new AI request starts after 70 s (each is capped at 55 s).
+    // A run is cut off at 150 s, so no new AI request starts after 70 s, and every one ends at 132 s.
     // Switched on and off by epdd_state 'ai_enabled' ('on'), so it can be paused without a deploy.
     // Same gate, plus a full look at least every AI_RETRY_MS so failed readings are retried on time.
     const aiOn = (await getState("ai_enabled"))?.value === "on";
-    let ai: Row[] = [];
+    let ai: Row[] = [], away = "";
     if (aiOn) {
       const aiKey = `${AI_VERSION}:${sig}`;
       const last = JSON.parse((await getState("ai_scan"))?.value || "{}") as { key?: string; at?: number };
-      if (sig && last.key === aiKey && Date.now() - Number(last.at || 0) < AI_RETRY_MS) gate.ai_skipped = true;
+      const paused = Date.parse((await getState("ai_pause"))?.value || "") > Date.now();
+      // Who presses "Check now" does not wait for Claude: the timetable reads what is new within 5 minutes.
+      if (paused || trigger === "manual" || (sig && last.key === aiKey && Date.now() - Number(last.at || 0) < AI_RETRY_MS)) { gate.ai_skipped = true; if (paused) away = "paused"; }
       else {
-        ai = await runAi({ max: MAX_AI_PER_RUN, deadline: t0 + 70_000 }).catch(e => { aiClean = false; return [{ error: String(e) }]; });
+        const r: Awaited<ReturnType<typeof runAi>> = await runAi({ max: MAX_AI_PER_RUN, deadline: t0 + 70_000, background: true }).catch(e => { aiClean = false; return { out: [{ error: String(e) }] }; });
+        ai = r.out;
         if (sig && aiClean && ai.length === 0) await setState("ai_scan", JSON.stringify({ key: aiKey, at: Date.now() }));
+        // Claude is unavailable: asked again in 10 minutes, or in 30 when it is the credit, the key or the day's limit.
+        if (r.away) { away = r.away.code; await setState("ai_pause", new Date(Date.now() + (["credit", "key", "limit"].includes(away) ? 30 : 10) * 60_000).toISOString()); }
       }
     }
 
@@ -464,7 +513,7 @@ Deno.serve(async (req: Request) => {
       await setState("fails", null);
     }
     await runHealth().catch((e) => console.error("epdd-sync health", e));
-    const done = { trigger, ...stats, ...gate, reviewed, ai: ai.length, notify: note, ms: Date.now() - t0 };
+    const done = { trigger, ...stats, ...gate, reviewed, ai: ai.length, ...(away ? { claude_unavailable: away } : {}), notify: note, ms: Date.now() - t0 };
     if (trigger === "cron") return json({ ok: true, ...done });
     // A person pressed "Check now". The page in use until 28 Dec 2026 shows `error` as its message, so that it says what is true:
     // the new PDDs come from the PMO's own Chrome. The later page has its own words and ignores it.

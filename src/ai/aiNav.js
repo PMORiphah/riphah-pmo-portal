@@ -28,13 +28,3 @@ export async function openAttachment(supa, token, attachmentId, page) {
     throw e;
   }
 }
-
-/** "claude-opus-5-5" → "Claude", "gemini-3.5-flash-lite" → "Gemini". */
-export function modelLabel(model) {
-  const m = String(model || "").toLowerCase();
-  if (!m) return "Claude";
-  if (m.includes("claude") || m.includes("opus") || m.includes("sonnet") || m.includes("haiku")) return "Claude";
-  if (m.includes("gemini")) return "Gemini";
-  if (m.includes("gpt") || m.includes("groq")) return "Groq";
-  return model;
-}

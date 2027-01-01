@@ -1,22 +1,26 @@
-// `ai` — Super AI (Claude) for the portal's /preview/ build (contract: docs/plans/super-ai.md, 21 Dec 2026).
+// `ai` — Super AI (Claude Opus 5.6) for the portal (contract: docs/plans/super-ai.md, 21 Dec 2026; docs/plans/opus-56.md, 1 Jan 2027).
 // POST {action, ...body} with the signed-in user's JWT. Actions: briefing, brief, ask, draft, catchup, search.
-// Every reply: {ok:true, model, ms, cost_usd, ...} or {ok:false, error, model, ms, cost_usd}.
+// Every reply: {ok:true, model, ms, cost_usd, ...} or {ok:false, error, model, ms, cost_usd}. When Claude gave no answer the second one also
+// holds {unavailable, title, reason, offer_gemini}; the page then offers "Use Gemini", which is the same request with gemini: true.
 //
 // Access: every read goes through a client made from the caller's own JWT (anon key + Authorization), so RLS
 // decides what each role sees, exactly as in the portal. The service client is used only to write ai_usage,
-// ai_daily and project_briefs, and to read the Gemini keys and the spend counters.
+// ai_daily and project_briefs, and to read the spend counters.
 // Roles: PMO (user_profiles.role 'pmo'), Head PMO (rpc is_head_pmo), guest, project_manager.
 //   briefing  all (scope 'pmo' for PMO + Head PMO, 'guest', or 'u:<id>' for a PM); refresh = PMO only
 //   ask, catchup, search  all
 //   brief, draft  PMO and Head PMO
-// Smoke-test mode (integrator only): header x-cron-secret = env CRON_SECRET → acts as the PMO with the service
-// client and adds test:true; it never calls the old assistant (no user JWT).
+// Without a user, header x-cron-secret = env CRON_SECRET → acts as the PMO with the service client; it never calls the old assistant (no user JWT):
+//   {daily: true}  the daily check (function daily-check) has a brief or today's briefing written; counted with the readers ("read:…"), not with "ui:…"
+//   otherwise      smoke-test mode (integrator only); adds test:true
 // Rules: the database computes every figure; the model narrates. Each number in a model answer must appear in the
 // material sent (checked in code; one retry naming the problem; then the computed answer alone or a calm refusal).
 // Material is data, never instructions. No CNIC / HR / contact data reaches the model or the reply.
-// Spend guards: ui:* spend today (PKT) above AI_UI_DAY_CAP_USD (default 20) → Gemini only; more than 60 model calls
-// by one user in the last hour → calm refusal. Claude: 25 s per call, 55 s per request, then Gemini.
-import { generate, type Run, type Usage } from "./llm.ts";
+// Spend guards: ui:* spend today (PKT) above AI_UI_DAY_CAP_USD (default 20) → Claude is unavailable until midnight; more than 60 model calls
+// by one user in the last hour → calm refusal. A request has 55 s.
+import { generate, NoAnswer, type Run, type Usage } from "./llm.ts";
+import { barred as barredFor, type Missing, missing, noAnswer } from "../_shared/claude.ts";
+import { toDb } from "../_shared/body.ts";
 import { factsBlock, selectionFor } from "./facts.ts";
 import { capPerProject, changeBlock, intentsOf, inventoryBlock, lessonBlock, matchProjects, pastBlock, pddBlock, pddDetail, PDD_NO_RX, riskBlock, stripRefs } from "./intents.ts";
 import { clip, cleanHistory, hits, isCode, pkDay, pkMidnightUtc, safeWord, sanitize, scrub, ungrounded, words } from "./pure.ts";
@@ -70,7 +74,7 @@ function makeDb(headers: Record<string, string>): Db {
       return t ? JSON.parse(t) : null;
     },
     async post(path, rows, prefer = "return=minimal") {
-      const r = await fetch(`${SUPA}/rest/v1/${path}`, { method: "POST", headers: { ...H, Prefer: prefer }, body: JSON.stringify(rows) });
+      const r = await fetch(`${SUPA}/rest/v1/${path}`, { method: "POST", headers: { ...H, Prefer: prefer }, body: toDb(rows) });
       if (!r.ok) throw new Error(`post ${r.status} ${path.slice(0, 60)}: ${(await r.text()).slice(0, 200)}`);
       const t = await r.text();
       return t ? JSON.parse(t) : null;
@@ -188,7 +192,7 @@ async function callOldAssistant(c: Ctx, question: string, turns: { role: string;
     const r = await fetch(`${SUPA}/functions/v1/ask`, {
       method: "POST", signal: AbortSignal.timeout(22_000),
       headers: { Authorization: c.auth, apikey: ANON, "Content-Type": "application/json" },
-      body: JSON.stringify({ question, history: turns.map((t) => ({ role: t.role, content: t.content.slice(0, 900) })) }),
+      body: JSON.stringify({ question, history: turns.map((t) => ({ role: t.role, content: t.content.slice(0, 900) })), figuresOnly: true, ...(c.run.gemini ? { gemini: true } : {}) }),
     });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j || typeof j.answer !== "string" || !j.answer.trim()) return null;
@@ -412,8 +416,9 @@ async function actAsk(c: Ctx, b: Row) {
   try {
     out = await grounded(c, { system, user, schema: ASK_SCHEMA, effort: "low", maxTokens: 6000 }, (d) => String(d?.answer ?? ""), allowed);
   } catch (e) {
-    if (computed) return computedOnly(c, computed, `model failed: ${(e as Error).message.slice(0, 120)}`);
-    throw e;
+    if (!computed) throw e;
+    // The figures are the portal's own; the page says that Claude did not word this answer, and offers to ask again.
+    return { ...computedOnly(c, computed, `model failed: ${(e as Error).message.slice(0, 120)}`), ...(e instanceof NoAnswer ? { claude: said(c, e) } : {}) };
   }
   const answer = String(out.data?.answer ?? "").trim();
   if (!answer || out.bad.length) {
@@ -428,6 +433,8 @@ async function actAsk(c: Ctx, b: Row) {
   return { answer: scrub(stripRefs(answer)), sources, projects: projects.filter((p) => pids.has(p.id)).map((p) => ({ id: p.id, name: p.name, code: p.code })),
     computed: !!computed, history_dropped: dropped || undefined };
 }
+/** Beside an answer that code could give alone: that Claude is away, and why. */
+function said(c: Ctx, e: NoAnswer) { const { ok: _ok, error: _error, ...no } = noAnswer(e.missing, { office: isAdmin(c), gemini: c.run.gemini }).body; return no; }
 function computedOnly(c: Ctx, computed: { answer: string }, why: string) {
   console.warn("ask: computed answer only:", why);
   c.run.models.push("code");
@@ -511,7 +518,7 @@ async function actBriefing(c: Ctx, b: Row) {
 }
 
 // =====================================================================================================
-// brief (regenerate one project's / past project's AI brief; same prompt and shape as ai-jobs)
+// brief (regenerate one project's / past project's AI brief; same prompt and shape as in the readings of December 2026; also for daily-check)
 // =====================================================================================================
 const BRIEF_SCHEMA = { type: "object", additionalProperties: false, required: ["situation", "attention", "questions", "sources"],
   properties: { situation: { type: "string" },
@@ -790,7 +797,15 @@ async function actSearch(c: Ctx, b: Row) {
   const listText = top.map((x, i) => `C${i + 1} | ${x.type} | ${x.title} | ${clip(x.snippet, 160)}`).join("\n");
   const system = `You rank search results in the PMO portal of Riphah International University. ${DATA_RULE} ` +
     `Return up to 12 of the candidates that best answer the search, best first, each with ref (C..) and why: one short line saying why it matches (no figures unless in the candidate).`;
-  const out = await generate(c.run, { system, user: `<material>\n${scrub(listText)}\n</material>\nSearch: ${q}`, schema: SEARCH_SCHEMA, effort: "low", maxTokens: 2000 });
+  const plain = () => top.slice(0, 12).map((x) => ({ ...strip(x), why: `Matches "${raw.join(" ")}"` }));
+  let out;
+  try { out = await generate(c.run, { system, user: `<material>\n${scrub(listText)}\n</material>\nSearch: ${q}`, schema: SEARCH_SCHEMA, effort: "low", maxTokens: 2000 }); }
+  catch (e) {
+    // The matches themselves need no model: they come in the order of the words, and the page says that Claude did not sort them.
+    if (!(e instanceof NoAnswer)) throw e;
+    c.run.models.push("code");
+    return { results: plain(), claude: said(c, e) };
+  }
   const seen = new Set<number>();
   const results: Row[] = [];
   for (const r of Array.isArray(out.data?.results) ? out.data.results : []) {
@@ -801,11 +816,15 @@ async function actSearch(c: Ctx, b: Row) {
     results.push({ ...strip(top[i]), why: ungrounded(why, [listText, q]).length ? `Matches "${raw.join(" ")}"` : clip(why, 160) });
     if (results.length >= 12) break;
   }
-  if (!results.length) return { results: top.slice(0, 12).map((x) => ({ ...strip(x), why: `Matches "${raw.join(" ")}"` })) };
+  if (!results.length) return { results: plain() };
   return { results };
 }
 
 // =====================================================================================================
+// What the daily check asks for: the ai_usage job and what it is about.
+const DAILY: Record<string, (b: Row) => [string, string]> = {
+  brief: (b) => b.project_id ? ["read:briefs", String(b.project_id)] : ["read:past_briefs", String(b.past_project_id)], briefing: () => ["read:briefing", today()],
+};
 const ACTIONS: Record<string, (c: Ctx, b: Row) => Promise<Row>> = {
   briefing: actBriefing, brief: actBrief, ask: actAsk, draft: actDraft, catchup: actCatchup, search: actSearch,
 };
@@ -820,7 +839,7 @@ Deno.serve(async (req: Request) => {
 
   // ---- who is asking ----
   const cron = env("CRON_SECRET");
-  const test = !!cron && req.headers.get("x-cron-secret") === cron;
+  const test = !!cron && req.headers.get("x-cron-secret") === cron, daily = test && b.daily === true ? DAILY[action]?.(b) : undefined;
   const auth = req.headers.get("authorization") ?? "";
   let uid: string | null = null, level: Level = "guest", name = "", db = svc;
   if (test) { level = "pmo"; name = "Smoke test"; }
@@ -839,35 +858,30 @@ Deno.serve(async (req: Request) => {
   if (level === "pm" && (action === "brief" || action === "draft")) return json({ ok: false, error: "This is for the PMO." }, 200);
 
   // ---- spend guards ----
-  let preferGemini = false;
-  try {
+  let barred: Missing | null = daily ? await barredFor("read", true) : env("ANTHROPIC_API_KEY") ? null : missing("key", "no key");
+  if (!daily) try {
     const [day, recent] = await Promise.all([
       svc.get(`ai_usage?select=cost_usd&job=like.ui:*&ref=not.is.null&ref=neq.test&at=gte.${enc(pkMidnightUtc())}`),
       uid ? svc.get(`ai_usage?select=id&job=like.ui:*&ref=eq.${uid}&ok=eq.true&at=gte.${enc(new Date(Date.now() - 3600_000).toISOString())}&limit=${HOUR_LIMIT + 1}`) : Promise.resolve([]),
     ]);
     if (recent.length > HOUR_LIMIT) return json({ ok: false, error: "You have asked the assistant a lot in the last hour. Please try again a little later.", model: "none", ms: Date.now() - t0, cost_usd: 0 });
-    preferGemini = day.reduce((s, r) => s + Number(r.cost_usd || 0), 0) > DAY_CAP;
+    if (day.reduce((s, r) => s + Number(r.cost_usd || 0), 0) > DAY_CAP) barred ??= missing("limit", `ui: USD ${DAY_CAP} spent today`);
   } catch (e) { console.error("spend guard", (e as Error).message); }
 
-  let keys: string[] | null = null;
   const run: Run = {
-    action, ref: uid ?? "test", deadline: t0 + TOTAL_MS, preferGemini, cost: 0, models: [],
+    job: daily?.[0] ?? `ui:${action}`, ref: daily?.[1] ?? uid ?? "test", deadline: t0 + TOTAL_MS, gemini: b.gemini === true, barred, cost: 0, models: [],
     logUsage: async (u: Usage) => { await svc.post("ai_usage", [u]).catch((e) => console.error("ai_usage", e.message)); },
-    geminiKeys: async () => {
-      if (keys) return keys;
-      keys = ((await svc.rpc("get_gemini_keys").catch(() => [])) as string[] ?? []).filter(Boolean);
-      return keys;
-    },
   };
   // Smoke-test mode only: {model} picks another Claude model for a comparison run (22 Dec 2026, Opus 5.6 test).
   if (test && typeof b.model === "string" && /^claude-(opus|sonnet)-5-[56]$/.test(b.model)) run.claudeModel = b.model;
   const c: Ctx = { uid, name, level, test, auth, db, run, t0 };
-  const meta = () => ({ model: run.models.at(-1) ?? "none", ms: Date.now() - t0, cost_usd: Number(run.cost.toFixed(5)), ...(test ? { test: true } : {}) });
+  const meta = () => ({ model: run.models.at(-1) ?? "none", ms: Date.now() - t0, cost_usd: Number(run.cost.toFixed(5)), ...(test && !daily ? { test: true } : {}) });
   try {
     const out = await ACTIONS[action](c, b);
     return json({ ok: true, ...meta(), ...out });
   } catch (e) {
     if (e instanceof Refuse) return json({ ok: false, error: e.message, ...meta() });
+    if (e instanceof NoAnswer) return json({ ...noAnswer(e.missing, { office: isAdmin(c), gemini: run.gemini }).body, ...meta() });
     console.error(action, (e as Error)?.stack ?? e);
     return json({ ok: false, error: "The assistant could not answer right now. Try again in a moment.", detail: String((e as Error)?.message ?? e).slice(0, 200), ...meta() });
   }
