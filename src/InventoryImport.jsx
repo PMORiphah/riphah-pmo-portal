@@ -5,7 +5,7 @@ import { Button, Input, Modal, Select, Spinner } from "./ui.jsx";
 import { HeroSwitch, toast } from "./ds.jsx";
 import { SearchSelect } from "./formFields.jsx";
 import { CLASS_LABEL, CLASS_SETTING } from "./inventoryClass.js";
-import { readMe2j, planImport, knownFrom, suggestNetworks, sapIds, coverage, afterPlan, sums, newGroups, newCentres, inScope, normCode, SKIP, COMPARE } from "./inventoryImport.js";
+import { readMe2j, planImport, stepsOf, knownFrom, suggestNetworks, sapIds, coverage, afterPlan, sums, newGroups, newCentres, inScope, normCode, SKIP, COMPARE } from "./inventoryImport.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    IMPORT SAP SHEET (PMO, 29 Oct 2026; SAP's own file since January 2027: "Build direct import")
@@ -16,11 +16,11 @@ import { readMe2j, planImport, knownFrom, suggestNetworks, sapIds, coverage, aft
    sheet no longer has as "Not in latest SAP sheet": they are kept, out of the totals (PMO decision), and come back if
    a later sheet has them. What the portal cannot know is asked first: whose network a new one is (a project with the
    same amount in SAP is proposed), the class of a new material group, name and site of a new profit centre. A file that
-   lacks lines of its projects, looks older than the last one or shows no deleted lines needs a tick. One summary line goes to the Activity Log. Every step can be
-   repeated, and importing the right file after a wrong one puts everything right. RLS: inventory_items is PMO only.
+   lacks lines of its projects, looks older than the last one or shows no deleted lines needs a tick. One summary line goes
+   to the Activity Log. Every step can be repeated, and importing the right file after a wrong one puts everything right.
+   RLS: inventory_items is PMO only.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-const BATCH = 200;
 const LIST = 40;            // lines listed per section before "and N more"
 const EXISTING_COLS = "id,po_number,po_item,sap_deleted,not_in_sheet_since," + Object.keys(COMPARE).join(",");
 const SITES = "inventory_profit_centres";
@@ -143,8 +143,13 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
   const [pct, setPct] = useState(0);
   const [result, setResult] = useState(null);
   const [copied, setCopied] = useState(false), [listed, setListed] = useState(false), [over, setOver] = useState(false);
-  const input = useRef(null), fixBox = useRef(null), there = useRef(true);      // there: this window is still open
+  const input = useRef(null), fixBox = useRef(null), box = useRef(null), there = useRef(true);      // there: this window is still open
   useEffect(() => { there.current = true; return () => { there.current = false; }; }, []);
+  // A step that takes the pressed button away, or switches it off, leaves the keyboard nowhere, and Tab would go on behind the window.
+  useEffect(() => {
+    const win = box.current?.closest('[role="dialog"]'), at = document.activeElement;
+    if (win && (!win.contains(at) || at.matches(":disabled"))) win.focus({ preventScroll: true });
+  }, [step]);
   const tok = session.access_token;
   // supa() hands out {} for an answer that broke off half-way: never take it for an empty list.
   const get = useCallback(async (path) => { const r = await supa(`/rest/v1/${path}`, {}, tok); if (!Array.isArray(r)) throw new Error(LOST); return r; }, [supa, tok]);
@@ -164,7 +169,9 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
     if (!f || step === "reading") return;      // one file at a time
     setErr(null); setName(f.name); setStep("reading");
     try {
-      const fact = (!partly && facts) || await loadFacts(), asOf = await newest();      // after a half-finished import: what it has taught the portal
+      // Read again for every file: a project may have been added since, or a colleague's import has taught the portal something. First
+      // the time of the last change: whatever is imported after it is noticed before anything is saved.
+      const asOf = await newest(), fact = await loadFacts();
       const XLSX = await import("xlsx"), bytes = new Uint8Array(await f.arrayBuffer());
       if (!isBook(bytes)) throw new Error(NO_BOOK);
       let wb; try { wb = XLSX.read(bytes, { type: "array" }); } catch (e) {
@@ -208,7 +215,7 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
   };
   const open = read ? read.networks.filter(n => !picked[n.net]) : [];
   const unlinked = plan ? new Set(plan.add.filter(r => !r.project_id && !r.past_project_id).map(r => r.sap_project_code)).size : 0;
-  const unflagged = !!plan && (plan.undeleted > 0 || read.noFlag), tick = !!plan && (plan.lost.length > 0 || !!plan.older || unflagged);
+  const tick = !!plan && (plan.lost.length > 0 || !!plan.older || plan.undeleted > 0 || read.noFlag);
   const centreNow = (c) => ({ name: c.name, site: c.site, ...centres[c.pc] });
   const learnt = {                              // what goes into the two settings
     groups: Object.fromEntries(askGroups.filter(g => groups[g.group]).map(g => [g.group, groups[g.group]])),
@@ -220,7 +227,7 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
   const wait = open.length ? `Choose the project of ${open.length === 1 ? `network ${open[0].net}` : `${open.length} networks`} first.`
     : askGroups.some(g => !groups[g.group]) ? `Choose where the new material group${askGroups.length === 1 ? " counts" : "s count"}.`
       : askCentres.some(c => centres[c.pc]?.name?.trim() && !centreNow(c).site) ? "Choose the campus or site of the profit centre you named, or clear its name."
-      : tick && !sure ? `Choose the ${plan.older ? "latest" : "complete"} file, or tick the box.` : "";
+      : tick && !sure ? (plan.older || plan.lost.length || read.noFlag ? `Choose the ${plan.older ? "latest" : "complete"} file, or tick the box.` : "Tick the box to go on.") : "";
 
   // The card for a correction opens at the end of the window: bring it into view, with the keyboard in its field.
   const fixing = !!fix;
@@ -230,8 +237,11 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
     setStep("saving"); setPct(2); setErr(null);
     let sent = false;      // something has gone out: without an answer nobody knows whether it was saved
     const stay = (e) => { e.preventDefault(); e.returnValue = ""; }; window.addEventListener("beforeunload", stay);
-    const now = new Date().toISOString(), jobs = [];
     const write = (path, method, body, prefer = "return=minimal") => (sent = true) && supa(`/rest/v1/${path}`, { method, body: JSON.stringify(body), headers: { Prefer: prefer } }, tok);
+    // What the page shows now is no longer right. When this window has been left, it is another page, opened in the meantime.
+    const tell = (note) => { if (there.current) { onDone?.(); return; } window.dispatchEvent(new Event("pmo-inventory")); toast({ duration: 20000, ...note }); };
+    // Corrected networks first: as soon as anything is saved, they are. Then what the portal has learnt, then the lines.
+    const steps = stepsOf(plan).map(s => () => write(`inventory_items?${s.query}`, s.method, s.body, s.prefer)), jobs = steps.splice(0, plan.corrected.length);
     // New material groups and profit centres go into the newest version of their setting; what it already has stays.
     const teach = (setting, part, news) => Object.keys(news).length && jobs.push(async () => {
       const value = (await get(`settings?key=eq.${setting}&select=value`))[0]?.value || {};
@@ -239,13 +249,7 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
       if (!done?.length) throw new Error("The new material groups and profit centres could not be saved.");
     });
     teach(CLASS_SETTING, "groups", learnt.groups); teach(SITES, "profit_centres", learnt.centres);
-    const upserts = [...plan.add, ...plan.update.map(u => u.row)];
-    for (let i = 0; i < upserts.length; i += BATCH) jobs.push(() => write("inventory_items?on_conflict=po_number,po_item", "POST", upserts.slice(i, i + BATCH), "resolution=merge-duplicates,return=minimal"));
-    const mark = (list, body) => { for (let i = 0; i < list.length; i += 100) jobs.push(() => write(`inventory_items?id=in.(${list.slice(i, i + 100).map(r => r.id).join(",")})`, "PATCH", body)); };
-    const along = new Map(); plan.moved.forEach(u => { const k = JSON.stringify(u.set); along.set(k, [...(along.get(k) || []), u.cur]); });
-    along.forEach((list, k) => mark(list, JSON.parse(k)));      // the other lines of a corrected network
-    mark(plan.markDeleted, { sap_deleted: true, not_in_sheet_since: null });
-    mark(plan.markMissing, { not_in_sheet_since: now });
+    jobs.push(...steps);
     let done = 0;
     try {
       if (!partly && await newest() !== sheet.asOf) throw new Error("Somebody imported a file after you chose yours. Choose your file again");
@@ -261,13 +265,14 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
           ...Object.fromEntries(Object.entries(told).filter(([, l]) => l.length).map(([k, l]) => [k, l.join("; ")])) },
       }).then(() => true, () => false);
       const logged = await line();
-      setPct(100); setResult({ ...res, logged, line }); setStep("done"); onDone?.();
+      setPct(100); setResult({ ...res, logged, line }); setStep("done");
+      tell({ tone: "success", title: "The import is finished", message: `${fmt(res.added)} new, ${fmt(res.updated)} updated, ${fmt(res.deleted)} deleted in SAP.${logged ? "" : " Only its line for the Activity Log could not be saved."}` });
     } catch (e) {
       const maybe = partly || (sent && !(e?.status < 500)), half = done > 0 || maybe; setPartly(half);
       setErr(`${plain(e, "The import stopped.")} ${done ? `${done} of ${jobs.length} steps are saved. Press Import again to finish the rest.`
         : maybe ? "A part may be saved already. Press Import again to finish it." : "Nothing was saved."}`);
-      if (half && !there.current) toast({ tone: "danger", title: "The import is not finished", message: "Open Inventory and import the same file once more.", duration: 20000 });
-      setStep("preview"); onDone?.();
+      setStep("preview");
+      tell({ tone: "danger", title: half ? "The import is not finished" : "The import was not saved", message: "Open Inventory and import the same file once more." });
     } finally { window.removeEventListener("beforeunload", stay); }
   };
 
@@ -353,7 +358,7 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
   return (
     <Modal T={T} title="Import SAP sheet" sub="SAP's purchase orders by project (ME2J)" icon={FileSpreadsheet}
       onClose={step === "saving" ? () => {} : onClose} closeOnOutside={step === "done"} escape={step === "pick" || step === "done"} isMobile={isMobile} width={760} footer={footer}>
-      <div data-inv-import style={{ display: "flex", flexDirection: "column", gap: SP.md, fontFamily: TYPE.body.fontFamily }}>
+      <div ref={box} data-inv-import style={{ display: "flex", flexDirection: "column", gap: SP.md, fontFamily: TYPE.body.fontFamily }}>
         {err && step === "pick" && <Notice T={T} tone={DATA.danger} role="alert">{err}</Notice>}
 
         {(step === "pick" || busy) && (
@@ -412,12 +417,15 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
               {centreRows.length > 0 && <Ask T={T} isMobile={isMobile} data-ask="centres" rows={centreRows} title={centreRows.length === 1 ? "A new profit centre" : "New profit centres"}
                 note="Check the name and the campus or site that the Inventory page will show." />}
               {plan.older && <Notice T={T} data-older>
-                This file looks older than what the portal holds{plan.older.last ? `: its newest order is from ${fmtDay(plan.older.newest)}, the portal has orders up to ${fmtDay(plan.older.last)}` : ""}.
+                {plan.older.codes.length ? `Part of this file looks older than what the portal holds: ${plan.older.codes.slice(0, 3).map(c => `${names.get(c) || c} (${c})`).join(", ")}${plan.older.codes.length > 3 ? ` and ${plan.older.codes.length - 3} more` : ""}`
+                  : `This file looks older than what the portal holds${plan.older.last ? `: its newest order is from ${fmtDay(plan.older.newest)}, the portal has orders up to ${fmtDay(plan.older.last)}` : ""}`}.
                 {plan.older.back ? ` Importing it would undo a delivery, an invoice or a deletion in ${some(plan.older.back, "line")}.` : ""} Choose the latest file instead.</Notice>}
               {plan.lost.length > 0 && <Notice T={T} data-lost>
                 {plan.lost.map(s => `${fmt(s.missing)} of the ${fmt(s.of)} ${s.fy} lines`).join(" and ")} that the portal holds for these projects {plan.markMissing.length === 1 ? "is" : "are"} not in this file.
                 If the list was cut short or filtered, choose the complete one instead.</Notice>}
-              {unflagged && <Notice T={T} data-undeleted>
+              {plan.undeleted > 0 && !read.noFlag && !plan.older && <Notice T={T} data-revived>
+                {some(plan.undeleted, "line")} that SAP had deleted {plan.undeleted === 1 ? "is" : "are"} active again in this file. If SAP has taken the deletion back, tick the box.</Notice>}
+              {read.noFlag && <Notice T={T} data-undeleted>
                 No line of this file is marked as deleted{plan.undeleted ? `, and ${some(plan.undeleted, "line")} that SAP had deleted would come back` : ". SAP has two columns for it, and this list holds only one of them"}. Add the item's “Deletion indicator” to the ME2J layout and export the list again.</Notice>}
               {tick && (
                 <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: T.text, cursor: "pointer" }}>
@@ -476,8 +484,11 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
             <div style={{ fontSize: 13, color: T.textSoft, lineHeight: 1.6 }}>
               {fmt(result.added)} new · {fmt(result.updated)} updated · {fmt(result.deleted)} marked deleted in SAP · {fmt(result.missing)} marked not in the sheet.
               <br />It now holds {fmt(after.then.lines)} lines for PKR {fmtM(after.then.total)}, of which {fmtM(after.then.open)} is still to arrive.
-              <br />{result.logged ? "The Activity Log has a line for this import." : <>Only the line for the Activity Log could not be saved.{" "}
-                <Link T={T} onClick={async () => { if (await result.line()) { setResult(r => ({ ...r, logged: true })); onDone?.(); } }}>Try again</Link></>}
+              <br />{result.logged ? "The Activity Log has a line for this import." : <>{result.again ? "The line for the Activity Log could still not be saved." : "Only the line for the Activity Log could not be saved."}{" "}
+                <Link T={T} onClick={async () => {      // one line for one import, however often it is pressed
+                  if (result.trying) return;
+                  setResult(r => ({ ...r, trying: true })); const logged = await result.line(); setResult(r => ({ ...r, logged, trying: false, again: true })); if (logged) onDone?.();
+                }}>{result.trying ? "Saving…" : "Try again"}</Link></>}
             </div>
           </div>
         )}

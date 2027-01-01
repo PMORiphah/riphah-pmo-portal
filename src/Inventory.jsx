@@ -130,12 +130,11 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
         all.push(...part);
         if (part.length < PAGE) break;
       }
-      // Names and sites; without the setting the codes still show and every line reads "Not assigned".
-      const st = await supa(`/rest/v1/settings?key=eq.${SETTING}&select=value`, {}, session.access_token).catch(() => []);
-      // Without the class rules every figure by class would be wrong: that is said, not shown.
-      const cs = await list(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`);
+      // Names and sites, and the class rules. Without them every line would read "Not assigned", also in the Excel, and every figure
+      // by class would be wrong: that is said, not shown.
+      const st = await list(`/rest/v1/settings?key=eq.${SETTING}&select=value`), cs = await list(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`);
       setClassRules(cs[0]?.value || null);
-      const m = (Array.isArray(st) && st[0]?.value) || {};
+      const m = st[0]?.value || {};
       setMap(m);
       const pcs = m.profit_centres || {}, stores = m.stores || {};
       setRows(all.map(r => {
@@ -149,6 +148,8 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
     }
   }, [supa, session]);
   useEffect(() => { load(); }, [load]);
+  // An import goes on when its window is left. This page may have loaded in the middle of it: once more at its end.
+  useEffect(() => { window.addEventListener("pmo-inventory", load); return () => window.removeEventListener("pmo-inventory", load); }, [load]);
   // The AI readings load once, after the lines, in pages of 1000 (PostgREST's limit); none or refused = the SAP text alone.
   useEffect(() => {
     if (!AI_ON) return;
