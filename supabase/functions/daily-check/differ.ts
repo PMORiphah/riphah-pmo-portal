@@ -23,14 +23,15 @@ class Found {
   add(field: string, kept: string, claude: string) { if (kept !== claude) this.list.push({ field, kept: text(kept), claude: text(claude) }); }
   money(field: string, kept: unknown, claude: unknown) { const a = num(kept), b = num(claude); if (b != null && !near(a, b)) this.add(field, fmt(a), fmt(b)); }
   date(field: string, kept: unknown, claude: unknown) { const a = day(kept), b = day(claude); if (b && a !== b) this.add(field, fmtDay(a), fmtDay(b)); }
-  /** Lines with a price: how many, then their amounts; the same lines in another order are the same lines. */
+  /** Lines with a price: their amounts, and lines that only Claude reads (not those that it did not find). The same lines in another order are the same lines. */
   lines(what: string, was: Row[], is: Row[], name: string, amount: string) {
     const priced = (l: Row[]) => l.map((x, i) => ({ n: i + 1, name: x[name], amount: num(x[amount]) })).filter((x) => x.amount), kept = priced(was), claude = priced(is), What = what[0].toUpperCase() + what.slice(1);
     if (!claude.length) return;
     if (kept.length !== claude.length) {
-      this.add(`${What}s with a price`, String(kept.length), String(claude.length));
-      const left = kept.map((x) => x.amount), extra = claude.filter((x) => { const i = left.findIndex((a) => near(a, x.amount)); if (i >= 0) left.splice(i, 1); return i < 0; });
-      for (const x of extra.slice(0, 3)) this.add(`Only Claude reads: ${text(x.name, 60)}`, NONE, fmt(x.amount));
+      if (claude.length > kept.length) this.add(`${What}s with a price`, String(kept.length), String(claude.length));
+      const left = [...kept], take = (is: (k: typeof kept[0]) => boolean) => { const i = left.findIndex(is); return i < 0 ? null : left.splice(i, 1)[0]; };
+      const other = claude.filter((x) => !take((k) => near(k.amount, x.amount)));
+      for (const x of other.slice(0, 3)) { const k = take((k) => !!subject(k.name) && subject(k.name) === subject(x.name)); this.add(k ? `${What} ${k.n}: ${text(k.name, 60)}` : `Only Claude reads: ${text(x.name, 60)}`, fmt(k?.amount ?? null), fmt(x.amount)); }
       return;
     }
     const sorted = (l: typeof kept) => l.map((x) => x.amount ?? -1).sort((a, b) => a - b), a = sorted(kept), b = sorted(claude);
