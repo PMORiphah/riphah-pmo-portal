@@ -25,7 +25,7 @@ everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check 
 - **A step has about two seconds of computing time** (Supabase's limit; waiting does not count). That is why a file is packed with `Buffer` (19 MB: 15 ms; a loop with `btoa` took 600 and a step was stopped on the first
   evening). A step that is stopped leaves its papers named in `doing`; the next one reads them one by one, and `ai_check_tick()` sends the run on within ten minutes.
 - **Every value that a paper may lack needs a place in the form** (`nullable`, or not in `required`): an answer that fits nowhere is held back by the API ("schema_enforcement_failed") and paid for. Such an answer is asked for once
-  more in words and put into shape by code (`fit()`; the first one is noted as `read:form`).
+  more in words and put into shape by code (`fit()`; the first one is noted as `read:form`, with the end of what it had written).
 - A paper has two tries a day and six in all; one that is locked or damaged has one, and is listed with its reason. That Claude was unavailable is no try.
 - **Not repeated every day:** December's checks of inventory prices, budgets and the portal's data, and the drafts of lessons (`ai-jobs`, started by hand).
 - E-mail addresses, phone and identity numbers are taken out of every text (`scrub()`), also on Gemini's way. A scanned page or a PDF goes as it is.
@@ -41,5 +41,12 @@ everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check 
 
 **Way back:** `select cron.unschedule('daily-check')`; the line that stops a run (step 4); the stubs noted in step 1; `scripts/release/prod.sh back <commit>`. The tables and readings can stay. `epdd-sync` can stay as it is too: the older one
 knows none of the new readings and would have Gemini read all PDDs again. If it must go back, first `update epdd_state set value = 'off' where key = 'ai_enabled'`.
+
+## Live since 1 January 2027 (functions 17:50, repaired until 18:43; the timetable 18:44, cron job 8; the pages the same evening)
+- **Stubs before it**, for the way back: `ai` `cf0e2d0c`, `ask` `889d7841`, `epdd-sync` `08d9e14e`, `pcr-extract` and `deliverables-extract` `1724fea6`, `pr-cs-extract` `60234a47`, `enhance-text` `8b5d2bb1`, `ai-jobs` `91f7d8a`.
+- **The first run** (by hand, 17:56 to 18:15): 178 papers and texts, 176 read, USD 9.52. Before it 121 things had been read by no AI or only by Gemini. What is left cannot be read: one PDF of 88 MB, two protected Word PDDs and the E-PDD copy
+  of one of them, and the videos.
+- **The first readings of PDDs by Claude** (`epdd-sync`, three every five minutes, about USD 0.08 each) started the same evening with 93 PDDs and go on by themselves until they are done; the day's limit may carry the rest to the next day.
+- Two charters that Gemini had found too long have a deliverables draft now; the PMO confirms it on the tab.
 
 Checks (offline, invented papers; see `scripts/check/README.md`): `readers.ts`, `daily.ts`, `scrub.test.mjs`, `ai-prompts.cjs`.
