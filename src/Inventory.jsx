@@ -8,7 +8,7 @@ import { AI_ON } from "./aiFlags.js";
 import { AiBadge } from "./aikit.jsx";
 import { canEditPmo } from "./headView.js";
 import { PAST_LABEL } from "./allProjects/flags.js";
-import { makeClassifier, CLASS_SETTING, CLASS_LABEL, CLASS_ORDER, lineKey } from "./inventoryClass.js";
+import { makeClassifier, twinNames, itemKey, CLASS_SETTING, CLASS_LABEL, CLASS_ORDER, lineKey } from "./inventoryClass.js";
 const InventoryImport = lazy(() => import("./InventoryImport.jsx").then(m => ({ default: m.InventoryImport })));
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -26,10 +26,10 @@ const InventoryImport = lazy(() => import("./InventoryImport.jsx").then(m => ({ 
    each profit centre come from the PMO-only setting inventory_profit_centres; a profit centre shared by two
    sites (FMSD 1197 / 2197, Central Secretariat 2001) is split by the line's store. A project name opens it in the portal when the code is an FY 26-27
    project or on Past Projects; finished FY 25-26 projects keep their SAP name.
-   Import SAP sheet (PMO, 29 Oct 2026; InventoryImport.jsx): the PMO loads ME2J exports here. A line SAP has
-   deleted is marked sap_deleted; a line of the sheet's fiscal year that a later sheet no longer has is kept and
-   marked not_in_sheet_since ("Not in latest SAP sheet"). Both stay out of the list and totals unless the
-   "SAP status" filter asks for them.
+   Import SAP sheet (PMO, 29 Oct 2026; InventoryImport.jsx): the PMO loads SAP's ME2J list here, as SAP gives it. A
+   line SAP has deleted is marked sap_deleted; a line of the sheet's projects that a later sheet no longer has is kept
+   and marked not_in_sheet_since ("Not in latest SAP sheet"). Both stay out of the list and totals unless the
+   "SAP status" filter asks for them. A new line shows the plain name of an identical item until it has its own.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export const PLANTS = {
@@ -92,7 +92,8 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
   const classify = useMemo(() => makeClassifier(classRules), [classRules]);
   const [aiRead, setAiRead] = useState(null);           // inventory_item_id → reading (Super AI round 2)
   const [aiBusy, setAiBusy] = useState(null);           // line being reclassified from its AI chip
-  const rows = useMemo(() => baseRows && baseRows.map(r => ({ ...r, ...classify(r), ai: aiRead?.get(r.id) || null })), [baseRows, classify, aiRead]);
+  const twins = useMemo(() => twinNames(baseRows, aiRead), [baseRows, aiRead]);
+  const rows = useMemo(() => baseRows && baseRows.map(r => ({ ...r, ...classify(r), ai: aiRead?.get(r.id) || twins.get(itemKey(r)) || null })), [baseRows, classify, aiRead, twins]);
   const [err, setErr] = useState(null);
   const [q, setQ] = useState("");
   const [f, setF] = useState({ fy: "", site: "", pc: "", project: "", supplier: "", plant: "", mg: "", type: "equipment", status: "", sap: "", from: "", to: "" });
@@ -636,7 +637,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
       {importing && (
         <Suspense fallback={null}>
-          <InventoryImport T={T} session={session} supa={supa} map={map} isMobile={compact} onClose={() => setImporting(false)} onDone={load} />
+          <InventoryImport T={T} session={session} supa={supa} rows={baseRows} rules={classRules} map={map} isMobile={compact} onClose={() => setImporting(false)} onDone={load} />
         </Suspense>
       )}
       {detail && <InventoryDetail T={T} session={session} supa={supa} row={rows.find(x => x.id === detail.id) || detail} isMobile={compact} onClose={() => setDetail(null)}
@@ -735,7 +736,7 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
       {r.ai && group(Tag, "AI reading", <div data-inv-ai-detail>
         {line("Plain name", <span style={{ display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}><AiBadge T={T} live={false} />{r.ai.plain_name || "—"}</span>)}
         {line("Kind of item", r.ai.item_kind)}
-        {line("Class the assistant reads", r.ai.suggested_class ? (
+        {!r.ai.twin && line("Class the assistant reads", r.ai.suggested_class ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: SP.sm, flexWrap: "wrap" }}>
             <span>{CLASS_LABEL[r.ai.suggested_class]}{r.ai.suggested_class === r.cls ? " (same as now)" : r.why === "pmo" ? " (the PMO chose otherwise)" : ""}</span>
             {onReclassify && aiSuggestOf(r) && aiSuggestOf(r) !== "service" && (
@@ -743,7 +744,7 @@ function InventoryDetail({ T, session, supa, row: r, isMobile, onClose, onOpenPr
                 Reclassify to {CLASS_LABEL[aiSuggestOf(r)]}</Button>)}
           </span>) : null)}
         {r.ai.note && line("Note", <span style={{ color: T.textOf(DATA.warning) }}>{r.ai.note}</span>)}
-        <div style={{ ...TYPE.caption, color: T.dim || T.muted, marginTop: 4 }}>Read by the assistant (AI) from the SAP text; not checked. Totals and filters use SAP and the PMO's rules.</div>
+        <div style={{ ...TYPE.caption, color: T.dim || T.muted, marginTop: 4 }}>{r.ai.twin ? "Taken from an identical item that the assistant (AI) has read" : "Read by the assistant (AI) from the SAP text"}; not checked. Totals and filters use SAP and the PMO's rules.</div>
       </div>)}
       {group(Tag, "What", <>
         {r.ai?.plain_name && line("SAP description", r.description)}

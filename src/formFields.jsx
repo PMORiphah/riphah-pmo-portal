@@ -7,7 +7,7 @@ import { TYPE, R, SP, FONT } from "./theme.js";
 import { readMoney, toNumber } from "./projectDefaults.js";
 
 /** items: [{ value, label, code, hint, group }]. Type to search name, code or hint. */
-export function SearchSelect({ T, value, items, onChange, placeholder = "Choose…", searchPlaceholder = "Search…", style, ...rest }) {
+export function SearchSelect({ T, value, items, onChange, placeholder = "Choose…", searchPlaceholder = "Search…", edge, style, ...rest }) {   // edge: another border colour
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [cur, setCur] = useState(0), [rect, setRect] = useState(null);
   const btn = useRef(null), pop = useRef(null), inp = useRef(null);
   const picked = items.find((i) => String(i.value) === String(value || ""));
@@ -44,7 +44,7 @@ export function SearchSelect({ T, value, items, onChange, placeholder = "Choose�
       <button {...rest} ref={btn} type="button" role="combobox" aria-expanded={open} aria-haspopup="listbox" className="pmo-focusable"
         onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setOpen(true); } }}
         style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer", background: T.inputBg,
-          border: `1px solid ${open ? T.inputFocus : T.inputBorder}`, borderRadius: R.sm, padding: "9px 11px", font: `400 13px ${FONT.body}`, color: picked ? T.text : T.muted, ...style }}>
+          border: `1px solid ${open ? T.inputFocus : edge || T.inputBorder}`, borderRadius: R.sm, padding: "9px 11px", font: `400 13px ${FONT.body}`, color: picked ? T.text : T.muted, ...style }}>
         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{picked ? picked.label : placeholder}</span>
         {picked?.code && <span style={{ ...TYPE.caption, color: T.muted, fontVariantNumeric: "tabular-nums" }}>{picked.code}</span>}
         <ChevronDown size={14} color={T.muted} style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none", transition: "transform .18s ease" }} />

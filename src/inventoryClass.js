@@ -46,3 +46,13 @@ export function makeClassifier(rules) {
     return { cls: base, why: groups[r.material_group] ? "group" : "default" };
   };
 }
+
+// The same item for the PMO: the same SAP text, goods or service.
+export const itemKey = (r) => `${r.is_service ? "service" : "goods"} ${String(r.description || "").replace(/\s+/g, " ").trim().toLowerCase()}`;
+/** Plain names for lines nobody has read yet (new ones of an import): that of an identical item. Only the name and the kind of item:
+ *  a note or a class hint belongs to the line it was written for. → Map(itemKey → { plain_name, item_kind, twin: true }) */
+export function twinNames(rows, readings) {
+  const m = new Map();
+  for (const r of readings?.size ? rows || [] : []) { const x = readings.get(r.id), k = itemKey(r); if (x?.plain_name && !m.has(k)) m.set(k, { plain_name: x.plain_name, item_kind: x.item_kind, twin: true }); }
+  return m;
+}

@@ -1,0 +1,110 @@
+// node scripts/inventory/import.test.mjs      (invented projects and figures only)
+import assert from "node:assert/strict";
+import { readMe2j, planImport, knownFrom, suggestNetworks, sapIds, coverage, afterPlan, sums, newGroups, newCentres, SKIP, isoDay } from "../../src/inventoryImport.js";
+import { twinNames, itemKey } from "../../src/inventoryClass.js";
+let n = 0; const ok = (name, f) => { f(); n++; console.log("  ok", name); };
+
+// SAP's own layout: "Item" and "Deletion indicator" twice, no project, no total
+const HEAD = ["Purchasing Document", "Item", "Purchasing Doc. Type", "Purchasing Group", "Document Date", "Supplier/Supplying Plant", "Material", "Short Text", "Material Group", "Deletion Indicator", "Item Category",
+  "Plant", "Storage Location", "Order Quantity", "Order Unit", "Net Price", "Price Unit", "Currency", "Still to be delivered (qty)", "Still to be delivered (value)", "Still to be invoiced (qty)", "Still to be invoiced (val.)",
+  "WBS Element", "Item", "Deletion Indicator", "WBS Element", "Network"];
+const L = (po, item, net, o = {}) => { const v = { type: "ZPRJ", day: 46300, sup: "0000100200 Lakeside Traders", text: "Steel Chair", mg: "501", del: "", cat: "", store: "1101", qty: 4, price: 2500, per: 1, cur: "PKR", open: 0, wbs: "", del2: "", wbs2: "", ...o };
+  return [po, item, v.type, "P01", v.day, v.sup, "700100", v.text, v.mg, v.del, v.cat, "1100", v.store, v.qty, "EA", v.price, v.per, v.cur, v.open, v.open * v.price / v.per, v.open, v.open * v.price / v.per, v.wbs, "0", v.del2, v.wbs2, net]; };
+const sheet = (...rows) => [["Purchasing documents by project"], HEAD, ...rows];
+const SAP = [{ sap_id: "IT.261010-01", description: "ROOF WORKS", commitment: "0", expenditure: "40000" }, { sap_id: "IT.271010-02", description: "READING ROOM", commitment: "12000", expenditure: "8000" },
+  { sap_id: "IT.271020-01", description: "CLINIC CHAIRS", commitment: "0", expenditure: "20000" }, { sap_id: "RU.272030-01", description: "STUDIO", commitment: "0", expenditure: "7500" }, { sap_id: "IT.221010-01", description: "OLD WORKS", commitment: "0", expenditure: "7500" }];
+// the database: what the import would leave behind
+let id = 0;
+const save = (rows, plan) => { const m = new Map(rows.map((r) => [r.po_number + "/" + r.po_item, { ...r }])), k = (r) => r.po_number + "/" + r.po_item;
+  [...plan.add, ...plan.update.map((u) => u.row)].forEach((r) => m.set(k(r), { id: m.get(k(r))?.id || ++id, ...r })); plan.markDeleted.forEach((r) => Object.assign(m.get(k(r)), { sap_deleted: true, not_in_sheet_since: null })); plan.markMissing.forEach((r) => Object.assign(m.get(k(r)), { not_in_sheet_since: "2027-01-01" }));
+  return [...m.values()]; };
+const run = (rows, file, choices = {}) => { const read = readMe2j(file, "list.xlsx", { ...knownFrom(rows, SAP, []), choices }); assert.ok(!read.error, read.error); return { read, plan: planImport(read, rows) }; };
+const counts = (p) => [p.add.length, p.update.length, p.unchanged, p.markDeleted.length, p.markMissing.length];
+const bare = (rows) => rows.map(({ id: _, raw, source, ...r }) => r).sort((a, b) => (a.po_number + a.po_item < b.po_number + b.po_item ? -1 : 1));
+const FIRST = sheet(L("61", "00010", "000005001", { open: 4 }), L("61", "00020", "5001", { text: "Desk", price: 30000, per: 1, qty: 1, mg: "502" }), L("62", "10", "5002", { text: "Shelf", price: 5000 }));
+const BASE = save([], run([], FIRST, { 5001: "IT.261010-01", 5002: "IT.271010-02" }).plan);
+
+ok("SAP's file as it is: project from the network, total from quantity, price and price unit", () => {
+  const { read } = run(BASE, sheet(L("61", "00010", "0000 5001", { qty: 3, price: 1250.55, per: 10, cat: "D", day: 46387 })));
+  const [l] = read.lines;
+  assert.deepEqual([l.po_item, l.sap_network, l.sap_project_code, l.sap_project_name, l.fiscal_year, l.total, l.is_service, l.po_date, l.supplier_code, l.supplier_name, l.profit_center, l.source],
+    ["10", "5001", "IT.261010-01", "ROOF WORKS", "FY 25-26", 375.17, true, "2026-12-31", "0000100200", "Lakeside Traders", "1101", "list.xlsx row 3"]);
+  assert.deepEqual([read.networks.length, read.headerRow, read.newest, [...read.remembered]], [0, 2, "2026-12-31", ["5001"]]); assert.ok("Item (2)" in l.raw);
+});
+ok("a day is read in every form", () => assert.deepEqual([46387, "31.12.2026", "31/12/2026", "2026-12-31", new Date("2026-12-31T00:00:00Z"), "", null, "soon"].map(isoDay), ["2026-12-31", "2026-12-31", "2026-12-31", "2026-12-31", "2026-12-31", null, null, null]));
+ok("numbers written as text count; what is not plainly a number stops the import", () => {
+  const { read } = run(BASE, sheet(L("61", "10", "5001", { qty: "1,200.50", price: "2.00" }), L("61", "20", "5001", { qty: 1, price: 5, open: 0 }).map((c, i) => (i === 19 ? "1,500.25-" : c)))); assert.equal(read.lines[0].total, 2401); assert.equal(read.lines[1].open_value, -1500.25);
+  for (const bad of ["1.200,50", "12 EA", "#REF!", "1,20"]) assert.match(readMe2j(sheet(L("61", "10", "5001", { qty: bad })), "x", knownFrom(BASE)).error, /^Row 3 has “.*” under “Order Quantity”, which cannot be read as a number/, bad);
+});
+ok("a file without a needed column, or of another kind, is refused with the reason", () => {
+  const drop = (h) => { const i = HEAD.indexOf(h); return sheet(L("61", "10", "5001")).map((r, j) => (j ? r.filter((_, k) => k !== i) : r)); };
+  assert.match(readMe2j(drop("Net Price")).error, /lacks the column “net price”/); assert.match(readMe2j([["Name", "Amount"], ["a", 1]]).error, /does not look like an SAP ME2J export/); assert.match(readMe2j([]).error, /does not look like/);
+  assert.match(readMe2j(sheet(L("61", "10", ""))).error, /No line of this list names a project/); assert.match(readMe2j(sheet(L("61", "10", "9", { wbs: "IT.221010-01" }))).error, /no purchase orders of projects from FY 25-26 on/);
+});
+ok("a new network is asked for; the one SAP project with the same amount is proposed", () => {
+  const file = sheet(L("70", "10", "5003"), L("70", "20", "5003", { text: "Lamp" }), L("71", "10", "5004", { price: 1875 }), L("72", "10", "5005", { del: "L" }));
+  const { read, plan } = run(BASE, file); assert.deepEqual(read.networks.map((x) => [x.net, x.lines, x.total, x.texts]), [["5003", 2, 20000, ["Steel Chair", "Lamp"]], ["5004", 1, 7500, ["Steel Chair"]]]);
+  assert.deepEqual([read.skipped.waiting, read.skipped.deletedUnknown, plan.add.length], [3, 1, 0]);
+  assert.deepEqual(suggestNetworks(read.networks, SAP, knownFrom(BASE).projectOf), { 5003: "IT.271020-01", 5004: "RU.272030-01" });                                              // the reading room also shows 20,000, but has its network
+  assert.deepEqual(suggestNetworks(read.networks, SAP, new Map()), { 5004: "RU.272030-01" });                                                                                      // two projects with that amount: no guess
+  assert.deepEqual(suggestNetworks([{ net: "1", total: 7500 }, { net: "2", total: 7501 }], SAP, new Map()), {});                                                                   // two networks for one project: no guess
+  assert.deepEqual(suggestNetworks([{ net: "1", total: 7500, foreign: true }, { net: "2", total: 0 }], SAP, new Map()), {}); assert.deepEqual(suggestNetworks([{ net: "1", total: 7500 }], SAP.map((p) => ({ ...p, removed: true })), new Map()), {});
+  const b = run(BASE, file, { 5003: "it.271020-01", 5004: SKIP }); assert.deepEqual([b.plan.add.length, b.read.skipped.leftOut, b.read.skipped.waiting, b.plan.add[0].sap_project_code, b.plan.add[0].fiscal_year], [2, 1, 0, "IT.271020-01", "FY 26-27"]);
+  const later = run(save(BASE, b.plan), file); assert.deepEqual(later.read.networks.map((x) => x.net), ["5004"]);                                                                  // remembered; the one left out is asked again
+});
+ok("a project ID in the file comes before what the portal remembers, for its whole network", () => {
+  const { read } = run(BASE, sheet(L("61", "10", "5001", { wbs2: "RU.272030-01.02" }), L("61", "20", "5001"), L("73", "10", "5009", { wbs: "IT.271020-01" }), L("73", "20", "5009"), L("62", "10", "5002")), { 5001: "IT.271020-01" });
+  assert.deepEqual(read.lines.map((l) => l.sap_project_code), ["RU.272030-01", "RU.272030-01", "IT.271020-01", "IT.271020-01", "IT.271010-02"]); assert.deepEqual([...read.remembered], ["5002"]); assert.equal(read.networks.length, 0);
+});
+ok("a wrong project of a network is corrected, and stays corrected", () => {
+  const fixed = run(BASE, FIRST, { 5001: "IT.271020-01" }); assert.deepEqual(counts(fixed.plan), [0, 2, 1, 0, 0]); assert.deepEqual(fixed.plan.update[0].changes.map((c) => c.field).sort(), ["fiscal_year", "sap_project_code", "sap_project_name"]);
+  const rows = save([...BASE, { ...BASE[0], id: 900, po_item: "90", sap_deleted: true }, { ...BASE[0], id: 901, po_item: "91", po_type: "ZLOC" }], fixed.plan);
+  assert.equal(knownFrom(rows).projectOf.get("5001"), "IT.271020-01"); assert.deepEqual(counts(run(rows, FIRST).plan), [0, 0, 3, 0, 0]);
+  assert.equal(knownFrom([{ sap_network: "5001", sap_project_code: "IT.261010-01", sap_deleted: true }]).projectOf.get("5001"), "IT.261010-01");
+});
+ok("new, changed, unchanged, deleted, missing and back; the same file twice changes nothing", () => {
+  const second = sheet(L("61", "10", "5001", { open: 1 }), L("61", "20", "5001", { text: "Desk", price: 30000, qty: 1, mg: "502", del2: "L" }), L("61", "30", "5001", { text: "Lamp" }));
+  const a = run(BASE, second); assert.deepEqual(counts(a.plan), [1, 1, 0, 1, 0]); assert.deepEqual(a.plan.update[0].changes.map((c) => [c.field, c.from, c.to]), [["open_qty", 4, 1], ["open_value", 10000, 2500], ["to_invoice_qty", 4, 1], ["to_invoice_value", 10000, 2500]]);
+  const rows = save(BASE, a.plan); assert.deepEqual(counts(run(rows, second).plan), [0, 0, 3, 0, 0]); assert.equal(rows.find((r) => r.po_number === "62").not_in_sheet_since, null);      // a project the file does not hold stays
+  const c = run(rows, sheet(L("61", "10", "5001", { open: 1 }))); assert.deepEqual(counts(c.plan), [0, 0, 1, 0, 1]); assert.deepEqual(c.plan.missingShare.map((s) => [s.fy, s.active, s.missing, s.share]), [["FY 25-26", 2, 1, 0.5]]);
+  const gone = save(rows, c.plan), d = run(gone, second); assert.deepEqual(d.plan.update.map((u) => [u.row.po_item, u.back]), [["30", "missing"]]); assert.deepEqual(bare(save(gone, d.plan)), bare(rows));                // the right file after a cut-short one puts everything right
+  const e = run(rows, FIRST); assert.deepEqual(e.plan.update.map((u) => [u.row.po_item, u.back]), [["10", null], ["20", "deleted"]]);
+  assert.deepEqual([sums(afterPlan(BASE)), sums(afterPlan(BASE, a.plan))], [{ lines: 3, total: 60000, open: 10000 }, { lines: 3, total: 40000, open: 2500 }]);
+  const row = a.plan.add[0], keys = (r) => Object.keys(r).sort().join(); assert.equal(keys(row), keys(a.plan.update[0].row));                                                                  // the Data API wants the same keys on every row
+});
+ok("lines of a document type that the file does not hold stay as they are", () => {
+  const rows = [...BASE, { ...BASE[0], id: 77, po_number: "90", po_type: "ZLOC" }], { plan } = run(rows, FIRST); assert.deepEqual(counts(plan), [0, 0, 3, 0, 0]); assert.deepEqual(plan.otherType.map((r) => r.id), [77]); assert.equal(plan.missingShare[0].active, 2);
+  assert.deepEqual(run(rows, [...FIRST, L("91", "10", "5001", { type: "ZLOC" })]).plan.markMissing.map((r) => r.id), [77]);
+});
+ok("an older file is told by its newest order, or by items that go back", () => {
+  const later = save(BASE, run(BASE, [...FIRST, L("80", "10", "5001", { day: 46380 })]).plan), { plan } = run(later, FIRST); assert.deepEqual(plan.older, { newest: isoDay(46300), last: isoDay(46380), back: 0 });
+  const many = (open) => sheet(...Array.from({ length: 6 }, (_, i) => L("81", String(i + 1), "5001", { open }))), came = save(BASE, run(BASE, many(0)).plan); assert.deepEqual(run(came, many(4)).plan.older, { newest: isoDay(46300), last: null, back: 6 });
+  assert.equal(run(save(BASE, run(BASE, many(4)).plan), many(0)).plan.older, null); assert.equal(run(BASE, FIRST).plan.older, null);
+});
+ok("a layout without a column keeps what the portal holds there", () => {
+  const cut = ["Material Group", "Purchasing Group", "Storage Location"].map((h) => HEAD.indexOf(h)), { read, plan } = run(BASE, FIRST.map((r, i) => (i ? r.filter((_, k) => !cut.includes(k)) : r)));
+  assert.deepEqual(read.absent.sort(), ["material_group", "profit_center", "purchasing_group"]); assert.deepEqual(counts(plan), [0, 0, 3, 0, 0]);
+});
+ok("links to the portal's projects are kept when a code is not found or used twice", () => {
+  const read = readMe2j(FIRST, "x", knownFrom(BASE)), rows = BASE.map((r) => ({ ...r, project_id: r.po_number === "62" ? "p2" : null, past_project_id: r.po_number === "61" ? "old" : null }));
+  assert.deepEqual(counts(planImport(read, rows, [], [])), [0, 0, 3, 0, 0]); const p = planImport(read, rows, [{ id: "p9", code: "IT.271010-02" }, { id: "a", code: "IT.261010-01" }, { id: "b", code: " it.261010-01" }], []); assert.deepEqual(p.update.map((u) => [u.row.po_number, u.row.project_id]), [["62", "p9"]]);
+});
+ok("the IDs to run ME2J with, each once, with the reason; and how the file fits them", () => {
+  const ids = sapIds({ projects: [{ code: "IT.271010-02", name: "Reading room", amount_released: "5" }, { code: "IT.271020-01", name: "Clinic", amount_released: 0 }, { code: "-", name: "No ID yet", amount_released: 9 }, { code: "RU.272030-01", name: "Studio", amount_released: 1 }],
+    past: [{ code: "IT.261010-01", name: "Roof", status: "open" }, { code: "IT.261010-07", name: "Done", status: "closed" }, { code: "IT.221010-01", name: "Too old", status: "open" }], rows: BASE });
+  assert.deepEqual(ids.map((x) => [x.code, x.why]), [["IT.261010-01", "past"], ["IT.271010-02", "year"], ["RU.272030-01", "year"]]);
+  assert.deepEqual(sapIds({ rows: [{ ...BASE[0], delivery_status: "partly" }, { ...BASE[2], delivery_status: "delivered" }] }).map((x) => x.why), ["arriving"]);
+  const c = coverage(ids, readMe2j(FIRST, "x", knownFrom(BASE)), SAP); assert.deepEqual([c.of, c.here, c.lacking.map((x) => [x.code, x.cost])], [3, 2, [["RU.272030-01", 7500]]]);
+});
+ok("new material groups and profit centres are found, with a name and a site to check", () => {
+  const { read } = run(BASE, sheet(L("61", "10", "5001", { mg: "501" }), L("61", "20", "5001", { mg: "777", text: "Kiln" }), L("61", "30", "5001", { mg: "888", cat: "D" }), L("62", "10", "5002", { store: "2101" })));
+  assert.deepEqual(newGroups(read.lines, { groups: { 501: "equipment" } }), [{ group: "777", lines: 1, texts: ["Kiln"] }]);
+  const map = { sites: ["Northbridge", "Eastgate"], stores: { 2101: "Eastgate" }, profit_centres: {} }, cc = [{ name: "Workshop Two (Code:1010200)" }, { name: "Workshop Northbridge (Code:1010000)" }, { name: "General" }];
+  assert.deepEqual(newCentres(read.lines, map, cc, []), [{ pc: "1010", lines: 4, name: "Workshop Northbridge", site: "Northbridge" }]); assert.equal(newCentres(read.lines, map, cc, [{ code: "IT.271010-09", campus: "Eastgate" }])[0].site, "Eastgate");
+  assert.equal(newCentres(read.lines.slice(3), map, [], [])[0].site, "Eastgate"); assert.deepEqual(newCentres(read.lines.slice(0, 1), map, [], []), [{ pc: "1010", lines: 1, name: "", site: "" }]); assert.deepEqual(newCentres(read.lines, { ...map, profit_centres: { 1010: {} } }), []);
+});
+ok("a new line shows the plain name of an identical item, without its note or class", () => {
+  const rows = [{ id: 1, description: "CHAIR  STL", is_service: false }, { id: 2, description: "chair stl", is_service: false }, { id: 3, description: "chair stl", is_service: true }], t = twinNames(rows, new Map([[1, { plain_name: "Steel chair", item_kind: "chair", note: "n", suggested_class: "building" }]]));
+  assert.deepEqual(rows.map((r) => t.get(itemKey(r))?.plain_name), ["Steel chair", "Steel chair", undefined]); assert.deepEqual(t.get(itemKey(rows[1])), { plain_name: "Steel chair", item_kind: "chair", twin: true }); assert.equal(twinNames(rows, null).size, 0);
+});
+console.log(`${n} passed`);

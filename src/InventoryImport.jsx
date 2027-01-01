@@ -1,133 +1,79 @@
-import { useState, useRef } from "react";
-import { Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, ChevronDown, ChevronRight } from "lucide-react";
+import { useState, useRef, useEffect, useMemo, useCallback } from "react";
+import { Upload, FileSpreadsheet, CheckCircle2, AlertTriangle, Info, ChevronDown, ChevronRight, Check, Copy } from "lucide-react";
 import { TYPE, SP, R, BRAND, DATA } from "./theme.js";
-import { Button, Modal } from "./ui.jsx";
-import { readMe2j, planImport, COMPARE } from "./inventoryImport.js";
+import { Button, Input, Modal, Select } from "./ui.jsx";
+import { HeroSwitch } from "./ds.jsx";
+import { SearchSelect } from "./formFields.jsx";
+import { CLASS_LABEL, CLASS_SETTING } from "./inventoryClass.js";
+import { readMe2j, planImport, knownFrom, suggestNetworks, sapIds, coverage, afterPlan, sums, newGroups, newCentres, inScope, normCode, SKIP, COMPARE } from "./inventoryImport.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   IMPORT SAP SHEET (PMO, 29 Oct 2026)
+   IMPORT SAP SHEET (PMO, 29 Oct 2026; SAP's own file since January 2027: "Build direct import")
 
-   The PMO picks an ME2J export; it is read in the browser (nothing is sent until Import), compared with the
-   portal and shown as a preview. Import adds new lines, updates changed ones (key PO number + item), marks
-   lines SAP has deleted, and marks lines of the sheet's fiscal years that the sheet no longer has as
-   "Not in latest SAP sheet": they are kept, out of the totals (PMO decision), and come back if a later sheet
-   has them. One summary line goes to the Activity Log. RLS: inventory_items is PMO only.
+   The window gives the project IDs to run ME2J with and takes SAP's list as it is. The file is read in the browser
+   (nothing is sent until Import), compared with the portal and shown as a preview. Import adds new lines, updates
+   changed ones (key PO number + item), marks lines SAP has deleted, and marks lines of the sheet's projects that the
+   sheet no longer has as "Not in latest SAP sheet": they are kept, out of the totals (PMO decision), and come back if
+   a later sheet has them. What the portal cannot know is asked first: whose network a new one is (a project with the
+   same amount in SAP is proposed), the class of a new material group, name and site of a new profit centre. A file that
+   looks cut short or older than the last one needs a tick. One summary line goes to the Activity Log. Every step can be
+   repeated, and importing the right file after a wrong one puts everything right. RLS: inventory_items is PMO only.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 const BATCH = 200;
 const SHARE_WARN = 0.2;     // a sheet that would mark ≥ 20% of a year's lines as missing asks for a tick first
 const LIST = 40;            // lines listed per section before "and N more"
 const EXISTING_COLS = "id,po_number,po_item,sap_deleted,not_in_sheet_since," + Object.keys(COMPARE).join(",");
+const SITES = "inventory_profit_centres";
+const WHY = {
+  year: ["This year's projects with budget released", "of this year with budget released"],
+  past: ["Past projects still open", "past projects still open"],
+  arriving: ["Finished projects, items still to arrive", "finished with items still to arrive"],
+};
 const fmt = (n) => Number(n || 0).toLocaleString("en", { maximumFractionDigits: 0 });
+const fmtM = (n) => `${(Number(n || 0) / 1e6).toLocaleString("en", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}M`;
+const fmtDay = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const some = (n, one) => `${fmt(n)} ${one}${n === 1 ? "" : "s"}`;
 const fmtV = (f, v) => v === null || v === undefined || v === "" ? "—"
   : f === "is_service" ? (v ? "Service" : "Goods") : typeof v === "number" ? Number(v).toLocaleString("en", { maximumFractionDigits: 3 }) : String(v);
 
-export function InventoryImport({ T, session, supa, map, isMobile, onClose, onDone }) {
-  const [step, setStep] = useState("pick");     // pick → reading → preview → saving → done
-  const [err, setErr] = useState(null);
-  const [file, setFile] = useState(null);
-  const [read, setRead] = useState(null);
-  const [plan, setPlan] = useState(null);
-  const [sure, setSure] = useState(false);
-  const [pct, setPct] = useState(0);
-  const [result, setResult] = useState(null);
-  const [openSec, setOpenSec] = useState({});
-  const input = useRef(null);
-  const tok = session.access_token;
+// What the browser says when the connection is gone differs from one to the next.
+const plain = (e, otherwise) => /failed to fetch|networkerror|load failed|connection was lost/i.test(e?.message || "") ? "The connection was lost." : e?.message || otherwise;
 
-  const pick = async (f) => {
-    if (!f) return;
-    setErr(null); setFile(f); setStep("reading");
-    try {
-      const XLSX = await import("xlsx");
-      const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
-      const ws = wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: false });
-      const rd = readMe2j(rows, f.name);
-      if (rd.error) throw new Error(rd.error);
-      if (!rd.lines.length && !rd.deletedKeys.size) throw new Error("The sheet has no purchase-order lines with an SAP project ID.");
-      // What the portal holds now, plus the project codes to link lines to the portal.
-      const existing = [];
-      for (let off = 0; ; off += 1000) {
-        const part = await supa(`/rest/v1/inventory_items?select=${EXISTING_COLS}&order=id&limit=1000&offset=${off}`, {}, tok);
-        existing.push(...(Array.isArray(part) ? part : []));
-        if (!Array.isArray(part) || part.length < 1000) break;
-      }
-      const [projects, past] = await Promise.all([
-        supa("/rest/v1/projects?select=id,code", {}, tok).catch(() => []),
-        supa("/rest/v1/past_projects?select=id,code", {}, tok).catch(() => []),
-      ]);
-      setRead(rd); setPlan(planImport(rd, existing, projects || [], past || [])); setSure(false); setStep("preview");
-    } catch (e) { setErr(e.message || "Could not read the sheet."); setStep("pick"); }
-  };
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* not allowed here: the old way */ }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.cssText = "position:fixed;opacity:0";
+  document.body.appendChild(ta); ta.select();
+  try { return document.execCommand("copy"); } catch { return false; } finally { ta.remove(); }
+}
 
-  // Profit centres the setting does not know yet (their lines read "Not assigned" until the PMO says where they belong).
-  const unknownPcs = (() => {
-    if (!read) return [];
-    const pcs = map?.profit_centres || {}, stores = map?.stores || {}, m = new Map();
-    read.lines.forEach(l => {
-      const pc = (/^[A-Z]+\.\d{2}(\d{4})-/.exec(l.sap_project_code) || [])[1];
-      if (!pc || pcs[pc] || stores[l.profit_center]) return;
-      m.set(pc, (m.get(pc) || 0) + 1);
-    });
-    return [...m].sort((a, b) => a[0].localeCompare(b[0]));
-  })();
-  const unlinked = plan ? new Set(plan.add.filter(r => !r.project_id && !r.past_project_id).map(r => r.sap_project_code)).size : 0;
-  const risky = plan ? plan.missingShare.filter(s => s.missing && s.share >= SHARE_WARN) : [];
-  const nothing = plan && !plan.add.length && !plan.update.length && !plan.markDeleted.length && !plan.markMissing.length;
-
-  const save = async () => {
-    setStep("saving"); setPct(2); setErr(null);
-    const now = new Date().toISOString();
-    const upserts = [...plan.add, ...plan.update.map(u => u.row)];
-    const jobs = [];
-    for (let i = 0; i < upserts.length; i += BATCH) jobs.push({ kind: "upsert", rows: upserts.slice(i, i + BATCH) });
-    for (let i = 0; i < plan.markDeleted.length; i += 100) jobs.push({ kind: "patch", ids: plan.markDeleted.slice(i, i + 100).map(r => r.id), body: { sap_deleted: true, not_in_sheet_since: null } });
-    for (let i = 0; i < plan.markMissing.length; i += 100) jobs.push({ kind: "patch", ids: plan.markMissing.slice(i, i + 100).map(r => r.id), body: { not_in_sheet_since: now } });
-    let done = 0;
-    try {
-      for (const j of jobs) {
-        if (j.kind === "upsert") {
-          await supa("/rest/v1/inventory_items?on_conflict=po_number,po_item", { method: "POST", body: JSON.stringify(j.rows),
-            headers: { Prefer: "resolution=merge-duplicates,return=minimal" } }, tok);
-        } else {
-          await supa(`/rest/v1/inventory_items?id=in.(${j.ids.join(",")})`, { method: "PATCH", body: JSON.stringify(j.body),
-            headers: { Prefer: "return=minimal" } }, tok);
-        }
-        done++; setPct(Math.round(2 + 93 * done / jobs.length));
-      }
-      const res = { added: plan.add.length, updated: plan.update.length, deleted: plan.markDeleted.length, missing: plan.markMissing.length };
-      await supa("/rest/v1/activity_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-        actor_id: session.user_id, actor_name: session.full_name || session.username, actor_role: session.role,
-        action: "import", entity_type: "inventory_items", entity_id: null,
-        summary: `Inventory import from ${file.name} (${read.fiscalYears.join(", ")}): ${res.added} new, ${res.updated} updated, ${res.deleted} deleted in SAP, ${res.missing} not in the sheet`,
-        details: { ...res, unchanged: plan.unchanged, left_out: plan.leftOut, fiscal_years: read.fiscalYears, filename: file.name },
-      }) }, tok).catch(() => {});
-      setPct(100); setResult(res); setStep("done"); onDone?.();
-    } catch (e) {
-      setErr(`${e.message || "The import stopped."} ${done ? `${done} of ${jobs.length} steps were saved; picking the same sheet again finishes the rest.` : "Nothing was saved."}`);
-      setStep("preview"); onDone?.();
-    }
-  };
-
-  const Tile = ({ label, value, color, sub }) => (
-    <div style={{ flex: "1 1 120px", minWidth: 0, padding: "10px 12px", borderRadius: R.md, border: `1px solid ${T.border}`, background: T.card2 }}>
-      <div style={{ ...TYPE.label, fontSize: 9.5, color: T.dim }}>{label}</div>
-      <div style={{ ...TYPE.display, fontSize: 20, color: value ? T.textOf(color) : T.muted, fontVariantNumeric: "tabular-nums" }}>{fmt(value)}</div>
-      {sub && <div style={{ ...TYPE.caption, color: T.muted }}>{sub}</div>}
-    </div>
-  );
-  const Section = ({ id, title, color, items, render }) => !items.length ? null : (
+const Notice = ({ T, tone = DATA.warning, icon: Icon = AlertTriangle, children, ...rest }) => (
+  <div {...rest} style={{ display: "flex", gap: 8, padding: "10px 12px", borderRadius: R.md, background: `${tone}14`, border: `1px solid ${tone}55`, fontSize: 12.5, color: T.text, lineHeight: 1.55 }}>
+    <Icon size={15} color={T.textOf(tone)} style={{ flexShrink: 0, marginTop: 2 }} /><span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{children}</span>
+  </div>
+);
+const Tile = ({ T, label, value, color, sub }) => (
+  <div style={{ minWidth: 0, padding: "10px 12px", borderRadius: R.md, border: `1px solid ${T.border}`, background: T.card2 }}>
+    <div style={{ ...TYPE.label, fontSize: 9.5, color: T.dim }}>{label}</div>
+    <div style={{ ...TYPE.display, fontSize: 20, color: value ? T.textOf(color) : T.muted, fontVariantNumeric: "tabular-nums" }}>{fmt(value)}</div>
+    {sub && <div style={{ ...TYPE.caption, color: T.muted }}>{sub}</div>}
+  </div>
+);
+function Section({ T, title, color, items, render }) {
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  return (
     <div style={{ border: `1px solid ${T.border}`, borderRadius: R.md, overflow: "hidden" }}>
-      <button className="pmo-focusable pmo-btn" onClick={() => setOpenSec(o => ({ ...o, [id]: !o[id] }))}
+      <button className="pmo-focusable pmo-btn" aria-expanded={open} onClick={() => setOpen(!open)}
         style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", padding: "8px 12px", background: T.card2, border: "none", cursor: "pointer",
           color: T.text, fontSize: 12.5, fontWeight: 700, textAlign: "left", fontFamily: TYPE.body.fontFamily }}>
-        {openSec[id] ? <ChevronDown size={14} color={T.muted} /> : <ChevronRight size={14} color={T.muted} />}
+        {open ? <ChevronDown size={14} color={T.muted} /> : <ChevronRight size={14} color={T.muted} />}
         <span style={{ width: 8, height: 8, borderRadius: 9, background: color, flexShrink: 0 }} />
         <span style={{ flex: 1 }}>{title}</span><span style={{ color: T.muted, fontWeight: 600 }}>{fmt(items.length)}</span>
       </button>
-      {openSec[id] && (
-        <div style={{ maxHeight: 240, overflowY: "auto" }}>
+      {open && (
+        <div className="pmo-scroll" style={{ maxHeight: 240, overflowY: "auto" }}>
           {items.slice(0, LIST).map((x, i) => (
             <div key={i} style={{ padding: "6px 12px", borderTop: `1px solid ${T.border}`, fontSize: 12, color: T.textSoft, overflowWrap: "anywhere" }}>{render(x)}</div>
           ))}
@@ -136,103 +82,335 @@ export function InventoryImport({ T, session, supa, map, isMobile, onClose, onDo
       )}
     </div>
   );
+}
+const Link = ({ T, children, ...rest }) => (
+  <button type="button" className="pmo-focusable" {...rest} style={{ border: 0, background: "none", padding: 0, font: "inherit", fontWeight: 600, color: T.textOf(BRAND.blueBright), cursor: "pointer" }}>{children}</button>
+);
+/** One numbered step of the first screen; a line joins it to the next one. */
+const Step = ({ T, n, done, last, title, right, children }) => (
+  <div style={{ display: "flex", gap: SP.md }}>
+    <div aria-hidden="true" style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+      <span style={{ width: 26, height: 26, flexShrink: 0, borderRadius: R.pill, display: "grid", placeItems: "center", fontSize: 12.5, fontWeight: 700,
+        background: `${done ? DATA.positive : BRAND.blueBright}${T.badge}`, color: T.textOf(done ? DATA.positive : BRAND.blueBright) }}>{done ? <Check size={14} /> : n}</span>
+      {!last && <span style={{ flex: 1, width: 1.5, marginTop: 4, background: T.border }} />}
+    </div>
+    <div style={{ flex: 1, minWidth: 0, paddingBottom: last ? 0 : SP.xl }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "6px 12px", minHeight: 26 }}>
+        <span style={{ fontSize: 14, fontWeight: 700, color: T.text }}>{title}</span>{right}
+      </div>
+      <div style={{ fontSize: 12.5, color: T.textSoft, lineHeight: 1.6, marginTop: 2 }}>{children}</div>
+    </div>
+  </div>
+);
+/** What the PMO is asked before the import: a title, one sentence, and a row per thing to answer (what it is | the answer). */
+const Ask = ({ T, title, note, rows, isMobile, ...rest }) => (
+  <div {...rest} style={{ border: `1px solid ${T.border}`, borderLeft: `3px solid ${BRAND.gold}`, borderRadius: R.md, overflow: "hidden", background: T.surface }}>
+    <div style={{ padding: "10px 14px", background: T.card2 }}>
+      <div style={{ fontSize: 13.5, fontWeight: 700, color: T.text }}>{title}</div>
+      <div style={{ fontSize: 12, color: T.textSoft, lineHeight: 1.5, marginTop: 1 }}>{note}</div>
+    </div>
+    {rows.map(({ key, head, sub, texts, full, answer }) => (
+      <div key={key} data-ask-row={key} style={{ display: "grid", gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 376px", gap: isMobile ? 8 : 16, alignItems: "center",
+        padding: "9px 14px", borderTop: `1px solid ${T.border}` }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 12.5, color: T.textSoft }}><b style={{ color: T.text }}>{head}</b> · {sub}</div>
+          {texts?.length > 0 && <div title={texts.join("\n")} style={{ ...TYPE.caption, color: T.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: isMobile || full ? "normal" : "nowrap" }}>{texts.join(" · ")}</div>}
+        </div>
+        <div style={{ minWidth: 0 }}>{answer}</div>
+      </div>
+    ))}
+  </div>
+);
+
+export function InventoryImport({ T, session, supa, rows: shown, rules, map, isMobile, onClose, onDone }) {
+  const [step, setStep] = useState("pick");     // pick → reading → preview → saving → done
+  const [err, setErr] = useState(null);
+  const [facts, setFacts] = useState(null);     // the portal's projects, past projects, SAP projects and cost centres
+  const [name, setName] = useState("");
+  const [sheet, setSheet] = useState(null);     // the chosen file: { rows, existing, known, hint }
+  const [choices, setChoices] = useState({});   // network → project ID or SKIP
+  const [groups, setGroups] = useState({});     // material group → class
+  const [centres, setCentres] = useState({});   // profit centre → { name, site }
+  const [fix, setFix] = useState(null);         // networks whose project the PMO corrects; null = not asked for
+  const [sure, setSure] = useState(false);
+  const [pct, setPct] = useState(0);
+  const [result, setResult] = useState(null);
+  const [copied, setCopied] = useState(false), [listed, setListed] = useState(false), [over, setOver] = useState(false);
+  const input = useRef(null);
+  const tok = session.access_token;
+  const get = useCallback((path) => supa(`/rest/v1/${path}`, {}, tok), [supa, tok]);
+
+  const loadFacts = useCallback(async () => {
+    const [projects, past, sap, costCentres] = await Promise.all([
+      get("projects?select=id,code,name,amount_released,campus"), get("past_projects?select=id,code,name,status"),
+      get("sap_projects?select=sap_id,description,commitment,expenditure,removed"), get("cost_centers?select=name")]);
+    const f = { projects, past, sap, costCentres }; setFacts(f); return f;
+  }, [get]);
+  useEffect(() => { loadFacts().catch(() => setErr("The portal's projects could not be loaded. Check the connection, then close this window and open it again.")); }, [loadFacts]);
+  const ids = useMemo(() => facts && sapIds({ ...facts, rows: shown || [] }), [facts, shown]);
+
+  const pick = async (f) => {
+    if (!f) return;
+    setErr(null); setName(f.name); setStep("reading");
+    try {
+      const fact = facts || await loadFacts();
+      const XLSX = await import("xlsx"), wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
+      const existing = [];                    // what the portal holds now
+      for (let off = 0; ; off += 1000) {
+        const part = await get(`inventory_items?select=${EXISTING_COLS}&order=id&limit=1000&offset=${off}`);
+        existing.push(...part);
+        if (part.length < 1000) break;
+      }
+      const known = knownFrom(existing, fact.sap, [...fact.projects, ...fact.past]);
+      let first = null, rows = null;
+      for (const s of wb.SheetNames) {        // usually the only sheet, else the first one that is an ME2J list
+        const r = XLSX.utils.sheet_to_json(wb.Sheets[s], { header: 1, raw: true, defval: null, blankrows: false }), rd = readMe2j(r, f.name, known);
+        if (!rd.error) { first = rd; rows = r; break; }
+        first ||= rd;
+      }
+      if (!rows) throw new Error(first?.error || "The file is empty.");
+      setSheet({ rows, existing, known, hint: suggestNetworks(first.networks, fact.sap, known.projectOf) });
+      setChoices({}); setGroups({}); setCentres({}); setFix(null); setSure(false); setStep("preview");
+    } catch (e) { setErr(plain(e, "The file could not be read.")); setStep("pick"); }
+  };
+
+  /* eslint-disable react-hooks/exhaustive-deps -- facts are there before a sheet is, and do not change after that */
+  const picked = useMemo(() => ({ ...sheet?.hint, ...Object.fromEntries(Object.entries(choices).filter(([, c]) => c)) }), [sheet, choices]);
+  const read = useMemo(() => sheet && readMe2j(sheet.rows, name, { ...sheet.known, choices: picked }), [sheet, picked]);
+  const plan = useMemo(() => read && planImport(read, sheet.existing, facts.projects, facts.past), [read]);
+  const after = useMemo(() => plan && { now: sums(afterPlan(sheet.existing)), then: sums(afterPlan(sheet.existing, plan)) }, [plan]);
+  const askGroups = useMemo(() => plan ? newGroups(plan.add, rules) : [], [plan, rules]);
+  const askCentres = useMemo(() => read ? newCentres(read.lines, map, facts.costCentres, facts.projects) : [], [read, map]);
+  const cover = useMemo(() => read && ids ? coverage(ids, read, facts.sap) : null, [read, ids]);
+  const sapCost = useMemo(() => new Map((facts?.sap || []).map(p => [normCode(p.sap_id), Number(p.commitment || 0) + Number(p.expenditure || 0)])), [facts]);
+  const names = useMemo(() => new Map([...(facts ? facts.sap.filter(p => !p.removed) : []).map(p => [normCode(p.sap_id), p.description]),
+    ...(facts ? [...facts.past, ...facts.projects] : []).map(p => [normCode(p.code), p.name])].filter(([c]) => inScope(c)).map(([c, n]) => [c, n || c])), [facts]);
+  /* eslint-enable react-hooks/exhaustive-deps */
+
+  // The projects a network can belong to: first those that SAP has purchases for and nobody has here yet.
+  const projectsFor = (net) => {
+    const has = new Set([...sheet.known.projectOf.values(), ...Object.entries(picked).filter(([n]) => n !== net).map(([, c]) => c)]);
+    const group = (c) => has.has(c) ? 2 : sapCost.get(c) > 0 ? 0 : 1, title = ["Purchases in SAP, not in the portal yet", "No purchases in SAP yet", "Has its network already"];
+    return [...names].map(([c, n]) => ({ value: c, code: c, label: n, hint: sapCost.get(c) > 0 ? `PKR ${fmt(sapCost.get(c))} in SAP` : "", g: group(c), group: title[group(c)] })).sort((a, b) => a.g - b.g || a.label.localeCompare(b.label));
+  };
+  const open = read ? read.networks.filter(n => !picked[n.net]) : [];
+  const unlinked = plan ? new Set(plan.add.filter(r => !r.project_id && !r.past_project_id).map(r => r.sap_project_code)).size : 0;
+  const risky = plan ? plan.missingShare.filter(s => s.missing && s.share >= SHARE_WARN) : [];
+  const tick = risky.length > 0 || !!plan?.older;
+  const centreNow = (c) => ({ name: c.name, site: c.site, ...centres[c.pc] });
+  const learnt = {                              // what goes into the two settings
+    groups: Object.fromEntries(askGroups.filter(g => groups[g.group]).map(g => [g.group, groups[g.group]])),
+    centres: Object.fromEntries(askCentres.map(c => [c.pc, centreNow(c)]).filter(([, c]) => c.site).map(([pc, c]) => [pc, { name: c.name.trim() || null, site: c.site }])),
+  };
+  const changes = plan ? plan.add.length + plan.update.length + plan.markDeleted.length + plan.markMissing.length : 0;
+  const nothing = !changes && !Object.keys(learnt.groups).length && !Object.keys(learnt.centres).length;
+  const wait = open.length ? `Choose the project of ${open.length === 1 ? `network ${open[0].net}` : `${open.length} networks`} first.` : tick && !sure ? "Please tick the box first." : "";
+
+  const save = async () => {
+    setStep("saving"); setPct(2); setErr(null);
+    const now = new Date().toISOString(), jobs = [];
+    const write = (path, method, body, prefer = "return=minimal") => supa(`/rest/v1/${path}`, { method, body: JSON.stringify(body), headers: { Prefer: prefer } }, tok);
+    // New material groups and profit centres go into the newest version of their setting; what it already has stays.
+    const teach = (setting, part, news) => Object.keys(news).length && jobs.push(async () => {
+      const value = (await get(`settings?key=eq.${setting}&select=value`))[0]?.value || {};
+      const done = await write(`settings?key=eq.${setting}`, "PATCH", { value: { ...value, [part]: { ...news, ...value[part] } } }, "return=representation");
+      if (!done?.length) throw new Error("The new material groups and profit centres could not be saved.");
+    });
+    teach(CLASS_SETTING, "groups", learnt.groups); teach(SITES, "profit_centres", learnt.centres);
+    const upserts = [...plan.add, ...plan.update.map(u => u.row)];
+    for (let i = 0; i < upserts.length; i += BATCH) jobs.push(() => write("inventory_items?on_conflict=po_number,po_item", "POST", upserts.slice(i, i + BATCH), "resolution=merge-duplicates,return=minimal"));
+    const mark = (list, body) => { for (let i = 0; i < list.length; i += 100) jobs.push(() => write(`inventory_items?id=in.(${list.slice(i, i + 100).map(r => r.id).join(",")})`, "PATCH", body)); };
+    mark(plan.markDeleted, { sap_deleted: true, not_in_sheet_since: null });
+    mark(plan.markMissing, { not_in_sheet_since: now });
+    let done = 0;
+    try {
+      for (const j of jobs) { await j(); done++; setPct(Math.round(2 + 93 * done / jobs.length)); }
+      const res = { added: plan.add.length, updated: plan.update.length, deleted: plan.markDeleted.length, missing: plan.markMissing.length };
+      const logged = await write("activity_log", "POST", {
+        actor_id: session.user_id, actor_name: session.full_name || session.username, actor_role: session.role,
+        action: "import", entity_type: "inventory_items", entity_id: null,
+        summary: `Inventory import from ${name} (${read.fiscalYears.join(", ")}): ${res.added} new, ${res.updated} updated, ${res.deleted} deleted in SAP, ${res.missing} not in the sheet`,
+        details: { ...res, unchanged: plan.unchanged, left_out: plan.leftOut, fiscal_years: read.fiscalYears, filename: name,
+          networks: Object.fromEntries([...read.networks.map(n => n.net), ...(fix || [])].map(n => [n, picked[n]])), material_groups: learnt.groups, profit_centres: learnt.centres },
+      }).then(() => true, () => false);
+      setPct(100); setResult({ ...res, logged }); setStep("done"); onDone?.();
+    } catch (e) {
+      setErr(`${plain(e, "The import stopped.")} ${done ? `${done} of ${jobs.length} steps are saved. Press Import again to finish the rest.` : "Nothing was saved."}`);
+      setStep("preview"); onDone?.();
+    }
+  };
+
   const lineLabel = (r) => <><b style={{ color: T.text }}>{r.description}</b> <span style={{ color: T.muted }}>· PO {r.po_number}/{r.po_item} · {r.sap_project_code}{r.total != null ? ` · ${r.currency || "PKR"} ${fmt(r.total)}` : ""}</span></>;
 
+  const answer = (net, c) => setChoices(s => ({ ...s, [net]: c }));
+  const choose = (net, c) => (
+    <SearchSelect T={T} value={c} items={projectsFor(net)} onChange={v => answer(net, v)} placeholder={c === SKIP ? "Left out of this import" : "Choose the project…"} searchPlaceholder="Project name or ID…"
+      aria-label={`Project of network ${net}`} title={names.get(c)} edge={c ? null : BRAND.gold} style={{ padding: "7px 10px" }} />);
+  // Those without a proposal first: they need an answer.
+  const networkRows = [...(read?.networks || [])].sort((a, b) => !!sheet.hint[a.net] - !!sheet.hint[b.net]).map(n => {
+    const c = picked[n.net], cost = sapCost.get(c) || 0;
+    return { key: n.net, head: `Network ${n.net}`, sub: `${some(n.lines, "line")} · PKR ${fmt(n.total)}${n.foreign ? " and another currency" : ""}`, texts: n.texts, full: !sheet.hint[n.net], answer: (
+      <>
+        {choose(n.net, c)}
+        <div style={{ ...TYPE.caption, display: "flex", justifyContent: "space-between", gap: 8, marginTop: 3, color: T.muted }}>
+          <span>{!c || c === SKIP ? "" : c === sheet.hint[n.net] ? <span style={{ color: T.textOf(DATA.positive) }}>✓ Same amount in SAP</span> : cost > 0 ? `SAP shows PKR ${fmt(cost)} for this project` : "SAP shows no purchases for this project"}</span>
+          {c === SKIP ? <Link T={T} onClick={() => answer(n.net, undefined)}>Take them in</Link> : <Link T={T} onClick={() => answer(n.net, SKIP)} aria-label={`Leave out the lines of network ${n.net}`}>Leave out</Link>}
+        </div>
+      </>) };
+  });
+  // A network that an earlier import gave to the wrong project: the PMO picks it and gives it another one.
+  const fixRows = () => {
+    const own = sheet.known.projectOf, lines = new Map(); read.lines.forEach(l => { if (read.remembered.has(l.sap_network)) lines.set(l.sap_network, (lines.get(l.sap_network) || 0) + 1); });
+    const nets = [...lines].map(([n, k]) => ({ value: n, code: n, label: names.get(own.get(n)) || own.get(n), hint: `${own.get(n)} · ${some(k, "line")}` })).sort((a, b) => a.label.localeCompare(b.label));
+    return [...fix.map(n => ({ key: n, head: `Network ${n}`, sub: some(lines.get(n) || 0, "line"), texts: [`So far: ${names.get(own.get(n)) || own.get(n)} (${own.get(n)})`], answer: choose(n, picked[n] || own.get(n)) })),
+      { key: "more", head: fix.length ? "One more network" : "Which network?", sub: "with the project it has now", answer: (
+        <SearchSelect T={T} value="" items={nets.filter(n => !fix.includes(n.value))} onChange={n => setFix(l => [...l, n])} placeholder="Choose the network…" searchPlaceholder="Network, project name or ID…" aria-label="Network to correct" style={{ padding: "7px 10px" }} />) }];
+  };
+  const groupRows = askGroups.map(g => ({ key: g.group, head: g.group, sub: some(g.lines, "line"), texts: g.texts, answer: (
+    <HeroSwitch T={T} onDark={false} size="sm" value={groups[g.group]} onChange={v => setGroups(s => ({ ...s, [g.group]: s[g.group] === v ? undefined : v }))}
+      items={[["equipment", isMobile ? "Equipment" : "Equipment & assets"], ["building", isMobile ? "Building" : "Building works"], ["consumable", "Consumables"]]} />) }));
+  const centreRows = askCentres.map(c => {
+    const v = centreNow(c), put = (x) => setCentres(s => ({ ...s, [c.pc]: { ...v, ...x } }));
+    return { key: c.pc, head: c.pc, sub: some(c.lines, "line"), answer: (
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 148px", gap: 8 }}>
+        <Input T={T} size="sm" full value={v.name} onChange={e => put({ name: e.target.value })} placeholder="Name" aria-label={`Name of profit centre ${c.pc}`} />
+        <Select T={T} size="sm" full value={v.site} onChange={e => put({ site: e.target.value })} aria-label={`Campus or site of profit centre ${c.pc}`}>
+          <option value="">Not assigned yet</option>
+          {(map?.sites || []).map(s => <option key={s} value={s}>{s}</option>)}
+        </Select>
+      </div>) };
+  });
+  const notes = plan ? [
+    [plan.leftOut + read.skipped.deletedUnknown, "deleted in SAP and never loaded", "is left out", "are left out"],
+    [read.skipped.leftOut, "", "is left out as you chose", "are left out as you chose"],
+    [read.skipped.noProject, "without a network or project", "is left out", "are left out"],
+    [read.skipped.older, "of projects before FY 25-26", "is left out", "are left out"],
+    [read.skipped.duplicate, "given twice", "is imported once", "are imported once"],
+    [plan.stillMissing, "", "stays marked “Not in latest SAP sheet”", "stay marked “Not in latest SAP sheet”"],
+  ].filter(([n]) => n).map(([n, what, one, many]) => [some(n, "line"), what, n === 1 ? one : many].filter(Boolean).join(" "))
+    .concat(unlinked ? `${some(unlinked, "project")} with new lines ${unlinked === 1 ? "is" : "are"} not in the portal and ${unlinked === 1 ? "keeps its" : "keep their"} SAP name` : [], "Projects that are not in this file stay as they are") : [];
+
+  const busy = step === "reading";
+  const say = { marginRight: "auto", flex: "1 1 260px", alignSelf: "center", fontSize: 12, lineHeight: 1.5, fontWeight: 600 };
   const footer = step === "preview" ? (
     <>
-      <Button T={T} variant="ghost" onClick={() => { setStep("pick"); setPlan(null); setRead(null); }}>Choose another sheet</Button>
-      <Button T={T} variant="primary" icon={Upload} disabled={nothing || (risky.length > 0 && !sure)} onClick={save}>
-        {nothing ? "Nothing to import" : "Import"}
-      </Button>
+      {err ? <span role="alert" style={{ ...say, color: T.textOf(DATA.danger) }}>{err}</span> : wait && <span data-import-wait style={{ ...say, color: T.textOf(DATA.warning) }}>{wait}</span>}
+      <Button T={T} variant="ghost" onClick={() => { setStep("pick"); setSheet(null); setErr(null); }}>Choose another file</Button>
+      <Button T={T} variant="primary" icon={Upload} disabled={nothing || !!wait} onClick={save}>{nothing && !wait ? "Nothing to import" : "Import"}</Button>
     </>
-  ) : step === "done" ? <Button T={T} variant="primary" onClick={onClose}>Done</Button>
-    : <Button T={T} variant="ghost" onClick={onClose} disabled={step === "saving"}>Cancel</Button>;
+  ) : step === "saving" ? (
+    <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 12, minHeight: 34 }}>
+      <div role="progressbar" aria-label="Import progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ flex: 1, height: 8, borderRadius: 9, background: T.border, overflow: "hidden" }}>
+        <div style={{ width: `${pct}%`, height: "100%", background: BRAND.blueBright, transition: "width .3s ease" }} />
+      </div>
+      <span style={{ fontSize: 12, color: T.textSoft, fontVariantNumeric: "tabular-nums" }}>Saving… {pct}%</span>
+    </div>
+  ) : step === "done" ? <Button T={T} variant="primary" onClick={onClose}>Done</Button> : <Button T={T} variant="ghost" onClick={onClose}>Cancel</Button>;
 
   return (
-    <Modal T={T} title="Import SAP sheet" sub="SAP ME2J export (purchase orders by project), .xlsx" icon={FileSpreadsheet}
-      onClose={step === "saving" ? () => {} : onClose} isMobile={isMobile} width={720} footer={footer}>
+    <Modal T={T} title="Import SAP sheet" sub="SAP's purchase orders by project (ME2J)" icon={FileSpreadsheet}
+      onClose={step === "saving" ? () => {} : onClose} closeOnOutside={step === "pick" || step === "done"} isMobile={isMobile} width={760} footer={footer}>
       <div data-inv-import style={{ display: "flex", flexDirection: "column", gap: SP.md, fontFamily: TYPE.body.fontFamily }}>
-        {err && (
-          <div role="alert" style={{ display: "flex", gap: 8, padding: "10px 12px", borderRadius: R.md, background: `${DATA.danger}14`, border: `1px solid ${DATA.danger}55`,
-            color: T.textOf(DATA.danger), fontSize: 12.5, lineHeight: 1.5 }}>
-            <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 2 }} /> <span>{err}</span>
-          </div>
-        )}
+        {err && step === "pick" && <Notice T={T} tone={DATA.danger} role="alert">{err}</Notice>}
 
-        {(step === "pick" || step === "reading") && (
-          <>
-            <div style={{ fontSize: 13, color: T.textSoft, lineHeight: 1.6 }}>
-              Export ME2J from SAP as an Excel file and choose it here. The portal reads it on this computer and shows what would change; nothing is saved until you press <b>Import</b>.
-              Lines are matched by PO number and item, and the fiscal year comes from each line's SAP project ID (…<b>27</b>… = FY 26-27).
-            </div>
-            <input ref={input} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-              style={{ display: "none" }} onChange={e => { pick(e.target.files?.[0]); e.target.value = ""; }} aria-label="SAP sheet" />
-            <button className="pmo-focusable pmo-btn" disabled={step === "reading"} onClick={() => input.current?.click()}
-              onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files?.[0]); }}
-              style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "28px 16px", borderRadius: R.lg, cursor: step === "reading" ? "wait" : "pointer",
-                border: `1.5px dashed ${T.borderStrong}`, background: T.card2, color: T.text, fontFamily: TYPE.body.fontFamily }}>
-              <Upload size={22} color={T.textOf(BRAND.blueBright)} />
-              <span style={{ fontSize: 13.5, fontWeight: 700 }}>{step === "reading" ? `Reading ${file?.name || "the sheet"}…` : "Choose the ME2J sheet"}</span>
-              <span style={{ ...TYPE.caption, color: T.muted }}>{step === "reading" ? "Comparing it with the portal" : "or drop it here"}</span>
-            </button>
-          </>
+        {(step === "pick" || busy) && (
+          <div>
+            <Step T={T} n={1} done={copied} title="Copy the project IDs" right={
+              <Button T={T} size="sm" variant="accent" icon={copied ? Check : Copy} disabled={!ids}
+                onClick={async () => { if (await copyText(ids.map(x => x.code).join("\r\n"))) setCopied(true); else setListed(true); }}>
+                {copied ? "Copied" : ids ? `Copy ${ids.length} IDs` : "Loading…"}</Button>}>
+              {ids && <>
+                {Object.keys(WHY).map(k => [ids.filter(x => x.why === k).length, WHY[k][1]]).filter(([n]) => n).map(([n, t]) => `${n} ${t}`).join(", ")}.{" "}
+                <Link T={T} aria-expanded={listed} onClick={() => setListed(!listed)}>{listed ? "Hide the list" : "See the list"}</Link>
+              </>}
+              {listed && ids && (   // marking the list by hand takes the IDs only, not the names
+                <div data-sap-ids className="pmo-scroll" style={{ maxHeight: 220, overflowY: "auto", marginTop: 8, paddingBottom: 6, border: `1px solid ${T.border}`, borderRadius: R.md, background: T.card2 }}>
+                  {Object.keys(WHY).map(k => [k, ids.filter(x => x.why === k)]).filter(([, l]) => l.length).map(([k, l]) => (
+                    <div key={k}>
+                      <div style={{ ...TYPE.label, color: T.muted, padding: "9px 12px 3px", userSelect: "none" }}>{WHY[k][0]} · {l.length}</div>
+                      {l.map(x => (
+                        <div key={x.code} style={{ display: "flex", gap: 10, padding: "2px 12px", fontSize: 12 }}>
+                          <span style={{ ...TYPE.mono, fontSize: 11.5, color: T.text, flexShrink: 0 }}>{x.code}</span>
+                          <span style={{ color: T.muted, userSelect: "none", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.name}</span>
+                        </div>))}
+                    </div>))}
+                </div>)}
+            </Step>
+            <Step T={T} n={2} title="Run ME2J in SAP with them">
+              Paste them all at once with “Upload from clipboard”, leave the document type empty, and export the list as an Excel file. Nothing needs to be changed in the file.
+            </Step>
+            <Step T={T} n={3} last title="Bring SAP's file here">
+              <input ref={input} type="file" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                style={{ display: "none" }} onChange={e => { pick(e.target.files?.[0]); e.target.value = ""; }} aria-label="SAP sheet" />
+              <button className="pmo-focusable pmo-btn" disabled={busy} onClick={() => input.current?.click()}
+                onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); pick(e.dataTransfer.files?.[0]); }}
+                style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, width: "100%", marginTop: 6, padding: "24px 16px", borderRadius: R.lg, cursor: busy ? "wait" : "pointer",
+                  border: `1.5px dashed ${over ? BRAND.blueBright : T.borderStrong}`, background: over ? `${BRAND.blueBright}14` : T.card2, color: T.text, fontFamily: TYPE.body.fontFamily }}>
+                <Upload size={22} color={T.textOf(BRAND.blueBright)} />
+                <span style={{ fontSize: 13.5, fontWeight: 700, overflowWrap: "anywhere" }}>{busy ? `Reading ${name || "the file"}…` : "Choose the file, or drop it here"}</span>
+                <span style={{ ...TYPE.caption, color: T.muted }}>{busy ? "Comparing it with the portal" : "You see first what would change. Nothing is saved until you press Import."}</span>
+              </button>
+            </Step>
+          </div>
         )}
 
         {(step === "preview" || step === "saving") && plan && (
           <>
-            <div style={{ fontSize: 13, color: T.textSoft }}>
-              <b style={{ color: T.text }}>{file?.name}</b> · {read.fiscalYears.join(", ")} · {fmt(read.lines.length)} active lines
-              {read.deletedKeys.size ? ` · ${fmt(read.deletedKeys.size)} deleted in SAP` : ""}
+            <div style={{ fontSize: 13, color: T.textSoft, overflowWrap: "anywhere" }}>
+              <b style={{ color: T.text }}>{name}</b> · {read.fiscalYears.join(", ")} · {some(read.lines.length + read.skipped.waiting, "active line")}
+              {read.deletedKeys.size ? ` · ${fmt(read.deletedKeys.size)} deleted in SAP` : ""}{read.newest ? ` · newest order ${fmtDay(read.newest)}` : ""}
             </div>
-            <div style={{ display: "flex", gap: SP.sm, flexWrap: "wrap" }}>
-              <Tile label="New" value={plan.add.length} color={DATA.positive} sub="will be added" />
-              <Tile label="Updated" value={plan.update.length} color={BRAND.blueBright} sub="figures or text changed" />
-              <Tile label="Unchanged" value={plan.unchanged} color={T.muted} />
-              <Tile label="Deleted in SAP" value={plan.markDeleted.length} color={DATA.danger} sub="will be marked" />
-              <Tile label="Not in this sheet" value={plan.markMissing.length} color={DATA.warning} sub="kept, marked" />
+            <fieldset disabled={step === "saving"} style={{ display: "contents" }}>
+              {networkRows.length > 0 && <Ask T={T} isMobile={isMobile} data-ask="networks" rows={networkRows} title={networkRows.length === 1 ? "Which project is this network?" : "Which projects are these networks?"}
+                note="SAP's file names the network, not the project. These are new; the portal remembers them once you import." />}
+              {groupRows.length > 0 && <Ask T={T} isMobile={isMobile} data-ask="groups" rows={groupRows} title={groupRows.length === 1 ? "A new material group" : "New material groups"}
+                note={`Where should these items count? Without a choice they go to ${CLASS_LABEL[rules?.default] || CLASS_LABEL.equipment}.`} />}
+              {centreRows.length > 0 && <Ask T={T} isMobile={isMobile} data-ask="centres" rows={centreRows} title={centreRows.length === 1 ? "A new profit centre" : "New profit centres"}
+                note="Check the name and the campus or site that the Inventory page will show." />}
+              {plan.older && <Notice T={T} data-older>
+                This file looks older than what the portal holds{plan.older.last ? `: its newest order is of ${fmtDay(plan.older.newest)}, the portal has orders up to ${fmtDay(plan.older.last)}` : ""}.
+                {plan.older.back ? ` ${some(plan.older.back, "line")} would go back to “still to be delivered”.` : ""} Choose the latest file instead.</Notice>}
+              {risky.map(s => <Notice key={s.fy} T={T} data-risky={s.fy}>
+                {fmt(s.missing)} of the {fmt(s.active)} {s.fy} lines that the portal holds for these projects are not in this file ({Math.round(s.share * 100)}%). If the list was cut short or filtered, choose the complete one instead.</Notice>)}
+              {tick && (
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: T.text, cursor: "pointer" }}>
+                  <input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} style={{ marginTop: 2 }} />
+                  I have checked it: this is the latest and complete list from SAP.
+                </label>
+              )}
+            </fieldset>
+            {!open.length && cover?.lacking.length > 0 && cover.here * 2 >= cover.of && <Notice T={T} tone={DATA.info} icon={Info} data-lacking>
+              SAP shows costs for {some(cover.lacking.length, "project")} on the list that {cover.lacking.length === 1 ? "is" : "are"} not in this file: {cover.lacking.slice(0, 6).map(x => `${x.name} (${x.code})`).join(", ")}
+              {cover.lacking.length > 6 ? ` and ${cover.lacking.length - 6} more` : ""}. If {cover.lacking.length === 1 ? "it has" : "they have"} purchase orders, run ME2J for {cover.lacking.length === 1 ? "it" : "them"} once more and import that file too.</Notice>}
+            {plan.otherType.length > 0 && <Notice T={T} tone={DATA.info} icon={Info} data-types>
+              The file holds only the document type {[...read.types].sort().join(", ")}. {some(plan.otherType.length, "line")} of other types ({[...new Set(plan.otherType.map(r => r.po_type))].sort().join(", ")}) {plan.otherType.length === 1 ? "stays as it is" : "stay as they are"}.
+              To update them too, leave the document type empty in ME2J.</Notice>}
+            {changes > 0 && <div style={{ display: "grid", gridTemplateColumns: `repeat(${isMobile ? 2 : 4}, minmax(0,1fr))`, gap: SP.sm }}>
+              <Tile T={T} label="New" value={plan.add.length} color={DATA.positive} sub="will be added" />
+              <Tile T={T} label="Updated" value={plan.update.length} color={BRAND.blueBright} sub="changed in SAP" />
+              <Tile T={T} label="Deleted in SAP" value={plan.markDeleted.length} color={DATA.danger} sub="will be marked" />
+              <Tile T={T} label="Not in this sheet" value={plan.markMissing.length} color={DATA.warning} sub="kept, marked" />
+            </div>}
+            <div data-import-after style={{ fontSize: 12.5, color: T.textSoft, lineHeight: 1.6 }}>
+              {changes ? <>
+                After the import the inventory holds <b style={{ color: T.text }}>{fmt(after.then.lines)} lines</b> (now {fmt(after.now.lines)}) for <b style={{ color: T.text }}>PKR {fmtM(after.then.total)}</b> (now {fmtM(after.now.total)}),
+                of which <b style={{ color: T.text }}>{fmtM(after.then.open)}</b> is still to arrive (now {fmtM(after.now.open)}). {some(plan.unchanged, "line")} of the file {plan.unchanged === 1 ? "is" : "are"} unchanged.</> : "The portal already holds everything in this file."}
             </div>
-            {risky.map(s => (
-              <div key={s.fy} style={{ display: "flex", gap: 8, padding: "10px 12px", borderRadius: R.md, background: `${DATA.warning}14`, border: `1px solid ${DATA.warning}66`, fontSize: 12.5, color: T.text, lineHeight: 1.5 }}>
-                <AlertTriangle size={15} color={T.textOf(DATA.warning)} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span>This sheet does not have {fmt(s.missing)} of the {fmt(s.active)} {s.fy} lines the portal holds for its projects ({Math.round(s.share * 100)}%). If the export was cut short, choose the complete sheet instead.</span>
-              </div>
-            ))}
-            {risky.length > 0 && (
-              <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12.5, color: T.text, cursor: "pointer" }}>
-                <input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} style={{ marginTop: 2 }} />
-                This is the complete ME2J export; mark those lines “Not in latest SAP sheet”.
-              </label>
-            )}
             <div style={{ display: "flex", flexDirection: "column", gap: SP.sm }}>
-              <Section id="add" title="New lines" color={DATA.positive} items={plan.add} render={lineLabel} />
-              <Section id="upd" title="Updated lines" color={BRAND.blueBright} items={plan.update} render={u => (
+              <Section T={T} title="New lines" color={DATA.positive} items={plan.add} render={lineLabel} />
+              <Section T={T} title="Updated lines" color={BRAND.blueBright} items={plan.update} render={u => (
                 <>{lineLabel(u.row)}<div style={{ color: T.muted, marginTop: 2 }}>
                   {u.back && <span style={{ color: T.textOf(DATA.positive), fontWeight: 700 }}>{u.back === "deleted" ? "Back from deleted in SAP. " : "Back in the SAP sheet. "}</span>}
                   {u.changes.map(c => `${COMPARE[c.field]}: ${fmtV(c.field, c.from)} → ${fmtV(c.field, c.to)}`).join(" · ")}
                 </div></>
               )} />
-              <Section id="del" title="Deleted in SAP (marked, out of the totals)" color={DATA.danger} items={plan.markDeleted} render={lineLabel} />
-              <Section id="miss" title="Not in this sheet (kept, marked “Not in latest SAP sheet”, out of the totals)" color={DATA.warning} items={plan.markMissing} render={lineLabel} />
-              <Section id="pc" title="Profit centres the portal does not know yet (their lines show “Not assigned” until you say where they belong)" color={T.muted}
-                items={unknownPcs} render={([pc, n]) => <>Profit centre <b style={{ color: T.text }}>{pc}</b> · {fmt(n)} lines</>} />
+              <Section T={T} title="Deleted in SAP (marked, out of the totals)" color={DATA.danger} items={plan.markDeleted} render={lineLabel} />
+              <Section T={T} title="Not in this sheet (kept, marked “Not in latest SAP sheet”, out of the totals)" color={DATA.warning} items={plan.markMissing} render={lineLabel} />
             </div>
-            <div style={{ ...TYPE.caption, color: T.muted, lineHeight: 1.6 }}>
-              {[plan.leftOut ? `${fmt(plan.leftOut)} lines deleted in SAP and never loaded are left out` : null,
-                plan.stillMissing ? `${fmt(plan.stillMissing)} lines stay marked “Not in latest SAP sheet”` : null,
-                read.skipped.noCode ? `${fmt(read.skipped.noCode)} lines without an SAP project ID are skipped` : null,
-                read.skipped.duplicate ? `${fmt(read.skipped.duplicate)} repeated lines are imported once` : null,
-                unlinked ? `${fmt(unlinked)} new projects have no matching project code in the portal yet (they keep their SAP name)` : null,
-                "Lines of projects not in this sheet are not touched"].filter(Boolean).join(" · ")}.
-            </div>
-            {step === "saving" && (
-              <div>
-                <div role="progressbar" aria-label="Import progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
-                  style={{ height: 8, borderRadius: 9, background: T.border, overflow: "hidden" }}>
-                  <div style={{ width: `${pct}%`, height: "100%", background: BRAND.blueBright, transition: "width .3s ease" }} />
-                </div>
-                <div style={{ ...TYPE.caption, color: T.muted, marginTop: 4 }}>Saving… {pct}%</div>
-              </div>
-            )}
+            {fix && <fieldset disabled={step === "saving"} style={{ display: "contents" }}><Ask T={T} isMobile={isMobile} data-ask="fix" rows={fixRows()} title="Correct the project of a network"
+              note="All its lines in this file move to the project you choose, and the portal remembers it." /></fieldset>}
+            <div style={{ ...TYPE.caption, color: T.muted, lineHeight: 1.6 }}>{notes.join(" · ")}.{" "}
+              {!fix && step === "preview" && read.remembered.size > 0 && <Link T={T} onClick={() => setFix([])}>A network has the wrong project?</Link>}</div>
           </>
         )}
 
@@ -242,7 +420,8 @@ export function InventoryImport({ T, session, supa, map, isMobile, onClose, onDo
             <div style={{ fontSize: 15, fontWeight: 700, color: T.text }}>Inventory updated</div>
             <div style={{ fontSize: 13, color: T.textSoft, lineHeight: 1.6 }}>
               {fmt(result.added)} new · {fmt(result.updated)} updated · {fmt(result.deleted)} marked deleted in SAP · {fmt(result.missing)} marked not in the sheet.
-              <br />The Activity Log has a line for this import.
+              <br />It now holds {fmt(after.then.lines)} lines for PKR {fmtM(after.then.total)}, of which {fmtM(after.then.open)} is still to arrive.
+              <br />{result.logged ? "The Activity Log has a line for this import." : "Only the line for the Activity Log could not be saved."}
             </div>
           </div>
         )}
