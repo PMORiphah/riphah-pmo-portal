@@ -51,7 +51,7 @@ knows none of the new readings and would have Gemini read all PDDs again. If it 
   of one of them, and the videos.
 - **The first readings of PDDs by Claude** (`epdd-sync`, three every five minutes, about USD 0.08 each) started the same evening with 93 PDDs and go on by themselves until they are done; the day's limit may carry the rest to the next day.
 - Two charters that Gemini had found too long have a deliverables draft now; the PMO confirms it on the tab.
-- **Repaired at 20:35** (all nine functions from `15068662`; way back: `725dffee`, `daily-check` `23084a50`, `epdd-sync` `c91a3b82`): what an independent check of the day's change had found. PDD answers that were held back or could not be
+- **Repaired at 20:35** (all nine functions from `15068662`, `epdd-sync` then once more from `d58b63c8`; way back: `725dffee`, `daily-check` `23084a50`, `epdd-sync` `c91a3b82`): what an independent check of the day's change had found. PDD answers that were held back or could not be
   read; the total when two vendors are chosen, or one firm made two offers; "Paper checks" match lines by name and amount, never by their place; the assistant asks which figure is meant instead of taking 0; an amount that a charter gives
   in full is not multiplied again. No figure of the portal was touched by any of it. Two readings of PDDs lacked a part
   (PDD-2027-49 the specifications, PDD-2027-65 its five quotations) and are read again, and so are
