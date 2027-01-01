@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
 import { Boxes, Search, Download, Upload, ChevronDown, ChevronRight, X, ExternalLink, PackageCheck, Truck, Wrench, Building2, Users, FileText, SlidersHorizontal, BarChart3, Package, HardHat, MapPin, Tag, Receipt } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Select, Modal, CAN_HOVER, useViewport } from "./ui.jsx";
@@ -121,20 +121,20 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   const load = useCallback(async () => {
     setErr(null);
+    // supa() hands out {} for an answer that broke off half-way: a part of the list, or none of the class rules, must not pass for the whole.
+    const list = async (path) => { const r = await supa(path, {}, session.access_token); if (!Array.isArray(r)) throw new Error("connection"); return r; };
     try {
       const all = [];
       for (let off = 0; ; off += PAGE) {
-        const r = await supa(`/rest/v1/inventory_items?select=${COLS}&order=po_date.desc,po_number.asc,po_item.asc&limit=${PAGE}&offset=${off}`,
-                             {}, session.access_token);
-        const part = Array.isArray(r) ? r : [];
+        const part = await list(`/rest/v1/inventory_items?select=${COLS}&order=po_date.desc,po_number.asc,po_item.asc&limit=${PAGE}&offset=${off}`);
         all.push(...part);
         if (part.length < PAGE) break;
       }
-      // Names and sites; without the setting the codes still show and every line reads "Not assigned".
-      const st = await supa(`/rest/v1/settings?key=eq.${SETTING}&select=value`, {}, session.access_token).catch(() => []);
-      const cs = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`, {}, session.access_token).catch(() => []);
-      setClassRules((Array.isArray(cs) && cs[0]?.value) || null);
-      const m = (Array.isArray(st) && st[0]?.value) || {};
+      // Names and sites, and the class rules. Without them every line would read "Not assigned", also in the Excel, and every figure
+      // by class would be wrong: that is said, not shown.
+      const st = await list(`/rest/v1/settings?key=eq.${SETTING}&select=value`), cs = await list(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`);
+      setClassRules(cs[0]?.value || null);
+      const m = st[0]?.value || {};
       setMap(m);
       const pcs = m.profit_centres || {}, stores = m.stores || {};
       setRows(all.map(r => {
@@ -142,9 +142,14 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
         const site = e?.site || e?.by_store?.[r.profit_center] || stores[r.profit_center] || NO_SITE;
         return { ...r, pc, pc_name: e?.name || null, site, sapState: r.sap_deleted ? "deleted" : r.not_in_sheet_since ? "missing" : "active" };
       }));
-    } catch (e) { setErr(e.message || "Could not load the inventory."); setRows([]); }
+    } catch (e) {
+      setErr(/fetch|network|load failed|connection/i.test(e.message || "") ? "The connection was lost. Reload the page." : e.message || "Could not load the inventory.");
+      setRows(r => r || []);      // what was here before stays
+    }
   }, [supa, session]);
   useEffect(() => { load(); }, [load]);
+  // An import goes on when its window is left. This page may have loaded in the middle of it: once more at its end.
+  useEffect(() => { window.addEventListener("pmo-inventory", load); return () => window.removeEventListener("pmo-inventory", load); }, [load]);
   // The AI readings load once, after the lines, in pages of 1000 (PostgREST's limit); none or refused = the SAP text alone.
   useEffect(() => {
     if (!AI_ON) return;
@@ -167,16 +172,16 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setLimit({}); };
   // PMO: put one line in another class (kept in the rules setting under lines["PO/item"]); null = back to the rules.
-  const rulesRef = useRef(null); rulesRef.current = classRules;   // the latest rules, also for an Undo from a toast
   const reclassify = async (r, cls) => {
-    const base = rulesRef.current || {};
+    // The newest rules, not those of this page: a colleague's import may have taught new material groups since it was opened.
+    const now = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`, {}, session.access_token), base = now?.[0]?.value;
+    if (!base) throw new Error("not saved");
     const lines = { ...(base.lines || {}) };
     if (cls) lines[lineKey(r)] = cls; else delete lines[lineKey(r)];
     const next = { ...base, lines };
     const res = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}`, { method: "PATCH", headers: { Prefer: "return=representation" },
       body: JSON.stringify({ value: next }) }, session.access_token);
     if (!Array.isArray(res) || !res.length) throw new Error("not saved");
-    rulesRef.current = next;
     setClassRules(next);
   };
   const opts = useMemo(() => {
@@ -510,7 +515,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
               : `Refine${activeFilters.filter(([k]) => k !== "type").length ? ` · ${activeFilters.filter(([k]) => k !== "type").length}` : ""}`}
           </Button>
           <Button T={T} size="sm" variant="ghost" icon={Download} onClick={download} disabled={!view.length}>Download as Excel</Button>
-          {canEditPmo(session) && <Button T={T} size="sm" variant="gold" icon={Upload} onClick={() => setImporting(true)}>Import SAP sheet</Button>}
+          {canEditPmo(session) && <Button T={T} size="sm" variant="gold" icon={Upload} disabled={!!err} onClick={() => setImporting(true)}>Import SAP sheet</Button>}
         </div>
         {!compact && <div data-inv-class-switch style={{ display: "flex", alignItems: "center", gap: SP.sm, flexWrap: "wrap" }}>
           <span style={{ ...TYPE.label, color: T.muted }}>Class</span>
@@ -637,7 +642,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
       {importing && (
         <Suspense fallback={null}>
-          <InventoryImport T={T} session={session} supa={supa} rows={baseRows} rules={classRules} map={map} isMobile={compact} onClose={() => setImporting(false)} onDone={load} />
+          <InventoryImport T={T} session={session} supa={supa} rows={baseRows} isMobile={compact} onClose={() => setImporting(false)} onDone={load} />
         </Suspense>
       )}
       {detail && <InventoryDetail T={T} session={session} supa={supa} row={rows.find(x => x.id === detail.id) || detail} isMobile={compact} onClose={() => setDetail(null)}
