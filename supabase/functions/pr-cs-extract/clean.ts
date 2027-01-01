@@ -20,7 +20,9 @@ export const money = (v: unknown) => {
 const qtyOf = (v: unknown) => { const n = Number(String(v ?? "").replace(/,/g, "")); return v == null || v === "" || !isFinite(n) ? null : n; };
 const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const close = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.0005);   // ±PKR 1 (or 0.05% for rounding on large sums)
-const same = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** A company's name without what is written one way or another: "M/s. ABC Traders (Pvt) Ltd" = "ABC Traders". */
+export const firm = (v: unknown) => String(v ?? "").toLowerCase().replace(/\bm\s*\/\s*s\b\.?|\bmessrs\b\.?|\b(pvt|private|ltd|limited|company|co|inc|llc|smc)\b\.?/g, " ").replace(/[&+]/g, "and").replace(/[^\p{L}\d]/gu, "");
+const same = (a: string, b: string) => firm(a) === firm(b);
 
 export type CsItem = { name: string; qty: number | null; unit: string | null; unit_price: number | null; amount: number | null; vendor: string | null };
 export type CsVendor = { name: string; total: number | null; approved: boolean; note: string | null };
@@ -40,12 +42,15 @@ export function cleanCs(data: Row) {
   const currency = (text(data.currency, 8) ?? "PKR").toUpperCase();
   let total = money(data.total_amount);
 
-  // The approved vendor: as the reader named it, else the one marked approved; "A + B" when each was chosen for a part.
-  if (!approved) approved = vendors.filter((v) => v.approved).map((v) => v.name).join(" + ") || null;
+  // The approved vendor: as the reader named it, else the one marked approved; "A + B" when each was chosen for a part. A name that the list writes
+  // otherwise stands for the marked ones; only a name that fits nobody is added to the list.
+  const marked = vendors.filter((v) => v.approved);
+  if (!approved) approved = marked.map((v) => v.name).join(" + ") || null;
   const known = (n: string) => vendors.some((v) => same(v.name, n)), split = (approved ?? "").split(/\s+\+\s+/);
-  const names = !approved ? [] : !known(approved) && split.length > 1 && split.every(known) ? split : [approved];
-  if (approved && names.length === 1 && vendors.length && !known(approved)) vendors.push({ name: approved, total, approved: true, note: null });
-  vendors.forEach((v) => { v.approved = names.some((n) => same(v.name, n)); });
+  const names = !approved ? [] : known(approved) ? [approved] : split.length > 1 && split.every(known) ? split : marked.length ? marked.map((v) => v.name) : [approved];
+  if (approved && vendors.length && !names.some(known)) vendors.push({ name: approved, total, approved: true, note: null });
+  // Of a firm with two offers only the marked one is chosen.
+  vendors.forEach((v) => { v.approved = names.some((n) => same(v.name, n)) && (v.approved || !marked.some((m) => same(m.name, v.name))); });
   const chosen = vendors.filter((v) => v.approved);
 
   // qty × unit price = amount (±PKR 1).
@@ -54,24 +59,26 @@ export function cleanCs(data: Row) {
       checks.push(`Line ${i + 1} (${x.name.slice(0, 60)}): ${fmt(x.qty)} × ${fmt(x.unit_price)} = ${fmt(x.qty * x.unit_price)}, the CS shows ${fmt(x.amount)}.`);
     if (x.amount == null && x.qty != null && x.unit_price != null) x.amount = Math.round(x.qty * x.unit_price * 100) / 100;
   });
-  if (total == null && chosen.length > 1 && chosen.every((v) => v.total != null)) {
+  // A vendor's total is that of its part when it is about what its own lines make (tax and freight may be on top), not when it is for the whole list.
+  const own = (v: CsVendor) => items.reduce((s, x) => s + (x.vendor && same(x.vendor, v.name) ? x.amount ?? 0 : 0), 0);
+  if (total == null && names.length > 1 && chosen.every((v) => v.total != null && (!own(v) || v.total <= own(v) * 1.25))) {
     total = Math.round(chosen.reduce((s, v) => s + v.total!, 0) * 100) / 100; checks.push(`${chosen.length} vendors are chosen, each for a part; the total is their totals added up.`);
   }
   // Lines = total. Only the approved vendor's lines when the reader tagged lines with a vendor.
-  const mine = approved && items.some((x) => x.vendor) ? items.filter((x) => x.vendor && names.some((n) => same(x.vendor!, n))) : items;
-  const priced = mine.filter((x) => x.amount != null);
+  const mine = approved && items.some((x) => x.vendor) ? items.filter((x) => x.vendor && [...names, ...split].some((n) => same(x.vendor!, n))) : items;
+  const priced = mine.filter((x) => x.amount != null), one = priced.length === 1;
   const sum = Math.round(priced.reduce((s, x) => s + (x.amount as number), 0) * 100) / 100;
   if (total == null && priced.length && priced.length === mine.length) {
-    total = sum; checks.push(`The CS shows no grand total; the total is the sum of its ${priced.length} lines.`);
+    total = sum; checks.push(`The CS shows no grand total; the total is ${one ? "that of its one line" : `the sum of its ${priced.length} lines`}.`);
   } else if (total != null && priced.length && priced.length === mine.length && !close(sum, total)) {
-    checks.push(`The ${priced.length} lines add up to ${fmt(sum)}; the CS total is ${fmt(total)} (difference ${fmt(Math.round((total - sum) * 100) / 100)}).`);
+    checks.push(`The ${one ? "line comes" : `${priced.length} lines add up`} to ${fmt(sum)}; the CS total is ${fmt(total)} (difference ${fmt(Math.round((total - sum) * 100) / 100)}).`);
   }
-  const av = chosen.length === 1 ? chosen[0] : undefined;
+  const av = names.length === 1 ? chosen[0] : undefined;
   if (av && av.total != null && total != null && !close(av.total, total))
     checks.push(`The approved vendor's quoted total is ${fmt(av.total)}; the CS total is ${fmt(total)}.`);
   if (av && av.total == null && total != null) av.total = total;
   const shown = [...new Set(items.map((x) => x.vendor).filter(Boolean))];
-  if (!approved) checks.push(vendors.length > 1 && shown.length === 1 ? `The CS marks no vendor as chosen. Shown is the lowest offer: ${shown[0]}.` : "The CS does not name an approved vendor; check the document.");
+  if (!approved) checks.push(vendors.length > 1 && shown.length === 1 ? `The CS marks no vendor as chosen. Shown is the lowest complete offer: ${shown[0]}.` : "The CS does not name an approved vendor; check the document.");
   const cheaper = av?.total != null ? vendors.filter((v) => !v.approved && v.total != null && (v.total as number) < (av.total as number) - 1) : [];
   if (cheaper.length) checks.push(`Lower quote not chosen: ${cheaper.map((v) => `${v.name} ${fmt(v.total as number)}`).join(", ")} (the CS may give the reason).`);
   (Array.isArray(data.form_notes) ? data.form_notes : []).slice(0, 6).forEach((n) => { const t = text(n, 300); if (t) checks.push(`On the CS: ${t}`); });

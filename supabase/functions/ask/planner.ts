@@ -301,7 +301,8 @@ export function validatePlan(raw: unknown, v: Vocab): Plan | null {
     allowed.includes(x as T) ? (x as T) : dflt;
   // A name written a little differently (capitals, spaces, dashes, a part of it) is taken for what it means. One that is in no list is named in the
   // answer, never left out without a word: an answer for every campus instead of the one asked about would look right and be wrong.
-  const flat = (s: string) => norm(s).replace(/ /g, ""), lost: string[] = [], noMonth: string[] = [];
+  const flat = (s: string) => norm(s).replace(/ /g, ""), lost: string[] = [], noMonth: string[] = [], noValue: string[] = [];
+  const figure = (x: unknown) => x == null || x === "" ? NaN : Number(x);     // Number(null) is 0, which would be a condition that nobody set
   const list = (x: unknown, allowed: readonly string[], out = lost) => uniq((Array.isArray(x) ? x.map(String) : []).flatMap((s) => {
     if (allowed.includes(s)) return [s];
     if (!norm(s) || s === "(none)") return [];
@@ -325,8 +326,8 @@ export function validatePlan(raw: unknown, v: Vocab): Plan | null {
         const presence = o.op === "empty" || o.op === "filled";
         if (presence) return dateField ? [{ field, op: o.op as Cond["op"], value: 0, date: "", other: "none" as const }] : [];
         if (dateField && !isDate(o.date)) return [];
-        const value = Number(o.value);
-        if (!dateField && other === "none" && !isFinite(value)) return [];
+        const value = figure(o.value);
+        if (!dateField && other === "none" && !isFinite(value)) { noValue.push(String(field)); return []; }
         return [{ field, op: o.op as Cond["op"], value: isFinite(value) ? value : 0,
                   date: dateField ? String(o.date) : "", other: dateField ? "none" : other }];
       }).slice(0, 6)
@@ -334,9 +335,10 @@ export function validatePlan(raw: unknown, v: Vocab): Plan | null {
   const having: Having[] = Array.isArray(r.having)
     ? r.having.flatMap((c: unknown) => {
         const o = (c ?? {}) as Record<string, unknown>;
-        const value = Number(o.value);
-        return HAVING_FIELDS.includes(o.field as never) && NUM_OPS.includes(o.op as never) && isFinite(value)
-          ? [{ field: o.field as Having["field"], op: o.op as Having["op"], value }] : [];
+        const value = figure(o.value);
+        if (!HAVING_FIELDS.includes(o.field as never) || !NUM_OPS.includes(o.op as never)) return [];
+        if (!isFinite(value)) { noValue.push(String(o.field)); return []; }
+        return [{ field: o.field as Having["field"], op: o.op as Having["op"], value }];
       }).slice(0, 3)
     : [];
   // Amount conditions only make sense for a project list; a pushback such as
@@ -373,7 +375,7 @@ export function validatePlan(raw: unknown, v: Vocab): Plan | null {
     pdd_filter: pick(r.pdd_filter, PDD_FILTERS, "any"),
     budget_type: pick(r.budget_type, BUDGET_TYPES, "any"),
     unmatched_terms: uniq([...(Array.isArray(r.unmatched_terms) ? r.unmatched_terms : []), ...lost].map((s) => String(s).slice(0, 60))).slice(0, 5),
-    cannot_express: (String(r.cannot_express ?? "").trim() || (noMonth.length ? `the month ${noMonth.join(", ")}` : "")).slice(0, 160),
+    cannot_express: (String(r.cannot_express ?? "").trim() || (noMonth.length ? `the month ${noMonth.join(", ")}` : noValue.length ? `which figure is meant for the ${uniq(noValue).map((f) => MEASURE_LABEL[f] ?? f).join(" and the ")}` : "")).slice(0, 160),
   };
 }
 

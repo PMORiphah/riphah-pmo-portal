@@ -25,7 +25,10 @@ everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check 
 - **A step has about two seconds of computing time** (Supabase's limit; waiting does not count). That is why a file is packed with `Buffer` (19 MB: 15 ms; a loop with `btoa` took 600 and a step was stopped on the first
   evening). A step that is stopped leaves its papers named in `doing`; the next one reads them one by one, and `ai_check_tick()` sends the run on within ten minutes.
 - **Every value that a paper may lack needs a place in the form** (`nullable`, or not in `required`): an answer that fits nowhere is held back by the API ("schema_enforcement_failed") and paid for. Such an answer is asked for once
-  more in words and put into shape by code (`fit()`; the first one is noted as `read:form`, with the end of what it had written).
+  more in words and put into shape by code (`fit()`; the first one is noted as `read:form`, with the end of what it had written). `fit()` takes "Rs. 370,000/-" and "1.5 million" for what they mean and refuses another shape: nothing is
+  saved then, and `ai_usage.error` says where it could not be read.
+- **The form's order counts too.** An answer that leaves it is held back just the same. Of the first 70 PDD answers 23 were, because "risks" alone had a fourth field (what is missing): judgements of the same kind have the same fields,
+  and an extra one stands by itself.
 - A paper has two tries a day and six in all; one that is locked or damaged has one, and is listed with its reason. That Claude was unavailable is no try.
 - **Not repeated every day:** December's checks of inventory prices, budgets and the portal's data, and the drafts of lessons (`ai-jobs`, started by hand).
 - E-mail addresses, phone and identity numbers are taken out of every text (`scrub()`), also on Gemini's way. A scanned page or a PDF goes as it is.
@@ -48,5 +51,10 @@ knows none of the new readings and would have Gemini read all PDDs again. If it 
   of one of them, and the videos.
 - **The first readings of PDDs by Claude** (`epdd-sync`, three every five minutes, about USD 0.08 each) started the same evening with 93 PDDs and go on by themselves until they are done; the day's limit may carry the rest to the next day.
 - Two charters that Gemini had found too long have a deliverables draft now; the PMO confirms it on the tab.
+- **Repaired at 20:35** (all nine functions from `15068662`, `epdd-sync` then once more from `d58b63c8`; way back: `725dffee`, `daily-check` `23084a50`, `epdd-sync` `c91a3b82`): what an independent check of the day's change had found. PDD answers that were held back or could not be
+  read; the total when two vendors are chosen, or one firm made two offers; "Paper checks" match lines by name and amount, never by their place; the assistant asks which figure is meant instead of taking 0; an amount that a charter gives
+  in full is not multiplied again. No figure of the portal was touched by any of it. Two readings of PDDs lacked a part
+  (PDD-2027-49 the specifications, PDD-2027-65 its five quotations) and are read again, and so are
+  PDD-2027-22, -40, -53 and -111: an offer that gives prices without a total was added up by code and called a mismatch; now it counts that every cost line has its quoted price.
 
 Checks (offline, invented papers; see `scripts/check/README.md`): `readers.ts`, `daily.ts`, `scrub.test.mjs`, `ai-prompts.cjs`.
