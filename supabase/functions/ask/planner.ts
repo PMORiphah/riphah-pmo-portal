@@ -628,7 +628,7 @@ export function execute(planIn: Plan, all: Row[], today: string, question: strin
   // The portal has no actual-cost data; say how "over budget" was read (v38 audit #123).
   const overNote = /over ?budget|overspen|over-?run|exceed/i.test(question)
     && plan.conditions.some((c) => c.field === "released" && c.other === "approved" && (c.op === "gt" || c.op === "gte"))
-    ? "The portal has no actual-cost figures, so “over budget” is read as money released above the approved amount.\n\n" : "";
+    ? "The portal has no actual-cost figures, so “over budget” is read as budget released above the approved amount.\n\n" : "";
   // This data is FY 2026-27 only; earlier years live on Past Projects (v38 audit #249).
   const pastNote = PAST_RE.test(question) ? " This data covers FY 2026-27 projects only; earlier projects are on the Open Past Projects page." : "";
   if (!rows.length) {
@@ -915,7 +915,7 @@ export function executeOverview(plan: Plan, rows: Row[], today: string, kpis: Kp
   ];
   const watch = [
     [overdue, "past their planned end date", "is past its planned end date"],
-    [early, "have money released before approval", "has money released before approval"],
+    [early, "have budget released before approval", "has budget released before approval"],
     [soon, "are due within 20 days", "is due within 20 days"], [noPm, "have no project manager", "has no project manager"],
     [idle, "are approved with nothing released", "is approved with nothing released"],
   ] as const;

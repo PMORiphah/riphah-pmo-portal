@@ -131,8 +131,8 @@ export function DailyCheck({ T, session, supa, isCompact, canAct, onOpenProject,
       await look();
     } catch (e) { setAsking(null); const away = claudeAway(e); setNo(away ? { away } : { text:(e?.status || e?.body) && e.message || "The check could not be started. Please try again." }); }
   };
-  useEffect(() => {        // the chain broke: send it on, once for this run
-    if (broken && canAct && !resumed.has(run.id)) { resumed.add(run.id); start(run.gemini ? { gemini:true } : {}); }
+  useEffect(() => {        // the chain broke: send it on, once for this run, always with Claude (Gemini only from its button)
+    if (broken && canAct && !resumed.has(run.id)) { resumed.add(run.id); start(); }
   }, [broken, run?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const a = aiTokens(T), ink = T.textSoft || T.text;
@@ -204,9 +204,9 @@ export function DailyCheck({ T, session, supa, isCompact, canAct, onOpenProject,
     </div>
 
     {paused && run.stopped && !no?.away && <div>
-      <ClaudeAway T={T} no={{ title:stopTitle || "Claude is unavailable right now", reason:run.stopped, unavailable:!stopTitle, gemini:!stopTitle || run.stopped_code === "limit" }}
+      <ClaudeAway T={T} no={{ title:stopTitle || (run.gemini ? "Gemini did not answer either" : "Claude is unavailable right now"), reason:run.stopped, unavailable:!stopTitle, gemini:!stopTitle || run.stopped_code === "limit" }}
         onRetry={canAct ? () => start() : undefined} onGemini={canAct ? () => start({ gemini:true }) : undefined} />
-      {canAct && (!stopTitle || run.stopped_code === "limit") && <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>Here, “Use Gemini” reads everything that is waiting.</div>}
+      {canAct && (!stopTitle || run.stopped_code === "limit") && <div style={{ ...TYPE.caption, color:T.muted, marginTop:6 }}>Here, “Use Gemini” reads what nobody has read yet. Claude reads it again later, so it stays in the list.</div>}
     </div>}
     {refused}
 

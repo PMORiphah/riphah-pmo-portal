@@ -58,7 +58,7 @@ function CopyButton({ T, text, label = "Copy", ...rest }) {
 export const MORE_KINDS = {
   money_check:     { label:"Budget checks", short:"Budget", one:"Budget check", Icon:Banknote },
   inventory_price: { label:"Price checks", short:"Prices", one:"Price check", Icon:Tags },
-  past_followup:   { label:"Past follow-ups", short:"Follow-ups", one:"Past follow-up", Icon:History },
+  past_followup:   { label:"Past follow-ups", short:"Follow-ups", tab:"Follow-ups", one:"Past follow-up", Icon:History },
   lesson:          { label:"Lessons", short:"Lessons", one:"Lesson draft", Icon:Lightbulb },
   // A paper the PMO has confirmed, read once more by Claude (1 Jan 2027); only what differs is listed. Not in the Simulation.
   ...(typeof window !== "undefined" && window.__PMO_SIM__ ? {} : { paper_check: { label:"Paper checks", short:"Papers", one:"Paper read twice", Icon:FileDiff } }),
@@ -146,7 +146,10 @@ export function MoreSuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOp
 const PAPER = { cs:"Comparative statement", release_email:"Release email", pcr:"PCR" };
 /** What the portal shows (confirmed by the PMO) beside what Claude reads in the same paper. */
 function PaperDetail({ T, b, isCompact, canAct, onOpen }) {
-  const rows = Array.isArray(b.differences) ? b.differences : [], tab = b.paper === "pcr" ? "PCR" : "PRs";
+  const rows = Array.isArray(b.differences) ? b.differences : [];
+  // The tabs have no field for a figure: a paper is read anew there. Only the release date can be typed.
+  const how = b.paper === "release_email" && rows.every(d => d.field === "PR released on") ? "change the date with the pencil on the PRs tab."
+    : `press Unconfirm, Read again and then Confirm on the ${b.paper === "pcr" ? "PCR" : "PRs"} tab.`;
   const cell = { padding: isCompact ? "6px 8px" : "6px 10px", textAlign:"left", verticalAlign:"top", overflowWrap:"anywhere", borderTop:`1px solid ${T.border}` };
   return (
     <div style={{ minWidth:0 }}>
@@ -163,7 +166,7 @@ function PaperDetail({ T, b, isCompact, canAct, onOpen }) {
       </div>
       <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:8 }}>
         {onOpen && <Button T={T} size="sm" variant="ghost" icon={FolderOpen} onClick={onOpen} data-ai-open-project="" style={{ minHeight: isCompact ? 40 : undefined }}>Open the project</Button>}
-        {canAct && <span style={{ ...TYPE.caption, color:T.muted }}>If Claude is right, correct it on the {tab} tab of the project.</span>}
+        {canAct && <span style={{ ...TYPE.caption, color:T.muted }}>If Claude is right, {how}</span>}
       </div>
     </div>
   );

@@ -6,6 +6,7 @@
 // Each reading keeps the name of the model that gave it. Every call writes one ai_usage row; its job is "read:<what>" for papers and
 // "help:<what>" for small helpers; the error of a failed one begins with its Code. The assistant's own calls are in ai/llm.ts.
 import Anthropic from "npm:@anthropic-ai/sdk@0.71.0";
+import { Buffer } from "node:buffer";
 import { scrub } from "../ai/pure.ts";
 import { toDb } from "./body.ts";
 
@@ -74,6 +75,7 @@ export function codeOf(e: any): Code {
 }
 /** What the API said, without its JSON and without the place in the request ("messages.0.content.1.document.source.base64.data: "). */
 const said = (e: any) => String(e?.error?.error?.message ?? e?.message ?? e).replace(/^[\w.[\]]+: /, "");
+const TOO_LARGE = "It is too large. Upload a smaller copy.";
 /** What the API says about a file that it refuses. Null when it speaks of something else (the question, a link that it could not open): then the file gets
  *  no blame, and is tried again. */
 function fileFault(text: string): [Code, string] | null {
@@ -81,7 +83,7 @@ function fileFault(text: string): [Code, string] | null {
   if (/password|encrypt/i.test(text)) return ["paper", "It is protected with a password."];
   if (!/\b(pdfs?|images?|pictures?|documents?|files?|pages?|too long|context limit)\b/i.test(text)) return null;
   const much = /too (large|long|many)|exceed|max|at most|more than|limit/i.test(text);
-  return ["file", much ? /\bpages?\b/i.test(text) ? "It has too many pages." : "It is too large." : WHY.file];
+  return ["file", much ? /\bpages?\b/i.test(text) ? "It has too many pages. Upload it in parts." : TOO_LARGE : WHY.file];
 }
 
 // ---------- the shape of the answer ----------
@@ -106,11 +108,8 @@ export function blanks(v: any, s: any): any {
 }
 
 // ---------- files ----------
-export function b64(bytes: Uint8Array) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
+/** Buffer packs 19 MB in 15 ms; a loop with btoa needed 600, and a function has only about two seconds of computing time. */
+export const b64 = (bytes: Uint8Array) => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 /** What a file really is: its first bytes decide, not its name. */
 export function kindOf(b: Uint8Array): string | null {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e) return "image/png";
@@ -209,7 +208,7 @@ export async function askClaude(a: Ask): Promise<Answer> {
     } catch (e) {
       if (a.signal?.aborted) return missing("cancelled");
       const text = String((e as Error)?.message ?? e); let code = end.aborted ? "slow" as Code : codeOf(e), words: string | undefined;
-      if (code === "file") [code, words] = fileFault(said(e)) ?? ["file", "It is too large."];
+      if (code === "file") [code, words] = fileFault(said(e)) ?? ["file", TOO_LARGE];
       else if (code === "answer" && Number((e as Row)?.status) === 400 && a.docs?.some((d) => d.bytes)) [code, words] = fileFault(said(e)) ?? [code];
       no = missing(code, `${(e as Row)?.status ?? ""} ${text}`.trim(), words);
       const ms = Date.now() - t0;

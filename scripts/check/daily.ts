@@ -188,6 +188,14 @@ await test("Use Gemini", async () => {
   same("Gemini reads only what nobody has read", [...new Set(items(e))], ["docs", "brief", "risk"]); check("under its own name", (await one(`select model from document_readings where attachment_id = '${U(12)}'`)).startsWith("gemini") && e.items.every((i: Row) => i.by.startsWith("gemini")), e.items); check("no briefing by Gemini", !(await sql("select 1 from ai_daily")).length);
   mode.claude = "ok"; at("2027-01-06T03:00:00Z"); await tick(); await pump(); check("the next morning Claude reads it again", (await sql("select model from document_readings")).every((d) => d.model === "claude-opus-5-6"), await sql("select model, file_name from document_readings")); check("the brief too", (await one("select model from project_briefs order by created_at desc limit 1")) === "claude-opus-5-6");
 });
+await test("Use Gemini counts for one press", async () => {
+  await project(1); for (let i = 11; i < 14; i++) await paper(i, `a${i}.pdf`, PDF); mode.claude = "credit"; await tick(); await pump(); mode.google = "quota";
+  await call("daily-check", { gemini: true }); await pump(); let r = await run(); check("Gemini gives no answer either: the run waits", r.gemini === true && !!r.stopped_code && !r.finished_at, r);
+  mode.google = "ok"; mode.claude = "ok"; sent.google = []; await pg.exec("update ai_checks set stopped_code = 'busy', stopped_at = now() - interval '10 minutes'"); same("the timer sends it on", await tick(), "sent on"); await pump(); r = await run();
+  check("with Claude, never with Gemini by itself", !sent.google.length && r.gemini === false && !!r.finished_at && r.items.every((i: Row) => i.by === "claude-opus-5-6"), [sent.google.length, r]);
+  await pg.exec("truncate document_readings, ai_usage"); await call("daily-check", { gemini: true }); await sql("delete from net.calls"); await pg.exec("update ai_checks set busy_until = now() - interval '5 minutes'"); sent.google = [];
+  same("a run that broke off after the press", [(await run()).gemini, await tick()], [true, "sent on"]); await pump(); check("goes on with Claude too", !sent.google.length && (await run()).items.every((i: Row) => i.by === "claude-opus-5-6"), await run());
+});
 await test("who may start it", async () => {
   await project(1); await paper(11, "a.pdf", PDF); for (const who of ["head", "guest", "manager"]) { const r = await call("daily-check", {}, who); check(`${who} may not`, r.status === 403 && !r.ok, r); } check("a stranger may not", (await call("daily-check", {}, "nobody")).status === 401); same("and nothing has started", [(await sql("select 1 from ai_checks")).length, sent.claude.length], [0, 0]);
   const sees = (who: string) => as(who, async (tx) => (await tx.query("select count(*)::int as n from ai_checks")).rows[0].n); await tick(); same("PMO and Head PMO see the run", [await sees("pmo"), await sees("head"), await sees("guest"), await sees("manager")], [1, 1, 0, 0]);
