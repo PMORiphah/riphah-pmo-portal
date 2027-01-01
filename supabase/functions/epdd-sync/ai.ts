@@ -318,8 +318,8 @@ export function aiChecks(row: Row, data: Row, files: AiFile[]): { checks: Check[
           const l = qLines.find(l => shares(l.w, words(it.d)) && l.qty > 1 && close(l.amt / l.qty, it.u) && !close(l.amt, it.t));
           return l && it.q > 0 && l.qty !== it.q ? [{ it, l }] : [];
         });
-        const unbacked = items.filter(it => !/contingen|tax|transport|install/i.test(it.d) && it.t > 0
-          && !qtyDiffs.some(x => x.it === it)
+        const costed = items.filter(it => !/contingen|tax|transport|install/i.test(it.d) && it.t > 0);
+        const unbacked = costed.filter(it => !qtyDiffs.some(x => x.it === it)
           && !qLines.some(l => shares(l.w, words(it.d)) && (close(l.amt, it.u) || close(l.amt, it.t) || (l.qty > 0 && close(l.amt / l.qty, it.u))))
           && !same.some(q => close(Number(q.total), it.t)));
         const shown = unbacked.slice(0, 6);
@@ -332,7 +332,12 @@ export function aiChecks(row: Row, data: Row, files: AiFile[]): { checks: Check[
         const qtyNote = qtyDiffs.map(({ it, l }) => ` Line ${it.n} (${clipD(it.d)}): the quotation is for ${fmt(l.qty)} × ${cur} ${fmt(it.u)} = ${fmt(l.amt)}; the cost table has ${fmt(it.q)}.`).join("");
         const unbackedNote = extraNote ? "" : qLines.length && unbacked.length
           ? ` No quoted price matches cost line${unbacked.length === 1 ? "" : "s"} ${shown.map(it => `${it.n} (${clipD(it.d)}, ${cur} ${fmt(it.u)} each)`).join("; ")}${unbacked.length > 6 ? ` and ${unbacked.length - 6} more` : ""}.` : "";
-        checks.push({ id: "ai_quotes", group: "AI reading", label: "Quotations match the cost table", status: "warn",
+        // Prices without a total (a rate list, or options such as "separately" and "integrated"): the sum is ours and says
+        // nothing. What counts is that every cost line has its quoted price.
+        if (same.length && same.every(q => q.summed) && costed.length && !unbacked.length && !qtyDiffs.length) {
+          checks.push({ id: "ai_quotes", group: "AI reading", label: "Quotations match the cost table", status: "pass",
+            detail: `${same.length === 1 ? `${vendor(same[0]) || "The quotation"} gives` : `The ${same.length} quotations give`} prices without a total; every cost line has its quoted price (within 1%).` });
+        } else checks.push({ id: "ai_quotes", group: "AI reading", label: "Quotations match the cost table", status: "warn",
           detail: `No quotation total matches the grand total ${cur} ${fmt(grand)}${contingency > 0 ? `, the total less contingency (${fmt(grand - contingency)})` : ""} or any cost line (within 1%)`
             + (same.length >= 2 ? `; together the quotations come to ${cur} ${fmt(together)}.` : ".") + qtyNote + unbackedNote + extraNote,
           items: quotes.map(desc),
