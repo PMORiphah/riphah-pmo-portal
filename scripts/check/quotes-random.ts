@@ -74,8 +74,10 @@ const wrong = (p: Papers): string[] => {
   for (const t of all) for (const m of t.matchAll(/Lines? ([\d, ]+) \([^()]*\): the (?:quotation|BOQ)(?: of ([^“]*?))? has (.*?)( before tax| before the discount)?; the cost table has (?:(\d+) × )?PKR ([\d,.]+?)( in all)?\.(?= |$)/g)) {
     const ns = m[1].split(",").map(Number), id = row(ns[0]).id, x = m[2] ? real.filter((y) => y.firm === m[2]) : real, mine = x.flatMap((y) => y.lines.filter((l) => l.id === id));
     if (ns.some((n) => row(n).id !== id)) bad("lines of two things", m[0]); if (priced(id)) bad("a difference, but the price is there", m[0]);
-    const many = /^(\d+) items, PKR ([\d,.]+) together$/.exec(m[3]); if (many) { if (!x.some((y) => { const ls = y.lines.filter((l) => l.id === id); return ls.length === +many[1] && exactly(sum(ls.map((l) => l.amt)), N(many[2])); })) bad("the sum of several items", m[0]); }
-    else for (const l of m[3].matchAll(/“([^”]*)”, (?:(\d+) × )?PKR ([\d,.]+\d)/g)) if (!mine.some((y) => y.d === l[1] && y.qty === Number(l[2] ?? 1) && Math.abs(y.amt / y.qty - N(l[3])) < 0.006)) bad("a quoted line that is not on the paper", m[0]);
+    const many = /^(\d+) items, /.exec(m[3]), all = /together (?:(\d+) × )?PKR ([\d,.]+)$/.exec(m[3]);
+    if (many && !x.some((y) => y.lines.filter((l) => l.id === id).length === +many[1])) bad("another number of items", m[0]);
+    if (all && !x.some((y) => y.total > 0 && Math.abs(sum(y.lines.filter((l) => l.id === id).map((l) => l.amt)) - Number(all[1] ?? 1) * N(all[2])) < 0.01 * Number(all[1] ?? 1))) bad("the sum of several items", m[0]);
+    for (const l of m[3].matchAll(/“([^”]*)”, (?:(\d+) × )?PKR ([\d,.]+\d)/g)) if (!mine.some((y) => y.d === l[1] && y.qty === Number(l[2] ?? 1) && Math.abs(y.amt / y.qty - N(l[3])) < 0.006)) bad("a quoted line that is not on the paper", m[0]);
     if (m[4] && !x.some((y) => m[4].includes("tax") ? y.f > 1 : y.f < 1)) bad("before tax or discount", m[0]);
     const q = Number(m[5] ?? 1), u = N(m[6]), rows = ns.map(row); if (q !== (m[7] ? sum(rows.map((c) => c.q)) : rows[0].q) || Math.abs(u - rows[0].u) > 0.006) bad("the cost table's own figures", m[0]); }
   // "House A: PKR 5,000 (Total) — matches cost lines 1, 2 together" and the same in the sentence

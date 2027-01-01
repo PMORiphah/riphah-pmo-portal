@@ -39,7 +39,7 @@ type Part = { k: number; ns: number[]; ls: Item[]; whole?: true };
 type Found = { text?: string; net?: boolean; twice?: number };
 type Place = { text: string; lines: number[]; whole?: boolean; exact?: boolean; net?: boolean };
 
-export const RULES = 1;
+export const RULES = 2;
 export const BOQ_RE = /\bBOQ\b|bill of quantit/i;
 export const MAX_LINES = 40;                                         // priced lines asked for per paper
 const TOL = 0.01;                                                    // 1% between a quotation and the cost table
@@ -63,8 +63,10 @@ const add = (ns: number[]) => ns.reduce((a, x) => a + x, 0);
 const code = (c: string) => { const x = c.toUpperCase().replace(/[^A-Z$₨]/g, ""); return /^(PAK(ISTANI?)?)?(RS|PKR|RUPEES?|₨)$/.test(x) ? "PKR" : /^(US)?(\$|DOLLARS?)$/.test(x) ? "USD" : x; };
 const firm = (x: Paper) => x.vendor.toLowerCase().replace(/[^a-z0-9]/g, ""), sameFirm = (a: Paper, b: Paper) => !firm(a) || !firm(b) || firm(a).startsWith(firm(b)) || firm(b).startsWith(firm(a));
 const each = (l: Item) => l.amt / (l.qty || 1);
-/** Several lines at one price are one item ("lab 1", "lab 2"); otherwise they are its parts. */
-const asOne = (ls: Item[]) => ls.every((l) => Math.abs(each(l) - each(ls[0])) < 0.5) ? { qty: add(ls.map((l) => l.qty || 1)), u: each(ls[0]) } : null;
+/** Several lines at one price are one item ("lab 1", "lab 2"), and the same number of each is a set (computer, screen, keyboard) where the cost line counts
+ *  `sets`; otherwise nothing is said of a number. */
+const asOne = (ls: Item[], sets: boolean) => ls.every((l) => Math.abs(each(l) - each(ls[0])) < 0.006) ? { qty: add(ls.map((l) => l.qty || 1)), u: each(ls[0]) }
+  : sets && ls.every((l) => l.qty > 1 && l.qty === ls[0].qty) ? { qty: ls[0].qty, u: add(ls.map(each)) } : null;
 
 // ── 1  The papers ────────────────────────────────────────────────────────────
 function readPaper(q: Row, title: string, numbers: (v: unknown) => number[]): Paper | null {
@@ -121,7 +123,7 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   const isSame = (x: Paper) => !code(x.currency) || code(x.currency) === code(cur), quotes = once(all.filter((x) => x.offer)), same = quotes.filter(isSame), many = same.length > 1;
   const others = once(all.filter((x) => !x.offer && isSame(x)));      // comparative statements, estimates
   const name = (x: Paper) => x.vendor || (x.boq ? "BOQ" : "vendor not named"), from = (x: Paper) => `the ${x.boq ? "BOQ" : "quotation"}${many && x.vendor ? ` of ${x.vendor}` : ""}`;
-  const desc = (x: Paper, net = false) => !x.total ? `${name(x)}: prices without a total` : net ? `${name(x)}: ${PKR(x.net)} before tax (${money(x.total)} with tax)` : `${name(x)}: ${x.currency || cur} ${money(x.total)}${x.label ? ` (${x.label})` : ""}`;
+  const desc = (x: Paper, net = false) => !x.total ? `${name(x)}: prices without a total` : net ? `${name(x)}: ${PKR(x.net)} before tax (${money(x.total)} with tax)` : `${name(x)}: ${x.currency || cur} ${money(x.total)}${x.label ? ` (${clip(x.label, 60)})` : ""}`;
 
   // ── 2  Where does each amount belong? ──────────────────────────────────────
   // parts, gives, places: of each paper, what it says, the cost lines whose price it gives, and where its total belongs. has: of each cost line, the paper with its price.
@@ -173,15 +175,24 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   };
   const { parts, gives, places, has } = view(same), other = view(others);
 
-  /** Another price or quantity: what the nearest paper has, beside the cost table. */
-  const far = (p: Part) => { const o = asOne(p.ls), c = p.ns.map(line), sum = add(p.ls.map((l) => l.amt)) * (p.whole ? 1 : same[p.k].scale); return Math.min(Math.abs(Math.log(sum / T(p.ns))), o ? Math.abs(Math.log(o.u / c[0].u)) : 9); };
+  /** Another price or quantity: what the nearest paper has, beside the cost table. Several items are added up only where the paper's own total does so: they may
+   *  be models to choose from. */
+  const sums = (p: Part) => !!p.whole || p.ls.length === 1 || (same[p.k].total > 0 && same[p.k].complete), sumOf = (p: Part) => add(p.ls.map((l) => l.amt)), ln = (a: number, b: number) => Math.abs(Math.log(a / b));
+  const oneOf = (p: Part) => asOne(p.ls, p.ns.some((n) => line(n).q > 1));
+  const off = (p: Part, amt: number, u: number) => Math.min(ln(amt * (p.whole ? 1 : same[p.k].scale), T(p.ns)), u ? ln(u, line(p.ns[0]).u) : 9);
+  const nearest = (p: Part) => [...p.ls].sort((a, b) => off(p, a.amt, each(a)) - off(p, b.amt, each(b)))[0];
+  const far = (p: Part) => sums(p) ? off(p, sumOf(p), oneOf(p)?.u ?? 0) : off(p, nearest(p).amt, each(nearest(p)));
+  // Of a paper that is for certain cost lines its items say more than its total, unless they are not all there.
+  const tells = (p: Part, n: number) => { const o = parts[p.k].some((o) => o.ns.includes(n) && !!o.whole !== !!p.whole); return !o || !!p.whole !== same[p.k].complete; };
   const differ = new Map<Part, number[]>();
-  for (const it of items) if (it.t > 0 && !has.has(it.n)) { const p = parts.flat().filter((p) => p.ns.includes(it.n)).sort((a, b) => Number(!!b.whole) - Number(!!a.whole) || far(a) - far(b))[0]; if (p) differ.set(p, [...(differ.get(p) ?? []), it.n]); }
-  const quoted = (p: Part, short = false) => { const x = same[p.k], sum = add(p.ls.map((l) => l.amt)), note = p.whole ? "" : x.scale > 1 ? " before tax" : x.scale < 1 ? " before the discount" : "";
-    return p.whole ? PKR(x.total) : p.ls.length > 3 || (short && p.ls.length > 1 && !asOne(p.ls)) ? `${short ? "" : `${p.ls.length} items, `}${PKR(sum)} together${note}`
-      : short ? pieces(asOne(p.ls)!.qty, asOne(p.ls)!.u) + note : p.ls.map((l) => `“${clip(l.d)}”, ${pieces(l.qty, each(l))}`).join(" and ") + note; };
+  for (const it of items) if (it.t > 0 && !has.has(it.n)) { const p = parts.flat().filter((p) => p.ns.includes(it.n) && tells(p, it.n)).sort((a, b) => far(a) - far(b))[0]; if (p) differ.set(p, [...(differ.get(p) ?? []), it.n]); }
+  const quoted = (p: Part, short = false) => {
+    const x = same[p.k], note = p.whole ? "" : x.scale > 1 ? " before tax" : x.scale < 1 ? " before the discount" : "", one = (l: Item) => `${short ? "" : `“${clip(l.d)}”, `}${pieces(l.qty, each(l))}`, n = p.ls.length, o = oneOf(p);
+    if (p.whole) return PKR(x.total);
+    if (n > 1 && sums(p)) return `${short ? "" : n > 3 ? `${n} items, ` : `${p.ls.map(one).join(" and ")}, `}${short && o ? "" : "together "}${o ? pieces(o.qty, o.u) : PKR(sumOf(p))}${note}`;
+    return (n > 3 ? `${short ? "" : `${n} items, `}the nearest ${one(nearest(p))}` : p.ls.map(one).join(" and ")) + note; };
   const table = (ns: number[]) => { const c = ns.map(line), q = add(c.map((x) => x.q)); return ns.length === 1 ? pieces(c[0].q, c[0].u) : c.every((x) => Math.abs(x.u - c[0].u) < 0.5) ? `${pieces(q, c[0].u)} in all` : `${PKR(T(ns))} in all`; };
-  const differs = [...differ].sort((a, b) => a[1][0] - b[1][0]).map(([p, ns]) => ({ ns, k: p.k, gap: Math.abs(add(p.ls.map((l) => l.amt)) * (p.whole ? 1 : same[p.k].scale) - T(p.ns)),
+  const differs = [...differ].sort((a, b) => a[1][0] - b[1][0]).map(([p, ns]) => ({ ns, k: p.k, gap: Math.abs((sums(p) ? sumOf(p) : nearest(p).amt) * (p.whole ? 1 : same[p.k].scale) - T(p.ns)),
     text: `${label(p.ns)}: ${from(same[p.k])} ${p.whole ? "comes to" : "has"} ${quoted(p)}; the cost table has ${table(p.ns)}.`, short: `${p.ns.join(" and ")} (quoted ${quoted(p, true)}, in the cost table ${table(p.ns)})` }));
 
   // Cost lines without a quotation in this currency. "No quoted item was found": Claude looked, and found none.
@@ -220,7 +231,7 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   // One quotation for the whole cost.
   const rank = (y: Place | null) => !y?.whole ? 9 : (y.exact ? 0 : 1) + (y.net ? 2 : 0), w = places.reduce((a, y, k) => rank(y) < rank(places[a]) ? k : a, 0);
   if (places[w]?.whole) {
-    const x = same[w], y = places[w]!, mine = sorted(parts[w].flatMap((p) => p.ns)), full = (k: number, ns: number[]) => ns.every((n) => parts[k].some((p) => { const need = add(p.ns.map((m) => line(m).q)); return p.ns.includes(n) && (p.whole || need <= 1 || (asOne(p.ls)?.qty ?? Math.min(...p.ls.map((l) => l.qty))) >= need); }));
+    const x = same[w], y = places[w]!, mine = sorted(parts[w].flatMap((p) => p.ns)), full = (k: number, ns: number[]) => ns.every((n) => parts[k].some((p) => { const need = add(p.ns.map((m) => line(m).q)); return p.ns.includes(n) && (p.whole || need <= 1 || (oneOf(p)?.qty ?? Math.min(...p.ls.map((l) => l.qty))) >= need); }));
     // A lower offer: another firm, the same things in the same number (or, without lines, near the same amount), less in total even with a tax that it does not include.
     const lower = y.net ? undefined : same.filter((o, k) => k !== w && !places[k] && !o.boq && !x.boq && !sameFirm(o, x) && o.total > 0 && o.total * (o.taxed === false && x.taxed !== false ? 1.18 : 1) < x.total * (1 - TOL)
       && (o.items.length ? mine.length > 0 && full(k, mine) : !o.of.length && o.total > x.total * 0.7)).sort((a, b) => a.total - b.total)[0];
@@ -237,7 +248,7 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   // A total that is, in the paper's own words, for as many pieces as the cost table takes it times.
   const two = [...has.entries()].find(([, a]) => a.twice);
   if (two) { const [n, a] = two, x = same[a.k]; return answer("warn", `${desc(x)} stands ${a.twice} times in cost line ${n} (${PKR(line(n).t)}), but in its own words this total is already for ${a.twice}. Please check whether the cost is counted ${a.twice === 2 ? "twice" : `${a.twice} times`}.${notes}`, { ...items_(extras),
-    comment: `Quotations: The total of ${PKR(x.total)} is given as “${x.label}”, and cost line ${n} has ${a.twice} times this amount (${PKR(line(n).t)}). Please confirm with the vendor whether the total is for one or for ${a.twice}, and correct the cost if needed.` }); }
+    comment: `Quotations: The total of ${PKR(x.total)} is given as “${clip(x.label, 60)}”, and cost line ${n} has ${a.twice} times this amount (${PKR(line(n).t)}). Please confirm with the vendor whether the total is for one or for ${a.twice}, and correct the cost if needed.` }); }
 
   const placed = places.every(Boolean), lead = !placed ? "" : many ? `Each of the ${same.length} quotations is in the cost table.` : same[0].total ? `${desc(same[0], places[0]!.net)} matches ${places[0]!.text}.` : `${name(same[0])} gives the price of ${places[0]!.text}.`;
   if (fit === costed.length && costed.length) {
