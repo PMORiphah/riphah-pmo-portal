@@ -249,7 +249,7 @@ begin
   if r.id is null then return 'nothing to do'; end if;
   if r.stopped_code is not null and not coalesce(r.stopped_at < now() - case when r.stopped_code in ('busy', 'down', 'slow', 'store') then interval '9 minutes'
                                                                               when r.stopped_code in ('credit', 'key') then interval '55 minutes' end, false) then return 'waits'; end if;
-  update public.ai_checks set stopped_code = null, stopped = null, stopped_at = null where id = r.id;
+  update public.ai_checks set gemini = false, stopped_code = null, stopped = null, stopped_at = null where id = r.id;      -- by itself only Claude
   perform public.ai_check_go_on();
   return 'sent on';
 end $$;

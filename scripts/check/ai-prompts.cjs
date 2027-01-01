@@ -35,9 +35,9 @@ function standIn(supa) {
   window.__model = async (q) => { window.__sent.push(q.system + "\n" + q.messages[0].content); return { stop_reason: "end_turn", model: "stand-in", usage: {}, content: [{ type: "text", text: JSON.stringify(fill(q.output_config.format.schema)) }] }; };
 }
 (async () => {
-  const { build } = require(path.join(ROOT, "node_modules/esbuild")), stub = (p) => (/anthropic/.test(p) ? "export default class { messages = { create: (q) => globalThis.__model(q) } }" : "export const strFromU8 = () => '', unzipSync = () => ({});");
+  const { build } = require(path.join(ROOT, "node_modules/esbuild")), stub = (p) => (/anthropic/.test(p) ? "export default class { messages = { create: (q) => globalThis.__model(q) } }" : /^node:buffer/.test(p) ? "export const Buffer = { from: () => '' };" : "export const strFromU8 = () => '', unzipSync = () => ({});");
   const code = (await build({ entryPoints: [path.join(ROOT, "supabase/functions/ai/index.ts")], bundle: true, write: false, format: "iife", target: "es2022", logLevel: "error", plugins: [{ name: "stand-ins", setup(b) {
-    b.onResolve({ filter: /^npm:/ }, (a) => ({ path: a.path, namespace: "npm" })); b.onLoad({ filter: /.*/, namespace: "npm" }, (a) => ({ contents: stub(a.path) })); } }] })).outputFiles[0].text;
+    b.onResolve({ filter: /^(npm|node):/ }, (a) => ({ path: a.path, namespace: "npm" })); b.onLoad({ filter: /.*/, namespace: "npm" }, (a) => ({ contents: stub(a.path) })); } }] })).outputFiles[0].text;
   const supa = /https:\/\/[a-z]{20}\.supabase\.co/.exec(fs.readFileSync(path.join(ROOT, "src/App.jsx"), "utf8"))[0]; let bad = 0; await K.store();
   await Promise.all(["pmo", "guest", "project_manager"].map(async (role) => {
     const page = await K.open({ dir: ROOT, base: "/riphah-pmo-portal/", role, edit: plant, calm: true, wait: 200, rpc: { assistant_rows: [], get_gemini_keys: [] } }), say = [];

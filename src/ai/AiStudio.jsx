@@ -30,7 +30,7 @@ const SHORT = { risk:"Risks", pdd_review:"PDDs", data_quality:"Data",
   ...Object.fromEntries(Object.entries(MORE_KINDS).map(([k, m]) => [k, m.short])) };
 const KIND_META = {
   risk:         { label:"Risks", one:"Suggested risk", Icon:ShieldAlert },
-  pdd_review:   { label:"PDD second readings", one:"PDD second reading", Icon:ClipboardCheck },
+  pdd_review:   { label:"PDD second readings", tab:"PDD readings", one:"PDD second reading", Icon:ClipboardCheck },
   data_quality: { label:"Data quality", one:"Data check", Icon:Database },
   ...MORE_KINDS,
 };
@@ -265,7 +265,7 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
             </Select>
           </div>
         ) : <HeroSwitch T={T} onDark={false} value={kind} onChange={setKind} data-ai-inbox-tabs=""
-          items={Object.entries(KIND_META).map(([k, m]) => [k, `${m.label} · ${countOpen(k)}`])} />}
+          items={Object.entries(KIND_META).map(([k, m]) => [k, `${m.tab || m.label} · ${countOpen(k)}`])} />}
         <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", marginLeft: isCompact ? 0 : "auto" }}>
           <HeroSwitch T={T} onDark={false} size="sm" value={show} onChange={setShow} items={[["open","Open"],["done","Decided"]]} />
           {campuses.length > 0 && (

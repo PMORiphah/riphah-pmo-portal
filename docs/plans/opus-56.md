@@ -14,7 +14,7 @@ everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check 
 
 ## How it works
 - `_shared/claude.ts` asks Claude and nobody else. Without an answer the function says why, and the page shows "Claude is unavailable right now", the reason, "Try again" and "Use Gemini" (`src/ai/ClaudeAway.jsx`).
-  `gemini: true` is only ever sent by that button, for that one request (`_shared/google.ts`). Each reading keeps the name of the model that gave it. Groq is no longer asked by anything.
+  `gemini: true` is only ever sent by that button, for that one request (`_shared/google.ts`); a daily check that was started with it is sent on with Claude. Each reading keeps the name of the model that gave it. Groq is no longer asked by anything.
 - **Limits a day** (Pakistan's day): readers 20 USD (`AI_READ_DAY_CAP_USD`), Enhance and the plans 10 (`AI_HELP_DAY_CAP_USD`), the assistant 20 (`AI_UI_DAY_CAP_USD`). Work by the timetable stops 3 USD earlier, so that people can still ask.
   Every call is one `ai_usage` row (`read:…`, `help:…`, `ui:…`); the error of a failed one begins with its code (credit, limit, key, busy, down, slow, file, paper, store, answer, cancelled).
 - **The daily check:** `papers_waiting()` in the database says what is waiting: documents, site photos, PDD attachments, a second reading of each PDD (again when it was handed in anew), PCRs, purchase papers, charters,
@@ -22,6 +22,8 @@ everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check 
   steps of at most 140 seconds and ends with today's briefing. AI Studio shows it, with "Check now" (`src/ai/DailyCheck.jsx`).
 - **What was confirmed stays.** Claude reads that paper beside it, and what differs becomes a suggestion in AI Studio, "Paper checks". Nothing changes a project. A charter's list on which somebody has worked, and a release date
   that the PMO typed, stay as well.
+- **A step has about two seconds of computing time** (Supabase's limit; waiting does not count). That is why a file is packed with `Buffer` (19 MB: 15 ms; a loop with `btoa` took 600 and a step was stopped on the first
+  evening). A step that is stopped leaves its papers named in `doing`; the next one reads them one by one, and `ai_check_tick()` sends the run on within ten minutes.
 - A paper has two tries a day and six in all; one that is locked or damaged has one, and is listed with its reason. That Claude was unavailable is no try.
 - **Not repeated every day:** December's checks of inventory prices, budgets and the portal's data, and the drafts of lessons (`ai-jobs`, started by hand).
 - E-mail addresses, phone and identity numbers are taken out of every text (`scrub()`), also on Gemini's way. A scanned page or a PDF goes as it is.
