@@ -253,12 +253,21 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
     return null;
   };
 
+  const filters = <>
+    <HeroSwitch T={T} onDark={false} size="sm" value={show} onChange={setShow} items={[["open","Open"],["done","Decided"]]} />
+    {campuses.length > 0 && (
+      <Select T={T} size="sm" value={campus} onChange={(e) => setCampus(e?.target ? e.target.value : e)} active={!!campus}>
+        <option value="">All campuses</option>
+        {campuses.map(c => <option key={c} value={c}>{c}</option>)}
+      </Select>
+    )}
+  </>;
   return (
     <section data-ai-inbox="" style={{ display:"flex", flexDirection:"column", gap:SP.md, minWidth:0 }}>
-      <SectionHead T={T} icon={Inbox} title="Suggestions inbox" color={T.violet || T.blue}
+      <SectionHead T={T} icon={Inbox} title="Suggestions inbox" color={T.violet || T.blue} right={isCompact ? null : filters}
         insight={canAct ? "The assistant proposes; you decide. Nothing changes until you accept." : "View only: the PMO accepts or dismisses suggestions."} />
       <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center" }}>
-        {isCompact ? (   // seven kinds do not fit a phone row: a picker instead of the switch
+        {isCompact ? (   // eight kinds do not fit a phone row: a picker instead of the switch
           <div style={{ flex:"1 1 100%", minWidth:0 }} data-ai-inbox-picker="">
             <Select T={T} value={kind} onChange={(e) => setKind(e?.target ? e.target.value : e)} full>
               {Object.entries(KIND_META).map(([k, m]) => <option key={k} value={k}>{`${m.label} · ${countOpen(k)} open`}</option>)}
@@ -266,15 +275,7 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
           </div>
         ) : <HeroSwitch T={T} onDark={false} value={kind} onChange={setKind} data-ai-inbox-tabs=""
           items={Object.entries(KIND_META).map(([k, m]) => [k, `${m.tab || m.label} · ${countOpen(k)}`])} />}
-        <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", marginLeft: isCompact ? 0 : "auto" }}>
-          <HeroSwitch T={T} onDark={false} size="sm" value={show} onChange={setShow} items={[["open","Open"],["done","Decided"]]} />
-          {campuses.length > 0 && (
-            <Select T={T} size="sm" value={campus} onChange={(e) => setCampus(e?.target ? e.target.value : e)} active={!!campus}>
-              <option value="">All campuses</option>
-              {campuses.map(c => <option key={c} value={c}>{c}</option>)}
-            </Select>
-          )}
-        </div>
+        {isCompact && filters}
       </div>
       {kind === "paper_check" && list.length > 0 && <div style={{ ...TYPE.bodySm, color:T.muted }}>Claude read these confirmed papers once more. Only what it reads differently is shown; the portal keeps its figures until you correct them.</div>}
       {list.length === 0 ? (

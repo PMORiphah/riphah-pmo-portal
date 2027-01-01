@@ -15,6 +15,12 @@ export function aiRows(t, { uid, day }) {
     ...P.slice(0, 14).map((p, i) => { const [title, category, mitigation] = RISK[i % RISK.length]; return idea(i, "risk", title, { title, description: `The plan of ${p.name} leaves little room for this. Sample text.`, category, probability: i % 3 ? "medium" : "high", impact: "medium", mitigation }, { project_id: p.id, ...(i % 6 === 5 ? { status: "accepted", decided_at: at(2) } : null) }); }),
     ...P.slice(14, 23).map((p, i) => idea(i, "data_quality", "Planned finish is missing", { field: "end_date" }, { project_id: p.id })), ...P.slice(3, 9).map((p, i) => idea(i, "money_check", "Paid is more than released", { note: "Sample" }, { project_id: p.id })),
   ];
+  // The daily check at 8:00: two runs, one paper that could not be read.
+  const one = (what, r, label) => ({ what, id: String(r.id), label, project: name.get(r.project_id)?.name || null, project_id: r.project_id || null, past_project_id: null, ok: true, by: "claude-opus-5-6" });
+  const read = [...docs.slice(0, 4).map((a) => one("docs", a, a.file_name)), ...shots.slice(0, 3).map((a) => one("media", a, a.file_name)), ...P.slice(0, 3).map((p) => one("brief", { id: p.id, project_id: p.id }, "Project brief")), one("briefing", { id: day }, "Today's briefing")];
+  if (docs[16]) read.push({ ...one("docs", docs[16], docs[16].file_name), ok: false, why: "It is a protected or old Word file. Upload it as PDF." });
+  t.ai_checks = [1, 0].map((ago, i) => ({ id: i + 1, day: at(ago).slice(0, 10), by_hand: false, gemini: false, started_at: at(ago, "03:00:00Z"), finished_at: at(ago, i ? "03:09:00Z" : "03:01:00Z"), busy_until: null, step: i ? 6 : 1, found: i ? read.length : 0,
+    had: i ? read.length : 0, items: i ? read : [], doing: [], cost_usd: i ? 0.62 : 0, stopped_code: null, stopped: null }));
   // The briefing says what the dashboard and the rows say: the late ones are late there too, and the good news is the manager's own update.
   const late = t.project_metrics.filter((m) => m.schedule_flag === "delayed" && name.has(m.id)), wait = t.project_update_status.find((x) => x.pending_since), told = t.project_update_status.find((x) => x.overall === "on_track");
   const over = late.filter((m) => m.end_date < day).sort((x, y) => (x.end_date < y.end_date ? -1 : 1))[0], say = ["No projects run", "One project runs", "Two projects run", "Three projects run", "Four projects run", "Five projects run", "Six projects run"][late.length] || `${late.length} projects run`;

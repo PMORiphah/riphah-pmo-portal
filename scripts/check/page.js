@@ -89,7 +89,8 @@ function start() {
   const RPC = { can_view_sap: seesSap, sap_sites: () => (seesSap() ? Object.entries(raw.tables.settings.find((s) => s.key === "inventory_profit_centres")?.value.profit_centres || {}).map(([code, c]) => ({ code, name: c.name ?? null, site: c.site ?? null })) : []),
     is_pmo: () => role === "pmo", is_head_pmo: () => !!head, is_super_admin: () => role === "pmo", is_past_viewer: () => has("past_viewers"), is_review_viewer: () => has("review_viewers"), current_user_role: () => role,
     google_access: () => ({ listed: true, active: true, super_admin: role === "pmo" }), resolve_login_email: () => user.email,
-    project_has_deliverables: (a) => db.project_deliverables.some((d) => d.project_id === a.p), add_pcr_deliverables: () => 0, remove_pcr_deliverables: () => 0, tour_demo_project: () => null };
+    project_has_deliverables: (a) => db.project_deliverables.some((d) => d.project_id === a.p), add_pcr_deliverables: () => 0, remove_pcr_deliverables: () => 0, tour_demo_project: () => null,
+    ai_unread: () => ({ waiting: {}, videos: 0, left: (db.ai_checks?.at(-1)?.items || []).filter((i) => !i.ok).map((i) => ({ ...i, tries: 1, again: false })) }) };
   const QUIET = /^(session_(start|log|touch|end)|bump_session|tour_save_progress|mark_tutorial_complete|dismiss_tutorial|reset_tutorial)$/;
   const project = () => db.projects.find((p) => p.amount_released > 0) || db.projects[0];
   const AI = { ask: () => ({ answer: `This is a sample answer from the check kit. **${db.projects.length} projects** are in this view.`, sources: [], projects: [], followups: ["Which projects are late?"] }), search: () => ({ results: [] }),
