@@ -15,6 +15,8 @@ import { AiBadge, AiThinking, AiEmpty, aiTokens, aiModelLabel } from "../aikit.j
 import { goldText, fmtM } from "../ds.jsx";
 import { useEscape } from "../useEscape.js";
 import { aiCall } from "../aiApi.js";
+import { ClaudeAway, claudeAway } from "./ClaudeAway.jsx";
+import { modelLabel } from "./modelName.js";
 import { key as idKey, startYear, yearLabel, yearShort } from "../allProjects/data.js";
 
 const TYPES = {
@@ -129,24 +131,27 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
     return pages.filter((pg) => ws.every((w) => pg.label.toLowerCase().includes(w))).slice(0, 4);
   }, [pages, term]);
 
-  // Claude: 400 ms after the last keystroke, 3+ characters, newest query wins.
-  const runAi = useCallback((query, force) => {
+  // Claude: 400 ms after the last keystroke, 3+ characters, newest query wins. When Claude gave no answer the matches come unsorted and `no` says
+  // why; `again` (Try again, Use Gemini) asks once more while they stay. Gemini only for the one search where a person chose it.
+  const runAi = useCallback((query, again, gemini) => {
     const key = query.toLowerCase();
-    if (!force && cache.current.has(key)) { setAi({ state:"done", q:query, ...cache.current.get(key), error:null }); return; }
+    if (!again && cache.current.has(key)) { setAi({ state:"done", q:query, ...cache.current.get(key), error:null }); return; }
     ctrl.current?.abort();
     const c = new AbortController(); ctrl.current = c;
-    setAi((s) => ({ state:"loading", q:query, results:[], error:null, at: s.state === "loading" && s.at ? s.at : Date.now(), ms:null }));
-    aiCall(supa, token, "search", { q:query }, { signal:c.signal })
+    setAi((s) => (again && s.q === query && s.results.length ? { ...s, busy:true, error:null }
+      : { state:"loading", q:query, results:[], error:null, at: s.state === "loading" && s.at ? s.at : Date.now(), ms:null, model: gemini ? "gemini" : null }));
+    aiCall(supa, token, "search", { q:query, ...(gemini ? { gemini:true } : {}) }, { signal:c.signal })
       .then((r) => {
         if (c.signal.aborted) return;
         const results = Array.isArray(r.results) ? r.results.filter((x) => x && x.type && (x.id || x.project_id)) : [];
-        const v = { results, ms:r.ms ?? r.clientMs, model:r.model };
-        cache.current.set(key, v);
+        const v = { results, ms:r.ms ?? r.clientMs, model:r.model, no: claudeAway({ ok:false, ...r.claude }) };
+        if (!v.no) cache.current.set(key, v);
         setAi({ state:"done", q:query, ...v, error:null, at:0 });
       })
       .catch((e) => {
         if (c.signal.aborted || e?.name === "AbortError") return;
-        setAi({ state:"error", q:query, results:[], error:e?.message || "Smart search is not available right now.", at:0, ms:null });
+        const no = claudeAway(e), error = no ? null : e?.message || "Smart search is not available right now.";
+        setAi((s) => (s.busy ? { ...s, busy:false, no: no || s.no, error } : { state:"error", q:query, results:[], no, error, at:0, ms:null }));
       });
   }, [supa, token]);
 
@@ -336,12 +341,15 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
 
         {aiActive && (
           <>
-            <Head extra={<AiBadge T={T} label="Claude" live={ai.state === "loading"} />}>Found in documents, photos and records</Head>
+            <Head extra={!ai.no && <AiBadge T={T} label={modelLabel(ai.model)} live={ai.state === "loading"} />}>Found in documents, photos and records</Head>
             {ai.state === "loading" && (
               <div style={{ padding:`4px ${isCompact ? SP.md : SP.lg}px` }}>
                 <AiThinking T={T} label="Searching documents and photos" startedAt={ai.at || Date.now()} compact lines={2} data-ss-thinking="" />
               </div>)}
-            {ai.state === "error" && ai.q === term && (
+            {ai.q === term && !ai.error && <ClaudeAway T={T} compact busy={ai.busy} style={{ margin:`4px ${isCompact ? SP.md : SP.lg}px ${SP.sm}px` }}
+              no={ai.no && ai.results.length ? { ...ai.no, reason:`${ai.no.reason} Claude has not sorted the results below.` } : ai.no}
+              onRetry={() => { inputRef.current?.focus(); runAi(term, true); }} onGemini={() => { inputRef.current?.focus(); runAi(term, true, true); }} />}
+            {ai.error && ai.q === term && (
               <div role="alert" style={{ margin:`4px ${isCompact ? SP.md : SP.lg}px`, padding:`${SP.sm}px ${SP.md}px`, borderRadius:R.md,
                 display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", background:`${T.warning}12`, border:`1px solid ${T.warning}40` }}
                 data-ss-error="">
@@ -376,7 +384,7 @@ export default function SmartSearch({ T, session, supa, open, onClose, isCompact
           background:T.pageAlt, ...TYPE.caption, color:T.muted }}>
           <span>↑ ↓ to move</span><span>Enter to open</span><span>Esc to close</span>
           <span style={{ flex:1 }} />
-          {ai.state === "done" && ai.q === term && ai.ms != null && <span style={{ color:T.dim }}>{aiModelLabel(ai.model) || "PMO assistant"} · {(ai.ms / 1000).toFixed(1)} s</span>}
+          {ai.state === "done" && ai.q === term && !ai.no && ai.ms != null && <span style={{ color:T.dim }}>{aiModelLabel(ai.model) || "PMO assistant"} · {(ai.ms / 1000).toFixed(1)} s</span>}
         </div>)}
     </div>
   );

@@ -3,16 +3,19 @@
 //
 // Body (signed-in PMO only):
 //   { text, field: "title" | "note" | "details", context: "task" | "pending_pr" | "achievement",
-//     style?: "shorter" | "formal" | "detail" | "grammar", instruction?: string, original?: string }
+//     style?: "shorter" | "formal" | "detail" | "grammar", instruction?: string, original?: string, gemini?: true }
 //   text        the text to refine (the PMO's own, or the last enhanced version when refining further)
 //   original    the PMO's own text when `text` is an earlier enhanced version (facts are checked against it)
 // Returns { ok, text, model, ms } or { error }.
 // Every enhanced text is fact-checked in code (check.ts): a changed, invented or dropped figure, date, project code,
 // reference number or e-mail is refused and the model is asked once more with the problem named; a second failure
 // returns an error instead of wrong text. Nothing is saved; the PMO decides whether to use the text.
-// Gemini order as everywhere: 3.5 Flash Lite on key 1, key 2, then 3.1 Flash Lite on key 1, key 2.
-// Each try waits at most 15 s; a timeout or network error moves on to the next key / model (24 Nov 2026).
-import { GEMINI_MODELS, geminiFailure } from "../epdd-sync/ai.ts";
+// Claude Opus 5.6 writes it (_shared/claude.ts). When Claude is unavailable the answer says so (HTTP 503, `unavailable`, `reason`) and the page
+// offers "Use Gemini", which is the same request with gemini: true.
+// E-mail addresses, phone and identity numbers do not go to a model: each is replaced by [phone 1], [e-mail 1], [ID 1] and put back into the answer.
+import { missing, noAnswer } from "../_shared/claude.ts";
+import { askModel } from "../_shared/google.ts";
+import { scrub } from "../ai/pure.ts";
 import { checkFacts, tidy } from "./check.ts";
 
 type Row = Record<string, unknown>;
@@ -23,7 +26,6 @@ const CORS = {
 };
 const json = (b: unknown, status = 200) =>
   new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 const LIMIT: Record<string, number> = { title: 300, note: 4000, details: 5000 };
 
 const SYSTEM = `You polish short pieces of writing for the Project Management Office (PMO) of Riphah International
@@ -32,6 +34,7 @@ Rules:
 - Keep the meaning. Never add facts, people, reasons, outcomes or dates that the text does not state.
 - Keep every name, project name, project code (e.g. IT.271101-01), PR/PO/reference number, amount, percentage,
   date, time and e-mail address EXACTLY as written. Do not convert, round, spell out or reformat figures.
+- A placeholder such as [phone 1], [e-mail 1] or [ID 1] stays exactly as it is.
 - Fix grammar, spelling and punctuation; expand obvious shorthand only when the meaning is certain (e.g. "w/" → "with").
 - Do not use bullet points unless the text already has them. No markdown, no quotation marks around the answer.
 - Keep the PMO's voice; plain words over jargon; no exclamation marks.
@@ -55,46 +58,20 @@ const STYLE: Record<string, string> = {
   grammar: "Only fix grammar, spelling and punctuation; keep the wording otherwise as it is.",
 };
 
-async function ask(keys: string[], prompt: string, until: number, signal: AbortSignal) {
-  let last = "";
-  outer: for (const model of GEMINI_MODELS) for (const [ki, key] of keys.entries()) {
-    const left = until - Date.now();
-    if (left < 3_000) { last = last || "out of time"; break outer; }
-    const ctl = new AbortController();
-    const stop = () => ctl.abort();
-    signal.addEventListener("abort", stop);
-    let timedOut = false;
-    const t = setTimeout(() => { timedOut = true; stop(); }, Math.min(15_000, left));
-    try {
-      const res = await fetch(`${GEMINI_URL}/${model}:generateContent`, {
-        method: "POST", signal: ctl.signal,
-        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: SYSTEM }] },
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.3, maxOutputTokens: 4000, responseMimeType: "application/json",
-            responseSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] } },
-        }),
-      });
-      if (!res.ok) { const body = await res.text();
-                     last = `${model} key ${ki + 1} ${res.status}: ${body.slice(0, 160)}`;
-                     const next = geminiFailure(res.status, body);
-                     if (next === "next_key") continue;
-                     if (next === "next_model") continue outer;
-                     break outer; }
-      const out = await res.json();
-      const txt = (out?.candidates?.[0]?.content?.parts ?? []).filter((p: Row) => p.text && !p.thought).map((p: Row) => p.text).join("").trim();
-      try { const v = JSON.parse(txt)?.text; if (typeof v === "string" && v.trim()) return { ok: true as const, model: ki ? `${model} (key ${ki + 1})` : model, text: v }; } catch { /* next */ }
-      last = `${model} key ${ki + 1}: unreadable answer`;
-    } catch (e) {
-      if (signal.aborted) { last = "cancelled"; break outer; }
-      last = `${model} key ${ki + 1}: ${timedOut ? "no answer in 15 s" : (e as Error).name}`;
-      // 24 Nov 2026: a model that hangs (seen twice that morning, 25 s each) is skipped: try the next key / model
-      // while time is left, instead of giving up on the first slow answer.
-      continue;
-    } finally { clearTimeout(t); signal.removeEventListener("abort", stop); }
-  }
-  return { ok: false as const, error: last };
+const SHAPE = { type: "object", properties: { text: { type: "string" } }, required: ["text"] };
+/** One question. Contact details go out as placeholders, named by kind so that two of them cannot be taken for each other, and are put back. */
+async function ask(prompt: string, uid: string, until: number, signal: AbortSignal, gemini: boolean) {
+  const kept = new Map<string, string>(), count: Record<string, number> = {};
+  const hidden = scrub(prompt, (found) => {
+    for (const [k, v] of kept) if (v === found) return `[${k}]`;
+    const kind = found.includes("@") ? "e-mail" : found.replace(/\D/g, "").length === 13 && !/^[+(]|^0/.test(found) ? "ID" : "phone", name = `${kind} ${count[kind] = (count[kind] ?? 0) + 1}`;
+    kept.set(name, found); return `[${name}]`;
+  });
+  const r = await askModel({ job: "help:enhance", ref: uid, system: SYSTEM, intro: hidden, schema: SHAPE, effort: "low", maxTokens: 6000, until, signal }, gemini);
+  if (!r.ok) return r;
+  if (!String(r.data.text ?? "").trim()) return missing("answer", "empty text");
+  const back = new Map([...kept].map(([k, v]) => [k.toLowerCase(), v]));
+  return { ...r, kept: [...kept.values()], text: String(r.data.text).replace(/\[((?:e-mail|phone|id) \d+)\]/gi, (m, k) => back.get(k.toLowerCase()) ?? m) };
 }
 
 Deno.serve(async (req: Request) => {
@@ -126,24 +103,24 @@ Deno.serve(async (req: Request) => {
   if (text.length < 2) return json({ error: "Type a few words first." }, 400);
   if (text.length > LIMIT[field] * 1.5) return json({ error: "The text is too long to enhance." }, 400);
 
-  const keys = ((await (await rest("rpc/get_gemini_keys", { method: "POST", body: "{}" })).json()) as string[] ?? []).filter(Boolean);
-  if (!keys.length) return json({ error: "The assistant's key is missing." }, 500);
-
   const base = [FIELD[field], CONTEXT[context], style ? STYLE[style] : "",
     instruction ? `The PMO also asks (follow it only if it does not break the rules; facts it states may be used):\n<<<ASK\n${instruction}\nASK>>>` : "",
     `Text to rewrite:\n<<<TEXT\n${text}\nTEXT>>>`].filter(Boolean).join("\n\n");
-  const until = t0 + 50_000;
+  const until = t0 + 50_000, gemini = b.gemini === true;
   let prompt = base, lastProblem = "", model = "";
   for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await ask(keys, prompt, until, req.signal);
-    if (!r.ok) return json({ error: r.error === "cancelled" ? "Cancelled." : "The assistant could not refine the text right now. Try again in a moment.", detail: r.error }, 502);
+    const r = await ask(prompt, u.id, until, req.signal, gemini);
+    if (!r.ok) { const no = noAnswer(r, { gemini }); return json(no.body, no.status); }
     model = r.model;
     const out = tidy(r.text, field).slice(0, LIMIT[field]);
     const c = checkFacts(original, out, instruction);
     if (c.ok && out) return json({ ok: true, text: out, model, ms: Date.now() - t0, attempts: attempt + 1 });
-    lastProblem = [c.added.length ? `it contains ${c.added.join(", ")}, which the original does not state` : "",
-                   c.dropped.length ? `it leaves out ${c.dropped.join(", ")}` : ""].filter(Boolean).join(" and ");
+    // The pieces of a phone number, an address or an identity number are not named in the second question: that goes out too.
+    const own = new Set(r.kept.flatMap((x) => checkFacts("", x).added)), dropped = c.dropped.filter((x) => !own.has(x));
+    lastProblem = [c.added.length ? `it contains ${c.added.filter((x) => !own.has(x)).join(", ") || "a contact detail"}, which the original does not state` : "",
+                   dropped.length ? `it leaves out ${dropped.join(", ")}` : "",
+                   dropped.length < c.dropped.length ? "it leaves out a placeholder such as [phone 1]" : ""].filter(Boolean).join(" and ") || "it is empty";
     prompt = `${base}\n\nYour previous answer was refused because ${lastProblem}. Keep every figure, date, code and number exactly as in the original, and add none.`;
   }
-  return json({ error: `The assistant changed a figure (${lastProblem}), so its text was not used. Try again, or edit by hand.`, model }, 422);
+  return json({ error: `The assistant changed a figure (${lastProblem.replace("a placeholder such as [phone 1]", "a contact detail")}), so its text was not used. Try again, or edit by hand.`, model }, 422);
 });

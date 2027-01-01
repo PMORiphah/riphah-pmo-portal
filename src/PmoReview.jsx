@@ -16,7 +16,11 @@ const canWork = (s) => canEditPmo(s) || !!s?.reviewWork;
 import { fileLink } from "./fileLinks.js";
 import { lazy, Suspense } from "react";
 import { AI_ON } from "./aiFlags.js";
+import { aiModelLabel } from "./ai/modelName.js";
+import { ClaudeAway, claudeAway } from "./ai/ClaudeAway.jsx";
+import { readOnce, isBeingRead } from "./ai/readOnce.js";
 import { readNow, useFollow } from "./pmoSync.js";
+import { wholeList } from "./quietCheck.js";
 // Super AI (preview only): the second reading of a PDD, its own lazy chunk.
 const PddSecondReading = AI_ON ? lazy(() => import("./ai/PddSecondReading.jsx").then(m => ({ default: m.PddSecondReading }))) : null;
 // Super AI round 2: Claude's reading of each E-PDD attachment (epdd_file_readings), one lazy chunk for all three parts.
@@ -255,13 +259,35 @@ function ChecksRing({ T, fail, warn, pass, color, Icon, size = 46 }) {
   );
 }
 
-function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged, attachmentsAi = null }) {
+function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged, claudeOff, onClaudeOff, attachmentsAi = null }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [copied, setCopied] = useState(false);
   const [showPassed, setShowPassed] = useState(false);
   const [useAi, setUseAi] = useState(true);
   const replyRef = useRef(null);
+
+  // The AI reading, asked for by the PMO: for a PDD that has none, that failed, or that Gemini read.
+  const [asked, setAsked] = useState({});            // { busy } | { no: Claude gave no answer, say }
+  const isPMO = canEditPmo(session) && !window.__PMO_SIM__, pddKey = `pdd:${row.id}`;
+  const readPdd = async (gemini) => {
+    setAsked({ busy:true });
+    let no = null, say = null;
+    try {
+      const r = await readOnce(pddKey,
+        () => supa(EPDD_SYNC, { method:"POST", body: JSON.stringify({ ai: row.id, ...(gemini ? { gemini: true } : {}) }) }, session.access_token),
+        () => supa(`/rest/v1/epdd_reviews?pdd_id=eq.${row.id}&model=like.ai-*&select=created_at&order=created_at.desc&limit=1`, {}, session.access_token).then(x => x?.[0]?.created_at),
+        ai?.created_at);
+      no = claudeAway(r);
+      if (!no && r.ok === false) say = r.error || "The PDD could not be read.";
+      else if (!no && !r.found && !r.ai?.length) say = "Its attachments are still being copied. Please try again in a few minutes.";
+    } catch (e) { no = claudeAway(e); if (!no) say = `The PDD could not be read: ${e.message || "error"}`; }
+    if (no?.unavailable) onClaudeOff?.();
+    await onChanged?.();
+    setAsked({ no, say });
+  };
+  // Left during a reading and opened again: wait for that one.
+  useEffect(() => { if (isPMO && isBeingRead(pddKey)) readPdd(); }, [pddKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!review) return (
     <Surface T={T}>
@@ -302,6 +328,7 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged, 
     setCopied(true); setTimeout(() => setCopied(false), 1800);
   };
 
+  const aiReading = <AiReading T={T} ai={ai} isCompact={isCompact} asked={asked} waits={claudeOff || asked.no?.unavailable} onRead={isPMO ? readPdd : null} />;
   return (
     <div style={{ display:"flex", flexDirection:"column", gap:SP.md }}>
       <Surface T={T} tone={vm.c} pad={isCompact ? SP.md : SP.lg}>
@@ -390,10 +417,10 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged, 
       </div>
 
       {/* Super AI (preview): the second reading below has its own states, so the empty "Not read yet" placeholder shows only when there is no second reading either. */}
-      {!(AI_ON && !ai) && <AiReading T={T} ai={ai} isCompact={isCompact} />}
+      {!(AI_ON && !ai) && aiReading}
       {AI_ON && PddSecondReading && (
         <Suspense fallback={null}><PddSecondReading T={T} session={session} supa={supa} row={row} isCompact={isCompact}
-          fallback={!ai ? <AiReading T={T} ai={ai} isCompact={isCompact} /> : null} /></Suspense>
+          fallback={!ai ? aiReading : null} /></Suspense>
       )}
       {attachmentsAi}
 
@@ -438,10 +465,12 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged, 
 
 
 /* ── AI reading (phase 4) ───────────────────────────────────────────────────
-   Gemini's reading of the PDD text and quotations (epdd-sync/ai.ts). Guidance
+   Claude's reading of the PDD text and quotations (epdd-sync/ai.ts). Guidance
    only: it never changes the result above. Every judgement quotes the PDD and
-   the quote is checked in code; quotation totals are compared by code. */
-function AiReading({ T, ai, isCompact }) {
+   the quote is checked in code; quotation totals are compared by code.
+   onRead (PMO only): read it now, for a PDD without a reading, after a failed
+   one and after one by Gemini; a reading by Claude stays. */
+function AiReading({ T, ai, isCompact, asked = {}, waits, onRead }) {
   const [open, setOpen] = useState(true);
   const tone = DATA.info;
   const head = (
@@ -451,25 +480,28 @@ function AiReading({ T, ai, isCompact }) {
       <span style={{ ...TYPE.caption, color:T.dim }}>guidance only · never changes the result</span>
     </div>
   );
-  if (!ai) return (
+  const doing = onRead && (asked.busy || asked.no || asked.say) && (<>
+    {asked.busy && <div role="status" data-pdd-reading="" style={{ display:"flex", alignItems:"center", gap:8, fontSize:12.5, color:T.muted }}>
+      <RefreshCw size={13} className="rev-spin" style={{ flexShrink:0 }} /> Reading the PDD… usually under a minute, up to two.</div>}
+    <ClaudeAway T={T} no={asked.no} onRetry={() => onRead()} onGemini={() => onRead(true)} />
+    {asked.say && <div role="status" style={{ fontSize:12.5, color:T.textOf(DATA.danger) }}>{asked.say}</div>}
+  </>);
+  const readButton = (label) => onRead && !asked.busy && !asked.no && (
+    <Button T={T} size="sm" variant="ghost" icon={RefreshCw} onClick={() => onRead()} data-pdd-read="">{label}</Button>);
+  if (!ai || ai.status !== "done") return (
     <Surface T={T} pad={isCompact ? SP.md : SP.lg}>
       {head}
-      <div style={{ fontSize:12.5, color:T.muted, marginTop:6 }}>
-        Not read yet. The model reads each PDD within a few runs of it arriving.
-      </div>
-    </Surface>
-  );
-  if (ai.status !== "done") return (
-    <Surface T={T} pad={isCompact ? SP.md : SP.lg}>
-      {head}
-      <div style={{ fontSize:12.5, color:T.muted, marginTop:6 }}>
-        {ai.summary || "The AI reading could not be done this time; it will be retried."}
-      </div>
+      {!(asked.busy && !ai) && <div style={{ display:"flex", alignItems:"center", gap:SP.md, flexWrap:"wrap", fontSize:12.5, color:T.muted, marginTop:6 }}>
+        <span style={{ flex:"1 1 220px" }}>{ai ? ai.summary || "The AI reading could not be done this time; it will be retried."
+          : waits ? "Not read yet. It waits for Claude and is then read by itself." : "Not read yet. Claude reads every new PDD by itself within a few minutes."}</span>
+        {readButton(ai ? "Read again" : "Read now")}
+      </div>}
+      {doing && <div style={{ marginTop:SP.md }}>{doing}</div>}
     </Surface>
   );
   const checks = Array.isArray(ai.checks) ? ai.checks : [];
   const warns = checks.filter(c => c.status === "warn").length;
-  const model = String(ai.model || "").split(":")[1] || "Gemini";
+  const model = aiModelLabel(String(ai.model || "").split(":")[1]) || "the AI";
   return (
     <Surface T={T} pad={0}>
       <button className="pmo-focusable" onClick={() => setOpen(o => !o)} aria-expanded={open}
@@ -506,16 +538,18 @@ function AiReading({ T, ai, isCompact }) {
           );
         })}
         <div style={{ ...TYPE.caption, color:T.dim, padding:`${SP.sm}px ${SP.lg}px ${SP.md}px`,
-          borderTop:`1px solid ${T.border}` }}>
-          Read by {model} · {ago(ai.created_at)}. Quotes are checked against the PDD; quotation totals are compared by code.
+          borderTop:`1px solid ${T.border}`, display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap" }}>
+          <span style={{ flex:"1 1 240px" }}>Read by {model} · {ago(ai.created_at)}. Quotes are checked against the PDD; quotation totals are compared by code.</span>
+          {/gemini/i.test(ai.model) && readButton("Read again")}
         </div>
+        {doing && <div style={{ padding:`0 ${SP.lg}px ${SP.lg}px` }}>{doing}</div>}
       </>)}
     </Surface>
   );
 }
 
 /* ── Detail ─────────────────────────────────────────────────────────────── */
-function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack, onChanged, renderCreateProject }) {
+function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack, onChanged, claudeOff, onClaudeOff, renderCreateProject }) {
   const [tab, setTab] = useState("review");
   const [creating, setCreating] = useState(false);
   const [createMsg, setCreateMsg] = useState(null);
@@ -743,7 +777,7 @@ function PddDetail({ T, session, supa, row, files, review, ai, isCompact, onBack
 
       {tab === "review" && (
         <ReviewPanel T={T} session={session} supa={supa} row={row} review={review} ai={ai} isCompact={isCompact}
-          onChanged={onChanged}
+          onChanged={onChanged} claudeOff={claudeOff} onClaudeOff={onClaudeOff}
           attachmentsAi={AI_ON && fileAi && fileAi.size > 0 ? (
             <Suspense fallback={null}><EpddAttachmentsSay T={T} readings={fileAi} readable={aiReadable} onOpen={openFileAi} isCompact={isCompact} /></Suspense>) : null} />
       )}
@@ -1034,6 +1068,21 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
   const [syncMsg, setSyncMsg] = useState(null), runSeen = useRef(null), had = useRef(null);
   const saySync = (text) => setSyncMsg({ text, run: runSeen.current });     // what "Check now" said holds until the next reading
   const pageRef = useRef(null);
+  // When the server last said that Claude is unavailable; a later reading by Claude ends it.
+  const [offAt, setOffAt] = useState(0), claudeOff = offAt > 0 && !Object.values(aiReviews).some(a => /claude/i.test(a.model) && Date.parse(a.created_at) > offAt);
+  const noteOff = () => setOffAt(Date.now());
+
+  // Two kinds of row: the code review ("rules-N", sets the result) and the model's reading ("ai-N:<model>", guidance only). Of each PDD the
+  // newest of both is shown: which ones these are, a short list of all says (every change adds a row), and only those are fetched whole.
+  const isAi = (x) => /^ai-/.test(x.model || "");
+  const newestReviews = useCallback(async () => {
+    const ids = new Map();
+    for (const x of await wholeList(supa, session, "/rest/v1/epdd_reviews?select=id,pdd_id,status,model&status=in.(done,failed)&order=created_at.desc,id.desc")) {
+      const k = `${isAi(x) ? "ai" : "code"} ${x.pdd_id}`;
+      if ((isAi(x) || x.status === "done") && !ids.has(k)) ids.set(k, x.id);
+    }
+    return ids.size ? await supa(`/rest/v1/epdd_reviews?select=pdd_id,status,verdict,summary,checks,created_at,model&id=in.(${[...ids.values()].join(",")})`, {}, session.access_token) : [];
+  }, [supa, session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const askNews = useCallback(async () => (window.__PMO_SIM__ ? "" : JSON.stringify(await Promise.all(NEWS.map((p) => supa(p, {}, session.access_token))))), [supa, session]);
   const load = useCallback(async () => {
@@ -1041,19 +1090,12 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       const news = await askNews();             // before the lists, so nothing that comes in meanwhile is missed
       const [r, f, runs, rv] = await Promise.all([
         supa(`/rest/v1/epdd_pdds?select=${LIST_COLS}&queue=neq.removed&order=received_at.desc.nullslast`, {}, session.access_token),
-        supa("/rest/v1/epdd_files?select=id,pdd_id,category,title,file_name,storage_path,size_bytes,mime,status,error,fetched_at",
-             {}, session.access_token),
+        wholeList(supa, session, "/rest/v1/epdd_files?select=id,pdd_id,category,title,file_name,storage_path,size_bytes,mime,status,error,fetched_at&order=id"),
         supa(LAST_RUN, {}, session.access_token),
-        supa("/rest/v1/epdd_reviews?select=pdd_id,status,verdict,summary,checks,created_at,model&status=in.(done,failed)&order=created_at.desc",
-             {}, session.access_token).catch(() => []),
+        newestReviews().catch(() => []),
       ]);
-      // Two kinds of row: the code review ("rules-N", sets the result) and the
-      // model's reading ("ai-N:<model>", guidance only). The latest of each.
       const latest = {}, latestAi = {};
-      for (const x of (Array.isArray(rv) ? rv : [])) {
-        if (/^ai-/.test(x.model || "")) { if (!latestAi[x.pdd_id]) latestAi[x.pdd_id] = x; }
-        else if (x.status === "done" && !latest[x.pdd_id]) latest[x.pdd_id] = x;
-      }
+      for (const x of rv) (isAi(x) ? latestAi : latest)[x.pdd_id] = x;
       setReviews(latest);
       setAiReviews(latestAi);
       setRows(Array.isArray(r) ? r : []);
@@ -1064,7 +1106,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       setErr(null);
       return Array.isArray(r) ? r : [];
     } catch (e) { setErr(e.message); setRows(x => x || []); return null; }
-  }, [supa, session, askNews]);
+  }, [supa, session, askNews, newestReviews]);
 
   useEffect(() => { load(); }, [load]);
   // The page follows what comes in without a reload: once a minute a few small questions, and everything else, some 2 MB, only when
@@ -1113,6 +1155,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
       // (attachments, checks), instead of within 5 minutes.
       const before = rows && !err ? new Map(rows.map(r => [r.id, isNew(r)])) : null, here = await readNow("epdd");
       const sync = await supa(EPDD_SYNC, { method:"POST", body:"{}" }, session.access_token).catch(() => null);
+      if (sync?.claude_unavailable) noteOff();
       const now = await load(), n = before && now ? now.filter(r => isNew(r) && !before.get(r.id)).length : 0, found = n ? `${n} new PDD${n === 1 ? "" : "s"}` : "";
       const said = !here || here.state === "key" && !canEditPmo(session) ? `${found && `${found}. `}E-PDD is read every 30 minutes by PMO Sync in the PMO's own Chrome, and this browser does not have it${sync?.last_reading ? `. Last read ${ago(sync.last_reading)}` : ""}.`
         : here.state === "key" ? "PMO Sync is in this browser, but it is not linked with the PMO Portal. Click its icon at the top of Chrome and press Sign in."
@@ -1187,7 +1230,7 @@ export function PmoReviewPage({ T, session, supa, isCompact, onSeenChange, initi
             <PddDetail T={T} session={session} supa={supa} row={openRow} files={filesFor(openRow.id)}
               review={reviews[openRow.id] || null} ai={aiReviews[openRow.id] || null}
               isCompact={isCompact} onBack={() => setOpenId(null)}
-              onChanged={load} renderCreateProject={renderCreateProject} />
+              onChanged={load} claudeOff={claudeOff} onClaudeOff={noteOff} renderCreateProject={renderCreateProject} />
           ) : (<>
             {/* Wave 2: one sentence for the queue; the four figures switch the list like the old cards did. */}
             <PageHero T={T} data-rev-hero kicker="PMO Review · E-PDD intake" icon={ClipboardCheck}

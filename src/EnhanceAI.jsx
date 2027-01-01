@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, cloneElement } from "react";
 import { Sparkles, Check, X, RotateCcw, Wand2, Send, AlertTriangle } from "lucide-react";
 import { TYPE, R, MOTION, BRAND, DATA } from "./theme.js";
 import { AssistantAvatar } from "./AssistantAvatar.jsx";
+import { ClaudeAway, claudeAway } from "./ai/ClaudeAway.jsx";
+import { aiModelLabel } from "./ai/modelName.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ENHANCE (PMO, 13 Nov 2026). An "Enhance" button inside a title / note / details box in PMO Goals and
@@ -35,36 +37,38 @@ function diffWords(a, b) {
 }
 
 export function EnhanceAI({ T, supa, token, field, context, value, onApply, children, compact }) {
-  const [st, setSt] = useState(null);          // null | {phase:"work", t0, label} | {phase:"done", text, ms, model} | {phase:"error", msg}
+  const [st, setSt] = useState(null);          // null | {phase:"work", t0, label} | {phase:"done", text, ms, model} | {phase:"error", msg, no}
   const [orig, setOrig] = useState("");        // the PMO's own text when this round started
   const [cur, setCur] = useState("");          // the text the latest round refined
   const [now, setNow] = useState(0);
   const [ask, setAsk] = useState("");
   const [undo, setUndo] = useState(null);      // text before "Use this", for Undo
-  const ctl = useRef(null), undoT = useRef(null);
+  const ctl = useRef(null), undoT = useRef(null), asked = useRef(null);      // asked: the last request, for Try again
   const text = String(value || "");
   const can = text.trim().length >= MIN;
 
   useEffect(() => { if (st?.phase !== "work") return; const id = setInterval(() => setNow(performance.now()), 100); return () => clearInterval(id); }, [st?.phase]);
   useEffect(() => () => { ctl.current?.abort(); clearTimeout(undoT.current); }, []);
 
-  const run = async (source, opts = {}) => {
+  const run = async (source, opts = {}, gemini) => {
+    asked.current = [source, opts];
     ctl.current?.abort();
     const c = new AbortController(); ctl.current = c;
     const t0 = performance.now(); setNow(t0);
     setSt({ phase: "work", t0, label: opts.label || "Refining your text" });
     try {
       const r = await supa("/functions/v1/enhance-text", { method: "POST", signal: c.signal, body: JSON.stringify({
-        text: source, original: opts.original || source, field, context, style: opts.style || undefined, instruction: opts.instruction || undefined }) }, token);
+        text: source, original: opts.original || source, field, context, style: opts.style || undefined, instruction: opts.instruction || undefined, gemini: gemini || undefined }) }, token);
       if (c.signal.aborted) return;
-      if (!r?.ok || !r.text) throw new Error(r?.error || "No answer");
+      if (!r?.ok || !r.text) throw Object.assign(new Error(r?.error || "No answer"), { body: r });
       setCur(r.text);
       setSt({ phase: "done", text: r.text, ms: Math.round(performance.now() - t0), model: r.model });
     } catch (e) {
       if (c.signal.aborted) return;
-      setSt({ phase: "error", msg: String(e.message || e).replace(/^HTTP \d+$/, "The assistant could not refine the text right now.") });
+      setSt({ phase: "error", no: claudeAway(e), msg: String(e.message || e).replace(/^HTTP \d+$/, "The assistant could not refine the text right now.") });
     }
   };
+  const again = (gemini) => run(...asked.current, gemini);
   const start = () => { setOrig(text); setCur(text); setAsk(""); setUndo(null); run(text); };
   const further = (style, label) => { const ins = style ? "" : ask.trim(); if (!style && !ins) return; run(cur, { original: orig, style, instruction: ins, label }); setAsk(""); };
   const cancel = () => { ctl.current?.abort(); setSt(null); };
@@ -131,7 +135,7 @@ export function EnhanceAI({ T, supa, token, field, context, value, onApply, chil
                   : st.phase === "done" ? "Here is a refined version" : "Could not refine"}
               </div>
               <div data-enhance-time="" style={{ ...TYPE.caption, fontSize: 10.5, color: T.muted, fontVariantNumeric: "tabular-nums" }}>
-                {working ? `PMO assistant · ${secs.toFixed(1)} s` : st.phase === "done" ? `Refined in ${(st.ms / 1000).toFixed(1)} s · figures, dates and codes checked` : "Nothing was changed"}
+                {working ? `PMO assistant · ${secs.toFixed(1)} s` : st.phase === "done" ? `Refined${st.model ? ` by ${aiModelLabel(st.model)}` : ""} in ${(st.ms / 1000).toFixed(1)} s · figures, dates and codes checked` : "Nothing was changed"}
               </div>
             </div>
             {working && <button type="button" onClick={cancel} className="pmo-focusable" data-enhance-cancel=""
@@ -148,10 +152,11 @@ export function EnhanceAI({ T, supa, token, field, context, value, onApply, chil
 
           {st.phase === "error" && (
             <div style={{ padding: "0 12px 12px" }}>
-              <div style={{ display: "flex", gap: 8, ...TYPE.caption, color: T.textSoft }}><AlertTriangle size={13} color={DATA.warning} style={{ flexShrink: 0, marginTop: 2 }} />{st.msg}</div>
+              {st.no ? <ClaudeAway T={T} no={st.no} onRetry={() => again()} onGemini={() => again(true)} />
+                : <div style={{ display: "flex", gap: 8, ...TYPE.caption, color: T.textSoft }}><AlertTriangle size={13} color={DATA.warning} style={{ flexShrink: 0, marginTop: 2 }} />{st.msg}</div>}
               <div style={{ display: "flex", gap: 6, marginTop: 10, justifyContent: "flex-end" }}>
                 <PanelBtn T={T} onClick={() => setSt(null)}>Close</PanelBtn>
-                <PanelBtn T={T} primary onClick={() => run(cur, cur === orig ? {} : { original: orig })} attr={{ "data-enhance-retry": "" }}><RotateCcw size={12} /> Try again</PanelBtn>
+                {!st.no && <PanelBtn T={T} primary onClick={() => again()} attr={{ "data-enhance-retry": "" }}><RotateCcw size={12} /> Try again</PanelBtn>}
               </div>
             </div>
           )}

@@ -5,6 +5,10 @@
 // project type (budget_type), never "no DF"; refusals are plain and never say "ask the PMO";
 // complaints ("you idiot, I am the PMO admin") get an apology instead of a repeat of the last plan.
 //
+// v45 (1 Jan 2027): Claude Opus 5.6 plans the question and words the free text, and nobody else by itself (the PMO: "everywhere in the portal Claude
+// Opus 5.6 should be used … Gemini should never be used; if Claude is unreachable it should say so and give the option"). Groq is gone. When Claude is
+// unavailable the answer says so (HTTP 503, `unavailable`, `reason`); "Use Gemini" is the same request with gemini: true. The plan is still carried out by code.
+//
 // v41 (29 Sep 2026): open to every role again at the PMO's instruction
 // (PMO_ONLY = false), after the v38/v40 audits. Access is still RLS: a project
 // manager's plan runs over their own projects only, with no cash flow, risk
@@ -72,14 +76,11 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { execute, executeCashflow, executeGap, executeKpi, executeOverview, executePast, executePdds, executeRisks,
   PDD_APPROVED, planSchema, plannerPrompt, validatePlan, vocabOf, type CashRow, type Kpi, type PastRow, type PddRow, type Plan,
-  type Risk, type Row } from "./planner.ts";
+  type Risk, type Row, type Vocab } from "./planner.ts";
 import { quickReply } from "./quick.ts";
+import { type Missing, noAnswer } from "../_shared/claude.ts";
+import { askModel } from "../_shared/google.ts";
 
-const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
-const MODEL    = "openai/gpt-oss-120b";
-const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-// Each Gemini model has its own free quota, so the second is a real fallback.
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const MAX_HISTORY = 8;
 const MAX_QUESTION = 1000;
 const CHARS_PER_TOKEN = 2.0;
@@ -474,77 +475,17 @@ function listBlock(L: Record<string, unknown>, filterText: string, sortNote = ""
 
 
 type Msg = { role: string; content: string };
-type LlmResult = { ok: true; text: string; model: string; tokens: number }
-               | { ok: false; status: number; detail: string };
+type LlmResult = { ok: true; text: string; model: string } | Missing;
 
-async function withTimeout<T>(ms: number, f: (s: AbortSignal) => Promise<T>): Promise<T> {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), ms);
-  try { return await f(ctl.signal); } finally { clearTimeout(t); }
-}
-
-// One Gemini call. `schema` switches on structured JSON output.
-async function geminiCall(model: string, key: string, messages: Msg[], schema?: unknown): Promise<LlmResult> {
-  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
-  const contents = messages.filter((m) => m.role !== "system").map((m) => ({
-    role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-  try {
-    const res = await withTimeout(25000, (signal) => fetch(`${GEMINI_URL}/${model}:generateContent`, {
-      method: "POST", signal,
-      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(system ? { system_instruction: { parts: [{ text: system }] } } : {}),
-        contents,
-        generationConfig: { temperature: 0, maxOutputTokens: 4000,
-          ...(schema ? { responseMimeType: "application/json", responseSchema: schema } : {}) },
-      }),
-    }));
-    if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
-    const out = await res.json();
-    const text = (out?.candidates?.[0]?.content?.parts ?? [])
-      .filter((p: { text?: string; thought?: boolean }) => p.text && !p.thought)
-      .map((p: { text: string }) => p.text).join("").trim();
-    if (!text) return { ok: false, status: 502, detail: `empty (${out?.candidates?.[0]?.finishReason})` };
-    return { ok: true, text, model, tokens: Number(out?.usageMetadata?.totalTokenCount ?? 0) };
-  } catch (e) {
-    return { ok: false, status: 504, detail: String((e as Error).name) };
-  }
-}
-
-async function groqCall(key: string, messages: Msg[], jsonMode = false): Promise<LlmResult> {
-  try {
-    const res = await withTimeout(25000, (signal) => fetch(GROQ_URL, {
-      method: "POST", signal,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json",
-                 "User-Agent": "riphah-pmo-portal/1.0" },
-      body: JSON.stringify({ model: MODEL, messages, max_tokens: 2000, temperature: 0, top_p: 1,
-        seed: 7, reasoning_effort: "low", ...(jsonMode ? { response_format: { type: "json_object" } } : {}) }),
-    }));
-    if (!res.ok) return { ok: false, status: res.status, detail: (await res.text()).slice(0, 300) };
-    const out = await res.json();
-    const text = out?.choices?.[0]?.message?.content?.trim();
-    if (!text) return { ok: false, status: 502, detail: `empty (${out?.choices?.[0]?.finish_reason})` };
-    return { ok: true, text, model: MODEL, tokens: Number(out?.usage?.total_tokens ?? 0) };
-  } catch (e) {
-    return { ok: false, status: 504, detail: String((e as Error).name) };
-  }
-}
-
-// 3.5 Flash Lite on every Gemini key first (two AI Studio projects, each with its
-// own free quota; PMO, 30 Sep 2026), then 3.1 Flash Lite on every key, then Groq.
-async function llm(keys: { gemini: string[]; groq: string | null }, messages: Msg[],
-                   opts: { schema?: unknown; groqJson?: boolean } = {}): Promise<LlmResult> {
-  let last: LlmResult = { ok: false, status: 500, detail: "no model configured" };
-  for (const m of GEMINI_MODELS) for (const [i, k] of keys.gemini.entries()) {
-    last = await geminiCall(m, k, messages, opts.schema);
-    if (last.ok) return last;
-    console.error("gemini", m, `key ${i + 1}`, last.status, last.detail);
-  }
-  if (keys.groq) {
-    last = await groqCall(keys.groq, messages, opts.groqJson);
-    if (!last.ok) console.error("groq", last.status, last.detail);
-  }
-  return last;
+// One question to Claude Opus 5.6 (to Gemini only when the person chose it). `plan`: the lists of the portal; the answer is then the plan as JSON.
+const PLAN_SHAPE = planSchema();
+async function llm(gemini: boolean, messages: Msg[], uid: string, plan?: Vocab): Promise<LlmResult> {
+  const turns = messages.filter((m) => m.role !== "system" && m.content.trim());
+  while (turns[0]?.role === "assistant") turns.shift();
+  const r = await askModel({ job: plan ? "help:plan" : "help:answer", ref: uid, turns, effort: "low", maxTokens: 4000, until: Date.now() + 18_000,
+    system: messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n"), ...(plan ? { schema: gemini ? planSchema(plan) : PLAN_SHAPE } : {}) }, gemini);
+  if (!r.ok) { console.error(r.error); return r; }
+  return { ok: true, model: r.model, text: plan ? JSON.stringify(r.data) : String(r.data.text) };
 }
 
 // v43: E-PDD PDDs (PMO only by RLS) with the date they were approved on E-PDD: by the Head PMO, older ones by the Manager PMO.
@@ -591,7 +532,7 @@ Deno.serve(async (req) => {
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "Sign in required." }, 401);
 
-  let body: { question?: string; history?: { role: string; content: string }[]; dryRun?: boolean };
+  let body: { question?: string; history?: { role: string; content: string }[]; dryRun?: boolean; gemini?: boolean; figuresOnly?: boolean };
   try { body = await req.json(); } catch { return json({ error: "Bad request." }, 400); }
 
   const question = (body.question ?? "").trim();
@@ -635,18 +576,9 @@ Deno.serve(async (req) => {
   const quick = quickReply(question, role);
   if (quick) return json({ answer: quick.answer, headline: null, used: { role, engine: "quick", kind: quick.kind } });
 
-  const admin = createClient(
-    Deno.env.get("SUPABASE_URL")!,
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  );
-  const [{ data: geminiKeys }, { data: groqKey }] = await Promise.all([
-    admin.rpc("get_gemini_keys"), admin.rpc("get_assistant_key")]);
-  const keys = { gemini: (Array.isArray(geminiKeys) ? geminiKeys as string[] : []).filter(Boolean),
-                 groq: (groqKey as string) || null };
-  if (!keys.gemini.length && !keys.groq) {
-    console.error("no assistant key configured");
-    return json({ error: "The assistant is not configured." }, 500);
-  }
+  const gemini = body.gemini === true;
+  const { data: head } = role === "pmo" ? { data: true } : await supa.rpc("is_head_pmo");
+  const unanswered = (m: Missing) => { const no = noAnswer(m, { office: head === true, gemini }); return json(no.body, no.status); };
 
   // ── v35+: plan the question, answer it in code ──────────────────────────
   // Every row this user can see (RLS). A project manager's rows are their own.
@@ -698,13 +630,15 @@ Deno.serve(async (req) => {
     const vocab = vocabOf(allRows, { risk_categories: riskRows.map((r) => String(r.category ?? "")).filter(Boolean),
       months: cashRows.map((c) => String(c.month).slice(0, 7)) });
     const nowPk = pkNow();
-    const planned = await llm(keys, [
+    const planned = await llm(gemini, [
       { role: "system", content: plannerPrompt(vocab,
           `${nowPk.getUTCDate()} ${MONTH_NAMES[nowPk.getUTCMonth()]} ${nowPk.getUTCFullYear()}`, pkToday)
           + "\nReply with the JSON plan only." },
       ...history.slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 600) })),
       { role: "user", content: question },
-    ], { schema: planSchema(vocab), groqJson: true });
+    ], uid, vocab);
+    // No plan because Claude is unavailable: say so. (An unusable plan goes on to the free answer below.)
+    if (!planned.ok && planned.code !== "answer") return unanswered(planned);
     if (planned.ok) {
       try { plan = validatePlan(JSON.parse(planned.text), vocab); planModel = planned.model; }
       catch { console.error("plan not JSON", planned.text.slice(0, 200)); }
@@ -740,6 +674,8 @@ Deno.serve(async (req) => {
     if (dryRun) return json({ dryRun: true, plan, answer, headline: res.headline, used });
     return json({ answer, headline: res.headline, used });
   }
+  // The `ai` function wants only what the code computed; everything else it answers itself, from more than this function knows.
+  if (body.figuresOnly === true) return json({ answer: "", headline: null, used: { role, engine: "none", ...(plan ? { plan } : {}) } });
   // Greetings, how-to and anything else (or no plan at all): the v34 path below.
 
   const recentUser = history.filter((m) => m.role === "user").slice(-2)
@@ -1237,21 +1173,11 @@ Deno.serve(async (req) => {
     return faults;
   };
 
-  let last = "";
   let corrected = false;
-  let tokensUsed = 0;
   for (let attempt = 0; attempt < 3; attempt++) {
     {
-      const out = await llm(keys, messages);
-      if (!out.ok) {
-        last = out.status === 429 || out.status === 503
-          ? "The assistant is busy right now — please wait a moment and try again."
-          : out.status === 504 ? "That took too long — please try a narrower question."
-          : "The assistant could not answer that.";
-        if (attempt === 0) { await new Promise((r) => setTimeout(r, 1500)); continue; }
-        return json({ error: last }, out.status === 429 ? 503 : 502);
-      }
-      tokensUsed += out.tokens;
+      const out = await llm(gemini, messages, uid);
+      if (!out.ok) return unanswered(out);
       used.model = out.model;
       const raw = out.text;
 
@@ -1261,7 +1187,7 @@ Deno.serve(async (req) => {
       if (leak) {
         console.error("blocked answer, leaked marker:", leak);
         return json({ answer: REFUSAL, headline: null,
-                      used: { ...used, blocked: leak }, tokens: tokensUsed });
+                      used: { ...used, blocked: leak } });
       }
 
       const faults = checkAnswer(prose);
@@ -1287,8 +1213,8 @@ Deno.serve(async (req) => {
       }
       if (computedHeadline) used.headline_computed = true;
 
-      return json({ answer: prose || raw, headline: final, used, tokens: tokensUsed });
+      return json({ answer: prose || raw, headline: final, used });
     }
   }
-  return json({ error: last || "The assistant could not answer." }, 502);
+  return json({ error: "The assistant could not answer." }, 502);
 });

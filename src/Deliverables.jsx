@@ -5,6 +5,9 @@ import { Button, CAN_HOVER, EmptyState } from "./ui.jsx";
 import { Dialog, GoldButton, fmtM, goldText } from "./ds.jsx";
 import { brandSerif } from "./brandSerif.js";
 import { canEditPmo } from "./headView.js";
+import { ClaudeAway, claudeAway } from "./ai/ClaudeAway.jsx";
+import { readOnce, isBeingRead } from "./ai/readOnce.js";
+import { aiModelLabel } from "./ai/modelName.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    DELIVERABLES (PMO, 6 Oct 2026)
@@ -102,6 +105,7 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
   const [err, setErr]     = useState(null);
   const [busy, setBusy]   = useState(null);      // id being saved, or "read" / "confirm"
   const [msg, setMsg]     = useState(null);
+  const [away, setAway]   = useState(null);      // Claude gave no answer about the charter
   const [edit, setEdit]   = useState(null);      // row being edited by the PMO ({} = new)
   const [showAside, setShowAside] = useState(false);
   const [hover, setHover] = useState(null);
@@ -164,20 +168,31 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
     setBusy(null);
   };
 
-  const readCharter = async () => {
-    setBusy("read"); setErr(null); setMsg(null);
+  const charterKey = `charter:${projectId}`;
+  const readCharter = async (gemini) => {
+    setBusy("read"); setErr(null); setAway(null); setMsg("Reading the charter… usually under a minute, up to two.");
+    let said = null;
     try {
-      const r = await supa("/functions/v1/deliverables-extract", { method:"POST", body: JSON.stringify({ project_id: projectId }) },
-                           session.access_token);
-      const res = r?.results?.[0] || {};
-      if (res.error) setErr(`The charter could not be read: ${res.error}`);
-      else if (res.skipped) setMsg(`Not read: ${res.skipped}.`);
-      else setMsg(res.items?.length ? `${res.items.length} items read from ${res.file}. Check them, then confirm.`
-                                    : `Nothing found in ${res.file}${res.note ? `: ${res.note}` : "."}`);
+      const times = (rs) => (Array.isArray(rs) ? rs : []).filter(r => r.source === "charter").map(r => r.updated_at || "").sort().pop() || null;
+      const r = await readOnce(charterKey,
+        () => supa("/functions/v1/deliverables-extract", { method:"POST", body: JSON.stringify({ project_id: projectId, ...(gemini ? { gemini: true } : {}) }) },
+                   session.access_token),
+        () => supa(`/rest/v1/project_deliverables?project_id=eq.${projectId}&source=eq.charter&select=source,updated_at&order=updated_at.desc&limit=1`, {}, session.access_token).then(times),
+        times(rows));
+      const no = claudeAway(r), res = r?.results?.[0] || {};
+      if (no) setAway(no);
+      else if (r?.ok === false) setErr(r.error || "The charter could not be read.");
+      else if (r?.found) said = "The charter was read. Check the items, then confirm.";
+      else if (res.skipped) said = `Not read: ${res.skipped}.`;
+      else if (res.error) setErr(`The charter could not be read: ${res.error}`);
+      else said = res.items?.length ? `${res.items.length} items read from ${res.file}${res.model ? ` by ${aiModelLabel(res.model)}` : ""}. Check them, then confirm.`
+                                    : `Nothing found in ${res.file}${res.note ? `: ${res.note}` : "."}`;
       await load();
-    } catch (e) { setErr(e.message || "The charter could not be read."); }
-    setBusy(null);
+    } catch (e) { const no = claudeAway(e); if (no) setAway(no); else setErr(e.message || "The charter could not be read."); }
+    setMsg(said); setBusy(null);
   };
+  // Left during a reading and opened again: wait for that one.
+  useEffect(() => { if (isPMO && isBeingRead(charterKey)) readCharter(); }, [charterKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const confirmAll = async () => {
     setBusy("confirm"); setErr(null);
@@ -259,7 +274,7 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
         {isPMO && (
           <div style={{ marginLeft:"auto", display:"flex", gap:SP.sm, flexWrap:"wrap" }}>
             {!fromPdd && (
-              <Button T={T} size="sm" variant="ghost" icon={Sparkles} onClick={readCharter} loading={busy === "read"}>
+              <Button T={T} size="sm" variant="ghost" icon={Sparkles} onClick={() => readCharter()} loading={busy === "read"}>
                 {active.some(r => r.source === "charter") ? "Read the charter again" : "Read the charter"}
               </Button>
             )}
@@ -281,6 +296,7 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
       )}
       {msg && <div style={{ fontSize:12.5, color:T.muted, marginBottom:SP.sm }}>{msg}</div>}
       {err && <div style={{ fontSize:12.5, color:T.textOf(DATA.danger), marginBottom:SP.sm }}>{err}</div>}
+      <ClaudeAway T={T} no={away} onRetry={() => readCharter()} onGemini={() => readCharter(true)} style={{ marginBottom:SP.md }} />
 
       {active.length === 0 ? (
         <div data-empty="deliverables" style={{ borderRadius:R.lg, border:`1px dashed ${T.borderStrong}`, background:T.surfaceRaised }}>
@@ -291,7 +307,7 @@ export function ProjectDeliverables({ T, session, supa, projectId, canUpdate, is
               : "Everything this project has to buy or hand over, item by item. The PMO will list them from the project's charter."}
             action={isPMO ? (
               <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", justifyContent:"center" }}>
-                {!fromPdd && <GoldButton T={T} size="sm" icon={Sparkles} onClick={readCharter} loading={busy === "read"}>Read the charter</GoldButton>}
+                {!fromPdd && <GoldButton T={T} size="sm" icon={Sparkles} onClick={() => readCharter()} loading={busy === "read"}>Read the charter</GoldButton>}
                 <Button T={T} size="sm" variant="ghost" icon={Plus} onClick={() => setEdit({})}>Add item</Button>
               </div>) : null} />
         </div>

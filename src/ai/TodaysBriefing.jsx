@@ -12,6 +12,7 @@ import { brandSerif } from "../brandSerif.js";
 import { canEditPmo } from "../headView.js";
 import { aiCall } from "../aiApi.js";
 import { AiBadge, AiStatePill, AiThinking, SourceChip, aiTokens, aiStamp, fmtAiMs, aiModelLabel } from "../aikit.jsx";
+import { ClaudeAway, claudeAway } from "./ClaudeAway.jsx";
 import { pktToday, pktDay, briefingScope, toneColor, normSource, loadAttachments, openAttachment } from "./aiData.js";
 
 let cssDone = false;
@@ -47,7 +48,7 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, c
   const canRefresh = canEditPmo(session);
   const [open, setOpen] = useState(false);
   useEffect(() => { setOpen(false); }, [closeKey]);
-  const [state, setState] = useState({ phase: "loading" });   // loading | ready | error
+  const [state, setState] = useState({ phase: "loading" });   // loading | ready | error; no = Claude gave no answer (claudeAway)
   const [startedAt, setStartedAt] = useState(Date.now());
   const [refreshing, setRefreshing] = useState(false);
   const [atts, setAtts] = useState({});
@@ -55,10 +56,11 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, c
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
-  const load = useCallback(async (refresh = false) => {
+  // by: "Claude" or "Gemini" when a person pressed Try again or Use Gemini. Only then can the request carry gemini.
+  const load = useCallback(async (refresh = false, by = "") => {
     if (!session?.access_token || !scope) return;
     setStartedAt(Date.now());
-    if (refresh) setRefreshing(true); else setState({ phase: "loading" });
+    if (refresh) setRefreshing(true); else setState({ phase: "loading", by });
     try {
       let row = null;
       if (!refresh) {
@@ -67,15 +69,15 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, c
         row = Array.isArray(rows) && rows[0] ? rows[0] : null;
       }
       if (!row) {
-        const j = await aiCall(supa, session.access_token, "briefing", refresh ? { refresh: true } : {});
+        const j = await aiCall(supa, session.access_token, "briefing", { ...(refresh ? { refresh: true } : {}), ...(by === "Gemini" ? { gemini: true } : {}) });
         row = { content: j.content, model: j.model, ms: j.ms, created_at: j.content?.as_of || new Date().toISOString() };
       }
       if (!alive.current) return;
       setState({ phase: "ready", row });
     } catch (e) {
       if (!alive.current) return;
-      if (refresh) setState(s => s.phase === "ready" ? { ...s, refreshError: e.message } : { phase: "error", error: e.message });
-      else setState({ phase: "error", error: e.message });
+      const no = claudeAway(e);
+      setState(s => refresh && s.phase === "ready" ? { ...s, refreshError: e.message, no } : { phase: "error", error: e.message, no });
     } finally { if (alive.current) setRefreshing(false); }
   }, [session?.access_token, scope, supa]);
 
@@ -145,13 +147,18 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, c
               fontSize: isCompact ? 16 : 19, lineHeight:1.3, color:T.text,
               ...(open ? {} : { whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis" }) }}>{content.headline}</h2>
           )}
-          {state.phase === "error" && (
+          {state.phase === "loading" && state.by && !open && (
+            <div role="status" style={{ marginTop:3, ...TYPE.bodySm, color:T.muted }}>{state.by} is writing today's briefing…</div>
+          )}
+          {state.phase === "error" && !state.no && (
             <div role="status" data-ai-briefing-error="" style={{ display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap", marginTop:3,
               ...TYPE.bodySm, color:T.muted }}>
               <span style={{ minWidth:0 }}>Today's briefing is not available right now. The figures below are live as always.</span>
               <Button T={T} size="sm" variant="ghost" icon={RefreshCw} onClick={() => load(false)}>Try again</Button>
             </div>
           )}
+          {state.phase === "error" && <ClaudeAway T={T} no={state.no} compact style={{ marginTop:6 }}
+            onRetry={() => load(false, "Claude")} onGemini={() => load(false, "Gemini")} />}
         </div>
         {!open && !isCompact && state.phase === "ready" && items.length > 0 && (
           <span aria-label={`${counts.bad} need action, ${counts.warn} to watch, ${counts.good} on track`}
@@ -230,9 +237,11 @@ export function TodaysBriefing({ T, session, supa, onSelectProject, isCompact, c
             <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:SP.sm, ...TYPE.caption, color:T.muted }}>
               {isCompact && <AiStatePill T={T} state={refreshing ? "working" : "unchecked"} label={refreshing ? "Refreshing" : "AI · not checked"} />}
               <span>Written by the assistant from the portal's own figures{[aiModelLabel(state.row?.model), fmtAiMs(state.row?.ms)].filter(Boolean).length ? " · " + [aiModelLabel(state.row?.model), fmtAiMs(state.row?.ms)].filter(Boolean).join(" · ") : ""}</span>
-              {state.refreshError && <span style={{ color:T.danger }}>Refresh failed: {state.refreshError}</span>}
+              {state.refreshError && !state.no && <span style={{ color:T.danger }}>Refresh failed: {state.refreshError}</span>}
             </div>
           )}
+          {state.phase === "ready" && <ClaudeAway T={T} no={state.no} compact busy={refreshing} style={{ marginTop:SP.sm }}
+            onRetry={() => load(true, "Claude")} onGemini={() => load(true, "Gemini")} />}
         </div>
       )}
     </section>

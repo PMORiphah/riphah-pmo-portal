@@ -4,6 +4,7 @@ import { TYPE, R, MOTION } from "../theme.js";
 import { AssistantAvatar } from "../AssistantAvatar.jsx";
 import { AiBadge, AiStatePill, aiTokens, fmtAiMs, aiModelLabel } from "../aikit.jsx";
 import { aiCall } from "../aiApi.js";
+import { ClaudeAway, claudeAway } from "./ClaudeAway.jsx";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    DRAFT WITH AI (Super AI, preview only; PMO only, never the Head PMO)
@@ -68,7 +69,7 @@ const ownFields = (f, fields) => f && typeof f === "object" && fields
 
 export default function DraftAI({ T, supa, token, kind, label, projectId, pastProjectId, context, onApply, fields,
   disabled, disabledReason, saveHint = "Nothing is sent or saved until you press Save.", copyOnly = false, align = "left", style }) {
-  const [st, setSt] = useState(null);        // null | {phase:"work", t0} | {phase:"done", text, ms, model} | {phase:"error", msg}
+  const [st, setSt] = useState(null);        // null | {phase:"work", t0} | {phase:"done", text, ms, model} | {phase:"error", msg, no}
   const [now, setNow] = useState(0);
   const [undo, setUndo] = useState(null);    // { fn, note } after Use this, for 10 s
   const [copied, setCopied] = useState(false);
@@ -79,7 +80,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
   useEffect(() => { if (!working) return; const id = setInterval(() => setNow(performance.now()), 100); return () => clearInterval(id); }, [working]);
   useEffect(() => () => { ctl.current?.abort(); clearTimeout(undoT.current); }, []);
 
-  const run = async () => {
+  const run = async (gemini) => {
     ctl.current?.abort();
     const c = new AbortController(); ctl.current = c;
     const t0 = performance.now(); setNow(t0); setUndo(null); setCopied(false);
@@ -90,6 +91,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
       if (pastProjectId) body.past_project_id = pastProjectId;
       const ctx = typeof context === "function" ? context() : context;
       if (ctx) body.context = ctx;
+      if (gemini) body.gemini = true;
       const r = await aiCall(supa, token, "draft", body, { signal: c.signal });
       if (c.signal.aborted) return;
       const text = String(r.text || "").trim();
@@ -98,7 +100,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
     } catch (e) {
       if (c.signal.aborted) return;
       const m = String(e?.message || e || "");
-      setSt({ phase: "error", msg: /^HTTP \d+$|fetch|network/i.test(m) || !m ? "The assistant could not write a draft right now." : m });
+      setSt({ phase: "error", no: claudeAway(e), msg: /^HTTP \d+$|fetch|network/i.test(m) || !m ? "The assistant could not write a draft right now." : m });
     }
   };
   const cancel = () => { ctl.current?.abort(); setSt(null); };
@@ -130,7 +132,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
         @media (prefers-reduced-motion: reduce) { .dr-panel { animation: none !important } .dr-btn:hover, .dr-chip:hover { transform: none !important } }
       `}</style>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: align === "right" ? "flex-end" : "flex-start" }}>
-        <button type="button" onClick={run} disabled={working || disabled} data-draft-btn={kind}
+        <button type="button" onClick={() => run()} disabled={working || disabled} data-draft-btn={kind}
           className="pmo-focusable dr-btn" title={disabled && !working ? disabledReason : working ? "Drafting: Cancel stops it" : "Draft with the PMO assistant"}
           aria-label={working ? "Drafting" : `${label} with the assistant`}
           style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "5px 12px 5px 9px", borderRadius: R.pill,
@@ -188,10 +190,11 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
 
           {st.phase === "error" && (
             <div style={{ padding: "0 12px 12px" }}>
-              <div role="alert" style={{ display: "flex", gap: 8, ...TYPE.caption, color: T.textSoft }}><AlertTriangle size={13} color={T.warning} style={{ flexShrink: 0, marginTop: 2 }} />{st.msg}</div>
+              {st.no ? <ClaudeAway T={T} no={st.no} onRetry={() => run()} onGemini={() => run(true)} />
+                : <div role="alert" style={{ display: "flex", gap: 8, ...TYPE.caption, color: T.textSoft }}><AlertTriangle size={13} color={T.warning} style={{ flexShrink: 0, marginTop: 2 }} />{st.msg}</div>}
               <div style={{ display: "flex", gap: 6, marginTop: 10, justifyContent: "flex-end" }}>
                 <PanelBtn T={T} onClick={() => setSt(null)}>Close</PanelBtn>
-                <PanelBtn T={T} primary onClick={run} attr={{ "data-draft-retry": "" }}><RotateCcw size={12} /> Try again</PanelBtn>
+                {!st.no && <PanelBtn T={T} primary onClick={() => run()} attr={{ "data-draft-retry": "" }}><RotateCcw size={12} /> Try again</PanelBtn>}
               </div>
             </div>
           )}
@@ -200,7 +203,7 @@ export default function DraftAI({ T, supa, token, kind, label, projectId, pastPr
             <div style={{ padding: "0 12px 12px" }}>
               <ScrollText T={T}>{st.text}</ScrollText>
               <div style={{ display: "flex", gap: 6, marginTop: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                <PanelBtn T={T} onClick={run} attr={{ "data-draft-retry": "" }}><RotateCcw size={12} /> Try again</PanelBtn>
+                <PanelBtn T={T} onClick={() => run()} attr={{ "data-draft-retry": "" }}><RotateCcw size={12} /> Try again</PanelBtn>
                 {copyOnly ? <>
                   <PanelBtn T={T} onClick={() => setSt(null)} attr={{ "data-draft-keep": "" }}><X size={12} /> Close</PanelBtn>
                   <PanelBtn T={T} primary onClick={copy} attr={{ "data-draft-copy": "" }}>{copied ? <Check size={12} /> : <Copy size={12} />} {copied ? "Copied" : "Copy"}</PanelBtn>

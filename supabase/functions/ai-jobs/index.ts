@@ -1,4 +1,5 @@
-// AI knowledge jobs (21 Dec 2026, PMO-approved). Claude (Opus 5.5) reads the portal's documents and photos once,
+// AI knowledge jobs (21 Dec 2026, PMO-approved), all finished and not scheduled: what is new since then is read by daily-check. Started
+// again by hand, they ask Claude Opus 5.6 (1 Jan 2027). Claude read the portal's documents and photos once (Opus 5.5),
 // writes an AI brief per project, drafts risk suggestions and second readings of PDDs. Results go to the tables of
 // migration 20261221_ai_knowledge.sql, every call is logged in ai_usage with its cost, and all runs stop at the
 // spend cap. The model never does arithmetic for the portal: it only quotes figures that are printed or given.
@@ -9,7 +10,7 @@ import { AwsClient } from "npm:aws4fetch@1.0.20";
 import { unzipSync, strFromU8 } from "npm:fflate@0.8.2";
 import * as XLSX from "npm:xlsx@0.18.5";
 
-const MODEL = "claude-opus-5-5";
+const MODEL = "claude-opus-5-6";
 const PRICE = { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 }; // USD per million tokens
 const CAP_USD = Number(Deno.env.get("AI_JOBS_CAP_USD") ?? "97"); // all Claude spend since SINCE, UI included (credit $100)
 const SINCE = "2026-12-21T00:00:00Z";

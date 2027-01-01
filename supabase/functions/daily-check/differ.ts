@@ -1,0 +1,68 @@
+// A paper that the PMO has confirmed is read once more by Claude: what does it read otherwise? Only figures, dates and names are compared, in code; how a
+// text is worded is no difference. Pure, no Deno APIs (test: scripts/check/differ.ts).
+type Row = Record<string, unknown>;
+export type Difference = { field: string; kept: string; claude: string };
+
+const NONE = "—", MOST = 12;
+const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Row[];
+const num = (v: unknown) => v == null || v === "" || !isFinite(Number(v)) ? null : Number(v);
+const fmt = (n: number | null) => n == null ? NONE : n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const day = (v: unknown) => { const s = String(v ?? "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null; };
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmtDay = (s: string | null) => s ? `${Number(s.slice(8))} ${MONTHS[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : NONE;
+const text = (v: unknown, max = 90) => { const s = String(v ?? "").replace(/\s+/g, " ").trim(); return s.length > max ? s.slice(0, max - 1) + "…" : s; };
+/** A company's name without what is written one way or another: "M/s. ABC Traders (Pvt) Ltd" = "ABC Traders". */
+const firm = (v: unknown) => String(v ?? "").toLowerCase().replace(/\bm\s*\/\s*s\b\.?|\bmessrs\b\.?|\b(pvt|private|ltd|limited|company|co|inc|llc|smc)\b\.?/g, " ").replace(/&/g, "and").replace(/[^\p{L}\d]/gu, "");
+const sameFirm = (a: unknown, b: unknown) => { const x = firm(a), y = firm(b); return x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))); };
+/** A subject without "Re:", "Fw:" and signs. */
+const subject = (v: unknown) => String(v ?? "").toLowerCase().replace(/^(\s*(re|fw|fwd)\s*:)+/, "").replace(/[^\p{L}\d]/gu, "");
+const near = (a: number | null, b: number | null) => a === b || (a != null && b != null && Math.abs(a - b) <= 1);
+
+class Found {
+  list: Difference[] = [];
+  add(field: string, kept: string, claude: string) { if (kept !== claude) this.list.push({ field, kept: text(kept), claude: text(claude) }); }
+  money(field: string, kept: unknown, claude: unknown) { const a = num(kept), b = num(claude); if (!near(a, b)) this.add(field, fmt(a), fmt(b)); }
+  date(field: string, kept: unknown, claude: unknown) { const a = day(kept), b = day(claude); if (a !== b) this.add(field, fmtDay(a), fmtDay(b)); }
+  /** Lines: how many, then their amounts; the same lines in another order are the same lines. */
+  lines(what: string, kept: { name: unknown; amount: number | null }[], claude: { name: unknown; amount: number | null }[]) {
+    if (kept.length !== claude.length) { this.add(`Number of ${what}s`, String(kept.length), String(claude.length)); return; }
+    const sorted = (l: typeof kept) => l.map((x) => x.amount ?? -1).sort((a, b) => a - b), a = sorted(kept), b = sorted(claude);
+    if (a.every((x, i) => near(x, b[i]))) return;
+    kept.forEach((k, i) => { if (!near(k.amount, claude[i].amount)) this.add(`${what[0].toUpperCase()}${what.slice(1)} ${i + 1}: ${text(k.name || claude[i].name, 60)}`, fmt(k.amount), fmt(claude[i].amount)); });
+  }
+  done(): Difference[] { const more = this.list.length - MOST; return more > 0 ? [...this.list.slice(0, MOST), { field: "And", kept: NONE, claude: `${more} more` }] : this.list; }
+}
+
+/** A comparative statement: a pmo_pr_documents row beside Claude's cleaned reading. */
+export function csDiffers(kept: Row, now: Row): Difference[] {
+  const f = new Found(), was = (kept.reading ?? {}) as Row, is = (now.reading ?? {}) as Row;
+  f.money("Total", kept.total_amount ?? was.total_amount, now.total_amount);
+  const a = kept.approved_vendor ?? was.approved_vendor, b = now.approved_vendor;
+  if (!sameFirm(a, b)) f.add("Approved vendor", text(a) || NONE, text(b) || NONE);
+  f.date("Date", was.cs_date, is.cs_date);
+  const line = (x: Row) => ({ name: x.name, amount: num(x.amount) });
+  if (kept.reading) f.lines("item", rows(was.items).map(line), rows(is.items).map(line));
+  for (const v of rows(was.vendors)) { const w = rows(is.vendors).find((x) => sameFirm(x.name, v.name)); if (w) { if (!sameFirm(v.name, a)) f.money(`Quotation of ${text(v.name, 60)}`, v.total, w.total); } else if (!sameFirm(v.name, a)) f.add("Vendor compared", text(v.name), NONE); }
+  return f.done();
+}
+/** The screenshot of a "PR released" email. */
+export function emailDiffers(kept: Row, now: Row): Difference[] {
+  const f = new Found(), was = (kept.reading ?? {}) as Row, is = (now.reading ?? {}) as Row;
+  f.date("PR released on", kept.released_on ?? was.sent_date, now.released_on);
+  const a = kept.email_subject ?? was.subject, b = now.email_subject;
+  if (a && b && subject(a) !== subject(b)) f.add("Subject", text(a), text(b));
+  if (was.amount != null && is.amount != null) f.money("Amount", was.amount, is.amount);
+  const pr = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+  if (pr(was.pr_number) && pr(is.pr_number) && pr(was.pr_number) !== pr(is.pr_number)) f.add("PR number", text(was.pr_number), text(is.pr_number));
+  return f.done();
+}
+/** A project change request: a project_pcrs row beside Claude's cleaned reading. */
+export function pcrDiffers(kept: Row, now: Row): Difference[] {
+  const f = new Found();
+  f.date("Date of the PCR", kept.pcr_date, now.pcr_date);
+  f.money("Baseline budget", kept.baseline_cost, now.baseline_cost); f.money("Additional cost", kept.additional_cost, now.additional_cost); f.money("Revised budget", kept.revised_cost, now.revised_cost);
+  f.date("Start date", kept.start_date, now.start_date); f.date("Finish date", kept.finish_date, now.finish_date);
+  const line = (x: Row) => ({ name: x.item, amount: num(x.total) });
+  f.lines("deliverable", rows(kept.deliverables).map(line), rows(now.deliverables).map(line));
+  return f.done();
+}
