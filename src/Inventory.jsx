@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
 import { Boxes, Search, Download, Upload, ChevronDown, ChevronRight, X, ExternalLink, PackageCheck, Truck, Wrench, Building2, Users, FileText, SlidersHorizontal, BarChart3, Package, HardHat, MapPin, Tag, Receipt } from "lucide-react";
 import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Input, Select, Modal, CAN_HOVER, useViewport } from "./ui.jsx";
@@ -132,7 +132,8 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
       }
       // Names and sites; without the setting the codes still show and every line reads "Not assigned".
       const st = await supa(`/rest/v1/settings?key=eq.${SETTING}&select=value`, {}, session.access_token).catch(() => []);
-      const cs = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`, {}, session.access_token).catch(() => []);
+      // Without the class rules every figure by class would be wrong: that is said, not shown.
+      const cs = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`, {}, session.access_token);
       setClassRules((Array.isArray(cs) && cs[0]?.value) || null);
       const m = (Array.isArray(st) && st[0]?.value) || {};
       setMap(m);
@@ -167,16 +168,16 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   const set = (k, v) => { setF(s => ({ ...s, [k]: v })); setLimit({}); };
   // PMO: put one line in another class (kept in the rules setting under lines["PO/item"]); null = back to the rules.
-  const rulesRef = useRef(null); rulesRef.current = classRules;   // the latest rules, also for an Undo from a toast
   const reclassify = async (r, cls) => {
-    const base = rulesRef.current || {};
+    // The newest rules, not those of this page: a colleague's import may have taught new material groups since it was opened.
+    const now = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`, {}, session.access_token), base = now?.[0]?.value;
+    if (!base) throw new Error("not saved");
     const lines = { ...(base.lines || {}) };
     if (cls) lines[lineKey(r)] = cls; else delete lines[lineKey(r)];
     const next = { ...base, lines };
     const res = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}`, { method: "PATCH", headers: { Prefer: "return=representation" },
       body: JSON.stringify({ value: next }) }, session.access_token);
     if (!Array.isArray(res) || !res.length) throw new Error("not saved");
-    rulesRef.current = next;
     setClassRules(next);
   };
   const opts = useMemo(() => {

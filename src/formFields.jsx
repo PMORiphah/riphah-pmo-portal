@@ -6,8 +6,8 @@ import { ChevronDown, Search, Check } from "lucide-react";
 import { TYPE, R, SP, FONT } from "./theme.js";
 import { readMoney, toNumber } from "./projectDefaults.js";
 
-/** items: [{ value, label, code, hint, group }]. Type to search name, code or hint. */
-export function SearchSelect({ T, value, items, onChange, placeholder = "Chooseâ€¦", searchPlaceholder = "Searchâ€¦", edge, style, ...rest }) {   // edge: another border colour
+/** items: [{ value, label, code, hint, group }]. Type to search name, code or hint. edge = another border colour; wrap = a long name takes a second line. */
+export function SearchSelect({ T, value, items, onChange, placeholder = "Chooseâ€¦", searchPlaceholder = "Searchâ€¦", edge, wrap, style, ...rest }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState(""), [cur, setCur] = useState(0), [rect, setRect] = useState(null);
   const btn = useRef(null), pop = useRef(null), inp = useRef(null);
   const picked = items.find((i) => String(i.value) === String(value || ""));
@@ -17,6 +17,8 @@ export function SearchSelect({ T, value, items, onChange, placeholder = "Chooseâ
   }, [items, q]);
   const place = useCallback(() => {
     const r = btn.current?.getBoundingClientRect(); if (!r) return;
+    const box = btn.current.closest(".pmo-scroll")?.getBoundingClientRect();      // scrolled out of its window: the list goes too
+    if (box && (r.bottom < box.top || r.top > box.bottom)) { setOpen(false); return; }
     const w = Math.min(Math.max(r.width, 320), window.innerWidth - 16), below = window.innerHeight - r.bottom - 12, above = r.top - 12;
     const up = below < 260 && above > below, h = Math.min(360, up ? above : below);
     setRect({ left: Math.max(8, Math.min(r.left, window.innerWidth - w - 8)), width: w, maxHeight: h, ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }) });
@@ -36,7 +38,7 @@ export function SearchSelect({ T, value, items, onChange, placeholder = "Chooseâ
     else if (e.key === "ArrowUp") { e.preventDefault(); setCur((c) => Math.max(0, c - 1)); }
     else if (e.key === "Enter") { e.preventDefault(); pick(list[cur]); }
     else if (e.key === "Escape") { e.preventDefault(); setOpen(false); btn.current?.focus({ preventScroll: true }); }
-    else if (e.key === "Tab") setOpen(false);
+    else if (e.key === "Tab") { setOpen(false); btn.current?.focus({ preventScroll: true }); }      // the browser goes on from the field
   };
   let group = null;
   return (
@@ -45,7 +47,7 @@ export function SearchSelect({ T, value, items, onChange, placeholder = "Chooseâ
         onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); setOpen(true); } }}
         style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer", background: T.inputBg,
           border: `1px solid ${open ? T.inputFocus : edge || T.inputBorder}`, borderRadius: R.sm, padding: "9px 11px", font: `400 13px ${FONT.body}`, color: picked ? T.text : T.muted, ...style }}>
-        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{picked ? picked.label : placeholder}</span>
+        <span style={{ flex: 1, minWidth: 0, ...(wrap ? { overflowWrap: "anywhere", lineHeight: 1.35 } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{picked ? picked.label : placeholder}</span>
         {picked?.code && <span style={{ ...TYPE.caption, color: T.muted, fontVariantNumeric: "tabular-nums" }}>{picked.code}</span>}
         <ChevronDown size={14} color={T.muted} style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : "none", transition: "transform .18s ease" }} />
       </button>
@@ -65,7 +67,7 @@ export function SearchSelect({ T, value, items, onChange, placeholder = "Chooseâ
               const on = String(it.value) === String(value || "");
               return (
                 <div key={it.value || "none"}>
-                  {head && <div style={{ ...TYPE.label, color: T.muted, padding: "9px 10px 4px" }}>{head}</div>}
+                  {head && <div onMouseDown={(e) => e.preventDefault()} style={{ ...TYPE.label, color: T.muted, padding: "9px 10px 4px" }}>{head}</div>}
                   <div role="option" aria-selected={on} data-i={i} data-value={it.value} onMouseEnter={() => setCur(i)} onClick={() => pick(it)}
                     style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 40, padding: "6px 10px", borderRadius: R.sm, cursor: "pointer", background: i === cur ? T.rowHover : "transparent" }}>
                     <span style={{ flex: 1, minWidth: 0 }}>
