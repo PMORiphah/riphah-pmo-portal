@@ -146,9 +146,10 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
   const input = useRef(null), fixBox = useRef(null), box = useRef(null), there = useRef(true);      // there: this window is still open
   useEffect(() => { there.current = true; return () => { there.current = false; }; }, []);
   // A step that takes the pressed button away, or switches it off, leaves the keyboard nowhere, and Tab would go on behind the window.
+  // Whoever types somewhere else meanwhile (the search, the assistant) keeps it.
   useEffect(() => {
     const win = box.current?.closest('[role="dialog"]'), at = document.activeElement;
-    if (win && (!win.contains(at) || at.matches(":disabled"))) win.focus({ preventScroll: true });
+    if (win && (!at || at === document.body || (win.contains(at) && at.matches(":disabled")))) win.focus({ preventScroll: true });
   }, [step]);
   const tok = session.access_token;
   // supa() hands out {} for an answer that broke off half-way: never take it for an empty list.
@@ -257,13 +258,20 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
       const res = { added: plan.add.length, updated: updated.length, deleted: plan.markDeleted.length, missing: plan.markMissing.length };
       const told = { networks: [...read.networks.map(n => n.net), ...(fix || [])].filter(n => picked[n]).map(n => `${n}: ${picked[n] === SKIP ? "left out" : picked[n]}`),
         material_groups: Object.entries(learnt.groups).map(([g, c]) => `${g}: ${CLASS_LABEL[c] || c}`), profit_centres: Object.entries(learnt.centres).map(([pc, c]) => `${pc}: ${[c.name, c.site].filter(Boolean).join(", ")}`) };
-      const line = () => write("activity_log", "POST", {
+      const entry = {
         actor_id: session.user_id, actor_name: session.full_name || session.username, actor_role: session.role,
         action: "import", entity_type: "inventory_items", entity_id: null,
         summary: `Inventory import from ${name} (${read.fiscalYears.join(", ")}): ${res.added} new, ${res.updated} updated, ${res.deleted} deleted in SAP, ${res.missing} not in the sheet`,
         details: { ...res, unchanged: plan.unchanged, left_out: plan.leftOut, fiscal_years: read.fiscalYears, filename: name,
           ...Object.fromEntries(Object.entries(told).filter(([, l]) => l.length).map(([k, l]) => [k, l.join("; ")])) },
-      }).then(() => true, () => false);
+      };
+      // One line for one import: before a second try it looks whether only the answer was lost the first time.
+      const line = async (again) => {
+        try {
+          if (!again || !(await get(`activity_log?select=id&summary=eq.${encodeURIComponent(entry.summary)}&created_at=gt.${encodeURIComponent(sheet.asOf || "2026-01-01")}&limit=1`)).length) await write("activity_log", "POST", entry);
+          return true;
+        } catch { return false; }
+      };
       const logged = await line();
       setPct(100); setResult({ ...res, logged, line }); setStep("done");
       tell({ tone: "success", title: "The import is finished", message: `${fmt(res.added)} new, ${fmt(res.updated)} updated, ${fmt(res.deleted)} deleted in SAP.${logged ? "" : " Only its line for the Activity Log could not be saved."}` });
@@ -485,9 +493,9 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
               {fmt(result.added)} new · {fmt(result.updated)} updated · {fmt(result.deleted)} marked deleted in SAP · {fmt(result.missing)} marked not in the sheet.
               <br />It now holds {fmt(after.then.lines)} lines for PKR {fmtM(after.then.total)}, of which {fmtM(after.then.open)} is still to arrive.
               <br />{result.logged ? "The Activity Log has a line for this import." : <>{result.again ? "The line for the Activity Log could still not be saved." : "Only the line for the Activity Log could not be saved."}{" "}
-                <Link T={T} onClick={async () => {      // one line for one import, however often it is pressed
+                <Link T={T} onClick={async () => {
                   if (result.trying) return;
-                  setResult(r => ({ ...r, trying: true })); const logged = await result.line(); setResult(r => ({ ...r, logged, trying: false, again: true })); if (logged) onDone?.();
+                  setResult(r => ({ ...r, trying: true })); const logged = await result.line(true); setResult(r => ({ ...r, logged, trying: false, again: true })); if (logged) onDone?.();
                 }}>{result.trying ? "Saving…" : "Try again"}</Link></>}
             </div>
           </div>
