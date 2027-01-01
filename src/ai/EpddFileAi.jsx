@@ -10,7 +10,7 @@ import { AiBadge, AiStatePill, AiCard, SourceChip, aiTokens } from "../aikit.jsx
 
 const isLight = (T) => T && T.mode === "light";
 const firstSentence = (t) => { const s = String(t || "").trim(); const m = s.match(/^.{20,}?[.!?](\s|$)/); return m ? m[0].trim() : s; };
-const DOC_LABEL = { pdd: "PDD", pcr: "PCR", boq: "BOQ", comparative_statement: "Comparative statement" };
+const DOC_LABEL = { pdd: "PDD", pcr: "PCR", pcd: "PCD", boq: "BOQ", comparative_statement: "Comparative statement" };
 export const docTypeLabel = (t) => DOC_LABEL[t] || (t ? String(t).replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : "");
 export const READING_COLS = "id,epdd_file_id,pdd_id,file_name,category,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at";
 
@@ -89,7 +89,7 @@ export function FileReading({ T, session, supa, reading:r0, canConfirm, onOpenFi
       {open && (failed ? (
         <div style={{ marginTop:8, display:"flex", alignItems:"center", gap:8, ...TYPE.caption, color:T.muted, padding:"6px 10px" }}>
           <AlertTriangle size={13} aria-hidden="true" style={{ flexShrink:0 }} />
-          <span style={{ overflowWrap:"anywhere" }}>{r.error ? `Not read: ${r.error}.` : "Not read."} Open the file from the row above.</span>
+          <span style={{ overflowWrap:"anywhere" }}>{r.error ? `Not read: ${r.error.replace(/\.$/, "")}.` : "Not read."} Open the file from the row above.</span>
         </div>
       ) : (
         <div style={{ marginTop:8 }}>

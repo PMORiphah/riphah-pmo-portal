@@ -1,12 +1,12 @@
 // Super AI round 2 (22 Dec 2026): AI Studio additions, loaded with the AI Studio chunk only.
-//  - Inbox rows for the new ai_suggestions kinds: money_check, inventory_price, past_followup, lesson.
+//  - Inbox rows for the new ai_suggestions kinds: money_check, inventory_price, past_followup, lesson, paper_check.
 //  - The "Assistant test" view (ai_test_runs: score, verdicts by category, every question with the
 //    database's figures and the assistant's answer, before → after when a retest ran).
 //  - Readings explorer views for E-PDD file readings (epdd_file_readings) and inventory names (inventory_readings).
 // Everything reads with the user's token (RLS: PMO / Head PMO; E-PDD readings also review viewers).
 // Nothing here posts, emails or messages anyone: follow-up drafts are only copied.
 import { useState, useEffect, useMemo } from "react";
-import { Banknote, Tags, History, Lightbulb, Copy, Check, FolderOpen, FileText, ChevronDown, Search, ClipboardCheck,
+import { Banknote, Tags, History, Lightbulb, FileDiff, Copy, Check, FolderOpen, FileText, ChevronDown, Search, ClipboardCheck,
   FlaskConical, Package, AlertTriangle, ArrowRight, RefreshCw, MessageSquareText } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { TYPE, SP, R, FONT } from "../theme.js";
@@ -58,8 +58,10 @@ function CopyButton({ T, text, label = "Copy", ...rest }) {
 export const MORE_KINDS = {
   money_check:     { label:"Budget checks", short:"Budget", one:"Budget check", Icon:Banknote },
   inventory_price: { label:"Price checks", short:"Prices", one:"Price check", Icon:Tags },
-  past_followup:   { label:"Past follow-ups", short:"Follow-ups", one:"Past follow-up", Icon:History },
+  past_followup:   { label:"Past follow-ups", short:"Follow-ups", tab:"Follow-ups", one:"Past follow-up", Icon:History },
   lesson:          { label:"Lessons", short:"Lessons", one:"Lesson draft", Icon:Lightbulb },
+  // A paper the PMO has confirmed, read once more by Claude (1 Jan 2027); only what differs is listed. Not in the Simulation.
+  ...(typeof window !== "undefined" && window.__PMO_SIM__ ? {} : { paper_check: { label:"Paper checks", short:"Papers", one:"Paper read twice", Icon:FileDiff } }),
 };
 const SEV = { high:"High", medium:"Medium", low:"Low" };
 const sevTone = (T, s) => s === "high" ? T.danger : s === "medium" ? T.warning : (T.blueBright || T.blue);
@@ -100,7 +102,7 @@ function Expander({ T, open, onToggle, more, less }) {
 }
 
 /** One inbox row for a round-2 kind. onAct(s, "accept" | "fixed" | "dismiss" | "undo"). */
-export function MoreSuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOpenPast, isCompact, canUndo = true }) {
+export function MoreSuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOpenPast, onOpenFile, isCompact, canUndo = true }) {
   const b = bodyOf(s);
   const undo = canUndo ? () => onAct(s, "undo") : undefined;
   const common = { T, state, readOnly:!canAct, busy, onDismiss: () => onAct(s, "dismiss"), onUndo: undo, title: s.title || b.title };
@@ -123,6 +125,13 @@ export function MoreSuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOp
       detail={<FollowDetail T={T} b={b} s={s} onOpenPast={onOpenPast} />}
       sources={[chip].filter(Boolean)} acceptLabel="Mark done" onAccept={() => onAct(s, "fixed")} data-ai-kind="past_followup" data-stuck={b.stuck ? "1" : "0"} />;
   }
+  if (s.kind === "paper_check") {
+    const file = b.file_path && onOpenFile ? () => onOpenFile(b) : undefined;
+    return <AiSuggestion {...common} kind={`${MORE_KINDS.paper_check.one} · ${PAPER[b.paper] || "Paper"}`} icon={FileDiff} tone={T.warning}
+      detail={<PaperDetail T={T} b={b} isCompact={isCompact} canAct={canAct && state === "open"} onOpen={chip?.onClick} />}
+      sources={[b.file_name ? { name:b.file_name, icon:FileText, onClick:file, title: file ? "Open the paper" : b.file_name } : null].filter(Boolean)}
+      dismissLabel="Keep the portal's figures" acceptLabel="Mark corrected" onAccept={() => onAct(s, "fixed")} data-ai-kind="paper_check" />;
+  }
   // lesson
   const past = !s.project_id;
   return <AiSuggestion {...common} kind={`${MORE_KINDS.lesson.one} · ${LESSON_CAT_LABEL[b.category] || cap1(b.category || "lesson")}${b.phase ? " · " + cap1(b.phase) : ""}`}
@@ -132,6 +141,35 @@ export function MoreSuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOp
     // (accepted, nothing inserted) instead of being left open or filed as dismissed (22 Dec 2026 review).
     onAccept={past ? () => onAct(s, "fixed") : () => onAct(s, "accept")}
     data-ai-kind="lesson" data-past={past ? "1" : "0"} />;
+}
+
+const PAPER = { cs:"Comparative statement", release_email:"Release email", pcr:"PCR" };
+/** What the portal shows (confirmed by the PMO) beside what Claude reads in the same paper. */
+function PaperDetail({ T, b, isCompact, canAct, onOpen }) {
+  const rows = Array.isArray(b.differences) ? b.differences : [];
+  // The tabs have no field for a figure: a paper is read anew there. Only the release date can be typed.
+  const how = b.paper === "release_email" && rows.every(d => d.field === "PR released on") ? "change the date with the pencil on the PRs tab."
+    : `press Unconfirm, Read again and then Confirm on the ${b.paper === "pcr" ? "PCR" : "PRs"} tab.`;
+  const cell = { padding: isCompact ? "6px 8px" : "6px 10px", textAlign:"left", verticalAlign:"top", overflowWrap:"anywhere", borderTop:`1px solid ${T.border}` };
+  return (
+    <div style={{ minWidth:0 }}>
+      <div style={{ marginTop:6, border:`1px solid ${T.border}`, borderRadius:R.md, overflow:"hidden", maxWidth:720 }}>
+        <table data-ai-paper-diff="" style={{ borderCollapse:"collapse", width:"100%", tableLayout:"fixed", fontSize:12.5 }}>
+          <thead><tr>{["Field", "In the portal", "Claude reads"].map(h =>
+            <th key={h} style={{ ...TYPE.label, color:T.muted, background:T.surfaceRaised, textAlign:"left", padding: isCompact ? "6px 8px" : "6px 10px" }}>{h}</th>)}</tr></thead>
+          <tbody>{rows.map((d, i) => <tr key={i}>
+            <td style={{ ...cell, color:T.muted }}>{d.field || "—"}</td>
+            <td style={{ ...cell, color:T.text, fontVariantNumeric:"tabular-nums" }}>{String(d.kept ?? "") || "—"}</td>
+            <td style={{ ...cell, color:hueText(T, T.warning), fontWeight:600, fontVariantNumeric:"tabular-nums" }}>{String(d.claude ?? "") || "—"}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <div style={{ display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", marginTop:8 }}>
+        {onOpen && <Button T={T} size="sm" variant="ghost" icon={FolderOpen} onClick={onOpen} data-ai-open-project="" style={{ minHeight: isCompact ? 40 : undefined }}>Open the project</Button>}
+        {canAct && <span style={{ ...TYPE.caption, color:T.muted }}>If Claude is right, {how}</span>}
+      </div>
+    </div>
+  );
 }
 
 function PriceDetail({ T, b, isCompact }) {

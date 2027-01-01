@@ -264,14 +264,14 @@ function HeadlineCard({ T, headline }) {
   );
 }
 
-function Bubble({ T, msg, speech, id, onStartTour, on, onFollow, last, busy }) {
+function Bubble({ T, msg, speech, id, onStartTour, on, onFollow, onAgain, last, busy }) {
   if (AI_ON && msg.ai) {
     return (
       <div className="ask-in" style={{ display:"flex", justifyContent:"flex-start" }}>
         <div data-ai-bubble="" style={{ width:"100%", background:T.surfaceRaised, border:`1px solid ${T.border}`,
           borderRadius:R.lg, padding:`${SP.md}px ${SP.md}px ${SP.sm}px`, color:T.text, minWidth:0 }}>
           <Suspense fallback={<Rendered T={T} text={msg.content} />}>
-            <AiAnswer T={T} msg={msg} id={id} speech={speech} on={on} onFollow={onFollow} last={last} busy={busy} />
+            <AiAnswer T={T} msg={msg} id={id} speech={speech} on={on} onFollow={onFollow} onAgain={onAgain} last={last} busy={busy} />
           </Suspense>
         </div>
       </div>
@@ -390,11 +390,11 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
   const endRef  = useRef(null);
   const inputRef = useRef(null);
 
-  // Assistant 2.0 (AI_ON): the running call, its start, the step shown, the question that failed.
+  // Assistant 2.0 (AI_ON): the running call, its start, the step shown, and whether Gemini was asked this once.
   const aiCtrl = useRef(null);
   const [aiStart, setAiStart] = useState(0);
   const [aiStep, setAiStep] = useState(0);
-  const [failedQ, setFailedQ] = useState(null);
+  const [byGemini, setByGemini] = useState(false);
   useEffect(() => {
     if (!AI_ON || !busy) return;
     setAiStep(0);
@@ -434,11 +434,10 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, busy, close]);
 
-  const send = useCallback(async (text, base) => {
+  const send = useCallback(async (text, base, gemini) => {
     const question = (text ?? q).trim();
     if (!question || busy) return;
     setQ(""); setErr(null); setBusy(true);
-    if (AI_ON) setFailedQ(null);
     const prior = AI_ON && base ? base : msgs;
     const next = [...prior, { role: "user", content: question }];
     setMsgs(next);
@@ -455,18 +454,19 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
     if (AI_ON) {
       const ctrl = new AbortController();
       aiCtrl.current = ctrl;
-      setAiStart(Date.now());
+      setAiStart(Date.now()); setByGemini(gemini === true);
       try {
         const r = await aiCall(supa, session.access_token, "ask", {
           question,
           // Only the text goes back (the contract's {role, text}), never the sources.
           history: prior.filter((m) => m.content).slice(-12).map((m) => ({ role: m.role, text: m.content })),
+          ...(gemini === true ? { gemini: true } : {}),
         }, { signal: ctrl.signal });
         const answer = String(r.answer || "").trim();
         if (!answer) throw new Error("The assistant returned an empty answer.");
         setMsgs([...next, { role: "assistant", content: answer, ai: {
           sources: r.sources || [], projects: r.projects || [], model: r.model, ms: r.ms, clientMs: r.clientMs,
-          followups: r.followups, isPM } }]);
+          followups: r.followups, claude: r.claude, isPM } }]);
         track("chat", question, { answer, used: { ai: true, model: r.model, sources: (r.sources || []).length,
           projects: (r.projects || []).length } });
       } catch (e) {
@@ -474,7 +474,7 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
           setMsgs(prior); setQ(question);           // cancelled: the question goes back into the box
         } else {
           const m = e?.message || "The assistant could not be reached.";
-          setErr(m); setFailedQ(question); setMsgs(next);
+          setErr({ message: m, body: e?.body }); setMsgs(next);
           track("chat", question, { error: m, used: { ai: true } });
         }
       }
@@ -505,12 +505,12 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
     setBusy(false);
   }, [q, busy, msgs, supa, session, tourRole, isPM, isCompact]);
 
-  // AI_ON: Try again re-asks the failed question on the thread as it was before it.
-  const retry = useCallback(() => {
-    if (!failedQ) return;
-    const last = msgs[msgs.length - 1];
-    send(failedQ, last && last.role === "user" ? msgs.slice(0, -1) : msgs);
-  }, [failedQ, msgs, send]);
+  // AI_ON: Try again and Use Gemini ask the last question once more. One that failed goes on the thread as it was before it;
+  // one that was answered from the figures alone is asked below that answer. Only this question goes to Gemini.
+  const again = useCallback((gemini) => {
+    const last = msgs[msgs.length - 1], asked = msgs.filter((m) => m.role === "user").pop();
+    if (asked) send(asked.content, last === asked ? msgs.slice(0, -1) : msgs, gemini);
+  }, [msgs, send]);
   const cancelAsk = useCallback(() => { aiCtrl.current?.abort(); }, []);
   // Where a source or project chip leads (AI_ON). The panel closes before the page changes.
   const on = useMemo(() => (!AI_ON ? null : {
@@ -660,20 +660,20 @@ export function AskPanel({ T, session, supa, isCompact, nav }) {
                   <div key={i} ref={lastQ ? askedRef : undefined} style={{ scrollMarginTop: SP.md }}>
                     <Bubble T={T} msg={m} speech={speech} id={i}
                       onStartTour={m.tourOffer && tourRole ? startTour : undefined}
-                      {...(AI_ON ? { on, onFollow: send, last: i === msgs.length - 1, busy } : null)} />
+                      {...(AI_ON ? { on, onFollow: send, onAgain: again, last: i === msgs.length - 1, busy } : null)} />
                   </div>
                 );
               })}
 
               {busy && (AI_ON
                 ? <Suspense fallback={<ThinkingBubble T={T} />}>
-                    <AiAskThinking T={T} startedAt={aiStart} step={aiStep} onCancel={cancelAsk} />
+                    <AiAskThinking T={T} startedAt={aiStart} step={aiStep} onCancel={cancelAsk} gemini={byGemini} />
                   </Suspense>
                 : <ThinkingBubble T={T} />)}
 
               {AI_ON && err && (
                 <Suspense fallback={null}>
-                  <AiAskError T={T} message={err} onRetry={failedQ ? retry : undefined} />
+                  <AiAskError T={T} error={err} onAgain={again} />
                 </Suspense>
               )}
               {!AI_ON && err && (

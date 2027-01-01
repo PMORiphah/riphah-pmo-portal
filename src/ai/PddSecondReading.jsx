@@ -1,5 +1,5 @@
 // Super AI (preview only): "Second reading (AI)" in PMO Review → a PDD → Review tab, next to the code checks
-// and the Gemini reading. Shows the newest ai_suggestions row of kind pdd_review for this PDD (ref_id = PDD id):
+// and the first AI reading. Shows the newest ai_suggestions row of kind pdd_review for this PDD (ref_id = PDD id):
 // checks grouped by status (warn → note → ok) with the PDD's own words quoted. Guidance only: it never changes
 // Ready / Needs changes. The PMO can mark it read (status accepted); Head PMO and reviewers only read.
 import { useState, useEffect } from "react";

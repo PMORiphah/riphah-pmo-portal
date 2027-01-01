@@ -9,6 +9,7 @@ import { AiBadge, SourceChip, AiThinking, aiTokens, fmtAiMs, aiModelLabel } from
 import { goldText, toast } from "../ds.jsx";
 import { AssistantAvatar } from "../AssistantAvatar.jsx";
 import { Markdown, plainText } from "./Markdown.jsx";
+import { ClaudeAway, claudeAway } from "./ClaudeAway.jsx";
 
 export const ASK_STEPS = ["Reading the portfolio", "Checking documents", "Writing"];
 
@@ -42,8 +43,14 @@ function srcProps(s, on) {
   return { name, page: s.kind === "doc" ? s.page : undefined, icon:Icon, onClick:click, title, "data-ai-src-kind":s.kind };
 }
 
-/** The assistant's Claude answer: markdown, sources, projects, footnote, Listen / Copy, follow-ups. */
-export function AiAnswer({ T, msg, id, speech, on, onFollow, last, busy }) {
+/** Claude was away and the answer holds the portal's figures only: the same notice as elsewhere, and what the answer is. */
+function figuresOnly(claude) {
+  const no = claudeAway(claude && { ok:false, ...claude });
+  return no && { ...no, reason:`${no.reason} The answer above holds the portal's own figures.`.trim() };
+}
+
+/** The assistant's answer: markdown, sources, projects, footnote, Listen / Copy, follow-ups. */
+export function AiAnswer({ T, msg, id, speech, on, onFollow, onAgain, last, busy }) {
   const a = aiTokens(T);
   const ai = msg.ai || {};
   const [copied, setCopied] = useState(false);
@@ -115,6 +122,9 @@ export function AiAnswer({ T, msg, id, speech, on, onFollow, last, busy }) {
         </button>
       </div>
 
+      <ClaudeAway T={T} no={figuresOnly(ai.claude)} compact style={{ marginTop:SP.sm }}
+        {...(last && !busy && onAgain ? { onRetry:() => onAgain(), onGemini:() => onAgain(true) } : {})} />
+
       {last && !busy && onFollow && (
         <div data-ai-followups="" style={{ display:"flex", flexDirection:"column", gap:5, marginTop:SP.sm }}>
           {followUps(ai.reply || ai, ai.isPM).map((f) => (
@@ -131,21 +141,23 @@ export function AiAnswer({ T, msg, id, speech, on, onFollow, last, busy }) {
   );
 }
 
-/** While Claude works: the face thinking beside AiThinking with the three steps and a live timer. */
-export function AiAskThinking({ T, startedAt, step, onCancel }) {
+/** While Claude works (or Gemini, asked this once): the face thinking beside AiThinking with the three steps and a live timer. */
+export function AiAskThinking({ T, startedAt, step, onCancel, gemini }) {
   return (
     <div className="ask-in" style={{ display:"flex", alignItems:"flex-start", gap:4, minWidth:0 }}>
       <div style={{ width:54, height:54, flexShrink:0, display:"grid", placeItems:"center", overflow:"visible" }}>
         <AssistantAvatar T={T} size={62} boxScale={1.1} track={false} state="thinking" />
       </div>
-      <AiThinking T={T} label="Claude is thinking" startedAt={startedAt} steps={ASK_STEPS} step={step}
+      <AiThinking T={T} label={gemini ? "Gemini is thinking" : "Claude is thinking"} startedAt={startedAt} steps={ASK_STEPS} step={step}
         onCancel={onCancel} compact lines={2} style={{ flex:1, minWidth:0 }} data-ai-ask-thinking="" />
     </div>
   );
 }
 
-/** A calm failure with Try again. */
-export function AiAskError({ T, message, onRetry }) {
+/** A calm failure: Claude gave no answer (Try again, Use Gemini), or anything else (Try again). */
+export function AiAskError({ T, error, onAgain }) {
+  const no = claudeAway(error);
+  if (no) return <div className="ask-in"><ClaudeAway T={T} no={no} onRetry={() => onAgain()} onGemini={() => onAgain(true)} /></div>;
   return (
     <div className="ask-in" role="alert" data-ai-ask-error=""
       style={{ display:"flex", gap:10, alignItems:"flex-start", padding:`${SP.md}px ${SP.md}px`, borderRadius:R.lg,
@@ -153,15 +165,13 @@ export function AiAskError({ T, message, onRetry }) {
       <AlertTriangle size={15} color={T.textOf ? T.textOf(T.warning) : T.warning} style={{ flexShrink:0, marginTop:2 }} />
       <div style={{ flex:1, minWidth:0 }}>
         <div style={{ fontSize:13, fontWeight:600, color:T.text, marginBottom:2 }}>The assistant could not answer this time</div>
-        <div style={{ fontSize:12.5, color:T.textSoft, lineHeight:1.55 }}>{message}</div>
-        {onRetry && (
-          <button type="button" onClick={onRetry} className="pmo-focusable pmo-btn" data-ai-retry=""
-            style={{ marginTop:SP.sm, display:"inline-flex", alignItems:"center", gap:6, cursor:"pointer",
-              padding:"6px 12px", borderRadius:R.sm, background:"transparent", border:`1px solid ${T.borderStrong || T.border}`,
-              color:goldText(T), fontWeight:600, fontSize:12.5 }}>
-            <RotateCcw size={12} /> Try again
-          </button>
-        )}
+        <div style={{ fontSize:12.5, color:T.textSoft, lineHeight:1.55 }}>{error.message}</div>
+        <button type="button" onClick={() => onAgain()} className="pmo-focusable pmo-btn" data-ai-retry=""
+          style={{ marginTop:SP.sm, display:"inline-flex", alignItems:"center", gap:6, cursor:"pointer",
+            padding:"6px 12px", borderRadius:R.sm, background:"transparent", border:`1px solid ${T.borderStrong || T.border}`,
+            color:goldText(T), fontWeight:600, fontSize:12.5 }}>
+          <RotateCcw size={12} /> Try again
+        </button>
       </div>
     </div>
   );

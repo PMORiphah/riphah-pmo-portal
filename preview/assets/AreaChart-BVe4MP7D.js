@@ -1,0 +1,1 @@
+import{r as a}from"./index-CWnHacnG.js";import{P as t,Q as o}from"./BarChart-CggBsOnV.js";var p=["axis"],s=a.forwardRef((r,e)=>a.createElement(t,{chartName:"AreaChart",defaultTooltipEventType:"axis",validateTooltipEventTypes:p,tooltipPayloadSearcher:o,categoricalChartProps:r,ref:e}));export{s as A};

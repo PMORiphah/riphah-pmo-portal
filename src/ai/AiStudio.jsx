@@ -5,6 +5,7 @@
 // Reads with the user's token (RLS: ai_suggestions and ai_usage are PMO / Head PMO only). Head PMO: view only.
 // Round 2 (22 Dec 2026): Money checks, Price checks, Past follow-ups and Lessons in the inbox, the Assistant test
 // view, and E-PDD file readings / inventory names in the readings explorer (StudioMore.jsx).
+// 1 Jan 2027: the daily check on top (DailyCheck.jsx), and confirmed papers that Claude reads differently (Paper checks).
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { Sparkles, ShieldAlert, ClipboardCheck, Database, FileText, Image as ImageIcon, Coins, BookOpen,
   Inbox, Search, FolderOpen, RefreshCw, ChevronDown, Camera, Video, Play } from "lucide-react";
@@ -18,6 +19,7 @@ import { AiSuggestion, AiThinking, AiEmpty, AiBadge, AiStatePill, SourceChip, ai
 import { bodyOf, loadAttachments, openAttachment, attachmentUrl } from "./aiData.js";
 import { PddChecks, groupChecks } from "./PddSecondReading.jsx";
 import { riskPayload, RiskDetail, LEVEL, SEV_TONE } from "./riskAi.jsx";
+import { DailyCheck } from "./DailyCheck.jsx";
 import { MORE_KINDS, MoreSuggestionRow, AssistantTest, EpddReadings, InventoryNames, lessonPayload, getAll } from "./StudioMore.jsx";
 
 const fmtUsd = (v) => "$" + (Number(v) || 0).toFixed((Number(v) || 0) >= 100 ? 0 : 2);
@@ -28,7 +30,7 @@ const SHORT = { risk:"Risks", pdd_review:"PDDs", data_quality:"Data",
   ...Object.fromEntries(Object.entries(MORE_KINDS).map(([k, m]) => [k, m.short])) };
 const KIND_META = {
   risk:         { label:"Risks", one:"Suggested risk", Icon:ShieldAlert },
-  pdd_review:   { label:"PDD second readings", one:"PDD second reading", Icon:ClipboardCheck },
+  pdd_review:   { label:"PDD second readings", tab:"PDD readings", one:"PDD second reading", Icon:ClipboardCheck },
   data_quality: { label:"Data quality", one:"Data check", Icon:Database },
   ...MORE_KINDS,
 };
@@ -79,7 +81,7 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpe
   const load = useCallback(async () => {
     setErr(null); setStartedAt(Date.now());
     const [usage, sugg, docs, media, briefs, projects, past, atts, pdds, tests] = await Promise.all([
-      get(supa, t, "/rest/v1/ai_usage?select=job,model,cost_usd,ok,at&order=at.asc&limit=20000"),
+      getAll(supa, t, "/rest/v1/ai_usage?select=job,model,cost_usd,ok,at&order=at.asc,id.asc", 20),
       getAll(supa, t, "/rest/v1/ai_suggestions?select=id,kind,project_id,past_project_id,ref_id,title,body,status,decided_by,decided_at,model,created_at&order=created_at.desc", 6),
       get(supa, t, "/rest/v1/document_readings?select=id,attachment_id,project_id,file_name,doc_type,title,summary,facts,pages,status,error,model,confirmed,created_at&order=created_at.desc&limit=3000"),
       get(supa, t, "/rest/v1/media_readings?select=id,attachment_id,project_id,file_name,caption,visible_work,stage_guess,tags,status,model,confirmed,created_at&order=created_at.desc&limit=5000"),
@@ -162,6 +164,9 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpe
           items={[["studio", "Inbox & readings"], ["test", testN ? `Assistant test · ${pct(testOk, testN)}%` : "Assistant test"]]} />}
         actions={!canAct && <span style={{ ...TYPE.caption, color:"rgba(255,255,255,0.75)" }}>View only</span>} />
       {view === "test" ? <AssistantTest T={T} session={session} supa={supa} isCompact={isCompact} /> : <>
+      {/* not in the Simulation: its copy of the data has no daily check */}
+      {!window.__PMO_SIM__ && <DailyCheck T={T} session={session} supa={supa} isCompact={isCompact} canAct={canAct}
+        onOpenProject={onOpenProject} onOpenPast={onOpenPast} onFinished={load} />}
       <Inbox_ T={T} session={session} supa={supa} isCompact={isCompact} canAct={canAct} sugg={d.sugg}
         projById={projById} pastById={pastById} pddById={pddById} statusOf={statusOf} decided={decided} setDecided={setDecided}
         onOpenProject={onOpenProject} onOpenPast={onOpenPast} />
@@ -174,17 +179,21 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpe
   );
 }
 
-const JOB_LABELS = { ask:"Assistant answers", briefing:"Assistant briefing", brief:"Project briefs", briefs:"Project briefs",
+// What each job in ai_usage is called. The same work has had several names: the one-time jobs of December ("docs"), the portal's buttons ("ui:draft"),
+// and since 1 Jan 2027 the readings ("read:docs") and the helpers ("help:enhance"). "read:pdd" is a PDD's first reading, "read:pdds" and the old "pdd" the second.
+const JOB_LABELS = { "read:form":"Readings asked for twice", "read:pdd":"PDD first readings", ask:"Assistant answers", briefing:"Assistant briefing", brief:"Project briefs", briefs:"Project briefs",
   draft:"Drafts", catchup:"Catch me up", search:"Smart search", docs:"Document readings", documents:"Document readings",
   document:"Document readings", doc:"Document readings", media:"Photo captions", photos:"Photo captions", photo:"Photo captions",
-  risks:"Risk suggestions", risk:"Risk suggestions", pdd:"PDD reviews", pdd_review:"PDD reviews", pdds:"PDD reviews",
+  risks:"Risk suggestions", risk:"Risk suggestions", pdd:"PDD second readings", pdd_review:"PDD second readings", pdds:"PDD second readings",
   readings:"Document readings", past_briefs:"Past project briefs", quality:"Data checks", quality_done:"Data checks", data_quality:"Data checks",
   epdd_files:"E-PDD file readings", assistant_test:"Assistant test", inventory:"Inventory names", inv_price:"Price checks", inv_price_done:"Price checks",
-  past_followup:"Past follow-ups", money_check:"Budget checks", money_check_done:"Budget checks", lesson:"Lesson drafts", lesson_done:"Lesson drafts", other:"Other" };
+  names:"Inventory names", past_followup:"Past follow-ups", followups:"Past follow-ups", money_check:"Budget checks", money_check_done:"Budget checks", lesson:"Lesson drafts", lesson_done:"Lesson drafts",
+  pcr:"PCR readings", charter:"Deliverables from charters", cs:"Comparative statements", release_email:"Release emails",
+  enhance:"Enhance button", plan:"Assistant answers", answer:"Assistant answers", other:"Other" };
 function jobName(job) {
   const j = String(job || "other").toLowerCase();
   const key = j.includes(":") ? j.slice(j.indexOf(":") + 1) : j;
-  return JOB_LABELS[key] || JOB_LABELS[key.replace(/-/g, "_")] || cap1(key);
+  return JOB_LABELS[j] || JOB_LABELS[key] || JOB_LABELS[key.replace(/-/g, "_")] || cap1(key);
 }
 
 // ─── SUGGESTIONS INBOX ───────────────────────────────────────────────────────
@@ -225,8 +234,8 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
         const status = what === "dismiss" ? "dismissed" : "accepted";
         await decide(supa, session, s, status);
         setDecided(m => ({ ...m, [s.id]: { status } }));
-        if (what === "dismiss") toast({ tone:"info", message:"Suggestion dismissed", undo: () => act(s, "undo") });
-        else if (MORE_KINDS[s.kind]) toast({ tone:"success", message: s.kind === "inventory_price" ? "Marked as asked" : s.kind === "money_check" ? "Marked as checked" : s.kind === "lesson" ? "Marked as used" : "Marked as done",
+        if (what === "dismiss") toast({ tone:"info", message: s.kind === "paper_check" ? "The portal's figures stay" : "Suggestion dismissed", undo: () => act(s, "undo") });
+        else if (MORE_KINDS[s.kind]) toast({ tone:"success", message: s.kind === "inventory_price" ? "Marked as asked" : s.kind === "money_check" ? "Marked as checked" : s.kind === "lesson" ? "Marked as used" : s.kind === "paper_check" ? "Marked as corrected" : "Marked as done",
           undo: () => act(s, "undo") });
       }
     } catch (_) { /* the portal's refusal toast says why */ }
@@ -244,37 +253,40 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
     return null;
   };
 
+  const filters = <>
+    <HeroSwitch T={T} onDark={false} size="sm" value={show} onChange={setShow} items={[["open","Open"],["done","Decided"]]} />
+    {campuses.length > 0 && (
+      <Select T={T} size="sm" value={campus} onChange={(e) => setCampus(e?.target ? e.target.value : e)} active={!!campus}>
+        <option value="">All campuses</option>
+        {campuses.map(c => <option key={c} value={c}>{c}</option>)}
+      </Select>
+    )}
+  </>;
   return (
     <section data-ai-inbox="" style={{ display:"flex", flexDirection:"column", gap:SP.md, minWidth:0 }}>
-      <SectionHead T={T} icon={Inbox} title="Suggestions inbox" color={T.violet || T.blue}
+      <SectionHead T={T} icon={Inbox} title="Suggestions inbox" color={T.violet || T.blue} right={isCompact ? null : filters}
         insight={canAct ? "The assistant proposes; you decide. Nothing changes until you accept." : "View only: the PMO accepts or dismisses suggestions."} />
       <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center" }}>
-        {isCompact ? (   // seven kinds do not fit a phone row: a picker instead of the switch
+        {isCompact ? (   // eight kinds do not fit a phone row: a picker instead of the switch
           <div style={{ flex:"1 1 100%", minWidth:0 }} data-ai-inbox-picker="">
             <Select T={T} value={kind} onChange={(e) => setKind(e?.target ? e.target.value : e)} full>
               {Object.entries(KIND_META).map(([k, m]) => <option key={k} value={k}>{`${m.label} · ${countOpen(k)} open`}</option>)}
             </Select>
           </div>
         ) : <HeroSwitch T={T} onDark={false} value={kind} onChange={setKind} data-ai-inbox-tabs=""
-          items={Object.entries(KIND_META).map(([k, m]) => [k, `${m.label} · ${countOpen(k)}`])} />}
-        <div style={{ display:"flex", gap:SP.sm, flexWrap:"wrap", alignItems:"center", marginLeft: isCompact ? 0 : "auto" }}>
-          <HeroSwitch T={T} onDark={false} size="sm" value={show} onChange={setShow} items={[["open","Open"],["done","Decided"]]} />
-          {campuses.length > 0 && (
-            <Select T={T} size="sm" value={campus} onChange={(e) => setCampus(e?.target ? e.target.value : e)} active={!!campus}>
-              <option value="">All campuses</option>
-              {campuses.map(c => <option key={c} value={c}>{c}</option>)}
-            </Select>
-          )}
-        </div>
+          items={Object.entries(KIND_META).map(([k, m]) => [k, `${m.tab || m.label} · ${countOpen(k)}`])} />}
+        {isCompact && filters}
       </div>
+      {kind === "paper_check" && list.length > 0 && <div style={{ ...TYPE.bodySm, color:T.muted }}>Claude read these confirmed papers once more. Only what it reads differently is shown; the portal keeps its figures until you correct them.</div>}
       {list.length === 0 ? (
         <AiEmpty T={T} compact celebrate={show === "open"} data-ai-inbox-empty=""
           title={show === "open" ? "Nothing waiting here" : "Nothing decided yet"}
-          message={show === "open" ? `No open ${KIND_META[kind].label.toLowerCase()}${campus ? " at " + campus : ""}.` : "Accepted and dismissed suggestions show here."} />
+          message={show === "open" && kind === "paper_check" && !campus ? "Claude reads these papers the same way as the portal shows them." : show === "open" ? `No open ${KIND_META[kind].label.toLowerCase()}${campus ? " at " + campus : ""}.` : "Accepted and dismissed suggestions show here."} />
       ) : (
         <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
           {list.slice(0, limit).map(s => <SuggestionRow key={s.id} T={T} s={s} state={statusOf(s)} busy={busy === s.id}
             canAct={canAct} chip={projectChip(s)} onAct={act} onOpenPast={onOpenPast} isCompact={isCompact}
+            onOpenFile={(f) => openAttachment(supa, session.access_token, f).catch(() => toast({ tone:"info", message:"This file could not be opened right now." }))}
             canUndo={!((s.kind === "risk" && statusOf(s) === "accepted" && !decided[s.id]?.riskId)
               || (s.kind === "lesson" && s.project_id && statusOf(s) === "accepted" && !decided[s.id]?.lessonId))} />)}
           {list.length > limit && <Button T={T} size="sm" variant="ghost" icon={ChevronDown} onClick={() => setLimit(l => l + 24)}
@@ -285,9 +297,9 @@ function Inbox_({ T, session, supa, isCompact, canAct, sugg, projById, pastById,
   );
 }
 
-function SuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOpenPast, isCompact, canUndo = true }) {
+function SuggestionRow({ T, s, state, busy, canAct, chip, onAct, onOpenPast, onOpenFile, isCompact, canUndo = true }) {
   if (MORE_KINDS[s.kind]) return <MoreSuggestionRow T={T} s={s} state={state} busy={busy} canAct={canAct} chip={chip} onAct={onAct}
-    onOpenPast={onOpenPast} isCompact={isCompact} canUndo={canUndo} />;
+    onOpenPast={onOpenPast} onOpenFile={onOpenFile} isCompact={isCompact} canUndo={canUndo} />;
   return <SuggestionRow1 T={T} s={s} state={state} busy={busy} canAct={canAct} chip={chip} onAct={onAct} canUndo={canUndo} />;
 }
 function SuggestionRow1({ T, s, state, busy, canAct, chip, onAct, canUndo = true }) {

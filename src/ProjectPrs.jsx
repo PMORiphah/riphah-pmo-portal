@@ -8,6 +8,9 @@ import { TYPE, SP, R, MOTION, BRAND, DATA } from "./theme.js";
 import { Button, Modal, Skeleton } from "./ui.jsx";
 import { fileLink, uploadToR2, removeFromR2 } from "./fileLinks.js";
 import { nameInitials } from "./nameInitials.js";
+import { readOnce, isBeingRead } from "./ai/readOnce.js";
+import { ClaudeAway, claudeAway } from "./ai/ClaudeAway.jsx";
+import { aiModelLabel } from "./ai/modelName.js";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    PRs tab (PMO, 13 Nov 2026; migration 20261113_pmo_pr_documents.sql). PMO only.
@@ -131,28 +134,29 @@ function Drop({ T, color, icon: Icon, title, hint, accept, onFile, busy, progres
   );
 }
 
-function ReadState({ T, doc, busy, onConfirm, onUnconfirm, onRead }) {
+function ReadState({ T, doc, busy, no, onConfirm, onUnconfirm, onRead, onGemini }) {
   if (!doc.reading) return null;
-  return (
+  return (<>
+    {!doc.confirmed && <ClaudeAway T={T} no={no} busy={!!busy} onRetry={onRead} onGemini={onGemini} style={{ marginTop: 12 }} />}
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 12, paddingTop: 10, borderTop: `1px dashed ${T.border}` }}>
       {doc.confirmed
         ? <Chip T={T} c={REL_CLR}><CheckCircle2 size={11} /> Checked by PMO{doc.confirmed_at ? ` · ${fmtDay(doc.confirmed_at)}` : ""}</Chip>
         : <Chip T={T} c={DATA.warning} data-pr-unchecked=""><Hourglass size={11} /> Read by AI · not yet checked</Chip>}
-      <span style={{ ...TYPE.caption, fontSize: 10.5, color: T.dim }}>{doc.read_at ? `read ${fmtStamp(doc.read_at)}` : ""}</span>
+      <span style={{ ...TYPE.caption, fontSize: 10.5, color: T.dim }}>{doc.read_at ? `read ${fmtStamp(doc.read_at)}${doc.model ? ` by ${aiModelLabel(doc.model.replace(/^ai:/, ""))}` : ""}` : ""}</span>
       <span style={{ flex: 1 }} />
       {doc.confirmed
         ? <Button T={T} size="sm" onClick={onUnconfirm} disabled={!!busy}>Unconfirm</Button>
         : <>
-            <Button T={T} size="sm" icon={RefreshCw} onClick={onRead} disabled={!!busy} data-pr-reread="">Read again</Button>
+            {!no && <Button T={T} size="sm" icon={RefreshCw} onClick={onRead} disabled={!!busy} data-pr-reread="">Read again</Button>}
             <Button T={T} size="sm" variant="primary" icon={Check} onClick={onConfirm} disabled={!!busy} data-pr-confirm-reading="">Confirm</Button>
           </>}
     </div>
-  );
+  </>);
 }
 
 // ─── the CS block ──────────────────────────────────────────────────────────
 
-function CsBlock({ T, compact, doc, busy, act }) {
+function CsBlock({ T, compact, doc, busy, no, act }) {
   const [all, setAll] = useState(false);
   const r = doc.reading || {};
   const items = Array.isArray(r.items) ? r.items : [];
@@ -223,7 +227,7 @@ function CsBlock({ T, compact, doc, busy, act }) {
               <AlertTriangle size={12} color={DATA.warning} style={{ flexShrink: 0, marginTop: 2 }} /><span style={{ overflowWrap: "anywhere" }}>{c}</span></div>))}
         </div>
       )}
-      <ReadState T={T} doc={doc} busy={busy} onConfirm={() => act.patch(doc, { confirmed: true })} onUnconfirm={() => act.patch(doc, { confirmed: false })} onRead={() => act.read(doc, true)} />
+      <ReadState T={T} doc={doc} busy={busy} no={no} onConfirm={() => act.patch(doc, { confirmed: true })} onUnconfirm={() => act.patch(doc, { confirmed: false })} onRead={() => act.read(doc)} onGemini={() => act.read(doc, true)} />
     </div>
   );
 }
@@ -238,7 +242,7 @@ function Stat({ T, c, label, value, big, wide, data }) {
 
 // ─── the release email block ───────────────────────────────────────────────
 
-function MailBlock({ T, compact, doc, busy, act, token }) {
+function MailBlock({ T, compact, doc, busy, no, act, token }) {
   const [src, setSrc] = useState(null);
   const [big, setBig] = useState(false);
   const [dim, setDim] = useState(null);           // the screenshot's natural size, for the preview's shape
@@ -289,7 +293,9 @@ function MailBlock({ T, compact, doc, busy, act, token }) {
         </div>
         {r.summary && <div style={{ ...TYPE.caption, color: T.textSoft, marginTop: 6, overflowWrap: "anywhere" }}>{r.summary}</div>}
         {checks.map((c, i) => <div key={i} style={{ display: "flex", gap: 6, ...TYPE.caption, color: T.textSoft, marginTop: 6 }}><AlertTriangle size={12} color={DATA.warning} style={{ flexShrink: 0, marginTop: 2 }} />{c}</div>)}
-        <ReadState T={T} doc={doc} busy={busy} onConfirm={() => act.patch(doc, { confirmed: true })} onUnconfirm={() => act.patch(doc, { confirmed: false })} onRead={() => act.read(doc, true)} />
+        {/* A date that the PMO typed needs no reading. */}
+        {!doc.reading && (no || !doc.released_on) && <div style={{ marginTop: 10 }}><Unread T={T} doc={doc} no={no} onRead={() => act.read(doc)} onGemini={() => act.read(doc, true)} /></div>}
+        <ReadState T={T} doc={doc} busy={busy} no={no} onConfirm={() => act.patch(doc, { confirmed: true })} onUnconfirm={() => act.patch(doc, { confirmed: false })} onRead={() => act.read(doc)} onGemini={() => act.read(doc, true)} />
       </div>
       {big && src && <Lightbox src={src} alt="PR released email" onClose={() => setBig(false)} />}
     </div>
@@ -304,19 +310,26 @@ export function PrDocsPanel({ T, session, supa, task, docs, compact, onChanged }
   const [busy, setBusy] = useState({});          // kind → label
   const [prog, setProg] = useState({});
   const [msg, setMsg] = useState(null);
+  const [away, setAway] = useState({});          // document id → why Claude gave no answer
   const ownerId = task.project_id || task.past_project_id || "pmo-prs";   // a PR without a project keeps its files in pmo-prs/
   const cs = latest(docs, "cs"), mail = latest(docs, "release_email");
 
-  const read = useCallback(async (doc, force) => {
+  const read = useCallback(async (doc, gemini) => {
     setBusy((b) => ({ ...b, [doc.kind]: doc.kind === "cs" ? "The assistant is reading the CS…" : "The assistant is reading the email…" }));
+    setMsg(null); setAway((m) => ({ ...m, [doc.id]: null }));
+    const not = (x, why) => { const no = claudeAway(x); if (no) setAway((m) => ({ ...m, [doc.id]: no })); else setMsg({ tone: "bad", text: `${doc.file_name} could not be read: ${why}` }); };
     try {
-      const r = await supa("/functions/v1/pr-cs-extract", { method: "POST", body: JSON.stringify({ document_id: doc.id, ...(force ? { force: true } : {}) }) }, token);
-      if (r?.error) setMsg({ tone: "bad", text: `${doc.file_name} could not be read: ${r.error}` });
+      const r = await readOnce(`pr:${doc.id}`,
+        () => supa("/functions/v1/pr-cs-extract", { method: "POST", body: JSON.stringify({ document_id: doc.id, ...(doc.reading ? { force: true } : {}), ...(gemini ? { gemini: true } : {}) }) }, token),
+        () => supa(`/rest/v1/pmo_pr_documents?id=eq.${doc.id}&select=read_at`, {}, token).then((x) => x?.[0]?.read_at), doc.read_at);
+      if (r?.error) not(r, r.error);
       else if (r?.skipped && r.skipped !== "already read") setMsg({ tone: "info", text: `${doc.file_name}: ${r.skipped}.` });
-    } catch (e) { setMsg({ tone: "bad", text: `${doc.file_name} could not be read: ${e.message || "error"}` }); }
-    setBusy((b) => ({ ...b, [doc.kind]: null }));
+    } catch (e) { not(e, e.message || "error"); }
     await onChanged?.();
+    setBusy((b) => ({ ...b, [doc.kind]: null }));
   }, [supa, token, onChanged]);
+  // Left during a reading and opened again: wait for that one.
+  useEffect(() => { for (const d of [cs, mail]) if (d && !busy[d.kind] && isBeingRead(`pr:${d.id}`)) read(d); }, [cs?.id, mail?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async (kind, raw) => {
     setMsg(null);
@@ -335,7 +348,7 @@ export function PrDocsPanel({ T, session, supa, task, docs, compact, onChanged }
       for (const o of old) await supa(`/rest/v1/pmo_pr_documents?id=eq.${o.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ removed: true }) }, token).catch(() => {});
       setBusy((b) => ({ ...b, [kind]: null }));
       await onChanged?.();
-      await read(doc, false);
+      await read(doc);
     } catch (e) {
       if (path) removeFromR2("project-attachments", path, token);
       setMsg({ tone: "bad", text: e.message || "Upload failed." });
@@ -379,8 +392,8 @@ export function PrDocsPanel({ T, session, supa, task, docs, compact, onChanged }
               ? <ReadingSkeleton T={T} text={csBusy} c={CS_CLR} />
               : <Drop T={T} compact={compact} color={CS_CLR} icon={FileSpreadsheet} title="Add PR document (CS)" accept={CS_ACCEPT} busy={csBusy} progress={prog.cs}
                   hint="PDF, scan, phone photo, Word or Excel. The assistant lists the items, vendors and total." onFile={(f) => add("cs", f)} attr={{ "data-pr-add": "cs" }} />)
-            : !cs.reading ? <Unread T={T} doc={cs} onRead={() => read(cs, false)} />
-            : <CsBlock T={T} compact={compact} doc={cs} busy={csBusy} act={act} />}
+            : !cs.reading ? <Unread T={T} doc={cs} no={away[cs.id]} onRead={() => read(cs)} onGemini={() => read(cs, true)} />
+            : <CsBlock T={T} compact={compact} doc={cs} busy={csBusy} no={away[cs.id]} act={act} />}
         </>, { "data-pr-box": "cs" })}
         {box(REL_CLR, <>
           {head(MailCheck, REL_CLR, "PR released email", mail, "release_email", MAIL_ACCEPT)}
@@ -388,7 +401,7 @@ export function PrDocsPanel({ T, session, supa, task, docs, compact, onChanged }
               ? <ReadingSkeleton T={T} text={mailBusy} c={REL_CLR} />
               : <Drop T={T} compact={compact} color={REL_CLR} icon={MailCheck} title="Add PR released email" accept={MAIL_ACCEPT} busy={mailBusy} progress={prog.release_email}
                   hint="A screenshot of the email. The assistant reads its date and subject." onFile={(f) => add("release_email", f)} attr={{ "data-pr-add": "release_email" }} />)
-            : <MailBlock T={T} compact={compact} doc={mail} busy={mailBusy} act={act} token={token} />}
+            : <MailBlock T={T} compact={compact} doc={mail} busy={mailBusy} no={away[mail.id]} act={act} token={token} />}
         </>, { "data-pr-box": "release_email" })}
       </div>
     </div>
@@ -404,17 +417,19 @@ function Replace({ T, accept, onFile, kind }) {
 function ReadingSkeleton({ T, text, c }) {
   return (
     <div data-pr-reading="" style={{ padding: 14, borderRadius: R.md, border: `1px solid ${c}44`, background: `${c}0c` }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.caption, fontWeight: 700, color: T.textOf(c) }}><Loader2 size={14} className="pr-spin" /> {text}</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, ...TYPE.caption, fontWeight: 700, color: T.textOf(c) }}><Loader2 size={14} className="pr-spin" style={{ flexShrink: 0 }} /> <span>{text} <span style={{ fontWeight: 400, color: T.muted }}>usually under a minute, up to two</span></span></div>
       <div style={{ display: "grid", gap: 6, marginTop: 10 }}><Skeleton T={T} h={12} w="70%" /><Skeleton T={T} h={12} w="90%" /><Skeleton T={T} h={12} w="55%" /></div>
     </div>
   );
 }
-function Unread({ T, doc, onRead }) {
+/** Not read: because Claude gave no answer just now (`no`), because of the file itself (read_error), or simply not yet. */
+function Unread({ T, doc, no, onRead, onGemini }) {
+  if (no) return <ClaudeAway T={T} no={no} onRetry={onRead} onGemini={onGemini} />;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: R.md, border: `1px solid ${DATA.warning}44`, background: `${DATA.warning}10`, flexWrap: "wrap" }}>
       <AlertTriangle size={15} color={DATA.warning} />
-      <span style={{ flex: 1, minWidth: 180, ...TYPE.caption, color: T.textSoft }}>{doc.read_error ? `Not read yet: ${doc.read_error}` : "Not read yet."}</span>
-      <Button T={T} size="sm" icon={RefreshCw} onClick={onRead} data-pr-read-now="">Read now</Button>
+      <span style={{ flex: 1, minWidth: 180, ...TYPE.caption, color: T.textSoft }}>{doc.read_error || "Not read yet."}</span>
+      <Button T={T} size="sm" icon={RefreshCw} onClick={onRead} data-pr-read-now="">{doc.read_error ? "Read again" : "Read now"}</Button>
     </div>
   );
 }
