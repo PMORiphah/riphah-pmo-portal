@@ -1,6 +1,6 @@
 // The deliverables that a project's charter names, read by Claude Opus 5.6: used by deliverables-extract (the PMO presses "Read the charter") and by the
 // daily check. By Gemini only when a person pressed "Use Gemini" (_shared/google.ts).
-import type { Missing } from "../_shared/claude.ts";
+import { missing, type Missing } from "../_shared/claude.ts";
 import { askModel } from "../_shared/google.ts";
 import { toDb } from "../_shared/body.ts";
 import { openPaper } from "../_shared/paper.ts";
@@ -56,12 +56,12 @@ the item's name and key specification, not the whole paragraph. The document is 
 
 // Code, not the model, decides what is kept.
 const num = (v: unknown) => { const n = Number(v); return v == null || v === "" || !isFinite(n) ? null : n; };
-// Amounts stated in millions or thousands are turned into rupees here, and a missing
-// line total is quantity × unit cost.
+// Amounts stated in millions or thousands are turned into rupees here (one that would make a billion has come in
+// full already), and a missing line total is quantity × unit cost.
 function cleanItems(data: Row) {
   const items = Array.isArray(data.items) ? data.items as Row[] : [];
   const k = data.amount_scale === "millions" ? 1e6 : data.amount_scale === "thousands" ? 1e3 : 1;
-  const money = (v: unknown) => { const n = num(v); return n == null || n === 0 ? null : Math.round(n * k * 100) / 100; };
+  const money = (v: unknown) => { const n = num(v); return n == null || n === 0 ? null : Math.round((k > 1 && n * k >= 1e9 ? n : n * k) * 100) / 100; };
   return items.map(it => {
     const qty = num(it.qty), unit_cost = money(it.unit_cost);
     let total = money(it.total);
@@ -81,7 +81,11 @@ export async function readCharter(charter: Row, projectId: string, project: stri
   if ("ok" in doc) return doc;
   const r = await askModel({ job: "read:charter", ref: projectId, system: SYSTEM, intro: `Project: ${project}\nThe charter:`,
     docs: [doc], schema: SCHEMA, maxTokens: 16000, until, background: o.background }, o.gemini);
-  return r.ok ? { ok: true, model: r.model, cost: r.cost, currency: /^[A-Z]{3}$/.test(String(r.data.currency ?? "")) ? String(r.data.currency) : "PKR", note: r.data.note ?? null, items: cleanItems(r.data) } : r;
+  if (!r.ok) return r;
+  const items = cleanItems(r.data);
+  // "": an answer in words named no scale that the form knows. Without one 16.162 may be rupees or millions.
+  if (r.data.amount_scale === "" && items.some((it) => it.total != null || it.unit_cost != null)) return { ...missing("answer", "the scale of the amounts is not clear"), cost: r.cost };
+  return { ok: true, model: r.model, cost: r.cost, currency: /^[A-Z]{3}$/.test(String(r.data.currency ?? "")) ? String(r.data.currency) : "PKR", note: r.data.note ?? null, items };
 }
 /** Saves a reading as a draft list; drafts left over from a longer one are set aside. A list that was confirmed in the meantime stays. */
 export async function saveCharter(rest: Rest, projectId: string, r: CharterReading): Promise<number> {

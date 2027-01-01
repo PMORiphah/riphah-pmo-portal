@@ -1,5 +1,7 @@
 // A paper that the PMO has confirmed is read once more by Claude: what does it read otherwise? Only figures, dates and names are compared, in code; how a
 // text is worded is no difference, and neither is what Claude does not find on the paper. Pure, no Deno APIs (test: scripts/check/readers.ts).
+import { firm } from "../pr-cs-extract/clean.ts";
+
 type Row = Record<string, unknown>;
 export type Difference = { field: string; kept: string; claude: string };
 
@@ -11,9 +13,13 @@ const day = (v: unknown) => { const s = String(v ?? "").slice(0, 10); return /^\
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const fmtDay = (s: string | null) => s ? `${Number(s.slice(8))} ${MONTHS[Number(s.slice(5, 7)) - 1]} ${s.slice(0, 4)}` : NONE;
 const text = (v: unknown, max = 90) => { const s = String(v ?? "").replace(/\s+/g, " ").trim(); return s.length > max ? s.slice(0, max - 1) + "…" : s; };
-/** A company's name without what is written one way or another: "M/s. ABC Traders (Pvt) Ltd" = "ABC Traders". */
-const firm = (v: unknown) => String(v ?? "").toLowerCase().replace(/\bm\s*\/\s*s\b\.?|\bmessrs\b\.?|\b(pvt|private|ltd|limited|company|co|inc|llc|smc)\b\.?/g, " ").replace(/&/g, "and").replace(/[^\p{L}\d]/gu, "");
 const sameFirm = (a: unknown, b: unknown) => { const x = firm(a), y = firm(b); return x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))); };
+/** The chosen vendor of the confirmed reading (a) and of Claude's (b). "A + B": each was chosen for a part, so one of them alone is not the same. */
+const sameChoice = (a: unknown, b: unknown) => {
+  const [x, y] = [a, b].map((v) => String(v ?? "").split(/\s+\+\s+/));
+  if (firm(a) === firm(b) || (x.length === 1 && y.length === 1)) return sameFirm(a, b);
+  return x.length <= y.length && y.every((p) => firm(a).includes(firm(p)) || x.some((q) => sameFirm(q, p)));
+};
 /** A subject without "Re:", "Fw:" and signs. */
 const subject = (v: unknown) => String(v ?? "").toLowerCase().replace(/^(\s*(re|fw|fwd)\s*:)+/, "").replace(/[^\p{L}\d]/gu, "");
 const near = (a: number | null, b: number | null) => a === b || (a != null && b != null && Math.abs(a - b) <= 1);
@@ -23,20 +29,20 @@ class Found {
   add(field: string, kept: string, claude: string) { if (kept !== claude) this.list.push({ field, kept: text(kept), claude: text(claude) }); }
   money(field: string, kept: unknown, claude: unknown) { const a = num(kept), b = num(claude); if (b != null && !near(a, b)) this.add(field, fmt(a), fmt(b)); }
   date(field: string, kept: unknown, claude: unknown) { const a = day(kept), b = day(claude); if (b && a !== b) this.add(field, fmtDay(a), fmtDay(b)); }
-  /** Lines with a price: their amounts, and lines that only Claude reads (not those that it did not find). The same lines in another order are the same lines. */
+  /** Lines with a price: their amounts, and lines that only Claude reads (not those that it did not find). Which line is which: the same name and amount, the same
+   *  name, the same amount, a name that holds the other; never the place in the list. */
   lines(what: string, was: Row[], is: Row[], name: string, amount: string) {
-    const priced = (l: Row[]) => l.map((x, i) => ({ n: i + 1, name: x[name], amount: num(x[amount]) })).filter((x) => x.amount), kept = priced(was), claude = priced(is), What = what[0].toUpperCase() + what.slice(1);
-    if (!claude.length) return;
-    if (kept.length !== claude.length) {
-      if (claude.length > kept.length) this.add(`${What}s with a price`, String(kept.length), String(claude.length));
-      const left = [...kept], take = (is: (k: typeof kept[0]) => boolean) => { const i = left.findIndex(is); return i < 0 ? null : left.splice(i, 1)[0]; };
-      const other = claude.filter((x) => !take((k) => near(k.amount, x.amount)));
-      for (const x of other.slice(0, 3)) { const k = take((k) => !!subject(k.name) && subject(k.name) === subject(x.name)); this.add(k ? `${What} ${k.n}: ${text(k.name, 60)}` : `Only Claude reads: ${text(x.name, 60)}`, fmt(k?.amount ?? null), fmt(x.amount)); }
-      return;
+    type Line = { n: number; name: unknown; key: string; amount: number | null };
+    const all = (l: Row[]): Line[] => l.map((x, i) => ({ n: i + 1, name: x[name], key: subject(x[name]), amount: num(x[amount]) })), What = what[0].toUpperCase() + what.slice(1);
+    const left = all(was), priced = left.filter((k) => k.amount).length, claude = all(is).filter((x) => x.amount), found = new Map<Line, Line>();
+    const named = (k: Line, x: Line) => !!k.key && k.key === x.key, costs = (k: Line, x: Line) => near(k.amount, x.amount);
+    const holds = (k: Line, x: Line) => Math.min(k.key.length, x.key.length) >= 4 && (k.key.includes(x.key) || x.key.includes(k.key));
+    for (const same of [(k: Line, x: Line) => named(k, x) && costs(k, x), named, costs, holds]) for (const x of claude) {
+      const i = found.has(x) ? -1 : left.findIndex((k) => same(k, x));
+      if (i >= 0) found.set(x, left.splice(i, 1)[0]);
     }
-    const sorted = (l: typeof kept) => l.map((x) => x.amount ?? -1).sort((a, b) => a - b), a = sorted(kept), b = sorted(claude);
-    if (a.every((x, i) => near(x, b[i]))) return;
-    kept.forEach((k, i) => { if (!near(k.amount, claude[i].amount)) this.add(`${What} ${k.n}: ${text(k.name || claude[i].name, 60)}`, fmt(k.amount), fmt(claude[i].amount)); });
+    if (claude.length > priced) this.add(`${What}s with a price`, String(priced), String(claude.length));
+    for (const x of claude) { const k = found.get(x); if (!k || !costs(k, x)) this.add(k ? `${What} ${k.n}: ${text(k.name || x.name, 60)}` : `Only Claude reads: ${text(x.name, 60)}`, fmt(k?.amount || null), fmt(x.amount)); }
   }
   done(): Difference[] { const more = this.list.length - MOST; return more > 0 ? [...this.list.slice(0, MOST), { field: "And", kept: NONE, claude: `${more} more` }] : this.list; }
 }
@@ -44,12 +50,13 @@ class Found {
 /** A comparative statement: a pmo_pr_documents row beside Claude's cleaned reading. */
 export function csDiffers(kept: Row, now: Row): Difference[] {
   const f = new Found(), was = (kept.reading ?? {}) as Row, is = (now.reading ?? {}) as Row;
-  f.money("Total", kept.total_amount ?? was.total_amount, now.total_amount);
-  const a = kept.approved_vendor ?? was.approved_vendor, b = now.approved_vendor;
-  // "A + B": each was chosen for a part.
-  if (b && !sameFirm(a, b) && !(/ \+ /.test(String(b)) && String(b).split(/\s+\+\s+/).every((x) => firm(a).includes(firm(x))))) f.add("Approved vendor", text(a) || NONE, text(b));
+  const a = kept.approved_vendor ?? was.approved_vendor, b = now.approved_vendor, total = kept.total_amount ?? was.total_amount;
+  // Nobody is chosen and no total was confirmed: Claude's lines and total are those of the lowest offer, nothing that the PMO missed.
+  const lowest = !a && !b && total == null && rows(is.vendors).length > 1;
+  if (!lowest) f.money("Total", total, now.total_amount);
+  if (b && !sameChoice(a, b)) f.add("Approved vendor", text(a) || NONE, text(b));
   f.date("Date", was.cs_date, is.cs_date);
-  if (kept.reading) f.lines("item", rows(was.items), rows(is.items), "name", "amount");
+  if (kept.reading && !lowest) f.lines("item", rows(was.items), rows(is.items), "name", "amount");
   for (const v of rows(was.vendors)) { const w = rows(is.vendors).find((x) => sameFirm(x.name, v.name)); if (w && !sameFirm(v.name, a)) f.money(`Quotation of ${text(v.name, 60)}`, v.total, w.total); }
   return f.done();
 }

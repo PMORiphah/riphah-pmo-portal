@@ -43,8 +43,9 @@ const norm = (s: unknown) => scrub(String(s ?? "")).replace(/\s+/g, " ").trim();
 const fmt = (n: unknown) => n == null || !isFinite(Number(n)) ? "—"
   : Number(n).toLocaleString("en-PK", { maximumFractionDigits: 2 });
 
-// The quote comes before the reason: after the reason why risks are weak Claude goes straight on to the missing ones, and an answer in another order than
-// the form's is held back ("schema_enforcement_failed": 5 of the first 20). The instructions below name everything in the form's order too.
+// The same three fields in all four judgements. While the missing risks were a fourth field inside "risks", a third of the answers went on to them too early,
+// and an answer that leaves the form's order is held back and paid for ("schema_enforcement_failed", 1 Jan 2027): they are a field of their own. The
+// instructions below name everything in the form's order too.
 const JUDGE = { type: "OBJECT", properties: {
   verdict: { type: "STRING" }, quote: { type: "STRING" }, reason: { type: "STRING" } },
   required: ["verdict", "quote", "reason"] };
@@ -54,10 +55,8 @@ export const AI_SCHEMA = {
     problem: { ...JUDGE, properties: { ...JUDGE.properties, verdict: { type: "STRING", enum: ["clear", "unclear", "missing"] } } },
     objectives: { ...JUDGE, properties: { ...JUDGE.properties, verdict: { type: "STRING", enum: ["measurable", "partly", "not_measurable", "missing"] } } },
     success_criteria: { ...JUDGE, properties: { ...JUDGE.properties, verdict: { type: "STRING", enum: ["measurable", "partly", "not_measurable", "missing"] } } },
-    risks: { type: "OBJECT", properties: {
-      verdict: { type: "STRING", enum: ["realistic", "weak", "missing"] }, quote: { type: "STRING" },
-      reason: { type: "STRING" }, suggested_risks: { type: "ARRAY", items: { type: "STRING" } } },
-      required: ["verdict", "quote", "reason", "suggested_risks"] },
+    risks: { ...JUDGE, properties: { ...JUDGE.properties, verdict: { type: "STRING", enum: ["realistic", "weak", "missing"] } } },
+    suggested_risks: { type: "ARRAY", items: { type: "STRING" }, description: "Up to 3 short, specific risks that the requester seems to have missed; empty if none" },
     specifications: { type: "OBJECT", properties: {
       verdict: { type: "STRING", enum: ["specified", "partly", "not_specified"] }, reason: { type: "STRING" },
       unspecified_lines: { type: "ARRAY", items: { type: "INTEGER" }, description: "Cost-table line numbers that lack a model, size or key specification" } },
@@ -78,7 +77,7 @@ export const AI_SCHEMA = {
       propertyOrdering: ["file_number", "readable", "is_quotation", "currency", "total", "total_label", "tax_included", "total_before_tax", "vendor", "quote_date", "lines"],
       required: ["file_number", "readable", "is_quotation", "currency", "total", "total_label", "tax_included", "vendor"] } },
   },
-  required: ["problem", "objectives", "success_criteria", "risks", "specifications", "quotations"],
+  required: ["problem", "objectives", "success_criteria", "risks", "suggested_risks", "specifications", "quotations"],
 };
 
 const SYSTEM = `You help the Project Management Office (PMO) of Riphah International University review a Project Description Document (PDD).
@@ -88,7 +87,8 @@ Answer five questions about the PDD text, each with a verdict, a quote and a sho
 1. problem: Is the problem clear — what is wrong today, for whom, and why it matters? (clear / unclear / missing)
 2. objectives: Are the objectives measurable — a target, number, date or observable result? (measurable / partly / not_measurable / missing)
 3. success_criteria: Are the success criteria measurable — could someone check afterwards whether the project succeeded? (measurable / partly / not_measurable / missing)
-4. risks: Are the listed risks realistic and relevant to this project, with sensible impact levels? (realistic / weak / missing). In suggested_risks give up to 3 short, specific risks the requester seems to have missed (empty if none).
+4. risks: Are the listed risks realistic and relevant to this project, with sensible impact levels? (realistic / weak / missing)
+   After question 4, as a list of its own, suggested_risks: up to 3 short, specific risks the requester seems to have missed (empty if none).
 5. specifications: Does each cost-table line say exactly what will be bought or built — model/brand, size or dimensions, key features — so it could be procured and checked? (specified / partly / not_specified). List the line numbers that fall short in unspecified_lines. Lines such as contingency, tax, installation or transport need no specification. No quote is needed for question 5.
 "quote" MUST be copied exactly, character for character, from the field being judged (at most 200 characters). If the field is empty, use "".
 Be fair: a short but specific answer can be clear or measurable. Judge the content, not the grammar.
@@ -198,7 +198,7 @@ export function aiChecks(row: Row, data: Row, files: AiFile[]): { checks: Check[
     // has never sent a PDD back for them, and they are required fields in code anyway.
     const status = PASS.has(verdict) ? "pass"
       : NOTE.has(verdict) || k === "objectives" || k === "success_criteria" ? "info" : "warn";
-    const suggested = k === "risks" ? ((a.suggested_risks as string[]) || []).map(norm).filter(Boolean).slice(0, 3) : [];
+    const suggested = k === "risks" ? ((data.suggested_risks as string[]) || []).map(norm).filter(Boolean).slice(0, 3) : [];
     checks.push({
       id: `ai_${k}`, group: "AI reading", label, status, verdict,
       detail: `${reason}${quote ? ` — "${quote.length > 160 ? quote.slice(0, 160) + "…" : quote}"` : ""}`,
@@ -210,7 +210,8 @@ export function aiChecks(row: Row, data: Row, files: AiFile[]): { checks: Check[
   // Item specifications: the model names line numbers; code turns them into the lines.
   const sp = (data.specifications ?? {}) as Row;
   const pItems = (((row.pdd ?? {}) as Row).items as Row[]) || [];
-  if (sp.verdict && pItems.length) {
+  if (!sp.verdict && pItems.length) dropped.push("Items are specified: no answer");
+  else if (pItems.length) {
     const lines = [...new Set(((sp.unspecified_lines as number[]) || []).map(Number))]
       .filter(n => Number.isInteger(n) && n >= 1 && n <= pItems.length)
       .filter(n => !/contingen|tax|gst|install|transport|freight|labou?r|misc/i.test(norm(pItems[n - 1].description)));
@@ -235,11 +236,11 @@ export function aiChecks(row: Row, data: Row, files: AiFile[]): { checks: Check[
   const lineSum = (q: Row) => ((q.lines as Row[]) || []).reduce((a, l) => a + (Number(l.amount) > 0 ? Number(l.amount) : 0), 0);
   // ai-4: a BOQ (construction / renovation) is compared like a quotation, labelled BOQ.
   const isBoq = (q: Row) => BOQ_RE.test(String(files[Number(q.file_number) - 1]?.title ?? ""));
-  const quotes = ((data.quotations as Row[]) || []).filter(q => q.readable && (q.is_quotation || isBoq(q)))
+  const quotes = ((data.quotations as Row[]) || []).filter(q => q.readable !== false && (q.is_quotation !== false || isBoq(q)))
     .map(q => isBoq(q) && !q.is_quotation ? { ...q, vendor: q.vendor || "BOQ" } : q)
     .map(q => Number(q.total) > 0 ? q : (lineSum(q) > 0 ? { ...q, total: lineSum(q), total_label: "sum of its priced lines", summed: true } : q))
     .filter(q => Number(q.total) > 0);
-  const unreadable = ((data.quotations as Row[]) || []).filter(q => !q.readable).map(q => files[Number(q.file_number) - 1]?.title ?? `file ${q.file_number}`);
+  const unreadable = ((data.quotations as Row[]) || []).filter(q => q.readable === false).map(q => files[Number(q.file_number) - 1]?.title ?? `file ${q.file_number}`);
   if (files.length) {
     // What a quotation can legitimately equal: the grand total, the grand total less the
     // contingency lines requesters add on top (usually 10-20%), or one cost line, possibly

@@ -262,7 +262,7 @@ Deno.serve(async (req: Request) => {
       if (res.ok) {
         const { checks, dropped } = aiChecks(row, res.data, read);
         if (dropped.length) checks.push({ id: "ai_dropped", group: "AI reading", label: "Readings ignored", status: "info",
-          detail: "Some of the model's answers quoted text that is not in the PDD, so they were not used.", items: dropped });
+          detail: "These answers were missing, or quoted text that is not in the PDD, so they were not used.", items: dropped });
         if (shut.length) checks.push({ id: "ai_shut", group: "AI reading", label: "Files that could not be opened", status: "info",
           detail: "These quotation files are protected or damaged, so they were not read.", items: shut });
         const warns = checks.filter(c => c.status === "warn").length;
