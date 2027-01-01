@@ -1,5 +1,5 @@
 // A paper that the PMO has confirmed is read once more by Claude: what does it read otherwise? Only figures, dates and names are compared, in code; how a
-// text is worded is no difference. Pure, no Deno APIs (test: scripts/check/differ.ts).
+// text is worded is no difference, and neither is what Claude does not find on the paper. Pure, no Deno APIs (test: scripts/check/readers.ts).
 type Row = Record<string, unknown>;
 export type Difference = { field: string; kept: string; claude: string };
 
@@ -21,11 +21,17 @@ const near = (a: number | null, b: number | null) => a === b || (a != null && b 
 class Found {
   list: Difference[] = [];
   add(field: string, kept: string, claude: string) { if (kept !== claude) this.list.push({ field, kept: text(kept), claude: text(claude) }); }
-  money(field: string, kept: unknown, claude: unknown) { const a = num(kept), b = num(claude); if (!near(a, b)) this.add(field, fmt(a), fmt(b)); }
-  date(field: string, kept: unknown, claude: unknown) { const a = day(kept), b = day(claude); if (a !== b) this.add(field, fmtDay(a), fmtDay(b)); }
+  money(field: string, kept: unknown, claude: unknown) { const a = num(kept), b = num(claude); if (b != null && !near(a, b)) this.add(field, fmt(a), fmt(b)); }
+  date(field: string, kept: unknown, claude: unknown) { const a = day(kept), b = day(claude); if (b && a !== b) this.add(field, fmtDay(a), fmtDay(b)); }
   /** Lines: how many, then their amounts; the same lines in another order are the same lines. */
   lines(what: string, kept: { name: unknown; amount: number | null }[], claude: { name: unknown; amount: number | null }[]) {
-    if (kept.length !== claude.length) { this.add(`Number of ${what}s`, String(kept.length), String(claude.length)); return; }
+    if (!claude.length) return;
+    if (kept.length !== claude.length) {
+      this.add(`Number of ${what}s`, String(kept.length), String(claude.length));
+      const left = kept.map((x) => x.amount), extra = claude.filter((x) => { const i = left.findIndex((a) => near(a, x.amount)); if (i >= 0) left.splice(i, 1); return i < 0; });
+      for (const x of extra.slice(0, 3)) this.add(`Only Claude reads: ${text(x.name, 60)}`, NONE, fmt(x.amount));
+      return;
+    }
     const sorted = (l: typeof kept) => l.map((x) => x.amount ?? -1).sort((a, b) => a - b), a = sorted(kept), b = sorted(claude);
     if (a.every((x, i) => near(x, b[i]))) return;
     kept.forEach((k, i) => { if (!near(k.amount, claude[i].amount)) this.add(`${what[0].toUpperCase()}${what.slice(1)} ${i + 1}: ${text(k.name || claude[i].name, 60)}`, fmt(k.amount), fmt(claude[i].amount)); });
@@ -38,11 +44,12 @@ export function csDiffers(kept: Row, now: Row): Difference[] {
   const f = new Found(), was = (kept.reading ?? {}) as Row, is = (now.reading ?? {}) as Row;
   f.money("Total", kept.total_amount ?? was.total_amount, now.total_amount);
   const a = kept.approved_vendor ?? was.approved_vendor, b = now.approved_vendor;
-  if (!sameFirm(a, b)) f.add("Approved vendor", text(a) || NONE, text(b) || NONE);
+  // "A + B": each was chosen for a part.
+  if (b && !sameFirm(a, b) && !(/ \+ /.test(String(b)) && String(b).split(/\s+\+\s+/).every((x) => firm(a).includes(firm(x))))) f.add("Approved vendor", text(a) || NONE, text(b));
   f.date("Date", was.cs_date, is.cs_date);
   const line = (x: Row) => ({ name: x.name, amount: num(x.amount) });
   if (kept.reading) f.lines("item", rows(was.items).map(line), rows(is.items).map(line));
-  for (const v of rows(was.vendors)) { const w = rows(is.vendors).find((x) => sameFirm(x.name, v.name)); if (w) { if (!sameFirm(v.name, a)) f.money(`Quotation of ${text(v.name, 60)}`, v.total, w.total); } else if (!sameFirm(v.name, a)) f.add("Vendor compared", text(v.name), NONE); }
+  for (const v of rows(was.vendors)) { const w = rows(is.vendors).find((x) => sameFirm(x.name, v.name)); if (w && !sameFirm(v.name, a)) f.money(`Quotation of ${text(v.name, 60)}`, v.total, w.total); }
   return f.done();
 }
 /** The screenshot of a "PR released" email. */

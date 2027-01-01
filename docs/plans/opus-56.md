@@ -20,7 +20,7 @@ everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check 
 - **The daily check:** `papers_waiting()` in the database says what is waiting: documents, site photos, PDD attachments, a second reading of each PDD (again when it was handed in anew), PCRs, purchase papers, charters,
   briefs of projects on which something happened, follow-ups of open past projects, risks, plain names of inventory lines. `ai_check_tick()` starts the day's run (one row of `ai_checks`) and sends it on; `daily-check` works it off in
   steps of at most 140 seconds and ends with today's briefing. AI Studio shows it, with "Check now" (`src/ai/DailyCheck.jsx`).
-- **What was confirmed stays.** Claude reads that paper beside it, and what differs becomes a suggestion in AI Studio, "Paper checks". Nothing changes a project. A charter's list on which somebody has worked, and a release date
+- **What was confirmed stays.** Claude reads that paper beside it, and what differs becomes a suggestion in AI Studio, "Paper checks". What Claude does not find on the paper is no difference. Nothing changes a project. A charter's list on which somebody has worked, and a release date
   that the PMO typed, stay as well.
 - **A step has about two seconds of computing time** (Supabase's limit; waiting does not count). That is why a file is packed with `Buffer` (19 MB: 15 ms; a loop with `btoa` took 600 and a step was stopped on the first
   evening). A step that is stopped leaves its papers named in `doing`; the next one reads them one by one, and `ai_check_tick()` sends the run on within ten minutes.
