@@ -19,6 +19,7 @@ export interface Check {
   id: string; group: string; label: string; status: Status; detail: string;
   items?: string[]; comment?: string; internal?: boolean; candidates?: Candidate[]; linked?: Candidate | null;
   link_source?: string | null; verdict?: string;   // verdict: the model's own answer (AI checks)
+  read?: unknown;                                  // what the model read on the quotations (quotes.ts)
 }
 export interface Candidate { id: string; name: string; code: string | null; campus: string | null;
   df: number | null; stage: string | null; score: number; name_sim: number; why: string[] }
