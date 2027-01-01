@@ -216,7 +216,7 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
   };
   const open = read ? read.networks.filter(n => !picked[n.net]) : [];
   const unlinked = plan ? new Set(plan.add.filter(r => !r.project_id && !r.past_project_id).map(r => r.sap_project_code)).size : 0;
-  const tick = !!plan && (plan.lost.length > 0 || !!plan.older || plan.undeleted > 0 || read.noFlag);
+  const old = !!plan?.older && !plan.older.few, tick = !!plan && (plan.lost.length > 0 || old || plan.undeleted > 0 || read.noFlag);
   const centreNow = (c) => ({ name: c.name, site: c.site, ...centres[c.pc] });
   const learnt = {                              // what goes into the two settings
     groups: Object.fromEntries(askGroups.filter(g => groups[g.group]).map(g => [g.group, groups[g.group]])),
@@ -228,7 +228,7 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
   const wait = open.length ? `Choose the project of ${open.length === 1 ? `network ${open[0].net}` : `${open.length} networks`} first.`
     : askGroups.some(g => !groups[g.group]) ? `Choose where the new material group${askGroups.length === 1 ? " counts" : "s count"}.`
       : askCentres.some(c => centres[c.pc]?.name?.trim() && !centreNow(c).site) ? "Choose the campus or site of the profit centre you named, or clear its name."
-      : tick && !sure ? (plan.older || plan.lost.length || read.noFlag ? `Choose the ${plan.older ? "latest" : "complete"} file, or tick the box.` : "Tick the box to go on.") : "";
+      : tick && !sure ? (old || plan.lost.length || read.noFlag ? `Choose the ${old ? "latest" : "complete"} file, or tick the box.` : "Tick the box to go on.") : "";
 
   // The card for a correction opens at the end of the window: bring it into view, with the keyboard in its field.
   const fixing = !!fix;
@@ -424,11 +424,11 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
                 note="Where should these items count? The portal remembers it for the next files." />}
               {centreRows.length > 0 && <Ask T={T} isMobile={isMobile} data-ask="centres" rows={centreRows} title={centreRows.length === 1 ? "A new profit centre" : "New profit centres"}
                 note="Check the name and the campus or site that the Inventory page will show." />}
-              {plan.older && <Notice T={T} data-older>
+              {plan.older && <Notice T={T} {...(old ? {} : { tone: DATA.info, icon: Info })} data-older>
                 {plan.older.last ? `This file looks older than what the portal holds: its newest order is from ${fmtDay(plan.older.newest)}, the portal has orders up to ${fmtDay(plan.older.last)}.${plan.older.back
                   ? ` Importing it would undo a delivery, an invoice or a deletion in ${some(plan.older.back, "line")}.` : ""} Choose the latest file instead.`
                   : `In ${some(plan.older.back, "line")}${plan.older.codes.length ? ` of ${plan.older.codes.slice(0, 3).map(c => `${names.get(c) || c} (${c})`).join(", ")}${plan.older.codes.length > 3 ? ` and ${plan.older.codes.length - 3} more` : ""}` : ""
-                  } a delivery, an invoice or a deletion is taken back. If that happened in SAP, tick the box. If not, this ${plan.older.codes.length ? "part of the file" : "file"} is older than what the portal holds: choose the latest one.`}</Notice>}
+                  } a delivery, an invoice or a deletion is taken back. ${old ? "If that happened in SAP, tick the box. If not," : "If that did not happen in SAP,"} this ${plan.older.codes.length ? "part of the file" : "file"} is older than what the portal holds: choose the latest one.`}</Notice>}
               {plan.lost.length > 0 && <Notice T={T} data-lost>
                 {plan.lost.map(s => `${fmt(s.missing)} of the ${fmt(s.of)} ${s.fy} lines`).join(" and ")} that the portal holds for these projects {plan.markMissing.length === 1 ? "is" : "are"} not in this file.
                 If the list was cut short or filtered, choose the complete one instead.</Notice>}

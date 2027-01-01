@@ -334,18 +334,20 @@ export function planImport(read, existing, projects = [], past = []) {
   // delivered" or "invoiced" than are new, deleted or moved on. Saving it would undo what has happened since. Also counted network
   // by network, because one project may have come from a newer list than the rest. No sign of it is a line of which one value rises and the
   // other falls (SAP has corrected a delivery; in an older file none has fallen), a line with another total (the order was raised or
-  // cut), or a deletion that is gone because the list lacks its column.
+  // cut), or a deletion that is gone because the list lacks its column. One or two lines are only told (few): now and then SAP does
+  // take a receipt back.
   const went = (u, way) => u.changes.some(c => (c.field === "open_value" || c.field === "to_invoice_value") && way * (Number(c.to) - Number(c.from)) > 0);
   const tally = new Map(), all = { back: 0, on: 0 }, count = (r, way) => { const n = normNet(r.sap_network), t = tally.get(n) || { back: 0, on: 0, code: r.sap_project_code }; tally.set(n, t); t[way]++; all[way]++; };
   out.update.forEach(u => {
-    const same = !u.changes.some(c => c.field === "total"), up = same && went(u, 1), down = same && went(u, -1);
+    const amended = u.changes.some(c => c.field === "total"), up = !amended && went(u, 1), down = !amended && went(u, -1);
     if ((u.back === "deleted" && !read.noFlag) || (up && !down)) count(u.row, "back"); else if (down && !up) count(u.row, "on");
   });
   [...out.add, ...out.markDeleted].forEach(r => count(r, "on"));
   const some = all.back > all.on ? [] : [...tally.values()].filter(t => t.back > t.on), back = some.length ? some.reduce((n, t) => n + t.back, 0) : all.back;
   const last = existing.filter(r => covered(r) && !r.sap_deleted && !r.not_in_sheet_since).reduce((m, r) => (r.po_date > m ? r.po_date : m), "");
   const earlier = !!read.newest && last > read.newest;
-  out.older = earlier || all.back > all.on || some.length ? { newest: read.newest, last: earlier ? last : null, back, codes: earlier ? [] : some.map(t => t.code).sort() } : null;      // codes: only these projects
+  out.older = earlier || all.back > all.on || some.length ? { newest: read.newest, last: earlier ? last : null, back, codes: earlier ? [] : some.map(t => t.code).sort(),
+    few: !earlier && !out.undeleted && all.back <= all.on && back < 3 } : null;      // codes: only these projects
   // Per fiscal year, where the sheet lacks lines that the portal holds of its projects: how many, and of how many. A filtered or
   // cut-short export shows up here.
   out.lost = [...new Set(out.markMissing.map(r => r.fiscal_year))].sort().map(fy => ({ fy, missing: out.markMissing.filter(r => r.fiscal_year === fy).length,

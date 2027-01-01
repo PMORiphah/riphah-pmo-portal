@@ -176,19 +176,20 @@ ok("every year that loses lines is named, also one that the file does not hold",
   assert.deepEqual([a.read.fiscalYears, a.plan.lost], [["FY 26-27"], [{ fy: "FY 25-26", missing: 9, of: 12 }]]);
 });
 ok("an older file is told by its newest order, or by lines that go back", () => {
-  const later = save(BASE, run(BASE, [...FIRST, L("80", "10", "5001", { day: 46380 })]).plan), { plan } = run(later, FIRST); assert.deepEqual(plan.older, { newest: isoDay(46300), last: isoDay(46380), back: 0, codes: [] });
-  const many = (open) => sheet(...Array.from({ length: 6 }, (_, i) => L("81", String(i + 1), "5001", { open }))), came = save(BASE, run(BASE, many(0)).plan); assert.deepEqual(run(came, many(4)).plan.older, { newest: isoDay(46300), last: null, back: 6, codes: [] });
+  const later = save(BASE, run(BASE, [...FIRST, L("80", "10", "5001", { day: 46380 })]).plan), { plan } = run(later, FIRST); assert.deepEqual(plan.older, { newest: isoDay(46300), last: isoDay(46380), back: 0, codes: [], few: false });
+  const many = (open) => sheet(...Array.from({ length: 6 }, (_, i) => L("81", String(i + 1), "5001", { open }))), came = save(BASE, run(BASE, many(0)).plan); assert.deepEqual(run(came, many(4)).plan.older, { newest: isoDay(46300), last: null, back: 6, codes: [], few: false });
   assert.equal(run(save(BASE, run(BASE, many(4)).plan), many(0)).plan.older, null); assert.equal(run(BASE, FIRST).plan.older, null);
   // One line is enough, a delivery or an invoice; as many lines that move on are an ordinary import.
   const two = (a, b) => { const f = sheet(L("86", "10", "5001"), L("86", "20", "5001")), [v, w, q, x] = ["Still to be delivered (qty)", "Still to be delivered (value)", "Still to be invoiced (qty)", "Still to be invoiced (val.)"].map((h) => HEAD.indexOf(h)); f[2][v] = a; f[2][w] = a * 2500; f[3][q] = b; f[3][x] = b * 2500; return f; };
   const held = save(BASE, run(BASE, two(2, 2)).plan), back = (a, b) => run(held, two(a, b)).plan.older?.back; assert.deepEqual([back(2, 2), back(4, 2), back(2, 4), back(4, 4), back(4, 1), back(1, 4), back(1, 1)], [undefined, 1, 1, 2, undefined, undefined, undefined]);
+  assert.equal(run(held, two(4, 2)).plan.older.few, false);                                                                                                 // a list in which nothing moves on wants a tick, also for one line
 });
 ok("one project that is older in the file than in the portal is told, though the others move on", () => {
   const open = ["Still to be delivered (qty)", "Still to be delivered (value)"].map((h) => HEAD.indexOf(h)), inv = ["Still to be invoiced (qty)", "Still to be invoiced (val.)"].map((h) => HEAD.indexOf(h)), put = (r, [q, v], n) => { r[q] = n; r[v] = n * 2500; return r; };
   const list = (a, b, n = 3) => sheet(...Array.from({ length: n }, (_, i) => L("91", String(i + 1), "5001", { open: a })), ...Array.from({ length: 9 }, (_, i) => L("92", String(i + 1), "5002", { open: b }))), held = (n) => save(BASE, run(BASE, list(1, 4, n)).plan);
-  assert.deepEqual(run(held(3), list(4, 1)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: ["IT.261010-01"] }); assert.deepEqual(run(held(1), list(4, 1, 1)).plan.older, { newest: isoDay(46300), last: null, back: 1, codes: ["IT.261010-01"] });      // one line is enough
+  assert.deepEqual(run(held(3), list(4, 1)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: ["IT.261010-01"], few: false }); assert.deepEqual(run(held(1), list(4, 1, 1)).plan.older, { newest: isoDay(46300), last: null, back: 1, codes: ["IT.261010-01"], few: true });      // one or two lines are told, without a tick
   const mixed = list(1, 1); for (let i = 2; i < 5; i++) { put(mixed[i], open, 4); put(mixed[i], inv, 0); } assert.equal(run(held(3), mixed).plan.older, null);                                                     // delivered, taken back, and invoiced meanwhile: that is later, not earlier
-  assert.deepEqual(run(held(3), list(4, 4)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: [] });
+  assert.deepEqual(run(held(3), list(4, 4)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: [], few: false });
   assert.equal(run(held(3), list(1, 1).map((r, i) => (i > 1 && i < 5 ? L("91", String(i - 1), "5001", { open: 5, qty: 8 }) : r))).plan.older, null);                                          // an order that SAP has raised is no older file
 });
 ok("a layout without a column keeps what the portal holds there", () => {
