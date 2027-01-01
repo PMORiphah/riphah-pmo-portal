@@ -24,6 +24,8 @@ everywhere in the portal … and also daily at 8am Claude Opus 5.6 should check 
   that the PMO typed, stay as well.
 - **A step has about two seconds of computing time** (Supabase's limit; waiting does not count). That is why a file is packed with `Buffer` (19 MB: 15 ms; a loop with `btoa` took 600 and a step was stopped on the first
   evening). A step that is stopped leaves its papers named in `doing`; the next one reads them one by one, and `ai_check_tick()` sends the run on within ten minutes.
+- **Every value that a paper may lack needs a place in the form** (`nullable`, or not in `required`): an answer that fits nowhere is held back by the API ("schema_enforcement_failed") and paid for. Such an answer is asked for once
+  more in words and put into shape by code (`fit()`; the first one is noted as `read:form`).
 - A paper has two tries a day and six in all; one that is locked or damaged has one, and is listed with its reason. That Claude was unavailable is no try.
 - **Not repeated every day:** December's checks of inventory prices, budgets and the portal's data, and the drafts of lessons (`ai-jobs`, started by hand).
 - E-mail addresses, phone and identity numbers are taken out of every text (`scrub()`), also on Gemini's way. A scanned page or a PDF goes as it is.
