@@ -332,11 +332,15 @@ export function planImport(read, existing, projects = [], past = []) {
   out.undeleted = read.deleted.size ? 0 : out.update.filter(u => u.back === "deleted").length;
   // An older file than the last one: the portal has later orders of the same projects, or more lines go back to "still to be
   // delivered" or "invoiced" than are new, deleted or moved on. Saving it would undo what has happened since. Also counted network
-  // by network, because one project may have come from a newer list than the rest. A line of which one value rises and the other falls
-  // is no sign of it (SAP has corrected a delivery): in an older file none has fallen.
+  // by network, because one project may have come from a newer list than the rest. No sign of it is a line of which one value rises and the
+  // other falls (SAP has corrected a delivery; in an older file none has fallen), a line with another total (the order was raised or
+  // cut), or a deletion that is gone because the list lacks its column.
   const went = (u, way) => u.changes.some(c => (c.field === "open_value" || c.field === "to_invoice_value") && way * (Number(c.to) - Number(c.from)) > 0);
   const tally = new Map(), all = { back: 0, on: 0 }, count = (r, way) => { const n = normNet(r.sap_network), t = tally.get(n) || { back: 0, on: 0, code: r.sap_project_code }; tally.set(n, t); t[way]++; all[way]++; };
-  out.update.forEach(u => { const up = went(u, 1), down = went(u, -1); if (u.back === "deleted" || (up && !down)) count(u.row, "back"); else if (down && !up) count(u.row, "on"); });
+  out.update.forEach(u => {
+    const same = !u.changes.some(c => c.field === "total"), up = same && went(u, 1), down = same && went(u, -1);
+    if ((u.back === "deleted" && !read.noFlag) || (up && !down)) count(u.row, "back"); else if (down && !up) count(u.row, "on");
+  });
   [...out.add, ...out.markDeleted].forEach(r => count(r, "on"));
   const some = all.back > all.on ? [] : [...tally.values()].filter(t => t.back > t.on), back = some.length ? some.reduce((n, t) => n + t.back, 0) : all.back;
   const last = existing.filter(r => covered(r) && !r.sap_deleted && !r.not_in_sheet_since).reduce((m, r) => (r.po_date > m ? r.po_date : m), "");

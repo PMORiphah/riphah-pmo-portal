@@ -425,9 +425,10 @@ export function InventoryImport({ T, session, supa, rows: shown, isMobile, onClo
               {centreRows.length > 0 && <Ask T={T} isMobile={isMobile} data-ask="centres" rows={centreRows} title={centreRows.length === 1 ? "A new profit centre" : "New profit centres"}
                 note="Check the name and the campus or site that the Inventory page will show." />}
               {plan.older && <Notice T={T} data-older>
-                {plan.older.codes.length ? `Part of this file looks older than what the portal holds: ${plan.older.codes.slice(0, 3).map(c => `${names.get(c) || c} (${c})`).join(", ")}${plan.older.codes.length > 3 ? ` and ${plan.older.codes.length - 3} more` : ""}`
-                  : `This file looks older than what the portal holds${plan.older.last ? `: its newest order is from ${fmtDay(plan.older.newest)}, the portal has orders up to ${fmtDay(plan.older.last)}` : ""}`}.
-                {plan.older.back ? ` Importing it would undo a delivery, an invoice or a deletion in ${some(plan.older.back, "line")}.` : ""} Choose the latest file instead.</Notice>}
+                {plan.older.last ? `This file looks older than what the portal holds: its newest order is from ${fmtDay(plan.older.newest)}, the portal has orders up to ${fmtDay(plan.older.last)}.${plan.older.back
+                  ? ` Importing it would undo a delivery, an invoice or a deletion in ${some(plan.older.back, "line")}.` : ""} Choose the latest file instead.`
+                  : `In ${some(plan.older.back, "line")}${plan.older.codes.length ? ` of ${plan.older.codes.slice(0, 3).map(c => `${names.get(c) || c} (${c})`).join(", ")}${plan.older.codes.length > 3 ? ` and ${plan.older.codes.length - 3} more` : ""}` : ""
+                  } a delivery, an invoice or a deletion is taken back. If that happened in SAP, tick the box. If not, this ${plan.older.codes.length ? "part of the file" : "file"} is older than what the portal holds: choose the latest one.`}</Notice>}
               {plan.lost.length > 0 && <Notice T={T} data-lost>
                 {plan.lost.map(s => `${fmt(s.missing)} of the ${fmt(s.of)} ${s.fy} lines`).join(" and ")} that the portal holds for these projects {plan.markMissing.length === 1 ? "is" : "are"} not in this file.
                 If the list was cut short or filtered, choose the complete one instead.</Notice>}

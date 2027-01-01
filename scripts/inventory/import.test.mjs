@@ -147,6 +147,7 @@ ok("a list without the mark for deleted items is noticed", () => {
   // Only one of SAP's two columns: lines that SAP deleted and the portal never had would come in as new.
   const one = HEAD.indexOf("Deletion Indicator"), cut = (rows) => rows.map((r, i) => (i ? r.filter((_, k) => k !== one) : r)), flag = (rows) => run(BASE, rows).read.noFlag;
   assert.deepEqual([flag(FIRST), flag(cut(FIRST)), flag(cut(flagged)), flag(cut([...FIRST, L("99", "10", "5050", { del2: "L" })]))], [false, true, false, false]);
+  const gone = run(rows, cut(FIRST)); assert.deepEqual([gone.read.noFlag, gone.plan.undeleted, gone.plan.older], [true, 1, null]); assert.equal(run(rows, FIRST).plan.older.back, 1);      // the missing column is named, not the file's age
 });
 ok("a line whose network or project is not known is not called missing, and a deleted one is marked whoever's it is", () => {
   const f = (o) => [...FIRST.slice(0, 3), L("61", "20", "5001", { text: "Desk", price: 30000, qty: 1, mg: "502", ...o }), FIRST[4]], swap = (rows, net) => rows.map((r, i) => (i === 3 ? [...r.slice(0, -1), net] : r));
@@ -188,6 +189,7 @@ ok("one project that is older in the file than in the portal is told, though the
   assert.deepEqual(run(held(3), list(4, 1)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: ["IT.261010-01"] }); assert.deepEqual(run(held(1), list(4, 1, 1)).plan.older, { newest: isoDay(46300), last: null, back: 1, codes: ["IT.261010-01"] });      // one line is enough
   const mixed = list(1, 1); for (let i = 2; i < 5; i++) { put(mixed[i], open, 4); put(mixed[i], inv, 0); } assert.equal(run(held(3), mixed).plan.older, null);                                                     // delivered, taken back, and invoiced meanwhile: that is later, not earlier
   assert.deepEqual(run(held(3), list(4, 4)).plan.older, { newest: isoDay(46300), last: null, back: 3, codes: [] });
+  assert.equal(run(held(3), list(1, 1).map((r, i) => (i > 1 && i < 5 ? L("91", String(i - 1), "5001", { open: 5, qty: 8 }) : r))).plan.older, null);                                          // an order that SAP has raised is no older file
 });
 ok("a layout without a column keeps what the portal holds there", () => {
   const cut = ["Material Group", "Purchasing Group", "Storage Location"].map((h) => HEAD.indexOf(h)), { read, plan } = run(BASE, FIRST.map((r, i) => (i ? r.filter((_, k) => !cut.includes(k)) : r)));
