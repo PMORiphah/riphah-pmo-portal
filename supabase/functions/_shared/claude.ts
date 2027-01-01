@@ -88,16 +88,18 @@ function fileFault(text: string): [Code, string] | null {
 
 // ---------- the shape of the answer ----------
 const typeOf = (s: Row) => String(s?.type ?? (s?.properties ? "object" : "string")).toLowerCase();
-/** Google's schema → Claude's: small type names, every field required, nothing else allowed. What may be missing comes as "" (text) or null (number). */
-export function jsonSchema(s: any): any {
+/** Google's schema → Claude's: small type names, every field required, nothing else allowed. What may be missing comes as "" (text) or null (a number, a
+ *  yes or no). An answer that finds no place in the schema is lost and paid for ("schema_enforcement_failed"): a field that the reader's schema does not
+ *  require may always be null. */
+export function jsonSchema(s: any, free = false): any {
   const type = typeOf(s), about = s.description ? { description: s.description } : {};
   if (type === "object") {
     const keys = [...new Set<string>([...(s.propertyOrdering ?? []), ...Object.keys(s.properties ?? {})])].filter((k) => s.properties?.[k]);
-    return { type, ...about, additionalProperties: false, required: keys, properties: Object.fromEntries(keys.map((k) => [k, jsonSchema(s.properties[k])])) };
+    return { type, ...about, additionalProperties: false, required: keys, properties: Object.fromEntries(keys.map((k) => [k, jsonSchema(s.properties[k], !s.required?.includes(k))])) };
   }
   if (type === "array") return { type, ...about, items: jsonSchema(s.items ?? { type: "string" }) };
   if (type === "string") return { type, ...about, ...(s.enum ? { enum: s.enum } : {}) };
-  return { type: s.nullable ? [type, "null"] : type, ...about };
+  return { type: s.nullable || free ? [type, "null"] : type, ...about };
 }
 /** "" (or the word "null") → null where the reader's schema allows a missing text, so that its own clean-up sees what it always saw. */
 export function blanks(v: any, s: any): any {
@@ -163,7 +165,7 @@ const usageRow = (a: Ask, r: any, ms: number): Row => ({ job: a.job, ref: a.ref,
   cache_write_tokens: r?.usage?.cache_creation_input_tokens, cost_usd: costOf(r?.usage).toFixed(5), ms });
 
 // ---------- the question ----------
-const BLANKS = `\n\nWhere the material does not give something, return an empty string for a text and null for a number that may be null; never guess.`;
+const BLANKS = `\n\nWhere the material does not give something, return an empty string for a text and null for a number or a yes/no that may be null; never guess.`;
 /** The request as it goes to Claude. Throws when a file cannot go. */
 export function request(a: Omit<Ask, "until" | "job" | "ref">): Row {
   const docs = a.docs ?? [], say = (text?: string) => text ? [{ type: "text", text: scrub(text) }] : [];
