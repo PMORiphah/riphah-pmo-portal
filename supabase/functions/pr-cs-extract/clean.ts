@@ -40,12 +40,13 @@ export function cleanCs(data: Row) {
   const currency = (text(data.currency, 8) ?? "PKR").toUpperCase();
   let total = money(data.total_amount);
 
-  // The approved vendor: as the reader named it, else the one vendor marked approved.
-  const marked = vendors.filter((v) => v.approved);
-  if (!approved && marked.length === 1) approved = marked[0].name;
-  if (approved && vendors.length && !vendors.some((v) => same(v.name, approved!)))
-    vendors.push({ name: approved, total, approved: true, note: null });
-  vendors.forEach((v) => { v.approved = !!approved && same(v.name, approved); });
+  // The approved vendor: as the reader named it, else the one marked approved; "A + B" when each was chosen for a part.
+  if (!approved) approved = vendors.filter((v) => v.approved).map((v) => v.name).join(" + ") || null;
+  const known = (n: string) => vendors.some((v) => same(v.name, n)), split = (approved ?? "").split(/\s+\+\s+/);
+  const names = !approved ? [] : !known(approved) && split.length > 1 && split.every(known) ? split : [approved];
+  if (approved && names.length === 1 && vendors.length && !known(approved)) vendors.push({ name: approved, total, approved: true, note: null });
+  vendors.forEach((v) => { v.approved = names.some((n) => same(v.name, n)); });
+  const chosen = vendors.filter((v) => v.approved);
 
   // qty × unit price = amount (±PKR 1).
   items.forEach((x, i) => {
@@ -53,8 +54,11 @@ export function cleanCs(data: Row) {
       checks.push(`Line ${i + 1} (${x.name.slice(0, 60)}): ${fmt(x.qty)} × ${fmt(x.unit_price)} = ${fmt(x.qty * x.unit_price)}, the CS shows ${fmt(x.amount)}.`);
     if (x.amount == null && x.qty != null && x.unit_price != null) x.amount = Math.round(x.qty * x.unit_price * 100) / 100;
   });
+  if (total == null && chosen.length > 1 && chosen.every((v) => v.total != null)) {
+    total = Math.round(chosen.reduce((s, v) => s + v.total!, 0) * 100) / 100; checks.push(`${chosen.length} vendors are chosen, each for a part; the total is their totals added up.`);
+  }
   // Lines = total. Only the approved vendor's lines when the reader tagged lines with a vendor.
-  const mine = approved && items.some((x) => x.vendor) ? items.filter((x) => x.vendor && same(x.vendor, approved!)) : items;
+  const mine = approved && items.some((x) => x.vendor) ? items.filter((x) => x.vendor && names.some((n) => same(x.vendor!, n))) : items;
   const priced = mine.filter((x) => x.amount != null);
   const sum = Math.round(priced.reduce((s, x) => s + (x.amount as number), 0) * 100) / 100;
   if (total == null && priced.length && priced.length === mine.length) {
@@ -62,11 +66,12 @@ export function cleanCs(data: Row) {
   } else if (total != null && priced.length && priced.length === mine.length && !close(sum, total)) {
     checks.push(`The ${priced.length} lines add up to ${fmt(sum)}; the CS total is ${fmt(total)} (difference ${fmt(Math.round((total - sum) * 100) / 100)}).`);
   }
-  const av = vendors.find((v) => v.approved);
+  const av = chosen.length === 1 ? chosen[0] : undefined;
   if (av && av.total != null && total != null && !close(av.total, total))
     checks.push(`The approved vendor's quoted total is ${fmt(av.total)}; the CS total is ${fmt(total)}.`);
   if (av && av.total == null && total != null) av.total = total;
-  if (!approved) checks.push("The CS does not name an approved vendor; check the document.");
+  const shown = [...new Set(items.map((x) => x.vendor).filter(Boolean))];
+  if (!approved) checks.push(vendors.length > 1 && shown.length === 1 ? `The CS marks no vendor as chosen. Shown is the lowest offer: ${shown[0]}.` : "The CS does not name an approved vendor; check the document.");
   const cheaper = av?.total != null ? vendors.filter((v) => !v.approved && v.total != null && (v.total as number) < (av.total as number) - 1) : [];
   if (cheaper.length) checks.push(`Lower quote not chosen: ${cheaper.map((v) => `${v.name} ${fmt(v.total as number)}`).join(", ")} (the CS may give the reason).`);
   (Array.isArray(data.form_notes) ? data.form_notes : []).slice(0, 6).forEach((n) => { const t = text(n, 300); if (t) checks.push(`On the CS: ${t}`); });
