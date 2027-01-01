@@ -34,18 +34,18 @@ export const fyOfCode = (code) => {
 // Columns the import needs, by their ME2J heading (compared without case or extra spaces; the messages spell them as SAP does).
 const NEED = {
   po: "Purchasing Document", item: "Item", text: "Short Text", qty: "Order Quantity", price: "Net Price", cat: "Item Category",
-  del: "Deletion indicator", openQty: "Still to be delivered (qty)", openVal: "Still to be delivered (value)",
+  del: "Deletion indicator", openQty: "Still to be delivered (qty)", openVal: "Still to be delivered (value)", per: "Price unit", cur: "Currency",
 };
 const OPTIONAL = {
   type: "Purchasing Doc. Type", group: "Purchasing Group", date: "Document Date", supplier: "Supplier/Supplying Plant",
   material: "Material", mg: "Material Group", plant: "Plant",
-  store: "Storage location", unit: "Order Unit", per: "Price unit", cur: "Currency", wbs: "WBS element", total: "Total",
+  store: "Storage location", unit: "Order Unit", wbs: "WBS element", total: "Total",
   invQty: "Still to be invoiced (qty)", invVal: "Still to be invoiced (val.)", name: "Project Name", network: "Network",
 };
 // The inventory fields of the optional columns. A layout without such a column leaves what the portal holds as it is.
 const FIELDS = {
   type: ["po_type"], group: ["purchasing_group"], date: ["po_date"], supplier: ["supplier_code", "supplier_name"], material: ["material"],
-  mg: ["material_group"], plant: ["plant"], store: ["profit_center"], unit: ["unit"], cur: ["currency"],
+  mg: ["material_group"], plant: ["plant"], store: ["profit_center"], unit: ["unit"],
   invQty: ["to_invoice_qty"], invVal: ["to_invoice_value"], network: ["sap_network"],
 };
 const cents = (n) => Math.round(n * 100) / 100;
@@ -102,14 +102,16 @@ export function knownFrom(existing = [], sap = [], projects = []) {
 }
 
 /* rows = the sheet as arrays (first row may be anything above the heading row).
-   known = knownFrom(…) plus choices: { network: project ID or SKIP }, the PMO's answer for a network that the portal does not know,
-   or another project for one that it has wrong. A project ID written on the line comes before both; the other lines of its network
+   known = knownFrom(…), plus day0: what a date cell lacks in a workbook that counts its days from 1904, plus choices: { network:
+   project ID or SKIP }, the PMO's answer for a network that the portal does not know, or another project for one that it has wrong. A project ID written on the line comes before both; the other lines of its network
    take it only when the portal does not know the network, so that one typed slip moves one line and not hundreds.
    remembered = the networks whose project came from the portal or from a choice. covers = what the list was made for: its networks,
-   and the project IDs of lines without one. moved = the networks that a choice takes from the project the portal had.
-   Returns { lines, deletedKeys, networks, skipped, types, codes, covers, moved, absent, lacks, newest, remembered, fiscalYears,
-   headerRow } or { error, headed: it has the heading row of an ME2J list }. */
-export function readMe2j(rows, fileName = "SAP sheet", { projectOf = new Map(), nameOf = new Map(), choices = {} } = {}) {
+   and the project IDs of lines without one. moved = the networks that a choice takes from the project the portal had. deleted = the
+   lines with SAP's "L", whoever's they are. unplaced = lines that name neither network nor project. noFlag = no line has the "L" and
+   the list holds only one of SAP's two columns for it, perhaps the one that is always empty.
+   Returns { lines, deleted, unplaced, noFlag, networks, skipped, types, codes, covers, moved, absent, lacks, newest, remembered,
+   fiscalYears, headerRow } or { error, headed: it has the heading row of an ME2J list }. */
+export function readMe2j(rows, fileName = "SAP sheet", { projectOf = new Map(), nameOf = new Map(), choices = {}, day0 = 0 } = {}) {
   const hi = rows.slice(0, 10).findIndex(r => Array.isArray(r) && r.some(isPo) && r.some(c => key(c) === key(NEED.text)));
   if (hi < 0) return { error: "This does not look like an SAP ME2J export: no heading row with “Purchasing Document” and “Short Text” was found." };
   const head = rows[hi], body = rows.slice(hi + 1), stop = (error) => ({ error, headed: true });
@@ -124,7 +126,7 @@ export function readMe2j(rows, fileName = "SAP sheet", { projectOf = new Map(), 
   // either "WBS element" may hold the project ID, and either flag may say that SAP deleted the line.
   const items = all(NEED.item), wbsCols = all(OPTIONAL.wbs), delCols = all(NEED.del);
   if (items.length > 1) col.item = items.map(i => [i, new Set(body.map(r => r?.[i])).size]).sort((a, b) => b[1] - a[1])[0][0];
-  const missing = Object.keys(NEED).filter(k => col[k] < 0);
+  const missing = Object.keys(NEED).filter(k => col[k] < 0 && !(k === "per" && col.total >= 0));      // the price unit is only there for the total
   if (!wbsCols.length && col.network < 0) missing.push("network");
   // A column that is there, but behind one without a heading (only in a list that somebody has changed in Excel).
   const behind = (keys) => keys.some(k => head.slice(end + 1).some(c => key(c) === key(NEED[k] || OPTIONAL[k])))
@@ -135,43 +137,53 @@ export function readMe2j(rows, fileName = "SAP sheet", { projectOf = new Map(), 
   const seen = {};
   const rawNames = H.map(h => { seen[h] = (seen[h] || 0) + 1; return seen[h] > 1 ? `${h} (${seen[h]})` : h; });
   const at = (r, k) => col[k] >= 0 ? r[col[k]] : null, written = (r) => wbsCols.map(i => idIn(r[i])).find(Boolean);
-  const told = new Map();                // network the portal does not know → the project ID that the file itself writes beside it
-  for (const r of body) if (Array.isArray(r)) { const c = written(r), n = normNet(at(r, "network")); if (c && n && !told.has(n) && !projectOf.has(n)) told.set(n, c); }
+  // network the portal does not know → the project ID that the file itself writes beside it; two different ones are no answer
+  const told = new Map();
+  for (const r of body) if (Array.isArray(r)) { const c = written(r), n = normNet(at(r, "network")); if (c && n && !projectOf.has(n)) told.set(n, told.has(n) && told.get(n) !== c ? null : c); }
+  const dayOf = (v) => isoDay(typeof v === "number" ? v + day0 : v);
   let unread = null;
 
-  const byKey = new Map(), deletedKeys = new Map(), skipped = { waiting: 0, leftOut: 0, noProject: 0, older: 0, duplicate: 0, deletedUnknown: 0 };
+  const byKey = new Map(), deleted = new Set(), unplaced = new Set(), skipped = { waiting: 0, leftOut: 0, noProject: 0, older: 0, duplicate: 0 };
   const fiscalYears = new Set(), types = new Set(), codes = new Set(), covers = new Set(), moved = new Map(), networks = new Map(), remembered = new Set();
   let newest = null;
   body.forEach((r, j) => {
     if (!Array.isArray(r)) return;
     const po = str(at(r, "po"));
-    if (!po || isPo(po)) return;         // an empty row, or the headings of a second list pasted below the first
-    const odd = (k, as) => { unread ||= { row: hi + 2 + j, head: H[col[k]], value: at(r, k), as }; return 0; };
-    const fig = (k) => { const n = num(at(r, k)); return Number.isNaN(n) ? odd(k, "number") : n; };
-    const item = (str(at(r, "item")) || "0").replace(/^0+(?=\d)/, ""), type = str(at(r, "type")), net = normNet(at(r, "network"));
-    const gone = delCols.some(i => str(r[i]) === "L"), qty = fig("qty"), price = fig("price"), cur = str(at(r, "cur")) || "PKR";
-    const total = blank(at(r, "total")) ? cents(qty * price / (fig("per") || 1)) : fig("total");
+    // An empty row, the headings of a second list pasted below the first, or a subtotal (it has no item).
+    if (!po || isPo(po) || blank(at(r, "item"))) return;
+    const item = str(at(r, "item")).replace(/^0+(?=\d)/, ""), k = `${po}/${item}`, type = str(at(r, "type")), net = normNet(at(r, "network"));
+    // SAP fills its figures, the currency and the date in every line. An empty cell there is an Excel error or somebody's slip, and
+    // would put a 0 in the place of the right figure. All of them are read before the project is looked for: a list that has come as
+    // far as the preview is not refused later, when a network gets its project.
+    const odd = (c, as) => { unread ||= { at: `Order ${po}, item ${item}`, head: H[col[c]], value: at(r, c), as }; return 0; };
+    const fig = (c) => { const v = at(r, c), n = num(v); return Number.isNaN(n) || (col[c] >= 0 && blank(v)) ? odd(c, "number") : n; };
+    const qty = fig("qty"), price = fig("price"), open = [fig("openQty"), fig("openVal"), fig("invQty"), fig("invVal")], cur = str(at(r, "cur")) || odd("cur");
+    const total = blank(at(r, "total")) && col.per >= 0 ? cents(qty * price / (fig("per") || 1)) : fig("total"), day = dayOf(at(r, "date"));
+    if (!day && col.date >= 0) odd("date", "date");
+    const gone = delCols.some(i => str(r[i]) === "L"); if (gone) deleted.add(k);
     const own = written(r) || told.get(net), choice = choices[net];
     const code = own || (choice && choice !== SKIP ? normCode(choice) : projectOf.get(net)) || null;
     if (!own && projectOf.has(net)) { remembered.add(net); if (code !== projectOf.get(net)) moved.set(net, code); }
     else if (!own) {
-      // Nobody knows whose network this is: the PMO says so once, the next file finds it in the portal.
-      if (!net) { skipped.noProject++; return; }
-      const n = networks.get(net) || { net, lines: 0, total: 0, foreign: false, texts: [] }, t = str(at(r, "text"));
-      networks.set(net, n);
-      if (!gone) { n.lines++; if (cur === "PKR") n.total = cents(n.total + total); else n.foreign = true; if (t && n.texts.length < 4 && !n.texts.includes(t)) n.texts.push(t); }
-      if (!code) { skipped[gone ? "deletedUnknown" : choice === SKIP ? "leftOut" : "waiting"]++; return; }
+      // Nobody knows whose network this is: the PMO says so once, the next file finds it in the portal. Deleted lines need no answer.
+      if (!net) { if (!gone) { unplaced.add(k); skipped.noProject++; } return; }
+      if (!gone) {
+        const n = networks.get(net) || { net, lines: 0, total: 0, foreign: false, texts: [] }, t = str(at(r, "text"));
+        networks.set(net, n); n.lines++;
+        if (cur === "PKR") n.total = cents(n.total + total); else n.foreign = true;
+        if (t && n.texts.length < 4 && !n.texts.includes(t)) n.texts.push(t);
+      }
+      if (!code) { if (!gone) skipped[choice === SKIP ? "leftOut" : "waiting"]++; return; }
     }
-    if (!inScope(code)) { skipped.older++; return; }
-    const fy = fyOfCode(code), day = isoDay(at(r, "date")), k = `${po}/${item}`;
-    if (!day && !blank(at(r, "date"))) odd("date", "date");
+    if (!inScope(code)) { if (!gone) skipped.older++; return; }
+    const fy = fyOfCode(code);
     fiscalYears.add(fy); codes.add(code); covers.add(net || code); if (type) types.add(type); if (day && day > (newest || "")) newest = day;
-    if (gone) { deletedKeys.set(k, { po_number: po, po_item: item, fiscal_year: fy, sap_project_code: code, description: str(at(r, "text")) }); return; }
+    if (gone) return;
     if (byKey.has(k)) skipped.duplicate++;
     const sup = str(at(r, "supplier")) || "";
     const sm = /^(\d+)\s+(.*)$/.exec(sup);
     const raw = {};
-    rawNames.forEach((n, i) => { const v = r[i]; if (!blank(v)) raw[n] = col.date === i ? (isoDay(v) || v) : v; });
+    rawNames.forEach((n, i) => { const v = r[i]; if (!blank(v)) raw[n] = col.date === i ? (dayOf(v) || v) : v; });
     byKey.set(k, {
       po_number: po, po_item: item, fiscal_year: fy,
       sap_project_code: code, sap_project_name: str(at(r, "name")) || nameOf.get(code) || null, sap_network: net || null,
@@ -181,21 +193,20 @@ export function readMe2j(rows, fileName = "SAP sheet", { projectOf = new Map(), 
       is_service: str(at(r, "cat")) === "D", plant: str(at(r, "plant")), profit_center: str(at(r, "store")),
       qty, unit: str(at(r, "unit")), net_price: price, total,
       currency: cur,
-      open_qty: fig("openQty"), open_value: fig("openVal"),
-      to_invoice_qty: fig("invQty"), to_invoice_value: fig("invVal"),
+      open_qty: open[0], open_value: open[1], to_invoice_qty: open[2], to_invoice_value: open[3],
       raw, source: `${fileName} row ${hi + 2 + j}`,
     });
   });
-  if (unread) return stop(`Row ${unread.row} has “${unread.value}” under “${unread.head}”, which cannot be read as a ${unread.as}. Export the list from SAP as an Excel file (.xlsx) and choose that one.`);
+  if (unread) return stop(`${unread.at} ${blank(unread.value) ? `has nothing under “${unread.head}” (the cell is empty or shows an Excel error)`
+    : `has “${unread.value}” under “${unread.head}”, which cannot be read as a ${unread.as}`}. Export the list from SAP as an Excel file (.xlsx) and choose that one.`);
   // A line that is both active and flagged deleted in the same sheet counts as active.
-  for (const k of byKey.keys()) deletedKeys.delete(k);
-  // Networks with nothing but deleted lines need no answer.
-  const asked = [...networks.values()].filter(n => n.lines).sort((a, b) => b.total - a.total);
-  if (!byKey.size && !deletedKeys.size && !asked.length) return skipped.noProject && col.network < 0 && behind(["network"]) || stop(skipped.noProject
+  for (const k of byKey.keys()) deleted.delete(k);
+  const asked = [...networks.values()].sort((a, b) => b.total - a.total);
+  if (!codes.size && !asked.length && (skipped.noProject || skipped.older || !deleted.size)) return skipped.noProject && col.network < 0 && behind(["network"]) || stop(skipped.noProject
     ? "No line of this list names a project: the columns “Network” and “WBS element” are empty. Add “Network” to the ME2J layout and export the list again."
     : "The list has no purchase orders of projects from FY 25-26 on.");
   const lacks = Object.keys(FIELDS).filter(k => col[k] < 0);
-  return { lines: [...byKey.values()], deletedKeys, networks: asked, skipped, types, codes, covers, moved, newest, remembered, fiscalYears: [...fiscalYears].sort(), headerRow: hi + 1,
+  return { lines: [...byKey.values()], deleted, unplaced, noFlag: !deleted.size && delCols.length < 2, networks: asked, skipped, types, codes, covers, moved, newest, remembered, fiscalYears: [...fiscalYears].sort(), headerRow: hi + 1,
     absent: lacks.flatMap(k => FIELDS[k]), lacks: lacks.map(k => OPTIONAL[k]) };
 }
 
@@ -213,8 +224,8 @@ export function suggestNetworks(networks, sap, projectOf) {
 }
 
 /** The project IDs to run ME2J with (PMO, 25 Nov 2026): this year's projects with budget released, past projects still open,
- *  and finished ones that are not finished in the inventory: items or invoices still to come, or SAP shows more purchases than
- *  the inventory holds (a project closed between two imports). → [{ code, name, why: "year" | "past" | "arriving" }] */
+ *  and any other that is not finished in the inventory: items or invoices still to come, or SAP shows more purchases than the
+ *  inventory holds (a project closed between two imports). → [{ code, name, why: "year" | "past" | "arriving" }] */
 export function sapIds({ projects = [], past = [], sap = [], rows = [] }) {
   const out = new Map(), held = new Map(), active = rows.filter(r => !r.sap_deleted && !r.not_in_sheet_since);
   const put = (code, name, why) => { const c = normCode(code); if (inScope(c) && !out.has(c)) out.set(c, { code: c, name: name || c, why }); };
@@ -225,7 +236,8 @@ export function sapIds({ projects = [], past = [], sap = [], rows = [] }) {
     if (r.currency === "PKR") h.total += Number(r.total || 0); else h.foreign = true;
     if (r.delivery_status !== "delivered" || Number(r.to_invoice_value) > 0) put(c, r.sap_project_name, "arriving");
   });
-  sap.forEach(p => { const h = held.get(normCode(p.sap_id)); if (h && !h.foreign && !p.removed && costOf(p) > h.total + 3) put(p.sap_id, h.name, "arriving"); });
+  const ours = new Map([...past, ...projects].map(p => [normCode(p.code), { name: p.name, total: 0 }]));      // the portal knows it, the inventory has no line of it
+  sap.forEach(p => { const c = normCode(p.sap_id), h = held.get(c) || ours.get(c); if (h && !h.foreign && !p.removed && costOf(p) > h.total + 3) put(c, h.name, "arriving"); });
   return [...out.values()].sort((a, b) => a.code < b.code ? -1 : 1);
 }
 
@@ -280,7 +292,7 @@ export function planImport(read, existing, projects = [], past = []) {
     if (changes.length || back) out.update.push({ row, cur, changes, back });
     else out.unchanged++;
   }
-  for (const [k, d] of read.deletedKeys) {
+  for (const k of read.deleted) {
     inSheet.add(k);
     const cur = have.get(k);
     if (!cur) out.leftOut++;
@@ -302,25 +314,24 @@ export function planImport(read, existing, projects = [], past = []) {
         project_id: fyIdx.get(to) || null, past_project_id: pastIdx.get(to) || null };
       out.moved.push({ row: { ...r, ...row }, cur: r, set: row, back: null, changes: Object.keys(row).filter(f => !same(f, r[f], row[f])).map(f => ({ field: f, from: r[f], to: row[f] })) });
     }
-    if (inSheet.has(k) || r.sap_deleted || !held(r)) continue;
+    if (inSheet.has(k) || read.unplaced.has(k) || r.sap_deleted || !held(r)) continue;
     if (!covered(r)) { if (!r.not_in_sheet_since) out.otherType.push(r); }
     else if (r.not_in_sheet_since) out.stillMissing++;
     else out.markMissing.push(r);
   }
   // Not one line is marked as deleted, and lines that SAP had deleted come back: the item's "Deletion indicator" is not in the layout.
-  out.undeleted = read.deletedKeys.size ? 0 : out.update.filter(u => u.back === "deleted").length;
-  // An older file than the last one: the portal has later orders of the same projects, or more items go back to "still to be
-  // delivered" than arrive. Saving it would undo what has happened since.
-  const open = out.update.flatMap(u => u.changes.filter(c => c.field === "open_qty")), back = open.filter(c => Number(c.to) > Number(c.from)).length;
+  out.undeleted = read.deleted.size ? 0 : out.update.filter(u => u.back === "deleted").length;
+  // An older file than the last one: the portal has later orders of the same projects, or more lines go back to "still to be
+  // delivered" or "invoiced" than are new, deleted or moved on. Saving it would undo what has happened since.
+  const went = (u, way) => u.changes.some(c => (c.field === "open_value" || c.field === "to_invoice_value") && way * (Number(c.to) - Number(c.from)) > 0);
+  const back = out.update.filter(u => u.back === "deleted" || went(u, 1)).length, on = out.update.filter(u => went(u, -1)).length + out.add.length + out.markDeleted.length;
   const last = existing.filter(r => covered(r) && !r.sap_deleted && !r.not_in_sheet_since).reduce((m, r) => (r.po_date > m ? r.po_date : m), "");
   const earlier = !!read.newest && last > read.newest;
-  out.older = earlier || (back >= 5 && back > open.length - back) ? { newest: read.newest, last: earlier ? last : null, back } : null;
-  // Per fiscal year: how many of the portal's active lines of the sheet's projects it would mark (a cut-short export shows up here).
-  out.missingShare = read.fiscalYears.map(fy => {
-    const active = existing.filter(r => r.fiscal_year === fy && covered(r) && !r.sap_deleted && !r.not_in_sheet_since).length;
-    const n = out.markMissing.filter(r => r.fiscal_year === fy).length;
-    return { fy, active, missing: n, share: active ? n / active : 0 };
-  });
+  out.older = earlier || back > on ? { newest: read.newest, last: earlier ? last : null, back } : null;
+  // Per fiscal year, where the sheet lacks lines that the portal holds of its projects: how many, and of how many. A filtered or
+  // cut-short export shows up here.
+  out.lost = [...new Set(out.markMissing.map(r => r.fiscal_year))].sort().map(fy => ({ fy, missing: out.markMissing.filter(r => r.fiscal_year === fy).length,
+    of: existing.filter(r => r.fiscal_year === fy && covered(r) && !r.sap_deleted && !r.not_in_sheet_since).length }));
   return out;
 }
 

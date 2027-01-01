@@ -121,20 +121,20 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
   const load = useCallback(async () => {
     setErr(null);
+    // supa() hands out {} for an answer that broke off half-way: a part of the list, or none of the class rules, must not pass for the whole.
+    const list = async (path) => { const r = await supa(path, {}, session.access_token); if (!Array.isArray(r)) throw new Error("connection"); return r; };
     try {
       const all = [];
       for (let off = 0; ; off += PAGE) {
-        const r = await supa(`/rest/v1/inventory_items?select=${COLS}&order=po_date.desc,po_number.asc,po_item.asc&limit=${PAGE}&offset=${off}`,
-                             {}, session.access_token);
-        const part = Array.isArray(r) ? r : [];
+        const part = await list(`/rest/v1/inventory_items?select=${COLS}&order=po_date.desc,po_number.asc,po_item.asc&limit=${PAGE}&offset=${off}`);
         all.push(...part);
         if (part.length < PAGE) break;
       }
       // Names and sites; without the setting the codes still show and every line reads "Not assigned".
       const st = await supa(`/rest/v1/settings?key=eq.${SETTING}&select=value`, {}, session.access_token).catch(() => []);
       // Without the class rules every figure by class would be wrong: that is said, not shown.
-      const cs = await supa(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`, {}, session.access_token);
-      setClassRules((Array.isArray(cs) && cs[0]?.value) || null);
+      const cs = await list(`/rest/v1/settings?key=eq.${CLASS_SETTING}&select=value`);
+      setClassRules(cs[0]?.value || null);
       const m = (Array.isArray(st) && st[0]?.value) || {};
       setMap(m);
       const pcs = m.profit_centres || {}, stores = m.stores || {};
@@ -143,7 +143,10 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
         const site = e?.site || e?.by_store?.[r.profit_center] || stores[r.profit_center] || NO_SITE;
         return { ...r, pc, pc_name: e?.name || null, site, sapState: r.sap_deleted ? "deleted" : r.not_in_sheet_since ? "missing" : "active" };
       }));
-    } catch (e) { setErr(e.message || "Could not load the inventory."); setRows([]); }
+    } catch (e) {
+      setErr(/fetch|network|load failed|connection/i.test(e.message || "") ? "The connection was lost. Reload the page." : e.message || "Could not load the inventory.");
+      setRows(r => r || []);      // what was here before stays
+    }
   }, [supa, session]);
   useEffect(() => { load(); }, [load]);
   // The AI readings load once, after the lines, in pages of 1000 (PostgREST's limit); none or refused = the SAP text alone.
@@ -511,7 +514,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
               : `Refine${activeFilters.filter(([k]) => k !== "type").length ? ` · ${activeFilters.filter(([k]) => k !== "type").length}` : ""}`}
           </Button>
           <Button T={T} size="sm" variant="ghost" icon={Download} onClick={download} disabled={!view.length}>Download as Excel</Button>
-          {canEditPmo(session) && <Button T={T} size="sm" variant="gold" icon={Upload} onClick={() => setImporting(true)}>Import SAP sheet</Button>}
+          {canEditPmo(session) && <Button T={T} size="sm" variant="gold" icon={Upload} disabled={!!err} onClick={() => setImporting(true)}>Import SAP sheet</Button>}
         </div>
         {!compact && <div data-inv-class-switch style={{ display: "flex", alignItems: "center", gap: SP.sm, flexWrap: "wrap" }}>
           <span style={{ ...TYPE.label, color: T.muted }}>Class</span>
@@ -638,7 +641,7 @@ export function InventoryPage({ T, session, supa, onOpenProject, onOpenPast }) {
 
       {importing && (
         <Suspense fallback={null}>
-          <InventoryImport T={T} session={session} supa={supa} rows={baseRows} rules={classRules} map={map} isMobile={compact} onClose={() => setImporting(false)} onDone={load} />
+          <InventoryImport T={T} session={session} supa={supa} rows={baseRows} isMobile={compact} onClose={() => setImporting(false)} onDone={load} />
         </Suspense>
       )}
       {detail && <InventoryDetail T={T} session={session} supa={supa} row={rows.find(x => x.id === detail.id) || detail} isMobile={compact} onClose={() => setDetail(null)}

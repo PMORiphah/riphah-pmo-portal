@@ -34,7 +34,7 @@ ok("SAP's file as it is: project from the network, total from quantity, price an
 ok("a day is read in every form", () => assert.deepEqual([46387, "31.12.2026", "31/12/2026", "2026-12-31", new Date("2026-12-31T00:00:00Z"), "", null, "soon"].map(isoDay), ["2026-12-31", "2026-12-31", "2026-12-31", "2026-12-31", "2026-12-31", null, null, null]));
 ok("numbers written as text count; what is not plainly a number stops the import", () => {
   const { read } = run(BASE, sheet(L("61", "10", "5001", { qty: "1,200.50", price: "2.00" }), L("61", "20", "5001", { qty: 1, price: 5, open: 0 }).map((c, i) => (i === 19 ? "1,500.25-" : c)))); assert.equal(read.lines[0].total, 2401); assert.equal(read.lines[1].open_value, -1500.25);
-  for (const bad of ["1.200,50", "12 EA", "#REF!", "1,20"]) assert.match(readMe2j(sheet(L("61", "10", "5001", { qty: bad })), "x", knownFrom(BASE)).error, /^Row 3 has “.*” under “Order Quantity”, which cannot be read as a number/, bad);
+  for (const bad of ["1.200,50", "12 EA", "#REF!", "1,20"]) assert.match(readMe2j(sheet(L("61", "10", "5001", { qty: bad })), "x", knownFrom(BASE)).error, /^Order 61, item 10 has “.*” under “Order Quantity”, which cannot be read as a number/, bad);
 });
 ok("a file without a needed column, or of another kind, is refused with the reason", () => {
   const drop = (h) => { const i = HEAD.indexOf(h); return sheet(L("61", "10", "5001")).map((r, j) => (j ? r.filter((_, k) => k !== i) : r)); };
@@ -44,7 +44,7 @@ ok("a file without a needed column, or of another kind, is refused with the reas
 ok("a new network is asked for; the one SAP project with the same amount is proposed", () => {
   const file = sheet(L("70", "10", "5003"), L("70", "20", "5003", { text: "Lamp" }), L("71", "10", "5004", { price: 1875 }), L("72", "10", "5005", { del: "L" }));
   const { read, plan } = run(BASE, file); assert.deepEqual(read.networks.map((x) => [x.net, x.lines, x.total, x.texts]), [["5003", 2, 20000, ["Steel Chair", "Lamp"]], ["5004", 1, 7500, ["Steel Chair"]]]);
-  assert.deepEqual([read.skipped.waiting, read.skipped.deletedUnknown, plan.add.length], [3, 1, 0]);
+  assert.deepEqual([read.skipped.waiting, plan.leftOut, plan.add.length], [3, 1, 0]);
   assert.deepEqual(suggestNetworks(read.networks, SAP, knownFrom(BASE).projectOf), { 5003: "IT.271020-01", 5004: "RU.272030-01" });                                              // the reading room also shows 20,000, but has its network
   assert.deepEqual(suggestNetworks(read.networks, SAP, new Map()), { 5004: "RU.272030-01" });                                                                                      // two projects with that amount: no guess
   assert.deepEqual(suggestNetworks([{ net: "1", total: 7500 }, { net: "2", total: 7501 }], SAP, new Map()), {});                                                                   // two networks for one project: no guess
@@ -58,6 +58,11 @@ ok("a project ID in the file: on its own line always, on the rest of the network
   const three = [...FIRST, L("61", "30", "5001", { text: "Lamp" })], rows = save([], run([], three, { 5001: "IT.261010-01", 5002: "IT.271010-02" }).plan), slip = save(rows, run(rows, three.map((r, i) => (i === 2 ? L("61", "10", "5001", { open: 4, wbs2: "RU.272030-01" }) : r))).plan);
   assert.deepEqual(slip.filter((r) => r.sap_project_code === "RU.272030-01").length, 1); const back = run(slip, three).plan; assert.deepEqual(counts(back), [0, 1, 3, 0, 0]); assert.deepEqual(bare(save(slip, back)), bare(rows));      // one typed slip moves one line, and the next file puts it back
   assert.deepEqual(run(BASE, sheet(L("61", "10", "5001", { wbs2: "RU.272030-01.02" })), { 5001: "IT.271020-01" }).read.lines.map((l) => l.sap_project_code), ["RU.272030-01"]);                                       // and it comes before a choice
+});
+ok("two project IDs beside one new network are no answer: the network is asked for", () => {
+  const f = sheet(L("73", "10", "5009", { wbs: "IT.271020-01" }), L("73", "20", "5009", { wbs2: "RU.272030-01" }), L("73", "30", "5009", { wbs2: "RU.272030-01" }), L("73", "40", "5009")), { read } = run(BASE, f);
+  assert.deepEqual([read.networks.map((x) => [x.net, x.lines]), read.skipped.waiting, read.lines.map((l) => l.sap_project_code)], [[["5009", 1]], 1, ["IT.271020-01", "RU.272030-01", "RU.272030-01"]]);
+  assert.deepEqual(run(BASE, f, { 5009: "RU.272030-01" }).read.lines.map((l) => l.sap_project_code), ["IT.271020-01", "RU.272030-01", "RU.272030-01", "RU.272030-01"]);
 });
 ok("a wrong project of a network is corrected, and stays corrected", () => {
   const fixed = run(BASE, FIRST, { 5001: "IT.271020-01" }); assert.deepEqual(counts(fixed.plan), [0, 2, 1, 0, 0]); assert.deepEqual(fixed.plan.update[0].changes.map((c) => c.field).sort(), ["fiscal_year", "sap_project_code", "sap_project_name"]);
@@ -80,8 +85,26 @@ ok("a corrected network takes its other lines along, those that the file does no
   assert.equal(now.filter((r) => r.sap_network === "5001" && r.sap_project_code !== "IT.271020-01").length, 0); assert.deepEqual(run(rows, FIRST).plan.moved, []);
 });
 ok("a date that cannot be read stops the import like a number", () => {
-  for (const bad of ["31.12.26", "12/31/2026", "31-Dec-2026", "20261231", "31.02.2026", 20261231]) assert.match(readMe2j(sheet(L("61", "10", "5001", { day: bad })), "x", knownFrom(BASE)).error, /^Row 3 has “.*” under “Document Date”, which cannot be read as a date/, String(bad));
-  assert.equal(run(BASE, sheet(L("61", "10", "5001", { day: "" }))).read.lines[0].po_date, null);
+  for (const bad of ["31.12.26", "12/31/2026", "31-Dec-2026", "20261231", "31.02.2026", 20261231]) assert.match(readMe2j(sheet(L("61", "10", "5001", { day: bad })), "x", knownFrom(BASE)).error, /^Order 61, item 10 has “.*” under “Document Date”, which cannot be read as a date/, String(bad));
+  const mac = sheet(L("61", "10", "5001", { day: 46387 - 1462 }), L("61", "20", "5001", { day: "31.12.2026" })), read = readMe2j(mac, "x", { ...knownFrom(BASE), day0: 1462 });      // a workbook that counts from 1904
+  assert.deepEqual(read.lines.map((l) => [l.po_date, l.raw["Document Date"]]), [["2026-12-31", "2026-12-31"], ["2026-12-31", "2026-12-31"]]); assert.equal(read.newest, "2026-12-31");
+});
+ok("an empty cell or an Excel error where SAP has a figure, a currency or a date stops the import, also on a line of a new network", () => {
+  const empty = (h, net, v = null) => { const f = [...FIRST, L("70", "10", net)]; f[5] = f[5].map((c, i) => (i === HEAD.indexOf(h) ? v : c)); return readMe2j(f, "x", knownFrom(BASE)).error; };
+  for (const h of ["Order Quantity", "Net Price", "Price Unit", "Currency", "Document Date", "Still to be delivered (qty)", "Still to be delivered (value)", "Still to be invoiced (qty)", "Still to be invoiced (val.)"])
+    for (const net of ["5001", "5003"]) assert.equal(empty(h, net), `Order 70, item 10 has nothing under “${h}” (the cell is empty or shows an Excel error). Export the list from SAP as an Excel file (.xlsx) and choose that one.`);
+  assert.match(empty("Still to be delivered (value)", "5003", "#REF!"), /^Order 70, item 10 has “#REF!” under/);      // and not only once the network has its project
+  for (const h of ["Supplier/Supplying Plant", "Material", "Short Text", "Material Group", "Order Unit", "Plant", "Storage Location", "Item Category"]) assert.equal(empty(h, "5001"), undefined, h);
+});
+ok("rows of subtotals are no lines", () => {
+  const sub = (po, net) => HEAD.map((h) => ({ "Purchasing Document": po, Network: net, "Order Quantity": 5, "Still to be delivered (value)": 10000 })[h] ?? null), f = [...FIRST.slice(0, 4), sub("61", "5001"), sub("", "5001"), FIRST[4], sub("62", "5002"), sub("62", ""), sub("", "")];
+  const { read, plan } = run(BASE, f); assert.equal(read.lines.length, 3); assert.deepEqual(counts(plan), [0, 0, 3, 0, 0]); assert.equal(read.skipped.noProject, 0);
+});
+ok("without the price unit or the currency no total is right: the list is refused, unless it has its own totals", () => {
+  const drop = (rows, ...h) => { const cut = rows[1].map((x, i) => (h.includes(x) ? i : -1)); return rows.map((r, i) => (i ? r.filter((_, k) => !cut.includes(k)) : r)); }, no = (rows) => readMe2j(rows, "x", knownFrom(BASE)).error;
+  assert.match(no(drop(FIRST, "Price Unit")), /lacks the column “Price unit”/); assert.match(no(drop(FIRST, "Price Unit", "Currency")), /lacks the columns “Price unit”, “Currency”/); assert.match(no(FIRST.map((r, i) => (i === 1 ? r.map((h) => (h === "Currency" ? "Crcy" : h)) : r))), /lacks the column “Currency”/);
+  const withTotal = (v) => [FIRST[0], [...HEAD, "Total"], ...FIRST.slice(2).map((r, i) => [...r, i ? 999 : v])]; assert.deepEqual(run([], drop(withTotal(550), "Price Unit"), { 5001: "IT.261010-01", 5002: SKIP }).read.lines.map((l) => l.total), [550, 999]);
+  assert.match(no(drop(withTotal(null), "Price Unit")), /^Order 61, item 10 has nothing under “Total”/); assert.equal(run(BASE, withTotal(null)).read.lines[0].total, 10000);
 });
 ok("what somebody does to SAP's list in Excel is named, or does no harm", () => {
   const two = [...FIRST.slice(0, 4), HEAD, ...FIRST.slice(4)]; assert.deepEqual(counts(run(BASE, two).plan), [0, 0, 3, 0, 0]);                                                                                      // a second list below the first, with its headings
@@ -93,25 +116,43 @@ ok("what somebody does to SAP's list in Excel is named, or does no harm", () => 
 ok("a list without the mark for deleted items is noticed", () => {
   const flagged = sheet(L("61", "10", "5001", { open: 4 }), L("61", "20", "5001", { text: "Desk", price: 30000, qty: 1, mg: "502", del2: "L" }), L("62", "10", "5002", { text: "Shelf", price: 5000 })), rows = save(BASE, run(BASE, flagged).plan);
   assert.equal(run(rows, flagged).plan.undeleted, 0); assert.equal(run(rows, FIRST).plan.undeleted, 1); assert.equal(run(rows, [...FIRST, L("62", "20", "5002", { del: "L" })]).plan.undeleted, 0);
+  // Only one of SAP's two columns: lines that SAP deleted and the portal never had would come in as new.
+  const one = HEAD.indexOf("Deletion Indicator"), cut = (rows) => rows.map((r, i) => (i ? r.filter((_, k) => k !== one) : r)), flag = (rows) => run(BASE, rows).read.noFlag;
+  assert.deepEqual([flag(FIRST), flag(cut(FIRST)), flag(cut(flagged)), flag(cut([...FIRST, L("99", "10", "5050", { del2: "L" })]))], [false, true, false, false]);
+});
+ok("a line whose network or project is not known is not called missing, and a deleted one is marked whoever's it is", () => {
+  const f = (o) => [...FIRST.slice(0, 3), L("61", "20", "5001", { text: "Desk", price: 30000, qty: 1, mg: "502", ...o }), FIRST[4]], swap = (rows, net) => rows.map((r, i) => (i === 3 ? [...r.slice(0, -1), net] : r));
+  for (const net of ["", null]) { const a = run(BASE, swap(f(), net)); assert.deepEqual([counts(a.plan), a.read.skipped.noProject], [[0, 0, 2, 0, 0], 1]); }
+  for (const net of ["", "5050"]) { const a = run(BASE, swap(f({ del2: "L" }), net)); assert.deepEqual([counts(a.plan), a.read.skipped.noProject, a.read.networks.length, a.plan.leftOut], [[0, 0, 2, 1, 0], 0, 0, 0]); }
+  assert.deepEqual(counts(run(BASE, swap(f(), "5050"), { 5050: SKIP }).plan), [0, 0, 2, 0, 1]);      // SAP has moved it to a project that the PMO leaves out: it leaves this one
+  const gone = run(BASE, sheet(L("99", "10", "5050", { del2: "L" }))); assert.deepEqual([counts(gone.plan), gone.plan.leftOut], [[0, 0, 0, 0, 0], 1]);
+  assert.match(readMe2j(sheet(L("98", "10", ""), L("99", "10", "", { del2: "L" })), "x", knownFrom(BASE)).error, /No line of this list names a project/);
 });
 ok("new, changed, unchanged, deleted, missing and back; the same file twice changes nothing", () => {
   const second = sheet(L("61", "10", "5001", { open: 1 }), L("61", "20", "5001", { text: "Desk", price: 30000, qty: 1, mg: "502", del2: "L" }), L("61", "30", "5001", { text: "Lamp" }));
   const a = run(BASE, second); assert.deepEqual(counts(a.plan), [1, 1, 0, 1, 0]); assert.deepEqual(a.plan.update[0].changes.map((c) => [c.field, c.from, c.to]), [["open_qty", 4, 1], ["open_value", 10000, 2500], ["to_invoice_qty", 4, 1], ["to_invoice_value", 10000, 2500]]);
   const rows = save(BASE, a.plan); assert.deepEqual(counts(run(rows, second).plan), [0, 0, 3, 0, 0]); assert.equal(rows.find((r) => r.po_number === "62").not_in_sheet_since, null);      // a project the file does not hold stays
-  const c = run(rows, sheet(L("61", "10", "5001", { open: 1 }))); assert.deepEqual(counts(c.plan), [0, 0, 1, 0, 1]); assert.deepEqual(c.plan.missingShare.map((s) => [s.fy, s.active, s.missing, s.share]), [["FY 25-26", 2, 1, 0.5]]);
+  const c = run(rows, sheet(L("61", "10", "5001", { open: 1 }))); assert.deepEqual(counts(c.plan), [0, 0, 1, 0, 1]); assert.deepEqual(c.plan.lost, [{ fy: "FY 25-26", missing: 1, of: 2 }]); assert.deepEqual(a.plan.lost, []);
   const gone = save(rows, c.plan), d = run(gone, second); assert.deepEqual(d.plan.update.map((u) => [u.row.po_item, u.back]), [["30", "missing"]]); assert.deepEqual(bare(save(gone, d.plan)), bare(rows));                // the right file after a cut-short one puts everything right
   const e = run(rows, FIRST); assert.deepEqual(e.plan.update.map((u) => [u.row.po_item, u.back]), [["10", null], ["20", "deleted"]]);
   assert.deepEqual([sums(afterPlan(BASE)), sums(afterPlan(BASE, a.plan))], [{ lines: 3, total: 60000, open: 10000 }, { lines: 3, total: 40000, open: 2500 }]);
   const row = a.plan.add[0], keys = (r) => Object.keys(r).sort().join(); assert.equal(keys(row), keys(a.plan.update[0].row));                                                                  // the Data API wants the same keys on every row
 });
 ok("lines of a document type that the file does not hold stay as they are", () => {
-  const rows = [...BASE, { ...BASE[0], id: 77, po_number: "90", po_type: "ZLOC" }], { plan } = run(rows, FIRST); assert.deepEqual(counts(plan), [0, 0, 3, 0, 0]); assert.deepEqual(plan.otherType.map((r) => r.id), [77]); assert.equal(plan.missingShare[0].active, 2);
+  const rows = [...BASE, { ...BASE[0], id: 77, po_number: "90", po_type: "ZLOC" }], { plan } = run(rows, FIRST); assert.deepEqual(counts(plan), [0, 0, 3, 0, 0]); assert.deepEqual(plan.otherType.map((r) => r.id), [77]); assert.deepEqual(run(rows, FIRST.slice(0, 3)).plan.lost, [{ fy: "FY 25-26", missing: 1, of: 2 }]);
   assert.deepEqual(run(rows, [...FIRST, L("91", "10", "5001", { type: "ZLOC" })]).plan.markMissing.map((r) => r.id), [77]);
 });
-ok("an older file is told by its newest order, or by items that go back", () => {
+ok("every year that loses lines is named, also one that the file does not hold", () => {
+  const ten = sheet(...Array.from({ length: 10 }, (_, i) => L("85", String(i + 1), "5001"))), rows = save(BASE, run(BASE, [...FIRST, ...ten.slice(2)]).plan), a = run(rows, ten.slice(0, 5), { 5001: "IT.271020-01" });
+  assert.deepEqual([a.read.fiscalYears, a.plan.lost], [["FY 26-27"], [{ fy: "FY 25-26", missing: 9, of: 12 }]]);
+});
+ok("an older file is told by its newest order, or by lines that go back", () => {
   const later = save(BASE, run(BASE, [...FIRST, L("80", "10", "5001", { day: 46380 })]).plan), { plan } = run(later, FIRST); assert.deepEqual(plan.older, { newest: isoDay(46300), last: isoDay(46380), back: 0 });
   const many = (open) => sheet(...Array.from({ length: 6 }, (_, i) => L("81", String(i + 1), "5001", { open }))), came = save(BASE, run(BASE, many(0)).plan); assert.deepEqual(run(came, many(4)).plan.older, { newest: isoDay(46300), last: null, back: 6 });
   assert.equal(run(save(BASE, run(BASE, many(4)).plan), many(0)).plan.older, null); assert.equal(run(BASE, FIRST).plan.older, null);
+  // One line is enough, a delivery or an invoice; as many lines that move on are an ordinary import.
+  const two = (a, b) => { const f = sheet(L("86", "10", "5001"), L("86", "20", "5001")), [v, w, q, x] = ["Still to be delivered (qty)", "Still to be delivered (value)", "Still to be invoiced (qty)", "Still to be invoiced (val.)"].map((h) => HEAD.indexOf(h)); f[2][v] = a; f[2][w] = a * 2500; f[3][q] = b; f[3][x] = b * 2500; return f; };
+  const held = save(BASE, run(BASE, two(2, 2)).plan), back = (a, b) => run(held, two(a, b)).plan.older?.back; assert.deepEqual([back(2, 2), back(4, 2), back(2, 4), back(4, 4), back(4, 1), back(1, 4), back(1, 1)], [undefined, 1, 1, 2, undefined, undefined, undefined]);
 });
 ok("a layout without a column keeps what the portal holds there", () => {
   const cut = ["Material Group", "Purchasing Group", "Storage Location"].map((h) => HEAD.indexOf(h)), { read, plan } = run(BASE, FIRST.map((r, i) => (i ? r.filter((_, k) => !cut.includes(k)) : r)));
@@ -128,6 +169,8 @@ ok("the IDs to run ME2J with, each once, with the reason; and how the file fits 
   assert.deepEqual(sapIds({ rows: [{ ...BASE[0], delivery_status: "partly" }, { ...BASE[2], delivery_status: "delivered" }] }).map((x) => x.why), ["arriving"]);
   const fine = BASE.map((r) => ({ ...r, delivery_status: "delivered", to_invoice_value: 0 })), list = (rows, sap) => sapIds({ rows, sap }).map((x) => [x.code, x.name, x.why]); assert.deepEqual(list(fine, [{ sap_id: "IT.261010-01", commitment: 0, expenditure: 40003 }, { sap_id: "IT.271020-01", expenditure: 9 }]), []);
   assert.deepEqual(list([{ ...fine[0], to_invoice_value: 5 }, ...fine.slice(1)], []), [["IT.261010-01", "ROOF WORKS", "arriving"]]); assert.deepEqual(list(fine, [{ sap_id: "IT.271010-02", commitment: "30", expenditure: "20000" }, { sap_id: "IT.261010-01", expenditure: 90000, removed: true }]), [["IT.271010-02", "READING ROOM", "arriving"]]);
+  const past = [{ code: "IT.271020-01", name: "Clinic", status: "closed" }], year = [{ code: "RU.272030-01", name: "Studio", amount_released: 0 }], more = (sap) => sapIds({ past, projects: year, rows: fine, sap }).map((x) => [x.code, x.name, x.why]);      // closed or without a release, and no line of it here
+  assert.deepEqual(more([{ sap_id: "IT.271020-01", expenditure: 200000 }, { sap_id: "RU.272030-01", commitment: 9 }, { sap_id: "IT.271030-01", expenditure: 200000 }]), [["IT.271020-01", "Clinic", "arriving"], ["RU.272030-01", "Studio", "arriving"]]); assert.deepEqual(more([{ sap_id: "IT.271020-01", expenditure: 3 }]), []);
   const c = coverage(ids, readMe2j(FIRST, "x", knownFrom(BASE)), SAP); assert.deepEqual([c.of, c.here, c.lacking.map((x) => [x.code, x.cost])], [3, 2, [["RU.272030-01", 7500]]]);
 });
 ok("new material groups and profit centres are found, with a name and a site to check", () => {
