@@ -108,15 +108,62 @@ export function blanks(v: any, s: any): any {
   if (type === "array" && Array.isArray(v)) return v.map((x) => blanks(x, s?.items ?? {}));
   return s?.nullable && typeof v === "string" && /^(null)?$/i.test(v.trim()) ? null : v;
 }
-/** An answer that was given without the schema, put into its shape: a number may have come as "1,250", a list or a field may be missing. */
-export function fit(v: any, s: any): any {
+const TIMES = new Map([["k", 1e3], ["thousand", 1e3], ["lakh", 1e5], ["lac", 1e5], ["million", 1e6], ["mn", 1e6], ["crore", 1e7], ["billion", 1e9], ["bn", 1e9]]);
+/** A number that came as a text: "Rs. 370,000/-", "1.5 million", "12 Nos", "100 m2", "(5,000)". Null unless the text holds exactly one; "12 m" may be metres
+ *  or millions. A word like "thousand" counts only right behind the number, not in "250,000/- (Two Hundred Fifty Thousand only)". */
+export function numberOf(v: unknown): number | null {
+  if (typeof v === "number") return isFinite(v) ? v : null;
+  const t = String(v ?? "").toLowerCase().trim().replace(/,(?=\d)/g, "").replace(/(?<!\p{L})(?:mm|cm|km|m|ft|in)[23²³](?!\d)/gu, " ");
+  const all = [...t.matchAll(/(?:(?<![\p{L}\d.])-)?(?:\d+(?:\.\d+)?|(?<![\p{L}\d])\.\d+)/gu)], one = all[0];
+  const word = one && /^[\s(-]*(\p{L}+?)s?(?!\p{L})/u.exec(t.slice(one.index + one[0].length))?.[1], times = TIMES.get(word ?? "") ?? 1;
+  if (all.length !== 1 || word === "m") return null;
+  const n = Number(one[0]) * (/^\((rs\.?|pkr)?[\s\d.]+(\/-)?\)$/.test(t) ? -1 : 1);
+  return times > 1 ? Math.round(n * times) : n;
+}
+/** An answer that was given in words, put into the shape: a number may have come as "1,250", a choice as "Not measurable". Throws when it has another shape,
+ *  or a reading in which nothing was found would look like a good one. at: the field, "" for the whole answer. */
+export function fit(v: any, s: any, at = ""): any {
   const type = typeOf(s ?? {});
-  if (type === "object") return Object.fromEntries(Object.entries(s.properties ?? {}).map(([k, x]) => [k, fit(v?.[k], x)]));
-  if (type === "array") return Array.isArray(v) ? v.map((x) => fit(x, s.items ?? {})) : [];
-  if (type === "boolean") return v == null && s.nullable ? null : v === true || /^(true|yes)$/i.test(String(v));
-  if (type === "number" || type === "integer") { const n = typeof v === "number" ? v : /\d/.test(String(v ?? "")) ? Number(String(v).replace(/[^\d.-]/g, "")) : NaN; return isFinite(n) ? n : null; }
-  const text = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-  return s.enum ? s.enum.find((e: string) => e.toLowerCase() === text.trim().toLowerCase()) ?? "" : text;
+  if (type === "object") {
+    const keys = Object.keys(s.properties ?? {}), own = v && typeof v === "object" && !Array.isArray(v) ? Object.keys(v) : null, other = (own ?? []).filter((k) => !keys.includes(k));
+    if (!at && own?.length === 1 && other.length) return fit(v[own[0]], s);     // the answer in an envelope
+    if (!own && (!at || v != null)) throw new Error(`${at || "the answer"} is no object`);
+    const gone = own ? keys.filter((k) => !own.includes(k)) : [];
+    const lost = gone.find((k) => other.length || (!at && (gone.length === keys.length || (s.required?.includes(k) && /object|array/.test(typeOf(s.properties[k]))))));
+    if (lost) throw new Error(`no ${lost}${other.length ? `, but ${other.join(", ")}` : ""}`);
+    return Object.fromEntries(keys.map((k) => [k, fit(v?.[k], s.properties[k], k)]));
+  }
+  if (type === "array") {
+    if (v != null && v !== "" && !Array.isArray(v)) throw new Error(`${at} is no list`);
+    return (v || []).map((x: any) => fit(x, s.items ?? {}, at));
+  }
+  if (type === "boolean") { const word = /^(?:(true|yes|y|1)|false|not?|n|0)(?![\w/])/i.exec(String(v ?? "").trim()); return word && !!word[1]; }     // null: nobody said so
+  if (type === "number" || type === "integer") return numberOf(v);
+  const text = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v), flat = (t: string) => t.toLowerCase().replace(/[^\p{L}\d]/gu, "").replace(/s$/, "");
+  return s.enum ? (flat(text) && s.enum.find((e: string) => flat(e) === flat(text))) || "" : text;
+}
+/** The JSON objects in a text, whatever is said around them. */
+function objectsIn(text: string): string[] {
+  const out: string[] = []; let from = 0, deep = 0, quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; }
+    else if (c === '"') quoted = deep > 0;
+    else if (c === "{") { if (!deep++) from = i; }
+    else if (c === "}" && deep && !--deep) out.push(text.slice(from, i + 1));
+  }
+  return out;
+}
+/** An answer in words → the shape: its last object that has it, because Claude may correct itself. A line break inside a text and a comma too many are
+ *  forgiven. Throws with the reason and the place. */
+function spoken(text: string, s: Row): Row {
+  const all = objectsIn(text).reverse(); let why = "";
+  for (const raw of all.length ? all : [text.slice(Math.max(0, text.indexOf("{")))]) {
+    const json = raw.replace(/[\u0000-\u001f]+/g, " ").replace(/,(?=\s*[}\]])/g, "");
+    try { return fit(JSON.parse(json), s); }
+    catch (e) { const said = String((e as Error).message), at = Number(/position (\d+)/.exec(said)?.[1] ?? NaN); why ||= said.replace(/ in JSON at .*/, "") + (at >= 0 ? ` at: ${scrub(json.slice(0, at)).slice(-60)}⟨here⟩${scrub(json.slice(at)).slice(0, 20)}` : ""); }
+  }
+  throw new Error(why);
 }
 
 // ---------- files ----------
@@ -187,15 +234,15 @@ export function request(a: Omit<Ask, "until" | "job" | "ref">): Row {
 }
 /** The same request with the shape in words instead of the schema, for an answer that the schema would not let through. */
 const inWords = (body: Row, schema: Row): Row => ({ ...body, output_config: { effort: (body.output_config as Row).effort },
-  system: `${body.system}\n\nReply with one JSON object and nothing else, in this shape (JSON Schema): ${JSON.stringify(jsonSchema(schema))}\nWrite numbers without thousands separators.` });
+  system: `${body.system}\n\nReply with one JSON object and nothing else, in this shape (JSON Schema): ${JSON.stringify(jsonSchema(schema))}\nWrite numbers without thousands separators and no double quotation mark inside a text (24 in, not 24").` });
 const MISFIT = "schema_enforcement_failed";
 /** Claude's message → the answer in the asked shape. Throws when it refused, was cut off or is not readable. free: it was asked for in words. */
 export function answerOf(r: any, schema?: Row, free = false): Row {
-  const texts = (r?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => String(b.text)), text = (schema ? texts.at(-1) ?? "" : texts.join("")).trim();
+  const texts = (r?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => String(b.text)), text = (schema && !free ? texts.at(-1) ?? "" : texts.join("")).trim();
   if (r?.stop_reason !== "end_turn") throw new Error(`${r?.stop_reason ?? "no answer"}${r?.stop_reason === MISFIT && text ? ` after: ${scrub(text).slice(-120)}` : ""}`);
   if (!text) throw new Error("empty answer");
   if (!schema) return { text };
-  try { return blanks(free ? fit(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)), schema) : JSON.parse(text), schema); } catch { throw new Error("unreadable answer"); }
+  try { return blanks(free ? spoken(text, schema) : JSON.parse(text), schema); } catch (e) { throw new Error(`unreadable answer: ${(e as Error).message}`); }
 }
 
 export async function askClaude(a: Ask): Promise<Answer> {

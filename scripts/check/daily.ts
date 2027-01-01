@@ -51,6 +51,11 @@ await test("the first morning", async () => {
   same("no second run on the same day", await tick(), "nothing to do"); const n = sent.claude.length;
   at("2027-01-06T03:00:00Z"); same("the next morning", await tick(), "started"); await pump(); same("only the briefing is written anew", [items(await run()), sent.claude.length - n], [["briefing"], 1]);
 });
+await test("plain names in words", async () => {
+  for (const i of [1, 2, 3]) await add("inventory_items", { id: U(500 + i), po_number: "4500000001", po_item: String(10 * i).padStart(5, "0"), fiscal_year: "FY 26-27", sap_project_code: "IT.270000-01", description: "CHAIR REVOLVING", qty: 1, net_price: 25000 });
+  mode.claude = (b) => !/ME2J/.test(words(b)) ? undefined : b.output_config.format ? message("{", { stop_reason: "schema_enforcement_failed" }) : message(JSON.stringify({ lines: ["Equipment", "furniture", "Consumables"].map((c, i) => ({ n: i + 1, plain_name: `Chair ${i + 1}`, item_kind: "chair", suggested_class: c, note: "" })) }));
+  await tick(); await pump(); same("a class that the portal does not know stays empty, and the names are kept", (await sql("select plain_name, suggested_class from inventory_readings order by 1")).map((x) => [x.plain_name, x.suggested_class]), [["Chair 1", "equipment"], ["Chair 2", null], ["Chair 3", "consumable"]]);
+});
 await test("what is new since the last reading", async () => {
   await everything(); await tick(); await pump(); at("2027-01-05T10:00:00Z"); const n = sent.claude.length;
   await add("comments", { project_id: U(1), body: "The chairs have come.", author_name: "Sample manager", created_at: "2027-01-05T09:00:00Z" }); await add("activity_log", { action: "update", entity_type: "projects", entity_id: U(2), details: { changed: ["pct_complete"] }, created_at: "2027-01-05T09:00:00Z" }, { action: "update", entity_type: "projects", entity_id: U(3), details: {}, created_at: "2027-01-05T09:00:00Z" });

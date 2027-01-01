@@ -238,7 +238,7 @@ async function names(x: Item, how: How): Promise<Done> {
     outro: `<data>\n${lines.replace(/<(?=\/?data\b)/gi, "‹")}\n</data>` });
   if (!r.ok) return r;
   const seen = new Set<number>(), rows = ((r.data.lines ?? []) as Row[]).filter((l) => items[l.n - 1] && String(l.plain_name ?? "").trim() && !seen.has(l.n) && seen.add(l.n)).map((l) => ({ inventory_item_id: items[l.n - 1].id,
-    plain_name: l.plain_name, item_kind: l.item_kind, suggested_class: l.suggested_class, note: l.note || null, model: r.model, cost_usd: cents(r.cost / items.length), created_at: now() }));
+    plain_name: l.plain_name, item_kind: l.item_kind, suggested_class: l.suggested_class || null, note: l.note || null, model: r.model, cost_usd: cents(r.cost / items.length), created_at: now() }));
   if (!rows.length) return { ...missing("answer", "no lines"), cost: r.cost };
   await put("inventory_readings", rows, "inventory_item_id");
   return { ok: true, by: r.model, cost: r.cost };
