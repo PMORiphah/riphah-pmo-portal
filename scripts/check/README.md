@@ -23,10 +23,13 @@ no e-mail address, phone number or identity number may be in it, amounts and dat
     export PGLITE=<folder of @electric-sql/pglite>
     deno run -A --no-lock --node-modules-dir=none scripts/check/readers.ts [1/3 | part of a test's name]
     deno run -A --no-lock --node-modules-dir=none scripts/check/daily.ts
+    deno run -A --no-lock --node-modules-dir=none scripts/check/quotes.ts
+    deno run -A --no-lock --node-modules-dir=none scripts/check/quotes-random.ts
 
 The real server functions with invented papers, on a small copy of the portal's tables (`tables.sql`, PGlite) and with stand-ins for Claude, Google and the file store (`ai-kit.ts`; about 15 s).
 `readers.ts`: only Claude Opus 5.6 is asked, what is said when it is unavailable, Gemini only when a person asks for it, limits, privacy, no reading lost. `daily.ts`: what is waiting, the order, one file at fault,
 steps that break off, confirmed papers, who may start it. Run both after a change to one of the functions or to `20270101_daily_check.sql`; a new table that it reads goes into `tables.sql`.
+`quotes.ts` (a second) and `quotes-random.ts [papers] [seed]` (4,000 in 3 seconds): what PMO Review says about a PDD's quotations beside its cost table must be true on the papers. Run both after a change to `epdd-sync/quotes.ts`, and raise `RULES` there: the readings are then compared again without asking Claude.
 
 ## Badges and pages that keep themselves up to date
 

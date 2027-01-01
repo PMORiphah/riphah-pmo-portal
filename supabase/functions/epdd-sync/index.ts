@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { reviewPdd, RULES_VERSION } from "./review.ts";
-import { AI_VERSION, aiChecks, OLD_VERSION, readPdd, type AiFile } from "./ai.ts";
+import { type Check, reviewPdd, RULES_VERSION } from "./review.ts";
+import { AI_VERSION, aiChecks, MAX_QUOTE_BYTES, MAX_QUOTE_FILES, OLD_VERSION, quotesCheck, readPdd, type AiFile } from "./ai.ts";
+import { type Reading, RULES } from "./quotes.ts";
 import { barred, isAway, kindOf, logUse, type Missing, missing, noAnswer } from "../_shared/claude.ts";
 import { canon, sha256, type Row } from "./pdd.ts";
 import { putStored, StoreDown, storedFile } from "../_shared/stored.ts";
@@ -194,6 +195,13 @@ Deno.serve(async (req: Request) => {
   // ── AI reading of PDDs (phase 4) ─────────────────────────────────────────
   const QUOTE_RE = /quot|offer|proforma|estimate/i;
   let aiClean = false;   // the last AI pass looked at every PDD and found nothing to read now
+  const aiSummary = (checks: Check[]) => { const n = checks.filter(c => c.status === "warn").length; return n ? `The AI reading raises ${n} point${n === 1 ? "" : "s"} to look at.` : "The AI reading raises nothing further."; };
+  /** A finished reading with the comparison of its quotations as the rules are now. */
+  const compareAgain = async (pdd: number, review: Row) => {
+    const [[row], [old]] = await Promise.all([`epdd_pdds?select=grand_total,currency,pdd&id=eq.${pdd}`, `epdd_reviews?select=checks&id=eq.${review.id}`].map(async q => await (await rest(q)).json() as Row[]));
+    const checks = ((old?.checks as Check[]) ?? []).map(c => c.id === "ai_quotes" && c.read ? quotesCheck(row, c.read as Reading) : c);
+    await rest(`epdd_reviews?id=eq.${review.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: toDb({ checks, summary: aiSummary(checks), model: String(review.model).replace(/q\d+$/, `q${RULES}`) }) });
+  };
   // background: nobody waits for it, so it leaves a part of the day's limit to people.
   const runAi = async (opts: { onlyId?: number | null; max: number; deadline: number; dry?: boolean; force?: boolean; gemini?: boolean; background?: boolean }): Promise<{ out: Row[]; away?: Missing }> => {
     const out: Row[] = [];
@@ -208,10 +216,10 @@ Deno.serve(async (req: Request) => {
     const files = (await all(`epdd_files?select=pdd_id,category,title,file_name,status,storage_path,mime,sha256,size_bytes${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=id`))
       .filter(f => !CHARTER.has(String(f.category)));
     const latest = new Map<number, Row>();
-    for (const r of await all(`epdd_reviews?select=pdd_id,content_hash,status,model,created_at&model=like.ai-*${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=created_at.desc,id.desc`))
+    for (const r of await all(`epdd_reviews?select=id,pdd_id,content_hash,status,model,created_at&model=like.ai-*${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=created_at.desc,id.desc`))
       if (!latest.has(Number(r.pdd_id))) latest.set(Number(r.pdd_id), r);
-    let calls = 0;
-    // Files named in the PDD's own slots are read, quotations first, up to three.
+    let calls = 0, again = 0;
+    // Files named in the PDD's own slots are read, quotations first, up to MAX_QUOTE_FILES.
     for (const light of pdds) {
       if (calls >= opts.max || Date.now() > opts.deadline) { aiClean = false; break; }
       let row: Row = light;
@@ -221,10 +229,11 @@ Deno.serve(async (req: Request) => {
       const readable = fs.filter(f => f.status === "stored" && (/^(application\/pdf|image\/(png|jpe?g|webp))/.test(String(f.mime)) || DOCX_RE.test(String(f.mime)) || /\.docx$/i.test(String(f.file_name))));
       const quoteFiles = readable.filter(f => QUOTE_RE.test(String(f.title)) || QUOTE_RE.test(String(f.file_name)))
         .sort((a, b) => Number(QUOTE_RE.test(String(b.title))) - Number(QUOTE_RE.test(String(a.title))));
-      const picked: Row[] = []; let bytes = 0;
+      const nameOf = (f: Row) => String(f.file_name).replace(/^\d+_/, "");
+      const picked: Row[] = [], left: string[] = []; let bytes = 0;      // left: too many or too large to be read
       for (const f of quoteFiles) {
-        if (picked.length >= 3 || picked.some(x => x.sha256 && x.sha256 === f.sha256)) continue;
-        if (bytes + Number(f.size_bytes ?? 0) > 14 * 1024 * 1024) continue;
+        if (picked.some(x => x.sha256 && x.sha256 === f.sha256)) continue;
+        if (picked.length >= MAX_QUOTE_FILES || bytes + Number(f.size_bytes ?? 0) > MAX_QUOTE_BYTES) { left.push(nameOf(f)); continue; }
         picked.push(f); bytes += Number(f.size_bytes ?? 0);
       }
       const keyOf = (version: string) => sha256(JSON.stringify([version, row.content_hash, picked.map(f => f.sha256)]));
@@ -233,7 +242,13 @@ Deno.serve(async (req: Request) => {
       // A finished reading of this same PDD and files. Claude's stays; Gemini's stays until Claude has read the PDD again.
       const have = prev?.status === "done" && (prev.content_hash === aiKey || prev.content_hash === await keyOf(OLD_VERSION));
       if (!opts.force) {
-        if (have && /claude/i.test(String(prev!.model))) continue;
+        if (have && /claude/i.test(String(prev!.model))) {
+          // The comparison of the quotations was corrected since (RULES): what Claude read is compared again, without asking it. A few at a time: a function has
+          // two seconds of computing time.
+          const rules = /:q(\d+)$/.exec(String(prev!.model))?.[1];
+          if (rules && Number(rules) !== RULES) { if (again++ >= 25) { aiClean = false; break; } await compareAgain(Number(row.id), prev!); }
+          continue;
+        }
         // Waiting for its next try: the full look every AI_RETRY_MS comes back to it.
         if ((failed.get(String(row.id)) ?? 0) >= AI_TRIES) continue;
         if (prev?.status !== "done" && prev?.content_hash === aiKey && Date.now() - Date.parse(String(prev.created_at)) < AI_RETRY_MS) continue;
@@ -247,7 +262,7 @@ Deno.serve(async (req: Request) => {
         if (!r) continue;
         const { bytes } = r;
         const isDocx = DOCX_RE.test(String(f.mime)) || /\.docx$/i.test(String(f.file_name));
-        const text = isDocx ? docxText(bytes) : undefined, name = String(f.file_name).replace(/^\d+_/, "");
+        const text = isDocx ? docxText(bytes) : undefined, name = nameOf(f);
         if (isDocx ? !hasWords(text!) : !kindOf(bytes)) { shut.push(name); continue; }
         aiFiles.push({ title: String(f.title), file_name: name, mime: String(f.mime), bytes, text });
       }
@@ -260,15 +275,15 @@ Deno.serve(async (req: Request) => {
       if (!res.ok && have && !opts.dry) { aiClean = false; out.push({ id: row.id, pdd: row.pdd_number, error: res.error }); if (opts.onlyId) return { out, away: res }; continue; }   // the older reading stays
       let record: Row;
       if (res.ok) {
-        const { checks, dropped } = aiChecks(row, res.data, read);
+        const { checks, dropped } = aiChecks(row, res.data, read, shut.length + left.length > 0);
         if (dropped.length) checks.push({ id: "ai_dropped", group: "AI reading", label: "Readings ignored", status: "info",
           detail: "These answers were missing, or quoted text that is not in the PDD, so they were not used.", items: dropped });
         if (shut.length) checks.push({ id: "ai_shut", group: "AI reading", label: "Files that could not be opened", status: "info",
           detail: "These quotation files are protected or damaged, so they were not read.", items: shut });
-        const warns = checks.filter(c => c.status === "warn").length;
-        record = { pdd_id: row.id, content_hash: aiKey, status: "done", verdict: null, model: `${AI_VERSION}:${res.model}`,
-          summary: warns ? `The AI reading raises ${warns} point${warns === 1 ? "" : "s"} to look at.` : "The AI reading raises nothing further.",
-          checks, requests_used: 1, finished_at: new Date().toISOString() };
+        if (left.length) checks.push({ id: "ai_left", group: "AI reading", label: "Files that were not read", status: "info",
+          detail: `At most ${MAX_QUOTE_FILES} quotation files with ${MAX_QUOTE_BYTES / 1048576} MB together are read.`, items: left });
+        record = { pdd_id: row.id, content_hash: aiKey, status: "done", verdict: null, model: `${AI_VERSION}:${res.model}:q${RULES}`,
+          summary: aiSummary(checks), checks, requests_used: 1, finished_at: new Date().toISOString() };
       } else {
         aiClean = false;
         record = { pdd_id: row.id, content_hash: aiKey, status: "failed", verdict: null, model: AI_VERSION,
@@ -490,7 +505,7 @@ Deno.serve(async (req: Request) => {
     const aiOn = (await getState("ai_enabled"))?.value === "on";
     let ai: Row[] = [], away = "";
     if (aiOn) {
-      const aiKey = `${AI_VERSION}:${sig}`;
+      const aiKey = `${AI_VERSION}.${RULES}:${sig}`;
       const last = JSON.parse((await getState("ai_scan"))?.value || "{}") as { key?: string; at?: number };
       const paused = Date.parse((await getState("ai_pause"))?.value || "") > Date.now();
       // Who presses "Check now" does not wait for Claude: the timetable reads what is new within 5 minutes.
