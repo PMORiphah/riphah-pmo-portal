@@ -23,18 +23,19 @@ class Found {
   add(field: string, kept: string, claude: string) { if (kept !== claude) this.list.push({ field, kept: text(kept), claude: text(claude) }); }
   money(field: string, kept: unknown, claude: unknown) { const a = num(kept), b = num(claude); if (b != null && !near(a, b)) this.add(field, fmt(a), fmt(b)); }
   date(field: string, kept: unknown, claude: unknown) { const a = day(kept), b = day(claude); if (b && a !== b) this.add(field, fmtDay(a), fmtDay(b)); }
-  /** Lines: how many, then their amounts; the same lines in another order are the same lines. */
-  lines(what: string, kept: { name: unknown; amount: number | null }[], claude: { name: unknown; amount: number | null }[]) {
+  /** Lines with a price: how many, then their amounts; the same lines in another order are the same lines. */
+  lines(what: string, was: Row[], is: Row[], name: string, amount: string) {
+    const priced = (l: Row[]) => l.map((x, i) => ({ n: i + 1, name: x[name], amount: num(x[amount]) })).filter((x) => x.amount), kept = priced(was), claude = priced(is), What = what[0].toUpperCase() + what.slice(1);
     if (!claude.length) return;
     if (kept.length !== claude.length) {
-      this.add(`Number of ${what}s`, String(kept.length), String(claude.length));
+      this.add(`${What}s with a price`, String(kept.length), String(claude.length));
       const left = kept.map((x) => x.amount), extra = claude.filter((x) => { const i = left.findIndex((a) => near(a, x.amount)); if (i >= 0) left.splice(i, 1); return i < 0; });
       for (const x of extra.slice(0, 3)) this.add(`Only Claude reads: ${text(x.name, 60)}`, NONE, fmt(x.amount));
       return;
     }
     const sorted = (l: typeof kept) => l.map((x) => x.amount ?? -1).sort((a, b) => a - b), a = sorted(kept), b = sorted(claude);
     if (a.every((x, i) => near(x, b[i]))) return;
-    kept.forEach((k, i) => { if (!near(k.amount, claude[i].amount)) this.add(`${what[0].toUpperCase()}${what.slice(1)} ${i + 1}: ${text(k.name || claude[i].name, 60)}`, fmt(k.amount), fmt(claude[i].amount)); });
+    kept.forEach((k, i) => { if (!near(k.amount, claude[i].amount)) this.add(`${What} ${k.n}: ${text(k.name || claude[i].name, 60)}`, fmt(k.amount), fmt(claude[i].amount)); });
   }
   done(): Difference[] { const more = this.list.length - MOST; return more > 0 ? [...this.list.slice(0, MOST), { field: "And", kept: NONE, claude: `${more} more` }] : this.list; }
 }
@@ -47,8 +48,7 @@ export function csDiffers(kept: Row, now: Row): Difference[] {
   // "A + B": each was chosen for a part.
   if (b && !sameFirm(a, b) && !(/ \+ /.test(String(b)) && String(b).split(/\s+\+\s+/).every((x) => firm(a).includes(firm(x))))) f.add("Approved vendor", text(a) || NONE, text(b));
   f.date("Date", was.cs_date, is.cs_date);
-  const line = (x: Row) => ({ name: x.name, amount: num(x.amount) });
-  if (kept.reading) f.lines("item", rows(was.items).map(line), rows(is.items).map(line));
+  if (kept.reading) f.lines("item", rows(was.items), rows(is.items), "name", "amount");
   for (const v of rows(was.vendors)) { const w = rows(is.vendors).find((x) => sameFirm(x.name, v.name)); if (w && !sameFirm(v.name, a)) f.money(`Quotation of ${text(v.name, 60)}`, v.total, w.total); }
   return f.done();
 }
@@ -69,7 +69,6 @@ export function pcrDiffers(kept: Row, now: Row): Difference[] {
   f.date("Date of the PCR", kept.pcr_date, now.pcr_date);
   f.money("Baseline budget", kept.baseline_cost, now.baseline_cost); f.money("Additional cost", kept.additional_cost, now.additional_cost); f.money("Revised budget", kept.revised_cost, now.revised_cost);
   f.date("Start date", kept.start_date, now.start_date); f.date("Finish date", kept.finish_date, now.finish_date);
-  const line = (x: Row) => ({ name: x.item, amount: num(x.total) });
-  f.lines("deliverable", rows(kept.deliverables).map(line), rows(now.deliverables).map(line));
+  f.lines("deliverable", rows(kept.deliverables), rows(now.deliverables), "item", "total");
   return f.done();
 }

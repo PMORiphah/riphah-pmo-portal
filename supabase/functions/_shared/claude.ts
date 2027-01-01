@@ -108,6 +108,16 @@ export function blanks(v: any, s: any): any {
   if (type === "array" && Array.isArray(v)) return v.map((x) => blanks(x, s?.items ?? {}));
   return s?.nullable && typeof v === "string" && /^(null)?$/i.test(v.trim()) ? null : v;
 }
+/** An answer that was given without the schema, put into its shape: a number may have come as "1,250", a list or a field may be missing. */
+export function fit(v: any, s: any): any {
+  const type = typeOf(s ?? {});
+  if (type === "object") return Object.fromEntries(Object.entries(s.properties ?? {}).map(([k, x]) => [k, fit(v?.[k], x)]));
+  if (type === "array") return Array.isArray(v) ? v.map((x) => fit(x, s.items ?? {})) : [];
+  if (type === "boolean") return v == null && s.nullable ? null : v === true || /^(true|yes)$/i.test(String(v));
+  if (type === "number" || type === "integer") { const n = typeof v === "number" ? v : /\d/.test(String(v ?? "")) ? Number(String(v).replace(/[^\d.-]/g, "")) : NaN; return isFinite(n) ? n : null; }
+  const text = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  return s.enum ? s.enum.find((e: string) => e.toLowerCase() === text.trim().toLowerCase()) ?? "" : text;
+}
 
 // ---------- files ----------
 /** Buffer packs 19 MB in 15 ms; a loop with btoa needed 600, and a function has only about two seconds of computing time. */
@@ -175,13 +185,17 @@ export function request(a: Omit<Ask, "until" | "job" | "ref">): Row {
     system: a.system + (a.schema ? BLANKS : ""),
     messages: a.turns ? a.turns.map((t) => ({ role: t.role, content: scrub(t.content) })) : [{ role: "user", content: [...say(a.intro), ...docs.flatMap(fileBlocks), ...say(a.outro)] }] };
 }
-/** Claude's message → the answer in the asked shape. Throws when it refused, was cut off or is not readable. */
-export function answerOf(r: any, schema?: Row): Row {
-  if (r?.stop_reason !== "end_turn") throw new Error(String(r?.stop_reason ?? "no answer"));
-  const texts = (r.content ?? []).filter((b: any) => b.type === "text").map((b: any) => String(b.text)), text = (schema ? texts.at(-1) ?? "" : texts.join("")).trim();
+/** The same request with the shape in words instead of the schema, for an answer that the schema would not let through. */
+const inWords = (body: Row, schema: Row): Row => ({ ...body, output_config: { effort: (body.output_config as Row).effort },
+  system: `${body.system}\n\nReply with one JSON object and nothing else, in this shape (JSON Schema): ${JSON.stringify(jsonSchema(schema))}\nWrite numbers without thousands separators.` });
+const MISFIT = "schema_enforcement_failed";
+/** Claude's message → the answer in the asked shape. Throws when it refused, was cut off or is not readable. free: it was asked for in words. */
+export function answerOf(r: any, schema?: Row, free = false): Row {
+  const texts = (r?.content ?? []).filter((b: any) => b.type === "text").map((b: any) => String(b.text)), text = (schema ? texts.at(-1) ?? "" : texts.join("")).trim();
+  if (r?.stop_reason !== "end_turn") throw new Error(`${r?.stop_reason ?? "no answer"}${r?.stop_reason === MISFIT && text ? ` after: ${scrub(text).slice(-120)}` : ""}`);
   if (!text) throw new Error("empty answer");
   if (!schema) return { text };
-  try { return blanks(JSON.parse(text), schema); } catch { throw new Error("unreadable answer"); }
+  try { return blanks(free ? fit(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)), schema) : JSON.parse(text), schema); } catch { throw new Error("unreadable answer"); }
 }
 
 export async function askClaude(a: Ask): Promise<Answer> {
@@ -190,22 +204,25 @@ export async function askClaude(a: Ask): Promise<Answer> {
   let body: Row;
   try { body = request(a); } catch (e) { return e instanceof FileFault ? missing("file", "", e.message) : missing("answer", (e as Error).message); }
   const client = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY"), maxRetries: 0 });
+  let free = false, paid = 0;
   for (let again = false; ; again = true) {
     const t0 = Date.now(), left = a.until - t0;
     if (left < 4_000) return missing("slow", "out of time");
     let no: Missing;
     const end = AbortSignal.timeout(left);     // the SDK's own limit ends with the first byte of the answer
     try {
-      const r: any = await client.messages.create(body as any, { timeout: left, signal: a.signal ? AbortSignal.any([end, a.signal]) : end } as any);
-      const use = usageRow(a, r, Date.now() - t0);
+      const r: any = await client.messages.create((free ? inWords(body, a.schema!) : body) as any, { timeout: left, signal: a.signal ? AbortSignal.any([end, a.signal]) : end } as any);
+      const use = usageRow(a, r, Date.now() - t0); paid += costOf(r.usage);
       try {
-        const data = answerOf(r, a.schema);
+        const data = answerOf(r, a.schema, free);
         await logUse({ ...use, ok: true });
-        return { ok: true, model: r.model || CLAUDE, data, cost: costOf(r.usage) };
-      } catch (e) {     // paid for, but not usable
+        return { ok: true, model: r.model || CLAUDE, data, cost: paid };
+      } catch (e) {     // paid for, but not usable; one that the schema held back is asked for once more, in words
         no = missing("answer", (e as Error).message);
+        const more = !free && !!a.schema && r?.stop_reason === MISFIT && a.until - Date.now() > 15_000;
+        if (more) { await logUse({ ...use, job: `${a.job.split(":")[0]}:form`, ref: `${a.job} ${a.ref ?? ""}`, ok: false, error: no.error }); free = true; continue; }     // its own name: no try of the paper's
         await logUse({ ...use, ok: false, error: no.error });
-        return { ...no, logged: true, cost: costOf(r.usage) };
+        return { ...no, logged: true, cost: paid };
       }
     } catch (e) {
       if (a.signal?.aborted) return missing("cancelled");
@@ -217,7 +234,7 @@ export async function askClaude(a: Ask): Promise<Answer> {
       // What was written until we gave up may be billed, and the API does not say how much: counted as 75 tokens a second, so that the day's limit sees it.
       await logUse({ job: a.job, ref: a.ref, model: CLAUDE, ok: false, error: no.error, ms, ...(code === "slow" ? { cost_usd: (ms / 1000 * 75 * PRICE.out / 1e6).toFixed(5) } : {}) });
       // Only a busy moment is worth a second try.
-      if (again || code !== "busy" || a.until - Date.now() < 15_000) return { ...no, logged: true };
+      if (again || code !== "busy" || a.until - Date.now() < 15_000) return { ...no, logged: true, ...(paid ? { cost: paid } : {}) };
       await new Promise((res) => setTimeout(res, 2_000));
     }
   }

@@ -181,7 +181,7 @@ export function AiStudioPage({ T, session, supa, isCompact, onOpenProject, onOpe
 
 // What each job in ai_usage is called. The same work has had several names: the one-time jobs of December ("docs"), the portal's buttons ("ui:draft"),
 // and since 1 Jan 2027 the readings ("read:docs") and the helpers ("help:enhance"). "read:pdd" is a PDD's first reading, "read:pdds" and the old "pdd" the second.
-const JOB_LABELS = { "read:pdd":"PDD first readings", ask:"Assistant answers", briefing:"Assistant briefing", brief:"Project briefs", briefs:"Project briefs",
+const JOB_LABELS = { "read:form":"Readings asked for twice", "read:pdd":"PDD first readings", ask:"Assistant answers", briefing:"Assistant briefing", brief:"Project briefs", briefs:"Project briefs",
   draft:"Drafts", catchup:"Catch me up", search:"Smart search", docs:"Document readings", documents:"Document readings",
   document:"Document readings", doc:"Document readings", media:"Photo captions", photos:"Photo captions", photo:"Photo captions",
   risks:"Risk suggestions", risk:"Risk suggestions", pdd:"PDD second readings", pdd_review:"PDD second readings", pdds:"PDD second readings",
