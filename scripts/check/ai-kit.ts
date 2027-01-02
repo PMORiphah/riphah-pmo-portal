@@ -176,7 +176,7 @@ db.answer = async (q, u) => {
     if (!TABLES.includes(path)) return Response.json([]);      // a view or a table that is not in this small portal
     const where: string[] = [], on = u.searchParams.get("on_conflict");
     for (const [k, v] of u.searchParams) if (k === "or") where.push(`(${v.slice(1, -1).split(/,(?![^()]*\))/).map((x) => { const i = x.indexOf("."); return cond(x.slice(0, i), x.slice(i + 1)); }).join(" or ")})`); else if (!["select", "order", "limit", "offset", "on_conflict"].includes(k)) where.push(cond(k, v));
-    const w = where.length ? ` where ${where.join(" and ")}` : "", t = name(path), cols = (u.searchParams.get("select") ?? "*").split(/,(?![^()]*\))/).map((c) => c === "*" ? c : /\(/.test(c) ? `null as ${name(c.split("(")[0])}` : `${col(c)} as ${name(c)}`).join(", ");
+    const w = where.length ? ` where ${where.join(" and ")}` : "", t = name(path), cols = (u.searchParams.get("select") ?? "*").split(/,(?![^()]*\))/).map((c) => c === "*" ? c : /\(/.test(c) ? `null as ${name(c.split("(")[0])}` : ((to, from = to) => `${col(from)} as ${name(to)}`)(...(c.split(":") as [string, string?]))).join(", ");
     if (q.method === "GET") {
       const order = (u.searchParams.get("order") ?? "").split(",").filter(Boolean).map((o) => { const [c, ...d] = o.split("."); return `${col(c)} ${d.includes("desc") ? "desc" : "asc"}${d.includes("nullsfirst") ? " nulls first" : d.includes("nullslast") ? " nulls last" : ""}`; }).join(", ");
       return Response.json(await one(`select coalesce(json_agg(x), '[]') from (select ${cols} from ${t}${w}${order ? ` order by ${order}` : ""} limit ${Math.min(1000, Number(u.searchParams.get("limit") ?? 1000))} offset ${Number(u.searchParams.get("offset") ?? 0)}) x`));
@@ -197,9 +197,13 @@ export const project = (n: number, more: Row = {}) => add("projects", { id: U(n)
 export const paper = async (n: number, name: string, bytes: Uint8Array | null, more: Row = {}) => { const path = `${U(1)}/${n}-${name}`; if (bytes) files.set(`project-attachments/${path}`, bytes); await add("project_attachments", { id: U(n), project_id: U(1), file_name: name, file_path: path, file_size: bytes?.length ?? 9, mime_type: mimeOf(name), kind: "document", uploaded_at: "2027-01-04T05:00:00Z", ...more }); };
 /** A paper of a purchase request. */
 export const pr = async (n: number, kind: string, name: string, bytes: Uint8Array, more: Row = {}) => { const path = `${U(1)}/${n}-${name}`; files.set(`project-attachments/${path}`, bytes); await add("pmo_pr_documents", { id: U(n), task_id: U(900), kind, file_name: name, file_path: path, mime_type: mimeOf(name), size_bytes: bytes.length, created_at: "2027-01-04T05:00:00Z", ...more }); };
+/** The PDD lists the files that the portal has of it, in their slots. */
+export const lists = (n: number, where = "true") => sql(`update epdd_pdds set pdd = jsonb_set(pdd, '{file_slots}', (select coalesce(jsonb_agg(jsonb_build_object('category', category, 'title', title, 'file', file_name) order by id), '[]') from epdd_files where pdd_id = ${n} and category not like 'charter%' and (${where}))) where id = ${n}`);
 export const pdd = async (n: number, attached: Row = {}, more: Row = {}) => {
-  await add("epdd_pdds", { id: n, pdd_number: `PDD-2027-0${n}`, project_name: "Chairs", campus: "Sample Campus", grand_total: 250000, currency: "PKR", queue: "manage", epdd_status: "DF Approval Pending", first_seen_at: "2027-01-04T05:00:00Z", pdd: { opportunity: `There are too few chairs. ${contact}`, lines: [] }, ...more });
+  await add("epdd_pdds", { id: n, pdd_number: `PDD-2027-0${n}`, project_name: "Chairs", campus: "Sample Campus", grand_total: 250000, currency: "PKR", queue: "manage", epdd_status: "DF Approval Pending", first_seen_at: "2027-01-04T05:00:00Z", ...more,
+    pdd: more.pdd ?? { opportunity: `There are too few chairs. ${contact}`, lines: [] } });
   for (const [i, [name, bytes]] of Object.entries(attached).entries()) { const path = `${n}/general/${name}`; if (bytes) files.set(`epdd-files/${path}`, bytes); await add("epdd_files", { id: n * 10 + i, pdd_id: n, category: name.endsWith(".html") ? "charter_html" : "general", title: `Paper ${i}`, file_name: name, storage_path: path, mime: mimeOf(name), size_bytes: bytes?.length ?? 9, status: bytes ? "stored" : "failed", attempts: 1, fetched_at: "2027-01-04T05:10:00Z" }); }
+  await lists(n);
 };
 let tests = 0;
 /** One test: everything starts anew, on Tuesday 5 January 2027, 8:00 in Pakistan. LOUD=1 shows what the functions wrote to their log. */
