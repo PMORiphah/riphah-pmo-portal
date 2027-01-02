@@ -46,7 +46,7 @@ type Place = { text: string; lines: number[]; whole?: boolean; exact?: boolean; 
  *  table does not have. `gap`: how much it is about. `unlike`: as in Item. `begun`: of a list that goes on, what was read of a lump sum; the rest may stand further on. */
 type Differ = { x: Paper; ns: number[]; gap: number; number: boolean; net: boolean; begun: boolean; unlike: string[]; text: string; short: string };
 
-export const RULES = 4;
+export const RULES = 5;
 export const BOQ_RE = /\bBOQ\b|bill of quantit/i;
 export const MAX_LINES = 60;                                         // lines asked for per paper (until 2 Jan 2027: 40)
 const TOL = 0.01;                                                    // 1% between a quotation and the cost table
@@ -97,6 +97,18 @@ export function dayOf(t: string): number {
 }
 /** Names of models: "KX1240CD", "ZT350E". */
 const models = (d: string) => (d.toUpperCase().match(/\b(?=[A-Z0-9-]*\d[A-Z0-9-]*\d)(?=[A-Z0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{3,}[A-Z0-9]\b/g) ?? []) as string[];
+
+/** Sizes that say what an item is. Left out is what may be something else: HP (a firm), years (a guarantee), feet (a length of work). */
+const UNITS = [["TB", "TB"], ["GB", "GB"], ["MP", "MP|megapixels?"], ["ton", "tons?"], ["kVA", "k\\.?v\\.?a"], ["kW", "kW"], ["W", "W|watts?"], ["inch", "inch(?:es)?|\"|”|''"], ["litres", "lit(?:er|re)s?|ltrs?"], ["kg", "kgs?"], ["ports", "ports?"], ["seats", "seats?|seater"], ["users", "users?"]]
+  // No part of a measure (2'-6", 2 x 1.5 ton), of a sum (3+1+1 seater) or of a range (1 to 1.5 ton), and no lower limit (at least 500 W, 500 W or more).
+  .map(([name, unit]) => ({ name, at: new RegExp(`(?<![\\d.,]|['’′]\\s*-?\\s*|[x×*+/~–-]\\s*|\\b(?:to|or|and|least|than|min|minimum|max|maximum|above|over|below|under)\\.?\\s+)(\\d+(?:\\.\\d+)?)\\s*-?\\s*(?:${unit})(?![a-z])(?!\\s*(?:\\+|(?:or|and) (?:above|higher|more|better|larger|over)|min))`, "gi") }));
+/** "8 TB instead of 10 TB": a size that the cost line and the quoted item both name once, and that is another one. Not where the number of pieces makes up for it
+ *  (2 inverters of 40 kW for one of 80 kW), nor for 22 inch instead of 21.5. */
+function otherSize(c: Cost, l: Item): string {
+  for (const { name, at } of UNITS) { const [[a, a2], [b, b2]] = [c.d, l.d].map((d) => [...new Set([...d.matchAll(at)].map((m) => Number(m[1])))]), other = (x: number, y: number) => Math.abs(x - y) > 0.03 * x;
+    if (a && b && !a2 && !b2 && other(a, b) && other(a * (c.q || 1), b * (l.qty || 1))) return `${b} ${name} instead of ${a} ${name}`; }
+  return "";
+}
 
 // ── 1  The papers ────────────────────────────────────────────────────────────
 function readPaper(q: Row, title: string, numbers: (v: unknown) => number[], made: number, most = MAX_LINES): Paper | null {
@@ -161,6 +173,8 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   const numbers = (v: unknown) => sorted((Array.isArray(v) ? v : []).map(Number).filter((n) => line(n)?.t > 0));
 
   const papers = quotations.map((q) => readPaper(q, file(q), numbers, p.made ?? 0, read.lines)), all = papers.filter((x): x is Paper => !!x), lost = quotations.filter((q) => q.readable === false).map((q) => file(q) || `file ${q.file_number}`);
+  // Claude says what is different from the cost line; a size that it passed over is found here.
+  for (const x of all) for (const l of x.items) if (!l.unlike && l.of.length === 1 && x.items.filter((o) => o.of.includes(l.of[0])).length === 1) l.unlike = otherSize(line(l.of[0]), l);
   const isSame = (x: Paper) => !code(x.currency) || code(x.currency) === code(cur), quotes = once(all.filter((x) => x.offer)), same = quotes.filter(isSame), many = same.length > 1, boqs = same.length > 0 && same.every((x) => x.boq);
   const beside = once(all.filter((x) => !x.offer)), others = beside.filter(isSame);      // comparative statements, estimates, pages of a web shop
   const name = (x: Paper) => x.boq ? x.vendor ? `BOQ of ${x.vendor}` : "BOQ" : x.vendor || "vendor not named", from = (x: Paper) => x.boq ? `the BOQ${many && x.vendor ? ` of ${x.vendor}` : ""}` : `the quotation${many && x.vendor ? ` of ${x.vendor}` : ""}`;
