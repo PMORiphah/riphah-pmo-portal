@@ -1,14 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { type Check, reviewPdd, RULES_VERSION } from "./review.ts";
-import { AI_VERSION, aiChecks, MAX_QUOTE_BYTES, MAX_QUOTE_FILES, OLD_VERSION, quotesCheck, readPdd, type AiFile } from "./ai.ts";
-import { type Reading, RULES } from "./quotes.ts";
-import { barred, isAway, kindOf, logUse, type Missing, missing, noAnswer } from "../_shared/claude.ts";
+import { AI_VERSION, aiChecks, type AiFile, type Kept, MAX_QUOTE_BYTES, MAX_QUOTE_FILES, quotesCheck, readPdd, withoutFiles } from "./ai.ts";
+import { MAX_LINES, RULES } from "./quotes.ts";
+import { barred, type Doc, faultOf, isAway, logUse, type Missing, noAnswer } from "../_shared/claude.ts";
 import { canon, sha256, type Row } from "./pdd.ts";
-import { putStored, StoreDown, storedFile } from "../_shared/stored.ts";
+import { putStored } from "../_shared/stored.ts";
 import { toDb } from "../_shared/body.ts";
-import { docxText, hasWords } from "../_shared/words.ts";
+import { openPaper } from "../_shared/paper.ts";
 import { patient } from "../_shared/reply.ts";
-const DOCX_RE = /wordprocessingml\.document|msword/i;
 import { pmoRecipients, push, mail, log, newPddEmail, healthEmail, toAscii,
          type PddNote, type Ctx } from "./notify.ts";
 
@@ -61,6 +60,8 @@ const LOCK_MS = 4 * 60_000;         // a run younger than this blocks the next
 const MAX_AI_PER_RUN = 3;
 const AI_RETRY_MS = 30 * 60_000;    // a failed AI reading is retried after this
 const AI_TRIES = 2;                 // failed readings of one PDD a day; then it waits for the next
+const AI_TRIES_ALL = 6;             // and of the same form with the same papers: then only "Read again" reads it
+const FEW_LINES = 25, TOO_LONG = /^slow:|\bmax_tokens\b/;     // an answer that was too long is asked for with fewer lines of each paper
 const CHARTER = new Set(["charter", "charter_html"]);
 const NOTIFY_AI_WAIT_MS = 15 * 60_000;  // a new PDD's notice waits this long for its AI reading
 const pkt = (d: unknown) => new Date(String(d)).toLocaleString("en-GB", { timeZone: "Asia/Karachi",
@@ -196,11 +197,25 @@ Deno.serve(async (req: Request) => {
   const QUOTE_RE = /quot|offer|proforma|estimate/i;
   let aiClean = false;   // the last AI pass looked at every PDD and found nothing to read now
   const aiSummary = (checks: Check[]) => { const n = checks.filter(c => c.status === "warn").length; return n ? `The AI reading raises ${n} point${n === 1 ? "" : "s"} to look at.` : "The AI reading raises nothing further."; };
-  /** A finished reading with the comparison of its quotations as the rules are now. */
-  const compareAgain = async (pdd: number, review: Row) => {
-    const [[row], [old]] = await Promise.all([`epdd_pdds?select=grand_total,currency,pdd&id=eq.${pdd}`, `epdd_reviews?select=checks&id=eq.${review.id}`].map(async q => await (await rest(q)).json() as Row[]));
-    const checks = ((old?.checks as Check[]) ?? []).map(c => c.id === "ai_quotes" && c.read ? quotesCheck(row, c.read as Reading) : c);
-    await rest(`epdd_reviews?id=eq.${review.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: toDb({ checks, summary: aiSummary(checks), model: String(review.model).replace(/q\d+$/, `q${RULES}`) }) });
+  /** A finished reading with the comparison of its quotations as the rules are now. `now`: the PDD lists its papers differently since (`gone`: the numbers of
+   *  the files that it does not list any more; `left`: what was not read of those that it lists). */
+  const compareAgain = async (pdd: number, review: Row, now?: { key: string; gone: number[]; left: string[] }) => {
+    const [[row], [old]] = await Promise.all([`epdd_pdds?select=grand_total,currency,pdd,source_created_at&id=eq.${pdd}`, `epdd_reviews?select=checks&id=eq.${review.id}`].map(async q => await (await rest(q)).json() as Row[]));
+    const checks = ((old?.checks as Check[]) ?? []).flatMap(c => now && c.id === "ai_left" ? now.left.length ? [{ ...c, items: now.left }] : []
+      : c.id === "ai_quotes" && c.read ? [quotesCheck(row, now ? { ...withoutFiles(c.read as Kept, now.gone), unread: now.left.length > 0 } : c.read as Kept)] : [c]);
+    await rest(`epdd_reviews?id=eq.${review.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: toDb({ checks, summary: aiSummary(checks), model: String(review.model).replace(/q\d+$/, `q${RULES}`), ...(now ? { content_hash: now.key } : {}) }) });
+  };
+  const IS_PAPER = /^(application\/pdf|image\/(png|jpe?g|webp))|wordprocessingml\.document/i, IS_OFFICE = /msword|spreadsheetml|ms-excel/i;
+  const shortOf = (f: Row) => String(f.sha256).slice(0, 8);
+  /** Files in the slots for quotations first, then the others; each once, up to MAX_QUOTE_FILES. `left`: too many, or too large to be read. */
+  const pick = (files: Row[]) => {
+    const picked: Row[] = [], left: Row[] = [], first = (f: Row) => Number(QUOTE_RE.test(String(f.title))); let bytes = 0;
+    for (const f of [...files].sort((a, b) => first(b) - first(a))) {
+      if (picked.some(x => x.sha256 && x.sha256 === f.sha256)) continue;
+      if (picked.length >= MAX_QUOTE_FILES || bytes + Number(f.size_bytes ?? 0) > MAX_QUOTE_BYTES) { left.push(f); continue; }
+      picked.push(f); bytes += Number(f.size_bytes ?? 0);
+    }
+    return { picked, left, bytes };
   };
   // background: nobody waits for it, so it leaves a part of the day's limit to people.
   const runAi = async (opts: { onlyId?: number | null; max: number; deadline: number; dry?: boolean; force?: boolean; gemini?: boolean; background?: boolean }): Promise<{ out: Row[]; away?: Missing }> => {
@@ -208,86 +223,109 @@ Deno.serve(async (req: Request) => {
     aiClean = false;
     const bar = opts.gemini ? null : await barred("read", opts.background);
     if (bar) return { out, away: bar };
-    const failed = new Map<string, number>();     // readings that went wrong in the last day; that Claude was unavailable is not one
-    for (const r of await (await rest(`ai_usage?select=ref,error&job=eq.read:pdd&ok=eq.false&at=gte.${new Date(Date.now() - 864e5).toISOString()}`)).json() as Row[])
-      if (!/^(credit|limit|key|busy|down|store|cancelled):/.test(String(r.error))) failed.set(String(r.ref), (failed.get(String(r.ref)) ?? 0) + 1);
+    // failed: readings that went wrong in the last day; that Claude was unavailable is not one, nor that it refused a file: then it reads on without that.
+    // long: PDDs, and forms with their papers, whose answer was too long.
+    const failed = new Map<string, number>(), long = new Set<string>();
+    for (const r of await (await rest(`ai_usage?select=ref,error&job=eq.read:pdd&ok=eq.false&at=gte.${new Date(Date.now() - 864e5).toISOString()}`)).json() as Row[]) {
+      if (!/^(credit|limit|key|busy|down|store|cancelled|file|paper):/.test(String(r.error))) failed.set(String(r.ref), (failed.get(String(r.ref)) ?? 0) + 1);
+      if (TOO_LONG.test(String(r.error))) long.add(String(r.ref));
+    }
     aiClean = true;
-    const pdds = await (await rest(`epdd_pdds?select=id,content_hash,queue,is_history,first_seen_at&queue=neq.removed${opts.onlyId ? `&id=eq.${opts.onlyId}` : ""}&order=queue.asc,is_history.asc,first_seen_at.desc`)).json() as Row[];
-    const files = (await all(`epdd_files?select=pdd_id,category,title,file_name,status,storage_path,mime,sha256,size_bytes${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=id`))
+    const pdds = await (await rest(`epdd_pdds?select=id,content_hash,queue,is_history,first_seen_at,slots:pdd->file_slots&queue=neq.removed${opts.onlyId ? `&id=eq.${opts.onlyId}` : ""}&order=queue.asc,is_history.asc,first_seen_at.desc`)).json() as Row[];
+    const files = (await all(`epdd_files?select=id,pdd_id,category,title,file_name,status,attempts,storage_path,mime,sha256,size_bytes${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=id`))
       .filter(f => !CHARTER.has(String(f.category)));
-    const latest = new Map<number, Row>();
-    for (const r of await all(`epdd_reviews?select=id,pdd_id,content_hash,status,model,created_at&model=like.ai-*${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=created_at.desc,id.desc`))
+    // Papers with prices, wherever the requester has put them: what the reading of all papers (daily-check) calls one. A "BOQ" among the annexes is the
+    // requester's own list.
+    const types = new Map((await all(`epdd_file_readings?select=epdd_file_id,doc_type&doc_type=in.(quotation,comparative_statement,boq)${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=epdd_file_id`)).map((r) => [Number(r.epdd_file_id), String(r.doc_type)]));
+    const named = (f: Row) => QUOTE_RE.test(String(f.title)) || QUOTE_RE.test(String(f.file_name)), priced = (f: Row) => { const t = types.get(Number(f.id)); return !!t && (t !== "boq" || !/annexure/i.test(String(f.title))); };
+    const latest = new Map<number, Row>(), lost = new Map<string, number>();     // lost: failed readings of one form with its papers
+    for (const r of await all(`epdd_reviews?select=id,pdd_id,content_hash,status,model,error,created_at&model=like.ai-*${opts.onlyId ? `&pdd_id=eq.${opts.onlyId}` : ""}&order=created_at.desc,id.desc`)) {
       if (!latest.has(Number(r.pdd_id))) latest.set(Number(r.pdd_id), r);
+      if (r.status !== "failed") continue;
+      lost.set(String(r.content_hash), (lost.get(String(r.content_hash)) ?? 0) + 1);
+      if (TOO_LONG.test(String(r.error))) long.add(String(r.content_hash));
+    }
     let calls = 0, again = 0;
-    // Files named in the PDD's own slots are read, quotations first, up to MAX_QUOTE_FILES.
     for (const light of pdds) {
       if (calls >= opts.max || Date.now() > opts.deadline) { aiClean = false; break; }
       let row: Row = light;
-      const fs = files.filter(f => f.pdd_id === row.id);
-      if (fs.some(f => f.status === "pending")) { aiClean = false; continue; }
-      // ai-4: Word quotations too (sent as their text).
-      const readable = fs.filter(f => f.status === "stored" && (/^(application\/pdf|image\/(png|jpe?g|webp))/.test(String(f.mime)) || DOCX_RE.test(String(f.mime)) || /\.docx$/i.test(String(f.file_name))));
-      const quoteFiles = readable.filter(f => QUOTE_RE.test(String(f.title)) || QUOTE_RE.test(String(f.file_name)))
-        .sort((a, b) => Number(QUOTE_RE.test(String(b.title))) - Number(QUOTE_RE.test(String(a.title))));
-      const nameOf = (f: Row) => String(f.file_name).replace(/^\d+_/, "");
-      const picked: Row[] = [], left: string[] = []; let bytes = 0;      // left: too many or too large to be read
-      for (const f of quoteFiles) {
-        if (picked.some(x => x.sha256 && x.sha256 === f.sha256)) continue;
-        if (picked.length >= MAX_QUOTE_FILES || bytes + Number(f.size_bytes ?? 0) > MAX_QUOTE_BYTES) { left.push(nameOf(f)); continue; }
-        picked.push(f); bytes += Number(f.size_bytes ?? 0);
-      }
-      const keyOf = (version: string) => sha256(JSON.stringify([version, row.content_hash, picked.map(f => f.sha256)]));
-      const aiKey = await keyOf(AI_VERSION);
-      const prev = latest.get(Number(row.id));
+      // Of a PDD that was handed in again the replaced papers are still in the store. Only those that it lists now belong to it.
+      const stored = files.filter(f => f.pdd_id === row.id), slots = (row.slots as Row[] | null) ?? [], fs = stored.filter(f => slots.some(s => s.category === f.category && s.title === f.title && s.file === f.file_name));
+      if (fs.some(f => f.status === "pending" || (f.status === "failed" && Number(f.attempts) < MAX_FILE_ATTEMPTS))) { aiClean = false; continue; }
+      const here = fs.filter(f => f.status === "stored"), readable = here.filter(f => IS_PAPER.test(String(f.mime)) || IS_OFFICE.test(String(f.mime)) || /\.(docx|xlsx?)$/i.test(String(f.file_name)));
+      const quoteFiles = [...here.filter(named), ...here.filter(f => !named(f) && priced(f))], nameOf = (f: Row) => String(f.file_name).replace(/^\d+_/, "");
+      const { picked, left, bytes } = pick(quoteFiles);
+      const keyOf = (files: Row[]) => sha256(JSON.stringify([AI_VERSION, row.content_hash, files.map(f => f.sha256)])), aiKey = await keyOf(picked);
+      // "<key>+<file>+<file>": read together with these papers, of which nobody knew what they are. When the daily check calls one of them a quotation, it has
+      // been read already.
+      const prev = latest.get(Number(row.id)), [was, ...along] = String(prev?.content_hash ?? "").split("+");
+      const same = was === aiKey || (along.length > 0 && was === await keyOf(picked.filter(f => !along.includes(shortOf(f)))));
+      // Until 2 Jan 2027 the replaced papers were read too (and no Excel files, nor papers in other slots). Such a reading is kept without them.
+      const before = same || !prev || !picked.length ? [] : pick(stored.filter(f => f.status === "stored" && named(f) && (IS_PAPER.test(String(f.mime)) || /\.docx$/i.test(String(f.file_name))))).picked;
+      const isIn = (f: Row, files: Row[]) => files.some(x => x.sha256 === f.sha256), old = before.length > 0 && was === await keyOf(before) && picked.every(f => isIn(f, before));
       // A finished reading of this same PDD and files. Claude's stays; Gemini's stays until Claude has read the PDD again.
-      const have = prev?.status === "done" && (prev.content_hash === aiKey || prev.content_hash === await keyOf(OLD_VERSION));
+      const have = prev?.status === "done" && (same || old);
       if (!opts.force) {
         if (have && /claude/i.test(String(prev!.model))) {
           // The comparison of the quotations was corrected since (RULES): what Claude read is compared again, without asking it. A few at a time: a function has
           // two seconds of computing time.
           const rules = /:q(\d+)$/.exec(String(prev!.model))?.[1];
-          if (rules && Number(rules) !== RULES) { if (again++ >= 25) { aiClean = false; break; } await compareAgain(Number(row.id), prev!); }
+          if (old || (rules && Number(rules) !== RULES)) {
+            if (again++ >= 25) { aiClean = false; break; }
+            await compareAgain(Number(row.id), prev!, old ? { key: aiKey, gone: before.flatMap((f, i) => isIn(f, picked) ? [] : [i + 1]), left: left.map(nameOf) } : undefined);
+          }
           continue;
         }
         // Waiting for its next try: the full look every AI_RETRY_MS comes back to it.
-        if ((failed.get(String(row.id)) ?? 0) >= AI_TRIES) continue;
-        if (prev?.status !== "done" && prev?.content_hash === aiKey && Date.now() - Date.parse(String(prev.created_at)) < AI_RETRY_MS) continue;
+        if ((failed.get(String(row.id)) ?? 0) >= AI_TRIES || (lost.get(aiKey) ?? 0) >= AI_TRIES_ALL) continue;
+        if (prev && prev.status !== "done" && was === aiKey && Date.now() - Date.parse(String(prev.created_at)) < AI_RETRY_MS) continue;
       }
       // This PDD will be read: now fetch its full form.
-      row = ((await (await rest(`epdd_pdds?select=id,pdd_number,project_name,project_type,campus,cost_center,grand_total,currency,pdd,content_hash,queue,is_history,first_seen_at&id=eq.${light.id}`)).json()) as Row[])[0] ?? light;
-      const aiFiles: AiFile[] = [], shut: string[] = [];     // shut: files that cannot be opened
-      for (const f of picked) {
-        const r = await storedFile(BUCKET, String(f.storage_path)).catch((e) => { if (e instanceof StoreDown) return e; throw e; });
-        if (r instanceof StoreDown) { aiClean = false; return { out, away: missing("store", r.message) }; }      // the PDD waits for its quotations
-        if (!r) continue;
-        const { bytes } = r;
-        const isDocx = DOCX_RE.test(String(f.mime)) || /\.docx$/i.test(String(f.file_name));
-        const text = isDocx ? docxText(bytes) : undefined, name = nameOf(f);
-        if (isDocx ? !hasWords(text!) : !kindOf(bytes)) { shut.push(name); continue; }
-        aiFiles.push({ title: String(f.title), file_name: name, mime: String(f.mime), bytes, text });
+      row = ((await (await rest(`epdd_pdds?select=id,pdd_number,project_name,project_type,campus,cost_center,grand_total,currency,pdd,content_hash,queue,is_history,first_seen_at,source_created_at&id=eq.${light.id}`)).json()) as Row[])[0] ?? light;
+      // A new PDD's other papers, which daily-check has not looked at yet: a quotation may be among them. Not the PDFs of Annexure B and C, nearly always the
+      // requester's business plan and savings.
+      const looked = new Set((await all(`epdd_file_readings?select=epdd_file_id&pdd_id=eq.${row.id}&order=epdd_file_id`)).map((r) => Number(r.epdd_file_id)));
+      const extra: Row[] = []; let sum = bytes;
+      for (const f of readable) {
+        const size = Number(f.size_bytes ?? 0), annex = /annexure [bc]/i.test(String(f.title)) && /\.pdf$/i.test(String(f.file_name));
+        if (annex || looked.has(Number(f.id)) || quoteFiles.includes(f) || [...picked, ...extra].some(x => x.sha256 && x.sha256 === f.sha256)) continue;
+        if (picked.length + extra.length < MAX_QUOTE_FILES && sum + size <= MAX_QUOTE_BYTES) { extra.push(f); sum += size; }
+      }
+      const aiFiles: AiFile[] = [], shut: string[] = [];     // shut: files that cannot be opened, and why
+      for (const f of [...picked, ...extra]) {
+        const name = nameOf(f), doc = await openPaper(BUCKET, String(f.storage_path), name, 40_000);
+        if ("code" in doc && doc.code === "store") { aiClean = false; return { out, away: doc }; }      // the PDD waits for its quotations
+        const fault = "code" in doc ? doc.reason : faultOf(doc);
+        if (!fault) aiFiles.push({ ...doc as Doc, title: String(f.title), ...(extra.includes(f) ? { extra: shortOf(f) } : {}) });
+        else if (!extra.includes(f)) shut.push(`${name}: ${fault}`);
       }
       calls++;
       const until = opts.deadline + 62_000;      // the PMO is told after this pass, and the function is stopped at 150 s
-      let res = await readPdd(row, aiFiles, until, opts.gemini, opts.background), read = aiFiles;
-      // A file that is refused must not cost the reading of the PDD itself.
-      if (!res.ok && ["file", "paper"].includes(res.code) && aiFiles.length) { shut.push(...aiFiles.map(f => f.file_name)); read = []; res = await readPdd(row, [], until, opts.gemini, opts.background); }
+      const lines = long.has(String(row.id)) || long.has(aiKey) ? FEW_LINES : MAX_LINES, ask = () => readPdd(row, read, until, lines, opts.gemini, opts.background);
+      let read = aiFiles, res = await ask();
+      // A file that is refused must not cost the reading of the others, nor they that of the PDD itself: the one that Claude names goes; when it names none,
+      // those of which nobody knows what they are, and then all.
+      while (!res.ok && ["file", "paper"].includes(res.code) && read.length) {
+        const one = res.file != null ? read[res.file] : undefined, bad = one ? [one] : read.some(f => f.extra) ? read.filter(f => f.extra) : read, why = one ? `: ${res.reason}` : "";
+        shut.push(...bad.filter(f => !f.extra).map(f => f.name + why)); read = read.filter(f => !bad.includes(f)); res = await ask();
+      }
       if (!res.ok && isAway(res.code) && res.code !== "slow") { aiClean = false; return { out, away: res }; }      // nothing is noted: the PDD waits for Claude
       if (!res.ok && have && !opts.dry) { aiClean = false; out.push({ id: row.id, pdd: row.pdd_number, error: res.error }); if (opts.onlyId) return { out, away: res }; continue; }   // the older reading stays
       let record: Row;
       if (res.ok) {
-        const { checks, dropped } = aiChecks(row, res.data, read, shut.length + left.length > 0);
+        const { checks, dropped } = aiChecks(row, res.data, read, shut.length + left.length > 0, lines);
         if (dropped.length) checks.push({ id: "ai_dropped", group: "AI reading", label: "Readings ignored", status: "info",
           detail: "These answers were missing, or quoted text that is not in the PDD, so they were not used.", items: dropped });
         if (shut.length) checks.push({ id: "ai_shut", group: "AI reading", label: "Files that could not be opened", status: "info",
-          detail: "These quotation files are protected or damaged, so they were not read.", items: shut });
+          detail: "These quotation files could not be opened, so they were not read.", items: shut });
         if (left.length) checks.push({ id: "ai_left", group: "AI reading", label: "Files that were not read", status: "info",
-          detail: `At most ${MAX_QUOTE_FILES} quotation files with ${MAX_QUOTE_BYTES / 1048576} MB together are read.`, items: left });
-        record = { pdd_id: row.id, content_hash: aiKey, status: "done", verdict: null, model: `${AI_VERSION}:${res.model}:q${RULES}`,
+          detail: `At most ${MAX_QUOTE_FILES} quotation files with ${MAX_QUOTE_BYTES / 1048576} MB together are read.`, items: left.map(nameOf) });
+        record = { pdd_id: row.id, content_hash: [aiKey, ...read.flatMap(f => f.extra ?? [])].join("+"), status: "done", verdict: null, model: `${AI_VERSION}:${res.model}:q${RULES}`,
           summary: aiSummary(checks), checks, requests_used: 1, finished_at: new Date().toISOString() };
       } else {
         aiClean = false;
         record = { pdd_id: row.id, content_hash: aiKey, status: "failed", verdict: null, model: AI_VERSION,
-          summary: "The AI reading could not be done this time; it will be retried.", checks: [], requests_used: 1,
+          summary: (lost.get(aiKey) ?? 0) + 1 < AI_TRIES_ALL ? "The AI reading could not be done this time; it will be tried again." : "The AI reading could not be done.", checks: [], requests_used: 1,
           error: res.error, finished_at: new Date().toISOString() };
       }
       out.push({ id: row.id, pdd: row.pdd_number, files: read.map(f => f.title), ...(opts.dry ? { record, raw: res.ok ? res.data : null } : { status: record.status, summary: record.summary, error: record.error }) });
@@ -421,8 +459,16 @@ Deno.serve(async (req: Request) => {
     ], msg.slice(0, 200));
   };
 
-  /** Since when a run is at work; null when none is. */
-  const running = async () => { const v = (await getState("lock"))?.value; return v && Date.now() - Date.parse(v) < LOCK_MS ? v : null; };
+  /** Since when a run is at work; null when none is. `take`: this run begins. Only who changes the lock that it has seen gets it: two that begin in the same
+   *  second would read, and tell the PMO, everything twice (2 Jan 2027). */
+  const running = async (take = false) => {
+    const seen = await getState("lock"), v = seen?.value, now = new Date().toISOString();
+    if (v && Date.now() - Date.parse(v) < LOCK_MS) return v;
+    if (!take) return null;
+    if (!seen) { await setState("lock", now); return null; }
+    const mine = await rest(`epdd_state?key=eq.lock&value=${v ? `eq.${encodeURIComponent(v)}` : "is.null"}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ value: now, updated_at: now }) });
+    return mine.ok && !((await mine.json()) as Row[]).length ? now : null;
+  };
 
   // Manual one-offs for the PMO: redo one review, preview/run the AI reading.
   const body = await req.json().catch(() => ({})) as { review?: number; ai?: number; dry?: boolean; gemini?: boolean; ai_run?: number;
@@ -445,9 +491,8 @@ Deno.serve(async (req: Request) => {
   }
 
   // One run at a time.
-  const lock = await running();
+  const lock = await running(true);
   if (lock) return json({ skipped: "another run is in progress", since: lock });
-  await setState("lock", new Date().toISOString());
 
   const stats = { files_stored: 0, files_failed: 0 };
   let reviewed = 0;

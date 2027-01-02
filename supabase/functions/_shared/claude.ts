@@ -41,8 +41,9 @@ export type Ask = {
 // perhaps can, as with an iPhone's HEIC photo); "paper": nobody can (protected, empty, not in the store); "store": the file store does not answer.
 const AWAY = ["credit", "limit", "key", "busy", "down", "slow"] as const, OTHER = ["file", "paper", "store", "answer", "cancelled"] as const;
 export type Code = typeof AWAY[number] | typeof OTHER[number];
-// reason: for the person; error: for the log, "code: reason [what the API said]"; logged: ai_usage already has its row.
-export type Missing = { ok: false; code: Code; reason: string; error: string; logged?: true; cost?: number };
+// reason: for the person; error: for the log, "code: reason [what the API said]"; logged: ai_usage already has its row; file: which of the question's files
+// the API refused (the first is 0), where it says so.
+export type Missing = { ok: false; code: Code; reason: string; error: string; logged?: true; cost?: number; file?: number };
 export type Answer = { ok: true; model: string; data: Row; cost: number } | Missing;
 export const isAway = (code: Code) => (AWAY as readonly string[]).includes(code);
 
@@ -186,14 +187,19 @@ export const framed = (text: string) => `<document>\n${scrub(text).replace(/<(?=
 export const isHeic = (b: Uint8Array) => /^ftyp(he|mif|msf|avi)/.test(String.fromCharCode(...b.subarray(4, 12)));
 /** A file that Claude cannot open; its message is for the person. */
 class FileFault extends Error {}
-/** A file as Claude takes it, with its number and name before it. Throws a FileFault for what Claude cannot open. */
+/** Why Claude cannot open this file, for the person; "" when it can. */
+export function faultOf(d: Doc): string {
+  const bytes = d.bytes ?? new Uint8Array(), kind = kindOf(bytes);
+  if (d.text != null || kind === "application/pdf") return "";
+  return !kind ? `Claude cannot open this kind of file (${isHeic(bytes) ? "HEIC" : /\.(\w{1,5})$/.exec(d.name)?.[1]?.toUpperCase() ?? "unknown"}). Save it as PDF, JPG or PNG.` : d.link || bytes.length > MAX_PICTURE ? "The picture is larger than 7 MB." : "";
+}
+/** A file as Claude takes it, with its number and name before it: two parts of the question. Throws a FileFault for what Claude cannot open. */
 function fileBlocks(d: Doc, i: number): Row[] {
-  const label = { type: "text", text: labelOf(d, i) };
+  const label = { type: "text", text: labelOf(d, i) }, fault = faultOf(d);
+  if (fault) throw new FileFault(fault);
   if (d.text != null) return [label, { type: "text", text: framed(d.text) }];
   const bytes = d.bytes ?? new Uint8Array(), kind = kindOf(bytes);
-  if (d.link && kind === "application/pdf") return [label, { type: "document", source: { type: "url", url: d.link } }];
-  if (!kind) throw new FileFault(`Claude cannot open this kind of file (${isHeic(bytes) ? "HEIC" : /\.(\w{1,5})$/.exec(d.name)?.[1]?.toUpperCase() ?? "unknown"}). Save it as PDF, JPG or PNG.`);
-  if (kind !== "application/pdf" && (d.link || bytes.length > MAX_PICTURE)) throw new FileFault("The picture is larger than 7 MB.");
+  if (d.link) return [label, { type: "document", source: { type: "url", url: d.link } }];
   return [label, { type: kind === "application/pdf" ? "document" : "image", source: { type: "base64", media_type: kind, data: b64(bytes) } }];
 }
 
@@ -277,6 +283,9 @@ export async function askClaude(a: Ask): Promise<Answer> {
       if (code === "file") [code, words] = fileFault(said(e)) ?? ["file", TOO_LARGE];
       else if (code === "answer" && Number((e as Row)?.status) === 400 && a.docs?.some((d) => d.bytes)) [code, words] = fileFault(said(e)) ?? [code];
       no = missing(code, `${(e as Row)?.status ?? ""} ${text}`.trim(), words);
+      // "messages.0.content.4.document…": the fifth part of the question, which is the words before the files, and two parts for each file.
+      const part = Number(/\bmessages\.0\.content\.(\d+)/.exec(text)?.[1] ?? NaN), n = Math.floor((part - (a.intro ? 1 : 0)) / 2);
+      if (["file", "paper"].includes(code) && a.docs?.[n]) no.file = n;
       const ms = Date.now() - t0;
       // What was written until we gave up may be billed, and the API does not say how much: counted as 75 tokens a second, so that the day's limit sees it.
       await logUse({ job: a.job, ref: a.ref, model: CLAUDE, ok: false, error: no.error, ms, ...(code === "slow" ? { cost_usd: (ms / 1000 * 75 * PRICE.out / 1e6).toFixed(5) } : {}) });

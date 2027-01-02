@@ -469,8 +469,7 @@ function ReviewPanel({ T, session, supa, row, review, ai, isCompact, onChanged, 
    only: it never changes the result above. Every judgement quotes the PDD and
    the quote is checked in code; quoted amounts are compared by code.
    onRead (PMO only): read it now, for a PDD without a reading, after a failed
-   one, after one by Gemini, and after one of before 2 Jan 2027, when the code
-   still guessed which cost line a quoted item is; a later one by Claude stays. */
+   one and after one by Gemini; one by Claude stays. */
 function AiReading({ T, ai, isCompact, asked = {}, waits, onRead }) {
   const [open, setOpen] = useState(true);
   const tone = DATA.info;
@@ -503,7 +502,6 @@ function AiReading({ T, ai, isCompact, asked = {}, waits, onRead }) {
   const checks = Array.isArray(ai.checks) ? ai.checks : [];
   const warns = checks.filter(c => c.status === "warn").length;
   const model = aiModelLabel(String(ai.model || "").split(":")[1]) || "the AI";
-  const older = onRead && checks.some(c => c.id === "ai_quotes" && !c.read);
   return (
     <Surface T={T} pad={0}>
       <button className="pmo-focusable" onClick={() => setOpen(o => !o)} aria-expanded={open}
@@ -541,8 +539,8 @@ function AiReading({ T, ai, isCompact, asked = {}, waits, onRead }) {
         })}
         <div style={{ ...TYPE.caption, color:T.dim, padding:`${SP.sm}px ${SP.lg}px ${SP.md}px`,
           borderTop:`1px solid ${T.border}`, display:"flex", alignItems:"center", gap:SP.sm, flexWrap:"wrap" }}>
-          <span style={{ flex:"1 1 240px" }}>Read by {model} · {ago(ai.created_at)}. Quotes are checked against the PDD; quoted amounts are compared by code.{older ? " Since 2 January the quotations are compared item by item: read it again for that." : ""}</span>
-          {(older || /gemini/i.test(ai.model)) && readButton("Read again")}
+          <span style={{ flex:"1 1 240px" }}>Read by {model} · {ago(ai.created_at)}. Quotes are checked against the PDD; quoted amounts are compared by code.</span>
+          {/gemini/i.test(ai.model) && readButton("Read again")}
         </div>
         {doing && <div style={{ padding:`0 ${SP.lg}px ${SP.lg}px` }}>{doing}</div>}
       </>)}

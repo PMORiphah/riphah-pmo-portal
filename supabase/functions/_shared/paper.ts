@@ -26,11 +26,12 @@ export async function openPaper(bucket: string, path: string, name: string, char
   if (file.link && kind !== "application/pdf") return missing("paper", "more than 20 MB", "It is larger than 20 MB. Only a PDF may be.");
   if (kind || isHeic(bytes)) return { name, ...file };
   const old = is(0xd0, 0xcf, 0x11, 0xe0), zip = is(0x50, 0x4b), sheet = /^(xls[xmb]?|csv|ods)$/.test(ext), kindName = sheet ? "Excel" : /^pp/.test(ext) ? "PowerPoint" : "Word";
+  const unknown = () => missing("paper", ext, `Files of this kind (${ext.toUpperCase() || "unknown"}) are not read. Upload it as PDF.`);
   // old: Office before 2007, and everything that Office has locked.
   if (old && !sheet) return missing("paper", "OLE", `It is a protected or old ${kindName} file. Upload it as PDF.`);
-  if (!zip && !sheet && ext !== "txt") return missing("paper", ext, `Files of this kind (${ext.toUpperCase() || "unknown"}) are not read. Upload it as PDF.`);
+  if (!zip && !sheet && ext !== "txt") return unknown();
   let text = "";
   try { text = (!sheet && zip && (docxText(bytes) || slidesText(bytes))) || (ext === "txt" ? new TextDecoder().decode(bytes).trim() : sheetText(bytes)); } catch { /* locked or damaged */ }
-  if (!hasWords(text.replace(/^--- (Sheet|Slide).*---$/gm, ""))) return missing("paper", "no text", `No text could be taken out of this ${kindName} file. It may be protected or empty. Upload it as PDF.`);
+  if (!hasWords(text.replace(/^--- (Sheet|Slide).*---$/gm, ""))) return zip && !sheet && !/^(do[ct]|p[po][ts])/.test(ext) ? unknown() : missing("paper", "no text", `No text could be taken out of this ${kindName} file. It may be protected or empty. Upload it as PDF.`);
   return { name, text: text.slice(0, chars) };
 }
