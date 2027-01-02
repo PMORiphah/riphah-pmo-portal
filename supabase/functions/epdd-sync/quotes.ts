@@ -43,10 +43,10 @@ type Part = { k: number; ns: number[]; ls: Item[]; whole?: true };
 type Found = { text?: string; net?: boolean; single?: boolean; twice?: number; set?: Item[] };
 type Place = { text: string; lines: number[]; whole?: boolean; exact?: boolean; net?: boolean; single?: boolean };
 /** A cost line (or several) for which a paper `x` has something else. `number`: the price of one piece is the same, `net`: before the tax that the paper adds and the cost
- *  table does not have. `gap`: how much it is about. `unlike`: as in Item. */
-type Differ = { x: Paper; ns: number[]; gap: number; number: boolean; net: boolean; unlike: string[]; text: string; short: string };
+ *  table does not have. `gap`: how much it is about. `unlike`: as in Item. `begun`: of a list that goes on, what was read of a lump sum; the rest may stand further on. */
+type Differ = { x: Paper; ns: number[]; gap: number; number: boolean; net: boolean; begun: boolean; unlike: string[]; text: string; short: string };
 
-export const RULES = 3;
+export const RULES = 4;
 export const BOQ_RE = /\bBOQ\b|bill of quantit/i;
 export const MAX_LINES = 60;                                         // lines asked for per paper (until 2 Jan 2027: 40)
 const TOL = 0.01;                                                    // 1% between a quotation and the cost table
@@ -241,9 +241,11 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   const sumOf = (p: Part) => add(p.ls.map((l) => l.amt)), ln = (a: number, b: number) => Math.abs(Math.log(a / b));
   /** As one item. No sets are they where the cost line counts as many pieces as there are different items, and one of each comes nearer to it ("lenses, 85 mm and 50 mm", 2 pieces). */
   const oneOf = (p: Part) => { const q = add(p.ns.map((n) => line(n).q)), o = asOne(p.ls, p.ns.some((n) => line(n).q > 1)); return o && !level(p.ls) && p.ls.length === q && ln(o.u, T(p.ns)) < ln(o.u, line(p.ns[0]).u) ? null : o; };
+  /** On a list that goes on, the items for a lump sum: its parts, and no models to choose from, where together they come nearer to it than any one of them. */
+  const heap = (x: Paper, p: Part) => x.cut > 0 && p.ls.length > 1 && p.ns.every((n) => line(n).q <= 1) && (x.boq || p.ls.every((l) => ln(sumOf(p), T(p.ns)) < ln(l.amt, T(p.ns))));
   /** Several items are added up where they are the works of a BOQ, where the paper's own total does so, or where they have one price ("lab 1", "lab 2"): else they may
    *  be models to choose from. */
-  const sums = (x: Paper, p: Part) => !!p.whole || p.ls.length === 1 || x.boq || (x.total > 0 && x.complete) || (level(p.ls) && p.ls.every((l) => l.qty !== add(p.ns.map((n) => line(n).q))));
+  const sums = (x: Paper, p: Part) => !!p.whole || p.ls.length === 1 || x.boq || (x.total > 0 && x.complete) || (level(p.ls) && p.ls.every((l) => l.qty !== add(p.ns.map((n) => line(n).q)))) || heap(x, p);
   /** Another price or number of pieces: for each of these cost lines what the nearest paper has, beside the cost table. */
   const compare = (papers: Paper[], parts: Part[][], lines: Cost[], from: (x: Paper) => string): Differ[] => {
     // The cost line names a model, and the paper offers others beside it: that one is compared.
@@ -266,16 +268,16 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
       const price = (qty: number, u: number, short: boolean, more = "") => short ? `${pieces(qty, times(u, f), each_ && !more)}${word ? ` ${word}` : plain}${more}` : `${pieces(qty, u, each_ && !more)}${more}${word ? ` (${PKR(times(u, f))} ${word})` : plain}`;
       // An item without a quantity: the price may be that of several pieces.
       const called = names(part.ls), item = (l: Item, short: boolean) => `${short ? "" : `“${called[part.ls.indexOf(l)]}”, `}${price(l.qty || 1, each(l), short, l.qty || (q <= 1 && l.amt * x.scale <= T(p.ns)) ? "" : " without a quantity")}`, together = (short: boolean) => one ? price(one.qty, one.u, short) : price(1, sumOf(p), short, known && !count ? "" : " ").replace(/ (?= \(|$)/, "");
-      const quoted = (short: boolean) => p.whole ? PKR(x.total) : n === 1 ? item(p.ls[0], short) : all ? short ? `${one ? "" : "together "}${together(true)}` : `${n > 3 ? `${n} items` : p.ls.map((l) => item(l, false)).join(" and ")}, together ${together(false)}`
-        : n > 3 ? `${short ? "" : `${n}${x.cut ? " or more" : ""} items for ${cs.length > 1 ? "these lines" : "this line"}, the nearest in price `}${item(nearest(p), short)}` : p.ls.map((l) => item(l, short)).join(" / ");
+      const more = x.cut ? " or more" : "", plus = heap(x, p) ? more : "", quoted = (short: boolean) => p.whole ? PKR(x.total) : n === 1 ? item(p.ls[0], short) : all ? short ? `${one ? "" : "together "}${together(true)}${plus}` : `${n > 3 ? `${n}${more} items` : p.ls.map((l) => item(l, false)).join(" and ")}, together ${together(false)}${plus}`
+        : n > 3 ? `${short ? "" : `${n}${more} items for ${cs.length > 1 ? "these lines" : "this line"}, the nearest in price `}${item(nearest(p), short)}` : p.ls.map((l) => item(l, short)).join(" / ");
       const ns_ = p.ns.length > 3 ? span(p.ns) : and(p.ns), rest = part.ls.filter((l) => !p.ls.includes(l)), beside = rest.length > 2 ? `, and ${rest.length} other models` : rest.length ? `, and as another model ${rest.map((l) => item(l, false)).join(" and ")}` : "";
-      return { x, ns, number, net: !!hit?.net, unlike: p.ls.map((l) => l.unlike), gap: Math.abs((all ? sumOf(p) : nearest(p).amt) * (p.whole ? 1 : x.scale) - T(p.ns)), text: `${label(p.ns)}: ${from(x)} ${p.whole ? "comes to" : "has"} ${quoted(false)}${beside}; the cost table has ${table(count)}.`,
+      return { x, ns, number, net: !!hit?.net, begun: heap(x, p) && sumOf(p) <= T(p.ns) * (1 + TOL), unlike: p.ls.map((l) => l.unlike), gap: Math.abs((all ? sumOf(p) : nearest(p).amt) * (p.whole ? 1 : x.scale) - T(p.ns)), text: `${label(p.ns)}: ${from(x)} ${p.whole ? "comes to" : "has"} ${quoted(false)}${beside}; the cost table has ${table(count)}.`,
         short: number ? `${ns_} (quoted ${fmt(one!.qty)}, in the cost table ${fmt(q)})` : `${ns_} (${all || n < 4 ? "quoted" : "nearest quoted price"} ${quoted(true)}${rest.length ? `, another model ${item(rest[0], true)}` : ""}, in the cost table ${table(count)})` }; });
   };
   // First the quotations; about a cost line on which they say nothing, the other papers.
   const source = (xs: Paper[]) => { const names = [...new Set(xs.map((x) => [x.vendor, x.what].filter(Boolean).join(", ")))].filter(Boolean).slice(0, 3); return `${xs.every((x) => x.sheet) ? "the comparative statement" : "another paper"}${names.length ? ` (${names.join("; ")})` : ""}`; };
   const byQuote = compare(same, parts, items.filter((it) => it.t > 0 && !has.has(it.n)), from), told = new Set([...has.keys(), ...byQuote.flatMap((x) => x.ns)]);
-  const differs = [...byQuote, ...compare(others, other.parts, costed.filter((it) => !told.has(it.n) && !other.has.has(it.n)), (x) => source([x]))].sort((a, b) => a.ns[0] - b.ns[0]), onlyNumber = differs.filter((x) => x.number), price = differs.filter((x) => !x.number);
+  const begun = byQuote.filter((x) => x.begun), differs = [...byQuote, ...compare(others, other.parts, costed.filter((it) => !told.has(it.n) && !other.has.has(it.n)), (x) => source([x]))].filter((x) => !begun.includes(x)).sort((a, b) => a.ns[0] - b.ns[0]), onlyNumber = differs.filter((x) => x.number), price = differs.filter((x) => !x.number);
 
   // Cost lines without a quotation in this currency. `open`: nothing says a price; `blank`: of these, what a quotation names without a price.
   const seen = new Set([...told, ...differs.flatMap((x) => x.ns)]), rest = costed.filter((it) => !seen.has(it.n));
@@ -286,7 +288,7 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   const sole = main && (places[w]!.exact || !differs.length) ? main : null, heard = (x: Paper) => !sole || x === sole;
   // Of the papers that have a price of the cost table, or are compared with it: prices that are without tax in their own words, where the cost table has no line for
   // it; and a date of long ago.
-  const told_ = (x: Paper) => differs.some((d) => d.x === x), bare = taxLine ? [] : same.filter((x, k) => heard(x) && x.taxed === false && (told_(x) || costed.some((it) => gives[k].has(it.n) && !has.get(it.n)?.net)));
+  const told_ = (x: Paper) => [...differs, ...begun].some((d) => d.x === x), bare = taxLine ? [] : same.filter((x, k) => heard(x) && x.taxed === false && (told_(x) || costed.some((it) => gives[k].has(it.n) && !has.get(it.n)?.net)));
   // When one of the papers that count is of long ago, the others are named too: else they pass for new ones.
   const dated = same.filter((x, k) => heard(x) && x.old && (parts[k].length || gives[k].size)), old = dated.some((x) => told_(x) || gives[same.indexOf(x)].size) ? dated : [];
   const bareOne = bare.length === 1 && bare[0].items.length < 2, bareText = `The price${bareOne ? "" : "s"} of ${and(bare.map((x) => x.vendor || (x.boq ? "the BOQ" : "the quotation")))} ${bareOne ? "is" : "are"} without tax`;
@@ -300,30 +302,31 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   const everyone = [...same.map((x, k) => ({ x, ps: parts[k] })), ...others.map((x, k) => ({ x, ps: other.parts[k] }))];
   const cheaper = sole ? [] : costed.flatMap((it) => {
     const asks = ({ x, ps }: { x: Paper; ps: Part[] }) => { const p = ps.find((p) => !p.whole && p.ns.length === 1 && p.ns[0] === it.n) ?? ps.find((p) => p.ns.length === 1 && p.ns[0] === it.n), one = p && !p.whole ? oneOf(p) : null;
-      if (!p || !sums(x, p) || (!one && it.q > 1)) return null;
+      if (!p || !sums(x, p) || (!one && it.q > 1) || (x.cut && !p.whole && p.ls.length > 1)) return null;
       const amt = one ? one.u * (it.q || 1) : sumOf(p), f = p.whole || (taxLine && x.scale > 1) ? 1 : x.scale;
       return { x, n: p.ls.length, amt: times(amt, f) * (!taxLine && f === 1 && x.taxed === false ? 1.18 : 1), text: `${name(x)} ${PKR(times(amt, f))}${f > 1 ? " with tax" : x.taxed === false || (taxLine && x.scale > 1) ? " before tax" : ""}` }; };
-    const k = has.get(it.n)?.k, o = other.has.get(it.n)?.k, by = k != null ? same[k] : differs.find((x) => x.ns.includes(it.n))?.x ?? (o != null ? others[o] : null), mine = by && asks(everyone.find((e) => e.x === by)!);
+    const k = has.get(it.n)?.k, o = other.has.get(it.n)?.k, by = k != null ? same[k] : [...differs, ...begun].find((x) => x.ns.includes(it.n))?.x ?? (o != null ? others[o] : null), mine = by && asks(everyone.find((e) => e.x === by)!);
     const low = !by ? null : everyone.filter((e) => e.x !== by && !e.x.boq && firm(e.x) && firm(by) && !sameFirm(e.x, by)).map(asks).filter((a) => !!a && a.n >= (mine?.n ?? 1) && a.amt < Math.min(it.t, mine?.amt ?? it.t) * (1 - TOL)).sort((a, b) => a!.amt - b!.amt)[0];
     return low ? [{ n: it.n, less: it.t - low.amt, text: `${it.n} (${low.text}, in the cost table ${PKR(it.t)})` }] : []; });
   const asksLess = [...cheaper].sort((a, b) => b.less - a.less).slice(0, 4).sort((a, b) => a.n - b.n), lessText = cheaper.length ? `Another vendor asks less for line${s(cheaper.length)} ${asksLess.map((x) => x.text).join("; ")}${cheaper.length > 4 ? ` and ${cheaper.length - 4} more` : ""}.` : "";
   /** Papers of which not every line was read: nothing is called missing beside them. */
-  const cuts = open.length ? same.filter((x) => x.cut) : [];
+  const cuts = open.length || begun.length ? same.filter((x) => x.cut) : [];
   /** What the paper has beside the cost table. */
   const inSet = new Set([...has.values()].flatMap((a) => a.set ?? []));
   const beyond = (x: Paper) => { const ls = x.items.filter((l) => !l.of.length && !inSet.has(l) && !x.top.includes(l)), sum = add(ls.map((l) => l.amt)), net = x.scale > 1 ? " before tax" : ""; return !ls.length || sum * x.scale <= TOL * (x.total || add(x.items.map((l) => l.amt)) * x.scale) ? ""
-    : ls.length === 1 ? `the quoted item “${clip(ls[0].d)}” (${PKR(sum)}${net}) is not in the cost table` : `${ls.length}${x.cut ? " or more" : ""} of the quoted items${x.total || x.boq ? ` (${PKR(sum)} together${net})` : ""} are not in the cost table`; };
+    : ls.length === 1 ? `the quoted item “${clip(ls[0].d)}” (${PKR(sum)}${net}) is not in the cost table` : `${ls.length}${x.cut ? " or more" : ""} of the quoted items${x.total || x.boq ? ` (${PKR(sum)}${x.cut ? " or more" : ""} together${net})` : ""} are not in the cost table`; };
 
   // ── 3  One result ──────────────────────────────────────────────────────────
   // Another item than the cost line names, at whatever price.
   const unlike = costed.flatMap((it) => { const k = sole ? w : has.get(it.n)?.k, all = differs.find((x) => x.ns.includes(it.n))?.unlike ?? (k != null ? same[k].items.filter((l) => l.of.includes(it.n)).map((l) => l.unlike) : []), words = [...new Set(all.filter(Boolean))]; return words.length ? [{ n: it.n, words: words.slice(0, 2).join(" / ") }] : []; });
   const extras = [...(differs.length > 3 ? differs.map((x) => x.text) : []), ...(unlike.length > 3 ? unlike.map((x) => `${label([x.n])}: another item is quoted, ${x.words}.`) : [])];
   const count = (xs: Differ[]) => add(xs.map((x) => x.ns.length)), lines_ = (xs: { ns: number[] }[]) => `line${s(add(xs.map((x) => x.ns.length)))} ${span(sorted(xs.flatMap((x) => x.ns)))}`;
-  const shut = `${lost.length === 1 ? "One file" : `${lost.length} files`} could not be read (${lost.join(", ")}).`, allNumber = !fit && onlyNumber.length > 0 && !price.length && !open.length;
+  const shut = `${lost.length === 1 ? "One file" : `${lost.length} files`} could not be read (${lost.join(", ")}).`, allNumber = !fit && onlyNumber.length > 0 && !price.length && !open.length && !begun.length;
   const top = none.length <= 7 ? none : [...none].sort((a, b) => b.t - a.t).slice(0, 6).sort((a, b) => a.n - b.n), more = none.filter((it) => !top.includes(it)), name_ = (it: Cost) => `${it.n} (${clip(it.d) || "no description"}, ${PKR(it.t)})`;      // the largest ones are named
   /** `told`: the first sentence already says that only the number of pieces differs. */
   const notes = (told = false) => (differs.length > 3 ? told ? "" : ` ${count(differs)} lines differ ${price.length ? `in price or quantity${onlyNumber.length ? `, ${count(onlyNumber)} of them only in the number of pieces` : ""}` : "in the number of pieces, not in the price of one"} (see the list).`
       : differs.map((x) => ` ${x.text}`).join("") + (onlyNumber.length && !told ? ` The price of one piece is the same${price.length ? ` on ${lines_(onlyNumber)}` : ""} (within 1%).` : ""))
+    + begun.map((x) => ` ${x.text}`).join("")
     + [...has].map(([n, a]) => a.set ? ` ${a.single ? `One piece of line ${n} (${clip(line(n).d)})` : label([n])} comes to the same as ${a.set.length} quoted items together: ${names(a.set, 30).map((d, i) => `${d} ${money(a.set![i].amt)}`).join(" + ")} = ${PKR(add(a.set.map((l) => l.amt)))}.` : "").join("")
     + (unlike.length > 3 ? ` On ${unlike.length} lines another item is quoted than the cost table names (see the list).` : unlike.map((x) => ` ${label([x.n])}: another item is quoted, ${x.words}.`).join(""))
     + (singles.length ? ` For line${s(singles.length)} ${nums(singles)} the price of one piece is quoted; the cost table has ${singles.length === 1 ? fmt(singles[0].q) : "more"}.` : "")
@@ -341,9 +344,11 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
     + (lost.length ? ` ${shut}` : "") + (unread && open.length ? " Not every attached file was read; what is missing here may be in one of them." : "")
     + (cuts.length ? ` Of ${and(cuts.map(from))} only ${cuts[0].cut} lines were read; what is missing here may be among the others.` : "");
 
-  const listed = (papers: Paper[], among: Paper[], { parts, gives, places }: View) => papers.map((x) => { const k = among.indexOf(x), y = places[k], yes = k < 0 ? [] : sorted(gives[k]), no = k < 0 ? [] : sorted(parts[k].flatMap((p) => p.ns)).filter((n) => !gives[k].has(n)), over = beyond(x);
+  /** A small part of a lump sum whose price another paper has (one screen of "furniture and equipment"): no other price. */
+  const bit = (p: Part) => p.ns.every((n) => has.has(n) && line(n).q <= 1) && sumOf(p) * 2 < T(p.ns);
+  const listed = (papers: Paper[], among: Paper[], { parts, gives, places }: View) => papers.map((x) => { const k = among.indexOf(x), y = places[k], yes = k < 0 ? [] : sorted(gives[k]), left = k < 0 ? [] : sorted(parts[k].flatMap((p) => p.ns)).filter((n) => !gives[k].has(n)), some = left.filter((n) => begun.some((d) => d.x === x && d.ns.includes(n)) || parts[k].every((p) => !p.ns.includes(n) || bit(p))), no = left.filter((n) => !some.includes(n)), over = beyond(x);
     return desc(x) + (x.times > 1 ? ", attached more than once" : "") + (k < 0 ? " — in another currency than the cost table" : y ? ` — ${y.net ? `${PKR(x.net)} before tax ` : ""}${!x.total ? "gives the price of" : y.whole && !y.exact ? "is close to" : "matches"} ${y.text}`
-      : yes.length || no.length ? ` — ${yes.length ? `gives the price of cost line${s(yes.length)} ${span(yes)}` : ""}${yes.length && no.length ? "; " : ""}${no.length ? `another price or quantity than cost line${s(no.length)} ${span(no)}` : ""}${over ? `; ${over}` : ""}`
+      : yes.length || some.length || no.length ? ` — ${[yes.length ? `gives the price of cost line${s(yes.length)} ${span(yes)}` : "", some.length ? `has items of cost line${s(some.length)} ${span(some)}` : "", no.length ? `another price or quantity than cost line${s(no.length)} ${span(no)}` : "", over].filter(Boolean).join("; ")}`
       : x.items.length && !parts[k].length ? " — none of its items was found in the cost table" : x.total ? " — its total is not in the cost table" : ""); });
   const list = quotes.length ? listed(quotes, same, mine) : listed([...others, ...beside.filter((x) => !isSame(x))], others, other);
   const items_ = (xs: string[] = []) => quotes.length > 1 || quotes[0]?.times > 1 || xs.length ? { items: [...list, ...xs] } : {};
@@ -406,9 +411,10 @@ export function compareQuotations(p: { items: Row[]; grand: number; currency: st
   }
   // A quotation above the cost table by exactly one item that the cost table does not have.
   const extra = !many && same[0].total > grand ? same[0].items.find((l) => !l.of.length && rupee(l.amt, same[0].total - grand)) : undefined;
-  const above = extra ? ` The quotation is ${PKR(same[0].total - grand)} above the cost table, exactly its item “${clip(extra.d)}”, which was not found in the cost table.` : made || differs.length > 3 ? comes : "";
+  const above = extra ? ` The quotation is ${PKR(same[0].total - grand)} above the cost table, exactly its item “${clip(extra.d)}”, which was not found in the cost table.` : made || differs.length > 3 || (begun.length && !fit) ? comes : "";
   const start = fit ? `${lead ? `${lead} ` : ""}${fit} of ${costed.length} cost lines ${priced(fit === 1)}.`
     : allNumber ? `The price of one piece is as quoted (within 1%), but not the number of pieces${differs.length > 3 ? ` on ${count(differs)} cost lines (see the list)` : ""}.`
+    : begun.length ? ""      // it may match after all
     : `No ${boqs ? "BOQ" : "quotation"} matches the grand total ${PKR(grand)}${contingency > 0 ? `, the total less contingency (${money(less)})` : ""} or a cost line (within 1%).${same.every((x) => x.items.length && x.items.every((l) => !l.of.length) && !x.of.length) ? " None of the quoted items was found in the cost table." : ""}`;
   // A note when little is different and most of the cost has its quotation; else a point, with what the requester should do.
   const small = add(differs.map((x) => x.gap)) <= grand * TOL, mostly = T(open.map((it) => it.n)) * 2 <= T(costed.map((it) => it.n));
